@@ -36,11 +36,11 @@ Accounts: Supabase organisation climbOS (Free plan). Google Cloud project `climb
 Plan and handoff updates may be pushed without asking; ask before pushing code (owner, 2026-11-29).
 
 Owner to do:
-0. **Replace the Anthropic key** in admin console › API keys: Anthropic rejects the saved one (`invalid x-api-key`, key ending `bAAA`), so every AI feature fails and refunds its credits. Use an API key (`sk-ant-api03-…`), not an admin key.
+0. **Replace the Anthropic key** in admin console › API keys with a real API key from console.anthropic.com › API keys (starts `sk-ant-api03-`, 108 characters). The saved key (ending `bAAA`, starting `sk-ant-u…`, 106 characters) isn't an API key, so Anthropic answers `invalid x-api-key`, every AI feature fails and refunds its credits. Pasting it again doesn't help (checked 2026-11-30: the replacement was the same key).
 0. Before the 200k-person Directory upload: Supabase Pro (the Free plan caps each upload at 50 MB; raise it in Storage settings, or split the CSV) and a review of the data's legal basis and licence. 200k people take about 170 MB.
 0. Companies House key (admin console › API keys, `companies_house`) and `SEC_USER_AGENT` on the worker (`climbOS contact@…`) for the registry signals.
 1. Provider apps and redirect URIs (production `https://climbos.app/api/connections/<provider>/callback`): Shopify app, Stripe App (OAuth), WooCommerce (no app needed), Gmail (Google client), Outlook (Microsoft Entra app), Bluesky OAuth key, Meta app with Marketing API review, Google Ads developer token, LinkedIn, X and Threads apps, Livoform OAuth client.
-2. Serper key (serper.dev, 2,500 free searches to start) in admin console › API keys, for LinkedIn lookups. Polar is skipped for now.
+2. Polar is skipped for now. (Serper key added 2026-11-30.)
 3. Legal: fill `[LEGAL ENTITY NAME]` and `[POSTAL ADDRESS]` on the privacy and terms pages; legal review before managed sending.
 
 Still to build:
@@ -50,6 +50,8 @@ Still to build:
 - Check every `// verify:` mark (Polar, Meta/Google Ads, social networks, Livoform) against live docs before turning each on.
 
 ## Change log
+
+- 2026-11-30 — Serper key added in the admin console: Find now uses web search too (IT consulting in Dallas: 34 results from OpenStreetMap, Overture and the web). The replaced Anthropic key is the same non-API key as before, so Ask climbOS still fails; checked from the worker without printing the key.
 
 - 2026-11-30 — Deployed everything below: prod migrations `20261130090000`–`20261130140000`, web app, worker. Worker image fix: `/app/.duckdb` is created and given to `node` before `USER node` (WORKDIR makes `/app` root-owned, so DuckDB couldn't install httpfs). Overture on the 512 MB worker: the probe peaked at 313 MB RSS while the worker ran beside it, no out-of-memory (DuckDB is capped at 192 MB, 2 threads), so 512 MB stays. Live check on climbos.app: Find with live progress (Boise accountants, 60 results in 9 s from OpenStreetMap and Overture; no web results until a Serper key is added), a 3-row Directory upload imported by the worker from Storage (UK row blocked, US rows searchable with masked emails, Add worked, dataset deleted after), duplicates, outreach, lists, pipeline and plan pages load. Ask climbOS failed on the invalid Anthropic key and refunded its credits (the QA workspace got 20 test credits). Find now keeps the bar moving while the place is geocoded and no longer says "plus the web" without a key.
 
