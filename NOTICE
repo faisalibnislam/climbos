@@ -6,7 +6,8 @@ Third-party code
 
 Run unmodified on the worker server (not copied into this repository): Crawl4AI, StatsForecast, MLForecast, Chronos, Obsei,
 changedetection.io (Apache-2.0), OpenOutreach, OpenOutFind, OpenOutSend (Apache-2.0), Reacher (MIT), Uptime Kuma (MIT),
-Sim (Apache-2.0; its commercially licensed apps/sim/ee folder is not used).
+Sim (Apache-2.0; its commercially licensed apps/sim/ee folder is not used),
+GlitchTip (MIT), OpenObserve (AGPL-3.0), Svix (MIT).
 
 Files ported from other open-source projects keep their original copyright
 notice at the top of the file and are listed here with their licence.
@@ -15,6 +16,7 @@ No third-party code has been ported yet. Planned sources (see docs/Plan.md, sect
 - OpenSEO, MIT, Copyright (c) 2026 Ben Senescu, https://github.com/every-app/open-seo
 - Postiz, AGPL-3.0, https://github.com/gitroomhq/postiz-app
 - Dub, AGPL-3.0 (excluding its (ee) folders), Copyright (c) 2024-present Dub Technologies, Inc., https://github.com/dubinc/dub
+- Jitsu, MIT, https://github.com/jitsucom/jitsu (Meta Conversions API and Google Ads conversion destinations)
 - Umami, MIT, https://github.com/umami-software/umami
 - CrawlSEO, MIT, https://github.com/crawlseo/crawlseo
 - InfluenceX, MIT, https://github.com/oratis/influencex

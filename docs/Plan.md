@@ -192,6 +192,36 @@ SEOnaut (Go; OpenSEO's TypeScript checks cover the same ground), Unlighthouse (s
 
 Temporal, Kestra, Huginn (Graphile Worker on Postgres does this), Metabase (charts are built into Climbos), dlt, dbt (the metric layer replaces them), CrewAI, LangGraph.js (Mastra instead, if needed), LiteLLM (the Vercel AI SDK covers providers), Scrapy (Crawlee and Crawl4AI instead), Convex (replaced by Supabase on 2026-11-29), and other self-hosting infrastructure (Valkey, Redis, MinIO, SeaweedFS, Docker Compose, Caddy; Supabase provides the database and storage). Climbos does use Docker for the worker server image, and runs Uptime Kuma for monitoring (above).
 
+### 4.4 Filling the gaps (added 2026-11-29)
+
+Features the first plan left out, with the open-source projects that cover them. Licences checked on GitHub the same day.
+
+**Product features**
+
+| Feature | Open source used | How |
+|---|---|---|
+| Landing pages | **Puck** (MIT, React) | A visual page editor inside Climbos. Pages are hosted on climbos.app or a customer's subdomain, tracked by the Umami-based tracker, and published only after approval. GrapesJS (BSD-3) is the fallback. |
+| Ad and social creatives, brand kit | **Satori** and resvg (MPL-2.0) for templated images; **Fabric.js** (MIT) for editing them; **Revideo** (MIT) for short template videos | The workspace stores a brand kit (logo, colours, fonts, voice). AI drafts text and images through the AI providers, paid with credits. Remotion is not used: its licence requires a paid company licence for most businesses. |
+| Sending conversions to ad platforms | **Jitsu** (MIT, TypeScript): port its Meta Conversions API and Google Ads conversion destinations | Real orders and leads from Climbos go back to Meta and Google, server to server, with hashed customer details and consent respected (module 7) |
+| Content calendar | **Schedule-X** (MIT) | One calendar for posts, emails, campaigns and experiments. FullCalendar's MIT core is the fallback (its premium plugins are commercial). |
+| Notifications | **web-push** (MPL-2.0) plus Supabase Realtime | In-app inbox and browser or phone push for approvals waiting, alerts and finished runs; the app is installable as a web app. Novu was considered: its MIT core needs MongoDB, Redis and several services, which is too much to run for this. |
+| SMS and WhatsApp | No open-source sender is suitable; Twilio for SMS and Meta's official WhatsApp Cloud API | Opted-in messages only: review requests, reminders, offers. Unofficial WhatsApp tools (Evolution API) and phone-based SMS gateways (textbee, httpSMS) are not used: they break WhatsApp's terms or don't scale. |
+| Review requests and replies | Built in Climbos on Livoform, Resend, Twilio and the Google Business Profile API | Ask happy customers for a review after a sale or booking, route unhappy ones to the owner, and draft replies to new reviews for approval |
+| Agency mode | Built in Climbos | Switch between client workspaces, an agency dashboard, and branded client reports |
+| Goals and progress | Built in Climbos | The profile's goal becomes a target with weekly progress, linked to the plan's actions |
+
+**Platform and operations**
+
+| Need | Open source used | How |
+|---|---|---|
+| Error tracking | **GlitchTip** (MIT) on Fly.io, with the **Sentry SDKs** (MIT) | Sentry-compatible error and performance tracking for the app, the worker and Sim. The Sentry server itself is FSL, so it is not used. |
+| Logs | **OpenObserve** (AGPL-3.0) on Fly.io | One searchable place for app, worker and job logs, cheap to store. SigNoz was considered (MIT core with commercial `ee`). |
+| Audit log | **pgAudit** (PostgreSQL licence, a Supabase extension) plus Climbos's own audit table | Who changed settings, connections, roles, approvals and billing, shown to workspace owners. Supabase's supa_audit is archived, so it is not used. |
+| Backups | Supabase point-in-time recovery, plus a nightly `pg_dump` job on the worker to separate object storage; Fly.io volume snapshots | A restore drill each quarter, written down in the runbook |
+| Admin console | **Refine** (MIT, React, has a Supabase data provider) | Staff view for support, refunds, credit adjustments, abuse checks and workspace lookups, behind staff-only access |
+| Usage and limits screen | Built on the credit ledger and Polar meters | Credits used, cost per run, and what the plan includes |
+| Public API | **Scalar** (MIT) for the API reference; **Svix** (MIT) on Fly.io for outgoing webhooks | A documented REST API with scoped keys and rate limits, and signed, retried webhooks for customers' own systems |
+
 ## 5. Module by module
 
 For each: where the data really comes from, what blocks it, what ships first, and what waits.
@@ -236,7 +266,7 @@ Climbos adds what OpenSEO doesn't have: content briefs and drafts (OpenSEO leave
 
 **12. Customer insights.** *Data:* reviews (Google Business Profile needs an access request ?), store review apps, surveys built in Livoform and sent through Resend, support email. *First:* themes with counts and quotes linked to their source, feeding modules 4, 8 and 10.
 
-**Not planned.** A self-hosted release of Climbos; an ERP or accounting system (connect to them instead); session replay; a general web analytics product; multi-agent frameworks. Each is either a product on its own or doesn't fit one hosted platform.
+**Not planned.** A self-hosted release of Climbos; an ERP or accounting system (connect to them instead); session replay; a general web analytics product; multi-agent frameworks; launching new ad campaigns from scratch (Climbos adjusts budgets and pauses or resumes ads after approval, later). Each is either a product on its own or doesn't fit one hosted platform.
 
 ## 6. Approvals to start in week 1
 
