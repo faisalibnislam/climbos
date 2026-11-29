@@ -25,3 +25,6 @@ export const IconPlus = (p: SVGProps<SVGSVGElement>) => <I {...p}><path d="M8 3v
 export const IconCoins = (p: SVGProps<SVGSVGElement>) => <I {...p}><ellipse cx="8" cy="4.5" rx="5" ry="2" /><path d="M3 4.5v3.5c0 1.1 2.2 2 5 2s5-.9 5-2V4.5M3 8v3.5c0 1.1 2.2 2 5 2s5-.9 5-2V8" /></I>;
 export const IconMail = (p: SVGProps<SVGSVGElement>) => <I {...p}><rect x="2" y="3.5" width="12" height="9" rx="1.5" /><path d="m2.5 4.5 5.5 4 5.5-4" /></I>;
 export const IconGlobe = (p: SVGProps<SVGSVGElement>) => <I {...p}><circle cx="8" cy="8" r="5.5" /><path d="M2.5 8h11M8 2.5c1.6 1.6 2.3 3.6 2.3 5.5S9.6 11.9 8 13.5C6.4 11.9 5.7 9.9 5.7 8S6.4 4.1 8 2.5z" /></I>;
+export const IconChart = (p: SVGProps<SVGSVGElement>) => <I {...p}><path d="M2.5 13.5h11M4.5 11V8M8 11V4.5M11.5 11V6.5" /></I>;
+export const IconTrend = (p: SVGProps<SVGSVGElement>) => <I {...p}><path d="m2.5 11.5 3.5-3.5 2.5 2.5 5-5.5M10 5h3.5v3.5" /></I>;
+export const IconFlask = (p: SVGProps<SVGSVGElement>) => <I {...p}><path d="M6.25 2.5h3.5M6.75 2.5v4L3 12.6a.6.6 0 0 0 .5.9h9a.6.6 0 0 0 .5-.9L9.25 6.5v-4M4.6 10h6.8" /></I>;

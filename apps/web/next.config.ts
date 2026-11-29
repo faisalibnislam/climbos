@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  transpilePackages: ["@climbos/seo", "@climbos/plan", "@climbos/leads"],
+  transpilePackages: ["@climbos/seo", "@climbos/plan", "@climbos/leads", "@climbos/commerce", "@climbos/metrics", "@climbos/forecast", "@climbos/messaging"],
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,

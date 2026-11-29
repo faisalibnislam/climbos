@@ -2,17 +2,21 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { IconCoins, IconHome, IconInbox, IconSettings, IconSpark, IconTarget, IconUsers } from "@/components/icons";
+import { IconChart, IconCoins, IconFlask, IconHome, IconInbox, IconMail, IconSettings, IconSpark, IconTarget, IconTrend, IconUsers } from "@/components/icons";
 
 type Item = { href: string; label: string; icon: typeof IconHome; soon?: boolean };
 
 const items: Item[] = [
   { href: "", label: "Overview", icon: IconHome },
   { href: "/plan", label: "Growth plan", icon: IconSpark },
-  { href: "/measure", label: "Measure", icon: IconCoins },
-  { href: "/approvals", label: "Approvals", icon: IconInbox },
+  { href: "/measure", label: "Measure", icon: IconChart },
+  { href: "/money", label: "Money", icon: IconCoins },
+  { href: "/forecast", label: "Forecast", icon: IconTrend },
   { href: "/leads", label: "Leads", icon: IconTarget },
   { href: "/partners", label: "Partners", icon: IconUsers },
+  { href: "/journeys", label: "Journeys", icon: IconMail },
+  { href: "/experiments", label: "Experiments", icon: IconFlask },
+  { href: "/approvals", label: "Approvals", icon: IconInbox },
   { href: "/team", label: "Team", icon: IconUsers },
   { href: "/settings", label: "Business profile", icon: IconSettings },
 ];
