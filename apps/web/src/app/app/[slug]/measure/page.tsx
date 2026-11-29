@@ -51,13 +51,18 @@ function spark(values: number[]) {
   );
 }
 
+/** YYYY-MM-DD for n days before now (request time; the page is dynamic). */
+function isoDaysAgo(n: number) {
+  return new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+}
+
 async function MeasureContent({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string; connected?: string }> }) {
   const { slug } = await params;
   const sp = await searchParams;
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const since = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10);
+  const since = isoDaysAgo(60);
   const [{ data: conns }, { data: facts }] = await Promise.all([
     supabase.from("connections").select("id, provider, account_label, settings, status, last_synced_at, last_error").eq("workspace_id", ws.id),
     supabase.from("daily_facts").select("date, metric, value").eq("workspace_id", ws.id).eq("dimension", "").gte("date", since).order("date"),

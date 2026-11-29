@@ -1,0 +1,16 @@
+# Keep the worker image's build context small and free of secrets.
+**/node_modules
+**/.next
+**/.env*
+!**/.env.example
+.git
+.claude
+.serena
+graphify-out
+# The web app isn't needed, but its package.json keeps the lockfile consistent.
+apps/web/*
+!apps/web/package.json
+coverage
+test-results
+playwright-report
+*.tsbuildinfo

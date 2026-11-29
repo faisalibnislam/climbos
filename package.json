@@ -9,6 +9,8 @@
   "scripts": {
     "dev": "pnpm --filter @climbos/web dev",
     "build": "pnpm --filter @climbos/web build",
+    "worker:dev": "pnpm --filter @climbos/worker dev",
+    "worker:start": "pnpm --filter @climbos/worker start",
     "lint": "pnpm -r --if-present lint",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "vitest run",

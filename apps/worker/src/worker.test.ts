@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import { parseCrontab } from "graphile-worker";
+import { ConfigError, readConfig } from "./config";
+import { CRONTAB } from "./crontab";
+import { createHealthServer, makeHealthCheck } from "./health";
+import { createLog, redact } from "./log";
+import { buildHandlers } from "./tasks/index";
+import { makeJourneyTick } from "./tasks/journey-tick";
+import { runRequest, type JobContext } from "./tasks/context";
+import type { Database } from "./db";
+
+const lines: string[] = [];
+const log = createLog({ level: "debug", write: (l) => lines.push(l), now: () => new Date("2026-11-29T00:00:00Z") });
+const ctx: JobContext = { log, attempts: 1, maxAttempts: 3 };
+
+describe("logs", () => {
+  it("writes one JSON object per line and hides secrets", () => {
+    lines.length = 0;
+    log.child({ job_id: "7" }).error("failed postgres://worker:hunter2@db.example:5432/postgres", {
+      apiKey: "AIza-secret",
+      nested: { password: "x", url: "https://api.example/v1?key=abc&q=1" },
+      error: new Error("connect to postgresql://u:p@h/db failed"),
+    });
+    const entry = JSON.parse(lines[0]!);
+    expect(entry).toMatchObject({ level: "error", service: "climbos-worker", job_id: "7", apiKey: "[redacted]" });
+    expect(entry.msg).toBe("failed postgres://[redacted]@db.example:5432/postgres");
+    expect(entry.nested).toEqual({ password: "[redacted]", url: "https://api.example/v1?key=[redacted]&q=1" });
+    expect(lines[0]).not.toMatch(/hunter2|AIza|u:p@/);
+  });
+
+  it("drops messages below the level", () => {
+    const out: string[] = [];
+    createLog({ level: "warn", write: (l) => out.push(l) }).info("hi");
+    expect(out).toEqual([]);
+    expect(redact({ DATABASE_URL: "postgres://a:b@c/d" })).toEqual({ DATABASE_URL: "[redacted]" });
+  });
+});
+
+describe("config", () => {
+  it("needs DATABASE_URL and never repeats values in errors", () => {
+    expect(() => readConfig({})).toThrow(ConfigError);
+    try {
+      readConfig({ DATABASE_URL: "mysql://secret@x", PORT: "nope" });
+    } catch (e) {
+      expect((e as Error).message).toMatch(/DATABASE_URL must start/);
+      expect((e as Error).message).toMatch(/PORT must be/);
+      expect((e as Error).message).not.toMatch(/secret|nope/);
+    }
+  });
+
+  it("has sensible defaults", () => {
+    expect(readConfig({ DATABASE_URL: "postgres://x/y" })).toMatchObject({ port: 8080, concurrency: 4, logLevel: "info" });
+  });
+});
+
+describe("crontab", () => {
+  it("parses and only names tasks that exist", () => {
+    const items = parseCrontab(CRONTAB);
+    const handlers = buildHandlers({ db: {} as Database, log, leads: {} as any, audits: {} as any });
+    expect(items.map((i) => i.task).sort()).toEqual(["journey_tick", "sweep_job_requests", "worker_cleanup"]);
+    for (const i of items) expect(handlers[i.task]).toBeTypeOf("function");
+  });
+});
+
+describe("journey_tick", () => {
+  it("does nothing until the runner is wired, then calls it", async () => {
+    await makeJourneyTick()({}, ctx);
+    let at: Date | null = null;
+    await makeJourneyTick({ runDue: async (now) => void (at = now), now: () => new Date(5) })({}, ctx);
+    expect(at).toEqual(new Date(5));
+  });
+});
+
+describe("runRequest", () => {
+  it("skips a job without a request id instead of retrying forever", async () => {
+    let touched = false;
+    const db = { asService: async () => ((touched = true), null), asUser: async () => null } as unknown as Database;
+    await expect(runRequest(db, "lead_search", { nope: 1 }, ctx, async () => 1)).resolves.toBeUndefined();
+    expect(touched).toBe(false);
+  });
+});
+
+describe("health", () => {
+  it("is healthy only when running and the database answers, and caches the ping", async () => {
+    let state: "starting" | "running" | "stopping" = "starting";
+    let pings = 0;
+    let t = 0;
+    const check = makeHealthCheck({ state: () => state, ping: async () => void pings++, now: () => t, cacheMs: 1000 });
+    expect(await check()).toEqual({ ok: false, state: "starting", database: "ok" });
+    state = "running";
+    expect((await check()).ok).toBe(true);
+    expect(pings).toBe(1);
+    t = 2000;
+    const down = makeHealthCheck({ state: () => "running", ping: () => Promise.reject(new Error("x")) });
+    expect(await down()).toMatchObject({ ok: false, database: "down" });
+  });
+
+  it("serves /healthz over HTTP", async () => {
+    const server = createHealthServer(async () => ({ ok: true, state: "running", database: "ok" }));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+    const { port } = server.address() as { port: number };
+    const ok = await fetch(`http://127.0.0.1:${port}/healthz`);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ ok: true });
+    expect((await fetch(`http://127.0.0.1:${port}/other`)).status).toBe(404);
+    await new Promise<void>((r) => server.close(() => r()));
+  });
+});

@@ -1,0 +1,28 @@
+{
+  "name": "@climbos/worker",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "node --watch --import tsx src/main.ts",
+    "start": "node --import tsx src/main.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@climbos/leads": "workspace:*",
+    "@climbos/plan": "workspace:*",
+    "@climbos/seo": "workspace:*",
+    "graphile-worker": "0.18.0",
+    "pg": "8.23.1",
+    "tsx": "4.23.15"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "@types/pg": "8.23.1",
+    "typescript": "5.9.3"
+  }
+}
