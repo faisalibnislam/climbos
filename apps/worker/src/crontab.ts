@@ -26,6 +26,8 @@ export const QUEUES = {
   maintenance: "maintenance",
   /** The weekly signal watch (website changes, job boards): long and polite, so on its own queue. */
   signals: "signals",
+  /** climbOS Directory imports and enrichment, one at a time (dispatch_directory_job). */
+  directory: "directory",
   /** One enrichment queue per workspace (the paid budget is per workspace). */
   enrich: (workspaceId: string) => `enrich:${workspaceId}`,
 } as const;

@@ -19,8 +19,11 @@ const LABELS: Record<string, { label: string; description: string }> = {
   monthly_credits: { label: "Monthly credits per plan", description: "Credits each plan gets every month." },
 };
 
-// These are edited in the Sending limits card, so they aren't listed twice.
-const LIMIT_KEYS = new Set(["journey_daily_cap", "outreach_daily_default", "outreach_daily_max", "quiet_hours_default"]);
+// These are edited in the Sending limits card (and the Directory page), so they aren't listed twice.
+const LIMIT_KEYS = new Set([
+  "journey_daily_cap", "outreach_daily_default", "outreach_daily_max", "quiet_hours_default",
+  "directory_enabled", "directory_monthly_reveal_cap",
+]);
 
 export default function AdminSettings() {
   return (
