@@ -4,7 +4,7 @@ Copyright (c) 2026 the Climbos authors. Licensed under AGPL-3.0-or-later (see LI
 Third-party code
 ================
 
-Run unmodified on the worker server (not copied into this repository): Crawl4AI, StatsForecast, MLForecast, Obsei,
+Run unmodified on the worker server (not copied into this repository): Crawl4AI, StatsForecast, MLForecast, Chronos, Obsei,
 changedetection.io (Apache-2.0), OpenOutreach, OpenOutFind, OpenOutSend (Apache-2.0), Reacher (MIT), Uptime Kuma (MIT),
 Sim (Apache-2.0; its commercially licensed apps/sim/ee folder is not used).
 
@@ -15,6 +15,7 @@ No third-party code has been ported yet. Planned sources (see docs/Plan.md, sect
 - OpenSEO, MIT, Copyright (c) 2026 Ben Senescu, https://github.com/every-app/open-seo
 - Postiz, AGPL-3.0, https://github.com/gitroomhq/postiz-app
 - Dub, AGPL-3.0 (excluding its (ee) folders), Copyright (c) 2024-present Dub Technologies, Inc., https://github.com/dubinc/dub
+- Umami, MIT, https://github.com/umami-software/umami
 - CrawlSEO, MIT, https://github.com/crawlseo/crawlseo
 - InfluenceX, MIT, https://github.com/oratis/influencex
 - GrowthBook, MIT (excluding its enterprise folders), Copyright (c) 2025 GrowthBook, Inc., https://github.com/growthbook/growthbook

@@ -9,7 +9,7 @@ Status: plan only, nothing built. Written 2026-11-29. This is a fresh start: no 
 | Starting point | **From scratch**, in this repository, public from the first commit |
 | Licence | **AGPL-3.0-or-later**, code public on GitHub |
 | Who runs it | **Only us, at climbos.app.** No self-hosted release. |
-| Hosting | **Vercel** (Next.js) + **Convex** cloud (backend, database, jobs), plus **one small worker server on Fly.io** for open-source tools (section 4.3). Convex stays as the backend; it can be self-hosted later without a rewrite if cost or control requires it. |
+| Hosting | **Vercel** (Next.js app and API) + **Supabase** cloud (Postgres database, auth, file storage, live updates), plus a **worker server on Fly.io** for background jobs and open-source tools (section 4.3). Decided 2026-11-29, replacing Convex: most of the projects we port or run already use Postgres. Supabase is Apache-2.0 and can be self-hosted later if cost or control requires it. |
 | Open-source projects | **Use them directly wherever they fit**: as libraries, on the worker server, or by porting their code into Climbos with credit (section 4.3) |
 | Sign-in | **Login with Google** |
 | Email | **Resend** |
@@ -30,15 +30,15 @@ These are the points that change the plan. Each is explained further down.
 
 1. **The 11 modules need one shared spine, or they become 11 separate products.** Every module should read and write the same five objects (section 3). This is the most important design decision.
 2. **Bring-your-own-key is a poor default for small-business owners.** Getting an API key from an AI provider is beyond most of the audience, and since we host and bill anyway there's no need to push that on them. Decided 2026-11-29: AI is included and paid with credits by default, with bring-your-own-key as an advanced option.
-3. **Resend bans cold outreach and scraped contact data** ✔. So leads found by module 1 can't be emailed through Resend, and one abusive customer could get the whole Climbos Resend account paused. Module 1 becomes audience research + inbound capture + company lists, with outreach sent by the owner, not automated. Resend is used only for opted-in email.
-4. **Convex can't hold a raw event firehose cheaply or query it.** A query can scan at most 32,000 documents and read 16 MiB ✔. So Climbos stores **daily facts** (one row per workspace, metric, dimension, day), pulled from GA4, Shopify, ad platforms and Search Console, plus a small first-party tracker for conversions and tracked links. It does not try to be PostHog.
+3. **Resend bans cold outreach and scraped contact data** ✔. So leads found by module 1 can't be emailed through Resend, and one abusive customer could get the whole Climbos Resend account paused. Resend is used only for opted-in email; B2B outreach goes from the owner's own mailbox through OpenOutreach (module 1).
+4. **Climbos is not a raw-event analytics product.** It stores **daily facts** (one row per workspace, metric, dimension, day), pulled from GA4, Shopify, ad platforms and Search Console, plus events from a small first-party tracker (ported from Umami) for conversions and tracked links. Postgres can query the raw events with SQL, but they are kept in a time-partitioned table with a retention limit and rolled up into daily facts, so the database stays small and fast. It does not try to be PostHog.
 5. **Most small businesses don't have the traffic for classic A/B tests.** At a 2% conversion rate, detecting a 20% lift needs roughly 20,000 visitors per variant. The experiment engine therefore has to work as a *learning ledger* (hypothesis, bet, decision rule, outcome) that also supports email subject tests, ad creative tests and before/after comparisons, and says "not enough data" honestly.
 6. **Creator discovery is mostly closed by the platforms.** Instagram gives data only for a handle you already know; TikTok's creator data is partner-only; YouTube is the one open search. Module 6 starts as creator *management* (vetting, briefs, tracking codes, payouts), with discovery limited to YouTube and web search.
 7. **Competitor ad data is only officially available for ads shown in the EU or UK** ✔ (Meta Ad Library API). Google's Ads Transparency Center has no official API. Module 7 leads with the customer's own ad accounts (CAC, ROAS, profit after ads), and competitor ads are a regional extra.
 8. **Platform approvals are the long poles, not code.** Google OAuth verification (about 6 weeks for sensitive scopes, 100-user cap until then ✔), Google Ads developer token, Meta app review and Shopify app review each take weeks and need a live site, privacy policy and demo video. They must be started in week 1.
 9. **Shopify may force its own billing** ?. All public Shopify apps, listed or not, go through review ✔, and community reports say they must bill through Shopify. If confirmed, either Shopify customers pay through Shopify, or stores connect with a merchant-created access token. This needs a direct answer from Shopify before the ecommerce slice.
 10. **A contributor agreement (CLA) is better than sign-off only.** With AGPL and a hosted business, a CLA keeps the owner able to relicense or dual-license later. Changes the earlier default.
-11. **Don't build a visual workflow builder.** It's a product on its own (Zapier, Activepieces). Ship fixed, well-tested automation recipes with approval gates.
+11. **Don't build a visual workflow builder; run one.** A builder is a product on its own, so Climbos ships fixed, well-tested recipes first and then runs Sim (Apache-2.0) as the builder, with every live step still going through Climbos approvals.
 
 ## 3. The spine: five objects every module shares
 
@@ -80,30 +80,24 @@ A business with no connected money source still gets a plan, with every figure m
 | Concern | Choice | Notes |
 |---|---|---|
 | App | Next.js 16 on Vercel, React 19, TypeScript, Tailwind 4, shadcn/ui | MIT ✔ |
-| Backend | Convex cloud (`convex` 1.51, Apache-2.0 ✔) | The Convex server itself is FSL (source-available, self-hostable). We only use the cloud. |
-| Jobs | `@convex-dev/workflow`, `workpool`, `crons`, `rate-limiter`, `aggregate`, `migrations` | All Apache-2.0 ✔ |
-| Auth | Convex Auth 2.x with Google only (Apache-2.0 ✔) | Sign-in asks only for name and email, so it needs no Google review. Data connections are separate consents. |
-| Email | Resend through `@convex-dev/resend` (queued, idempotent sends, delivery webhooks) | Opted-in email only |
-| AI | Vercel AI SDK (`ai` 7, Apache-2.0 ✔), optionally `@convex-dev/agent` | One provider layer for Claude, OpenAI, Gemini and others |
-| Crawling | Crawlee's HTTP crawler in Convex actions for most pages; Crawl4AI on the worker server for JavaScript-heavy sites | No headless browser inside Convex: actions have 512 MiB and 10 minutes ✔ |
+| Database | Supabase Postgres with pgvector; Drizzle ORM (Apache-2.0 ✔) and Supabase migrations | Supabase is Apache-2.0 and self-hostable. `@supabase/supabase-js` and `@supabase/ssr` are MIT ✔ |
+| Tenancy | Every table has a `workspace_id`; Postgres row-level security (RLS) policies restrict each user to their workspaces; server code that bypasses RLS (the worker) always filters by workspace | RLS tests on every table are release blockers |
+| Auth | Supabase Auth with Google only | Sign-in asks only for name and email, so it needs no Google review. Data connections are separate consents. |
+| Background jobs | **Graphile Worker** (MIT ✔) on the Fly.io worker: a job queue and scheduler inside Postgres, with retries, cron and idempotent job keys. Long, multi-step runs are chains of jobs with checkpoints saved in Postgres | Supabase Edge Functions are capped at 2 seconds of computing time per request ✔, so they are used only for small webhooks, if at all. pg-boss (MIT ✔) is the fallback choice |
+| Live updates | Supabase Realtime for screens that change while open (run progress, approvals) | |
+| File storage | Supabase Storage (reports, uploaded CSVs, images) | |
+| Email | Resend (queued, idempotent sends, delivery webhooks into Postgres) | Opted-in email only |
+| AI | Vercel AI SDK (`ai` 7, Apache-2.0 ✔); Mastra optional (section 4.3) | One provider layer for Claude, OpenAI, Gemini and others |
+| Crawling | Crawlee's HTTP crawler in worker jobs for most pages; Crawl4AI on the worker for JavaScript-heavy sites | |
 | SEO data | Search Console, PageSpeed/CrUX (free); DataForSEO (pay per call) | Metered per workspace |
-| Forecasting | StatsForecast (and MLForecast later) on the worker server, with backtests | A simple TypeScript fallback if the worker is down |
-| Worker server | **Fly.io** (decided 2026-11-29): always-on machines with encrypted volumes and snapshots, in the US, London, Toronto and Sydney regions as needed, running a private Python API: Crawl4AI, StatsForecast, MLForecast, Obsei, changedetection.io | Only Convex calls it, with a shared secret; jobs are idempotent. It may store customer data (decided 2026-11-29), so it gets the same protection as Convex: data kept separate per workspace, encrypted disk and backups, deleted or exported along with the workspace, and listed as a data processor in the privacy policy |
-| Billing | Polar: subscriptions, credit top-ups, webhooks into a credit ledger in Convex | Behind a billing adapter. Usage metering details ? |
-| Tests | Vitest + convex-test, Playwright | Tenancy and approval tests are release blockers |
+| Forecasting | StatsForecast (and MLForecast later) plus Chronos for short histories, on the worker, with backtests | A simple TypeScript fallback if the worker is down |
+| Worker server | **Fly.io** (decided 2026-11-29): always-on machines with encrypted volumes and snapshots, in the US, London, Toronto and Sydney regions as needed. Runs the Node job runner (Graphile Worker) and a private Python API: Crawl4AI, StatsForecast, MLForecast, Chronos, Obsei, changedetection.io; plus OpenOutreach, Sim and Uptime Kuma (section 4.3) | Only Climbos calls it, with a shared secret; jobs are idempotent. It may store customer data (decided 2026-11-29), so it gets the same protection as the database: data kept separate per workspace, encrypted disk and backups, deleted or exported along with the workspace, and listed as a data processor in the privacy policy |
+| Billing | Polar: subscriptions, credit top-ups, webhooks into a credit ledger in Postgres | Behind a billing adapter. Usage metering details ? |
+| Tests | Vitest (with a disposable local Supabase for database and RLS tests), Playwright | Tenancy, RLS and approval tests are release blockers |
 
-Everything is multi-tenant from the first table: every document carries a workspace ID, every index starts with it, and one guard function checks membership on every call.
+Everything is multi-tenant from the first table: every row carries a workspace ID, every index starts with it, RLS enforces it for signed-in users, and the worker's queries are checked by tests to always filter by it.
 
 ### 4.1 Integration contract
-
-### 4.2 Livoform (forms and surveys)
-
-Climbos doesn't build a form builder. The owner clicks "Connect Livoform" and approves what Climbos may do through Livoform's OAuth (read forms, create drafts, publish and close, read and tag responses, read insights).
-
-- **Creating forms is an Action.** The strategist proposes a lead form, quiz, booking or quote form, or survey. Climbos creates it in Livoform as a draft, and the owner approves publishing it.
-- **Responses come in as Facts and Contacts**, with consent recorded, through Livoform's signed webhooks. Until Climbos can subscribe to webhooks through the API, it polls for new responses on a schedule.
-- **Used by:** module 1 (lead capture and quizzes), 4 (leads into the pipeline, post-purchase surveys), 11 (form versions as experiments) and 12 (survey answers and Livoform's insights feed customer themes).
-- **Without Livoform:** a minimal built-in form (name, email, consent) and CSV import.
 
 Every integration is an adapter that declares what it can do. No module may assume two integrations offer the same things.
 
@@ -119,31 +113,43 @@ Every integration is an adapter that declares what it can do. No module may assu
 | 2 | Google Ads, Meta Ads, Google Business Profile, YouTube, Instagram, Slack (alerts) |
 | 3 | HubSpot, LinkedIn Ads, Xero and QuickBooks, Google Calendar and Calendly, Webflow |
 
+### 4.2 Livoform (forms and surveys)
+
+Climbos doesn't build a form builder. The owner clicks "Connect Livoform" and approves what Climbos may do through Livoform's OAuth (read forms, create drafts, publish and close, read and tag responses, read insights).
+
+- **Creating forms is an Action.** The strategist proposes a lead form, quiz, booking or quote form, or survey. Climbos creates it in Livoform as a draft, and the owner approves publishing it.
+- **Responses come in as Facts and Contacts**, with consent recorded, through Livoform's signed webhooks. Until Climbos can subscribe to webhooks through the API, it polls for new responses on a schedule.
+- **Used by:** module 1 (lead capture and quizzes), 4 (leads into the pipeline, post-purchase surveys), 11 (form versions as experiments) and 12 (survey answers and Livoform's insights feed customer themes).
+- **Without Livoform:** a minimal built-in form (name, email, consent) and CSV import.
+
 ### 4.3 Open-source projects and how each is used
 
 Checked 2026-11-29 (licence, language, last activity on GitHub). The rule: use a project directly wherever it fits our platform, keep its licence and credit, and never copy code from a project's commercial ("ee" or "enterprise") folders, which are not open source.
 
-**Run as-is on the worker server** (Python, so it can't run on Vercel or Convex)
+**Run as-is on the worker server** (Python tools and whole applications that can't run on Vercel)
 
 | Project | Licence | Used for |
 |---|---|---|
 | Crawl4AI | Apache-2.0 | Crawling JavaScript-heavy sites for SEO audits and competitor research (modules 1, 2, 8) |
 | StatsForecast, MLForecast | Apache-2.0 | Revenue, demand and repeat-purchase forecasts with ranges (module 9) |
+| Chronos (Amazon) | Apache-2.0 | Pretrained forecasting model that works from short histories, for businesses with little data; compared against StatsForecast by backtest (module 9) |
 | Obsei | Apache-2.0 | Collecting public feedback: app-store reviews, Reddit and similar sources (modules 1, 12) |
 | changedetection.io | Apache-2.0 | Watching competitor pages for price, promotion and content changes, through its API (modules 7, 8) |
 | OpenOutreach (OpenOutFind + OpenOutSend) | Apache-2.0 | B2B lead finding, qualification with reasons, verified work emails through BetterContact, and sending and replies from the owner's mailbox (module 1) |
-| Sim | Apache-2.0 outside `apps/sim/ee` | Visual automation and AI-agent builder with 280+ integrations (module 3). Runs on Fly.io with its own Postgres (pgvector). Each Climbos workspace gets its own Sim workspace; owners sign in with the same Google account. Climbos's recipes ship as ready-made Sim workflows that owners can change. Any step that goes live (email, post, ad or store change) calls Climbos's approval API, so no workflow skips the owner's approval. Its `ee` folder (single sign-on, access control, audit logs, SCIM, data retention, workspace forking) is commercially licensed and is not used. |
+| Sim | Apache-2.0 outside `apps/sim/ee` | Visual automation and AI-agent builder with 280+ integrations (module 3). Runs on Fly.io with its own database (a separate Supabase project with pgvector, so Sim's tables never mix with Climbos's). Each Climbos workspace gets its own Sim workspace; owners sign in with the same Google account. Climbos's recipes ship as ready-made Sim workflows that owners can change. Any step that goes live (email, post, ad or store change) calls Climbos's approval API, so no workflow skips the owner's approval. Its `ee` folder (single sign-on, access control, audit logs, SCIM, data retention, workspace forking) is commercially licensed and is not used. |
 | Reacher (`check-if-email-exists`) | MIT | Checking that a guessed work email exists before paying for a lookup (module 1) |
-| Uptime Kuma | MIT | Monitoring climbos.app, the worker's services and key integrations (Convex, Resend, DataForSEO, BetterContact); alerts the team by email and Slack, and can feed a public status page. Runs as its own small Fly.io machine, so an outage of the main worker is still detected. |
+| Uptime Kuma | MIT | Monitoring climbos.app, the worker's services and key integrations (Supabase, Resend, DataForSEO, BetterContact); alerts the team by email and Slack, and can feed a public status page. Runs as its own small Fly.io machine, so an outage of the main worker is still detected. |
 
 **Used as libraries inside Climbos**
 
 | Project | Licence | Used for |
 |---|---|---|
-| Crawlee | Apache-2.0 | Fast HTTP crawling in Convex actions (module 2) |
+| Crawlee | Apache-2.0 | Fast HTTP crawling in worker jobs (module 2) |
 | Lighthouse | Apache-2.0 | Run for us by Google's PageSpeed API and DataForSEO (module 2) |
 | GrowthBook SDK (`@growthbook/growthbook`) | MIT | Assigning visitors to variants in on-site experiments (module 11) |
-| LangGraph.js (`@langchain/langgraph`) | MIT | Candidate for the strategist's multi-step reasoning, if Convex workflows alone aren't enough (module 10) |
+| Mastra (`@mastra/core`) | Apache-2.0 outside its `ee/` folders | Optional agent framework for the strategist's multi-step reasoning, if the AI SDK plus our job chains aren't enough (module 10). Preferred over LangGraph.js because it is built for TypeScript first |
+| Graphile Worker | MIT | Background jobs and schedules inside Postgres (all modules) |
+| Drizzle ORM | Apache-2.0 | Database schema and queries; OpenSEO uses it too, which eases porting |
 | PostHog SDKs (`posthog-node`) | MIT | Optional connection for customers who already use PostHog (module 5) |
 | Activepieces pieces (`@activepieces/piece-*`) | MIT | Candidate source of long-tail integrations; running pieces outside Activepieces isn't officially supported, so test first (module 3). The Activepieces app itself isn't run: offering its visual builder to many customers needs its multi-tenant and embedding features, which are in its commercial `ee` folders. Sim is the visual builder instead. |
 | Twenty SDK (`twenty-sdk`) | MIT | Optional CRM connection (module 4) |
@@ -154,10 +160,11 @@ Checked 2026-11-29 (licence, language, last activity on GitHub). The rule: use a
 
 | Project | Licence | What we take | What we can't take |
 |---|---|---|---|
-| OpenSEO | MIT | Audit checks, crawler helpers, DataForSEO client and costs, AI-visibility scoring (section 5, module 2) | Its name and icon |
+| OpenSEO | MIT | Audit checks, crawler helpers, DataForSEO client and costs, AI-visibility scoring, and its Postgres schema for these (section 5, module 2) | Its name and icon |
+| Umami | MIT | Its small tracking script and event intake, as Climbos's first-party tracker for page views, conversions and tracked-link visits (module 5). Umami is TypeScript and Next.js on Postgres, like Climbos | Its name and branding |
 | Postiz | AGPL-3.0 | Its 36 social network adapters (Facebook, Instagram, LinkedIn, X, TikTok, YouTube, Pinterest, Threads, Reddit, Google Business Profile and more) for social posting (module 4). We still need our own approved app with each network. | — |
 | Dub | AGPL-3.0 outside its `(ee)` folders | Short links, QR codes and click analytics for tracked links (modules 4, 6) | Conversion tracking, Stripe and Shopify sale tracking, and its enterprise features: these are in Dub's commercial `(ee)` folders, so Climbos writes its own sale attribution, commissions and payouts |
-| InfluenceX | MIT | Creator records, campaigns, the contract → content → payment workflow, ROI and cost-per-outcome reports, YouTube discovery with quota handling (module 6). Node and React, so it ports to Convex and Next.js. | Its cold-email outreach: it finds creator emails by scraping and Hunter.io and sends through Resend, which Resend's rules forbid. Creator outreach goes from the owner's own mailbox, or is sent by hand. Instagram and TikTok discovery use Apify scraping, which breaks those platforms' terms, so Climbos leaves it out. |
+| InfluenceX | MIT | Creator records, campaigns, the contract → content → payment workflow, ROI and cost-per-outcome reports, YouTube discovery with quota handling (module 6). Node, React and Postgres, so it ports to Supabase and Next.js. | Its cold-email outreach: it finds creator emails by scraping and Hunter.io and sends through Resend, which Resend's rules forbid. Creator outreach goes from the owner's own mailbox, or is sent by hand. Instagram and TikTok discovery use Apify scraping, which breaks those platforms' terms, so Climbos leaves it out. |
 | CrawlSEO | MIT | Search Console sync, URL inspection and index status, Bing Webmaster Tools data, and Core Web Vitals through PageSpeed (module 2). It overlaps OpenSEO on crawling and DataForSEO, so only the parts OpenSEO lacks are taken. Young project (April 2026), so check its code quality before porting. | Its name and branding |
 | GrowthBook stats engine | MIT outside its `enterprise` folders | The Bayesian and frequentist test maths, ported from Python to TypeScript or run on the worker server (module 11) | Its enterprise features |
 
@@ -171,6 +178,7 @@ Checked 2026-11-29 (licence, language, last activity on GitHub). The rule: use a
 | Mautic, Listmonk | GPL-3.0, AGPL-3.0 | Email lists and campaign results (module 4) |
 | Matomo | GPL-3.0 | Web analytics, as an alternative to GA4 (module 5) |
 | Plausible | AGPL-3.0 | Privacy-friendly web analytics through its Stats API, as another alternative to GA4 (module 5) |
+| Umami | MIT | Web analytics through its API, for customers who already run Umami (module 5) |
 
 We don't run or port these because each is a whole application with its own database, logins and servers, and Climbos only needs a small slice of what each does. All but Twenty are also in other languages (Ruby, PHP, Go, Python). Twenty is TypeScript, so parts of its interface could be ported later (outside its commercially licensed files).
 
@@ -178,11 +186,11 @@ We don't run or port these because each is a whole application with its own data
 
 SEOnaut (Go; OpenSEO's TypeScript checks cover the same ground), Unlighthouse (site-wide Lighthouse; it could run on the worker server later if PageSpeed's per-page checks aren't enough), Formbricks (Livoform is our forms provider).
 
-**Core platform** (open source, used directly): Next.js, React and TypeScript (MIT, Apache-2.0), Tailwind CSS and shadcn/ui (MIT), the Convex client and components (Apache-2.0) and the Vercel AI SDK (Apache-2.0). The Convex server (`convex-backend`) is source-available under FSL; we use Convex cloud and could self-host it later.
+**Core platform** (open source, used directly): Next.js, React and TypeScript (MIT, Apache-2.0), Tailwind CSS and shadcn/ui (MIT), Supabase (Apache-2.0) and its MIT client libraries, PostgreSQL with pgvector and pg_cron (PostgreSQL licence), Drizzle (Apache-2.0), Graphile Worker (MIT) and the Vercel AI SDK (Apache-2.0). We use Supabase cloud and could self-host it later.
 
 **Not used**
 
-Temporal, Kestra, Huginn (Convex workflows do this), Metabase (charts are built into Climbos), dlt, dbt (the metric layer replaces them), CrewAI, LiteLLM (the Vercel AI SDK covers providers), Scrapy (Crawlee and Crawl4AI instead), and the self-hosting infrastructure (PostgreSQL, Valkey, Redis, MinIO, SeaweedFS, Docker Compose, Caddy). Climbos does use Docker for the worker server image, and runs Uptime Kuma for monitoring (above).
+Temporal, Kestra, Huginn (Graphile Worker on Postgres does this), Metabase (charts are built into Climbos), dlt, dbt (the metric layer replaces them), CrewAI, LangGraph.js (Mastra instead, if needed), LiteLLM (the Vercel AI SDK covers providers), Scrapy (Crawlee and Crawl4AI instead), Convex (replaced by Supabase on 2026-11-29), and other self-hosting infrastructure (Valkey, Redis, MinIO, SeaweedFS, Docker Compose, Caddy; Supabase provides the database and storage). Climbos does use Docker for the worker server image, and runs Uptime Kuma for monitoring (above).
 
 ## 5. Module by module
 
@@ -197,7 +205,7 @@ For each: where the data really comes from, what blocks it, what ships first, an
 | Piece | Plan | Rough effort |
 |---|---|---|
 | Site-audit checks (titles, meta, headings, canonicals, noindex, thin content, alt text, duplicates, redirect chains, broken links, orphans) | Port almost verbatim: pure functions over fetched HTML | 1 day |
-| Crawler helpers (robots.txt, sitemaps, throttling, URL safety) | Port; rewrite the crawl as chunked, scheduled Convex actions | 4–5 days |
+| Crawler helpers (robots.txt, sitemaps, throttling, URL safety) | Port; rewrite the crawl as chunked Graphile Worker jobs | 3–4 days |
 | DataForSEO client and per-endpoint cost table | Adapt: swap its fetch and auth, replace its billing with our credit ledger | 2–3 days |
 | Backlinks | Port | Half a day |
 | AI visibility scoring (mentions, citations, first-mention position, share of voice) | Port the scoring; collect answers through DataForSEO's AI endpoints | 3 days |
@@ -208,7 +216,7 @@ For each: where the data really comes from, what blocks it, what ships first, an
 
 Climbos adds what OpenSEO doesn't have: content briefs and drafts (OpenSEO leaves these to AI prompts), checks it skips (hreflang errors, structured-data validation), and linking search traffic to leads, orders and profit. Total for SEO parity on the core workflows: roughly 4 weeks instead of 8–10 from nothing.
 
-**3. Marketing and workflow automation.** *Data:* internal. *First:* a small set of fixed recipes (weekly report, new-review alert, competitor change alert, lapsed-customer win-back) built on Convex workflows with approval gates. *Then:* **Sim** (decided 2026-11-29) as the visual builder, so owners can change recipes or build their own across 280+ integrations; every live action still goes through Climbos approvals.
+**3. Marketing and workflow automation.** *Data:* internal. *First:* a small set of fixed recipes (weekly report, new-review alert, competitor change alert, lapsed-customer win-back) built as Graphile Worker jobs with approval gates. *Then:* **Sim** (decided 2026-11-29) as the visual builder, so owners can change recipes or build their own across 280+ integrations; every live action still goes through Climbos approvals.
 
 **4. Customer acquisition and retention.** *Data:* store customers and orders, sign-up forms, Resend delivery events. *Blockers:* each customer should verify their own sending domain (DNS work, hard for non-technical owners); Resend's plans cap domains at 10 on Pro and 1,000 on Scale ✔; a shared sending domain is easier but shares reputation. *Decided:* new customers start on a shared Climbos sending domain, with their business name and reply-to address and a low daily cap; verifying their own domain lifts the cap. Consent rules follow the strictest of the first four countries (Canada and Australia both require consent before marketing email), which matches the opted-in-only rule. *First:* welcome, abandoned cart, replenishment and win-back journeys to opted-in contacts, with unsubscribe, suppression and automatic pausing on high bounce or complaint rates. Marketing email runs on a separate Resend account from system email. A **light sales pipeline** (lead → qualified → booked or quoted → won or lost, with value) is part of the first release, because for service, agency and B2B businesses it is the only record of a sale. *Later:* social posting (each network needs its own app review), HubSpot sync.
 
@@ -268,8 +276,9 @@ Slice 1 is chosen because it needs no platform approval, delivers something usef
 | One customer's spam gets our email account suspended | Separate Resend accounts; consent attestation on import; auto-pause thresholds; no cold email |
 | AI plan quality | Benchmark from slice 1; claims must cite Facts; numbers come from code |
 | AI cost with included credits | Per-call metering into a credit ledger; cheap models for extraction, strong models for strategy; hard caps per workspace; own-key calls skip credits but are still metered |
-| Convex limits | Daily facts, not raw events; roll-ups at write time; paginated background jobs |
-| Worker server holds customer data | Per-workspace separation tested like Convex tenancy; encrypted backups with a restore drill; workspace deletion and export cover the worker; security updates on a schedule |
+| Database growth | Raw tracker events in a time-partitioned table with a retention limit; daily roll-ups; indexes starting with workspace ID; watch Supabase usage |
+| A missing row-level security policy leaks one workspace's data to another | RLS on every table, enforced by a test that fails if any table lacks it; worker queries tested to always filter by workspace |
+| Worker server holds customer data | Per-workspace separation tested like the database's row-level security; encrypted backups with a restore drill; workspace deletion and export cover the worker; security updates on a schedule |
 | Sim is a second interface | Same Google sign-in, Climbos styling where Sim allows it, links both ways; approvals stay in Climbos |
 | Public code shows attackers the rules | Security policy, tenancy tests, secret scanning, no customer data or secrets in the repo |
 | Someone else hosts our AGPL code | AGPL forces them to publish changes; the name is protected by a trademark policy; CLA keeps licensing options open |
@@ -290,8 +299,9 @@ Every question from the first review is now decided (section 1). What remains ne
 
 - Resend acceptable use policy: https://resend.com/legal/acceptable-use
 - Resend domains per plan: https://resend.com/docs/knowledge-base/how-to-add-more-domains
-- Convex limits: https://docs.convex.dev/production/state/limits
-- Convex licence: https://docs.convex.dev/self-hosting.md
+- Supabase Edge Functions limits: https://supabase.com/docs/guides/functions/limits
+- Supabase licence (Apache-2.0): https://github.com/supabase/supabase
+- Graphile Worker: https://github.com/graphile/worker
 - Meta Ad Library API: https://developers.facebook.com/docs/graph-api/reference/ads_archive/
 - Google OAuth verification: https://support.google.com/cloud/answer/13463817
 - Shopify app types: https://help.shopify.com/en/manual/apps/about-apps

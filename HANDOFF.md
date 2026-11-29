@@ -9,23 +9,24 @@ Last updated: 2026-11-29
 Climbos is an open-source growth and marketing stack for small businesses, run as a hosted service at climbos.app. The full plan, decisions and build order are in [docs/Plan.md](docs/Plan.md).
 
 - Repository: https://github.com/faisalibnislam/climbos (public, AGPL-3.0-or-later)
-- Stack: Next.js on Vercel, Convex cloud, one small worker server for Python tools, Google sign-in, Resend, AI through one provider layer
+- Stack: Next.js on Vercel, Supabase (Postgres, auth, storage), a Fly.io worker for background jobs and open-source tools, Google sign-in, Resend, AI through one provider layer
 - This repository is public. Never commit secrets, customer data or private notes.
 
 ## Current state
 
-Planning only. The repository holds the licence, README and plan. No application code, no Vercel or Convex project yet.
+Planning only. The repository holds the licence, README and plan. No application code, no Vercel, Supabase or Fly.io project yet.
 
 ## Next steps
 
 Plan and handoff updates may be pushed without asking (owner, 2026-11-29). Ask before pushing code.
 
 1. The owner's decisions are all recorded in section 1 of `docs/Plan.md`. Section 9 lists what still needs an outside answer (Shopify billing, prices, Polar metering, trademark, switch-over); none blocks slice 0.
-2. Slice 0, foundation: Next.js app, Convex project, Google sign-in, workspaces, public site with privacy policy and terms.
+2. Slice 0, foundation: Next.js app, Supabase project with row-level security, Fly.io worker with Graphile Worker, Google sign-in, workspaces, public site with privacy policy and terms.
 3. Submit the platform approvals in section 6 of the plan as soon as the public site is live.
 
 ## Change log
 
+- 2026-11-29 — Switched the backend from Convex to Supabase (Postgres, auth, storage, realtime) with Graphile Worker jobs on Fly.io; added Umami (tracker), Chronos (forecasting) and Mastra (optional agents).
 - 2026-11-29 — Added Sim (Apache-2.0, without its ee folder) on Fly.io as the visual automation builder, with approvals kept in Climbos.
 - 2026-11-29 — Added CrawlSEO (port), Plausible (connection), Lucide and the MCP SDK (libraries) to the open-source plan, and noted why the Activepieces app isn't run.
 - 2026-11-29 — Added Uptime Kuma on its own Fly.io machine to monitor climbos.app, the worker and key integrations.
