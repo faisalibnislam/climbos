@@ -34,11 +34,10 @@ Accounts: Supabase organisation climbOS (Free plan). Google Cloud project `climb
 Plan and handoff updates may be pushed without asking; ask before pushing code (owner, 2026-11-29).
 
 Owner to do:
-1. **Vercel:** replace the production `SUPABASE_SECRET_KEY` with climbos-prod's secret key, then redeploy. Until then `/api/health` reports the database down and server-key features fail.
-3. Provider apps and redirect URIs (production `https://climbos.app/api/connections/<provider>/callback`): Shopify app, Stripe App (OAuth), WooCommerce (no app needed), Gmail (Google client), Outlook (Microsoft Entra app), Bluesky OAuth key, Meta app with Marketing API review, Google Ads developer token, LinkedIn, X and Threads apps, Livoform OAuth client.
-4. Anthropic key in the admin console (API keys). Polar is skipped for now.
-5. Legal: fill `[LEGAL ENTITY NAME]` and `[POSTAL ADDRESS]` on the privacy and terms pages; legal review before managed sending.
-6. Fly.io worker: run `bash scripts/worker-secrets.sh` (copies Vercel production values, asks for the climbos-prod database password, stages them on `climbos-worker`), then `fly deploy --config apps/worker/fly.toml --ha=false` and `WORKER_ENABLED=true` on Vercel.
+1. Provider apps and redirect URIs (production `https://climbos.app/api/connections/<provider>/callback`): Shopify app, Stripe App (OAuth), WooCommerce (no app needed), Gmail (Google client), Outlook (Microsoft Entra app), Bluesky OAuth key, Meta app with Marketing API review, Google Ads developer token, LinkedIn, X and Threads apps, Livoform OAuth client.
+2. Anthropic key in the admin console (API keys). Polar is skipped for now.
+3. Legal: fill `[LEGAL ENTITY NAME]` and `[POSTAL ADDRESS]` on the privacy and terms pages; legal review before managed sending.
+4. Fly.io worker: run `bash scripts/worker-secrets.sh` in a real terminal (copies readable Vercel production values, asks you to paste the sensitive ones and the climbos-prod database password, stages them on `climbos-worker`), then `fly deploy --config apps/worker/fly.toml --ha=false` and `WORKER_ENABLED=true` on Vercel.
 
 Still to build:
 - Google Ads EU political-ads declaration; pruning stale `lead_import_batches`.
