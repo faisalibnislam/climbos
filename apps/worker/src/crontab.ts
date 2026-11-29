@@ -3,6 +3,12 @@
 
 export const CRONTAB = [
   "* * * * * journey_tick ?max=1",
+  "* * * * * publish_due_posts ?max=1",
   "*/5 * * * * sweep_job_requests ?max=1",
+  "* * * * * deliver_webhooks ?max=1",
   "17 3 * * * worker_cleanup ?max=1",
+  "41 2 * * * refresh_plan_credits ?max=1",
+  "*/5 * * * * ads_launch ?max=1",
+  "*/10 * * * * ads_guard ?max=1",
+  "23 * * * * ads_sync ?max=1",
 ].join("\n");

@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@climbos/ads": "workspace:*",
     "@climbos/commerce": "workspace:*",
     "@climbos/experiments": "workspace:*",
     "@climbos/forecast": "workspace:*",
@@ -21,7 +22,11 @@
     "@climbos/plan": "workspace:*",
     "@climbos/seo": "workspace:*",
     "@climbos/social": "workspace:*",
+    "@climbos/webhooks": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@puckeditor/core": "0.24.0",
+    "@scalar/api-reference": "1.78.1",
+    "@sentry/nextjs": "11.12.0",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.119.2",
     "next": "16.4.6",

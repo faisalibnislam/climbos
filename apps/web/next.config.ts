@@ -1,9 +1,16 @@
 import type { NextConfig } from "next";
+import { securityHeaderRoutes } from "./src/lib/security-headers";
 
 const nextConfig: NextConfig = {
-  transpilePackages: ["@climbos/seo", "@climbos/plan", "@climbos/leads", "@climbos/commerce", "@climbos/metrics", "@climbos/forecast", "@climbos/messaging", "@climbos/experiments", "@climbos/journeys", "@climbos/social", "@climbos/insights"],
+  // The API docs route reads Scalar's bundle from disk at runtime; make sure Vercel ships it.
+  outputFileTracingIncludes: { "/docs/api/scalar.js": ["./node_modules/@scalar/api-reference/dist/browser/standalone.js"] },
+  transpilePackages: ["@climbos/ads", "@climbos/seo", "@climbos/plan", "@climbos/leads", "@climbos/commerce", "@climbos/metrics", "@climbos/forecast", "@climbos/messaging", "@climbos/experiments", "@climbos/journeys", "@climbos/social", "@climbos/insights", "@climbos/webhooks"],
   /* config options here */
   cacheComponents: true,
+  // Security headers (CSP, HSTS, framing, referrer); see src/lib/security-headers.ts.
+  async headers() {
+    return securityHeaderRoutes(process.env);
+  },
   partialPrefetching: true,
   turbopack: {
     rules: {

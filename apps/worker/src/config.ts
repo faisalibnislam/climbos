@@ -14,6 +14,15 @@ export type Config = {
   logLevel: Level;
   /** The journey send runner. Off (the tick does nothing) unless all of these are set. */
   journeys: JourneysConfig | undefined;
+  /** Social posting (publish_due_posts). Without CONNECTIONS_KEY every post is a dry run. */
+  social: SocialConfig;
+};
+
+export type SocialConfig = {
+  /** CONNECTIONS_KEY, the same key the web app seals connections with. Never logged. */
+  connectionsKey: Buffer | undefined;
+  /** For renewing X and LinkedIn tokens; optional (without them those accounts need reconnecting when tokens expire). */
+  refreshClients: { x?: { clientId: string; clientSecret: string }; linkedin?: { clientId: string; clientSecret: string } };
 };
 
 export type JourneysConfig = {
@@ -55,6 +64,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     pagespeedApiKey: env.PAGESPEED_API_KEY?.trim() || undefined,
     logLevel: parseLevel(env.LOG_LEVEL),
     journeys: readJourneys(env, bad),
+    social: readSocial(env, bad),
   };
   if (bad.length) throw new ConfigError(`Worker settings are not valid: ${bad.join("; ")}.`);
   return config;
@@ -74,4 +84,22 @@ function readJourneys(env: NodeJS.ProcessEnv, bad: string[]): JourneysConfig | u
   if (!/^https?:\/\/[^/]+/.test(appUrl)) bad.push("APP_URL must be the app's public address, like https://climbos.app");
   if (bad.length > before) return undefined;
   return { supabaseUrl, supabaseSecretKey, unsubscribeSecret, appUrl, fromEmail: env.JOURNEYS_FROM_EMAIL?.trim() ?? "" };
+}
+
+function readSocial(env: NodeJS.ProcessEnv, bad: string[]): SocialConfig {
+  const raw = env.CONNECTIONS_KEY?.trim() ?? "";
+  let connectionsKey: Buffer | undefined;
+  if (raw) {
+    const k = Buffer.from(raw, "base64");
+    if (k.length === 32) connectionsKey = k;
+    else bad.push("CONNECTIONS_KEY must be 32 bytes, base64-encoded (openssl rand -base64 32)");
+  }
+  const pair = (id: string, secret: string) => {
+    const clientId = env[id]?.trim() ?? "";
+    const clientSecret = env[secret]?.trim() ?? "";
+    return clientId && clientSecret ? { clientId, clientSecret } : undefined;
+  };
+  const x = pair("X_CLIENT_ID", "X_CLIENT_SECRET");
+  const linkedin = pair("LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET");
+  return { connectionsKey, refreshClients: { ...(x ? { x } : {}), ...(linkedin ? { linkedin } : {}) } };
 }

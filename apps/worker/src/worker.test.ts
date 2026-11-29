@@ -86,7 +86,7 @@ describe("crontab", () => {
   it("parses and only names tasks that exist", () => {
     const items = parseCrontab(CRONTAB);
     const handlers = buildHandlers({ db: {} as Database, log, leads: {} as any, audits: {} as any });
-    expect(items.map((i) => i.task).sort()).toEqual(["journey_tick", "sweep_job_requests", "worker_cleanup"]);
+    expect(items.map((i) => i.task).sort()).toEqual(["ads_guard", "ads_launch", "ads_sync", "deliver_webhooks", "journey_tick", "publish_due_posts", "refresh_plan_credits", "sweep_job_requests", "worker_cleanup"]);
     for (const i of items) expect(handlers[i.task]).toBeTypeOf("function");
   });
 });

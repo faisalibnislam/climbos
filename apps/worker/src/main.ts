@@ -8,6 +8,7 @@ import { auditSite, pageSpeed } from "@climbos/seo";
 import { ConfigError, readConfig } from "./config";
 import { CRONTAB } from "./crontab";
 import { createDatabase, createPool, pgTransact } from "./db";
+import { startErrorTracking } from "./errors";
 import { createHealthServer, makeHealthCheck, type HealthState } from "./health";
 import { makeRunDue } from "./journeys";
 import { createLog, parseLevel, type Level } from "./log";
@@ -25,6 +26,11 @@ async function main() {
     process.exit(1);
   }
   const log = createLog({ level: config.logLevel });
+  // Reports to GlitchTip only when SENTRY_DSN is set.
+  const errors = await startErrorTracking().catch((e) => {
+    log.warn("error tracking could not start", { error: e });
+    return { capture: () => {}, flush: async () => {} };
+  });
   const pool = createPool(config);
   pool.on("error", (e) => log.error("database pool error", { error: e }));
   pool.on("connect", (client) => client.on("error", (e) => log.error("database client error", { error: e })));
@@ -34,7 +40,9 @@ async function main() {
   const health = createHealthServer(
     makeHealthCheck({ state: () => state, ping: () => pool.query("select 1").then(() => undefined) }),
   );
-  health.listen(config.port, "0.0.0.0");
+  // "::" is dual-stack: Fly's proxy checks over IPv4, and Uptime Kuma reaches
+  // climbos-worker.internal over the IPv6 private network.
+  health.listen(config.port, "::");
   await once(health, "listening");
   log.info("health endpoint listening", { port: config.port });
 
@@ -53,6 +61,12 @@ async function main() {
     },
     // Without the journeys settings the tick does nothing (see tasks/journey-tick.ts).
     journeys: config.journeys ? { runDue: makeRunDue(config.journeys, log) } : {},
+    // Without CONNECTIONS_KEY social posts are a dry run (see tasks/publish-posts.ts).
+    social: {
+      connectionsKey: config.social.connectionsKey,
+      refreshClients: config.social.refreshClients,
+      fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(60_000) }) as never,
+    },
   });
 
   let runner: Runner;
@@ -67,11 +81,17 @@ async function main() {
     });
   } catch (e) {
     log.error("could not start the job runner", { error: e });
+    errors.capture(e);
+    await errors.flush();
     health.close();
     await pool.end().catch(() => {});
     process.exit(1);
   }
   state = "running";
+  // Report a job only when it has failed for good, never with its payload.
+  runner.events.on("job:failed", ({ job, error }) =>
+    errors.capture(error, { task: job.task_identifier, jobId: String(job.id), attempts: job.attempts }),
+  );
   log.info("worker running", { concurrency: config.concurrency });
 
   // Pick up anything recorded before the queue existed.
@@ -98,6 +118,7 @@ async function main() {
       }
       await new Promise<void>((r) => health.close(() => r()));
       await pool.end().catch(() => {});
+      await errors.flush();
       log.info("stopped");
       process.exit(code);
     })();
@@ -108,10 +129,12 @@ async function main() {
   process.on("SIGINT", () => void shutdown("SIGINT"));
   process.on("unhandledRejection", (e) => {
     log.error("unhandled rejection", { error: e });
+    errors.capture(e);
     void shutdown("unhandledRejection", 1);
   });
   runner.promise.catch((e) => {
     log.error("job runner crashed", { error: e });
+    errors.capture(e);
     void shutdown("runner crashed", 1);
   });
 }
