@@ -1,0 +1,69 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import { Card, EmptyState, Pill } from "@/components/ui";
+import { IconUsers } from "@/components/icons";
+import { createClient } from "@/lib/supabase/server";
+import { workspaceBySlug } from "@/lib/workspaces";
+import { PageSkeleton } from "../../page-header";
+
+export const metadata: Metadata = { title: "People" };
+
+export default function Contacts({ params }: { params: Promise<{ slug: string }> }) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <ContactsContent params={params} />
+    </Suspense>
+  );
+}
+
+const consentLabel = { opted_in: ["Opted in", "good"], customer: ["Customer", "good"], legitimate_interest: ["Business interest", "info"], none: ["No consent yet", "neutral"] } as const;
+
+async function ContactsContent({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const ws = await workspaceBySlug(slug);
+  if (!ws) notFound();
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("contacts")
+    .select("id, full_name, role, email, email_status, consent, company_id, companies(name)")
+    .eq("workspace_id", ws.id)
+    .order("created_at", { ascending: false })
+    .limit(500);
+
+  return (
+    <div className="p-6">
+      {!data?.length ? (
+        <EmptyState icon={<IconUsers />} title="No people yet" body="People appear here when you enrich a company from its website, or when someone fills in one of your forms." />
+      ) : (
+        <Card className="overflow-x-auto">
+          <table className="w-full min-w-[680px] text-[13px]">
+            <thead>
+              <tr className="border-b border-line text-left text-xs text-fg-3">
+                <th className="px-4 py-2 font-medium">Name</th>
+                <th className="px-4 py-2 font-medium">Company</th>
+                <th className="px-4 py-2 font-medium">Email</th>
+                <th className="px-4 py-2 font-medium">Permission to email</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((p) => {
+                const [label, tone] = consentLabel[p.consent as keyof typeof consentLabel] ?? consentLabel.none;
+                const company = p.companies as unknown as { name: string } | null;
+                return (
+                  <tr key={p.id} className="border-b border-line last:border-0 hover:bg-hover">
+                    <td className="px-4 py-2.5"><p className="font-medium">{p.full_name ?? "–"}</p><p className="text-xs text-fg-3">{p.role}</p></td>
+                    <td className="px-4 py-2.5">{company && p.company_id ? <Link href={`/app/${slug}/leads/companies/${p.company_id}`} className="hover:underline">{company.name}</Link> : "–"}</td>
+                    <td className="px-4 py-2.5 font-mono text-xs">{p.email ?? "–"}</td>
+                    <td className="px-4 py-2.5"><Pill tone={tone}>{label}</Pill></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </Card>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,78 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { auditSite, normaliseSiteUrl, pageSpeed } from "@climbos/seo";
+import { buildPlan, validatePlan, type BusinessProfile } from "@climbos/plan";
+import { createClient } from "@/lib/supabase/server";
+import { workspaceBySlug } from "@/lib/workspaces";
+import type { FormState } from "./actions";
+
+/**
+ * Slice 1: crawl the site, check speed, build the ranked plan and store it.
+ * Runs as the signed-in editor; the database functions enforce who may do it.
+ */
+export async function runAudit(_: FormState, fd: FormData): Promise<FormState> {
+  const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
+  if (!ws) return { error: "Workspace not found." };
+  if (ws.role === "viewer") return { error: "Viewers can't run audits. Ask an owner or editor." };
+
+  const url = normaliseSiteUrl(String(fd.get("url") ?? ""));
+  if (!url) return { error: "Enter a public website address, like acme.com." };
+
+  const supabase = await createClient();
+  const { data: auditId, error: startError } = await supabase.rpc("start_site_audit", { ws: ws.id, site_url: url });
+  if (startError || !auditId) return { error: startError?.message ?? "We couldn't start the audit." };
+
+  try {
+    const [audit, speed, profileRow] = await Promise.all([
+      auditSite(url, { maxPages: 30, timeBudgetMs: 40_000 }),
+      pageSpeed(url, { strategy: "mobile", apiKey: process.env.PAGESPEED_API_KEY }).catch(() => null),
+      supabase
+        .from("business_profiles")
+        .select("website_url, business_model, offerings, customers, locations, channels, goal")
+        .eq("workspace_id", ws.id)
+        .maybeSingle(),
+    ]);
+    const p = profileRow.data;
+    const profile: BusinessProfile = {
+      websiteUrl: p?.website_url ?? url,
+      businessModel: p?.business_model ?? null,
+      offerings: p?.offerings ?? null,
+      customers: p?.customers ?? null,
+      locations: p?.locations ?? [],
+      channels: p?.channels ?? [],
+      goal: p?.goal ?? null,
+    };
+    const plan = buildPlan({ audit, profile, pageSpeed: speed });
+    const check = validatePlan(plan, audit, { pageSpeed: speed, profile });
+    if (!check.ok) throw new Error(`Plan failed its evidence check: ${check.problems.join("; ")}`);
+
+    const { error } = await supabase.rpc("finish_site_audit", {
+      audit_id: auditId,
+      result: {
+        score: audit.stats.score,
+        stats: audit.stats,
+        pagespeed: speed,
+        issues: audit.issues,
+        pages: audit.pages.slice(0, 200),
+        plan: { summary: plan.summary, items: plan.items },
+      },
+    });
+    if (error) throw new Error(error.message);
+    refresh();
+    return { ok: "Audit finished." };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "Unknown error";
+    await supabase.rpc("fail_site_audit", { audit_id: auditId, message });
+    refresh();
+    return { error: "The audit didn't finish. The site may be blocking crawlers or responding slowly. Please try again." };
+  }
+}
+
+export async function setPlanItemStatus(fd: FormData): Promise<void> {
+  const supabase = await createClient();
+  const status = String(fd.get("status") ?? "");
+  if (!["suggested", "accepted", "dismissed", "done"].includes(status)) return;
+  await supabase.rpc("set_plan_item_status", { item_id: String(fd.get("id") ?? ""), new_status: status });
+  refresh();
+}

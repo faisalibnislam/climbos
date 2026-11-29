@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { Card, Pill } from "@/components/ui";
+import { Card } from "@/components/ui";
 import { IconArrowUpRight, IconCoins, IconGlobe, IconInbox, IconSpark, IconTarget } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { BUSINESS_MODELS, workspaceBySlug } from "@/lib/workspaces";
@@ -56,9 +56,9 @@ async function OverviewContent({ params }: { params: Promise<{ slug: string }> }
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
             <div>
               <p className="text-[13px] font-medium">Your first growth plan</p>
-              <p className="text-xs text-fg-3">Arrives next: paste your website and Climbos audits it.</p>
+              <p className="text-xs text-fg-3">Run an audit of your website to build it.</p>
             </div>
-            <Pill tone="info">Coming in slice 1</Pill>
+            <Link href={`/app/${slug}/plan`} className="text-[13px] font-medium text-sage hover:underline">Open growth plan →</Link>
           </div>
           <ul>
             {[

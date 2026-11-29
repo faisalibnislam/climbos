@@ -27,7 +27,7 @@ export async function proxy(request: NextRequest) {
   const signedIn = Boolean(data?.claims?.sub);
   const path = request.nextUrl.pathname;
   const needsSignIn =
-    path === "/app" || path.startsWith("/app/") || path.startsWith("/onboarding") || path.startsWith("/invite/");
+    path === "/app" || path.startsWith("/app/") || path.startsWith("/onboarding") || path.startsWith("/invite/") || path === "/admin" || path.startsWith("/admin/");
 
   if (needsSignIn && !signedIn) {
     const signIn = request.nextUrl.clone();
