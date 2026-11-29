@@ -1,0 +1,288 @@
+"use client";
+
+import { useActionState, useRef, useState, useSyncExternalStore } from "react";
+import {
+  RULES,
+  adaptPost,
+  bestTimes,
+  countLength,
+  nextBestSlot,
+  validatePost,
+  type BusinessType,
+  type Network,
+} from "@climbos/social";
+import { saveContent } from "@/app/content-actions";
+import type { FormState } from "@/app/actions";
+import { Button, Card, Eyebrow, Field, inputClass, textareaClass } from "@/components/ui";
+import { IconCheck, IconX } from "@/components/icons";
+import { CHANNELS, KINDS, cleanChannels, goesOut, textFor, type ContentKind, type ContentStatus } from "@/lib/content";
+
+export type EditorValues = {
+  id: string;
+  title: string;
+  body: string;
+  kind: ContentKind;
+  channels: string[];
+  channelText: Record<string, string>;
+  scheduledAt: string | null;
+  status: ContentStatus;
+  media: string[];
+  ownerId: string | null;
+  campaignId: string | null;
+  planItemId: string | null;
+};
+
+type Option = { id: string; label: string };
+
+const subscribe = () => () => {};
+const useIsClient = () => useSyncExternalStore(subscribe, () => true, () => false);
+
+const p2 = (n: number) => String(n).padStart(2, "0");
+/** An instant as a datetime-local value in the viewer's time zone. */
+function toLocal(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
+}
+
+const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+export function ContentEditor({
+  slug,
+  values,
+  readOnly,
+  businessType,
+  campaigns,
+  planItems,
+  people,
+}: {
+  slug: string;
+  values: EditorValues;
+  readOnly: boolean;
+  businessType: BusinessType;
+  campaigns: Option[];
+  planItems: Option[];
+  people: Option[];
+}) {
+  const [state, dispatch, pending] = useActionState<FormState, FormData>(saveContent, undefined);
+  const isClient = useIsClient();
+  const when = useRef<HTMLInputElement>(null);
+  const [kind, setKind] = useState<ContentKind>(values.kind);
+  const [body, setBody] = useState(values.body);
+  const [channels, setChannels] = useState<Network[]>(cleanChannels(values.channels));
+  const [own, setOwn] = useState<Record<string, string>>(values.channelText);
+  const [editing, setEditing] = useState<Record<string, boolean>>(() => Object.fromEntries(Object.keys(values.channelText).map((c) => [c, true])));
+  const [media, setMedia] = useState(values.media.join("\n"));
+
+  const outgoing = goesOut(kind, channels);
+  const scheduledLocked = values.status === "scheduled" && outgoing;
+  const statusOptions: ContentStatus[] = outgoing ? ["idea", "draft", "cancelled"] : ["idea", "draft", "scheduled", "published", "cancelled"];
+  const mediaList = media
+    .split(/\r?\n/)
+    .map((u) => u.trim())
+    .filter(Boolean)
+    .map((url) => ({ url }));
+
+  const checks = channels.map((c) => {
+    const text = textFor(body, own, c);
+    // There's no alt text field yet, so its reminder isn't shown here.
+    const problems = validatePost(text, c, mediaList).filter((p) => p.code !== "missing_alt_text");
+    return { c, text, length: countLength(text, c), problems };
+  });
+  const blocked = checks.some((x) => x.problems.some((p) => p.severity === "error"));
+  const canRequest = !readOnly && outgoing && (values.status === "idea" || values.status === "draft");
+
+  const toggle = (c: Network) => setChannels((cs) => (cs.includes(c) ? cs.filter((x) => x !== c) : cleanChannels([...cs, c])));
+
+  const suggest = () => {
+    const first = channels[0];
+    if (!first || !when.current) return;
+    const now = new Date();
+    const slot = nextBestSlot(first, businessType, { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate(), hour: now.getHours() });
+    if (slot) when.current.value = `${slot.year}-${p2(slot.month)}-${p2(slot.day)}T${p2(slot.hour)}:00`;
+  };
+
+  const action = (fd: FormData) => {
+    const local = String(fd.get("when") ?? "");
+    fd.set("scheduled_at", local ? new Date(local).toISOString() : "");
+    dispatch(fd);
+  };
+
+  const times = channels[0] ? bestTimes(channels[0], businessType) : null;
+
+  return (
+    <form action={action} className="grid gap-4 lg:grid-cols-[1fr_320px]">
+      <input type="hidden" name="slug" value={slug} />
+      <input type="hidden" name="id" value={values.id} />
+      <fieldset disabled={readOnly} className="contents">
+        <div className="flex flex-col gap-4">
+          <Card className="flex flex-col gap-3 p-4">
+            <Field label="Title" hint="For your calendar; it isn't posted.">
+              <input name="title" defaultValue={values.title} required maxLength={200} className={inputClass} />
+            </Field>
+            <Field label="Text" hint={channels.length ? "Used for every channel unless you write a version for one below." : undefined}>
+              <textarea name="body" value={body} onChange={(e) => setBody(e.target.value)} rows={6} maxLength={20000} className={textareaClass} />
+            </Field>
+            <fieldset className="flex flex-col gap-1.5">
+              <legend className="mb-1.5 text-[13px] font-medium">Channels</legend>
+              <div className="flex flex-wrap gap-x-3 gap-y-1">
+                {CHANNELS.map((c) => (
+                  <label key={c.value} className="flex items-center gap-1.5 text-[13px] text-fg-2">
+                    <input type="checkbox" name="channels" value={c.value} checked={channels.includes(c.value)} onChange={() => toggle(c.value)} className="accent-[var(--leaf)]" />
+                    {c.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </Card>
+
+          {checks.map(({ c, text, length, problems }) => {
+            const r = RULES[c];
+            const over = length > r.maxLength;
+            return (
+              <Card key={c} className="flex flex-col gap-2 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-[14px]">{r.label}</h3>
+                  <span className={`tnum text-xs ${over ? "font-medium text-red" : "text-fg-3"}`}>
+                    {length.toLocaleString("en")} / {r.maxLength.toLocaleString("en")}
+                  </span>
+                </div>
+                {editing[c] ? (
+                  <textarea
+                    name={`text_${c}`}
+                    value={own[c] ?? body}
+                    onChange={(e) => setOwn((o) => ({ ...o, [c]: e.target.value }))}
+                    rows={4}
+                    aria-label={`Text for ${r.label}`}
+                    className={textareaClass}
+                  />
+                ) : (
+                  <p className="whitespace-pre-wrap rounded-md bg-surface-2 px-3 py-2 text-[13px] text-fg-2">{text || "Nothing written yet."}</p>
+                )}
+                {problems.length ? (
+                  <ul className="flex flex-col gap-1">
+                    {problems.map((p) => (
+                      <li key={p.code} className={`flex items-start gap-1.5 text-xs ${p.severity === "error" ? "text-red" : "text-amber"}`}>
+                        <IconX className="mt-px size-3 shrink-0" /> {p.message}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="flex items-center gap-1.5 text-xs text-sage"><IconCheck className="size-3" /> Fits {r.label}.</p>
+                )}
+                <div className="flex flex-wrap gap-1">
+                  {!editing[c] ? (
+                    <Button type="button" variant="ghost" size="sm" onClick={() => { setEditing((e) => ({ ...e, [c]: true })); setOwn((o) => ({ ...o, [c]: o[c] ?? body })); }}>
+                      Write a version for {r.label}
+                    </Button>
+                  ) : (
+                    <Button type="button" variant="ghost" size="sm" onClick={() => { setEditing((e) => ({ ...e, [c]: false })); setOwn((o) => { const n = { ...o }; delete n[c]; return n; }); }}>
+                      Use the main text
+                    </Button>
+                  )}
+                  {over ? (
+                    <Button type="button" variant="ghost" size="sm" onClick={() => { setEditing((e) => ({ ...e, [c]: true })); setOwn((o) => ({ ...o, [c]: adaptPost(text, c).text })); }}>
+                      Trim to fit
+                    </Button>
+                  ) : null}
+                </div>
+                <p className="text-xs text-fg-3">{r.linkNote}</p>
+              </Card>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-col gap-4">
+          <Card className="flex flex-col gap-3 p-4">
+            <Field label="Kind">
+              <select name="kind" value={kind} onChange={(e) => setKind(e.target.value as ContentKind)} className={inputClass}>
+                {KINDS.map((k) => (
+                  <option key={k.value} value={k.value}>{k.label}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="When" hint="In your time zone.">
+              {isClient ? (
+                <input ref={when} name="when" type="datetime-local" defaultValue={toLocal(values.scheduledAt)} className={inputClass} />
+              ) : (
+                <div className="h-9 rounded-md border border-line-2 bg-surface" />
+              )}
+            </Field>
+            {times ? (
+              <div className="flex flex-col gap-1 rounded-md bg-surface-2 px-3 py-2">
+                <Eyebrow>Suggested times for {RULES[times.network].label}</Eyebrow>
+                {times.windows.map((w, i) => (
+                  <p key={i} className="text-xs text-fg-2">
+                    {w.days.map((d) => DAY_NAMES[d]).join(", ")} at {w.hours.map((h) => `${p2(h)}:00`).join(", ")}
+                  </p>
+                ))}
+                <p className="text-xs text-fg-3">{times.note}</p>
+                <Button type="button" variant="ghost" size="sm" className="self-start" onClick={suggest}>Use the next one</Button>
+              </div>
+            ) : null}
+            <Field label="Status" hint={outgoing ? "Scheduling needs an approval." : undefined}>
+              {scheduledLocked || (outgoing && values.status === "published") ? (
+                <>
+                  <input type="hidden" name="status" value={values.status} />
+                  <p className="text-[13px] text-fg-2">{values.status === "scheduled" ? "Scheduled (approved)" : "Published"}</p>
+                </>
+              ) : (
+                <select name="status" defaultValue={statusOptions.includes(values.status) ? values.status : "draft"} className={inputClass}>
+                  {statusOptions.map((st) => (
+                    <option key={st} value={st}>{st[0]!.toUpperCase() + st.slice(1)}</option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          </Card>
+
+          <Card className="flex flex-col gap-3 p-4">
+            <Field label="Images and videos" hint="One https:// link per line, up to 10.">
+              <textarea name="media" value={media} onChange={(e) => setMedia(e.target.value)} rows={3} className={textareaClass} placeholder="https://" />
+            </Field>
+            <Field label="Owner">
+              <select name="owner_id" defaultValue={values.ownerId ?? ""} className={inputClass}>
+                <option value="">Nobody</option>
+                {people.map((p) => (
+                  <option key={p.id} value={p.id}>{p.label}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Campaign">
+              <select name="campaign_id" defaultValue={values.campaignId ?? ""} className={inputClass}>
+                <option value="">None</option>
+                {campaigns.map((c) => (
+                  <option key={c.id} value={c.id}>{c.label}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Growth plan item">
+              <select name="plan_item_id" defaultValue={values.planItemId ?? ""} className={inputClass}>
+                <option value="">None</option>
+                {planItems.map((p) => (
+                  <option key={p.id} value={p.id}>{p.label}</option>
+                ))}
+              </select>
+            </Field>
+          </Card>
+
+          {!readOnly ? (
+            <Card className="flex flex-col gap-2 p-4">
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" name="intent" value="save" variant="secondary" disabled={pending}>Save</Button>
+                {canRequest ? (
+                  <Button type="submit" name="intent" value="request" disabled={pending || blocked || channels.length === 0}>
+                    Save and ask for approval
+                  </Button>
+                ) : null}
+              </div>
+              {canRequest && blocked ? <p className="text-xs text-fg-3">Fix the problems in red first.</p> : null}
+              {state?.error ? <p role="alert" className="text-xs text-red">{state.error}</p> : null}
+              {state?.ok ? <p className="text-xs text-sage">{state.ok}</p> : null}
+            </Card>
+          ) : null}
+        </div>
+      </fieldset>
+    </form>
+  );
+}

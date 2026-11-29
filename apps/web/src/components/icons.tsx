@@ -28,3 +28,6 @@ export const IconGlobe = (p: SVGProps<SVGSVGElement>) => <I {...p}><circle cx="8
 export const IconChart = (p: SVGProps<SVGSVGElement>) => <I {...p}><path d="M2.5 13.5h11M4.5 11V8M8 11V4.5M11.5 11V6.5" /></I>;
 export const IconTrend = (p: SVGProps<SVGSVGElement>) => <I {...p}><path d="m2.5 11.5 3.5-3.5 2.5 2.5 5-5.5M10 5h3.5v3.5" /></I>;
 export const IconFlask = (p: SVGProps<SVGSVGElement>) => <I {...p}><path d="M6.25 2.5h3.5M6.75 2.5v4L3 12.6a.6.6 0 0 0 .5.9h9a.6.6 0 0 0 .5-.9L9.25 6.5v-4M4.6 10h6.8" /></I>;
+export const IconCalendar = (p: SVGProps<SVGSVGElement>) => <I {...p}><rect x="2.5" y="3.5" width="11" height="10" rx="1.5" /><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" /></I>;
+export const IconLayout = (p: SVGProps<SVGSVGElement>) => <I {...p}><rect x="2.5" y="2.5" width="11" height="11" rx="1.5" /><path d="M2.5 6h11M6.5 6v7.5" /></I>;
+export const IconChat = (p: SVGProps<SVGSVGElement>) => <I {...p}><path d="M3 3.5h10a.5.5 0 0 1 .5.5v6.5a.5.5 0 0 1-.5.5H7l-3 2.5V11H3a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z" /></I>;

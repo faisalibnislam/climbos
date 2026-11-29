@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { IconChart, IconCoins, IconFlask, IconHome, IconInbox, IconMail, IconSettings, IconSpark, IconTarget, IconTrend, IconUsers } from "@/components/icons";
+import { IconCalendar, IconChart, IconChat, IconLayout, IconCoins, IconFlask, IconHome, IconInbox, IconMail, IconSettings, IconSpark, IconTarget, IconTrend, IconUsers } from "@/components/icons";
 
 type Item = { href: string; label: string; icon: typeof IconHome; soon?: boolean };
 
@@ -15,6 +15,9 @@ const items: Item[] = [
   { href: "/leads", label: "Leads", icon: IconTarget },
   { href: "/partners", label: "Partners", icon: IconUsers },
   { href: "/journeys", label: "Journeys", icon: IconMail },
+  { href: "/calendar", label: "Content", icon: IconCalendar },
+  { href: "/pages", label: "Landing pages", icon: IconLayout },
+  { href: "/insights", label: "Customer insights", icon: IconChat },
   { href: "/experiments", label: "Experiments", icon: IconFlask },
   { href: "/approvals", label: "Approvals", icon: IconInbox },
   { href: "/team", label: "Team", icon: IconUsers },
