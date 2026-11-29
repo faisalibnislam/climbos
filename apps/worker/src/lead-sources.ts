@@ -90,7 +90,19 @@ export function makeCombinedFind(deps: CombinedFindDeps) {
       }
     };
     report({ stage: "Looking up the place", detail: input.place, percent: 5 });
-    const area = await deps.area(input);
+    // Geocoding can take a while when the public servers are busy: keep the bar moving.
+    let lookup = 5;
+    const lookupTicker = setInterval(() => {
+      lookup = Math.min(14, lookup + (14 - lookup) * 0.2);
+      report({
+        stage: "Looking up the place",
+        detail: input.place,
+        percent: lookup,
+      });
+    }, 2_000);
+    const area = await deps
+      .area(input)
+      .finally(() => clearInterval(lookupTicker));
     if (area.areas?.length)
       report({
         stage: "Picking the largest cities",
@@ -119,7 +131,7 @@ export function makeCombinedFind(deps: CombinedFindDeps) {
       : (area.place.name.split(",")[0] ?? input.place);
     report({
       stage: "Searching the map",
-      detail: `OpenStreetMap${deps.overture ? " and Overture Maps" : ""}${deps.web ? ", plus the web" : ""} · ${where}`,
+      detail: `OpenStreetMap${deps.overture ? " and Overture Maps" : ""} · ${where}`,
       percent: 25,
     });
     // The bar creeps forward while the sources answer (they report nothing themselves).
@@ -128,7 +140,7 @@ export function makeCombinedFind(deps: CombinedFindDeps) {
       creep = Math.min(85, creep + (85 - creep) * 0.12);
       report({
         stage: "Searching the map",
-        detail: `OpenStreetMap${deps.overture ? " and Overture Maps" : ""}${deps.web ? ", plus the web" : ""} · ${where}`,
+        detail: `OpenStreetMap${deps.overture ? " and Overture Maps" : ""} · ${where}`,
         percent: creep,
       });
     }, 2_000);
