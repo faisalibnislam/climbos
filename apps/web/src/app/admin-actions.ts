@@ -198,3 +198,30 @@ export async function saveAllSendingLimits(_: FormState, fd: FormData): Promise<
   refresh();
   return { ok: "Limits saved. They apply to every workspace." };
 }
+
+// ---------------------------------------------------------------------------
+// Invite-only access: demo requests and allowed emails
+// ---------------------------------------------------------------------------
+
+export async function handleDemoRequest(_: FormState, fd: FormData): Promise<FormState> {
+  const req = id(fd);
+  if (!req) return { error: "Request not found." };
+  const approve = text(fd, "approve", 5) === "true";
+  return run(
+    "admin_handle_demo_request",
+    { req, approve },
+    approve ? "Approved. They can sign in with Google using that email now." : "Declined.",
+  );
+}
+
+export async function allowSignup(_: FormState, fd: FormData): Promise<FormState> {
+  const email = text(fd, "email", 254).toLowerCase();
+  if (!EMAIL.test(email)) return { error: "Enter a valid email address." };
+  return run("admin_allow_signup", { email_in: email, note_in: text(fd, "note", 300) || null }, `${email} can sign in now.`);
+}
+
+export async function removeAllowedSignup(_: FormState, fd: FormData): Promise<FormState> {
+  const email = text(fd, "email", 254).toLowerCase();
+  if (!EMAIL.test(email)) return { error: "Email not found." };
+  return run("admin_remove_allowed_signup", { email_in: email }, "Removed from the list.");
+}

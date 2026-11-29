@@ -14,17 +14,18 @@ climbOS is an open-source growth and marketing stack for small businesses, run a
 
 ## Current state
 
-**Live at https://climbos.app** (Vercel project `climbos`, pushes to `main` deploy production) on Supabase **climbos-prod** (`hseicaenjxcsitujchxv`). **climbos-dev** (`ypoutybzrovnotpscrll`) is for local work. Both databases have every migration through `20261129340000_ux.sql`, applied with `supabase db push`. `pnpm -r typecheck`, `pnpm lint`, `pnpm vitest run` (117 files, 1,169 tests, including RLS and grant tests on PGlite, `tests/db.ts`) and `next build` all pass.
+**Live at https://climbos.app** (Vercel project `climbos`, pushes to `main` deploy production) on Supabase **climbos-prod** (`hseicaenjxcsitujchxv`). **climbos-dev** (`ypoutybzrovnotpscrll`) is for local work. Both databases have every migration through `20261129350000_import_consent.sql` (dev also has `20261129361000`), applied with `supabase db push`. `pnpm -r typecheck`, `pnpm lint`, `pnpm vitest run` (121 files, 1,197 tests, including RLS and grant tests on PGlite, `tests/db.ts`) and `next build` all pass.
 
 App (`apps/web`, Next.js 16 with cacheComponents): public site and pricing, Google sign-in, onboarding, workspace shell, Overview, growth plan (crawl + PageSpeed), Measure (Search Console and GA4), Money and Forecast (Shopify, WooCommerce, Stripe), Leads (OpenStreetMap search, enrichment, companies, people, lists, CSV import, pipeline board, outreach), Partners, Journeys, Experiments, content calendar and social posting, landing pages (Puck), ads (Meta/Google, owner-approved spend, caps, guard), AI strategist (credits), customer insights, notifications, Connected accounts page, public API + MCP + webhooks, staff admin console (`/admin`).
 
 Product rules (owner, 2026-11-29):
+- **Invite-only, no public sign-up.** Visitors request a demo at `/demo`; staff approve requests (or allow emails) in the admin console under Demo requests. Workspace invitees can always sign in. The platform setting `signups_open` (false) opens it to everyone. Enforced by the Auth hook `public.hook_before_user_created` and by the sign-in callback (`my_access_allowed`). Billing (Polar) is skipped for now: staff set plans and credits in the admin console, and the billing page shows no checkout.
 - Customers never configure anything technical. Connections are one-click only; technical settings are admin-only; sender name and address come from the business profile.
 - **Cold outreach sends only from the customer's own Gmail or Outlook.** Managed (climbOS-pool) sending is off behind the platform setting `outreach_managed_enabled` (default false) until a lawyer reviews it. Don't switch it on without that review.
 
 Security model (migration `20261129320000`): default privileges revoked; every function is regranted from an allowlist pinned in `tests/grants.test.ts`, so a new function granted to `authenticated` must be added there. Connection settings change only through `set_connection_settings`, and errors through `record_connection_error`. Consent is stored with evidence (`contact_consents`); `erase_contact`, retention pruning, and workspace and account deletion are in place.
 
-Worker (`apps/worker`, Graphile Worker): named queues per task, claimed ad launches with holds, per-channel post claims, no blind email resends, capped media downloads, abort on shutdown. **Not deployed yet**, so the web app runs lead search, audits and syncs inline. With `WORKER_ENABLED=true`, store syncs, "Build segments" (`commerce_sync`) and Livoform imports (`livoform_import`) also run there, as the requester, through the same shared code as the inline path.
+Worker (`apps/worker`, Graphile Worker): named queues per task, claimed ad launches with holds, per-channel post claims, no blind email resends, capped media downloads, abort on shutdown. Fly app `climbos-worker` (personal org, `iad`) is created and its image builds; **not deployed yet** (waits for secrets via `scripts/worker-secrets.sh`), so the web app runs lead search, audits and syncs inline. With `WORKER_ENABLED=true`, store syncs, "Build segments" (`commerce_sync`) and Livoform imports (`livoform_import`) also run there, as the requester, through the same shared code as the inline path.
 
 Accounts: Supabase organisation climbOS (Free plan). Google Cloud project `climbos` with the OAuth client "Climbos web (Supabase)". The owner keeps all passwords and secrets.
 
@@ -34,11 +35,11 @@ Plan and handoff updates may be pushed without asking; ask before pushing code (
 
 Owner to do:
 1. **Vercel:** replace the production `SUPABASE_SECRET_KEY` with climbos-prod's secret key, then redeploy. Until then `/api/health` reports the database down and server-key features fail.
-2. Supabase climbos-prod → JWT Keys: confirm the ES256 key is the current signing key, so sign-in checks run locally instead of calling Auth.
+2. Supabase climbos-prod and climbos-dev → Authentication → Auth Hooks → Before User Created → Postgres function `public.hook_before_user_created` (refuses accounts that aren't invited or approved before they exist).
 3. Provider apps and redirect URIs (production `https://climbos.app/api/connections/<provider>/callback`): Shopify app, Stripe App (OAuth), WooCommerce (no app needed), Gmail (Google client), Outlook (Microsoft Entra app), Bluesky OAuth key, Meta app with Marketing API review, Google Ads developer token, LinkedIn, X and Threads apps, Livoform OAuth client.
-4. Polar products, token and webhook. Resend domain and key. AI gateway key in the admin console.
+4. Resend domain and key. Anthropic key in the admin console (API keys). Polar is skipped for now.
 5. Legal: fill `[LEGAL ENTITY NAME]` and `[POSTAL ADDRESS]` on the privacy and terms pages; legal review before managed sending.
-6. Fly.io worker: `fly launch --no-deploy` from `apps/worker`, set secrets, `fly deploy` (single machine, `--ha=false`), then `WORKER_ENABLED=true` on Vercel. This costs money, so it waits for the owner.
+6. Fly.io worker: run `bash scripts/worker-secrets.sh` (copies Vercel production values, asks for the climbos-prod database password, stages them on `climbos-worker`), then `fly deploy --config apps/worker/fly.toml --ha=false` and `WORKER_ENABLED=true` on Vercel.
 
 Still to build:
 - Google Ads EU political-ads declaration; pruning stale `lead_import_batches`.
@@ -47,6 +48,8 @@ Still to build:
 - Check every `// verify:` mark (Polar, Meta/Google Ads, social networks, Livoform) against live docs before turning each on.
 
 ## Change log
+
+- 2026-11-29 — Invite-only: no public sign-up. Added `/demo` (Request a demo), the admin Demo requests page with allowed emails, the Before User Created Auth hook and a sign-in callback check (migrations `20261129360000`, `20261129361000`). Site buttons say Request a demo; billing hides checkout while Polar is skipped. Created the Fly app `climbos-worker` and `scripts/worker-secrets.sh`. Owner confirmed the climbos-prod ES256 JWT key is current.
 
 - 2026-11-29 — Person page with "Erase this person" (owners and editors; optional do-not-contact), also on the company page; ⌘K and outreach links open the person page. Fixed the sidebar's last-seen write, which made its database client inside `after()` and failed on every app page.
 - 2026-11-29 — Worker tasks `commerce_sync` (payload `{ connection_id, mode: "sync" | "segments" }`) and `livoform_import`; with `WORKER_ENABLED=true` the Money sync, "Build segments" and "Import new responses" enqueue them and the page follows the job (`useJobForm`). The work is shared, not copied: `@climbos/commerce/sync` (syncStore, openConnector, pullRecentOrders), `@climbos/insights` buildSnapshot, `@climbos/insights/livoform` (API client and import). The worker opens v2 (purpose-bound) secrets. "Build segments" now also renews Shopify tokens and reads Stripe App installs, like the Money sync. The worker needs `SHOPIFY_API_*`, `STRIPE_CLIENT_ID`/`STRIPE_SECRET_KEY` and `LIVOFORM_CLIENT_ID` (or https `APP_URL`) set as on the web app. No migration.

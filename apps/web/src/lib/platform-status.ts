@@ -54,7 +54,7 @@ export const INTEGRATIONS: IntegrationGroup[] = [
     label: "AI and billing",
     checks: [
       { id: "ai_gateway", label: "AI Gateway", powers: "Included AI when no platform AI key is saved", env: [], anyOf: [["AI_GATEWAY_API_KEY"]], whenMissing: "Included AI needs an Anthropic or OpenAI key under API keys." },
-      { id: "polar", label: "Polar", powers: "Plans, credit top-ups, invoices", env: ["POLAR_ACCESS_TOKEN", "POLAR_WEBHOOK_SECRET"], optional: ["POLAR_SERVER"], whenMissing: "Billing says upgrades are coming soon." },
+      { id: "polar", label: "Polar", powers: "Plans, credit top-ups, invoices", env: ["POLAR_ACCESS_TOKEN", "POLAR_WEBHOOK_SECRET"], optional: ["POLAR_SERVER"], whenMissing: "Billing shows the plan and credits staff set, with no checkout. Skipped for now: climbOS is invite-only and staff set plans in the admin console." },
     ],
   },
   {

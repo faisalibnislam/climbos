@@ -7,7 +7,7 @@ import { currentUser } from "@/lib/supabase/server";
 import { supabaseConfigured } from "@/lib/supabase/env";
 
 // The public pages are static; only these small holes check who is signed in,
-// so a returning customer sees "Open climbOS" instead of "Sign in".
+// so a returning customer sees "Open climbOS" instead of "Sign in" and "Request a demo".
 async function signedIn(): Promise<boolean> {
   if (!supabaseConfigured()) return false;
   try {
@@ -24,7 +24,7 @@ function SignedOutHeader() {
       <Link href="/sign-in" className="rounded-md px-2.5 py-1.5 text-[13px] text-fg-2 hover:bg-hover hover:text-fg">
         Sign in
       </Link>
-      <ButtonLink href="/sign-in" size="sm">Start free</ButtonLink>
+      <ButtonLink href="/demo" size="sm">Request a demo</ButtonLink>
     </>
   );
 }
@@ -55,8 +55,8 @@ async function CtaInner({ signedOut, className }: { signedOut: ReactNode; classN
   );
 }
 
-/** The main call to action: "Start free" for visitors, "Open climbOS" once signed in. */
-export function PrimaryCta({ label = "Start free", href = "/sign-in", className = "h-10 px-4 text-sm" }: { label?: string; href?: string; className?: string }) {
+/** The main call to action: "Request a demo" for visitors (climbOS is invite-only), "Open climbOS" once signed in. */
+export function PrimaryCta({ label = "Request a demo", href = "/demo", className = "h-10 px-4 text-sm" }: { label?: string; href?: string; className?: string }) {
   const signedOut = (
     <ButtonLink href={href} className={className}>
       {label} <IconArrowRight />

@@ -25,6 +25,10 @@ export default function SignIn({ searchParams }: { searchParams: Promise<{ next?
           By continuing you agree to the <a className="underline" href="/terms">terms</a> and{" "}
           <a className="underline" href="/privacy">privacy policy</a>.
         </p>
+        <p className="border-t border-line pt-4 text-[13px] text-fg-2">
+          New to climbOS? It&apos;s invite-only for now.{" "}
+          <a className="font-medium text-fg underline" href="/demo">Request a demo</a>
+        </p>
       </div>
     </main>
   );

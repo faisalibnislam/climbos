@@ -11,11 +11,11 @@ let db: PGlite;
 const AUTHENTICATED = [
   "accept_invite", "account_deletion_blockers", "ad_campaign_hash_at", "ad_currency_ok",
   "ad_special_categories_valid", "add_companies", "admin_add_admin", "admin_add_platform_suppression",
-  "admin_add_secret", "admin_add_sending_domain", "admin_adjust_credits", "admin_audit_log",
+  "admin_add_secret", "admin_add_sending_domain", "admin_adjust_credits", "admin_allow_signup", "admin_audit_log",
   "admin_create_api_key", "admin_create_webhook_endpoint", "admin_delete_webhook_endpoint",
-  "admin_get_settings", "admin_list_admins", "admin_list_secrets", "admin_list_users",
+  "admin_get_settings", "admin_handle_demo_request", "admin_list_admins", "admin_list_allowed_signups", "admin_list_demo_requests", "admin_list_secrets", "admin_list_users",
   "admin_list_workspaces", "admin_outreach_check_now", "admin_outreach_overview", "admin_overview",
-  "admin_record_sending_domain", "admin_remove_admin", "admin_remove_ai_key",
+  "admin_record_sending_domain", "admin_remove_admin", "admin_remove_ai_key", "admin_remove_allowed_signup",
   "admin_remove_platform_suppression", "admin_remove_sending_domain", "admin_revoke_api_key",
   "admin_rotate_secret", "admin_save_ai_key", "admin_save_pool_mailbox", "admin_secret_ciphertext",
   "admin_send_test_webhook", "admin_set_ai_daily_cap", "admin_set_outreach_limits",
@@ -33,11 +33,11 @@ const AUTHENTICATED = [
   "finish_site_audit", "follow_link", "get_published_page", "get_published_page_footer", "import_feedback",
   "import_lead_batch", "import_leads", "import_people_rows", "is_free_mail", "is_platform_admin", "is_suppressed",
   "is_workspace_member", "is_workspace_owner", "journey_enrollment_counts", "landing_page_hash_v2",
-  "landing_pages_overview", "mark_notifications_read", "my_editable_workspace_ids", "my_workspace_ids",
+  "landing_pages_overview", "mark_notifications_read", "my_access_allowed", "my_editable_workspace_ids", "my_workspace_ids",
   "my_workspace_summaries", "outreach_batch_counts", "outreach_sending", "partner_balance", "pause_journey",
   "platform_admin_role", "platform_defaults", "record_connection_error", "record_page_view",
   "remove_suppression", "request_ad_budget_change", "request_ad_campaign_launch", "request_ad_pause",
-  "request_ad_resume", "request_content_publish", "request_experiment_start", "request_journey_activation",
+  "request_ad_resume", "request_content_publish", "request_demo", "request_experiment_start", "request_journey_activation",
   "request_outreach_approval", "request_page_publish", "resolve_outreach_send", "safe_destination",
   "save_connection", "save_outreach_mailbox", "save_push_subscription", "search_workspace",
   "set_ad_spend_cap", "set_connection_settings", "set_contact_consent", "set_feedback_analysis",
@@ -47,7 +47,7 @@ const AUTHENTICATED = [
   "workspace_role_of",
 ];
 
-const ANON = ["follow_link", "get_published_page", "get_published_page_footer", "record_page_view"];
+const ANON = ["follow_link", "get_published_page", "get_published_page_footer", "record_page_view", "request_demo"];
 
 const executable = async (role: string) =>
   (

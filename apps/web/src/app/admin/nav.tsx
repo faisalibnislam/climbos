@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { IconArrowUpRight, IconChart, IconHome, IconMail, IconSettings, IconUsers } from "@/components/icons";
-import { IconBuilding, IconKey, IconList, IconShield } from "./icons";
+import { IconBuilding, IconInbox, IconKey, IconList, IconShield } from "./icons";
 
 const items = [
   { href: "/admin", label: "Overview", icon: IconHome },
+  { href: "/admin/demo-requests", label: "Demo requests", icon: IconInbox },
   { href: "/admin/users", label: "Users", icon: IconUsers },
   { href: "/admin/workspaces", label: "Workspaces", icon: IconBuilding },
   { href: "/admin/keys", label: "API keys", icon: IconKey },

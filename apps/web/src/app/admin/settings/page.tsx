@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Settings" };
 // Friendly names for known settings. The key stays visible, small, for support.
 const LABELS: Record<string, { label: string; description: string }> = {
   bootstrap_admin_emails: { label: "First admin emails", description: "Emails that may claim the first owner seat while there are no admins." },
-  signups_open: { label: "New sign-ups", description: "Whether new people can sign up." },
+  signups_open: { label: "New sign-ups", description: "true lets anyone sign up. false (invite-only): only people invited to a workspace, approved demo requests and allowed emails (Demo requests page)." },
   monthly_credits: { label: "Monthly credits per plan", description: "Credits each plan gets every month." },
 };
 

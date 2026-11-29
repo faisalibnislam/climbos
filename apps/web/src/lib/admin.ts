@@ -210,3 +210,32 @@ export type WorkspaceSetup = {
 export const getWorkspaceSetup = cache((id: string) => call<WorkspaceSetup>("admin_workspace_setup", { ws: id }));
 
 export type PlatformDefaults = { journey_daily_cap: number; outreach_daily_max: number; quiet_hours_default: { start: number; end: number } };
+
+// ---------------------------------------------------------------------------
+// Invite-only access: demo requests and allowed emails (migration 20261129360000)
+// ---------------------------------------------------------------------------
+
+export type DemoStatus = "new" | "approved" | "declined";
+
+export type DemoRequest = {
+  id: string;
+  name: string;
+  email: string;
+  company: string | null;
+  website: string | null;
+  message: string | null;
+  status: DemoStatus;
+  created_at: string;
+  updated_at: string;
+  handled_at: string | null;
+  handled_by_email: string | null;
+  has_account: boolean;
+  total: number;
+};
+
+export const listDemoRequests = (status: DemoStatus | null, limit: number, offset: number) =>
+  call<DemoRequest[]>("admin_list_demo_requests", { status_in: status, lim: limit, off: offset });
+
+export type AllowedSignup = { email: string; note: string | null; added_by_email: string | null; created_at: string; has_account: boolean };
+
+export const listAllowedSignups = () => call<AllowedSignup[]>("admin_list_allowed_signups");

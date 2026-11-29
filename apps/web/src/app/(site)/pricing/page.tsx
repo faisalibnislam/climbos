@@ -4,7 +4,7 @@ import { IconCheck } from "@/components/icons";
 import { PrimaryCta } from "@/components/site/auth-cta";
 import { PLANS, PRICES_ARE_PLACEHOLDERS, TOPUP_PACKS, formatCredits, formatUsd, type PlanId } from "@/lib/plans";
 
-export const metadata: Metadata = { title: "Pricing", description: "Monthly climbOS plans with credits included. Start free, top up any time." };
+export const metadata: Metadata = { title: "Pricing", description: "Monthly climbOS plans with credits included. Request a demo to get started." };
 
 const POPULAR: PlanId = "growth";
 
@@ -27,9 +27,10 @@ const FAQ: { q: string; a: string }[] = [
     a: "Credits pay for the work that costs us money to run, like AI writing and verified email addresses. Everything else is included in your plan.",
   },
   { q: "Do unused credits carry over?", a: "Yes. Credits you don't use stay on your account for next month." },
-  { q: "What happens if I run out?", a: "Buy a top-up pack at any time, or move to a bigger plan. Nothing is charged without you choosing it." },
-  { q: "Can I change or cancel my plan?", a: "Yes, from Billing in your workspace. If you cancel, you keep your plan until the end of the period you paid for." },
-  { q: "Is there a free plan?", a: "Yes. The Free plan includes every tool that doesn't need paid data. You can upgrade when you're ready." },
+  { q: "What happens if I run out?", a: "Ask us for a top-up pack, or move to a bigger plan. Nothing is charged without you choosing it." },
+  { q: "How do I get started?", a: "Request a demo. climbOS is invite-only for now: we show you around on your own website, then set up your workspace and plan with you." },
+  { q: "Can I change or cancel my plan?", a: "Yes. Tell us and we change it. If you cancel, you keep your plan until the end of the period you paid for." },
+  { q: "Is there a free plan?", a: "Yes. The Free plan includes every tool that doesn't need paid data." },
   { q: "Does anything go live without me?", a: "No. Emails, posts, pages and ad changes wait in Approvals until an owner or editor says yes." },
   { q: "Is climbOS open source?", a: "Yes. The code is public under the AGPL-3.0 licence, and we run the hosted service at climbos.app." },
 ];
@@ -67,11 +68,11 @@ export default function Pricing() {
                 ))}
               </ul>
               <div className="mt-auto pt-1">
-                {p.id === "free" ? (
+                {popular ? (
                   <PrimaryCta className="w-full" />
                 ) : (
-                  <ButtonLink href="/sign-in" variant={popular ? "primary" : "secondary"} className="w-full">
-                    Choose {p.name}
+                  <ButtonLink href="/demo" variant="secondary" className="w-full">
+                    Request a demo
                   </ButtonLink>
                 )}
               </div>
@@ -148,14 +149,14 @@ export default function Pricing() {
 
       <div className="flex flex-wrap items-center gap-3">
         <PrimaryCta />
-        <p className="text-[13px] text-fg-3">No card needed for the Free plan.</p>
+        <p className="text-[13px] text-fg-3">We&apos;ll show you climbOS on your own website.</p>
       </div>
 
       <p className="text-xs text-fg-3">
         {PRICES_ARE_PLACEHOLDERS
           ? "Prices and credit amounts are placeholders while we finalise them with early customers, and will change before launch. "
           : ""}
-        Prices are in US dollars. Any sales tax or VAT is added at checkout.
+        Prices are in US dollars. Any sales tax or VAT is added to your invoice.
       </p>
     </div>
   );
