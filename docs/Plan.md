@@ -133,6 +133,7 @@ Checked 2026-11-29 (licence, language, last activity on GitHub). The rule: use a
 | changedetection.io | Apache-2.0 | Watching competitor pages for price, promotion and content changes, through its API (modules 7, 8) |
 | OpenOutreach (OpenOutFind + OpenOutSend) | Apache-2.0 | B2B lead finding, qualification with reasons, verified work emails through BetterContact, and sending and replies from the owner's mailbox (module 1) |
 | Reacher (`check-if-email-exists`) | MIT | Checking that a guessed work email exists before paying for a lookup (module 1) |
+| Uptime Kuma | MIT | Monitoring climbos.app, the worker's services and key integrations (Convex, Resend, DataForSEO, BetterContact); alerts the team by email and Slack, and can feed a public status page. Runs as its own small Fly.io machine, so an outage of the main worker is still detected. |
 
 **Used as libraries inside Climbos**
 
@@ -174,7 +175,7 @@ SEOnaut (Go; OpenSEO's TypeScript checks cover the same ground), Unlighthouse (s
 
 **Not used**
 
-Temporal, Kestra, Huginn (Convex workflows do this), Metabase (charts are built into Climbos), dlt, dbt (the metric layer replaces them), CrewAI, LiteLLM (the Vercel AI SDK covers providers), Scrapy (Crawlee and Crawl4AI instead), and the self-hosting infrastructure (PostgreSQL, Valkey, Redis, MinIO, SeaweedFS, Docker Compose, Caddy, Uptime Kuma). Climbos does use Docker for the worker server image.
+Temporal, Kestra, Huginn (Convex workflows do this), Metabase (charts are built into Climbos), dlt, dbt (the metric layer replaces them), CrewAI, LiteLLM (the Vercel AI SDK covers providers), Scrapy (Crawlee and Crawl4AI instead), and the self-hosting infrastructure (PostgreSQL, Valkey, Redis, MinIO, SeaweedFS, Docker Compose, Caddy). Climbos does use Docker for the worker server image, and runs Uptime Kuma for monitoring (above).
 
 ## 5. Module by module
 
