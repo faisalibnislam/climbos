@@ -223,7 +223,7 @@ describe("enrichment worker tasks", () => {
     await task({ request_id: id, workspace_id: ws }, ctx);
     expect(await jobRow(id)).toMatchObject({ status: "done", result: { ok: true, summary: { people_found: 2, verified: 2, pattern: "first.last" } } });
     // Paid lookups were on (owner, cap 50) with 2 spent earlier this month: 48 left, reserved up to 15.
-    expect(seen[0]).toEqual({ allowPaid: true, budgetCredits: 15 });
+    expect(seen[0]).toMatchObject({ allowPaid: true, budgetCredits: 15 });
 
     const people = await as(db, { userId: viewer }, async (tx) =>
       (await tx.query<{ full_name: string; email: string; email_status: string; consent: string; seniority: string }>(

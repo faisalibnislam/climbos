@@ -149,7 +149,7 @@ export function isHtml(headers: Record<string, string>, body: string): boolean {
 
 export async function enrichFromWebsite(
   url: string,
-  opts: { fetch?: typeof fetch; maxPages?: number; timeBudgetMs?: number } = {},
+  opts: { fetch?: typeof fetch; maxPages?: number; timeBudgetMs?: number; onPage?: (info: { url: string; pages: number; maxPages: number }) => void } = {},
 ): Promise<WebsiteFacts> {
   const start = await assertPublicUrl(normaliseStart(url), false); // DNS is checked inside safeFetch
   const maxPages = Math.max(1, Math.min(20, Math.floor(opts.maxPages ?? 8)));
@@ -267,6 +267,11 @@ export async function enrichFromWebsite(
     if (!robots.isAllowed(next.href)) continue;
     if (robots.crawlDelayMs) await new Promise((r) => setTimeout(r, Math.min(robots.crawlDelayMs, remaining())));
     fetched++;
+    try {
+      opts.onPage?.({ url: next.href, pages: fetched, maxPages });
+    } catch {
+      // A progress callback must never break the reader.
+    }
     let res;
     try {
       res = await safeFetch(next.href, { fetch: opts.fetch, timeoutMs: timeout(), maxBytes: MAX_PAGE_BYTES });

@@ -34,7 +34,7 @@ import {
 } from "@climbos/leads";
 import { isUuid, type Database, type Queryable } from "../db";
 import { open, parseKey } from "../secrets";
-import { PermanentError, runRequest, type JobContext } from "./context";
+import { PermanentError, runRequest, type JobContext, type ProgressUpdate } from "./context";
 
 export type SearchConfig = { provider: SearchProvider; apiKey: string };
 
@@ -47,6 +47,8 @@ export type EnrichOptions = {
   searchBudget?: number;
   /** UK Companies House API key, when one is set up. */
   companiesHouseKey?: string;
+  /** Live progress for the page (see context.ts progressReporter). */
+  onProgress?: (update: ProgressUpdate) => void;
 };
 
 export type EnrichDeps = {
@@ -88,6 +90,7 @@ export function enrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env): Omit<En
           : undefined,
         betterContact: bcKey ? (input) => betterContactEnrich(input, { apiKey: bcKey }) : undefined,
         allowPaid: opts.allowPaid,
+        ...(opts.onProgress ? { onProgress: opts.onProgress } : {}),
         budgetCredits: opts.budgetCredits,
         paidCostCredits,
         ...searchDeps(opts),
@@ -317,7 +320,16 @@ export async function enrichOneCompany(
   deps: EnrichDeps,
   ws: string,
   companyId: string,
-  opts: { trigger: "manual" | "bulk" | "import" | "auto"; requestId: string | null; requestedBy: string | null; allowPaid: boolean; budget: PaidBudget; maxPeople?: number },
+  opts: {
+    trigger: "manual" | "bulk" | "import" | "auto";
+    requestId: string | null;
+    requestedBy: string | null;
+    allowPaid: boolean;
+    budget: PaidBudget;
+    maxPeople?: number;
+    /** Where this company's steps go (a bulk run wraps them with "company 3 of 10"). */
+    onProgress?: (update: ProgressUpdate) => void;
+  },
 ): Promise<EnrichOneResult> {
   const loaded = await deps.db.asService(async (q) => {
     const company = (
@@ -368,6 +380,7 @@ export async function enrichOneCompany(
       {
         allowPaid: opts.allowPaid && reserve > 0,
         budgetCredits: reserve,
+        ...(opts.onProgress ? { onProgress: opts.onProgress } : {}),
         ...(searching && searching.budget > 0 ? { search: searching.config, searchBudget: searching.budget } : {}),
         ...(chKey ? { companiesHouseKey: chKey } : {}),
       },
@@ -404,6 +417,7 @@ export async function enrichOneCompany(
   // The log (with what was paid) and the reservation's release commit together.
   try {
     await deps.db.asService(async (q) => {
+      opts.onProgress?.({ stage: "Saving and scoring", detail: `${plan.summary.people_found} ${plan.summary.people_found === 1 ? "person" : "people"}, score ${plan.summary.score}`, percent: 97 });
       await applyEnrichment(q, ws, companyId, runId, plan, opts.requestedBy);
       await releasePaidCredits(q, reservation?.id);
     });
@@ -415,12 +429,13 @@ export async function enrichOneCompany(
 
 export function makeEnrichCompany(deps: EnrichDeps) {
   return (payload: unknown, ctx: JobContext) =>
-    runRequest(deps.db, "enrich_company", payload, ctx, async (request) => {
+    runRequest(deps.db, "enrich_company", payload, ctx, async (request, progress) => {
       const companyId = request.payload.company_id;
       if (!isUuid(companyId)) throw new PermanentError("company_id is required.");
       const trigger = ["manual", "bulk", "import", "auto"].includes(String(request.payload.trigger)) ? (request.payload.trigger as "manual") : "manual";
       const paid = await deps.db.asService((q) => loadPaidBudget(q, request.workspaceId, deps.paidCostCredits));
       const r = await enrichOneCompany(deps, request.workspaceId, companyId, {
+        onProgress: progress.report,
         trigger,
         requestId: request.id,
         requestedBy: request.requestedBy,

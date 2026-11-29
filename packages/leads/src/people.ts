@@ -95,6 +95,8 @@ export type EnrichCompanyDeps = {
   findCompanyPage?: (company: { name: string | null; domain: string | null }) => Promise<string | null>;
   /** Most web searches this run may use. */
   searchBudget?: number;
+  /** What it's doing, for the progress bar ("Reading their website", "page 3 of up to 8"). */
+  onProgress?: (update: { stage: string; detail?: string; percent?: number }) => void;
   /** Reads the job boards the website links (free); off when not given. */
   findHiring?: (boards: AtsBoard[]) => Promise<HiringSummary | null>;
   /** Looks the company up in open registries (free); off when not given. */
@@ -122,7 +124,29 @@ export async function enrichCompanyPeople(
 ): Promise<CompanyEnrichment> {
   const now = deps.now ?? Date.now;
   const log: StepLog[] = [];
-  const crawl = deps.crawl ?? ((url: string) => enrichFromWebsite(url, { fetch: deps.fetch }));
+  const progress = (u: { stage: string; detail?: string; percent?: number }) => {
+    try {
+      deps.onProgress?.(u);
+    } catch {
+      // Progress is a nice-to-have; it never breaks enrichment.
+    }
+  };
+  const site = (() => {
+    try {
+      return new URL(/^https?:/i.test(company.website) ? company.website : `https://${company.website}`).hostname.replace(/^www\./, "");
+    } catch {
+      return "their website";
+    }
+  })();
+  progress({ stage: "Reading their website", detail: site, percent: 3 });
+  const crawl =
+    deps.crawl ??
+    ((url: string) =>
+      enrichFromWebsite(url, {
+        fetch: deps.fetch,
+        onPage: ({ url: page, pages, maxPages }) =>
+          progress({ stage: "Reading their website", detail: `page ${pages} of up to ${maxPages}: ${page.replace(/^https?:\/\/(www\.)?/i, "")}`.slice(0, 150), percent: 3 + (pages / maxPages) * 32 }),
+      }));
   const t0 = now();
   let facts: WebsiteFacts | null = null;
   try {
@@ -230,9 +254,11 @@ export async function enrichCompanyPeople(
   const people: FoundPerson[] = [];
   type Candidate = { name: string; role: string | null; foundOn: string; email: string | null; linkedin: string | null; source?: "website" | "companies_house"; appointedOn?: string | null };
   const sorted = ([...facts.people, ...fromAddresses, ...directors] as Candidate[]).sort(bySeniority).slice(0, deps.maxPeople ?? 15);
-  for (const p of sorted) {
+  progress({ stage: "Working out their email pattern", detail: pattern ? `${pattern.pattern}@${domain}` : `${sorted.length} ${sorted.length === 1 ? "person" : "people"} found`, percent: 40 });
+  for (const [index, p] of sorted.entries()) {
     const name = splitName(p.name);
     if (!name) continue;
+    progress({ stage: "Finding each person's email", detail: `${index + 1} of ${sorted.length}: ${name.display}`, percent: 42 + ((index + 1) / Math.max(1, sorted.length)) * 38 });
     const websiteEmail = (p.email && atDomain(p.email) ? p.email : null) ?? byName.get(p.name) ?? null;
     const r = await findPersonEmail(
       { name, fullName: name.display, websiteEmail, linkedin: p.linkedin, companyName: company.name, domain },
@@ -286,9 +312,10 @@ export async function enrichCompanyPeople(
     }
   }
   if (deps.findProfile) {
-    for (const p of people) {
+    for (const [index, p] of people.entries()) {
       if (searchBudget <= 0) break;
       if (p.linkedin) continue;
+      progress({ stage: "Looking up LinkedIn profiles", detail: `${p.name} (${index + 1} of ${people.length})`, percent: 82 + ((index + 1) / Math.max(1, people.length)) * 12 });
       const t0 = now();
       searches++;
       searchBudget--;

@@ -23,7 +23,7 @@ export type BulkDeps = EnrichDeps & { concurrency?: number; gapMs?: number; time
 
 export function makeBulkEnrich(deps: BulkDeps) {
   return (payload: unknown, ctx: JobContext) =>
-    runRequest(deps.db, "bulk_enrich", payload, ctx, async (request) => {
+    runRequest(deps.db, "bulk_enrich", payload, ctx, async (request, progress) => {
       const ws = request.workspaceId;
       const p = request.payload;
       const companies = await deps.db.asService(async (q) => {
@@ -49,10 +49,25 @@ export function makeBulkEnrich(deps: BulkDeps) {
       });
       const paid = await deps.db.asService((q) => loadPaidBudget(q, ws, deps.paidCostCredits));
       const started = Date.now();
+      let finished = 0;
+      const total = companies.length;
+      progress.report({ stage: "Enriching companies", detail: `0 of ${total} done`, percent: 2 });
       const results = await politeMap(
         companies,
-        (c): Promise<EnrichOneResult> =>
-          enrichOneCompany(deps, ws, c.id, { trigger: "bulk", requestId: request.id, requestedBy: request.requestedBy, ...paid }),
+        async (c): Promise<EnrichOneResult> => {
+          const site = c.domain || (c.website ? hostOf(c.website) : "a company");
+          const r = await enrichOneCompany(deps, ws, c.id, {
+            trigger: "bulk",
+            requestId: request.id,
+            requestedBy: request.requestedBy,
+            ...paid,
+            // Each company's own steps, framed by how far the whole run has got.
+            onProgress: (u) => progress.report({ stage: "Enriching companies", detail: `${finished} of ${total} done · ${site}: ${u.stage.toLowerCase()}`, percent: ((finished + (u.percent ?? 50) / 100) / total) * 100 }),
+          });
+          finished++;
+          progress.report({ stage: "Enriching companies", detail: `${finished} of ${total} done`, percent: (finished / total) * 100 });
+          return r;
+        },
         {
           concurrency: deps.concurrency ?? BULK_CONCURRENCY,
           gapMs: deps.gapMs ?? BULK_DOMAIN_GAP_MS,
