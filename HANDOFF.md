@@ -36,7 +36,6 @@ Accounts: Supabase organisation climbOS (Free plan). Google Cloud project `climb
 Plan and handoff updates may be pushed without asking; ask before pushing code (owner, 2026-11-29).
 
 Owner to do:
-0. **Replace the Anthropic key** in admin console › API keys with a real API key from console.anthropic.com › API keys (starts `sk-ant-api03-`, 108 characters). The saved key (ending `bAAA`, starting `sk-ant-u…`, 106 characters) isn't an API key, so Anthropic answers `invalid x-api-key`, every AI feature fails and refunds its credits. Pasting it again doesn't help (checked 2026-11-30: the replacement was the same key).
 0. Before the 200k-person Directory upload: Supabase Pro (the Free plan caps each upload at 50 MB; raise it in Storage settings, or split the CSV) and a review of the data's legal basis and licence. 200k people take about 170 MB.
 0. Companies House key (admin console › API keys, `companies_house`) and `SEC_USER_AGENT` on the worker (`climbOS contact@…`) for the registry signals.
 1. Provider apps and redirect URIs (production `https://climbos.app/api/connections/<provider>/callback`): Shopify app, Stripe App (OAuth), WooCommerce (no app needed), Gmail (Google client), Outlook (Microsoft Entra app), Bluesky OAuth key, Meta app with Marketing API review, Google Ads developer token, LinkedIn, X and Threads apps, Livoform OAuth client.
@@ -50,6 +49,8 @@ Still to build:
 - Check every `// verify:` mark (Polar, Meta/Google Ads, social networks, Livoform) against live docs before turning each on.
 
 ## Change log
+
+- 2026-11-30 — New Anthropic API key (its own workspace in the Anthropic console) added in the admin console; AI works on prod. Ask climbOS live test in "QA Leads Test": a sales-leads question gave 4 recommendations with steps and 2 follow-up questions in about 22 s (5 credits); answering them gave a refined answer that used the answers (1 credit); "Add to my plan" shows it under "From Ask climbOS" on the growth plan. Playbook wording now says Find searches maps and the web.
 
 - 2026-11-30 — Serper key added in the admin console: Find now uses web search too (IT consulting in Dallas: 34 results from OpenStreetMap, Overture and the web). The replaced Anthropic key is the same non-API key as before, so Ask climbOS still fails; checked from the worker without printing the key.
 
