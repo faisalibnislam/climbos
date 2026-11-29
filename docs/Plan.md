@@ -9,7 +9,7 @@ Status: plan only, nothing built. Written 2026-11-29. This is a fresh start: no 
 | Starting point | **From scratch**, in this repository, public from the first commit |
 | Licence | **AGPL-3.0-or-later**, code public on GitHub |
 | Who runs it | **Only us, at climbos.app.** No self-hosted release. |
-| Hosting | **Vercel** (Next.js) + **Convex** cloud (backend, database, jobs), plus **one small worker server** for open-source Python tools (section 4.3) |
+| Hosting | **Vercel** (Next.js) + **Convex** cloud (backend, database, jobs), plus **one small worker server on Fly.io** for open-source tools (section 4.3). Convex stays as the backend; it can be self-hosted later without a rewrite if cost or control requires it. |
 | Open-source projects | **Use them directly wherever they fit**: as libraries, on the worker server, or by porting their code into Climbos with credit (section 4.3) |
 | Sign-in | **Login with Google** |
 | Email | **Resend** |
@@ -88,7 +88,7 @@ A business with no connected money source still gets a plan, with every figure m
 | Crawling | Crawlee's HTTP crawler in Convex actions for most pages; Crawl4AI on the worker server for JavaScript-heavy sites | No headless browser inside Convex: actions have 512 MiB and 10 minutes ✔ |
 | SEO data | Search Console, PageSpeed/CrUX (free); DataForSEO (pay per call) | Metered per workspace |
 | Forecasting | StatsForecast (and MLForecast later) on the worker server, with backtests | A simple TypeScript fallback if the worker is down |
-| Worker server | One container host (Fly.io or Railway, to choose) running a private Python API: Crawl4AI, StatsForecast, MLForecast, Obsei, changedetection.io | Only Convex calls it, with a shared secret; jobs are idempotent. It may store customer data (decided 2026-11-29), so it gets the same protection as Convex: data kept separate per workspace, encrypted disk and backups, deleted or exported along with the workspace, and listed as a data processor in the privacy policy |
+| Worker server | **Fly.io** (decided 2026-11-29): always-on machines with encrypted volumes and snapshots, in the US, London, Toronto and Sydney regions as needed, running a private Python API: Crawl4AI, StatsForecast, MLForecast, Obsei, changedetection.io | Only Convex calls it, with a shared secret; jobs are idempotent. It may store customer data (decided 2026-11-29), so it gets the same protection as Convex: data kept separate per workspace, encrypted disk and backups, deleted or exported along with the workspace, and listed as a data processor in the privacy policy |
 | Billing | Polar: subscriptions, credit top-ups, webhooks into a credit ledger in Convex | Behind a billing adapter. Usage metering details ? |
 | Tests | Vitest + convex-test, Playwright | Tenancy and approval tests are release blockers |
 
