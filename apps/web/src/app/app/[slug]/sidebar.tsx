@@ -1,14 +1,18 @@
 import { notFound } from "next/navigation";
 import { Logo, Kbd } from "@/components/ui";
 import { IconLogout, IconSearch } from "@/components/icons";
-import { currentUser } from "@/lib/supabase/server";
+import { createClient, currentUser } from "@/lib/supabase/server";
+import { adminRole, canClaimAdmin } from "@/lib/admin";
+import Link from "next/link";
 import { myWorkspaces } from "@/lib/workspaces";
 import { NavLinks } from "./nav-links";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 
 export async function Sidebar({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [user, workspaces] = await Promise.all([currentUser(), myWorkspaces()]);
+  const [user, workspaces, role, canClaim] = await Promise.all([currentUser(), myWorkspaces(), adminRole(), canClaimAdmin()]);
+  // Records "last seen" for the staff console; the database limits it to once an hour.
+  void createClient().then((s) => s.rpc("touch_last_seen")).catch(() => {});
   const current = workspaces.find((w) => w.slug === slug);
   if (!current) notFound();
 
@@ -24,7 +28,12 @@ export async function Sidebar({ params }: { params: Promise<{ slug: string }> })
         <IconSearch /> <span className="flex-1 text-left">Search</span> <Kbd>⌘K</Kbd>
       </button>
       <NavLinks slug={slug} />
-      <div className="mt-auto flex items-center gap-2 rounded-md px-1.5 py-1">
+      {role || canClaim ? (
+        <Link href="/admin" className="mt-auto flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-fg-2 hover:bg-hover hover:text-fg">
+          <span className="size-1.5 rounded-full bg-leaf" /> Admin console
+        </Link>
+      ) : null}
+      <div className={`${role || canClaim ? "" : "mt-auto "}flex items-center gap-2 rounded-md px-1.5 py-1`}>
         <span className="grid size-6 shrink-0 place-items-center rounded-full bg-lime text-[11px] font-semibold text-lime-ink">
           {(user?.email ?? "?").slice(0, 1).toUpperCase()}
         </span>

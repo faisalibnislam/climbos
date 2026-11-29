@@ -1,0 +1,162 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { createClient, currentUser } from "@/lib/supabase/server";
+import { seal } from "@/lib/secrets";
+import type { FormState } from "@/app/actions";
+import { PLANS, PROVIDERS } from "@/app/admin/constants";
+
+// Staff admin actions. Each one calls a database function with the signed-in
+// person's own session; the database checks they are staff (and an owner where
+// needed) and writes the audit entry. The checks here only validate input.
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Errors the database raises on purpose carry plain-language messages.
+const READABLE = new Set(["42501", "P0001", "P0002", "22023", "23505", "23514"]);
+
+function text(fd: FormData, key: string, max = 500): string {
+  return String(fd.get(key) ?? "").trim().slice(0, max);
+}
+
+function id(fd: FormData, key = "id"): string | null {
+  const v = text(fd, key, 60);
+  return UUID.test(v) ? v : null;
+}
+
+async function run(fn: string, args: Record<string, unknown>, ok: string): Promise<FormState> {
+  if (!(await currentUser())) return { error: "Sign in first." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc(fn, args);
+  if (error) {
+    return { error: error.code && READABLE.has(error.code) ? error.message : "That didn't work. Please try again." };
+  }
+  refresh();
+  return { ok };
+}
+
+export async function claimFirstAdmin(): Promise<FormState> {
+  return run("claim_first_admin", {}, "You're now a platform owner.");
+}
+
+// ---------------------------------------------------------------------------
+// Users and workspaces
+// ---------------------------------------------------------------------------
+
+export async function setUserSuspended(_: FormState, fd: FormData): Promise<FormState> {
+  const target = id(fd);
+  if (!target) return { error: "User not found." };
+  const suspend = text(fd, "suspend", 5) === "true";
+  return run("admin_set_user_suspended", { target, suspend, reason: text(fd, "reason", 300) || null }, suspend ? "User suspended." : "User restored.");
+}
+
+export async function setWorkspaceSuspended(_: FormState, fd: FormData): Promise<FormState> {
+  const ws = id(fd);
+  if (!ws) return { error: "Workspace not found." };
+  const suspend = text(fd, "suspend", 5) === "true";
+  return run(
+    "admin_set_workspace_suspended",
+    { ws, suspend, reason: text(fd, "reason", 300) || null },
+    suspend ? "Workspace suspended. It's read-only now." : "Workspace restored.",
+  );
+}
+
+export async function setPlan(_: FormState, fd: FormData): Promise<FormState> {
+  const ws = id(fd);
+  if (!ws) return { error: "Workspace not found." };
+  const plan = text(fd, "plan", 20);
+  if (!(PLANS as readonly string[]).includes(plan)) return { error: "Choose a plan." };
+  const rawUntil = text(fd, "free_until", 20);
+  let freeUntil: string | null = null;
+  if (rawUntil) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(rawUntil)) return { error: "Enter the free-until date as a date." };
+    const d = new Date(`${rawUntil}T23:59:59Z`);
+    if (Number.isNaN(d.getTime())) return { error: "Enter the free-until date as a date." };
+    if (d.getTime() <= Date.now()) return { error: "Pick a free-until date in the future." };
+    freeUntil = d.toISOString();
+  }
+  return run("admin_set_plan", { ws, new_plan: plan, free_until: freeUntil, note: text(fd, "note", 300) || null }, "Plan changed.");
+}
+
+export async function adjustCredits(_: FormState, fd: FormData): Promise<FormState> {
+  const ws = id(fd);
+  if (!ws) return { error: "Workspace not found." };
+  const raw = text(fd, "amount", 12).replace(/[,\s]/g, "");
+  if (!/^-?\d+$/.test(raw)) return { error: "Enter a whole number. Use a minus sign to remove credits." };
+  const amount = Number(raw);
+  if (amount === 0 || Math.abs(amount) > 10_000_000) return { error: "Enter a number between 1 and 10,000,000 (or the negative)." };
+  return run(
+    "admin_adjust_credits",
+    { ws, amount, note: text(fd, "note", 300) || null, ref: null },
+    amount > 0 ? `Granted ${amount.toLocaleString("en-GB")} credits.` : `Removed ${Math.abs(amount).toLocaleString("en-GB")} credits.`,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Platform API keys (owners only; the database enforces it)
+// ---------------------------------------------------------------------------
+
+function sealKey(raw: string): { sealed: string; last4: string } | { error: string } {
+  if (raw.length < 8) return { error: "That key looks too short. Paste the whole key." };
+  if (/\s/.test(raw)) return { error: "Keys don't contain spaces. Check what you pasted." };
+  try {
+    return { sealed: seal(raw), last4: raw.slice(-4) };
+  } catch {
+    return { error: "The server can't encrypt keys yet. Set CONNECTIONS_KEY in its environment first." };
+  }
+}
+
+export async function addSecret(_: FormState, fd: FormData): Promise<FormState> {
+  const provider = text(fd, "provider", 40);
+  if (!PROVIDERS.some((p) => p.value === provider)) return { error: "Choose a provider." };
+  const label = text(fd, "label", 80);
+  if (!label) return { error: "Give the key a label, such as Production." };
+  const s = sealKey(text(fd, "key", 1000));
+  if ("error" in s) return s;
+  return run("admin_add_secret", { provider_in: provider, label_in: label, ciphertext_in: s.sealed, last4_in: s.last4 }, "Key saved.");
+}
+
+export async function rotateSecret(_: FormState, fd: FormData): Promise<FormState> {
+  const sid = id(fd);
+  if (!sid) return { error: "Key not found." };
+  const s = sealKey(text(fd, "key", 1000));
+  if ("error" in s) return s;
+  return run("admin_rotate_secret", { secret_id: sid, ciphertext_in: s.sealed, last4_in: s.last4 }, "Key replaced.");
+}
+
+export async function setSecretActive(_: FormState, fd: FormData): Promise<FormState> {
+  const sid = id(fd);
+  if (!sid) return { error: "Key not found." };
+  const active = text(fd, "active", 5) === "true";
+  return run("admin_set_secret_active", { secret_id: sid, make_active: active }, active ? "Key turned on." : "Key turned off.");
+}
+
+// ---------------------------------------------------------------------------
+// Settings and admins (owners only)
+// ---------------------------------------------------------------------------
+
+export async function saveSetting(_: FormState, fd: FormData): Promise<FormState> {
+  const key = text(fd, "key", 63);
+  if (!/^[a-z][a-z0-9_]{0,62}$/.test(key)) return { error: "Use lowercase letters, numbers and underscores for the name." };
+  const raw = text(fd, "value", 20000);
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return { error: "The value must be valid JSON, for example true, 100 or {\"pro\": 5000}." };
+  }
+  return run("admin_set_setting", { key_in: key, value_in: value }, "Setting saved.");
+}
+
+export async function addAdmin(_: FormState, fd: FormData): Promise<FormState> {
+  const email = text(fd, "email", 200).toLowerCase();
+  if (!EMAIL.test(email)) return { error: "Enter a valid email address." };
+  const role = text(fd, "role", 10) === "owner" ? "owner" : "support";
+  return run("admin_add_admin", { target_email: email, new_role: role }, `${email} is now ${role === "owner" ? "an owner" : "support"}.`);
+}
+
+export async function removeAdmin(_: FormState, fd: FormData): Promise<FormState> {
+  const target = id(fd);
+  if (!target) return { error: "Admin not found." };
+  return run("admin_remove_admin", { target }, "Admin removed.");
+}
