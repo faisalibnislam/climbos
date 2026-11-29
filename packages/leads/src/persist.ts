@@ -257,3 +257,13 @@ export function planEnrichmentWrite(input: {
     },
   };
 }
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** "Found 1 person, 2 emails (1 verified) and 1 phone." for messages and the activity feed. */
+export function enrichmentSentence(s: EnrichmentWrite["summary"]): string {
+  const parts = [count(s.people_found, "person", "people"), `${count(s.emails_found, "email", "emails")}${s.verified ? ` (${s.verified} verified)` : ""}`];
+  if (s.phones_found) parts.push(count(s.phones_found, "phone", "phones"));
+  const list = parts.length > 2 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts.join(" and ");
+  return `Found ${list}.`;
+}

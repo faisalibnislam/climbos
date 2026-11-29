@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { Card, Pill } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
-import { CONSENT_LABEL, EMAIL_BADGE } from "../../companies/score-tone";
+import { CONSENT_LABEL, emailBadge } from "../../companies/score-tone";
 import { PageSkeleton } from "../../../page-header";
 import { ErasePersonForm } from "../erase-person-form";
 
@@ -27,13 +27,13 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
   const supabase = await createClient();
   const { data: p } = await supabase
     .from("contacts")
-    .select("id, full_name, role, email, email_status, phone, linkedin_url, enrichment, consent, company_id, companies(name)")
+    .select("id, full_name, role, email, email_status, email_check, phone, linkedin_url, enrichment, consent, company_id, companies(name)")
     .eq("workspace_id", ws.id)
     .eq("id", id)
     .maybeSingle();
   if (!p) notFound();
   const company = p.companies as unknown as { name: string } | null;
-  const badge = p.email ? EMAIL_BADGE[p.email_status ?? "unverified"] ?? EMAIL_BADGE.unverified : null;
+  const badge = p.email ? emailBadge(p.email_status, p.email_check) : null;
   const name = p.full_name || p.email || "Unnamed";
   // erase_contact allows owners and editors (can_edit_workspace); viewers see no danger zone.
   const canErase = ws.role === "owner" || ws.role === "editor";
@@ -59,7 +59,7 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
             <span className="text-[11px] text-fg-3">Email</span>
             <span className="flex items-center gap-1.5 text-[13px]">
               <span className="font-mono text-xs">{p.email ?? "–"}</span>
-              {badge ? <Pill tone={badge.tone}>{badge.label}</Pill> : null}
+              {badge ? <span title={badge.title}><Pill tone={badge.tone}>{badge.label}</Pill></span> : null}
             </span>
           </div>
           <div className="flex flex-col gap-0.5">

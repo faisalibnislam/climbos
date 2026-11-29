@@ -9,6 +9,7 @@ import "server-only";
 
 import {
   enrichCompanyPeople,
+  enrichmentSentence,
   nodeMxResolver,
   planEnrichmentWrite,
   reacherVerify,
@@ -137,7 +138,7 @@ export async function enrichCompanyInline(
     workspace_id: workspaceId,
     company_id: companyId,
     kind: "enrich.run",
-    title: `Enriched: ${plan.summary.people_found} people, ${plan.summary.emails_found} emails (${plan.summary.verified} verified), score ${plan.summary.score}`,
+    title: `Enriched. ${enrichmentSentence(plan.summary)} Score ${plan.summary.score}.`,
     details: { run_id: run.id, ...plan.summary },
     actor_id: userId,
   });

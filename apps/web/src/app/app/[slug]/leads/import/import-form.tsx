@@ -40,6 +40,16 @@ export function ImportForm({ slug }: { slug: string }) {
   const [error, setError] = useState<string | null>(null);
   const [contactKind, setContactKind] = useState<"business" | "consumer">("business");
   const [attested, setAttested] = useState(false);
+  // After a successful import, clear the file and its column table so they can't be imported twice by accident.
+  const [seen, setSeen] = useState(state);
+  if (state !== seen) {
+    setSeen(state);
+    if (state && !("error" in state && state.error)) {
+      setFile(null);
+      setMapping({});
+      setAttested(false);
+    }
+  }
   const fields: readonly string[] = kind === "companies" ? COMPANY_FIELDS : PEOPLE_FIELDS;
 
   const choose = async (f: File | undefined, k: ImportKind = kind) => {
@@ -201,7 +211,7 @@ export function ImportForm({ slug }: { slug: string }) {
           {state.requestId ? <ImportJob key={state.requestId} requestId={state.requestId} /> : null}
           {state.skipped?.length ? (
             <details>
-              <summary className="cursor-pointer text-xs text-fg-3">{state.skipped.length} rows skipped</summary>
+              <summary className="cursor-pointer text-xs text-fg-3">{state.skipped.length} {state.skipped.length === 1 ? "row" : "rows"} skipped</summary>
               <ul className="mt-1 flex flex-col gap-0.5 text-xs text-fg-3">
                 {state.skipped.map((s, i) => (
                   <li key={i}>{s.line ? `Line ${s.line}: ` : ""}{s.reason}</li>

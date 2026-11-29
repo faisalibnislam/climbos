@@ -56,4 +56,4 @@ export {
   type ImportedPerson,
 } from "./csv";
 export { politeMap, type PoliteOptions, type PoliteResult } from "./polite";
-export { planEnrichmentWrite, type EnrichmentWrite, type ExistingCompany, type ExistingContact, type ContactWrite, type LogWrite, type Provenance } from "./persist";
+export { enrichmentSentence, planEnrichmentWrite, type EnrichmentWrite, type ExistingCompany, type ExistingContact, type ContactWrite, type LogWrite, type Provenance } from "./persist";

@@ -6,7 +6,7 @@ import { Card, EmptyState, Pill } from "@/components/ui";
 import { IconUsers } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
-import { EMAIL_BADGE } from "../companies/score-tone";
+import { emailBadge } from "../companies/score-tone";
 import { PageSkeleton } from "../../page-header";
 import { ScrollToHash } from "../../scroll-to-hash";
 
@@ -31,7 +31,7 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
   const supabase = await createClient();
   const { data } = await supabase
     .from("contacts")
-    .select("id, full_name, role, email, email_status, consent, company_id, companies(name)")
+    .select("id, full_name, role, email, email_status, email_check, consent, company_id, companies(name)")
     .eq("workspace_id", ws.id)
     .order("created_at", { ascending: false })
     .limit(500);
@@ -64,7 +64,7 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
                     <td className="px-4 py-2.5">{company && p.company_id ? <Link href={`/app/${slug}/leads/companies/${p.company_id}`} className="hover:underline">{company.name}</Link> : "–"}</td>
                     <td className="px-4 py-2.5">
                       <span className="font-mono text-xs">{p.email ?? "–"}</span>
-                      {p.email ? <span className="ml-1.5"><Pill tone={(EMAIL_BADGE[p.email_status ?? "unverified"] ?? EMAIL_BADGE.unverified).tone}>{(EMAIL_BADGE[p.email_status ?? "unverified"] ?? EMAIL_BADGE.unverified).label}</Pill></span> : null}
+                      {p.email ? (() => { const b = emailBadge(p.email_status, p.email_check); return <span className="ml-1.5" title={b.title}><Pill tone={b.tone}>{b.label}</Pill></span>; })() : null}
                     </td>
                     <td className="px-4 py-2.5"><Pill tone={tone}>{label}</Pill></td>
                   </tr>

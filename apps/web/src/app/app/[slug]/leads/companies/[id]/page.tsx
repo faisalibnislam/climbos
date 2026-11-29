@@ -11,7 +11,7 @@ import { workspaceBySlug } from "@/lib/workspaces";
 import { formatDateTime } from "@/lib/format";
 import { PageSkeleton } from "../../../page-header";
 import { ScrollToHash } from "../../../scroll-to-hash";
-import { CONSENT_LABEL, EMAIL_BADGE, scoreTone } from "../score-tone";
+import { CONSENT_LABEL, emailBadge, scoreTone } from "../score-tone";
 import { currencySymbol, workspaceCurrency } from "../../currency";
 import { ErasePersonForm } from "../../contacts/erase-person-form";
 import { AddPersonForm, CompanyDealForm, CompanyNoteForm, DeleteCompanyForm, EditCompanyForm, Panel, type CompanyValues } from "./company-forms";
@@ -118,7 +118,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
             <ul>
               {people.map((p) => {
                 const check = p.email_check as EmailCheck;
-                const badge = p.email ? EMAIL_BADGE[p.email_status ?? "unverified"] ?? EMAIL_BADGE.unverified : null;
+                const badge = p.email ? emailBadge(p.email_status, p.email_check) : null;
                 const src = (p.enrichment as Record<string, { source?: string }> | null)?.email?.source ?? check?.source ?? null;
                 return (
                   <li key={p.id} id={`contact-${p.id}`} className="flex scroll-mt-20 flex-wrap items-center gap-3 border-b border-line px-4 py-2.5 outline-none last:border-0 hover:bg-hover target:bg-sage-soft">
@@ -143,7 +143,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
                     <div className="flex flex-col items-end gap-0.5">
                       <div className="flex items-center gap-1.5">
                         <span className="font-mono text-xs">{p.email ?? "No email yet"}</span>
-                        {badge ? <Pill tone={badge.tone}>{badge.label}</Pill> : null}
+                        {badge ? <span title={badge.title}><Pill tone={badge.tone}>{badge.label}</Pill></span> : null}
                       </div>
                       <p className="text-[11px] text-fg-3">
                         {src ? `${sourceLabel(src)}${check?.confidence !== undefined ? ` · ${Math.round(check.confidence * 100)}%` : ""}` : null}
@@ -181,7 +181,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
                       <Pill tone={r.status === "done" ? "good" : r.status === "failed" ? "bad" : "info"}>{r.status === "done" ? "Done" : r.status === "failed" ? "Failed" : "Running"}</Pill>
                       <span className="flex-1">
                         {r.status === "done"
-                          ? `${s.people_found ?? 0} people, ${s.emails_found ?? 0} emails${s.phones_found ? `, ${s.phones_found} phone${s.phones_found === 1 ? "" : "s"}` : ""}, ${s.verified ?? 0} verified`
+                          ? `${s.people_found ?? 0} ${s.people_found === 1 ? "person" : "people"}, ${s.emails_found ?? 0} email${s.emails_found === 1 ? "" : "s"}${s.phones_found ? `, ${s.phones_found} phone${s.phones_found === 1 ? "" : "s"}` : ""}, ${s.verified ?? 0} verified`
                           : (r.error ?? "In progress")}
                       </span>
                       <span className="text-xs text-fg-3">{r.cost_credits ? `${r.cost_credits} credits · ` : "Free · "}{TRIGGER_LABEL[r.trigger] ?? "By hand"} · {when(r.started_at)}</span>

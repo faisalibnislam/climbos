@@ -32,7 +32,7 @@ export function ImportJob({ requestId }: { requestId: string }) {
       ) : null}
       {skipped.length ? (
         <details>
-          <summary className="cursor-pointer text-fg-3">{skipped.length} more rows skipped</summary>
+          <summary className="cursor-pointer text-fg-3">{skipped.length} more {skipped.length === 1 ? "row" : "rows"} skipped</summary>
           <ul className="mt-1 flex flex-col gap-0.5 text-fg-3">
             {skipped.slice(0, 50).map((s, i) => (
               <li key={i}>{s.reason}</li>

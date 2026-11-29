@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { startTransition, useActionState, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { addSelectedToList, enrichSelected, type BulkState } from "@/app/leads-enrich-actions";
 import { Button, inputClass } from "@/components/ui";
@@ -55,17 +55,27 @@ export function BulkBar({ slug, workerOn, inlineMax }: { slug: string; workerOn:
   const [last, setLast] = useState<"enrich" | "list">("enrich");
   const state = last === "list" ? listState : enrichState;
   const tooMany = !workerOn && count > inlineMax;
+  // Submitted by hand (not a form action) so React doesn't reset the form afterwards:
+  // a reset would untick every company, and "Add to list" straight after "Enrich selected" would add nothing.
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    const fd = new FormData(e.currentTarget, submitter);
+    const kind = submitter?.dataset.kind === "list" ? "list" : "enrich";
+    setLast(kind);
+    startTransition(() => (kind === "list" ? addToList(fd) : enrich(fd)));
+  };
   return (
-    <form id={BULK_FORM} action={(fd) => { setLast("enrich"); enrich(fd); }} className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2">
+    <form id={BULK_FORM} onSubmit={submit} className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2">
       <input type="hidden" name="slug" value={slug} />
       <span className="tnum text-xs text-fg-2">{count ? `${count} selected` : "Tick companies to act on them"}</span>
-      <Button size="sm" type="submit" disabled={!count || enriching || tooMany}>
+      <Button size="sm" type="submit" data-kind="enrich" disabled={!count || enriching || tooMany}>
         <IconSpark /> {enriching ? "Enriching…" : "Enrich selected"}
       </Button>
       {tooMany ? <span className="text-xs text-amber">Up to {inlineMax} at a time.</span> : null}
       <span className="mx-1 h-4 w-px bg-line" />
       <input name="list_name" placeholder="List name" aria-label="List to add the selected companies to" className={`${inputClass} h-8 max-w-40`} />
-      <Button size="sm" variant="secondary" formAction={(fd) => { setLast("list"); addToList(fd); }} disabled={!count || adding}>Add to list</Button>
+      <Button size="sm" variant="secondary" type="submit" data-kind="list" disabled={!count || adding}>Add to list</Button>
       {state?.error ? <span className="text-xs text-red">{state.error}</span> : state?.ok ? <span className="text-xs text-sage">{state.ok}</span> : null}
       {last === "enrich" && enrichState?.requestId ? <JobLine requestId={enrichState.requestId} /> : null}
     </form>

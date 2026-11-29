@@ -12,6 +12,7 @@ import {
   enrichCompanyPeople,
   nodeMxResolver,
   planEnrichmentWrite,
+  enrichmentSentence,
   profileFromBusiness,
   reacherVerify,
   findLinkedInCompany,
@@ -257,7 +258,7 @@ export async function applyEnrichment(
     [
       ws,
       companyId,
-      `Enriched: ${plan.summary.people_found} people, ${plan.summary.emails_found} emails (${plan.summary.verified} verified), score ${plan.summary.score}`,
+      `Enriched. ${enrichmentSentence(plan.summary)} Score ${plan.summary.score}.`,
       JSON.stringify({ run_id: runId, ...plan.summary }),
       requestedBy,
     ],
@@ -378,6 +379,7 @@ export function makeEnrichCompany(deps: EnrichDeps) {
       });
       if (!r.ok) throw new PermanentError(r.error ?? "Enrichment failed.");
       ctx.log.info("company enriched", { company_id: companyId, ...r.summary, cost_credits: r.cost_credits });
-      return r;
+      // message: what the page shows when the job ends (useJobForm).
+      return { ...r, ...(r.summary ? { message: enrichmentSentence(r.summary) } : {}) };
     });
 }

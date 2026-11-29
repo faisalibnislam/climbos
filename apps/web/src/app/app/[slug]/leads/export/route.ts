@@ -51,7 +51,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
       (from, to) =>
         supabase
           .rpc("contacts_not_suppressed", { ws: ws.id })
-          .select("full_name, email, email_status, phone, role, seniority, linkedin_url, consent, consent_source, company_id, created_at")
+          // id is selected so the pages can be ordered by it (a function's rows can only be ordered by selected columns).
+          .select("id, full_name, email, email_status, phone, role, seniority, linkedin_url, consent, consent_source, company_id, created_at")
           .order("created_at")
           .order("id")
           .range(from, to) as unknown as PromiseLike<{ data: Person[] | null; error: { message: string } | null }>,
