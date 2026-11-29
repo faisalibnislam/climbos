@@ -2,7 +2,7 @@
 
 Read this first if you are picking the project up. Keep it current: after every change, update "Current state", "Next steps" and "Change log", and commit it.
 
-Last updated: 2026-11-29
+Last updated: 2026-11-30
 
 ## What this is
 
@@ -14,9 +14,11 @@ climbOS is an open-source growth and marketing stack for small businesses, run a
 
 ## Current state
 
-**Live at https://climbos.app** (Vercel project `climbos`, pushes to `main` deploy production) on Supabase **climbos-prod** (`hseicaenjxcsitujchxv`). **climbos-dev** (`ypoutybzrovnotpscrll`) is for local work. Both databases have every migration through `20261129361000_invite_only_email_cast.sql`, applied with `supabase db push`. `pnpm -r typecheck`, `pnpm lint`, `pnpm vitest run` (120 files, 1,197 tests, including RLS and grant tests on PGlite, `tests/db.ts`) and `next build` all pass.
+**Live at https://climbos.app** (Vercel project `climbos`, pushes to `main` deploy production) on Supabase **climbos-prod** (`hseicaenjxcsitujchxv`). **climbos-dev** (`ypoutybzrovnotpscrll`) is for local work. Production has every migration through `20261129380000_web_search.sql`; dev has every migration through `20261130140000_directory.sql` (applied with `supabase db push`, `--include-all` when one sorts before an applied one). `pnpm -r typecheck`, `pnpm lint`, `pnpm vitest run` (138 files, 1,401 tests, including RLS and grant tests on PGlite, `tests/db.ts`) and `next build` all pass.
 
 App (`apps/web`, Next.js 16 with cacheComponents): public site and pricing, Google sign-in, onboarding, workspace shell, Overview, growth plan (crawl + PageSpeed), Measure (Search Console and GA4), Money and Forecast (Shopify, WooCommerce, Stripe), Leads (OpenStreetMap search, enrichment, companies, people, lists, CSV import, pipeline board, outreach), Partners, Journeys, Experiments, content calendar and social posting, landing pages (Puck), ads (Meta/Google, owner-approved spend, caps, guard), AI strategist (credits), customer insights, notifications, Connected accounts page, public API + MCP + webhooks, staff admin console (`/admin`).
+
+**Committed on `main` locally, not pushed or deployed yet** (since `ab08339`): live progress bars, Ask climbOS, outreach sequences, duplicates and merge, hiring and change signals, Overture Maps places, web-search discovery, and the climbOS Directory. See the 2026-11-30 change log entry. Prod needs migrations `20261130090000` to `20261130140000`, then a push and a `fly deploy` of the worker.
 
 Product rules (owner, 2026-11-29):
 - **Invite-only, no public sign-up.** Visitors request a demo at `/demo`; staff approve requests (or allow emails) in the admin console under Demo requests. Workspace invitees can always sign in. The platform setting `signups_open` (false) opens it to everyone. Enforced by the Auth hook `public.hook_before_user_created` and by the sign-in callback (`my_access_allowed`). Billing (Polar) is skipped for now: staff set plans and credits in the admin console, and the billing page shows no checkout.
@@ -33,7 +35,15 @@ Accounts: Supabase organisation climbOS (Free plan). Google Cloud project `climb
 
 Plan and handoff updates may be pushed without asking; ask before pushing code (owner, 2026-11-29).
 
+To deploy (needs the owner's go-ahead for the code push and prod migrations):
+1. Apply migrations `20261130090000`–`20261130140000` to climbos-prod (`--include-all`).
+2. Run gitleaks, push `main` (deploys the web app), then `fly deploy` the worker (its image now has DuckDB with httpfs for Overture).
+3. Measure Overture's memory on the 512 MB machine: `fly ssh console -C "node --import tsx src/overture-probe.ts 'software company' 'USA'"` (it peaked at 253–395 MB locally). Ask the owner before moving to 1 GB, which costs more.
+4. Live check on prod: Ask climbOS (the workspace needs credits or its own AI key), progress panels, duplicates, sequences, signal cards, a small Directory upload (tests the worker reading Supabase Storage).
+
 Owner to do:
+0. Before the 200k-person Directory upload: Supabase Pro (the Free plan caps each upload at 50 MB; raise it in Storage settings, or split the CSV) and a review of the data's legal basis and licence. 200k people take about 170 MB.
+0. Companies House key (admin console › API keys, `companies_house`) and `SEC_USER_AGENT` on the worker (`climbOS contact@…`) for the registry signals.
 1. Provider apps and redirect URIs (production `https://climbos.app/api/connections/<provider>/callback`): Shopify app, Stripe App (OAuth), WooCommerce (no app needed), Gmail (Google client), Outlook (Microsoft Entra app), Bluesky OAuth key, Meta app with Marketing API review, Google Ads developer token, LinkedIn, X and Threads apps, Livoform OAuth client.
 2. Serper key (serper.dev, 2,500 free searches to start) in admin console › API keys, for LinkedIn lookups. Polar is skipped for now.
 3. Legal: fill `[LEGAL ENTITY NAME]` and `[POSTAL ADDRESS]` on the privacy and terms pages; legal review before managed sending.
@@ -45,6 +55,16 @@ Still to build:
 - Check every `// verify:` mark (Polar, Meta/Google Ads, social networks, Livoform) against live docs before turning each on.
 
 ## Change log
+
+- 2026-11-30 — Built locally, on `main`, not deployed:
+  - **Progress everywhere** (`20261130090000`): jobs report `{stage, detail, percent, history}` to `job_requests.progress` (`progressReporter` in `apps/worker/src/tasks/context.ts`, throttled to about 0.8 s); `JobProgressPanel` follows them by Realtime and shows the stage, what's happening, a bar and the elapsed time. Inline waits (AI buttons, forms) use `PendingProgress`, an estimated bar. Wired into Find, enrichment (single and bulk "N of M"), imports, re-score, the site audit (page by page), store syncs, Livoform import, segments and AI buttons.
+  - **Ask climbOS** (`/ask`, `packages/plan/src/advisor`): an owner describes a problem; the engine builds facts from the workspace, shortlists from 31 playbooks, and the model returns up to 5 recommendations and 2 follow-up questions, checked for invented numbers, unsafe actions and prompt echoes. Costs 5 credits (follow-up 1). Saved answers show on the growth plan.
+  - **Sequences** (`20261130130000`): up to 5 outreach steps with waits; a reply, bounce or unsubscribe stops the rest; step stats.
+  - **Duplicates** (`20261130120000`): `/leads/duplicates` finds look-alike companies (domain, then name similarity with pg_trgm) and people (email, name at the same company); merging keeps all activity.
+  - **Signals** (`20261130110000`): a weekly `watch_signals` job checks each company's site for changes and its public job boards (Greenhouse, Lever, Ashby, Workable), plus registries (Wikidata, Companies House with a key, SEC EDGAR with `SEC_USER_AGENT`); cards show on the company page.
+  - **Overture Maps places** (`20261130100000`, cache key v3): Find also asks Overture (CDLA-Permissive-2.0) through DuckDB on the worker, in parallel with OpenStreetMap, merged and de-duplicated; one source failing never fails the search.
+  - **Web-search discovery** (`packages/leads/src/web-discovery.ts`): a third Find source for businesses the maps list poorly (software, agencies). One Serper/Brave search, keeping only companies' own sites (directories, social sites, listicles skipped). Map searches now report their stages too.
+  - **climbOS Directory** (`20261130140000`): staff upload CSV datasets of people in Admin › Directory (streamed to the private `directory-imports` bucket, column mapping guessed, 2,000-row chunks, resumable); customers search them in Leads › Directory (masked emails) and add people as contacts with consent `none`. Anyone with an EU, EEA, UK or Swiss signal (country, phone code, email or website country domain) is blocked by a database constraint and never shown; people with no known country are shown. Erase by email, delete dataset, enrichment runs (email checks, LinkedIn lookups), unlimited adds by default (`directory_monthly_reveal_cap`). Checked on dev: admin page, upload to Storage, stop and delete, customer tab.
 
 - 2026-11-29 — Live Leads test in a "QA Leads Test" workspace on climbos.app: Find (53 in Austin), add and repeat-skip, companies, enrichment with Reacher verification, bulk enrich, lists, People, person page, Pipeline drag, Outreach, CSV import and companies export all work. Fixed from the test: people export 500 (function rows ordered by an unselected id), "Add to list" right after "Enrich selected" (form reset unticked rows; the bulk bar now submits without resetting), plurals ("1 person", "1 row"), the finish message now says what was found, the import table clears after an import, and addresses behind mail security gateways (Mimecast, Proofpoint, …) show "Can't be checked" instead of "Not verified".
 
