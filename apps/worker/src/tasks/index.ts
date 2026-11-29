@@ -8,6 +8,7 @@ import { makeAdsGuard, makeAdsLaunch, makeAdsSync, type AdsDeps } from "./ads";
 import { makeRefreshPlanCredits } from "./billing";
 import type { JobContext } from "./context";
 import { makeDeliverWebhooks } from "./deliver-webhooks";
+import { directoryEnrichDepsFromEnv, makeDirectoryEnrich, makeDirectoryImport, type DirectoryEnrichDeps, type DirectoryFiles } from "./directory";
 import { makeBulkEnrich } from "./bulk-enrich";
 import { commerceDepsFromEnv, makeCommerceSync, type CommerceSyncDeps } from "./commerce-sync";
 import { makeExpireStuckAiRuns, makePruneOldRows } from "./cleanup";
@@ -40,6 +41,8 @@ export type TaskDeps = {
   commerce?: Omit<CommerceSyncDeps, "db">;
   /** Livoform imports; default to CONNECTIONS_KEY, LIVOFORM_* and APP_URL from the environment. */
   livoform?: Omit<LivoformImportDeps, "db">;
+  /** climbOS Directory: the uploads bucket (needs SUPABASE_URL and SUPABASE_SECRET_KEY), and enrichment (REACHER_* by default). */
+  directory?: { files?: DirectoryFiles | null; enrich?: Omit<DirectoryEnrichDeps, "db"> };
 };
 
 type Handler = (payload: unknown, ctx: JobContext) => Promise<void>;
@@ -68,6 +71,8 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
     ads_launch: makeAdsLaunch({ db, ...deps.ads }),
     ads_sync: makeAdsSync({ db, ...deps.ads }),
     ads_guard: makeAdsGuard({ db, ...deps.ads }),
+    directory_import: makeDirectoryImport({ db, files: deps.directory?.files ?? null }),
+    directory_enrich: makeDirectoryEnrich({ db, ...(deps.directory?.enrich ?? directoryEnrichDepsFromEnv()) }),
   };
 }
 

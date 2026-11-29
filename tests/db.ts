@@ -5,12 +5,15 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite, type Transaction } from "@electric-sql/pglite";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 
 const SUPABASE_SHIM = `
   create role anon nologin noinherit;
   create role authenticated nologin noinherit;
   create role service_role nologin noinherit bypassrls;
   create schema auth;
+  -- Supabase keeps extensions (pg_trgm) here.
+  create schema extensions;
   create table auth.users (
     id uuid primary key default gen_random_uuid(),
     email text,
@@ -53,7 +56,7 @@ const SUPABASE_SHIM = `
 const MIGRATIONS = join(__dirname, "..", "supabase", "migrations");
 
 export async function freshDatabase(): Promise<PGlite> {
-  const db = new PGlite();
+  const db = new PGlite({ extensions: { pg_trgm } });
   await db.exec(SUPABASE_SHIM);
   for (const file of readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort()) {
     await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));

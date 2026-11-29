@@ -3,12 +3,14 @@
 import type { Database } from "../db";
 import type { JobContext } from "./context";
 
-/** Hands requests recorded while the worker's queue didn't exist yet to the queue. */
+/** Hands requests (and directory jobs) recorded while the worker's queue didn't exist yet to the queue. */
 export function makeSweepJobRequests(deps: { db: Database }) {
   return async (_payload: unknown, ctx: JobContext) => {
     const n = await deps.db.asService(async (q) => {
-      const { rows } = await q.query<{ n: number }>("select public.dispatch_pending_job_requests(100) as n");
-      return Number(rows[0]?.n ?? 0);
+      const { rows } = await q.query<{ n: number; d: number }>(
+        "select public.dispatch_pending_job_requests(100) as n, public.dispatch_pending_directory_jobs(20) as d",
+      );
+      return Number(rows[0]?.n ?? 0) + Number(rows[0]?.d ?? 0);
     });
     if (n > 0) ctx.log.info("dispatched pending job requests", { count: n });
   };

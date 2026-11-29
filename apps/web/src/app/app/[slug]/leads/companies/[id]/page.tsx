@@ -9,6 +9,8 @@ import { workerEnabled } from "@/lib/jobs";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { formatDateTime } from "@/lib/format";
+import { companyMatches } from "@/lib/directory";
+import { DirectoryResults } from "../../directory/directory-results";
 import { PageSkeleton } from "../../../page-header";
 import { ScrollToHash } from "../../../scroll-to-hash";
 import { CONSENT_LABEL, EMAIL_BADGE, scoreTone } from "../score-tone";
@@ -37,6 +39,7 @@ const SOURCE_LABEL: Record<string, string> = {
   bettercontact: "Paid lookup",
   web_search: "LinkedIn search",
   csv: "CSV import",
+  directory: "climbOS Directory",
   openstreetmap: "Public map data",
   manual: "Added by hand",
 };
@@ -168,6 +171,12 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
         </Card>
         <ScrollToHash />
 
+        {c.domain ? (
+          <Suspense fallback={null}>
+            <DirectoryMatches slug={slug} ws={ws.id} company={c.id} canEdit={canEdit} />
+          </Suspense>
+        ) : null}
+
         <Card className="overflow-hidden">
           <p className="border-b border-line px-4 py-2.5 text-xs font-medium text-fg-2">Enrichment history</p>
           {runs?.length ? (
@@ -294,6 +303,29 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
         ) : null}
       </div>
     </div>
+  );
+}
+
+/** People at this company's domain in the climbOS Directory (none when it is turned off). */
+async function DirectoryMatches({ slug, ws, company, canEdit }: { slug: string; ws: string; company: string; canEdit: boolean }) {
+  const m = await companyMatches(ws, company);
+  if (!m?.total || !m.domain) return null;
+  return (
+    <Card className="overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
+        <p className="text-xs font-medium text-fg-2">
+          {m.total.toLocaleString("en-GB")} {m.total === 1 ? "person" : "people"} at this company in the climbOS Directory
+        </p>
+        <Link href={`/app/${slug}/leads/directory?company=${encodeURIComponent(m.domain)}`} className="text-xs text-fg-3 hover:text-fg hover:underline">
+          See all in the Directory
+        </Link>
+      </div>
+      {m.people.length ? (
+        <DirectoryResults slug={slug} people={m.people} canAdd={canEdit} showCompany={false} />
+      ) : (
+        <p className="px-4 py-4 text-center text-[13px] text-fg-3">They are all in your leads already.</p>
+      )}
+    </Card>
   );
 }
 

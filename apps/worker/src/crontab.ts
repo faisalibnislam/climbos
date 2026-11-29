@@ -24,6 +24,8 @@ export const QUEUES = {
   webhooks: "webhooks",
   journeys: "journeys",
   maintenance: "maintenance",
+  /** climbOS Directory imports and enrichment, one at a time (dispatch_directory_job). */
+  directory: "directory",
   /** One enrichment queue per workspace (the paid budget is per workspace). */
   enrich: (workspaceId: string) => `enrich:${workspaceId}`,
 } as const;

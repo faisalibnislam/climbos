@@ -16,3 +16,4 @@ export const IconBuilding = (p: SVGProps<SVGSVGElement>) => <I {...p}><rect x="3
 export const IconLock = (p: SVGProps<SVGSVGElement>) => <I {...p}><rect x="3" y="7" width="10" height="7" rx="1.25" /><path d="M5.25 7V5a2.75 2.75 0 0 1 5.5 0v2" /></I>;
 export const IconChevronLeft = (p: SVGProps<SVGSVGElement>) => <I {...p}><path d="M10 3.5 5.5 8l4.5 4.5" /></I>;
 export const IconInbox = (p: SVGProps<SVGSVGElement>) => <I {...p}><path d="M2 9.5 3.6 3.4a.5.5 0 0 1 .5-.4h7.8a.5.5 0 0 1 .5.4L14 9.5V13a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 2 13z" /><path d="M2 9.5h3.25l.75 1.5h4l.75-1.5H14" /></I>;
+export const IconDatabase = (p: SVGProps<SVGSVGElement>) => <I {...p}><ellipse cx="8" cy="3.75" rx="5" ry="1.75" /><path d="M3 3.75v8.5c0 .97 2.24 1.75 5 1.75s5-.78 5-1.75v-8.5M3 8c0 .97 2.24 1.75 5 1.75S13 8.97 13 8" /></I>;

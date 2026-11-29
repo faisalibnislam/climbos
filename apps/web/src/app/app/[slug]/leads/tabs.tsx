@@ -13,9 +13,13 @@ const tabs = [
   { href: "/outreach", label: "Outreach" },
   { href: "/import", label: "Import" },
 ];
+const DIRECTORY = { href: "/directory", label: "Directory" };
 
-/** The Leads tab bar. On narrow screens it scrolls sideways, with a fade on the side that has more tabs. */
-export function LeadsTabs() {
+/**
+ * The Leads tab bar. On narrow screens it scrolls sideways, with a fade on the side that has more tabs.
+ * directory: show the climbOS Directory tab (staff can turn it off).
+ */
+export function LeadsTabs({ directory = false }: { directory?: boolean }) {
   const { slug } = useParams<{ slug: string }>();
   const path = usePathname();
   const base = `/app/${slug}/leads`;
@@ -41,7 +45,7 @@ export function LeadsTabs() {
     <div className="relative -mx-4 sm:-mx-6">
       <div ref={scroller} className="overflow-x-auto px-4 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
         <nav aria-label="Leads" className="-mb-px flex w-max gap-1">
-          {tabs.map((t) => {
+          {(directory ? [...tabs.slice(0, 1), DIRECTORY, ...tabs.slice(1)] : tabs).map((t) => {
             const to = base + t.href;
             const active = t.href === "" ? path === base : path.startsWith(to);
             return (

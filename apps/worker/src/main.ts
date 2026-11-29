@@ -13,6 +13,7 @@ import { startErrorTracking } from "./errors";
 import { createHealthServer, makeHealthCheck, type HealthState } from "./health";
 import { makeRunDue } from "./journeys";
 import { createLog, parseLevel, type Level } from "./log";
+import { storageFiles } from "./tasks/directory";
 import { buildTaskList } from "./tasks/index";
 
 // Must stay below kill_timeout in fly.toml (120 s) so the worker exits on its
@@ -74,6 +75,8 @@ async function main() {
       // Long enough to download or upload a large video in one request.
       fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(10 * 60_000) }) as never,
     },
+    // Directory imports stream uploads from Storage with the same service key.
+    directory: { files: config.social.storage ? storageFiles(config.social.storage) : null },
   });
 
   let runner: Runner;

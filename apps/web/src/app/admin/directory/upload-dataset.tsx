@@ -1,0 +1,200 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  CsvStream,
+  DIRECTORY_FIELDS,
+  DIRECTORY_FIELD_LABELS,
+  guessDirectoryMapping,
+  mappingHasKey,
+  type DirectoryMapping,
+  type DirectoryTarget,
+} from "@climbos/leads/directory";
+import { createDatasetUpload, startDatasetImport } from "@/app/admin-directory-actions";
+import { Button, ErrorText, Field, inputClass, textareaClass } from "@/components/ui";
+import { supabaseEnv } from "@/lib/supabase/env";
+
+const MAX_BYTES = 262_144_000;
+const BUCKET = "directory-imports";
+
+type Picked = { file: File; headers: string[]; sample: string[] };
+
+/**
+ * Upload a dataset: pick a CSV, check the column guesses (read from the file's
+ * first bytes, in the browser), then the file goes straight to Storage with a
+ * signed upload link and the worker imports it.
+ */
+export function UploadDataset() {
+  const router = useRouter();
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const [mapping, setMapping] = useState<DirectoryMapping>({});
+  const [name, setName] = useState("");
+  const [source, setSource] = useState("");
+  const [licence, setLicence] = useState("");
+  const [keepBlocked, setKeepBlocked] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const choose = async (f: File | undefined) => {
+    setError(null);
+    setOk(null);
+    setPicked(null);
+    if (!f) return;
+    if (!/\.(csv|tsv|txt)$/i.test(f.name)) return setError("Choose a CSV file (.csv, .tsv or .txt). Save spreadsheets as CSV first.");
+    if (f.size > MAX_BYTES) return setError("Files can be at most 250 MB. Split it into parts.");
+    if (f.size === 0) return setError("That file is empty.");
+    const s = new CsvStream();
+    const rows = [...s.push(await f.slice(0, 256 * 1024).text())];
+    if (f.size <= 256 * 1024) rows.push(...s.end());
+    if (!rows[0]?.length) return setError("The file needs a header row.");
+    setPicked({ file: f, headers: rows[0], sample: rows[1] ?? [] });
+    setMapping(guessDirectoryMapping(rows[0]));
+    if (!name) setName(f.name.replace(/\.(csv|tsv|txt)$/i, "").slice(0, 120));
+  };
+
+  const setTarget = (i: number, t: DirectoryTarget) =>
+    setMapping((m) => {
+      const next: DirectoryMapping = { ...m };
+      // A field belongs to one column: the column that had it goes back to extra.
+      if (t !== "extra" && t !== "ignore") for (const [k, v] of Object.entries(next)) if (v === t) next[k] = "extra";
+      next[String(i)] = t;
+      return next;
+    });
+
+  const upload = (path: string, token: string, file: File) =>
+    new Promise<void>((resolve, reject) => {
+      const { url, key } = supabaseEnv();
+      const xhr = new XMLHttpRequest();
+      const target = `${url.replace(/\/+$/, "")}/storage/v1/object/upload/sign/${BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}?token=${encodeURIComponent(token)}`;
+      xhr.open("PUT", target);
+      xhr.setRequestHeader("apikey", key);
+      xhr.setRequestHeader("x-upsert", "false");
+      xhr.upload.onprogress = (e) => e.lengthComputable && setProgress(Math.round((e.loaded / e.total) * 100));
+      xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(uploadError(xhr.status, xhr.responseText))));
+      xhr.onerror = () => reject(new Error("The upload was interrupted. Check your connection and try again."));
+      const body = new FormData();
+      body.append("cacheControl", "3600");
+      // Typed as CSV whatever the browser says (Windows calls CSV files Excel files).
+      body.append("", new Blob([file], { type: "text/csv" }), file.name);
+      xhr.send(body);
+    });
+
+  const submit = async () => {
+    if (!picked) return;
+    setError(null);
+    setOk(null);
+    if (!mappingHasKey(mapping)) return setError("Map a column to Email or LinkedIn: people are matched by them.");
+    setBusy(true);
+    try {
+      const ticket = await createDatasetUpload({ name, source, licence, filename: picked.file.name, bytes: picked.file.size });
+      if ("error" in ticket) return setError(ticket.error);
+      setProgress(0);
+      await upload(ticket.path, ticket.token, picked.file);
+      const started = await startDatasetImport({ id: ticket.id, mapping, headers: picked.headers, keepBlocked });
+      if (started.error) return setError(started.error);
+      setOk(started.ok ?? "Import started.");
+      setPicked(null);
+      setName("");
+      setSource("");
+      setLicence("");
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The upload failed.");
+    } finally {
+      setBusy(false);
+      setProgress(null);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="CSV file" hint="Up to 250 MB. Save Excel files as CSV (UTF-8) first.">
+          <input type="file" accept=".csv,.tsv,.txt,text/csv" disabled={busy} onChange={(e) => void choose(e.target.files?.[0])} className="text-[13px]" />
+        </Field>
+        <Field label="Dataset name">
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} className={inputClass} placeholder="US SaaS founders, Nov 2026" disabled={busy} />
+        </Field>
+        <Field label="Where it came from" hint="Which sites or lists, and how it was collected.">
+          <textarea value={source} onChange={(e) => setSource(e.target.value)} maxLength={2000} className={textareaClass} disabled={busy} />
+        </Field>
+        <Field label="Licence or terms" hint="The licence or terms the data was collected under.">
+          <textarea value={licence} onChange={(e) => setLicence(e.target.value)} maxLength={2000} className={textareaClass} disabled={busy} />
+        </Field>
+      </div>
+
+      {picked ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-xs font-medium text-fg-2">
+            Columns in {picked.file.name} ({(picked.file.size / 1_000_000).toFixed(1)} MB). Columns left as &quot;Keep as extra&quot; are stored with each person.
+          </p>
+          <div className="overflow-x-auto rounded-md border border-line">
+            <table className="w-full text-[13px]">
+              <thead className="bg-surface-2 text-left text-xs text-fg-3">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Column</th>
+                  <th className="px-3 py-2 font-medium">First row</th>
+                  <th className="px-3 py-2 font-medium">Use as</th>
+                </tr>
+              </thead>
+              <tbody>
+                {picked.headers.map((h, i) => (
+                  <tr key={i} className="border-t border-line">
+                    <td className="px-3 py-1.5">{h || `Column ${i + 1}`}</td>
+                    <td className="max-w-56 truncate px-3 py-1.5 text-fg-3">{picked.sample[i] ?? ""}</td>
+                    <td className="px-3 py-1.5">
+                      <select
+                        value={mapping[String(i)] ?? "extra"}
+                        onChange={(e) => setTarget(i, e.target.value as DirectoryTarget)}
+                        className={`${inputClass} h-8`}
+                        aria-label={`Use ${h || `column ${i + 1}`} as`}
+                        disabled={busy}
+                      >
+                        {DIRECTORY_FIELDS.map((f) => (
+                          <option key={f} value={f}>{DIRECTORY_FIELD_LABELS[f]}</option>
+                        ))}
+                        <option value="extra">Keep as extra</option>
+                        <option value="ignore">Leave out</option>
+                      </select>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <label className="flex items-start gap-2 text-[13px] text-fg-2">
+            <input type="checkbox" checked={keepBlocked} onChange={(e) => setKeepBlocked(e.target.checked)} className="mt-0.5" disabled={busy} />
+            <span>
+              Keep people in the EU, EEA, UK or Switzerland, marked as blocked (never shown to customers). Untick to leave them out of the
+              database altogether: they are counted, not stored, which saves space.
+            </span>
+          </label>
+        </div>
+      ) : null}
+
+      <ErrorText>{error}</ErrorText>
+      {ok ? <p role="status" className="text-xs text-sage">{ok}</p> : null}
+      <div className="flex items-center gap-3">
+        <Button type="button" onClick={() => void submit()} disabled={!picked || busy || !name.trim()}>
+          {busy ? (progress !== null && progress < 100 ? `Uploading… ${progress}%` : "Starting the import…") : "Upload and import"}
+        </Button>
+        {busy && progress !== null ? (
+          <div className="h-1.5 w-48 overflow-hidden rounded-full bg-hover" aria-hidden>
+            <div className="h-full bg-sage transition-[width]" style={{ width: `${progress}%` }} />
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function uploadError(status: number, body: string): string {
+  if (status === 413 || /exceeded the maximum allowed size|Payload too large/i.test(body)) {
+    return "Storage refused the file as too big. Raise the project's upload limit (Storage settings; the Free plan allows 50 MB) or split the file.";
+  }
+  if (/mime type/i.test(body)) return "Storage refused the file type. Save it as CSV.";
+  return `The upload failed (${status}). Try again.`;
+}
