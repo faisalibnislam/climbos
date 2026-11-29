@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { accessToken, analyticsFacts, searchConsoleFacts } from "@/lib/google";
 import { open } from "@/lib/secrets";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
 
@@ -27,6 +28,46 @@ export async function chooseSources(_: FormState, fd: FormData): Promise<FormSta
   if (error) return { error: "We couldn't save your choice." };
   refresh();
   return { ok: "Saved" };
+}
+
+/**
+ * Disconnects Google: revokes the token at Google, deletes the stored
+ * connection and, if asked, the numbers synced from it. Google's OAuth
+ * review expects this to exist in the app.
+ */
+export async function disconnectGoogle(_: FormState, fd: FormData): Promise<FormState> {
+  const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
+  if (!ws || ws.role === "viewer") return { error: "Only owners and editors can disconnect Google." };
+  const id = String(fd.get("id") ?? "");
+  const supabase = await createClient();
+  const { data: conn } = await supabase.from("connections").select("id").eq("id", id).eq("workspace_id", ws.id).eq("provider", "google").maybeSingle();
+  if (!conn) return { error: "Connection not found." };
+
+  // Revoke first so the token stops working even if the delete below fails.
+  try {
+    const { data: sealed } = await supabase.rpc("connection_secret", { conn: id });
+    if (sealed) {
+      await fetch("https://oauth2.googleapis.com/revoke", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ token: open(String(sealed)) }),
+        signal: AbortSignal.timeout(10_000),
+      });
+    }
+  } catch (e) {
+    console.error("google revoke failed", e instanceof Error ? e.message : e);
+  }
+
+  const { error } = await supabase.from("connections").delete().eq("id", id);
+  if (error) return { error: "We couldn't remove the connection. Please try again." };
+
+  if (fd.get("delete_data") === "on") {
+    const admin = createAdminClient();
+    if (!admin) return { ok: "Google is disconnected. Synced numbers were kept because the server key isn't set." };
+    await admin.from("daily_facts").delete().eq("workspace_id", ws.id).eq("source", "google");
+  }
+  refresh();
+  return { ok: "Google is disconnected." };
 }
 
 /** Pulls the last 90 days from Search Console and GA4 into daily facts. */

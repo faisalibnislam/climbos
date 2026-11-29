@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { chooseSources, syncGoogle } from "@/app/measure-actions";
+import { chooseSources, disconnectGoogle, syncGoogle } from "@/app/measure-actions";
 import type { FormState } from "@/app/actions";
 import { Button, inputClass } from "@/components/ui";
 
@@ -11,6 +11,7 @@ export function SourcePicker({ slug, conn }: { slug: string; conn: { id: string;
   const s = conn.settings as Settings;
   const [saved, save, saving] = useActionState<FormState, FormData>(chooseSources, undefined);
   const [synced, sync, syncing] = useActionState<FormState, FormData>(syncGoogle, undefined);
+  const [disconnected, disconnect, disconnecting] = useActionState<FormState, FormData>(disconnectGoogle, undefined);
   return (
     <div className="flex w-full flex-col gap-2 border-t border-line pt-3">
       <form action={save} className="flex flex-wrap items-center gap-2">
@@ -36,6 +37,24 @@ export function SourcePicker({ slug, conn }: { slug: string; conn: { id: string;
         {synced?.ok ? <span className="text-xs text-sage">{synced.ok}</span> : null}
         {synced?.error ? <span className="text-xs text-red">{synced.error}</span> : null}
       </form>
+      <details className="group text-xs text-fg-3">
+        <summary className="w-fit cursor-pointer select-none hover:text-fg-2">Disconnect Google…</summary>
+        <form
+          action={disconnect}
+          onSubmit={(e) => {
+            if (!confirm("Disconnect Google? climbOS will revoke its access and stop syncing.")) e.preventDefault();
+          }}
+          className="mt-2 flex flex-wrap items-center gap-3"
+        >
+          <input type="hidden" name="slug" value={slug} />
+          <input type="hidden" name="id" value={conn.id} />
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" name="delete_data" /> Also delete the numbers synced from Google
+          </label>
+          <Button type="submit" variant="danger" size="sm" disabled={disconnecting}>{disconnecting ? "Disconnecting…" : "Disconnect"}</Button>
+          {disconnected?.error ? <span className="text-red">{disconnected.error}</span> : null}
+        </form>
+      </details>
     </div>
   );
 }
