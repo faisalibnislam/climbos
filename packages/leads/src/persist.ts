@@ -1,0 +1,229 @@
+// Turns an enrichment outcome into the rows to write: the company update
+// (with where each field came from), new and updated contacts, the
+// per-source log and the score. Pure, so the worker (SQL) and the web app
+// (Supabase client) write exactly the same thing.
+//
+// Consent: people found on a website are business contacts with consent
+// 'none'. Nothing here ever raises consent.
+
+import type { CompanyEnrichment } from "./people";
+import { scoreLead, type LeadScore, type ScoreProfile } from "./score";
+import { toDbStatus } from "./verify";
+import type { EmailFinding, StepLog } from "./waterfall";
+
+export type ExistingCompany = {
+  name: string;
+  website: string | null;
+  domain: string | null;
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+  city: string | null;
+  country: string | null;
+  category: string | null;
+  enrichment: Record<string, unknown> | null;
+};
+
+export type ExistingContact = { id: string; full_name: string | null; email: string | null; email_status: string | null };
+
+export type Provenance = { source: string; at: string; cost_credits: number; confidence?: number; url?: string; pattern?: string };
+
+export type ContactWrite = {
+  key: string;
+  full_name: string;
+  first_name: string;
+  last_name: string | null;
+  role: string | null;
+  seniority: string | null;
+  linkedin_url: string | null;
+  email: string | null;
+  email_status: "valid" | "risky" | "invalid" | "unverified" | null;
+  email_check: Record<string, unknown> | null;
+  email_checked_at: string | null;
+  phone: string | null;
+  enrichment: Record<string, Provenance>;
+  source: { kind: "website"; url: string };
+};
+
+export type LogWrite = {
+  /** Contact key (see ContactWrite.key) for people's steps; null for company steps. */
+  contactKey: string | null;
+  source: string;
+  ok: boolean;
+  fields: string[];
+  confidence: number | null;
+  cost_credits: number;
+  paid: boolean;
+  ms: number;
+  note: string | null;
+  error: string | null;
+};
+
+export type EnrichmentWrite = {
+  companyPatch: Record<string, unknown>;
+  inserts: (ContactWrite & { kind: "business"; consent: "none" })[];
+  updates: { id: string; key: string; patch: Partial<ContactWrite> }[];
+  log: LogWrite[];
+  score: LeadScore;
+  costCredits: number;
+  summary: { people_found: number; people_added: number; emails_found: number; verified: number; pattern: string | null; score: number };
+};
+
+const PAID_SOURCES = new Set(["bettercontact"]);
+const STATUS_RANK: Record<string, number> = { valid: 3, risky: 2, unverified: 1, invalid: 0 };
+const keyOf = (name: string) => name.trim().toLowerCase().replace(/\s+/g, " ");
+
+function logRows(contactKey: string | null, steps: StepLog[]): LogWrite[] {
+  return steps.map((s) => ({
+    contactKey,
+    source: s.source,
+    ok: s.ok,
+    fields: s.fields,
+    confidence: s.confidence === null ? null : Math.max(0, Math.min(1, Math.round(s.confidence * 100) / 100)),
+    cost_credits: Math.max(0, Math.round(s.costCredits)),
+    paid: PAID_SOURCES.has(s.source),
+    ms: Math.max(0, Math.round(s.ms)),
+    note: s.note?.slice(0, 1000) ?? null,
+    error: s.error?.slice(0, 1000) ?? null,
+  }));
+}
+
+function emailProvenance(e: EmailFinding, at: string, cost: number, url?: string): Provenance {
+  return { source: e.source, at, cost_credits: cost, confidence: e.confidence, ...(e.pattern ? { pattern: e.pattern } : {}), ...(url ? { url } : {}) };
+}
+
+export function planEnrichmentWrite(input: {
+  company: ExistingCompany;
+  outcome: CompanyEnrichment;
+  existingContacts: ExistingContact[];
+  profile: ScoreProfile;
+  at: string;
+}): EnrichmentWrite {
+  const { company, outcome, at } = input;
+  const facts = outcome.facts;
+  const enrichment: Record<string, unknown> = { ...(company.enrichment ?? {}) };
+  const patch: Record<string, unknown> = {};
+  const site = facts?.url;
+  const free = (extra: Partial<Provenance> = {}): Provenance => ({ source: "website", at, cost_credits: 0, ...(site ? { url: site } : {}), ...extra });
+
+  if (facts) {
+    patch.enriched_at = at;
+    patch.tech = facts.tech;
+    patch.socials = facts.socials;
+    enrichment.tech = free();
+    enrichment.socials = free();
+    if (!company.email && outcome.companyEmail && outcome.companyEmail.check.status !== "invalid") {
+      patch.email = outcome.companyEmail.address;
+      enrichment.email = free({ confidence: 0.9 });
+    }
+    if (!company.phone && facts.phones[0]) {
+      patch.phone = facts.phones[0].number;
+      enrichment.phone = free({ confidence: 0.9 });
+    }
+    if (!company.address && facts.address) {
+      patch.address = facts.address;
+      enrichment.address = free({ confidence: 0.8 });
+    }
+  }
+  if (outcome.pattern) {
+    patch.email_pattern = { pattern: outcome.pattern.pattern, confidence: outcome.pattern.confidence, examples: outcome.pattern.examples.slice(0, 5) };
+    enrichment.email_pattern = free({ confidence: outcome.pattern.confidence });
+  }
+  patch.enrichment = enrichment;
+
+  const byName = new Map(input.existingContacts.filter((c) => c.full_name).map((c) => [keyOf(c.full_name!), c]));
+  const byEmail = new Map(input.existingContacts.filter((c) => c.email).map((c) => [c.email!.toLowerCase(), c]));
+  const inserts: EnrichmentWrite["inserts"] = [];
+  const updates: EnrichmentWrite["updates"] = [];
+  const log: LogWrite[] = logRows(null, outcome.log);
+  const taken = new Set<string>(byEmail.keys());
+
+  for (const p of outcome.people) {
+    const key = keyOf(p.name);
+    const e = p.email && p.email.status !== "invalid" ? p.email : null;
+    const write: ContactWrite = {
+      key,
+      full_name: p.name,
+      first_name: p.firstName,
+      last_name: p.lastName,
+      role: p.role,
+      seniority: p.seniority,
+      linkedin_url: p.linkedin,
+      email: e?.address ?? null,
+      email_status: e ? e.status : null,
+      email_check: e ? { source: e.source, confidence: e.confidence, pattern: e.pattern ?? null, checks: e.checks ?? null, catch_all: e.catchAll ?? null, at } : null,
+      email_checked_at: e ? at : null,
+      phone: p.phone,
+      enrichment: {
+        ...(e ? { email: emailProvenance(e, at, p.costCredits, e.source === "website" ? p.foundOn : undefined) } : {}),
+        role: { source: "website", at, cost_credits: 0, url: p.foundOn },
+        ...(p.linkedin ? { linkedin_url: { source: "website", at, cost_credits: 0, url: p.foundOn } } : {}),
+        ...(p.phone ? { phone: { source: "bettercontact", at, cost_credits: p.costCredits } } : {}),
+      },
+      source: { kind: "website", url: p.foundOn },
+    };
+    log.push(...logRows(key, p.log));
+    // Match by name; by email only for a contact with no name (a guessed address
+    // that belongs to someone else must not merge two people).
+    const sameEmail = write.email ? byEmail.get(write.email) : undefined;
+    const existing = byName.get(key) ?? (sameEmail && !sameEmail.full_name ? sameEmail : undefined);
+    if (existing) {
+      const better = write.email && (!existing.email || (STATUS_RANK[write.email_status ?? "unverified"] ?? 0) > (STATUS_RANK[existing.email_status ?? "unverified"] ?? 0));
+      const emailFree = write.email && (!taken.has(write.email) || existing.email?.toLowerCase() === write.email);
+      const up: Partial<ContactWrite> = { role: write.role, seniority: write.seniority, linkedin_url: write.linkedin_url, first_name: write.first_name, last_name: write.last_name };
+      if (better && emailFree) Object.assign(up, { email: write.email, email_status: write.email_status, email_check: write.email_check, email_checked_at: at, enrichment: write.enrichment });
+      updates.push({ id: existing.id, key, patch: Object.fromEntries(Object.entries(up).filter(([, v]) => v !== null && v !== undefined)) });
+      continue;
+    }
+    if (write.email && taken.has(write.email)) {
+      // Someone else already has this address (contacts are unique by email); keep the person without it.
+      Object.assign(write, { email: null, email_status: null, email_check: null, email_checked_at: null });
+    }
+    if (write.email) taken.add(write.email);
+    inserts.push({ ...write, kind: "business", consent: "none" });
+  }
+
+  const statuses = [
+    ...outcome.people.map((p) => p.email?.status),
+    outcome.companyEmail ? toDbStatus(outcome.companyEmail.check.status) : undefined,
+    ...input.existingContacts.map((c) => c.email_status ?? undefined),
+  ].filter((s): s is "valid" | "risky" | "unverified" | "invalid" => !!s);
+  const best = statuses.sort((a, b) => STATUS_RANK[b]! - STATUS_RANK[a]!)[0] ?? null;
+  const peopleCount = new Set([...outcome.people.map((p) => keyOf(p.name)), ...input.existingContacts.map((c) => keyOf(c.full_name ?? c.id))]).size;
+  const score = scoreLead(
+    {
+      category: company.category,
+      city: company.city,
+      country: company.country,
+      address: (patch.address as string | undefined) ?? company.address,
+      website: company.website,
+      email: (patch.email as string | undefined) ?? company.email,
+      phone: (patch.phone as string | undefined) ?? company.phone,
+      tech: facts?.tech ?? [],
+      peopleCount,
+      bestEmailStatus: best,
+    },
+    input.profile,
+  );
+  patch.fit_score = score.score;
+  patch.score_reasons = score.reasons;
+  patch.scored_at = at;
+  patch.updated_at = at;
+
+  return {
+    companyPatch: patch,
+    inserts,
+    updates,
+    log,
+    score,
+    costCredits: outcome.costCredits,
+    summary: {
+      people_found: outcome.people.length,
+      people_added: inserts.length,
+      emails_found: outcome.people.filter((p) => p.email && p.email.status !== "invalid").length,
+      verified: outcome.people.filter((p) => p.email?.status === "valid").length,
+      pattern: outcome.pattern?.pattern ?? null,
+      score: score.score,
+    },
+  };
+}

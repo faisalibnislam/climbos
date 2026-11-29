@@ -1,0 +1,260 @@
+// enrich_company: website -> people -> emails -> verify, for one company.
+// Payload (on the job request): { company_id, trigger? }.
+//
+// Free sources run first (the company's own site, its email pattern, our
+// checks, a self-hosted Reacher). BetterContact (paid) runs only when the
+// workspace's owner turned paid lookups on, the monthly cap has room and
+// BETTERCONTACT_API_KEY is set. Every run and source is recorded in
+// enrichment_runs and enrichment_log. People found get consent 'none'.
+
+import {
+  betterContactEnrich,
+  enrichCompanyPeople,
+  nodeMxResolver,
+  planEnrichmentWrite,
+  profileFromBusiness,
+  reacherVerify,
+  type CompanyEnrichment,
+  type EnrichmentWrite,
+  type ExistingCompany,
+  type ExistingContact,
+  type ScoreProfile,
+} from "@climbos/leads";
+import { isUuid, type Database, type Queryable } from "../db";
+import { PermanentError, runRequest, type JobContext } from "./context";
+
+export type EnrichOptions = { allowPaid: boolean; budgetCredits: number };
+
+export type EnrichDeps = {
+  db: Database;
+  enrich: (company: { name: string; website: string; domain: string | null }, opts: EnrichOptions) => Promise<CompanyEnrichment>;
+  /** Credits one paid lookup costs; 0 means paid lookups aren't set up. */
+  paidCostCredits: number;
+  now?: () => Date;
+};
+
+/** Reads REACHER_* and BETTERCONTACT_* from the environment. Secrets are never logged. */
+export function enrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env): Omit<EnrichDeps, "db"> {
+  const reacherUrl = env.REACHER_URL?.trim();
+  const reacherSecret = env.REACHER_SECRET?.trim() || undefined;
+  const bcKey = env.BETTERCONTACT_API_KEY?.trim();
+  const cost = Number(env.BETTERCONTACT_COST_CREDITS ?? "1");
+  const paidCostCredits = bcKey ? (Number.isInteger(cost) && cost > 0 ? cost : 1) : 0;
+  return {
+    paidCostCredits,
+    enrich: (company, opts) =>
+      enrichCompanyPeople(company, {
+        resolveMx: nodeMxResolver,
+        reacher: reacherUrl
+          ? (email) =>
+              reacherVerify(email, {
+                baseUrl: reacherUrl,
+                secret: reacherSecret,
+                fromEmail: env.REACHER_FROM_EMAIL?.trim() || undefined,
+                helloName: env.REACHER_HELLO_NAME?.trim() || undefined,
+              })
+          : undefined,
+        betterContact: bcKey ? (input) => betterContactEnrich(input, { apiKey: bcKey }) : undefined,
+        allowPaid: opts.allowPaid,
+        budgetCredits: opts.budgetCredits,
+        paidCostCredits,
+      }),
+  };
+}
+
+type CompanyRow = ExistingCompany & { id: string };
+
+export type EnrichOneResult = { company_id: string; run_id: string; ok: boolean; error?: string; summary?: EnrichmentWrite["summary"]; cost_credits: number };
+
+/** Paid credits shared by the companies in one job, reserved before each lookup so concurrency can't overspend. */
+export type PaidBudget = { remaining: number };
+
+export async function loadPaidBudget(q: Queryable, workspaceId: string, paidCostCredits: number): Promise<{ allowPaid: boolean; budget: PaidBudget }> {
+  const { rows } = await q.query<{ allow_paid_lookups: boolean; monthly_paid_cap_credits: number }>(
+    "select allow_paid_lookups, monthly_paid_cap_credits from public.lead_settings where workspace_id = $1",
+    [workspaceId],
+  );
+  const s = rows[0];
+  if (!s?.allow_paid_lookups || paidCostCredits <= 0) return { allowPaid: false, budget: { remaining: 0 } };
+  const spent = (await q.query<{ n: number }>("select public.enrichment_paid_this_month($1) as n", [workspaceId])).rows[0]?.n ?? 0;
+  return { allowPaid: true, budget: { remaining: Math.max(0, s.monthly_paid_cap_credits - Number(spent)) } };
+}
+
+async function scoreProfile(q: Queryable, workspaceId: string): Promise<ScoreProfile> {
+  const { rows } = await q.query<{ target_categories: string[]; target_locations: string[]; target_tech: string[]; min_people: number | null; max_people: number | null }>(
+    "select target_categories, target_locations, target_tech, min_people, max_people from public.lead_settings where workspace_id = $1",
+    [workspaceId],
+  );
+  const s = rows[0];
+  const fromBusiness = async () => {
+    const bp = (await q.query<{ customers: string | null; locations: string[] }>("select customers, locations from public.business_profiles where workspace_id = $1", [workspaceId])).rows[0];
+    return profileFromBusiness(bp ?? null);
+  };
+  if (!s || (!s.target_categories.length && !s.target_locations.length && !s.target_tech.length)) {
+    const p = await fromBusiness();
+    return { ...p, minPeople: s?.min_people ?? null, maxPeople: s?.max_people ?? null };
+  }
+  return { categories: s.target_categories, locations: s.target_locations, tech: s.target_tech, minPeople: s.min_people, maxPeople: s.max_people };
+}
+
+const JSON_COLUMNS = new Set(["tech", "socials", "enrichment", "email_pattern", "score_reasons", "email_check", "source"]);
+const COMPANY_COLUMNS = new Set(["email", "phone", "address", "tech", "socials", "enrichment", "email_pattern", "fit_score", "score_reasons", "scored_at", "enriched_at", "updated_at"]);
+const CONTACT_COLUMNS = new Set(["full_name", "first_name", "last_name", "role", "seniority", "linkedin_url", "email", "email_status", "email_check", "email_checked_at", "phone", "enrichment"]);
+
+function setClause(patch: Record<string, unknown>, allowed: Set<string>, startAt: number): { sql: string; params: unknown[] } {
+  const parts: string[] = [];
+  const params: unknown[] = [];
+  for (const [k, v] of Object.entries(patch)) {
+    if (!allowed.has(k) || v === undefined) continue;
+    params.push(JSON_COLUMNS.has(k) ? JSON.stringify(v) : v);
+    parts.push(`${k} = $${startAt + params.length - 1}${JSON_COLUMNS.has(k) ? "::jsonb" : ""}`);
+  }
+  return { sql: parts.join(", "), params };
+}
+
+/** Writes a planned enrichment in one transaction (service role; every query filters by workspace). */
+export async function applyEnrichment(
+  q: Queryable,
+  ws: string,
+  companyId: string,
+  runId: string,
+  plan: EnrichmentWrite,
+  requestedBy: string | null,
+): Promise<void> {
+  const set = setClause(plan.companyPatch, COMPANY_COLUMNS, 3);
+  if (set.sql) await q.query(`update public.companies set ${set.sql} where id = $1 and workspace_id = $2`, [companyId, ws, ...set.params]);
+
+  const ids = new Map<string, string>();
+  const insertContact = async (c: EnrichmentWrite["inserts"][number]) =>
+    (
+      await q.query<{ id: string }>(
+        `insert into public.contacts (workspace_id, company_id, full_name, first_name, last_name, role, seniority, linkedin_url,
+           email, email_status, email_check, email_checked_at, phone, enrichment, source, kind, consent, created_by)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, $14::jsonb, $15::jsonb, 'business', 'none', $16)
+         on conflict do nothing returning id`,
+        [ws, companyId, c.full_name, c.first_name, c.last_name, c.role, c.seniority, c.linkedin_url, c.email, c.email_status,
+          c.email_check ? JSON.stringify(c.email_check) : null, c.email_checked_at, c.phone, JSON.stringify(c.enrichment), JSON.stringify(c.source), requestedBy],
+      )
+    ).rows[0]?.id;
+  for (const c of plan.inserts) {
+    // The address may belong to a contact at another company (emails are unique per workspace): keep the person without it.
+    const id = (await insertContact(c)) ?? (c.email ? await insertContact({ ...c, email: null, email_status: null, email_check: null, email_checked_at: null }) : undefined);
+    if (id) ids.set(c.key, id);
+  }
+  for (const u of plan.updates) {
+    ids.set(u.key, u.id);
+    const s = setClause({ ...u.patch, updated_at: undefined }, CONTACT_COLUMNS, 3);
+    if (!s.sql) continue;
+    try {
+      await q.query("savepoint contact_update");
+      await q.query(`update public.contacts set ${s.sql}, updated_at = now() where id = $1 and workspace_id = $2`, [u.id, ws, ...s.params]);
+      await q.query("release savepoint contact_update");
+    } catch {
+      await q.query("rollback to savepoint contact_update"); // email taken by another contact: leave this one as it was
+    }
+  }
+  for (const l of plan.log) {
+    await q.query(
+      `insert into public.enrichment_log (workspace_id, run_id, company_id, contact_id, source, ok, fields, confidence, cost_credits, paid, ms, note, error)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+      [ws, runId, companyId, l.contactKey ? (ids.get(l.contactKey) ?? null) : null, l.source, l.ok, l.fields, l.confidence, l.cost_credits, l.paid, l.ms, l.note, l.error],
+    );
+  }
+  await q.query(
+    `update public.enrichment_runs set status = 'done', cost_credits = $3, summary = $4::jsonb, finished_at = now()
+     where id = $1 and workspace_id = $2`,
+    [runId, ws, plan.costCredits, JSON.stringify(plan.summary)],
+  );
+  await q.query(
+    `insert into public.activities (workspace_id, company_id, kind, title, details, actor_id) values ($1, $2, 'enrich.run', $3, $4::jsonb, $5)`,
+    [
+      ws,
+      companyId,
+      `Enriched: ${plan.summary.people_found} people, ${plan.summary.emails_found} emails (${plan.summary.verified} verified), score ${plan.summary.score}`,
+      JSON.stringify({ run_id: runId, ...plan.summary }),
+      requestedBy,
+    ],
+  );
+}
+
+/** Enriches one company end to end. Never throws for a company-level problem; the run records it. */
+export async function enrichOneCompany(
+  deps: EnrichDeps,
+  ws: string,
+  companyId: string,
+  opts: { trigger: "manual" | "bulk" | "import" | "auto"; requestId: string | null; requestedBy: string | null; allowPaid: boolean; budget: PaidBudget; maxPeople?: number },
+): Promise<EnrichOneResult> {
+  const loaded = await deps.db.asService(async (q) => {
+    const company = (
+      await q.query<CompanyRow>(
+        "select id, name, website, domain, email, phone, address, city, country, category, enrichment from public.companies where id = $1 and workspace_id = $2",
+        [companyId, ws],
+      )
+    ).rows[0];
+    if (!company) return null;
+    const contacts = (await q.query<ExistingContact>("select id, full_name, email, email_status from public.contacts where company_id = $1 and workspace_id = $2", [companyId, ws])).rows;
+    const profile = await scoreProfile(q, ws);
+    const run = (
+      await q.query<{ id: string }>(
+        "insert into public.enrichment_runs (workspace_id, company_id, trigger, job_request_id, requested_by) values ($1, $2, $3, $4, $5) returning id",
+        [ws, companyId, opts.trigger, opts.requestId, opts.requestedBy],
+      )
+    ).rows[0]!;
+    return { company, contacts, profile, runId: run.id };
+  });
+  if (!loaded) return { company_id: companyId, run_id: "", ok: false, error: "Company not found.", cost_credits: 0 };
+  const { company, contacts, profile, runId } = loaded;
+  const fail = async (error: string): Promise<EnrichOneResult> => {
+    await deps.db.asService((q) =>
+      q.query("update public.enrichment_runs set status = 'failed', error = left($3, 1000), finished_at = now() where id = $1 and workspace_id = $2", [runId, ws, error]),
+    );
+    return { company_id: companyId, run_id: runId, ok: false, error, cost_credits: 0 };
+  };
+  if (!company.website) return fail("This company has no website to read.");
+
+  // Reserve the most this company could spend, then hand back what wasn't used.
+  const reserve = opts.allowPaid ? Math.min(opts.budget.remaining, deps.paidCostCredits * (opts.maxPeople ?? 15)) : 0;
+  opts.budget.remaining -= reserve;
+  let outcome: CompanyEnrichment;
+  try {
+    outcome = await deps.enrich({ name: company.name, website: company.website, domain: company.domain }, { allowPaid: opts.allowPaid && reserve > 0, budgetCredits: reserve });
+  } catch (e) {
+    opts.budget.remaining += reserve;
+    return fail(e instanceof Error ? e.message : "Enrichment failed.");
+  }
+  opts.budget.remaining += Math.max(0, reserve - outcome.costCredits);
+  const plan = planEnrichmentWrite({ company, outcome, existingContacts: contacts, profile, at: (deps.now?.() ?? new Date()).toISOString() });
+  if (!outcome.facts) {
+    // Keep the log of what was tried, then mark the run failed.
+    await deps.db.asService(async (q) => {
+      for (const l of plan.log) {
+        await q.query(
+          "insert into public.enrichment_log (workspace_id, run_id, company_id, source, ok, fields, ms, note, error) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+          [ws, runId, companyId, l.source, l.ok, l.fields, l.ms, l.note, l.error],
+        );
+      }
+    });
+    return fail(outcome.log[0]?.error ?? "Couldn't read the website.");
+  }
+  await deps.db.asService((q) => applyEnrichment(q, ws, companyId, runId, plan, opts.requestedBy));
+  return { company_id: companyId, run_id: runId, ok: true, summary: plan.summary, cost_credits: plan.costCredits };
+}
+
+export function makeEnrichCompany(deps: EnrichDeps) {
+  return (payload: unknown, ctx: JobContext) =>
+    runRequest(deps.db, "enrich_company", payload, ctx, async (request) => {
+      const companyId = request.payload.company_id;
+      if (!isUuid(companyId)) throw new PermanentError("company_id is required.");
+      const trigger = ["manual", "bulk", "import", "auto"].includes(String(request.payload.trigger)) ? (request.payload.trigger as "manual") : "manual";
+      const paid = await deps.db.asService((q) => loadPaidBudget(q, request.workspaceId, deps.paidCostCredits));
+      const r = await enrichOneCompany(deps, request.workspaceId, companyId, {
+        trigger,
+        requestId: request.id,
+        requestedBy: request.requestedBy,
+        ...paid,
+      });
+      if (!r.ok) throw new PermanentError(r.error ?? "Enrichment failed.");
+      ctx.log.info("company enriched", { company_id: companyId, ...r.summary, cost_credits: r.cost_credits });
+      return r;
+    });
+}

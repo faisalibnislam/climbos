@@ -5,9 +5,11 @@ import { notFound } from "next/navigation";
 import { enrichCompany } from "@/app/leads-actions";
 import { Button, Card, Pill } from "@/components/ui";
 import { IconArrowUpRight, IconSpark } from "@/components/icons";
+import { workerEnabled } from "@/lib/jobs";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../../page-header";
+import { CONSENT_LABEL, EMAIL_BADGE, scoreTone } from "../score-tone";
 
 export const metadata: Metadata = { title: "Company" };
 export const maxDuration = 60;
@@ -22,20 +24,48 @@ export default function CompanyPage({ params }: { params: Promise<{ slug: string
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
+const SOURCE_LABEL: Record<string, string> = {
+  website: "Their website",
+  pattern: "Email pattern",
+  checks: "Free checks",
+  reacher: "Reacher (mailbox check)",
+  bettercontact: "BetterContact (paid)",
+  csv: "CSV import",
+  openstreetmap: "OpenStreetMap",
+  manual: "Added by hand",
+};
+const sourceLabel = (s: string) => SOURCE_LABEL[s] ?? s;
+
+type Reason = { factor: string; points: number; max: number; text: string };
+type LogRow = { id: number; run_id: string; contact_id: string | null; source: string; ok: boolean; fields: string[]; confidence: number | null; cost_credits: number; paid: boolean; note: string | null; error: string | null };
+type EmailCheck = { source?: string; confidence?: number; catch_all?: boolean | null } | null;
+
 async function CompanyContent({ params }: { params: Promise<{ slug: string; id: string }> }) {
   const { slug, id } = await params;
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const [{ data: c }, { data: people }, { data: timeline }] = await Promise.all([
+  const [{ data: c }, { data: people }, { data: timeline }, { data: runs }, { data: log }] = await Promise.all([
     supabase.from("companies").select("*").eq("id", id).eq("workspace_id", ws.id).maybeSingle(),
-    supabase.from("contacts").select("id, full_name, role, email, email_status, enrichment").eq("company_id", id).order("created_at"),
-    supabase.from("activities").select("id, title, kind, created_at").eq("company_id", id).order("created_at", { ascending: false }).limit(30),
+    supabase
+      .from("contacts")
+      .select("id, full_name, role, seniority, email, email_status, email_check, linkedin_url, consent, consent_source, source, enrichment")
+      .eq("company_id", id)
+      .eq("workspace_id", ws.id)
+      .order("created_at"),
+    supabase.from("activities").select("id, title, kind, created_at").eq("company_id", id).eq("workspace_id", ws.id).order("created_at", { ascending: false }).limit(30),
+    supabase.from("enrichment_runs").select("id, trigger, status, cost_credits, summary, error, started_at").eq("company_id", id).eq("workspace_id", ws.id).order("started_at", { ascending: false }).limit(10),
+    supabase.from("enrichment_log").select("id, run_id, contact_id, source, ok, fields, confidence, cost_credits, paid, note, error").eq("company_id", id).eq("workspace_id", ws.id).order("id").limit(500),
   ]);
   if (!c) notFound();
   const tech = (c.tech as { name: string; category: string }[]) ?? [];
   const socials = (c.socials as { network: string; url: string }[]) ?? [];
-  const enrichment = (c.enrichment ?? {}) as Record<string, { source: string }>;
+  const enrichment = (c.enrichment ?? {}) as Record<string, { source: string; confidence?: number }>;
+  const reasons = ((c.score_reasons as Reason[] | null) ?? []).slice().sort((a, b) => b.max - a.max);
+  const pattern = c.email_pattern as { pattern: string; confidence: number } | null;
+  const names = new Map((people ?? []).map((p) => [p.id, p.full_name]));
+  const logByRun = new Map<string, LogRow[]>();
+  for (const l of (log ?? []) as LogRow[]) logByRun.set(l.run_id, [...(logByRun.get(l.run_id) ?? []), l]);
   const fields: [string, string | null, string][] = [
     ["Website", c.website, "website"],
     ["Email", c.email, "email"],
@@ -43,6 +73,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
     ["Address", c.address ?? c.city, "address"],
     ["Category", c.category, "category"],
   ];
+  const noConsent = (people ?? []).filter((p) => p.consent === "none").length;
 
   return (
     <div className="grid gap-6 p-6 lg:grid-cols-[1fr_320px]">
@@ -53,37 +84,102 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
             <h2 className="text-lg">{c.name}</h2>
           </div>
           {ws.role !== "viewer" && c.website ? (
-            <form action={enrichCompany}>
+            <form action={enrichCompany} className="flex items-center gap-2">
               <input type="hidden" name="slug" value={slug} />
               <input type="hidden" name="id" value={c.id} />
-              <Button variant={c.enriched_at ? "secondary" : "primary"} type="submit"><IconSpark /> {c.enriched_at ? "Enrich again" : "Enrich from website"}</Button>
+              {workerEnabled() ? <span className="text-xs text-fg-3">Runs in the background</span> : null}
+              <Button variant={c.enriched_at ? "secondary" : "primary"} type="submit"><IconSpark /> {c.enriched_at ? "Enrich again" : "Find people and emails"}</Button>
             </form>
           ) : null}
         </div>
 
         <Card className="overflow-hidden">
-          <p className="border-b border-line px-4 py-2.5 text-xs font-medium text-fg-2">People <span className="tnum text-fg-3">{people?.length ?? 0}</span></p>
+          <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
+            <p className="text-xs font-medium text-fg-2">People <span className="tnum text-fg-3">{people?.length ?? 0}</span></p>
+            {pattern ? <p className="text-xs text-fg-3">Emails look like <span className="font-mono">{pattern.pattern}@{c.domain}</span> ({Math.round(pattern.confidence * 100)}% sure)</p> : null}
+          </div>
+          {noConsent ? (
+            <p className="border-b border-line bg-amber-soft px-4 py-2 text-xs text-amber">
+              {noConsent === people?.length ? "None of these people have" : `${noConsent} of these people haven't`} agreed to hear from you (consent: none). They are business contacts from public sources: they can&apos;t join email journeys, and any outreach needs an approved batch that follows the country rules.
+            </p>
+          ) : null}
           {people?.length ? (
             <ul>
               {people.map((p) => {
-                const guess = (p.enrichment as Record<string, { source?: string; confidence?: string }>)?.email;
+                const check = p.email_check as EmailCheck;
+                const badge = p.email ? EMAIL_BADGE[p.email_status ?? "unverified"] ?? EMAIL_BADGE.unverified : null;
+                const src = (p.enrichment as Record<string, { source?: string }> | null)?.email?.source ?? check?.source ?? null;
                 return (
-                  <li key={p.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-0 hover:bg-hover">
+                  <li key={p.id} className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5 last:border-0 hover:bg-hover">
                     <span className="grid size-7 place-items-center rounded-full bg-sage-soft text-xs font-semibold text-sage">{(p.full_name ?? "?").slice(0, 1)}</span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-medium">{p.full_name}</p>
-                      <p className="truncate text-xs text-fg-3">{p.role ?? "Role unknown"}</p>
+                      <p className="flex items-center gap-1.5 truncate text-[13px] font-medium">
+                        {p.full_name ?? "Unnamed"}
+                        {p.linkedin_url ? (
+                          <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="text-[11px] font-normal text-blue hover:underline">LinkedIn</a>
+                        ) : null}
+                      </p>
+                      <p className="truncate text-xs text-fg-3">{[p.role ?? "Role unknown", p.seniority].filter(Boolean).join(" · ")}</p>
                     </div>
-                    <div className="text-right">
-                      <p className="font-mono text-xs">{p.email ?? "–"}</p>
-                      {guess?.source === "pattern-guess" ? <p className="text-[11px] text-amber">Guessed ({guess.confidence}) · verify before sending</p> : p.email ? <p className="text-[11px] text-fg-3">From their website</p> : null}
+                    <div className="flex flex-col items-end gap-0.5">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-xs">{p.email ?? "No email yet"}</span>
+                        {badge ? <Pill tone={badge.tone}>{badge.label}</Pill> : null}
+                      </div>
+                      <p className="text-[11px] text-fg-3">
+                        {src ? `${sourceLabel(src)}${check?.confidence !== undefined ? ` · ${Math.round(check.confidence * 100)}%` : ""}` : null}
+                        {check?.catch_all ? " · accepts any address" : ""}
+                        {" · "}
+                        <span className={p.consent === "none" ? "text-amber" : "text-sage"} title={p.consent_source ?? undefined}>{CONSENT_LABEL[p.consent] ?? p.consent}</span>
+                      </p>
                     </div>
                   </li>
                 );
               })}
             </ul>
           ) : (
-            <p className="px-4 py-6 text-center text-[13px] text-fg-3">No people yet. Enrich from the website to find the team.</p>
+            <p className="px-4 py-6 text-center text-[13px] text-fg-3">No people yet. Find them on the company&apos;s own website.</p>
+          )}
+        </Card>
+
+        <Card className="overflow-hidden">
+          <p className="border-b border-line px-4 py-2.5 text-xs font-medium text-fg-2">Enrichment history</p>
+          {runs?.length ? (
+            <ul>
+              {runs.map((r) => {
+                const steps = logByRun.get(r.id) ?? [];
+                const s = (r.summary ?? {}) as { people_found?: number; emails_found?: number; verified?: number; score?: number };
+                return (
+                  <li key={r.id} className="border-b border-line px-4 py-3 last:border-0">
+                    <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                      <Pill tone={r.status === "done" ? "good" : r.status === "failed" ? "bad" : "info"}>{r.status === "done" ? "Done" : r.status === "failed" ? "Failed" : "Running"}</Pill>
+                      <span className="flex-1">
+                        {r.status === "done"
+                          ? `${s.people_found ?? 0} people, ${s.emails_found ?? 0} emails, ${s.verified ?? 0} verified`
+                          : (r.error ?? "In progress")}
+                      </span>
+                      <span className="text-xs text-fg-3">{r.cost_credits ? `${r.cost_credits} credits · ` : "Free · "}{r.trigger} · {when(r.started_at)}</span>
+                    </div>
+                    {steps.length ? (
+                      <ul className="mt-2 flex flex-col gap-1 border-l border-line pl-3">
+                        {steps.map((l) => (
+                          <li key={l.id} className="flex flex-wrap items-baseline gap-x-2 text-xs">
+                            <span className={l.ok ? "text-fg" : "text-fg-3"}>{sourceLabel(l.source)}</span>
+                            {l.contact_id ? <span className="text-fg-3">for {names.get(l.contact_id) ?? "a person"}</span> : null}
+                            {l.fields.length ? <span className="text-fg-3">· {l.fields.join(", ")}</span> : null}
+                            {l.confidence !== null ? <span className="tnum text-fg-3">· {Math.round(Number(l.confidence) * 100)}%</span> : null}
+                            {l.paid ? <span className="text-amber">· {l.cost_credits} credits</span> : null}
+                            {l.error ? <span className="text-red">· {l.error}</span> : l.note ? <span className="text-fg-3">· {l.note}</span> : null}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="px-4 py-6 text-center text-[13px] text-fg-3">Not enriched yet. Sources are tried cheapest first: their website, the email pattern, free checks, then a mailbox check.</p>
           )}
         </Card>
 
@@ -104,9 +200,28 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
 
       <div className="flex flex-col gap-4">
         <Card className="flex flex-col gap-3 p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-fg-3">Fit score</p>
+            {c.fit_score !== null ? <Pill tone={scoreTone(c.fit_score)}><span className="tnum">{c.fit_score} / 100</span></Pill> : <span className="text-xs text-fg-3">Not scored</span>}
+          </div>
+          {reasons.length ? (
+            <ul className="flex flex-col gap-1.5">
+              {reasons.map((r) => (
+                <li key={r.factor} className="flex items-start gap-2 text-xs">
+                  <span className={`tnum w-10 shrink-0 text-right ${r.points === r.max ? "text-sage" : r.points === 0 ? "text-fg-3" : "text-fg-2"}`}>{r.points}/{r.max}</span>
+                  <span className="text-fg-2">{r.text}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-fg-3">Enrich the company to score it against your targets.</p>
+          )}
+          <Link href={`/app/${slug}/leads/settings`} className="text-xs text-fg-3 hover:text-fg hover:underline">Change scoring targets</Link>
+        </Card>
+        <Card className="flex flex-col gap-3 p-4">
           {fields.map(([label, value, key]) => (
             <div key={label} className="flex flex-col gap-0.5">
-              <span className="text-[11px] text-fg-3">{label}{enrichment[key] ? ` · from ${enrichment[key].source}` : ""}</span>
+              <span className="text-[11px] text-fg-3">{label}{enrichment[key] ? ` · from ${sourceLabel(enrichment[key].source).toLowerCase()}` : ""}</span>
               {value && key === "website" ? (
                 <a href={value} target="_blank" rel="noreferrer" className="flex items-center gap-1 truncate text-[13px] text-sage hover:underline">{value.replace(/^https?:\/\//, "")} <IconArrowUpRight width={12} height={12} /></a>
               ) : (

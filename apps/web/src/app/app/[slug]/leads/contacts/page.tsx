@@ -6,6 +6,7 @@ import { Card, EmptyState, Pill } from "@/components/ui";
 import { IconUsers } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
+import { EMAIL_BADGE } from "../companies/score-tone";
 import { PageSkeleton } from "../../page-header";
 
 export const metadata: Metadata = { title: "People" };
@@ -55,7 +56,10 @@ async function ContactsContent({ params }: { params: Promise<{ slug: string }> }
                   <tr key={p.id} className="border-b border-line last:border-0 hover:bg-hover">
                     <td className="px-4 py-2.5"><p className="font-medium">{p.full_name ?? "–"}</p><p className="text-xs text-fg-3">{p.role}</p></td>
                     <td className="px-4 py-2.5">{company && p.company_id ? <Link href={`/app/${slug}/leads/companies/${p.company_id}`} className="hover:underline">{company.name}</Link> : "–"}</td>
-                    <td className="px-4 py-2.5 font-mono text-xs">{p.email ?? "–"}</td>
+                    <td className="px-4 py-2.5">
+                      <span className="font-mono text-xs">{p.email ?? "–"}</span>
+                      {p.email ? <span className="ml-1.5"><Pill tone={(EMAIL_BADGE[p.email_status ?? "unverified"] ?? EMAIL_BADGE.unverified).tone}>{(EMAIL_BADGE[p.email_status ?? "unverified"] ?? EMAIL_BADGE.unverified).label}</Pill></span> : null}
+                    </td>
                     <td className="px-4 py-2.5"><Pill tone={tone}>{label}</Pill></td>
                   </tr>
                 );

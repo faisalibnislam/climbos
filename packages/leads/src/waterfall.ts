@@ -1,0 +1,269 @@
+// The enrichment waterfall: try sources cheapest first, record what each one
+// returned (fields, confidence, cost), and stop as soon as the answer is good
+// enough. Free sources (the company's website, pattern inference, our own
+// checks, a self-hosted Reacher) always run before paid ones, and paid ones
+// only run when allowed and within budget.
+
+import type { BetterContactInput, BetterContactResult } from "./bettercontact";
+import type { PatternId } from "./emails";
+import { candidateEmails, type InferredPattern } from "./pattern";
+import type { ReacherVerdict } from "./reacher";
+import { checkEmail, type EmailCheck, type MxRecord, type MxResolver } from "./verify";
+
+export type StepLog = {
+  source: string;
+  ok: boolean;
+  /** Fields the step filled or confirmed. */
+  fields: string[];
+  /** 0 to 1, for what this step produced. */
+  confidence: number | null;
+  costCredits: number;
+  ms: number;
+  note?: string;
+  error?: string;
+};
+
+export type WaterfallStep<S> = {
+  source: string;
+  /** Credits this step costs when it runs (0 for free steps). */
+  costCredits: number;
+  /** Skip the step (no log entry) when this says no. */
+  when?: (state: S) => boolean;
+  run: (state: S) => Promise<Omit<StepLog, "source" | "costCredits" | "ms"> & { costCredits?: number }>;
+};
+
+/**
+ * Runs steps in order until `done(state)` is true. Steps change `state`
+ * themselves; the log records each one. A step that throws is logged and
+ * the waterfall moves on. Paid steps are skipped once `budgetCredits` is
+ * used up.
+ */
+export async function runWaterfall<S>(
+  state: S,
+  steps: WaterfallStep<S>[],
+  opts: { done: (state: S) => boolean; budgetCredits?: number; now?: () => number },
+): Promise<{ state: S; log: StepLog[]; costCredits: number }> {
+  const now = opts.now ?? Date.now;
+  const log: StepLog[] = [];
+  let spent = 0;
+  for (const step of steps) {
+    if (opts.done(state)) break;
+    if (step.when && !step.when(state)) continue;
+    if (step.costCredits > 0 && spent + step.costCredits > (opts.budgetCredits ?? 0)) {
+      log.push({ source: step.source, ok: false, fields: [], confidence: null, costCredits: 0, ms: 0, note: "Skipped: no paid credits left for lookups." });
+      continue;
+    }
+    const t = now();
+    try {
+      const out = await step.run(state);
+      const cost = out.costCredits ?? step.costCredits;
+      spent += cost;
+      log.push({ ...out, source: step.source, costCredits: cost, ms: now() - t });
+    } catch (e) {
+      // A paid step that failed may still have been charged; count the stated cost to stay on the safe side.
+      spent += step.costCredits;
+      log.push({
+        source: step.source,
+        ok: false,
+        fields: [],
+        confidence: null,
+        costCredits: step.costCredits,
+        ms: now() - t,
+        error: e instanceof Error ? e.message.slice(0, 300) : "Unknown error",
+      });
+    }
+  }
+  return { state, log, costCredits: spent };
+}
+
+// ---------- one person's work email ----------
+
+export type EmailFinding = {
+  address: string;
+  /** contacts.email_status words. */
+  status: "valid" | "risky" | "invalid" | "unverified";
+  source: "website" | "pattern" | "reacher" | "bettercontact";
+  confidence: number;
+  pattern?: PatternId;
+  checks?: EmailCheck["checks"];
+  catchAll?: boolean | null;
+};
+
+export type PersonEmailInput = {
+  name: { first: string; last: string | null };
+  fullName: string;
+  /** The email the company's site shows next to this person, if any. */
+  websiteEmail: string | null;
+  linkedin: string | null;
+  companyName: string | null;
+  domain: string | null;
+};
+
+export type PersonEmailDeps = {
+  pattern: InferredPattern | null;
+  resolveMx?: MxResolver;
+  mxCache?: Map<string, Promise<MxRecord[] | null | false>>;
+  /** Self-hosted Reacher (free); absent means the SMTP check is skipped. */
+  reacher?: (email: string) => Promise<ReacherVerdict>;
+  /** Paid lookup; only used when allowPaid and the budget has room. */
+  betterContact?: (input: BetterContactInput) => Promise<BetterContactResult>;
+  allowPaid?: boolean;
+  budgetCredits?: number;
+  /** Credits one paid lookup costs (charged to the workspace). */
+  paidCostCredits?: number;
+  /** How many guessed addresses to try with Reacher. */
+  maxGuesses?: number;
+};
+
+type PersonState = {
+  input: PersonEmailInput;
+  candidates: { address: string; pattern?: PatternId; confidence: number; source: "website" | "pattern" }[];
+  best: EmailFinding | null;
+  rejected: string[];
+  phone: string | null;
+};
+
+const better = (a: EmailFinding | null, b: EmailFinding): EmailFinding => {
+  if (!a) return b;
+  const rank = { valid: 3, risky: 2, unverified: 1, invalid: 0 };
+  return rank[b.status] > rank[a.status] || (rank[b.status] === rank[a.status] && b.confidence > a.confidence) ? b : a;
+};
+
+/**
+ * Finds the best work email for one person, cheapest first:
+ * 1. website: the email the company shows next to them (free);
+ * 2. pattern: addresses built from the company's inferred pattern (free);
+ * 3. checks: syntax, throwaway domain, role address, MX (free);
+ * 4. reacher: SMTP check on a self-hosted Reacher, trying up to 3 guesses (free);
+ * 5. bettercontact: paid lookup, only if allowed, in budget and still nothing valid.
+ * Stops at the first verified ("valid") address.
+ */
+export async function findPersonEmail(input: PersonEmailInput, deps: PersonEmailDeps) {
+  const state: PersonState = { input, candidates: [], best: null, rejected: [], phone: null };
+  const maxGuesses = deps.maxGuesses ?? 3;
+  const steps: WaterfallStep<PersonState>[] = [
+    {
+      source: "website",
+      costCredits: 0,
+      when: (s) => !!s.input.websiteEmail,
+      run: async (s) => {
+        s.candidates.push({ address: s.input.websiteEmail!.toLowerCase(), confidence: 0.8, source: "website" });
+        return { ok: true, fields: ["email"], confidence: 0.8, note: "Shown next to them on the company's website." };
+      },
+    },
+    {
+      source: "pattern",
+      costCredits: 0,
+      when: (s) => !s.candidates.length && !!s.input.domain && !!s.input.name.last,
+      run: async (s) => {
+        const guesses = candidateEmails(s.input.name, s.input.domain!, deps.pattern, maxGuesses);
+        for (const g of guesses) s.candidates.push({ ...g, source: "pattern" });
+        const top = guesses[0];
+        return {
+          ok: guesses.length > 0,
+          fields: guesses.length ? ["email"] : [],
+          confidence: top?.confidence ?? null,
+          note: deps.pattern
+            ? `Built from the company's pattern ${deps.pattern.pattern} (seen in ${deps.pattern.examples.length} address${deps.pattern.examples.length === 1 ? "" : "es"}).`
+            : "No pattern seen on the site; common patterns guessed.",
+        };
+      },
+    },
+    {
+      source: "checks",
+      costCredits: 0,
+      when: (s) => s.candidates.length > 0,
+      run: async (s) => {
+        const kept: PersonState["candidates"] = [];
+        let first: EmailCheck | null = null;
+        for (const c of s.candidates) {
+          const check = await checkEmail(c.address, { resolveMx: deps.resolveMx, mxCache: deps.mxCache });
+          first ??= check;
+          if (check.status === "invalid") {
+            s.rejected.push(c.address);
+            continue;
+          }
+          kept.push(c);
+          const status = check.status === "risky" ? "risky" : "unverified";
+          s.best = better(s.best, { address: c.address, status, source: c.source, confidence: c.confidence, pattern: c.pattern, checks: check.checks });
+        }
+        s.candidates = kept;
+        return {
+          ok: kept.length > 0,
+          fields: kept.length ? ["email_status"] : [],
+          confidence: s.best?.confidence ?? null,
+          note: first ? first.reason : undefined,
+        };
+      },
+    },
+    {
+      source: "reacher",
+      costCredits: 0,
+      when: (s) => !!deps.reacher && s.candidates.length > 0,
+      run: async (s) => {
+        const tried: string[] = [];
+        let catchAll = false;
+        for (const c of s.candidates.slice(0, maxGuesses)) {
+          const v = await deps.reacher!(c.address);
+          tried.push(`${c.address}: ${v.reachable}`);
+          if (v.catchAll) catchAll = true;
+          if (v.status === "invalid") {
+            s.rejected.push(c.address);
+            if (s.best?.address === c.address) s.best = null;
+            continue;
+          }
+          const finding: EmailFinding = {
+            address: c.address,
+            status: v.status === "unknown" ? "unverified" : v.status,
+            source: c.source === "website" ? "website" : "reacher",
+            confidence: v.status === "valid" ? 0.95 : v.status === "risky" ? Math.max(c.confidence, 0.5) : c.confidence,
+            pattern: c.pattern,
+            catchAll: v.catchAll,
+          };
+          s.best = s.best && s.rejected.includes(s.best.address) ? finding : better(s.best, finding);
+          // A catch-all server says yes to every guess, so only the first one tells us anything.
+          if (v.status === "valid" || v.catchAll) break;
+        }
+        return {
+          ok: s.best?.status === "valid",
+          fields: s.best ? ["email", "email_status"] : [],
+          confidence: s.best?.confidence ?? null,
+          note: (catchAll ? "The mail server accepts every address (catch-all). " : "") + tried.join("; "),
+        };
+      },
+    },
+    {
+      source: "bettercontact",
+      costCredits: deps.paidCostCredits ?? 1,
+      when: (s) =>
+        !!deps.betterContact && !!deps.allowPaid && !!s.input.name.last && (!!s.input.domain || !!s.input.linkedin) && s.best?.status !== "valid",
+      run: async (s) => {
+        const r = await deps.betterContact!({
+          firstName: s.input.name.first,
+          lastName: s.input.name.last!,
+          companyName: s.input.companyName,
+          companyDomain: s.input.domain,
+          linkedinUrl: s.input.linkedin,
+        });
+        if (r.phone) s.phone = r.phone;
+        if (r.email && r.emailStatus && r.emailStatus !== "invalid") {
+          s.best = better(s.best, { address: r.email, status: r.emailStatus, source: "bettercontact", confidence: r.emailStatus === "valid" ? 0.9 : 0.6 });
+        }
+        // Only charge when it found something (BetterContact's own rule, unverified; see bettercontact.ts).
+        const charged = r.found ? (deps.paidCostCredits ?? 1) : 0;
+        return {
+          ok: r.found,
+          fields: [...(r.email ? ["email", "email_status"] : []), ...(r.phone ? ["phone"] : [])],
+          confidence: r.emailStatus === "valid" ? 0.9 : r.email ? 0.6 : null,
+          costCredits: charged,
+          note: r.found ? `Found via ${r.provider ?? "BetterContact"}.` : "Nothing found.",
+        };
+      },
+    },
+  ];
+  const out = await runWaterfall(state, steps, {
+    done: (s) => s.best?.status === "valid",
+    budgetCredits: deps.allowPaid ? (deps.budgetCredits ?? 0) : 0,
+  });
+  return { email: state.best, phone: state.phone, rejected: state.rejected, log: out.log, costCredits: out.costCredits };
+}

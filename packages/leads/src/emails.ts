@@ -40,9 +40,9 @@ export function normaliseNamePart(s: string): string {
     .replace(/[^a-z]/g, "");
 }
 
-type PatternId = "first.last" | "first" | "flast" | "firstl" | "first_last" | "last.first" | "f.last" | "firstlast" | "last";
+export type PatternId = "first.last" | "first" | "flast" | "firstl" | "first_last" | "last.first" | "f.last" | "firstlast" | "last";
 
-const PATTERNS: { id: PatternId; build: (f: string, l: string) => string; prior: number }[] = [
+export const PATTERNS: { id: PatternId; build: (f: string, l: string) => string; prior: number }[] = [
   { id: "first.last", build: (f, l) => `${f}.${l}`, prior: 10 },
   { id: "first", build: (f) => f, prior: 9 },
   { id: "flast", build: (f, l) => `${f[0]}${l}`, prior: 8 },
@@ -75,7 +75,7 @@ const COMMON_FIRST_NAMES = new Set(
   ).split(" "),
 );
 
-function shapesFor(local: string): PatternId[] {
+export function shapesFor(local: string): PatternId[] {
   if (/^[a-z]{2,}\.[a-z]{2,}$/.test(local)) return ["first.last", "last.first"];
   if (/^[a-z]\.[a-z]{2,}$/.test(local)) return ["f.last"];
   if (/^[a-z]{2,}_[a-z]{2,}$/.test(local)) return ["first_last"];

@@ -1,0 +1,292 @@
+"use server";
+
+// Bulk enrichment, saved lists, CSV import and lead settings.
+
+import { refresh } from "next/cache";
+import { guessMapping, hostOf, mapCompanies, mapPeople, parseCsv, politeMap, type ColumnMapping, type ImportKind } from "@climbos/leads";
+import { workerEnabled } from "@/lib/jobs";
+import { enrichCompanyInline, INLINE_ENRICH_MAX, rescoreCompanies } from "@/lib/leads-enrich";
+import { createClient, currentUser } from "@/lib/supabase/server";
+import { workspaceBySlug } from "@/lib/workspaces";
+import type { FormState } from "./actions";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const BULK_MAX = 150;
+/** Server actions accept about 1 MB; the import form checks this first. */
+const MAX_CSV_CHARS = 950_000;
+const MAX_IMPORT_ROWS = 5000;
+
+async function editable(slug: string) {
+  const ws = await workspaceBySlug(slug);
+  if (!ws) return { error: "Workspace not found." as const };
+  if (ws.role === "viewer") return { error: "Viewers can't change leads. Ask an owner or editor." as const };
+  return { ws };
+}
+
+function domainOf(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const h = new URL(url.startsWith("http") ? url : `https://${url}`).hostname.replace(/^www\./, "").toLowerCase();
+    return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(h) ? h : null;
+  } catch {
+    return null;
+  }
+}
+
+export type BulkState = { error?: string; ok?: string; requestId?: string } | undefined;
+
+export async function enrichSelected(_: BulkState, fd: FormData): Promise<BulkState> {
+  const r = await editable(String(fd.get("slug") ?? ""));
+  if ("error" in r) return { error: r.error };
+  const ids = [...new Set(fd.getAll("ids").map(String).filter((v) => UUID.test(v)))];
+  if (!ids.length) return { error: "Tick the companies to enrich first." };
+  const supabase = await createClient();
+  if (workerEnabled()) {
+    if (ids.length > BULK_MAX) return { error: `Pick at most ${BULK_MAX} companies at a time.` };
+    const { data, error } = await supabase.rpc("enqueue_job", { ws: r.ws.id, kind: "bulk_enrich", payload: { company_ids: ids } });
+    if (error || !data) return { error: error?.message ?? "We couldn't start enrichment." };
+    return { requestId: String(data), ok: `Enriching ${ids.length} compan${ids.length === 1 ? "y" : "ies"} in the background.` };
+  }
+  if (ids.length > INLINE_ENRICH_MAX) {
+    return { error: `Without the background worker, enrich up to ${INLINE_ENRICH_MAX} companies at a time.` };
+  }
+  const user = await currentUser();
+  const { data: rows } = await supabase.from("companies").select("id, domain, website").eq("workspace_id", r.ws.id).in("id", ids);
+  const results = await politeMap(rows ?? [], (c) => enrichCompanyInline(supabase, r.ws.id, c.id, user?.id ?? null, "bulk"), {
+    concurrency: INLINE_ENRICH_MAX,
+    keyOf: (c) => c.domain ?? (c.website ? hostOf(c.website) : c.id),
+    gapMs: 2_000,
+  });
+  const done = results.filter((x) => x.ok && x.value.ok).length;
+  const people = results.reduce((n, x) => n + (x.ok ? (x.value.summary?.people_added ?? 0) : 0), 0);
+  refresh();
+  return done === results.length
+    ? { ok: `Enriched ${done} compan${done === 1 ? "y" : "ies"}; ${people} new people.` }
+    : { ok: `Enriched ${done} of ${results.length}; the rest couldn't be read (see each company's history).` };
+}
+
+export async function rescoreAll(fd: FormData): Promise<void> {
+  const r = await editable(String(fd.get("slug") ?? ""));
+  if ("error" in r) return;
+  await rescoreCompanies(await createClient(), r.ws.id);
+  refresh();
+}
+
+// ---------- lists ----------
+
+const FILTER_KEYS = ["q", "category", "city", "min_score", "has_email", "enriched"] as const;
+
+export async function saveFilterList(_: FormState, fd: FormData): Promise<FormState> {
+  const r = await editable(String(fd.get("slug") ?? ""));
+  if ("error" in r) return { error: r.error };
+  const name = String(fd.get("name") ?? "").trim().slice(0, 80);
+  if (!name) return { error: "Give the list a name." };
+  const filters: Record<string, string> = {};
+  for (const k of FILTER_KEYS) {
+    const v = String(fd.get(k) ?? "").trim().slice(0, 100);
+    if (v) filters[k] = v;
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.from("lead_lists").insert({ workspace_id: r.ws.id, name, kind: "filter", filters });
+  if (error) return { error: error.code === "23505" ? "A list with that name already exists." : "We couldn't save the list." };
+  refresh();
+  return { ok: "Saved" };
+}
+
+export async function addSelectedToList(_: BulkState, fd: FormData): Promise<BulkState> {
+  const r = await editable(String(fd.get("slug") ?? ""));
+  if ("error" in r) return { error: r.error };
+  const ids = [...new Set(fd.getAll("ids").map(String).filter((v) => UUID.test(v)))];
+  const name = String(fd.get("list_name") ?? "").trim().slice(0, 80);
+  if (!ids.length) return { error: "Tick the companies to add first." };
+  if (!name) return { error: "Name the list to add them to." };
+  const supabase = await createClient();
+  let { data: list } = await supabase.from("lead_lists").select("id, kind").eq("workspace_id", r.ws.id).eq("name", name).maybeSingle();
+  if (list && list.kind !== "static") return { error: "That name belongs to a saved filter. Pick another name." };
+  if (!list) {
+    ({ data: list } = await supabase.from("lead_lists").insert({ workspace_id: r.ws.id, name, kind: "static" }).select("id, kind").single());
+  }
+  if (!list) return { error: "We couldn't create the list." };
+  await supabase.from("lead_list_members").upsert(
+    ids.map((company_id) => ({ list_id: list.id, company_id, workspace_id: r.ws.id })),
+    { onConflict: "list_id,company_id", ignoreDuplicates: true },
+  );
+  refresh();
+  return { ok: `Added ${ids.length} to "${name}".` };
+}
+
+export async function deleteList(fd: FormData): Promise<void> {
+  const r = await editable(String(fd.get("slug") ?? ""));
+  if ("error" in r) return;
+  const supabase = await createClient();
+  await supabase.from("lead_lists").delete().eq("id", String(fd.get("id") ?? "")).eq("workspace_id", r.ws.id);
+  refresh();
+}
+
+// ---------- settings ----------
+
+const listField = (fd: FormData, name: string) =>
+  String(fd.get(name) ?? "")
+    .split(/[,\n]/)
+    .map((s) => s.trim().slice(0, 60))
+    .filter(Boolean)
+    .slice(0, 30);
+
+export async function saveLeadSettings(_: FormState, fd: FormData): Promise<FormState> {
+  const r = await editable(String(fd.get("slug") ?? ""));
+  if ("error" in r) return { error: r.error };
+  const num = (k: string) => {
+    const v = String(fd.get(k) ?? "").trim();
+    if (!v) return null;
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 0 && n <= 100000 ? n : NaN;
+  };
+  const minPeople = num("min_people");
+  const maxPeople = num("max_people");
+  if (Number.isNaN(minPeople) || Number.isNaN(maxPeople)) return { error: "Team sizes must be whole numbers." };
+  if (minPeople !== null && maxPeople !== null && minPeople > maxPeople) return { error: "The smallest team size is larger than the biggest." };
+  const row: Record<string, unknown> = {
+    workspace_id: r.ws.id,
+    target_categories: listField(fd, "categories"),
+    target_locations: listField(fd, "locations"),
+    target_tech: listField(fd, "tech"),
+    min_people: minPeople,
+    max_people: maxPeople,
+    updated_by: (await currentUser())?.id,
+  };
+  if (r.ws.role === "owner") {
+    const cap = num("monthly_paid_cap_credits");
+    if (Number.isNaN(cap)) return { error: "The monthly cap must be a whole number." };
+    row.allow_paid_lookups = fd.get("allow_paid_lookups") === "on";
+    row.monthly_paid_cap_credits = cap ?? 0;
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.from("lead_settings").upsert(row, { onConflict: "workspace_id" });
+  if (error) return { error: error.message.includes("Only owners") ? "Only owners can change paid lookups." : "We couldn't save the settings." };
+  await rescoreCompanies(supabase, r.ws.id);
+  refresh();
+  return { ok: "Saved and re-scored" };
+}
+
+// ---------- CSV import ----------
+
+export type ImportState =
+  | { error?: string; ok?: string; added?: number; skipped?: { line: number; reason: string }[]; withConsent?: number }
+  | undefined;
+
+export async function importCsv(_: ImportState, fd: FormData): Promise<ImportState> {
+  const r = await editable(String(fd.get("slug") ?? ""));
+  if ("error" in r) return { error: r.error };
+  const kind = String(fd.get("kind")) as ImportKind;
+  if (kind !== "companies" && kind !== "people") return { error: "Choose companies or people." };
+  const text = String(fd.get("csv") ?? "");
+  if (!text.trim()) return { error: "Choose a CSV file first." };
+  if (text.length > MAX_CSV_CHARS) return { error: "That file is too big. Split it into files under 900 KB." };
+  const filename = String(fd.get("filename") ?? "").slice(0, 200) || null;
+  const rows = parseCsv(text, MAX_IMPORT_ROWS);
+  if (rows.length < 2) return { error: "The file needs a header row and at least one row." };
+  let mapping: ColumnMapping;
+  try {
+    const raw = JSON.parse(String(fd.get("mapping") ?? "{}")) as Record<string, string>;
+    mapping = Object.fromEntries(Object.entries(raw).filter(([k, v]) => /^\d+$/.test(k) && typeof v === "string" && v));
+  } catch {
+    mapping = guessMapping(rows[0]!, kind);
+  }
+  const user = await currentUser();
+  const supabase = await createClient();
+  const ws = r.ws.id;
+  const source = { kind: "csv", filename };
+  let added = 0;
+  let withConsent = 0;
+  let skipped: { line: number; reason: string }[] = [];
+
+  if (kind === "companies") {
+    const mapped = mapCompanies(rows, mapping);
+    skipped = mapped.skipped;
+    for (const c of mapped.rows) {
+      const website = c.website ? (c.website.startsWith("http") ? c.website : `https://${c.website}`) : null;
+      const { error } = await supabase.from("companies").insert({
+        workspace_id: ws,
+        name: c.name,
+        website,
+        domain: domainOf(c.domain ?? c.website),
+        email: c.email?.toLowerCase() ?? null,
+        phone: c.phone ?? null,
+        address: c.address ?? null,
+        city: c.city ?? null,
+        postcode: c.postcode ?? null,
+        country: c.country ?? null,
+        category: c.category ?? null,
+        notes: c.notes ?? null,
+        source,
+        created_by: user?.id,
+      });
+      if (error) skipped.push({ line: 0, reason: error.code === "23505" ? `${c.name}: already in your leads.` : `${c.name}: couldn't be added.` });
+      else added++;
+    }
+  } else {
+    const mapped = mapPeople(rows, mapping);
+    skipped = mapped.skipped;
+    const companyIds = new Map<string, string>();
+    const companyFor = async (name: string | null, website: string | null): Promise<string | null> => {
+      const domain = domainOf(website);
+      const key = domain ?? name?.toLowerCase() ?? "";
+      if (!key) return null;
+      if (companyIds.has(key)) return companyIds.get(key)!;
+      let q = supabase.from("companies").select("id").eq("workspace_id", ws).limit(1);
+      q = domain ? q.eq("domain", domain) : q.ilike("name", name!);
+      let { data } = await q.maybeSingle();
+      if (!data) {
+        ({ data } = await supabase
+          .from("companies")
+          .insert({ workspace_id: ws, name: (name ?? domain)!.slice(0, 200), domain, website: domain ? `https://${domain}` : null, source, created_by: user?.id })
+          .select("id")
+          .maybeSingle());
+      }
+      if (data) companyIds.set(key, data.id);
+      return data?.id ?? null;
+    };
+    const now = new Date().toISOString();
+    for (const p of mapped.rows) {
+      const companyId = await companyFor(p.company, p.company_website ?? (p.email ? p.email.split("@")[1]! : null));
+      // Consent only when the file states it; otherwise 'none'. Record where it came from.
+      const stated = p.consent !== "none";
+      const { error } = await supabase.from("contacts").insert({
+        workspace_id: ws,
+        company_id: companyId,
+        full_name: p.full_name,
+        email: p.email,
+        email_status: p.email ? "unverified" : null,
+        phone: p.phone,
+        role: p.role,
+        linkedin_url: p.linkedin && /^https:\/\/www\.linkedin\.com\/in\//.test(p.linkedin) ? p.linkedin : null,
+        kind: "business",
+        consent: p.consent,
+        consent_source: stated ? (p.consent_source ?? `CSV import${filename ? `: ${filename}` : ""}`) : null,
+        consent_at: stated ? now : null,
+        source,
+        enrichment: { full_name: { source: "csv", at: now, cost_credits: 0 } },
+        created_by: user?.id,
+      });
+      if (error) skipped.push({ line: 0, reason: error.code === "23505" ? `${p.email}: already in your leads.` : `${p.full_name ?? p.email}: couldn't be added.` });
+      else {
+        added++;
+        if (stated) withConsent++;
+      }
+    }
+  }
+
+  await supabase.from("lead_imports").insert({
+    workspace_id: ws,
+    kind,
+    filename,
+    mapping,
+    rows_total: rows.length - 1,
+    rows_added: added,
+    rows_skipped: skipped.length,
+    rows_with_consent: withConsent,
+    skipped: skipped.slice(0, 200),
+  });
+  refresh();
+  return { ok: `Imported ${added} ${kind === "companies" ? "compan" + (added === 1 ? "y" : "ies") : added === 1 ? "person" : "people"}.`, added, skipped: skipped.slice(0, 50), withConsent };
+}

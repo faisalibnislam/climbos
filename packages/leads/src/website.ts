@@ -133,7 +133,12 @@ export async function enrichFromWebsite(
     for (const p of page.people) {
       const key = p.name.toLowerCase();
       const prev = people.get(key);
-      if (!prev || (!prev.role && p.role)) people.set(key, { name: p.name, role: p.role, foundOn: prev?.foundOn ?? pageUrl });
+      people.set(
+        key,
+        prev
+          ? { name: prev.name, role: prev.role ?? p.role, foundOn: prev.foundOn, email: prev.email ?? p.email, linkedin: prev.linkedin ?? p.linkedin }
+          : { name: p.name, role: p.role, foundOn: pageUrl, email: p.email, linkedin: p.linkedin },
+      );
     }
     for (const t of detectTech(html, headers)) if (!tech.has(t.name)) tech.set(t.name, t);
     return page.links;

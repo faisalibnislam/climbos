@@ -6,13 +6,16 @@ import type { SocialNetwork } from "./types";
 
 export type PageLink = { href: string; text: string };
 
+/** A staff member the business lists, with the email and LinkedIn profile shown next to them, if any. */
+export type PagePerson = { name: string; role: string | null; email: string | null; linkedin: string | null };
+
 export type PageFacts = {
   title: string | null;
   description: string | null;
   emails: string[];
   phones: string[];
   socials: { network: SocialNetwork; url: string }[];
-  people: { name: string; role: string | null }[];
+  people: PagePerson[];
   links: PageLink[];
   address: string | null;
   country: string | null;
@@ -308,8 +311,8 @@ function findDescendants(el: Element, pred: (e: Element) => boolean, out: Elemen
   return out;
 }
 
-function peopleFromCards(root: AnyNode): { name: string; role: string | null }[] {
-  const out: { name: string; role: string | null }[] = [];
+function peopleFromCards(root: AnyNode): PagePerson[] {
+  const out: PagePerson[] = [];
   const cards: Element[] = [];
   walk(root, (el) => {
     const cls = `${attr(el, "class") ?? ""} ${attr(el, "id") ?? ""}`;
@@ -329,7 +332,25 @@ function peopleFromCards(root: AnyNode): { name: string; role: string | null }[]
       while (sib && !(isElement(sib) || (sib.type === "text" && collapse((sib as unknown as { data: string }).data)))) sib = sib.nextSibling;
       if (sib) role = looksLikeRole(isElement(sib) ? textOf(sib) : (sib as unknown as { data: string }).data);
     }
-    out.push({ name, role });
+    // Only take an email or LinkedIn profile when the card holds exactly one of
+    // each, so a section wrapping several people never hands one person's
+    // details to another.
+    const names = findDescendants(card, (e) => (NAME_CLASS.test(attr(e, "class") ?? "") || HEADING.has(e.name)) && !!looksLikeName(textOf(e)));
+    const single = new Set(names.map((e) => looksLikeName(textOf(e)))).size === 1;
+    const anchors = single ? findDescendants(card, (e) => e.name === "a") : [];
+    const mails = new Set<string>();
+    const profiles = new Set<string>();
+    for (const a of anchors) {
+      const href = attr(a, "href") ?? "";
+      if (/^mailto:/i.test(href)) {
+        const e = cleanEmail(href);
+        if (e) mails.add(e);
+      } else {
+        const s = socialFromUrl(href);
+        if (s?.network === "linkedin" && /\/in\//.test(s.url)) profiles.add(s.url);
+      }
+    }
+    out.push({ name, role, email: mails.size === 1 ? [...mails][0]! : null, linkedin: profiles.size === 1 ? [...profiles][0]! : null });
   }
   return out;
 }
@@ -342,7 +363,7 @@ type JsonLdFacts = {
   emails: string[];
   phones: string[];
   sameAs: string[];
-  people: { name: string; role: string | null }[];
+  people: PagePerson[];
   address: string | null;
   country: string | null;
 };
@@ -383,7 +404,15 @@ function parseJsonLd(blocks: string[]): JsonLdFacts {
     if (types.includes("Person")) {
       if (PERSON_PARENT_KEYS.has(parentKey) && typeof o.name === "string") {
         const name = looksLikeName(o.name) ?? (o.name.trim().split(/\s+/).length >= 2 ? collapse(o.name) : null);
-        if (name) facts.people.push({ name, role: typeof o.jobTitle === "string" ? collapse(o.jobTitle) : null });
+        if (name) {
+          // A staff member's work email and profile, as the business itself publishes them.
+          const email = typeof o.email === "string" ? cleanEmail(o.email) : null;
+          const linkedin =
+            [...asArray(o.sameAs as string | string[]), ...asArray(o.url as string | string[])]
+              .map((u) => (typeof u === "string" ? socialFromUrl(u) : null))
+              .find((x) => x?.network === "linkedin" && /\/in\//.test(x.url))?.url ?? null;
+          facts.people.push({ name, role: typeof o.jobTitle === "string" ? collapse(o.jobTitle) : null, email, linkedin });
+        }
       }
       return; // never take a person's own email/phone from markup of reviewers or authors
     }
@@ -511,11 +540,11 @@ export function extractPage(html: string, pageUrl: string, countryHint: string |
     if (s) socials.set(s.url.toLowerCase(), s);
   }
 
-  const people = new Map<string, { name: string; role: string | null }>();
+  const people = new Map<string, PagePerson>();
   for (const p of [...ld.people, ...peopleFromCards(doc)]) {
     const key = p.name.toLowerCase();
     const prev = people.get(key);
-    if (!prev || (!prev.role && p.role)) people.set(key, p);
+    people.set(key, prev ? { name: prev.name, role: prev.role ?? p.role, email: prev.email ?? p.email, linkedin: prev.linkedin ?? p.linkedin } : p);
   }
 
   return {

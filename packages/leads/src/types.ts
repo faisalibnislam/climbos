@@ -25,7 +25,7 @@ export type WebsiteFacts = {
   emails: { address: string; kind: "generic" | "personal"; foundOn: string }[];
   phones: { number: string; foundOn: string }[];
   socials: { network: SocialNetwork; url: string }[];
-  people: { name: string; role: string | null; foundOn: string }[];
+  people: { name: string; role: string | null; foundOn: string; email: string | null; linkedin: string | null }[];
   tech: Tech[];
   contactPage: string | null;
   address: string | null;

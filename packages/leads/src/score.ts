@@ -1,0 +1,129 @@
+// Lead scoring: how well a company fits the business's ideal customer, 0 to
+// 100, with the reasons. Deliberately simple and explainable; every point
+// comes with a line the owner can read.
+//
+// Weights (max points, total 100):
+//   category  25  the company's category matches a target category
+//   location  20  it is in a target location (city, region or country)
+//   size      15  size signals: people listed on its site, inside the wanted range
+//   tech      10  it uses tools the business looks for (or any detectable site tools)
+//   email     15  a verified work email (15), unverified or role address (7)
+//   phone     10  a published phone number
+//   website    5  it has a website we could read
+// Without targets for a factor (say, no locations set), that factor gives
+// half its points to everyone, so it neither helps nor hurts the ranking.
+
+export const SCORE_WEIGHTS = { category: 25, location: 20, size: 15, tech: 10, email: 15, phone: 10, website: 5 } as const;
+
+export type ScoreProfile = {
+  categories: string[];
+  locations: string[];
+  tech: string[];
+  minPeople?: number | null;
+  maxPeople?: number | null;
+};
+
+export type ScoreInput = {
+  category: string | null;
+  city: string | null;
+  country: string | null;
+  address: string | null;
+  website: string | null;
+  email: string | null;
+  phone: string | null;
+  tech: { name: string }[];
+  /** People found at the company. */
+  peopleCount: number;
+  /** Best email status among the company and its people. */
+  bestEmailStatus: "valid" | "risky" | "unverified" | "invalid" | null;
+};
+
+export type ScoreReason = { factor: keyof typeof SCORE_WEIGHTS; points: number; max: number; text: string };
+export type LeadScore = { score: number; reasons: ScoreReason[] };
+
+const norm = (s: string) =>
+  s
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[_-]+/g, " ")
+    .replace(/[^a-z0-9 ]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** "dentists" ~ "dentist", "dental_clinic" ~ "dental clinic". */
+function stem(w: string): string {
+  return w.replace(/(ies)$/, "y").replace(/(es|s)$/, "");
+}
+
+function matches(value: string | null, targets: string[]): string | null {
+  if (!value) return null;
+  const v = norm(value);
+  const vWords = new Set(v.split(" ").map(stem));
+  for (const t of targets) {
+    const n = norm(t);
+    if (!n) continue;
+    if (v.includes(n) || n.includes(v)) return t;
+    const tWords = n.split(" ").map(stem);
+    if (tWords.every((w) => vWords.has(w))) return t;
+  }
+  return null;
+}
+
+export function scoreLead(c: ScoreInput, profile: ScoreProfile): LeadScore {
+  const reasons: ScoreReason[] = [];
+  const W = SCORE_WEIGHTS;
+  const add = (factor: keyof typeof W, points: number, text: string) => reasons.push({ factor, points: Math.round(points), max: W[factor], text });
+
+  if (!profile.categories.length) add("category", W.category / 2, "No target categories set yet.");
+  else {
+    const hit = matches(c.category, profile.categories);
+    add("category", hit ? W.category : 0, hit ? `Category "${c.category}" matches "${hit}".` : c.category ? `Category "${c.category}" isn't a target.` : "Category unknown.");
+  }
+
+  if (!profile.locations.length) add("location", W.location / 2, "No target locations set yet.");
+  else {
+    const hit = matches(c.city, profile.locations) ?? matches(c.address, profile.locations) ?? matches(c.country, profile.locations);
+    add("location", hit ? W.location : 0, hit ? `In ${hit}.` : "Outside the target locations.");
+  }
+
+  const min = profile.minPeople ?? null;
+  const max = profile.maxPeople ?? null;
+  if (min === null && max === null) {
+    add("size", c.peopleCount > 0 ? W.size * 0.67 : W.size / 2, c.peopleCount > 0 ? `${c.peopleCount} people listed on their site.` : "Size unknown.");
+  } else if (c.peopleCount === 0) add("size", W.size / 3, "Size unknown (no team listed).");
+  else {
+    const inRange = (min === null || c.peopleCount >= min) && (max === null || c.peopleCount <= max);
+    add("size", inRange ? W.size : W.size / 5, `${c.peopleCount} people listed${inRange ? ", in the wanted range" : ", outside the wanted range"}.`);
+  }
+
+  const names = c.tech.map((t) => t.name);
+  if (profile.tech.length) {
+    const hits = profile.tech.filter((t) => names.some((n) => norm(n) === norm(t)));
+    add("tech", hits.length ? W.tech : 0, hits.length ? `Uses ${hits.join(", ")}.` : "None of the tools you look for.");
+  } else add("tech", names.length ? W.tech * 0.6 : W.tech * 0.3, names.length ? `Tools seen: ${names.slice(0, 3).join(", ")}.` : "No tools detected.");
+
+  const s = c.bestEmailStatus;
+  if (s === "valid") add("email", W.email, "Has a verified email.");
+  else if (s === "risky" || s === "unverified" || (c.email && s !== "invalid")) add("email", W.email * 0.47, "Has an email, not verified yet.");
+  else add("email", 0, s === "invalid" ? "Emails found didn't check out." : "No email.");
+
+  add("phone", c.phone ? W.phone : 0, c.phone ? "Has a published phone number." : "No phone.");
+  add("website", c.website ? W.website : 0, c.website ? "Has a website." : "No website.");
+
+  const score = Math.max(0, Math.min(100, reasons.reduce((n, r) => n + r.points, 0)));
+  return { score, reasons };
+}
+
+/**
+ * Score targets from the business profile when no lead settings are saved:
+ * customer words become categories, the profile's locations are the targets.
+ */
+export function profileFromBusiness(bp: { customers?: string | null; locations?: string[] | null } | null): ScoreProfile {
+  const categories = (bp?.customers ?? "")
+    .split(/[,;\n]| and | or /i)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 3 && s.length <= 40)
+    .slice(0, 12);
+  return { categories, locations: (bp?.locations ?? []).filter(Boolean).slice(0, 20), tech: [] };
+}

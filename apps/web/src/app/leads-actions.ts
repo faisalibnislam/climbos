@@ -1,7 +1,8 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { enrichFromWebsite, findLocalBusinesses, guessEmails, type Company } from "@climbos/leads";
+import { findLocalBusinesses, type Company } from "@climbos/leads";
+import { enrichCompanyInline } from "@/lib/leads-enrich";
 import { workerEnabled } from "@/lib/jobs";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -105,69 +106,24 @@ export async function addCompany(_: FormState, fd: FormData): Promise<FormState>
   return { ok: "Added" };
 }
 
-/** Free enrichment from the company's own website; contacts found are business contacts with no consent yet. */
+/**
+ * Enrich one company: website -> people -> emails -> checks. With the worker
+ * on, it runs there (and may use paid lookups within the owner's cap);
+ * otherwise it runs inline here, free sources only. People found are
+ * business contacts with consent 'none'.
+ */
 export async function enrichCompany(fd: FormData): Promise<void> {
   const r = await editableWorkspace(String(fd.get("slug") ?? ""));
   if ("error" in r) return;
   const id = String(fd.get("id") ?? "");
   const supabase = await createClient();
-  const user = await currentUser();
-  const { data: company } = await supabase.from("companies").select("*").eq("id", id).eq("workspace_id", r.ws.id).maybeSingle();
-  if (!company?.website) return;
-
-  const facts = await enrichFromWebsite(company.website).catch(() => null);
-  const at = new Date().toISOString();
-  if (!facts) {
-    await supabase.from("activities").insert({ workspace_id: r.ws.id, company_id: id, kind: "enrich.failed", title: "Couldn't read the website", actor_id: user?.id });
+  if (workerEnabled()) {
+    await supabase.rpc("enqueue_job", { ws: r.ws.id, kind: "enrich_company", payload: { company_id: id } });
     refresh();
     return;
   }
-  const src = { source: "website", url: facts.url, at, cost_credits: 0 };
-  const generic = facts.emails.find((e) => e.kind === "generic")?.address ?? null;
-  const enrichment = { ...(company.enrichment ?? {}) };
-  const update: Record<string, unknown> = { enriched_at: at, updated_at: at, tech: facts.tech, socials: facts.socials };
-  if (!company.email && generic) { update.email = generic; enrichment.email = src; }
-  if (!company.phone && facts.phones[0]) { update.phone = facts.phones[0].number; enrichment.phone = src; }
-  if (!company.address && facts.address) { update.address = facts.address; enrichment.address = src; }
-  enrichment.tech = src;
-  enrichment.socials = src;
-  update.enrichment = enrichment;
-  await supabase.from("companies").update(update).eq("id", id);
-
-  let added = 0;
-  const domain = company.domain ?? domainOf(company.website);
-  const known = facts.emails.map((e) => e.address);
-  for (const p of facts.people.slice(0, 15)) {
-    const parts = p.name.trim().split(/\s+/);
-    const direct = facts.emails.find((e) => e.kind === "personal" && e.address.startsWith(parts[0].toLowerCase()));
-    const guess = !direct && domain && parts.length >= 2 ? guessEmails({ firstName: parts[0], lastName: parts.at(-1)! }, domain, known)[0] : null;
-    const { error } = await supabase.from("contacts").insert({
-      workspace_id: r.ws.id,
-      company_id: id,
-      full_name: p.name,
-      role: p.role,
-      email: direct?.address ?? guess?.address ?? null,
-      email_status: direct ? "unverified" : guess ? "unverified" : null,
-      kind: "business",
-      consent: "none",
-      source: { kind: "website", url: p.foundOn },
-      enrichment: direct
-        ? { email: { source: "website", url: direct.foundOn, at, cost_credits: 0 } }
-        : guess
-          ? { email: { source: "pattern-guess", pattern: guess.pattern, confidence: guess.confidence, at, cost_credits: 0 } }
-          : {},
-      created_by: user?.id,
-    });
-    if (!error) added++;
-  }
-  await supabase.from("activities").insert({
-    workspace_id: r.ws.id,
-    company_id: id,
-    kind: "enrich.website",
-    title: `Enriched from website: ${facts.emails.length} emails, ${facts.phones.length} phones, ${added} people added`,
-    details: { tech: facts.tech.map((t) => t.name), contactPage: facts.contactPage },
-    actor_id: user?.id,
-  });
+  const user = await currentUser();
+  await enrichCompanyInline(supabase, r.ws.id, id, user?.id ?? null);
   refresh();
 }
 

@@ -6,3 +6,53 @@ export { findLocalBusinesses, OSM_ATTRIBUTION } from "./osm";
 export { enrichFromWebsite } from "./website";
 export { guessEmails } from "./emails";
 export { detectTech } from "./tech";
+
+// People, email patterns, verification, the enrichment waterfall and scoring.
+export { splitName, seniorityOf, bySeniority, type PersonName, type Seniority } from "./names";
+export { inferEmailPattern, candidateEmails, buildEmail, patternsMatching, hostOf, type InferredPattern } from "./pattern";
+export type { PatternId } from "./emails";
+export { classifyEmail } from "./emails";
+export {
+  checkEmail,
+  isValidEmailSyntax,
+  isDisposableDomain,
+  isRoleAddress,
+  nodeMxResolver,
+  toDbStatus,
+  type EmailCheck,
+  type EmailStatus,
+  type DbEmailStatus,
+  type MxResolver,
+  type MxRecord,
+} from "./verify";
+export { DISPOSABLE_DOMAINS, DISPOSABLE_DOMAINS_SOURCE } from "./disposable-domains";
+export { reacherVerify, ReacherError, type ReacherOptions, type ReacherVerdict } from "./reacher";
+export {
+  betterContactEnrich,
+  BetterContactError,
+  BETTERCONTACT_UNVERIFIED,
+  type BetterContactInput,
+  type BetterContactOptions,
+  type BetterContactResult,
+} from "./bettercontact";
+export { runWaterfall, findPersonEmail, type StepLog, type WaterfallStep, type EmailFinding, type PersonEmailInput, type PersonEmailDeps } from "./waterfall";
+export { enrichCompanyPeople, matchEmailToPerson, type CompanyEnrichment, type EnrichCompanyDeps, type FoundPerson } from "./people";
+export { scoreLead, profileFromBusiness, SCORE_WEIGHTS, type ScoreInput, type ScoreProfile, type LeadScore, type ScoreReason } from "./score";
+export {
+  parseCsv,
+  toCsv,
+  csvCell,
+  guessMapping,
+  parseConsent,
+  mapCompanies,
+  mapPeople,
+  COMPANY_FIELDS,
+  PEOPLE_FIELDS,
+  type ColumnMapping,
+  type Consent,
+  type ImportKind,
+  type ImportedCompany,
+  type ImportedPerson,
+} from "./csv";
+export { politeMap, type PoliteOptions, type PoliteResult } from "./polite";
+export { planEnrichmentWrite, type EnrichmentWrite, type ExistingCompany, type ExistingContact, type ContactWrite, type LogWrite, type Provenance } from "./persist";

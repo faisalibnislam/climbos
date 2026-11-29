@@ -1,0 +1,62 @@
+// CSV export of companies or people. Anything on the do-not-contact list
+// (by address or whole domain) is left out, and every person's consent and
+// its source are included so the file can't be mistaken for an opt-in list.
+
+import { toCsv } from "@climbos/leads";
+import { createClient } from "@/lib/supabase/server";
+import { workspaceBySlug } from "@/lib/workspaces";
+
+const MAX_ROWS = 5000;
+
+export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const ws = await workspaceBySlug(slug);
+  if (!ws) return new Response("Not found", { status: 404 });
+  const kind = new URL(request.url).searchParams.get("kind") === "people" ? "people" : "companies";
+  const supabase = await createClient();
+  const { data: sup } = await supabase.from("suppressions").select("value").eq("workspace_id", ws.id).limit(10000);
+  const blocked = new Set((sup ?? []).map((s) => s.value));
+  const isBlocked = (email: string | null, domain?: string | null) =>
+    (!!email && (blocked.has(email.toLowerCase()) || blocked.has(email.toLowerCase().split("@")[1] ?? ""))) || (!!domain && blocked.has(domain));
+
+  let csv: string;
+  if (kind === "companies") {
+    const { data } = await supabase
+      .from("companies")
+      .select("name, website, domain, email, phone, address, city, postcode, country, category, fit_score, enriched_at, created_at")
+      .eq("workspace_id", ws.id)
+      .order("fit_score", { ascending: false, nullsFirst: false })
+      .limit(MAX_ROWS);
+    const rows = (data ?? []).filter((c) => !isBlocked(c.email, c.domain));
+    csv = toCsv(
+      ["name", "website", "domain", "email", "phone", "address", "city", "postcode", "country", "category", "score", "enriched_at", "created_at"],
+      rows.map((c) => [c.name, c.website, c.domain, c.email, c.phone, c.address, c.city, c.postcode, c.country, c.category, c.fit_score, c.enriched_at, c.created_at]),
+    );
+  } else {
+    // contacts_not_suppressed() applies the do-not-contact list in the database; the domain check above covers companies too.
+    const { data } = await supabase
+      .rpc("contacts_not_suppressed", { ws: ws.id })
+      .select("full_name, email, email_status, phone, role, seniority, linkedin_url, consent, consent_source, company_id, created_at")
+      .limit(MAX_ROWS);
+    const people = (data ?? []) as { full_name: string | null; email: string | null; email_status: string | null; phone: string | null; role: string | null; seniority: string | null; linkedin_url: string | null; consent: string; consent_source: string | null; company_id: string | null; created_at: string }[];
+    const ids = [...new Set(people.map((p) => p.company_id).filter((v): v is string => !!v))];
+    const names = new Map<string, { name: string; domain: string | null }>();
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data: cs } = await supabase.from("companies").select("id, name, domain").eq("workspace_id", ws.id).in("id", ids.slice(i, i + 200));
+      for (const c of cs ?? []) names.set(c.id, { name: c.name, domain: c.domain });
+    }
+    const rows = people.filter((p) => !isBlocked(p.email, p.company_id ? names.get(p.company_id)?.domain : null));
+    csv = toCsv(
+      ["full_name", "email", "email_status", "phone", "role", "seniority", "linkedin_url", "company", "consent", "consent_source", "created_at"],
+      rows.map((p) => [p.full_name, p.email, p.email_status, p.phone, p.role, p.seniority, p.linkedin_url, p.company_id ? names.get(p.company_id)?.name : null, p.consent, p.consent_source, p.created_at]),
+    );
+  }
+  const date = new Date().toISOString().slice(0, 10);
+  return new Response(csv, {
+    headers: {
+      "content-type": "text/csv; charset=utf-8",
+      "content-disposition": `attachment; filename="${slug}-${kind}-${date}.csv"`,
+      "cache-control": "no-store",
+    },
+  });
+}
