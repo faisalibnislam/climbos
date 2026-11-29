@@ -21,6 +21,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends tini ca-certifi
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build --chown=node:node /out /app
+# WORKDIR makes /app root-owned; DuckDB's extension folder must be writable by node.
+RUN mkdir -p /app/.duckdb/extensions && chown -R node:node /app/.duckdb
 USER node
 # DuckDB (Overture Maps Places lead search) ships its native library for linux
 # x64 glibc in @duckdb/node-bindings-linux-x64. Install its httpfs extension
