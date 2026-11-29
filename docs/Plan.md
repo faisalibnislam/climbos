@@ -125,6 +125,22 @@ For each: where the data really comes from, what blocks it, what ships first, an
 
 **2. SEO and organic traffic.** *Data:* our own crawl (no approval needed), Search Console, PageSpeed/CrUX, DataForSEO for keywords and rankings, AI models for AI-search visibility checks. *Blockers:* Search Console needs Google verification beyond 100 users. *First:* technical audit, keyword and content gaps, briefs, AI-visibility sampling. For local businesses: Google Business Profile completeness, review volume and local ranking checks. PageSpeed Insights runs Lighthouse for us, so no headless browser is needed. *Later:* publishing drafts to WordPress or Shopify through approvals. **This is the best first module**: it works from a pasted URL with no connections.
 
+*Reusing OpenSEO (reviewed 2026-11-29).* [OpenSEO](https://github.com/every-app/open-seo) is MIT-licensed TypeScript on the same DataForSEO data, so its code can be ported with its copyright notice kept on each file and listed in `NOTICE`. Its name and icon are not reused. Its own stack (TanStack Start on Cloudflare Workers, Drizzle, Cloudflare Workflows and Durable Objects) doesn't carry over, but several layers are plain TypeScript:
+
+| Piece | Plan | Rough effort |
+|---|---|---|
+| Site-audit checks (titles, meta, headings, canonicals, noindex, thin content, alt text, duplicates, redirect chains, broken links, orphans) | Port almost verbatim: pure functions over fetched HTML | 1 day |
+| Crawler helpers (robots.txt, sitemaps, throttling, URL safety) | Port; rewrite the crawl as chunked, scheduled Convex actions | 4–5 days |
+| DataForSEO client and per-endpoint cost table | Adapt: swap its fetch and auth, replace its billing with our credit ledger | 2–3 days |
+| Backlinks | Port | Half a day |
+| AI visibility scoring (mentions, citations, first-mention position, share of voice) | Port the scoring; collect answers through DataForSEO's AI endpoints | 3 days |
+| Rank tracking | Port the DataForSEO task logic; rewrite scheduling | 3 days |
+| Search Console queries | Adapt; our own Google OAuth and token storage | 2 days |
+| Competitor and keyword gaps | Our own comparison code on its DataForSEO Labs calls | 2 days |
+| Keyword research | Reference only | 2 days |
+
+Climbos adds what OpenSEO doesn't have: content briefs and drafts (OpenSEO leaves these to AI prompts), checks it skips (hreflang errors, structured-data validation), and linking search traffic to leads, orders and profit. Total for SEO parity on the core workflows: roughly 4 weeks instead of 8–10 from nothing.
+
 **3. Marketing and workflow automation.** *Data:* internal. *First:* a small set of fixed recipes (weekly report, new-review alert, competitor change alert, lapsed-customer win-back) built on Convex workflows with approval gates. *Not planned:* a drag-and-drop builder.
 
 **4. Customer acquisition and retention.** *Data:* store customers and orders, sign-up forms, Resend delivery events. *Blockers:* each customer should verify their own sending domain (DNS work, hard for non-technical owners); Resend's plans cap domains at 10 on Pro and 1,000 on Scale ✔; a shared sending domain is easier but shares reputation. *Decided:* new customers start on a shared Climbos sending domain, with their business name and reply-to address and a low daily cap; verifying their own domain lifts the cap. Consent rules follow the strictest of the first four countries (Canada and Australia both require consent before marketing email), which matches the opted-in-only rule. *First:* welcome, abandoned cart, replenishment and win-back journeys to opted-in contacts, with unsubscribe, suppression and automatic pausing on high bounce or complaint rates. Marketing email runs on a separate Resend account from system email. A **light sales pipeline** (lead → qualified → booked or quoted → won or lost, with value) is part of the first release, because for service, agency and B2B businesses it is the only record of a sale. *Later:* social posting (each network needs its own app review), HubSpot sync.
