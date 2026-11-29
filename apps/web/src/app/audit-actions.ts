@@ -38,7 +38,7 @@ export async function runAudit(_: AuditState, fd: FormData): Promise<AuditState>
       payload: { audit_id: auditId },
     });
     if (error || !requestId) {
-      await supabase.rpc("fail_site_audit", { audit_id: auditId, message: "Couldn't hand the audit to the background worker." });
+      await supabase.rpc("fail_site_audit", { audit_id: auditId, message: "We couldn't start the audit. Please try again." });
       refresh();
       return { error: error?.message ?? "We couldn't start the audit." };
     }

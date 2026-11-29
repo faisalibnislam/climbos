@@ -80,6 +80,25 @@ describe("config", () => {
     expect(message).toMatch(/APP_URL must be/);
     expect(message).not.toMatch(/hidden|short/);
   });
+
+  it("restores Bluesky OAuth sessions only with the private key and a public https APP_URL", () => {
+    const base = { DATABASE_URL: "postgres://x/y" };
+    expect(readConfig(base).social.bluesky).toBeUndefined();
+    // APP_URL is shared with the journey runner, so its settings come along.
+    const journeys = { SUPABASE_URL: "https://p.supabase.co", SUPABASE_SECRET_KEY: "sb_secret_x", UNSUBSCRIBE_SECRET: "u".repeat(40) };
+    expect(readConfig({ ...base, ...journeys, BLUESKY_OAUTH_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----", APP_URL: "https://climbos.app/" }).social.bluesky).toEqual({
+      appUrl: "https://climbos.app",
+      privateKey: "-----BEGIN PRIVATE KEY-----",
+    });
+    let message = "";
+    try {
+      readConfig({ ...base, BLUESKY_OAUTH_PRIVATE_KEY: "-----BEGIN PRIVATE KEY----- hidden" });
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toMatch(/BLUESKY_OAUTH_PRIVATE_KEY needs APP_URL/);
+    expect(message).not.toMatch(/hidden/);
+  });
 });
 
 describe("crontab", () => {

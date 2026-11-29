@@ -33,7 +33,7 @@ function JobLine({ requestId }: { requestId: string }) {
   useEffect(() => {
     if (job.state === "done") router.refresh();
   }, [job.state, router]);
-  if (job.state === "waiting") return <span className="text-xs text-fg-3">{job.status === "running" ? "Enriching in the background…" : "Waiting for the background worker…"}</span>;
+  if (job.state === "waiting") return <span className="text-xs text-fg-3">{job.status === "running" ? "Enriching in the background…" : "Queued…"}</span>;
   if (job.state === "failed") return <span className="text-xs text-red">{job.error}</span>;
   if (job.state === "done") {
     const r = job.result as { done?: number; failed?: number; skipped?: number; people_added?: number } | null;
@@ -60,7 +60,7 @@ export function BulkBar({ slug, workerOn, inlineMax }: { slug: string; workerOn:
       <Button size="sm" type="submit" disabled={!count || enriching || tooMany}>
         <IconSpark /> {enriching ? "Enriching…" : "Enrich selected"}
       </Button>
-      {tooMany ? <span className="text-xs text-amber">Up to {inlineMax} at a time without the background worker.</span> : null}
+      {tooMany ? <span className="text-xs text-amber">Up to {inlineMax} at a time.</span> : null}
       <span className="mx-1 h-4 w-px bg-line" />
       <input name="list_name" placeholder="List name" aria-label="List to add the selected companies to" className={`${inputClass} h-8 max-w-40`} />
       <Button size="sm" variant="secondary" formAction={addToList} disabled={!count || adding}>Add to list</Button>

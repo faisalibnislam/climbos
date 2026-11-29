@@ -1,5 +1,12 @@
-// Stripe connector: REST API, read-only (use a restricted key with read access
-// to Charges, Invoices, Products, Prices and Customers).
+// Stripe connector: REST API, read-only.
+//
+// A customer's account is reached through climbOS's Stripe App (installed with
+// one click, see ./oauth.ts): requests use the platform's secret key with a
+// Stripe-Account header naming the installed account, as Stripe recommends
+// for server-side calls on behalf of an app's users.
+// checked 2026-11-29 against https://docs.stripe.com/stripe-apps/build-backend#authenticating-requests
+// The app's manifest asks for read permissions only: charge_read,
+// invoice_read, product_read, plan_read (prices) and customer_read.
 //
 // Orders for service and subscription businesses come from two lists:
 //   - paid, open, void and uncollectible invoices (subscriptions and invoiced
@@ -20,8 +27,10 @@ import { num, requestJson } from "./http";
 import type { Connector, Customer, HttpOptions, Order, OrderLine, OrderStatus, Product } from "./types";
 
 export type StripeOptions = HttpOptions & {
-  /** A restricted, read-only secret key (rk_...). sk_ keys work but are discouraged. */
+  /** The platform's secret key (or, for connections made before the Stripe App, the account's own restricted key). */
   secretKey: string;
+  /** The installed account (acct_...), sent as the Stripe-Account header. */
+  stripeAccount?: string;
 };
 
 export const STRIPE_API = "https://api.stripe.com/v1";
@@ -178,6 +187,7 @@ export function stripe(opts: StripeOptions): Connector {
     authorization: `Bearer ${opts.secretKey}`,
     "stripe-version": STRIPE_VERSION,
     accept: "application/json",
+    ...(opts.stripeAccount ? { "stripe-account": opts.stripeAccount } : {}),
   };
 
   async function* list<T extends { id: string }>(path: string, params: [string, string][]): AsyncGenerator<T> {

@@ -19,7 +19,7 @@ async function ownerWorkspace(fd: FormData) {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
   if (!ws) return { error: "Workspace not found." } as const;
   if (ws.role !== "owner") return { error: "Only workspace owners can change billing." } as const;
-  if (!polarConfigured()) return { error: "Billing isn't set up on this server yet." } as const;
+  if (!polarConfigured()) return { error: "Upgrades and top-ups are coming soon." } as const;
   return { ws } as const;
 }
 

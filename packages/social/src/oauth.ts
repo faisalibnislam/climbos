@@ -238,16 +238,3 @@ export async function refreshCredentials(creds: SocialCredentials, clients: Refr
   );
   return { ...creds, accessToken: t.access_token, refreshToken: t.refresh_token ?? creds.refreshToken, expiresAt: expiry(now, t.expires_in) };
 }
-
-/** Checks a Bluesky handle and app password by logging in; returns the account's DID and handle. */
-export async function verifyBluesky(identifier: string, appPassword: string, deps: { fetch: FetchLike; service?: string }): Promise<{ did: string; handle: string }> {
-  const service = (deps.service ?? "https://bsky.social").replace(/\/+$/, "");
-  const res = await deps.fetch(`${service}/xrpc/com.atproto.server.createSession`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ identifier, password: appPassword }),
-  });
-  if (res.status === 401 || res.status === 400) throw new PublishError("bluesky", "Bluesky didn't accept that handle and app password.", res.status);
-  const s = await json<{ did: string; handle: string }>("bluesky", "Bluesky", res);
-  return { did: s.did, handle: s.handle };
-}

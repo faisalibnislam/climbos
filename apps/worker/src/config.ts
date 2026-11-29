@@ -25,6 +25,8 @@ export type SocialConfig = {
   refreshClients: { x?: { clientId: string; clientSecret: string }; linkedin?: { clientId: string; clientSecret: string } };
   /** SUPABASE_URL and SUPABASE_SECRET_KEY, for signed links to uploaded post media. Optional. */
   storage?: { supabaseUrl: string; secretKey: string };
+  /** APP_URL and BLUESKY_OAUTH_PRIVATE_KEY (the web app's), to restore Bluesky OAuth sessions. Without them Bluesky posts are skipped. */
+  bluesky?: { appUrl: string; privateKey: string };
 };
 
 export type JourneysConfig = {
@@ -106,5 +108,14 @@ function readSocial(env: NodeJS.ProcessEnv, bad: string[]): SocialConfig {
   const supabaseUrl = env.SUPABASE_URL?.trim() ?? "";
   const secretKey = env.SUPABASE_SECRET_KEY?.trim() ?? "";
   const storage = /^https?:\/\/[^/]+/.test(supabaseUrl) && secretKey ? { supabaseUrl, secretKey } : undefined;
-  return { connectionsKey, refreshClients: { ...(x ? { x } : {}), ...(linkedin ? { linkedin } : {}) }, ...(storage ? { storage } : {}) };
+  const blueskyKey = env.BLUESKY_OAUTH_PRIVATE_KEY?.trim() ?? "";
+  const appUrl = env.APP_URL?.trim().replace(/\/+$/, "") ?? "";
+  if (blueskyKey && !/^https:\/\/[^/:]+$/.test(appUrl)) bad.push("BLUESKY_OAUTH_PRIVATE_KEY needs APP_URL set to the app's public https address, like https://climbos.app");
+  const bluesky = blueskyKey && /^https:\/\/[^/:]+$/.test(appUrl) ? { appUrl, privateKey: blueskyKey } : undefined;
+  return {
+    connectionsKey,
+    refreshClients: { ...(x ? { x } : {}), ...(linkedin ? { linkedin } : {}) },
+    ...(storage ? { storage } : {}),
+    ...(bluesky ? { bluesky } : {}),
+  };
 }

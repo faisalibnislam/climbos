@@ -218,12 +218,12 @@ export async function refreshAdConnection(_: FormState, fd: FormData): Promise<F
   let settings: MetaConnectionSettings | GoogleConnectionSettings;
   try {
     if (conn.provider === "meta_ads") {
-      if (!metaAdsConfigured() || !tokens.access_token) return { error: "Meta isn't set up on this copy of climbOS." };
+      if (!metaAdsConfigured() || !tokens.access_token) return { error: "Connecting Meta is coming soon." };
       const proof = await metaAppSecretProof(tokens.access_token, metaApp().appSecret);
       const d = await metaDiscover({ fetch: adsFetch, accessToken: tokens.access_token, appSecretProof: proof });
       settings = { adAccounts: d.adAccounts, pages: d.pages, discoveredAt: new Date().toISOString(), discoveryError: null };
     } else {
-      if (!googleAdsConfigured() || !tokens.refresh_token) return { error: "Google Ads isn't set up on this copy of climbOS." };
+      if (!googleAdsConfigured() || !tokens.refresh_token) return { error: "Connecting Google Ads is coming soon." };
       const app = googleAdsApp();
       const { accessToken } = await refreshGoogleAccessToken({ fetch: adsFetch, clientId: app.clientId, clientSecret: app.clientSecret, refreshToken: tokens.refresh_token });
       const customers = await googleDiscoverCustomers({ fetch: adsFetch, accessToken, developerToken: app.developerToken });

@@ -81,7 +81,7 @@ export async function aiStatus(supabase: Supabase, workspaceId: string): Promise
 export type RunOutcome<T> = { ok: true; output: T; usage: TokenUsage } | { ok: false; reason: string; usage: TokenUsage };
 export type RunResult<T> = { ok: true; output: T; runId: string } | { ok: false; error: string };
 
-export const AI_OFF_MESSAGE = "AI is off: climbOS has no AI key set up yet, and this workspace has no key of its own. An owner can add one in the business profile.";
+export const AI_OFF_MESSAGE = "AI features are coming soon for your workspace.";
 
 /**
  * Runs one AI feature: picks the key, records the run (charging its credits
@@ -111,7 +111,7 @@ export async function runAi<T>(opts: {
     model = createModel({ provider, apiKey: key, tier });
   } catch (e) {
     console.error("[ai] key could not be read", e instanceof Error ? e.message : e);
-    return { ok: false, error: "The AI key couldn't be read. An owner may need to add it again." };
+    return { ok: false, error: "AI isn't available right now. Please try again later." };
   }
 
   const { data: runId, error: startError } = await supabase.rpc("start_ai_run", {
@@ -122,6 +122,7 @@ export async function runAi<T>(opts: {
     model_in: modelId,
     own_key_in: access.kind === "own",
   });
+  if (startError?.hint === "daily_cap") return { ok: false, error: "Today's AI limit for this workspace is used up. It resets at midnight UTC." };
   if (startError || !runId) return { ok: false, error: startError?.message ?? "We couldn't start that. Please try again." };
 
   let outcome: RunOutcome<T>;

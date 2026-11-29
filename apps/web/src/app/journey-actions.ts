@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { JOURNEY_TEMPLATES } from "@climbos/messaging";
+import { senderDefaults, validTimeZone } from "@/lib/business-profile";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { audience, filterPeople, needsLink, TEMPLATE_CHOICES, type ContactRow, type JourneyKind } from "@/lib/journeys";
@@ -32,6 +33,14 @@ function dbError(message: string | undefined, fallback: string): string {
   return fallback;
 }
 
+/** The platform's default quiet hours (platform_settings), or 21:00 to 08:00. */
+async function defaultQuietHours(supabase: Awaited<ReturnType<typeof createClient>>): Promise<{ start: number; end: number }> {
+  const { data } = await supabase.rpc("platform_defaults");
+  const q = (data as { quiet_hours_default?: { start?: unknown; end?: unknown } } | null)?.quiet_hours_default;
+  const hour = (v: unknown, d: number) => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 23 ? v : d);
+  return { start: hour(q?.start, 21), end: hour(q?.end, 8) };
+}
+
 export async function createJourney(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
   if (!ws) return { error: "Only owners and editors can create journeys." };
@@ -41,6 +50,10 @@ export async function createJourney(_: FormState, fd: FormData): Promise<FormSta
   const name = s(fd, "name", 120) || template.name;
   const user = await currentUser();
   const supabase = await createClient();
+  // New journeys start from the business profile's sender details and the platform's default quiet hours.
+  const [profile, quiet] = await Promise.all([senderDefaults(supabase, ws.id), defaultQuietHours(supabase)]);
+  const browserTz = s(fd, "timezone", 64);
+  const timezone = profile.time_zone || (validTimeZone(browserTz) ? browserTz : "Europe/London");
   const { data: j, error } = await supabase
     .from("journeys")
     .insert({
@@ -48,10 +61,11 @@ export async function createJourney(_: FormState, fd: FormData): Promise<FormSta
       name,
       kind,
       channel: "email",
-      quiet_start: 21,
-      quiet_end: 8,
-      timezone: s(fd, "timezone", 64) || "Europe/London",
-      from_name: ws.name,
+      quiet_start: quiet.start,
+      quiet_end: quiet.end,
+      timezone,
+      from_name: profile.sender_name || ws.name,
+      postal_address: profile.postal_address,
       created_by: user?.id,
     })
     .select("id")
@@ -106,6 +120,8 @@ export async function saveJourneySettings(_: FormState, fd: FormData): Promise<F
   }
 
   const supabase = await createClient();
+  // Empty sender details fall back to the business profile.
+  const profile = await senderDefaults(supabase, ws.id);
   const { error } = await supabase
     .from("journeys")
     .update({
@@ -115,7 +131,7 @@ export async function saveJourneySettings(_: FormState, fd: FormData): Promise<F
       timezone,
       from_name: s(fd, "from_name", 120) || null,
       reply_to: replyTo || null,
-      postal_address: s(fd, "postal_address", 500) || null,
+      postal_address: s(fd, "postal_address", 500) || profile.postal_address || null,
       link_url: link || null,
     })
     .eq("id", j.id);

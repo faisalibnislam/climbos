@@ -25,7 +25,7 @@ export function costLabel(feature: AiFeature, mode: AiMode): string {
 
 /**
  * A button that runs one AI feature. It shows the credit cost before
- * running, and a clear "AI is off" state when no key is available.
+ * running, and a "Coming soon" state while AI isn't available to the workspace.
  */
 export function AiButton({
   slug,
@@ -48,9 +48,9 @@ export function AiButton({
   const text = label ?? AI_FEATURES[feature].label;
   if (mode === "off") {
     return (
-      <span className="inline-flex items-center gap-2 text-xs text-fg-3" title="climbOS has no AI key set up yet, and this workspace has no key of its own. An owner can add one in the business profile.">
+      <span className="inline-flex items-center gap-2 text-xs text-fg-3" title="AI features are coming soon for your workspace.">
         <Button type="button" size="sm" variant="secondary" disabled aria-disabled="true"><IconSpark /> {text}</Button>
-        AI is off
+        Coming soon
       </span>
     );
   }

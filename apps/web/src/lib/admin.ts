@@ -117,7 +117,8 @@ export const listUsers = (q: string, limit: number, offset: number) =>
 export const listWorkspaces = (q: string, limit: number, offset: number) =>
   call<AdminWorkspace[]>("admin_list_workspaces", { q: q || null, lim: limit, off: offset });
 
-export const getWorkspace = (id: string) => call<WorkspaceDetail>("admin_workspace_detail", { ws: id });
+/** Cached for the request: the workspace layout and its tabs both read it. */
+export const getWorkspace = cache((id: string) => call<WorkspaceDetail>("admin_workspace_detail", { ws: id }));
 
 export const listSecrets = () => call<AdminSecret[]>("admin_list_secrets");
 
@@ -142,3 +143,70 @@ export async function platformSecret(provider: Provider): Promise<string | null>
   const sealed = await call<string | null>("admin_secret_ciphertext", { provider_in: provider });
   return sealed ? open(sealed) : null;
 }
+
+// ---------------------------------------------------------------------------
+// Per-workspace setup (supabase/migrations/20261129290000_admin_scope.sql)
+// ---------------------------------------------------------------------------
+
+export type SetupApiKey = {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: string[];
+  created_at: string;
+  last_used_at: string | null;
+  expires_at: string | null;
+  revoked_at: string | null;
+  created_by_email: string | null;
+};
+export type SetupEndpoint = { id: string; url: string; description: string | null; events: string[]; enabled: boolean; created_at: string };
+export type SetupDelivery = {
+  id: string;
+  endpoint_id: string;
+  event_type: string;
+  status: string;
+  attempts: number;
+  last_status_code: number | null;
+  last_error: string | null;
+  created_at: string;
+};
+export type SetupDnsRecord = { record?: string; name: string; type: string; value: string; priority?: number; status?: string };
+export type SetupDomain = {
+  id: string;
+  domain: string;
+  from_local: string;
+  status: string;
+  provider_id: string | null;
+  records: SetupDnsRecord[];
+  last_checked_at: string | null;
+  verified_at: string | null;
+  created_at: string;
+};
+export type SetupConnection = {
+  id: string;
+  provider: string;
+  account_label: string | null;
+  status: string;
+  last_synced_at: string | null;
+  last_error: string | null;
+  updated_at: string;
+  connected_by_email: string | null;
+};
+export type WorkspaceSetup = {
+  api_keys: SetupApiKey[];
+  webhook_endpoints: SetupEndpoint[];
+  webhook_deliveries: SetupDelivery[];
+  ai: {
+    daily_credit_cap: number | null;
+    cap: number;
+    used_today: number;
+    own_key: { provider: string; last4: string | null; status: string; updated_at: string } | null;
+  };
+  sending_domains: SetupDomain[];
+  connections: SetupConnection[];
+};
+
+/** API keys, webhooks, AI, sending domains and connections for one workspace. Never includes secrets. */
+export const getWorkspaceSetup = cache((id: string) => call<WorkspaceSetup>("admin_workspace_setup", { ws: id }));
+
+export type PlatformDefaults = { journey_daily_cap: number; outreach_daily_max: number; quiet_hours_default: { start: number; end: number } };

@@ -2,7 +2,7 @@
 // and alt text reach the publisher. Fake fetch only; nothing leaves the test.
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import type { FetchLike, FetchResponse } from "@climbos/social";
+import type { BlueskyCredentials, BlueskySession, FetchLike, FetchResponse } from "@climbos/social";
 import { as, createUser, freshDatabase } from "./db";
 import type { Database, Queryable } from "../apps/worker/src/db";
 import { createLog } from "../apps/worker/src/log";
@@ -77,13 +77,21 @@ beforeAll(async () => {
   const { seal: webSeal } = await import("../apps/web/src/lib/secrets");
   await sql(
     "insert into public.connections (workspace_id, provider, external_id, account_label, secret_ciphertext) values ($1, 'social_bluesky', 'did:plc:me', '@acme.bsky.social', $2)",
-    [ws, webSeal(JSON.stringify({ network: "bluesky", identifier: "acme.bsky.social", appPassword: "abcd-efgh-ijkl-mnop" }))],
+    [ws, webSeal(JSON.stringify({ network: "bluesky", did: "did:plc:me", handle: "acme.bsky.social", session: { tokenSet: {} } }))],
   );
 });
 
 beforeEach(async () => {
   lines.length = 0;
   await sql("update public.content_items set status = 'cancelled' where status = 'scheduled'");
+});
+
+/** Stands in for the OAuth client (apps/worker/src/bluesky.ts), adding the DPoP-bound header the real session would. */
+const opener = (fetch: FetchLike) => async (c: BlueskyCredentials): Promise<BlueskySession> => ({
+  did: c.did,
+  handle: c.handle,
+  pds: "https://pds.test",
+  xrpc: (path, init) => fetch(`https://pds.test${path}`, { ...init, headers: { ...init?.headers, authorization: "DPoP at" } }),
 });
 
 describe("publish_due_posts with uploaded media", () => {
@@ -94,12 +102,11 @@ describe("publish_due_posts with uploaded media", () => {
     const { fetch, calls } = fakeFetch([
       [`/storage/v1/object/sign/content-media/${path}?token=signed`, () => ({ type: "video/mp4" })],
       [`/storage/v1/object/sign/content-media/${path}`, () => ({ json: { signedURL: `/object/sign/content-media/${path}?token=signed` } })],
-      ["createSession", () => ({ json: { accessJwt: "jwt", did: "did:plc:me", handle: "acme.bsky.social" } })],
       ["getServiceAuth", () => ({ json: { token: "svc" } })],
       ["uploadVideo", () => ({ json: { jobStatus: { jobId: "j", did: "did:plc:me", state: "JOB_STATE_COMPLETED", blob } } })],
       ["createRecord", () => ({ json: { uri: "at://did:plc:me/app.bsky.feed.post/3v", cid: "c" } })],
     ]);
-    await makePublishDuePosts({ db, connectionsKey: key, fetch, storage: STORAGE, sleep: async () => {} })({}, ctx);
+    await makePublishDuePosts({ db, connectionsKey: key, fetch, blueskySession: opener(fetch), storage: STORAGE, sleep: async () => {} })({}, ctx);
     expect(await results(id)).toEqual([{ status: "published", error: null }]);
 
     const sign = calls.find((c) => c.method === "POST" && c.url.includes("/object/sign/"))!;
@@ -115,10 +122,8 @@ describe("publish_due_posts with uploaded media", () => {
 
   it("fails with a reason when the worker can't sign uploads", async () => {
     const id = await duePost([`storage:ws/${ws}/a.jpg`], [], []);
-    const { fetch } = fakeFetch([
-      ["createSession", () => ({ json: { accessJwt: "jwt", did: "did:plc:me", handle: "acme.bsky.social" } })],
-    ]);
-    await makePublishDuePosts({ db, connectionsKey: key, fetch })({}, ctx);
+    const { fetch } = fakeFetch([]);
+    await makePublishDuePosts({ db, connectionsKey: key, fetch, blueskySession: opener(fetch) })({}, ctx);
     expect(await results(id)).toEqual([{ status: "failed", error: expect.stringMatching(/SUPABASE_URL and SUPABASE_SECRET_KEY/) }]);
   });
 
@@ -126,9 +131,8 @@ describe("publish_due_posts with uploaded media", () => {
     const id = await duePost([`storage:ws/${ws}/big.jpg`], ["Big"], [{ kind: "image", mime: "image/jpeg", bytes: 3_000_000 }]);
     const { fetch, calls } = fakeFetch([
       ["/storage/v1/object/sign/", () => ({ json: { signedURL: "/object/sign/content-media/x?token=t" } })],
-      ["createSession", () => ({ json: { accessJwt: "jwt", did: "did:plc:me", handle: "acme.bsky.social" } })],
     ]);
-    await makePublishDuePosts({ db, connectionsKey: key, fetch, storage: STORAGE })({}, ctx);
+    await makePublishDuePosts({ db, connectionsKey: key, fetch, blueskySession: opener(fetch), storage: STORAGE })({}, ctx);
     expect(await results(id)).toEqual([{ status: "failed", error: expect.stringMatching(/up to 2 MB/) }]);
     expect(calls.some((c) => c.url.includes("createRecord"))).toBe(false);
   });

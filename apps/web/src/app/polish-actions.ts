@@ -4,8 +4,6 @@ import { refresh } from "next/cache";
 import { analyseOne } from "@climbos/insights";
 import { contactsToCreate, feedbackRows, listForms, listResponses, livoformConfigured, refreshTokens, type LivoformResponse } from "@/lib/livoform";
 import { open, seal } from "@/lib/secrets";
-import { normaliseDomain, normaliseLocalPart, resendDomains } from "@/lib/sending-domains";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
@@ -28,7 +26,7 @@ const MAX_RESPONSES = 2_000;
 export async function importLivoform(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
   if (!ws) return { error: "Only owners and editors can import responses." };
-  if (!livoformConfigured()) return { error: "Livoform isn't set up on this server yet." };
+  if (!livoformConfigured()) return { error: "Importing from Livoform is coming soon." };
   const supabase = await createClient();
   const { data: conn } = await supabase
     .from("connections")
@@ -127,103 +125,4 @@ export async function disconnectLivoform(_: FormState, fd: FormData): Promise<Fo
   if (error) return { error: "We couldn't disconnect Livoform. Try again." };
   refresh();
   return { ok: "Livoform disconnected. Contacts and feedback already imported stay." };
-}
-
-// ---------------------------------------------------------------------------
-// Own sending domain
-// ---------------------------------------------------------------------------
-
-function resend() {
-  const key = process.env.RESEND_API_KEY?.trim();
-  return key ? resendDomains(key) : null;
-}
-
-export async function addSendingDomain(_: FormState, fd: FormData): Promise<FormState> {
-  const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can add a sending domain." };
-  const domain = normaliseDomain(text(fd, "domain", 260));
-  if (!domain) return { error: "Enter a domain like yourbusiness.com." };
-  if (/(^|\.)climbos\.app$/.test(domain)) return { error: "Use your own business's domain." };
-  const local = normaliseLocalPart(text(fd, "from_local", 64) || "hello");
-  if (!local) return { error: "The address before the @ can use letters, numbers, dots, dashes and underscores." };
-
-  const supabase = await createClient();
-  const { data: row, error } = await supabase.from("sending_domains").insert({ workspace_id: ws.id, domain, from_local: local }).select("id").single();
-  if (error) {
-    return { error: error.code === "23505" ? "That domain is already added." : "We couldn't add that domain. Try again." };
-  }
-
-  const api = resend();
-  if (!api) {
-    refresh();
-    return { ok: `Added ${domain}. Email sending isn't switched on for this server yet, so the DNS records below are an outline of what you'll add.` };
-  }
-  const admin = createAdminClient();
-  if (!admin) {
-    refresh();
-    return { error: "Added, but the server can't record the provider's answer (SUPABASE_SECRET_KEY is missing)." };
-  }
-  try {
-    const d = await api.create(domain);
-    await admin.from("sending_domains").update({ provider_id: d.id, status: d.status, records: d.records, last_checked_at: new Date().toISOString() }).eq("id", row.id);
-  } catch (e) {
-    console.error("[sending-domain] create failed", e instanceof Error ? e.message : e);
-    refresh();
-    return { error: "Added here, but Resend didn't accept it. Check the domain, remove it and try again." };
-  }
-  refresh();
-  return { ok: `Added ${domain}. Add the DNS records below, then check again.` };
-}
-
-export async function checkSendingDomain(_: FormState, fd: FormData): Promise<FormState> {
-  const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can check a sending domain." };
-  const supabase = await createClient();
-  const { data: d } = await supabase.from("sending_domains").select("id, domain, provider_id, status").eq("workspace_id", ws.id).eq("id", text(fd, "id", 40)).maybeSingle();
-  if (!d) return { error: "That domain isn't in this workspace." };
-  const api = resend();
-  const admin = createAdminClient();
-  if (!api || !admin) return { error: "Checking needs email sending switched on for this server (RESEND_API_KEY)." };
-  try {
-    let id = d.provider_id as string | null;
-    if (!id) id = (await api.create(d.domain)).id;
-    else await api.verify(id);
-    const now = new Date().toISOString();
-    const fresh = await api.get(id);
-    await admin
-      .from("sending_domains")
-      .update({
-        provider_id: id,
-        status: fresh.status,
-        records: fresh.records,
-        last_checked_at: now,
-        verified_at: fresh.status === "verified" ? now : null,
-      })
-      .eq("id", d.id);
-    refresh();
-    return fresh.status === "verified"
-      ? { ok: `${d.domain} is verified. Journeys now send from it.` }
-      : { ok: "Not verified yet. DNS changes can take up to a few hours; check again later." };
-  } catch (e) {
-    console.error("[sending-domain] check failed", e instanceof Error ? e.message : e);
-    return { error: "We couldn't check with Resend. Try again in a minute." };
-  }
-}
-
-export async function removeSendingDomain(_: FormState, fd: FormData): Promise<FormState> {
-  const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can remove a sending domain." };
-  const supabase = await createClient();
-  const { data: d } = await supabase
-    .from("sending_domains")
-    .delete()
-    .eq("workspace_id", ws.id)
-    .eq("id", text(fd, "id", 40))
-    .select("domain, provider_id")
-    .maybeSingle();
-  if (!d) return { error: "That domain isn't in this workspace." };
-  const api = resend();
-  if (api && d.provider_id) await api.remove(d.provider_id).catch((e) => console.error("[sending-domain] remove failed", e instanceof Error ? e.message : e));
-  refresh();
-  return { ok: `Removed ${d.domain}. Journeys send from the shared climbOS domain again.` };
 }

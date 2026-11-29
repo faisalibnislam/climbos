@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { composeEmails, ITEM_STATUS_LABEL, missingCounts, type OutreachItemStatus, type OutreachStep, type OutreachVars } from "@climbos/leads/outreach";
+import { CHANNEL_LABEL, composeEmails, ITEM_STATUS_LABEL, managedFromName, missingCounts, type OutreachChannel, type OutreachItemStatus, type OutreachStep, type OutreachVars } from "@climbos/leads/outreach";
 import { Card, Pill } from "@/components/ui";
 import { cancelBatch, deleteBatch, removeFromBatch } from "@/app/outreach-actions";
 import { createClient } from "@/lib/supabase/server";
@@ -44,8 +44,8 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const [{ data: batch }, { data: rows }, { data: settings }] = await Promise.all([
-    supabase.from("outreach_batches").select("id, name, status, steps, list_id, approval_id, last_error, approved_at, started_at, finished_at, lead_lists(name)").eq("id", id).eq("workspace_id", ws.id).maybeSingle(),
+  const [{ data: batch }, { data: rows }, { data: sendingData }] = await Promise.all([
+    supabase.from("outreach_batches").select("id, name, status, steps, list_id, approval_id, last_error, approved_at, started_at, finished_at, channel, sender_address, lead_lists(name)").eq("id", id).eq("workspace_id", ws.id).maybeSingle(),
     supabase
       .from("outreach_items")
       .select("id, contact_id, email, linkedin_url, vars, status, outcome, reply_excerpt, emailed_at, replied_at")
@@ -53,8 +53,9 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
       .eq("workspace_id", ws.id)
       .order("created_at")
       .limit(500),
-    supabase.from("outreach_settings").select("sender_name, postal_address, daily_limit").eq("workspace_id", ws.id).maybeSingle(),
+    supabase.rpc("outreach_sending", { ws: ws.id }),
   ]);
+  const sending = (sendingData ?? {}) as { mode?: string; provider?: OutreachChannel | null; address?: string | null; daily_limit?: number; sender_name?: string; postal_address?: string | null };
   if (!batch) notFound();
   const items = (rows ?? []) as Item[];
   const steps = (batch.steps ?? []) as OutreachStep[];
@@ -62,9 +63,17 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
   const status = BATCH_STATUS[batch.status as keyof typeof BATCH_STATUS] ?? BATCH_STATUS.draft;
   const listName = (batch.lead_lists as unknown as { name: string } | null)?.name;
 
-  const footer = { senderName: settings?.sender_name || "Your sender name", postalAddress: settings?.postal_address || "Your postal address" };
+  const footer = { senderName: sending.sender_name || "Your sender name", postalAddress: sending.postal_address || "Your postal address (add it in Business profile)" };
   const sample = items[0];
-  const preview = steps.length && sample ? composeEmails(steps, sample.vars ?? {}, footer) : null;
+  const preview = steps.length && sample ? composeEmails(steps, sample.vars ?? {}, footer, { unsubscribeUrl: "https://climbos.app/u/preview" }) : null;
+  // Decided batches go out the way they were approved; drafts the way the workspace sends now.
+  const channel = (batch.channel as OutreachChannel | null) ?? (sending.mode === "own" ? (sending.provider ?? null) : sending.mode === "managed" ? "managed" : null);
+  const fromLine =
+    channel === "managed"
+      ? `through ${CHANNEL_LABEL.managed}, as “${managedFromName(footer.senderName)}”`
+      : channel
+        ? `from ${batch.sender_address ?? sending.address ?? "your mailbox"} (${CHANNEL_LABEL[channel]})`
+        : "once sending is set up";
   const missing = steps.length ? Object.entries(missingCounts(steps, items.map((i) => i.vars ?? {}))) : [];
 
   const byStatus = new Map<string, number>();
@@ -82,7 +91,7 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
           </h2>
           <p className="text-[13px] text-fg-2">
             {items.length} {items.length === 1 ? "person" : "people"}
-            {listName ? ` from “${listName}”` : ""}. At most {settings?.daily_limit ?? 10} new people a day, from your own mailbox.
+            {listName ? ` from “${listName}”` : ""}. At most {sending.daily_limit ?? 10} new people a day, {fromLine}.
           </p>
           {batch.last_error ? <p className="text-xs text-red">{batch.last_error}</p> : null}
         </div>
@@ -154,7 +163,7 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
                     <p key={n} className="whitespace-pre-wrap border-t border-line pt-2 text-[13px]">
                       {b}
                       {"\n\n"}
-                      <span className="text-fg-3">+ OpenOutreach adds a “reply stop” line and “Sent with OpenOutreach”.</span>
+                      {channel === "managed" ? <span className="text-fg-3">+ a “reply stop” line and “Sent with OpenOutreach”, added by the sending service.</span> : null}
                     </p>
                   ))}
                 </>

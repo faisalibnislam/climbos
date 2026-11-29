@@ -4,6 +4,8 @@
 // connected account, and records the outcome (mark_post_result). A channel
 // with no connected account, or a worker without CONNECTIONS_KEY, is a dry
 // run: it is recorded as skipped ("not connected") and nothing is sent.
+// Bluesky accounts are OAuth sessions restored through ../bluesky.ts; a worker
+// without BLUESKY_OAUTH_PRIVATE_KEY skips them the same way.
 //
 // Uploaded files ("storage:ws/<workspace>/<file>" in media_urls) are private;
 // each network gets a signed link that lasts a few hours (Meta and Threads
@@ -25,8 +27,10 @@ import {
   type FetchLike,
   type Media,
   type Network,
+  type BlueskyCredentials,
   type RefreshClients,
 } from "@climbos/social";
+import type { BlueskySessionOpener } from "../bluesky";
 import type { Database } from "../db";
 import { open, seal } from "../secrets";
 import type { JobContext } from "./context";
@@ -43,6 +47,8 @@ export type PublishPostsDeps = {
   maxItems?: number;
   /** Supabase Storage, for signed links to uploaded media. */
   storage?: { supabaseUrl: string; secretKey: string };
+  /** Restores Bluesky OAuth sessions (see ../bluesky.ts). Without it Bluesky posts are skipped as not connected. */
+  blueskySession?: BlueskySessionOpener;
 };
 
 const MEDIA_BUCKET = "content-media";
@@ -165,7 +171,20 @@ export function makePublishDuePosts(deps: PublishPostsDeps) {
 
       const text = adaptPost(item.texts[network] ?? "", network).text;
       const media = await getMedia();
-      const publisher = publisherFromCredentials(creds, { fetch: deps.fetch, now: deps.now, sleep: deps.sleep });
+      const opener = deps.blueskySession;
+      const sealNew = async (next: unknown) => {
+        // The session's refresh token rotates on every refresh: save the new one at once.
+        const sealed = seal(JSON.stringify(next), key);
+        await db.asService((q) =>
+          q.query("update public.connections set secret_ciphertext = $3, updated_at = now() where id = $1 and workspace_id = $2", [conn.id, item.workspace_id, sealed]),
+        );
+      };
+      const publisher = publisherFromCredentials(creds, {
+        fetch: deps.fetch,
+        now: deps.now,
+        sleep: deps.sleep,
+        ...(opener ? { blueskySession: (c: BlueskyCredentials) => opener(c, sealNew) } : {}),
+      });
       const out = await publisher.publish({ text, media });
       return { network, status: "published", post_id: out.id, url: out.url, connection_id: conn.id };
     } catch (e) {

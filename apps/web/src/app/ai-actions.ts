@@ -5,9 +5,7 @@ import { analyseFeedback, summaryPrompt } from "@climbos/insights";
 import { buildBrief, explainPlan, howToDo, summariseWithModel, writeNarrative, type Brief, type BriefPoint } from "@climbos/plan/ai";
 import type { Plan } from "@climbos/plan";
 import { fingerprint, runAi } from "@/lib/ai";
-import { isOwnKeyProvider, last4, OWN_KEY_PROVIDERS, verifyAiKey } from "@/lib/ai-features";
 import { ANALYSIS_ROWS } from "@/lib/insights";
-import { seal } from "@/lib/secrets";
 import { loadBriefInput, toBusinessProfile, toPlanItem, type PlanItemRow } from "@/lib/strategist";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -26,11 +24,6 @@ const ITEM_COLUMNS = "id, key, module, title, why, steps, evidence, effort, impa
 async function editable(fd: FormData) {
   const ws = await workspaceBySlug(text(fd, "slug"));
   return ws && ws.role !== "viewer" ? ws : null;
-}
-
-async function owned(fd: FormData) {
-  const ws = await workspaceBySlug(text(fd, "slug"));
-  return ws && ws.role === "owner" ? ws : null;
 }
 
 export type PlanExplainOutput = { summary: string | null; items: Record<string, string> };
@@ -176,54 +169,4 @@ export async function strategistBriefAction(_: FormState, fd: FormData): Promise
   if (!result.ok) return { error: result.error };
   refresh();
   return { ok: "Brief written." };
-}
-
-// ---------------------------------------------------------------------------
-// Settings (owners only)
-// ---------------------------------------------------------------------------
-
-/** Saves the workspace's own AI key after checking it with one free request. */
-export async function saveAiKeyAction(_: FormState, fd: FormData): Promise<FormState> {
-  const ws = await owned(fd);
-  if (!ws) return { error: "Only owners can change AI settings." };
-  const provider = text(fd, "provider", 40);
-  if (!isOwnKeyProvider(provider)) return { error: "Choose a provider." };
-  const key = String(fd.get("key") ?? "").trim();
-  const problem = await verifyAiKey(provider, key);
-  if (problem) return { error: problem };
-  let sealed: string;
-  try {
-    sealed = seal(key);
-  } catch (e) {
-    console.error("[ai] seal failed", e instanceof Error ? e.message : e);
-    return { error: "Keys can't be stored on this server yet (CONNECTIONS_KEY isn't set)." };
-  }
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("save_ai_key", { ws: ws.id, provider_in: provider, label: OWN_KEY_PROVIDERS[provider].label, secret: sealed, last4: last4(key) });
-  if (error) return { error: error.message };
-  refresh();
-  return { ok: "Key saved. AI now runs on your own key and uses no credits." };
-}
-
-export async function removeAiKeyAction(_: FormState, fd: FormData): Promise<FormState> {
-  const ws = await owned(fd);
-  if (!ws) return { error: "Only owners can change AI settings." };
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("remove_ai_key", { ws: ws.id });
-  if (error) return { error: error.message };
-  refresh();
-  return { ok: "Key removed. AI now uses included credits." };
-}
-
-export async function setAiCapAction(_: FormState, fd: FormData): Promise<FormState> {
-  const ws = await owned(fd);
-  if (!ws) return { error: "Only owners can change AI settings." };
-  const raw = text(fd, "cap", 10);
-  const cap = raw === "" ? null : Number(raw);
-  if (cap !== null && (!Number.isInteger(cap) || cap < 0 || cap > 100_000)) return { error: "Use a whole number from 0 to 100,000, or leave it empty for the default." };
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("set_ai_daily_cap", { ws: ws.id, cap });
-  if (error) return { error: error.message };
-  refresh();
-  return { ok: cap === null ? "Daily limit reset to the default." : `Daily limit set to ${cap.toLocaleString("en-GB")} credits.` };
 }

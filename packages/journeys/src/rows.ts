@@ -28,7 +28,12 @@ export type StepRow = {
   condition: "always" | "not_purchased" | "not_opened";
 };
 
-export function journeyFromRows(j: JourneyRow, steps: StepRow[], business: string) {
+/** The business profile's sender defaults, used where a journey leaves them empty. */
+export type SenderDefaults = { sender_name?: string | null; postal_address?: string | null };
+
+export function journeyFromRows(j: JourneyRow, steps: StepRow[], business: string, defaults: SenderDefaults = {}) {
+  const fromName = j.from_name?.trim() || defaults.sender_name?.trim() || null;
+  const postalAddress = j.postal_address?.trim() || defaults.postal_address?.trim() || null;
   const ordered = [...steps].sort((a, b) => a.position - b.position);
   return {
     id: j.id,
@@ -48,10 +53,10 @@ export function journeyFromRows(j: JourneyRow, steps: StepRow[], business: strin
     workspaceId: j.workspace_id,
     status: j.status,
     channel: j.channel,
-    business: j.from_name?.trim() || business,
-    fromName: j.from_name,
+    business: fromName || business,
+    fromName,
     replyTo: j.reply_to,
-    postalAddress: j.postal_address,
+    postalAddress,
     linkUrl: j.link_url,
   };
 }

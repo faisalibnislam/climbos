@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   authorizationUrl,
+  blueskyClientMetadata,
+  blueskyOriginOk,
   exchangeCode,
   facebookPublisher,
   instagramPublisher,
@@ -14,7 +16,6 @@ import {
   publisherFromCredentials,
   refreshCredentials,
   threadsPublisher,
-  verifyBluesky,
   xPublisher,
   type FetchLike,
   type FetchResponse,
@@ -277,10 +278,38 @@ describe("OAuth", () => {
     await expect(refreshCredentials({ ...base, expiresAt: "2026-11-30T00:00:00Z" }, {}, { fetch, now: NOW })).rejects.toMatchObject({ status: 401 });
   });
 
-  it("checks a Bluesky app password by logging in", async () => {
-    const ok = fakeFetch([["createSession", () => ({ json: { did: "did:plc:1", handle: "acme.bsky.social", accessJwt: "j" } })]]);
-    expect(await verifyBluesky("acme.bsky.social", "abcd-efgh-ijkl-mnop", { fetch: ok.fetch })).toEqual({ did: "did:plc:1", handle: "acme.bsky.social" });
-    const bad = fakeFetch([["createSession", () => ({ status: 401, json: { error: "AuthenticationRequired" } })]]);
-    await expect(verifyBluesky("acme.bsky.social", "wrong", { fetch: bad.fetch })).rejects.toThrow(/didn't accept/);
+  it("opens Bluesky through an OAuth session and refuses old app-password connections", async () => {
+    expect(() => parseCredentials("bluesky", JSON.stringify({ network: "bluesky", identifier: "acme.bsky.social", appPassword: "abcd-efgh-ijkl-mnop" }))).toThrow(NotConnectedError);
+    const creds = parseCredentials("bluesky", JSON.stringify({ network: "bluesky", did: "did:plc:me", handle: "acme.bsky.social", session: { tokenSet: {} } }));
+    expect(creds).toMatchObject({ did: "did:plc:me" });
+    const { fetch } = fakeFetch([]);
+    await expect(publisherFromCredentials(creds, { fetch }).publish({ text: "Hi" })).rejects.toBeInstanceOf(NotConnectedError);
+    const pds = fakeFetch([["createRecord", () => ({ json: { uri: "at://did:plc:me/app.bsky.feed.post/1", cid: "c" } })]]);
+    const opened: string[] = [];
+    const p = publisherFromCredentials(creds, {
+      fetch,
+      blueskySession: async (c) => {
+        opened.push(c.network === "bluesky" ? c.did : "");
+        return { did: c.did, handle: c.handle, pds: "https://pds.test", xrpc: (path, init) => pds.fetch(`https://pds.test${path}`, init) };
+      },
+    });
+    expect(await p.publish({ text: "Hi" })).toEqual({ network: "bluesky", id: "at://did:plc:me/app.bsky.feed.post/1", url: "https://bsky.app/profile/acme.bsky.social/post/1" });
+    expect(opened).toEqual(["did:plc:me"]);
+  });
+});
+
+describe("Bluesky OAuth client metadata", () => {
+  it("describes a confidential web client on the public origin", () => {
+    const m = blueskyClientMetadata("https://climbos.app/");
+    expect(m.client_id).toBe("https://climbos.app/api/connections/bluesky/client-metadata.json");
+    expect(m.redirect_uris).toEqual(["https://climbos.app/api/connections/bluesky/callback"]);
+    expect(m.jwks_uri).toBe("https://climbos.app/api/connections/bluesky/jwks.json");
+    expect(m.scope).toBe("atproto transition:generic");
+    expect(m).toMatchObject({ token_endpoint_auth_method: "private_key_jwt", token_endpoint_auth_signing_alg: "ES256", dpop_bound_access_tokens: true, client_uri: "https://climbos.app" });
+  });
+
+  it("refuses origins the spec doesn't allow for a web client_id", () => {
+    for (const o of ["http://climbos.app", "https://climbos.app:8443", "https://localhost", "https://climbos.app/app", "", undefined]) expect(blueskyOriginOk(o)).toBe(false);
+    expect(blueskyOriginOk("https://staging.climbos.app")).toBe(true);
   });
 });

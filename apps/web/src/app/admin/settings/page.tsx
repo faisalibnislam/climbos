@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Card, Field, Pill, inputClass, textareaClass } from "@/components/ui";
 import { getSettings } from "@/lib/admin";
 import { saveSetting } from "@/app/admin-actions";
+import { SendingLimitsForm } from "./limits-form";
 import { ActionForm } from "../action-form";
 import { when } from "../format";
 import { isOwner } from "../gate";
@@ -14,6 +15,9 @@ const DESCRIPTIONS: Record<string, string> = {
   bootstrap_admin_emails: "Emails that may claim the first owner seat while there are no admins.",
   signups_open: "Whether new people can sign up.",
   monthly_credits: "Credits each plan gets every month.",
+  journey_daily_cap: "Journey emails each workspace may send a day from the shared domain.",
+  outreach_daily_max: "The most new people a day any workspace may reach with outreach.",
+  quiet_hours_default: "Quiet hours new journeys start with, in the business's time zone.",
 };
 
 export default function AdminSettings() {
@@ -74,6 +78,12 @@ async function SettingsContent() {
           })}
         </div>
         {owner ? (
+          <div className="flex flex-col gap-4">
+          <SendingLimitsForm
+            journeyDailyCap={numberSetting(settings, "journey_daily_cap", 50)}
+            outreachDailyMax={numberSetting(settings, "outreach_daily_max", 100)}
+            quiet={quietSetting(settings)}
+          />
           <Card className="p-4">
             <p className="mb-1 text-[13px] font-medium">Add a setting</p>
             <p className="mb-3 text-xs text-fg-3">Saving an existing name replaces its value.</p>
@@ -86,6 +96,7 @@ async function SettingsContent() {
               </Field>
             </ActionForm>
           </Card>
+          </div>
         ) : (
           <Card className="p-4">
             <p className="text-[13px] text-fg-2">Only platform owners can change settings.</p>
@@ -94,4 +105,14 @@ async function SettingsContent() {
       </div>
     </>
   );
+}
+
+function numberSetting(settings: { key: string; value: unknown }[], key: string, fallback: number): number {
+  const v = settings.find((s) => s.key === key)?.value;
+  return typeof v === "number" ? v : fallback;
+}
+
+function quietSetting(settings: { key: string; value: unknown }[]): { start: number; end: number } {
+  const v = settings.find((s) => s.key === "quiet_hours_default")?.value as { start?: unknown; end?: unknown } | undefined;
+  return { start: typeof v?.start === "number" ? v.start : 21, end: typeof v?.end === "number" ? v.end : 8 };
 }

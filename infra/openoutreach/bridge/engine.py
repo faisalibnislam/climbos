@@ -7,6 +7,35 @@ module drives the same functions its CLI calls (`ingest`, `check_ready`,
 `run_send_pass`, `suppress_email`) from one long-lived process, under one lock,
 because OpenOutSend's rule is one job per database at a time.
 
+One bridge serves every climbOS workspace that uses managed sending ("climbOS
+managed sending"). The platform runs it; customers never see it:
+
+- **A pool of mailboxes.** OpenOutSend already treats every `Mailbox` row in a store
+  as one pool: its planner gives a first email to the free box with the most
+  headroom and keeps every later step on the box the thread started from
+  (openoutsend/planner.py). The platform admin manages the pool in the climbOS admin
+  console; the worker hands the boxes over with `PUT /v1/mailboxes` and the bridge
+  connects each with `Mailbox.objects.create_verified` (an SMTP login, as
+  OpenOutSend's own onboarding does).
+- **Per-box caps from climbOS.** OpenOutSend measures a warm-safe daily capacity per
+  box from its Sent folder (emails/warmth.py). climbOS adds the admin's cap and its
+  warm-up stage on top: `Mailbox.capacity` is wrapped so a box never makes more first
+  contacts in a day than the smaller of the two. A box climbOS didn't list (retired,
+  or never configured) gets a cap of 0, so it never starts a new thread.
+- **Namespaced per workspace.** Each batch is its own sequence folder named
+  `climbos-<workspace id>--<batch id>`. Every route that touches leads takes the
+  workspace id and only reads or stops deals in that workspace's folders, so a bug
+  or a guessed id in one workspace can't reach another's people.
+- **The workspace's name on every message.** The From header becomes
+  "<sender name> via climbOS" <pool box address>: `_build_message` is wrapped to add
+  the display name the batch was pushed with (kept in `climbos.json` in its folder).
+- **Suppression is platform-wide.** OpenOutSend's suppression list is per store, and
+  here one store is the whole platform, so an opt-out or a bounce from any managed
+  email stops all managed email to that address. climbOS mirrors it into its
+  platform-wide suppression list. A workspace's own do-not-contact list only stops
+  that workspace's people (never `suppress_email`), so one business's list doesn't
+  silence another's outreach.
+
 What climbOS changes about a stock install, on purpose:
 
 - **Messages are written and approved in climbOS.** Each batch becomes a sequence
@@ -14,23 +43,34 @@ What climbOS changes about a stock install, on purpose:
   (`climbos_subject`, `climbos_body_N`), so OpenOutSend sends exactly the approved
   text and never calls a language model for it.
 - **Replies are held** (`OUTSEND_REPLIES=hold`): OpenOutSend reads them, stops that
-  person's remaining steps and leaves the answer to the owner, in their own mailbox.
+  person's remaining steps and leaves the answer to the business; climbOS shows the
+  reply in the workspace and notifies its editors.
 - **Its own follow-ups are off** (`OUTSEND_FOLLOW_UPS=off`): follow-ups are the
   approved steps, nothing else.
 - **The mailbox transport only** (`OUTSEND_TRANSPORT=mailbox`): Resend bans cold
   outreach, so the Resend transport is refused.
 - **A worded "stop" in a reply suppresses the address** after every pass. Upstream
   leaves worded opt-outs to its model, which is off here.
+
+The wrappers couple this file to OpenOutSend internals (`Mailbox.capacity`,
+`emails.sender._build_message`); that is why the version is pinned exactly in the
+Dockerfile. Each wrapper checks the function exists and the health route reports
+which are active, so an upgrade that renames one shows up as a health warning in
+the admin console instead of silently sending without a cap or a display name.
 """
 from __future__ import annotations
 
 import importlib.metadata
 import io
 import json
+import logging
 import os
 import re
 import threading
+from email.utils import formataddr, parseaddr
 from pathlib import Path
+
+log = logging.getLogger("climbos-bridge")
 
 FORCED_ENV = {
     "OUTSEND_TRANSPORT": "mailbox",
@@ -39,14 +79,22 @@ FORCED_ENV = {
 }
 
 # OpenOutSend requires these to describe what a message is written from. climbOS
-# writes the messages itself, so they are only labels here.
+# writes the messages itself, so they are only labels here. The operator is the
+# platform: every message carries the workspace's own name in its From header and
+# its own postal address in the footer.
 DEFAULT_ENV = {
     "OUTSEND_PRODUCT_DOCS": "Messages are written and approved in climbOS; this install sends them as written.",
-    "OUTSEND_CAMPAIGN_TARGET": "The business contacts the workspace owner approved in climbOS.",
+    "OUTSEND_CAMPAIGN_TARGET": "The business contacts each workspace owner approved in climbOS.",
+    "OUTSEND_OPERATOR_NAME": "climbOS",
 }
 
 PREFIX = "climbos-"
-UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+SEPARATOR = "--"
+UUID_RE = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+UUID = re.compile(rf"^{UUID_RE}$")
+FOLDER = re.compile(rf"^{PREFIX}({UUID_RE}){SEPARATOR}({UUID_RE})$")
+META_FILE = "climbos.json"
+POOL_FILE = "climbos-pool.json"
 
 # A worded opt-out in the new part of a reply. Errs towards stopping: a false match
 # costs one lead, a missed one is mail to somebody who asked not to get it.
@@ -66,6 +114,9 @@ class BridgeError(Exception):
         self.status = status
 
 
+# ── pure helpers (tested without OpenOutSend) ─────────────────
+
+
 def new_text(body: str) -> str:
     """The part of a reply above the quoted original."""
     lines = []
@@ -80,10 +131,23 @@ def asked_to_stop(body: str) -> bool:
     return bool(STOP_WORDS.search(new_text(body)))
 
 
-def folder_name(batch_id: str) -> str:
-    if not UUID.match(batch_id):
-        raise BridgeError("batch id must be a UUID")
-    return PREFIX + batch_id
+def folder_name(workspace_id: str, batch_id: str) -> str:
+    """The sequence folder for one batch of one workspace."""
+    if not UUID.match(workspace_id or "") or not UUID.match(batch_id or ""):
+        raise BridgeError("workspace and batch ids must be UUIDs")
+    return f"{PREFIX}{workspace_id}{SEPARATOR}{batch_id}"
+
+
+def parse_folder(name: str) -> tuple[str, str] | None:
+    """(workspace id, batch id) for a climbOS folder name, or None."""
+    m = FOLDER.match(name or "")
+    return (m.group(1), m.group(2)) if m else None
+
+
+def workspace_prefix(workspace_id: str) -> str:
+    if not UUID.match(workspace_id or ""):
+        raise BridgeError("workspace id must be a UUID")
+    return f"{PREFIX}{workspace_id}{SEPARATOR}"
 
 
 def step_files(follow_up_days: list[int]) -> dict[str, str]:
@@ -94,13 +158,64 @@ def step_files(follow_up_days: list[int]) -> dict[str, str]:
     return files
 
 
+def clean_display(name: str | None) -> str:
+    """One line, no control characters, at most 160 characters."""
+    text = re.sub(r"[\x00-\x1f\x7f]+", " ", name or "").strip()
+    return re.sub(r"\s+", " ", text)[:160]
+
+
+def from_header(display: str | None, address: str) -> str:
+    """`"Ann at Acme via climbOS" <box@send.climbos.app>`, or the bare address."""
+    shown = clean_display(display)
+    return formataddr((shown, address)) if shown else address
+
+
+def effective_cap(measured: int, cap: int | None) -> int:
+    """First contacts a box may make today: OpenOutSend's measured warm capacity, never above climbOS's cap.
+
+    A box climbOS didn't list has no cap entry and gets 0 (fail closed).
+    """
+    if cap is None:
+        return 0
+    return max(0, min(int(measured), int(cap)))
+
+
+def read_pool(path: Path) -> dict[str, dict]:
+    """address → {"cap": int, "display": str}; empty when the file is missing or unreadable."""
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+    boxes = data.get("boxes") if isinstance(data, dict) else None
+    if not isinstance(boxes, dict):
+        return {}
+    out = {}
+    for address, conf in boxes.items():
+        if isinstance(address, str) and isinstance(conf, dict) and isinstance(conf.get("cap"), int) and not isinstance(conf.get("cap"), bool):
+            out[address.lower()] = {"cap": max(0, conf["cap"]), "display": clean_display(conf.get("display"))}
+    return out
+
+
+def write_pool(path: Path, boxes: dict[str, dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps({"boxes": boxes}, sort_keys=True))
+    os.chmod(tmp, 0o600)
+    tmp.replace(path)
+
+
+# ── the engine ────────────────────────────────────────────────
+
+
 class OutsendEngine:
-    """OpenOutSend, behind a lock."""
+    """OpenOutSend, behind a lock, shared by every managed workspace."""
 
     def __init__(self, home: str | Path):
         self.home = Path(home)
         self.lock = threading.Lock()
-        self._booted = False
+        self.pool_path = self.home.parent / POOL_FILE
+        self.pool: dict[str, dict] = {}
+        self.patches: dict[str, bool] = {"capacity": False, "display_name": False}
 
     # ── start-up ──────────────────────────────────────────────
 
@@ -113,14 +228,71 @@ class OutsendEngine:
             if not os.environ.get(k):
                 os.environ[k] = v
         os.environ.setdefault("DJANGO_SETTINGS_MODULE", "openoutsend.settings")
+        self.home.mkdir(parents=True, exist_ok=True)
         import django
 
         django.setup()
         from django.core.management import call_command
 
         call_command("migrate", verbosity=0)
-        self._booted = True
+        self.pool = read_pool(self.pool_path)
+        self._install_patches()
         self._register_folders()
+
+    def _install_patches(self) -> None:
+        """Caps per box, and the workspace's display name on From. See the module docstring."""
+        from openoutsend.emails.models import Mailbox
+
+        engine = self
+        original_capacity = getattr(Mailbox, "capacity", None)
+        if callable(original_capacity):
+            def capacity(box, *args, **kwargs):
+                measured = original_capacity(box, *args, **kwargs)
+                conf = engine.pool.get((box.from_address or box.username or "").lower())
+                return effective_cap(measured, conf["cap"] if conf else None)
+
+            Mailbox.capacity = capacity
+            self.patches["capacity"] = True
+        else:
+            log.warning("Mailbox.capacity not found: climbOS caps are not applied (check the OpenOutSend version)")
+
+        try:
+            from openoutsend.emails import sender
+        except ImportError:
+            sender = None
+        original_build = getattr(sender, "_build_message", None) if sender else None
+        if callable(original_build):
+            def build_message(mailbox, to_address, *args, **kwargs):
+                message = original_build(mailbox, to_address, *args, **kwargs)
+                display = engine._display_for(to_address) or engine.pool.get((mailbox.from_address or "").lower(), {}).get("display")
+                if display and message.get("From"):
+                    _, address = parseaddr(str(message["From"]))
+                    del message["From"]
+                    message["From"] = from_header(display, address or mailbox.from_address)
+                return message
+
+            sender._build_message = build_message
+            self.patches["display_name"] = True
+        else:
+            log.warning("emails.sender._build_message not found: From shows the bare pool address")
+
+    def _display_for(self, to_address: str) -> str | None:
+        """The display name of the newest climbOS deal mailing *to_address*.
+
+        climbOS lets only one workspace at a time run managed outreach to an address,
+        so there is one open deal per address in practice.
+        """
+        from openoutsend.leads.models import Deal
+
+        deal = (
+            Deal.objects.filter(sequence__startswith=PREFIX, lead__email__iexact=to_address)
+            .order_by("-updated_at")
+            .first()
+        )
+        if deal is None:
+            return None
+        meta = self._read_meta(deal.sequence)
+        return meta.get("from_name") if meta else None
 
     def _sequences_dir(self) -> Path:
         from openoutsend.core.sequences import operator_dir
@@ -129,18 +301,64 @@ class OutsendEngine:
         path.mkdir(parents=True, exist_ok=True)
         return path
 
+    def _read_meta(self, folder: str) -> dict | None:
+        try:
+            return json.loads((self._sequences_dir() / folder / META_FILE).read_text())
+        except (OSError, ValueError):
+            return None
+
     def _register_folders(self) -> None:
         """Name every batch folder once in this process (`sequences.key`), as `--sequence` would."""
         from openoutsend.core.sequences import key
 
         for folder in sorted(self._sequences_dir().glob(PREFIX + "*")):
-            if folder.is_dir():
+            if folder.is_dir() and parse_folder(folder.name):
                 key(str(folder))
 
     def _done(self) -> None:
         from django.db import close_old_connections
 
         close_old_connections()
+
+    # ── the pool ──────────────────────────────────────────────
+
+    def set_mailboxes(self, boxes: list[dict]) -> dict:
+        """Connect new or changed boxes (SMTP login), and record every box's cap.
+
+        Boxes left out keep their row (open threads still need it for later steps,
+        and OpenOutSend keeps a thread on its box) but get no cap, so they never
+        open a new thread.
+        """
+        from openoutsend.emails.models import Mailbox
+
+        with self.lock:
+            try:
+                results = []
+                for box in boxes:
+                    address = box["address"]
+                    error = None
+                    if box.get("password"):
+                        row, reason = Mailbox.objects.create_verified(
+                            from_address=address,
+                            password=box["password"],
+                            host=box.get("smtp_host") or "smtp.gmail.com",
+                            port=box.get("smtp_port") or 587,
+                            imap_host=box.get("imap_host") or "imap.gmail.com",
+                            imap_port=box.get("imap_port") or 993,
+                        )
+                        if row is None:
+                            error = (reason or "the SMTP login was refused")[:300]
+                        else:
+                            # climbOS adds the workspace's own sign-off; the box adds none.
+                            row.signature = ""
+                            row.save(update_fields=["signature"])
+                    connected = Mailbox.objects.filter(username=address).exists()
+                    results.append({"address": address, "connected": connected, "error": error})
+                self.pool = {b["address"]: {"cap": int(b["cap"]), "display": clean_display(b.get("display"))} for b in boxes}
+                write_pool(self.pool_path, self.pool)
+                return {"mailboxes": results}
+            finally:
+                self._done()
 
     # ── health ────────────────────────────────────────────────
 
@@ -151,26 +369,44 @@ class OutsendEngine:
 
         with self.lock:
             try:
-                ready, missing, message = True, [], None
-                try:
-                    # No model: climbOS writes every message, so its key is never needed.
-                    check_ready(agent_draft_active=True)
-                except OutsendError as exc:
-                    ready, message = False, str(exc)[:300]
-                    found = re.search(r"set (.+)$", message)
-                    if found:
-                        missing = [v.strip() for v in found.group(1).split(",") if v.strip().startswith("OUTSEND_")]
-                box = Mailbox.objects.first()
+                boxes = list(Mailbox.objects.all())
+                ready, message = True, None
+                if not boxes:
+                    ready, message = False, "No pool mailbox is connected yet."
+                else:
+                    try:
+                        # No model: climbOS writes every message, so its key is never needed.
+                        check_ready(agent_draft_active=True)
+                    except OutsendError as exc:
+                        ready, message = False, str(exc)[:300]
+                report = []
+                for box in boxes:
+                    address = (box.from_address or box.username or "").lower()
+                    conf = self.pool.get(address)
+                    entry = {"address": address, "cap": conf["cap"] if conf else 0}
+                    try:
+                        entry.update({
+                            "measured_limit": int(box.daily_limit),
+                            "sent_today": int(box.sent_today()),
+                            "headroom": int(box.headroom_today()),
+                            "paused_by_provider": bool(box.paused_today()),
+                            "next_send_at": _iso(box.next_send_at),
+                        })
+                    except Exception as exc:  # one box's counters failing must not hide the rest
+                        entry["error"] = type(exc).__name__
+                    report.append(entry)
+                if ready and not any(b.get("cap", 0) > 0 for b in report):
+                    message = "Every pool mailbox is paused or retired."
                 return {
                     "ok": True,
                     "ready": ready,
-                    "missing": missing,
-                    "message": None if ready else message,
-                    "mailbox": str(box) if box else None,
+                    "message": message,
+                    "mailboxes": report,
+                    "patches": dict(self.patches),
                     "versions": {
                         "openoutsend": _version("openoutsend"),
                         "openoutreach_commit": os.environ.get("OPENOUTREACH_COMMIT", ""),
-                        "bridge": os.environ.get("BRIDGE_VERSION", "1"),
+                        "bridge": os.environ.get("BRIDGE_VERSION", "2"),
                     },
                 }
             finally:
@@ -178,25 +414,33 @@ class OutsendEngine:
 
     # ── push ──────────────────────────────────────────────────
 
-    def push(self, batch_id: str, follow_up_days: list[int], leads: list[dict]) -> dict:
+    def push(self, workspace_id: str, batch_id: str, from_name: str, follow_up_days: list[int], leads: list[dict]) -> dict:
         from openoutsend.core.sequences import key
         from openoutsend.leads.ingest import ingest
         from openoutsend.leads.models import Deal, DealState, Outcome
 
-        name = folder_name(batch_id)
+        name = folder_name(workspace_id, batch_id)
         with self.lock:
             try:
-                folder = self._sequences_dir() / name
+                root = self._sequences_dir()
+                for other in root.glob(f"{PREFIX}*{SEPARATOR}{batch_id}"):
+                    if other.name != name:
+                        raise BridgeError("this batch belongs to another workspace", 409)
+                folder = root / name
                 wanted = step_files(follow_up_days)
+                meta = {"workspace_id": workspace_id, "batch_id": batch_id, "from_name": clean_display(from_name)}
                 if folder.exists():
                     have = {p.name: p.read_text() for p in folder.glob("*.j2")}
                     if have != wanted:
                         raise BridgeError("this batch already has different steps", 409)
+                    if self._read_meta(name) != meta:
+                        raise BridgeError("this batch already has a different sender name", 409)
                 else:
                     tmp = folder.with_name(name + ".tmp")
                     tmp.mkdir(parents=True, exist_ok=True)
                     for fname, body in wanted.items():
                         (tmp / fname).write_text(body)
+                    (tmp / META_FILE).write_text(json.dumps(meta))
                     tmp.rename(folder)
                 sequence = key(str(folder))
 
@@ -207,6 +451,7 @@ class OutsendEngine:
                     for n, body in enumerate(lead["climbos_bodies"]):
                         record[f"climbos_body_{n}"] = body
                     record["climbos_batch"] = batch_id
+                    record["climbos_workspace"] = workspace_id
                     lines.append(json.dumps(record))
                 ingest(io.StringIO("\n".join(lines) + "\n"), sequence=sequence)
 
@@ -227,7 +472,7 @@ class OutsendEngine:
 
     # ── stop ──────────────────────────────────────────────────
 
-    def stop(self, leads: list[dict], reason: str) -> dict:
+    def stop(self, workspace_id: str, leads: list[dict], reason: str) -> dict:
         from openoutsend.core.sequences import key
         from openoutsend.leads.ingest import ingest
         from openoutsend.leads.suppression import suppress_email
@@ -239,12 +484,14 @@ class OutsendEngine:
                     by_batch.setdefault(lead["batch_id"], []).append(lead)
                 stopped = 0
                 for batch_id, group in by_batch.items():
-                    folder = self._sequences_dir() / folder_name(batch_id)
-                    if folder.is_dir():
-                        lines = "\n".join(json.dumps({"lead_id": l["lead_id"], "stop": True}) for l in group) + "\n"
-                        ingest(io.StringIO(lines), sequence=key(str(folder)))
+                    # Only this workspace's folder: a batch id from another workspace stops nothing.
+                    folder = self._sequences_dir() / folder_name(workspace_id, batch_id)
+                    if not folder.is_dir():
+                        continue
+                    lines = "\n".join(json.dumps({"lead_id": l["lead_id"], "stop": True}) for l in group) + "\n"
+                    ingest(io.StringIO(lines), sequence=key(str(folder)))
                     for lead in group:
-                        # Suppression is permanent in OpenOutSend; only for people on climbOS's do-not-contact list.
+                        # Permanent and platform-wide: only for climbOS's platform suppression list.
                         if lead.get("suppress") and lead.get("email"):
                             suppress_email(lead["email"], reason=reason[:200])
                         stopped += 1
@@ -296,15 +543,16 @@ class OutsendEngine:
 
     # ── results ───────────────────────────────────────────────
 
-    def results(self, lead_ids: list[str]) -> list[dict]:
+    def results(self, workspace_id: str, lead_ids: list[str]) -> list[dict]:
         from openoutsend.emails.models import Direction, Kind, Message
         from openoutsend.leads.models import Deal
         from openoutsend.leads.suppression import is_suppressed
 
+        prefix = workspace_prefix(workspace_id)
         with self.lock:
             try:
                 out = []
-                deals = Deal.objects.filter(lead__lead_id__in=lead_ids, sequence__startswith=PREFIX).select_related("lead")
+                deals = Deal.objects.filter(lead__lead_id__in=lead_ids, sequence__startswith=prefix).select_related("lead", "mailbox")
                 for deal in deals:
                     replies = []
                     opted_out = False
@@ -318,6 +566,7 @@ class OutsendEngine:
                     stop_requested = opted_out or any(asked_to_stop(m.body_text) for m in replies) or (
                         bool(replies) and is_suppressed(deal.lead.email)
                     )
+                    box = deal.mailbox if deal.mailbox_id else None
                     out.append({
                         "lead_id": deal.lead.lead_id,
                         "state": str(deal.state),
@@ -327,6 +576,7 @@ class OutsendEngine:
                         "replied_at": _iso((first.received_at or first.recorded_at) if first else None),
                         "stop_requested": stop_requested,
                         "reply_excerpt": new_text(first.body_text)[:500] if first else None,
+                        "mailbox": (box.from_address or "").lower() or None if box else None,
                     })
                 return out
             finally:

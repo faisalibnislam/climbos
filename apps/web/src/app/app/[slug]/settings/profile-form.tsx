@@ -13,9 +13,24 @@ const MODELS = [
   ["other", "Something else"],
 ];
 
-type Initial = Record<"website" | "business_model" | "offerings" | "customers" | "locations" | "channels" | "goal", string>;
+type Initial = Record<
+  "website" | "business_model" | "offerings" | "customers" | "locations" | "channels" | "goal" | "sender_name" | "postal_address" | "time_zone",
+  string
+>;
 
-export function ProfileForm({ slug, initial, readOnly }: { slug: string; initial: Initial; readOnly: boolean }) {
+export function ProfileForm({
+  slug,
+  initial,
+  readOnly,
+  timeZones,
+  defaultSenderName,
+}: {
+  slug: string;
+  initial: Initial;
+  readOnly: boolean;
+  timeZones: string[];
+  defaultSenderName: string;
+}) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveBusinessProfile, undefined);
 
   return (
@@ -53,6 +68,28 @@ export function ProfileForm({ slug, initial, readOnly }: { slug: string; initial
           <div className="sm:col-span-2">
             <Field label="Main goal for the next 3 months">
               <input name="goal" defaultValue={initial.goal} placeholder="40 new patients a month" className={inputClass} />
+            </Field>
+          </div>
+        </Card>
+        <Card className="grid gap-4 p-5 sm:grid-cols-2">
+          <div className="flex flex-col gap-0.5 sm:col-span-2">
+            <h2 className="text-[13px] font-medium">Emails you send</h2>
+            <p className="text-xs text-fg-3">Used by journeys, outreach and your landing pages. The law needs a sender and a postal address on every marketing email.</p>
+          </div>
+          <Field label="Sender name" hint={`Shown as who the email is from. Leave empty to use ${defaultSenderName}.`}>
+            <input name="sender_name" defaultValue={initial.sender_name} maxLength={120} placeholder={defaultSenderName} className={inputClass} />
+          </Field>
+          <Field label="Time zone" hint="Quiet hours and send times follow it.">
+            <select name="time_zone" defaultValue={initial.time_zone} className={inputClass}>
+              <option value="">Choose one</option>
+              {timeZones.map((tz) => (
+                <option key={tz} value={tz}>{tz.replace(/_/g, " ")}</option>
+              ))}
+            </select>
+          </Field>
+          <div className="sm:col-span-2">
+            <Field label="Postal address" hint="Your business address, shown in the footer of every marketing email and landing page.">
+              <textarea name="postal_address" defaultValue={initial.postal_address} rows={2} maxLength={500} placeholder="1 High Street, Leeds LS1 1AA, UK" className={textareaClass} />
             </Field>
           </div>
         </Card>

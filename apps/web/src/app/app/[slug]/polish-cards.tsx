@@ -1,13 +1,12 @@
 import { Card, Pill, buttonClass } from "@/components/ui";
 import { IconArrowUpRight, IconCheck, IconGlobe } from "@/components/icons";
 import { livoformConfigured } from "@/lib/livoform";
-import { expectedRecords, type DnsRecord } from "@/lib/sending-domains";
 import { createClient } from "@/lib/supabase/server";
-import { AddDomainForm, DomainActions, LivoformImport } from "./polish-forms";
+import { LivoformImport } from "./polish-forms";
 
 const LIVOFORM_MESSAGES: Record<string, { tone: "good" | "bad"; text: string }> = {
   connected: { tone: "good", text: "Livoform is connected. Import responses whenever you like." },
-  "not-configured": { tone: "bad", text: "Livoform isn't set up on this server yet (LIVOFORM_CLIENT_ID)." },
+  "not-configured": { tone: "bad", text: "Connecting Livoform is coming soon." },
   expired: { tone: "bad", text: "That took too long. Try connecting again." },
   cancelled: { tone: "bad", text: "Connection cancelled." },
   permission: { tone: "bad", text: "Only owners and editors can connect Livoform." },
@@ -52,97 +51,37 @@ export async function LivoformCard({ slug, workspaceId, canEdit, back, notice }:
           Connect Livoform <IconArrowUpRight />
         </a>
       ) : (
-        <span className="self-start text-xs text-fg-3 sm:max-w-48 sm:self-auto sm:text-right">Connecting arrives once Livoform&apos;s API is switched on for climbOS.</span>
+        <span className="self-start sm:self-auto"><Pill>Coming soon</Pill></span>
       )}
     </Card>
   );
 }
 
-const STATUS: Record<string, { tone: "good" | "warn" | "bad" | "neutral"; label: string }> = {
-  verified: { tone: "good", label: "Verified" },
-  pending: { tone: "warn", label: "Checking DNS" },
-  not_started: { tone: "neutral", label: "Waiting for DNS" },
-  failed: { tone: "bad", label: "Failed" },
-  temporary_failure: { tone: "warn", label: "Retrying" },
-};
-
-type DomainRow = { id: string; domain: string; from_local: string; status: string; records: DnsRecord[]; last_checked_at: string | null };
-
-/** "Sending domain" on the Journeys page: send from your own address instead of the shared one. */
-export async function SendingDomainCard({ slug, workspaceId, canEdit }: { slug: string; workspaceId: string; canEdit: boolean }) {
+/**
+ * Where journey emails come from, on the Journeys page. Sending domains are
+ * set up by climbOS staff from the admin console; customers only see the result.
+ */
+export async function SendingFromNote({ workspaceId }: { workspaceId: string }) {
   const supabase = await createClient();
   const { data } = await supabase
     .from("sending_domains")
-    .select("id, domain, from_local, status, records, last_checked_at")
+    .select("domain, from_local")
     .eq("workspace_id", workspaceId)
-    .order("created_at");
-  const domains = (data ?? []) as DomainRow[];
-  const live = Boolean(process.env.RESEND_API_KEY?.trim());
-  const verified = domains.find((d) => d.status === "verified");
-
+    .eq("status", "verified")
+    .order("verified_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
   return (
-    <Card className="flex flex-col gap-3 p-4">
-      <div className="flex items-start gap-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-surface-2 text-fg-3"><IconGlobe /></span>
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <h2 className="text-[13px] font-medium">Sending domain</h2>
-          <p className="text-xs text-fg-2">
-            {verified
-              ? `Journeys send from ${verified.from_local}@${verified.domain}.`
-              : "Journeys send from the shared climbOS domain with your business name and reply-to address. Verify your own domain to send from your own address, with a higher daily limit."}
-          </p>
-        </div>
+    <Card className="flex items-start gap-3 p-4">
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-surface-2 text-fg-3"><IconGlobe /></span>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <h2 className="text-[13px] font-medium">Sending address</h2>
+        <p className="text-xs text-fg-2">
+          {data
+            ? `Journeys send from ${data.from_local}@${data.domain}.`
+            : "Journeys send through climbOS with your business name and reply-to address. Want them to come from your own domain? Ask climbOS support and we'll set it up."}
+        </p>
       </div>
-
-      {domains.map((d) => {
-        const st = STATUS[d.status] ?? STATUS.pending!;
-        const records = d.records.length ? d.records : expectedRecords(d.domain);
-        return (
-          <div key={d.id} className="flex flex-col gap-2 rounded-md border border-line p-3">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <p className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-[13px]">
-                <span className="break-all font-medium">{d.from_local}@{d.domain}</span>
-                <Pill tone={st.tone}>{st.label}</Pill>
-              </p>
-              {canEdit ? <DomainActions slug={slug} id={d.id} canCheck={live} /> : null}
-            </div>
-            {d.status !== "verified" ? (
-              <details className="group text-xs">
-                <summary className="cursor-pointer select-none text-fg-2 hover:text-fg">
-                  {d.records.length ? "DNS records to add at your domain host" : "The DNS records you'll add (an outline until sending is switched on)"}
-                </summary>
-                <div className="mt-2 overflow-x-auto">
-                  <table className="w-full min-w-[480px] text-left">
-                    <thead className="text-fg-3">
-                      <tr>
-                        <th className="py-1 pr-3 font-medium">Type</th>
-                        <th className="py-1 pr-3 font-medium">Name</th>
-                        <th className="py-1 font-medium">Value</th>
-                      </tr>
-                    </thead>
-                    <tbody className="font-mono text-[11px]">
-                      {records.map((r, i) => (
-                        <tr key={i} className="border-t border-line align-top">
-                          <td className="py-1.5 pr-3">{r.type}{r.priority !== undefined ? ` ${r.priority}` : ""}</td>
-                          <td className="break-all py-1.5 pr-3">{r.name}</td>
-                          <td className="break-all py-1.5">{r.value}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                {!live ? (
-                  <p className="mt-2 text-fg-3">
-                    These are the usual records for Resend, which climbOS sends through. The exact values, including your DKIM key, appear here once email sending is switched on for this server.
-                  </p>
-                ) : null}
-              </details>
-            ) : null}
-          </div>
-        );
-      })}
-
-      {canEdit && !domains.length ? <AddDomainForm slug={slug} /> : null}
     </Card>
   );
 }

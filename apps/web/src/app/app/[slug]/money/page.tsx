@@ -21,13 +21,26 @@ import {
   type CommerceSettings,
 } from "@/lib/money";
 import { PageHeader, PageSkeleton } from "../page-header";
-import { ConnectForm, SyncControls } from "./connect-form";
+import { SyncControls } from "./connect-form";
+import { ConnectSources } from "./connect-sources";
+import { commerceAvailability } from "@/lib/commerce-connect";
 
 export const metadata: Metadata = { title: "Money" };
 // A first sync of a large store pulls up to a year of orders.
 export const maxDuration = 300;
 
-type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ period?: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ period?: string; connected?: string; error?: string; provider?: string }> };
+
+const CONNECT_ERRORS: Record<string, string> = {
+  expired: "The approval took too long or was opened twice. Try again.",
+  cancelled: "Connecting was cancelled.",
+  permission: "Only owners and editors can connect sources.",
+  unavailable: "That connection isn't available right now. Try again later.",
+  "shopify-address": "Use your store's myshopify.com address, like yourstore.myshopify.com.",
+  "woo-address": "Enter your store's address, like yourstore.com. It must open over https.",
+  "woo-no-keys": "Your store approved climbOS but didn't hand over access. Try again; if it keeps happening, check the store can reach climbos.app.",
+  failed: "We couldn't finish connecting. Try again.",
+};
 
 export default function Money(props: Props) {
   return (
@@ -48,6 +61,8 @@ async function MoneyContent({ params, searchParams }: Props) {
   if (!ws) notFound();
   const period = PERIODS.find((p) => String(p) === sp.period) ?? 30;
   const canEdit = ws.role !== "viewer";
+  const connectError = Object.hasOwn(CONNECT_ERRORS, String(sp.error)) ? CONNECT_ERRORS[String(sp.error)] : undefined;
+  const justConnected = isCommerceProvider(String(sp.connected)) ? PROVIDER_LABELS[String(sp.connected) as keyof typeof PROVIDER_LABELS] : undefined;
 
   const to = shiftDay(isoDay(new Date()), -1);
   const current = { from: shiftDay(to, -(period - 1)), to };
@@ -104,6 +119,8 @@ async function MoneyContent({ params, searchParams }: Props) {
         }
       />
       <div className="flex flex-col gap-6 p-6">
+        {connectError ? <p role="alert" className="rounded-md bg-red-soft px-3 py-2 text-[13px] text-red">{connectError}</p> : null}
+        {justConnected ? <p className="rounded-md bg-lime-soft px-3 py-2 text-[13px] text-sage">{justConnected} connected. Now sync the last 12 months.</p> : null}
         <Card className="flex flex-col divide-y divide-line">
           {commerce.map((c) => {
             const s = c.settings as CommerceSettings;
@@ -117,16 +134,16 @@ async function MoneyContent({ params, searchParams }: Props) {
                       ? `Synced ${new Date(s.sync.at).toLocaleString("en-GB")} · ${s.sync.orders.toLocaleString("en-GB")} orders, ${s.sync.products.toLocaleString("en-GB")} products, ${s.sync.customers.toLocaleString("en-GB")} customers${s.currency ? ` · ${s.currency}` : ""}`
                       : "Not synced yet"}
                   </p>
-                  {c.status === "error" && c.last_error ? <p className="mt-1 text-xs text-red">{c.last_error}</p> : null}
+                  {c.status !== "connected" && c.last_error ? <p className="mt-1 text-xs text-red">{c.last_error}</p> : null}
                 </div>
                 <Pill tone={c.status === "connected" ? "good" : "bad"}>{c.status === "connected" ? "Connected" : "Needs attention"}</Pill>
-                {canEdit ? <SyncControls slug={slug} id={c.id} /> : null}
+                {canEdit ? <SyncControls slug={slug} id={c.id} canSync={c.status !== "revoked"} /> : null}
               </div>
             );
           })}
           <div className="p-4">
             {canEdit ? (
-              <ConnectForm slug={slug} open={!commerce.length} />
+              <ConnectSources slug={slug} available={commerceAvailability()} />
             ) : (
               <p className="text-xs text-fg-3">{commerce.length ? "Only owners and editors can connect or sync sources." : "No store or Stripe account is connected yet. Ask an owner or editor to connect one."}</p>
             )}

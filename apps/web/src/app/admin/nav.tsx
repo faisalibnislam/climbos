@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { IconHome, IconSettings, IconUsers } from "@/components/icons";
+import { IconChart, IconHome, IconMail, IconSettings, IconUsers } from "@/components/icons";
 import { IconBuilding, IconKey, IconList, IconShield } from "./icons";
 
 const items = [
@@ -10,6 +10,8 @@ const items = [
   { href: "/admin/users", label: "Users", icon: IconUsers },
   { href: "/admin/workspaces", label: "Workspaces", icon: IconBuilding },
   { href: "/admin/keys", label: "API keys", icon: IconKey },
+  { href: "/admin/status", label: "Platform status", icon: IconChart },
+  { href: "/admin/outreach", label: "Outreach", icon: IconMail },
   { href: "/admin/settings", label: "Settings", icon: IconSettings },
   { href: "/admin/audit", label: "Audit log", icon: IconList },
   { href: "/admin/admins", label: "Admins", icon: IconShield },

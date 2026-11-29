@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { addStep, deleteJourney, deleteStep, pauseJourney, stopEnrollment } from "@/app/journey-actions";
 import { Button, Card, EmptyState, Eyebrow, inputClass, Pill } from "@/components/ui";
 import { IconPlus, IconUsers, IconX } from "@/components/icons";
+import { senderDefaults } from "@/lib/business-profile";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import {
@@ -73,7 +74,8 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
       : Promise.resolve({ data: null }),
   ]);
   const steps = (stepRows ?? []) as StepRow[];
-  const model = journeyFromRows(journey, steps, ws.name);
+  const profile = await senderDefaults(supabase, ws.id);
+  const model = journeyFromRows(journey, steps, ws.name, profile);
   const canEdit = ws.role !== "viewer";
   const locked = !canEdit || journey.status === "active";
   const waiting = approval?.status === "pending";
@@ -113,7 +115,7 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
 
         {!sendingOn ? (
           <p className="rounded-md bg-amber-soft px-3 py-2 text-[13px] text-amber">
-            Sending isn&apos;t turned on for this climbOS install yet. Approved journeys still run, but each message is recorded as skipped and nothing is sent.
+            Email sending is coming soon. You can build journeys and get them approved now; nothing is sent until sending opens for your workspace.
           </p>
         ) : null}
         {journey.status === "paused" && journey.paused_reason ? (
@@ -148,7 +150,7 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
           <h2 className="text-[15px]">Steps</h2>
           {model.steps.map((step, i) => {
             const row = steps[i];
-            const p = preview(step, { business: model.business, address: journey.postal_address, link: journey.link_url, appUrl });
+            const p = preview(step, { business: model.business, address: model.postalAddress, link: journey.link_url, appUrl });
             return (
               <Card key={step.id} className="p-4">
                 <div className="mb-3 flex items-center justify-between gap-2">

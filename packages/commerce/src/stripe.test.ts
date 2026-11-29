@@ -85,6 +85,7 @@ describe("stripe connector", () => {
     expect(f.sleeps).toEqual([1000]);
     expect(f.calls[0]!.headers.authorization).toBe("Bearer rk_test_x");
     expect(f.calls[0]!.headers["stripe-version"]).toBe(STRIPE_VERSION);
+    expect(f.calls[0]!.headers["stripe-account"]).toBeUndefined();
     const first = new URL(f.calls[0]!.url);
     expect(first.pathname).toBe("/v1/invoices");
     expect(first.searchParams.get("created[gte]")).toBe("1793491200");
@@ -170,5 +171,14 @@ describe("stripe connector", () => {
     expect(await collect(c.fetchCustomers("2026-11-01T00:00:00Z"))).toEqual([
       { id: "cus_1", email: "c@example.com", createdAt: "2026-11-01T08:00:00.000Z", ordersCount: 0, totalSpent: 0, source: "stripe" },
     ]);
+  });
+});
+
+describe("stripe connector through the Stripe App", () => {
+  it("reads the installed account with the platform key and a Stripe-Account header", async () => {
+    const f = scriptedFetch([{ json: { object: "list", data: [], has_more: false } }]);
+    await collect(stripe({ secretKey: "sk_test_platform", stripeAccount: "acct_123456789", fetch: f.fetch, sleep: f.sleep }).fetchProducts());
+    expect(f.calls[0]!.headers.authorization).toBe("Bearer sk_test_platform");
+    expect(f.calls[0]!.headers["stripe-account"]).toBe("acct_123456789");
   });
 });

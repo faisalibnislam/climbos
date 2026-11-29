@@ -1,15 +1,14 @@
 "use server";
 
-// Outreach through the workspace's private OpenOutreach copy: the bridge
-// connection, outreach settings, and batches (build from a list, write the
-// emails, ask the owner to approve, cancel). Sending itself only happens in the
-// worker, and only for batches the owner approved.
+// Outreach: how mail goes out (climbOS managed sending, or the owner's own
+// Gmail or Outlook, connected with one click), outreach settings, and batches
+// (build from a list, write the emails, ask the owner to approve, cancel).
+// Sending itself only happens in the worker, and only for batches the owner
+// approved. Nothing here shows or takes anything technical.
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { bridgeTokenProblem, bridgeUrlProblem, missingCounts, stepsProblem, type OutreachStep, type OutreachVars } from "@climbos/leads/outreach";
-import { workerEnabled } from "@/lib/jobs";
-import { seal } from "@/lib/secrets";
+import { missingCounts, stepsProblem, type OutreachStep, type OutreachVars } from "@climbos/leads/outreach";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
@@ -25,58 +24,15 @@ async function member(slug: string, need: "editor" | "owner") {
   return { ws };
 }
 
-// ---------- the bridge ----------
+// ---------- the sending mailbox ----------
 
-export async function saveBridge(_: FormState, fd: FormData): Promise<FormState> {
-  const r = await member(str(fd, "slug", 100), "owner");
-  if ("error" in r) return { error: r.error };
-  const url = str(fd, "url", 300).trim().replace(/\/+$/, "");
-  const token = str(fd, "token", 300).trim();
-  const problem = bridgeUrlProblem(url) ?? bridgeTokenProblem(token);
-  if (problem) return { error: problem };
-
-  let sealed: string;
-  try {
-    sealed = seal(JSON.stringify({ url, token }));
-  } catch (e) {
-    console.error("[outreach] sealing failed", e instanceof Error ? e.message : e);
-    return { error: "Connections aren't switched on for this copy of climbOS yet (CONNECTIONS_KEY)." };
-  }
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("save_connection", {
-    ws: r.ws.id,
-    provider_in: "openoutreach",
-    external_id_in: "bridge",
-    label: new URL(url).hostname,
-    scopes_in: ["send"],
-    secret: sealed,
-    settings_in: {},
-  });
-  if (error) {
-    console.error("[outreach] save_connection failed", error.message);
-    return { error: "We couldn't save the connection. Please try again." };
-  }
-  if (workerEnabled()) await supabase.rpc("enqueue_job", { ws: r.ws.id, kind: "openoutreach_sync", payload: {} });
-  refresh();
-  return { ok: workerEnabled() ? "Saved. Checking the bridge now." : "Saved. The background worker checks it once it runs." };
-}
-
-export async function disconnectBridge(fd: FormData): Promise<void> {
+/** Back to climbOS managed sending. Waiting approval requests expire (who the mail is from changed). */
+export async function disconnectMailbox(fd: FormData): Promise<void> {
   const r = await member(str(fd, "slug", 100), "owner");
   if ("error" in r) return;
   const supabase = await createClient();
-  await supabase.from("connections").delete().eq("workspace_id", r.ws.id).eq("provider", "openoutreach");
+  await supabase.rpc("disconnect_outreach_mailbox", { ws: r.ws.id });
   refresh();
-}
-
-export async function checkBridge(_: FormState, fd: FormData): Promise<FormState> {
-  const r = await member(str(fd, "slug", 100), "editor");
-  if ("error" in r) return { error: r.error };
-  if (!workerEnabled()) return { error: "The background worker isn't switched on (WORKER_ENABLED), and only it can reach the bridge." };
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("enqueue_job", { ws: r.ws.id, kind: "openoutreach_sync", payload: {} });
-  if (error) return { error: error.message };
-  return { ok: "Checking. Refresh in a minute to see the result." };
 }
 
 // ---------- settings ----------
@@ -84,14 +40,12 @@ export async function checkBridge(_: FormState, fd: FormData): Promise<FormState
 export async function saveOutreachSettings(_: FormState, fd: FormData): Promise<FormState> {
   const r = await member(str(fd, "slug", 100), "owner");
   if ("error" in r) return { error: r.error };
-  const limit = Number(str(fd, "daily_limit", 10));
-  if (!Number.isInteger(limit) || limit < 1 || limit > 100) return { error: "Pick a daily limit from 1 to 100." };
-  const sender = str(fd, "sender_name", 200).trim();
-  const address = str(fd, "postal_address", 600).trim();
-  if (sender.length > 120) return { error: "Keep the sender name under 120 characters." };
-  if (address && (address.length < 5 || address.length > 500)) return { error: "Enter your full postal address." };
   const supabase = await createClient();
-  const values = { daily_limit: limit, paused: fd.get("paused") === "on", sender_name: sender || null, postal_address: address || null };
+  const { data: sending } = await supabase.rpc("outreach_sending", { ws: r.ws.id });
+  const max = Number((sending as { daily_max?: number } | null)?.daily_max ?? 100);
+  const limit = Number(str(fd, "daily_limit", 10));
+  if (!Number.isInteger(limit) || limit < 1 || limit > max) return { error: `Pick a daily limit from 1 to ${max}.` };
+  const values = { daily_limit: limit, paused: fd.get("paused") === "on" };
   // Update, or insert the first time (an upsert would also need UPDATE on workspace_id).
   const updated = await supabase.from("outreach_settings").update(values).eq("workspace_id", r.ws.id).select("workspace_id");
   const { error } = updated.error || updated.data?.length ? updated : await supabase.from("outreach_settings").insert({ workspace_id: r.ws.id, ...values });
@@ -174,7 +128,11 @@ export async function requestBatchApproval(_: FormState, fd: FormData): Promise<
     return { error: `${n} ${n === 1 ? "person has" : "people have"} no ${v.replace("_", " ")}. Add a fallback, like {{${v}|there}}, or remove them.` };
   }
   const { error } = await supabase.rpc("request_outreach_approval", { b: id });
-  if (error) return { error: error.message };
+  if (error) {
+    // The postal address comes from the business profile: point there.
+    if (/Business profile/.test(error.message)) return { error: error.message, link: `/app/${r.ws.slug}/settings` };
+    return { error: error.message };
+  }
   refresh();
   return { ok: "Sent to Approvals. Nothing is emailed until the workspace owner approves it.", link: `/app/${r.ws.slug}/approvals` };
 }

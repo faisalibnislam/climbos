@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Measure" };
 export const maxDuration = 60;
 
 const ERRORS: Record<string, string> = {
-  "not-configured": "Google connections aren't switched on for this copy of climbOS yet.",
+  "not-configured": "Connecting Google is coming soon.",
   expired: "That took too long. Please connect again.",
   cancelled: "Google connection was cancelled.",
   permission: "Only owners and editors can connect services.",
@@ -95,7 +95,7 @@ async function MeasureContent({ params, searchParams }: { params: Promise<{ slug
             googleConfigured() ? (
               <ButtonLink href={`/api/connections/google/start?ws=${slug}`} variant={google ? "secondary" : "primary"}>{google ? "Reconnect" : "Connect Google"}</ButtonLink>
             ) : (
-              <span className="text-xs text-fg-3">Not switched on yet</span>
+              <span className="text-xs text-fg-3">Coming soon</span>
             )
           ) : null}
           {google && canEdit ? <SourcePicker slug={slug} conn={{ id: google.id, settings: google.settings as Record<string, unknown> }} /> : null}

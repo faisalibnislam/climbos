@@ -1,33 +1,24 @@
-"use client";
+import { LinkForm } from "@/components/link-form";
+import { buttonClass, inputClass } from "@/components/ui";
 
-import { useActionState } from "react";
-import { connectBluesky } from "@/app/social-actions";
-import type { FormState } from "@/app/actions";
-import { Button, inputClass } from "@/components/ui";
-
-export function BlueskyForm({ slug }: { slug: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(connectBluesky, undefined);
+// Bluesky sign-in. Most accounts live on bsky.social, so the button alone is
+// enough: Bluesky asks which account to use. Accounts on another server can
+// give their handle first. Nobody types a password here.
+export function BlueskyConnect({ slug, again }: { slug: string; again: boolean }) {
   return (
-    <form action={action} className="flex flex-col gap-2">
-      <input type="hidden" name="slug" value={slug} />
-      <div className="flex flex-wrap gap-2">
-        <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs text-fg-2">
-          Handle
-          <input name="handle" required autoComplete="off" spellCheck={false} placeholder="acme.bsky.social" className={inputClass} />
-        </label>
-        <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs text-fg-2">
-          App password
-          <input name="app_password" type="password" required autoComplete="new-password" placeholder="xxxx-xxxx-xxxx-xxxx" className={inputClass} />
-        </label>
+    <LinkForm action="/api/connections/bluesky/start" className="flex flex-col gap-2">
+      <input type="hidden" name="ws" value={slug} />
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="submit" className={buttonClass(again ? "secondary" : "primary", "sm")}>{again ? "Connect another" : "Connect Bluesky"}</button>
+        <details className="text-xs text-fg-3">
+          <summary className="cursor-pointer select-none hover:text-fg-2">Account on another server?</summary>
+          <label className="mt-2 flex min-w-56 flex-col gap-1 text-xs text-fg-2">
+            Your handle
+            <input name="handle" autoComplete="off" spellCheck={false} placeholder="you.example.com" className={inputClass} />
+          </label>
+        </details>
       </div>
-      <p className="text-xs text-fg-3">
-        Use an app password (Bluesky → Settings → Privacy and security → App passwords), never your account password. climbOS checks it with Bluesky, then stores it encrypted.
-      </p>
-      <div className="flex items-center gap-2">
-        <Button type="submit" size="sm" disabled={pending}>{pending ? "Checking…" : "Connect Bluesky"}</Button>
-        {state?.ok ? <span className="text-xs text-sage">{state.ok}</span> : null}
-        {state?.error ? <span className="text-xs text-red">{state.error}</span> : null}
-      </div>
-    </form>
+      <p className="text-xs text-fg-3">You sign in on Bluesky&apos;s own page and approve climbOS. climbOS never sees your password.</p>
+    </LinkForm>
   );
 }

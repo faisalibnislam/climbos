@@ -96,7 +96,7 @@ async function BillingContent({ params, searchParams }: Props) {
         ) : null}
         {!configured ? (
           <p className="rounded-md bg-amber-soft px-3 py-2 text-[13px] text-amber">
-            Billing isn&apos;t set up on this server yet, so upgrades and top-ups are switched off.
+            Upgrades and credit top-ups are coming soon.
           </p>
         ) : null}
         {!isOwner ? <p className="text-[13px] text-fg-2">Only workspace owners can change the plan or buy credits.</p> : null}

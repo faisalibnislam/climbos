@@ -1,114 +1,99 @@
-# OpenOutreach for climbOS
+# climbOS managed sending (OpenOutreach)
 
-One private copy of [OpenOutreach](https://github.com/eracle/OpenOutreach) per workspace, with a small bridge in front so the climbOS worker can hand it approved outreach batches and read back what happened.
+One private copy of [OpenOutreach](https://github.com/eracle/OpenOutreach)'s sending half for the whole platform, with a small bridge in front so the climbOS worker can hand it approved outreach batches from every workspace and read back what happened. Customers never see any of this: on their Outreach page it is just "climbOS managed sending". A workspace can instead connect its own Gmail or Outlook with one click; then the worker sends through the Gmail API or Microsoft Graph and this service isn't involved (`apps/worker/src/tasks/own-mailbox.ts`).
 
 - `Dockerfile`: OpenOutreach's sending half (OpenOutSend), pinned, plus the bridge.
-- `fly.toml`: a template for one private Fly app per workspace. No public ports, one encrypted volume.
+- `fly.toml`: the one private Fly app. No public ports, one encrypted volume.
 - `bridge/`: the authenticated control API (Python standard library only) and its tests.
 
 ## What it does, and what it doesn't
 
-OpenOutreach is two programs: **OpenOutFind** finds and qualifies B2B leads from a licensed data provider, and **OpenOutSend** emails them from the owner's own mailbox and reads the replies. In July 2026 upstream removed all of its LinkedIn automation (browser, profile visits, connection requests, LinkedIn messages); the current project describes itself as browserless, with no social-network account and no scraping.
+OpenOutreach is two programs: **OpenOutFind** finds and qualifies B2B leads from a licensed data provider, and **OpenOutSend** emails them from mailboxes it owns and reads the replies. In July 2026 upstream removed all of its LinkedIn automation; the current project is browserless, with no social-network account and no scraping.
 
 So in climbOS:
 
-- **Outreach is email from the owner's own mailbox**, over SMTP with an app password, with replies read over IMAP. Nothing goes through Resend (Resend bans cold outreach), and the bridge refuses to start if `OUTSEND_TRANSPORT` is anything other than `mailbox`.
-- **There is no LinkedIn sign-in anywhere.** Nothing here, in OpenOutreach or in climbOS logs in to LinkedIn, drives a browser, visits profiles, sends connection requests or messages on LinkedIn. climbOS never asks for, stores or types a LinkedIn password. A contact's LinkedIn URL is kept as a link for the owner. If the owner wants to connect with someone on LinkedIn, they do it themselves, by hand, in their own browser.
-- **climbOS writes the emails and the owner approves them.** Each batch becomes an OpenOutSend sequence of `.email.j2` steps that only print text climbOS rendered, so what is sent is exactly the approved text. No language model writes or answers anything.
-- **Replies are left to the owner.** OpenOutSend reads the reply, stops that person's remaining steps and does not answer (`OUTSEND_REPLIES=hold`). The owner answers from their own mailbox as usual. A worded "stop", "unsubscribe" or "remove me" suppresses the address for good, and climbOS adds it to the workspace's do-not-contact list.
+- **Outreach is email from a pool of climbOS sending mailboxes**, over SMTP with app passwords, with replies read over IMAP. Nothing goes through Resend (Resend bans cold outreach), and the bridge refuses to start if `OUTSEND_TRANSPORT` is anything other than `mailbox`.
+- **Each workspace's own name and address.** Every message shows "&lt;sender name&gt; via climbOS" as the From name (the sending address is a pool mailbox), and ends with the business's sender name and postal address from its business profile, then a signed unsubscribe link.
+- **There is no LinkedIn sign-in anywhere.** Nothing here, in OpenOutreach or in climbOS logs in to LinkedIn, drives a browser or messages anyone there.
+- **climbOS writes the emails and the workspace owner approves them.** Each batch becomes an OpenOutSend sequence of `.email.j2` steps that only print text climbOS rendered, so what is sent is exactly the approved text. No language model writes or answers anything.
+- **Replies come back to the right workspace.** OpenOutSend reads the pool mailboxes, matches each reply to its thread, stops that person's remaining steps and doesn't answer (`OUTSEND_REPLIES=hold`). climbOS shows the reply on the batch and notifies the workspace's editors, who answer from their own email. A worded "stop" suppresses the address.
 - **OpenOutSend's own follow-ups are off** (`OUTSEND_FOLLOW_UPS=off`). The only follow-ups are the ones in the approved batch.
 
-OpenOutFind (lead finding through BetterContact) isn't in the image yet. climbOS's own lead finding and enrichment fill the lists.
+## One bridge, many workspaces
 
-## Why a bridge
-
-OpenOutreach has no API, no daemon and no web surface on purpose: it is a CLI that runs a bounded job against a SQLite store and exits, and only one job may touch a store at a time. Driving it by shelling out from the worker would mean running it somewhere the worker can reach, passing JSON Lines through stdin, parsing narration from stderr, and losing the per-lead answers the CLI only prints as counts.
-
-The bridge runs in the same container as OpenOutSend and calls the same functions its CLI calls (`ingest`, `check_ready`, `run_send_pass`, `suppress_email`) under one lock, then reads per-lead state straight from OpenOutSend's models. That keeps OpenOutSend's own guarantees (idempotent ingest keyed on `lead_id`, suppression at the door and again at send, the sending window, working days, spacing and warm-up cap) and gives the worker exact, per-person answers. The cost is coupling to OpenOutSend's Python internals, which is why the version is pinned exactly and upgrades are a deliberate step.
+- **Namespaced sequences.** Each batch is a sequence folder named `climbos-<workspace id>--<batch id>`. Every lead route is under `/v1/workspaces/<workspace id>/…` and only touches that workspace's folders: results, stops and pushes for one workspace can't see or change another's people, even with a guessed id. A batch id that already exists under another workspace is refused (409).
+- **One store, one lock.** OpenOutSend allows one job per store at a time, so all workspaces share one pass every 10 minutes. The worker pushes each workspace's people within its own daily limit and within what the pool can carry that day, fewest-sent workspaces first.
+- **The mailbox pool.** OpenOutSend already treats every mailbox row in a store as a pool: a first email goes from the free box with the most headroom, and every later step stays on the box its thread started from. The admin console lists the boxes; the worker hands them to the bridge with `PUT /v1/mailboxes` (an app password only until the bridge has connected that box, which it checks with an SMTP login). Each box gets a cap: the smaller of the admin's daily cap and its warm-up stage (5, 10, 20, 30, 40 new people a day). The bridge wraps `Mailbox.capacity` so OpenOutSend's own measured warm-up ramp still applies and the smaller number wins; a box the worker didn't list gets 0. The worker moves a box up a stage after a clean week with real volume and pauses one with 8% bounces or 5% opt-outs.
+- **Suppression.** OpenOutSend's suppression list is per store, so here it is platform-wide: an opt-out or bounce on any managed email stops all managed email to that address, and the worker mirrors it into climbOS's platform suppression list (which every channel checks). A workspace's own do-not-contact list only stops that workspace's people; it is never written to OpenOutSend's permanent list.
+- **One business per address at a time.** The worker won't push an address that another workspace pushed through managed sending in the last 30 days, so the shared pool never mails one person for two businesses in a month.
 
 | Route | What it does |
 | --- | --- |
 | `GET /healthz` | Liveness for Fly. No token; answers only `{"ok": true}`. |
-| `GET /v1/health` | Whether it can send, which `OUTSEND_*` variables are missing, the mailbox, versions. |
-| `POST /v1/batches/<batch>/leads` | Writes the batch's sequence folder (once; it can't change) and ingests the people with their rendered emails. Answers which were stored, suppressed or skipped. |
-| `POST /v1/stop` | Stops people (a cancelled batch), and for people on climbOS's do-not-contact list also suppresses the address permanently. |
-| `POST /v1/send` | One OpenOutSend pass: read the mailbox, then send what is due within its guards. Then suppresses anyone who asked to stop in words. |
-| `POST /v1/results` | Each person's state: emailed, replied (with the first 500 characters of the new text), asked to stop, bounced, finished. |
+| `GET /v1/health` | Whether it can send, each pool box's cap, measured limit and sends today, which climbOS wrappers are active, versions. |
+| `PUT /v1/mailboxes` | The pool: each box's address and cap, plus an app password (and SMTP/IMAP hosts) for boxes the bridge hasn't connected. |
+| `POST /v1/workspaces/<ws>/batches/<batch>/leads` | Writes the batch's sequence folder (once; it can't change) with its From name, and ingests the people with their rendered emails. |
+| `POST /v1/workspaces/<ws>/stop` | Stops that workspace's people; `suppress` also puts the address on the permanent platform-wide list. |
+| `POST /v1/send` | One OpenOutSend pass over the whole pool: read mail, send what is due. Then suppresses anyone who asked to stop in words. |
+| `POST /v1/workspaces/<ws>/results` | That workspace's people: emailed, replied (first 500 characters of the new text), asked to stop, bounced, finished, and which box sent. |
 
-Every `/v1` route needs `Authorization: Bearer <BRIDGE_TOKEN>`, compared in constant time. Logs carry counts and short batch ids, never addresses, message text or the token.
+Every `/v1` route needs `Authorization: Bearer <BRIDGE_TOKEN>`, compared in constant time. Logs carry counts and shortened ids, never addresses, message text, passwords or the token.
 
-## Set it up for one workspace
+The bridge calls the same functions OpenOutSend's CLI calls (`ingest`, `check_ready`, `run_send_pass`, `suppress_email`, `Mailbox.objects.create_verified`) under one lock, and wraps two internals (`Mailbox.capacity` for caps, `emails.sender._build_message` for the From name). That is why the version is pinned exactly; `/v1/health` reports whether both wrappers applied, and the admin console shows a warning if one didn't.
+
+## Set it up (platform staff, once)
 
 You need the Fly CLI, signed in to the same organisation as `climbos-worker` (Fly's private network is per organisation).
 
-1. **Create the app and its volume** (replace `acme` with the workspace slug, `lhr` with the region nearest the workspace):
+1. **Create the app, its volume and its token:**
 
    ```sh
    cd infra/openoutreach
-   cp fly.toml fly.acme.toml            # then set app = "climbos-oo-acme" in fly.acme.toml
-   fly apps create climbos-oo-acme --org <your-org>
-   fly volumes create openoutreach_data --app climbos-oo-acme --region lhr --size 1
+   fly apps create climbos-outreach --org <your-org>
+   fly volumes create openoutreach_data --app climbos-outreach --region iad --size 1
+   fly secrets set --app climbos-outreach BRIDGE_TOKEN="$(openssl rand -hex 32)"
    ```
 
-2. **Make a mailbox app password.** In the mailbox the owner sends from (Google Workspace: Google Account → Security → 2-Step Verification → App passwords), create an app password for "climbOS outreach". It is not the account password, and it can be revoked there at any time. Use a mailbox on the business's own domain; a separate sending subdomain or a secondary domain protects the main domain's reputation.
+   Copy the token before closing the terminal (`fly secrets` can't show it again). Optional: `OUTSEND_OPERATOR_COUNTRY` (sets the sending window's time zone; default from OpenOutSend) and `OUTSEND_OPERATOR_EMAIL` (blind-copies every send to one address; leave unset).
 
-3. **Set the secrets.** The owner types these into their own terminal; climbOS never sees the mailbox password:
-
-   ```sh
-   fly secrets set --app climbos-oo-acme \
-     BRIDGE_TOKEN="$(openssl rand -hex 32)" \
-     OUTSEND_MAILBOX_ADDRESS="ann@acme.co.uk" \
-     OUTSEND_MAILBOX_PASSWORD="<the app password>" \
-     OUTSEND_OPERATOR_NAME="Ann Smith" \
-     OUTSEND_OPERATOR_EMAIL="" \
-     OUTSEND_OPERATOR_COUNTRY="GB" \
-     OUTSEND_SIGNATURE=""
-   ```
-
-   - Not on Google Workspace? Also set `OUTSEND_SMTP_HOST`, `OUTSEND_SMTP_PORT`, `OUTSEND_IMAP_HOST`, `OUTSEND_IMAP_PORT` from the provider's settings.
-   - `OUTSEND_SIGNATURE=""` because climbOS ends every email with the sender name and postal address from Outreach settings.
-   - `OUTSEND_OPERATOR_EMAIL` is an address every send is blind-copied to; leave it empty for none.
-   - Copy the `BRIDGE_TOKEN` value before closing the terminal (`fly secrets` can't show it again). You need it in step 5.
-
-4. **Deploy** (one machine; OpenOutSend allows one job per store):
+2. **Deploy** (one machine; OpenOutSend allows one job per store):
 
    ```sh
-   fly deploy --config fly.acme.toml --ha=false
-   fly logs --app climbos-oo-acme      # expect "listening on [::]:8080"
+   fly deploy --ha=false
+   fly logs --app climbos-outreach      # expect "listening on [::]:8080"
    ```
 
    Don't allocate public IPs for this app.
 
-5. **Connect it in climbOS.** Leads → Outreach → Connection: URL `http://climbos-oo-acme.internal:8080` and the `BRIDGE_TOKEN`. climbOS seals both with `CONNECTIONS_KEY`. Press **Check now**; the worker asks `/v1/health` (the web app can't reach Fly's private network) and the page shows whether it can send and what is missing. The first check makes OpenOutSend log in to the mailbox over SMTP once to connect it.
+3. **Sending domains and mailboxes.** Use one or more dedicated sending domains (never climbos.app itself), each with SPF, DKIM and DMARC, and a few mailboxes per domain (Google Workspace by default; others need SMTP and IMAP hosts). Create an app password for each.
 
-6. **Set the outreach settings** (owner only): daily limit, sender name, postal address.
+4. **Admin console → Outreach:** save the bridge URL `http://climbos-outreach.internal:8080` and the token, add each mailbox (address, app password, daily cap, warm-up stage 1), set the default and maximum daily limits, and switch managed sending on. Press **Check now**; the worker asks `/v1/health`, hands over the pool, and the page shows each box as connected.
 
 ## How a batch is sent
 
-1. Someone builds a batch from a lead list. Only business contacts with an email (verified by default), not unsubscribed, not on the do-not-contact list and not in another batch in the last 90 days are taken, up to 500.
-2. They write the opener and up to two follow-ups, with `{{first_name|there}}`-style variables, and ask for approval. The approval pins a hash of the people, the emails and the footer. Only the workspace owner can approve. Changing anything while it waits expires the request; changing the sender details after approval stops the batch from sending.
-3. Every 10 minutes the worker checks the approval still matches, renders each person's emails and pushes at most the daily limit of new people per UTC day, and none while earlier ones still wait for their first email. OpenOutSend then applies its own guards: 08:00 to 20:00 in the operator's time zone, Monday to Friday, spacing between sends, and a daily cap it measures from the mailbox's Sent folder, starting at 5.
-4. Follow-ups go after the approved number of working days, in the same thread, and stop as soon as someone replies, bounces or asks to stop.
-5. Results come back into climbOS: the batch page, each person's activity history and `contacts.outreach_status`. Opt-outs go onto the do-not-contact list; bounced addresses are marked invalid.
+1. Someone builds a batch from a lead list (business contacts with an email, verified by default, not unsubscribed or on a do-not-contact list, not in another batch in the last 90 days, up to 500).
+2. They write the opener and up to two follow-ups and ask for approval. The approval pins a hash of the people, the emails, the footer (sender name and postal address from the business profile) and the channel (managed, or the connected Gmail/Outlook address). Only the workspace owner can approve. Changing anything while it waits expires the request; changing the footer after approval stops the batch from sending.
+3. Every 10 minutes the worker re-checks the approval, renders each person's emails, and pushes at most the workspace's daily limit of new people (UTC day), none while earlier ones still wait for a first email. OpenOutSend applies its own guards: its sending window, working days, spacing between sends, and each box's daily cap.
+4. Follow-ups go after the approved number of working days, in the same thread from the same box, and stop as soon as someone replies, bounces or asks to stop.
+5. Results come back into climbOS: the batch page, each person's activity history, `contacts.outreach_status`, a notification for replies, the workspace's do-not-contact list for opt-outs, invalid email status and the platform list for bounces.
 
-Pause outreach in settings to stop pushing and sending at once. Cancel a batch to stop everyone in it.
+Pausing outreach in a workspace stops new people at once; people already started still get their follow-ups unless the batch is cancelled.
 
 ## Data and deletion
 
-The volume holds OpenOutSend's SQLite store: the people pushed to it, the rendered emails, a copy of every message sent and received in those threads, and the mailbox row, which stores the app password (OpenOutSend needs it for each pass). Fly volumes are encrypted at rest; `fly.toml` keeps 7 daily snapshots. Treat the app like the database: when the workspace is deleted, destroy the app and its volume (`fly apps destroy climbos-oo-acme`), and revoke the app password in the mailbox. OpenOutSend never deletes its suppression list, by design.
+The volume holds OpenOutSend's SQLite store (the people pushed to it, the rendered emails, a copy of every message sent and received in those threads, the pool's mailbox rows with their app passwords) and `climbos-pool.json` (each box's cap). Fly volumes are encrypted at rest; `fly.toml` keeps 7 daily snapshots. Treat the app like the database. OpenOutSend never deletes its suppression list, by design. When a workspace is deleted its people stay in the store until the platform runs a cleanup; a deletion request for one person should also be applied here.
 
-## Legal and terms-of-service risk
+## Legal, deliverability and terms-of-service risk
 
-This is a summary for the owner, not legal advice. The owner is the sender and the data controller.
+This is a summary, not legal advice. Each business is the sender and the data controller for its outreach; climbOS runs the sending infrastructure.
 
-- **LinkedIn.** LinkedIn's User Agreement forbids bots, scraping and automated activity, including automated connection requests and messages, and LinkedIn restricts or bans accounts that use them. That is why climbOS doesn't automate LinkedIn at all, and why upstream OpenOutreach stopped. Don't add a LinkedIn automation tool to this app.
-- **Your mailbox provider.** Google Workspace and Microsoft 365 allow sending from your own account but suspend accounts for spam complaints or bulk unsolicited mail. Keep volumes low (the defaults are low on purpose), send to people your offer is relevant to, and watch bounces and complaints. Google's bulk-sender rules (one-click unsubscribe, complaint rate under 0.3%) apply once a domain sends about 5,000 messages a day to Gmail; stay far below that.
-- **United States (CAN-SPAM).** Cold B2B email is allowed if it is honest (accurate From and subject), says how to opt out, includes a postal address, and honours opt-outs within 10 business days. climbOS adds the postal address; OpenOutSend adds "reply stop" and an unsubscribe header; opt-outs are honoured on the next pass.
-- **United Kingdom (PECR and UK GDPR).** Emailing corporate subscribers (companies, LLPs, government bodies) without consent is allowed under PECR, but not sole traders or some partnerships, who count as individuals. Under UK GDPR you need a legitimate-interests assessment, must tell people where you got their data within a month (the first email can do it), and must offer an opt-out every time.
-- **European Union.** Rules differ by country; several (for example Germany) need prior consent even for B2B email. Don't send to EU addresses without checking the country.
-- **Canada (CASL).** Needs consent; implied consent covers an address that was conspicuously published, without a "no unsolicited email" note, and the message must relate to the person's role. Include sender identification, contact details and an unsubscribe that works for 60 days.
-- **Australia (Spam Act).** Needs consent; inferred consent can cover a conspicuously published address relevant to the role. Identify the sender and include a working unsubscribe.
-- **Every message** ends with "Sent with OpenOutreach", added by OpenOutSend and impossible to turn off. It carries no link or tracking.
+- **Shared reputation.** Every workspace on managed sending shares the pool's domains. One business sending to bad lists can hurt everyone's delivery, which is why caps are low, warm-up is slow, bounces and opt-outs pause boxes and go on the platform list, and verified emails are the default. Keep the pool on domains that aren't climbos.app, watch Google Postmaster Tools and Microsoft SNDS, and retire domains that get listed.
+- **Mailbox providers.** Google Workspace and Microsoft 365 allow sending from your own accounts but suspend accounts for spam complaints or bulk unsolicited mail; their terms are written for a business's own mail, so a shared pool for many businesses is at the edge of what they allow. Consider a provider built for outbound (dedicated sending infrastructure) before volume grows. Google's bulk-sender rules (one-click unsubscribe, complaint rate under 0.3%) apply once a domain sends about 5,000 messages a day to Gmail; stay far below that.
+- **United States (CAN-SPAM).** Cold B2B email is allowed if it is honest (accurate From and subject), says how to opt out, includes a postal address, and honours opt-outs within 10 business days. climbOS adds the business's postal address and a signed unsubscribe link; OpenOutSend adds "reply stop" and a List-Unsubscribe header; opt-outs are honoured on the next pass.
+- **United Kingdom (PECR and UK GDPR).** Emailing corporate subscribers without consent is allowed under PECR, but not sole traders or some partnerships. Under UK GDPR the business needs a legitimate-interests assessment, must tell people where it got their data within a month, and must offer an opt-out every time.
+- **European Union.** Rules differ by country; several (for example Germany) need prior consent even for B2B email.
+- **Canada (CASL)** and **Australia (Spam Act)** need consent (implied or inferred consent can cover a conspicuously published business address relevant to the role), sender identification and a working unsubscribe.
+- **Every managed message** ends with "Sent with OpenOutreach", added by OpenOutSend and impossible to turn off. It carries no link or tracking.
 
 climbOS's plan lists a data-protection review of UK and Canada outbound rules before this ships (docs/Plan.md, open questions).
 
@@ -122,4 +107,4 @@ OpenOutreach and OpenOutSend are Apache-2.0 (© their authors); the image instal
 python3 -m unittest discover -s infra/openoutreach/bridge -v
 ```
 
-They cover the bridge's HTTP layer and checks with a fake engine, not OpenOutSend itself. Before relying on an upgrade, run one pass against a test mailbox you own.
+They cover the bridge's HTTP layer, validation and helpers with a fake engine, not OpenOutSend itself. Before relying on an upgrade, run one pass against a test mailbox you own and check `/v1/health` reports both wrappers as applied.

@@ -4,11 +4,21 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { OUTREACH_VARIABLES } from "@climbos/leads/outreach";
 import type { FormState } from "@/app/actions";
-import { checkBridge, createBatch, requestBatchApproval, saveBatch, saveBridge, saveOutreachSettings } from "@/app/outreach-actions";
+import { createBatch, requestBatchApproval, saveBatch, saveOutreachSettings } from "@/app/outreach-actions";
 import { Button, Field, inputClass, textareaClass } from "@/components/ui";
 
 function Status({ state }: { state: FormState }) {
-  if (state?.error) return <span className="text-xs text-red">{state.error}</span>;
+  if (state?.error)
+    return (
+      <span className="text-xs text-red">
+        {state.error}{" "}
+        {state.link ? (
+          <Link href={state.link} className="underline">
+            Open
+          </Link>
+        ) : null}
+      </span>
+    );
   if (state?.ok)
     return (
       <span className="text-xs text-sage">
@@ -23,41 +33,7 @@ function Status({ state }: { state: FormState }) {
   return null;
 }
 
-export function BridgeForm({ slug, connected }: { slug: string; connected: boolean }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(saveBridge, undefined);
-  return (
-    <form action={action} className="flex flex-col gap-3">
-      <input type="hidden" name="slug" value={slug} />
-      <Field label="Bridge URL" hint="Your app's private Fly address, for example http://climbos-oo-acme.internal:8080.">
-        <input name="url" required placeholder="http://climbos-oo-acme.internal:8080" className={inputClass} autoComplete="off" />
-      </Field>
-      <Field label="Bridge token" hint="The BRIDGE_TOKEN you set with fly secrets. climbOS stores it encrypted.">
-        <input name="token" type="password" required minLength={32} className={inputClass} autoComplete="off" />
-      </Field>
-      <div className="flex items-center gap-3">
-        <Button type="submit" size="sm" disabled={pending}>
-          {pending ? "Saving…" : connected ? "Replace connection" : "Connect"}
-        </Button>
-        <Status state={state} />
-      </div>
-    </form>
-  );
-}
-
-export function CheckBridgeButton({ slug }: { slug: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(checkBridge, undefined);
-  return (
-    <form action={action} className="flex flex-wrap items-center gap-3">
-      <input type="hidden" name="slug" value={slug} />
-      <Button type="submit" size="sm" variant="secondary" disabled={pending}>
-        {pending ? "Checking…" : "Check now"}
-      </Button>
-      <Status state={state} />
-    </form>
-  );
-}
-
-export type OutreachSettingsValues = { dailyLimit: number; paused: boolean; senderName: string; postalAddress: string };
+export type OutreachSettingsValues = { dailyLimit: number; dailyMax: number; paused: boolean; managed: boolean };
 
 export function OutreachSettingsForm({ slug, values, isOwner }: { slug: string; values: OutreachSettingsValues; isOwner: boolean }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveOutreachSettings, undefined);
@@ -65,17 +41,19 @@ export function OutreachSettingsForm({ slug, values, isOwner }: { slug: string; 
     <form action={action} className="flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
       <fieldset disabled={!isOwner} className="flex flex-col gap-3">
-        <Field label="New people a day" hint="Your mailbox also starts at 5 a day and ramps up slowly. Keep this low.">
-          <input name="daily_limit" type="number" min={1} max={100} defaultValue={values.dailyLimit} className={`${inputClass} max-w-28`} />
+        <Field label="New people a day" hint={`Up to ${values.dailyMax}. Low numbers keep replies personal and inboxes healthy.`}>
+          <input name="daily_limit" type="number" min={1} max={values.dailyMax} defaultValue={values.dailyLimit} className={`${inputClass} max-w-28`} />
         </Field>
-        <Field label="Sender name" hint="Ends every email, for example: Ann Smith, Acme Dental Supplies.">
-          <input name="sender_name" defaultValue={values.senderName} maxLength={120} className={inputClass} />
-        </Field>
-        <Field label="Postal address" hint="The law in the US and elsewhere needs it in every email.">
-          <textarea name="postal_address" defaultValue={values.postalAddress} maxLength={500} rows={2} className={textareaClass} />
-        </Field>
-        <label className="flex items-center gap-2 text-[13px]">
-          <input type="checkbox" name="paused" defaultChecked={values.paused} /> Pause all outreach
+        <label className="flex items-start gap-2 text-[13px]">
+          <input type="checkbox" name="paused" defaultChecked={values.paused} className="mt-1" />
+          <span>
+            Pause outreach
+            <span className="block text-xs text-fg-3">
+              {values.managed
+                ? "No one new is emailed. People already started still get their follow-ups unless you cancel the batch."
+                : "Nothing is sent from your mailbox until you switch this off."}
+            </span>
+          </span>
         </label>
       </fieldset>
       {isOwner ? (
@@ -126,7 +104,7 @@ export function NewBatchForm({ slug, lists }: { slug: string; lists: { id: strin
         </Field>
       </div>
       <label className="flex items-center gap-2 text-[13px]">
-        <input type="checkbox" name="include_unverified" /> Include people whose email isn&apos;t verified yet (more bounces, which hurt your mailbox)
+        <input type="checkbox" name="include_unverified" /> Include people whose email isn&apos;t verified yet (more bounces, which hurt deliverability)
       </label>
       <p className="text-xs text-fg-3">
         Takes up to 500 business contacts with an email from the companies on the list. Leaves out consumers, anyone unsubscribed or on your do-not-contact list, and anyone in another batch in the last 90 days.
@@ -157,7 +135,7 @@ export function StepsForm({ slug, batchId, values }: { slug: string; batchId: st
         <Field label="Subject">
           <input name="subject_0" required maxLength={200} defaultValue={values.subject} className={inputClass} />
         </Field>
-        <Field label="Message" hint="Plain text. Your sender name and postal address are added at the end, then a line saying how to opt out.">
+        <Field label="Message" hint="Plain text. Your sender name and postal address (from Business profile) are added at the end, then an unsubscribe link.">
           <textarea name="body_0" required maxLength={5000} rows={8} defaultValue={values.body0} className={textareaClass} />
         </Field>
       </fieldset>

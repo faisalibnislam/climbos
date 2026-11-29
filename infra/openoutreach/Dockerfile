@@ -1,4 +1,5 @@
-# climbOS: one private OpenOutreach copy per workspace (sending half only).
+# climbOS managed sending: the platform's one OpenOutreach bridge (sending half only),
+# shared by every workspace that doesn't use its own Gmail or Outlook.
 # Build from this folder:  fly deploy --config fly.toml   (or docker build .)
 #
 # Pins (all at least two weeks old on 2026-11-29):
@@ -22,7 +23,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     OPENOUTREACH_COMMIT=${OPENOUTREACH_COMMIT} \
-    BRIDGE_VERSION=1 \
+    BRIDGE_VERSION=2 \
     OUTSEND_HOME=/data/openoutsend \
     PORT=8080 \
     PATH=/opt/venv/bin:$PATH

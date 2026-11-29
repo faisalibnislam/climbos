@@ -7,8 +7,7 @@ import { adjustCredits, setPlan, setWorkspaceSuspended } from "@/app/admin-actio
 import { ActionForm } from "../../action-form";
 import { PLANS } from "../../constants";
 import { cap, day, num, when } from "../../format";
-import { IconChevronLeft } from "../../icons";
-import { Avatar, LoadError, PageHeader, PageSkeleton, Stat } from "../../shell";
+import { Avatar, LoadError, PageSkeleton, Stat } from "../../shell";
 
 export const metadata: Metadata = { title: "Workspace" };
 
@@ -36,18 +35,6 @@ async function WorkspaceContent({ params }: { params: Promise<{ id: string }> })
 
   return (
     <>
-      <PageHeader
-        title={w.name}
-        subtitle={`/${w.slug} · Created ${day(w.created_at)}`}
-        actions={
-          <div className="flex items-center gap-2">
-            {w.suspended_at ? <Pill tone="bad">Suspended {day(w.suspended_at)}</Pill> : <Pill tone="good">Active</Pill>}
-            <Link href="/admin/workspaces" className="inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-[13px] text-fg-2 hover:bg-hover hover:text-fg">
-              <IconChevronLeft /> All workspaces
-            </Link>
-          </div>
-        }
-      />
       <div className="grid items-start gap-6 p-6 lg:grid-cols-[1fr_340px]">
         <div className="flex min-w-0 flex-col gap-6">
           <div className="grid gap-3 sm:grid-cols-3">

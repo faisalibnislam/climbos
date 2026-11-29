@@ -14,6 +14,8 @@ import {
   type Order,
   type Product,
 } from "@climbos/commerce";
+import { shopifyNeedsRefresh, shopifyRefresh } from "@climbos/commerce/oauth";
+import { shopifyApp, stripeApp } from "@/lib/commerce-connect";
 import { open, seal } from "@/lib/secrets";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -28,110 +30,85 @@ const MAX_CUSTOMERS = 20_000;
 const FACT_BATCH = 2_000;
 const INSIGHT_DAYS = 90;
 
-type Secret = { accessToken?: string; consumerKey?: string; consumerSecret?: string; secretKey?: string };
+// What is sealed for each provider. Shopify: an expiring offline token from
+// the app install (older tokens have no expiry). Stripe: the account that
+// installed climbOS's Stripe App (read with the platform key), or for
+// connections made before that, the account's own restricted key.
+// WooCommerce: the read-only key pair the store handed over.
+type Secret = {
+  accessToken?: string;
+  refreshToken?: string;
+  expiresAt?: string;
+  refreshExpiresAt?: string;
+  scope?: string;
+  consumerKey?: string;
+  consumerSecret?: string;
+  stripeAccount?: string;
+  livemode?: boolean;
+  secretKey?: string;
+};
 
 const text = (fd: FormData, k: string, max = 400) => String(fd.get(k) ?? "").trim().slice(0, max);
+
+class ReconnectError extends Error {}
 
 function connectorFor(provider: CommerceProvider, s: Secret, settings: CommerceSettings): Connector {
   if (provider === "shopify") return shopify({ shop: settings.shop ?? "", accessToken: s.accessToken ?? "" });
   if (provider === "woocommerce") return woocommerce({ siteUrl: settings.siteUrl ?? "", consumerKey: s.consumerKey ?? "", consumerSecret: s.consumerSecret ?? "" });
+  if (s.stripeAccount) {
+    const app = stripeApp();
+    if (!app) throw new ReconnectError("Stripe isn't available right now. Try again later.");
+    return stripe({ secretKey: app.secretKey, stripeAccount: s.stripeAccount });
+  }
   return stripe({ secretKey: s.secretKey ?? "" });
 }
 
 function friendly(provider: CommerceProvider, e: unknown): string {
   const name = PROVIDER_LABELS[provider];
+  if (e instanceof ReconnectError) return e.message;
   if (e instanceof CommerceApiError) {
-    if (e.status === 401 || e.status === 403) return `${name} refused the key. Check it has read access to orders, products and customers, then connect again.`;
-    if (e.status === 404) return `${name} couldn't find that store. Check the address.`;
+    if (e.status === 401 || e.status === 403) return `${name} stopped giving climbOS access. Disconnect it and connect again.`;
+    if (e.status === 404) return `${name} couldn't find that store. Disconnect it and connect again.`;
     if (e.status === 429) return `${name} is rate limiting us. Try again in a few minutes.`;
     if (e.status >= 500) return `${name} had a problem on their side. Try again later.`;
   }
-  return `We couldn't reach ${name}. Check the details and try again.`;
+  return `We couldn't reach ${name}. Try again in a few minutes.`;
 }
 
-/** Reads one page of products to prove the credentials work before saving them. */
-async function probe(c: Connector) {
-  const it = c.fetchProducts()[Symbol.asyncIterator]();
-  await it.next();
-  await it.return?.();
-}
-
-/** Saves a Shopify, WooCommerce or Stripe connection. The secret is sealed and never shown again. */
-export async function connectCommerce(_: FormState, fd: FormData): Promise<FormState> {
-  const ws = await workspaceBySlug(text(fd, "slug"));
-  if (!ws || ws.role === "viewer") return { error: "Only owners and editors can connect services." };
-  const provider = text(fd, "provider");
-  if (!isCommerceProvider(provider)) return { error: "Choose Shopify, WooCommerce or Stripe." };
-
-  let secret: Secret;
-  let settings: CommerceSettings = {};
-  let externalId: string;
-  let label: string;
-  if (provider === "shopify") {
-    const shop = text(fd, "shop").toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
-    const full = shop.includes(".") ? shop : `${shop}.myshopify.com`;
-    if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(full)) return { error: "Use your store's myshopify.com address, like yourstore.myshopify.com." };
-    const token = text(fd, "accessToken");
-    if (token.length < 20) return { error: "Paste the Admin API access token from your Shopify custom app." };
-    secret = { accessToken: token };
-    settings = { shop: full };
-    externalId = full;
-    label = full;
-  } else if (provider === "woocommerce") {
-    let url: URL;
-    try {
-      url = new URL(text(fd, "siteUrl"));
-    } catch {
-      return { error: "Enter your store's full address, starting with https://" };
+/**
+ * Renews a Shopify token that is about to expire and saves the new pair
+ * straight away (the refresh token rotates). Other secrets come back as they are.
+ */
+async function freshSecret(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  ws: { id: string },
+  conn: { provider: CommerceProvider; external_id: string | null; account_label: string | null; scopes: string[] | null },
+  s: Secret,
+  settings: CommerceSettings,
+): Promise<Secret> {
+  if (conn.provider !== "shopify" || !shopifyNeedsRefresh(s)) return s;
+  const app = shopifyApp();
+  if (!app) throw new ReconnectError("Shopify isn't available right now. Try again later.");
+  let next: Secret;
+  try {
+    next = await shopifyRefresh({ shop: settings.shop ?? "", clientId: app.clientId, clientSecret: app.clientSecret, refreshToken: s.refreshToken! });
+  } catch (e) {
+    if (e instanceof CommerceApiError && e.status >= 400 && e.status < 500 && e.status !== 429) {
+      throw new ReconnectError("Shopify asked climbOS to sign in again. Disconnect the store and connect it again.");
     }
-    if (url.protocol !== "https:") return { error: "WooCommerce keys are only sent over HTTPS. Use an https:// address." };
-    const consumerKey = text(fd, "consumerKey");
-    const consumerSecret = text(fd, "consumerSecret");
-    if (!consumerKey.startsWith("ck_") || !consumerSecret.startsWith("cs_")) return { error: "Paste the consumer key (ck_…) and consumer secret (cs_…) from WooCommerce › Settings › Advanced › REST API." };
-    secret = { consumerKey, consumerSecret };
-    const siteUrl = `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
-    settings = { siteUrl };
-    externalId = url.host.toLowerCase();
-    label = url.host.toLowerCase();
-  } else {
-    const key = text(fd, "secretKey");
-    if (key.startsWith("pk_")) return { error: "That's a publishable key. Create a restricted key (rk_…) with read access instead." };
-    if (!/^(rk|sk)_(live|test)_[A-Za-z0-9]{10,}$/.test(key)) return { error: "Paste a restricted key that starts with rk_live_ or rk_test_." };
-    secret = { secretKey: key };
-    externalId = key.includes("_test_") ? "test" : "live";
-    label = key.includes("_test_") ? "Stripe (test mode)" : "Stripe";
+    throw e;
   }
-
-  try {
-    await probe(connectorFor(provider, secret, settings));
-  } catch (e) {
-    console.error(`[money] ${provider} connection check failed`, e instanceof Error ? e.message : e);
-    return { error: friendly(provider, e) };
-  }
-
-  let sealedSecret: string;
-  try {
-    sealedSecret = seal(JSON.stringify(secret));
-  } catch (e) {
-    console.error("[money] sealing failed", e instanceof Error ? e.message : e);
-    return { error: "Connections aren't switched on for this copy of climbOS yet." };
-  }
-  const supabase = await createClient();
   const { error } = await supabase.rpc("save_connection", {
     ws: ws.id,
-    provider_in: provider,
-    external_id_in: externalId,
-    label,
-    scopes_in: ["read"],
-    secret: sealedSecret,
-    settings_in: settings,
+    provider_in: "shopify",
+    external_id_in: conn.external_id,
+    label: conn.account_label,
+    scopes_in: conn.scopes ?? [],
+    secret: seal(JSON.stringify(next)),
+    settings_in: {},
   });
-  if (error) {
-    console.error("[money] save_connection failed", error.message);
-    return { error: "We couldn't save the connection. Please try again." };
-  }
-  refresh();
-  return { ok: `${PROVIDER_LABELS[provider]} connected. Now sync the last 12 months.` };
+  if (error) throw new Error(`save refreshed token: ${error.message}`);
+  return next;
 }
 
 /** Collects from an async iterable until it ends, hits the cap, or runs out of time. */
@@ -150,15 +127,22 @@ export async function syncCommerce(_: FormState, fd: FormData): Promise<FormStat
   if (!ws || ws.role === "viewer") return { error: "Only owners and editors can sync." };
   const id = text(fd, "id");
   const supabase = await createClient();
-  const { data: conn } = await supabase.from("connections").select("id, provider, settings").eq("id", id).eq("workspace_id", ws.id).maybeSingle();
+  const { data: conn } = await supabase
+    .from("connections")
+    .select("id, provider, settings, status, external_id, account_label, scopes")
+    .eq("id", id)
+    .eq("workspace_id", ws.id)
+    .maybeSingle();
   if (!conn || !isCommerceProvider(conn.provider)) return { error: "Connection not found." };
+  if (conn.status === "revoked") return { error: `${PROVIDER_LABELS[conn.provider]} removed climbOS's access. Disconnect it and connect again.` };
   const provider = conn.provider;
   const settings = (conn.settings ?? {}) as CommerceSettings;
 
   try {
     const { data: sealed, error: secretError } = await supabase.rpc("connection_secret", { conn: id });
     if (secretError || !sealed) throw new Error(secretError?.message ?? "No secret stored");
-    const c = connectorFor(provider, JSON.parse(open(String(sealed))) as Secret, settings);
+    const stored = JSON.parse(open(String(sealed))) as Secret;
+    const c = connectorFor(provider, await freshSecret(supabase, ws, { ...conn, provider }, stored, settings), settings);
 
     const started = Date.now();
     const deadline = started + SYNC_BUDGET_MS;

@@ -9,6 +9,7 @@ import {
   threadsPublisher,
   validatePost,
   xPublisher,
+  type BlueskySession,
   type FetchLike,
   type FetchResponse,
   type Media,
@@ -91,29 +92,26 @@ describe("media checks", () => {
   });
 });
 
+/** A stand-in for the OAuth client's session, adding the DPoP-bound headers the real one would. */
+const oauthSession = (fetch: FetchLike, pds = "https://pds.test"): BlueskySession => ({
+  did: "did:plc:me",
+  handle: "acme.bsky.social",
+  pds,
+  xrpc: (path, init) => fetch(`${pds}${path}`, { ...init, headers: { ...init?.headers, authorization: "DPoP at", dpop: "proof" } }),
+});
+
 describe("Bluesky video", () => {
   it("uploads through the video service with a PDS service token, waits for the blob and embeds it", async () => {
     const blob = { $type: "blob", ref: { $link: "bafyvid" }, mimeType: "video/mp4", size: 3 };
     let polls = 0;
     const { fetch, calls } = fakeFetch([
       [VID, () => ({ type: "video/mp4" })],
-      [
-        "com.atproto.server.createSession",
-        () => ({
-          json: {
-            accessJwt: "jwt",
-            did: "did:plc:me",
-            handle: "acme.bsky.social",
-            didDoc: { service: [{ id: "#atproto_pds", type: "AtprotoPersonalDataServer", serviceEndpoint: "https://morel.us-east.host.bsky.network" }] },
-          },
-        }),
-      ],
       ["com.atproto.server.getServiceAuth", () => ({ json: { token: "svc-token" } })],
       ["app.bsky.video.uploadVideo", () => ({ json: { jobStatus: { jobId: "j1", did: "did:plc:me", state: "JOB_STATE_CREATED" } } })],
       ["app.bsky.video.getJobStatus", () => ({ json: { jobStatus: { jobId: "j1", did: "did:plc:me", state: ++polls < 2 ? "JOB_STATE_ENCODING" : "JOB_STATE_COMPLETED", ...(polls >= 2 ? { blob } : {}) } } })],
       ["com.atproto.repo.createRecord", () => ({ json: { uri: "at://did:plc:me/app.bsky.feed.post/3kv", cid: "c" } })],
     ]);
-    const p = blueskyPublisher({ identifier: "acme.bsky.social", appPassword: "x", fetch, sleep: noSleep, now: () => new Date("2026-12-01T09:00:00Z") });
+    const p = blueskyPublisher({ session: oauthSession(fetch, "https://morel.us-east.host.bsky.network"), fetch, sleep: noSleep, now: () => new Date("2026-12-01T09:00:00Z") });
     await p.publish({ text: "Watch", media: [{ url: VID, mime: "video/mp4", altText: "A tour", width: 1080, height: 1920 }] });
 
     const auth = new URL(calls.find((c) => c.url.includes("getServiceAuth"))!.url);
@@ -124,7 +122,8 @@ describe("Bluesky video", () => {
     expect(up.url.startsWith(`${BLUESKY_VIDEO_SERVICE}/xrpc/app.bsky.video.uploadVideo?did=did%3Aplc%3Ame&name=`)).toBe(true);
     expect(up.headers).toEqual({ authorization: "Bearer svc-token", "content-type": "video/mp4" });
     // The PDS session token never goes to the video service.
-    expect(calls.filter((c) => c.url.includes("getJobStatus")).every((c) => !c.headers?.authorization)).toBe(true);
+    expect(calls.filter((c) => c.url.includes("video.bsky.app")).every((c) => !c.headers?.authorization?.startsWith("DPoP") && !c.headers?.dpop)).toBe(true);
+    expect(calls.find((c) => c.url.includes("getServiceAuth"))!.headers?.authorization).toBe("DPoP at");
     const record = JSON.parse(calls.find((c) => c.url.endsWith("createRecord"))!.body as string).record;
     expect(record.embed).toEqual({ $type: "app.bsky.embed.video", video: blob, alt: "A tour", aspectRatio: { width: 1080, height: 1920 } });
   });
@@ -132,11 +131,10 @@ describe("Bluesky video", () => {
   it("stops on a failed job", async () => {
     const { fetch } = fakeFetch([
       [VID, () => ({ type: "video/mp4" })],
-      ["createSession", () => ({ json: { accessJwt: "jwt", did: "did:plc:me", handle: "a.bsky.social" } })],
       ["getServiceAuth", () => ({ json: { token: "t" } })],
       ["uploadVideo", () => ({ json: { jobStatus: { jobId: "j", state: "JOB_STATE_FAILED", error: "validation_failure" } } })],
     ]);
-    await expect(blueskyPublisher({ identifier: "a.bsky.social", appPassword: "x", fetch, sleep: noSleep }).publish({ text: "", media: [{ url: VID }] })).rejects.toThrow(
+    await expect(blueskyPublisher({ session: oauthSession(fetch), fetch, sleep: noSleep }).publish({ text: "", media: [{ url: VID }] })).rejects.toThrow(
       /couldn't process the video: validation_failure/,
     );
   });

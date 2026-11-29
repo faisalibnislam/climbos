@@ -7,17 +7,23 @@ holds the store's lock, and calls the functions OpenOutSend's own CLI calls
 (engine.py). Python standard library only, so the only third-party code in the
 image is OpenOutSend's own pinned dependency tree.
 
+One bridge serves every workspace on climbOS managed sending, with a pool of
+mailboxes the platform admin manages. Every lead route names its workspace, and
+the engine only touches that workspace's sequence folders.
+
 Every /v1 route needs `Authorization: Bearer $BRIDGE_TOKEN` (compared in constant
 time). /healthz answers without it and says nothing but "ok", for Fly's checks.
 The app has no public ports: only the climbOS worker reaches it, over Fly's
-private network. Nothing logged here contains an address, a message or the token.
+private network. Nothing logged here contains an address, a message, a mailbox
+password or the token.
 
-    GET  /healthz                       liveness, no auth
-    GET  /v1/health                     can it send? which variables are missing?
-    POST /v1/batches/<uuid>/leads       {follow_up_days, leads:[...]} → stored/suppressed/skipped
-    POST /v1/stop                       {leads:[{lead_id, email, batch_id, suppress}], reason}
-    POST /v1/send                       one OpenOutSend pass: read mail, send what is due
-    POST /v1/results                    {lead_ids:[...]} → each one's state
+    GET  /healthz                                         liveness, no auth
+    GET  /v1/health                                       can it send? each pool box's cap and use today
+    PUT  /v1/mailboxes                                    {mailboxes:[{address, cap, display?, password?, smtp_*?, imap_*?}]}
+    POST /v1/workspaces/<ws>/batches/<batch>/leads        {from_name, follow_up_days, leads:[...]} → stored/suppressed/skipped
+    POST /v1/workspaces/<ws>/stop                         {leads:[{lead_id, email, batch_id, suppress}], reason}
+    POST /v1/workspaces/<ws>/results                      {lead_ids:[...]} → each one's state
+    POST /v1/send                                         one OpenOutSend pass for the whole pool
 """
 from __future__ import annotations
 
@@ -30,13 +36,19 @@ import socket
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from engine import UUID, BridgeError
+from engine import UUID, BridgeError, clean_display
 
 log = logging.getLogger("climbos-bridge")
 
 MAX_BODY = 4 * 1024 * 1024
 MAX_LEADS = 500
-LEADS_PATH = re.compile(r"^/v1/batches/([0-9a-f-]{36})/leads$")
+MAX_BOXES = 200
+UUID_PART = r"[0-9a-f-]{36}"
+LEADS_PATH = re.compile(rf"^/v1/workspaces/({UUID_PART})/batches/({UUID_PART})/leads$")
+STOP_PATH = re.compile(rf"^/v1/workspaces/({UUID_PART})/stop$")
+RESULTS_PATH = re.compile(rf"^/v1/workspaces/({UUID_PART})/results$")
+ADDRESS = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+HOST = re.compile(r"^[A-Za-z0-9.-]{1,253}$")
 
 
 def _str(value, name: str, limit: int, required: bool = True) -> str | None:
@@ -49,7 +61,59 @@ def _str(value, name: str, limit: int, required: bool = True) -> str | None:
     return value
 
 
-def validate_push(body: dict) -> tuple[list[int], list[dict]]:
+def _uuid(value: str, name: str) -> str:
+    if not UUID.match(value or ""):
+        raise BridgeError(f"{name} must be a UUID")
+    return value
+
+
+def _port(value, name: str) -> int | None:
+    if value is None:
+        return None
+    if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= 65535:
+        raise BridgeError(f"{name} must be a port number")
+    return value
+
+
+def validate_mailboxes(body: dict) -> list[dict]:
+    boxes = body.get("mailboxes")
+    if not isinstance(boxes, list) or len(boxes) > MAX_BOXES:
+        raise BridgeError(f"mailboxes must be a list of at most {MAX_BOXES}")
+    clean, seen = [], set()
+    for box in boxes:
+        if not isinstance(box, dict):
+            raise BridgeError("each mailbox must be an object")
+        address = _str(box.get("address"), "address", 320).strip().lower()
+        if not ADDRESS.match(address):
+            raise BridgeError("address is not an email address")
+        if address in seen:
+            raise BridgeError("each address may appear once")
+        seen.add(address)
+        cap = box.get("cap")
+        if not isinstance(cap, int) or isinstance(cap, bool) or not 0 <= cap <= 500:
+            raise BridgeError("cap must be a whole number from 0 to 500")
+        item = {"address": address, "cap": cap, "display": clean_display(_str(box.get("display"), "display", 160, required=False))}
+        password = _str(box.get("password"), "password", 256, required=False)
+        if password:
+            item["password"] = password
+        for k in ("smtp_host", "imap_host"):
+            host = _str(box.get(k), k, 253, required=False)
+            if host:
+                if not HOST.match(host):
+                    raise BridgeError(f"{k} is not a host name")
+                item[k] = host
+        for k in ("smtp_port", "imap_port"):
+            port = _port(box.get(k), k)
+            if port:
+                item[k] = port
+        clean.append(item)
+    return clean
+
+
+def validate_push(body: dict) -> tuple[str, list[int], list[dict]]:
+    from_name = clean_display(_str(body.get("from_name"), "from_name", 160))
+    if not from_name:
+        raise BridgeError("from_name is required")
     days = body.get("follow_up_days")
     if not isinstance(days, list) or len(days) > 2 or not all(isinstance(d, int) and not isinstance(d, bool) and 1 <= d <= 30 for d in days):
         raise BridgeError("follow_up_days must be up to two whole numbers from 1 to 30")
@@ -60,9 +124,7 @@ def validate_push(body: dict) -> tuple[list[int], list[dict]]:
     for lead in leads:
         if not isinstance(lead, dict):
             raise BridgeError("each lead must be an object")
-        lead_id = _str(lead.get("lead_id"), "lead_id", 36)
-        if not UUID.match(lead_id):
-            raise BridgeError("lead_id must be a UUID")
+        lead_id = _uuid(_str(lead.get("lead_id"), "lead_id", 36), "lead_id")
         email = _str(lead.get("email"), "email", 320)
         if "@" not in email or any(c.isspace() for c in email):
             raise BridgeError("email is not an address")
@@ -80,7 +142,7 @@ def validate_push(body: dict) -> tuple[list[int], list[dict]]:
             if v:
                 item[k] = v
         clean.append(item)
-    return days, clean
+    return from_name, days, clean
 
 
 def validate_stop(body: dict) -> tuple[list[dict], str]:
@@ -115,7 +177,9 @@ def make_handler(engine, token: str):
         sys_version = ""
 
         def log_message(self, fmt, *args):  # the default logs client addresses and paths to stderr; keep it short
-            log.info("%s %s", self.command, self.path.split("?")[0])
+            path = self.path.split("?")[0]
+            # Workspace and batch ids are shortened; nothing else in a path is personal.
+            log.info("%s %s", self.command, re.sub(r"([0-9a-f]{8})-[0-9a-f-]{27}", r"\1", path))
 
         def _send(self, status: int, payload: dict) -> None:
             data = json.dumps(payload).encode()
@@ -154,24 +218,32 @@ def make_handler(engine, token: str):
             try:
                 if method == "GET" and path == "/v1/health":
                     return self._send(200, engine.health())
+                if method == "PUT" and path == "/v1/mailboxes":
+                    boxes = validate_mailboxes(self._body())
+                    result = engine.set_mailboxes(boxes)
+                    log.info("mailboxes listed=%d with_password=%d", len(boxes), sum(1 for b in boxes if "password" in b))
+                    return self._send(200, result)
                 if method != "POST":
                     return self._send(405, {"error": "method not allowed"})
                 body = self._body()
                 m = LEADS_PATH.match(path)
                 if m:
-                    days, leads = validate_push(body)
-                    result = engine.push(m.group(1), days, leads)
-                    log.info("push batch=%s leads=%d stored=%d", m.group(1)[:8], len(leads), len(result["stored"]))
+                    ws, batch = _uuid(m.group(1), "workspace id"), _uuid(m.group(2), "batch id")
+                    from_name, days, leads = validate_push(body)
+                    result = engine.push(ws, batch, from_name, days, leads)
+                    log.info("push ws=%s batch=%s leads=%d stored=%d", ws[:8], batch[:8], len(leads), len(result["stored"]))
                     return self._send(200, result)
-                if path == "/v1/stop":
+                m = STOP_PATH.match(path)
+                if m:
                     leads, reason = validate_stop(body)
-                    return self._send(200, engine.stop(leads, reason))
+                    return self._send(200, engine.stop(_uuid(m.group(1), "workspace id"), leads, reason))
+                m = RESULTS_PATH.match(path)
+                if m:
+                    return self._send(200, {"leads": engine.results(_uuid(m.group(1), "workspace id"), validate_results(body))})
                 if path == "/v1/send":
                     result = engine.send()
                     log.info("send opened=%s steps=%s read=%s", result.get("opened"), result.get("later_steps"), result.get("read"))
                     return self._send(200, result)
-                if path == "/v1/results":
-                    return self._send(200, {"leads": engine.results(validate_results(body))})
                 return self._send(404, {"error": "not found"})
             except BridgeError as exc:
                 return self._send(exc.status, {"error": str(exc)})
@@ -185,6 +257,9 @@ def make_handler(engine, token: str):
 
         def do_POST(self):
             self._route("POST")
+
+        def do_PUT(self):
+            self._route("PUT")
 
     return Handler
 

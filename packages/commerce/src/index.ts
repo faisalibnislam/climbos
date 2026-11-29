@@ -8,7 +8,7 @@
 export type { Connector, Customer, HttpOptions, Order, OrderLine, OrderStatus, Product, Source } from "./types";
 export { shopify, type ShopifyOptions } from "./shopify";
 export { woocommerce, type WooCommerceOptions } from "./woocommerce";
-export { stripe, type StripeOptions } from "./stripe";
+export { stripe, STRIPE_API, STRIPE_VERSION, type StripeOptions } from "./stripe";
 export { ordersToFacts, DAILY_METRICS, type CommerceFact } from "./facts";
 export { productInsights, type InsightOptions, type ProductInsights } from "./insights";
 export { fillCustomerTotals } from "./customers";

@@ -2,7 +2,7 @@
 // nothing reaches a real network or account.
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import type { FetchLike, FetchResponse } from "@climbos/social";
+import type { BlueskyCredentials, BlueskySession, FetchLike, FetchResponse } from "@climbos/social";
 import { as, createUser, freshDatabase } from "./db";
 import type { Database, Queryable } from "../apps/worker/src/db";
 import { createLog } from "../apps/worker/src/log";
@@ -61,6 +61,18 @@ function fakeFetch(routes: [string, (body: string) => { status?: number; json: u
   return { fetch, calls };
 }
 
+/**
+ * Stands in for the OAuth client (apps/worker/src/bluesky.ts): opens the
+ * stored session, can rotate it like a token refresh does, and adds the
+ * DPoP-bound header the real session would.
+ */
+const opener =
+  (fetch: FetchLike, rotate?: Record<string, unknown>) =>
+  async (c: BlueskyCredentials, persist: (next: BlueskyCredentials) => Promise<void>): Promise<BlueskySession> => {
+    if (rotate) await persist({ ...c, session: rotate });
+    return { did: c.did, handle: c.handle, pds: "https://pds.test", xrpc: (path, init) => fetch(`https://pds.test${path}`, { ...init, headers: { ...init?.headers, authorization: "DPoP at" } }) };
+  };
+
 const state = async (id: string) =>
   (await sql<{ status: string; publish_state: string | null }>("select status, publish_state from public.content_items where id = $1", [id]))[0]!;
 const attempts = (id: string) =>
@@ -82,7 +94,7 @@ beforeAll(async () => {
   const { seal: webSeal } = await import("../apps/web/src/lib/secrets");
   await sql(
     "insert into public.connections (workspace_id, provider, external_id, account_label, secret_ciphertext) values ($1, 'social_bluesky', 'did:plc:me', '@acme.bsky.social', $2)",
-    [ws, webSeal(JSON.stringify({ network: "bluesky", identifier: "acme.bsky.social", appPassword: "abcd-efgh-ijkl-mnop" }))],
+    [ws, webSeal(JSON.stringify({ network: "bluesky", did: "did:plc:me", handle: "acme.bsky.social", session: { dpopJwk: { kty: "EC" }, tokenSet: { refresh_token: "abcd-efgh-ijkl-mnop" } } }))],
   );
 });
 
@@ -103,11 +115,8 @@ describe("secrets", () => {
 describe("publish_due_posts", () => {
   it("posts to connected networks and dry-runs the rest", async () => {
     const id = await duePost(["bluesky", "threads"]);
-    const { fetch, calls } = fakeFetch([
-      ["createSession", () => ({ json: { accessJwt: "jwt", did: "did:plc:me", handle: "acme.bsky.social" } })],
-      ["createRecord", () => ({ json: { uri: "at://did:plc:me/app.bsky.feed.post/3kq", cid: "c" } })],
-    ]);
-    await makePublishDuePosts({ db, connectionsKey: key, fetch })({}, ctx);
+    const { fetch, calls } = fakeFetch([["createRecord", () => ({ json: { uri: "at://did:plc:me/app.bsky.feed.post/3kq", cid: "c" } })]]);
+    await makePublishDuePosts({ db, connectionsKey: key, fetch, blueskySession: opener(fetch) })({}, ctx);
     expect(await attempts(id)).toEqual([
       { network: "bluesky", status: "published", error: null, platform_url: "https://bsky.app/profile/acme.bsky.social/post/3kq" },
       { network: "threads", status: "skipped", error: "not connected", platform_url: null },
@@ -116,20 +125,30 @@ describe("publish_due_posts", () => {
     expect(await state(id)).toEqual({ status: "scheduled", publish_state: "partial" });
     expect(calls.filter((c) => c.includes("createRecord"))).toHaveLength(1);
     // Nothing secret reaches the logs.
-    expect(lines.join("\n")).not.toMatch(/abcd-efgh|jwt|Open Saturday/);
+    expect(lines.join("\n")).not.toMatch(/abcd-efgh|DPoP|Open Saturday/);
   });
 
   it("publishes the item when every channel succeeds", async () => {
     const id = await duePost(["bluesky"]);
     const { fetch } = fakeFetch([
-      ["createSession", () => ({ json: { accessJwt: "jwt", did: "did:plc:me", handle: "acme.bsky.social" } })],
       ["createRecord", (body) => {
         expect(JSON.parse(body).record.text).toBe("Open Saturday #local acme.com");
         return { json: { uri: "at://did:plc:me/app.bsky.feed.post/1", cid: "c" } };
       }],
     ]);
-    await makePublishDuePosts({ db, connectionsKey: key, fetch })({}, ctx);
+    // A refresh during the post rotates the session; the new one is sealed back at once.
+    await makePublishDuePosts({ db, connectionsKey: key, fetch, blueskySession: opener(fetch, { rotated: true }) })({}, ctx);
     expect(await state(id)).toEqual({ status: "published", publish_state: "done" });
+    const [row] = await sql<{ secret_ciphertext: string }>("select secret_ciphertext from public.connections where provider = 'social_bluesky'");
+    expect(JSON.parse(open(row!.secret_ciphertext, key)).session).toEqual({ rotated: true });
+  });
+
+  it("skips Bluesky when the worker can't open OAuth sessions", async () => {
+    const id = await duePost(["bluesky"]);
+    const { fetch, calls } = fakeFetch([]);
+    await makePublishDuePosts({ db, connectionsKey: key, fetch })({}, ctx);
+    expect(calls).toEqual([]);
+    expect((await attempts(id))[0]).toMatchObject({ status: "skipped", error: "not connected" });
   });
 
   it("is a dry run without CONNECTIONS_KEY", async () => {
@@ -142,10 +161,10 @@ describe("publish_due_posts", () => {
 
   it("records a failure for retry and flags a rejected login", async () => {
     const id = await duePost(["bluesky"]);
-    const { fetch } = fakeFetch([["createSession", () => ({ status: 401, json: { error: "AuthenticationRequired" } })]]);
-    await makePublishDuePosts({ db, connectionsKey: key, fetch })({}, ctx);
+    const { fetch } = fakeFetch([["createRecord", () => ({ status: 401, json: { error: "invalid_token" } })]]);
+    await makePublishDuePosts({ db, connectionsKey: key, fetch, blueskySession: opener(fetch) })({}, ctx);
     expect(await state(id)).toEqual({ status: "scheduled", publish_state: "retrying" });
-    expect((await attempts(id))[0]).toMatchObject({ status: "failed", error: expect.stringMatching(/didn't accept/) });
+    expect((await attempts(id))[0]).toMatchObject({ status: "failed", error: expect.stringMatching(/signed climbOS out/) });
     const [conn] = await sql<{ status: string }>("select status from public.connections where provider = 'social_bluesky'");
     expect(conn!.status).toBe("error");
     await sql("update public.connections set status = 'connected', last_error = null where provider = 'social_bluesky'");

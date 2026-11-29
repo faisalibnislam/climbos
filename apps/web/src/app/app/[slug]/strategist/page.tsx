@@ -131,7 +131,7 @@ async function StrategistContent({ params }: { params: Promise<{ slug: string }>
             <p>
               {ai.usedToday.toLocaleString("en-GB")} of {ai.cap.toLocaleString("en-GB")} credits&apos; worth · {ai.balance.toLocaleString("en-GB")} credits left
             </p>
-            <p>{ai.access.kind === "own" ? `Runs on your own ${ai.access.label} key, so no credits are used.` : ai.access.kind === "included" ? "AI is included and paid with credits." : "AI is off."}</p>
+            <p>{ai.access.kind === "own" ? `Runs on your own ${ai.access.label} key, so no credits are used.` : ai.access.kind === "included" ? "AI is included and paid with credits." : "AI is coming soon."}</p>
           </Card>
         </div>
       </div>

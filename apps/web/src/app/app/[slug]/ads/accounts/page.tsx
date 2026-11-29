@@ -13,10 +13,10 @@ import { AdAccountForm, ConnectedAccountForm, ConnectionActions, SpendCapForm, t
 export const metadata: Metadata = { title: "Ad accounts" };
 
 const ERRORS: Record<string, string> = {
-  "meta-not-configured": "Connecting Meta isn't switched on for this copy of climbOS: it needs a Meta app (META_APP_ID and META_APP_SECRET) and CONNECTIONS_KEY.",
+  "meta-not-configured": "Connecting Meta is coming soon.",
   "meta-cancelled": "Meta sign-in was cancelled. Nothing was connected.",
   "meta-failed": "We couldn't finish connecting Meta. Check that you allowed access to your ad accounts and Pages, then try again.",
-  "google-not-configured": "Connecting Google Ads isn't switched on for this copy of climbOS: it needs GOOGLE_ADS_DEVELOPER_TOKEN, the Google OAuth client and CONNECTIONS_KEY.",
+  "google-not-configured": "Connecting Google Ads is coming soon.",
   "google-cancelled": "Google sign-in was cancelled. Nothing was connected.",
   "google-no-refresh": "Google didn't give climbOS lasting access. Remove climbOS from your Google account's third-party access, then connect again.",
   "google-scope": "Google Ads access wasn't granted. Connect again and allow climbOS to manage your Google Ads campaigns.",
@@ -96,24 +96,24 @@ async function AccountsContent({ params, searchParams }: Props) {
             <div className="flex flex-col gap-2 rounded-md border border-line p-4">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[13px] font-medium">Meta (Facebook and Instagram)</p>
-                <Pill tone={meta ? "good" : "neutral"}>{meta ? "Ready" : "Not switched on"}</Pill>
+                <Pill tone={meta ? "good" : "neutral"}>{meta ? "Ready" : "Coming soon"}</Pill>
               </div>
               <p className="text-xs text-fg-3">
                 {meta
                   ? "Sign in with Facebook and choose the business, ad accounts and Pages to share with climbOS."
-                  : "Needs a Meta app with Marketing API access (ads_management), set up by whoever runs this copy of climbOS."}
+                  : "Signing in with Meta is coming soon. Until then, add an account by its id below."}
               </p>
               {canEdit && meta ? <ButtonLink href={`/api/connections/meta-ads/start?ws=${slug}`} variant="secondary" size="sm">Connect Meta</ButtonLink> : null}
             </div>
             <div className="flex flex-col gap-2 rounded-md border border-line p-4">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[13px] font-medium">Google Ads</p>
-                <Pill tone={google ? "good" : "neutral"}>{google ? "Ready" : "Not switched on"}</Pill>
+                <Pill tone={google ? "good" : "neutral"}>{google ? "Ready" : "Coming soon"}</Pill>
               </div>
               <p className="text-xs text-fg-3">
                 {google
                   ? "Sign in with the Google account that can manage your Google Ads accounts, including through a manager account."
-                  : "Needs a Google Ads developer token and the Google sign-in client, set up by whoever runs this copy of climbOS."}
+                  : "Signing in with Google Ads is coming soon. Until then, add an account by its id below."}
               </p>
               {canEdit && google ? <ButtonLink href={`/api/connections/google-ads/start?ws=${slug}`} variant="secondary" size="sm">Connect Google Ads</ButtonLink> : null}
             </div>

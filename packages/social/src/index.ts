@@ -28,6 +28,7 @@ export {
 } from "./publishers";
 export type {
   BlueskyCredentials,
+  BlueskySession,
   FacebookCredentials,
   InstagramCredentials,
   LinkedInCredentials,
@@ -39,7 +40,9 @@ export type {
 } from "./credentials";
 export { networkForProvider, parseCredentials, providerFor } from "./credentials";
 export type { ConnectedAccount, OAuthClient, OAuthNetwork, RefreshClients } from "./oauth";
-export { OAUTH_NETWORKS, OAUTH_SCOPES, authorizationUrl, exchangeCode, isOAuthNetwork, refreshCredentials, verifyBluesky } from "./oauth";
+export { OAUTH_NETWORKS, OAUTH_SCOPES, authorizationUrl, exchangeCode, isOAuthNetwork, refreshCredentials } from "./oauth";
+export type { BlueskyClientMetadata } from "./bluesky-oauth";
+export { BLUESKY_ENTRYWAY, BLUESKY_OAUTH_KID, BLUESKY_OAUTH_PATHS, BLUESKY_OAUTH_SCOPE, blueskyClientMetadata, blueskyOriginOk } from "./bluesky-oauth";
 export { LINKEDIN_VERSION, linkedinCommentary } from "./linkedin";
 export { BLUESKY_VIDEO_SERVICE } from "./publishers";
 export { GRAPH_VERSION } from "./meta";

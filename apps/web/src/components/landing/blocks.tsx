@@ -298,11 +298,15 @@ export function LivoformEmbed({ formId, title, height, editing }: { formId: stri
   );
 }
 
-export function PageFooter({ business }: { business: string }) {
+/** The page footer: the business's sender name and postal address from its profile, when set. */
+export function PageFooter({ business, senderName, postalAddress }: { business: string; senderName?: string | null; postalAddress?: string | null }) {
   return (
     <footer className="bg-white text-neutral-500">
       <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 border-t border-neutral-200 px-5 py-6 text-sm sm:px-8">
-        <span>© {business}</span>
+        <span className="flex flex-col gap-0.5">
+          <span>© {senderName || business}</span>
+          {postalAddress ? <span className="whitespace-pre-line text-xs">{postalAddress}</span> : null}
+        </span>
         <a href="https://climbos.app" className="hover:text-neutral-900">Made with climbOS</a>
       </div>
     </footer>

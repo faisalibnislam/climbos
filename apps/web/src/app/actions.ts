@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { createClient, currentUser } from "@/lib/supabase/server";
+import { isMissingColumn, validTimeZone } from "@/lib/business-profile";
 import { slugify, workspaceBySlug } from "@/lib/workspaces";
 
 export type FormState = { error?: string; ok?: string; link?: string } | undefined;
@@ -26,6 +27,16 @@ function normaliseUrl(raw: string): string | null {
   }
 }
 
+/** Sender defaults from a form: name, postal address and time zone. */
+function senderFields(fd: FormData): { error: string } | { sender_name: string | null; postal_address: string | null; time_zone: string | null } {
+  const senderName = text(fd, "sender_name", 120);
+  const postal = text(fd, "postal_address", 500);
+  const tz = text(fd, "time_zone", 64);
+  if (postal && postal.length < 5) return { error: "Enter the full postal address, as it should appear in email footers." };
+  if (tz && !validTimeZone(tz)) return { error: "Choose your time zone from the list." };
+  return { sender_name: senderName || null, postal_address: postal || null, time_zone: tz || null };
+}
+
 export async function createWorkspace(_: FormState, fd: FormData): Promise<FormState> {
   const user = await currentUser();
   if (!user) redirect("/sign-in?next=/onboarding");
@@ -37,6 +48,8 @@ export async function createWorkspace(_: FormState, fd: FormData): Promise<FormS
   if (!name) return { error: "Give your workspace a name, usually your business name." };
   const website = normaliseUrl(rawUrl);
   if (rawUrl && !website) return { error: "That website address doesn't look right. Try something like acme.com." };
+  const sender = senderFields(fd);
+  if ("error" in sender) return sender;
 
   const supabase = await createClient();
   let slug = slugify(name);
@@ -49,16 +62,19 @@ export async function createWorkspace(_: FormState, fd: FormData): Promise<FormS
   }
   if (!workspaceId) return { error: "We couldn't find a free web address for this workspace. Try a different name." };
 
-  await supabase
+  const base = {
+    website_url: website,
+    business_model: MODELS.has(model) ? model : null,
+    goal: goal || null,
+    updated_by: user.id,
+    updated_at: new Date().toISOString(),
+  };
+  const { error: profileError } = await supabase
     .from("business_profiles")
-    .update({
-      website_url: website,
-      business_model: MODELS.has(model) ? model : null,
-      goal: goal || null,
-      updated_by: user.id,
-      updated_at: new Date().toISOString(),
-    })
+    .update({ ...base, ...sender })
     .eq("workspace_id", workspaceId);
+  // A database without the sender columns yet still gets the rest.
+  if (isMissingColumn(profileError)) await supabase.from("business_profiles").update(base).eq("workspace_id", workspaceId);
 
   redirect(`/app/${slug}`);
 }
@@ -72,6 +88,8 @@ export async function saveBusinessProfile(_: FormState, fd: FormData): Promise<F
   const website = normaliseUrl(rawUrl);
   if (rawUrl && !website) return { error: "That website address doesn't look right. Try something like acme.com." };
   const model = text(fd, "business_model", 40);
+  const sender = senderFields(fd);
+  if ("error" in sender) return sender;
   const list = (key: string) =>
     text(fd, key, 600)
       .split(",")
@@ -80,19 +98,21 @@ export async function saveBusinessProfile(_: FormState, fd: FormData): Promise<F
       .slice(0, 20);
 
   const supabase = await createClient();
-  const { error } = await supabase
+  const base = {
+    website_url: website,
+    business_model: MODELS.has(model) ? model : null,
+    offerings: text(fd, "offerings", 1000) || null,
+    customers: text(fd, "customers", 1000) || null,
+    locations: list("locations"),
+    channels: list("channels"),
+    goal: text(fd, "goal", 300) || null,
+    updated_at: new Date().toISOString(),
+  };
+  let { error } = await supabase
     .from("business_profiles")
-    .update({
-      website_url: website,
-      business_model: MODELS.has(model) ? model : null,
-      offerings: text(fd, "offerings", 1000) || null,
-      customers: text(fd, "customers", 1000) || null,
-      locations: list("locations"),
-      channels: list("channels"),
-      goal: text(fd, "goal", 300) || null,
-      updated_at: new Date().toISOString(),
-    })
+    .update({ ...base, ...sender })
     .eq("workspace_id", ws.id);
+  if (isMissingColumn(error)) ({ error } = await supabase.from("business_profiles").update(base).eq("workspace_id", ws.id));
   if (error) return { error: "We couldn't save the profile. Please try again." };
   refresh();
   return { ok: "Saved" };
@@ -131,7 +151,7 @@ export async function inviteMember(_: FormState, fd: FormData): Promise<FormStat
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
   refresh();
   return {
-    ok: `Invite ready for ${email}. Email sending isn't switched on yet, so copy the link and send it yourself. It works once and expires in 7 days.`,
+    ok: `Invite ready for ${email}. Copy the link and send it to them. It works once and expires in 7 days.`,
     link: `${origin}/invite/${token}`,
   };
 }

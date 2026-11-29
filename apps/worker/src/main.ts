@@ -5,6 +5,7 @@ import { once } from "node:events";
 import { Logger, run, type LogLevel, type Runner } from "graphile-worker";
 import { findLocalBusinesses, OSM_ATTRIBUTION } from "@climbos/leads";
 import { auditSite, pageSpeed } from "@climbos/seo";
+import { makeBlueskyOpener } from "./bluesky";
 import { ConfigError, readConfig } from "./config";
 import { CRONTAB } from "./crontab";
 import { createDatabase, createPool, pgTransact } from "./db";
@@ -66,6 +67,7 @@ async function main() {
       connectionsKey: config.social.connectionsKey,
       refreshClients: config.social.refreshClients,
       storage: config.social.storage,
+      ...(config.social.bluesky ? { blueskySession: makeBlueskyOpener(config.social.bluesky) } : {}),
       // Long enough to download or upload a large video in one request.
       fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(10 * 60_000) }) as never,
     },

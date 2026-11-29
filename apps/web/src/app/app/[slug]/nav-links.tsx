@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { IconCalendar, IconChart, IconChat, IconLayout, IconCoins, IconFlask, IconHome, IconInbox, IconMail, IconSettings, IconSpark, IconTarget, IconTrend, IconUsers } from "@/components/icons";
-import { IconBellLine, IconCard, IconCode, IconCompass, IconMegaphone } from "./nav-icons";
+import { IconBellLine, IconCard, IconCompass, IconMegaphone } from "./nav-icons";
 
 export type NavItem = { href: string; label: string; icon: typeof IconHome; keywords?: string };
 export type NavSection = { label: string | null; items: NavItem[] };
@@ -24,7 +24,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     label: "Engage",
     items: [
-      { href: "/journeys", label: "Journeys", icon: IconMail, keywords: "email follow-up automation review requests sending domain" },
+      { href: "/journeys", label: "Journeys", icon: IconMail, keywords: "email follow-up automation review requests" },
       { href: "/calendar", label: "Content", icon: IconCalendar, keywords: "calendar social posts" },
       { href: "/pages", label: "Landing pages", icon: IconLayout, keywords: "forms puck" },
     ],
@@ -46,7 +46,6 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/approvals", label: "Approvals", icon: IconInbox, keywords: "inbox pending" },
       { href: "/notifications", label: "Notifications", icon: IconBellLine, keywords: "alerts" },
       { href: "/billing", label: "Billing", icon: IconCard, keywords: "plan credits invoices" },
-      { href: "/developers", label: "Developers", icon: IconCode, keywords: "api keys webhooks mcp" },
       { href: "/team", label: "Team", icon: IconUsers, keywords: "members invite" },
       { href: "/settings", label: "Business profile", icon: IconSettings, keywords: "settings" },
     ],

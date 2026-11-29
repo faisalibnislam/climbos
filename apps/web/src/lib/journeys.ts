@@ -103,7 +103,7 @@ export function preview(
 }
 
 function friendly(m: string): string {
-  if (m.includes("{{address}}")) return "Add your postal address in the settings: every marketing email has to show it.";
+  if (m.includes("{{address}}")) return "Add your postal address in the business profile: every marketing email has to show it.";
   if (m.includes("{{link}}")) return "This step uses {{link}}. Add the link in the settings.";
   if (m.includes("no subject")) return "Add a subject line.";
   return m;

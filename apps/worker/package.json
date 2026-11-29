@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@atproto/oauth-client-node": "0.5.16",
     "@climbos/ads": "workspace:*",
     "@climbos/journeys": "workspace:*",
     "@climbos/leads": "workspace:*",

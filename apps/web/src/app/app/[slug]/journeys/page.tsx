@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageHeader, PageSkeleton } from "../page-header";
 import { CreateJourneyForm } from "./create-journey-form";
-import { SendingDomainCard } from "../polish-cards";
+import { SendingFromNote } from "../polish-cards";
 
 export const metadata: Metadata = { title: "Journeys" };
 
@@ -110,7 +110,7 @@ async function JourneysContent({ params }: { params: Promise<{ slug: string }> }
             </table>
           </Card>
         )}
-        <SendingDomainCard slug={slug} workspaceId={ws.id} canEdit={canEdit} />
+        <SendingFromNote workspaceId={ws.id} />
       </div>
     </>
   );

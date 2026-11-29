@@ -1,7 +1,9 @@
-// Outreach batches (sent from the owner's mailbox through OpenOutreach):
-// template variables, rendering, step checks, and how a lead's state in
-// OpenOutSend maps to a climbOS outreach item. Pure functions, shared by the
-// web app (preview, checks) and the worker (what is actually pushed).
+// Outreach batches, sent through climbOS managed sending (the shared
+// OpenOutreach bridge and its mailbox pool) or the workspace's own Gmail or
+// Outlook mailbox: template variables, rendering, step checks, the pool's
+// warm-up, the sending window, and how a lead's state in OpenOutSend maps to a
+// climbOS outreach item. Pure functions, shared by the web app (preview,
+// checks, admin console) and the worker (what is actually sent).
 
 export const OUTREACH_VARIABLES = ["first_name", "last_name", "full_name", "company", "title", "website", "city"] as const;
 export type OutreachVariable = (typeof OUTREACH_VARIABLES)[number];
@@ -67,12 +69,23 @@ export function stepsProblem(steps: unknown): string | null {
 
 export type ComposedEmails = { subject: string; bodies: string[] };
 
+/** The line every email ends with when there is a signed unsubscribe link. */
+export function unsubscribeLine(url: string): string {
+  return `Not interested? Unsubscribe here and you won't hear from us again: ${url}`;
+}
+
 /**
  * The exact emails one person gets: subject and every body rendered, each body
- * ending with the sender name and postal address. OpenOutSend adds its own
- * "reply stop" line and unsubscribe header after that.
+ * ending with the sender name and postal address and, when given, a signed
+ * unsubscribe link. Managed sending (OpenOutSend) adds its own "reply stop"
+ * line and unsubscribe header after that.
  */
-export function composeEmails(steps: OutreachStep[], vars: OutreachVars, footer: OutreachFooter): ComposedEmails | { missing: OutreachVariable[] } {
+export function composeEmails(
+  steps: OutreachStep[],
+  vars: OutreachVars,
+  footer: OutreachFooter,
+  opts: { unsubscribeUrl?: string } = {},
+): ComposedEmails | { missing: OutreachVariable[] } {
   const missing = new Set<OutreachVariable>();
   const take = (t: string) => {
     const r = renderTemplate(t, vars);
@@ -81,9 +94,135 @@ export function composeEmails(steps: OutreachStep[], vars: OutreachVars, footer:
   };
   const subject = take(steps[0]?.subject ?? "").replace(/\s+/g, " ").trim();
   const sign = `${footer.senderName.trim()}\n${footer.postalAddress.trim()}`;
-  const bodies = steps.map((s) => `${take(s.body).trim()}\n\n--\n${sign}`);
+  const optOut = opts.unsubscribeUrl ? `\n\n${unsubscribeLine(opts.unsubscribeUrl)}` : "";
+  const bodies = steps.map((s) => `${take(s.body).trim()}\n\n--\n${sign}${optOut}`);
   if (missing.size) return { missing: [...missing] };
   return { subject, bodies };
+}
+
+// ---------------------------------------------------------------------------
+// Sending channels
+// ---------------------------------------------------------------------------
+
+export type OutreachChannel = "managed" | "gmail" | "outlook";
+
+export const CHANNEL_LABEL: Record<OutreachChannel, string> = {
+  managed: "climbOS managed sending",
+  gmail: "Gmail",
+  outlook: "Outlook",
+};
+
+/** The From display name on managed mail: "Ann at Acme via climbOS" (one line, at most 120 characters). */
+export function managedFromName(senderName: string): string {
+  const name = senderName.replace(/[\x00-\x1f\x7f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 108);
+  return name ? `${name} via climbOS` : "climbOS";
+}
+
+// ---------------------------------------------------------------------------
+// The managed mailbox pool: warm-up
+// ---------------------------------------------------------------------------
+
+/**
+ * First contacts a day for each warm-up stage (1 to 5). A new mailbox starts at
+ * stage 1. OpenOutSend also measures its own warm-safe capacity from the Sent
+ * folder (from 5 a day, ×1.25 a day); the bridge sends the smaller of the two.
+ */
+export const WARMUP_STAGE_CAPS = [5, 10, 20, 30, 40] as const;
+
+export type PoolMailboxStatus = "active" | "paused" | "retired";
+
+/** The cap climbOS hands the bridge for one box: 0 unless active, else the smaller of the admin's cap and the stage's. */
+export function poolMailboxCap(m: { daily_cap: number; warmup_stage: number; status: PoolMailboxStatus | string }): number {
+  if (m.status !== "active") return 0;
+  const stage = Math.min(Math.max(Math.trunc(m.warmup_stage) || 1, 1), WARMUP_STAGE_CAPS.length);
+  return Math.max(0, Math.min(m.daily_cap, WARMUP_STAGE_CAPS[stage - 1]!));
+}
+
+export type WarmupDecision = { action: "hold" } | { action: "advance"; stage: number } | { action: "pause"; reason: string };
+
+/** Bounce rate that pauses a pool mailbox (over at least MIN_SAMPLE sends in 7 days). */
+export const PAUSE_BOUNCE_RATE = 0.08;
+/** Opt-out (unsubscribe, "stop") rate that pauses a pool mailbox. */
+export const PAUSE_OPT_OUT_RATE = 0.05;
+const MIN_SAMPLE = 20;
+const ADVANCE_BOUNCE_RATE = 0.03;
+const ADVANCE_OPT_OUT_RATE = 0.02;
+const STAGE_DAYS = 7;
+
+/**
+ * What the worker does with an active pool mailbox's warm-up, from its last 7
+ * days: pause it when bounces or opt-outs run high, move it up a stage after a
+ * clean week at the current stage with real volume, otherwise hold.
+ */
+export function warmupDecision(m: {
+  warmup_stage: number;
+  stage_changed_at: string | Date;
+  sent_7d: number;
+  bounced_7d: number;
+  opted_out_7d: number;
+  now?: Date;
+}): WarmupDecision {
+  const now = m.now ?? new Date();
+  const sent = Math.max(0, m.sent_7d);
+  if (sent >= MIN_SAMPLE) {
+    if (m.bounced_7d / sent >= PAUSE_BOUNCE_RATE) return { action: "pause", reason: `Bounces were ${Math.round((m.bounced_7d / sent) * 100)}% of sends in the last 7 days.` };
+    if (m.opted_out_7d / sent >= PAUSE_OPT_OUT_RATE) return { action: "pause", reason: `Opt-outs were ${Math.round((m.opted_out_7d / sent) * 100)}% of sends in the last 7 days.` };
+  }
+  if (m.warmup_stage >= WARMUP_STAGE_CAPS.length) return { action: "hold" };
+  const days = (now.getTime() - new Date(m.stage_changed_at).getTime()) / 86_400_000;
+  const stageCap = WARMUP_STAGE_CAPS[Math.max(0, m.warmup_stage - 1)]!;
+  const enoughVolume = sent >= Math.max(MIN_SAMPLE, stageCap * 3);
+  if (days >= STAGE_DAYS && enoughVolume && m.bounced_7d / sent < ADVANCE_BOUNCE_RATE && m.opted_out_7d / sent < ADVANCE_OPT_OUT_RATE) {
+    return { action: "advance", stage: m.warmup_stage + 1 };
+  }
+  return { action: "hold" };
+}
+
+// ---------------------------------------------------------------------------
+// Own mailbox: the sending window and pacing
+// ---------------------------------------------------------------------------
+
+/** Working hours for own-mailbox sends, in the business's time zone (Monday to Friday). */
+export const SEND_WINDOW = { startHour: 8, endHour: 18 } as const;
+
+function localParts(now: Date, timeZone: string): { weekday: number; hour: number; minute: number } {
+  let tz = timeZone;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+  } catch {
+    tz = "UTC";
+  }
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(now);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(get("weekday"));
+  return { weekday, hour: Number(get("hour")), minute: Number(get("minute")) };
+}
+
+/** True on a weekday between 08:00 and 18:00 where the business is (UTC when its time zone is unknown). */
+export function inSendWindow(now: Date, timeZone: string | null | undefined): boolean {
+  const p = localParts(now, timeZone || "UTC");
+  return p.weekday >= 1 && p.weekday <= 5 && p.hour >= SEND_WINDOW.startHour && p.hour < SEND_WINDOW.endHour;
+}
+
+/** How many first emails to send in this 10-minute run so the day's allowance spreads over the window instead of going out at once. */
+export function firstEmailsThisRun(remainingToday: number, now: Date, timeZone: string | null | undefined, runMinutes = 10): number {
+  if (remainingToday <= 0 || !inSendWindow(now, timeZone)) return 0;
+  const p = localParts(now, timeZone || "UTC");
+  const minutesLeft = Math.max(runMinutes, (SEND_WINDOW.endHour - p.hour) * 60 - p.minute);
+  const runsLeft = Math.max(1, Math.floor(minutesLeft / runMinutes));
+  return Math.min(remainingToday, Math.max(1, Math.ceil(remainingToday / runsLeft)));
+}
+
+/** `from` plus n working days (Monday to Friday), at the same time of day, in UTC. */
+export function addWorkingDays(from: Date, n: number): Date {
+  const d = new Date(from.getTime());
+  let left = Math.max(0, Math.trunc(n));
+  while (left > 0) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    const day = d.getUTCDay();
+    if (day !== 0 && day !== 6) left -= 1;
+  }
+  return d;
 }
 
 /** How many people in a batch lack a variable the templates use without a fallback. */
@@ -98,7 +237,7 @@ export function missingCounts(steps: OutreachStep[], people: OutreachVars[]): Pa
 }
 
 // ---------------------------------------------------------------------------
-// The bridge connection
+// The managed bridge (set up by platform staff in the admin console)
 // ---------------------------------------------------------------------------
 
 /**
@@ -112,7 +251,7 @@ export function bridgeUrlProblem(raw: string): string | null {
   try {
     u = new URL(raw.trim());
   } catch {
-    return "Enter the bridge's full URL, for example http://climbos-oo-acme.internal:8080.";
+    return "Enter the bridge's full URL, for example http://climbos-outreach.internal:8080.";
   }
   if (u.username || u.password) return "Leave the token out of the URL.";
   if (u.search || u.hash) return "Leave query strings out of the URL.";
@@ -151,6 +290,8 @@ export type BridgeLead = {
   /** A worded "stop" / "unsubscribe" in a reply (the bridge also suppresses the address). */
   stop_requested?: boolean;
   reply_excerpt?: string | null;
+  /** The pool mailbox the thread went out from. */
+  mailbox?: string | null;
 };
 
 /** The climbOS item status a bridge lead is in. */

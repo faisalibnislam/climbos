@@ -6,11 +6,12 @@ import { networkForProvider, RULES, type Network, type OAuthNetwork } from "@cli
 import { disconnectSocial, makeSocialPrimary } from "@/app/social-actions";
 import { Button, buttonClass, Card, Eyebrow, Pill } from "@/components/ui";
 import { IconArrowRight } from "@/components/icons";
-import { oauthConfigured, oauthEnvNames } from "@/lib/social";
+import { blueskyConfigured } from "@/lib/bluesky-oauth";
+import { oauthConfigured } from "@/lib/social";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageHeader, PageSkeleton } from "../../page-header";
-import { BlueskyForm } from "./bluesky-form";
+import { BlueskyConnect } from "./bluesky-form";
 
 export const metadata: Metadata = { title: "Social connections" };
 
@@ -27,7 +28,7 @@ export default function SocialConnections({ params, searchParams }: { params: Pa
 
 // The networks in the order shown, and the sign-in flow each one uses.
 const SECTIONS: { network: Network; flow: OAuthNetwork | "bluesky"; note: string }[] = [
-  { network: "bluesky", flow: "bluesky", note: "Connect with your handle and an app password." },
+  { network: "bluesky", flow: "bluesky", note: "Sign in with Bluesky and approve climbOS." },
   { network: "linkedin", flow: "linkedin", note: "Posts as you. Posting as a company Page needs LinkedIn's Community Management access." },
   { network: "x", flow: "x", note: "Posts text and images to your X account." },
   { network: "facebook", flow: "facebook", note: "Pick the Pages to connect. Instagram accounts linked to those Pages connect too." },
@@ -35,13 +36,12 @@ const SECTIONS: { network: Network; flow: OAuthNetwork | "bluesky"; note: string
   { network: "threads", flow: "threads", note: "Posts text, images and videos to your Threads profile." },
 ];
 
-const DEVELOPER: Record<OAuthNetwork, string> = { linkedin: "LinkedIn", x: "X", facebook: "Meta", threads: "Meta (a Threads app)" };
-
 const ERRORS: Record<string, string> = {
   expired: "The sign-in took too long or was opened twice. Try again.",
   cancelled: "Connecting was cancelled.",
   permission: "Only owners and editors can connect accounts.",
-  "not-configured": "That network isn't set up on this server yet.",
+  "not-configured": "That network isn't available right now. Try again later.",
+  "bluesky-handle": "We couldn't find that Bluesky account. Check the handle, or leave it empty to sign in on bsky.social.",
   "no-accounts": "That login didn't give access to any account climbOS can post to.",
   failed: "We couldn't finish connecting. Try again.",
   unknown: "Unknown network.",
@@ -69,8 +69,8 @@ async function Content({ params, searchParams }: { params: Params; searchParams:
     if (n) byNetwork.set(n, [...(byNetwork.get(n) ?? []), c]);
   }
   const canEdit = ws.role !== "viewer";
-  const keySet = Boolean(process.env.CONNECTIONS_KEY);
-  const error = ERRORS[one(sp.error)];
+  const errorKey = one(sp.error);
+  const error = Object.hasOwn(ERRORS, errorKey) ? ERRORS[errorKey] : undefined;
   const connected = one(sp.connected);
 
   return (
@@ -87,15 +87,12 @@ async function Content({ params, searchParams }: { params: Params; searchParams:
       <div className="flex max-w-3xl flex-col gap-4 p-6">
         {error ? <p className="rounded-md bg-red-soft px-3 py-2 text-[13px] text-red">{error}</p> : null}
         {connected ? <p className="rounded-md bg-lime-soft px-3 py-2 text-[13px] text-sage">Connected.</p> : null}
-        {!keySet ? (
-          <p className="rounded-md bg-amber-soft px-3 py-2 text-[13px] text-amber">
-            Connections are switched off on this server until CONNECTIONS_KEY is set.
-          </p>
-        ) : null}
 
         {SECTIONS.map(({ network, flow, note }) => {
           const conns = byNetwork.get(network) ?? [];
-          const configured = flow === "bluesky" ? keySet : oauthConfigured(flow);
+          const configured = flow === "bluesky" ? blueskyConfigured() : oauthConfigured(flow);
+          // A network this server can't offer stays hidden unless an account is already connected (so it can be removed).
+          if (!configured && !conns.length) return null;
           const primaryId = (conns.find((c) => c.settings?.primary === true) ?? conns.find((c) => c.status === "connected"))?.id;
           return (
             <Card key={network} className="flex flex-col gap-3 p-4">
@@ -104,22 +101,12 @@ async function Content({ params, searchParams }: { params: Params; searchParams:
                   <h2 className="text-[15px]">{RULES[network].label}</h2>
                   <p className="text-xs text-fg-2">{note}</p>
                 </div>
-                {canEdit && flow !== "bluesky" && network !== "instagram" ? (
-                  configured ? (
-                    <a href={`/api/connections/social/${flow}/start?ws=${encodeURIComponent(slug)}`} className={buttonClass(conns.length ? "secondary" : "primary", "sm")}>
-                      {conns.length ? "Connect another" : `Connect ${RULES[network].label}`}
-                    </a>
-                  ) : (
-                    <Pill tone="neutral">Needs setup</Pill>
-                  )
+                {canEdit && configured && flow !== "bluesky" && network !== "instagram" ? (
+                  <a href={`/api/connections/social/${flow}/start?ws=${encodeURIComponent(slug)}`} className={buttonClass(conns.length ? "secondary" : "primary", "sm")}>
+                    {conns.length ? "Connect another" : `Connect ${RULES[network].label}`}
+                  </a>
                 ) : null}
               </div>
-
-              {!configured && flow !== "bluesky" && network !== "instagram" ? (
-                <p className="text-xs text-fg-3">
-                  The server owner registers a developer app with {DEVELOPER[flow]} and sets {oauthEnvNames(flow).join(" and ")}.
-                </p>
-              ) : null}
 
               {network === "instagram" && !conns.length ? (
                 <p className="text-xs text-fg-3">Connect Facebook above; linked Instagram accounts appear here.</p>
@@ -156,7 +143,7 @@ async function Content({ params, searchParams }: { params: Params; searchParams:
                 </ul>
               ) : null}
 
-              {network === "bluesky" && canEdit && keySet ? <BlueskyForm slug={slug} /> : null}
+              {network === "bluesky" && canEdit && configured ? <BlueskyConnect slug={slug} again={conns.length > 0} /> : null}
             </Card>
           );
         })}

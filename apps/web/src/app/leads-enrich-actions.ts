@@ -48,7 +48,7 @@ export async function enrichSelected(_: BulkState, fd: FormData): Promise<BulkSt
     return { requestId: String(data), ok: `Enriching ${ids.length} compan${ids.length === 1 ? "y" : "ies"} in the background.` };
   }
   if (ids.length > INLINE_ENRICH_MAX) {
-    return { error: `Without the background worker, enrich up to ${INLINE_ENRICH_MAX} companies at a time.` };
+    return { error: `Enrich up to ${INLINE_ENRICH_MAX} companies at a time.` };
   }
   const user = await currentUser();
   const { data: rows } = await supabase.from("companies").select("id, domain, website").eq("workspace_id", r.ws.id).in("id", ids);

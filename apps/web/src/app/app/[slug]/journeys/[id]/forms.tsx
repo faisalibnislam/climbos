@@ -34,7 +34,7 @@ export function SettingsForm({ slug, id, values, locked }: { slug: string; id: s
         <Field label="Name">
           <input name="name" defaultValue={values.name} required maxLength={120} className={inputClass} />
         </Field>
-        <Field label="From name" hint="Shown as the sender. Defaults to your business name.">
+        <Field label="From name" hint="Shown as the sender. Leave empty to use the sender name in your business profile.">
           <input name="from_name" defaultValue={values.from_name ?? ""} maxLength={120} className={inputClass} />
         </Field>
         <Field label="Reply-to address" hint="Replies go here.">
@@ -44,7 +44,7 @@ export function SettingsForm({ slug, id, values, locked }: { slug: string; id: s
           <input name="link_url" defaultValue={values.link_url ?? ""} placeholder="https://" className={inputClass} />
         </Field>
         <div className="sm:col-span-2">
-          <Field label="Postal address" hint="The law needs it in the footer of every marketing email.">
+          <Field label="Postal address" hint="The law needs it in the footer of every marketing email. Leave empty to use the one in your business profile.">
             <textarea name="postal_address" defaultValue={values.postal_address ?? ""} maxLength={500} rows={2} className={textareaClass} />
           </Field>
         </div>

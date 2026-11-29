@@ -4,3 +4,28 @@ packages:
 onlyBuiltDependencies:
   - sharp
   - unrs-resolver
+# The AT Protocol OAuth client's dependency tree, held to releases at least two
+# weeks old (as of 2026-11-29) so a fresh publish can't slip into the build.
+overrides:
+  "@atproto-labs/did-resolver": 0.3.13
+  "@atproto-labs/fetch-node": 0.4.5
+  "@atproto-labs/fetch": 0.4.2
+  "@atproto-labs/handle-resolver-node": 0.2.17
+  "@atproto-labs/handle-resolver": 0.4.10
+  "@atproto-labs/identity-resolver": 0.4.13
+  "@atproto-labs/pipe": 0.2.5
+  "@atproto-labs/simple-store-memory": 0.2.6
+  "@atproto-labs/simple-store": 0.5.1
+  "@atproto/common-web": 0.5.17
+  "@atproto/did": 0.5.6
+  "@atproto/jwk": 0.7.4
+  "@atproto/jwk-jose": 0.2.4
+  "@atproto/jwk-webcrypto": 0.3.4
+  "@atproto/lex-data": 0.1.10
+  "@atproto/lex-json": 0.1.9
+  "@atproto/lexicon": 0.7.19
+  "@atproto/oauth-client": 0.9.3
+  "@atproto/oauth-resolver": 0.0.3
+  "@atproto/oauth-types": 0.7.7
+  "@atproto/syntax": 0.7.7
+  "@atproto/xrpc": 0.8.18

@@ -32,7 +32,7 @@ export type PushSubscriptionJson = { endpoint?: string; keys?: { p256dh?: string
 
 /** Saves this browser's push subscription for the signed-in person. */
 export async function savePushSubscription(sub: PushSubscriptionJson, userAgent: string): Promise<{ error?: string }> {
-  if (!pushConfigured()) return { error: "Push notifications aren't set up on this server." };
+  if (!pushConfigured()) return { error: "Browser notifications are coming soon." };
   const endpoint = sub.endpoint ?? "";
   const p256dh = sub.keys?.p256dh ?? "";
   const auth = sub.keys?.auth ?? "";
@@ -56,7 +56,7 @@ export async function removePushSubscription(endpoint: string): Promise<void> {
 export async function sendTestPush(slug: string): Promise<{ error?: string; sent?: number }> {
   const user = await currentUser();
   if (!user) return { error: "Sign in first." };
-  if (!pushConfigured()) return { error: "Push notifications aren't set up on this server." };
+  if (!pushConfigured()) return { error: "Browser notifications are coming soon." };
   const sent = await pushToUser(user.id, {
     title: "climbOS notifications are on",
     body: "You'll get approvals, finished audits and new leads here.",

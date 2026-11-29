@@ -5,7 +5,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Contact } from "@climbos/messaging";
 import type { ClaimedEnrollment, ReceiptRow, ReceiptStatus, RunnerJourney, RunnerStore } from "./runner";
-import { journeyFromRows, type JourneyRow, type StepRow } from "./rows";
+import { journeyFromRows, type JourneyRow, type SenderDefaults, type StepRow } from "./rows";
 
 export function supabaseRunnerStore(db: SupabaseClient): RunnerStore {
   return {
@@ -29,10 +29,12 @@ export function supabaseRunnerStore(db: SupabaseClient): RunnerStore {
       if (!j) return null;
       const { data: steps } = await db.from("journey_steps").select("*").eq("journey_id", journeyId).order("position").order("created_at");
       const business = (j.workspaces as { name: string } | null)?.name ?? "";
+      // The business profile's sender name and postal address fill what the journey leaves empty.
+      const { data: profile } = await db.from("business_profiles").select("sender_name, postal_address").eq("workspace_id", j.workspace_id).maybeSingle();
       // The workspace's own verified domain, when it has one (sending_domains).
       const { data: own } = await db.rpc("workspace_from_address", { ws: j.workspace_id });
       const fromEmail = typeof own === "string" && own ? own : null;
-      return { ...journeyFromRows(j as JourneyRow, (steps ?? []) as StepRow[], business), fromEmail } as RunnerJourney;
+      return { ...journeyFromRows(j as JourneyRow, (steps ?? []) as StepRow[], business, (profile ?? {}) as SenderDefaults), fromEmail } as RunnerJourney;
     },
 
     async loadContact(contactId) {

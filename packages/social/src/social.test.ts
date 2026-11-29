@@ -16,6 +16,7 @@ import {
   publisherFor,
   utf8Length,
   validatePost,
+  type BlueskySession,
   type FetchLike,
   type FetchResponse,
 } from "./index";
@@ -166,25 +167,30 @@ function fakeFetch(routes: Record<string, (call: Call) => { status?: number; jso
   return { fetch, calls };
 }
 
-const SESSION = { accessJwt: "jwt-123", did: "did:plc:me", handle: "acme.bsky.social" };
+/** A stand-in for the OAuth client's session: it adds the DPoP-bound headers the real one would. */
+const oauthSession = (fetch: FetchLike, pds = "https://pds.test"): BlueskySession => ({
+  did: "did:plc:me",
+  handle: "acme.bsky.social",
+  pds,
+  xrpc: (path, init) => fetch(`${pds}${path}`, { ...init, headers: { ...init?.headers, authorization: "DPoP at-123", dpop: "proof" } }),
+});
 const NOW = () => new Date("2026-12-01T09:00:00.000Z");
 
 describe("blueskyPublisher", () => {
-  it("logs in, then creates a post with link and tag facets", async () => {
+  it("creates a post with link and tag facets through the OAuth session", async () => {
     const { fetch, calls } = fakeFetch({
-      "com.atproto.server.createSession": () => ({ json: SESSION }),
       "com.atproto.identity.resolveHandle": () => ({ json: { did: "did:plc:ana" } }),
       "com.atproto.repo.createRecord": () => ({ json: { uri: "at://did:plc:me/app.bsky.feed.post/3kabc", cid: "bafy" } }),
     });
-    const p = blueskyPublisher({ identifier: "acme.bsky.social", appPassword: "app-pass", fetch, now: NOW });
+    const p = blueskyPublisher({ session: oauthSession(fetch), fetch, now: NOW });
     const text = "Café open ☕ https://acme.com/menu #coffee with @ana.bsky.social";
     const result = await p.publish({ text, langs: ["en"] });
     expect(result).toEqual({ network: "bluesky", id: "at://did:plc:me/app.bsky.feed.post/3kabc", url: "https://bsky.app/profile/acme.bsky.social/post/3kabc" });
 
-    expect(calls[0]!.url).toBe("https://bsky.social/xrpc/com.atproto.server.createSession");
-    expect(JSON.parse(calls[0]!.body as string)).toEqual({ identifier: "acme.bsky.social", password: "app-pass" });
+    expect(calls.some((c) => c.url.includes("createSession"))).toBe(false);
     const create = calls.find((c) => c.url.endsWith("com.atproto.repo.createRecord"))!;
-    expect(create.headers?.authorization).toBe("Bearer jwt-123");
+    expect(create.url).toBe("https://pds.test/xrpc/com.atproto.repo.createRecord");
+    expect(create.headers?.authorization).toBe("DPoP at-123");
     const body = JSON.parse(create.body as string);
     expect(body.repo).toBe("did:plc:me");
     expect(body.collection).toBe("app.bsky.feed.post");
@@ -201,11 +207,10 @@ describe("blueskyPublisher", () => {
   it("uploads images and embeds them", async () => {
     const { fetch, calls } = fakeFetch({
       "cdn.test": () => ({ bytes: new Uint8Array([1, 2, 3]), type: "image/png" }),
-      "com.atproto.server.createSession": () => ({ json: SESSION }),
       "com.atproto.repo.uploadBlob": () => ({ json: { blob: { $type: "blob", ref: { $link: "bafyimg" }, mimeType: "image/png", size: 3 } } }),
       "com.atproto.repo.createRecord": () => ({ json: { uri: "at://did:plc:me/app.bsky.feed.post/3kimg", cid: "bafy" } }),
     });
-    const p = blueskyPublisher({ identifier: "acme.bsky.social", appPassword: "x", fetch, service: "https://pds.test/" });
+    const p = blueskyPublisher({ session: oauthSession(fetch), fetch });
     await p.publish({ text: "New stock", media: [{ url: "https://cdn.test/a.png", altText: "Shelves" }] });
     const upload = calls.find((c) => c.url.endsWith("uploadBlob"))!;
     expect(upload.url).toBe("https://pds.test/xrpc/com.atproto.repo.uploadBlob");
@@ -215,12 +220,13 @@ describe("blueskyPublisher", () => {
   });
 
   it("explains failures in plain English and refuses invalid posts before any request", async () => {
-    const bad = fakeFetch({ "createSession": () => ({ status: 401, json: { error: "AuthenticationRequired" } }) });
-    await expect(blueskyPublisher({ identifier: "a", appPassword: "b", fetch: bad.fetch }).publish({ text: "Hi" })).rejects.toThrow(
-      "Bluesky didn't accept the handle or app password.",
-    );
+    const bad = fakeFetch({ "createRecord": () => ({ status: 401, json: { error: "invalid_token" } }) });
+    await expect(blueskyPublisher({ session: oauthSession(bad.fetch), fetch: bad.fetch }).publish({ text: "Hi" })).rejects.toMatchObject({
+      message: "Bluesky signed climbOS out of this account. Reconnect it.",
+      status: 401,
+    });
     const none = fakeFetch({});
-    await expect(blueskyPublisher({ identifier: "a", appPassword: "b", fetch: none.fetch }).publish({ text: "a".repeat(301) })).rejects.toBeInstanceOf(PublishError);
+    await expect(blueskyPublisher({ session: oauthSession(none.fetch), fetch: none.fetch }).publish({ text: "a".repeat(301) })).rejects.toBeInstanceOf(PublishError);
     expect(none.calls).toHaveLength(0);
   });
 

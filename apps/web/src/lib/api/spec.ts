@@ -458,7 +458,7 @@ export function buildOpenApi(serverUrl: string): Json {
       version: API_VERSION,
       description: [
         "The climbOS REST API reads and writes one workspace's growth data: contacts, companies, deals, daily metrics, the growth plan and experiments.",
-        "Create a key under **Developers** in the app (owners only) and send it as `Authorization: Bearer cos_...`. Each key belongs to one workspace and carries scopes.",
+        "Ask climbOS support for a key for your workspace and send it as `Authorization: Bearer cos_...`. Each key belongs to one workspace and carries scopes.",
         `Each key may make ${RATE_LIMIT_PER_MINUTE} requests a minute; responses carry \`RateLimit-Limit\`, \`RateLimit-Remaining\` and \`RateLimit-Reset\` headers, and a 429 comes with \`Retry-After\`.`,
         "Lists return `{ data, next_cursor }`; pass `next_cursor` back as `cursor` for the next page. Errors are `{ error: { code, message } }`.",
         "The same key also works with the climbOS MCP server at `/api/mcp` (Streamable HTTP), so Claude and other AI assistants can use your data.",
@@ -477,7 +477,7 @@ export function buildOpenApi(serverUrl: string): Json {
       ),
     },
     components: {
-      securitySchemes: { apiKey: { type: "http", scheme: "bearer", bearerFormat: "cos_<64 hex characters>", description: "A workspace API key from Developers in the app." } },
+      securitySchemes: { apiKey: { type: "http", scheme: "bearer", bearerFormat: "cos_<64 hex characters>", description: "A workspace API key, issued by climbOS support." } },
       responses: { Error: { description: "Error", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } } },
       schemas,
     },
