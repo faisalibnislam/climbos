@@ -1,7 +1,8 @@
 # Fly.io config for the Climbos worker. Deploy from the repository root:
 #   fly deploy --config apps/worker/fly.toml
 # Secrets (fly secrets set ...): DATABASE_URL, and optionally DATABASE_CA_CERT,
-# PAGESPEED_API_KEY. See apps/worker/.env.example.
+# PAGESPEED_API_KEY, SENTRY_DSN and the journeys group. See
+# apps/worker/.env.example and docs/deploy.md.
 
 app = "climbos-worker"
 primary_region = "iad"
