@@ -78,9 +78,20 @@ v="$(pulled JOURNEYS_FROM_EMAIL)"; put JOURNEYS_FROM_EMAIL "${v:-hello@climbos.a
 
 echo
 echo "Paste each value from your password manager (hidden). Required ones can't be skipped."
+echo "For CONNECTIONS_KEY and UNSUBSCRIBE_SECRET you can type: new"
+echo "  That makes a fresh random value and saves it in Vercel production too (replacing the old one)."
+echo "  Only do this when you don't have the current value: anything sealed or signed with the old one stops working."
+REPLACED_IN_VERCEL=""
 for n in $REQUIRED; do
   v="$(pulled "$n")"
   while [ -z "$v" ]; do v="$(ask "$n (required): ")"; done
+  if [ "$v" = "new" ] && { [ "$n" = "CONNECTIONS_KEY" ] || [ "$n" = "UNSUBSCRIBE_SECRET" ]; }; then
+    v="$(openssl rand -base64 32)"
+    printf "%s" "$v" | vercel env add "$n" production --sensitive --force --scope "$SCOPE" >/dev/null 2>"$TMP/add.err" || {
+      echo "Couldn't save $n in Vercel:"; awk 'NF && !/=/' "$TMP/add.err" | tail -3; exit 1; }
+    REPLACED_IN_VERCEL="${REPLACED_IN_VERCEL}${REPLACED_IN_VERCEL:+, }$n"
+    echo "  Made a new $n and saved it in Vercel production."
+  fi
   put "$n" "$v"
 done
 for n in $OPTIONAL; do
@@ -97,4 +108,5 @@ unset pw v
 fly secrets import --stage --app "$APP" < "$TMP/fly.env" >/dev/null
 echo
 echo "Staged on $APP: $STAGED"
+[ -n "$REPLACED_IN_VERCEL" ] && echo "Replaced in Vercel production: $REPLACED_IN_VERCEL (redeploy the web app so it uses them)."
 echo "Done. They apply on the next deploy."
