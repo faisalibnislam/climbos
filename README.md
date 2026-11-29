@@ -1,6 +1,6 @@
 # Climbos
 
-An open-source growth and marketing stack for small businesses.
+An open-source growth and marketing stack for small businesses: stores, service businesses and SaaS.
 
 Climbos connects to a business's website, store, ads and email, works out what is holding growth back, and proposes a costed plan. The owner approves anything that goes live, and every action is measured afterwards.
 
@@ -19,6 +19,7 @@ Climbos connects to a business's website, store, ads and email, works out what i
 9. Forecasting and business planning
 10. AI growth strategist
 11. Growth experimentation engine
+12. Customer insights
 
 ## How it's built
 

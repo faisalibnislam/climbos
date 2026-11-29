@@ -13,7 +13,14 @@ Status: plan only, nothing built. Written 2026-11-29. This is a fresh start: no 
 | Sign-in | **Login with Google** |
 | Email | **Resend** |
 | AI | **Included by default, paid with credits; bring-your-own-key as an advanced option.** Any provider behind one layer. |
-| Audience | **Many businesses**, any industry; ecommerce and Shopify first-class |
+| Audience | **Many businesses**, any industry |
+| First business types | **Ecommerce, local and service businesses, SaaS** (through Stripe). Others follow. |
+| First countries | **US, UK, Canada, Australia.** English only. Built to UK privacy rules from the start so the EU can follow. |
+| Billing | **Polar** (it is the legal seller and handles sales tax and VAT) |
+| Pricing | **Monthly plans that include a credit allowance, plus credit top-ups.** Credits pay for AI and paid data. Calls on a customer's own AI key use no credits. |
+| Customer email domain | **Both:** a shared Climbos sending domain to start, the customer's own verified domain as an upgrade |
+| Modules | The 11 listed, plus **customer insights as module 12** |
+| Contributors | **Contributor agreement (CLA)**, signed once on GitHub |
 
 ## 2. What the deeper review found
 
@@ -79,7 +86,7 @@ A business with no connected money source still gets a plan, with every figure m
 | Crawling | Plain fetch + HTML parsing in Convex actions for most pages; a crawl API (Firecrawl or similar) for JavaScript-heavy sites | No headless browser inside Convex: actions have 512 MiB and 10 minutes ✔ |
 | SEO data | Search Console, PageSpeed/CrUX (free); DataForSEO (pay per call) | Metered per workspace |
 | Forecasting | TypeScript (seasonal naive, exponential smoothing, Theta) with backtests | Daily series are small. No Python service at first. |
-| Billing | Open (section 9) | |
+| Billing | Polar: subscriptions, credit top-ups, webhooks into a credit ledger in Convex | Behind a billing adapter. Usage metering details ? |
 | Tests | Vitest + convex-test, Playwright | Tenancy and approval tests are release blockers |
 
 Everything is multi-tenant from the first table: every document carries a workspace ID, every index starts with it, and one guard function checks membership on every call.
@@ -110,7 +117,7 @@ For each: where the data really comes from, what blocks it, what ships first, an
 
 **3. Marketing and workflow automation.** *Data:* internal. *First:* a small set of fixed recipes (weekly report, new-review alert, competitor change alert, lapsed-customer win-back) built on Convex workflows with approval gates. *Not planned:* a drag-and-drop builder.
 
-**4. Customer acquisition and retention.** *Data:* store customers and orders, sign-up forms, Resend delivery events. *Blockers:* each customer should verify their own sending domain (DNS work, hard for non-technical owners); Resend's plans cap domains at 10 on Pro and 1,000 on Scale ✔; a shared sending domain is easier but shares reputation. *First:* welcome, abandoned cart, replenishment and win-back journeys to opted-in contacts, with unsubscribe, suppression and automatic pausing on high bounce or complaint rates. Marketing email runs on a separate Resend account from system email. A **light sales pipeline** (lead → qualified → booked or quoted → won or lost, with value) is part of the first release, because for service, agency and B2B businesses it is the only record of a sale. *Later:* social posting (each network needs its own app review), HubSpot sync.
+**4. Customer acquisition and retention.** *Data:* store customers and orders, sign-up forms, Resend delivery events. *Blockers:* each customer should verify their own sending domain (DNS work, hard for non-technical owners); Resend's plans cap domains at 10 on Pro and 1,000 on Scale ✔; a shared sending domain is easier but shares reputation. *Decided:* new customers start on a shared Climbos sending domain, with their business name and reply-to address and a low daily cap; verifying their own domain lifts the cap. Consent rules follow the strictest of the first four countries (Canada and Australia both require consent before marketing email), which matches the opted-in-only rule. *First:* welcome, abandoned cart, replenishment and win-back journeys to opted-in contacts, with unsubscribe, suppression and automatic pausing on high bounce or complaint rates. Marketing email runs on a separate Resend account from system email. A **light sales pipeline** (lead → qualified → booked or quoted → won or lost, with value) is part of the first release, because for service, agency and B2B businesses it is the only record of a sale. *Later:* social posting (each network needs its own app review), HubSpot sync.
 
 **5. Analytics and conversion optimisation.** *Data:* GA4, Shopify or WooCommerce, ad platforms, Search Console, a small first-party tracker. *First:* the daily fact store, the metric layer, a profit funnel, landing-page conversion audits. *Limits to state plainly:* attribution is from UTM links and order data; no cross-device tracking.
 
@@ -126,7 +133,7 @@ For each: where the data really comes from, what blocks it, what ships first, an
 
 **11. Growth Experimentation Engine.** See finding 5. *First:* the learning ledger, sample-size calculator, decision rules fixed before launch, email and creative tests. A library of experiment templates per business type, ranked by impact, confidence and effort. Results, including failures, feed back into the strategist. *Later:* on-site A/B tests with a script, for customers with enough traffic.
 
-**12. Customer insights (proposed).** *Data:* reviews (Google Business Profile needs an access request ?), store review apps, surveys sent through Resend, support email. *First:* themes with counts and quotes linked to their source, feeding modules 4, 8 and 10.
+**12. Customer insights.** *Data:* reviews (Google Business Profile needs an access request ?), store review apps, surveys sent through Resend, support email. *First:* themes with counts and quotes linked to their source, feeding modules 4, 8 and 10.
 
 **Not planned.** Self-hosting and its infrastructure; an ERP or accounting system (connect to them instead); session replay; a general web analytics product; a drag-and-drop workflow builder; contact-data enrichment; multi-agent frameworks. Each is either a product on its own or doesn't fit one hosted platform.
 
@@ -172,16 +179,15 @@ Slice 1 is chosen because it needs no platform approval, delivers something usef
 | Public code shows attackers the rules | Security policy, tenancy tests, secret scanning, no customer data or secrets in the repo |
 | Someone else hosts our AGPL code | AGPL forces them to publish changes; the name is protected by a trademark policy; CLA keeps licensing options open |
 
-## 9. Open questions
+## 9. Still open
 
-1. ~~AI included or bring-your-own-key?~~ Decided: included with credits by default, own key optional.
-2. ~~Where does the project live?~~ Decided: this repository, public from day one.
-3. Billing provider and pricing shape (monthly plans, credits for metered data and AI). Depends partly on the Shopify billing answer.
-4. Add module 12, customer insights?
-5. CLA (recommended) or sign-off only?
-6. Sending domain for customer email: each customer's own domain, a shared Climbos domain, or both?
-7. Which countries first? This sets the privacy rules (GDPR, PECR, CAN-SPAM) and how useful competitor ad data is.
-8. Which business types first? Recommended: ecommerce, local and service businesses, and SaaS through Stripe. The rest follow once those three metric packs are proven.
+Every question from the first review is now decided (section 1). What remains needs an outside answer or real numbers:
+
+1. **Shopify billing** ?. Must a public Shopify app charge through Shopify? If yes, Shopify stores either pay through Shopify instead of Polar, or connect with a store-created access token. Ask Shopify before slice 3.
+2. **Prices and credit rates.** Set once slice 1 gives real AI and data costs per plan.
+3. **Polar usage metering** ?. Confirm it can sell credit packs and report balances the way the ledger needs.
+4. **Trademark policy** for the Climbos name and logo.
+5. **Switch-over** of climbos.app from the earlier prototype, including what its users are told.
 
 ## Sources checked
 

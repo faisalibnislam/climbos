@@ -18,11 +18,14 @@ Planning only. The repository holds the licence, README and plan. No application
 
 ## Next steps
 
-1. Answer the open questions in section 9 of `docs/Plan.md` (billing, module 12, contributor agreement, sending domain, first countries, first business types).
+Plan and handoff updates may be pushed without asking (owner, 2026-11-29). Ask before pushing code.
+
+1. The owner's decisions are all recorded in section 1 of `docs/Plan.md`. Section 9 lists what still needs an outside answer (Shopify billing, prices, Polar metering, trademark, switch-over); none blocks slice 0.
 2. Slice 0, foundation: Next.js app, Convex project, Google sign-in, workspaces, public site with privacy policy and terms.
 3. Submit the platform approvals in section 6 of the plan as soon as the public site is live.
 
 ## Change log
 
+- 2026-11-29 — Recorded the owner's decisions: Polar, plans with credits, module 12, CLA, shared-then-own sending domain, US/UK/Canada/Australia first, three business types first.
 - 2026-11-29 — Added business profiles and metric packs, shared entities and competitors, the integration contract, a light sales pipeline, affiliates and partnerships, and service-business support to the plan.
 - 2026-11-29 — Created the repository with the licence, README and plan.
