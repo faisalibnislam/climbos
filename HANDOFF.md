@@ -14,28 +14,39 @@ Climbos is an open-source growth and marketing stack for small businesses, run a
 
 ## Current state
 
-Slice 0 (foundation) is partly built and runs locally (not deployed, not pushed):
-- `apps/web`: Next.js 16 app. Public site (home, pricing, draft privacy and terms), Google sign-in through Supabase Auth, onboarding (creates a workspace and business profile), and the workspace app: overview, approvals inbox (approve/reject via `decide_approval`), team (invite links via `create_invite`/`accept_invite`; email sending not yet on), business profile.
-- Look: near-monochrome UI on three grey levels with hairline borders, v1's lime `#C3EF88` as the only call-to-action colour, v1's logo mark (`public/brand`), quick hover feedback everywhere. Based on the owner's inspiration images (Dropbox `climbOS/UI Inspiration`).
-- `supabase/migrations/20261129000000_foundation.sql`: profiles, workspaces, members and roles, invites, business profiles, approvals, credit ledger, notifications, audit log; row-level security on every table; explicit grants only. **Applied to `climbos-dev` by hand in the SQL editor on 2026-11-29** (no migration history table yet; use the Supabase CLI for the next migration).
-- Tests: `pnpm test` runs 20 tests, including row-level security tests against an in-memory Postgres (PGlite) with a Supabase shim (`tests/db.ts`). No Docker needed.
-- Local run: `pnpm install`, copy `apps/web/.env.example` to `.env.local` with the `climbos-dev` URL and publishable key, `pnpm dev`. Supabase allows `http://localhost:*/**` as a sign-in return address.
+Runs locally only (not deployed; code not pushed). `pnpm test` runs 317 tests, all passing, including row-level security tests on in-memory Postgres (PGlite with a Supabase shim, `tests/db.ts`; no Docker).
+
+App (`apps/web`, Next.js 16 with cacheComponents):
+- Public site, Google sign-in (Supabase Auth), onboarding, workspace shell with the new look (v1 lime `#C3EF88`, v1 logo, hover feedback everywhere).
+- Overview, approvals inbox, team invites, business profile.
+- **Growth plan (slice 1):** crawls the site (`@climbos/seo`), checks PageSpeed, builds a ranked plan with evidence (`@climbos/plan`). Verified on livoform.com (30 pages, score 98). PageSpeed numbers didn't show; probably needs `PAGESPEED_API_KEY` (not checked).
+- **Leads (slice 2):** find local businesses from OpenStreetMap (`@climbos/leads`), add them as companies, enrich from their websites, people, pipeline, suppressions. Verified: "dentist, Leeds, UK" returns 60 businesses. Public Overpass servers take 20s+, so two mirrors are asked at once with a 45s limit; move this to the worker with a cache later.
+- **Partners (slice 3):** partners, campaigns, deliverables (disclosure required before publishing), tracked links at `/l/[code]`, commissions.
+- **Measure:** Google Search Console and Analytics connection (tokens sealed with AES-256-GCM, `CONNECTIONS_KEY`), daily facts. Not tested end to end: the owner must paste `GOOGLE_CLIENT_SECRET` into `apps/web/.env.local`. Redirect `http://localhost:3101/api/connections/google/callback` is on the Google client.
+- **Staff admin console (`/admin`):** overview, users (suspend), workspaces (plan, free-until, credits, suspend), platform API keys (encrypted), settings, audit log, admins. The owner's account claimed the first owner seat on climbos-dev. Sidebar shows "Admin console" to staff and records last-seen.
+
+Packages built and tested but not yet wired into the app: `@climbos/metrics` (22 metrics, metric packs), `@climbos/forecast` (seasonal naive, drift, ETS, theta with backtests and intervals; scenarios), `@climbos/commerce` (Shopify, WooCommerce, Stripe connectors, daily facts, product insights), `@climbos/messaging` (consent rules, rendering with footers, journeys, quiet hours, send guard, Resend/Twilio/WhatsApp senders, unsubscribe tokens, templates).
+
+Database: migrations `20261129000000` to `20261129050000` (foundation, audits and plans, CRM, partners, facts and connections, admin) are **all applied to `climbos-dev` by hand in the SQL editor** (no migration history table).
 
 Accounts and projects:
-- **Supabase:** organisation **Climbos** (Free plan), project **`climbos-dev`**, ref `ypoutybzrovnotpscrll`, East US (`us-east-1`). Google provider enabled. Database password and Google client secret are only in the owner's password manager.
-- **Google Cloud** project `climbos`: consent screen "Climbos" (Testing mode, owner is the test user), OAuth client "Climbos web (Supabase)" with redirect `https://ypoutybzrovnotpscrll.supabase.co/auth/v1/callback`. The older "ClimbOS" client belongs to the legacy app; leave it.
+- **Supabase:** organisation **Climbos** (Free plan), project **`climbos-dev`**, ref `ypoutybzrovnotpscrll`, East US. Google provider on. Database password and Google client secret are only in the owner's password manager.
+- **Google Cloud** project `climbos`: consent screen "Climbos" (Testing), OAuth client "Climbos web (Supabase)" (`136091233275-8qujjo94…`) with the Supabase callback and the local Measure callback; Search Console, Analytics Data and Analytics Admin APIs on. Leave the legacy "ClimbOS" client alone.
 - Owner is signed in to Vercel, Fly.io and Resend in the side browser; no projects created there yet.
 
 ## Next steps
 
 Plan and handoff updates may be pushed without asking (owner, 2026-11-29). Ask before pushing code.
 
-1. Push the code (needs the owner's OK), then create the Vercel project from this repo (owner approved) and add its preview URL to Supabase's allowed redirect URLs.
-2. Rest of slice 0: Fly.io worker with Graphile Worker, CI (typecheck, lint, tests, gitleaks), Polar billing and the credit ledger top-up, Resend for invites and notifications, GlitchTip error tracking, nightly backup job.
-3. Submit platform approvals (Google verification, Google Ads token, Meta, Shopify) once the public site is live.
+1. Owner: paste `GOOGLE_CLIENT_SECRET` into `apps/web/.env.local`, then test Measure connect and sync.
+2. Wire the built packages into the app: money page (commerce + metrics), forecasts, journeys and review requests (messaging; needs the send runner, receipts, approvals, unsubscribe endpoint, Resend webhooks).
+3. Remaining slices: experiments, customer insights, content calendar, notifications, landing pages (Puck), ads and social, agency mode, public API and MCP.
+4. Rest of slice 0: Fly.io worker (Graphile Worker, Python tools, Overpass cache), CI (typecheck, lint, tests, gitleaks), Polar billing, Resend, GlitchTip, backups. Enforce `signups_open` and `monthly_credits` settings.
+5. Push the code (owner's OK), then create the Vercel project and add its URL to Supabase redirects.
 
 ## Change log
 
+- 2026-11-29 — Built slices 1–3 (growth plan, leads, partners), Measure, the staff admin console and the metrics, forecast, commerce and messaging packages; applied all migrations to climbos-dev; fixed lead search timing out on slow public Overpass servers.
 - 2026-11-29 — Slice 0 part 1: app scaffold, foundation schema with RLS tests, Google sign-in, onboarding, workspace app, new look; schema applied to climbos-dev.
 - 2026-11-29 — Created the Climbos Supabase organisation and the climbos-dev project in us-east-1 (a first attempt landed in Tokyo with default settings and was deleted while empty).
 - 2026-11-29 — Checked Supabase prices and limits and recorded them in the plan.
