@@ -326,6 +326,30 @@ begin
 end;
 $$;
 
+-- Owners invite people by email. The server makes a random token, stores only
+-- its SHA-256 hash here, and emails (or shows) the link with the token.
+create function public.create_invite(ws uuid, invite_email text, invite_role public.workspace_role, token_hash_in text)
+returns uuid
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  inv uuid;
+begin
+  if not public.is_workspace_owner(ws) then
+    raise exception 'Only owners can invite people.' using errcode = '42501';
+  end if;
+  if invite_role = 'owner' then
+    raise exception 'Invite people as editors or viewers; you can make them owners after they join.' using errcode = '22023';
+  end if;
+  insert into public.workspace_invites (workspace_id, email, role, token_hash, invited_by)
+  values (ws, lower(trim(invite_email)), invite_role, token_hash_in, (select auth.uid()))
+  returning id into inv;
+  perform public.write_audit(ws, 'member.invited', 'invite', inv::text,
+    jsonb_build_object('email', lower(trim(invite_email)), 'role', invite_role));
+  return inv;
+end;
+$$;
+
 -- token_hash is the SHA-256 (hex) of the invite token the server emailed.
 create function public.accept_invite(token_hash_in text)
 returns uuid
@@ -421,6 +445,7 @@ grant select, update (read_at) on public.notifications to authenticated;
 grant select on public.audit_log to authenticated;
 
 grant execute on function public.create_workspace(text, text) to authenticated;
+grant execute on function public.create_invite(uuid, text, public.workspace_role, text) to authenticated;
 grant execute on function public.accept_invite(text) to authenticated;
 grant execute on function public.decide_approval(uuid, boolean, text) to authenticated;
 grant execute on function public.credit_balance(uuid) to authenticated;

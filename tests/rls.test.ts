@@ -117,13 +117,23 @@ describe("workspaces", () => {
 });
 
 describe("invites", () => {
+  it("only lets owners invite, and never as owner", async () => {
+    await expect(
+      as(db, { userId: editor }, (tx) =>
+        tx.query("select public.create_invite($1, 'x@example.com', 'viewer', 'hash-e')", [ws]),
+      ),
+    ).rejects.toThrow(/Only owners/);
+    await expect(
+      as(db, { userId: owner }, (tx) =>
+        tx.query("select public.create_invite($1, 'x@example.com', 'owner', 'hash-o')", [ws]),
+      ),
+    ).rejects.toThrow(/editors or viewers/);
+  });
+
   it("lets only the invited email address join, once", async () => {
     const newbie = await createUser(db, "newbie@example.com");
-    await as(db, { role: "service_role" }, (tx) =>
-      tx.query(
-        "insert into public.workspace_invites (workspace_id, email, role, token_hash, invited_by) values ($1, 'Newbie@Example.com', 'editor', 'hash-1', $2)",
-        [ws, owner],
-      ),
+    await as(db, { userId: owner }, (tx) =>
+      tx.query("select public.create_invite($1, ' Newbie@Example.com ', 'editor', 'hash-1')", [ws]),
     );
 
     await expect(

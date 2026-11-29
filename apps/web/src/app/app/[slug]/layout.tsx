@@ -1,0 +1,16 @@
+import { Suspense } from "react";
+import { Sidebar, SidebarSkeleton } from "./sidebar";
+
+// App shell: grey sidebar, and the page in a white panel inset into the shell.
+export default function WorkspaceLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
+  return (
+    <div className="flex min-h-dvh flex-1 bg-shell">
+      <Suspense fallback={<SidebarSkeleton />}>
+        <Sidebar params={params} />
+      </Suspense>
+      <div className="flex min-w-0 flex-1 flex-col p-2 md:pl-0">
+        <main className="flex min-h-full flex-1 flex-col rounded-xl border border-line bg-surface shadow-xs">{children}</main>
+      </div>
+    </div>
+  );
+}

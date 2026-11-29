@@ -1,0 +1,80 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import { Card, Pill } from "@/components/ui";
+import { createClient } from "@/lib/supabase/server";
+import { workspaceBySlug } from "@/lib/workspaces";
+import { PageHeader, PageSkeleton } from "../page-header";
+import { InviteForm } from "./invite-form";
+
+export const metadata: Metadata = { title: "Team" };
+
+export default function Team({ params }: { params: Promise<{ slug: string }> }) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <TeamContent params={params} />
+    </Suspense>
+  );
+}
+
+const roleTone = { owner: "good", editor: "info", viewer: "neutral" } as const;
+
+async function TeamContent({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const ws = await workspaceBySlug(slug);
+  if (!ws) notFound();
+  const supabase = await createClient();
+  const { data: members } = await supabase
+    .from("workspace_members")
+    .select("role, user_id, profiles:user_id(email, full_name)")
+    .eq("workspace_id", ws.id)
+    .order("created_at");
+  const { data: invites } =
+    ws.role === "owner"
+      ? await supabase
+          .from("workspace_invites")
+          .select("id, email, role, expires_at")
+          .eq("workspace_id", ws.id)
+          .is("accepted_at", null)
+          .gt("expires_at", new Date().toISOString())
+      : { data: [] };
+
+  return (
+    <>
+      <PageHeader title="Team" subtitle="Owners manage people and billing. Editors can approve work. Viewers can look." />
+      <div className="grid gap-6 p-6 lg:grid-cols-[1fr_340px]">
+        <Card className="overflow-hidden">
+          <ul>
+            {(members ?? []).map((m) => {
+              const p = m.profiles as unknown as { email: string; full_name: string | null } | null;
+              const role = m.role as keyof typeof roleTone;
+              return (
+                <li key={m.user_id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-hover">
+                  <span className="grid size-7 place-items-center rounded-full bg-sage-soft text-xs font-semibold text-sage">
+                    {(p?.full_name ?? p?.email ?? "?").slice(0, 1).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px] font-medium">{p?.full_name ?? p?.email}</p>
+                    <p className="truncate text-xs text-fg-3">{p?.email}</p>
+                  </div>
+                  <Pill tone={roleTone[role]}>{role[0].toUpperCase() + role.slice(1)}</Pill>
+                </li>
+              );
+            })}
+            {(invites ?? []).map((i) => (
+              <li key={i.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-hover">
+                <span className="grid size-7 place-items-center rounded-full border border-dashed border-line-3 text-xs text-fg-3">@</span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px]">{i.email}</p>
+                  <p className="text-xs text-fg-3">Invited as {i.role}</p>
+                </div>
+                <Pill tone="warn">Invite sent</Pill>
+              </li>
+            ))}
+          </ul>
+        </Card>
+        {ws.role === "owner" ? <InviteForm slug={slug} /> : null}
+      </div>
+    </>
+  );
+}

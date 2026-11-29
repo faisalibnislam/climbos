@@ -1,0 +1,48 @@
+import "server-only";
+import { createClient, currentUser } from "@/lib/supabase/server";
+
+export type Role = "owner" | "editor" | "viewer";
+export type Workspace = { id: string; name: string; slug: string; plan: string };
+
+/** Workspaces the signed-in user belongs to, oldest first. Row-level security limits the rows. */
+export async function myWorkspaces(): Promise<(Workspace & { role: Role })[]> {
+  const user = await currentUser();
+  if (!user) return [];
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("workspace_members")
+    .select("role, created_at, workspaces(id, name, slug, plan)")
+    .eq("user_id", user.id)
+    .order("created_at");
+  return (data ?? []).flatMap((row) => {
+    const ws = row.workspaces as unknown as Workspace | null;
+    return ws ? [{ ...ws, role: row.role as Role }] : [];
+  });
+}
+
+/** The workspace with this slug if the user is a member, with their role; otherwise null. */
+export async function workspaceBySlug(slug: string): Promise<(Workspace & { role: Role }) | null> {
+  const all = await myWorkspaces();
+  return all.find((w) => w.slug === slug) ?? null;
+}
+
+export function slugify(name: string): string {
+  const s = name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/g, "");
+  return s || "workspace";
+}
+
+export const BUSINESS_MODELS = [
+  { value: "ecommerce", label: "Online store" },
+  { value: "local_services", label: "Local or service business" },
+  { value: "agency", label: "Agency" },
+  { value: "saas", label: "Software or subscription" },
+  { value: "b2b", label: "B2B with a sales team" },
+  { value: "other", label: "Something else" },
+] as const;
