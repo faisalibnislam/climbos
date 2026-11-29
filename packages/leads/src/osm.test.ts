@@ -126,3 +126,42 @@ describe("findLocalBusinesses", () => {
     expect(OSM_ATTRIBUTION).toMatch(/ODbL/);
   });
 });
+
+describe("business-to-business kinds and big places", () => {
+  it("reads 'software company' as software, with office tags and name hints", async () => {
+    const { buildOverpassQuery, tagsForCategory } = await import("./osm");
+    expect(tagsForCategory("Software Company")).toEqual([["office", "it"], ["office", "software"]]);
+    expect(tagsForCategory("SaaS")).toEqual(tagsForCategory("software"));
+    expect(tagsForCategory("IT services")).toEqual(tagsForCategory("software"));
+    const q = buildOverpassQuery("software company", [1, 2, 3, 4], 10);
+    expect(q).toContain('nwr["office"="it"]["name"](1,2,3,4);');
+    expect(q).toContain('nwr["office"]["name"~"software|');
+  });
+
+  it("maps fintech, agencies, consultancies and recruiters", async () => {
+    const { tagsForCategory } = await import("./osm");
+    expect(tagsForCategory("fintech")?.[0]).toEqual(["office", "financial"]);
+    expect(tagsForCategory("digital agency")?.[0]).toEqual(["office", "advertising_agency"]);
+    expect(tagsForCategory("consulting firm")).toEqual([["office", "consulting"]]);
+    expect(tagsForCategory("recruitment agencies")).toEqual([["office", "employment_agency"]]);
+  });
+
+  it("knows online-only businesses aren't on the map, typos included", async () => {
+    const { isOnlineOnlyCategory, findLocalBusinesses, ONLINE_ONLY_NOTICE } = await import("./osm");
+    for (const c of ["E-Commence", "ecommerce", "e-commerce", "online store", "DTC brands", "Shopify stores"]) expect(isOnlineOnlyCategory(c)).toBe(true);
+    for (const c of ["clothes shop", "software", "dentist"]) expect(isOnlineOnlyCategory(c)).toBe(false);
+    const calls: string[] = [];
+    const fetch = (async (u: string) => { calls.push(u); throw new Error("no network"); }) as unknown as typeof globalThis.fetch;
+    const r = await findLocalBusinesses({ category: "E-Commence", place: "USA" }, { fetch });
+    expect(r).toMatchObject({ companies: [], notice: ONLINE_ONLY_NOTICE });
+    expect(calls).toEqual([]);
+  });
+
+  it("builds one query over several city boxes and asks for enough results to share", async () => {
+    const { buildOverpassQuery } = await import("./osm");
+    const q = buildOverpassQuery("dentist", [[1, 2, 3, 4], [5, 6, 7, 8]], 10);
+    expect(q).toContain("(1,2,3,4)");
+    expect(q).toContain("(5,6,7,8)");
+    expect(q).toContain("out center tags 40;");
+  });
+});

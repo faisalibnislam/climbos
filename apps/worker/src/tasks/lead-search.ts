@@ -16,6 +16,10 @@ export const LEAD_SEARCH_LIMIT = 60;
 export type FoundBusinesses = {
   companies: Company[];
   place: { name: string; bbox: [number, number, number, number] };
+  /** For a country or state: the largest cities searched instead. */
+  areas?: string[];
+  /** Why the search couldn't work as asked (an online-only kind of business, a place too big). */
+  notice?: string;
 };
 
 export type LeadSearchResult = FoundBusinesses & { attribution: string; fetchedAt: string; cached: boolean };
@@ -42,10 +46,13 @@ export function makeLeadSearch(deps: LeadSearchDeps) {
       const value = {
         companies: found.companies,
         place: found.place,
+        ...(found.areas ? { areas: found.areas } : {}),
+        ...(found.notice ? { notice: found.notice } : {}),
         attribution: deps.attribution,
         fetchedAt: (deps.now?.() ?? new Date()).toISOString(),
       };
-      await deps.db.asService((q) => setCache(q, key, value, deps.ttlMs ?? LEAD_SEARCH_TTL_MS));
+      // An empty answer is often a busy map server or a too-narrow search: don't keep it.
+      if (found.companies.length) await deps.db.asService((q) => setCache(q, key, value, deps.ttlMs ?? LEAD_SEARCH_TTL_MS));
       ctx.log.info("lead search fetched", { companies: found.companies.length });
       return { ...value, cached: false };
     });

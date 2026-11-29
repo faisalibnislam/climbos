@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { enrichCompany } from "@/app/leads-actions";
+import { EnrichButton } from "../enrich-button";
 import { Button, Card, Pill } from "@/components/ui";
 import { IconArrowUpRight, IconSpark } from "@/components/icons";
 import { workerEnabled } from "@/lib/jobs";
@@ -97,12 +97,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
             <h2 className="text-lg">{c.name}</h2>
           </div>
           {canEdit && c.website ? (
-            <form action={enrichCompany} className="flex items-center gap-2">
-              <input type="hidden" name="slug" value={slug} />
-              <input type="hidden" name="id" value={c.id} />
-              {workerEnabled() ? <span className="text-xs text-fg-3">We&apos;ll let you know when it&apos;s done</span> : null}
-              <Button variant={c.enriched_at ? "secondary" : "primary"} type="submit"><IconSpark /> {c.enriched_at ? "Enrich again" : "Find people and emails"}</Button>
-            </form>
+            <EnrichButton slug={slug} id={c.id} label={c.enriched_at ? "Enrich again" : "Find people and emails"} variant={c.enriched_at ? "secondary" : "primary"} />
           ) : canEdit ? (
             <a href="#edit-details" className="text-xs text-fg-2 hover:text-fg hover:underline">Add their website to find people and emails</a>
           ) : null}
@@ -170,14 +165,14 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
             <ul>
               {runs.map((r) => {
                 const steps = logByRun.get(r.id) ?? [];
-                const s = (r.summary ?? {}) as { people_found?: number; emails_found?: number; verified?: number; score?: number };
+                const s = (r.summary ?? {}) as { people_found?: number; emails_found?: number; phones_found?: number; verified?: number; score?: number };
                 return (
                   <li key={r.id} className="border-b border-line px-4 py-3 last:border-0">
                     <div className="flex flex-wrap items-center gap-2 text-[13px]">
                       <Pill tone={r.status === "done" ? "good" : r.status === "failed" ? "bad" : "info"}>{r.status === "done" ? "Done" : r.status === "failed" ? "Failed" : "Running"}</Pill>
                       <span className="flex-1">
                         {r.status === "done"
-                          ? `${s.people_found ?? 0} people, ${s.emails_found ?? 0} emails, ${s.verified ?? 0} verified`
+                          ? `${s.people_found ?? 0} people, ${s.emails_found ?? 0} emails${s.phones_found ? `, ${s.phones_found} phone${s.phones_found === 1 ? "" : "s"}` : ""}, ${s.verified ?? 0} verified`
                           : (r.error ?? "In progress")}
                       </span>
                       <span className="text-xs text-fg-3">{r.cost_credits ? `${r.cost_credits} credits · ` : "Free · "}{TRIGGER_LABEL[r.trigger] ?? "By hand"} · {when(r.started_at)}</span>

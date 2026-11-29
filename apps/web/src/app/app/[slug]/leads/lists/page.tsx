@@ -42,12 +42,25 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const [{ data: lists }, { data: members }] = await Promise.all([
-    supabase.from("lead_lists").select("id, name, kind, filters, created_at").eq("workspace_id", ws.id).order("created_at", { ascending: false }),
-    supabase.from("lead_list_members").select("list_id").eq("workspace_id", ws.id).limit(10000),
-  ]);
+  const { data: lists } = await supabase
+    .from("lead_lists")
+    .select("id, name, kind, filters, created_at")
+    .eq("workspace_id", ws.id)
+    .order("created_at", { ascending: false });
+  // One count per hand-picked list, done in the database, so lists of any size are counted right.
   const counts = new Map<string, number>();
-  for (const m of members ?? []) counts.set(m.list_id, (counts.get(m.list_id) ?? 0) + 1);
+  await Promise.all(
+    (lists ?? [])
+      .filter((l) => l.kind === "static")
+      .map(async (l) => {
+        const { count } = await supabase
+          .from("lead_list_members")
+          .select("list_id", { count: "exact", head: true })
+          .eq("workspace_id", ws.id)
+          .eq("list_id", l.id);
+        counts.set(l.id, count ?? 0);
+      }),
+  );
   const canEdit = ws.role !== "viewer";
   const base = `/app/${slug}/leads`;
 

@@ -12,6 +12,24 @@ import { bySeniority, seniorityOf, splitName, type Seniority } from "./names";
 import { hostOf, inferEmailPattern, patternsMatching, type InferredPattern } from "./pattern";
 import type { ReacherVerdict } from "./reacher";
 import type { WebsiteFacts } from "./types";
+
+/** Personal mailbox providers: a small business often lists one of these as its address. */
+const FREE_MAIL = /@(gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|icloud|me|mac|aol|proton|protonmail|gmx|zoho)\.[a-z.]{2,6}$/i;
+
+const NAME_PART = /^[a-z][a-z']{1,19}$/;
+
+/**
+ * A person's name read from their address: "kevin@" -> "Kevin",
+ * "jane.doe@" / "jane_doe@" / "jane-doe@" -> "Jane Doe". Null when the
+ * address doesn't read as a name (digits, initials, one-letter parts).
+ */
+export function nameFromAddress(address: string): string | null {
+  const local = address.split("@")[0]!.toLowerCase();
+  if (classifyEmail(address) !== "personal" || /\d/.test(local)) return null;
+  const parts = local.split(/[._-]/).filter(Boolean);
+  if (!parts.length || parts.length > 2 || !parts.every((p) => NAME_PART.test(p))) return null;
+  return parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" ");
+}
 import { checkEmail, type EmailCheck, type MxRecord, type MxResolver } from "./verify";
 import { findPersonEmail, type EmailFinding, type StepLog } from "./waterfall";
 import { enrichFromWebsite } from "./website";
@@ -123,13 +141,30 @@ export async function enrichCompanyPeople(
   });
 
   const mxCache = new Map<string, Promise<MxRecord[] | null | false>>();
-  const generic = facts.emails.find((e) => e.kind === "generic")?.address ?? null;
-  const companyEmail = generic ? { address: generic, check: await checkEmail(generic, { resolveMx: deps.resolveMx, mxCache }) } : null;
+  // The company's own address: a role address on its domain (info@, hello@), else a
+  // free-mail address it lists (many small businesses use one), else a personal address
+  // on its domain. Never a role address on another domain: that's usually the web designer's.
+  const companyAddress =
+    facts.emails.find((e) => e.kind === "generic" && atDomain(e.address))?.address ??
+    facts.emails.find((e) => FREE_MAIL.test(e.address))?.address ??
+    personal[0] ??
+    null;
+  const companyEmail = companyAddress ? { address: companyAddress, check: await checkEmail(companyAddress, { resolveMx: deps.resolveMx, mxCache }) } : null;
+
+  // A personal address on the company's domain that no named person on the site matches
+  // (kevin@acme.com) still belongs to someone: add them, named from the address.
+  const matched = new Set<string>([...byName.values()].map((e) => e.toLowerCase()));
+  for (const p of facts.people) if (p.email) matched.add(p.email.toLowerCase());
+  const fromAddresses = personal
+    .filter((a) => !matched.has(a.toLowerCase()))
+    .map((a) => ({ address: a, name: nameFromAddress(a) }))
+    .filter((x): x is { address: string; name: string } => !!x.name && !facts.people.some((p) => p.name.toLowerCase() === x.name!.toLowerCase()))
+    .map((x) => ({ name: x.name, role: null, foundOn: facts.emails.find((e) => e.address === x.address)?.foundOn ?? facts.url, email: x.address, linkedin: null }));
 
   let budget = deps.allowPaid ? (deps.budgetCredits ?? 0) : 0;
   let spent = 0;
   const people: FoundPerson[] = [];
-  const sorted = [...facts.people].sort(bySeniority).slice(0, deps.maxPeople ?? 15);
+  const sorted = [...facts.people, ...fromAddresses].sort(bySeniority).slice(0, deps.maxPeople ?? 15);
   for (const p of sorted) {
     const name = splitName(p.name);
     if (!name) continue;

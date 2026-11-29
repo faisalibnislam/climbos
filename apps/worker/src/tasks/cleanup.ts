@@ -4,7 +4,11 @@
 import type { Database } from "../db";
 import type { JobContext } from "./context";
 
-/** Fails AI runs stuck in "running" for over 15 minutes and refunds their credits. */
+/**
+ * Fails AI runs stuck in "running" for over 15 minutes and refunds their
+ * credits, then fails enrichment runs stuck for over 30 minutes
+ * (supabase/migrations/20261129366000_leads_fixes.sql).
+ */
 export function makeExpireStuckAiRuns(deps: { db: Database }) {
   return async (_payload: unknown, ctx: JobContext) => {
     const n = await deps.db.asService(async (q) => {
@@ -12,6 +16,11 @@ export function makeExpireStuckAiRuns(deps: { db: Database }) {
       return Number(rows[0]?.n ?? 0);
     });
     if (n > 0) ctx.log.info("expired stuck AI runs", { count: n });
+    const e = await deps.db.asService(async (q) => {
+      const { rows } = await q.query<{ n: number }>("select public.expire_stuck_enrichment_runs() as n");
+      return Number(rows[0]?.n ?? 0);
+    });
+    if (e > 0) ctx.log.info("expired stuck enrichment runs", { count: e });
   };
 }
 

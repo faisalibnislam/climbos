@@ -9,15 +9,19 @@ export type JobProgress =
   | { state: "done"; result: unknown }
   | { state: "failed"; error: string };
 
+/** A job the worker hasn't started after this long means the worker is down. */
 const GIVE_UP_MS = 5 * 60_000;
+/** A job the worker is running may take this long (bulk enrichment has a 20-minute budget). */
+const RUNNING_MAX_MS = 30 * 60_000;
 
 /**
  * Follows a job request until it finishes. Listens for changes over Supabase
  * Realtime; while that is connected it only reads the row once (to catch a
  * change made before the subscription started). Without Realtime it polls the
  * row every few seconds, pausing while the tab is hidden. The row's select
- * policy limits it to workspace members. Gives up after five minutes, since a
- * job that hasn't moved by then means the worker is down. Supabase's browser
+ * policy limits it to workspace members. Gives up when the worker hasn't
+ * started the job after five minutes (it's probably down) or a running job
+ * passes 30 minutes. Supabase's browser
  * client is loaded only when there is a job to follow.
  */
 export function useJobRequest(id: string | null | undefined): JobProgress {
@@ -31,6 +35,8 @@ export function useJobRequest(id: string | null | undefined): JobProgress {
     let giveUp: ReturnType<typeof setTimeout> | undefined;
     let removeChannel: (() => void) | undefined;
     const startedAt = Date.now();
+    let running = false;
+    const overdue = () => Date.now() - startedAt > (running ? RUNNING_MAX_MS : GIVE_UP_MS);
 
     function stop() {
       stopped = true;
@@ -44,6 +50,7 @@ export function useJobRequest(id: string | null | undefined): JobProgress {
       if (row.status === "done") setProgress({ id, value: { state: "done", result: row.result } });
       else if (row.status === "failed") setProgress({ id, value: { state: "failed", error: row.error ?? "The job failed." } });
       else {
+        running = row.status === "running";
         setProgress({ id, value: { state: "waiting", status: row.status, retrying: row.attempts > 0 && row.status === "queued" } });
         return false;
       }
@@ -67,11 +74,18 @@ export function useJobRequest(id: string | null | undefined): JobProgress {
         timer = undefined;
         if (stopped || live) return;
         if (!document.hidden && (await read())) return;
-        if (Date.now() - startedAt > GIVE_UP_MS) return timedOut();
+        if (overdue()) return timedOut();
         if (!stopped && !live) timer = setTimeout(poll, Date.now() - startedAt < 30_000 ? 2_000 : 5_000);
       };
       // Realtime or not, a job that hasn't finished after five minutes is reported once more from the row.
-      giveUp = setTimeout(() => void read().then((done) => { if (!done) timedOut(); }), GIVE_UP_MS);
+      // Realtime or not: re-read the row at the limit; a job that's running gets longer.
+      const check = () =>
+        void read().then((done) => {
+          if (done || stopped) return;
+          if (overdue()) timedOut();
+          else giveUp = setTimeout(check, 60_000);
+        });
+      giveUp = setTimeout(check, GIVE_UP_MS);
 
       try {
         const channel = supabase

@@ -17,8 +17,18 @@ import { BOT_TOKEN, BlockedUrlError, assertPublicUrl, safeFetch, type FetchLike 
 import type { Tech, WebsiteFacts } from "./types";
 
 const LIKELY_PATHS = ["/contact", "/about", "/team", "/our-team", "/people", "/staff", "/impressum"];
-const LIKELY_LINK = /\b(contact|kontakt|get-in-touch|about|team|our-team|people|staff|meet|impressum|imprint|who-we-are|leadership)\b/i;
+// A page is "likely" when one of its path segments IS one of these words (or starts
+// "about-…"/"contact-…"), so "/team" counts but a product page "/team-thrive-bundles" doesn't.
+const LIKELY_SEGMENT =
+  /^(contact|contact-us|contacts|kontakt|get-in-touch|reach-us|about|about-us|aboutus|our-story|story|who-we-are|company|team|our-team|the-team|meet-the-team|meet-us|people|our-people|staff|leadership|founders?|management|impressum|imprint)$/i;
+const LIKELY_TEXT = /^\s*(contact( us)?|get in touch|about( us)?|our story|who we are|(meet )?(the |our )?team|our people|people|leadership|founders?|impressum|imprint)\s*$/i;
+// Pages that often carry the company's email or a named owner, read last: legal pages and help.
+const LEGAL_SEGMENT = /^(terms|terms-and-conditions|terms-conditions|terms-of-service|tos|privacy|privacy-policy|legal|legal-notice|faq|faqs|support|help)$/i;
 const CONTACT_LINK = /\b(contact|kontakt|get-in-touch|impressum|imprint)\b/i;
+
+const segments = (path: string) => path.split("/").filter(Boolean).map((s) => s.replace(/\.(html?|php|aspx?)$/i, ""));
+const isLikelyPath = (path: string) => segments(path).some((s) => LIKELY_SEGMENT.test(s));
+const isLegalPath = (path: string) => segments(path).some((s) => LEGAL_SEGMENT.test(s));
 const PER_REQUEST_TIMEOUT_MS = 8_000;
 const MAX_PAGE_BYTES = 1_500_000;
 const MAX_CRAWL_DELAY_S = 2;
@@ -74,6 +84,34 @@ function emptyFacts(url: string): WebsiteFacts {
   return { url, title: null, description: null, emails: [], phones: [], socials: [], people: [], tech: [], contactPage: null, address: null };
 }
 
+/**
+ * Same-site pages listed in /sitemap.xml (one level of sitemap index), so the
+ * reader visits pages that exist instead of guessing. Empty when there's none.
+ */
+async function sitemapPages(home: URL, fetchImpl: FetchLike | undefined, timeoutMs: number): Promise<URL[]> {
+  const read = async (u: string) => {
+    try {
+      const r = await safeFetch(u, { fetch: fetchImpl, timeoutMs, maxBytes: 2_000_000, accept: "application/xml,text/xml,*/*;q=0.5" });
+      return r.status === 200 ? [...r.body.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => m[1]!.replace(/&amp;/g, "&")) : [];
+    } catch {
+      return [];
+    }
+  };
+  let locs = await read(`${home.origin}/sitemap.xml`);
+  const nested = locs.filter((l) => /\.xml(\?|$)/i.test(l)).slice(0, 2);
+  if (nested.length) locs = [...locs.filter((l) => !/\.xml(\?|$)/i.test(l)), ...(await Promise.all(nested.map(read))).flat()];
+  const out: URL[] = [];
+  for (const l of locs.slice(0, 5000)) {
+    try {
+      const u = new URL(l);
+      if ((u.protocol === "https:" || u.protocol === "http:") && sameSite(u, home)) out.push(new URL(`${home.origin}${u.pathname}`));
+    } catch {
+      // not a URL: skip
+    }
+  }
+  return out;
+}
+
 function isHtml(headers: Record<string, string>, body: string): boolean {
   const ct = headers["content-type"];
   if (ct) return /html|xml/i.test(ct);
@@ -85,7 +123,7 @@ export async function enrichFromWebsite(
   opts: { fetch?: typeof fetch; maxPages?: number; timeBudgetMs?: number } = {},
 ): Promise<WebsiteFacts> {
   const start = await assertPublicUrl(normaliseStart(url), false); // DNS is checked inside safeFetch
-  const maxPages = Math.max(1, Math.min(20, Math.floor(opts.maxPages ?? 6)));
+  const maxPages = Math.max(1, Math.min(20, Math.floor(opts.maxPages ?? 8)));
   const deadline = Date.now() + Math.max(1000, opts.timeBudgetMs ?? 20_000);
   const remaining = () => deadline - Date.now();
   const timeout = () => Math.max(1, Math.min(PER_REQUEST_TIMEOUT_MS, remaining()));
@@ -168,13 +206,23 @@ export async function enrichFromWebsite(
       })
       .filter((l): l is { url: URL; text: string } => !!l && (l.url.protocol === "https:" || l.url.protocol === "http:") && sameSite(l.url, homeUrl));
 
+  const legal: URL[] = [];
   for (const l of sameSiteLinks(homeLinks)) {
     if (!facts.contactPage && (CONTACT_LINK.test(l.url.pathname) || /^\s*contact/i.test(l.text))) facts.contactPage = `${l.url.origin}${l.url.pathname}`;
-    if (LIKELY_LINK.test(l.url.pathname) || LIKELY_LINK.test(l.text)) enqueue(new URL(`${homeUrl.origin}${l.url.pathname}`));
+    if (isLikelyPath(l.url.pathname) || LIKELY_TEXT.test(l.text)) enqueue(new URL(`${homeUrl.origin}${l.url.pathname}`));
+    else if (isLegalPath(l.url.pathname)) legal.push(new URL(`${homeUrl.origin}${l.url.pathname}`));
   }
-  // Guess the standard paths only for page kinds the homepage doesn't already link to.
+  // Guess the standard paths only for page kinds the homepage doesn't already link to,
+  // and only when the sitemap doesn't say what exists.
   const linkedKinds = new Set(queue.map((u) => pageKind(u.pathname)));
-  for (const p of LIKELY_PATHS) if (!linkedKinds.has(pageKind(p))) enqueue(new URL(p, homeUrl.origin));
+  const listed = maxPages > 1 ? await sitemapPages(homeUrl, opts.fetch, Math.min(timeout(), 5_000)) : [];
+  for (const u of listed) {
+    if (isLikelyPath(u.pathname)) enqueue(u);
+    else if (isLegalPath(u.pathname)) legal.push(u);
+  }
+  if (!listed.length) for (const p of LIKELY_PATHS) if (!linkedKinds.has(pageKind(p))) enqueue(new URL(p, homeUrl.origin));
+  // Legal and help pages last: they often list the company's email or the owner's name.
+  for (const u of legal.slice(0, 3)) enqueue(u);
 
   let fetched = 1;
   while (queue.length && fetched < maxPages && remaining() > 500) {
@@ -198,7 +246,9 @@ export async function enrichFromWebsite(
     if (!facts.contactPage && CONTACT_LINK.test(finalUrl.pathname)) facts.contactPage = `${finalUrl.origin}${finalUrl.pathname}`;
     const links = absorb(finalUrl.href, res.body, res.headers);
     for (const l of sameSiteLinks(links)) {
-      if (/\b(team|people|staff|our-team|meet)\b/i.test(l.url.pathname)) enqueue(new URL(`${homeUrl.origin}${l.url.pathname}`));
+      if (segments(l.url.pathname).some((s) => /^(team|our-team|the-team|meet-the-team|people|our-people|staff|leadership|founders?)$/i.test(s))) {
+        enqueue(new URL(`${homeUrl.origin}${l.url.pathname}`));
+      }
     }
   }
 

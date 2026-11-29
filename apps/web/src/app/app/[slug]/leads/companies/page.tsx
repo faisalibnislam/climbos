@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { enrichCompany } from "@/app/leads-actions";
-import { deleteList, rescoreAll } from "@/app/leads-enrich-actions";
+import { deleteList } from "@/app/leads-enrich-actions";
+import { EnrichButton, RescoreButton } from "./enrich-button";
 import { Button, ButtonLink, Card, EmptyState, Pill, inputClass } from "@/components/ui";
 import { IconSpark, IconTarget, IconX } from "@/components/icons";
 import { workerEnabled } from "@/lib/jobs";
@@ -217,11 +217,9 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
                       {c.enriched_at ? (
                         <Pill tone="good">Enriched</Pill>
                       ) : canEdit && c.website ? (
-                        <form action={enrichCompany} className="opacity-70 group-hover:opacity-100">
-                          <input type="hidden" name="slug" value={slug} />
-                          <input type="hidden" name="id" value={c.id} />
-                          <Button size="sm" variant="secondary" type="submit"><IconSpark /> Enrich</Button>
-                        </form>
+                        <div className="opacity-70 group-hover:opacity-100">
+                          <EnrichButton slug={slug} id={c.id} label="Enrich" size="sm" compact />
+                        </div>
                       ) : null}
                     </td>
                   </tr>
@@ -232,11 +230,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
         </Card>
       )}
       {canEdit && companies?.length ? (
-        <form action={rescoreAll} className="flex items-center gap-2 text-xs text-fg-3">
-          <input type="hidden" name="slug" value={slug} />
-          Scores use your targets on the Scoring page.
-          <button type="submit" className="underline hover:text-fg">Re-score all</button>
-        </form>
+        <RescoreButton slug={slug} />
       ) : null}
     </div>
   );

@@ -46,7 +46,7 @@ function reacherFromEnv() {
     });
 }
 
-export type InlineResult = { ok: boolean; error?: string; summary?: { people_found: number; people_added: number; emails_found: number; verified: number; score: number } };
+export type InlineResult = { ok: boolean; error?: string; summary?: { people_found: number; people_added: number; emails_found: number; phones_found: number; verified: number; score: number } };
 
 export async function enrichCompanyInline(
   supabase: Supabase,

@@ -9,10 +9,11 @@ import { workspaceRateHit } from "@/lib/rate-limit";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
+import type { JobFormState } from "@/lib/use-job-form";
 
 /** Inline search: the results. Worker search: the job request to follow (its result has the same companies). */
 export type FoundState =
-  | { error?: string; companies?: Company[]; place?: string; attribution?: string; requestId?: string }
+  | { error?: string; companies?: Company[]; place?: string; areas?: string[]; notice?: string; attribution?: string; requestId?: string }
   | undefined;
 
 async function editableWorkspace(slug: string) {
@@ -51,20 +52,20 @@ export async function searchBusinesses(_: FoundState, fd: FormData): Promise<Fou
     return { error: "Too many searches this hour. Try again later." };
   }
   try {
-    const { companies, place: found } = await findLocalBusinesses({ category, place, limit: 60 });
+    const { companies, place: found, areas, notice } = await findLocalBusinesses({ category, place, limit: 60 });
     const { OSM_ATTRIBUTION } = await import("@climbos/leads");
-    return { companies, place: found.name, attribution: OSM_ATTRIBUTION };
+    return { companies, place: found.name, areas, notice, attribution: OSM_ATTRIBUTION };
   } catch {
     return { error: "We couldn't search right now. The map service may be busy; try again in a minute." };
   }
 }
 
-export async function addCompanies(fd: FormData): Promise<void> {
+export async function addCompanies(_: FormState, fd: FormData): Promise<FormState> {
   const r = await editableWorkspace(String(fd.get("slug") ?? ""));
-  if ("error" in r) return;
+  if ("error" in r) return { error: r.error };
   // The rows come back from the browser as JSON: parse, type-check and cap them.
   const picked = cleanPickedCompanies(fd.getAll("company"));
-  if (!picked.length) return;
+  if (!picked.length) return { error: "Tick the businesses you want to add." };
   const supabase = await createClient();
   const rows = picked.map((c) => ({
     name: c.name,
@@ -81,9 +82,17 @@ export async function addCompanies(fd: FormData): Promise<void> {
     lon: c.lon,
     source: c.source,
   }));
-  // One statement; companies already saved (same domain) are skipped, the rest are added.
-  await supabase.rpc("add_companies", { ws: r.ws.id, rows });
+  // One statement; companies already saved (same domain, or same name and listing) are skipped.
+  const { data: added, error } = await supabase.rpc("add_companies", { ws: r.ws.id, rows });
+  if (error) {
+    console.error("[leads] add_companies failed", error.code ?? "", error.message);
+    return { error: error.code === "22023" ? error.message : "We couldn't add those companies. Try again." };
+  }
   refresh();
+  const n = Number(added ?? 0);
+  const skipped = picked.length - n;
+  const base = n ? `Added ${n} ${n === 1 ? "company" : "companies"} to your leads.` : "Those are already in your leads.";
+  return { ok: n && skipped ? `${base} ${skipped} ${skipped === 1 ? "was" : "were"} already there.` : base };
 }
 
 export async function addCompany(_: FormState, fd: FormData): Promise<FormState> {
@@ -114,19 +123,26 @@ export async function addCompany(_: FormState, fd: FormData): Promise<FormState>
  * otherwise it runs inline here, free sources only. People found are
  * business contacts with consent 'none'.
  */
-export async function enrichCompany(fd: FormData): Promise<void> {
+export async function enrichCompany(_: JobFormState, fd: FormData): Promise<JobFormState> {
   const r = await editableWorkspace(String(fd.get("slug") ?? ""));
-  if ("error" in r) return;
+  if ("error" in r) return { error: r.error };
   const id = String(fd.get("id") ?? "");
   const supabase = await createClient();
   if (workerEnabled()) {
-    await supabase.rpc("enqueue_job", { ws: r.ws.id, kind: "enrich_company", payload: { company_id: id } });
-    refresh();
-    return;
+    // The page follows the job and refreshes when it ends (useJobForm).
+    const { data: requestId, error } = await supabase.rpc("enqueue_job", { ws: r.ws.id, kind: "enrich_company", payload: { company_id: id } });
+    if (error || !requestId) {
+      if (error) console.error("[leads] enqueue enrich failed", error.code ?? "", error.message);
+      return { error: error?.code === "P0001" ? "Too many background jobs this hour. Try again later." : "We couldn't start enrichment. Try again." };
+    }
+    return { requestId: String(requestId), ok: "Finding people and emails…" };
   }
   const user = await currentUser();
-  await enrichCompanyInline(supabase, r.ws.id, id, user?.id ?? null);
+  const result = await enrichCompanyInline(supabase, r.ws.id, id, user?.id ?? null);
   refresh();
+  if (!result.ok) return { error: result.error ?? "Enrichment failed." };
+  const s = result.summary;
+  return { ok: s ? `Found ${s.people_found} people and ${s.emails_found} emails.` : "Done." };
 }
 
 export async function addDeal(_: FormState, fd: FormData): Promise<FormState> {

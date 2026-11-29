@@ -46,6 +46,8 @@ Still to build:
 
 ## Change log
 
+- 2026-11-29 — Leads fixed end to end. Map search: a country or state searches its largest cities (built-in list for the main countries), B2B kinds (software, fintech, agencies, consultancies, recruiters) map to office tags plus name hints, online-only kinds (e-commerce) explain themselves, empty results aren't cached (cache key v2, migration `20261129365000`). Website reader: uses the sitemap, reads terms/privacy/FAQ last, matches whole path segments (no more product pages as "team"). Enrichment: company email prefers on-domain role address, then free-mail, then on-domain personal; unmatched personal addresses become people named from the address; history counts the company email and phones; failed writes close the run; stuck runs expire after 30 minutes. UI: Enrich and Re-score follow their job and refresh; bulk bar shows the latest action; adding found companies reports counts and skips repeats without a domain (`20261129367000`). Deal activities survive company/person deletion, job notifications have titles and links, lists and exports page past 1,000 rows (`20261129366000`). Ask climbOS database and playbook library added (`20261129370000`, `packages/plan/src/advisor`), not in the UI yet.
+
 - 2026-11-29 — Fixed the worker's `SUPABASE_SECRET_KEY` (journeys now run) and turned on `WORKER_ENABLED=true` on Vercel production.
 
 - 2026-11-29 — Deployed the worker to Fly (`climbos-worker`, one machine in `iad`) with Supabase's root CA in `DATABASE_CA_CERT`; regenerated `CONNECTIONS_KEY` and `UNSUBSCRIBE_SECRET` in Vercel and Fly together (production had no sealed data yet) and redeployed the web app.

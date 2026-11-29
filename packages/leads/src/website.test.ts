@@ -86,7 +86,7 @@ describe("enrichFromWebsite", () => {
   it("respects maxPages", async () => {
     const { fetch, calls } = brightSmile();
     await enrichFromWebsite(`${SITE}/`, { fetch, maxPages: 2 });
-    expect(calls.filter((c) => !c.url.endsWith("robots.txt")).map((c) => c.url)).toEqual([`${SITE}/`, `${SITE}/about`]);
+    expect(calls.filter((c) => !/(robots\.txt|sitemap\.xml)$/.test(c.url)).map((c) => c.url)).toEqual([`${SITE}/`, `${SITE}/about`]);
   });
 
   it("returns empty facts when robots.txt disallows the whole site", async () => {
@@ -187,5 +187,35 @@ describe("extraction helpers", () => {
     for (const ip of ["8.8.8.8", "172.32.0.1", "1.1.1.1", "2606:4700:4700::1111"]) {
       expect(isPrivateAddress(ip), ip).toBe(false);
     }
+  });
+});
+
+describe("page picking", () => {
+  it("reads pages the sitemap lists, legal pages last, and skips product pages that only contain 'team'", async () => {
+    const site = "https://merchco.co.uk";
+    const html = (body: string) => ({ body: `<!doctype html><html><body>${body}</body></html>`, headers: { "content-type": "text/html" } });
+    const { fetch, calls } = fakeFetch({
+      [`${site}/robots.txt`]: { body: "User-agent: *\nAllow: /\n", headers: { "content-type": "text/plain" } },
+      [`${site}/`]: html(`<a href="/team-thrive-bundles">Team bundles</a><a href="/terms-conditions">Terms</a>`),
+      [`${site}/sitemap.xml`]: { body: `<urlset><url><loc>${site}/blog/post</loc></url><url><loc>${site}/our-story</loc></url><url><loc>${site}/faq</loc></url></urlset>`, headers: { "content-type": "application/xml" } },
+      [`${site}/our-story`]: html("<p>Founded by friends.</p>"),
+      [`${site}/terms-conditions`]: html(`<p>Questions? Email <a href="mailto:hello@merchco.co.uk">hello@merchco.co.uk</a></p>`),
+      [`${site}/faq`]: html("<p>FAQ</p>"),
+    });
+    const facts = await enrichFromWebsite(`${site}/`, { fetch });
+    const pages = calls.map((c) => c.url).filter((u) => !/(robots\.txt|sitemap\.xml)$/.test(u));
+    expect(pages).toEqual([`${site}/`, `${site}/our-story`, `${site}/terms-conditions`, `${site}/faq`]);
+    expect(facts.emails.map((e) => e.address)).toEqual(["hello@merchco.co.uk"]);
+  });
+});
+
+describe("nameFromAddress", () => {
+  it("reads names from personal addresses only", async () => {
+    const { nameFromAddress } = await import("./people");
+    expect(nameFromAddress("kevin@upmerch.com")).toBe("Kevin");
+    expect(nameFromAddress("jane.doe@acme.co.uk")).toBe("Jane Doe");
+    expect(nameFromAddress("info@acme.co.uk")).toBeNull();
+    expect(nameFromAddress("j.doe@acme.co.uk")).toBeNull();
+    expect(nameFromAddress("sales2@acme.co.uk")).toBeNull();
   });
 });

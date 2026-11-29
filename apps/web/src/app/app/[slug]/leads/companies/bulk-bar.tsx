@@ -51,10 +51,12 @@ export function BulkBar({ slug, workerOn, inlineMax }: { slug: string; workerOn:
     document.addEventListener("change", update);
     return () => document.removeEventListener("change", update);
   }, []);
-  const state = enrichState ?? listState;
+  // Show the result of whichever button was used last.
+  const [last, setLast] = useState<"enrich" | "list">("enrich");
+  const state = last === "list" ? listState : enrichState;
   const tooMany = !workerOn && count > inlineMax;
   return (
-    <form id={BULK_FORM} action={enrich} className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2">
+    <form id={BULK_FORM} action={(fd) => { setLast("enrich"); enrich(fd); }} className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2">
       <input type="hidden" name="slug" value={slug} />
       <span className="tnum text-xs text-fg-2">{count ? `${count} selected` : "Tick companies to act on them"}</span>
       <Button size="sm" type="submit" disabled={!count || enriching || tooMany}>
@@ -63,9 +65,9 @@ export function BulkBar({ slug, workerOn, inlineMax }: { slug: string; workerOn:
       {tooMany ? <span className="text-xs text-amber">Up to {inlineMax} at a time.</span> : null}
       <span className="mx-1 h-4 w-px bg-line" />
       <input name="list_name" placeholder="List name" aria-label="List to add the selected companies to" className={`${inputClass} h-8 max-w-40`} />
-      <Button size="sm" variant="secondary" formAction={addToList} disabled={!count || adding}>Add to list</Button>
+      <Button size="sm" variant="secondary" formAction={(fd) => { setLast("list"); addToList(fd); }} disabled={!count || adding}>Add to list</Button>
       {state?.error ? <span className="text-xs text-red">{state.error}</span> : state?.ok ? <span className="text-xs text-sage">{state.ok}</span> : null}
-      {enrichState?.requestId ? <JobLine requestId={enrichState.requestId} /> : null}
+      {last === "enrich" && enrichState?.requestId ? <JobLine requestId={enrichState.requestId} /> : null}
     </form>
   );
 }

@@ -5,18 +5,25 @@ import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import type { Company } from "@climbos/leads";
 import { addCompanies, searchBusinesses, type FoundState } from "@/app/leads-actions";
+import type { FormState } from "@/app/actions";
 import { Button, Card, EmptyState, ErrorText, inputClass } from "@/components/ui";
 import { IconArrowRight, IconCheck, IconGlobe, IconInbox, IconPlus, IconSearch, IconTarget } from "@/components/icons";
 import { useJobRequest, type JobProgress } from "@/lib/use-job-request";
 
-type WorkerResult = { companies?: Company[]; place?: { name?: string }; attribution?: string };
+type WorkerResult = { companies?: Company[]; place?: { name?: string }; areas?: string[]; notice?: string; attribution?: string };
+
+/** "New York, Los Angeles and Chicago" */
+const listOf = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+/** The place's short name: "Austin, Travis County, Texas, United States" becomes "Austin". */
+const shortPlace = (p: string | undefined) => (p ?? "").split(",")[0]!.trim();
 
 /** What to show: the inline answer, or the worker's answer once its job request is done. */
 function shown(state: FoundState, job: JobProgress): FoundState {
   if (!state?.requestId && job.state === "idle") return state;
   if (job.state === "done") {
     const r = (job.result ?? {}) as WorkerResult;
-    return { companies: r.companies ?? [], place: r.place?.name, attribution: r.attribution };
+    return { companies: r.companies ?? [], place: r.place?.name, areas: r.areas, notice: r.notice, attribution: r.attribution };
   }
   if (job.state === "failed") {
     return { error: "We couldn't search right now. The map service may be busy; try again in a minute." };
@@ -64,6 +71,7 @@ export function FindForm({ model }: { params: Promise<{ slug: string }>; model?:
   // A notification links here with ?request= to show a finished background search.
   const linked = useSearchParams().get("request");
   const [state, action, submitting] = useActionState<FoundState, FormData>(searchBusinesses, undefined);
+  const [addState, add, adding] = useActionState<FormState, FormData>(addCompanies, undefined);
   const requestId = state ? state.requestId : linked;
   const job = useJobRequest(requestId);
   const waiting = job.state === "waiting";
@@ -113,21 +121,30 @@ export function FindForm({ model }: { params: Promise<{ slug: string }>; model?:
       </Card>
 
       <ErrorText>{view?.error}</ErrorText>
+      {companies.length > 0 && view?.notice ? <p className="rounded-md bg-hover px-3 py-2 text-[13px] text-fg-2">{view.notice}</p> : null}
 
       {companies.length > 0 ? (
         <Card className="overflow-hidden">
-          <form action={addCompanies}>
+          <form action={(fd) => { add(fd); setPicked(new Set()); }}>
             <input type="hidden" name="slug" value={slug} />
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
               <p className="text-[13px]">
-                <span className="font-medium">{companies.length}</span> in {view?.place}
+                <span className="font-medium">{companies.length}</span> in {view?.areas?.length ? listOf(view.areas) : shortPlace(view?.place)}
                 <span className="text-fg-3"> · {withSite} with a website</span>
               </p>
               <div className="flex gap-1.5">
                 <Button type="button" variant="ghost" size="sm" onClick={() => setPicked(new Set(companies.map((_, i) => i)))}>Select all</Button>
-                <Button type="submit" size="sm" disabled={!picked.size}><IconCheck /> Add {picked.size || ""} to leads</Button>
+                <Button type="submit" size="sm" disabled={!picked.size || adding}><IconCheck /> {adding ? "Adding…" : `Add ${picked.size || ""} to leads`}</Button>
               </div>
             </div>
+            {addState?.error ? (
+              <p role="alert" className="border-b border-line bg-red-soft px-4 py-2 text-[13px] text-red">{addState.error}</p>
+            ) : addState?.ok ? (
+              <p role="status" className="flex flex-wrap items-center gap-2 border-b border-line bg-lime-soft px-4 py-2 text-[13px] text-sage">
+                {addState.ok}
+                <Link href={`/app/${slug}/leads/companies`} className="font-medium underline-offset-2 hover:underline">See companies</Link>
+              </p>
+            ) : null}
             <ul className="max-h-[560px] overflow-auto">
               {companies.map((c, i) => (
                 <li key={`${c.source.kind}-${i}`}>
@@ -150,7 +167,17 @@ export function FindForm({ model }: { params: Promise<{ slug: string }>; model?:
           {view?.attribution ? <p className="px-4 py-2 text-[11px] text-fg-3">{view.attribution}</p> : null}
         </Card>
       ) : view && !view.error && !pending ? (
-        <EmptyState icon={<IconTarget />} title="No businesses found" body="Try a broader kind of business or a bigger place." />
+        <EmptyState
+          icon={<IconTarget />}
+          title={view.notice ? "The map can't find these" : "No businesses found"}
+          body={
+            view.notice ??
+            (view.areas?.length
+              ? `Nothing matched in ${listOf(view.areas)}. Try another word for the kind of business, like "accountant" or "IT company".`
+              : `Nothing matched around ${shortPlace(view.place) || "that place"}. Try another word for the kind of business, or a nearby big city.`)
+          }
+          action={view.notice ? <Link href={`/app/${slug}/leads/import`} className="text-[13px] font-medium text-sage underline-offset-2 hover:underline">Import a list instead</Link> : undefined}
+        />
       ) : (
         <EmptyState
           icon={<IconTarget />}

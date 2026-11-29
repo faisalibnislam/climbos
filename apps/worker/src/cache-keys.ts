@@ -4,5 +4,5 @@
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 
 export function leadSearchCacheKey(category: string, place: string): string {
-  return `lead_search:v1:${norm(category)}|${norm(place)}`;
+  return `lead_search:v2:${norm(category)}|${norm(place)}`;
 }

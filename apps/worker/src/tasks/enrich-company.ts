@@ -235,36 +235,47 @@ export async function enrichOneCompany(
   opts.budget.remaining -= reserve;
   const release = () => deps.db.asService((q) => releasePaidCredits(q, reservation?.id)).catch(() => undefined);
   let outcome: CompanyEnrichment;
+  let planned: ReturnType<typeof planEnrichmentWrite>;
   try {
     outcome = await deps.enrich({ name: company.name, website: company.website, domain: company.domain }, { allowPaid: opts.allowPaid && reserve > 0, budgetCredits: reserve });
+    planned = planEnrichmentWrite({ company, outcome, existingContacts: contacts, profile, at: (deps.now?.() ?? new Date()).toISOString() });
   } catch (e) {
     opts.budget.remaining += reserve;
     await release();
     return fail(e instanceof Error ? e.message : "Enrichment failed.");
   }
   opts.budget.remaining += Math.max(0, reserve - outcome.costCredits);
-  const plan = planEnrichmentWrite({ company, outcome, existingContacts: contacts, profile, at: (deps.now?.() ?? new Date()).toISOString() });
+  const plan = planned;
+  // Any failed write below still closes the run as failed, so it never stays "running".
+  // (The reservation stays until it expires, so unlogged paid spend still counts.)
+  const writeFailed = (e: unknown) => fail(`Couldn't save the results: ${e instanceof Error ? e.message.slice(0, 200) : "database error"}`);
   if (!outcome.facts) {
     // Keep the log of what was tried (with anything paid, so it counts), then mark the run failed.
-    // If this write fails, the reservation stays (until it expires) so the unlogged spend still counts.
-    await deps.db.asService(async (q) => {
-      for (const l of plan.log) {
-        await q.query(
-          "insert into public.enrichment_log (workspace_id, run_id, company_id, source, ok, fields, cost_credits, paid, ms, note, error) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
-          [ws, runId, companyId, l.source, l.ok, l.fields, l.cost_credits, l.paid, l.ms, l.note, l.error],
-        );
-      }
-      // The spend is in the log now: the reservation goes in the same transaction.
-      await releasePaidCredits(q, reservation?.id);
-    });
+    try {
+      await deps.db.asService(async (q) => {
+        for (const l of plan.log) {
+          await q.query(
+            "insert into public.enrichment_log (workspace_id, run_id, company_id, source, ok, fields, cost_credits, paid, ms, note, error) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+            [ws, runId, companyId, l.source, l.ok, l.fields, l.cost_credits, l.paid, l.ms, l.note, l.error],
+          );
+        }
+        // The spend is in the log now: the reservation goes in the same transaction.
+        await releasePaidCredits(q, reservation?.id);
+      });
+    } catch (e) {
+      return writeFailed(e);
+    }
     return fail(outcome.log[0]?.error ?? "Couldn't read the website.");
   }
-  // The log (with what was paid) and the reservation's release commit together; if the write
-  // fails, the reservation stays until it expires, so the spend still counts.
-  await deps.db.asService(async (q) => {
-    await applyEnrichment(q, ws, companyId, runId, plan, opts.requestedBy);
-    await releasePaidCredits(q, reservation?.id);
-  });
+  // The log (with what was paid) and the reservation's release commit together.
+  try {
+    await deps.db.asService(async (q) => {
+      await applyEnrichment(q, ws, companyId, runId, plan, opts.requestedBy);
+      await releasePaidCredits(q, reservation?.id);
+    });
+  } catch (e) {
+    return writeFailed(e);
+  }
   return { company_id: companyId, run_id: runId, ok: true, summary: plan.summary, cost_credits: plan.costCredits };
 }
 

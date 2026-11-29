@@ -66,7 +66,7 @@ export type EnrichmentWrite = {
   log: LogWrite[];
   score: LeadScore;
   costCredits: number;
-  summary: { people_found: number; people_added: number; emails_found: number; verified: number; pattern: string | null; score: number };
+  summary: { people_found: number; people_added: number; emails_found: number; phones_found: number; verified: number; pattern: string | null; score: number };
 };
 
 const PAID_SOURCES = new Set(["bettercontact"]);
@@ -220,7 +220,15 @@ export function planEnrichmentWrite(input: {
     summary: {
       people_found: outcome.people.length,
       people_added: inserts.length,
-      emails_found: outcome.people.filter((p) => p.email && p.email.status !== "invalid").length,
+      // People's addresses plus the company's own address, when one was found.
+      emails_found:
+        outcome.people.filter((p) => p.email && p.email.status !== "invalid").length +
+        (outcome.companyEmail &&
+        outcome.companyEmail.check.status !== "invalid" &&
+        !outcome.people.some((p) => p.email?.address.toLowerCase() === outcome.companyEmail!.address.toLowerCase())
+          ? 1
+          : 0),
+      phones_found: facts?.phones.length ?? 0,
       verified: outcome.people.filter((p) => p.email?.status === "valid").length,
       pattern: outcome.pattern?.pattern ?? null,
       score: score.score,

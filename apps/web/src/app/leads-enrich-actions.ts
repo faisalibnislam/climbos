@@ -9,6 +9,7 @@ import { enrichCompanyInline, INLINE_ENRICH_MAX, rescoreCompanies } from "@/lib/
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
+import type { JobFormState } from "@/lib/use-job-form";
 import { userMessage } from "@/lib/db-errors";
 import { IMPORT_ATTESTATION, type LeadImportResult } from "@/lib/lead-import";
 
@@ -73,20 +74,22 @@ export async function enrichSelected(_: BulkState, fd: FormData): Promise<BulkSt
  * Re-scores every company: on the worker when it runs (rescore_companies),
  * otherwise here. Returns true when it was handed to the worker.
  */
-async function rescoreWorkspace(supabase: Awaited<ReturnType<typeof createClient>>, workspaceId: string): Promise<boolean> {
+async function rescoreWorkspace(supabase: Awaited<ReturnType<typeof createClient>>, workspaceId: string): Promise<string | false> {
   if (workerEnabled()) {
     const { data, error } = await supabase.rpc("enqueue_job", { ws: workspaceId, kind: "rescore_companies", payload: {} });
-    if (!error && data) return true;
+    if (!error && data) return String(data);
   }
   await rescoreCompanies(supabase, workspaceId);
   return false;
 }
 
-export async function rescoreAll(fd: FormData): Promise<void> {
+export async function rescoreAll(_: JobFormState, fd: FormData): Promise<JobFormState> {
   const r = await editable(String(fd.get("slug") ?? ""));
-  if ("error" in r) return;
-  await rescoreWorkspace(await createClient(), r.ws.id);
+  if ("error" in r) return { error: r.error };
+  const requestId = await rescoreWorkspace(await createClient(), r.ws.id);
+  if (requestId) return { requestId, ok: "Re-scoring…" };
   refresh();
+  return { ok: "Scores updated." };
 }
 
 // ---------- lists ----------
