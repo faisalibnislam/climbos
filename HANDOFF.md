@@ -24,7 +24,7 @@ Product rules (owner, 2026-11-29):
 
 Security model (migration `20261129320000`): default privileges revoked; every function is regranted from an allowlist pinned in `tests/grants.test.ts`, so a new function granted to `authenticated` must be added there. Connection settings change only through `set_connection_settings`, and errors through `record_connection_error`. Consent is stored with evidence (`contact_consents`); `erase_contact`, retention pruning, and workspace and account deletion are in place.
 
-Worker (`apps/worker`, Graphile Worker): named queues per task, claimed ad launches with holds, per-channel post claims, no blind email resends, capped media downloads, abort on shutdown. **Not deployed yet**, so the web app runs lead search, audits and syncs inline. Store sync and Livoform import have job kinds but no worker tasks yet.
+Worker (`apps/worker`, Graphile Worker): named queues per task, claimed ad launches with holds, per-channel post claims, no blind email resends, capped media downloads, abort on shutdown. **Not deployed yet**, so the web app runs lead search, audits and syncs inline. With `WORKER_ENABLED=true`, store syncs, "Build segments" (`commerce_sync`) and Livoform imports (`livoform_import`) also run there, as the requester, through the same shared code as the inline path.
 
 Accounts: Supabase organisation climbOS (Free plan). Google Cloud project `climbos` with the OAuth client "Climbos web (Supabase)". The owner keeps all passwords and secrets.
 
@@ -41,9 +41,6 @@ Owner to do:
 6. Fly.io worker: `fly launch --no-deploy` from `apps/worker`, set secrets, `fly deploy` (single machine, `--ha=false`), then `WORKER_ENABLED=true` on Vercel. This costs money, so it waits for the owner.
 
 Still to build:
-- Worker tasks for `commerce_sync` and `livoform_import` (add `@climbos/commerce` and `@climbos/insights` to the worker first).
-- An Erase button for a person (`erasePerson` in `crm-actions.ts` has no UI yet).
-- CSV import gaps: store the attestation on `lead_imports`, require it for every stated consent, and default free-mail rows to consumer.
 - Google Ads EU political-ads declaration; pruning stale `lead_import_batches`.
 - Review contacts opted in by the old enquiry-only landing-page tick box (`consent_source like 'landing_page:%'`).
 - Rerun the `/vercel-optimize` metrics audit once there is real traffic.
@@ -51,6 +48,9 @@ Still to build:
 
 ## Change log
 
+- 2026-11-29 — Person page with "Erase this person" (owners and editors; optional do-not-contact), also on the company page; ⌘K and outreach links open the person page. Fixed the sidebar's last-seen write, which made its database client inside `after()` and failed on every app page.
+- 2026-11-29 — Worker tasks `commerce_sync` (payload `{ connection_id, mode: "sync" | "segments" }`) and `livoform_import`; with `WORKER_ENABLED=true` the Money sync, "Build segments" and "Import new responses" enqueue them and the page follows the job (`useJobForm`). The work is shared, not copied: `@climbos/commerce/sync` (syncStore, openConnector, pullRecentOrders), `@climbos/insights` buildSnapshot, `@climbos/insights/livoform` (API client and import). The worker opens v2 (purpose-bound) secrets. "Build segments" now also renews Shopify tokens and reads Stripe App installs, like the Money sync. The worker needs `SHOPIFY_API_*`, `STRIPE_CLIENT_ID`/`STRIPE_SECRET_KEY` and `LIVOFORM_CLIENT_ID` (or https `APP_URL`) set as on the web app. No migration.
+- 2026-11-29 — CSV import consent (migration `20261129350000_import_consent.sql`, applied to dev; prod pending the owner's OK): lead_imports stores the attestation (who, when, exact wording); consent a file states is kept only when the importer ticks the permission box (otherwise imported with no consent and counted); free-mail addresses import as consumers; consent evidence for imported people has source `csv_import:<import id>`.
 - 2026-11-29 — Full-app review fixed and shipped: worker duplicate-send and safety fixes, AI safety and credits, database grants and compliance (consent evidence, erasure, retention, deletion), web security (redirects, SSRF, admin powers, rate limits, webhook replay), performance (one-call imports, smaller sign-in bundle, cached shell and landing pages) and customer UX (no technical setup, CRM editing, pipeline board, approvals previews, mobile). Migrations 300000-340000 applied to dev and prod. Owner decision: managed outreach off until legal review; own Gmail or Outlook only.
 - 2026-11-29 — Created climbos-prod, pushed all 25 migrations with the CLI (and repaired dev's history), set prod auth (site URL, redirects, Google), switched climbos.app to it. Owner decision: customers never configure anything technical; outreach = managed sending + optional one-click Gmail/Outlook; connections = one-click only; technical areas admin-only; sender name/address from the business profile.
 - 2026-11-29 — climbos.app now serves the rebuilt app (Vercel production deploy); Supabase and Google redirect URLs updated.

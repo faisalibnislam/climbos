@@ -1,7 +1,9 @@
 // @climbos/insights: understanding customers from what they say and do.
 // Feedback sentiment (AFINN-165) and themes (TF-IDF over phrases), RFM
 // segments and monthly cohorts from orders, and a hook for an AI summary.
-// No runtime dependencies and no network calls.
+// No runtime dependencies and no network calls here; the Livoform client
+// (forms and surveys, which do call out) is a separate entry point,
+// @climbos/insights/livoform.
 
 export { AFINN_165 } from "./afinn-165";
 export { FEEDBACK_LEXICON } from "./feedback-lexicon";
@@ -74,3 +76,4 @@ export { parseDelimited, parseFeedbackCsv, parseRating, parseDate, type Feedback
 export { plainSummary, plainSummariser, summaryPrompt, summaryStats, type SummaryContext, type ThemeSummariser } from "./summary";
 export { monthOf, weekOf, periodOf, periodRange, monthRange, type Grain } from "./dates";
 export { fenceData, looksLikeInjection } from "./fence";
+export { buildSnapshot, segmentsDoneMessage, TOP_PER_SEGMENT, type CustomerSnapshot, type TopCustomer } from "./snapshot";

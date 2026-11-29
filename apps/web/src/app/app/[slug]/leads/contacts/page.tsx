@@ -12,18 +12,20 @@ import { ScrollToHash } from "../../scroll-to-hash";
 
 export const metadata: Metadata = { title: "People" };
 
-export default function Contacts({ params }: { params: Promise<{ slug: string }> }) {
+type Search = Promise<Record<string, string | string[] | undefined>>;
+
+export default function Contacts({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Search }) {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <ContactsContent params={params} />
+      <ContactsContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
 const consentLabel = { opted_in: ["Opted in", "good"], customer: ["Customer", "good"], legitimate_interest: ["Business interest", "info"], none: ["No consent yet", "neutral"] } as const;
 
-async function ContactsContent({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
+async function ContactsContent({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Search }) {
+  const [{ slug }, sp] = await Promise.all([params, searchParams]);
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
@@ -35,7 +37,10 @@ async function ContactsContent({ params }: { params: Promise<{ slug: string }> }
     .limit(500);
 
   return (
-    <div className="p-6">
+    <div className="flex flex-col gap-4 p-6">
+      {sp.erased === "1" ? (
+        <p role="status" className="rounded-lg bg-sage-soft px-4 py-2 text-[13px] text-sage">Person erased. Their details are gone from this workspace.</p>
+      ) : null}
       {!data?.length ? (
         <EmptyState icon={<IconUsers />} title="No people yet" body="People appear here when you enrich a company from its website, or when someone fills in one of your forms." />
       ) : (
@@ -55,7 +60,7 @@ async function ContactsContent({ params }: { params: Promise<{ slug: string }> }
                 const company = p.companies as unknown as { name: string } | null;
                 return (
                   <tr key={p.id} id={`contact-${p.id}`} className="scroll-mt-20 border-b border-line outline-none last:border-0 hover:bg-hover target:bg-sage-soft">
-                    <td className="px-4 py-2.5"><p className="font-medium">{p.full_name ?? "–"}</p><p className="text-xs text-fg-3">{p.role}</p></td>
+                    <td className="px-4 py-2.5"><Link href={`/app/${slug}/leads/contacts/${p.id}`} className="font-medium hover:underline">{p.full_name || p.email || "Unnamed"}</Link><p className="text-xs text-fg-3">{p.role}</p></td>
                     <td className="px-4 py-2.5">{company && p.company_id ? <Link href={`/app/${slug}/leads/companies/${p.company_id}`} className="hover:underline">{company.name}</Link> : "–"}</td>
                     <td className="px-4 py-2.5">
                       <span className="font-mono text-xs">{p.email ?? "–"}</span>

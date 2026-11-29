@@ -37,21 +37,24 @@ describe("leads_import", () => {
     const batch = (
       await one<{ id: string }>(
         owner,
-        "insert into public.lead_import_batches (workspace_id, kind, data, rows_total, filename) values ($1, 'people', $2::jsonb, 2, 'big.csv') returning id",
+        "insert into public.lead_import_batches (workspace_id, kind, data, rows_total, filename, attested, attestation_text) values ($1, 'people', $2::jsonb, 3, 'big.csv', true, $3) returning id",
         [ws, JSON.stringify([
           { full_name: "Ann", email: "ann@big.example", company: "Big", company_domain: "big.example", consent: "opted_in" },
           { full_name: "Ann again", email: "ANN@big.example" },
-        ])],
+          { full_name: "Bea", email: "bea.big@gmail.com" },
+        ]), "I have permission to contact everyone in this file."],
       )
     ).id;
     const id = await enqueue(owner, "leads_import", { batch_id: batch });
     await makeLeadsImport({ db: workerDb() })({ request_id: id, workspace_id: ws }, ctx);
     const r = await request(id);
     expect(r.status).toBe("done");
-    expect(r.result).toMatchObject({ added: 1, with_consent: 1, skipped_total: 1 });
+    expect(r.result).toMatchObject({ added: 2, with_consent: 1, consent_dropped: 0, free_mail_consumers: 1, skipped_total: 1 });
     expect(await svc("select id from public.lead_import_batches where id = $1", [batch])).toEqual([]);
-    const rec = await svc<{ filename: string; rows_added: number; created_by: string }>("select filename, rows_added, created_by from public.lead_imports where filename = 'big.csv'");
-    expect(rec).toEqual([{ filename: "big.csv", rows_added: 1, created_by: owner }]);
+    const rec = await svc<{ filename: string; rows_added: number; created_by: string; attested_by: string; attestation_text: string }>(
+      "select filename, rows_added, created_by, attested_by, attestation_text from public.lead_imports where filename = 'big.csv'",
+    );
+    expect(rec).toEqual([{ filename: "big.csv", rows_added: 2, created_by: owner, attested_by: owner, attestation_text: "I have permission to contact everyone in this file." }]);
   });
 
   it("fails for good, and drops the file, when the uploader can no longer edit", async () => {

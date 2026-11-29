@@ -15,7 +15,7 @@ type W = { name: string; slug: string };
 const KIND: Record<string, { label: string; icon: Icon; href: (h: Hit) => string }> = {
   company: { label: "Company", icon: IconBuilding, href: (h) => `/leads/companies/${h.id}` },
   // People have no page of their own: open their row on the company page, or in the people list.
-  contact: { label: "Person", icon: IconUser, href: (h) => (h.parent_id ? `/leads/companies/${h.parent_id}#contact-${h.id}` : `/leads/contacts#contact-${h.id}`) },
+  contact: { label: "Person", icon: IconUser, href: (h) => `/leads/contacts/${h.id}` },
   deal: { label: "Deal", icon: IconDeal, href: (h) => `/leads/pipeline/${h.id}` },
   partner: { label: "Partner", icon: IconUsers, href: (h) => `/partners/${h.id}` },
   journey: { label: "Journey", icon: IconMail, href: (h) => `/journeys/${h.id}` },

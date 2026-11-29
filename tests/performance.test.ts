@@ -20,13 +20,33 @@ const svc = (sql: string, args: unknown[] = []) => all({ role: "service_role" },
 const newWorkspace = (userId: string, slug: string) =>
   one<{ id: string }>({ userId }, "select public.create_workspace($1, $1) as id", [slug]).then((r) => r.id);
 
-type ImportResult = { added: number; with_consent: number; skipped: { line: number; reason: string }[] };
-const importLeads = (userId: string, kind: string, rows: unknown[], extra: { contactKind?: string; attested?: boolean; preSkipped?: unknown[]; workspace?: string } = {}) =>
+type ImportResult = {
+  added: number;
+  with_consent: number;
+  consent_dropped: number;
+  free_mail_consumers: number;
+  skipped: { line: number; reason: string }[];
+};
+const ATTESTATION = "I have permission to contact everyone in this file.";
+type ImportExtra = { contactKind?: string; attested?: boolean; attestationText?: string | null; preSkipped?: unknown[]; workspace?: string };
+const importLeads = (userId: string, kind: string, rows: unknown[], extra: ImportExtra = {}) =>
   one<{ r: ImportResult }>(
     { userId },
-    "select public.import_leads($1, $2, $3::jsonb, $4, $5, 'leads.csv', '{\"0\":\"name\"}'::jsonb, null, $6::jsonb) as r",
-    [extra.workspace ?? ws, kind, JSON.stringify(rows), extra.contactKind ?? "business", extra.attested ?? false, JSON.stringify(extra.preSkipped ?? [])],
+    "select public.import_leads($1, $2, $3::jsonb, $4, $5, 'leads.csv', '{\"0\":\"name\"}'::jsonb, null, $6::jsonb, $7) as r",
+    [
+      extra.workspace ?? ws, kind, JSON.stringify(rows), extra.contactKind ?? "business", extra.attested ?? false,
+      JSON.stringify(extra.preSkipped ?? []),
+      extra.attestationText !== undefined ? extra.attestationText : extra.attested ? ATTESTATION : null,
+    ],
   ).then((x) => x.r);
+/** The lead_imports row a contact came from. */
+const importOf = (email: string) =>
+  one<{ id: string; attested: boolean; attested_by: string | null; attested_at: string | null; attestation_text: string | null; rows_with_consent: number; rows_consent_dropped: number; rows_free_mail: number }>(
+    { userId: owner },
+    `select i.id, i.attested, i.attested_by, i.attested_at, i.attestation_text, i.rows_with_consent, i.rows_consent_dropped, i.rows_free_mail
+     from public.lead_imports i join public.contacts c on (c.source ->> 'import_id')::uuid = i.id where c.email = $1`,
+    [email],
+  );
 
 beforeAll(async () => {
   db = await freshDatabase();
@@ -81,9 +101,10 @@ describe("import_leads", () => {
       { full_name: "Eve", email: "eve@shop.com", company: "corner shop", company_domain: null, linkedin_url: "https://evil.example/in/x" },
       { full_name: "Known again", email: "known@example.com" },
       { full_name: "Ann twice", email: "ANN@smile.co.uk" },
-    ]);
+    ], { attested: true });
     expect(r.added).toBe(5);
     expect(r.with_consent).toBe(2);
+    expect(r.consent_dropped).toBe(0);
     expect(r.skipped.map((s) => s.reason)).toEqual(["known@example.com: already in your leads.", "ann@smile.co.uk: listed twice in this file."]);
 
     // NewCo and Corner Shop are new (once each); Smile already existed.
@@ -113,6 +134,87 @@ describe("import_leads", () => {
     await expect(importLeads(viewer, "companies", [{ name: "Nope" }])).rejects.toThrow(/Viewers can't change leads/);
     await expect(importLeads(owner, "companies", [{ name: "Theirs" }], { workspace: rivalWs })).rejects.toThrow(/Viewers can't change leads/);
     await expect(importLeads(owner, "companies", Array.from({ length: 5001 }, (_, i) => ({ name: `C${i}` })))).rejects.toThrow(/at most 5,000/);
+    // Ticked without the wording doesn't count.
+    await expect(
+      importLeads(editor, "people", [{ full_name: "Yan", email: "yan@home.net" }], { contactKind: "consumer", attested: true, attestationText: "  " }),
+    ).rejects.toThrow(/agreed to hear from you/);
+  });
+
+  it("stores the attestation with the import and names the import in the consent evidence", async () => {
+    const r = await importLeads(editor, "people", [
+      { full_name: "Gail", email: "gail@attest.example", company: "Attest", company_domain: "attest.example", consent: "opted_in", consent_source: "Webinar sign-up" },
+      { full_name: "Hal", email: "hal@attest.example", company: "Attest", company_domain: "attest.example" },
+    ], { attested: true, attestationText: `  ${ATTESTATION}  ` });
+    expect(r).toMatchObject({ added: 2, with_consent: 1, consent_dropped: 0 });
+    const rec = await importOf("gail@attest.example");
+    expect(rec).toMatchObject({ attested: true, attested_by: editor, attestation_text: ATTESTATION, rows_with_consent: 1, rows_consent_dropped: 0 });
+    expect(rec.attested_at).not.toBeNull();
+    const evidence = await all<{ source: string; basis: string; evidence: { import_id: string; stated_source: string; source: string } }>(
+      { userId: viewer },
+      "select k.source, k.basis, k.evidence from public.contact_consents k join public.contacts c on c.id = k.contact_id where c.email in ('gail@attest.example', 'hal@attest.example')",
+    );
+    expect(evidence).toEqual([
+      { source: `csv_import:${rec.id}`, basis: "opted_in", evidence: expect.objectContaining({ import_id: rec.id, stated_source: "Webinar sign-up", source: "csv" }) },
+    ]);
+    expect((await one<{ consent_source: string }>({ userId: viewer }, "select consent_source from public.contacts where email = 'gail@attest.example'")).consent_source).toBe("Webinar sign-up");
+
+    // Without the attestation the record says so, and a direct insert can't attest for someone else.
+    await importLeads(editor, "people", [{ full_name: "Ivy", email: "ivy@attest.example" }]);
+    expect(await importOf("ivy@attest.example")).toMatchObject({ attested: false, attested_by: null, attested_at: null, attestation_text: null });
+    const forged = await one<{ attested_by: string; fresh: boolean }>(
+      { userId: editor },
+      "insert into public.lead_imports (workspace_id, kind, attested, attested_by, attested_at, attestation_text) values ($1, 'people', true, $2, '2020-01-01', $3) returning attested_by, attested_at > now() - interval '1 minute' as fresh",
+      [ws, owner, ATTESTATION],
+    );
+    expect(forged).toEqual({ attested_by: editor, fresh: true });
+    await expect(
+      as(db, { userId: editor }, (tx) => tx.query("insert into public.lead_imports (workspace_id, kind, attested) values ($1, 'people', true)", [ws])),
+    ).rejects.toThrow(/lead_imports_attestation_check/);
+  });
+
+  it("keeps no consent a file states without the attestation, for business contacts too, and counts them", async () => {
+    const r = await importLeads(editor, "people", [
+      { full_name: "Jo", email: "jo@noattest.example", company: "NoAttest", company_domain: "noattest.example", consent: "opted_in", consent_source: "Trade show" },
+      { full_name: "Kim", email: null, company: "NoAttest", company_domain: "noattest.example", consent: "customer" },
+      { full_name: "Lee", email: "lee@noattest.example", company: "NoAttest", company_domain: "noattest.example", consent: "none" },
+      { full_name: "Jo again", email: "jo@noattest.example", consent: "opted_in" },
+    ]);
+    expect(r).toMatchObject({ added: 3, with_consent: 0, consent_dropped: 2 });
+    const people = await all<{ full_name: string; consent: string; consent_source: string | null; consent_at: string | null; marketing_channels: string[] | null }>(
+      { userId: viewer },
+      "select full_name, consent, consent_source, consent_at, marketing_channels from public.contacts where full_name in ('Jo', 'Kim', 'Lee') order by full_name",
+    );
+    expect(people).toEqual([
+      { full_name: "Jo", consent: "none", consent_source: null, consent_at: null, marketing_channels: null },
+      { full_name: "Kim", consent: "none", consent_source: null, consent_at: null, marketing_channels: null },
+      { full_name: "Lee", consent: "none", consent_source: null, consent_at: null, marketing_channels: null },
+    ]);
+    expect(
+      await all({ userId: viewer }, "select k.id from public.contact_consents k join public.contacts c on c.id = k.contact_id where c.full_name in ('Jo', 'Kim', 'Lee')"),
+    ).toEqual([]);
+    expect(await importOf("jo@noattest.example")).toMatchObject({ attested: false, rows_with_consent: 0, rows_consent_dropped: 2 });
+  });
+
+  it("imports people with a free-mail address as consumers, and counts them", async () => {
+    const r = await importLeads(editor, "people", [
+      { full_name: "Mo", email: "mo.free@gmail.com", consent: "opted_in" },
+      { full_name: "Nia", email: "Nia.Free@Outlook.com" },
+      { full_name: "Oz", email: "oz@freework.example", company: "FreeWork", company_domain: "freework.example" },
+    ], { attested: true });
+    expect(r).toMatchObject({ added: 3, with_consent: 1, free_mail_consumers: 2 });
+    const kinds = await all<{ email: string; kind: string; consent: string }>(
+      { userId: viewer },
+      "select email, kind, consent from public.contacts where email in ('mo.free@gmail.com', 'nia.free@outlook.com', 'oz@freework.example') order by email",
+    );
+    expect(kinds).toEqual([
+      { email: "mo.free@gmail.com", kind: "consumer", consent: "opted_in" },
+      { email: "nia.free@outlook.com", kind: "consumer", consent: "none" },
+      { email: "oz@freework.example", kind: "business", consent: "none" },
+    ]);
+    expect(await importOf("oz@freework.example")).toMatchObject({ rows_free_mail: 2 });
+    // A consumer import changes nothing to count.
+    const consumers = await importLeads(editor, "people", [{ full_name: "Pip", email: "pip.free@yahoo.com" }], { contactKind: "consumer", attested: true });
+    expect(consumers).toMatchObject({ added: 1, free_mail_consumers: 0 });
   });
 
   it("keeps the stored skip list inside the column limit", async () => {

@@ -12,7 +12,15 @@ import { PermanentError, runRequest, type JobContext } from "./context";
 
 export type LeadsImportDeps = { db: Database };
 
-type ImportResult = { added: number; with_consent: number; skipped: { line: number; reason: string }[] };
+/** import_leads()'s result. consent_dropped: people the file said agreed, kept with no consent because the
+ * uploader didn't confirm permission; free_mail_consumers: people with a free-mail address, saved as consumers. */
+type ImportResult = {
+  added: number;
+  with_consent: number;
+  consent_dropped: number;
+  free_mail_consumers: number;
+  skipped: { line: number; reason: string }[];
+};
 
 /** Errors the database raises on purpose (permissions, bad input, already run) or constraint failures: retrying won't help. */
 export function isPermanentDbError(e: unknown): boolean {
@@ -40,6 +48,13 @@ export function makeLeadsImport(deps: LeadsImportDeps) {
       if (!result) throw new PermanentError("The import didn't return a result.");
       ctx.log.info("leads import done", { added: result.added, skipped: result.skipped.length });
       // The full list is in lead_imports; the request keeps enough to show.
-      return { added: result.added, with_consent: result.with_consent, skipped: result.skipped.slice(0, 200), skipped_total: result.skipped.length };
+      return {
+        added: result.added,
+        with_consent: result.with_consent,
+        consent_dropped: result.consent_dropped,
+        free_mail_consumers: result.free_mail_consumers,
+        skipped: result.skipped.slice(0, 200),
+        skipped_total: result.skipped.length,
+      };
     });
 }

@@ -2,28 +2,26 @@
 
 import { createHash } from "node:crypto";
 import { refresh } from "next/cache";
-import { shopify, stripe, woocommerce, type Connector, type Order } from "@climbos/commerce";
-import { analyseFeedback, analyseOne, parseDate, parseFeedbackCsv, parseRating } from "@climbos/insights";
-import { buildSnapshot } from "@/lib/customer-snapshot";
+import { openConnector, pullRecentOrders, segmentsErrorMessage } from "@climbos/commerce/sync";
+import { analyseFeedback, analyseOne, buildSnapshot, parseDate, parseFeedbackCsv, parseRating, segmentsDoneMessage } from "@climbos/insights";
+import { commerceApps } from "@/lib/commerce-connect";
+import { commerceSecretPort } from "@/lib/commerce-store";
+import { userMessage } from "@/lib/db-errors";
 import { ANALYSIS_ROWS, isFeedbackSource, sourceFrom, type FeedbackSource } from "@/lib/insights";
-import { DAY_MS, isCommerceProvider, isoDay, PROVIDER_LABELS, type CommerceProvider, type CommerceSettings } from "@/lib/money";
-import { open, WOO_SECRET_PURPOSE } from "@/lib/secrets";
+import { workerEnabled } from "@/lib/jobs";
+import { DAY_MS, isCommerceProvider, type CommerceSettings } from "@/lib/money";
 import { selectAll } from "@/lib/supabase/paginate";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
-type Secret = { accessToken?: string; consumerKey?: string; consumerSecret?: string; siteUrl?: string; secretKey?: string };
 
 const text = (fd: FormData, k: string, max = 400) => String(fd.get(k) ?? "").trim().slice(0, max);
 
 const MAX_TEXT = 10_000;
 const MAX_CSV_BYTES = 2_000_000;
 const IMPORT_BATCH = 1_000;
-// Order pull for segments: same bounds as the Money sync.
-const PULL_BUDGET_MS = 230_000;
-const MAX_ORDERS = 25_000;
 
 async function editable(fd: FormData) {
   const ws = await workspaceBySlug(text(fd, "slug"));
@@ -181,47 +179,42 @@ export async function deleteFeedback(fd: FormData): Promise<void> {
   refresh();
 }
 
-function connectorFor(provider: CommerceProvider, s: Secret, settings: CommerceSettings): Connector {
-  if (provider === "shopify") return shopify({ shop: settings.shop ?? "", accessToken: s.accessToken ?? "" });
-  if (provider === "woocommerce") {
-    // The store address is sealed with the keys (see the WooCommerce callback).
-    if (!s.siteUrl) throw new Error("Disconnect WooCommerce and connect it again so climbOS can read it.");
-    return woocommerce({ siteUrl: s.siteUrl, consumerKey: s.consumerKey ?? "", consumerSecret: s.consumerSecret ?? "" });
-  }
-  return stripe({ secretKey: s.secretKey ?? "" });
-}
+/** With the worker on, segments are built there and the page follows the job request. */
+export type SegmentsState = (NonNullable<FormState> & { requestId?: string }) | undefined;
 
 /**
  * Pulls the last 12 months of orders from a store connection (read-only),
  * works out RFM segments and monthly cohorts, and saves them as a snapshot.
- * Orders themselves aren't stored.
+ * Orders themselves aren't stored. With WORKER_ENABLED=true the worker does
+ * the same (commerce_sync job with mode "segments") as the person who asked.
  */
-export async function buildSegments(_: FormState, fd: FormData): Promise<FormState> {
+export async function buildSegments(_: SegmentsState, fd: FormData): Promise<SegmentsState> {
   const ws = await editable(fd);
   if (!ws) return { error: "Only owners and editors can build segments." };
   const supabase = await createClient();
-  const { data: conn } = await supabase.from("connections").select("id, provider, settings").eq("id", text(fd, "id", 60)).eq("workspace_id", ws.id).maybeSingle();
+  const { data: conn } = await supabase
+    .from("connections")
+    .select("id, provider, settings, external_id, account_label, scopes")
+    .eq("id", text(fd, "id", 60))
+    .eq("workspace_id", ws.id)
+    .maybeSingle();
   if (!conn || !isCommerceProvider(conn.provider)) return { error: "Store connection not found." };
   const provider = conn.provider;
   const settings = (conn.settings ?? {}) as CommerceSettings;
-  const name = PROVIDER_LABELS[provider];
+
+  if (workerEnabled()) {
+    // enqueue_job also limits each workspace to 200 background jobs an hour.
+    const { data: requestId, error } = await supabase.rpc("enqueue_job", { ws: ws.id, kind: "commerce_sync", payload: { connection_id: conn.id, mode: "segments" } });
+    if (error || !requestId) {
+      if (error) console.error("[insights] enqueue_job failed", error.code ?? "", error.message);
+      return { error: userMessage(error, "We couldn't start building segments. Try again.") };
+    }
+    return { ok: "Reading orders in the background.", requestId: String(requestId) };
+  }
 
   try {
-    const { data: sealed, error: secretError } = await supabase.rpc("connection_secret", { conn: conn.id });
-    if (secretError || !sealed) throw new Error(secretError?.message ?? "No secret stored");
-    const c = connectorFor(provider, JSON.parse(open(String(sealed), provider === "woocommerce" ? WOO_SECRET_PURPOSE : undefined)) as Secret, settings);
-    const started = Date.now();
-    const since = `${isoDay(new Date(started - 365 * DAY_MS))}T00:00:00Z`;
-    const orders: Order[] = [];
-    let partial = false;
-    for await (const o of c.fetchOrders(since)) {
-      // Orders changed recently but created earlier come back too; keep the 12-month window.
-      if (o.createdAt >= since) orders.push(o);
-      if (orders.length >= MAX_ORDERS || Date.now() - started > PULL_BUDGET_MS) {
-        partial = true;
-        break;
-      }
-    }
+    const c = await openConnector({ provider, settings, apps: commerceApps(), port: commerceSecretPort(supabase, ws, { ...conn, provider }) });
+    const { orders, since, partial } = await pullRecentOrders(c);
     const snapshot = buildSnapshot(orders, { asOf: new Date().toISOString(), since, currency: settings.currency ?? null, partial });
     const { error } = await supabase.from("customer_snapshots").upsert(
       {
@@ -237,10 +230,9 @@ export async function buildSegments(_: FormState, fd: FormData): Promise<FormSta
     );
     if (error) throw new Error(`save snapshot: ${error.message}`);
     refresh();
-    const cut = partial ? " The store is large, so only part of the year's orders were read." : "";
-    return { ok: `Built segments for ${snapshot.customers.toLocaleString("en-GB")} customers from ${snapshot.orders.toLocaleString("en-GB")} orders.${cut}` };
+    return { ok: segmentsDoneMessage(snapshot) };
   } catch (e) {
     console.error(`[insights] ${provider} segments failed`, e instanceof Error ? e.message : e);
-    return { error: `We couldn't read orders from ${name}. Check the connection on the Money page, then try again.` };
+    return { error: segmentsErrorMessage(provider) };
   }
 }

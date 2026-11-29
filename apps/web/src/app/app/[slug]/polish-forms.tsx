@@ -2,8 +2,9 @@
 
 import { useActionState } from "react";
 import type { FormState } from "@/app/actions";
-import { disconnectLivoform, importLivoform } from "@/app/polish-actions";
+import { disconnectLivoform, importLivoform, type LivoformImportState } from "@/app/polish-actions";
 import { Button } from "@/components/ui";
+import { useJobForm } from "@/lib/use-job-form";
 
 function Message({ state }: { state: FormState }) {
   if (state?.error) return <span role="alert" className="text-xs text-red">{state.error}</span>;
@@ -12,8 +13,12 @@ function Message({ state }: { state: FormState }) {
 }
 
 export function LivoformImport({ slug }: { slug: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(importLivoform, undefined);
+  const [imported, action, submitting] = useActionState<LivoformImportState, FormData>(importLivoform, undefined);
   const [dState, disconnect, dPending] = useActionState<FormState, FormData>(disconnectLivoform, undefined);
+  // With the worker on, the action returns a job request; follow it until the import finishes.
+  const job = useJobForm(imported);
+  const pending = submitting || job.waiting;
+  const state: FormState = imported ? { ok: job.ok, error: job.error } : undefined;
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-2">

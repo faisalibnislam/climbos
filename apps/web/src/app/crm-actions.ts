@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { isMissingColumn } from "@/lib/business-profile";
+import { userMessage } from "@/lib/db-errors";
 import { workspaceCurrency } from "./app/[slug]/leads/currency";
 import { cleanWebsite, domainOf, parseMoney, validDay } from "./crm-input";
 import type { FormState } from "./actions";
@@ -202,18 +203,18 @@ export async function moveDealStage(slug: string, id: string, stage: string): Pr
 
 /**
  * Erases a person (a right-to-erasure request): deletes them and scrubs the
- * copies of their details, keeping only a hashed entry on the do-not-contact
- * list so they are never contacted again.
+ * copies of their details (form answers, email history, outreach). With
+ * "never contact again" ticked (`suppress`), a hashed entry stays on the
+ * do-not-contact list; people who unsubscribed always stay suppressed.
+ * On success it goes to the People list, which shows a short confirmation.
  */
 export async function erasePerson(_: FormState, fd: FormData): Promise<FormState> {
   const r = await editable(fd);
   if ("error" in r) return { error: r.error };
   const id = String(fd.get("id") ?? "");
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: "Person not found." };
-  if (fd.get("confirm") !== "on") return { error: "Tick the box to confirm. Erasing can't be undone." };
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: "Choose the person to erase." };
   const supabase = await createClient();
-  const { error } = await supabase.rpc("erase_contact", { contact: id, suppress: true });
-  if (error) return { error: "We couldn't erase this person." };
-  refresh();
-  return { ok: "Erased. Their details are gone, and they won't be contacted again." };
+  const { error } = await supabase.rpc("erase_contact", { contact: id, suppress: fd.get("suppress") === "on" });
+  if (error) return { error: userMessage(error, "We couldn't erase this person. Try again.") };
+  redirect(`/app/${r.ws.slug}/leads/contacts?erased=1`);
 }

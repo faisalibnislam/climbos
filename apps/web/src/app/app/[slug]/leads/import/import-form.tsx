@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { COMPANY_FIELDS, PEOPLE_FIELDS, guessMapping, parseCsv, type ColumnMapping, type ImportKind } from "@climbos/leads/csv";
 import { importCsv, type ImportState } from "@/app/leads-enrich-actions";
 import { Button, inputClass } from "@/components/ui";
+import { IMPORT_ATTESTATION } from "@/lib/lead-import";
 import { ImportJob } from "./import-job";
 
 const MAX_CHARS = 950_000;
@@ -37,6 +38,8 @@ export function ImportForm({ slug }: { slug: string }) {
   const [file, setFile] = useState<{ name: string; text: string; rows: string[][] } | null>(null);
   const [mapping, setMapping] = useState<ColumnMapping>({});
   const [error, setError] = useState<string | null>(null);
+  const [contactKind, setContactKind] = useState<"business" | "consumer">("business");
+  const [attested, setAttested] = useState(false);
   const fields: readonly string[] = kind === "companies" ? COMPANY_FIELDS : PEOPLE_FIELDS;
 
   const choose = async (f: File | undefined, k: ImportKind = kind) => {
@@ -54,6 +57,9 @@ export function ImportForm({ slug }: { slug: string }) {
   };
   const headers = file?.rows[0] ?? [];
   const consentMapped = Object.values(mapping).includes("consent");
+  // The confirmation matters when the file says people agreed, and consumers always need it.
+  const askAttestation = kind === "people" && (consentMapped || contactKind === "consumer");
+  const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
 
   return (
     <form action={action} className="flex flex-col gap-4">
@@ -129,11 +135,49 @@ export function ImportForm({ slug }: { slug: string }) {
             </table>
           </div>
           {kind === "people" ? (
-            <p className={`rounded-md px-3 py-2 text-xs ${consentMapped ? "bg-blue-soft text-blue" : "bg-amber-soft text-amber"}`}>
-              {consentMapped
-                ? "Consent is taken from your Consent column only where it clearly says opted in, legitimate interest or customer. Anything else is recorded as no consent. Only import consent you can prove."
-                : "No consent column: everyone imported is recorded with no consent. They can't join email journeys until they opt in."}
-            </p>
+            <>
+              <fieldset className="flex flex-col gap-1.5">
+                <legend className="mb-1 text-xs font-medium text-fg-2">Who are these people?</legend>
+                {([
+                  ["business", "People at businesses", "You'll contact them about their work."],
+                  ["consumer", "Consumers", "Members of the public, such as your customers or newsletter subscribers."],
+                ] as const).map(([value, label, hint]) => (
+                  <label key={value} className="flex items-start gap-2 text-[13px]">
+                    <input
+                      type="radio"
+                      name="contact_kind"
+                      value={value}
+                      checked={contactKind === value}
+                      onChange={() => setContactKind(value)}
+                      className="mt-0.5"
+                    />
+                    <span>
+                      {label}
+                      <span className="block text-xs text-fg-3">{hint}</span>
+                    </span>
+                  </label>
+                ))}
+                <p className="text-xs text-fg-3">Anyone with a personal email address (like Gmail or Outlook) is saved as a consumer.</p>
+              </fieldset>
+              <p className={`rounded-md px-3 py-2 text-xs ${consentMapped ? "bg-blue-soft text-blue" : "bg-amber-soft text-amber"}`}>
+                {consentMapped
+                  ? "Consent is taken from your Consent column only where it clearly says opted in, legitimate interest or customer, and only if you tick the box below. Anything else is recorded as no consent."
+                  : "No consent column: everyone imported is recorded with no consent. They can't join email journeys until they opt in."}
+              </p>
+              {askAttestation ? (
+                <label className="flex items-start gap-2 rounded-md border border-line p-3 text-[13px]">
+                  <input type="checkbox" name="attested" checked={attested} onChange={(e) => setAttested(e.currentTarget.checked)} className="mt-0.5" />
+                  <span>
+                    {IMPORT_ATTESTATION}
+                    <span className="block text-xs text-fg-3">
+                      {contactKind === "consumer"
+                        ? "Needed to import consumers. We keep a record of this with the import."
+                        : "If you don't tick this, people are imported with no consent and can't get marketing emails until they opt in. We keep a record of this with the import."}
+                    </span>
+                  </span>
+                </label>
+              ) : null}
+            </>
           ) : null}
           <div className="flex items-center gap-3">
             <Button type="submit" disabled={pending}>{pending ? "Importing…" : `Import ${kind}`}</Button>
@@ -146,6 +190,14 @@ export function ImportForm({ slug }: { slug: string }) {
       {state?.ok ? (
         <div className="flex flex-col gap-1 rounded-lg border border-line p-3 text-[13px]">
           <p className="text-sage">{state.ok}{kind === "people" && state.withConsent !== undefined ? ` ${state.withConsent} with consent stated in the file; the rest have none.` : ""}</p>
+          {state.consentDropped ? (
+            <p className="text-xs text-amber">
+              {plural(state.consentDropped, "person was", "people were")} imported without consent, because the box confirming you have permission to contact them wasn&apos;t ticked.
+            </p>
+          ) : null}
+          {state.freeMailConsumers ? (
+            <p className="text-xs text-fg-3">{plural(state.freeMailConsumers, "person has", "people have")} a personal email address, so they were saved as consumers.</p>
+          ) : null}
           {state.requestId ? <ImportJob key={state.requestId} requestId={state.requestId} /> : null}
           {state.skipped?.length ? (
             <details>

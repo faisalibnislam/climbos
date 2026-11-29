@@ -124,7 +124,7 @@ different Supabase projects (prod and dev) and different Polar servers.
 | `RESEND_API_KEY` | yes | Resend > API Keys (sending access, `send.climbos.app`) | Without it journeys are a dry run |
 | `JOURNEYS_FROM_EMAIL` | no | e.g. `journeys@send.climbos.app` | |
 | `RESEND_WEBHOOK_SECRET` | yes | Resend > Webhooks (`whsec_…`) | Endpoint `https://climbos.app/api/webhooks/resend` |
-| `WORKER_ENABLED` | no | `true` once the worker is deployed | Hands lead search and audits to the worker |
+| `WORKER_ENABLED` | no | `true` once the worker is deployed | Hands lead search, audits, store syncs and Livoform imports to the worker |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | no | `npx web-push generate-vapid-keys` | Optional (browser push) |
 | `VAPID_PRIVATE_KEY` | yes | same | |
 | `VAPID_SUBJECT` | no | `mailto:support@climbos.app` | |
@@ -187,6 +187,10 @@ a file you delete afterwards.)
 | `APP_URL` | no | `https://climbos.app` | Journeys group |
 | `RESEND_API_KEY` | yes | Resend | Without it and `JOURNEYS_FROM_EMAIL`, a dry run |
 | `JOURNEYS_FROM_EMAIL` | no | e.g. `journeys@send.climbos.app` | |
+| `CONNECTIONS_KEY` | yes | same value as the web app | Opens connection tokens: ads, social posting, outreach mailboxes, store syncs, Livoform imports |
+| `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET` | yes | same values as the web app | Store syncs renew expiring Shopify tokens |
+| `STRIPE_CLIENT_ID`, `STRIPE_SECRET_KEY` | yes | same values as the web app | Store syncs read Stripe App installs |
+| `LIVOFORM_CLIENT_ID`, `LIVOFORM_URL` | no | same values as the web app | Livoform imports; without `LIVOFORM_CLIENT_ID` the public https `APP_URL` is used |
 | `SENTRY_DSN` | no* | GlitchTip > project `worker` | Optional |
 | `SENTRY_ENVIRONMENT` | no | `production` | Optional |
 | `PORT`, `NODE_ENV`, `LOG_LEVEL`, `WORKER_CONCURRENCY` | no | set in `fly.toml` `[env]` | |

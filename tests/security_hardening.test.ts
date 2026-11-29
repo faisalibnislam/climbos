@@ -306,6 +306,19 @@ describe("erasure and retention", () => {
     expect((await one<{ s: boolean }>({ userId: editor }, "select public.is_suppressed($1, 'gdpr@z.test') as s", [ws])).s).toBe(true);
   });
 
+  it("keeps no suppression when asked not to, unless the person had unsubscribed", async () => {
+    const plain = await contact("plain@z.test", "opted_in");
+    const unsub = await contact("unsub@z.test", "opted_in");
+    await run(svc, "update public.contacts set unsubscribed_at = now() where id = $1", [unsub]);
+    await run({ userId: owner }, "select public.erase_contact($1, false)", [plain]);
+    await run({ userId: owner }, "select public.erase_contact($1, false)", [unsub]);
+    expect(await run(svc, "select 1 from public.contacts where id in ($1, $2)", [plain, unsub])).toHaveLength(0);
+    expect((await one<{ s: boolean }>(svc, "select public.address_suppressed($1, 'plain@z.test') as s", [ws])).s).toBe(false);
+    expect((await one<{ s: boolean }>(svc, "select public.address_suppressed($1, 'unsub@z.test') as s", [ws])).s).toBe(true);
+    const sup = await run<{ value: string }>(svc, "select value from public.suppressions where workspace_id = $1", [ws]);
+    expect(sup.every((r) => r.value.startsWith("sha256:"))).toBe(true);
+  });
+
   it("prunes idle contacts without consent after 12 months", async () => {
     const idle = await contact("idle@z.test");
     const kept = await contact("kept@z.test", "opted_in");

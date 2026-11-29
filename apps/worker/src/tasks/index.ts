@@ -9,12 +9,14 @@ import { makeRefreshPlanCredits } from "./billing";
 import type { JobContext } from "./context";
 import { makeDeliverWebhooks } from "./deliver-webhooks";
 import { makeBulkEnrich } from "./bulk-enrich";
+import { commerceDepsFromEnv, makeCommerceSync, type CommerceSyncDeps } from "./commerce-sync";
 import { makeExpireStuckAiRuns, makePruneOldRows } from "./cleanup";
 import { enrichDepsFromEnv, makeEnrichCompany, type EnrichDeps } from "./enrich-company";
 import { makeGoogleSync } from "./google-sync";
 import { makeJourneyTick, type JourneyTickDeps } from "./journey-tick";
 import { makeLeadSearch, type LeadSearchDeps } from "./lead-search";
 import { makeLeadsImport } from "./leads-import";
+import { livoformDepsFromEnv, makeLivoformImport, type LivoformImportDeps } from "./livoform-import";
 import { makeOpenOutreachSync, type OpenOutreachDeps } from "./openoutreach-sync";
 import { makePublishDuePosts, type PublishPostsDeps } from "./publish-posts";
 import { makeRescoreCompanies } from "./rescore";
@@ -34,6 +36,10 @@ export type TaskDeps = {
   openOutreach?: Omit<OpenOutreachDeps, "db">;
   /** Ads tasks; default to CONNECTIONS_KEY, GOOGLE_ADS_DEVELOPER_TOKEN and GOOGLE_CLIENT_* from the environment (dry run without them). */
   ads?: Omit<AdsDeps, "db">;
+  /** Store syncs and segments; default to CONNECTIONS_KEY, SHOPIFY_API_* and STRIPE_* from the environment. */
+  commerce?: Omit<CommerceSyncDeps, "db">;
+  /** Livoform imports; default to CONNECTIONS_KEY, LIVOFORM_* and APP_URL from the environment. */
+  livoform?: Omit<LivoformImportDeps, "db">;
 };
 
 type Handler = (payload: unknown, ctx: JobContext) => Promise<void>;
@@ -56,6 +62,8 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
     bulk_enrich: makeBulkEnrich({ db, ...(deps.enrich ?? enrichDepsFromEnv()) }),
     leads_import: makeLeadsImport({ db }),
     rescore_companies: makeRescoreCompanies({ db }),
+    commerce_sync: makeCommerceSync({ db, ...(deps.commerce ?? commerceDepsFromEnv()) }),
+    livoform_import: makeLivoformImport({ db, ...(deps.livoform ?? livoformDepsFromEnv()) }),
     openoutreach_sync: makeOpenOutreachSync({ db, ...deps.openOutreach }),
     ads_launch: makeAdsLaunch({ db, ...deps.ads }),
     ads_sync: makeAdsSync({ db, ...deps.ads }),

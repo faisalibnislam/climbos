@@ -254,3 +254,16 @@ export function productInsights(orders: Order[], products: Product[], opts: Insi
 
   return { currency, bestSellers, marginByProduct, boughtTogether, refundsByProduct, slowMovers, repeatRate, aov, notes };
 }
+
+/** Keeps stored insights small: the top rows of each list. */
+export function trimInsights(i: ProductInsights, n = 10): ProductInsights {
+  return {
+    ...i,
+    bestSellers: i.bestSellers.slice(0, n),
+    marginByProduct: [...i.marginByProduct].sort((a, b) => (a.marginPct ?? 2) - (b.marginPct ?? 2)).slice(0, n),
+    boughtTogether: i.boughtTogether.slice(0, n),
+    refundsByProduct: i.refundsByProduct.filter((r) => r.refundRate > 0).sort((a, b) => b.refundRate - a.refundRate).slice(0, n),
+    slowMovers: i.slowMovers.slice(0, n),
+    notes: i.notes.slice(0, 10),
+  };
+}

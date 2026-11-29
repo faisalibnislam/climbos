@@ -219,7 +219,7 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
             {items.map((i) => (
               <tr key={i.id} className="border-b border-line align-top last:border-0 hover:bg-hover">
                 <td className="px-4 py-2.5">
-                  <Link href={`/app/${slug}/leads/contacts#contact-${i.contact_id}`} className="font-medium hover:underline">
+                  <Link href={`/app/${slug}/leads/contacts/${i.contact_id}`} className="font-medium hover:underline">
                     {i.vars?.full_name ?? i.email}
                   </Link>
                   <p className="text-xs text-fg-3">

@@ -2,6 +2,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import type { CommerceApps } from "@climbos/commerce/sync";
 
 // Which one-click store connections this server offers, and the small pieces
 // the start and callback routes share. The app credentials are the climbOS
@@ -29,6 +30,9 @@ export function stripeApp(): { clientId: string; secretKey: string } | null {
   const secretKey = env("STRIPE_SECRET_KEY");
   return clientId && secretKey && sealing() ? { clientId, secretKey } : null;
 }
+
+/** The platform apps a sync needs (Shopify for renewing tokens, Stripe for Stripe App installs). Server only: holds secrets. */
+export const commerceApps = (): CommerceApps => ({ shopify: shopifyApp(), stripeSecretKey: stripeApp()?.secretKey ?? null });
 
 /** WooCommerce posts the keys to our callback, which must be public https. */
 export function wooAvailable(origin = env("APP_URL")): boolean {

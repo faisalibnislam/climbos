@@ -3,40 +3,13 @@
 // Pure apart from loadFacts, which takes the caller's Supabase client.
 
 import type { Fact, MetricUnit } from "@climbos/metrics";
-import type { ProductInsights } from "@climbos/commerce";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { DAY_MS, isCommerceProvider, isoDay } from "@climbos/commerce/providers";
 
-export const COMMERCE_PROVIDERS = ["shopify", "woocommerce", "stripe"] as const;
-export type CommerceProvider = (typeof COMMERCE_PROVIDERS)[number];
-export const isCommerceProvider = (p: string): p is CommerceProvider => (COMMERCE_PROVIDERS as readonly string[]).includes(p);
+// Provider names and the settings a sync writes live in @climbos/commerce, which the worker shares.
+export { COMMERCE_PROVIDERS, DAY_MS, isCommerceProvider, isoDay, PROVIDER_LABELS, type CommerceProvider, type CommerceSettings } from "@climbos/commerce/providers";
 
-export const PROVIDER_LABELS: Record<CommerceProvider, string> = { shopify: "Shopify", woocommerce: "WooCommerce", stripe: "Stripe" };
-
-export const DAY_MS = 86_400_000;
-export const isoDay = (d: Date) => d.toISOString().slice(0, 10);
-/** YYYY-MM-DD shifted by whole days. */
 export const shiftDay = (date: string, days: number) => isoDay(new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS));
-
-/** Settings a commerce sync writes onto its connection row (no secrets). */
-export type CommerceSettings = {
-  shop?: string;
-  siteUrl?: string;
-  currency?: string | null;
-  insights?: ProductInsights | null;
-  insightsWindow?: { from: string; to: string };
-  sync?: {
-    at: string;
-    orders: number;
-    products: number;
-    customers: number;
-    /** Share of customers with two or more orders, over all time where the platform reports it. */
-    repeatCustomers: number | null;
-    partial: boolean;
-    otherCurrencies: string[];
-    cogsEstimated: boolean;
-    facts: number;
-  };
-};
 
 /** [date, metric, dimension, source, value], as fact_totals() returns them. */
 type FactTuple = [string, string, string, string, number | string];
@@ -104,19 +77,6 @@ export function sumFact(facts: Fact[], metric: string, from: string, to: string)
     n += f.value;
   }
   return seen ? n : null;
-}
-
-/** Keeps stored insights small: the top rows of each list. */
-export function trimInsights(i: ProductInsights, n = 10): ProductInsights {
-  return {
-    ...i,
-    bestSellers: i.bestSellers.slice(0, n),
-    marginByProduct: [...i.marginByProduct].sort((a, b) => (a.marginPct ?? 2) - (b.marginPct ?? 2)).slice(0, n),
-    boughtTogether: i.boughtTogether.slice(0, n),
-    refundsByProduct: i.refundsByProduct.filter((r) => r.refundRate > 0).sort((a, b) => b.refundRate - a.refundRate).slice(0, n),
-    slowMovers: i.slowMovers.slice(0, n),
-    notes: i.notes.slice(0, 10),
-  };
 }
 
 export function formatMoney(v: number, currency: string | null | undefined, compact = false): string {

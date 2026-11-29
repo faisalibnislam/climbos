@@ -2,8 +2,6 @@
 // shape of the customer snapshot saved from a store's orders, and formatting.
 // Pure and light (type-only imports), so client forms can use it.
 
-import type { CohortTable, Segment, SegmentSummary } from "@climbos/insights";
-
 /** Feedback the page analyses: the last 12 months, newest first, at most this many rows. */
 export const ANALYSIS_ROWS = 5_000;
 
@@ -32,24 +30,8 @@ export function sourceFrom(raw: string | null, fallback: FeedbackSource): Feedba
   return fallback;
 }
 
-export type TopCustomer = { key: string; orders: number; revenue: number; lastOrderAt: string; firstOrderAt: string };
-
-/** What a "Build segments" run saves in customer_snapshots.data. */
-export type CustomerSnapshot = {
-  asOf: string;
-  since: string;
-  currency: string | null;
-  partial: boolean;
-  orders: number;
-  customers: number;
-  /** Customers with 2 or more counted orders, as a share of all customers. */
-  repeatRate: number | null;
-  skipped: { status: number; currency: number; anonymous: number };
-  segments: SegmentSummary[];
-  /** Up to 10 (TOP_PER_SEGMENT) biggest spenders per segment, so the owner can act on them. */
-  top: Partial<Record<Segment, TopCustomer[]>>;
-  cohorts: CohortTable;
-};
+// Built by buildSnapshot() in @climbos/insights (the worker builds the same one).
+export type { CustomerSnapshot, TopCustomer } from "@climbos/insights";
 
 /** Sentiment -1…1 as a signed score out of 100, e.g. "+42" or "−18". */
 export function sentimentScore(v: number | null): string {

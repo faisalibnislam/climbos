@@ -71,7 +71,7 @@ export const INTEGRATIONS: IntegrationGroup[] = [
   {
     label: "Background and monitoring",
     checks: [
-      { id: "worker", label: "Background worker", powers: "Lead searches, audits, enrichment, webhooks, publishing", env: ["WORKER_ENABLED"], whenMissing: "Lead searches and audits run inline, with smaller limits." },
+      { id: "worker", label: "Background worker", powers: "Lead searches, audits, enrichment, big CSV imports, store syncs, Livoform imports, journeys, webhooks, publishing", env: ["WORKER_ENABLED"], whenMissing: "Lead searches, audits, imports and store syncs run inside the page, with smaller limits. Nothing posts or sends on a schedule." },
       { id: "errors", label: "Error tracking", powers: "GlitchTip or Sentry reports", env: [], anyOf: [["SENTRY_DSN", "NEXT_PUBLIC_SENTRY_DSN"]], optional: ["SENTRY_ENVIRONMENT"], whenMissing: "Errors only reach the server logs." },
     ],
   },

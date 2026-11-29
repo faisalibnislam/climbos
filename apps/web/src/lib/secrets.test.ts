@@ -40,3 +40,20 @@ describe("seal / open", () => {
     expect(open(legacy, "connection:woocommerce")).toBe("old-token");
   });
 });
+
+describe("the worker's copy (apps/worker/src/secrets.ts)", () => {
+  it("opens what the web app seals, v1 and v2 with its purpose, and the other way round", async () => {
+    const web = await import("./secrets");
+    const worker = await import("../../../worker/src/secrets");
+    const key = Buffer.from(process.env.CONNECTIONS_KEY!, "base64");
+    const v2 = web.seal("woo keys", web.WOO_SECRET_PURPOSE);
+    expect(worker.open(v2, key, "connection:woocommerce")).toBe("woo keys");
+    expect(() => worker.open(v2, key)).toThrow(/purpose/);
+    expect(() => worker.open(v2, key, "cookie:bluesky-oauth")).toThrow();
+    expect(worker.open(web.seal("plain"), key)).toBe("plain");
+    expect(worker.open(web.seal("plain"), key, "connection:woocommerce")).toBe("plain");
+    expect(web.open(worker.seal("from worker", key, "connection:woocommerce"), web.WOO_SECRET_PURPOSE)).toBe("from worker");
+    expect(web.open(worker.seal("v1 from worker", key))).toBe("v1 from worker");
+    expect(() => worker.seal("x", key, "Bad Purpose!")).toThrow();
+  });
+});

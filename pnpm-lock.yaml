@@ -165,6 +165,12 @@ importers:
       '@climbos/ads':
         specifier: workspace:*
         version: link:../../packages/ads
+      '@climbos/commerce':
+        specifier: workspace:*
+        version: link:../../packages/commerce
+      '@climbos/insights':
+        specifier: workspace:*
+        version: link:../../packages/insights
       '@climbos/journeys':
         specifier: workspace:*
         version: link:../../packages/journeys
@@ -238,6 +244,9 @@ importers:
 
   packages/insights:
     devDependencies:
+      '@types/node':
+        specifier: 20.19.43
+        version: 20.19.43
       typescript:
         specifier: 5.9.3
         version: 5.9.3

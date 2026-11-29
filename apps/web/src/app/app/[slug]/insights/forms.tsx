@@ -2,9 +2,10 @@
 
 import { useActionState } from "react";
 import type { FormState } from "@/app/actions";
-import { addFeedback, buildSegments, importFeedback } from "@/app/insights-actions";
+import { addFeedback, buildSegments, importFeedback, type SegmentsState } from "@/app/insights-actions";
 import { Button, ErrorText, Field, inputClass, textareaClass } from "@/components/ui";
 import { FEEDBACK_SOURCES, SOURCE_LABELS } from "@/lib/insights";
+import { useJobForm } from "@/lib/use-job-form";
 
 function Status({ state }: { state: FormState }) {
   if (state?.error) return <ErrorText>{state.error}</ErrorText>;
@@ -80,7 +81,11 @@ export function ImportFeedbackForm({ slug }: { slug: string }) {
 }
 
 export function BuildSegmentsForm({ slug, id, rebuild }: { slug: string; id: string; rebuild: boolean }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(buildSegments, undefined);
+  const [built, action, submitting] = useActionState<SegmentsState, FormData>(buildSegments, undefined);
+  // With the worker on, the action returns a job request; follow it until the segments are saved.
+  const job = useJobForm(built);
+  const pending = submitting || job.waiting;
+  const state: FormState = built ? { ok: job.ok, error: job.error } : undefined;
   return (
     <form action={action} className="flex flex-wrap items-center gap-3">
       <input type="hidden" name="slug" value={slug} />

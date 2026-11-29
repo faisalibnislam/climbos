@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useJobRequest } from "@/lib/use-job-request";
 
-type Result = { added?: number; with_consent?: number; skipped?: { line: number; reason: string }[] };
+type Result = { added?: number; with_consent?: number; consent_dropped?: number; free_mail_consumers?: number; skipped?: { line: number; reason: string }[] };
 
 /** Follows a CSV import the worker is running and shows what it added. */
 export function ImportJob({ requestId }: { requestId: string }) {
@@ -22,6 +22,14 @@ export function ImportJob({ requestId }: { requestId: string }) {
   return (
     <div className="flex flex-col gap-1 text-xs text-fg-2">
       <p className="text-sage">Done: {r.added ?? 0} added{typeof r.with_consent === "number" && r.with_consent ? `, ${r.with_consent} with consent stated in the file` : ""}.</p>
+      {r.consent_dropped ? (
+        <p className="text-amber">
+          {r.consent_dropped} {r.consent_dropped === 1 ? "person was" : "people were"} imported without consent, because the box confirming you have permission to contact them wasn&apos;t ticked.
+        </p>
+      ) : null}
+      {r.free_mail_consumers ? (
+        <p className="text-fg-3">{r.free_mail_consumers} {r.free_mail_consumers === 1 ? "person has" : "people have"} a personal email address, so they were saved as consumers.</p>
+      ) : null}
       {skipped.length ? (
         <details>
           <summary className="cursor-pointer text-fg-3">{skipped.length} more rows skipped</summary>

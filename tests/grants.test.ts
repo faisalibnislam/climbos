@@ -31,7 +31,7 @@ const AUTHENTICATED = [
   "create_workspace", "credit_balance", "decide_approval", "delete_workspace", "disconnect_outreach_mailbox",
   "enqueue_job", "enrichment_paid_this_month", "erase_contact", "fact_totals", "fail_site_audit",
   "finish_site_audit", "follow_link", "get_published_page", "get_published_page_footer", "import_feedback",
-  "import_lead_batch", "import_leads", "import_people_rows", "is_platform_admin", "is_suppressed",
+  "import_lead_batch", "import_leads", "import_people_rows", "is_free_mail", "is_platform_admin", "is_suppressed",
   "is_workspace_member", "is_workspace_owner", "journey_enrollment_counts", "landing_page_hash_v2",
   "landing_pages_overview", "mark_notifications_read", "my_editable_workspace_ids", "my_workspace_ids",
   "my_workspace_summaries", "outreach_batch_counts", "outreach_sending", "partner_balance", "pause_journey",

@@ -10,6 +10,7 @@ import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
 import { userMessage } from "@/lib/db-errors";
+import { IMPORT_ATTESTATION, type LeadImportResult } from "@/lib/lead-import";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BULK_MAX = 150;
@@ -187,7 +188,18 @@ export async function saveLeadSettings(_: FormState, fd: FormData): Promise<Form
 // ---------- CSV import ----------
 
 export type ImportState =
-  | { error?: string; ok?: string; added?: number; skipped?: { line: number; reason: string }[]; withConsent?: number; requestId?: string }
+  | {
+      error?: string;
+      ok?: string;
+      added?: number;
+      skipped?: { line: number; reason: string }[];
+      withConsent?: number;
+      /** People the file said agreed, imported with no consent because the box wasn't ticked. */
+      consentDropped?: number;
+      /** People with a personal email address, saved as consumers. */
+      freeMailConsumers?: number;
+      requestId?: string;
+    }
   | undefined;
 
 export async function importCsv(_: ImportState, fd: FormData): Promise<ImportState> {
@@ -210,6 +222,8 @@ export async function importCsv(_: ImportState, fd: FormData): Promise<ImportSta
   }
   const contactKind = String(fd.get("contact_kind") ?? "business") === "consumer" ? "consumer" : "business";
   const attested = ["on", "true", "1"].includes(String(fd.get("attested") ?? ""));
+  // The wording stored is the server's own copy of what the page shows, never text from the browser.
+  const attestationText = attested ? IMPORT_ATTESTATION : null;
 
   // Mapping and row checks happen here; the database adds everything in one call
   // (import_leads), matching each person's company once by domain or name.
@@ -250,13 +264,14 @@ export async function importCsv(_: ImportState, fd: FormData): Promise<ImportSta
     mapping,
     rows_total: rows.length - 1,
     pre_skipped: pre.slice(0, 200),
+    attestation_text: attestationText,
   };
 
   // Big files go to the worker when it runs, so the page isn't held open.
   if (workerEnabled() && payload.length > WORKER_IMPORT_ROWS) {
     const { data: batch, error } = await supabase
       .from("lead_import_batches")
-      .insert({ workspace_id: r.ws.id, kind, contact_kind: contactKind, attested, filename, mapping, data: payload, pre_skipped: pre.slice(0, 200), rows_total: rows.length - 1 })
+      .insert({ workspace_id: r.ws.id, kind, contact_kind: contactKind, attested, attestation_text: attestationText, filename, mapping, data: payload, pre_skipped: pre.slice(0, 200), rows_total: rows.length - 1 })
       .select("id")
       .single();
     if (error || !batch) return { error: userMessage(error, "We couldn't start the import.") };
@@ -270,7 +285,7 @@ export async function importCsv(_: ImportState, fd: FormData): Promise<ImportSta
 
   const { data, error } = await supabase.rpc("import_leads", args);
   if (error || !data) return { error: userMessage(error, "We couldn't import the file. Please try again.") };
-  const result = data as { added: number; with_consent: number; skipped: { line: number; reason: string }[] };
+  const result = data as LeadImportResult;
   const skipped = [...pre, ...result.skipped];
   const added = result.added;
   refresh();
@@ -279,5 +294,7 @@ export async function importCsv(_: ImportState, fd: FormData): Promise<ImportSta
     added,
     skipped: skipped.slice(0, 50),
     withConsent: result.with_consent,
+    consentDropped: result.consent_dropped,
+    freeMailConsumers: result.free_mail_consumers,
   };
 }

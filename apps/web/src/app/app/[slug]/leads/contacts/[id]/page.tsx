@@ -1,0 +1,88 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import { Card, Pill } from "@/components/ui";
+import { createClient } from "@/lib/supabase/server";
+import { workspaceBySlug } from "@/lib/workspaces";
+import { CONSENT_LABEL, EMAIL_BADGE } from "../../companies/score-tone";
+import { PageSkeleton } from "../../../page-header";
+import { ErasePersonForm } from "../erase-person-form";
+
+export const metadata: Metadata = { title: "Person" };
+
+export default function PersonPage({ params }: { params: Promise<{ slug: string; id: string }> }) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <PersonContent params={params} />
+    </Suspense>
+  );
+}
+
+async function PersonContent({ params }: { params: Promise<{ slug: string; id: string }> }) {
+  const { slug, id } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const ws = await workspaceBySlug(slug);
+  if (!ws) notFound();
+  const supabase = await createClient();
+  const { data: p } = await supabase
+    .from("contacts")
+    .select("id, full_name, role, email, email_status, phone, linkedin_url, consent, company_id, companies(name)")
+    .eq("workspace_id", ws.id)
+    .eq("id", id)
+    .maybeSingle();
+  if (!p) notFound();
+  const company = p.companies as unknown as { name: string } | null;
+  const badge = p.email ? EMAIL_BADGE[p.email_status ?? "unverified"] ?? EMAIL_BADGE.unverified : null;
+  const name = p.full_name || p.email || "Unnamed";
+  // erase_contact allows owners and editors (can_edit_workspace); viewers see no danger zone.
+  const canErase = ws.role === "owner" || ws.role === "editor";
+
+  return (
+    <div className="grid gap-6 p-4 sm:p-6 lg:grid-cols-[1fr_320px]">
+      <div className="flex min-w-0 flex-col gap-4">
+        <div>
+          <Link href={`/app/${slug}/leads/contacts`} className="text-xs text-fg-3 hover:text-fg">People /</Link>
+          <h2 className="text-lg">{name}</h2>
+          {p.role ? <p className="text-[13px] text-fg-3">{p.role}</p> : null}
+        </div>
+        <Card className="flex flex-col gap-3 p-4">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[11px] text-fg-3">Company</span>
+            {company && p.company_id ? (
+              <Link href={`/app/${slug}/leads/companies/${p.company_id}`} className="text-[13px] text-sage hover:underline">{company.name}</Link>
+            ) : (
+              <span className="text-[13px]">–</span>
+            )}
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[11px] text-fg-3">Email</span>
+            <span className="flex items-center gap-1.5 text-[13px]">
+              <span className="font-mono text-xs">{p.email ?? "–"}</span>
+              {badge ? <Pill tone={badge.tone}>{badge.label}</Pill> : null}
+            </span>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[11px] text-fg-3">Phone</span>
+            <span className="text-[13px]">{p.phone ?? "–"}</span>
+          </div>
+          {p.linkedin_url ? (
+            <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="text-[13px] text-blue hover:underline">LinkedIn</a>
+          ) : null}
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[11px] text-fg-3">Permission to email</span>
+            <span className="text-[13px]">{CONSENT_LABEL[p.consent] ?? p.consent}</span>
+          </div>
+        </Card>
+      </div>
+      {canErase ? (
+        <div className="flex flex-col gap-4">
+          <Card className="flex flex-col gap-3 border-red/40 p-4">
+            <p className="text-[13px] font-medium text-red">Danger zone</p>
+            <ErasePersonForm slug={slug} people={[{ id: p.id, name }]} />
+          </Card>
+        </div>
+      ) : null}
+    </div>
+  );
+}

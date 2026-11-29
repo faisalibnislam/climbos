@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ProductInsights } from "@climbos/commerce";
-import { dailyTotals, forecastHistoryDays, formatChange, formatValue, loadFacts, preferCommerce, shiftDay, sumFact, trimInsights } from "./money";
+import { trimInsights, type ProductInsights } from "@climbos/commerce";
+import { dailyTotals, forecastHistoryDays, formatChange, formatValue, loadFacts, preferCommerce, shiftDay, sumFact } from "./money";
 
 const f = (date: string, metric: string, value: number, source: string) => ({ date, metric, value, source, dimension: "" });
 

@@ -13,6 +13,7 @@ import { PageSkeleton } from "../../../page-header";
 import { ScrollToHash } from "../../../scroll-to-hash";
 import { CONSENT_LABEL, EMAIL_BADGE, scoreTone } from "../score-tone";
 import { currencySymbol, workspaceCurrency } from "../../currency";
+import { ErasePersonForm } from "../../contacts/erase-person-form";
 import { AddPersonForm, CompanyDealForm, CompanyNoteForm, DeleteCompanyForm, EditCompanyForm, Panel, type CompanyValues } from "./company-forms";
 
 export const metadata: Metadata = { title: "Company" };
@@ -128,7 +129,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
                     <span className="grid size-7 place-items-center rounded-full bg-sage-soft text-xs font-semibold text-sage">{(p.full_name ?? "?").slice(0, 1)}</span>
                     <div className="min-w-0 flex-1">
                       <p className="flex items-center gap-1.5 truncate text-[13px] font-medium">
-                        {p.full_name ?? "Unnamed"}
+                        <Link href={`/app/${slug}/leads/contacts/${p.id}`} className="hover:underline">{p.full_name ?? "Unnamed"}</Link>
                         {p.linkedin_url ? (
                           <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="text-[11px] font-normal text-blue hover:underline">LinkedIn</a>
                         ) : null}
@@ -276,6 +277,11 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
               <a key={s.url} href={s.url} target="_blank" rel="noreferrer" className="truncate rounded-md px-1 py-1 text-[13px] capitalize hover:bg-hover">{s.network}</a>
             ))}
           </Card>
+        ) : null}
+        {canEdit && personOptions.length ? (
+          <Panel label="Erase a person" tone="danger">
+            <ErasePersonForm slug={slug} people={personOptions} pick />
+          </Panel>
         ) : null}
         {canEdit ? (
           <Panel label="Delete company" tone="danger">

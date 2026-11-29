@@ -10,7 +10,7 @@ export { shopify, type ShopifyOptions } from "./shopify";
 export { woocommerce, type WooCommerceOptions } from "./woocommerce";
 export { stripe, STRIPE_API, STRIPE_VERSION, type StripeOptions } from "./stripe";
 export { ordersToFacts, DAILY_METRICS, type CommerceFact } from "./facts";
-export { productInsights, type InsightOptions, type ProductInsights } from "./insights";
+export { productInsights, trimInsights, type InsightOptions, type ProductInsights } from "./insights";
 export { fillCustomerTotals } from "./customers";
 export { DEFAULT_COGS_RATE, customerKey, isSale, lineCost, lineNet, mainCurrency, orderRevenue, utcDate } from "./common";
 export { CommerceApiError } from "./http";

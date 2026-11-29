@@ -30,7 +30,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
   const supabase = await createClient();
   const { data: past } = await supabase
     .from("lead_imports")
-    .select("id, kind, filename, rows_total, rows_added, rows_skipped, rows_with_consent, created_at")
+    .select("id, kind, filename, rows_total, rows_added, rows_skipped, rows_with_consent, rows_consent_dropped, attested, created_at")
     .eq("workspace_id", ws.id)
     .order("created_at", { ascending: false })
     .limit(10);
@@ -51,6 +51,8 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
               <li key={p.id}>
                 {when(p.created_at)} · {p.filename ?? "CSV"} · {p.kind}: {p.rows_added} added, {p.rows_skipped} skipped
                 {p.kind === "people" ? `, ${p.rows_with_consent} with stated consent` : ""}
+                {p.kind === "people" && p.rows_consent_dropped ? `, ${p.rows_consent_dropped} without consent (permission not confirmed)` : ""}
+                {p.kind === "people" && p.attested ? " · permission confirmed" : ""}
               </li>
             ))}
           </ul>

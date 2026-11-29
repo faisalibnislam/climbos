@@ -16,9 +16,11 @@ function key(): Buffer {
 // AES-GCM associated data is a purpose label ("connection:woocommerce",
 // "cookie:bluesky-oauth"), so a value sealed for one purpose can't be opened as
 // another. open() still reads v1 values for any purpose, so existing rows keep
-// working. Use a purpose only for values the worker never opens.
+// working. The worker opens v2 values too (same associated data,
+// "climbos/<purpose>"), so a purpose it needs must be shared with it, as
+// WOO_SECRET_PURPOSE is through @climbos/commerce.
 /** The purpose WooCommerce key pairs (and their store address) are sealed for. */
-export const WOO_SECRET_PURPOSE = "connection:woocommerce";
+export { WOO_SECRET_PURPOSE } from "@climbos/commerce/providers";
 
 const PURPOSE = /^[a-z0-9:._-]{1,64}$/;
 const aad = (purpose: string) => {

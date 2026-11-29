@@ -19,8 +19,9 @@ export async function Sidebar({ params }: { params: Promise<{ slug: string }> })
   // workspaces, and one shell_context call for the admin link and notifications.
   const [user, workspaces, shell] = await Promise.all([currentUser(), myWorkspaces(), shellContext(slug)]);
   // Records "last seen" for the staff console after the response is sent; the database limits it to once an hour.
+  // The client is made here, during the request: connection() and cookies() aren't allowed inside after().
+  const supabase = await createClient();
   after(async () => {
-    const supabase = await createClient();
     await supabase.rpc("touch_last_seen");
   });
   const current = workspaces.find((w) => w.slug === slug);
