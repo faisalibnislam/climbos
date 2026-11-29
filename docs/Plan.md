@@ -46,6 +46,26 @@ Rules that follow:
 - Anything that leaves Climbos (an email, a post, an ad change, a store change) is an Action that needs the owner's approval. The receipt is written before the external call, and each call uses an idempotency key so a retry can't send twice.
 - A single metric layer defines CAC, ROAS, contribution profit, repeat rate, LTV and conversion rate once. Dashboards, forecasts, experiments and the AI all use it. Profit, not revenue, is the default yardstick.
 
+### 3.1 What the objects are about
+
+- **Business profile.** Onboarding asks what the business is: its model, what it sells, who it sells to, where, through which channels, which tools it already uses, and its goal. The profile switches on the relevant modules and metric pack (3.2) and is the first thing the AI reads. It works from a pasted URL plus a few answers; nothing else is required to start.
+- **Entities.** Facts are about things, and each thing exists once per workspace no matter how many Sources mention it: **Contact**, **Company**, **Offering** (a product or a service), **Competitor**, **Partner** (a creator, affiliate or referrer). Records are matched by email or domain, never duplicated, and keep a note of which Source supplied each field.
+- **Competitors are shared.** The workspace has one competitor list, set at onboarding and editable. SEO, ads, pricing and the strategist all use the same list, so competitor monitoring is a cross-module service, not a separate module.
+
+### 3.2 Business types and metric packs
+
+Climbos must not assume a business sells physical products. Each business model gets a metric pack: the handful of numbers that define growth for it, where they come from, and what counts as a "sale".
+
+| Model | Core numbers | Where the money data comes from | Order |
+|---|---|---|---|
+| Ecommerce | Orders, order value, repeat rate, contribution profit | Shopify, WooCommerce | First |
+| Local and professional services, agencies | Leads, bookings, won deals, revenue per service, utilisation, reviews | Built-in pipeline (module 4), Stripe, calendar | First |
+| SaaS and subscriptions | New subscriptions, recurring revenue, churn, expansion | Stripe | First |
+| B2B with long sales cycles | Accounts, pipeline value, win rate, cycle length | Built-in pipeline, HubSpot later | Later |
+| Retail, hospitality, education | Variants of the above (footfall, reservations, enrolments) | CSV import first | Later |
+
+A business with no connected money source still gets a plan, with every figure marked as an estimate until real data arrives.
+
 ## 4. Stack
 
 | Concern | Choice | Notes |
@@ -64,33 +84,51 @@ Rules that follow:
 
 Everything is multi-tenant from the first table: every document carries a workspace ID, every index starts with it, and one guard function checks membership on every call.
 
+### 4.1 Integration contract
+
+Every integration is an adapter that declares what it can do. No module may assume two integrations offer the same things.
+
+- States which Facts and Entities it supplies, which Actions it can perform, and which permissions it needs. The owner grants read and write separately.
+- Official APIs and webhooks first, OAuth where offered, pasted restricted keys where not.
+- Shows its sync status and last successful run. Retries with backoff and respects rate limits.
+- Writes are idempotent, and every imported field records its Source.
+- **CSV import exists for every data type**, so no business is blocked by a missing integration or a pending approval.
+
+| Priority | Integrations |
+|---|---|
+| 1 | Search Console, GA4, Shopify, WooCommerce, Stripe, WordPress, CSV |
+| 2 | Google Ads, Meta Ads, Google Business Profile, YouTube, Instagram, Slack (alerts) |
+| 3 | HubSpot, LinkedIn Ads, Xero and QuickBooks, Google Calendar and Calendly, Webflow |
+
 ## 5. Module by module
 
 For each: where the data really comes from, what blocks it, what ships first, and what waits.
 
-**1. Lead and audience discovery.** *Data:* the customer's own site and customers, public web pages, search results, OpenStreetMap, YouTube. *Blockers:* Resend's cold-email ban ✔; GDPR and PECR for personal contacts; LinkedIn forbids scraping. *First:* audience research (who buys, where they gather, what they ask), lead-capture forms and quizzes, and scored **company** lists with public contact routes. The owner sends any outreach. *Later:* sending from the owner's own mailbox, which needs Google's stricter Gmail review ?.
+**1. Lead and audience discovery.** *Data:* the customer's own site and customers, public web pages, search results, OpenStreetMap, YouTube. *Blockers:* Resend's cold-email ban ✔; GDPR and PECR for personal contacts; LinkedIn forbids scraping. *First:* audience research (who buys, where they gather, what they ask), lead-capture forms and quizzes, and scored **company** lists with public contact routes. The owner sends any outreach. Finding named decision-makers and buying contact data from enrichment providers is not planned: it is legally risky in the EU and UK and can't be used with Resend. *Later:* sending from the owner's own mailbox, which needs Google's stricter Gmail review ?.
 
-**2. SEO and organic traffic.** *Data:* our own crawl (no approval needed), Search Console, PageSpeed/CrUX, DataForSEO for keywords and rankings, AI models for AI-search visibility checks. *Blockers:* Search Console needs Google verification beyond 100 users. *First:* technical audit, keyword and content gaps, briefs, AI-visibility sampling. *Later:* publishing drafts to WordPress or Shopify through approvals. **This is the best first module**: it works from a pasted URL with no connections.
+**2. SEO and organic traffic.** *Data:* our own crawl (no approval needed), Search Console, PageSpeed/CrUX, DataForSEO for keywords and rankings, AI models for AI-search visibility checks. *Blockers:* Search Console needs Google verification beyond 100 users. *First:* technical audit, keyword and content gaps, briefs, AI-visibility sampling. For local businesses: Google Business Profile completeness, review volume and local ranking checks. PageSpeed Insights runs Lighthouse for us, so no headless browser is needed. *Later:* publishing drafts to WordPress or Shopify through approvals. **This is the best first module**: it works from a pasted URL with no connections.
 
 **3. Marketing and workflow automation.** *Data:* internal. *First:* a small set of fixed recipes (weekly report, new-review alert, competitor change alert, lapsed-customer win-back) built on Convex workflows with approval gates. *Not planned:* a drag-and-drop builder.
 
-**4. Customer acquisition and retention.** *Data:* store customers and orders, sign-up forms, Resend delivery events. *Blockers:* each customer should verify their own sending domain (DNS work, hard for non-technical owners); Resend's plans cap domains at 10 on Pro and 1,000 on Scale ✔; a shared sending domain is easier but shares reputation. *First:* welcome, abandoned cart, replenishment and win-back journeys to opted-in contacts, with unsubscribe, suppression and automatic pausing on high bounce or complaint rates. Marketing email runs on a separate Resend account from system email. *Later:* social posting (each network needs its own app review), referrals.
+**4. Customer acquisition and retention.** *Data:* store customers and orders, sign-up forms, Resend delivery events. *Blockers:* each customer should verify their own sending domain (DNS work, hard for non-technical owners); Resend's plans cap domains at 10 on Pro and 1,000 on Scale ✔; a shared sending domain is easier but shares reputation. *First:* welcome, abandoned cart, replenishment and win-back journeys to opted-in contacts, with unsubscribe, suppression and automatic pausing on high bounce or complaint rates. Marketing email runs on a separate Resend account from system email. A **light sales pipeline** (lead → qualified → booked or quoted → won or lost, with value) is part of the first release, because for service, agency and B2B businesses it is the only record of a sale. *Later:* social posting (each network needs its own app review), HubSpot sync.
 
 **5. Analytics and conversion optimisation.** *Data:* GA4, Shopify or WooCommerce, ad platforms, Search Console, a small first-party tracker. *First:* the daily fact store, the metric layer, a profit funnel, landing-page conversion audits. *Limits to state plainly:* attribution is from UTM links and order data; no cross-device tracking.
 
-**6. Influencer and creator management.** *Data:* YouTube Data API (open), Instagram data for known handles, tracked links and discount codes. *First:* creator records, vetting from public stats, briefs, deal and deliverable tracking, payout ledger, disclosure checks, results per creator. *Later:* wider discovery if a data partner is added.
+**6. Creators, affiliates and partnerships.** *Data:* YouTube Data API (open), Instagram data for known handles, tracked links and discount codes. *First:* partner records (creators, affiliates, referrers), vetting from public stats, briefs, deal and deliverable tracking, our own tracked links and codes, a commission and payout ledger, disclosure checks, return per partner. *Later:* wider discovery if a data partner is added.
 
 **7. Paid advertising intelligence.** *Data:* Google Ads API and Meta Marketing API for the customer's own accounts; Meta Ad Library API for competitor ads in the EU and UK ✔. *Blockers:* Google Ads developer token; Meta app review and business verification. *First:* spend joined to orders for CAC, ROAS and contribution profit, creative fatigue signals, budget suggestions as Actions. *Later:* competitor ad library where the API allows.
 
-**8. Product and merchandising intelligence.** *Data:* Shopify Admin API, WooCommerce REST API, Stripe; competitor product pages (many Shopify stores publish a product feed). *Blockers:* Shopify review and the billing question ?; product cost data is often missing, so the owner may need to enter it. *First:* best sellers, margin by product, bought-together pairs, returns, bundle and upsell suggestions, competitor price and promotion alerts.
+**8. Product and service intelligence.** *Data:* Shopify Admin API, WooCommerce REST API, Stripe; competitor product pages (many Shopify stores publish a product feed). *Blockers:* Shopify review and the billing question ?; product cost data is often missing, so the owner may need to enter it. *First:* best sellers, margin by product, bought-together pairs, returns, bundle and upsell suggestions, competitor price and promotion alerts. For service businesses and SaaS: revenue and margin per service or plan, pricing comparison against competitors, utilisation, and which offerings to push or retire, from Stripe, the pipeline and (later) accounting tools.
 
 **9. Forecasting and business planning.** *Data:* the fact store. *First:* a deterministic scenario planner (budget, conversion, order value, repeat rate → revenue and profit), then revenue and demand forecasts with ranges and published backtest error. *Honest limit:* small businesses have thin data, so ranges will be wide.
 
-**10. Advanced AI Growth Strategist.** *Data:* everything above. *First:* a plan from a pasted URL (works with module 2 alone), growing as Sources connect. *Quality control:* a benchmark of test businesses with a scoring rubric, run on every prompt or model change, started in the first slice rather than later. This is the product; the other modules feed it.
+**10. Advanced AI Growth Strategist.** *Data:* everything above. *First:* a plan from a pasted URL (works with module 2 alone), growing as Sources connect. Every recommendation states effort, cost, expected impact as a range, and confidence, and names the Facts behind it. It is a planner that produces Actions, not a chat window. *Quality control:* a benchmark of test businesses with a scoring rubric, run on every prompt or model change, started in the first slice rather than later. This is the product; the other modules feed it.
 
-**11. Growth Experimentation Engine.** See finding 5. *First:* the learning ledger, sample-size calculator, decision rules fixed before launch, email and creative tests. *Later:* on-site A/B tests with a script, for customers with enough traffic.
+**11. Growth Experimentation Engine.** See finding 5. *First:* the learning ledger, sample-size calculator, decision rules fixed before launch, email and creative tests. A library of experiment templates per business type, ranked by impact, confidence and effort. Results, including failures, feed back into the strategist. *Later:* on-site A/B tests with a script, for customers with enough traffic.
 
 **12. Customer insights (proposed).** *Data:* reviews (Google Business Profile needs an access request ?), store review apps, surveys sent through Resend, support email. *First:* themes with counts and quotes linked to their source, feeding modules 4, 8 and 10.
+
+**Not planned.** Self-hosting and its infrastructure; an ERP or accounting system (connect to them instead); session replay; a general web analytics product; a drag-and-drop workflow builder; contact-data enrichment; multi-agent frameworks. Each is either a product on its own or doesn't fit one hosted platform.
 
 ## 6. Approvals to start in week 1
 
@@ -111,11 +149,11 @@ Each slice is a complete loop for a real user, not a layer.
 
 | Slice | What a user can do at the end | Modules |
 |---|---|---|
-| 0. Foundation | Sign in with Google, create a workspace, invite a teammate. Public site, privacy policy and terms live. Approvals submitted. | — |
+| 0. Foundation | Sign in with Google, create a workspace, answer the business-profile questions, invite a teammate (owner, editor, viewer roles). Public site, privacy policy and terms live. Approvals submitted. | spine |
 | 1. Paste your URL | Paste a website, get an SEO and AI-visibility audit, a competitor snapshot and a ranked growth plan with evidence. Approve tasks. | 2, 10, spine |
 | 2. Measure | Connect Search Console and GA4. See daily facts, a weekly report by email, and plans that cite real numbers. | 5, 3 |
-| 3. Store | Connect Shopify or WooCommerce. See profit by product, bundles, competitor price alerts and a forecast. | 8, 9 |
-| 4. Act and learn | Send approved email journeys to opted-in customers. Log every action as a bet and see its outcome. | 4, 11, 12 |
+| 3. Money | Connect Shopify, WooCommerce or Stripe, or import a CSV. See profit by product, service or plan, competitor price alerts and a forecast. | 8, 9 |
+| 4. Act and learn | Send approved email journeys to opted-in customers. Track leads through the pipeline. Log every action as a bet and see its outcome. | 4, 11, 12 |
 | 5. Ads | Connect ad accounts. See CAC, ROAS and profit after ads; get budget suggestions. | 7 |
 | 6. Creators and leads | Manage creators end to end. Audience research and company lists. | 6, 1 |
 
@@ -143,6 +181,7 @@ Slice 1 is chosen because it needs no platform approval, delivers something usef
 5. CLA (recommended) or sign-off only?
 6. Sending domain for customer email: each customer's own domain, a shared Climbos domain, or both?
 7. Which countries first? This sets the privacy rules (GDPR, PECR, CAN-SPAM) and how useful competitor ad data is.
+8. Which business types first? Recommended: ecommerce, local and service businesses, and SaaS through Stripe. The rest follow once those three metric packs are proven.
 
 ## Sources checked
 
