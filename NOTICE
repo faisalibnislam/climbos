@@ -26,6 +26,11 @@ Ported:
   effect test, CUPED adjustment and sample ratio mismatch check (statistics.ts, inference.ts);
   from packages/sdk-js/src/util.ts the FNV-1a hashing and bucketing (hashing.ts).
 
+Included data:
+- AFINN-165 sentiment lexicon by Finn Årup Nielsen, from the afinn-165 package 2.0.2, MIT,
+  Copyright (c) 2016 Titus Wormer, https://github.com/words/afinn-165 (licence text in
+  packages/insights/LICENSE-AFINN-165). Copied unchanged into packages/insights/src/afinn-165.ts.
+
 Planned sources (see docs/Plan.md, section 4.3):
 - Postiz, AGPL-3.0, https://github.com/gitroomhq/postiz-app
 - Dub, AGPL-3.0 (excluding its (ee) folders), Copyright (c) 2024-present Dub Technologies, Inc., https://github.com/dubinc/dub
