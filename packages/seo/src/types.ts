@@ -58,6 +58,8 @@ export type AuditOptions = {
    * private address. Defaults to true when `fetch` is not injected.
    */
   dnsCheck?: boolean;
+  /** Called after each page is read, with the page's address and how many pages are read so far (progress bars). */
+  onPage?: (info: { url: string; pages: number; maxPages: number }) => void;
 };
 
 export type PageSpeed = {

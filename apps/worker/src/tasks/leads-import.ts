@@ -30,11 +30,12 @@ export function isPermanentDbError(e: unknown): boolean {
 
 export function makeLeadsImport(deps: LeadsImportDeps) {
   return (payload: unknown, ctx: JobContext) =>
-    runRequest(deps.db, "leads_import", payload, ctx, async (request) => {
+    runRequest(deps.db, "leads_import", payload, ctx, async (request, progress) => {
       const batch = request.payload.batch_id;
       if (!isUuid(batch)) throw new PermanentError("batch_id is required.");
       if (!request.requestedBy) throw new PermanentError("This import has no owner.");
       let result: ImportResult | undefined;
+      progress.report({ stage: "Importing your file", detail: "checking each row, skipping duplicates and do-not-contact addresses" });
       try {
         result = await deps.db.asUser(request.requestedBy, async (q) =>
           (await q.query<{ r: ImportResult }>("select public.import_lead_batch($1, $2) as r", [request.workspaceId, batch])).rows[0]?.r,

@@ -148,3 +148,18 @@ a, button, input, select, textarea, summary, [role="button"] {
 /* Command palette */
 @keyframes fade { from { opacity: 0; } }
 @keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(0.985); } }
+
+/* Progress bars (components/progress.tsx) */
+@keyframes progress-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(290%); } }
+.progress-indeterminate { animation: progress-slide 1.5s var(--ease) infinite; }
+@keyframes progress-sheen { from { background-position: 180% 0; } to { background-position: -80% 0; } }
+.progress-sheen {
+  background-image: linear-gradient(90deg, transparent, color-mix(in srgb, white 40%, transparent), transparent);
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  animation: progress-sheen 2.2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-indeterminate { animation: none; width: 35% !important; }
+  .progress-sheen { animation: none; background-image: none; }
+}

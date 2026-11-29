@@ -118,7 +118,7 @@ export function makeCommerceSync(deps: CommerceSyncDeps) {
   const apps = deps.apps ?? {};
   const http = deps.fetch ? { fetch: deps.fetch } : {};
   return (payload: unknown, ctx: JobContext) =>
-    runRequest(deps.db, "commerce_sync", payload, ctx, async (request) => {
+    runRequest(deps.db, "commerce_sync", payload, ctx, async (request, progress) => {
       const ws = request.workspaceId;
       const user = request.requestedBy;
       const id = request.payload.connection_id;
@@ -151,6 +151,7 @@ export function makeCommerceSync(deps: CommerceSyncDeps) {
 
       if (mode === "sync") {
         if (conn.status === "revoked") throw new PermanentError(`${PROVIDER_LABELS[provider]} removed climbOS's access. Disconnect it and connect again.`);
+        progress.report({ stage: "Reading your store's orders", detail: "the last 90 days" });
         const r = await syncStore({ provider, settings, apps, port: storePort(deps.db, user, ws, conn, key), http, now: deps.now, shouldStop });
         if (!r.ok) {
           log.warn("store sync failed", { error: errorText(r.error) });
@@ -163,8 +164,11 @@ export function makeCommerceSync(deps: CommerceSyncDeps) {
       }
 
       try {
+        progress.report({ stage: "Connecting to your store" });
         const c = await openConnector({ provider, settings, apps, port: secretPort(deps.db, user, ws, conn, key), http });
+        progress.report({ stage: "Reading recent orders" });
         const { orders, since, partial } = await pullRecentOrders(c, { now: deps.now, shouldStop });
+        progress.report({ stage: "Building customer segments", detail: `${orders.length.toLocaleString("en-GB")} orders` });
         const at = new Date((deps.now ?? Date.now)()).toISOString();
         const snapshot = buildSnapshot(orders, { asOf: at, since, currency: settings.currency ?? null, partial });
         await deps.db.asUser(user, (q) =>

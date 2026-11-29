@@ -14,7 +14,7 @@ import { PermanentError, runRequest, type JobContext } from "./context";
 
 export type SiteAuditDeps = {
   db: Database;
-  audit: (url: string) => Promise<SiteAudit>;
+  audit: (url: string, onPage?: (info: { url: string; pages: number; maxPages: number }) => void) => Promise<SiteAudit>;
   /** PageSpeed is optional: a failure here never fails the audit. */
   speed: (url: string) => Promise<PageSpeed | null>;
 };
@@ -31,7 +31,7 @@ type ProfileRow = {
 
 export function makeSiteAudit(deps: SiteAuditDeps) {
   return (payload: unknown, ctx: JobContext) =>
-    runRequest(deps.db, "site_audit", payload, ctx, async (request) => {
+    runRequest(deps.db, "site_audit", payload, ctx, async (request, progress) => {
       const auditId = request.payload.audit_id;
       if (!isUuid(auditId)) throw new PermanentError("audit_id is required.");
       const userId = request.requestedBy;
@@ -54,7 +54,15 @@ export function makeSiteAudit(deps: SiteAuditDeps) {
       if (audit.status !== "running") return { auditId, skipped: "already finished" };
 
       try {
-        const [site, speed] = await Promise.all([deps.audit(audit.url), deps.speed(audit.url).catch(() => null)]);
+        const host = (() => { try { return new URL(audit.url).hostname.replace(/^www\./, ""); } catch { return "your website"; } })();
+        progress.report({ stage: `Reading ${host}`, detail: "the home page first", percent: 3 });
+        const [site, speed] = await Promise.all([
+          deps.audit(audit.url, ({ pages, maxPages }) =>
+            progress.report({ stage: `Reading ${host}`, detail: `page ${pages} of up to ${maxPages}`, percent: 5 + Math.min(70, (pages / maxPages) * 70) }),
+          ),
+          deps.speed(audit.url).catch(() => null),
+        ]);
+        progress.report({ stage: "Building your plan", detail: `${site.pages.length} pages read, ${site.issues.length} things to check`, percent: 82 });
         const businessProfile: BusinessProfile = {
           websiteUrl: profile?.website_url ?? audit.url,
           businessModel: profile?.business_model ?? null,
@@ -67,6 +75,7 @@ export function makeSiteAudit(deps: SiteAuditDeps) {
         const plan = buildPlan({ audit: site, profile: businessProfile, pageSpeed: speed });
         const check = validatePlan(plan, site, { pageSpeed: speed, profile: businessProfile });
         if (!check.ok) throw new Error(`Plan failed its evidence check: ${check.problems.join("; ")}`);
+        progress.report({ stage: "Saving your plan", detail: `${plan.items.length} items`, percent: 94 });
 
         const result = {
           score: site.stats.score,

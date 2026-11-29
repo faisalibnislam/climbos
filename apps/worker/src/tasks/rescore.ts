@@ -30,7 +30,7 @@ async function loadProfile(q: Queryable, ws: string) {
 export function makeRescoreCompanies(deps: RescoreDeps) {
   const size = deps.pageSize ?? PAGE;
   return (payload: unknown, ctx: JobContext) =>
-    runRequest(deps.db, "rescore_companies", payload, ctx, async (request) => {
+    runRequest(deps.db, "rescore_companies", payload, ctx, async (request, progress) => {
       const ws = request.workspaceId;
       const user = request.requestedBy;
       if (!user) throw new PermanentError("This job has no owner.");
@@ -40,6 +40,7 @@ export function makeRescoreCompanies(deps: RescoreDeps) {
 
       const profile = await deps.db.asUser(user, (q) => loadProfile(q, ws));
       let after: string | null = null;
+      progress.report({ stage: "Re-scoring companies", detail: "against your scoring targets" });
       let companies = 0;
       let updated = 0;
       for (;;) {
@@ -64,6 +65,7 @@ export function makeRescoreCompanies(deps: RescoreDeps) {
         });
         companies += page.rows;
         updated += page.updated;
+        progress.report({ stage: "Re-scoring companies", detail: `${companies.toLocaleString("en-GB")}${ids ? ` of ${ids.length.toLocaleString("en-GB")}` : ""} scored`, ...(ids?.length ? { percent: (companies / ids.length) * 100 } : {}) });
         if (page.rows < size || !page.last) break;
         after = page.last;
       }

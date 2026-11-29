@@ -8,4 +8,7 @@ export function workerEnabled(env: Record<string, string | undefined> = process.
 
 export type JobStatus = "queued" | "running" | "done" | "failed";
 
-export type JobRow = { status: JobStatus; result: unknown; error: string | null; attempts: number };
+/** What the worker says it's doing, written while the job runs (job_requests.progress). */
+export type JobProgressInfo = { stage: string; detail?: string; percent?: number; history?: string[]; at?: string };
+
+export type JobRow = { status: JobStatus; result: unknown; error: string | null; attempts: number; progress?: JobProgressInfo | null };

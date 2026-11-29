@@ -191,6 +191,7 @@ export async function auditSite(
       concurrency,
       fetcher,
       discoveryFetcher,
+      onPage: opts.onPage,
     });
   } finally {
     clearTimeout(budgetTimer);
@@ -212,6 +213,7 @@ async function runAudit(ctx: {
   concurrency: number;
   fetcher: Fetcher;
   discoveryFetcher: () => Fetcher;
+  onPage?: AuditOptions["onPage"];
 }): Promise<SiteAudit> {
   const { maxPages, concurrency, fetcher } = ctx;
   let origin = ctx.startOrigin;
@@ -413,6 +415,11 @@ async function runAudit(ctx: {
       }
       if (page) {
         pages.push(page);
+        try {
+          ctx.onPage?.({ url: page.url, pages: pages.length, maxPages });
+        } catch {
+          // A progress callback must never break the audit.
+        }
         if (!page.aliasOnly) {
           for (const link of page.links) {
             if (link.isInternal) enqueue(link.targetUrl);

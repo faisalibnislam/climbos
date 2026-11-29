@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { JobRow } from "./jobs";
+import type { JobProgressInfo, JobRow } from "./jobs";
 
 export type JobProgress =
   | { state: "idle" }
-  | { state: "waiting"; status: "queued" | "running"; retrying: boolean }
+  | { state: "waiting"; status: "queued" | "running"; retrying: boolean; progress?: JobProgressInfo | null; startedAt?: number }
   | { state: "done"; result: unknown }
   | { state: "failed"; error: string };
 
@@ -51,7 +51,7 @@ export function useJobRequest(id: string | null | undefined): JobProgress {
       else if (row.status === "failed") setProgress({ id, value: { state: "failed", error: row.error ?? "The job failed." } });
       else {
         running = row.status === "running";
-        setProgress({ id, value: { state: "waiting", status: row.status, retrying: row.attempts > 0 && row.status === "queued" } });
+        setProgress({ id, value: { state: "waiting", status: row.status, retrying: row.attempts > 0 && row.status === "queued", progress: row.progress ?? null, startedAt } });
         return false;
       }
       stop();
@@ -67,7 +67,7 @@ export function useJobRequest(id: string | null | undefined): JobProgress {
       if (stopped) return;
       const supabase = createClient();
       const read = async () => {
-        const { data } = await supabase.from("job_requests").select("status, result, error, attempts").eq("id", id).maybeSingle();
+        const { data } = await supabase.from("job_requests").select("status, result, error, attempts, progress").eq("id", id).maybeSingle();
         return apply(data as JobRow | null);
       };
       const poll = async () => {
@@ -115,5 +115,5 @@ export function useJobRequest(id: string | null | undefined): JobProgress {
   }, [id]);
 
   if (!id) return { state: "idle" };
-  return progress?.id === id ? progress.value : { state: "waiting", status: "queued", retrying: false };
+  return progress?.id === id ? progress.value : { state: "waiting", status: "queued", retrying: false, progress: null };
 }

@@ -60,7 +60,7 @@ async function main() {
     log,
     leads: { find: (input) => findLocalBusinesses(input), attribution: OSM_ATTRIBUTION },
     audits: {
-      audit: (url) => auditSite(url, { maxPages: 30, timeBudgetMs: 40_000 }),
+      audit: (url, onPage) => auditSite(url, { maxPages: 30, timeBudgetMs: 40_000, onPage }),
       speed: (url) => pageSpeed(url, { strategy: "mobile", apiKey: config.pagespeedApiKey }),
     },
     // Without the journeys settings the tick does nothing (see tasks/journey-tick.ts).

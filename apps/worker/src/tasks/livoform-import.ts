@@ -58,7 +58,7 @@ const errorText = (e: unknown) => redactString(e instanceof Error ? e.message : 
 
 export function makeLivoformImport(deps: LivoformImportDeps) {
   return (payload: unknown, ctx: JobContext) =>
-    runRequest(deps.db, "livoform_import", payload, ctx, async (request) => {
+    runRequest(deps.db, "livoform_import", payload, ctx, async (request, progress) => {
       const ws = request.workspaceId;
       const user = request.requestedBy;
       if (!user) throw new PermanentError("This import has no owner.");
@@ -124,6 +124,7 @@ export function makeLivoformImport(deps: LivoformImportDeps) {
       const since = typeof settings.lastImportAt === "string" ? settings.lastImportAt : null;
       let result;
       try {
+        progress.report({ stage: "Importing Livoform responses", detail: since ? "new answers since the last import" : "all answers" });
         result = await importLivoformResponses({ client, port, since, now: deps.now, shouldStop: () => stopping(ctx) });
       } catch (e) {
         if (e instanceof LivoformImportStopped) throw e;
