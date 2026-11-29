@@ -22,7 +22,7 @@ App (`apps/web`, Next.js 16 with cacheComponents):
 - **Growth plan (slice 1):** crawls the site (`@climbos/seo`), checks PageSpeed, builds a ranked plan with evidence (`@climbos/plan`). Verified on livoform.com (30 pages, score 98). PageSpeed numbers didn't show; probably needs `PAGESPEED_API_KEY` (not checked).
 - **Leads (slice 2):** find local businesses from OpenStreetMap (`@climbos/leads`), add them as companies, enrich from their websites, people, pipeline, suppressions. Verified: "dentist, Leeds, UK" returns 60 businesses. Public Overpass servers take 20s+, so two mirrors are asked at once with a 45s limit; move this to the worker with a cache later.
 - **Partners (slice 3):** partners, campaigns, deliverables (disclosure required before publishing), tracked links at `/l/[code]`, commissions.
-- **Measure:** Google Search Console and Analytics connection (tokens sealed with AES-256-GCM, `CONNECTIONS_KEY`), daily facts. Not tested end to end: the owner must paste `GOOGLE_CLIENT_SECRET` into `apps/web/.env.local`. Redirect `http://localhost:3101/api/connections/google/callback` is on the Google client.
+- **Measure:** Google Search Console and Analytics connection (tokens sealed with AES-256-GCM, `CONNECTIONS_KEY`), daily facts. Verified: connected the owner's Google account, chose livoform.com and the Livoform property, synced 100 daily numbers. Redirect `http://localhost:3101/api/connections/google/callback` is on the Google client.
 - **Staff admin console (`/admin`):** overview, users (suspend), workspaces (plan, free-until, credits, suspend), platform API keys (encrypted), settings, audit log, admins. The owner's account claimed the first owner seat on climbos-dev. Sidebar shows "Admin console" to staff and records last-seen.
 
 - **Money:** connect Shopify, WooCommerce or Stripe (key checked, sealed), sync 12 months into daily facts, KPIs per metric pack, revenue chart, product insights. Not tried against a real store yet.
@@ -30,11 +30,15 @@ App (`apps/web`, Next.js 16 with cacheComponents):
 - **Journeys:** templates, step editor with preview, consent-checked enrollment, activation only through an approval, signed one-click unsubscribe at `/u/[token]`, Resend webhook. Sending is a dry run until `RESEND_API_KEY` and `JOURNEYS_FROM_EMAIL` are set; nothing runs the send runner yet. Known gap: `unsubscribe_contact` is callable by anon with any workspace/contact id pair (unsubscribe only); move it behind the service-role key.
 - **Experiments:** GrowthBook stats port (`@climbos/experiments`), planner, results entry or CSV, verdicts that won't call winners early; starting needs an approval.
 - **Worker (`apps/worker`):** Graphile Worker for lead search (7-day cache) and site audits via `enqueue_job`/`job_requests`; Dockerfile and `fly.toml` written, not built or deployed. The web app still runs these inline.
+- **Content calendar:** month/week calendar, ideas from plan items, per-network editor with live checks (`@climbos/social`), scheduling only through an approval. Nothing posts yet (no runner; Bluesky publisher written).
+- **Landing pages:** Puck 0.24.0 editor, eleven blocks, three templates, publish through an approval, public page at `/p/[workspace]/[page]`, lead form saving contacts with consent. Livoform embed URL is a placeholder.
+- **Customer insights:** feedback import with sentiment (AFINN-165) and themes; RFM segments and cohorts from store orders.
+- **Notifications:** bell with live count, notifications page, optional web push (needs VAPID keys), triggers for approvals, audits, jobs, form responses and feedback. With `WORKER_ENABLED=true` lead search and audits go to the worker.
 - **CI:** `.github/workflows/ci.yml` (typecheck, lint, tests, gitleaks), not run yet because nothing is pushed.
 
 Packages: seo, plan, leads, metrics, forecast, commerce, messaging, experiments.
 
-Database: migrations `20261129000000` to `20261129090000` (foundation, audits and plans, CRM, partners, facts and connections, admin, journeys, experiments, worker) are **all applied to `climbos-dev` by hand in the SQL editor** (no migration history table).
+Database: migrations `20261129000000` to `20261129130000` (foundation through notifications) are **all applied to `climbos-dev` by hand in the SQL editor** (no migration history table).
 
 Accounts and projects:
 - **Supabase:** organisation **Climbos** (Free plan), project **`climbos-dev`**, ref `ypoutybzrovnotpscrll`, East US. Google provider on. Database password and Google client secret are only in the owner's password manager.
@@ -45,7 +49,7 @@ Accounts and projects:
 
 Plan and handoff updates may be pushed without asking (owner, 2026-11-29). Ask before pushing code.
 
-1. Owner: paste `GOOGLE_CLIENT_SECRET` into `apps/web/.env.local`, then test Measure connect and sync.
+1. `.env.local` now has `GOOGLE_CLIENT_SECRET`, `SUPABASE_SECRET_KEY` and `PAGESPEED_API_KEY` (PageSpeed verified on the growth plan).
 2. Owner: approve or reject the test journey "Review request" waiting in Approvals (created while testing; no one is enrolled).
 3. Switch lead search and audits to the worker; run the journey send runner from the worker; auto-enrollment triggers.
 4. Remaining slices: customer insights, content calendar, notifications, landing pages (Puck), ads and social, agency mode, public API and MCP.
@@ -54,6 +58,7 @@ Plan and handoff updates may be pushed without asking (owner, 2026-11-29). Ask b
 
 ## Change log
 
+- 2026-11-29 — Added customer insights, content calendar, landing pages and notifications; moved the journey runner to `@climbos/journeys` on the worker; applied all migrations; verified Google Measure sync and PageSpeed.
 - 2026-11-29 — Added Money, Forecast, Journeys, Experiments, the background worker and CI; applied the journeys, experiments and worker migrations to climbos-dev.
 - 2026-11-29 — Built slices 1–3 (growth plan, leads, partners), Measure, the staff admin console and the metrics, forecast, commerce and messaging packages; applied all migrations to climbos-dev; fixed lead search timing out on slow public Overpass servers.
 - 2026-11-29 — Slice 0 part 1: app scaffold, foundation schema with RLS tests, Google sign-in, onboarding, workspace app, new look; schema applied to climbos-dev.

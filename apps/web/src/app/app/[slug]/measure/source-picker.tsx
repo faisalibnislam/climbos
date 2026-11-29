@@ -17,11 +17,12 @@ export function SourcePicker({ slug, conn }: { slug: string; conn: { id: string;
         <input type="hidden" name="slug" value={slug} />
         <input type="hidden" name="id" value={conn.id} />
         <input type="hidden" name="settings" value={JSON.stringify({ searchConsoleSites: s.searchConsoleSites, analyticsProperties: s.analyticsProperties })} />
-        <select name="site" defaultValue={s.searchConsoleSite ?? ""} className={`${inputClass} max-w-64`}>
+        {/* key remounts the select after a save, since React resets forms after an action */}
+        <select key={`site-${s.searchConsoleSite ?? ""}-${saved?.ok ?? ""}`} name="site" defaultValue={s.searchConsoleSite ?? ""} className={`${inputClass} max-w-64`}>
           <option value="">Search Console site…</option>
           {(s.searchConsoleSites ?? []).map((x) => <option key={x} value={x}>{x.replace("sc-domain:", "")}</option>)}
         </select>
-        <select name="property" defaultValue={s.analyticsProperty ?? ""} className={`${inputClass} max-w-64`}>
+        <select key={`prop-${s.analyticsProperty ?? ""}-${saved?.ok ?? ""}`} name="property" defaultValue={s.analyticsProperty ?? ""} className={`${inputClass} max-w-64`}>
           <option value="">Analytics property…</option>
           {(s.analyticsProperties ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
