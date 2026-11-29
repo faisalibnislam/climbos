@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { LeadsTabs } from "./tabs";
 
 export default function LeadsLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
@@ -8,7 +9,9 @@ export default function LeadsLayout({ children, params }: { children: React.Reac
           <h1 className="text-xl tracking-tight">Leads</h1>
           <p className="text-[13px] text-fg-2">Find businesses that fit, learn about them from their own websites, and track every deal.</p>
         </div>
-        <LeadsTabs params={params} />
+        <Suspense fallback={<div className="h-9" />}>
+          <LeadsTabs params={params} />
+        </Suspense>
       </header>
       {children}
     </>

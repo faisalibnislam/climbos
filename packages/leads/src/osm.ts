@@ -16,6 +16,8 @@ export const OSM_ATTRIBUTION =
 
 export const DEFAULT_NOMINATIM_URL = "https://nominatim.openstreetmap.org";
 export const DEFAULT_OVERPASS_URL = "https://overpass-api.de/api/interpreter";
+/** Public mirrors queried together; the first good answer wins (public servers often take 20s+). */
+export const OVERPASS_MIRRORS = [DEFAULT_OVERPASS_URL, "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
 
 type Tag = readonly [key: string, value: string];
 
@@ -167,7 +169,7 @@ export function buildOverpassQuery(category: string, bbox: Bbox, limit: number):
       lines.push(`  nwr["${k}"]["name"~"${pattern}",i]${box};`);
     }
   }
-  return `[out:json][timeout:25];\n(\n${lines.join("\n")}\n);\nout center tags ${limit * 2};`;
+  return `[out:json][timeout:40];\n(\n${lines.join("\n")}\n);\nout center tags ${limit * 2};`;
 }
 
 /** [south, west, north, east] in decimal degrees (Overpass order). */
@@ -324,18 +326,29 @@ export async function findLocalBusinesses(
 
   const place = await geocode(placeQuery, opts.fetch, userAgent, opts.nominatimUrl ?? DEFAULT_NOMINATIM_URL);
   const query = buildOverpassQuery(category, place.bbox, limit);
-  const res = await safeFetch(opts.overpassUrl ?? DEFAULT_OVERPASS_URL, {
-    fetch: opts.fetch,
-    userAgent,
-    method: "POST",
-    body: `data=${encodeURIComponent(query)}`,
-    accept: "application/json",
-    trustedEndpoint: true,
-    timeoutMs: 30_000,
-    maxBytes: 10_000_000,
-  });
-  if (res.status === 429) throw new Error("Overpass rate limit reached; try again shortly");
-  if (res.status !== 200) throw new Error(`Overpass returned ${res.status}`);
+  const urls = opts.overpassUrl ? [opts.overpassUrl] : OVERPASS_MIRRORS;
+  const ask = async (u: string) => {
+    const r = await safeFetch(u, {
+      fetch: opts.fetch,
+      userAgent,
+      method: "POST",
+      body: `data=${encodeURIComponent(query)}`,
+      accept: "application/json",
+      trustedEndpoint: true,
+      timeoutMs: 45_000,
+      maxBytes: 10_000_000,
+    });
+    if (r.status === 429) throw new Error("Overpass rate limit reached; try again shortly");
+    if (r.status !== 200) throw new Error(`Overpass returned ${r.status}`);
+    return r;
+  };
+  let res: Awaited<ReturnType<typeof ask>>;
+  try {
+    res = await Promise.any(urls.map(ask));
+  } catch (e) {
+    const first = e instanceof AggregateError ? e.errors[0] : e;
+    throw first instanceof Error ? first : new Error("Overpass request failed");
+  }
   const data = JSON.parse(res.body) as { elements?: OverpassElement[] };
 
   const seen = new Set<string>();
