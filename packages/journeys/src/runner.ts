@@ -27,6 +27,8 @@ export type RunnerJourney = Journey & {
   replyTo: string | null;
   postalAddress: string | null;
   linkUrl: string | null;
+  /** The workspace's own verified sending address; null or missing uses deps.fromEmail. */
+  fromEmail?: string | null;
 };
 
 export type ClaimedEnrollment = {
@@ -280,7 +282,8 @@ async function runOne(
     return;
   }
   try {
-    const from = journey.fromName ? `${journey.fromName.replace(/[<>"\r\n]/g, "")} <${deps.fromEmail}>` : deps.fromEmail;
+    const address = journey.fromEmail?.trim() || deps.fromEmail;
+    const from = journey.fromName ? `${journey.fromName.replace(/[<>"\r\n]/g, "")} <${address}>` : address;
     const res = await deps.sender.email({
       from,
       replyTo: journey.replyTo ?? undefined,

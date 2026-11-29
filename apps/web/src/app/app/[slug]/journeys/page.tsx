@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageHeader, PageSkeleton } from "../page-header";
 import { CreateJourneyForm } from "./create-journey-form";
+import { SendingDomainCard } from "../polish-cards";
 
 export const metadata: Metadata = { title: "Journeys" };
 
@@ -61,7 +62,11 @@ async function JourneysContent({ params }: { params: Promise<{ slug: string }> }
         subtitle="Follow-up emails and review requests to people who agreed to hear from you. Each one goes live only after it's approved."
       />
       <div className="flex flex-col gap-4 p-6">
-        {canEdit ? <CreateJourneyForm slug={slug} /> : null}
+        {canEdit ? (
+          <div id="new-journey" className="scroll-mt-4">
+            <CreateJourneyForm slug={slug} />
+          </div>
+        ) : null}
         {!journeys?.length ? (
           <EmptyState
             icon={<IconMail />}
@@ -105,6 +110,7 @@ async function JourneysContent({ params }: { params: Promise<{ slug: string }> }
             </table>
           </Card>
         )}
+        <SendingDomainCard slug={slug} workspaceId={ws.id} canEdit={canEdit} />
       </div>
     </>
   );

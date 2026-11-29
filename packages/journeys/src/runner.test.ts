@@ -159,6 +159,13 @@ describe("journey runner", () => {
     expect(m.idempotencyKey).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  it("sends from the workspace's own verified domain when it has one", async () => {
+    const f = fakeStore({ journey: journey({ fromEmail: "hello@acme.test" }) });
+    const { sender, sent } = liveSender();
+    await runJourneys(deps(f.store, sender));
+    expect(sent[0]?.from).toBe("Acme <hello@acme.test>");
+  });
+
   it("never sends twice for the same step", async () => {
     const f = fakeStore({});
     const { sender, sent } = liveSender();

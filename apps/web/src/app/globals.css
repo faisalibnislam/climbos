@@ -144,3 +144,7 @@ a, button, input, select, textarea, summary, [role="button"] {
 .prose-legal h2 { font-size: 1.05rem; margin-top: 1.75rem; }
 .prose-legal p, .prose-legal li { line-height: 1.65; margin-top: 0.55rem; color: var(--fg); }
 .prose-legal ul { list-style: disc; padding-left: 1.25rem; }
+
+/* Command palette */
+@keyframes fade { from { opacity: 0; } }
+@keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(0.985); } }

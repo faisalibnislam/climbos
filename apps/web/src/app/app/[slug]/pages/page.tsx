@@ -9,19 +9,23 @@ import { workspaceBySlug } from "@/lib/workspaces";
 import { PageHeader, PageSkeleton } from "../page-header";
 import { CreatePageForm } from "./create-page-form";
 import { pageState, thirtyDaysAgo, type PageRow } from "./status";
+import { LivoformCard } from "../polish-cards";
 
 export const metadata: Metadata = { title: "Landing pages" };
 
-export default function LandingPages({ params }: { params: Promise<{ slug: string }> }) {
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ livoform?: string }> };
+
+export default function LandingPages({ params, searchParams }: Props) {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <PagesContent params={params} />
+      <PagesContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function PagesContent({ params }: { params: Promise<{ slug: string }> }) {
+async function PagesContent({ params, searchParams }: Props) {
   const { slug } = await params;
+  const { livoform } = await searchParams;
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
@@ -96,6 +100,7 @@ async function PagesContent({ params }: { params: Promise<{ slug: string }> }) {
             </table>
           </Card>
         )}
+        <LivoformCard slug={slug} workspaceId={ws.id} canEdit={canEdit} back="pages" notice={livoform} />
       </div>
     </>
   );

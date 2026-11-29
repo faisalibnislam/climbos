@@ -29,7 +29,10 @@ export function supabaseRunnerStore(db: SupabaseClient): RunnerStore {
       if (!j) return null;
       const { data: steps } = await db.from("journey_steps").select("*").eq("journey_id", journeyId).order("position").order("created_at");
       const business = (j.workspaces as { name: string } | null)?.name ?? "";
-      return journeyFromRows(j as JourneyRow, (steps ?? []) as StepRow[], business) as RunnerJourney;
+      // The workspace's own verified domain, when it has one (sending_domains).
+      const { data: own } = await db.rpc("workspace_from_address", { ws: j.workspace_id });
+      const fromEmail = typeof own === "string" && own ? own : null;
+      return { ...journeyFromRows(j as JourneyRow, (steps ?? []) as StepRow[], business), fromEmail } as RunnerJourney;
     },
 
     async loadContact(contactId) {

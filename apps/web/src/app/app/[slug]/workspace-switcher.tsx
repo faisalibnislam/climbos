@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { IconCheck, IconPlus } from "@/components/icons";
+import { IconGrid } from "./nav-icons";
 
 type W = { name: string; slug: string; role: string };
 
@@ -59,6 +60,13 @@ export function WorkspaceSwitcher({ current, workspaces }: { current: W; workspa
           </Link>
         ))}
         <div className="my-1 h-px bg-line" />
+        <Link
+          href="/workspaces"
+          onClick={() => setOpen(false)}
+          className="flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-fg-2 hover:bg-hover hover:text-fg"
+        >
+          <IconGrid /> All workspaces
+        </Link>
         <Link href="/onboarding" className="flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-fg-2 hover:bg-hover hover:text-fg">
           <IconPlus /> New workspace
         </Link>

@@ -3,56 +3,87 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { IconCalendar, IconChart, IconChat, IconLayout, IconCoins, IconFlask, IconHome, IconInbox, IconMail, IconSettings, IconSpark, IconTarget, IconTrend, IconUsers } from "@/components/icons";
+import { IconBellLine, IconCard, IconCode, IconCompass, IconMegaphone } from "./nav-icons";
 
-type Item = { href: string; label: string; icon: typeof IconHome; soon?: boolean };
+export type NavItem = { href: string; label: string; icon: typeof IconHome; keywords?: string };
+export type NavSection = { label: string | null; items: NavItem[] };
 
-const items: Item[] = [
-  { href: "", label: "Overview", icon: IconHome },
-  { href: "/plan", label: "Growth plan", icon: IconSpark },
-  { href: "/measure", label: "Measure", icon: IconChart },
-  { href: "/money", label: "Money", icon: IconCoins },
-  { href: "/forecast", label: "Forecast", icon: IconTrend },
-  { href: "/leads", label: "Leads", icon: IconTarget },
-  { href: "/partners", label: "Partners", icon: IconUsers },
-  { href: "/journeys", label: "Journeys", icon: IconMail },
-  { href: "/calendar", label: "Content", icon: IconCalendar },
-  { href: "/pages", label: "Landing pages", icon: IconLayout },
-  { href: "/insights", label: "Customer insights", icon: IconChat },
-  { href: "/experiments", label: "Experiments", icon: IconFlask },
-  { href: "/approvals", label: "Approvals", icon: IconInbox },
-  { href: "/team", label: "Team", icon: IconUsers },
-  { href: "/settings", label: "Business profile", icon: IconSettings },
+// Some of these pages are still being built; the links are here so the nav
+// doesn't have to change again when they land.
+export const NAV_SECTIONS: NavSection[] = [
+  { label: null, items: [{ href: "", label: "Overview", icon: IconHome, keywords: "home dashboard" }] },
+  {
+    label: "Grow",
+    items: [
+      { href: "/plan", label: "Growth plan", icon: IconSpark, keywords: "audit seo site" },
+      { href: "/leads", label: "Leads", icon: IconTarget, keywords: "companies contacts people pipeline crm prospects" },
+      { href: "/partners", label: "Partners", icon: IconUsers, keywords: "creators affiliates influencers" },
+      { href: "/ads", label: "Ads", icon: IconMegaphone, keywords: "meta google campaigns spend" },
+    ],
+  },
+  {
+    label: "Engage",
+    items: [
+      { href: "/journeys", label: "Journeys", icon: IconMail, keywords: "email follow-up automation review requests sending domain" },
+      { href: "/calendar", label: "Content", icon: IconCalendar, keywords: "calendar social posts" },
+      { href: "/pages", label: "Landing pages", icon: IconLayout, keywords: "forms puck" },
+    ],
+  },
+  {
+    label: "Understand",
+    items: [
+      { href: "/measure", label: "Measure", icon: IconChart, keywords: "analytics search console traffic" },
+      { href: "/money", label: "Money", icon: IconCoins, keywords: "revenue store shopify stripe" },
+      { href: "/forecast", label: "Forecast", icon: IconTrend, keywords: "scenario prediction" },
+      { href: "/insights", label: "Customer insights", icon: IconChat, keywords: "feedback reviews segments livoform" },
+      { href: "/experiments", label: "Experiments", icon: IconFlask, keywords: "a/b tests" },
+      { href: "/strategist", label: "Strategist", icon: IconCompass, keywords: "ai advice" },
+    ],
+  },
+  {
+    label: "Workspace",
+    items: [
+      { href: "/approvals", label: "Approvals", icon: IconInbox, keywords: "inbox pending" },
+      { href: "/notifications", label: "Notifications", icon: IconBellLine, keywords: "alerts" },
+      { href: "/billing", label: "Billing", icon: IconCard, keywords: "plan credits invoices" },
+      { href: "/developers", label: "Developers", icon: IconCode, keywords: "api keys webhooks mcp" },
+      { href: "/team", label: "Team", icon: IconUsers, keywords: "members invite" },
+      { href: "/settings", label: "Business profile", icon: IconSettings, keywords: "settings" },
+    ],
+  },
 ];
+
+export function isActive(path: string, base: string, href: string) {
+  const to = base + href;
+  return href === "" ? path === base : path === to || path.startsWith(`${to}/`);
+}
 
 export function NavLinks({ slug }: { slug: string }) {
   const path = usePathname();
   const base = `/app/${slug}`;
   return (
-    <nav className="flex flex-col gap-0.5">
-      {items.map(({ href, label, icon: Icon, soon }) => {
-        const to = base + href;
-        const active = href === "" ? path === base : path.startsWith(to);
-        if (soon) {
-          return (
-            <span key={label} className="flex h-8 items-center gap-2 rounded-md px-2.5 text-[13px] text-fg-3" title="Arrives in slice 2">
-              <Icon /> {label}
-              <span className="ml-auto rounded-full bg-hover px-1.5 text-[10px] font-medium">Soon</span>
-            </span>
-          );
-        }
-        return (
-          <Link
-            key={label}
-            href={to}
-            prefetch
-            className={`flex h-8 items-center gap-2 rounded-md px-2.5 text-[13px] ${
-              active ? "bg-surface font-medium text-fg shadow-xs ring-1 ring-line" : "text-fg-2 hover:bg-hover hover:text-fg"
-            }`}
-          >
-            <Icon className={active ? "text-sage" : ""} /> {label}
-          </Link>
-        );
-      })}
+    <nav aria-label="Workspace" className="flex flex-col gap-3">
+      {NAV_SECTIONS.map((section) => (
+        <div key={section.label ?? "top"} className="flex flex-col gap-0.5">
+          {section.label ? <p className="px-2.5 pb-0.5 text-[11px] font-medium text-fg-3">{section.label}</p> : null}
+          {section.items.map(({ href, label, icon: Icon }) => {
+            const active = isActive(path, base, href);
+            return (
+              <Link
+                key={label}
+                href={base + href}
+                prefetch
+                aria-current={active ? "page" : undefined}
+                className={`flex h-8 shrink-0 items-center gap-2 rounded-md px-2.5 text-[13px] ${
+                  active ? "bg-surface font-medium text-fg shadow-xs ring-1 ring-line" : "text-fg-2 hover:bg-hover hover:text-fg"
+                }`}
+              >
+                <Icon className={active ? "text-sage" : ""} /> {label}
+              </Link>
+            );
+          })}
+        </div>
+      ))}
     </nav>
   );
 }
