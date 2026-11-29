@@ -3,11 +3,15 @@ import {
   bridgeTokenProblem,
   bridgeUrlProblem,
   composeEmails,
+  itemProgress,
   itemStatusFromBridge,
   missingCounts,
+  outcomeLabel,
   renderTemplate,
+  replySubject,
   stepsProblem,
   unknownVariables,
+  waitLabel,
 } from "./outreach";
 
 const footer = { senderName: "Ann at Acme", postalAddress: "1 High Street, Leeds" };
@@ -29,7 +33,13 @@ describe("templates", () => {
     expect(stepsProblem([{ subject: "Hi", body: "x" }, { body: "y" }])).toMatch(/1 to 30/);
     expect(stepsProblem([{ subject: "Hi {{nickname}}", body: "x" }])).toMatch(/Unknown variable: \{\{nickname\}\}/);
     expect(stepsProblem([{ subject: "Hi", body: "x" }, { body: "y", delay_days: 3 }, { body: "z", delay_days: 5 }])).toBeNull();
-    expect(stepsProblem([{ subject: "Hi", body: "x" }, { body: "y", delay_days: 3 }, { body: "z", delay_days: 5 }, { body: "w", delay_days: 5 }])).toMatch(/two follow-ups/);
+    const follow = { body: "w", delay_days: 5 };
+    expect(stepsProblem([{ subject: "Hi", body: "x" }, follow, follow, follow, follow])).toBeNull();
+    expect(stepsProblem([{ subject: "Hi", body: "x" }, follow, follow, follow, follow, follow])).toMatch(/four follow-ups/);
+    // Follow-ups may have their own one-line subject, with the same variables, and calendar days.
+    expect(stepsProblem([{ subject: "Hi", body: "x" }, { subject: "New idea for {{company}}", body: "y", delay_days: 2, business_days: false }])).toBeNull();
+    expect(stepsProblem([{ subject: "Hi", body: "x" }, { subject: "a\nb", body: "y", delay_days: 2 }])).toMatch(/one line/);
+    expect(stepsProblem([{ subject: "Hi", body: "x" }, { subject: "{{nickname}}", body: "y", delay_days: 2 }])).toMatch(/Unknown variable/);
   });
 
   it("composes every email with the sender and postal address", () => {
@@ -37,6 +47,8 @@ describe("templates", () => {
     expect(composeEmails(steps, { company: "Smile" }, footer)).toEqual({
       subject: "For Smile",
       bodies: ["Hi there\n\n--\nAnn at Acme\n1 High Street, Leeds", "Following up\n\n--\nAnn at Acme\n1 High Street, Leeds"],
+      subjects: ["For Smile", "Re: For Smile"],
+      threaded: [true, true],
     });
     expect(composeEmails(steps, {}, footer)).toEqual({ missing: ["company"] });
     expect(missingCounts(steps, [{}, { company: "x" }, {}])).toEqual({ company: 2 });
@@ -52,7 +64,43 @@ describe("templates", () => {
         "Hello\n\n--\nAnn at Acme\n1 High Street, Leeds\n\nI found your work address on https://smile.co.uk/team.",
         "Again\n\n--\nAnn at Acme\n1 High Street, Leeds",
       ],
+      subjects: ["Hi", "Re: Hi"],
+      threaded: [true, true],
     });
+  });
+
+  it("gives follow-ups the first subject in its thread unless they have their own", () => {
+    const steps = [
+      { subject: "Quick question for {{company}}", body: "One" },
+      { body: "Two", delay_days: 3 },
+      { subject: "re: Quick question for {{company}}", body: "Three", delay_days: 3 },
+      { subject: "A new idea for {{company}}", body: "Four", delay_days: 5, business_days: false },
+    ];
+    const r = composeEmails(steps, { company: "Smile" }, footer);
+    expect(r).toMatchObject({
+      subjects: ["Quick question for Smile", "Re: Quick question for Smile", "re: Quick question for Smile", "A new idea for Smile"],
+      threaded: [true, true, true, false],
+    });
+    expect(replySubject("Re: Hello")).toBe("Re: Hello");
+    expect(waitLabel({ delay_days: 3 })).toBe("3 working days");
+    expect(waitLabel({ delay_days: 1, business_days: false })).toBe("1 day");
+  });
+});
+
+describe("sequence progress", () => {
+  it("says where each person is and why they stopped", () => {
+    const base = { steps_sent: 0, next_send_at: null, outcome: null };
+    expect(itemProgress({ ...base, status: "queued" }, 3).label).toBe("Waiting for the first email");
+    expect(itemProgress({ ...base, status: "emailed", steps_sent: 2, next_send_at: "2026-12-07T10:00:00Z" }, 3)).toEqual({
+      label: "Step 2 of 3 sent",
+      detail: "next: step 3",
+      next: "2026-12-07T10:00:00Z",
+    });
+    expect(itemProgress({ ...base, status: "emailed", steps_sent: 3 }, 3).next).toBeNull();
+    expect(itemProgress({ ...base, status: "replied", steps_sent: 2 }, 3).label).toBe("Stopped: replied after step 2");
+    expect(itemProgress({ ...base, status: "stopped", steps_sent: 1, outcome: "consent_withdrawn" }, 3)).toMatchObject({ label: "Stopped after step 1", detail: "consent withdrawn" });
+    expect(itemProgress({ ...base, status: "finished", steps_sent: 3 }, 3).label).toBe("Finished: no reply to 3 emails");
+    expect(outcomeLabel("missing_first_name")).toBe("no first name");
   });
 });
 

@@ -9,12 +9,19 @@ export const OUTREACH_VARIABLES = ["first_name", "last_name", "full_name", "comp
 export type OutreachVariable = (typeof OUTREACH_VARIABLES)[number];
 export type OutreachVars = Partial<Record<OutreachVariable, string>>;
 
-/** One email: the first has a subject; follow-ups wait delay_days working days after the previous one. */
-export type OutreachStep = { subject?: string; body: string; delay_days?: number };
+/**
+ * One email in a sequence. The first needs a subject. Follow-ups wait
+ * delay_days after the previous email: working days (Monday to Friday) unless
+ * business_days is false. A follow-up without its own subject is
+ * "Re: <first subject>" in the same thread; one with a different subject
+ * starts a new thread from the same mailbox.
+ */
+export type OutreachStep = { subject?: string; body: string; delay_days?: number; business_days?: boolean };
 
 export type OutreachFooter = { senderName: string; postalAddress: string };
 
-export const MAX_STEPS = 3;
+/** The first email and up to four follow-ups (supabase/migrations/20261130130000_outreach_sequences.sql). */
+export const MAX_STEPS = 5;
 export const MAX_BODY = 5000;
 export const MAX_SUBJECT = 200;
 
@@ -47,27 +54,54 @@ export function renderTemplate(text: string, vars: OutreachVars): { text: string
 /** What's wrong with a batch's steps, or null. Mirrors public.outreach_steps_problem() and adds variable checks. */
 export function stepsProblem(steps: unknown): string | null {
   if (!Array.isArray(steps) || steps.length === 0) return "Write the first email.";
-  if (steps.length > MAX_STEPS) return "At most one opener and two follow-ups.";
+  if (steps.length > MAX_STEPS) return "At most one first email and four follow-ups.";
   for (const [i, raw] of steps.entries()) {
     const s = (raw ?? {}) as Partial<OutreachStep>;
     const body = typeof s.body === "string" ? s.body : "";
     if (!body.trim()) return "Every email needs a message.";
     if (body.length > MAX_BODY) return "Keep each email under 5,000 characters.";
-    if (i === 0) {
-      const subject = typeof s.subject === "string" ? s.subject : "";
-      if (!subject.trim()) return "The first email needs a subject.";
-      if (subject.length > MAX_SUBJECT) return "Keep the subject under 200 characters.";
-      if (subject.includes("\n")) return "The subject must be one line.";
-    } else if (!Number.isInteger(s.delay_days) || s.delay_days! < 1 || s.delay_days! > 30) {
-      return "Follow-ups wait 1 to 30 working days.";
+    if (s.subject !== undefined && s.subject !== null && typeof s.subject !== "string") return "A subject is not valid.";
+    const subject = typeof s.subject === "string" ? s.subject : "";
+    if (i === 0 && !subject.trim()) return "The first email needs a subject.";
+    if (subject.length > MAX_SUBJECT) return "Keep the subject under 200 characters.";
+    if (subject.includes("\n")) return "The subject must be one line.";
+    if (i > 0) {
+      if (!Number.isInteger(s.delay_days) || s.delay_days! < 1 || s.delay_days! > 30) return "Follow-ups wait 1 to 30 days.";
+      if (s.business_days !== undefined && s.business_days !== null && typeof s.business_days !== "boolean") return "A step is not valid.";
     }
-    const unknown = unknownVariables(`${i === 0 ? (s.subject ?? "") : ""}\n${body}`);
+    const unknown = unknownVariables(`${subject}\n${body}`);
     if (unknown.length) return `Unknown variable: {{${unknown[0]}}}. Use ${OUTREACH_VARIABLES.map((v) => `{{${v}}}`).join(", ")}.`;
   }
   return null;
 }
 
-export type ComposedEmails = { subject: string; bodies: string[] };
+/** "Re: <first subject>" for a follow-up without a subject of its own. */
+export function replySubject(firstSubject: string): string {
+  const s = firstSubject.trim();
+  return /^re:\s/i.test(s) ? s : `Re: ${s}`;
+}
+
+/** A subject without its "Re:" / "Fwd:" prefixes, for telling whether two subjects thread together. */
+function baseSubject(s: string): string {
+  return s.replace(/^\s*((re|fwd?|aw|sv)\s*:\s*)+/i, "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/** How long a follow-up waits, in words: "3 working days", "1 day". */
+export function waitLabel(step: Pick<OutreachStep, "delay_days" | "business_days">): string {
+  const n = Number(step.delay_days ?? 0);
+  const unit = step.business_days === false ? (n === 1 ? "day" : "days") : n === 1 ? "working day" : "working days";
+  return `${n} ${unit}`;
+}
+
+export type ComposedEmails = {
+  /** The first email's subject. */
+  subject: string;
+  bodies: string[];
+  /** Every step's subject, rendered: follow-ups without their own are "Re: <first subject>". */
+  subjects: string[];
+  /** Per step: true when it goes in the first email's thread (the first email, and follow-ups whose subject matches it). */
+  threaded: boolean[];
+};
 
 /** The line every email ends with when there is a signed unsubscribe link. */
 export function unsubscribeLine(url: string): string {
@@ -100,8 +134,14 @@ export function composeEmails(
   const notice = (vars as Record<string, unknown>).notice;
   const told = typeof notice === "string" && notice.trim() ? `\n\n${notice.trim().slice(0, 600)}` : "";
   const bodies = steps.map((s, i) => `${take(s.body).trim()}\n\n--\n${sign}${i === 0 ? told : ""}${optOut}`);
+  const subjects = steps.map((s, i) => {
+    if (i === 0) return subject;
+    const own = take(s.subject ?? "").replace(/\s+/g, " ").trim();
+    return own || replySubject(subject);
+  });
+  const threaded = subjects.map((s, i) => i === 0 || baseSubject(s) === baseSubject(subject));
   if (missing.size) return { missing: [...missing] };
-  return { subject, bodies };
+  return { subject, bodies, subjects, threaded };
 }
 
 // ---------------------------------------------------------------------------
@@ -322,3 +362,64 @@ export const ITEM_STATUS_LABEL: Record<OutreachItemStatus, string> = {
   stopped: "Stopped",
   skipped: "Skipped",
 };
+
+/** Plain-language reasons a person's sequence ended or was skipped (outreach_items.outcome). */
+export const OUTCOME_LABEL: Record<string, string> = {
+  no_reply: "no reply",
+  undeliverable: "bounced",
+  unsubscribed: "unsubscribed",
+  suppressed: "on a do-not-contact list",
+  email_invalid: "address marked invalid",
+  not_business: "no longer a business contact",
+  email_changed: "their address changed",
+  consent_withdrawn: "consent withdrawn",
+  erased: "erased",
+  cancelled: "batch cancelled",
+  stopped_manually: "stopped by you",
+  rejected_by_mailbox: "your mailbox refused it",
+  approval_changed: "approval no longer matched",
+  contacted_recently: "contacted recently",
+  asked_to_stop: "asked to stop",
+  check_sent_folder: "check your Sent folder",
+};
+
+export const outcomeLabel = (outcome: string | null | undefined): string | null =>
+  !outcome ? null : (OUTCOME_LABEL[outcome] ?? (outcome.startsWith("missing_") ? `no ${outcome.slice(8).replace("_", " ")}` : outcome.replaceAll("_", " ")));
+
+export type ItemProgress = { label: string; detail: string | null; next: string | null };
+
+/**
+ * Where one person is in the sequence: "Step 2 of 3" with the next send date,
+ * "Waiting for the first email", or why it ended ("Stopped: replied after
+ * step 2"). Dates are ISO strings; next is the next send's ISO time, if any.
+ */
+export function itemProgress(
+  it: { status: OutreachItemStatus; steps_sent: number; next_send_at: string | null; outcome: string | null },
+  totalSteps: number,
+): ItemProgress {
+  const total = Math.max(1, totalSteps);
+  const sent = Math.max(0, Math.min(it.steps_sent ?? 0, total));
+  const after = sent > 0 ? ` after step ${sent}` : "";
+  switch (it.status) {
+    case "queued":
+      return { label: "Waiting for the first email", detail: total > 1 ? `${total} steps` : null, next: null };
+    case "pushed":
+      return { label: "Queued to send", detail: null, next: null };
+    case "emailed":
+      return sent >= total
+        ? { label: `Step ${sent} of ${total} sent`, detail: "last step; finishes if there's no reply", next: null }
+        : { label: `Step ${sent} of ${total} sent`, detail: `next: step ${sent + 1}`, next: it.next_send_at };
+    case "replied":
+      return { label: `Stopped: replied${after}`, detail: null, next: null };
+    case "bounced":
+      return { label: `Stopped: bounced${after}`, detail: null, next: null };
+    case "opted_out":
+      return { label: `Stopped: asked to stop${after}`, detail: null, next: null };
+    case "finished":
+      return { label: `Finished: no reply to ${sent} ${sent === 1 ? "email" : "emails"}`, detail: null, next: null };
+    case "stopped":
+      return { label: `Stopped${after}`, detail: outcomeLabel(it.outcome), next: null };
+    case "skipped":
+      return { label: "Skipped", detail: outcomeLabel(it.outcome), next: null };
+  }
+}
