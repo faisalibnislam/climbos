@@ -15,6 +15,8 @@ export const AI_FEATURES = {
   plan_howto: { label: "How do I do this?", credits: 2, tier: "analysis" },
   insights_themes: { label: "Summarise themes", credits: 1, tier: "rewrite" },
   strategist_brief: { label: "Write this week's brief", credits: 3, tier: "analysis" },
+  advisor_ask: { label: "Ask climbOS", credits: 5, tier: "analysis" },
+  advisor_refine: { label: "Refine the answer", credits: 1, tier: "analysis" },
 } as const satisfies Record<string, { label: string; credits: number; tier: ModelTier }>;
 
 export type AiFeature = keyof typeof AI_FEATURES;

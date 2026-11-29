@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { AiButton } from "../ai-button";
 import { PageHeader, PageSkeleton } from "../page-header";
+import { AdviceItems } from "./advice-items";
 import { RefreshWhileRunning } from "./refresh-while-running";
 import { RunAuditForm } from "./run-audit-form";
 import { EvidenceChips, HowTo, StatusActions, effortLabel, impactText, type Item } from "./plan-item-parts";
@@ -76,6 +77,7 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
         subtitle="climbOS audits your website and ranks what to do next by likely impact for the effort."
         actions={canEdit ? <RunAuditForm slug={slug} defaultUrl={audit?.url ?? profile?.website_url ?? ""} /> : null}
       />
+      <AdviceItems slug={slug} workspaceId={ws.id} canEdit={canEdit} />
       {!audit ? (
         <EmptyState
           icon={<IconSpark />}

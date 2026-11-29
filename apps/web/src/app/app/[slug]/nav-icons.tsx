@@ -21,3 +21,4 @@ export const IconUser = (p: SVGProps<SVGSVGElement>) => <I {...p}><circle cx="8"
 export const IconDeal = (p: SVGProps<SVGSVGElement>) => <I {...p}><path d="M2.5 5.5h11v7a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1zM5.5 5.5v-1a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1M2.5 8.5h11" /></I>;
 export const IconGrid = (p: SVGProps<SVGSVGElement>) => <I {...p}><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="9" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="2.5" y="9" width="4.5" height="4.5" rx="1" /><rect x="9" y="9" width="4.5" height="4.5" rx="1" /></I>;
 export const IconBolt = (p: SVGProps<SVGSVGElement>) => <I {...p}><path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z" /></I>;
+export const IconAsk = (p: SVGProps<SVGSVGElement>) => <I {...p}><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v5A1.5 1.5 0 0 1 11.5 11H7l-3 2.5V11h-.5A1.5 1.5 0 0 1 2 9.5z" /><path d="M8 5.2v1.6M7.2 6h1.6" /></I>;

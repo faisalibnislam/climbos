@@ -9,19 +9,22 @@ import { AI_FEATURES, type AiFeature } from "@/lib/ai-features";
 import { PendingProgress } from "@/components/progress";
 
 // What each AI feature does while the page waits, and roughly how long it takes.
-const AI_STAGES: Record<AiFeature, { stages: string[]; ms: number }> = {
+const AI_STAGES: Record<ButtonFeature, { stages: string[]; ms: number }> = {
   plan_explain: { stages: ["Reading your plan", "Writing plain explanations", "Checking every sentence against your audit"], ms: 15_000 },
   plan_howto: { stages: ["Reading this task", "Writing the steps", "Checking each step"], ms: 10_000 },
   insights_themes: { stages: ["Reading your customers' feedback", "Grouping it into themes", "Checking the summary"], ms: 12_000 },
   strategist_brief: { stages: ["Gathering this week's numbers", "Choosing what matters most", "Writing your brief"], ms: 20_000 },
 };
 
-const ACTIONS: Record<AiFeature, (s: FormState, fd: FormData) => Promise<FormState>> = {
+const ACTIONS = {
   plan_explain: explainPlanAction,
   plan_howto: howToAction,
   insights_themes: summariseThemesAction,
   strategist_brief: strategistBriefAction,
-};
+} satisfies Partial<Record<AiFeature, (s: FormState, fd: FormData) => Promise<FormState>>>;
+
+/** The features that run from a plain button (Ask climbOS has its own form). */
+type ButtonFeature = keyof typeof ACTIONS;
 
 export type AiMode = "own" | "included" | "off";
 
@@ -46,7 +49,7 @@ export function AiButton({
   variant = "secondary",
 }: {
   slug: string;
-  feature: AiFeature;
+  feature: ButtonFeature;
   mode: AiMode;
   fields?: Record<string, string>;
   label?: string;

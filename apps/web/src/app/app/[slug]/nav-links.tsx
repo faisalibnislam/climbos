@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { IconCalendar, IconChart, IconChat, IconLayout, IconCoins, IconFlask, IconGlobe, IconHome, IconInbox, IconMail, IconSettings, IconSpark, IconTarget, IconTrend, IconUsers } from "@/components/icons";
-import { IconBellLine, IconCard, IconCompass, IconMegaphone } from "./nav-icons";
+import { IconAsk, IconBellLine, IconCard, IconCompass, IconMegaphone } from "./nav-icons";
 
 export type NavItem = { href: string; label: string; icon: typeof IconHome; keywords?: string };
 export type NavSection = { label: string | null; items: NavItem[] };
@@ -11,7 +11,13 @@ export type NavSection = { label: string | null; items: NavItem[] };
 // Some of these pages are still being built; the links are here so the nav
 // doesn't have to change again when they land.
 export const NAV_SECTIONS: NavSection[] = [
-  { label: null, items: [{ href: "", label: "Overview", icon: IconHome, keywords: "home dashboard" }] },
+  {
+    label: null,
+    items: [
+      { href: "", label: "Overview", icon: IconHome, keywords: "home dashboard" },
+      { href: "/ask", label: "Ask climbOS", icon: IconAsk, keywords: "advice advisor help problem question recommendations what should i do" },
+    ],
+  },
   {
     label: "Grow",
     items: [
