@@ -26,6 +26,7 @@ Plan and handoff updates may be pushed without asking (owner, 2026-11-29). Ask b
 
 ## Change log
 
+- 2026-11-29 — Climbos will create and manage Meta and Google ads, with owner-approved spend and caps, not only analyse them.
 - 2026-11-29 — Added gap features and their open-source projects: Puck landing pages, Satori/Fabric.js/Revideo creatives, Jitsu conversion sending, Schedule-X calendar, web-push notifications, Twilio and WhatsApp Cloud API, review requests, agency mode, goals; GlitchTip, OpenObserve, pgAudit, backups, Refine admin, Scalar and Svix for the public API.
 - 2026-11-29 — Switched the backend from Convex to Supabase (Postgres, auth, storage, realtime) with Graphile Worker jobs on Fly.io; added Umami (tracker), Chronos (forecasting) and Mastra (optional agents).
 - 2026-11-29 — Added Sim (Apache-2.0, without its ee folder) on Fly.io as the visual automation builder, with approvals kept in Climbos.
