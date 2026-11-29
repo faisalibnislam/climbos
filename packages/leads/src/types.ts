@@ -15,6 +15,7 @@ export type Company = {
     | { kind: "openstreetmap"; id: string; url: string }
     | { kind: "overture"; id: string; url: string }
     | { kind: "website"; url: string }
+    | { kind: "web"; url: string }
     | { kind: "manual" };
 };
 

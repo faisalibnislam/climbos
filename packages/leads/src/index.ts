@@ -106,3 +106,4 @@ export { wikidataLookup, parseWikidata, wikidataQuery, websiteVariants } from ".
 export { companiesHouseLookup, pickCompaniesHouseMatch, parseDirectors, parseCompaniesHouseProfile, officerDisplayName, sicDescription, isUkCompany, companiesHouseUrl, type Director } from "./companies-house";
 export { edgarLookup, cachedEdgarTickers, matchTicker, parseTickers, parseSubmissions, mayBeUsCompany, secCompanyUrl, type EdgarTicker } from "./edgar";
 export { nameSimilarity, normaliseCompanyName, domainMatchesName } from "./company-names";
+export { discoverCompaniesOnWeb, companyNameFromTitle, WEB_ATTRIBUTION } from "./web-discovery";

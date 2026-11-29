@@ -11,6 +11,9 @@ import {
   resolveSearchArea,
   searchOpenStreetMap,
   searchOverture,
+  discoverCompaniesOnWeb,
+  webSearchFor,
+  WEB_ATTRIBUTION,
 } from "@climbos/leads";
 import { auditSite, pageSpeed } from "@climbos/seo";
 import { makeBlueskyOpener } from "./bluesky";
@@ -18,11 +21,16 @@ import { ConfigError, readConfig } from "./config";
 import { CRONTAB, QUEUES } from "./crontab";
 import { createDatabase, createPool, pgTransact } from "./db";
 import { startErrorTracking } from "./errors";
-import { createHealthServer, makeHealthCheck, type HealthState } from "./health";
+import {
+  createHealthServer,
+  makeHealthCheck,
+  type HealthState,
+} from "./health";
 import { makeRunDue } from "./journeys";
 import { makeCombinedFind, OVERTURE_TIMEOUT_MS } from "./lead-sources";
 import { createLog, parseLevel, type Level } from "./log";
 import { makeOvertureQuery } from "./overture";
+import { loadSearchConfig } from "./tasks/enrich-company";
 import { buildTaskList } from "./tasks/index";
 
 // Must stay below kill_timeout in fly.toml (120 s) so the worker exits on its
@@ -36,7 +44,10 @@ async function main() {
     config = readConfig();
   } catch (e) {
     const log = createLog({ level: parseLevel(process.env.LOG_LEVEL) });
-    log.error(e instanceof ConfigError ? e.message : "Could not read settings", { error: e });
+    log.error(
+      e instanceof ConfigError ? e.message : "Could not read settings",
+      { error: e },
+    );
     process.exit(1);
   }
   const log = createLog({ level: config.logLevel });
@@ -47,12 +58,17 @@ async function main() {
   });
   const pool = createPool(config);
   pool.on("error", (e) => log.error("database pool error", { error: e }));
-  pool.on("connect", (client) => client.on("error", (e) => log.error("database client error", { error: e })));
+  pool.on("connect", (client) =>
+    client.on("error", (e) => log.error("database client error", { error: e })),
+  );
   const db = createDatabase(pgTransact(pool));
 
   let state: HealthState = "starting";
   const health = createHealthServer(
-    makeHealthCheck({ state: () => state, ping: () => pool.query("select 1").then(() => undefined) }),
+    makeHealthCheck({
+      state: () => state,
+      ping: () => pool.query("select 1").then(() => undefined),
+    }),
   );
   // "::" is dual-stack: Fly's proxy checks over IPv4, and Uptime Kuma reaches
   // climbos-worker.internal over the IPv6 private network.
@@ -60,26 +76,64 @@ async function main() {
   await once(health, "listening");
   log.info("health endpoint listening", { port: config.port });
 
-  const levels: Record<LogLevel, Level> = { error: "error", warning: "warn", info: "info", debug: "debug" };
-  const logger = new Logger((scope) => (level, message, meta) =>
-    log[levels[level] ?? "info"](message, { source: "graphile-worker", ...scope, ...meta }),
+  const levels: Record<LogLevel, Level> = {
+    error: "error",
+    warning: "warn",
+    info: "info",
+    debug: "debug",
+  };
+  const logger = new Logger(
+    (scope) => (level, message, meta) =>
+      log[levels[level] ?? "info"](message, {
+        source: "graphile-worker",
+        ...scope,
+        ...meta,
+      }),
   );
 
   // OpenStreetMap and Overture in parallel; either one failing still gives an answer.
-  const overtureQuery = config.overture.enabled ? makeOvertureQuery({ memoryLimit: `${config.overture.memoryLimitMb}MB`, threads: config.overture.threads }) : undefined;
+  const overtureQuery = config.overture.enabled
+    ? makeOvertureQuery({
+        memoryLimit: `${config.overture.memoryLimitMb}MB`,
+        threads: config.overture.threads,
+      })
+    : undefined;
   const findBusinesses = makeCombinedFind({
     area: (input) => resolveSearchArea(input),
     osm: (category, area, limit) => searchOpenStreetMap(category, area, limit),
     ...(overtureQuery
       ? {
           overture: async (category, boxes, limit) =>
-            (await searchOverture(category, boxes, limit, { query: overtureQuery, release: () => latestOvertureRelease(), deadlineMs: OVERTURE_TIMEOUT_MS })).companies,
+            (
+              await searchOverture(category, boxes, limit, {
+                query: overtureQuery,
+                release: () => latestOvertureRelease(),
+                deadlineMs: OVERTURE_TIMEOUT_MS,
+              })
+            ).companies,
         }
       : {}),
+    // Web search with the admin's search key (Serper or Brave), when one is set up.
+    web: async (category, place, limit) => {
+      const search = await db.asService((q) => loadSearchConfig(q));
+      return search
+        ? discoverCompaniesOnWeb(
+            category,
+            place,
+            webSearchFor(search.provider, search.apiKey),
+            limit,
+          )
+        : [];
+    },
     merge: mergeCompanies,
-    attributions: { openstreetmap: OSM_ATTRIBUTION, overture: OVERTURE_ATTRIBUTION },
+    attributions: {
+      openstreetmap: OSM_ATTRIBUTION,
+      overture: OVERTURE_ATTRIBUTION,
+      web: WEB_ATTRIBUTION,
+    },
     overtureMaxBoxes: config.overture.maxBoxes,
-    onSourceError: (source, error) => log.warn("lead source failed", { source, error }),
+    onSourceError: (source, error) =>
+      log.warn("lead source failed", { source, error }),
   });
 
   const taskList = buildTaskList({
@@ -87,19 +141,29 @@ async function main() {
     log,
     leads: { find: findBusinesses, attribution: OSM_ATTRIBUTION },
     audits: {
-      audit: (url, onPage) => auditSite(url, { maxPages: 30, timeBudgetMs: 40_000, onPage }),
-      speed: (url) => pageSpeed(url, { strategy: "mobile", apiKey: config.pagespeedApiKey }),
+      audit: (url, onPage) =>
+        auditSite(url, { maxPages: 30, timeBudgetMs: 40_000, onPage }),
+      speed: (url) =>
+        pageSpeed(url, { strategy: "mobile", apiKey: config.pagespeedApiKey }),
     },
     // Without the journeys settings the tick does nothing (see tasks/journey-tick.ts).
-    journeys: config.journeys ? { runDue: makeRunDue(config.journeys, log) } : {},
+    journeys: config.journeys
+      ? { runDue: makeRunDue(config.journeys, log) }
+      : {},
     // Without CONNECTIONS_KEY social posts are a dry run (see tasks/publish-posts.ts).
     social: {
       connectionsKey: config.social.connectionsKey,
       refreshClients: config.social.refreshClients,
       storage: config.social.storage,
-      ...(config.social.bluesky ? { blueskySession: makeBlueskyOpener(config.social.bluesky) } : {}),
+      ...(config.social.bluesky
+        ? { blueskySession: makeBlueskyOpener(config.social.bluesky) }
+        : {}),
       // Long enough to download or upload a large video in one request.
-      fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(10 * 60_000) }) as never,
+      fetch: (url, init) =>
+        fetch(url, {
+          ...init,
+          signal: AbortSignal.timeout(10 * 60_000),
+        }) as never,
     },
   });
 
@@ -127,14 +191,22 @@ async function main() {
   state = "running";
   // Report a job only when it has failed for good, never with its payload.
   runner.events.on("job:failed", ({ job, error }) =>
-    errors.capture(error, { task: job.task_identifier, jobId: String(job.id), attempts: job.attempts }),
+    errors.capture(error, {
+      task: job.task_identifier,
+      jobId: String(job.id),
+      attempts: job.attempts,
+    }),
   );
   log.info("worker running", { concurrency: config.concurrency });
 
   // Pick up anything recorded before the queue existed.
-  await runner.addJob("sweep_job_requests", {}, { jobKey: "sweep_job_requests", queueName: QUEUES.maintenance }).catch((e) =>
-    log.warn("could not queue the startup sweep", { error: e }),
-  );
+  await runner
+    .addJob(
+      "sweep_job_requests",
+      {},
+      { jobKey: "sweep_job_requests", queueName: QUEUES.maintenance },
+    )
+    .catch((e) => log.warn("could not queue the startup sweep", { error: e }));
 
   let stopping: Promise<void> | null = null;
   const shutdown = (reason: string, code = 0) => {

@@ -47,9 +47,9 @@ function source(v: unknown): Company["source"] {
     const url = httpUrl(s.url);
     if (id && /^[A-Za-z0-9-]{8,64}$/.test(id) && url && new URL(url).hostname === "explore.overturemaps.org") return { kind: "overture", id, url };
   }
-  if (s.kind === "website") {
+  if (s.kind === "website" || s.kind === "web") {
     const url = httpUrl(s.url);
-    if (url) return { kind: "website", url };
+    if (url) return { kind: s.kind, url };
   }
   return { kind: "manual" };
 }

@@ -237,17 +237,16 @@ export function PendingProgress({
   expectedMs?: number;
   title?: string;
 }) {
-  const [since, setSince] = useState<number | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-  if (pending && since === null) setSince(Date.now());
-  if (!pending && since !== null) setSince(null);
+  // Time since `pending` turned true, counted by the timer (no clock read during render).
+  const [t, setT] = useState(0);
+  if (!pending && t !== 0) setT(0);
   useEffect(() => {
     if (!pending) return;
-    const t = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(t);
+    const start = Date.now();
+    const timer = setInterval(() => setT(Date.now() - start), 250);
+    return () => clearInterval(timer);
   }, [pending]);
-  if (!pending || since === null) return null;
-  const t = Math.max(0, now - since);
+  if (!pending) return null;
   // Fast at first, slowing as it nears the expected time, never past 95%.
   const percent = 95 * (1 - Math.exp(-t / (expectedMs * 0.6)));
   const stage =
