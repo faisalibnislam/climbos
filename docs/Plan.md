@@ -285,17 +285,19 @@ All of them need climbos.app live with a privacy policy, terms and a working dem
 
 Each slice is a complete loop for a real user, not a layer.
 
-| Slice | What a user can do at the end | Modules |
+| Slice | What a user can do at the end | Modules and features |
 |---|---|---|
-| 0. Foundation | Sign in with Google, create a workspace, answer the business-profile questions, invite a teammate (owner, editor, viewer roles). Public site, privacy policy and terms live. Approvals submitted. | spine |
-| 1. Paste your URL | Paste a website, get an SEO and AI-visibility audit, a competitor snapshot and a ranked growth plan with evidence. Approve tasks. | 2, 10, spine |
-| 2. Measure | Connect Search Console and GA4. See daily facts, a weekly report by email, and plans that cite real numbers. | 5, 3 |
-| 3. Money | Connect Shopify, WooCommerce or Stripe, or import a CSV. See profit by product, service or plan, competitor price alerts and a forecast. | 8, 9 |
-| 4. Act and learn | Send approved email journeys to opted-in customers. Track leads through the pipeline. Log every action as a bet and see its outcome. | 4, 11, 12 |
-| 5. Ads | Connect ad accounts. See CAC, ROAS and profit after ads; get budget suggestions. | 7 |
-| 6. Creators and leads | Manage creators end to end. Audience research and company lists. | 6, 1 |
+| 0. Foundation | Sign in with Google, create a workspace, answer the business-profile questions, invite teammates (owner, editor, viewer). Public site, pricing, privacy policy and terms live. Approvals inbox, credit ledger and Polar billing, notifications, audit log. Behind the scenes: error tracking, logs, monitoring, backups and a basic admin console. All platform approvals submitted. | spine, platform |
+| 1. Paste your URL | Paste a website and get an SEO and AI-search audit, a competitor snapshot and a ranked growth plan with evidence. Set a goal. Approve tasks. | 2, 10, goals |
+| 2. Measure | Connect Search Console and GA4, add the Climbos tracker, see daily numbers and the shared metrics, get a weekly report by email, and turn on the first automation recipes. See credit usage. | 5, 3 (recipes), usage screen |
+| 3. Money | Connect Shopify, WooCommerce or Stripe, or import a CSV. See profit by product, service or plan, competitor price alerts, forecasts and the scenario planner. | 8, 9 |
+| 4. Capture and convert | Run the CRM and pipeline, capture leads with Livoform forms and landing pages, send review requests, and message opted-in contacts by SMS and WhatsApp. | 4 (CRM, pipeline, reviews, SMS), 1 (forms), landing pages |
+| 5. Retain and learn | Send approved email journeys, plan everything on the content calendar with the brand kit, run experiments with the learning ledger, and see customer insight themes. | 4 (journeys), 11, 12, calendar, brand kit |
+| 6. Ads and social | Connect ad accounts, see CAC, ROAS and profit after ads, send real sales back to Meta and Google, launch and manage campaigns within spend caps, and post to social networks. | 7, 4 (social), creatives |
+| 7. Creators and outbound | Manage creators and affiliates end to end, research audiences, and prospect B2B leads with outreach from the owner's mailbox. | 6, 1 (outbound) |
+| 8. Power users | Build custom automations in Sim, run several client workspaces in agency mode, use the public API and webhooks, and ask Climbos questions from Claude or ChatGPT. | 3 (Sim), agency mode, API, MCP |
 
-Slice 1 is chosen because it needs no platform approval, delivers something useful in minutes, and forces the spine and the AI benchmark to exist early.
+Slice 1 is chosen because it needs no platform approval, delivers something useful in minutes, and forces the spine and the AI benchmark to exist early. Slices 6 and 7 come late partly because they wait on the longest approvals (Meta ad management, Google Ads, each social network) and on the legal review of outbound.
 
 ## 8. Risks
 
