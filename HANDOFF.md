@@ -25,7 +25,7 @@ Product rules (owner, 2026-11-29):
 
 Security model (migration `20261129320000`): default privileges revoked; every function is regranted from an allowlist pinned in `tests/grants.test.ts`, so a new function granted to `authenticated` must be added there. Connection settings change only through `set_connection_settings`, and errors through `record_connection_error`. Consent is stored with evidence (`contact_consents`); `erase_contact`, retention pruning, and workspace and account deletion are in place.
 
-Worker (`apps/worker`, Graphile Worker): named queues per task, claimed ad launches with holds, per-channel post claims, no blind email resends, capped media downloads, abort on shutdown. **Deployed on Fly** as `climbos-worker` (personal org, `iad`, one shared-cpu-1x machine): health check passes and scheduled tasks run. It needs `DATABASE_CA_CERT` set to Supabase's public root CA (`prod-ca-2021.crt`, "Supabase Root 2021 CA", from the database settings page), or Postgres refuses the self-signed chain. `CONNECTIONS_KEY` and `UNSUBSCRIBE_SECRET` were regenerated on 2026-11-29 and are identical in Vercel and Fly; nobody holds a copy, so rotate both together if ever needed. `WORKER_ENABLED` on Vercel is the switch that moves page work onto it.
+Worker (`apps/worker`, Graphile Worker): named queues per task, claimed ad launches with holds, per-channel post claims, no blind email resends, capped media downloads, abort on shutdown. **Deployed on Fly** as `climbos-worker` (personal org, `iad`, one shared-cpu-1x machine): health check passes and scheduled tasks run. It needs `DATABASE_CA_CERT` set to Supabase's public root CA (`prod-ca-2021.crt`, "Supabase Root 2021 CA", from the database settings page), or Postgres refuses the self-signed chain. `CONNECTIONS_KEY` and `UNSUBSCRIBE_SECRET` were regenerated on 2026-11-29 and are identical in Vercel and Fly; nobody holds a copy, so rotate both together if ever needed. `WORKER_ENABLED=true` is set on Vercel production, so lead searches, audits, imports, store syncs and Livoform imports run there.
 
 Accounts: Supabase organisation climbOS (Free plan). Google Cloud project `climbos` with the OAuth client "Climbos web (Supabase)". The owner keeps all passwords and secrets.
 
@@ -37,7 +37,6 @@ Owner to do:
 1. Provider apps and redirect URIs (production `https://climbos.app/api/connections/<provider>/callback`): Shopify app, Stripe App (OAuth), WooCommerce (no app needed), Gmail (Google client), Outlook (Microsoft Entra app), Bluesky OAuth key, Meta app with Marketing API review, Google Ads developer token, LinkedIn, X and Threads apps, Livoform OAuth client.
 2. Anthropic key in the admin console (API keys). Polar is skipped for now.
 3. Legal: fill `[LEGAL ENTITY NAME]` and `[POSTAL ADDRESS]` on the privacy and terms pages; legal review before managed sending.
-4. Worker: set the right climbos-prod `SUPABASE_SECRET_KEY` on Fly (journeys report "Invalid API key" until then).
 
 Still to build:
 - Google Ads EU political-ads declaration; pruning stale `lead_import_batches`.
@@ -46,6 +45,8 @@ Still to build:
 - Check every `// verify:` mark (Polar, Meta/Google Ads, social networks, Livoform) against live docs before turning each on.
 
 ## Change log
+
+- 2026-11-29 — Fixed the worker's `SUPABASE_SECRET_KEY` (journeys now run) and turned on `WORKER_ENABLED=true` on Vercel production.
 
 - 2026-11-29 — Deployed the worker to Fly (`climbos-worker`, one machine in `iad`) with Supabase's root CA in `DATABASE_CA_CERT`; regenerated `CONNECTIONS_KEY` and `UNSUBSCRIBE_SECRET` in Vercel and Fly together (production had no sealed data yet) and redeployed the web app.
 
