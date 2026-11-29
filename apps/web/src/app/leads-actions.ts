@@ -13,7 +13,7 @@ import type { JobFormState } from "@/lib/use-job-form";
 
 /** Inline search: the results. Worker search: the job request to follow (its result has the same companies). */
 export type FoundState =
-  | { error?: string; companies?: Company[]; place?: string; areas?: string[]; notice?: string; attribution?: string; requestId?: string }
+  | { error?: string; companies?: Company[]; place?: string; areas?: string[]; notice?: string; attributions?: string[]; requestId?: string }
   | undefined;
 
 async function editableWorkspace(slug: string) {
@@ -54,7 +54,8 @@ export async function searchBusinesses(_: FoundState, fd: FormData): Promise<Fou
   try {
     const { companies, place: found, areas, notice } = await findLocalBusinesses({ category, place, limit: 60 });
     const { OSM_ATTRIBUTION } = await import("@climbos/leads");
-    return { companies, place: found.name, areas, notice, attribution: OSM_ATTRIBUTION };
+    // The inline search (no worker) asks OpenStreetMap only: Overture needs DuckDB, which runs in the worker.
+    return { companies, place: found.name, areas, notice, attributions: [OSM_ATTRIBUTION] };
   } catch {
     return { error: "We couldn't search right now. The map service may be busy; try again in a minute." };
   }

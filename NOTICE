@@ -31,6 +31,14 @@ Included data:
   Copyright (c) 2016 Titus Wormer, https://github.com/words/afinn-165 (licence text in
   packages/insights/LICENSE-AFINN-165). Copied unchanged into packages/insights/src/afinn-165.ts.
 
+Data read at run time (not stored in this repository):
+- OpenStreetMap, (c) OpenStreetMap contributors, ODbL, https://www.openstreetmap.org/copyright
+  (Nominatim and Overpass; packages/leads/src/osm.ts).
+- Overture Maps Places, Overture Maps Foundation, https://docs.overturemaps.org/attribution/
+  (packages/leads/src/overture.ts): CDLA-Permissive-2.0 (Meta, Microsoft, BrightQuery and others),
+  Apache-2.0 (Foursquare: Copyright 2024 Foursquare Labs, Inc. All rights reserved.) and CC0-1.0
+  (AllThePlaces). Read with DuckDB (MIT, https://duckdb.org) on the worker only.
+
 Planned sources (see docs/Plan.md, section 4.3):
 - Postiz, AGPL-3.0, https://github.com/gitroomhq/postiz-app
 - Dub, AGPL-3.0 (excluding its (ee) folders), Copyright (c) 2024-present Dub Technologies, Inc., https://github.com/dubinc/dub

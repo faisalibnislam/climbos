@@ -22,6 +22,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends tini ca-certifi
 WORKDIR /app
 COPY --from=build --chown=node:node /out /app
 USER node
+# DuckDB (Overture Maps Places lead search) ships its native library for linux
+# x64 glibc in @duckdb/node-bindings-linux-x64. Install its httpfs extension
+# now, built for this exact DuckDB, so the worker never downloads code at run time.
+ENV DUCKDB_EXTENSION_DIRECTORY=/app/.duckdb/extensions
+RUN node -e "import('@duckdb/node-api').then(async ({ DuckDBInstance }) => { \
+      const db = await DuckDBInstance.create(':memory:', { extension_directory: process.env.DUCKDB_EXTENSION_DIRECTORY }); \
+      const c = await db.connect(); await c.run('INSTALL httpfs; LOAD httpfs'); console.log('duckdb httpfs installed'); })"
 EXPOSE 8080
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "--import", "tsx", "src/main.ts"]

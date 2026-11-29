@@ -3,7 +3,15 @@
 
 import { once } from "node:events";
 import { Logger, run, type LogLevel, type Runner } from "graphile-worker";
-import { findLocalBusinesses, OSM_ATTRIBUTION } from "@climbos/leads";
+import {
+  latestOvertureRelease,
+  mergeCompanies,
+  OSM_ATTRIBUTION,
+  OVERTURE_ATTRIBUTION,
+  resolveSearchArea,
+  searchOpenStreetMap,
+  searchOverture,
+} from "@climbos/leads";
 import { auditSite, pageSpeed } from "@climbos/seo";
 import { makeBlueskyOpener } from "./bluesky";
 import { ConfigError, readConfig } from "./config";
@@ -12,7 +20,9 @@ import { createDatabase, createPool, pgTransact } from "./db";
 import { startErrorTracking } from "./errors";
 import { createHealthServer, makeHealthCheck, type HealthState } from "./health";
 import { makeRunDue } from "./journeys";
+import { makeCombinedFind, OVERTURE_TIMEOUT_MS } from "./lead-sources";
 import { createLog, parseLevel, type Level } from "./log";
+import { makeOvertureQuery } from "./overture";
 import { buildTaskList } from "./tasks/index";
 
 // Must stay below kill_timeout in fly.toml (120 s) so the worker exits on its
@@ -55,10 +65,27 @@ async function main() {
     log[levels[level] ?? "info"](message, { source: "graphile-worker", ...scope, ...meta }),
   );
 
+  // OpenStreetMap and Overture in parallel; either one failing still gives an answer.
+  const overtureQuery = config.overture.enabled ? makeOvertureQuery({ memoryLimit: `${config.overture.memoryLimitMb}MB`, threads: config.overture.threads }) : undefined;
+  const findBusinesses = makeCombinedFind({
+    area: (input) => resolveSearchArea(input),
+    osm: (category, area, limit) => searchOpenStreetMap(category, area, limit),
+    ...(overtureQuery
+      ? {
+          overture: async (category, boxes, limit) =>
+            (await searchOverture(category, boxes, limit, { query: overtureQuery, release: () => latestOvertureRelease(), deadlineMs: OVERTURE_TIMEOUT_MS })).companies,
+        }
+      : {}),
+    merge: mergeCompanies,
+    attributions: { openstreetmap: OSM_ATTRIBUTION, overture: OVERTURE_ATTRIBUTION },
+    overtureMaxBoxes: config.overture.maxBoxes,
+    onSourceError: (source, error) => log.warn("lead source failed", { source, error }),
+  });
+
   const taskList = buildTaskList({
     db,
     log,
-    leads: { find: (input) => findLocalBusinesses(input), attribution: OSM_ATTRIBUTION },
+    leads: { find: findBusinesses, attribution: OSM_ATTRIBUTION },
     audits: {
       audit: (url, onPage) => auditSite(url, { maxPages: 30, timeBudgetMs: 40_000, onPage }),
       speed: (url) => pageSpeed(url, { strategy: "mobile", apiKey: config.pagespeedApiKey }),
@@ -127,6 +154,7 @@ async function main() {
         code = code || 1;
       }
       await new Promise<void>((r) => health.close(() => r()));
+      overtureQuery?.close();
       await pool.end().catch(() => {});
       await errors.flush();
       log.info("stopped");

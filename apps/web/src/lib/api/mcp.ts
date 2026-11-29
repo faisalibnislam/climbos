@@ -159,7 +159,7 @@ export function buildMcpServer(ctx: ApiContext): McpServer {
     {
       title: "Start a lead search",
       description:
-        "Starts a background search for local businesses from OpenStreetMap, e.g. category `dentist` in place `Leeds, UK`. Returns a search with an `id`; call `get_lead_search` until its status is `done`. Results are not added to the CRM automatically.",
+        "Starts a background search for local businesses from OpenStreetMap and Overture Maps Places, e.g. category `dentist` in place `Leeds, UK`. Returns a search with an `id`; call `get_lead_search` until its status is `done`. Results are not added to the CRM automatically.",
       inputSchema: LeadSearchCreate.extend({}),
       readOnly: false,
     },

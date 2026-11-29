@@ -204,7 +204,7 @@ export function isOnlineOnlyCategory(category: string): boolean {
 }
 
 /** The table key a plain category resolves to, or null. */
-function categoryKey(category: string): string | null {
+export function categoryKey(category: string): string | null {
   const c = matchKey(category);
   const tries = new Set<string>();
   for (const base of [c, c.replace(GENERIC_TAIL, "")]) {
@@ -535,21 +535,35 @@ async function largestCities(place: GeocodedPlace, opts: OverpassOpts): Promise<
 
 export const CENTRE_ONLY_NOTICE = "That's a big area, so climbOS searched around its centre only. Search a city for better results.";
 
-export async function findLocalBusinesses(
-  input: { category: string; place: string; limit?: number },
-  opts: { fetch?: typeof fetch; userAgent?: string; overpassUrl?: string; nominatimUrl?: string } = {},
-): Promise<FoundBusinesses> {
+/** Where a search looks: one box for a town or city, several for the largest cities of a country or state. */
+export type SearchArea = {
+  place: { name: string; bbox: Bbox };
+  boxes: Bbox[];
+  countryCode: string | null;
+  areas?: string[];
+  notice?: string;
+};
+
+type AreaOpts = { fetch?: typeof fetch; userAgent?: string; overpassUrl?: string; nominatimUrl?: string };
+
+function checkInput(input: { category: string; place: string }) {
   const category = input.category?.trim();
-  const placeQuery = input.place?.trim();
+  const place = input.place?.trim();
   if (!category) throw new Error("category is required");
-  if (!placeQuery) throw new Error("place is required");
-  const limit = Math.min(200, Math.max(1, Math.floor(input.limit ?? 50)));
-  const userAgent = opts.userAgent ?? BOT_USER_AGENT;
+  if (!place) throw new Error("place is required");
+  return { category, place };
+}
 
+/**
+ * Geocodes the place and picks the boxes to search. Returns null boxes for an
+ * online-only kind of business, which no map lists.
+ */
+export async function resolveSearchArea(input: { category: string; place: string }, opts: AreaOpts = {}): Promise<SearchArea> {
+  const { category, place: placeQuery } = checkInput(input);
   if (isOnlineOnlyCategory(category)) {
-    return { companies: [], place: { name: placeQuery, bbox: [0, 0, 0, 0] }, notice: ONLINE_ONLY_NOTICE };
+    return { place: { name: placeQuery, bbox: [0, 0, 0, 0] }, boxes: [], countryCode: null, notice: ONLINE_ONLY_NOTICE };
   }
-
+  const userAgent = opts.userAgent ?? BOT_USER_AGENT;
   const place = await geocode(placeQuery, opts.fetch, userAgent, opts.nominatimUrl ?? DEFAULT_NOMINATIM_URL);
   const ov: OverpassOpts = { fetch: opts.fetch, userAgent, overpassUrl: opts.overpassUrl };
   // A country or state is far too big for one query, and its middle is often empty land:
@@ -566,28 +580,59 @@ export async function findLocalBusinesses(
       notice = CENTRE_ONLY_NOTICE;
     }
   }
-  const elements = await overpass(buildOverpassQuery(category, boxes, limit), ov);
+  return { place: { name: place.name, bbox: place.bbox }, boxes, countryCode: place.countryCode, ...(areas ? { areas } : {}), ...(notice ? { notice } : {}) };
+}
 
+/** Which of the boxes a point is in (the first one when it's in none, or there is only one). */
+export function boxIndex(boxes: readonly Bbox[], lat: number | null, lon: number | null): number {
+  if (boxes.length < 2 || lat === null || lon === null) return 0;
+  return Math.max(0, boxes.findIndex(([s, w, n, e]) => lat >= s && lat <= n && lon >= w && lon <= e));
+}
+
+/** Takes companies from each box in turn, so every city gets a share. */
+export function shareBetweenBoxes(byBox: readonly Company[][], limit: number): Company[] {
+  const out: Company[] = [];
+  for (let round = 0; out.length < limit && byBox.some((b) => b.length > round); round++) {
+    for (const b of byBox) {
+      if (b[round]) out.push(b[round]!);
+      if (out.length >= limit) break;
+    }
+  }
+  return out;
+}
+
+/** Asks Overpass for the businesses of one kind in the area's boxes. */
+export async function searchOpenStreetMap(
+  category: string,
+  area: SearchArea,
+  limit: number,
+  opts: { fetch?: typeof fetch; userAgent?: string; overpassUrl?: string } = {},
+): Promise<Company[]> {
+  if (!area.boxes.length) return [];
+  const ov: OverpassOpts = { fetch: opts.fetch, userAgent: opts.userAgent ?? BOT_USER_AGENT, overpassUrl: opts.overpassUrl };
+  const elements = await overpass(buildOverpassQuery(category, area.boxes, limit), ov);
   const seen = new Set<string>();
-  const companies: Company[] = [];
-  // Group by the area each business is in, then take them in turn, so every city gets a share.
-  const byBox: Company[][] = boxes.map(() => []);
+  const byBox: Company[][] = area.boxes.map(() => []);
   for (const el of elements) {
-    const c = elementToCompany(el, place.countryCode);
+    const c = elementToCompany(el, area.countryCode);
     if (!c) continue;
     const key = `${c.name.toLowerCase()}|${c.domain ?? c.postcode ?? c.source.kind}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const i = boxes.length > 1 && c.lat !== null && c.lon !== null
-      ? Math.max(0, boxes.findIndex(([s, w, n, e]) => c.lat! >= s && c.lat! <= n && c.lon! >= w && c.lon! <= e))
-      : 0;
-    byBox[i]!.push(c);
+    byBox[boxIndex(area.boxes, c.lat, c.lon)]!.push(c);
   }
-  for (let round = 0; companies.length < limit && byBox.some((b) => b.length > round); round++) {
-    for (const b of byBox) {
-      if (b[round]) companies.push(b[round]!);
-      if (companies.length >= limit) break;
-    }
-  }
-  return { companies, place: { name: place.name, bbox: place.bbox }, ...(areas ? { areas } : {}), ...(notice ? { notice } : {}) };
+  return shareBetweenBoxes(byBox, limit);
+}
+
+export const clampLimit = (limit: number | undefined) => Math.min(200, Math.max(1, Math.floor(limit ?? 50)));
+
+export async function findLocalBusinesses(
+  input: { category: string; place: string; limit?: number },
+  opts: AreaOpts = {},
+): Promise<FoundBusinesses> {
+  const { category } = checkInput(input);
+  const limit = clampLimit(input.limit);
+  const area = await resolveSearchArea(input, opts);
+  const companies = await searchOpenStreetMap(category, area, limit, opts);
+  return { companies, place: area.place, ...(area.areas ? { areas: area.areas } : {}), ...(area.notice ? { notice: area.notice } : {}) };
 }

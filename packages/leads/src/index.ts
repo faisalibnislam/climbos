@@ -3,7 +3,28 @@
 
 export type { Company, WebsiteFacts } from "./types";
 export { braveSearch, findLinkedInCompany, findLinkedInProfile, linkedInCompanyUrl, linkedInProfileUrl, pickProfile, serperSearch, webSearchFor, type ProfileMatch, type SearchProvider, type SearchResult, type WebSearch } from "./profile-search";
-export { findLocalBusinesses, isOnlineOnlyCategory, OSM_ATTRIBUTION, ONLINE_ONLY_NOTICE, type FoundBusinesses } from "./osm";
+export {
+  findLocalBusinesses,
+  isOnlineOnlyCategory,
+  OSM_ATTRIBUTION,
+  ONLINE_ONLY_NOTICE,
+  resolveSearchArea,
+  searchOpenStreetMap,
+  type Bbox,
+  type FoundBusinesses,
+  type SearchArea,
+} from "./osm";
+// Overture Maps Places: the SQL and mapping only. The worker runs the SQL with DuckDB.
+export {
+  latestOvertureRelease,
+  OVERTURE_ATTRIBUTION,
+  overtureMatchFor,
+  searchOverture,
+  type OvertureQuery,
+  type OvertureRelease,
+  type OvertureRow,
+} from "./overture";
+export { mergeCompanies } from "./merge";
 export { enrichFromWebsite } from "./website";
 export { guessEmails } from "./emails";
 export { detectTech } from "./tech";

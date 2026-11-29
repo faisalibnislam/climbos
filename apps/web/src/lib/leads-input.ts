@@ -42,6 +42,11 @@ function source(v: unknown): Company["source"] {
     const url = httpUrl(s.url);
     if (id && /^[a-z]+\/\d+$/.test(id) && url && new URL(url).hostname.endsWith("openstreetmap.org")) return { kind: "openstreetmap", id, url };
   }
+  if (s.kind === "overture") {
+    const id = str(s.id, 64);
+    const url = httpUrl(s.url);
+    if (id && /^[A-Za-z0-9-]{8,64}$/.test(id) && url && new URL(url).hostname === "explore.overturemaps.org") return { kind: "overture", id, url };
+  }
   if (s.kind === "website") {
     const url = httpUrl(s.url);
     if (url) return { kind: "website", url };

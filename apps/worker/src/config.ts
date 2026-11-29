@@ -16,6 +16,8 @@ export type Config = {
   journeys: JourneysConfig | undefined;
   /** Social posting (publish_due_posts). Without CONNECTIONS_KEY every post is a dry run. */
   social: SocialConfig;
+  /** Overture Maps Places as a second map source (DuckDB over public S3). On unless OVERTURE_ENABLED=false. */
+  overture: { enabled: boolean; maxBoxes: number; memoryLimitMb: number; threads: number };
 };
 
 export type SocialConfig = {
@@ -69,6 +71,12 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     logLevel: parseLevel(env.LOG_LEVEL),
     journeys: readJourneys(env, bad),
     social: readSocial(env, bad),
+    overture: {
+      enabled: !/^(false|0|off|no)$/i.test(env.OVERTURE_ENABLED?.trim() ?? ""),
+      maxBoxes: int(env, "OVERTURE_MAX_BOXES", 3, 1, 5, bad),
+      memoryLimitMb: int(env, "OVERTURE_MEMORY_MB", 192, 64, 2048, bad),
+      threads: int(env, "OVERTURE_THREADS", 2, 1, 8, bad),
+    },
   };
   if (bad.length) throw new ConfigError(`Worker settings are not valid: ${bad.join("; ")}.`);
   return config;

@@ -12,7 +12,7 @@ import { useJobRequest, type JobProgress } from "@/lib/use-job-request";
 import { JobProgressPanel, PendingProgress } from "@/components/progress";
 import { JOB_STAGES } from "@/lib/job-stages";
 
-type WorkerResult = { companies?: Company[]; place?: { name?: string }; areas?: string[]; notice?: string; attribution?: string };
+type WorkerResult = { companies?: Company[]; place?: { name?: string }; areas?: string[]; notice?: string; attribution?: string; attributions?: string[] };
 
 /** "New York, Los Angeles and Chicago" */
 const listOf = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
@@ -25,7 +25,9 @@ function shown(state: FoundState, job: JobProgress): FoundState {
   if (!state?.requestId && job.state === "idle") return state;
   if (job.state === "done") {
     const r = (job.result ?? {}) as WorkerResult;
-    return { companies: r.companies ?? [], place: r.place?.name, areas: r.areas, notice: r.notice, attribution: r.attribution };
+    // Older cached answers carry one credit line; newer ones one per source (OpenStreetMap, Overture).
+    const attributions = r.attributions?.length ? r.attributions : r.attribution ? [r.attribution] : [];
+    return { companies: r.companies ?? [], place: r.place?.name, areas: r.areas, notice: r.notice, attributions };
   }
   if (job.state === "failed") {
     return { error: "We couldn't search right now. The map service may be busy; try again in a minute." };
@@ -123,7 +125,7 @@ export function FindForm({ model }: { params: Promise<{ slug: string }>; model?:
           <p className="mt-2 text-xs text-fg-3">
             {b2b
               ? "Works best for businesses with an office people can visit. climbOS only collects business details, never personal ones."
-              : "Free search of public map data. climbOS only collects business details, never personal ones."}
+              : "Free search of public map data from OpenStreetMap and Overture Maps. climbOS only collects business details, never personal ones."}
           </p>
         )}
       </Card>
@@ -172,7 +174,11 @@ export function FindForm({ model }: { params: Promise<{ slug: string }>; model?:
               ))}
             </ul>
           </form>
-          {view?.attribution ? <p className="px-4 py-2 text-[11px] text-fg-3">{view.attribution}</p> : null}
+          {view?.attributions?.length ? (
+            <div className="flex flex-col gap-0.5 px-4 py-2 text-[11px] text-fg-3">
+              {view.attributions.map((a) => <p key={a}>{a}</p>)}
+            </div>
+          ) : null}
         </Card>
       ) : view && !view.error && !pending ? (
         <EmptyState
