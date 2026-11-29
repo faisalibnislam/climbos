@@ -10,6 +10,7 @@ import { RULES, validatePost, type Media, type Network } from "@climbos/social";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { KINDS, cleanChannels, goesOut, textFor, type ContentKind, type ContentStatus } from "@/lib/content";
+import { isStorageRef, parseMedia, storagePath, toRow, toSocialMedia } from "@/lib/content-media";
 import type { FormState } from "./actions";
 
 const s = (fd: FormData, k: string, max = 300) => String(fd.get(k) ?? "").trim().slice(0, max);
@@ -26,7 +27,7 @@ function dbError(message: string | undefined, fallback: string): string {
   // Our own trigger and function messages are written for people; others aren't.
   if (
     message &&
-    /^(Posts are scheduled|This post was already|Pick |Write the post|Only |Post not found|That plan item|That campaign|The owner must|Media links)/.test(message)
+    /^(Posts are scheduled|This post was already|Pick |Write the post|Only |Post not found|That plan item|That campaign|The owner must|Media links|Media files|Media details)/.test(message)
   ) {
     return message;
   }
@@ -111,18 +112,30 @@ async function save(fd: FormData, wsId: string): Promise<Saved | { error: string
   const at = instant(s(fd, "scheduled_at", 40));
   if (at === "bad") return { error: "That date isn't valid." };
 
-  const urls = String(fd.get("media") ?? "")
-    .split(/\r?\n/)
-    .map((u) => u.trim())
-    .filter(Boolean);
-  if (urls.length > 10) return { error: "Add at most 10 images or videos." };
-  for (const u of urls) {
-    if (!/^https:\/\/\S+$/i.test(u) || u.length > 2000) return { error: "Media links must start with https://." };
+  // Images and videos: uploaded files (checked against Storage) and https links.
+  const parsed = parseMedia(String(fd.get("media_json") ?? ""), wsId);
+  if ("error" in parsed) return parsed;
+  const supabase = await createClient();
+  const paths = parsed.filter((m) => isStorageRef(m.ref)).map((m) => storagePath(m.ref));
+  if (paths.length) {
+    const { data: found, error: infoError } = await supabase.rpc("content_media_info", { ws: wsId, paths });
+    if (infoError) return { error: "We couldn't check the uploaded files. Try again." };
+    const byPath = new Map(((found ?? []) as { path: string; bytes: number | string | null; mime: string | null }[]).map((f) => [f.path, f]));
+    for (const m of parsed) {
+      if (!isStorageRef(m.ref)) continue;
+      const f = byPath.get(storagePath(m.ref));
+      if (!f) return { error: "An uploaded file is missing. Remove it and upload it again." };
+      // Storage's own record of the file wins over what the browser said.
+      if (f.bytes !== null && Number(f.bytes) > 0) m.bytes = Number(f.bytes);
+      if (f.mime) {
+        m.mime = f.mime;
+        m.kind = f.mime.startsWith("video/") ? "video" : "image";
+      }
+    }
   }
 
   const status = s(fd, "status", 20) as ContentStatus;
   const allowed: ContentStatus[] = goesOut(kind, channels) ? ["idea", "draft", "cancelled"] : ["idea", "draft", "scheduled", "published", "cancelled"];
-  const supabase = await createClient();
   const { data: current } = await supabase.from("content_items").select("status, kind, channels").eq("id", id).eq("workspace_id", wsId).maybeSingle();
   if (!current) return { error: "Post not found." };
   // Keep a scheduled post's status as it is; the database moves it back to
@@ -145,7 +158,7 @@ async function save(fd: FormData, wsId: string): Promise<Saved | { error: string
       channels,
       channel_text: channelText,
       scheduled_at: at,
-      media_urls: urls,
+      ...toRow(parsed),
       status,
       owner_id: UUID.test(owner) ? owner : null,
       campaign_id: UUID.test(campaign) ? campaign : null,
@@ -154,7 +167,7 @@ async function save(fd: FormData, wsId: string): Promise<Saved | { error: string
     .eq("id", id)
     .eq("workspace_id", wsId);
   if (error) return { error: dbError(error.message, "We couldn't save it.") };
-  return { id, kind: kind as ContentKind, channels, body, channelText, media: urls.map((url) => ({ url })), at };
+  return { id, kind: kind as ContentKind, channels, body, channelText, media: toSocialMedia(parsed), at };
 }
 
 /** Save, or save and ask for approval to schedule (intent=request). */

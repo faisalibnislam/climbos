@@ -108,11 +108,18 @@ export async function json<T>(network: Network, label: string, res: FetchRespons
   return (await res.json()) as T;
 }
 
+/** climbOS never holds more than this in memory for one upload, whatever a network allows. */
+export const MAX_DOWNLOAD_BYTES = 1_000_000_000;
+
 /** Downloads a media file for upload. */
 export async function download(network: Network, label: string, f: FetchLike, url: string, maxBytes: number) {
+  const cap = Math.min(maxBytes, MAX_DOWNLOAD_BYTES);
+  const tooBig = () => new PublishError(network, `${label} files must be ${Math.round(cap / 1_000_000)} MB or smaller.`);
   const res = await f(url, { method: "GET" });
-  if (!res.ok) throw new PublishError(network, `Couldn't download ${url} (${res.status}).`, res.status);
+  if (!res.ok) throw new PublishError(network, `Couldn't download ${url.split("?")[0]} (${res.status}).`, res.status);
+  const declared = Number(res.headers.get("content-length") ?? "");
+  if (Number.isFinite(declared) && declared > cap) throw tooBig();
   const bytes = new Uint8Array(await res.arrayBuffer());
-  if (bytes.byteLength > maxBytes) throw new PublishError(network, `${label} files must be ${Math.round(maxBytes / 1_000_000)} MB or smaller.`);
-  return { bytes, type: res.headers.get("content-type") ?? "image/jpeg" };
+  if (bytes.byteLength > cap) throw tooBig();
+  return { bytes, type: res.headers.get("content-type")?.split(";")[0]?.trim() || "image/jpeg" };
 }

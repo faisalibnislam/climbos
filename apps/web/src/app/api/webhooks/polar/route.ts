@@ -17,11 +17,15 @@ import {
 
 // Polar webhooks. Verifies the Standard Webhooks signature
 // (POLAR_WEBHOOK_SECRET), records the delivery once by its webhook-id, then:
-//   subscription.created/updated/active/canceled/uncanceled/revoked
+//   subscription.created/updated/active/canceled/uncanceled/revoked/
+//   past_due/paused/resumed/cycled
 //     -> apply_subscription(): plan, status, period, credits for the period
 //   order.paid for a credit pack -> add_topup_credits(), once per order
-// Polar retries on any non-2xx, so storage problems answer 5xx and events we
-// can't use answer 200. Writes go through service-role database functions.
+// Polar retries any non-2xx (or no answer within 10 s) up to 10 times and
+// disables the endpoint after 10 failed events in a row, so storage problems
+// answer 5xx and events we can't use answer 200. Writes go through
+// service-role database functions.
+// checked 2026-11-29 against https://polar.sh/docs/integrate/webhooks/delivery
 
 const MAX_BODY = 512 * 1024;
 
@@ -37,7 +41,8 @@ export async function POST(request: NextRequest) {
     { id: eventId, timestamp: request.headers.get("webhook-timestamp"), signature: request.headers.get("webhook-signature") },
     body,
   );
-  if (!ok || !eventId) return NextResponse.json({ error: "Invalid signature." }, { status: 401 });
+  // Polar suggests 403 for a failed signature or timestamp check.
+  if (!ok || !eventId) return NextResponse.json({ error: "Invalid signature." }, { status: 403 });
 
   const event = parsePolarEvent(body);
   if (!event) return NextResponse.json({ error: "Invalid JSON." }, { status: 400 });

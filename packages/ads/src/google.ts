@@ -36,8 +36,15 @@ export type GoogleLaunchIds = {
 
 const digits = (id: string) => id.replace(/-/g, "");
 
-/** Google Ads dates are YYYY-MM-DD in the account's time zone; we pass the UTC date. */
-const gDate = (d: Date) => d.toISOString().slice(0, 10);
+/**
+ * Campaign start and end as "yyyy-MM-dd HH:mm:ss" in the account's time
+ * zone; climbOS passes the UTC date, starting at 00:00:00 and ending at
+ * 23:59:59 for whole days.
+ * checked 2026-11-29 against https://developers.google.com/google-ads/api/reference/rpc/v26/Campaign
+ * (start_date and end_date are gone; only start_date_time and end_date_time remain).
+ */
+const gStart = (d: Date) => `${d.toISOString().slice(0, 10)} 00:00:00`;
+const gEnd = (d: Date) => `${d.toISOString().slice(0, 10)} 23:59:59`;
 
 export class GoogleAdsClient {
   readonly customerId: string;
@@ -137,11 +144,11 @@ export class GoogleAdsClient {
           // Maximize clicks is "targetSpend" in the API; conversions need conversion tracking on the account.
           ...(p.objective === "traffic" ? { targetSpend: {} } : { maximizeConversions: {} }),
           networkSettings: { targetGoogleSearch: true, targetSearchNetwork: false, targetContentNetwork: false, targetPartnerSearchNetwork: false },
-          // verify: v19+ may expect startDateTime/endDateTime ("YYYY-MM-DD HH:MM:SS") instead of startDate/endDate.
-          startDate: gDate(p.startAt),
-          endDate: gDate(p.endAt),
+          startDateTime: gStart(p.startAt),
+          endDateTime: gEnd(p.endAt),
           finalUrlSuffix: p.finalUrlSuffix,
-          // verify: required on new campaigns since v21 (EU political ads regulation).
+          // Required on every new campaign (FieldError.REQUIRED otherwise).
+          // checked 2026-11-29 against https://developers.google.com/google-ads/api/docs/api-policy/eu-par
           containsEuPoliticalAdvertising: "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING",
           geoTargetTypeSetting: { positiveGeoTargetType: "PRESENCE" },
         },

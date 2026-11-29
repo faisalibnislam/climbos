@@ -26,6 +26,7 @@ import {
   MetaAdsClient,
   campaignDaysToFacts,
   majorToMinor,
+  metaAppSecretProof,
   planGuard,
   recordingFetch,
   refreshGoogleAccessToken,
@@ -53,6 +54,8 @@ export type AdsEnv = {
   googleDeveloperToken?: string;
   googleClientId?: string;
   googleClientSecret?: string;
+  /** Lets Meta calls carry appsecret_proof (needed when the app requires it). */
+  metaAppSecret?: string;
 };
 
 export function readAdsEnv(env: NodeJS.ProcessEnv = process.env): AdsEnv {
@@ -62,6 +65,7 @@ export function readAdsEnv(env: NodeJS.ProcessEnv = process.env): AdsEnv {
     googleDeveloperToken: v("GOOGLE_ADS_DEVELOPER_TOKEN"),
     googleClientId: v("GOOGLE_CLIENT_ID"),
     googleClientSecret: v("GOOGLE_CLIENT_SECRET"),
+    metaAppSecret: v("META_APP_SECRET"),
   };
 }
 
@@ -77,7 +81,7 @@ export function unseal(sealed: string, keyBase64: string): string {
 }
 
 /** What a connection's sealed secret holds for an ad platform. */
-type AdTokens = { access_token?: string; refresh_token?: string };
+type AdTokens = { access_token?: string; refresh_token?: string; expires_at?: string | null };
 
 export type AccountRow = {
   id: string;
@@ -99,11 +103,11 @@ export type Platform = {
 };
 
 /** Builds the platform adapter for an account from its (unsealed) access token. */
-export function platformFor(account: AccountRow, accessToken: string, fetch: FetchLike, env: AdsEnv): Platform {
+export function platformFor(account: AccountRow, accessToken: string, fetch: FetchLike, env: AdsEnv, metaProof?: string): Platform {
   const s = account.settings ?? {};
   const str = (k: string) => (typeof s[k] === "string" && s[k] ? (s[k] as string) : undefined);
   if (account.platform === "meta") {
-    const client = new MetaAdsClient({ accessToken, adAccountId: account.external_account_id, fetch });
+    const client = new MetaAdsClient({ accessToken, adAccountId: account.external_account_id, fetch, appSecretProof: metaProof });
     return {
       async launchPaused(plan) {
         const pageId = str("page_id");
@@ -170,6 +174,11 @@ export async function resolvePlatform(account: AccountRow, q: Queryable, fetchIm
     accessToken = (await refreshGoogleAccessToken({ fetch: fetchImpl, clientId: env.googleClientId, clientSecret: env.googleClientSecret, refreshToken: tokens.refresh_token })).accessToken;
   }
   if (!accessToken) return { dryRun: "The ad connection has no access token." };
+  if (account.platform === "meta") {
+    if (tokens.expires_at && Date.parse(tokens.expires_at) <= Date.now()) return { dryRun: "The Meta sign-in has expired. Connect Meta again." };
+    const proof = env.metaAppSecret ? await metaAppSecretProof(accessToken, env.metaAppSecret) : undefined;
+    return platformFor(account, accessToken, fetchImpl, env, proof);
+  }
   return platformFor(account, accessToken, fetchImpl, env);
 }
 

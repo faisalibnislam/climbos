@@ -7,6 +7,10 @@ import { verifySvix } from "@/lib/svix";
 // then records the event once. Bounces (permanent ones) and spam complaints
 // mark the receipt and put the address on the workspace's suppression list.
 // Writes go through record_email_event() with the service-role client.
+// Payload: { type, created_at, data: { email_id, to: [...], bounce?: { type:
+// "Permanent" | "Temporary", subType, message } } }.
+// checked 2026-11-29 against https://resend.com/docs/webhooks/emails/bounced
+// and https://resend.com/docs/dashboard/webhooks/event-types
 
 const MAX_BODY = 256 * 1024;
 

@@ -152,8 +152,8 @@ describe("X", () => {
 describe("Facebook Page", () => {
   it("posts text with the first link as a preview", async () => {
     const { fetch, calls } = fakeFetch([
-      ["POST https://graph.facebook.com/v24.0/123/feed", () => ({ json: { id: "123_456" } })],
-      ["GET https://graph.facebook.com/v24.0/123_456", () => ({ json: { permalink_url: "https://www.facebook.com/acme/posts/456" } })],
+      ["POST https://graph.facebook.com/v27.0/123/feed", () => ({ json: { id: "123_456" } })],
+      ["GET https://graph.facebook.com/v27.0/123_456", () => ({ json: { permalink_url: "https://www.facebook.com/acme/posts/456" } })],
     ]);
     const p = facebookPublisher({ network: "facebook", pageId: "123", pageAccessToken: "page-tok" }, { fetch });
     expect(await p.publish({ text: "Open today, see acme.com/hours" })).toEqual({ network: "facebook", id: "123_456", url: "https://www.facebook.com/acme/posts/456" });
@@ -184,10 +184,10 @@ describe("Instagram", () => {
   it("creates a container, waits until it is ready, then publishes", async () => {
     let checks = 0;
     const { fetch, calls } = fakeFetch([
-      ["POST https://graph.facebook.com/v24.0/17/media_publish", () => ({ json: { id: "IG1" } })],
-      ["POST https://graph.facebook.com/v24.0/17/media", () => ({ json: { id: "C1" } })],
-      ["GET https://graph.facebook.com/v24.0/C1", () => ({ json: { status_code: ++checks < 2 ? "IN_PROGRESS" : "FINISHED" } })],
-      ["GET https://graph.facebook.com/v24.0/IG1", () => ({ json: { permalink: "https://www.instagram.com/p/abc/" } })],
+      ["POST https://graph.facebook.com/v27.0/17/media_publish", () => ({ json: { id: "IG1" } })],
+      ["POST https://graph.facebook.com/v27.0/17/media", () => ({ json: { id: "C1" } })],
+      ["GET https://graph.facebook.com/v27.0/C1", () => ({ json: { status_code: ++checks < 2 ? "IN_PROGRESS" : "FINISHED" } })],
+      ["GET https://graph.facebook.com/v27.0/IG1", () => ({ json: { permalink: "https://www.instagram.com/p/abc/" } })],
     ]);
     const p = instagramPublisher({ network: "instagram", igUserId: "17", accessToken: "t" }, { fetch, sleep: noSleep });
     expect(await p.publish({ text: "Caption", media: [{ url: VID }] })).toEqual({ network: "instagram", id: "IG1", url: "https://www.instagram.com/p/abc/" });
@@ -197,8 +197,8 @@ describe("Instagram", () => {
 
   it("stops when Instagram can't process the media", async () => {
     const { fetch } = fakeFetch([
-      ["POST https://graph.facebook.com/v24.0/17/media", () => ({ json: { id: "C1" } })],
-      ["GET https://graph.facebook.com/v24.0/C1", () => ({ json: { status_code: "ERROR" } })],
+      ["POST https://graph.facebook.com/v27.0/17/media", () => ({ json: { id: "C1" } })],
+      ["GET https://graph.facebook.com/v27.0/C1", () => ({ json: { status_code: "ERROR" } })],
     ]);
     const p = instagramPublisher({ network: "instagram", igUserId: "17", accessToken: "t" }, { fetch, sleep: noSleep });
     await expect(p.publish({ text: "x", media: [{ url: IMG }] })).rejects.toThrow(/couldn't process/);
@@ -238,7 +238,7 @@ describe("OAuth", () => {
     expect(x.searchParams.get("scope")).toContain("offline.access");
     expect(() => authorizationUrl("x", client, "st")).toThrow(/PKCE/);
     expect(new URL(authorizationUrl("linkedin", client, "st")).searchParams.get("scope")).toBe("openid profile w_member_social");
-    expect(new URL(authorizationUrl("facebook", client, "st")).pathname).toBe("/v24.0/dialog/oauth");
+    expect(new URL(authorizationUrl("facebook", client, "st")).pathname).toBe("/v27.0/dialog/oauth");
     expect(new URL(authorizationUrl("threads", client, "st")).searchParams.get("state")).toBe("st");
   });
 

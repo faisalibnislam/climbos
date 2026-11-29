@@ -19,6 +19,22 @@ export { META_CONVERSION_ACTIONS, campaignDimension, metaInsightRows, googleInsi
 export type { Objective, Audience, CampaignPlan, AudienceIssue } from "./plan";
 export { OBJECTIVES, OBJECTIVE_LABELS, PLATFORM_OBJECTIVES, COUNTRIES, validateAudience } from "./plan";
 export type { MetaClientOptions, MetaAccountSettings, MetaLaunchIds } from "./meta";
-export { MetaAdsClient, metaObjective, metaTargeting } from "./meta";
+export { MetaAdsClient, META_MIN_SPEND_CAP_MINOR, metaObjective, metaSpendCap, metaTargeting } from "./meta";
 export type { GoogleClientOptions, GoogleLaunchIds } from "./google";
 export { GoogleAdsClient, refreshGoogleAccessToken } from "./google";
+export type { MetaAdAccount, MetaDiscovery, GoogleAdsCustomer } from "./connect";
+export {
+  META_ADS_SCOPES,
+  GOOGLE_ADS_SCOPES,
+  metaAuthorizeUrl,
+  metaAppSecretProof,
+  metaExchangeCode,
+  metaLongLivedToken,
+  metaDiscover,
+  metaRevoke,
+  googleAdsAuthorizeUrl,
+  googleExchangeCode,
+  googleListAccessibleCustomers,
+  googleDiscoverCustomers,
+  googleRevoke,
+} from "./connect";

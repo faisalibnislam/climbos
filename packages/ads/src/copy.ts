@@ -36,7 +36,10 @@ export const COPY_LIMITS: Record<AdPlatform, Partial<Record<CopyField, FieldLimi
   },
 };
 
-/** Meta call-to-action types climbOS offers. verify: full list in the Marketing API's call_to_action reference. */
+/**
+ * Meta call-to-action types climbOS offers (a subset of Meta's list).
+ * checked 2026-11-29 against https://developers.facebook.com/docs/marketing-api/reference/ad-creative-link-data-call-to-action
+ */
 export const META_CALL_TO_ACTIONS = ["LEARN_MORE", "SHOP_NOW", "SIGN_UP", "BOOK_TRAVEL", "CONTACT_US", "GET_QUOTE", "SUBSCRIBE", "APPLY_NOW", "ORDER_NOW", "DOWNLOAD"] as const;
 export type MetaCallToAction = (typeof META_CALL_TO_ACTIONS)[number];
 

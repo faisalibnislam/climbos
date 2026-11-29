@@ -217,6 +217,22 @@ describe("twilioSender", () => {
   });
 });
 
+describe("provider errors", () => {
+  it("keeps Resend's error name with its message", async () => {
+    const f = fakeFetch({ statusCode: 409, name: "invalid_idempotent_request", message: "This idempotency key has been used" }, 409);
+    await expect(
+      resendSender({ apiKey: "re_x", fetch: f.fn }).email({
+        from: "a@send.climbos.app",
+        to: "b@example.com",
+        subject: "s",
+        text: "t",
+        headers: unsubscribeHeaders("https://climbos.app/u/1"),
+        idempotencyKey: "k",
+      }),
+    ).rejects.toThrow("resend returned 409: invalid_idempotent_request: This idempotency key has been used");
+  });
+});
+
 describe("whatsappCloudSender", () => {
   it("sends a template message with body variables", async () => {
     const f = fakeFetch({ messaging_product: "whatsapp", messages: [{ id: "wamid.ABC" }] });
@@ -228,7 +244,7 @@ describe("whatsappCloudSender", () => {
     });
     expect(r).toEqual({ id: "wamid.ABC" });
     const [call] = f.calls;
-    expect(call?.url).toBe("https://graph.facebook.com/v23.0/1234567890/messages");
+    expect(call?.url).toBe("https://graph.facebook.com/v26.0/1234567890/messages");
     expect(hdrs(call!)).toEqual({ Authorization: "Bearer EAAtest", "Content-Type": "application/json" });
     expect(JSON.parse(String(call?.init.body))).toEqual({
       messaging_product: "whatsapp",

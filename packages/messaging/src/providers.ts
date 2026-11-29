@@ -24,12 +24,18 @@ function requireKey(key: string): void {
   if (!key || key.length > 256) throw new Error("idempotencyKey is required (at most 256 characters).");
 }
 
+/**
+ * Error bodies: Resend { statusCode, name, message } (name like
+ * rate_limit_exceeded or invalid_idempotent_request), Twilio { code, message,
+ * more_info, status }, Meta Graph { error: { message, type, code, error_subcode,
+ * fbtrace_id } }.
+ */
 async function failure(provider: ProviderError["provider"], res: Response): Promise<ProviderError> {
   let detail = res.statusText || "request failed";
   try {
     const body = (await res.json()) as Record<string, unknown>;
     const msg = body.message ?? (body.error as Record<string, unknown> | undefined)?.message ?? body.error;
-    if (typeof msg === "string") detail = msg;
+    if (typeof msg === "string") detail = typeof body.name === "string" && provider === "resend" ? `${body.name}: ${msg}` : msg;
   } catch {
     // keep statusText
   }
@@ -40,7 +46,10 @@ async function failure(provider: ProviderError["provider"], res: Response): Prom
  * Resend email sender (POST https://api.resend.com/emails).
  * Every message must carry a List-Unsubscribe header (use `unsubscribeHeaders`);
  * List-Unsubscribe-Post is always set. The idempotency key goes in the
- * Idempotency-Key header, which Resend honours for 24 hours.
+ * Idempotency-Key header (at most 256 characters, kept 24 hours; the same key
+ * with a different body answers 409 invalid_idempotent_request).
+ * checked 2026-11-29 against https://github.com/resend/resend-openapi (resend.yaml:
+ * /emails, SendEmailRequest.reply_to) and https://resend.com/docs/api-reference/errors
  */
 export function resendSender(opts: { apiKey: string; fetch?: Fetch }): Pick<Sender, "email"> {
   const doFetch = opts.fetch ?? fetch;
@@ -85,10 +94,12 @@ export function resendSender(opts: { apiKey: string; fetch?: Fetch }): Pick<Send
 }
 
 /**
- * Twilio SMS sender (POST /2010-04-01/Accounts/{sid}/Messages.json).
+ * Twilio SMS sender (POST /2010-04-01/Accounts/{sid}/Messages.json, form-encoded
+ * To, From or MessagingServiceSid, Body; HTTP Basic auth; answers { sid: "SM…" }).
  * `from` is an E.164 number or a Messaging Service SID (MG...).
  * Twilio's Messages API has no idempotency key, so the caller's receipt
  * (written before the call) is what stops a double send; the key is still required.
+ * checked 2026-11-29 against https://www.twilio.com/docs/messaging/api/message-resource
  */
 export function twilioSender(opts: {
   accountSid: string;
@@ -129,21 +140,29 @@ export function twilioSender(opts: {
  * Meta WhatsApp Cloud API sender. Sends approved template messages only
  * (free-form text is allowed by Meta only inside a 24-hour customer service window,
  * which marketing never is). Body variables fill {{1}}, {{2}}... in order.
+ * The idempotency key rides along as biz_opaque_callback_data (at most 512
+ * characters), which Meta echoes on each entry of the status webhook's
+ * `statuses`, so deliveries can be matched to the receipt.
+ * checked 2026-11-29 against
+ * https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/marketing-templates/custom-marketing-templates/
+ * (request body), https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/status
+ * (biz_opaque_callback_data), https://developers.facebook.com/documentation/business-messaging/whatsapp/changelog/
+ * (512-character maximum) and https://developers.facebook.com/docs/graph-api/changelog (versions).
  */
 export function whatsappCloudSender(opts: {
   phoneNumberId: string;
   accessToken: string;
   /** Template language code, for example "en" or "en_GB". Default "en". */
   languageCode?: string;
-  /** Graph API version. Default "v23.0". */
+  /** Graph API version. Default "v26.0" (July 2026; v23.0 expires 2027-10-08, v27.0 came out 2026-11-04). */
   apiVersion?: string;
   fetch?: Fetch;
 }): Pick<Sender, "whatsapp"> {
   const doFetch = opts.fetch ?? fetch;
   if (!/^\d+$/.test(opts.phoneNumberId)) throw new Error("phoneNumberId should be the numeric id from WhatsApp Manager.");
   if (!opts.accessToken) throw new Error("A WhatsApp access token is required.");
-  const version = opts.apiVersion ?? "v23.0";
-  if (!/^v\d+\.\d+$/.test(version)) throw new Error('apiVersion should look like "v23.0".');
+  const version = opts.apiVersion ?? "v26.0";
+  if (!/^v\d+\.\d+$/.test(version)) throw new Error('apiVersion should look like "v26.0".');
   return {
     async whatsapp(m) {
       requireKey(m.idempotencyKey);

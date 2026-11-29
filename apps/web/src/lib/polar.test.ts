@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -28,10 +29,16 @@ describe("verifyPolarWebhook", () => {
     expect(polar.verifyPolarWebhook(secret, { id: "msg_1", timestamp: ts, signature: `v1,AAAA ${sig}` }, body, now)).toBe(true);
   });
 
-  it("supports whsec_ (base64) secrets too", () => {
+  it("accepts both Polar schemes for a whsec_ secret", () => {
     const s = `whsec_${Buffer.from("k".repeat(24)).toString("base64")}`;
-    const sig = polar.signPolarWebhook(s, "msg_1", ts, body);
-    expect(polar.verifyPolarWebhook(s, { id: "msg_1", timestamp: ts, signature: sig }, body, now)).toBe(true);
+    // Standard Webhooks (endpoints from 2026-09-08): key is the base64 after whsec_.
+    const std = polar.signPolarWebhook(s, "msg_1", ts, body, "standard");
+    expect(polar.verifyPolarWebhook(s, { id: "msg_1", timestamp: ts, signature: std }, body, now)).toBe(true);
+    // Legacy endpoints: key is the UTF-8 of the whole whsec_ string.
+    const legacy = createHmac("sha256", Buffer.from(s, "utf8")).update(`msg_1.${ts}.${body}`).digest("base64");
+    expect(polar.signPolarWebhook(s, "msg_1", ts, body, "legacy")).toBe(`v1,${legacy}`);
+    expect(polar.verifyPolarWebhook(s, { id: "msg_1", timestamp: ts, signature: `v1,${legacy}` }, body, now)).toBe(true);
+    expect(std).not.toBe(`v1,${legacy}`);
   });
 
   it("rejects a changed body, id, wrong secret, missing headers and old timestamps", () => {
@@ -89,6 +96,10 @@ describe("payloads", () => {
     const r = polar.parseSubscription("subscription.revoked", data, now)!;
     expect(r).toMatchObject({ status: "canceled", endedAt: now.toISOString() });
     expect(polar.parseSubscription("subscription.updated", { ...data, status: "weird" })).toBeNull();
+    // Polar's newer statuses are kept (they grant no access in the database).
+    expect(polar.parseSubscription("subscription.paused", { ...data, status: "paused" })?.status).toBe("paused");
+    expect(polar.parseSubscription("subscription.updated", { ...data, status: "trial_ended" })?.status).toBe("trial_ended");
+    expect(polar.SUBSCRIPTION_EVENTS).toContain("subscription.cycled");
   });
 
   it("reads orders and rejects bad JSON", () => {

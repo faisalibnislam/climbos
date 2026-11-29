@@ -1,7 +1,11 @@
 // Verifies Svix-style webhook signatures, the scheme Resend uses:
 // HMAC-SHA256 over "<svix-id>.<svix-timestamp>.<raw body>" with the
 // base64-decoded part of a "whsec_..." secret, sent as "v1,<base64>" entries
-// (space-separated) in the svix-signature header.
+// (space-separated) in the svix-signature header, compared in constant time.
+// Svix leaves the timestamp window to the receiver; 5 minutes is what its
+// own libraries use.
+// checked 2026-11-29 against https://docs.svix.com/receiving/verifying-payloads/how-manual
+// and https://resend.com/docs/dashboard/webhooks/verify-webhooks-requests
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 const TOLERANCE_SECONDS = 5 * 60;

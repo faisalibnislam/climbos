@@ -23,7 +23,11 @@ export type MetaClientOptions = {
 export type MetaAccountSettings = {
   /** The Facebook Page the ads run as. Required. */
   pageId: string;
-  /** Instagram account id, to run on Instagram as that account. verify: field name instagram_user_id (was instagram_actor_id before v22). */
+  /**
+   * Instagram account id, to run on Instagram as that account.
+   * checked 2026-11-29 against https://developers.facebook.com/docs/graph-api/changelog/version22.0/
+   * (instagram_actor_id was replaced by instagram_user_id for all versions from 9 Sep 2025).
+   */
   instagramUserId?: string;
   /** Meta pixel (dataset) id; needed for lead and sales objectives. */
   pixelId?: string;
@@ -60,6 +64,19 @@ export function metaObjective(objective: Objective, pixelId?: string): {
   }
 }
 
+/**
+ * Meta's smallest campaign spend_cap is 100 USD "or approximate local
+ * equivalent". These are 100 USD in each currency rounded up generously, in
+ * minor units; below them the cap isn't sent to Meta (climbOS's guard and the
+ * database still enforce it).
+ */
+export const META_MIN_SPEND_CAP_MINOR: Record<string, number> = { USD: 10_000, GBP: 10_000, EUR: 10_000, CAD: 15_000, AUD: 17_000, NZD: 18_000 };
+
+export function metaSpendCap(lifetimeCapMinor: number, currency: string): number | undefined {
+  const min = META_MIN_SPEND_CAP_MINOR[currency];
+  return min !== undefined && lifetimeCapMinor >= min ? lifetimeCapMinor : undefined;
+}
+
 /** Meta targeting spec for an audience. */
 export function metaTargeting(plan: CampaignPlan): Record<string, unknown> {
   const a = plan.audience;
@@ -67,7 +84,9 @@ export function metaTargeting(plan: CampaignPlan): Record<string, unknown> {
     geo_locations: { countries: a.countries },
     age_min: a.ageMin ?? 18,
     age_max: a.ageMax ?? 65,
-    // verify: since 2025 new ad sets must say whether Advantage+ audience is on; 0 keeps the targeting as given.
+    // Advantage+ audience off keeps the targeting as given. Since v23 a new ad
+    // set with non-default age, gender or interests must set it explicitly.
+    // checked 2026-11-29 against https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/reference/targeting-expansion/advantage-audience
     targeting_automation: { advantage_audience: 0 },
   };
   if (a.genders?.length === 1) t.genders = [a.genders[0] === "male" ? 1 : 2];
@@ -104,10 +123,24 @@ export class MetaAdsClient {
       }
       body = form.toString();
     }
-    // verify: the Graph API accepts the token as a Bearer header; it keeps tokens out of URLs and logs.
-    const res = await this.o.fetch(url, {
+    // Meta documents the token only as an access_token parameter (no
+    // Authorization header), so POSTs carry it in the form body and GETs in
+    // the query string. Neither URL nor body is ever logged.
+    // checked 2026-11-29 against https://developers.facebook.com/docs/marketing-api/get-started/authentication
+    let target = url;
+    if (method === "GET") {
+      const u = new URL(url);
+      u.searchParams.set("access_token", this.o.accessToken);
+      if (this.o.appSecretProof && !u.searchParams.has("appsecret_proof")) u.searchParams.set("appsecret_proof", this.o.appSecretProof);
+      target = u.toString();
+    } else {
+      const form = new URLSearchParams(body);
+      form.set("access_token", this.o.accessToken);
+      body = form.toString();
+    }
+    const res = await this.o.fetch(target, {
       method,
-      headers: { authorization: `Bearer ${this.o.accessToken}`, ...(body ? { "content-type": "application/x-www-form-urlencoded" } : {}) },
+      headers: method === "POST" ? { "content-type": "application/x-www-form-urlencoded" } : {},
       body,
     });
     const data = await readJson(res);
@@ -136,9 +169,13 @@ export class MetaAdsClient {
       buying_type: "AUCTION",
       // Housing, employment, credit and politics need special handling climbOS doesn't offer.
       special_ad_categories: [],
-      // Meta's own lifetime spending limit for the campaign, in minor units. verify: minimum is about 100 USD.
+      // Meta's own lifetime spending limit for the campaign, in minor units.
+      // Meta refuses caps under about 100 USD, so smaller caps are left to
+      // climbOS's own guard (see metaSpendCap).
+      // checked 2026-11-29 against https://developers.facebook.com/docs/marketing-api/reference/ad-campaign-group
       spend_cap: p.spendCapMinor,
-      // verify: required since v22 when budgets sit on the ad set rather than the campaign.
+      // Required (true or false) since v24 when budgets sit on the ad set.
+      // checked 2026-11-29 against https://developers.facebook.com/documentation/ads-commerce/marketing-api/marketing-api-changelog/version24.0
       is_adset_budget_sharing_enabled: false,
     });
   }
@@ -250,7 +287,7 @@ export class MetaAdsClient {
     const ids: MetaLaunchIds = { creativeIds: [], adIds: [] };
     try {
       const goal = metaObjective(plan.objective, account.pixelId);
-      ids.campaignId = await this.createCampaign({ name: plan.name, objective: goal.objective, spendCapMinor: plan.lifetimeCapMinor });
+      ids.campaignId = await this.createCampaign({ name: plan.name, objective: goal.objective, spendCapMinor: metaSpendCap(plan.lifetimeCapMinor, plan.currency) });
       ids.adSetId = await this.createAdSet({
         name: `${plan.name} · ad set`,
         campaignId: ids.campaignId,

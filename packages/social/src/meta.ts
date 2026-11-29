@@ -3,9 +3,13 @@
 // by public URL (the networks fetch it themselves), so files must be on
 // https links Meta can reach.
 //
-// Docs: developers.facebook.com/docs/pages-api/posts,
+// Docs: developers.facebook.com/docs/graph-api/reference/page/photos,
+//       developers.facebook.com/docs/graph-api/reference/page/videos,
 //       developers.facebook.com/docs/instagram-platform/content-publishing,
 //       developers.facebook.com/docs/threads/posts
+//
+// Signed links to climbOS storage last hours, which covers Meta fetching them
+// while it processes a container.
 
 import type { FacebookCredentials, InstagramCredentials, PublisherDeps, ThreadsCredentials } from "./credentials";
 import { defaultSleep, form, json, query } from "./http";
@@ -14,9 +18,12 @@ import { PublishError, type FetchLike, type Publisher } from "./types";
 import { mediaKind, validatePost, type Media } from "./validate";
 import type { Network } from "./rules";
 
-// verify: Graph API versions last about two years; bump when this one nears its end.
-export const GRAPH_VERSION = "v24.0";
+// checked 2026-11-29 against https://developers.facebook.com/docs/graph-api/changelog: v27.0 is the
+// latest (2026-11-04); versions last about two years (v25.0 until 2028-07-29). Bump before it ends.
+export const GRAPH_VERSION = "v27.0";
 export const GRAPH = `https://graph.facebook.com/${GRAPH_VERSION}`;
+// checked 2026-11-29 against https://developers.facebook.com/docs/threads/overview: still v1.0; the docs
+// now show graph.threads.com and say requests can go to graph.threads.com or graph.threads.net.
 export const THREADS_GRAPH = "https://graph.threads.net/v1.0";
 
 const LABEL: Record<"facebook" | "instagram" | "threads", string> = { facebook: "Facebook", instagram: "Instagram", threads: "Threads" };
@@ -65,7 +72,7 @@ export function facebookPublisher(creds: FacebookCredentials, deps: PublisherDep
         const v = await post<{ id: string }>(`${page}/videos`, { file_url: videos[0]!.url, description: input.text, access_token: token });
         id = v.id;
       } else if (media.length === 1) {
-        // verify: alt_text_custom sets a photo's alt text.
+        // checked 2026-11-29 against https://developers.facebook.com/docs/graph-api/reference/page/photos: alt_text_custom is the photo's alt text.
         const p = await post<{ id: string; post_id?: string }>(`${page}/photos`, {
           url: media[0]!.url,
           caption: input.text,
@@ -100,7 +107,8 @@ export function facebookPublisher(creds: FacebookCredentials, deps: PublisherDep
 type Waiter = { statusUrl: (id: string) => string; field: "status_code" | "status" };
 
 async function waitReady(network: "instagram" | "threads", f: FetchLike, sleep: (ms: number) => Promise<void>, id: string, w: Waiter, video: boolean) {
-  const tries = video ? 60 : 10;
+  // The docs suggest checking about once a minute for up to five minutes; videos get that long.
+  const tries = video ? 60 : 30;
   for (let i = 0; i < tries; i++) {
     const res = await f(w.statusUrl(id), { method: "GET" });
     const body = res.ok ? ((await res.json()) as Record<string, string | undefined>) : {};
@@ -126,7 +134,8 @@ export function instagramPublisher(creds: InstagramCredentials, deps: PublisherD
   const item = (m: Media, carousel: boolean, caption?: string) =>
     mediaKind(m) === "video"
       ? { media_type: carousel ? "VIDEO" : "REELS", video_url: m.url, is_carousel_item: carousel || undefined, caption, access_token: token }
-      : // verify: alt_text on image containers (added to the Instagram API in 2025).
+      : // checked 2026-11-29 against https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media:
+        // alt_text (1,000 characters) works on images and carousel images only, not Reels.
         { image_url: m.url, alt_text: m.altText || undefined, is_carousel_item: carousel || undefined, caption, access_token: token };
 
   return {
@@ -165,7 +174,7 @@ export function threadsPublisher(creds: ThreadsCredentials, deps: PublisherDeps)
 
   const item = (m: Media, carousel: boolean, text?: string) =>
     mediaKind(m) === "video"
-      ? { media_type: "VIDEO", video_url: m.url, is_carousel_item: carousel || undefined, text, access_token: token }
+      ? { media_type: "VIDEO", video_url: m.url, alt_text: m.altText || undefined, is_carousel_item: carousel || undefined, text, access_token: token }
       : { media_type: "IMAGE", image_url: m.url, alt_text: m.altText || undefined, is_carousel_item: carousel || undefined, text, access_token: token };
 
   return {

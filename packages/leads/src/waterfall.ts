@@ -236,7 +236,7 @@ export async function findPersonEmail(input: PersonEmailInput, deps: PersonEmail
       source: "bettercontact",
       costCredits: deps.paidCostCredits ?? 1,
       when: (s) =>
-        !!deps.betterContact && !!deps.allowPaid && !!s.input.name.last && (!!s.input.domain || !!s.input.linkedin) && s.best?.status !== "valid",
+        !!deps.betterContact && !!deps.allowPaid && !!s.input.name.last && (!!s.input.domain || !!s.input.companyName) && s.best?.status !== "valid",
       run: async (s) => {
         const r = await deps.betterContact!({
           firstName: s.input.name.first,
@@ -249,7 +249,8 @@ export async function findPersonEmail(input: PersonEmailInput, deps: PersonEmail
         if (r.email && r.emailStatus && r.emailStatus !== "invalid") {
           s.best = better(s.best, { address: r.email, status: r.emailStatus, source: "bettercontact", confidence: r.emailStatus === "valid" ? 0.9 : 0.6 });
         }
-        // Only charge when it found something (BetterContact's own rule, unverified; see bettercontact.ts).
+        // Only charge when it found something: BetterContact bills only valid data it returns
+        // (checked 2026-11-29 against https://doc.bettercontact.rocks/api-reference/credits.md).
         const charged = r.found ? (deps.paidCostCredits ?? 1) : 0;
         return {
           ok: r.found,

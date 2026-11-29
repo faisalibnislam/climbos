@@ -8,6 +8,7 @@ import { IconArrowRight } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { goesOut, STATUS_LABEL, STATUS_TONE, type ContentKind, type ContentStatus } from "@/lib/content";
+import { MEDIA_BUCKET, fromRow, isStorageRef, storagePath } from "@/lib/content-media";
 import type { BusinessType } from "@climbos/social";
 import { PageHeader, PageSkeleton } from "../../page-header";
 import { ContentEditor, type EditorValues } from "./editor";
@@ -55,6 +56,15 @@ async function ContentPageContent({ params }: { params: Params }) {
   const locked = outgoing && status === "published";
   const model = profile?.business_model as string | null;
 
+  const media = fromRow((item.media_urls ?? []) as string[], (item.media_alt ?? []) as string[], item.media_meta);
+  // Uploaded files are private: the editor shows them through links that last an hour.
+  const mediaPreviews: Record<string, string> = {};
+  const stored = media.filter((m) => isStorageRef(m.ref));
+  if (stored.length) {
+    const { data: signed } = await supabase.storage.from(MEDIA_BUCKET).createSignedUrls(stored.map((m) => storagePath(m.ref)), 3600);
+    for (const s of signed ?? []) if (s.path && s.signedUrl) mediaPreviews[`storage:${s.path}`] = s.signedUrl;
+  }
+
   const values: EditorValues = {
     id: item.id,
     title: item.title,
@@ -64,7 +74,7 @@ async function ContentPageContent({ params }: { params: Params }) {
     channelText: (item.channel_text ?? {}) as Record<string, string>,
     scheduledAt: item.scheduled_at,
     status,
-    media: (item.media_urls ?? []) as string[],
+    media,
     ownerId: item.owner_id,
     campaignId: item.campaign_id,
     planItemId: item.plan_item_id,
@@ -72,7 +82,7 @@ async function ContentPageContent({ params }: { params: Params }) {
 
   const approvalNote =
     approval?.status === "pending"
-      ? { tone: "info" as const, text: "Waiting for approval. Changing the text, channels, media or time cancels the request." }
+      ? { tone: "info" as const, text: "Waiting for approval. Changing the text, channels, media, descriptions or time cancels the request." }
       : approval?.status === "expired" && status !== "scheduled"
         ? { tone: "warn" as const, text: approval.decision_note ?? "The last request expired. Ask again." }
         : approval?.status === "rejected"
@@ -106,6 +116,8 @@ async function ContentPageContent({ params }: { params: Params }) {
         ) : null}
         <ContentEditor
           slug={slug}
+          workspaceId={ws.id}
+          mediaPreviews={mediaPreviews}
           values={values}
           readOnly={!canEdit || locked}
           businessType={(model && BUSINESS_TYPES.has(model) ? model : "other") as BusinessType}

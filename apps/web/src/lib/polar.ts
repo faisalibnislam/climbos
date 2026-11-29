@@ -11,8 +11,9 @@ import "server-only";
 //                        `polar_products` fills any that are missing
 //
 // Nothing here calls Polar unless POLAR_ACCESS_TOKEN is set, and tests stub
-// fetch. Fields marked `verify:` are from Polar's docs as remembered, not
-// checked against a live sandbox yet.
+// fetch. Request and payload fields were checked on 2026-11-29 against
+// Polar's OpenAPI spec (https://api.polar.sh/openapi.json) and webhook docs
+// (https://polar.sh/docs/integrate/webhooks/delivery).
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "./supabase/admin";
 import { PLANS, TOPUP_PACKS, type PaidPlanId, type TopupPack } from "./plans";
@@ -28,7 +29,7 @@ export function polarServer(): PolarServer {
 }
 
 export function polarApiBase(server: PolarServer = polarServer()): string {
-  // verify: sandbox host
+  // checked 2026-11-29 against https://api.polar.sh/openapi.json (servers)
   return server === "production" ? "https://api.polar.sh" : "https://sandbox-api.polar.sh";
 }
 
@@ -130,11 +131,11 @@ export type CheckoutInput = {
 /** Creates a Polar checkout session and returns its hosted URL. */
 export async function createCheckout(input: CheckoutInput): Promise<{ id: string; url: string }> {
   const out = await polarFetch<{ id?: string; url?: string }>("/v1/checkouts/", {
-    products: [input.productId], // verify: list of product ids (newer API); older API took product_id
-    success_url: input.successUrl, // Polar replaces {CHECKOUT_ID} in it
-    external_customer_id: input.workspaceId, // verify: older docs call it customer_external_id
+    products: [input.productId], // required, min 1. // checked 2026-11-29 against https://api.polar.sh/openapi.json (CheckoutProductsCreate)
+    success_url: input.successUrl, // Polar replaces {CHECKOUT_ID} in it (same schema)
+    external_customer_id: input.workspaceId, // links to, or creates, the Polar customer with this external id
     customer_email: input.customerEmail ?? undefined,
-    metadata: { workspace_id: input.workspaceId, ...input.metadata }, // copied to the order and subscription
+    metadata: { workspace_id: input.workspaceId, ...input.metadata }, // keys <= 40 chars, string values <= 500; copied to the order and subscription
   });
   if (!out.url || !out.id) throw new PolarError("Polar didn't return a checkout link.");
   return { id: out.id, url: out.url };
@@ -144,7 +145,7 @@ export async function createCheckout(input: CheckoutInput): Promise<{ id: string
 export async function createPortalLink(customer: { polarCustomerId?: string | null; workspaceId: string }): Promise<string> {
   const body = customer.polarCustomerId
     ? { customer_id: customer.polarCustomerId }
-    : { external_customer_id: customer.workspaceId }; // verify: field name
+    : { external_customer_id: customer.workspaceId }; // checked 2026-11-29 against https://api.polar.sh/openapi.json (CustomerSessionCustomerExternalIDCreate)
   const out = await polarFetch<{ customer_portal_url?: string }>("/v1/customer-sessions/", body);
   if (!out.customer_portal_url) throw new PolarError("Polar didn't return a portal link.");
   return out.customer_portal_url;
@@ -157,13 +158,20 @@ export async function createPortalLink(customer: { polarCustomerId?: string | nu
 const TOLERANCE_SECONDS = 5 * 60;
 
 /**
- * The HMAC key for a webhook secret. Standard Webhooks secrets look like
- * "whsec_<base64>"; Polar's SDK instead uses the secret's own UTF-8 bytes
- * (it base64-encodes the string before handing it to standardwebhooks).
- * verify: format of the secret Polar shows in its dashboard.
+ * The HMAC keys to try for a webhook secret. Polar shows a "whsec_…" secret.
+ * Endpoints created on or after 2026-09-08 use Standard Webhooks, where the
+ * key is the base64 part after "whsec_"; older endpoints use the UTF-8 bytes
+ * of the whole "whsec_…" string. Polar's SDK tries both, and so do we.
+ * checked 2026-11-29 against https://polar.sh/docs/integrate/webhooks/delivery
  */
-function webhookKey(secret: string): Buffer {
-  return secret.startsWith("whsec_") ? Buffer.from(secret.slice(6), "base64") : Buffer.from(secret, "utf8");
+function webhookKeys(secret: string): Buffer[] {
+  const keys: Buffer[] = [];
+  if (secret.startsWith("whsec_")) {
+    const std = Buffer.from(secret.slice(6), "base64");
+    if (std.length > 0) keys.push(std);
+  }
+  keys.push(Buffer.from(secret, "utf8"));
+  return keys;
 }
 
 export type WebhookHeaders = { id: string | null; timestamp: string | null; signature: string | null };
@@ -174,21 +182,26 @@ export function verifyPolarWebhook(secret: string, headers: WebhookHeaders, body
   if (!secret || !id || !timestamp || !signature) return false;
   if (!/^\d{1,12}$/.test(timestamp)) return false;
   if (Math.abs(now.getTime() / 1000 - Number(timestamp)) > TOLERANCE_SECONDS) return false;
-  const key = webhookKey(secret);
-  if (key.length === 0) return false;
-  const expected = createHmac("sha256", key).update(`${id}.${timestamp}.${body}`).digest();
-  for (const part of signature.split(" ")) {
-    const [version, sig] = part.split(",", 2);
-    if (version !== "v1" || !sig) continue;
-    const given = Buffer.from(sig, "base64");
-    if (given.length === expected.length && timingSafeEqual(given, expected)) return true;
+  const given = signature
+    .split(" ")
+    .map((part) => part.split(",", 2))
+    .filter(([version, sig]) => version === "v1" && Boolean(sig))
+    .map(([, sig]) => Buffer.from(sig, "base64"));
+  for (const key of webhookKeys(secret)) {
+    const expected = createHmac("sha256", key).update(`${id}.${timestamp}.${body}`).digest();
+    if (given.some((g) => g.length === expected.length && timingSafeEqual(g, expected))) return true;
   }
   return false;
 }
 
-/** Signs like Polar does. For tests. */
-export function signPolarWebhook(secret: string, id: string, timestamp: string, body: string): string {
-  return `v1,${createHmac("sha256", webhookKey(secret)).update(`${id}.${timestamp}.${body}`).digest("base64")}`;
+/**
+ * Signs like Polar does. For tests. `scheme` picks the Standard Webhooks key
+ * (base64 after "whsec_") or the legacy key (UTF-8 of the whole secret).
+ */
+export function signPolarWebhook(secret: string, id: string, timestamp: string, body: string, scheme: "standard" | "legacy" = "standard"): string {
+  const keys = webhookKeys(secret);
+  const key = scheme === "legacy" ? keys[keys.length - 1] : keys[0];
+  return `v1,${createHmac("sha256", key).update(`${id}.${timestamp}.${body}`).digest("base64")}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -202,10 +215,15 @@ export const SUBSCRIPTION_EVENTS = [
   "subscription.canceled",
   "subscription.uncanceled",
   "subscription.revoked",
-] as const;
+  "subscription.past_due",
+  "subscription.paused",
+  "subscription.resumed",
+  "subscription.cycled",
+] as const; // checked 2026-11-29 against https://api.polar.sh/openapi.json (webhooks)
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const SUB_STATUSES = ["incomplete", "incomplete_expired", "trialing", "active", "past_due", "canceled", "unpaid"];
+// checked 2026-11-29 against https://api.polar.sh/openapi.json (SubscriptionStatus)
+const SUB_STATUSES = ["incomplete", "incomplete_expired", "trialing", "active", "past_due", "canceled", "unpaid", "paused", "trial_ended"];
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
@@ -231,7 +249,7 @@ export function parsePolarEvent(body: string): PolarEvent | null {
 export function workspaceFrom(data: Obj): string | null {
   const meta = obj(data.metadata);
   const customer = obj(data.customer);
-  for (const v of [meta.workspace_id, customer.external_id, data.customer_external_id]) {
+  for (const v of [meta.workspace_id, customer.external_id]) {
     if (typeof v === "string" && UUID.test(v)) return v.toLowerCase();
   }
   return null;
@@ -273,11 +291,11 @@ export function parseSubscription(type: string, data: Obj, now: Date = new Date(
     status,
     productId: str(data.product_id) ?? str(obj(data.product).id),
     customerId: customerFrom(data).id,
-    interval: str(data.recurring_interval), // verify: "month" | "year"
+    interval: str(data.recurring_interval), // "day" | "week" | "month" | "year". // checked 2026-11-29 against https://api.polar.sh/openapi.json (RecurringInterval)
     periodStart: time(data.current_period_start),
     periodEnd: time(data.current_period_end),
     cancelAtPeriodEnd: data.cancel_at_period_end === true,
-    cancelAt: time(data.ends_at), // verify: when a cancelled subscription stops
+    cancelAt: time(data.ends_at), // "the timestamp when the subscription will end". // checked 2026-11-29 against https://api.polar.sh/openapi.json (Subscription)
     canceledAt: time(data.canceled_at),
     endedAt,
     modifiedAt: time(data.modified_at),
@@ -293,7 +311,7 @@ export function parseOrder(data: Obj): PaidOrder | null {
   return {
     orderId,
     productId: str(data.product_id) ?? str(obj(data.product).id),
-    billingReason: str(data.billing_reason), // verify: "purchase" for one-off products
+    billingReason: str(data.billing_reason), // "purchase" for one-off products; subscription_* otherwise. // checked 2026-11-29 against https://api.polar.sh/openapi.json (OrderBillingReason)
     customerId: customerFrom(data).id,
   };
 }

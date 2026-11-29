@@ -179,11 +179,11 @@ describe("insights to facts", () => {
                   spend: "12.34",
                   impressions: "1000",
                   clicks: "40",
-                  actions: [{ action_type: "purchase", value: "2" }, { action_type: "offsite_conversion.fb_pixel_purchase", value: "2" }],
-                  action_values: [{ action_type: "purchase", value: "80.5" }],
+                  actions: [{ action_type: "omni_purchase", value: "2" }, { action_type: "offsite_conversion.fb_pixel_purchase", value: "2" }],
+                  action_values: [{ action_type: "omni_purchase", value: "80.5" }],
                 },
               ],
-              paging: { next: "https://graph.facebook.com/v24.0/act_12345/insights?after=2" },
+              paging: { next: "https://graph.facebook.com/v27.0/act_12345/insights?after=2" },
             },
           },
     );
@@ -191,8 +191,10 @@ describe("insights to facts", () => {
     const days = await client.insights({ since: "2026-12-01", until: "2026-12-02", currency: "GBP" });
     expect(calls).toHaveLength(2);
     expect(calls[0]!.url).toContain("time_increment=1");
-    expect(calls[0]!.url).not.toContain("tok");
-    expect(calls[0]!.headers.authorization).toBe("Bearer tok");
+    // Meta takes the token as a parameter, not a header.
+    expect(new URL(calls[0]!.url).searchParams.get("access_token")).toBe("tok");
+    expect(new URL(calls[1]!.url).searchParams.get("access_token")).toBe("tok");
+    expect(calls[0]!.headers.authorization).toBeUndefined();
     expect(days[0]).toEqual({ date: "2026-12-01", campaignId: "11", spendMinor: 1234, impressions: 1000, clicks: 40, conversions: 2, revenue: 80.5 });
     const facts = campaignDaysToFacts(days, "GBP");
     expect(facts).toContainEqual({ date: "2026-12-01", metric: "ad_spend", dimension: "campaign:11", value: 12.34 });
@@ -209,7 +211,7 @@ describe("insights to facts", () => {
     }));
     const client = new GoogleAdsClient({ customerId: "123-456-7890", developerToken: "dev", accessToken: "tok", loginCustomerId: "1112223333", fetch });
     const days = await client.insights({ since: "2026-12-01", until: "2026-12-01", currency: "GBP", campaignIds: ["77", "1; drop"] });
-    expect(calls[0]!.url).toBe("https://googleads.googleapis.com/v22/customers/1234567890/googleAds:search");
+    expect(calls[0]!.url).toBe("https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search");
     expect(calls[0]!.headers["developer-token"]).toBe("dev");
     expect(calls[0]!.headers["login-customer-id"]).toBe("1112223333");
     expect(JSON.parse(calls[0]!.body).query).toContain("campaign.id IN (77)");
@@ -226,8 +228,8 @@ describe("Meta client", () => {
     const ids = await client.launchPaused(plan(), { pageId: "999" });
     expect(ids).toEqual({ campaignId: "id1", adSetId: "id2", creativeIds: ["id3"], adIds: ["id4"] });
     const forms = calls.map((c) => Object.fromEntries(new URLSearchParams(c.body)));
-    expect(calls[0]!.url).toBe("https://graph.facebook.com/v24.0/act_12345/campaigns");
-    expect(forms[0]).toMatchObject({ objective: "OUTCOME_TRAFFIC", status: "PAUSED", spend_cap: "30000", special_ad_categories: "[]" });
+    expect(calls[0]!.url).toBe("https://graph.facebook.com/v27.0/act_12345/campaigns");
+    expect(forms[0]).toMatchObject({ objective: "OUTCOME_TRAFFIC", status: "PAUSED", spend_cap: "30000", special_ad_categories: "[]", is_adset_budget_sharing_enabled: "false", access_token: "tok" });
     expect(forms[1]).toMatchObject({ daily_budget: "2000", status: "PAUSED", campaign_id: "id1", end_time: "2026-12-31T00:00:00.000Z" });
     expect(JSON.parse(forms[1]!.targeting!)).toMatchObject({ geo_locations: { countries: ["GB"] }, age_min: 25, age_max: 54 });
     expect(JSON.parse(forms[2]!.object_story_spec!)).toMatchObject({ page_id: "999", link_data: { link: "https://shop.example.com/tables", name: "Oak tables" } });
@@ -267,7 +269,8 @@ describe("Google client", () => {
     expect(ids.campaignId).toBe("2");
     const bodies = calls.map((c) => JSON.parse(c.body).operations[0]);
     expect(bodies[0].create).toMatchObject({ amountMicros: "20000000", deliveryMethod: "STANDARD" });
-    expect(bodies[1].create).toMatchObject({ status: "PAUSED", advertisingChannelType: "SEARCH", campaignBudget: ids.budget, targetSpend: {}, startDate: "2026-12-01", endDate: "2026-12-31" });
+    expect(bodies[1].create).toMatchObject({ status: "PAUSED", advertisingChannelType: "SEARCH", campaignBudget: ids.budget, targetSpend: {}, startDateTime: "2026-12-01 00:00:00", endDateTime: "2026-12-31 23:59:59", containsEuPoliticalAdvertising: "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING" });
+    expect(bodies[1].create).not.toHaveProperty("startDate");
     expect(bodies[2].create).toEqual({ campaign: ids.campaign, location: { geoTargetConstant: "geoTargetConstants/2826" } });
     expect(bodies[4].create.keyword).toEqual({ text: "oak tables", matchType: "PHRASE" });
     expect(bodies[5].create.ad.responsiveSearchAd.headlines).toHaveLength(3);

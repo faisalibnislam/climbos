@@ -5,6 +5,11 @@
 // with no connected account, or a worker without CONNECTIONS_KEY, is a dry
 // run: it is recorded as skipped ("not connected") and nothing is sent.
 //
+// Uploaded files ("storage:ws/<workspace>/<file>" in media_urls) are private;
+// each network gets a signed link that lasts a few hours (Meta and Threads
+// fetch it while they process the post). That needs SUPABASE_URL and
+// SUPABASE_SECRET_KEY; without them a post with uploads fails with a reason.
+//
 // Secrets are unsealed only in memory for the call; nothing here logs a
 // token, a password or the post text.
 
@@ -36,7 +41,14 @@ export type PublishPostsDeps = {
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;
   maxItems?: number;
+  /** Supabase Storage, for signed links to uploaded media. */
+  storage?: { supabaseUrl: string; secretKey: string };
 };
+
+const MEDIA_BUCKET = "content-media";
+const SIGNED_LINK_SECONDS = 6 * 60 * 60;
+
+type MediaMeta = { kind?: "image" | "video"; mime?: string; bytes?: number; duration_seconds?: number; width?: number; height?: number };
 
 type Claimed = {
   content_id: string;
@@ -85,7 +97,47 @@ export function makePublishDuePosts(deps: PublishPostsDeps) {
       q.query("update public.connections set status = 'error', last_error = left($3, 300), updated_at = now() where id = $1 and workspace_id = $2", [id, workspaceId, why]),
     );
 
-  async function publishChannel(item: Claimed, network: string): Promise<ChannelResult> {
+  /** A signed link to an uploaded file, through the Storage API (as storage-js does it). */
+  async function signedUrl(path: string): Promise<string> {
+    const st = deps.storage;
+    if (!st) throw new Error("Uploaded files can't be posted yet: the worker has no SUPABASE_URL and SUPABASE_SECRET_KEY.");
+    const base = st.supabaseUrl.replace(/\/+$/, "");
+    const res = await deps.fetch(`${base}/storage/v1/object/sign/${MEDIA_BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`, {
+      method: "POST",
+      headers: { apikey: st.secretKey, authorization: `Bearer ${st.secretKey}`, "content-type": "application/json" },
+      body: JSON.stringify({ expiresIn: SIGNED_LINK_SECONDS }),
+    });
+    const body = res.ok ? ((await res.json()) as { signedURL?: string }) : {};
+    if (!body.signedURL) throw new Error(`An uploaded file couldn't be read from storage (${res.status}). It may have been deleted.`);
+    return `${base}/storage/v1${body.signedURL.startsWith("/") ? "" : "/"}${body.signedURL}`;
+  }
+
+  /** The post's media for the publishers: signed links for uploads, plus alt text and file details. */
+  async function loadMedia(item: Claimed): Promise<Media[]> {
+    if (!item.media_urls.length) return [];
+    const metas = await db.asService(async (q) => {
+      const { rows } = await q.query<{ media_meta: MediaMeta[] | null }>("select media_meta from public.content_items where id = $1", [item.content_id]);
+      return Array.isArray(rows[0]?.media_meta) ? rows[0]!.media_meta! : [];
+    });
+    const out: Media[] = [];
+    for (const [i, ref] of item.media_urls.entries()) {
+      const m = metas[i] ?? {};
+      const url = ref.startsWith("storage:") ? await signedUrl(ref.slice(8)) : ref;
+      out.push({
+        url,
+        ...(item.media_alt[i] ? { altText: item.media_alt[i] } : {}),
+        ...(m.kind === "image" || m.kind === "video" ? { kind: m.kind } : {}),
+        ...(typeof m.mime === "string" ? { mime: m.mime } : {}),
+        ...(typeof m.bytes === "number" ? { bytes: m.bytes } : {}),
+        ...(typeof m.duration_seconds === "number" ? { durationSeconds: m.duration_seconds } : {}),
+        ...(typeof m.width === "number" ? { width: m.width } : {}),
+        ...(typeof m.height === "number" ? { height: m.height } : {}),
+      });
+    }
+    return out;
+  }
+
+  async function publishChannel(item: Claimed, network: string, getMedia: () => Promise<Media[]>): Promise<ChannelResult> {
     if (!isNetwork(network)) return { network, status: "failed", error: "Unknown network." };
     const key = deps.connectionsKey;
     if (!key) return { network, status: "skipped", error: NOT_CONNECTED };
@@ -112,7 +164,7 @@ export function makePublishDuePosts(deps: PublishPostsDeps) {
       }
 
       const text = adaptPost(item.texts[network] ?? "", network).text;
-      const media: Media[] = item.media_urls.map((url, i) => ({ url, ...(item.media_alt[i] ? { altText: item.media_alt[i] } : {}) }));
+      const media = await getMedia();
       const publisher = publisherFromCredentials(creds, { fetch: deps.fetch, now: deps.now, sleep: deps.sleep });
       const out = await publisher.publish({ text, media });
       return { network, status: "published", post_id: out.id, url: out.url, connection_id: conn.id };
@@ -131,9 +183,12 @@ export function makePublishDuePosts(deps: PublishPostsDeps) {
     for (const item of claimed) {
       const log = ctx.log.child({ content_id: item.content_id, workspace_id: item.workspace_id });
       const results: ChannelResult[] = [];
+      // Signed once per post, only when a channel actually posts.
+      let media: Promise<Media[]> | undefined;
+      const getMedia = () => (media ??= loadMedia(item));
       for (const network of item.channels) {
         if (item.done_networks.includes(network)) continue;
-        const r = await publishChannel(item, network);
+        const r = await publishChannel(item, network, getMedia);
         log.info("post channel", { network, status: r.status, ...(r.status === "failed" ? { error: r.error } : {}) });
         results.push(r);
       }

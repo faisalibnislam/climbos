@@ -3,7 +3,7 @@
 //
 // Written for climbOS; no code is copied from Postiz or any other project.
 
-export type { Network, NetworkRules, Counting } from "./rules";
+export type { Network, NetworkRules, Counting, MediaLimits } from "./rules";
 export { NETWORKS, RULES, isNetwork } from "./rules";
 export type { Span } from "./text";
 export { countLength, findHashtags, findLinks, findMentions, graphemes, utf8Length } from "./text";
@@ -41,4 +41,5 @@ export { networkForProvider, parseCredentials, providerFor } from "./credentials
 export type { ConnectedAccount, OAuthClient, OAuthNetwork, RefreshClients } from "./oauth";
 export { OAUTH_NETWORKS, OAUTH_SCOPES, authorizationUrl, exchangeCode, isOAuthNetwork, refreshCredentials, verifyBluesky } from "./oauth";
 export { LINKEDIN_VERSION, linkedinCommentary } from "./linkedin";
+export { BLUESKY_VIDEO_SERVICE } from "./publishers";
 export { GRAPH_VERSION } from "./meta";

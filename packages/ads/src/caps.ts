@@ -7,9 +7,13 @@ import { formatMoney } from "./money";
 
 /**
  * How far over its daily budget a platform may spend on a single day.
- * verify: Meta says ad sets with a daily budget may spend up to 75% more on a
- * given day (https://www.facebook.com/business/help/190490051321426); Google
- * says up to 2x the average daily budget on a day, capped at 30.4x per month.
+ * verify: Meta's Business Help page (https://www.facebook.com/business/help/190490051321426)
+ * says ad sets may spend up to 75% over a daily budget on a given day, but it
+ * can't be read without a browser, and Meta's developer budget guide
+ * (https://developers.facebook.com/documentation/ads-commerce/marketing-api/bidding/overview/budgets.md)
+ * still says 25%. 1.75 keeps the larger, safer figure.
+ * Google: checked 2026-11-29 against https://support.google.com/google-ads/answer/2375423
+ * (up to 2x the average daily budget on a day, at most 30.4x in a month).
  */
 export const DAILY_OVERSPEND: Record<AdPlatform, number> = { meta: 1.75, google: 2 };
 

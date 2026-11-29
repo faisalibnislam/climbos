@@ -123,7 +123,7 @@ describe("free email checks", () => {
 describe("Reacher client", () => {
   it("posts to the self-hosted backend with its secret and maps the verdict", async () => {
     const f = fakeFetch({
-      "https://reacher.internal.test/v0/check_email": {
+      "https://reacher.internal.test/v1/check_email": {
         body: JSON.stringify({ input: "jane@acme.co", is_reachable: "safe", misc: { is_disposable: false, is_role_account: false }, mx: { accepts_mail: true }, smtp: { is_catch_all: false, is_deliverable: true } }),
         headers: { "content-type": "application/json" },
       },
@@ -135,13 +135,18 @@ describe("Reacher client", () => {
   });
 
   it("explains refused and failed requests", async () => {
-    const f = fakeFetch({ "https://r.test/v0/check_email": { status: 401 } });
+    const f = fakeFetch({ "https://r.test/v1/check_email": { status: 401 } });
     await expect(reacherVerify("a@b.co", { baseUrl: "https://r.test", fetch: f.fetch })).rejects.toThrow(/REACHER_SECRET/);
+    // What warp sends for a missing or wrong x-reacher-secret.
+    const wrong = fakeFetch({ "https://r.test/v1/check_email": { status: 400, body: 'Invalid request header "x-reacher-secret"' } });
+    await expect(reacherVerify("a@b.co", { baseUrl: "https://r.test", fetch: wrong.fetch })).rejects.toThrow(/REACHER_SECRET/);
+    const busy = fakeFetch({ "https://r.test/v1/check_email": { status: 429, body: JSON.stringify({ error: "Rate limit per_minute exceeded" }) } });
+    await expect(reacherVerify("a@b.co", { baseUrl: "https://r.test", fetch: busy.fetch })).rejects.toThrow(/throttle/);
     await expect(reacherVerify("a@b.co", { baseUrl: "ftp://r.test", fetch: f.fetch })).rejects.toThrow(/http/);
   });
 });
 
-describe("BetterContact client (fake; not checked against the live API)", () => {
+describe("BetterContact client (fake fetch, shapes from doc.bettercontact.rocks)", () => {
   it("starts a lookup, polls until it's done and maps the answer", async () => {
     let polls = 0;
     const f = fakeFetch({
@@ -149,15 +154,15 @@ describe("BetterContact client (fake; not checked against the live API)", () => 
       "https://bc.test/api/v2/async/req_1": () => {
         polls++;
         return polls < 2
-          ? { body: JSON.stringify({ status: "in progress" }) }
-          : { body: JSON.stringify({ status: "terminated", credits_consumed: 1, data: [{ enriched: true, contact_email_address: "Jane@Acme.co", contact_email_address_status: "deliverable", email_provider: "x" }] }) };
+          ? { status: 202, body: JSON.stringify({ id: "req_1", status: "processing", message: "Processing..." }) }
+          : { body: JSON.stringify({ status: "terminated", credits_consumed: 1, data: [{ enriched: true, contact_email_address: "Jane@Acme.co", contact_email_address_status: "deliverable", contact_email_address_provider: "vendor_x", email_provider: "google" }] }) };
       },
     });
     const r = await betterContactEnrich(
       { firstName: "Jane", lastName: "Doe", companyDomain: "acme.co" },
       { apiKey: "k", fetch: f.fetch, baseUrl: "https://bc.test/api/v2", sleep: async () => {} },
     );
-    expect(r).toMatchObject({ found: true, email: "jane@acme.co", emailStatus: "valid", creditsConsumed: 1 });
+    expect(r).toMatchObject({ found: true, email: "jane@acme.co", emailStatus: "valid", creditsConsumed: 1, provider: "vendor_x" });
     expect(r.unverifiedFields).toBe(BETTERCONTACT_UNVERIFIED);
     expect(f.calls[0]!.headers["x-api-key"]).toBe("k");
     expect(JSON.parse(f.calls[0]!.body!)).toMatchObject({ data: [{ first_name: "Jane", last_name: "Doe", company_domain: "acme.co" }], enrich_email_address: true });
@@ -165,6 +170,32 @@ describe("BetterContact client (fake; not checked against the live API)", () => 
 
   it("refuses lookups without enough to go on", async () => {
     await expect(betterContactEnrich({ firstName: "Jane", lastName: "" }, { apiKey: "k", fetch: fakeFetch({}).fetch })).rejects.toThrow(/first and last name/);
+    // A LinkedIn URL alone isn't enough: the API needs company or company_domain.
+    await expect(
+      betterContactEnrich({ firstName: "Jane", lastName: "Doe", linkedinUrl: "https://www.linkedin.com/in/jane" }, { apiKey: "k", fetch: fakeFetch({}).fetch }),
+    ).rejects.toThrow(/company name or website/);
+  });
+
+  it("doesn't count an undeliverable address as found, and maps every status", async () => {
+    const f = fakeFetch({
+      "https://bc.test/api/v2/async": { status: 201, body: JSON.stringify({ success: true, id: "req_2", message: "Processing..." }) },
+      "https://bc.test/api/v2/async/req_2": {
+        body: JSON.stringify({ id: "req_2", status: "terminated", credits_consumed: 0, data: [{ enriched: false, contact_email_address: "x@acme.co", contact_email_address_status: "undeliverable" }] }),
+      },
+    });
+    const r = await betterContactEnrich({ firstName: "Jane", lastName: "Doe", companyName: "Acme" }, { apiKey: "k", fetch: f.fetch, baseUrl: "https://bc.test/api/v2", sleep: async () => {} });
+    expect(r).toMatchObject({ found: false, emailStatus: "invalid", creditsConsumed: 0 });
+    expect(BETTERCONTACT_UNVERIFIED.length).toBeGreaterThan(0);
+  });
+
+  it("tells running out of credits apart from a missing add-on", async () => {
+    const input = { firstName: "Jane", lastName: "Doe", companyDomain: "acme.co" };
+    const noCredits = fakeFetch({ "https://bc.test/api/v2/async": { status: 402, body: JSON.stringify({ message: "Not enough credits" }) } });
+    await expect(betterContactEnrich(input, { apiKey: "k", fetch: noCredits.fetch, baseUrl: "https://bc.test/api/v2" })).rejects.toThrow(/out of credits/);
+    const addon = fakeFetch({ "https://bc.test/api/v2/async": { status: 402, body: JSON.stringify({ message: "Phone enrichment is not enabled" }) } });
+    await expect(betterContactEnrich(input, { apiKey: "k", fetch: addon.fetch, baseUrl: "https://bc.test/api/v2", enrichPhone: true })).rejects.toThrow(/add-on/);
+    const bad = fakeFetch({ "https://bc.test/api/v2/async": { status: 401, body: JSON.stringify({ error: "Your are not authorized." }) } });
+    await expect(betterContactEnrich(input, { apiKey: "k", fetch: bad.fetch, baseUrl: "https://bc.test/api/v2" })).rejects.toThrow(/refused the API key/);
   });
 });
 

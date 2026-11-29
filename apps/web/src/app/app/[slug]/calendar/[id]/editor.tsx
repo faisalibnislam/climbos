@@ -16,6 +16,8 @@ import type { FormState } from "@/app/actions";
 import { Button, Card, Eyebrow, Field, inputClass, textareaClass } from "@/components/ui";
 import { IconCheck, IconX } from "@/components/icons";
 import { CHANNELS, KINDS, cleanChannels, goesOut, textFor, type ContentKind, type ContentStatus } from "@/lib/content";
+import { isStorageRef, toSocialMedia, type MediaItem } from "@/lib/content-media";
+import { MediaField } from "./media-field";
 
 export type EditorValues = {
   id: string;
@@ -26,7 +28,7 @@ export type EditorValues = {
   channelText: Record<string, string>;
   scheduledAt: string | null;
   status: ContentStatus;
-  media: string[];
+  media: MediaItem[];
   ownerId: string | null;
   campaignId: string | null;
   planItemId: string | null;
@@ -49,6 +51,8 @@ const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function ContentEditor({
   slug,
+  workspaceId,
+  mediaPreviews,
   values,
   readOnly,
   businessType,
@@ -57,6 +61,9 @@ export function ContentEditor({
   people,
 }: {
   slug: string;
+  workspaceId: string;
+  /** Signed links for uploaded files, by media ref. */
+  mediaPreviews: Record<string, string>;
   values: EditorValues;
   readOnly: boolean;
   businessType: BusinessType;
@@ -72,21 +79,18 @@ export function ContentEditor({
   const [channels, setChannels] = useState<Network[]>(cleanChannels(values.channels));
   const [own, setOwn] = useState<Record<string, string>>(values.channelText);
   const [editing, setEditing] = useState<Record<string, boolean>>(() => Object.fromEntries(Object.keys(values.channelText).map((c) => [c, true])));
-  const [media, setMedia] = useState(values.media.join("\n"));
+  const [media, setMedia] = useState<MediaItem[]>(values.media);
+  const [previews, setPreviews] = useState<Record<string, string>>(mediaPreviews);
 
   const outgoing = goesOut(kind, channels);
   const scheduledLocked = values.status === "scheduled" && outgoing;
   const statusOptions: ContentStatus[] = outgoing ? ["idea", "draft", "cancelled"] : ["idea", "draft", "scheduled", "published", "cancelled"];
-  const mediaList = media
-    .split(/\r?\n/)
-    .map((u) => u.trim())
-    .filter(Boolean)
-    .map((url) => ({ url }));
+  const mediaList = toSocialMedia(media);
+  const previewOf = (m: MediaItem) => previews[m.ref] ?? (isStorageRef(m.ref) ? undefined : m.ref);
 
   const checks = channels.map((c) => {
     const text = textFor(body, own, c);
-    // There's no alt text field yet, so its reminder isn't shown here.
-    const problems = validatePost(text, c, mediaList).filter((p) => p.code !== "missing_alt_text");
+    const problems = validatePost(text, c, mediaList);
     return { c, text, length: countLength(text, c), problems };
   });
   const blocked = checks.some((x) => x.problems.some((p) => p.severity === "error"));
@@ -159,6 +163,31 @@ export function ContentEditor({
                 ) : (
                   <p className="whitespace-pre-wrap rounded-md bg-surface-2 px-3 py-2 text-[13px] text-fg-2">{text || "Nothing written yet."}</p>
                 )}
+                {media.length ? (
+                  <ul className="flex flex-wrap gap-2" aria-label={`Media on ${r.label}`}>
+                    {media.map((m, i) => {
+                      const url = previewOf(m);
+                      const altSent = m.kind === "image" || r.videoAltText;
+                      return (
+                        <li key={`${m.ref}-${i}`} className="flex w-24 flex-col gap-1">
+                          <div className="aspect-square overflow-hidden rounded bg-surface-2">
+                            {url ? (
+                              m.kind === "video" ? (
+                                <video src={url} muted playsInline preload="metadata" className="size-full object-cover" aria-label={altSent ? m.alt || "Video" : "Video"} />
+                              ) : (
+                                // eslint-disable-next-line @next/next/no-img-element -- signed and local links, not optimisable
+                                <img src={url} alt={m.alt} className="size-full object-cover" />
+                              )
+                            ) : null}
+                          </div>
+                          <p className="line-clamp-2 text-[11px] text-fg-3" title={m.alt}>
+                            {altSent ? (m.alt ? `Alt: ${m.alt}` : "No description") : "Description not sent"}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
                 {problems.length ? (
                   <ul className="flex flex-col gap-1">
                     {problems.map((p) => (
@@ -237,9 +266,16 @@ export function ContentEditor({
           </Card>
 
           <Card className="flex flex-col gap-3 p-4">
-            <Field label="Images and videos" hint="One https:// link per line, up to 10.">
-              <textarea name="media" value={media} onChange={(e) => setMedia(e.target.value)} rows={3} className={textareaClass} placeholder="https://" />
-            </Field>
+            <input type="hidden" name="media_json" value={JSON.stringify(media)} />
+            <MediaField
+              workspaceId={workspaceId}
+              items={media}
+              onChange={setMedia}
+              previews={previews}
+              onPreview={(ref, url) => setPreviews((p) => ({ ...p, [ref]: url }))}
+              channels={channels}
+              disabled={readOnly}
+            />
             <Field label="Owner">
               <select name="owner_id" defaultValue={values.ownerId ?? ""} className={inputClass}>
                 <option value="">Nobody</option>

@@ -35,11 +35,16 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * Meta action types counted as conversions (and whose action_values count as
- * revenue). verify: "purchase" and "lead" are Meta's de-duplicated omni
- * totals; the "offsite_conversion.fb_pixel_*" types are subsets of them, so
- * listing both would double count.
+ * revenue): the grouped types, which cover website, app and on-Facebook
+ * events. Channel types such as "offsite_conversion.fb_pixel_purchase" are
+ * parts of them, so listing both would double count.
+ * checked 2026-11-29 against https://developers.facebook.com/docs/marketing-api/reference/ads-action-stats
+ * (omni_purchase "Purchases", lead "All offsite leads plus all On-Facebook
+ * leads", omni_complete_registration "Registrations Completed").
+ * verify: the page doesn't say whether the grouped types are de-duplicated
+ * across channels; Meta's Ads Manager uses them as the de-duplicated totals.
  */
-export const META_CONVERSION_ACTIONS = ["purchase", "lead", "complete_registration"];
+export const META_CONVERSION_ACTIONS = ["omni_purchase", "lead", "omni_complete_registration"];
 
 /** Rows from GET /act_<id>/insights?level=campaign&time_increment=1. */
 export function metaInsightRows(rows: unknown[], currency: string, conversionActions = META_CONVERSION_ACTIONS): CampaignDay[] {

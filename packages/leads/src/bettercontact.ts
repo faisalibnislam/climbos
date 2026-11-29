@@ -3,17 +3,17 @@
 // the free steps found nothing verified, the workspace allows paid lookups
 // and its monthly cap has room. Each call costs credits.
 //
-// NOT CHECKED AGAINST THE LIVE API. Written from memory of BetterContact's
-// docs; confirm every item in BETTERCONTACT_UNVERIFIED before switching
-// paid lookups on:
-export const BETTERCONTACT_UNVERIFIED = [
-  "base URL https://app.bettercontact.rocks/api/v2",
-  "POST /async starts a lookup and answers { success, id }",
-  "GET /async/{id} answers { status: 'terminated' | 'in progress', credits_consumed, data: [...] }",
-  "auth header X-API-Key",
-  "request fields first_name, last_name, company, company_domain, linkedin_url, enrich_email_address, enrich_phone_number",
-  "result fields contact_email_address, contact_email_address_status, contact_phone_number, email_provider, enriched",
-  "email statuses deliverable, catch_all_safe, catch_all_not_safe, undeliverable",
+// API checked 2026-11-29 against https://doc.bettercontact.rocks/api-reference/endpoint/create.md
+// (POST /async), https://doc.bettercontact.rocks/api-reference/endpoint/get.md
+// (GET /async/{id}) and https://doc.bettercontact.rocks/api-reference/credits.md.
+// Base https://app.bettercontact.rocks/api/v2, key in the X-API-Key header.
+// A POST is not idempotent: retrying one that succeeded charges again, so
+// this client never retries it.
+//
+// Still open after reading the docs (kept for the log and the admin page):
+export const BETTERCONTACT_UNVERIFIED: readonly string[] = [
+  "status 'on_hold' is listed but not explained; treated as still running",
+  "catch_all emails are charged only when catch-all verification is off on the account",
 ] as const;
 
 export type BetterContactInput = {
@@ -41,10 +41,11 @@ export type BetterContactResult = {
   emailStatus: "valid" | "risky" | "invalid" | null;
   rawEmailStatus: string | null;
   phone: string | null;
+  /** The waterfall vendor that found the email (contact_email_address_provider). */
   provider: string | null;
   /** As BetterContact reports it; null if it didn't say. */
   creditsConsumed: number | null;
-  /** Response fields this client relies on that nobody has checked against the live API yet. */
+  /** Behaviour the docs leave open (see BETTERCONTACT_UNVERIFIED). */
   unverifiedFields: readonly string[];
 };
 
@@ -54,13 +55,27 @@ export class BetterContactError extends Error {
 
 const DEFAULT_BASE = "https://app.bettercontact.rocks/api/v2";
 
+// contact_email_address_status: deliverable, catch_all, catch_all_safe,
+// catch_all_not_safe, undeliverable, not_found (the catch_all_safe/_not_safe
+// pair only with the catch-all add-on). checked 2026-11-29 against
+// https://doc.bettercontact.rocks/api-reference/endpoint/get.md
 function mapStatus(raw: string | null): BetterContactResult["emailStatus"] {
   if (!raw) return null;
   const s = raw.toLowerCase();
   if (s === "deliverable") return "valid";
-  if (s === "catch_all_safe" || s === "catch_all_not_safe" || s.includes("catch")) return "risky";
-  if (s === "undeliverable" || s === "invalid") return "invalid";
-  return "risky";
+  if (s === "undeliverable" || s === "not_found") return "invalid";
+  return "risky"; // catch_all, catch_all_safe, catch_all_not_safe, anything new
+}
+
+/** ApiError carries its text in `error` or `message`. */
+async function errorText(res: Response): Promise<string> {
+  try {
+    const j = (await res.json()) as Record<string, unknown>;
+    const t = typeof j.message === "string" ? j.message : typeof j.error === "string" ? j.error : "";
+    return t.slice(0, 200);
+  } catch {
+    return "";
+  }
 }
 
 async function call(doFetch: typeof fetch, url: string, apiKey: string, init: RequestInit = {}): Promise<Record<string, unknown>> {
@@ -73,8 +88,16 @@ async function call(doFetch: typeof fetch, url: string, apiKey: string, init: Re
   } catch (e) {
     throw new BetterContactError(`Couldn't reach BetterContact: ${(e as Error).message}`);
   }
+  // 202 (still running) is ok too; callers branch on `status`, not the HTTP code.
   if (res.status === 401 || res.status === 403) throw new BetterContactError("BetterContact refused the API key.");
-  if (res.status === 402) throw new BetterContactError("The BetterContact account is out of credits.");
+  if (res.status === 402) {
+    // No credits left, or a requested add-on (phone, catch-all) isn't on the plan.
+    const text = await errorText(res);
+    throw new BetterContactError(
+      /credit/i.test(text) || !text ? "The BetterContact account is out of credits." : "The BetterContact plan doesn't include that add-on.",
+    );
+  }
+  if (res.status === 406) throw new BetterContactError("BetterContact doesn't know that lookup id.");
   if (!res.ok) throw new BetterContactError(`BetterContact answered ${res.status}.`);
   try {
     return (await res.json()) as Record<string, unknown>;
@@ -85,8 +108,9 @@ async function call(doFetch: typeof fetch, url: string, apiKey: string, init: Re
 
 export async function betterContactEnrich(input: BetterContactInput, opts: BetterContactOptions): Promise<BetterContactResult> {
   if (!opts.apiKey) throw new BetterContactError("No BetterContact API key.");
-  if (!input.firstName || !input.lastName || !(input.companyDomain || input.companyName || input.linkedinUrl)) {
-    throw new BetterContactError("A lookup needs a first and last name plus the company or a LinkedIn profile.");
+  // first_name and last_name are required, plus company or company_domain.
+  if (!input.firstName || !input.lastName || !(input.companyDomain || input.companyName)) {
+    throw new BetterContactError("A lookup needs a first and last name plus the company name or website.");
   }
   const doFetch = opts.fetch ?? globalThis.fetch;
   const base = (opts.baseUrl ?? DEFAULT_BASE).replace(/\/+$/, "");
@@ -115,18 +139,23 @@ export async function betterContactEnrich(input: BetterContactInput, opts: Bette
     await sleep(opts.pollIntervalMs ?? 5_000);
     const r = await call(doFetch, `${base}/async/${encodeURIComponent(id)}`, opts.apiKey);
     const status = String(r.status ?? "").toLowerCase();
-    if (status === "terminated" || status === "done" || status === "completed") {
+    // status: processing | on_hold | terminated; data[] only once terminated.
+    if (status === "terminated") {
       const row = (Array.isArray(r.data) ? r.data[0] : null) as Record<string, unknown> | null;
       const email = typeof row?.contact_email_address === "string" && row.contact_email_address ? row.contact_email_address.toLowerCase() : null;
       const rawStatus = typeof row?.contact_email_address_status === "string" ? row.contact_email_address_status : null;
+      const emailStatus = email ? mapStatus(rawStatus) : null;
+      const phone = typeof row?.contact_phone_number === "string" && row.contact_phone_number ? row.contact_phone_number : null;
       const credits = typeof r.credits_consumed === "number" ? r.credits_consumed : null;
       return {
-        found: !!email || !!row?.contact_phone_number,
+        // BetterContact charges only for data it returns as valid, so an
+        // undeliverable address doesn't count as found.
+        found: (!!email && emailStatus !== "invalid") || !!phone,
         email,
-        emailStatus: email ? mapStatus(rawStatus) : null,
+        emailStatus,
         rawEmailStatus: rawStatus,
-        phone: typeof row?.contact_phone_number === "string" && row.contact_phone_number ? row.contact_phone_number : null,
-        provider: typeof row?.email_provider === "string" ? row.email_provider : null,
+        phone,
+        provider: typeof row?.contact_email_address_provider === "string" ? row.contact_email_address_provider : null,
         creditsConsumed: credits,
         unverifiedFields: BETTERCONTACT_UNVERIFIED,
       };

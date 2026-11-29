@@ -218,7 +218,7 @@ describe("post_attempts access", () => {
 
   it("lets editors write alt text but not the runner's columns", async () => {
     const id = (
-      await one<{ id: string }>({ userId: owner }, "insert into public.content_items (workspace_id, title, media_alt) values ($1, 'Alt', '{\"Logo\"}') returning id", [ws])
+      await one<{ id: string }>({ userId: owner }, "insert into public.content_items (workspace_id, title, media_urls, media_alt) values ($1, 'Alt', '{https://cdn.acme.test/logo.png}', '{\"Logo\"}') returning id", [ws])
     ).id;
     await run({ userId: owner }, "update public.content_items set media_alt = '{\"New logo\"}' where id = $1", [id]);
     await expect(run({ userId: owner }, "update public.content_items set publish_state = 'done' where id = $1", [id])).rejects.toThrow(/permission denied/);

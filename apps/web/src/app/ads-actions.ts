@@ -6,7 +6,31 @@
 
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
-import { isAdCurrency, parseMoney } from "@climbos/ads";
+import {
+  googleDiscoverCustomers,
+  googleRevoke,
+  isAdCurrency,
+  metaAppSecretProof,
+  metaDiscover,
+  metaRevoke,
+  parseMoney,
+  refreshGoogleAccessToken,
+  type GoogleAdsCustomer,
+  type MetaAdAccount,
+} from "@climbos/ads";
+import {
+  adsErrorMessage,
+  adsFetch,
+  googleAdsApp,
+  googleAdsConfigured,
+  metaAdsConfigured,
+  metaApp,
+  type AdTokens,
+  type GoogleConnectionSettings,
+  type MetaConnectionSettings,
+} from "@/lib/ads-connect";
+import { open } from "@/lib/secrets";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { checkCampaign, parseCampaignInput, type AccountOption } from "@/lib/ads";
@@ -85,6 +109,197 @@ export async function setSpendCap(_: FormState, fd: FormData): Promise<FormState
   if (error) return { error: dbError(error.message, "We couldn't save the cap.") };
   refresh();
   return { ok: "Monthly cap saved." };
+}
+
+// ---------------------------------------------------------------------------
+// Connected ad accounts (OAuth)
+// ---------------------------------------------------------------------------
+
+const ADS_PROVIDERS = { meta_ads: "meta", google_ads: "google" } as const;
+type AdsProvider = keyof typeof ADS_PROVIDERS;
+const ID = /^\d{5,20}$/;
+
+async function adConnection(wsId: string, id: string) {
+  if (!UUID.test(id)) return null;
+  const supabase = await createClient();
+  const { data } = await supabase.from("connections").select("id, provider, external_id, settings").eq("id", id).eq("workspace_id", wsId).maybeSingle();
+  if (!data || !(data.provider in ADS_PROVIDERS)) return null;
+  return { supabase, conn: data as { id: string; provider: AdsProvider; external_id: string; settings: Record<string, unknown> } };
+}
+
+async function adTokens(supabase: Awaited<ReturnType<typeof createClient>>, id: string): Promise<AdTokens | null> {
+  const { data } = await supabase.rpc("connection_secret", { conn: id });
+  if (!data) return null;
+  try {
+    return JSON.parse(open(String(data))) as AdTokens;
+  } catch {
+    return null;
+  }
+}
+
+/** Adds one of a connection's ad accounts to the workspace (or links an account already added by id). */
+export async function addConnectedAdAccount(_: FormState, fd: FormData): Promise<FormState> {
+  const ws = await editable(fd);
+  if (!ws) return { error: "Only owners and editors can add ad accounts." };
+  const found = await adConnection(ws.id, s(fd, "connection_id", 60));
+  if (!found) return { error: "That connection is gone. Connect again." };
+  const { supabase, conn } = found;
+  const platform = ADS_PROVIDERS[conn.provider];
+  const external = s(fd, "external_account_id", 40);
+
+  let name: string;
+  let currency: string;
+  let timeZone: string;
+  const settings: Record<string, string> = {};
+  if (platform === "meta") {
+    const cs = conn.settings as MetaConnectionSettings;
+    const acc = (cs.adAccounts ?? []).find((a: MetaAdAccount) => a.id === external);
+    if (!acc) return { error: "That ad account isn't on this connection any more. Refresh the list." };
+    if (acc.status !== 1) return { error: "Meta says this ad account can't run ads right now (it's disabled, unsettled or under review)." };
+    const page = s(fd, "page_id", 40);
+    if (!ID.test(page)) return { error: "Pick the Facebook Page the ads will run as." };
+    settings.page_id = page;
+    const pixel = s(fd, "pixel_id", 40);
+    if (pixel && !ID.test(pixel)) return { error: "Pick a pixel from the list." };
+    if (pixel) settings.pixel_id = pixel;
+    const ig = s(fd, "instagram_user_id", 40);
+    if (ig && !ID.test(ig)) return { error: "Pick an Instagram account from the list." };
+    if (ig) settings.instagram_user_id = ig;
+    ({ name, currency, timeZone } = acc);
+  } else {
+    const cs = conn.settings as GoogleConnectionSettings;
+    const acc = (cs.customers ?? []).find((c: GoogleAdsCustomer) => c.id === external);
+    if (!acc) return { error: "That account isn't on this connection any more. Refresh the list." };
+    if (acc.loginCustomerId) settings.login_customer_id = acc.loginCustomerId;
+    ({ name, currency, timeZone } = acc);
+  }
+  if (!isAdCurrency(currency)) return { error: `climbOS can't run ads in ${currency || "this account's currency"} yet.` };
+
+  const { data: existing } = await supabase
+    .from("ad_accounts")
+    .select("id, currency")
+    .eq("workspace_id", ws.id)
+    .eq("platform", platform)
+    .eq("external_account_id", external)
+    .maybeSingle();
+  if (existing) {
+    if (existing.currency !== currency) return { error: `This account was added by hand in ${existing.currency}, but it bills in ${currency}. Remove it and add it again.` };
+    const { error } = await supabase.from("ad_accounts").update({ connection_id: conn.id, settings, time_zone: timeZone, status: "active" }).eq("id", existing.id);
+    if (error) return { error: dbError(error.message, "We couldn't link the ad account.") };
+    refresh();
+    return { ok: "Linked. Launches on this account now go to the platform once the owner approves them." };
+  }
+  const user = await currentUser();
+  const { error } = await supabase.from("ad_accounts").insert({
+    workspace_id: ws.id,
+    platform,
+    connection_id: conn.id,
+    external_account_id: external,
+    name: name.slice(0, 120) || (platform === "google" ? "Google Ads" : "Meta ads"),
+    currency,
+    time_zone: timeZone,
+    settings,
+    created_by: user?.id ?? null,
+  });
+  if (error) return { error: dbError(error.message, "We couldn't add the ad account.") };
+  refresh();
+  return { ok: "Ad account added. Nothing runs until the owner approves a campaign." };
+}
+
+/** Asks the platform again which ad accounts (and Pages, pixels) the connection can use. */
+export async function refreshAdConnection(_: FormState, fd: FormData): Promise<FormState> {
+  const ws = await editable(fd);
+  if (!ws) return { error: "Only owners and editors can refresh connections." };
+  const found = await adConnection(ws.id, s(fd, "id", 60));
+  if (!found) return { error: "Connection not found." };
+  const { supabase, conn } = found;
+  const tokens = await adTokens(supabase, conn.id);
+  if (!tokens) return { error: "The connection's sign-in couldn't be read. Connect again." };
+  let settings: MetaConnectionSettings | GoogleConnectionSettings;
+  try {
+    if (conn.provider === "meta_ads") {
+      if (!metaAdsConfigured() || !tokens.access_token) return { error: "Meta isn't set up on this copy of climbOS." };
+      const proof = await metaAppSecretProof(tokens.access_token, metaApp().appSecret);
+      const d = await metaDiscover({ fetch: adsFetch, accessToken: tokens.access_token, appSecretProof: proof });
+      settings = { adAccounts: d.adAccounts, pages: d.pages, discoveredAt: new Date().toISOString(), discoveryError: null };
+    } else {
+      if (!googleAdsConfigured() || !tokens.refresh_token) return { error: "Google Ads isn't set up on this copy of climbOS." };
+      const app = googleAdsApp();
+      const { accessToken } = await refreshGoogleAccessToken({ fetch: adsFetch, clientId: app.clientId, clientSecret: app.clientSecret, refreshToken: tokens.refresh_token });
+      const customers = await googleDiscoverCustomers({ fetch: adsFetch, accessToken, developerToken: app.developerToken });
+      settings = { customers, discoveredAt: new Date().toISOString(), discoveryError: null };
+    }
+  } catch (e) {
+    return { error: `The platform said: ${adsErrorMessage(e)}` };
+  }
+  const { error } = await supabase
+    .from("connections")
+    .update({ settings: { ...conn.settings, ...settings }, updated_at: new Date().toISOString() })
+    .eq("id", conn.id);
+  if (error) return { error: "We couldn't save the new list." };
+  refresh();
+  return { ok: "List updated." };
+}
+
+/**
+ * Disconnects an ad connection: revokes climbOS's access at the platform when
+ * no other climbOS connection uses the same sign-in, then deletes the stored
+ * tokens. Its ad accounts stay, as dry runs. The database refuses while a
+ * campaign on it is approved or live.
+ */
+export async function disconnectAdConnection(_: FormState, fd: FormData): Promise<FormState> {
+  const ws = await editable(fd);
+  if (!ws) return { error: "Only owners and editors can disconnect." };
+  const found = await adConnection(ws.id, s(fd, "id", 60));
+  if (!found) return { error: "Connection not found." };
+  const { supabase, conn } = found;
+  const platform = ADS_PROVIDERS[conn.provider];
+
+  const { data: accounts } = await supabase.from("ad_accounts").select("id").eq("connection_id", conn.id);
+  const ids = (accounts ?? []).map((a) => a.id as string);
+  if (ids.length) {
+    const { count } = await supabase.from("ad_campaign_drafts").select("id", { count: "exact", head: true }).in("ad_account_id", ids).in("status", ["approved", "live"]);
+    if (count) return { error: "Pause or end live ad campaigns on this connection before disconnecting it." };
+  }
+
+  // Revoking at Meta or Google ends the grant for that person everywhere, so
+  // only revoke when no other climbOS connection relies on the same sign-in.
+  let revoked = false;
+  const admin = createAdminClient();
+  if (admin) {
+    const providers = platform === "meta" ? ["meta_ads"] : ["google_ads", "google"];
+    const { count } = await admin
+      .from("connections")
+      .select("id", { count: "exact", head: true })
+      .in("provider", providers)
+      .eq("external_id", conn.external_id)
+      .neq("id", conn.id);
+    if (count === 0) {
+      const tokens = await adTokens(supabase, conn.id);
+      try {
+        if (platform === "meta" && tokens?.access_token) {
+          const proof = metaAdsConfigured() ? await metaAppSecretProof(tokens.access_token, metaApp().appSecret) : undefined;
+          await metaRevoke({ fetch: adsFetch, accessToken: tokens.access_token, appSecretProof: proof });
+          revoked = true;
+        } else if (platform === "google" && tokens?.refresh_token) {
+          await googleRevoke({ fetch: adsFetch, token: tokens.refresh_token });
+          revoked = true;
+        }
+      } catch (e) {
+        console.error("[ads] revoke failed", adsErrorMessage(e));
+      }
+    }
+  }
+
+  const { error } = await supabase.from("connections").delete().eq("id", conn.id);
+  if (error) return { error: dbError(error.message, "We couldn't remove the connection. Please try again.") };
+  refresh();
+  const where = platform === "meta" ? "Meta" : "Google";
+  return {
+    ok: revoked
+      ? `Disconnected, and climbOS's access was removed at ${where}. Its ad accounts stay as dry runs.`
+      : `Disconnected. Its ad accounts stay as dry runs. To remove climbOS's access completely, also remove it in your ${where} account settings.`,
+  };
 }
 
 // ---------------------------------------------------------------------------

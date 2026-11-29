@@ -26,13 +26,25 @@ export function normaliseLocalPart(raw: string): string | null {
   return /^[a-z0-9]([a-z0-9._+-]{0,62}[a-z0-9])?$/.test(l) ? l : null;
 }
 
+/**
+ * A domain's status in climbOS words. Resend's domain statuses are
+ * not_started, pending, verified, failed, partially_verified and
+ * partially_failed (temporary_failure is a per-record status). Partial
+ * results mean some records still need fixing, so they read as pending or
+ * failed. checked 2026-11-29 against https://github.com/resend/resend-openapi
+ * (resend.yaml: Domain.status, DomainRecord.status)
+ */
 export function toStatus(s: unknown): DomainStatus {
+  if (s === "partially_verified") return "pending";
+  if (s === "partially_failed") return "failed";
   return typeof s === "string" && STATUSES.has(s) ? (s as DomainStatus) : "pending";
 }
 
 /**
- * What Resend usually asks for, shown before a domain is created with Resend.
- * The DKIM value is unique per domain, so it's described, not invented.
+ * What Resend usually asks for, shown before a domain is created with Resend:
+ * the Return-Path subdomain defaults to "send" (custom_return_path), and the
+ * MX host names the sending region. The DKIM value is unique per domain, so
+ * it's described, not invented.
  */
 export function expectedRecords(domain: string): DnsRecord[] {
   return [
@@ -50,7 +62,7 @@ function records(raw: unknown): DnsRecord[] {
     if (!o || typeof o.name !== "string" || typeof o.value !== "string") return [];
     return [
       {
-        record: String(o.record ?? ""),
+        record: String(o.record ?? ""), // SPF, DKIM, Receiving, Tracking or TrackingCAA
         name: o.name,
         type: String(o.type ?? ""),
         value: o.value,
@@ -63,7 +75,13 @@ function records(raw: unknown): DnsRecord[] {
 
 export type ResendDomain = { id: string; status: DomainStatus; records: DnsRecord[] };
 
-/** Resend's domains API (https://resend.com/docs/api-reference/domains). */
+/**
+ * Resend's domains API: POST /domains { name } -> 201 { id, status, records },
+ * GET /domains/{id}, POST /domains/{id}/verify, DELETE /domains/{id}. Errors
+ * are { statusCode, name, message }.
+ * checked 2026-11-29 against https://github.com/resend/resend-openapi (resend.yaml)
+ * and https://resend.com/docs/api-reference/errors
+ */
 export function resendDomains(apiKey: string, fetcher: typeof fetch = fetch) {
   const call = async (method: string, path: string, body?: unknown) => {
     const res = await fetcher(`https://api.resend.com${path}`, {
