@@ -65,7 +65,9 @@ async function main() {
     social: {
       connectionsKey: config.social.connectionsKey,
       refreshClients: config.social.refreshClients,
-      fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(60_000) }) as never,
+      storage: config.social.storage,
+      // Long enough to download or upload a large video in one request.
+      fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(10 * 60_000) }) as never,
     },
   });
 

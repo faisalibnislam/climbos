@@ -1,0 +1,56 @@
+# One private OpenOutreach copy for ONE climbOS workspace. Copy this file per
+# workspace and change `app` (and the volume region) before the first deploy:
+#
+#   cd infra/openoutreach
+#   cp fly.toml fly.<workspace-slug>.toml        # edit app = "climbos-oo-<workspace-slug>"
+#   fly apps create climbos-oo-<workspace-slug> --org <the org the worker is in>
+#   fly volumes create openoutreach_data --app climbos-oo-<workspace-slug> --region lhr --size 1
+#   fly secrets set --app climbos-oo-<workspace-slug> BRIDGE_TOKEN=... OUTSEND_...=...   (see README.md)
+#   fly deploy --config fly.<workspace-slug>.toml --ha=false
+#
+# No public ports: there is no [http_service] and no [[services.ports]], so the
+# app has no public IP or address. The climbOS worker (same Fly organisation)
+# reaches it over the private network at
+#   http://climbos-oo-<workspace-slug>.internal:8080
+# Never run `fly ips allocate-v4/v6` for this app.
+
+app = "climbos-oo-REPLACE-WITH-WORKSPACE-SLUG"
+primary_region = "lhr"
+kill_signal = "SIGINT"
+kill_timeout = "60s"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8080"
+  BRIDGE_HOST = "::"
+  OUTSEND_HOME = "/data/openoutsend"
+
+# OpenOutSend keeps one SQLite store (leads, the mail log, the mailbox row with
+# its app password) here. Fly volumes are encrypted at rest and snapshotted
+# daily. One machine only: OpenOutSend allows one job per store at a time.
+[mounts]
+  source = "openoutreach_data"
+  destination = "/data"
+  snapshot_retention = 7
+
+# A private service: no `ports`, so nothing is published. The check runs on
+# Fly's private network against the unauthenticated /healthz (it says only "ok").
+[[services]]
+  internal_port = 8080
+  protocol = "tcp"
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 1
+
+  [[services.http_checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "60s"
+    method = "GET"
+    path = "/healthz"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

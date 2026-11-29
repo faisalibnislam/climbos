@@ -23,6 +23,8 @@ export type SocialConfig = {
   connectionsKey: Buffer | undefined;
   /** For renewing X and LinkedIn tokens; optional (without them those accounts need reconnecting when tokens expire). */
   refreshClients: { x?: { clientId: string; clientSecret: string }; linkedin?: { clientId: string; clientSecret: string } };
+  /** SUPABASE_URL and SUPABASE_SECRET_KEY, for signed links to uploaded post media. Optional. */
+  storage?: { supabaseUrl: string; secretKey: string };
 };
 
 export type JourneysConfig = {
@@ -101,5 +103,8 @@ function readSocial(env: NodeJS.ProcessEnv, bad: string[]): SocialConfig {
   };
   const x = pair("X_CLIENT_ID", "X_CLIENT_SECRET");
   const linkedin = pair("LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET");
-  return { connectionsKey, refreshClients: { ...(x ? { x } : {}), ...(linkedin ? { linkedin } : {}) } };
+  const supabaseUrl = env.SUPABASE_URL?.trim() ?? "";
+  const secretKey = env.SUPABASE_SECRET_KEY?.trim() ?? "";
+  const storage = /^https?:\/\/[^/]+/.test(supabaseUrl) && secretKey ? { supabaseUrl, secretKey } : undefined;
+  return { connectionsKey, refreshClients: { ...(x ? { x } : {}), ...(linkedin ? { linkedin } : {}) }, ...(storage ? { storage } : {}) };
 }

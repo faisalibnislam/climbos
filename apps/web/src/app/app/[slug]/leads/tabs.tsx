@@ -8,6 +8,7 @@ const tabs = [
   { href: "/companies", label: "Companies" },
   { href: "/contacts", label: "People" },
   { href: "/pipeline", label: "Pipeline" },
+  { href: "/outreach", label: "Outreach" },
 ];
 
 export function LeadsTabs(_: { params: Promise<{ slug: string }> }) {
