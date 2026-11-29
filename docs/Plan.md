@@ -132,6 +132,7 @@ Checked 2026-11-29 (licence, language, last activity on GitHub). The rule: use a
 | Obsei | Apache-2.0 | Collecting public feedback: app-store reviews, Reddit and similar sources (modules 1, 12) |
 | changedetection.io | Apache-2.0 | Watching competitor pages for price, promotion and content changes, through its API (modules 7, 8) |
 | OpenOutreach (OpenOutFind + OpenOutSend) | Apache-2.0 | B2B lead finding, qualification with reasons, verified work emails through BetterContact, and sending and replies from the owner's mailbox (module 1) |
+| Sim | Apache-2.0 outside `apps/sim/ee` | Visual automation and AI-agent builder with 280+ integrations (module 3). Runs on Fly.io with its own Postgres (pgvector). Each Climbos workspace gets its own Sim workspace; owners sign in with the same Google account. Climbos's recipes ship as ready-made Sim workflows that owners can change. Any step that goes live (email, post, ad or store change) calls Climbos's approval API, so no workflow skips the owner's approval. Its `ee` folder (single sign-on, access control, audit logs, SCIM, data retention, workspace forking) is commercially licensed and is not used. |
 | Reacher (`check-if-email-exists`) | MIT | Checking that a guessed work email exists before paying for a lookup (module 1) |
 | Uptime Kuma | MIT | Monitoring climbos.app, the worker's services and key integrations (Convex, Resend, DataForSEO, BetterContact); alerts the team by email and Slack, and can feed a public status page. Runs as its own small Fly.io machine, so an outage of the main worker is still detected. |
 
@@ -144,7 +145,7 @@ Checked 2026-11-29 (licence, language, last activity on GitHub). The rule: use a
 | GrowthBook SDK (`@growthbook/growthbook`) | MIT | Assigning visitors to variants in on-site experiments (module 11) |
 | LangGraph.js (`@langchain/langgraph`) | MIT | Candidate for the strategist's multi-step reasoning, if Convex workflows alone aren't enough (module 10) |
 | PostHog SDKs (`posthog-node`) | MIT | Optional connection for customers who already use PostHog (module 5) |
-| Activepieces pieces (`@activepieces/piece-*`) | MIT | Candidate source of long-tail integrations; running pieces outside Activepieces isn't officially supported, so test first (module 3). The Activepieces app itself isn't run: offering its visual builder to many customers needs its multi-tenant and embedding features, which are in its commercial `ee` folders, and Climbos ships fixed automation recipes instead. |
+| Activepieces pieces (`@activepieces/piece-*`) | MIT | Candidate source of long-tail integrations; running pieces outside Activepieces isn't officially supported, so test first (module 3). The Activepieces app itself isn't run: offering its visual builder to many customers needs its multi-tenant and embedding features, which are in its commercial `ee` folders. Sim is the visual builder instead. |
 | Twenty SDK (`twenty-sdk`) | MIT | Optional CRM connection (module 4) |
 | Lucide (`lucide-react`) | ISC | Icons throughout the app |
 | MCP TypeScript SDK (`@modelcontextprotocol/sdk`) | MIT | A Climbos MCP server, later, so owners can ask Claude, ChatGPT or other agents about their growth data and plans (read-only first; changes still go through approvals) |
@@ -207,7 +208,7 @@ For each: where the data really comes from, what blocks it, what ships first, an
 
 Climbos adds what OpenSEO doesn't have: content briefs and drafts (OpenSEO leaves these to AI prompts), checks it skips (hreflang errors, structured-data validation), and linking search traffic to leads, orders and profit. Total for SEO parity on the core workflows: roughly 4 weeks instead of 8–10 from nothing.
 
-**3. Marketing and workflow automation.** *Data:* internal. *First:* a small set of fixed recipes (weekly report, new-review alert, competitor change alert, lapsed-customer win-back) built on Convex workflows with approval gates. *Not planned:* a drag-and-drop builder.
+**3. Marketing and workflow automation.** *Data:* internal. *First:* a small set of fixed recipes (weekly report, new-review alert, competitor change alert, lapsed-customer win-back) built on Convex workflows with approval gates. *Then:* **Sim** (decided 2026-11-29) as the visual builder, so owners can change recipes or build their own across 280+ integrations; every live action still goes through Climbos approvals.
 
 **4. Customer acquisition and retention.** *Data:* store customers and orders, sign-up forms, Resend delivery events. *Blockers:* each customer should verify their own sending domain (DNS work, hard for non-technical owners); Resend's plans cap domains at 10 on Pro and 1,000 on Scale ✔; a shared sending domain is easier but shares reputation. *Decided:* new customers start on a shared Climbos sending domain, with their business name and reply-to address and a low daily cap; verifying their own domain lifts the cap. Consent rules follow the strictest of the first four countries (Canada and Australia both require consent before marketing email), which matches the opted-in-only rule. *First:* welcome, abandoned cart, replenishment and win-back journeys to opted-in contacts, with unsubscribe, suppression and automatic pausing on high bounce or complaint rates. Marketing email runs on a separate Resend account from system email. A **light sales pipeline** (lead → qualified → booked or quoted → won or lost, with value) is part of the first release, because for service, agency and B2B businesses it is the only record of a sale. *Later:* social posting (each network needs its own app review), HubSpot sync.
 
@@ -227,7 +228,7 @@ Climbos adds what OpenSEO doesn't have: content briefs and drafts (OpenSEO leave
 
 **12. Customer insights.** *Data:* reviews (Google Business Profile needs an access request ?), store review apps, surveys built in Livoform and sent through Resend, support email. *First:* themes with counts and quotes linked to their source, feeding modules 4, 8 and 10.
 
-**Not planned.** A self-hosted release of Climbos; an ERP or accounting system (connect to them instead); session replay; a general web analytics product; a drag-and-drop workflow builder; multi-agent frameworks. Each is either a product on its own or doesn't fit one hosted platform.
+**Not planned.** A self-hosted release of Climbos; an ERP or accounting system (connect to them instead); session replay; a general web analytics product; multi-agent frameworks. Each is either a product on its own or doesn't fit one hosted platform.
 
 ## 6. Approvals to start in week 1
 
@@ -269,6 +270,7 @@ Slice 1 is chosen because it needs no platform approval, delivers something usef
 | AI cost with included credits | Per-call metering into a credit ledger; cheap models for extraction, strong models for strategy; hard caps per workspace; own-key calls skip credits but are still metered |
 | Convex limits | Daily facts, not raw events; roll-ups at write time; paginated background jobs |
 | Worker server holds customer data | Per-workspace separation tested like Convex tenancy; encrypted backups with a restore drill; workspace deletion and export cover the worker; security updates on a schedule |
+| Sim is a second interface | Same Google sign-in, Climbos styling where Sim allows it, links both ways; approvals stay in Climbos |
 | Public code shows attackers the rules | Security policy, tenancy tests, secret scanning, no customer data or secrets in the repo |
 | Someone else hosts our AGPL code | AGPL forces them to publish changes; the name is protected by a trademark policy; CLA keeps licensing options open |
 

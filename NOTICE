@@ -5,7 +5,8 @@ Third-party code
 ================
 
 Run unmodified on the worker server (not copied into this repository): Crawl4AI, StatsForecast, MLForecast, Obsei,
-changedetection.io (Apache-2.0), OpenOutreach, OpenOutFind, OpenOutSend (Apache-2.0), Reacher (MIT), Uptime Kuma (MIT).
+changedetection.io (Apache-2.0), OpenOutreach, OpenOutFind, OpenOutSend (Apache-2.0), Reacher (MIT), Uptime Kuma (MIT),
+Sim (Apache-2.0; its commercially licensed apps/sim/ee folder is not used).
 
 Files ported from other open-source projects keep their original copyright
 notice at the top of the file and are listed here with their licence.
