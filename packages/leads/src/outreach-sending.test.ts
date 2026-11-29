@@ -21,6 +21,8 @@ describe("composing with an unsubscribe link", () => {
         "One\n\n--\nAnn at Acme\n1 High Street, Leeds\n\nNot interested? Unsubscribe here and you won't hear from us again: https://climbos.app/u/abc",
         "Two\n\n--\nAnn at Acme\n1 High Street, Leeds\n\nNot interested? Unsubscribe here and you won't hear from us again: https://climbos.app/u/abc",
       ],
+      subjects: ["Hi", "Re: Hi"],
+      threaded: [true, true],
     });
   });
 

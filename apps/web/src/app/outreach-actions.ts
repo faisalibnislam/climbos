@@ -9,7 +9,7 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { missingCounts, stepsProblem, type OutreachStep, type OutreachVars } from "@climbos/leads/outreach";
+import { MAX_STEPS, missingCounts, replySubject, stepsProblem, type OutreachStep, type OutreachVars } from "@climbos/leads/outreach";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
@@ -78,12 +78,22 @@ export async function createBatch(_: FormState, fd: FormData): Promise<FormState
   redirect(`/app/${r.ws.slug}/leads/outreach/${String(data)}`);
 }
 
+/**
+ * The sequence from the step editor: the first email (subject_0, body_0), then
+ * follow-ups 1..4 (delay_n, business_n, subject_n, body_n). Empty follow-ups
+ * are dropped; a follow-up subject left empty (or the default "Re: <first
+ * subject>") replies in the first email's thread.
+ */
 function stepsFrom(fd: FormData): OutreachStep[] {
-  const steps: OutreachStep[] = [{ subject: str(fd, "subject_0", 200).trim(), body: str(fd, "body_0", 5000).replace(/\r\n/g, "\n").trim() }];
-  for (const n of [1, 2]) {
+  const first = str(fd, "subject_0", 200).trim();
+  const steps: OutreachStep[] = [{ subject: first, body: str(fd, "body_0", 5000).replace(/\r\n/g, "\n").trim() }];
+  for (let n = 1; n < MAX_STEPS; n++) {
     const body = str(fd, `body_${n}`, 5000).replace(/\r\n/g, "\n").trim();
     if (!body) continue;
-    steps.push({ body, delay_days: Number(str(fd, `delay_${n}`, 4)) });
+    const subject = str(fd, `subject_${n}`, 200).trim();
+    const step: OutreachStep = { body, delay_days: Number(str(fd, `delay_${n}`, 4)), business_days: fd.get(`business_${n}`) === "on" };
+    if (subject && subject !== replySubject(first)) step.subject = subject;
+    steps.push(step);
   }
   return steps;
 }
@@ -176,4 +186,17 @@ export async function removeFromBatch(fd: FormData): Promise<void> {
   const supabase = await createClient();
   await supabase.from("outreach_items").delete().eq("id", id).eq("workspace_id", r.ws.id);
   refresh();
+}
+
+/** Stops one person's sequence (approved batches; drafts use removeFromBatch). */
+export async function stopRecipient(_: FormState, fd: FormData): Promise<FormState> {
+  const r = await member(str(fd, "slug", 100), "editor");
+  if ("error" in r) return { error: r.error };
+  const id = str(fd, "item_id", 40);
+  if (!UUID.test(id)) return { error: "Not found." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("stop_outreach_item", { item: id });
+  if (error) return { error: userMessage(error, "We couldn't stop this person's emails.") };
+  refresh();
+  return { ok: "Stopped." };
 }

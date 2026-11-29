@@ -38,7 +38,6 @@
 // workspace. Customers never see the bridge, the pool or any token.
 
 import {
-  addWorkingDays,
   composeEmails,
   firstEmailsThisRun,
   inSendWindow,
@@ -694,6 +693,15 @@ async function claimQueued(q: Queryable, ws: string, batchId: string, limit: num
      where i.batch_id = $1 and i.workspace_id = $2 and i.status = 'queued' and ${SUPPRESSED_SQL}`,
     [batchId, ws],
   );
+  if (!managed) {
+    // Own mailbox: anyone the contact or list changes rule out (outreach_item_stop_reason) is skipped too.
+    await q.query(
+      `update public.outreach_items i set status = 'skipped', outcome = public.outreach_item_stop_reason(i), updated_at = now()
+       where i.batch_id = $1 and i.workspace_id = $2 and i.status = 'queued' and i.send_token is null
+         and public.outreach_item_stop_reason(i) is not null`,
+      [batchId, ws],
+    );
+  }
   if (managed) {
     // One managed sequence per address at a time across climbOS: the shared pool must not mail the same person for two businesses in a month.
     await q.query(
@@ -899,13 +907,29 @@ async function markBatchesDone(deps: OpenOutreachDeps, ws: string) {
 
 /** At most this many emails per workspace per 10-minute run, first emails and follow-ups together. */
 const MAX_SENDS_PER_RUN = 5;
-/** Working days after the last email before someone with no reply counts as finished. */
-const FINISH_AFTER_DAYS = 5;
+// When each next email is due (and when someone with no reply after the last
+// step counts as finished) is public.outreach_next_send_at(), in SQL, so the
+// worker and resolve_outreach_send() follow the same schedule.
 /** How often each open thread is checked for replies and bounces. */
 const CHECK_EVERY_MINUTES = 30;
 
 type OwnConn = { id: string; provider: "gmail" | "outlook"; external_id: string; secret_ciphertext: string; status: string };
-type OwnItem = ItemRow & { batch_id: string; steps_sent: number; next_send_at: string | null; thread_ref: string | null; message_ids: string[]; steps: OutreachStep[]; batch_status: string };
+/** A follow-up sent with its own subject, in its own thread. */
+type ExtraThread = { message_id: string; thread_ref: string | null };
+type OwnItem = ItemRow & {
+  batch_id: string;
+  steps_sent: number;
+  next_send_at: string | null;
+  thread_ref: string | null;
+  message_ids: string[];
+  extra_threads: ExtraThread[];
+  steps: OutreachStep[];
+  batch_status: string;
+};
+
+/** The next email's due time for someone who has had `sent` emails, from the batch's steps (public.outreach_next_send_at). */
+const NEXT_SEND_SQL = (at: string, sent: string) =>
+  `public.outreach_next_send_at(${at}::timestamptz, (select ob.steps from public.outreach_batches ob where ob.id = outreach_items.batch_id), ${sent})`;
 
 async function holdOwnBatches(deps: OpenOutreachDeps, ws: string, message: string) {
   await deps.db.asService((q) =>
@@ -962,12 +986,15 @@ export async function runOwnMailbox(deps: OpenOutreachDeps, ws: string, log: Log
   );
 
   // Stops need no call to the provider: nothing more is sent to these people.
+  // Contact and list changes usually stop people at once (triggers in
+  // 20261130130000_outreach_sequences.sql); this catches anything they missed.
   await deps.db.asService(async (q) => {
     const { rows } = await q.query<{ id: string; reason: string }>(
-      `select i.id, case when b.status = 'cancelled' then 'cancelled' else 'suppressed' end as reason
-       from public.outreach_items i join public.outreach_batches b on b.id = i.batch_id join public.contacts c on c.id = i.contact_id
-       where i.workspace_id = $1 and b.channel in ('gmail', 'outlook') and i.status = 'emailed'
-         and (b.status = 'cancelled' or c.unsubscribed_at is not null or ${SUPPRESSED_SQL})
+      `select x.id, x.reason from (
+         select i.id, case when b.status = 'cancelled' then 'cancelled' else public.outreach_item_stop_reason(i) end as reason
+         from public.outreach_items i join public.outreach_batches b on b.id = i.batch_id
+         where i.workspace_id = $1 and b.channel in ('gmail', 'outlook') and i.status = 'emailed'
+       ) x where x.reason is not null
        limit 500`,
       [ws],
     );
@@ -1010,8 +1037,8 @@ export async function runOwnMailbox(deps: OpenOutreachDeps, ws: string, log: Log
     // 1. Replies and bounces on open threads (headers only).
     const openItems = await deps.db.asService(async (q) =>
       (
-        await q.query<{ id: string; thread_ref: string | null; message_ids: string[] }>(
-          `select i.id, i.thread_ref, i.message_ids from public.outreach_items i join public.outreach_batches b on b.id = i.batch_id
+        await q.query<{ id: string; thread_ref: string | null; message_ids: string[]; extra_threads: ExtraThread[] }>(
+          `select i.id, i.thread_ref, i.message_ids, i.extra_threads from public.outreach_items i join public.outreach_batches b on b.id = i.batch_id
            where i.workspace_id = $1 and b.channel = $2 and i.status = 'emailed'
              and (i.checked_at is null or i.checked_at < now() - make_interval(mins => $3) or i.next_send_at <= now())
            order by i.next_send_at nulls last, i.checked_at nulls first limit 100`,
@@ -1020,12 +1047,25 @@ export async function runOwnMailbox(deps: OpenOutreachDeps, ws: string, log: Log
       ).rows,
     );
     for (const it of openItems) {
-      const t = await provider.thread(it.thread_ref, it.message_ids ?? []);
+      const extra = Array.isArray(it.extra_threads) ? it.extra_threads : [];
+      const ownIds = new Set(extra.map((e) => e.message_id));
+      const t = await provider.thread(it.thread_ref, (it.message_ids ?? []).filter((m) => !ownIds.has(m)));
+      // Follow-ups sent with their own subject have their own threads: replies there count too.
+      const others: ExtraThread[] = [];
+      const messages = [...(t?.messages ?? [])];
+      for (const e of extra) {
+        const x = await provider.thread(e.thread_ref, [e.message_id]);
+        others.push({ message_id: e.message_id, thread_ref: x?.threadRef ?? e.thread_ref });
+        if (x) messages.push(...x.messages);
+      }
       summary.checked += 1;
       await deps.db.asService(async (q) => {
-        await q.query("update public.outreach_items set checked_at = now(), thread_ref = coalesce($3, thread_ref) where id = $1 and workspace_id = $2", [it.id, ws, t?.threadRef ?? null]);
-        if (!t) return;
-        const v = classifyThread(t.messages, conn.external_id);
+        await q.query(
+          "update public.outreach_items set checked_at = now(), thread_ref = coalesce($3, thread_ref), extra_threads = case when $4::jsonb = '[]'::jsonb then extra_threads else $4::jsonb end where id = $1 and workspace_id = $2",
+          [it.id, ws, t?.threadRef ?? null, JSON.stringify(others)],
+        );
+        if (!t && !others.length) return;
+        const v = classifyThread(messages, conn.external_id);
         if (v.kind === "bounced") {
           if (await setItemStatus(q, ws, it.id, { status: "bounced", outcome: "undeliverable" })) summary.updated += 1;
         } else if (v.kind === "replied") {
@@ -1058,7 +1098,7 @@ export async function runOwnMailbox(deps: OpenOutreachDeps, ws: string, log: Log
       (
         await q.query<OwnItem>(
           `select i.id, i.contact_id, i.email, i.linkedin_url, i.vars, i.batch_id, i.steps_sent, i.next_send_at, i.thread_ref, i.message_ids,
-                  b.steps, b.status as batch_status
+                  i.extra_threads, b.steps, b.status as batch_status
            from public.outreach_items i join public.outreach_batches b on b.id = i.batch_id
            where i.workspace_id = $1 and b.channel = $2 and b.sender_address = $3 and i.status = 'emailed'
              and i.next_send_at <= now() and b.status in ('approved', 'sending') and i.send_token is null
@@ -1082,24 +1122,40 @@ export async function runOwnMailbox(deps: OpenOutreachDeps, ws: string, log: Log
         await deps.db.asService((q) => q.query("update public.outreach_batches set last_error = $3 where id = $1 and workspace_id = $2", [it.batch_id, ws, HOLD_MESSAGE]));
         continue;
       }
-      const emails = composeEmails(it.steps, it.vars ?? {}, footer, { unsubscribeUrl: unsubscribeUrl(unsubscribe, ws, it.contact_id) });
+      const link = unsubscribeUrl(unsubscribe, ws, it.contact_id);
+      const emails = composeEmails(it.steps, it.vars ?? {}, footer, { unsubscribeUrl: link });
       if ("missing" in emails) continue;
       const step = it.steps_sent;
-      const sent = await sendClaimed(deps, ws, provider, sender.senderName, { ...it, step, status: "emailed" }, emails.subject, emails.bodies[step]!, it.message_ids ?? [], unsubscribeUrl(unsubscribe, ws, it.contact_id));
+      // The default "Re: <first subject>" goes in the first email's thread, as a reply to the emails there;
+      // a follow-up with its own subject starts a new thread (Gmail threads only on a matching subject).
+      const threaded = emails.threaded[step] !== false;
+      const extra = Array.isArray(it.extra_threads) ? it.extra_threads : [];
+      const references = threaded ? (it.message_ids ?? []).filter((m) => !extra.some((e) => e.message_id === m)) : [];
+      const sent = await sendClaimed(
+        deps,
+        ws,
+        provider,
+        sender.senderName,
+        { ...it, thread_ref: threaded ? it.thread_ref : null, step, status: "emailed" },
+        emails.subjects[step] ?? emails.subject,
+        emails.bodies[step]!,
+        references,
+        link,
+      );
       if (sent.kind === "busy") continue;
       budget -= 1;
       if (sent.kind === "rejected") {
         await deps.db.asService((q) => setItemStatus(q, ws, it.id, { status: "stopped", outcome: "rejected_by_mailbox" }));
         continue;
       }
-      const nextStep = it.steps[step + 1];
-      const next = nextStep ? addWorkingDays(now, Number(nextStep.delay_days)) : addWorkingDays(now, FINISH_AFTER_DAYS);
       await deps.db.asService(async (q) => {
         const { rows } = await q.query(
-          `update public.outreach_items set steps_sent = steps_sent + 1, next_send_at = $3, thread_ref = coalesce($4, thread_ref),
+          `update public.outreach_items set steps_sent = steps_sent + 1, next_send_at = ${NEXT_SEND_SQL("$3", "$6 + 1")},
+             thread_ref = case when $8 then coalesce($4, thread_ref) else thread_ref end,
+             extra_threads = case when $8 then extra_threads else extra_threads || jsonb_build_array(jsonb_build_object('message_id', $5::text, 'thread_ref', $4::text)) end,
              message_ids = array_append(message_ids, $5), send_token = null, send_started_at = null, send_step = null, updated_at = now()
            where id = $1 and workspace_id = $2 and status = 'emailed' and steps_sent = $6 and send_token = $7 returning id`,
-          [it.id, ws, next.toISOString(), sent.threadRef, sent.messageId.slice(0, 500), step, sent.token],
+          [it.id, ws, now.toISOString(), sent.threadRef, sent.messageId.slice(0, 500), step, sent.token, threaded],
         );
         if (!rows.length) await releaseSend(q, ws, it.id, sent.token);
       });
@@ -1143,15 +1199,13 @@ export async function runOwnMailbox(deps: OpenOutreachDeps, ws: string, log: Log
             await deps.db.asService((q) => setItemStatus(q, ws, it.id, { status: "skipped", outcome: "rejected_by_mailbox" }));
             continue;
           }
-          const nextStep = b.steps[1];
-          const next = nextStep ? addWorkingDays(now, Number(nextStep.delay_days)) : addWorkingDays(now, FINISH_AFTER_DAYS);
           await deps.db.asService(async (q) => {
             const { rows } = await q.query<{ id: string }>(
-              `update public.outreach_items set status = 'emailed', pushed_at = now(), emailed_at = now(), steps_sent = 1, next_send_at = $3,
+              `update public.outreach_items set status = 'emailed', pushed_at = now(), emailed_at = now(), steps_sent = 1, next_send_at = ${NEXT_SEND_SQL("$3", "1")},
                  thread_ref = $4, message_ids = array[$5]::text[], sent_from = $6, checked_at = now(),
                  send_token = null, send_started_at = null, send_step = null, updated_at = now()
                where id = $1 and workspace_id = $2 and status = 'queued' and send_token = $7 returning id`,
-              [it.id, ws, next.toISOString(), sent.threadRef, sent.messageId.slice(0, 500), conn.external_id, sent.token],
+              [it.id, ws, now.toISOString(), sent.threadRef, sent.messageId.slice(0, 500), conn.external_id, sent.token],
             );
             if (rows.length) await recordStatusChange(q, ws, it.id, "emailed", null, null);
             else await releaseSend(q, ws, it.id, sent.token);
@@ -1254,8 +1308,8 @@ async function sendClaimed(
         fromName: senderName,
         fromAddress: provider.address,
         to: it.email,
-        // Follow-ups keep the opener's subject so every client threads them.
-        subject: references.length ? `Re: ${subject}` : subject,
+        // Already final: follow-ups in the thread are "Re: <first subject>" (composeEmails).
+        subject,
         body,
         // The same for this person and step every time, so a repeat is recognisably the same email.
         messageId: stableMessageId(provider.address, it.id, it.step),

@@ -2,13 +2,27 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { CHANNEL_LABEL, composeEmails, ITEM_STATUS_LABEL, managedFromName, missingCounts, type OutreachChannel, type OutreachItemStatus, type OutreachStep, type OutreachVars } from "@climbos/leads/outreach";
+import {
+  CHANNEL_LABEL,
+  composeEmails,
+  ITEM_STATUS_LABEL,
+  itemProgress,
+  managedFromName,
+  missingCounts,
+  outcomeLabel,
+  replySubject,
+  waitLabel,
+  type OutreachChannel,
+  type OutreachItemStatus,
+  type OutreachStep,
+  type OutreachVars,
+} from "@climbos/leads/outreach";
 import { Card, Pill } from "@/components/ui";
 import { cancelBatch, deleteBatch, removeFromBatch } from "@/app/outreach-actions";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../../page-header";
-import { RequestApprovalButton, StepsForm } from "../outreach-forms";
+import { RequestApprovalButton, StepsForm, StopRecipientButton } from "../outreach-forms";
 import { BATCH_STATUS, ITEM_TONE } from "../status";
 import { SendCheck } from "./send-check";
 import { managedOutreachEnabled } from "@/lib/outreach-managed";
@@ -37,7 +51,11 @@ type Item = {
   reply_excerpt: string | null;
   emailed_at: string | null;
   replied_at: string | null;
+  steps_sent: number;
+  next_send_at: string | null;
 };
+
+type StepStats = { step: number; sent: number; waiting: number; replied: number; bounced: number; opted_out: number; stopped: number; finished: number };
 
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : null);
 
@@ -47,16 +65,17 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const [{ data: batch }, { data: rows }, { data: sendingData }] = await Promise.all([
+  const [{ data: batch }, { data: rows }, { data: sendingData }, { data: statsData }] = await Promise.all([
     supabase.from("outreach_batches").select("id, name, status, steps, list_id, approval_id, last_error, approved_at, started_at, finished_at, channel, sender_address, lead_lists(name)").eq("id", id).eq("workspace_id", ws.id).maybeSingle(),
     supabase
       .from("outreach_items")
-      .select("id, contact_id, email, linkedin_url, vars, status, outcome, send_token, reply_excerpt, emailed_at, replied_at")
+      .select("id, contact_id, email, linkedin_url, vars, status, outcome, send_token, reply_excerpt, emailed_at, replied_at, steps_sent, next_send_at")
       .eq("batch_id", id)
       .eq("workspace_id", ws.id)
       .order("created_at")
       .limit(500),
     supabase.rpc("outreach_sending", { ws: ws.id }),
+    supabase.rpc("outreach_step_stats", { b: id }),
   ]);
   const sending = (sendingData ?? {}) as { mode?: string; provider?: OutreachChannel | null; address?: string | null; daily_limit?: number; sender_name?: string; postal_address?: string | null };
   if (!batch) notFound();
@@ -80,6 +99,10 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
         ? `from ${batch.sender_address ?? sending.address ?? "your mailbox"} (${CHANNEL_LABEL[channel]})`
         : "once you connect Gmail or Outlook";
   const missing = steps.length ? Object.entries(missingCounts(steps, items.map((i) => i.vars ?? {}))) : [];
+  const stats = ((statsData ?? []) as StepStats[]).filter((t) => t.step <= steps.length);
+  // Own-mailbox batches track each person's step; managed sending reports only the overall result.
+  const ownChannel = channel === "gmail" || channel === "outlook";
+  const canStop = ws.role !== "viewer" && (batch.status === "approved" || batch.status === "sending");
 
   const byStatus = new Map<string, number>();
   for (const i of items) byStatus.set(i.status, (byStatus.get(i.status) ?? 0) + 1);
@@ -135,19 +158,20 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
                   name: batch.name,
                   subject: steps[0]?.subject ?? "",
                   body0: steps[0]?.body ?? "",
-                  body1: steps[1]?.body ?? "",
-                  delay1: steps[1]?.delay_days ?? 3,
-                  body2: steps[2]?.body ?? "",
-                  delay2: steps[2]?.delay_days ?? 5,
+                  followUps: steps.slice(1).map((f) => ({ subject: f.subject ?? "", body: f.body, delay: f.delay_days ?? 3, businessDays: f.business_days !== false })),
                 }}
               />
             </Card>
           ) : (
             <Card className="flex flex-col gap-3 p-4">
-              <p className="text-[13px] font-medium">Approved emails</p>
+              <p className="text-[13px] font-medium">Approved sequence</p>
               {steps.map((s, n) => (
                 <div key={n} className="flex flex-col gap-1">
-                  <p className="text-xs text-fg-3">{n === 0 ? `First email · ${s.subject}` : `Follow-up ${n}, after ${s.delay_days} working days`}</p>
+                  <p className="text-xs text-fg-3">
+                    {n === 0
+                      ? `Step 1 · First email · ${s.subject}`
+                      : `Step ${n + 1} · ${waitLabel(s)} later, if no reply · ${s.subject?.trim() ? `${s.subject} (new thread)` : `${replySubject(steps[0]?.subject ?? "")} (same thread)`}`}
+                  </p>
                   <p className="whitespace-pre-wrap text-[13px]">{s.body}</p>
                 </div>
               ))}
@@ -163,9 +187,13 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
                 <p className="text-xs text-red">Missing {preview.missing.join(", ")} for this person. Add a fallback, like {"{{first_name|there}}"}.</p>
               ) : (
                 <>
-                  <p className="text-xs text-fg-3">Subject: {preview.subject}</p>
                   {preview.bodies.map((b, n) => (
                     <p key={n} className="whitespace-pre-wrap border-t border-line pt-2 text-[13px]">
+                      <span className="block text-xs text-fg-3">
+                        Step {n + 1}
+                        {n > 0 ? ` · ${waitLabel(steps[n] ?? {})} later` : ""} · Subject: {preview.subjects[n] ?? preview.subject}
+                        {n > 0 ? (preview.threaded[n] ? " (same thread)" : " (new thread)") : ""}
+                      </span>
                       {b}
                       {"\n\n"}
                       {channel === "managed" ? <span className="text-fg-3">+ a “reply stop” line and “Sent with OpenOutreach”, added by the sending service.</span> : null}
@@ -191,15 +219,49 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
               <RequestApprovalButton slug={slug} batchId={batch.id} again={batch.status === "pending"} />
             </Card>
           ) : (
-            <Card className="flex flex-col gap-1 p-4">
-              <p className="text-[13px] font-medium">Results</p>
-              {[...byStatus.entries()].map(([s, n]) => (
-                <p key={s} className="flex justify-between text-xs">
-                  <span className="text-fg-2">{ITEM_STATUS_LABEL[s as OutreachItemStatus] ?? s}</span>
-                  <span className="tnum">{n}</span>
-                </p>
-              ))}
-            </Card>
+            <>
+              <Card className="flex flex-col gap-1 p-4">
+                <p className="text-[13px] font-medium">Results</p>
+                {[...byStatus.entries()].map(([s, n]) => (
+                  <p key={s} className="flex justify-between text-xs">
+                    <span className="text-fg-2">{ITEM_STATUS_LABEL[s as OutreachItemStatus] ?? s}</span>
+                    <span className="tnum">{n}</span>
+                  </p>
+                ))}
+              </Card>
+              {ownChannel && stats.length ? (
+                <Card className="overflow-x-auto p-4">
+                  <p className="mb-2 text-[13px] font-medium">By step</p>
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="text-left text-fg-3">
+                        <th className="pb-1 font-medium">Step</th>
+                        <th className="pb-1 text-right font-medium">Sent</th>
+                        <th className="pb-1 text-right font-medium">Waiting</th>
+                        <th className="pb-1 text-right font-medium">Replied</th>
+                        <th className="pb-1 text-right font-medium">Bounced</th>
+                        <th className="pb-1 text-right font-medium" title="Unsubscribed or asked to stop">Opted out</th>
+                        <th className="pb-1 text-right font-medium" title="Stopped or skipped before this step">Stopped before</th>
+                      </tr>
+                    </thead>
+                    <tbody className="tnum">
+                      {stats.map((t) => (
+                        <tr key={t.step} className="border-t border-line">
+                          <td className="py-1">{t.step}</td>
+                          <td className="py-1 text-right">{t.sent}</td>
+                          <td className="py-1 text-right">{t.waiting}</td>
+                          <td className="py-1 text-right">{t.replied}</td>
+                          <td className="py-1 text-right">{t.bounced}</td>
+                          <td className="py-1 text-right">{t.opted_out}</td>
+                          <td className="py-1 text-right">{t.stopped}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className="mt-2 text-xs text-fg-3">Replied, bounced and opted out count the step they came after.</p>
+                </Card>
+              ) : null}
+            </>
           )}
         </div>
       </div>
@@ -211,8 +273,9 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
               <th className="px-4 py-2 font-medium">Person</th>
               <th className="px-4 py-2 font-medium">Company</th>
               <th className="px-4 py-2 font-medium">Status</th>
+              {ownChannel ? <th className="px-4 py-2 font-medium">Sequence</th> : null}
               <th className="px-4 py-2 font-medium">Reply</th>
-              {editable ? <th className="px-4 py-2" /> : null}
+              {editable || canStop ? <th className="px-4 py-2" /> : null}
             </tr>
           </thead>
           <tbody>
@@ -243,10 +306,33 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
                   {i.send_token && i.outcome === "check_sent_folder" ? (
                     <SendCheck slug={slug} itemId={i.id} canEdit={ws.role !== "viewer"} />
                   ) : (
-                    <p className="text-xs text-fg-3">{day(i.replied_at) ?? day(i.emailed_at) ?? (i.outcome ? i.outcome.replaceAll("_", " ") : "")}</p>
+                    <p className="text-xs text-fg-3">{day(i.replied_at) ?? day(i.emailed_at) ?? outcomeLabel(i.outcome) ?? ""}</p>
                   )}
                 </td>
+                {ownChannel ? (
+                  <td className="px-4 py-2.5 text-xs">
+                    {(() => {
+                      const p = itemProgress(i, steps.length);
+                      return (
+                        <>
+                          <p>{p.label}</p>
+                          {p.detail || p.next ? (
+                            <p className="text-fg-3">
+                              {p.detail}
+                              {p.next ? ` on ${day(p.next)}` : ""}
+                            </p>
+                          ) : null}
+                        </>
+                      );
+                    })()}
+                  </td>
+                ) : null}
                 <td className="max-w-80 px-4 py-2.5 text-xs text-fg-2">{i.reply_excerpt ? <p className="line-clamp-3 whitespace-pre-wrap">{i.reply_excerpt}</p> : null}</td>
+                {canStop ? (
+                  <td className="px-4 py-2.5 text-right">
+                    {i.status === "queued" || (ownChannel && i.status === "emailed") ? <StopRecipientButton slug={slug} itemId={i.id} /> : null}
+                  </td>
+                ) : null}
                 {editable ? (
                   <td className="px-4 py-2.5 text-right">
                     <form action={removeFromBatch}>

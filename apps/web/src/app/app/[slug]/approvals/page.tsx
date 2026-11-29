@@ -7,6 +7,7 @@ import { Button, EmptyState, Pill } from "@/components/ui";
 import { IconArrowRight, IconCheck, IconInbox, IconX } from "@/components/icons";
 import { formatDateTime } from "@/lib/format";
 import { toFriendly } from "../journeys/[id]/personal-details";
+import { replySubject, waitLabel, type OutreachStep } from "@climbos/leads/outreach";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageHeader, PageSkeleton } from "../page-header";
@@ -158,9 +159,9 @@ function Row({ a, preview, children }: { a: Approval; preview?: Preview | null; 
         </p>
         {a.summary ? <p className="mt-1 text-xs text-fg-2">{plainSummary(a.summary)}</p> : null}
         {preview?.lines.length ? (
-          <div className="mt-2 flex flex-col gap-1 rounded-md border border-line bg-surface p-2.5 text-xs text-fg-2">
+          <div className="mt-2 flex max-h-96 flex-col gap-1 overflow-y-auto rounded-md border border-line bg-surface p-2.5 text-xs text-fg-2">
             {preview.lines.map((l, i) => (
-              <p key={i} className={i === 0 ? "font-medium text-fg" : ""}>{l}</p>
+              <p key={i} className={i === 0 || /^Step \d+ · /.test(l) ? "font-medium text-fg" : "whitespace-pre-wrap"}>{l}</p>
             ))}
           </div>
         ) : null}
@@ -237,10 +238,18 @@ async function loadPreviews(supabase: Supabase, workspaceId: string, slug: strin
       lines = list.slice(0, 3).map((s, i) => `Email ${i + 1}: ${excerpt(s.subject) || "(no subject)"} — ${excerpt(s.body, 120)}`);
       if (list.length > 3) lines.push(`…and ${list.length - 3} more`);
     } else if (a.kind === "outreach.email") {
-      const list = batchSteps.get(str(p.batch_id) ?? "") ?? [];
+      // Every step the approval covers, from the approval itself (the batch can't change once approved).
+      const approved = Array.isArray(p.steps) ? (p.steps as OutreachStep[]) : null;
+      const list = (approved ?? batchSteps.get(str(p.batch_id) ?? "") ?? []) as OutreachStep[];
       const first = list[0];
-      if (first) lines = [excerpt(first.subject) || "(no subject)", excerpt(first.body, 240)];
-      if (list.length > 1) lines.push(`Then ${list.length - 1} follow-up${list.length > 2 ? "s" : ""} if there's no reply.`);
+      if (first) {
+        lines = [`Step 1 · ${excerpt(first.subject) || "(no subject)"}`, toFriendly(first.body ?? "")];
+        list.slice(1).forEach((f, i) => {
+          const subject = f.subject?.trim() ? `${excerpt(f.subject)} (new thread)` : `${replySubject(first.subject ?? "")} (same thread)`;
+          lines.push(`Step ${i + 2} · ${waitLabel(f)} later, only if there's no reply · ${subject}`, toFriendly(f.body ?? ""));
+        });
+        if (list.length > 1) lines.push("Each person stops getting follow-ups as soon as they reply, bounce, unsubscribe or go on your do-not-contact list.");
+      }
     } else if (a.kind === "page.publish") {
       const pg = pageBy.get(str(p.page_id) ?? "");
       if (pg) lines = [pg.title, `Goes live at /p/${slug}/${pg.slug}`];
