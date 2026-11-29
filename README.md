@@ -13,9 +13,9 @@ Climbos connects to a business's website, store, ads and email, works out what i
 3. Marketing and workflow automation
 4. Customer acquisition and retention
 5. Analytics and conversion optimisation
-6. Influencer and creator management
+6. Creators, affiliates and partnerships
 7. Paid advertising intelligence
-8. Product and merchandising intelligence
+8. Product and service intelligence
 9. Forecasting and business planning
 10. AI growth strategist
 11. Growth experimentation engine
