@@ -1,0 +1,156 @@
+# Climbos plan
+
+Status: plan only, nothing built. Written 2026-11-29. This is a fresh start: no code comes from the earlier closed prototype. Facts marked ✔ were checked on 2026-11-29 (npm or the provider's own pages); facts marked ? still need checking with the provider.
+
+## 1. Decisions so far (owner)
+
+| Question | Decision |
+|---|---|
+| Starting point | **From scratch**, in this repository, public from the first commit |
+| Licence | **AGPL-3.0-or-later**, code public on GitHub |
+| Who runs it | **Only us, at climbos.app.** No self-hosted release. |
+| Hosting | **Vercel** (Next.js) + **Convex** cloud (backend, database, jobs) |
+| Sign-in | **Login with Google** |
+| Email | **Resend** |
+| AI | **Included by default, paid with credits; bring-your-own-key as an advanced option.** Any provider behind one layer. |
+| Audience | **Many businesses**, any industry; ecommerce and Shopify first-class |
+
+## 2. What the deeper review found
+
+These are the points that change the plan. Each is explained further down.
+
+1. **The 11 modules need one shared spine, or they become 11 separate products.** Every module should read and write the same five objects (section 3). This is the most important design decision.
+2. **Bring-your-own-key is a poor default for small-business owners.** Getting an API key from an AI provider is beyond most of the audience, and since we host and bill anyway there's no need to push that on them. Decided 2026-11-29: AI is included and paid with credits by default, with bring-your-own-key as an advanced option.
+3. **Resend bans cold outreach and scraped contact data** ✔. So leads found by module 1 can't be emailed through Resend, and one abusive customer could get the whole Climbos Resend account paused. Module 1 becomes audience research + inbound capture + company lists, with outreach sent by the owner, not automated. Resend is used only for opted-in email.
+4. **Convex can't hold a raw event firehose cheaply or query it.** A query can scan at most 32,000 documents and read 16 MiB ✔. So Climbos stores **daily facts** (one row per workspace, metric, dimension, day), pulled from GA4, Shopify, ad platforms and Search Console, plus a small first-party tracker for conversions and tracked links. It does not try to be PostHog.
+5. **Most small businesses don't have the traffic for classic A/B tests.** At a 2% conversion rate, detecting a 20% lift needs roughly 20,000 visitors per variant. The experiment engine therefore has to work as a *learning ledger* (hypothesis, bet, decision rule, outcome) that also supports email subject tests, ad creative tests and before/after comparisons, and says "not enough data" honestly.
+6. **Creator discovery is mostly closed by the platforms.** Instagram gives data only for a handle you already know; TikTok's creator data is partner-only; YouTube is the one open search. Module 6 starts as creator *management* (vetting, briefs, tracking codes, payouts), with discovery limited to YouTube and web search.
+7. **Competitor ad data is only officially available for ads shown in the EU or UK** ✔ (Meta Ad Library API). Google's Ads Transparency Center has no official API. Module 7 leads with the customer's own ad accounts (CAC, ROAS, profit after ads), and competitor ads are a regional extra.
+8. **Platform approvals are the long poles, not code.** Google OAuth verification (about 6 weeks for sensitive scopes, 100-user cap until then ✔), Google Ads developer token, Meta app review and Shopify app review each take weeks and need a live site, privacy policy and demo video. They must be started in week 1.
+9. **Shopify may force its own billing** ?. All public Shopify apps, listed or not, go through review ✔, and community reports say they must bill through Shopify. If confirmed, either Shopify customers pay through Shopify, or stores connect with a merchant-created access token. This needs a direct answer from Shopify before the ecommerce slice.
+10. **A contributor agreement (CLA) is better than sign-off only.** With AGPL and a hosted business, a CLA keeps the owner able to relicense or dual-license later. Changes the earlier default.
+11. **Don't build a visual workflow builder.** It's a product on its own (Zapier, Activepieces). Ship fixed, well-tested automation recipes with approval gates.
+
+## 3. The spine: five objects every module shares
+
+| Object | What it is | Example |
+|---|---|---|
+| **Source** | A connection or crawl that brings data in, with its permissions and freshness | Search Console connection; a competitor URL watch |
+| **Fact** | A dated, numeric or textual observation with its Source | "2026-11-28, organic clicks, /pricing, 41" |
+| **Insight** | A finding computed by code or written by AI, bound to the Facts that support it | "Repeat purchase rate fell from 31% to 24% in 8 weeks" |
+| **Action** | A proposed change with cost, expected effect, approval state and a receipt | "Send win-back email to 212 lapsed customers" |
+| **Outcome** | What happened after an Action or Experiment, measured against its decision rule | "+18 orders vs holdout; keep" |
+
+Rules that follow:
+- Numbers are computed by deterministic code from Facts. AI chooses, explains and drafts, and every claim it makes must cite Fact IDs. Uncited claims are rejected before the owner sees them.
+- Anything that leaves Climbos (an email, a post, an ad change, a store change) is an Action that needs the owner's approval. The receipt is written before the external call, and each call uses an idempotency key so a retry can't send twice.
+- A single metric layer defines CAC, ROAS, contribution profit, repeat rate, LTV and conversion rate once. Dashboards, forecasts, experiments and the AI all use it. Profit, not revenue, is the default yardstick.
+
+## 4. Stack
+
+| Concern | Choice | Notes |
+|---|---|---|
+| App | Next.js 16 on Vercel, React 19, TypeScript, Tailwind 4, shadcn/ui | MIT ✔ |
+| Backend | Convex cloud (`convex` 1.51, Apache-2.0 ✔) | The Convex server itself is FSL (source-available, self-hostable). We only use the cloud. |
+| Jobs | `@convex-dev/workflow`, `workpool`, `crons`, `rate-limiter`, `aggregate`, `migrations` | All Apache-2.0 ✔ |
+| Auth | Convex Auth 2.x with Google only (Apache-2.0 ✔) | Sign-in asks only for name and email, so it needs no Google review. Data connections are separate consents. |
+| Email | Resend through `@convex-dev/resend` (queued, idempotent sends, delivery webhooks) | Opted-in email only |
+| AI | Vercel AI SDK (`ai` 7, Apache-2.0 ✔), optionally `@convex-dev/agent` | One provider layer for Claude, OpenAI, Gemini and others |
+| Crawling | Plain fetch + HTML parsing in Convex actions for most pages; a crawl API (Firecrawl or similar) for JavaScript-heavy sites | No headless browser inside Convex: actions have 512 MiB and 10 minutes ✔ |
+| SEO data | Search Console, PageSpeed/CrUX (free); DataForSEO (pay per call) | Metered per workspace |
+| Forecasting | TypeScript (seasonal naive, exponential smoothing, Theta) with backtests | Daily series are small. No Python service at first. |
+| Billing | Open (section 9) | |
+| Tests | Vitest + convex-test, Playwright | Tenancy and approval tests are release blockers |
+
+Everything is multi-tenant from the first table: every document carries a workspace ID, every index starts with it, and one guard function checks membership on every call.
+
+## 5. Module by module
+
+For each: where the data really comes from, what blocks it, what ships first, and what waits.
+
+**1. Lead and audience discovery.** *Data:* the customer's own site and customers, public web pages, search results, OpenStreetMap, YouTube. *Blockers:* Resend's cold-email ban ✔; GDPR and PECR for personal contacts; LinkedIn forbids scraping. *First:* audience research (who buys, where they gather, what they ask), lead-capture forms and quizzes, and scored **company** lists with public contact routes. The owner sends any outreach. *Later:* sending from the owner's own mailbox, which needs Google's stricter Gmail review ?.
+
+**2. SEO and organic traffic.** *Data:* our own crawl (no approval needed), Search Console, PageSpeed/CrUX, DataForSEO for keywords and rankings, AI models for AI-search visibility checks. *Blockers:* Search Console needs Google verification beyond 100 users. *First:* technical audit, keyword and content gaps, briefs, AI-visibility sampling. *Later:* publishing drafts to WordPress or Shopify through approvals. **This is the best first module**: it works from a pasted URL with no connections.
+
+**3. Marketing and workflow automation.** *Data:* internal. *First:* a small set of fixed recipes (weekly report, new-review alert, competitor change alert, lapsed-customer win-back) built on Convex workflows with approval gates. *Not planned:* a drag-and-drop builder.
+
+**4. Customer acquisition and retention.** *Data:* store customers and orders, sign-up forms, Resend delivery events. *Blockers:* each customer should verify their own sending domain (DNS work, hard for non-technical owners); Resend's plans cap domains at 10 on Pro and 1,000 on Scale ✔; a shared sending domain is easier but shares reputation. *First:* welcome, abandoned cart, replenishment and win-back journeys to opted-in contacts, with unsubscribe, suppression and automatic pausing on high bounce or complaint rates. Marketing email runs on a separate Resend account from system email. *Later:* social posting (each network needs its own app review), referrals.
+
+**5. Analytics and conversion optimisation.** *Data:* GA4, Shopify or WooCommerce, ad platforms, Search Console, a small first-party tracker. *First:* the daily fact store, the metric layer, a profit funnel, landing-page conversion audits. *Limits to state plainly:* attribution is from UTM links and order data; no cross-device tracking.
+
+**6. Influencer and creator management.** *Data:* YouTube Data API (open), Instagram data for known handles, tracked links and discount codes. *First:* creator records, vetting from public stats, briefs, deal and deliverable tracking, payout ledger, disclosure checks, results per creator. *Later:* wider discovery if a data partner is added.
+
+**7. Paid advertising intelligence.** *Data:* Google Ads API and Meta Marketing API for the customer's own accounts; Meta Ad Library API for competitor ads in the EU and UK ✔. *Blockers:* Google Ads developer token; Meta app review and business verification. *First:* spend joined to orders for CAC, ROAS and contribution profit, creative fatigue signals, budget suggestions as Actions. *Later:* competitor ad library where the API allows.
+
+**8. Product and merchandising intelligence.** *Data:* Shopify Admin API, WooCommerce REST API, Stripe; competitor product pages (many Shopify stores publish a product feed). *Blockers:* Shopify review and the billing question ?; product cost data is often missing, so the owner may need to enter it. *First:* best sellers, margin by product, bought-together pairs, returns, bundle and upsell suggestions, competitor price and promotion alerts.
+
+**9. Forecasting and business planning.** *Data:* the fact store. *First:* a deterministic scenario planner (budget, conversion, order value, repeat rate → revenue and profit), then revenue and demand forecasts with ranges and published backtest error. *Honest limit:* small businesses have thin data, so ranges will be wide.
+
+**10. Advanced AI Growth Strategist.** *Data:* everything above. *First:* a plan from a pasted URL (works with module 2 alone), growing as Sources connect. *Quality control:* a benchmark of test businesses with a scoring rubric, run on every prompt or model change, started in the first slice rather than later. This is the product; the other modules feed it.
+
+**11. Growth Experimentation Engine.** See finding 5. *First:* the learning ledger, sample-size calculator, decision rules fixed before launch, email and creative tests. *Later:* on-site A/B tests with a script, for customers with enough traffic.
+
+**12. Customer insights (proposed).** *Data:* reviews (Google Business Profile needs an access request ?), store review apps, surveys sent through Resend, support email. *First:* themes with counts and quotes linked to their source, feeding modules 4, 8 and 10.
+
+## 6. Approvals to start in week 1
+
+| Approval | Needed for | Typical wait |
+|---|---|---|
+| Google OAuth verification (Search Console, Analytics, Ads scopes) | Modules 2, 5, 7 | About 6 weeks ✔; 100 test users meanwhile |
+| Google Ads developer token | Module 7 | Days to weeks ? |
+| Meta app review + business verification | Modules 4, 7 | Weeks ? |
+| Shopify partner app review, protected customer data | Modules 4, 8, 9 | Weeks ? |
+| Resend domain setup, separate accounts for system and marketing email | Module 4 | Days |
+| DataForSEO account | Module 2 | Same day |
+
+All of them need climbos.app live with a privacy policy, terms and a working demo, so the public site and sign-in come first.
+
+## 7. Build order
+
+Each slice is a complete loop for a real user, not a layer.
+
+| Slice | What a user can do at the end | Modules |
+|---|---|---|
+| 0. Foundation | Sign in with Google, create a workspace, invite a teammate. Public site, privacy policy and terms live. Approvals submitted. | — |
+| 1. Paste your URL | Paste a website, get an SEO and AI-visibility audit, a competitor snapshot and a ranked growth plan with evidence. Approve tasks. | 2, 10, spine |
+| 2. Measure | Connect Search Console and GA4. See daily facts, a weekly report by email, and plans that cite real numbers. | 5, 3 |
+| 3. Store | Connect Shopify or WooCommerce. See profit by product, bundles, competitor price alerts and a forecast. | 8, 9 |
+| 4. Act and learn | Send approved email journeys to opted-in customers. Log every action as a bet and see its outcome. | 4, 11, 12 |
+| 5. Ads | Connect ad accounts. See CAC, ROAS and profit after ads; get budget suggestions. | 7 |
+| 6. Creators and leads | Manage creators end to end. Audience research and company lists. | 6, 1 |
+
+Slice 1 is chosen because it needs no platform approval, delivers something useful in minutes, and forces the spine and the AI benchmark to exist early.
+
+## 8. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Breadth: 12 modules, small team | Slices; nothing starts until the slice before it is in real use |
+| Platform approval refused or slow | Start in week 1; every module has a fallback that works without the connection (manual CSV import) |
+| One customer's spam gets our email account suspended | Separate Resend accounts; consent attestation on import; auto-pause thresholds; no cold email |
+| AI plan quality | Benchmark from slice 1; claims must cite Facts; numbers come from code |
+| AI cost with included credits | Per-call metering into a credit ledger; cheap models for extraction, strong models for strategy; hard caps per workspace; own-key calls skip credits but are still metered |
+| Convex limits | Daily facts, not raw events; roll-ups at write time; paginated background jobs |
+| Public code shows attackers the rules | Security policy, tenancy tests, secret scanning, no customer data or secrets in the repo |
+| Someone else hosts our AGPL code | AGPL forces them to publish changes; the name is protected by a trademark policy; CLA keeps licensing options open |
+
+## 9. Open questions
+
+1. ~~AI included or bring-your-own-key?~~ Decided: included with credits by default, own key optional.
+2. ~~Where does the project live?~~ Decided: this repository, public from day one.
+3. Billing provider and pricing shape (monthly plans, credits for metered data and AI). Depends partly on the Shopify billing answer.
+4. Add module 12, customer insights?
+5. CLA (recommended) or sign-off only?
+6. Sending domain for customer email: each customer's own domain, a shared Climbos domain, or both?
+7. Which countries first? This sets the privacy rules (GDPR, PECR, CAN-SPAM) and how useful competitor ad data is.
+
+## Sources checked
+
+- Resend acceptable use policy: https://resend.com/legal/acceptable-use
+- Resend domains per plan: https://resend.com/docs/knowledge-base/how-to-add-more-domains
+- Convex limits: https://docs.convex.dev/production/state/limits
+- Convex licence: https://docs.convex.dev/self-hosting.md
+- Meta Ad Library API: https://developers.facebook.com/docs/graph-api/reference/ads_archive/
+- Google OAuth verification: https://support.google.com/cloud/answer/13463817
+- Shopify app types: https://help.shopify.com/en/manual/apps/about-apps
+- Shopify unlisted app billing (community thread, unconfirmed): https://community.shopify.dev/t/unlisted-public-app-is-shopify-billing-api-mandatory-or-can-we-use-stripe/32021
