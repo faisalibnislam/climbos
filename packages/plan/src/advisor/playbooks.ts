@@ -436,7 +436,7 @@ export const PLAYBOOKS: readonly Playbook[] = [
     summary:
       "Selling is easier when you start from a short list of companies that fit what you do. Building it from real local businesses gives you prospects you can reach this week.",
     steps: [
-      "Open Leads and search OpenStreetMap for the business categories you serve in your area.",
+      "Open Leads and use Find to search maps and the web for the kinds of business you serve in your area.",
       "Enrich the results so you have websites and contact details for each company.",
       "Remove companies that are too small, too far away or already customers.",
       "Save the rest as a list and add the best ones to your pipeline board.",
