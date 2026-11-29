@@ -21,6 +21,7 @@ Status: plan only, nothing built. Written 2026-11-29. This is a fresh start: no 
 | Customer email domain | **Both:** a shared Climbos sending domain to start, the customer's own verified domain as an upgrade |
 | Modules | The 11 listed, plus **customer insights as module 12** |
 | Contributors | **Contributor agreement (CLA)**, signed once on GitHub |
+| Forms and surveys | **[Livoform](https://livoform.com)**, connected through its OAuth API (sister product, separate codebase). Climbos keeps one minimal built-in form (name, email, consent) so every workspace can capture leads without it. |
 
 ## 2. What the deeper review found
 
@@ -93,6 +94,15 @@ Everything is multi-tenant from the first table: every document carries a worksp
 
 ### 4.1 Integration contract
 
+### 4.2 Livoform (forms and surveys)
+
+Climbos doesn't build a form builder. The owner clicks "Connect Livoform" and approves what Climbos may do through Livoform's OAuth (read forms, create drafts, publish and close, read and tag responses, read insights).
+
+- **Creating forms is an Action.** The strategist proposes a lead form, quiz, booking or quote form, or survey. Climbos creates it in Livoform as a draft, and the owner approves publishing it.
+- **Responses come in as Facts and Contacts**, with consent recorded, through Livoform's signed webhooks. Until Climbos can subscribe to webhooks through the API, it polls for new responses on a schedule.
+- **Used by:** module 1 (lead capture and quizzes), 4 (leads into the pipeline, post-purchase surveys), 11 (form versions as experiments) and 12 (survey answers and Livoform's insights feed customer themes).
+- **Without Livoform:** a minimal built-in form (name, email, consent) and CSV import.
+
 Every integration is an adapter that declares what it can do. No module may assume two integrations offer the same things.
 
 - States which Facts and Entities it supplies, which Actions it can perform, and which permissions it needs. The owner grants read and write separately.
@@ -103,7 +113,7 @@ Every integration is an adapter that declares what it can do. No module may assu
 
 | Priority | Integrations |
 |---|---|
-| 1 | Search Console, GA4, Shopify, WooCommerce, Stripe, WordPress, CSV |
+| 1 | Search Console, GA4, Shopify, WooCommerce, Stripe, WordPress, Livoform, CSV |
 | 2 | Google Ads, Meta Ads, Google Business Profile, YouTube, Instagram, Slack (alerts) |
 | 3 | HubSpot, LinkedIn Ads, Xero and QuickBooks, Google Calendar and Calendly, Webflow |
 
@@ -111,7 +121,7 @@ Every integration is an adapter that declares what it can do. No module may assu
 
 For each: where the data really comes from, what blocks it, what ships first, and what waits.
 
-**1. Lead and audience discovery.** *Data:* the customer's own site and customers, public web pages, search results, OpenStreetMap, YouTube. *Blockers:* Resend's cold-email ban ✔; GDPR and PECR for personal contacts; LinkedIn forbids scraping. *First:* audience research (who buys, where they gather, what they ask), lead-capture forms and quizzes, and scored **company** lists with public contact routes. The owner sends any outreach. Finding named decision-makers and buying contact data from enrichment providers is not planned: it is legally risky in the EU and UK and can't be used with Resend. *Later:* sending from the owner's own mailbox, which needs Google's stricter Gmail review ?.
+**1. Lead and audience discovery.** *Data:* the customer's own site and customers, public web pages, search results, OpenStreetMap, YouTube. *Blockers:* Resend's cold-email ban ✔; GDPR and PECR for personal contacts; LinkedIn forbids scraping. *First:* audience research (who buys, where they gather, what they ask), lead-capture forms and quizzes (through Livoform), and scored **company** lists with public contact routes. The owner sends any outreach. Finding named decision-makers and buying contact data from enrichment providers is not planned: it is legally risky in the EU and UK and can't be used with Resend. *Later:* sending from the owner's own mailbox, which needs Google's stricter Gmail review ?.
 
 **2. SEO and organic traffic.** *Data:* our own crawl (no approval needed), Search Console, PageSpeed/CrUX, DataForSEO for keywords and rankings, AI models for AI-search visibility checks. *Blockers:* Search Console needs Google verification beyond 100 users. *First:* technical audit, keyword and content gaps, briefs, AI-visibility sampling. For local businesses: Google Business Profile completeness, review volume and local ranking checks. PageSpeed Insights runs Lighthouse for us, so no headless browser is needed. *Later:* publishing drafts to WordPress or Shopify through approvals. **This is the best first module**: it works from a pasted URL with no connections.
 
@@ -133,7 +143,7 @@ For each: where the data really comes from, what blocks it, what ships first, an
 
 **11. Growth Experimentation Engine.** See finding 5. *First:* the learning ledger, sample-size calculator, decision rules fixed before launch, email and creative tests. A library of experiment templates per business type, ranked by impact, confidence and effort. Results, including failures, feed back into the strategist. *Later:* on-site A/B tests with a script, for customers with enough traffic.
 
-**12. Customer insights.** *Data:* reviews (Google Business Profile needs an access request ?), store review apps, surveys sent through Resend, support email. *First:* themes with counts and quotes linked to their source, feeding modules 4, 8 and 10.
+**12. Customer insights.** *Data:* reviews (Google Business Profile needs an access request ?), store review apps, surveys built in Livoform and sent through Resend, support email. *First:* themes with counts and quotes linked to their source, feeding modules 4, 8 and 10.
 
 **Not planned.** Self-hosting and its infrastructure; an ERP or accounting system (connect to them instead); session replay; a general web analytics product; a drag-and-drop workflow builder; contact-data enrichment; multi-agent frameworks. Each is either a product on its own or doesn't fit one hosted platform.
 
@@ -186,8 +196,9 @@ Every question from the first review is now decided (section 1). What remains ne
 1. **Shopify billing** ?. Must a public Shopify app charge through Shopify? If yes, Shopify stores either pay through Shopify instead of Polar, or connect with a store-created access token. Ask Shopify before slice 3.
 2. **Prices and credit rates.** Set once slice 1 gives real AI and data costs per plan.
 3. **Polar usage metering** ?. Confirm it can sell credit packs and report balances the way the ledger needs.
-4. **Trademark policy** for the Climbos name and logo.
-5. **Switch-over** of climbos.app from the earlier prototype, including what its users are told.
+4. **Livoform webhook subscriptions.** Livoform needs an API endpoint that lets a connected app register its own webhook, so the owner doesn't have to paste a Climbos URL into Livoform. Polling covers the gap. Also open: whether Climbos plans include a Livoform plan.
+5. **Trademark policy** for the Climbos name and logo.
+6. **Switch-over** of climbos.app from the earlier prototype, including what its users are told.
 
 ## Sources checked
 

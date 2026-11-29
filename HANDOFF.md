@@ -26,6 +26,7 @@ Plan and handoff updates may be pushed without asking (owner, 2026-11-29). Ask b
 
 ## Change log
 
+- 2026-11-29 — Chose Livoform, connected through its OAuth API, as the forms and surveys provider.
 - 2026-11-29 — Recorded the owner's decisions: Polar, plans with credits, module 12, CLA, shared-then-own sending domain, US/UK/Canada/Australia first, three business types first.
 - 2026-11-29 — Added business profiles and metric packs, shared entities and competitors, the integration contract, a light sales pipeline, affiliates and partnerships, and service-business support to the plan.
 - 2026-11-29 — Created the repository with the licence, README and plan.
