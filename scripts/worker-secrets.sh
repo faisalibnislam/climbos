@@ -1,25 +1,29 @@
 #!/usr/bin/env bash
-# Copies the worker's secrets to Fly.io without printing any of them.
-# Run from the repository root:  bash scripts/worker-secrets.sh
+# Sets the worker's secrets on Fly.io without printing any of them.
+# Run it yourself in a terminal (it asks questions), from anywhere:
+#   bash scripts/worker-secrets.sh
 #
 # 1. Pulls the web app's production variables from Vercel into a private temp file.
-# 2. Asks for the climbos-prod database password (typed, never shown) and builds DATABASE_URL.
-# 3. Stages them as Fly secrets on climbos-worker (they apply on the next deploy).
-# 4. Deletes the temp file.
+#    Vercel never returns "sensitive" variables (they come back as "[SENSITIVE]"),
+#    so for each of those the script asks you to paste the value (hidden). Press
+#    Enter to skip an optional one.
+# 2. Asks for the climbos-prod database password and builds DATABASE_URL.
+# 3. Stages everything on climbos-worker (applied on the next deploy) and deletes the temp files.
 #
-# Sensitive Vercel variables can't be pulled back: the script names any that came
-# back empty so you can set them with `fly secrets set --stage --app climbos-worker NAME=...`.
+# CONNECTIONS_KEY and UNSUBSCRIBE_SECRET must be exactly the web app's values, or the
+# worker can't open stored connections or make unsubscribe links that work.
 set -euo pipefail
 
 APP="${FLY_APP:-climbos-worker}"
 PROJECT_REF="${SUPABASE_REF:-hseicaenjxcsitujchxv}"
 SCOPE="${VERCEL_SCOPE:-faisalibnislam}"
 
-# Same names on both sides, plus NEXT_PUBLIC_SUPABASE_URL -> SUPABASE_URL.
-NAMES="APP_URL CONNECTIONS_KEY UNSUBSCRIBE_SECRET SUPABASE_SECRET_KEY GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET PAGESPEED_API_KEY \
-MICROSOFT_CLIENT_ID MICROSOFT_CLIENT_SECRET META_APP_SECRET GOOGLE_ADS_DEVELOPER_TOKEN BLUESKY_OAUTH_PRIVATE_KEY \
-SHOPIFY_API_KEY SHOPIFY_API_SECRET STRIPE_CLIENT_ID STRIPE_SECRET_KEY LIVOFORM_CLIENT_ID LIVOFORM_URL \
-RESEND_API_KEY JOURNEYS_FROM_EMAIL BETTERCONTACT_API_KEY REACHER_URL REACHER_SECRET SENTRY_DSN"
+# Copied from Vercel when readable. NEXT_PUBLIC_SUPABASE_URL becomes SUPABASE_URL.
+COPY="APP_URL GOOGLE_CLIENT_ID MICROSOFT_CLIENT_ID SHOPIFY_API_KEY STRIPE_CLIENT_ID LIVOFORM_CLIENT_ID LIVOFORM_URL REACHER_URL SENTRY_DSN"
+# Asked for when Vercel can't return them. Required ones first.
+REQUIRED="CONNECTIONS_KEY SUPABASE_SECRET_KEY UNSUBSCRIBE_SECRET"
+OPTIONAL="RESEND_API_KEY GOOGLE_CLIENT_SECRET PAGESPEED_API_KEY MICROSOFT_CLIENT_SECRET META_APP_SECRET GOOGLE_ADS_DEVELOPER_TOKEN \
+SHOPIFY_API_SECRET STRIPE_SECRET_KEY BETTERCONTACT_API_KEY REACHER_SECRET"
 
 umask 077
 TMP="$(mktemp -d)"
@@ -27,34 +31,60 @@ trap 'rm -rf "$TMP"' EXIT
 
 cd "$(dirname "$0")/../apps/web"
 echo "Pulling production variables from Vercel…"
-vercel env pull "$TMP/vercel.env" --environment=production --yes --scope "$SCOPE" >/dev/null 2>&1
+if ! vercel env pull "$TMP/vercel.env" --environment=production --yes --scope "$SCOPE" >/dev/null 2>"$TMP/pull.err"; then
+  echo "Vercel pull failed:"
+  awk 'NF && !/=/' "$TMP/pull.err" | tail -5
+  echo "Check 'vercel whoami' and that this folder is linked (apps/web/.vercel), then run again."
+  exit 1
+fi
 
-printf "climbos-prod database password (Supabase > Project Settings > Database): "
-read -rs DB_PASSWORD
+# Reads one line from the terminal without showing it.
+ask() {
+  local prompt="$1" value=""
+  printf "%s" "$prompt" > /dev/tty
+  IFS= read -rs value < /dev/tty || true
+  printf "\n" > /dev/tty
+  printf "%s" "$value"
+}
+
+# Readable value from the pulled file ("" when missing or [SENSITIVE]).
+pulled() {
+  NAME="$1" node -e '
+    const { parseEnv } = require("node:util");
+    const v = parseEnv(require("node:fs").readFileSync(process.argv[1], "utf8"))[process.env.NAME] ?? "";
+    process.stdout.write(v === "[SENSITIVE]" ? "" : v);
+  ' "$TMP/vercel.env"
+}
+
+: > "$TMP/fly.env"
+put() { # name value — fly secrets import takes the rest of the line, """…""" for multi-line
+  if [[ "$2" == *$'\n'* ]]; then printf '%s="""%s"""\n' "$1" "$2" >> "$TMP/fly.env"; else printf '%s=%s\n' "$1" "$2" >> "$TMP/fly.env"; fi
+  STAGED="${STAGED:-}${STAGED:+, }$1"
+}
+
+for n in $COPY; do v="$(pulled "$n")"; [ -n "$v" ] && put "$n" "$v"; done
+v="$(pulled NEXT_PUBLIC_SUPABASE_URL)"; [ -n "$v" ] && put SUPABASE_URL "$v"
+v="$(pulled JOURNEYS_FROM_EMAIL)"; put JOURNEYS_FROM_EMAIL "${v:-hello@climbos.app}"
+
 echo
-[ -n "$DB_PASSWORD" ] || { echo "No password given, stopping."; exit 1; }
+echo "Paste each value from your password manager (hidden). Required ones can't be skipped."
+for n in $REQUIRED; do
+  v="$(pulled "$n")"
+  while [ -z "$v" ]; do v="$(ask "$n (required): ")"; done
+  put "$n" "$v"
+done
+for n in $OPTIONAL; do
+  v="$(pulled "$n")"
+  [ -z "$v" ] && v="$(ask "$n (optional, Enter to skip): ")"
+  [ -n "$v" ] && put "$n" "$v"
+done
 
-DB_PASSWORD="$DB_PASSWORD" NAMES="$NAMES" PROJECT_REF="$PROJECT_REF" node -e '
-const fs = require("node:fs");
-const { parseEnv } = require("node:util");
-const src = parseEnv(fs.readFileSync(process.argv[1], "utf8"));
-const out = [];
-const empty = [];
-const put = (name, value) => {
-  if (value === undefined) return;
-  if (value === "") { empty.push(name); return; }
-  // fly secrets import takes the rest of the line as the value, and """…""" for multi-line values.
-  out.push(/[\r\n]/.test(value) ? `${name}="""${value}"""` : `${name}=${value}`);
-};
-for (const n of process.env.NAMES.split(/\s+/).filter(Boolean)) put(n, src[n]);
-put("SUPABASE_URL", src.SUPABASE_URL ?? src.NEXT_PUBLIC_SUPABASE_URL);
-const pw = encodeURIComponent(process.env.DB_PASSWORD);
-put("DATABASE_URL", `postgresql://postgres:${pw}@db.${process.env.PROJECT_REF}.supabase.co:5432/postgres?sslmode=require`);
-fs.writeFileSync(process.argv[2], out.join("\n") + "\n");
-console.log("Staging " + out.length + " secrets: " + out.map((l) => l.split("=")[0]).join(", "));
-if (empty.length) console.log("Came back empty from Vercel (sensitive), set these by hand: " + empty.join(", "));
-' "$TMP/vercel.env" "$TMP/fly.env"
-unset DB_PASSWORD
+pw=""
+while [ -z "$pw" ]; do pw="$(ask "climbos-prod database password (Supabase > Project Settings > Database): ")"; done
+put DATABASE_URL "postgresql://postgres:$(DB_PASSWORD="$pw" node -e 'process.stdout.write(encodeURIComponent(process.env.DB_PASSWORD))')@db.${PROJECT_REF}.supabase.co:5432/postgres?sslmode=require"
+unset pw v
 
 fly secrets import --stage --app "$APP" < "$TMP/fly.env" >/dev/null
-echo "Done. Secrets are staged on $APP; they apply on the next deploy."
+echo
+echo "Staged on $APP: $STAGED"
+echo "Done. They apply on the next deploy."
