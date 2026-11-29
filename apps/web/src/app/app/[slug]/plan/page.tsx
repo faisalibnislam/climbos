@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { setPlanItemStatus } from "@/app/audit-actions";
-import { Button, Card, EmptyState, Pill } from "@/components/ui";
-import { IconCheck, IconSpark, IconX } from "@/components/icons";
+import Link from "next/link";
+import { Card, EmptyState, Pill } from "@/components/ui";
+import { IconArrowRight, IconSpark, IconX } from "@/components/icons";
 import type { HowToOutput, PlanExplainOutput } from "@/app/ai-actions";
 import { aiStatus, latestRun, latestRunsByTarget, type LatestRun } from "@/lib/ai";
 import { createClient } from "@/lib/supabase/server";
@@ -12,6 +12,7 @@ import { AiButton } from "../ai-button";
 import { PageHeader, PageSkeleton } from "../page-header";
 import { RefreshWhileRunning } from "./refresh-while-running";
 import { RunAuditForm } from "./run-audit-form";
+import { EvidenceChips, HowTo, StatusActions, effortLabel, impactText, type Item } from "./plan-item-parts";
 
 export const metadata: Metadata = { title: "Growth plan" };
 export const maxDuration = 60;
@@ -24,17 +25,9 @@ export default function PlanPage({ params }: { params: Promise<{ slug: string }>
   );
 }
 
-type Evidence = { kind: string; ref: string; detail: string; pages?: string[] };
-type Item = {
-  id: string; key: string; module: string; title: string; why: string; steps: string[]; evidence: Evidence[];
-  effort: "low" | "medium" | "high"; impact: { metric: string; low: number; high: number; unit: string };
-  confidence: "low" | "medium" | "high"; cost_credits: number; status: "suggested" | "accepted" | "dismissed" | "done"; rank: number;
-};
 type Issue = { code: string; severity: "critical" | "warning" | "notice"; title: string; count: number; pages: string[]; howToFix: string };
 
 const sevTone = { critical: "bad", warning: "warn", notice: "neutral" } as const;
-const effortLabel = { low: "Quick", medium: "Some work", high: "Big job" };
-const fmt = (n: number, unit: string) => (unit === "%" ? `${n}%` : `${n.toLocaleString("en-GB")}`);
 
 async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -110,7 +103,7 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[13px] font-medium">{it.title}</p>
                           <p className="truncate text-xs text-fg-3">
-                            {it.impact.metric}: +{fmt(it.impact.low, it.impact.unit)}–{fmt(it.impact.high, it.impact.unit)} · {effortLabel[it.effort]} · {it.confidence} confidence
+                            {impactText(it)} · {effortLabel[it.effort]} · {it.confidence} confidence
                           </p>
                         </div>
                         {it.status === "accepted" ? <Pill tone="good">On the list</Pill> : it.status === "done" ? <Pill tone="good">Done</Pill> : null}
@@ -121,29 +114,14 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
                         {it.steps.length ? (
                           <ul className="list-disc pl-4 text-[13px] text-fg-2">{it.steps.map((s) => <li key={s}>{s}</li>)}</ul>
                         ) : null}
-                        {howTos.get(it.id) ? (
-                          <div className="flex flex-col gap-1.5 rounded-md border border-line bg-surface-2 p-3">
-                            <p className="text-xs font-medium">How to do it</p>
-                            <ol className="list-decimal pl-4 text-[13px] text-fg-2">{howTos.get(it.id)!.output.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
-                            <p className="text-[11px] text-fg-3">Written by AI from this item and its evidence only. Check before acting.</p>
-                          </div>
-                        ) : null}
-                        {canEdit && !howTos.get(it.id) ? (
-                          <AiButton slug={slug} feature="plan_howto" mode={aiMode} fields={{ item: it.id }} pendingLabel="Writing steps…" />
-                        ) : null}
-                        <div className="flex flex-wrap gap-1.5">
-                          {it.evidence.map((e, i) => (
-                            <span key={i} title={(e.pages ?? []).slice(0, 10).join("\n")} className="rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs text-fg-2">
-                              {e.detail}
-                            </span>
-                          ))}
+                        <HowTo slug={slug} item={it} howTo={howTos.get(it.id)?.output} mode={aiMode} canEdit={canEdit} />
+                        <EvidenceChips evidence={it.evidence} />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {canEdit ? <StatusActions item={it} /> : null}
+                          <Link href={`/app/${slug}/plan/${it.id}`} className="ml-auto inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-fg-3 hover:bg-hover hover:text-fg">
+                            Open item <IconArrowRight width={12} height={12} />
+                          </Link>
                         </div>
-                        {canEdit ? (
-                          <div className="flex gap-1.5">
-                            {it.status !== "accepted" ? <StatusButton id={it.id} status="accepted" label="Add to my list" primary /> : <StatusButton id={it.id} status="done" label="Mark done" primary />}
-                            {it.status !== "dismissed" ? <StatusButton id={it.id} status="dismissed" label="Not now" /> : <StatusButton id={it.id} status="suggested" label="Restore" />}
-                          </div>
-                        ) : null}
                       </div>
                     </details>
                   </li>
@@ -197,17 +175,5 @@ function Metric({ label, value }: { label: string; value: string }) {
       <span className="figure text-[15px]">{value}</span>
       <span className="text-[11px] text-fg-3">{label}</span>
     </div>
-  );
-}
-
-function StatusButton({ id, status, label, primary }: { id: string; status: string; label: string; primary?: boolean }) {
-  return (
-    <form action={setPlanItemStatus}>
-      <input type="hidden" name="id" value={id} />
-      <input type="hidden" name="status" value={status} />
-      <Button size="sm" variant={primary ? "primary" : "secondary"} type="submit">
-        {primary ? <IconCheck /> : null} {label}
-      </Button>
-    </form>
   );
 }

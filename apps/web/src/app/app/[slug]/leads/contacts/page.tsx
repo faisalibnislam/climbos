@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { EMAIL_BADGE } from "../companies/score-tone";
 import { PageSkeleton } from "../../page-header";
+import { ScrollToHash } from "../../scroll-to-hash";
 
 export const metadata: Metadata = { title: "People" };
 
@@ -53,7 +54,7 @@ async function ContactsContent({ params }: { params: Promise<{ slug: string }> }
                 const [label, tone] = consentLabel[p.consent as keyof typeof consentLabel] ?? consentLabel.none;
                 const company = p.companies as unknown as { name: string } | null;
                 return (
-                  <tr key={p.id} className="border-b border-line last:border-0 hover:bg-hover">
+                  <tr key={p.id} id={`contact-${p.id}`} className="scroll-mt-20 border-b border-line outline-none last:border-0 hover:bg-hover target:bg-sage-soft">
                     <td className="px-4 py-2.5"><p className="font-medium">{p.full_name ?? "–"}</p><p className="text-xs text-fg-3">{p.role}</p></td>
                     <td className="px-4 py-2.5">{company && p.company_id ? <Link href={`/app/${slug}/leads/companies/${p.company_id}`} className="hover:underline">{company.name}</Link> : "–"}</td>
                     <td className="px-4 py-2.5">
@@ -68,6 +69,7 @@ async function ContactsContent({ params }: { params: Promise<{ slug: string }> }
           </table>
         </Card>
       )}
+      <ScrollToHash />
     </div>
   );
 }

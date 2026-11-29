@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { moveDeal } from "@/app/leads-actions";
@@ -6,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
 import { AddDealForm } from "./add-deal-form";
+import { STAGES, money } from "./stages";
 
 export const metadata: Metadata = { title: "Pipeline" };
 
@@ -16,17 +18,6 @@ export default function Pipeline({ params }: { params: Promise<{ slug: string }>
     </Suspense>
   );
 }
-
-const STAGES = [
-  { key: "lead", label: "Lead" },
-  { key: "qualified", label: "Qualified" },
-  { key: "booked", label: "Booked or quoted" },
-  { key: "won", label: "Won" },
-  { key: "lost", label: "Lost" },
-] as const;
-
-const money = (cents: number, currency: string) =>
-  new Intl.NumberFormat("en-GB", { style: "currency", currency, maximumFractionDigits: 0 }).format(cents / 100);
 
 async function PipelineContent({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -54,7 +45,7 @@ async function PipelineContent({ params }: { params: Promise<{ slug: string }> }
               </header>
               {col.map((d) => (
                 <article key={d.id} className="group flex flex-col gap-2 rounded-md border border-line bg-surface p-3 hover:-translate-y-px hover:border-line-3 hover:shadow-sm">
-                  <p className="text-[13px] font-medium">{d.title}</p>
+                  <Link href={`/app/${slug}/leads/pipeline/${d.id}`} className="text-[13px] font-medium hover:underline">{d.title}</Link>
                   <div className="flex items-center justify-between text-xs text-fg-3">
                     <span className="truncate">{(d.companies as unknown as { name: string } | null)?.name ?? ""}</span>
                     <span className="figure text-fg-2">{d.value_cents ? money(Number(d.value_cents), d.currency) : ""}</span>

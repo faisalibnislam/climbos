@@ -9,7 +9,8 @@
     "./ai": "./src/ai/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "bench": "tsx bench/run.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.111",
@@ -20,6 +21,7 @@
   },
   "devDependencies": {
     "@types/node": "^20",
+    "tsx": "4.23.15",
     "typescript": "^5.9.3"
   }
 }

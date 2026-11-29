@@ -9,6 +9,7 @@ import { workerEnabled } from "@/lib/jobs";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../../page-header";
+import { ScrollToHash } from "../../../scroll-to-hash";
 import { CONSENT_LABEL, EMAIL_BADGE, scoreTone } from "../score-tone";
 
 export const metadata: Metadata = { title: "Company" };
@@ -110,7 +111,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
                 const badge = p.email ? EMAIL_BADGE[p.email_status ?? "unverified"] ?? EMAIL_BADGE.unverified : null;
                 const src = (p.enrichment as Record<string, { source?: string }> | null)?.email?.source ?? check?.source ?? null;
                 return (
-                  <li key={p.id} className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5 last:border-0 hover:bg-hover">
+                  <li key={p.id} id={`contact-${p.id}`} className="flex scroll-mt-20 flex-wrap items-center gap-3 border-b border-line px-4 py-2.5 outline-none last:border-0 hover:bg-hover target:bg-sage-soft">
                     <span className="grid size-7 place-items-center rounded-full bg-sage-soft text-xs font-semibold text-sage">{(p.full_name ?? "?").slice(0, 1)}</span>
                     <div className="min-w-0 flex-1">
                       <p className="flex items-center gap-1.5 truncate text-[13px] font-medium">
@@ -141,6 +142,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
             <p className="px-4 py-6 text-center text-[13px] text-fg-3">No people yet. Find them on the company&apos;s own website.</p>
           )}
         </Card>
+        <ScrollToHash />
 
         <Card className="overflow-hidden">
           <p className="border-b border-line px-4 py-2.5 text-xs font-medium text-fg-2">Enrichment history</p>

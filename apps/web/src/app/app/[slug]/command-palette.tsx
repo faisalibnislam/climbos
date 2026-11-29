@@ -14,14 +14,15 @@ type W = { name: string; slug: string };
 
 const KIND: Record<string, { label: string; icon: Icon; href: (h: Hit) => string }> = {
   company: { label: "Company", icon: IconBuilding, href: (h) => `/leads/companies/${h.id}` },
-  contact: { label: "Person", icon: IconUser, href: (h) => (h.parent_id ? `/leads/companies/${h.parent_id}` : "/leads/contacts") },
-  deal: { label: "Deal", icon: IconDeal, href: () => "/leads/pipeline" },
+  // People have no page of their own: open their row on the company page, or in the people list.
+  contact: { label: "Person", icon: IconUser, href: (h) => (h.parent_id ? `/leads/companies/${h.parent_id}#contact-${h.id}` : `/leads/contacts#contact-${h.id}`) },
+  deal: { label: "Deal", icon: IconDeal, href: (h) => `/leads/pipeline/${h.id}` },
   partner: { label: "Partner", icon: IconUsers, href: (h) => `/partners/${h.id}` },
   journey: { label: "Journey", icon: IconMail, href: (h) => `/journeys/${h.id}` },
   content: { label: "Content", icon: IconCalendar, href: (h) => `/calendar/${h.id}` },
   page: { label: "Landing page", icon: IconLayout, href: (h) => `/pages/${h.id}` },
   experiment: { label: "Experiment", icon: IconFlask, href: (h) => `/experiments/${h.id}` },
-  plan_item: { label: "Plan item", icon: IconSpark, href: () => "/plan" },
+  plan_item: { label: "Plan item", icon: IconSpark, href: (h) => `/plan/${h.id}` },
 };
 
 /** Matches when every word typed appears in the label or keywords. */
