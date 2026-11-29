@@ -10,4 +10,6 @@ regexes = [
   '''YOUR-(PASSWORD|PROJECT)''',
   '''sb_(publishable|secret)_\.\.\.''',
   '''cos_YOUR_KEY''',
+  '''climbos-bluesky-1''',
+  '''-----BEGIN PRIVATE KEY-----( hidden)?"''',
 ]
