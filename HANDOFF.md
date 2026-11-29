@@ -47,17 +47,26 @@ Accounts and projects:
 
 ## Next steps
 
-Plan and handoff updates may be pushed without asking (owner, 2026-11-29). Ask before pushing code.
+Plan and handoff updates may be pushed without asking (owner, 2026-11-29). The owner asked on 2026-11-29 to push code and set up Vercel and Fly.
 
-1. `.env.local` now has `GOOGLE_CLIENT_SECRET`, `SUPABASE_SECRET_KEY` and `PAGESPEED_API_KEY` (PageSpeed verified on the growth plan).
-2. Owner: approve or reject the test journey "Review request" waiting in Approvals (created while testing; no one is enrolled).
-3. Switch lead search and audits to the worker; run the journey send runner from the worker; auto-enrollment triggers.
-4. Remaining slices: customer insights, content calendar, notifications, landing pages (Puck), ads and social, agency mode, public API and MCP.
-5. Rest of slice 0: deploy the worker to Fly.io (ask first), Polar billing, Resend, GlitchTip, backups. Enforce `signups_open` and `monthly_credits` settings.
-6. Push the code (owner's OK), then create the Vercel project and add its URL to Supabase redirects.
+Round 3 (2026-11-29) added, all migrated to climbos-dev (000000-200000): lead depth (people, email checks, scoring, lists, CSV), ads (Meta/Google, owner-approved spend, caps, guard), social posting (Bluesky + OAuth for LinkedIn/X/Meta/Threads, publish runner), Polar billing, AI strategist (credits or own key), public API + MCP + webhooks, ops (GlitchTip/Sentry SDK, Uptime Kuma, /api/health, deploy runbook, policies, security headers), polish (⌘K search, mobile nav, grouped nav, /workspaces agency view, Livoform, sending domains), Google disconnect, final logos, and "climbOS" naming in all prose. Code is pushed to GitHub `main`.
+
+Vercel: project `climbos` (team faisalibnislam), root `apps/web`, Node 22, iad1, GitHub connected. `NEXT_PUBLIC_SUPABASE_URL` and `GOOGLE_CLIENT_ID` are set. The first preview build failed only because `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is missing.
+
+Owner to do:
+1. Vercel env (Settings → Environment Variables): add `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `CONNECTIONS_KEY`, `UNSUBSCRIBE_SECRET`, `GOOGLE_CLIENT_SECRET`, `PAGESPEED_API_KEY` (copy from `apps/web/.env.local`), then redeploy. Then add the Vercel URL to Supabase Auth redirect URLs and the Google OAuth client (see `docs/deploy.md`).
+2. Approve or reject the test journey "Review request" in Approvals; ignore the "CSP test page" draft landing page.
+3. Accounts and approvals: Polar products, token and webhook; Resend domain and key; Anthropic key in the admin console (and grant credits); Meta Business Verification + Marketing API App Review; Google Ads developer token; developer apps for LinkedIn, X and Threads; Livoform OAuth client; rename the Google consent screen to "climbOS"; legal entity name and address on the privacy and terms pages.
+4. Fly.io worker: `fly launch --no-deploy` from `apps/worker`, `fly secrets set DATABASE_URL=... SUPABASE_URL=... SUPABASE_SECRET_KEY=... CONNECTIONS_KEY=... UNSUBSCRIBE_SECRET=...` (values only you have), `fly deploy`, then set `WORKER_ENABLED=true` on Vercel.
+
+Still to build:
+- OAuth connect for Meta Ads and Google Ads (start routes are stubs), alt-text inputs and video for social, OpenOutreach bridge (stub), nightly backup job, migration history (`supabase migration repair`), deep links from ⌘K to deals/plan items, retry/cleanup jobs (stuck AI runs, old webhook deliveries), and the AI quality benchmark.
+- Check every `// verify:` mark (Polar, BetterContact, Meta/Google Ads, social networks, Livoform) against live docs before turning each on.
+- Two admin error messages in the already-applied admin migration still say "Climbos".
 
 ## Change log
 
+- 2026-11-29 — Round 3: leads depth, ads, social posting, billing, AI strategist, public API/MCP, ops prep, polish, Google disconnect, final logos, climbOS naming; all migrations applied; code pushed; Vercel project created.
 - 2026-11-29 — Added customer insights, content calendar, landing pages and notifications; moved the journey runner to `@climbos/journeys` on the worker; applied all migrations; verified Google Measure sync and PageSpeed.
 - 2026-11-29 — Added Money, Forecast, Journeys, Experiments, the background worker and CI; applied the journeys, experiments and worker migrations to climbos-dev.
 - 2026-11-29 — Built slices 1–3 (growth plan, leads, partners), Measure, the staff admin console and the metrics, forecast, commerce and messaging packages; applied all migrations to climbos-dev; fixed lead search timing out on slow public Overpass servers.
