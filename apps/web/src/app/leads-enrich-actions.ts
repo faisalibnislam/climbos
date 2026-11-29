@@ -143,6 +143,19 @@ export async function deleteList(fd: FormData): Promise<void> {
   refresh();
 }
 
+// ---------- signals ----------
+
+/** Marks a company's signals as seen (for the whole workspace). */
+export async function markSignalsSeen(fd: FormData): Promise<void> {
+  const r = await editable(String(fd.get("slug") ?? ""));
+  if ("error" in r) return;
+  const id = String(fd.get("id") ?? "");
+  if (!UUID.test(id)) return;
+  const supabase = await createClient();
+  await supabase.rpc("mark_company_signals_seen", { company: id });
+  refresh();
+}
+
 // ---------- settings ----------
 
 const listField = (fd: FormData, name: string) =>

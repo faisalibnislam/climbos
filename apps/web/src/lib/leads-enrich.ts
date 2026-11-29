@@ -5,11 +5,15 @@ import "server-only";
 // signed-in user's Supabase client so row-level security applies.
 //
 // Inline runs never use paid lookups: those only run on the worker, where
-// the monthly cap is enforced across the whole job.
+// the monthly cap is enforced across the whole job. The free hiring and
+// company-facts steps run here too (Companies House and SEC EDGAR only when
+// COMPANIES_HOUSE_API_KEY and SEC_USER_AGENT are set for the web app).
 
 import {
   enrichCompanyPeople,
   enrichmentSentence,
+  findHiring,
+  lookupCompanyFacts,
   nodeMxResolver,
   planEnrichmentWrite,
   reacherVerify,
@@ -57,7 +61,12 @@ export async function enrichCompanyInline(
   trigger: "manual" | "bulk" = "manual",
 ): Promise<InlineResult> {
   const [{ data: company }, { data: contacts }, profile] = await Promise.all([
-    supabase.from("companies").select("id, name, website, domain, email, phone, address, city, country, category, enrichment").eq("id", companyId).eq("workspace_id", workspaceId).maybeSingle(),
+    supabase
+      .from("companies")
+      .select("id, name, website, domain, email, phone, address, city, postcode, country, category, enrichment, hiring, facts")
+      .eq("id", companyId)
+      .eq("workspace_id", workspaceId)
+      .maybeSingle(),
     supabase.from("contacts").select("id, full_name, email, email_status, linkedin_url, enrichment").eq("company_id", companyId).eq("workspace_id", workspaceId),
     loadScoreProfile(supabase, workspaceId),
   ]);
@@ -74,9 +83,17 @@ export async function enrichCompanyInline(
   };
   if (!company.website) return fail("This company has no website to read.");
 
+  const registry = { companiesHouseKey: process.env.COMPANIES_HOUSE_API_KEY?.trim() || null, secUserAgent: process.env.SEC_USER_AGENT?.trim() || null };
   const outcome = await enrichCompanyPeople(
-    { name: company.name, website: company.website, domain: company.domain },
-    { resolveMx: nodeMxResolver, reacher: reacherFromEnv(), allowPaid: false, maxPeople: 12 },
+    { name: company.name, website: company.website, domain: company.domain, country: company.country, postcode: company.postcode, city: company.city },
+    {
+      resolveMx: nodeMxResolver,
+      reacher: reacherFromEnv(),
+      allowPaid: false,
+      maxPeople: 12,
+      findHiring: (boards) => findHiring(boards),
+      findFacts: (c) => lookupCompanyFacts(c, registry),
+    },
   ).catch((e: unknown) => ({ error: e instanceof Error ? e.message : "Enrichment failed." }));
   if ("error" in outcome) return fail(outcome.error);
   const at = new Date().toISOString();
@@ -133,6 +150,9 @@ export async function enrichCompanyInline(
       .map((u) => supabase.from("contacts").update({ ...u.patch, updated_at: at }).eq("id", u.id).eq("workspace_id", workspaceId)),
   );
   await supabase.from("enrichment_log").insert(plan.log.map((l) => logRow(l, l.contactKey ? (ids.get(l.contactKey) ?? null) : null)));
+  if (plan.signals.length) {
+    await supabase.rpc("record_company_signals", { company: companyId, signals: plan.signals.map((s) => ({ kind: s.kind, title: s.title.slice(0, 300), detail: s.detail })) });
+  }
   await supabase.from("enrichment_runs").update({ status: "done", cost_credits: plan.costCredits, summary: plan.summary, finished_at: at }).eq("id", run.id);
   await supabase.from("activities").insert({
     workspace_id: workspaceId,
@@ -147,7 +167,7 @@ export async function enrichCompanyInline(
 
 const RESCORE_PAGE = 1000;
 const ID_CHUNK = 100;
-const COMPANY_COLUMNS = "id, category, city, country, address, website, email, phone, tech, contacts(email_status)";
+const COMPANY_COLUMNS = "id, category, city, country, address, website, email, phone, tech, facts, hiring, contacts(email_status)";
 
 /**
  * Re-scores companies from what is already stored (no fetching): reads them a

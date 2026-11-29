@@ -13,6 +13,7 @@ export const PROVIDERS = [
   { value: "pagespeed", label: "PageSpeed Insights" },
   { value: "serper", label: "Serper (web search for LinkedIn profiles)" },
   { value: "brave_search", label: "Brave Search (web search for LinkedIn profiles)" },
+  { value: "companies_house", label: "Companies House (UK company facts and directors)" },
 ] as const;
 export type Provider = (typeof PROVIDERS)[number]["value"];
 

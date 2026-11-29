@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { SCORE_WEIGHTS } from "@climbos/leads";
+import { SCORE_BONUS, SCORE_WEIGHTS } from "@climbos/leads";
 import { Card } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -15,7 +15,7 @@ export const maxDuration = 60;
 const FACTOR_TEXT: Record<keyof typeof SCORE_WEIGHTS, string> = {
   category: "Their category matches one you sell to",
   location: "They are in one of your locations",
-  size: "Team size on their site is in your range",
+  size: "Team size is in your range (employees from open registries, else people on their site)",
   tech: "They use the tools you look for",
   email: "A verified work email (about half for an unverified one)",
   phone: "A published phone number",
@@ -77,6 +77,10 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
               <span className="text-fg-2">{FACTOR_TEXT[k]}</span>
             </li>
           ))}
+          <li className="flex gap-2 text-xs">
+            <span className="tnum w-8 shrink-0 text-right text-fg">+{SCORE_BONUS.hiring}</span>
+            <span className="text-fg-2">Bonus: open roles on their public job board (the score still tops out at 100)</span>
+          </li>
         </ul>
         <p className="text-xs text-fg-3">Factors without targets give everyone half their points, so they don&apos;t change the order.</p>
       </Card>

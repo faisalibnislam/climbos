@@ -105,7 +105,7 @@ describe("crontab", () => {
   it("parses and only names tasks that exist", () => {
     const items = parseCrontab(CRONTAB);
     const handlers = buildHandlers({ db: {} as Database, log, leads: {} as any, audits: {} as any });
-    expect(items.map((i) => i.task).sort()).toEqual(["ads_guard", "ads_launch", "ads_sync", "deliver_webhooks", "expire_stuck_ai_runs", "journey_tick", "openoutreach_sync", "prune_old_rows", "publish_due_posts", "refresh_plan_credits", "sweep_job_requests", "worker_cleanup"]);
+    expect(items.map((i) => i.task).sort()).toEqual(["ads_guard", "ads_launch", "ads_sync", "deliver_webhooks", "expire_stuck_ai_runs", "journey_tick", "openoutreach_sync", "prune_old_rows", "publish_due_posts", "refresh_plan_credits", "sweep_job_requests", "watch_signals", "worker_cleanup"]);
     for (const i of items) expect(handlers[i.task]).toBeTypeOf("function");
   });
 
@@ -122,6 +122,7 @@ describe("crontab", () => {
     expect(byTask.ads_launch?.queueName).toBe(QUEUES.ads);
     expect(byTask.ads_sync?.queueName).toBe(QUEUES.ads);
     expect(byTask.ads_guard?.queueName).toBe(QUEUES.adsGuard);
+    expect(byTask.watch_signals?.queueName).toBe(QUEUES.signals);
     expect(byTask.publish_due_posts?.queueName).toBe(QUEUES.publish);
     expect(byTask.openoutreach_sync?.queueName).toBe(QUEUES.outreach);
     expect(byTask.deliver_webhooks?.queueName).toBe(QUEUES.webhooks);

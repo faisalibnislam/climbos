@@ -38,7 +38,7 @@ export {
 } from "./bettercontact";
 export { runWaterfall, findPersonEmail, type StepLog, type WaterfallStep, type EmailFinding, type PersonEmailInput, type PersonEmailDeps } from "./waterfall";
 export { enrichCompanyPeople, matchEmailToPerson, type CompanyEnrichment, type EnrichCompanyDeps, type FoundPerson } from "./people";
-export { scoreLead, profileFromBusiness, scoreProfileFrom, scoreStoredCompany, SCORE_WEIGHTS, type ScoreInput, type ScoreProfile, type LeadScore, type ScoreReason, type StoredCompany } from "./score";
+export { scoreLead, profileFromBusiness, scoreProfileFrom, scoreStoredCompany, SCORE_WEIGHTS, SCORE_BONUS, type ScoreFactor, type ScoreInput, type ScoreProfile, type LeadScore, type ScoreReason, type StoredCompany } from "./score";
 export {
   parseCsv,
   toCsv,
@@ -57,3 +57,31 @@ export {
 } from "./csv";
 export { politeMap, type PoliteOptions, type PoliteResult } from "./polite";
 export { enrichmentSentence, planEnrichmentWrite, type EnrichmentWrite, type ExistingCompany, type ExistingContact, type ContactWrite, type LogWrite, type Provenance } from "./persist";
+
+// Buying signals: public job boards, website changes. Company facts from open registries.
+export {
+  detectAtsBoards,
+  fetchHiring,
+  findHiring,
+  summariseJobs,
+  parseGreenhouse,
+  parseLever,
+  parseAshby,
+  parseWorkable,
+  describeHiring,
+  hiringSignal,
+  PROVIDER_LABEL,
+  type AtsBoard,
+  type AtsProvider,
+  type HiringSummary,
+  type HiringOptions,
+  type SignalDraft,
+} from "./hiring";
+export { snapshotSite, normalisePageText, hashText, hashBasis, changeSnippet, pageChangeSignal, SNAPSHOT_CHARS, type PageSnapshot, type SiteSnapshot, type WatchedPageKind, type SnapshotOptions } from "./watch";
+export { watchPagesFromLinks } from "./website";
+export { employeeRange, mergeFacts, type CompanyFacts, type FactField, type FactSource } from "./facts";
+export { lookupCompanyFacts, type RegistryCompany, type RegistryDeps, type RegistryOutcome } from "./registry";
+export { wikidataLookup, parseWikidata, wikidataQuery, websiteVariants } from "./wikidata";
+export { companiesHouseLookup, pickCompaniesHouseMatch, parseDirectors, parseCompaniesHouseProfile, officerDisplayName, sicDescription, isUkCompany, companiesHouseUrl, type Director } from "./companies-house";
+export { edgarLookup, cachedEdgarTickers, matchTicker, parseTickers, parseSubmissions, mayBeUsCompany, secCompanyUrl, type EdgarTicker } from "./edgar";
+export { nameSimilarity, normaliseCompanyName, domainMatchesName } from "./company-names";

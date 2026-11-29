@@ -6,6 +6,8 @@
 // Consent: people found on a website are business contacts with consent
 // 'none'. Nothing here ever raises consent.
 
+import { mergeFacts, type CompanyFacts } from "./facts";
+import { hiringSignal, type HiringSummary, type SignalDraft } from "./hiring";
 import type { CompanyEnrichment } from "./people";
 import { scoreLead, type LeadScore, type ScoreProfile } from "./score";
 import { toDbStatus } from "./verify";
@@ -22,6 +24,11 @@ export type ExistingCompany = {
   country: string | null;
   category: string | null;
   enrichment: Record<string, unknown> | null;
+  postcode?: string | null;
+  /** The last job-board summary (companies.hiring). */
+  hiring?: HiringSummary | null;
+  /** Facts from open registries so far (companies.facts). */
+  facts?: CompanyFacts | null;
 };
 
 export type ExistingContact = {
@@ -50,7 +57,7 @@ export type ContactWrite = {
   email_checked_at: string | null;
   phone: string | null;
   enrichment: Record<string, Provenance>;
-  source: { kind: "website"; url: string };
+  source: { kind: "website" | "companies_house"; url: string };
 };
 
 export type LogWrite = {
@@ -74,8 +81,23 @@ export type EnrichmentWrite = {
   log: LogWrite[];
   score: LeadScore;
   costCredits: number;
-  summary: { people_found: number; people_added: number; emails_found: number; phones_found: number; verified: number; pattern: string | null; score: number };
+  /** Buying signals this enrichment noticed (hiring, registry changes). */
+  signals: SignalDraft[];
+  summary: {
+    people_found: number;
+    people_added: number;
+    emails_found: number;
+    phones_found: number;
+    verified: number;
+    pattern: string | null;
+    score: number;
+    open_roles?: number | null;
+    signals?: number;
+  };
 };
+
+/** A director appointed this recently is news (a new decision maker). */
+const NEW_DIRECTOR_DAYS = 90;
 
 const PAID_SOURCES = new Set(["bettercontact"]);
 const STATUS_RANK: Record<string, number> = { valid: 3, risky: 2, unverified: 1, invalid: 0 };
@@ -137,7 +159,27 @@ export function planEnrichmentWrite(input: {
     patch.email_pattern = { pattern: outcome.pattern.pattern, confidence: outcome.pattern.confidence, examples: outcome.pattern.examples.slice(0, 5) };
     enrichment.email_pattern = free({ confidence: outcome.pattern.confidence });
   }
+  // Hiring: undefined means the board wasn't checked (or failed), so the last summary stays.
+  if (outcome.hiring !== undefined) {
+    patch.hiring = outcome.hiring;
+    enrichment.hiring = { source: "hiring", at, cost_credits: 0, ...(outcome.hiring ? { url: outcome.hiring.board_url } : {}) } satisfies Provenance;
+  }
+  let registryFacts: CompanyFacts | null = company.facts ?? null;
+  if (outcome.registry && Object.keys(outcome.registry.facts).length) {
+    registryFacts = mergeFacts(company.facts, outcome.registry.facts);
+    patch.facts = registryFacts;
+    enrichment.facts = { source: "registries", at, cost_credits: 0 } satisfies Provenance;
+  }
   patch.enrichment = enrichment;
+
+  const signals: SignalDraft[] = [];
+  const hired = hiringSignal(company.hiring, outcome.hiring);
+  if (hired) signals.push(hired);
+  const before = company.facts?.status;
+  const after = outcome.registry?.facts.status;
+  if (before && after && before.source === after.source && before.value !== after.value) {
+    signals.push({ kind: "registry", title: `Company status changed: ${before.value} to ${after.value}`, detail: { source: after.source, url: after.url ?? null, before: before.value, after: after.value } });
+  }
 
   const byName = new Map(input.existingContacts.filter((c) => c.full_name).map((c) => [keyOf(c.full_name!), c]));
   const byEmail = new Map(input.existingContacts.filter((c) => c.email).map((c) => [c.email!.toLowerCase(), c]));
@@ -164,7 +206,7 @@ export function planEnrichmentWrite(input: {
       phone: p.phone,
       enrichment: {
         ...(e ? { email: emailProvenance(e, at, p.costCredits, e.source === "website" ? p.foundOn : undefined) } : {}),
-        role: { source: "website", at, cost_credits: 0, url: p.foundOn },
+        role: { source: p.source ?? "website", at, cost_credits: 0, url: p.foundOn },
         ...(p.linkedin
           ? {
               linkedin_url:
@@ -175,8 +217,12 @@ export function planEnrichmentWrite(input: {
           : {}),
         ...(p.phone ? { phone: { source: "bettercontact", at, cost_credits: p.costCredits } } : {}),
       },
-      source: { kind: "website", url: p.foundOn },
+      source: { kind: p.source ?? "website", url: p.foundOn },
     };
+    const recent = p.source === "companies_house" && p.appointedOn && Date.parse(at) - Date.parse(p.appointedOn) <= NEW_DIRECTOR_DAYS * 86_400_000;
+    if (recent && !byName.has(key)) {
+      signals.push({ kind: "registry", title: `New director: ${p.name} (appointed ${p.appointedOn})`, detail: { source: "companies_house", url: p.foundOn, name: p.name, appointed_on: p.appointedOn } });
+    }
     log.push(...logRows(key, p.log));
     // Match by name; by email only for a contact with no name (a guessed address
     // that belongs to someone else must not merge two people).
@@ -224,6 +270,9 @@ export function planEnrichmentWrite(input: {
       tech: facts?.tech ?? [],
       peopleCount,
       bestEmailStatus: best,
+      employees: registryFacts?.employees?.count ?? null,
+      employeesSource: registryFacts?.employees?.source ?? null,
+      hiring: outcome.hiring !== undefined ? outcome.hiring : (company.hiring ?? null),
     },
     input.profile,
   );
@@ -239,6 +288,7 @@ export function planEnrichmentWrite(input: {
     log,
     score,
     costCredits: outcome.costCredits,
+    signals: signals.slice(0, 5),
     summary: {
       people_found: outcome.people.length,
       people_added: inserts.length,
@@ -254,6 +304,8 @@ export function planEnrichmentWrite(input: {
       verified: outcome.people.filter((p) => p.email?.status === "valid").length,
       pattern: outcome.pattern?.pattern ?? null,
       score: score.score,
+      ...(outcome.hiring !== undefined ? { open_roles: outcome.hiring?.open_roles ?? 0 } : {}),
+      ...(signals.length ? { signals: Math.min(5, signals.length) } : {}),
     },
   };
 }

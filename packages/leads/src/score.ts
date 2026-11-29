@@ -10,10 +10,19 @@
 //   email     15  a verified work email (15), unverified or role address (7)
 //   phone     10  a published phone number
 //   website    5  it has a website we could read
+//   hiring    +5  a bonus: open roles on its public job board (the total still caps at 100)
 // Without targets for a factor (say, no locations set), that factor gives
 // half its points to everyone, so it neither helps nor hurts the ranking.
+// Size uses the employee count from open registries when there is one,
+// otherwise the people listed on the company's site. Hiring only appears in
+// the reasons once a job board was checked.
 
 export const SCORE_WEIGHTS = { category: 25, location: 20, size: 15, tech: 10, email: 15, phone: 10, website: 5 } as const;
+/** Bonus points on top of the weights (the score still caps at 100). */
+export const SCORE_BONUS = { hiring: 5 } as const;
+
+const SOURCE_NAME: Record<string, string> = { wikidata: "Wikidata", companies_house: "Companies House", sec_edgar: "SEC EDGAR" };
+const PROVIDER_NAME: Record<string, string> = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", workable: "Workable" };
 
 export type ScoreProfile = {
   categories: string[];
@@ -36,9 +45,15 @@ export type ScoreInput = {
   peopleCount: number;
   /** Best email status among the company and its people. */
   bestEmailStatus: "valid" | "risky" | "unverified" | "invalid" | null;
+  /** Employees from open registries (companies.facts.employees.count), when known. */
+  employees?: number | null;
+  employeesSource?: string | null;
+  /** The job-board summary: null or undefined when no board was checked or found. */
+  hiring?: { open_roles: number; provider: string; more?: boolean } | null;
 };
 
-export type ScoreReason = { factor: keyof typeof SCORE_WEIGHTS; points: number; max: number; text: string };
+export type ScoreFactor = keyof typeof SCORE_WEIGHTS | keyof typeof SCORE_BONUS;
+export type ScoreReason = { factor: ScoreFactor; points: number; max: number; text: string };
 export type LeadScore = { score: number; reasons: ScoreReason[] };
 
 const norm = (s: string) =>
@@ -72,8 +87,8 @@ function matches(value: string | null, targets: string[]): string | null {
 
 export function scoreLead(c: ScoreInput, profile: ScoreProfile): LeadScore {
   const reasons: ScoreReason[] = [];
-  const W = SCORE_WEIGHTS;
-  const add = (factor: keyof typeof W, points: number, text: string) => reasons.push({ factor, points: Math.round(points), max: W[factor], text });
+  const W = { ...SCORE_WEIGHTS, ...SCORE_BONUS };
+  const add = (factor: ScoreFactor, points: number, text: string) => reasons.push({ factor, points: Math.round(points), max: W[factor], text });
 
   if (!profile.categories.length) add("category", W.category / 2, "No target categories set yet.");
   else {
@@ -89,7 +104,16 @@ export function scoreLead(c: ScoreInput, profile: ScoreProfile): LeadScore {
 
   const min = profile.minPeople ?? null;
   const max = profile.maxPeople ?? null;
-  if (min === null && max === null) {
+  const employees = c.employees && c.employees > 0 ? Math.round(c.employees) : null;
+  const from = c.employeesSource ? ` (${SOURCE_NAME[c.employeesSource] ?? c.employeesSource})` : "";
+  if (employees !== null) {
+    const n = employees.toLocaleString("en");
+    if (min === null && max === null) add("size", W.size * 0.67, `About ${n} employees${from}.`);
+    else {
+      const inRange = (min === null || employees >= min) && (max === null || employees <= max);
+      add("size", inRange ? W.size : W.size / 5, `About ${n} employees${from}${inRange ? ", in the wanted range" : ", outside the wanted range"}.`);
+    }
+  } else if (min === null && max === null) {
     add("size", c.peopleCount > 0 ? W.size * 0.67 : W.size / 2, c.peopleCount > 0 ? `${c.peopleCount} people listed on their site.` : "Size unknown.");
   } else if (c.peopleCount === 0) add("size", W.size / 3, "Size unknown (no team listed).");
   else {
@@ -110,6 +134,11 @@ export function scoreLead(c: ScoreInput, profile: ScoreProfile): LeadScore {
 
   add("phone", c.phone ? W.phone : 0, c.phone ? "Has a published phone number." : "No phone.");
   add("website", c.website ? W.website : 0, c.website ? "Has a website." : "No website.");
+  if (c.hiring) {
+    const board = PROVIDER_NAME[c.hiring.provider] ?? c.hiring.provider;
+    const n = c.hiring.open_roles;
+    add("hiring", n > 0 ? W.hiring : 0, n > 0 ? `Hiring: ${n}${c.hiring.more ? "+" : ""} open role${n === 1 && !c.hiring.more ? "" : "s"} on ${board}.` : `No open roles on their ${board} job board.`);
+  }
 
   const score = Math.max(0, Math.min(100, reasons.reduce((n, r) => n + r.points, 0)));
   return { score, reasons };
@@ -159,6 +188,8 @@ export type StoredCompany = {
   phone: string | null;
   tech: { name: string }[] | null;
   contacts: { email_status: string | null }[] | null;
+  facts?: { employees?: { count?: number | null; source?: string } } | null;
+  hiring?: { open_roles: number; provider: string; more?: boolean } | null;
 };
 
 const EMAIL_RANK: Record<string, number> = { valid: 3, risky: 2, unverified: 1, invalid: 0 };
@@ -182,6 +213,9 @@ export function scoreStoredCompany(c: StoredCompany, profile: ScoreProfile): Lea
       tech: c.tech ?? [],
       peopleCount: people.length,
       bestEmailStatus: best ?? (c.email ? "unverified" : null),
+      employees: c.facts?.employees?.count ?? null,
+      employeesSource: c.facts?.employees?.source ?? null,
+      hiring: c.hiring ?? null,
     },
     profile,
   );
