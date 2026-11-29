@@ -51,10 +51,10 @@ Plan and handoff updates may be pushed without asking (owner, 2026-11-29). The o
 
 Round 3 (2026-11-29) added, all migrated to climbos-dev (000000-200000): lead depth (people, email checks, scoring, lists, CSV), ads (Meta/Google, owner-approved spend, caps, guard), social posting (Bluesky + OAuth for LinkedIn/X/Meta/Threads, publish runner), Polar billing, AI strategist (credits or own key), public API + MCP + webhooks, ops (GlitchTip/Sentry SDK, Uptime Kuma, /api/health, deploy runbook, policies, security headers), polish (⌘K search, mobile nav, grouped nav, /workspaces agency view, Livoform, sending domains), Google disconnect, final logos, and "climbOS" naming in all prose. Code is pushed to GitHub `main`.
 
-Vercel: project `climbos` (team faisalibnislam), root `apps/web`, Node 22, iad1, GitHub connected. `NEXT_PUBLIC_SUPABASE_URL` and `GOOGLE_CLIENT_ID` are set. The first preview build failed only because `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is missing.
+Live: **climbos.app runs this app** (owner approved 2026-11-29; the old app was retired). Vercel project `climbos` (prj_EFrNvNdASbUb8ORfieUxarZbFEsM, team faisalibnislam) was the legacy app's project; it now builds `apps/web` from `faisalibnislam/climbos` on Node 22 in iad1. Env set: Supabase URL and publishable key, secret key, CONNECTIONS_KEY, UNSUBSCRIBE_SECRET, Google client id and secret, PageSpeed key, APP_URL. Legacy env vars (Convex, CLIMBOS_SERVER_SECRET, NEXT_PUBLIC_SITE_URL, NEXT_PUBLIC_AUTH_GOOGLE_ENABLED) are still on the project and unused. It still points at **climbos-dev**; move to a `climbos-prod` Supabase project before real customers. Supabase Site URL is https://climbos.app with redirects for climbos.app, www and localhost; the Google OAuth client has the climbos.app Measure callback.
 
 Owner to do:
-1. Vercel env (Settings → Environment Variables): add `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `CONNECTIONS_KEY`, `UNSUBSCRIBE_SECRET`, `GOOGLE_CLIENT_SECRET`, `PAGESPEED_API_KEY` (copy from `apps/web/.env.local`), then redeploy. Then add the Vercel URL to Supabase Auth redirect URLs and the Google OAuth client (see `docs/deploy.md`).
+1. Sign in on https://climbos.app to confirm Google sign-in works there.
 2. Approve or reject the test journey "Review request" in Approvals; ignore the "CSP test page" draft landing page.
 3. Accounts and approvals: Polar products, token and webhook; Resend domain and key; Anthropic key in the admin console (and grant credits); Meta Business Verification + Marketing API App Review; Google Ads developer token; developer apps for LinkedIn, X and Threads; Livoform OAuth client; rename the Google consent screen to "climbOS"; legal entity name and address on the privacy and terms pages.
 4. Fly.io worker: `fly launch --no-deploy` from `apps/worker`, `fly secrets set DATABASE_URL=... SUPABASE_URL=... SUPABASE_SECRET_KEY=... CONNECTIONS_KEY=... UNSUBSCRIBE_SECRET=...` (values only you have), `fly deploy`, then set `WORKER_ENABLED=true` on Vercel.
@@ -66,6 +66,7 @@ Still to build:
 
 ## Change log
 
+- 2026-11-29 — climbos.app now serves the rebuilt app (Vercel production deploy); Supabase and Google redirect URLs updated.
 - 2026-11-29 — Round 3: leads depth, ads, social posting, billing, AI strategist, public API/MCP, ops prep, polish, Google disconnect, final logos, climbOS naming; all migrations applied; code pushed; Vercel project created.
 - 2026-11-29 — Added customer insights, content calendar, landing pages and notifications; moved the journey runner to `@climbos/journeys` on the worker; applied all migrations; verified Google Measure sync and PageSpeed.
 - 2026-11-29 — Added Money, Forecast, Journeys, Experiments, the background worker and CI; applied the journeys, experiments and worker migrations to climbos-dev.
