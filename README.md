@@ -23,10 +23,10 @@ Climbos connects to a business's website, store, ads and email, works out what i
 
 ## How it's built
 
-Next.js on Vercel, Convex for the backend, Google sign-in and Resend for email. AI is included, and you can also use your own provider key.
+Next.js on Vercel, Convex for the backend, Google sign-in and Resend for email, plus open-source tools such as Crawl4AI, StatsForecast, Crawlee and code from OpenSEO, Postiz and Dub. AI is included, and you can also use your own provider key.
 
 Climbos runs as a hosted service at [climbos.app](https://climbos.app). The code is public so anyone can read how it works, but there is no supported self-hosted release.
 
 ## Licence
 
-[AGPL-3.0-or-later](LICENSE). The Climbos name and logo are not covered by the licence.
+[AGPL-3.0-or-later](LICENSE). The Climbos name and logo are not covered by the licence. Code adapted from other open-source projects is credited in [NOTICE](NOTICE).

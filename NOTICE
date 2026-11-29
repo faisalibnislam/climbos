@@ -1,0 +1,14 @@
+Climbos
+Copyright (c) 2026 the Climbos authors. Licensed under AGPL-3.0-or-later (see LICENSE).
+
+Third-party code
+================
+
+Files ported from other open-source projects keep their original copyright
+notice at the top of the file and are listed here with their licence.
+
+No third-party code has been ported yet. Planned sources (see docs/Plan.md, section 4.3):
+- OpenSEO, MIT, Copyright (c) 2026 Ben Senescu, https://github.com/every-app/open-seo
+- Postiz, AGPL-3.0, https://github.com/gitroomhq/postiz-app
+- Dub, AGPL-3.0 (excluding its (ee) folders), Copyright (c) 2024-present Dub Technologies, Inc., https://github.com/dubinc/dub
+- GrowthBook, MIT (excluding its enterprise folders), Copyright (c) 2025 GrowthBook, Inc., https://github.com/growthbook/growthbook

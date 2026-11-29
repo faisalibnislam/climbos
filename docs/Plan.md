@@ -9,7 +9,8 @@ Status: plan only, nothing built. Written 2026-11-29. This is a fresh start: no 
 | Starting point | **From scratch**, in this repository, public from the first commit |
 | Licence | **AGPL-3.0-or-later**, code public on GitHub |
 | Who runs it | **Only us, at climbos.app.** No self-hosted release. |
-| Hosting | **Vercel** (Next.js) + **Convex** cloud (backend, database, jobs) |
+| Hosting | **Vercel** (Next.js) + **Convex** cloud (backend, database, jobs), plus **one small worker server** for open-source Python tools (section 4.3) |
+| Open-source projects | **Use them directly wherever they fit**: as libraries, on the worker server, or by porting their code into Climbos with credit (section 4.3) |
 | Sign-in | **Login with Google** |
 | Email | **Resend** |
 | AI | **Included by default, paid with credits; bring-your-own-key as an advanced option.** Any provider behind one layer. |
@@ -84,9 +85,10 @@ A business with no connected money source still gets a plan, with every figure m
 | Auth | Convex Auth 2.x with Google only (Apache-2.0 ✔) | Sign-in asks only for name and email, so it needs no Google review. Data connections are separate consents. |
 | Email | Resend through `@convex-dev/resend` (queued, idempotent sends, delivery webhooks) | Opted-in email only |
 | AI | Vercel AI SDK (`ai` 7, Apache-2.0 ✔), optionally `@convex-dev/agent` | One provider layer for Claude, OpenAI, Gemini and others |
-| Crawling | Plain fetch + HTML parsing in Convex actions for most pages; a crawl API (Firecrawl or similar) for JavaScript-heavy sites | No headless browser inside Convex: actions have 512 MiB and 10 minutes ✔ |
+| Crawling | Crawlee's HTTP crawler in Convex actions for most pages; Crawl4AI on the worker server for JavaScript-heavy sites | No headless browser inside Convex: actions have 512 MiB and 10 minutes ✔ |
 | SEO data | Search Console, PageSpeed/CrUX (free); DataForSEO (pay per call) | Metered per workspace |
-| Forecasting | TypeScript (seasonal naive, exponential smoothing, Theta) with backtests | Daily series are small. No Python service at first. |
+| Forecasting | StatsForecast (and MLForecast later) on the worker server, with backtests | A simple TypeScript fallback if the worker is down |
+| Worker server | One container host (Fly.io or Railway, to choose) running a private Python API: Crawl4AI, StatsForecast, MLForecast, Obsei, changedetection.io | Only Convex calls it, with a shared secret; no customer data stored there; jobs are idempotent |
 | Billing | Polar: subscriptions, credit top-ups, webhooks into a credit ledger in Convex | Behind a billing adapter. Usage metering details ? |
 | Tests | Vitest + convex-test, Playwright | Tenancy and approval tests are release blockers |
 
@@ -116,6 +118,48 @@ Every integration is an adapter that declares what it can do. No module may assu
 | 1 | Search Console, GA4, Shopify, WooCommerce, Stripe, WordPress, Livoform, CSV |
 | 2 | Google Ads, Meta Ads, Google Business Profile, YouTube, Instagram, Slack (alerts) |
 | 3 | HubSpot, LinkedIn Ads, Xero and QuickBooks, Google Calendar and Calendly, Webflow |
+
+### 4.3 Open-source projects and how each is used
+
+Checked 2026-11-29 (licence, language, last activity on GitHub). The rule: use a project directly wherever it fits our platform, keep its licence and credit, and never copy code from a project's commercial ("ee" or "enterprise") folders, which are not open source.
+
+**Run as-is on the worker server** (Python, so it can't run on Vercel or Convex)
+
+| Project | Licence | Used for |
+|---|---|---|
+| Crawl4AI | Apache-2.0 | Crawling JavaScript-heavy sites for SEO audits and competitor research (modules 1, 2, 8) |
+| StatsForecast, MLForecast | Apache-2.0 | Revenue, demand and repeat-purchase forecasts with ranges (module 9) |
+| Obsei | Apache-2.0 | Collecting public feedback: app-store reviews, Reddit and similar sources (modules 1, 12) |
+| changedetection.io | Apache-2.0 | Watching competitor pages for price, promotion and content changes, through its API (modules 7, 8) |
+
+**Used as libraries inside Climbos**
+
+| Project | Licence | Used for |
+|---|---|---|
+| Crawlee | Apache-2.0 | Fast HTTP crawling in Convex actions (module 2) |
+| Lighthouse | Apache-2.0 | Run for us by Google's PageSpeed API and DataForSEO (module 2) |
+| GrowthBook SDK (`@growthbook/growthbook`) | MIT | Assigning visitors to variants in on-site experiments (module 11) |
+| LangGraph.js (`@langchain/langgraph`) | MIT | Candidate for the strategist's multi-step reasoning, if Convex workflows alone aren't enough (module 10) |
+| PostHog SDKs (`posthog-node`) | MIT | Optional connection for customers who already use PostHog (module 5) |
+| Activepieces pieces (`@activepieces/piece-*`) | MIT | Candidate source of long-tail integrations; running pieces outside Activepieces isn't officially supported, so test first (module 3) |
+| Twenty SDK (`twenty-sdk`) | MIT | Optional CRM connection (module 4) |
+
+**Code ported into Climbos** (keeping each file's copyright notice, listed in `NOTICE`)
+
+| Project | Licence | What we take | What we can't take |
+|---|---|---|---|
+| OpenSEO | MIT | Audit checks, crawler helpers, DataForSEO client and costs, AI-visibility scoring (section 5, module 2) | Its name and icon |
+| Postiz | AGPL-3.0 | Its 36 social network adapters (Facebook, Instagram, LinkedIn, X, TikTok, YouTube, Pinterest, Threads, Reddit, Google Business Profile and more) for social posting (module 4). We still need our own approved app with each network. | — |
+| Dub | AGPL-3.0 outside its `(ee)` folders | Short links, QR codes and click analytics for tracked links (modules 4, 6) | Conversion tracking, Stripe and Shopify sale tracking, and its enterprise features: these are in Dub's commercial `(ee)` folders, so Climbos writes its own sale attribution, commissions and payouts |
+| GrowthBook stats engine | MIT outside its `enterprise` folders | The Bayesian and frequentist test maths, ported from Python to TypeScript or run on the worker server (module 11) | Its enterprise features |
+
+**Read for ideas only**
+
+SEOnaut (Go), InfluenceX (MIT, very early: 23 stars), Unlighthouse (needs a browser; PageSpeed covers it), Formbricks (Livoform is our forms provider), Chatwoot, Twenty, Frappe CRM, Mautic, Listmonk, Matomo (their data models and workflows inform modules 4, 5 and 12).
+
+**Not used**
+
+Temporal, Kestra, Huginn (Convex workflows do this), Metabase (charts are built into Climbos), dlt, dbt (the metric layer replaces them), CrewAI, LiteLLM (the Vercel AI SDK covers providers), Scrapy (Crawlee and Crawl4AI instead), ERPNext and Odoo (connected through their APIs later, not run), and the self-hosting infrastructure (PostgreSQL, Valkey, Redis, MinIO, SeaweedFS, Docker Compose, Caddy, Uptime Kuma). Climbos does use Docker for the worker server image.
 
 ## 5. Module by module
 
@@ -147,7 +191,7 @@ Climbos adds what OpenSEO doesn't have: content briefs and drafts (OpenSEO leave
 
 **5. Analytics and conversion optimisation.** *Data:* GA4, Shopify or WooCommerce, ad platforms, Search Console, a small first-party tracker. *First:* the daily fact store, the metric layer, a profit funnel, landing-page conversion audits. *Limits to state plainly:* attribution is from UTM links and order data; no cross-device tracking.
 
-**6. Creators, affiliates and partnerships.** *Data:* YouTube Data API (open), Instagram data for known handles, tracked links and discount codes. *First:* partner records (creators, affiliates, referrers), vetting from public stats, briefs, deal and deliverable tracking, our own tracked links and codes, a commission and payout ledger, disclosure checks, return per partner. *Later:* wider discovery if a data partner is added.
+**6. Creators, affiliates and partnerships.** *Data:* YouTube Data API (open), Instagram data for known handles, tracked links and discount codes. *First:* partner records (creators, affiliates, referrers), vetting from public stats, briefs, deal and deliverable tracking, our own tracked links (Dub's open-source link code) and codes, a commission and payout ledger (written by us, since Dub's conversion and payout code is commercial), disclosure checks, return per partner. *Later:* wider discovery if a data partner is added.
 
 **7. Paid advertising intelligence.** *Data:* Google Ads API and Meta Marketing API for the customer's own accounts; Meta Ad Library API for competitor ads in the EU and UK ✔. *Blockers:* Google Ads developer token; Meta app review and business verification. *First:* spend joined to orders for CAC, ROAS and contribution profit, creative fatigue signals, budget suggestions as Actions. *Later:* competitor ad library where the API allows.
 
@@ -161,7 +205,7 @@ Climbos adds what OpenSEO doesn't have: content briefs and drafts (OpenSEO leave
 
 **12. Customer insights.** *Data:* reviews (Google Business Profile needs an access request ?), store review apps, surveys built in Livoform and sent through Resend, support email. *First:* themes with counts and quotes linked to their source, feeding modules 4, 8 and 10.
 
-**Not planned.** Self-hosting and its infrastructure; an ERP or accounting system (connect to them instead); session replay; a general web analytics product; a drag-and-drop workflow builder; contact-data enrichment; multi-agent frameworks. Each is either a product on its own or doesn't fit one hosted platform.
+**Not planned.** A self-hosted release of Climbos; an ERP or accounting system (connect to them instead); session replay; a general web analytics product; a drag-and-drop workflow builder; contact-data enrichment; multi-agent frameworks. Each is either a product on its own or doesn't fit one hosted platform.
 
 ## 6. Approvals to start in week 1
 

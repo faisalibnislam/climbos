@@ -9,7 +9,7 @@ Last updated: 2026-11-29
 Climbos is an open-source growth and marketing stack for small businesses, run as a hosted service at climbos.app. The full plan, decisions and build order are in [docs/Plan.md](docs/Plan.md).
 
 - Repository: https://github.com/faisalibnislam/climbos (public, AGPL-3.0-or-later)
-- Stack: Next.js on Vercel, Convex cloud, Google sign-in, Resend, AI through one provider layer
+- Stack: Next.js on Vercel, Convex cloud, one small worker server for Python tools, Google sign-in, Resend, AI through one provider layer
 - This repository is public. Never commit secrets, customer data or private notes.
 
 ## Current state
@@ -26,6 +26,7 @@ Plan and handoff updates may be pushed without asking (owner, 2026-11-29). Ask b
 
 ## Change log
 
+- 2026-11-29 — Decided to use open-source projects directly: a worker server for Crawl4AI, StatsForecast, MLForecast, Obsei and changedetection.io; ported code from OpenSEO, Postiz, Dub and GrowthBook; libraries such as Crawlee and the GrowthBook SDK.
 - 2026-11-29 — Reviewed OpenSEO (MIT) and added which parts to port for the SEO module, with effort estimates.
 - 2026-11-29 — Chose Livoform, connected through its OAuth API, as the forms and surveys provider.
 - 2026-11-29 — Recorded the owner's decisions: Polar, plans with credits, module 12, CLA, shared-then-own sending domain, US/UK/Canada/Australia first, three business types first.
