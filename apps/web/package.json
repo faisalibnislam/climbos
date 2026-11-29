@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@climbos/commerce": "workspace:*",
+    "@climbos/experiments": "workspace:*",
     "@climbos/forecast": "workspace:*",
     "@climbos/leads": "workspace:*",
     "@climbos/messaging": "workspace:*",
