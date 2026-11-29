@@ -8,3 +8,10 @@ node_modules/
 .claude/worktrees/
 .claude/settings.local.json
 graphify-out/
+next-env.d.ts
+*.tsbuildinfo
+coverage/
+test-results/
+playwright-report/
+supabase/.temp/
+supabase/.branches/
