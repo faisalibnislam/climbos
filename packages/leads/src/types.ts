@@ -1,0 +1,32 @@
+export type Company = {
+  name: string;
+  website: string | null;
+  domain: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  city: string | null;
+  postcode: string | null;
+  country: string | null;
+  lat: number | null;
+  lon: number | null;
+  category: string | null;
+  source: { kind: "openstreetmap"; id: string; url: string } | { kind: "website"; url: string } | { kind: "manual" };
+};
+
+export type SocialNetwork = "linkedin" | "facebook" | "instagram" | "x" | "youtube" | "tiktok";
+
+export type Tech = { name: string; category: string };
+
+export type WebsiteFacts = {
+  url: string;
+  title: string | null;
+  description: string | null;
+  emails: { address: string; kind: "generic" | "personal"; foundOn: string }[];
+  phones: { number: string; foundOn: string }[];
+  socials: { network: SocialNetwork; url: string }[];
+  people: { name: string; role: string | null; foundOn: string }[];
+  tech: Tech[];
+  contactPage: string | null;
+  address: string | null;
+};

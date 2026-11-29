@@ -1,0 +1,206 @@
+// Free website enrichment: the first step of the enrichment waterfall.
+//
+// Crawls a company's homepage plus a few likely pages on the same site and
+// records the business contact routes it publishes. Guardrails:
+// - identifies itself as ClimbosBot and obeys robots.txt;
+// - stays on the company's own host; never fetches social networks (profile
+//   URLs are only recorded);
+// - blocks private and internal addresses, caps sizes, times and page count;
+// - only business facts: emails and phones the business publishes, staff the
+//   business lists. Reviewers and article authors in markup are ignored.
+
+import robotsParser from "robots-parser";
+import { detectTech } from "./tech";
+import { classifyEmail } from "./emails";
+import { countryFromHost, extractPage, type PageLink } from "./extract";
+import { BOT_TOKEN, BlockedUrlError, assertPublicUrl, safeFetch, type FetchLike } from "./http";
+import type { Tech, WebsiteFacts } from "./types";
+
+const LIKELY_PATHS = ["/contact", "/about", "/team", "/our-team", "/people", "/staff", "/impressum"];
+const LIKELY_LINK = /\b(contact|kontakt|get-in-touch|about|team|our-team|people|staff|meet|impressum|imprint|who-we-are|leadership)\b/i;
+const CONTACT_LINK = /\b(contact|kontakt|get-in-touch|impressum|imprint)\b/i;
+const PER_REQUEST_TIMEOUT_MS = 8_000;
+const MAX_PAGE_BYTES = 1_500_000;
+const MAX_CRAWL_DELAY_S = 2;
+
+function pageKind(path: string): string {
+  if (/contact|kontakt|get-in-touch/i.test(path)) return "contact";
+  if (/impressum|imprint/i.test(path)) return "impressum";
+  if (/team|people|staff|meet|leadership/i.test(path)) return "team";
+  if (/about|who-we-are/i.test(path)) return "about";
+  return path;
+}
+
+type Robots = { isAllowed: (url: string) => boolean; crawlDelayMs: number };
+
+const ALLOW_ALL: Robots = { isAllowed: () => true, crawlDelayMs: 0 };
+const DISALLOW_ALL: Robots = { isAllowed: () => false, crawlDelayMs: 0 };
+
+async function loadRobots(origin: string, fetchImpl: FetchLike | undefined, timeoutMs: number): Promise<Robots> {
+  const robotsUrl = `${origin}/robots.txt`;
+  try {
+    const res = await safeFetch(robotsUrl, { fetch: fetchImpl, timeoutMs, maxBytes: 500_000, accept: "text/plain,*/*;q=0.5" });
+    // RFC 9309: 4xx means no rules; 5xx means assume everything is disallowed.
+    if (res.status >= 400 && res.status < 500) return ALLOW_ALL;
+    if (res.status >= 500) return DISALLOW_ALL;
+    const robots = robotsParser(robotsUrl, res.body);
+    const delay = Math.min(MAX_CRAWL_DELAY_S, robots.getCrawlDelay(BOT_TOKEN) ?? 0);
+    return {
+      // A URL robots-parser can't judge (other origin) is treated as disallowed.
+      isAllowed: (url) => robots.isAllowed(url, BOT_TOKEN) === true,
+      crawlDelayMs: delay * 1000,
+    };
+  } catch (err) {
+    if (err instanceof BlockedUrlError) throw err;
+    return DISALLOW_ALL; // unreachable robots.txt: be conservative
+  }
+}
+
+function sameSite(a: URL, b: URL): boolean {
+  const strip = (h: string) => h.toLowerCase().replace(/^www\./, "");
+  return strip(a.hostname) === strip(b.hostname);
+}
+
+function normaliseStart(raw: string): string {
+  const s = raw.trim();
+  return /^https?:\/\//i.test(s) ? s : `https://${s}`;
+}
+
+function pageKey(u: URL): string {
+  return `${u.hostname.replace(/^www\./, "")}${u.pathname.replace(/\/+$/, "") || "/"}`;
+}
+
+function emptyFacts(url: string): WebsiteFacts {
+  return { url, title: null, description: null, emails: [], phones: [], socials: [], people: [], tech: [], contactPage: null, address: null };
+}
+
+function isHtml(headers: Record<string, string>, body: string): boolean {
+  const ct = headers["content-type"];
+  if (ct) return /html|xml/i.test(ct);
+  return /<html|<body|<!doctype html/i.test(body.slice(0, 2000));
+}
+
+export async function enrichFromWebsite(
+  url: string,
+  opts: { fetch?: typeof fetch; maxPages?: number; timeBudgetMs?: number } = {},
+): Promise<WebsiteFacts> {
+  const start = await assertPublicUrl(normaliseStart(url), false); // DNS is checked inside safeFetch
+  const maxPages = Math.max(1, Math.min(20, Math.floor(opts.maxPages ?? 6)));
+  const deadline = Date.now() + Math.max(1000, opts.timeBudgetMs ?? 20_000);
+  const remaining = () => deadline - Date.now();
+  const timeout = () => Math.max(1, Math.min(PER_REQUEST_TIMEOUT_MS, remaining()));
+
+  const facts = emptyFacts(start.href);
+  let robots = await loadRobots(start.origin, opts.fetch, timeout());
+  if (!robots.isAllowed(start.href)) return facts;
+
+  // Homepage first; its redirects decide the canonical host (http -> https, apex <-> www).
+  let home;
+  try {
+    home = await safeFetch(start.href, { fetch: opts.fetch, timeoutMs: timeout(), maxBytes: MAX_PAGE_BYTES });
+  } catch (err) {
+    if (err instanceof BlockedUrlError) throw err;
+    return facts;
+  }
+  const homeUrl = new URL(home.url);
+  if (!sameSite(homeUrl, start)) return facts; // redirected off-site: not this company's site
+  if (homeUrl.origin !== start.origin) {
+    robots = await loadRobots(homeUrl.origin, opts.fetch, timeout());
+    if (!robots.isAllowed(homeUrl.href)) return facts;
+  }
+  facts.url = homeUrl.href;
+  if (home.status >= 400 || !isHtml(home.headers, home.body)) return facts;
+
+  const country = countryFromHost(homeUrl.hostname);
+  const emails = new Map<string, WebsiteFacts["emails"][number]>();
+  const phones = new Map<string, WebsiteFacts["phones"][number]>();
+  const socials = new Map<string, WebsiteFacts["socials"][number]>();
+  const people = new Map<string, WebsiteFacts["people"][number]>();
+  const tech = new Map<string, Tech>();
+  let pageCountry: string | null = null;
+
+  const absorb = (pageUrl: string, html: string, headers: Record<string, string>) => {
+    const page = extractPage(html, pageUrl, pageCountry ?? country);
+    pageCountry ??= page.country;
+    if (!facts.title && page.title) facts.title = page.title;
+    if (!facts.description && page.description) facts.description = page.description;
+    if (!facts.address && page.address) facts.address = page.address;
+    for (const address of page.emails) {
+      if (!emails.has(address)) emails.set(address, { address, kind: classifyEmail(address), foundOn: pageUrl });
+    }
+    for (const number of page.phones) if (!phones.has(number)) phones.set(number, { number, foundOn: pageUrl });
+    for (const s of page.socials) if (!socials.has(s.url.toLowerCase())) socials.set(s.url.toLowerCase(), s);
+    for (const p of page.people) {
+      const key = p.name.toLowerCase();
+      const prev = people.get(key);
+      if (!prev || (!prev.role && p.role)) people.set(key, { name: p.name, role: p.role, foundOn: prev?.foundOn ?? pageUrl });
+    }
+    for (const t of detectTech(html, headers)) if (!tech.has(t.name)) tech.set(t.name, t);
+    return page.links;
+  };
+
+  const homeLinks = absorb(homeUrl.href, home.body, home.headers);
+
+  // Pick the next pages: linked likely pages first, then the standard guesses.
+  const visited = new Set<string>([pageKey(homeUrl)]);
+  const queue: URL[] = [];
+  const queued = new Set<string>();
+  const enqueue = (u: URL) => {
+    u.hash = "";
+    const k = pageKey(u);
+    if (visited.has(k) || queued.has(k)) return;
+    queued.add(k);
+    queue.push(u);
+  };
+  const sameSiteLinks = (links: PageLink[]) =>
+    links
+      .map((l) => {
+        try {
+          return { url: new URL(l.href), text: l.text };
+        } catch {
+          return null;
+        }
+      })
+      .filter((l): l is { url: URL; text: string } => !!l && (l.url.protocol === "https:" || l.url.protocol === "http:") && sameSite(l.url, homeUrl));
+
+  for (const l of sameSiteLinks(homeLinks)) {
+    if (!facts.contactPage && (CONTACT_LINK.test(l.url.pathname) || /^\s*contact/i.test(l.text))) facts.contactPage = `${l.url.origin}${l.url.pathname}`;
+    if (LIKELY_LINK.test(l.url.pathname) || LIKELY_LINK.test(l.text)) enqueue(new URL(`${homeUrl.origin}${l.url.pathname}`));
+  }
+  // Guess the standard paths only for page kinds the homepage doesn't already link to.
+  const linkedKinds = new Set(queue.map((u) => pageKind(u.pathname)));
+  for (const p of LIKELY_PATHS) if (!linkedKinds.has(pageKind(p))) enqueue(new URL(p, homeUrl.origin));
+
+  let fetched = 1;
+  while (queue.length && fetched < maxPages && remaining() > 500) {
+    const next = queue.shift()!;
+    visited.add(pageKey(next));
+    if (!robots.isAllowed(next.href)) continue;
+    if (robots.crawlDelayMs) await new Promise((r) => setTimeout(r, Math.min(robots.crawlDelayMs, remaining())));
+    fetched++;
+    let res;
+    try {
+      res = await safeFetch(next.href, { fetch: opts.fetch, timeoutMs: timeout(), maxBytes: MAX_PAGE_BYTES });
+    } catch {
+      continue; // blocked redirect, timeout or network error: skip the page
+    }
+    const finalUrl = new URL(res.url);
+    if (res.status >= 400 || !sameSite(finalUrl, homeUrl) || !isHtml(res.headers, res.body)) continue;
+    if (finalUrl.href !== next.href) {
+      if (!robots.isAllowed(finalUrl.href) || visited.has(pageKey(finalUrl))) continue;
+      visited.add(pageKey(finalUrl));
+    }
+    if (!facts.contactPage && CONTACT_LINK.test(finalUrl.pathname)) facts.contactPage = `${finalUrl.origin}${finalUrl.pathname}`;
+    const links = absorb(finalUrl.href, res.body, res.headers);
+    for (const l of sameSiteLinks(links)) {
+      if (/\b(team|people|staff|our-team|meet)\b/i.test(l.url.pathname)) enqueue(new URL(`${homeUrl.origin}${l.url.pathname}`));
+    }
+  }
+
+  facts.emails = [...emails.values()].sort((a, b) => Number(a.kind === "personal") - Number(b.kind === "personal"));
+  facts.phones = [...phones.values()];
+  facts.socials = [...socials.values()];
+  facts.people = [...people.values()];
+  facts.tech = [...tech.values()];
+  return facts;
+}

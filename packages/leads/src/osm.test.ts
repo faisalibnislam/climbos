@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+import { findLocalBusinesses, OSM_ATTRIBUTION } from "./index";
+import { buildOverpassQuery, tagsForCategory } from "./osm";
+import { fakeFetch, fixture } from "./test-helpers";
+
+const OVERPASS = "https://overpass.test/api/interpreter";
+
+function routesFor(nominatimHost: string, overpassFixture = "overpass-dentists.json") {
+  return fakeFetch({
+    [OVERPASS]: { body: fixture(overpassFixture), headers: { "content-type": "application/json" } },
+    ...Object.fromEntries(
+      ["Bristol", "Bristol, UK", "Bath"].map((q) => [
+        `https://${nominatimHost}/search?q=${encodeURIComponent(q).replace(/%20/g, "+")}&format=jsonv2&limit=1&addressdetails=1`,
+        { body: fixture("nominatim-bristol.json"), headers: { "content-type": "application/json" } },
+      ]),
+    ),
+  });
+}
+
+describe("category table", () => {
+  it("maps plain words, plurals and aliases to OSM tags", () => {
+    expect(tagsForCategory("dentist")).toEqual([["amenity", "dentist"], ["healthcare", "dentist"]]);
+    expect(tagsForCategory("Plumbers")).toEqual([["craft", "plumber"]]);
+    expect(tagsForCategory("estate agents")).toEqual([["office", "estate_agent"], ["shop", "estate_agent"]]);
+    expect(tagsForCategory("solicitor")).toEqual([["office", "lawyer"]]);
+    expect(tagsForCategory("gym")?.[0]).toEqual(["leisure", "fitness_centre"]);
+    expect(tagsForCategory("salon")?.[0]).toEqual(["shop", "hairdresser"]);
+    expect(tagsForCategory("cafes")).toEqual([["amenity", "cafe"]]);
+    expect(tagsForCategory("accountancy")).toEqual([["office", "accountant"]]);
+    expect(tagsForCategory("shop=bakery")).toEqual([["shop", "bakery"]]);
+    expect(tagsForCategory("kombucha brewery")).toBeNull();
+  });
+
+  it("falls back to a name regex over business keys", () => {
+    const q = buildOverpassQuery("kombucha brewery", [51, -3, 52, -2], 10);
+    expect(q).toContain('nwr["craft"]["name"~"kombucha brewery",i](51,-3,52,-2);');
+    expect(q).toContain('nwr["healthcare"]');
+    expect(q).toContain("out center tags 20;");
+    const stem = buildOverpassQuery("Kitesurfers", [51, -3, 52, -2], 10);
+    expect(stem).toContain('"name"~"kitesurf",i');
+  });
+
+  it("escapes quotes in the name fallback", () => {
+    expect(buildOverpassQuery('bob"s shop', [0, 0, 1, 1], 1)).toContain('bob\\"s shop');
+  });
+});
+
+describe("findLocalBusinesses", () => {
+  it("geocodes with Nominatim, queries Overpass and maps companies", async () => {
+    const { fetch, calls } = routesFor("nominatim-a.test");
+    const result = await findLocalBusinesses(
+      { category: "dentist", place: "Bristol" },
+      { fetch, overpassUrl: OVERPASS, nominatimUrl: "https://nominatim-a.test" },
+    );
+
+    // Nominatim: identified, JSON, one result
+    expect(calls[0]!.url).toContain("https://nominatim-a.test/search?q=Bristol");
+    expect(calls[0]!.headers["user-agent"]).toBe("ClimbosBot/1.0 (+https://climbos.app/bot)");
+    // Overpass: POSTed query for the dentist tags inside the bbox
+    const overpass = calls[1]!;
+    expect(overpass.method).toBe("POST");
+    const query = decodeURIComponent(overpass.body!.replace(/^data=/, ""));
+    expect(query).toContain('nwr["amenity"="dentist"]["name"](51.397284,-2.71837,51.544432,-2.510445);');
+    expect(query).toContain('nwr["healthcare"="dentist"]');
+
+    expect(result.place).toEqual({ name: "Bristol, City of Bristol, England, United Kingdom", bbox: [51.397284, -2.71837, 51.544432, -2.510445] });
+    // Unnamed element dropped, duplicate "Bright Smile Dental" merged
+    expect(result.companies.map((c) => c.name)).toEqual(["Bright Smile Dental", "Clifton Dental Care", "Bedminster Smiles"]);
+
+    const [bright, clifton, bedminster] = result.companies;
+    expect(bright).toEqual({
+      name: "Bright Smile Dental",
+      website: "https://brightsmile.co.uk/",
+      domain: "brightsmile.co.uk",
+      phone: "+44 117 496 0000",
+      email: "hello@brightsmile.co.uk",
+      address: "12 Park Street, Bristol, BS1 5HX",
+      city: "Bristol",
+      postcode: "BS1 5HX",
+      country: "GB",
+      lat: 51.4545,
+      lon: -2.5879,
+      category: "healthcare=dentist",
+      source: { kind: "openstreetmap", id: "node/1001", url: "https://www.openstreetmap.org/node/1001" },
+    });
+    expect(clifton!.domain).toBe("cliftondental.example");
+    expect(clifton!.phone).toBe("0117 496 0999");
+    expect(clifton!.lat).toBe(51.46);
+    expect(clifton!.source).toEqual({ kind: "openstreetmap", id: "way/2002", url: "https://www.openstreetmap.org/way/2002" });
+    expect(bedminster!.website).toBeNull();
+    expect(bedminster!.country).toBe("GB"); // from Nominatim's country code
+  });
+
+  it("respects the limit", async () => {
+    const { fetch, calls } = routesFor("nominatim-b.test");
+    const result = await findLocalBusinesses(
+      { category: "dentists", place: "Bristol, UK", limit: 1 },
+      { fetch, overpassUrl: OVERPASS, nominatimUrl: "https://nominatim-b.test" },
+    );
+    expect(result.companies).toHaveLength(1);
+    expect(decodeURIComponent(calls[1]!.body!)).toContain("out center tags 2;");
+  });
+
+  it("waits at least a second between Nominatim requests and caches geocodes", async () => {
+    const { fetch, calls } = routesFor("nominatim-c.test");
+    const opts = { fetch, overpassUrl: OVERPASS, nominatimUrl: "https://nominatim-c.test" };
+    await findLocalBusinesses({ category: "cafe", place: "Bristol" }, opts);
+    await findLocalBusinesses({ category: "cafe", place: "Bath" }, opts);
+    await findLocalBusinesses({ category: "gym", place: "Bristol" }, opts); // cached: no third geocode
+    const geocodes = calls.filter((c) => c.url.includes("nominatim-c.test"));
+    expect(geocodes).toHaveLength(2);
+    expect(geocodes[1]!.at - geocodes[0]!.at).toBeGreaterThanOrEqual(950);
+  });
+
+  it("reports a place that can't be found", async () => {
+    const { fetch } = fakeFetch({
+      "https://nominatim-d.test/search?q=Nowhereville&format=jsonv2&limit=1&addressdetails=1": { body: "[]" },
+    });
+    await expect(
+      findLocalBusinesses({ category: "cafe", place: "Nowhereville" }, { fetch, overpassUrl: OVERPASS, nominatimUrl: "https://nominatim-d.test" }),
+    ).rejects.toThrow(/Place not found/);
+  });
+
+  it("exports the ODbL attribution", () => {
+    expect(OSM_ATTRIBUTION).toMatch(/OpenStreetMap contributors/);
+    expect(OSM_ATTRIBUTION).toMatch(/ODbL/);
+  });
+});

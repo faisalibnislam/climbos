@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /wp-admin/
+
+User-agent: ClimbosBot
+Disallow: /staff
+Disallow: /wp-admin/
