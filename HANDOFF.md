@@ -26,6 +26,7 @@ Plan and handoff updates may be pushed without asking (owner, 2026-11-29). Ask b
 
 ## Change log
 
+- 2026-11-29 — Port InfluenceX (MIT) for module 6; Chatwoot, Twenty, Frappe CRM, Mautic, Listmonk and Matomo become connections for customers who already use them.
 - 2026-11-29 — Decided to use open-source projects directly: a worker server for Crawl4AI, StatsForecast, MLForecast, Obsei and changedetection.io; ported code from OpenSEO, Postiz, Dub and GrowthBook; libraries such as Crawlee and the GrowthBook SDK.
 - 2026-11-29 — Reviewed OpenSEO (MIT) and added which parts to port for the SEO module, with effort estimates.
 - 2026-11-29 — Chose Livoform, connected through its OAuth API, as the forms and surveys provider.

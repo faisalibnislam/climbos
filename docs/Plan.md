@@ -151,15 +151,28 @@ Checked 2026-11-29 (licence, language, last activity on GitHub). The rule: use a
 | OpenSEO | MIT | Audit checks, crawler helpers, DataForSEO client and costs, AI-visibility scoring (section 5, module 2) | Its name and icon |
 | Postiz | AGPL-3.0 | Its 36 social network adapters (Facebook, Instagram, LinkedIn, X, TikTok, YouTube, Pinterest, Threads, Reddit, Google Business Profile and more) for social posting (module 4). We still need our own approved app with each network. | — |
 | Dub | AGPL-3.0 outside its `(ee)` folders | Short links, QR codes and click analytics for tracked links (modules 4, 6) | Conversion tracking, Stripe and Shopify sale tracking, and its enterprise features: these are in Dub's commercial `(ee)` folders, so Climbos writes its own sale attribution, commissions and payouts |
+| InfluenceX | MIT | Creator records, campaigns, the contract → content → payment workflow, ROI and cost-per-outcome reports, YouTube discovery with quota handling (module 6). Node and React, so it ports to Convex and Next.js. | Its cold-email outreach: it finds creator emails by scraping and Hunter.io and sends through Resend, which Resend's rules forbid. Creator outreach goes from the owner's own mailbox, or is sent by hand. Instagram and TikTok discovery use Apify scraping, which breaks those platforms' terms, so Climbos leaves it out. |
 | GrowthBook stats engine | MIT outside its `enterprise` folders | The Bayesian and frequentist test maths, ported from Python to TypeScript or run on the worker server (module 11) | Its enterprise features |
+
+**Connected to, for customers who already use them** (later integrations through each app's API; Climbos doesn't run them)
+
+| Project | Licence | Connection |
+|---|---|---|
+| Chatwoot | MIT outside `enterprise/` | Support conversations into customer insights (module 12) |
+| Twenty | AGPL-3.0 (some files commercial) | CRM sync through `twenty-sdk` (module 4) |
+| Frappe CRM, ERPNext, Odoo | AGPL-3.0, GPL-3.0, LGPL-3.0 | CRM and sales data (modules 4, 8) |
+| Mautic, Listmonk | GPL-3.0, AGPL-3.0 | Email lists and campaign results (module 4) |
+| Matomo | GPL-3.0 | Web analytics, as an alternative to GA4 (module 5) |
+
+We don't run or port these because each is a whole application in another language (Ruby, PHP, Go, Python) with its own database, and Climbos only needs a small slice of what each does.
 
 **Read for ideas only**
 
-SEOnaut (Go), InfluenceX (MIT, very early: 23 stars), Unlighthouse (needs a browser; PageSpeed covers it), Formbricks (Livoform is our forms provider), Chatwoot, Twenty, Frappe CRM, Mautic, Listmonk, Matomo (their data models and workflows inform modules 4, 5 and 12).
+SEOnaut (Go; OpenSEO's TypeScript checks cover the same ground), Unlighthouse (site-wide Lighthouse; it could run on the worker server later if PageSpeed's per-page checks aren't enough), Formbricks (Livoform is our forms provider).
 
 **Not used**
 
-Temporal, Kestra, Huginn (Convex workflows do this), Metabase (charts are built into Climbos), dlt, dbt (the metric layer replaces them), CrewAI, LiteLLM (the Vercel AI SDK covers providers), Scrapy (Crawlee and Crawl4AI instead), ERPNext and Odoo (connected through their APIs later, not run), and the self-hosting infrastructure (PostgreSQL, Valkey, Redis, MinIO, SeaweedFS, Docker Compose, Caddy, Uptime Kuma). Climbos does use Docker for the worker server image.
+Temporal, Kestra, Huginn (Convex workflows do this), Metabase (charts are built into Climbos), dlt, dbt (the metric layer replaces them), CrewAI, LiteLLM (the Vercel AI SDK covers providers), Scrapy (Crawlee and Crawl4AI instead), and the self-hosting infrastructure (PostgreSQL, Valkey, Redis, MinIO, SeaweedFS, Docker Compose, Caddy, Uptime Kuma). Climbos does use Docker for the worker server image.
 
 ## 5. Module by module
 
