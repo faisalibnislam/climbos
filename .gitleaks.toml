@@ -9,4 +9,5 @@ paths = ['''(^|/)\.env\.example$''']
 regexes = [
   '''YOUR-(PASSWORD|PROJECT)''',
   '''sb_(publishable|secret)_\.\.\.''',
+  '''cos_YOUR_KEY''',
 ]
