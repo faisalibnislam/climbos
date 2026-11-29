@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { unstable_rethrow } from "next/navigation";
 import type { z } from "zod";
 import { authenticate, rateHeaders, requireScope, type ApiContext } from "./auth";
 import { ApiError, errorBody, validationError } from "./errors";
@@ -32,6 +33,8 @@ export function apiRoute(scope: Scope, handler: Handler) {
       const out = await handler(ctx, request, route);
       return json(out.body, out.status ?? 200, { ...rateHeaders(ctx.rate), "x-request-id": requestId });
     } catch (e) {
+      // Let Next's own control-flow errors (dynamic bail-out during prerender) through.
+      unstable_rethrow(e);
       const err = e instanceof ApiError ? e : new ApiError(500, "internal_error", "Something went wrong on our side.");
       if (!(e instanceof ApiError)) console.error("api error", requestId, e);
       const rate = ctx?.rate ?? (e as { rate?: ApiContext["rate"] }).rate;
