@@ -14,22 +14,29 @@ Climbos is an open-source growth and marketing stack for small businesses, run a
 
 ## Current state
 
-Planning only. The repository holds the licence, README and plan. No application code yet.
+Slice 0 (foundation) is partly built and runs locally (not deployed, not pushed):
+- `apps/web`: Next.js 16 app. Public site (home, pricing, draft privacy and terms), Google sign-in through Supabase Auth, onboarding (creates a workspace and business profile), and the workspace app: overview, approvals inbox (approve/reject via `decide_approval`), team (invite links via `create_invite`/`accept_invite`; email sending not yet on), business profile.
+- Look: near-monochrome UI on three grey levels with hairline borders, v1's lime `#C3EF88` as the only call-to-action colour, v1's logo mark (`public/brand`), quick hover feedback everywhere. Based on the owner's inspiration images (Dropbox `climbOS/UI Inspiration`).
+- `supabase/migrations/20261129000000_foundation.sql`: profiles, workspaces, members and roles, invites, business profiles, approvals, credit ledger, notifications, audit log; row-level security on every table; explicit grants only. **Applied to `climbos-dev` by hand in the SQL editor on 2026-11-29** (no migration history table yet; use the Supabase CLI for the next migration).
+- Tests: `pnpm test` runs 20 tests, including row-level security tests against an in-memory Postgres (PGlite) with a Supabase shim (`tests/db.ts`). No Docker needed.
+- Local run: `pnpm install`, copy `apps/web/.env.example` to `.env.local` with the `climbos-dev` URL and publishable key, `pnpm dev`. Supabase allows `http://localhost:*/**` as a sign-in return address.
 
-Accounts and projects created:
-- **Supabase:** organisation **Climbos** (Free plan), project **`climbos-dev`**, ref `ypoutybzrovnotpscrll`, region East US (North Virginia, `us-east-1`), created 2026-11-29. Row-level security is on by default for new tables and automatic API access for new tables is off. The database password is in the owner's password manager only; API keys stay in environment settings, never in this repo. Production will be a separate project on the Pro plan before launch.
-- No Vercel or Fly.io project yet.
+Accounts and projects:
+- **Supabase:** organisation **Climbos** (Free plan), project **`climbos-dev`**, ref `ypoutybzrovnotpscrll`, East US (`us-east-1`). Google provider enabled. Database password and Google client secret are only in the owner's password manager.
+- **Google Cloud** project `climbos`: consent screen "Climbos" (Testing mode, owner is the test user), OAuth client "Climbos web (Supabase)" with redirect `https://ypoutybzrovnotpscrll.supabase.co/auth/v1/callback`. The older "ClimbOS" client belongs to the legacy app; leave it.
+- Owner is signed in to Vercel, Fly.io and Resend in the side browser; no projects created there yet.
 
 ## Next steps
 
 Plan and handoff updates may be pushed without asking (owner, 2026-11-29). Ask before pushing code.
 
-1. The owner's decisions are all recorded in section 1 of `docs/Plan.md`. Section 9 lists what still needs an outside answer (Shopify billing, prices, Polar metering, trademark, switch-over); none blocks slice 0.
-2. Slice 0, foundation: Next.js app, Supabase project with row-level security, Fly.io worker with Graphile Worker, Google sign-in, workspaces, public site with privacy policy and terms.
-3. Submit the platform approvals in section 6 of the plan as soon as the public site is live.
+1. Push the code (needs the owner's OK), then create the Vercel project from this repo (owner approved) and add its preview URL to Supabase's allowed redirect URLs.
+2. Rest of slice 0: Fly.io worker with Graphile Worker, CI (typecheck, lint, tests, gitleaks), Polar billing and the credit ledger top-up, Resend for invites and notifications, GlitchTip error tracking, nightly backup job.
+3. Submit platform approvals (Google verification, Google Ads token, Meta, Shopify) once the public site is live.
 
 ## Change log
 
+- 2026-11-29 — Slice 0 part 1: app scaffold, foundation schema with RLS tests, Google sign-in, onboarding, workspace app, new look; schema applied to climbos-dev.
 - 2026-11-29 — Created the Climbos Supabase organisation and the climbos-dev project in us-east-1 (a first attempt landed in Tokyo with default settings and was deleted while empty).
 - 2026-11-29 — Checked Supabase prices and limits and recorded them in the plan.
 - 2026-11-29 — Made lead enrichment a first-class service for all leads (company, role, verified email, technology) as a cheapest-first waterfall; owner says finding leads and enrichment are top priority.

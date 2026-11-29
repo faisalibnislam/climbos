@@ -1,11 +1,15 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { supabaseEnv } from "./env";
 
 /** Supabase client for Server Components, Server Actions and Route Handlers, acting as the signed-in user. */
 export async function createClient() {
   const { url, key } = supabaseEnv();
+  // The Supabase client reads the clock while restoring the session, so tell
+  // Next.js this always runs per request, never during prerendering.
+  await connection();
   const cookieStore = await cookies();
   return createServerClient(url, key, {
     cookies: {

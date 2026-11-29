@@ -24,11 +24,17 @@ async function TeamContent({ params }: { params: Promise<{ slug: string }> }) {
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const { data: members } = await supabase
+  const { data: memberRows } = await supabase
     .from("workspace_members")
-    .select("role, user_id, profiles:user_id(email, full_name)")
+    .select("role, user_id")
     .eq("workspace_id", ws.id)
     .order("created_at");
+  const ids = (memberRows ?? []).map((m) => m.user_id);
+  const { data: profileRows } = ids.length
+    ? await supabase.from("profiles").select("id, email, full_name").in("id", ids)
+    : { data: [] };
+  const byId = new Map((profileRows ?? []).map((p) => [p.id, p]));
+  const members = (memberRows ?? []).map((m) => ({ ...m, profiles: byId.get(m.user_id) ?? null }));
   const { data: invites } =
     ws.role === "owner"
       ? await supabase
@@ -42,7 +48,7 @@ async function TeamContent({ params }: { params: Promise<{ slug: string }> }) {
   return (
     <>
       <PageHeader title="Team" subtitle="Owners manage people and billing. Editors can approve work. Viewers can look." />
-      <div className="grid gap-6 p-6 lg:grid-cols-[1fr_340px]">
+      <div className="grid items-start gap-6 p-6 lg:grid-cols-[1fr_340px]">
         <Card className="overflow-hidden">
           <ul>
             {(members ?? []).map((m) => {
