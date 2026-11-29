@@ -1,10 +1,8 @@
-// journey_tick: runs every minute from the crontab. It will send the journey
-// steps that are due (email, SMS, WhatsApp), within quiet hours and the send
-// guard, through the journey send runner.
-//
-// TODO(worker): wire the runner (apps/web/src/lib/journey-runner.ts, being
-// built separately) once it is a shared module, by passing `runDue` from
-// main.ts. Until then this tick does nothing.
+// journey_tick: runs every minute from the crontab. It sends the journey
+// steps that are due, within quiet hours and the send guard, through the
+// journey send runner (@climbos/journeys, wired in ../journeys.ts). Without
+// SUPABASE_URL, SUPABASE_SECRET_KEY, UNSUBSCRIBE_SECRET and APP_URL there is
+// no runner and the tick does nothing.
 
 import type { JobContext } from "./context";
 
@@ -17,7 +15,7 @@ export type JourneyTickDeps = {
 export function makeJourneyTick(deps: JourneyTickDeps = {}) {
   return async (_payload: unknown, ctx: JobContext) => {
     if (!deps.runDue) {
-      ctx.log.debug("journey runner not wired yet");
+      ctx.log.debug("journey runner not configured");
       return;
     }
     const out = await deps.runDue(deps.now?.() ?? new Date());

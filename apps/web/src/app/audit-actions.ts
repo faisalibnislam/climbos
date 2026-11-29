@@ -1,17 +1,25 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { after } from "next/server";
 import { auditSite, normaliseSiteUrl, pageSpeed } from "@climbos/seo";
 import { buildPlan, validatePlan, type BusinessProfile } from "@climbos/plan";
+import { workerEnabled } from "@/lib/jobs";
+import { deliverPendingPush, pushConfigured } from "@/lib/push";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
 
+/** requestId is set when the audit was handed to the worker; the form follows it. */
+export type AuditState = (NonNullable<FormState> & { requestId?: string }) | undefined;
+
 /**
  * Slice 1: crawl the site, check speed, build the ranked plan and store it.
  * Runs as the signed-in editor; the database functions enforce who may do it.
+ * With WORKER_ENABLED=true the worker does the crawl (site_audit job) and the
+ * page refreshes when it is done; otherwise it runs here, inline.
  */
-export async function runAudit(_: FormState, fd: FormData): Promise<FormState> {
+export async function runAudit(_: AuditState, fd: FormData): Promise<AuditState> {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
   if (!ws) return { error: "Workspace not found." };
   if (ws.role === "viewer") return { error: "Viewers can't run audits. Ask an owner or editor." };
@@ -22,6 +30,24 @@ export async function runAudit(_: FormState, fd: FormData): Promise<FormState> {
   const supabase = await createClient();
   const { data: auditId, error: startError } = await supabase.rpc("start_site_audit", { ws: ws.id, site_url: url });
   if (startError || !auditId) return { error: startError?.message ?? "We couldn't start the audit." };
+
+  if (workerEnabled()) {
+    const { data: requestId, error } = await supabase.rpc("enqueue_job", {
+      ws: ws.id,
+      kind: "site_audit",
+      payload: { audit_id: auditId },
+    });
+    if (error || !requestId) {
+      await supabase.rpc("fail_site_audit", { audit_id: auditId, message: "Couldn't hand the audit to the background worker." });
+      refresh();
+      return { error: error?.message ?? "We couldn't start the audit." };
+    }
+    refresh();
+    return { ok: "Audit started.", requestId: String(requestId) };
+  }
+
+  // Inline: the audit's finished or failed notification also goes out by push, when push is set up.
+  if (pushConfigured()) after(() => deliverPendingPush().catch(() => 0));
 
   try {
     const [audit, speed, profileRow] = await Promise.all([

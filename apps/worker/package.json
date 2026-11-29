@@ -13,9 +13,11 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@climbos/journeys": "workspace:*",
     "@climbos/leads": "workspace:*",
     "@climbos/plan": "workspace:*",
     "@climbos/seo": "workspace:*",
+    "@supabase/supabase-js": "2.119.2",
     "graphile-worker": "0.18.0",
     "pg": "8.23.1",
     "tsx": "4.23.15"

@@ -9,6 +9,7 @@ import { ConfigError, readConfig } from "./config";
 import { CRONTAB } from "./crontab";
 import { createDatabase, createPool, pgTransact } from "./db";
 import { createHealthServer, makeHealthCheck, type HealthState } from "./health";
+import { makeRunDue } from "./journeys";
 import { createLog, parseLevel, type Level } from "./log";
 import { buildTaskList } from "./tasks/index";
 
@@ -50,7 +51,8 @@ async function main() {
       audit: (url) => auditSite(url, { maxPages: 30, timeBudgetMs: 40_000 }),
       speed: (url) => pageSpeed(url, { strategy: "mobile", apiKey: config.pagespeedApiKey }),
     },
-    // journeys: { runDue } — see tasks/journey-tick.ts
+    // Without the journeys settings the tick does nothing (see tasks/journey-tick.ts).
+    journeys: config.journeys ? { runDue: makeRunDue(config.journeys, log) } : {},
   });
 
   let runner: Runner;

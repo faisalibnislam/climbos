@@ -12,6 +12,18 @@ export type Config = {
   maxPoolSize: number;
   pagespeedApiKey: string | undefined;
   logLevel: Level;
+  /** The journey send runner. Off (the tick does nothing) unless all of these are set. */
+  journeys: JourneysConfig | undefined;
+};
+
+export type JourneysConfig = {
+  supabaseUrl: string;
+  /** Supabase secret key (service role). Never logged. */
+  supabaseSecretKey: string;
+  unsubscribeSecret: string;
+  appUrl: string;
+  /** Empty means dry run: receipts are marked skipped and nothing is sent. */
+  fromEmail: string;
 };
 
 export class ConfigError extends Error {
@@ -42,7 +54,24 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxPoolSize: int(env, "DATABASE_POOL_SIZE", 8, 2, 50, bad),
     pagespeedApiKey: env.PAGESPEED_API_KEY?.trim() || undefined,
     logLevel: parseLevel(env.LOG_LEVEL),
+    journeys: readJourneys(env, bad),
   };
   if (bad.length) throw new ConfigError(`Worker settings are not valid: ${bad.join("; ")}.`);
   return config;
+}
+
+/** Journeys run only with Supabase, an unsubscribe secret and the app's address; a half-set group is an error. */
+function readJourneys(env: NodeJS.ProcessEnv, bad: string[]): JourneysConfig | undefined {
+  const supabaseUrl = env.SUPABASE_URL?.trim() ?? "";
+  const supabaseSecretKey = env.SUPABASE_SECRET_KEY?.trim() ?? "";
+  const unsubscribeSecret = env.UNSUBSCRIBE_SECRET?.trim() ?? "";
+  const appUrl = env.APP_URL?.trim() ?? "";
+  if (!supabaseUrl && !supabaseSecretKey && !unsubscribeSecret && !appUrl) return undefined;
+  const before = bad.length;
+  if (!/^https?:\/\/[^/]+/.test(supabaseUrl)) bad.push("SUPABASE_URL must be the project's https:// address");
+  if (!supabaseSecretKey) bad.push("SUPABASE_SECRET_KEY is required with SUPABASE_URL");
+  if (unsubscribeSecret.length < 32) bad.push("UNSUBSCRIBE_SECRET must be at least 32 characters");
+  if (!/^https?:\/\/[^/]+/.test(appUrl)) bad.push("APP_URL must be the app's public address, like https://climbos.app");
+  if (bad.length > before) return undefined;
+  return { supabaseUrl, supabaseSecretKey, unsubscribeSecret, appUrl, fromEmail: env.JOURNEYS_FROM_EMAIL?.trim() ?? "" };
 }

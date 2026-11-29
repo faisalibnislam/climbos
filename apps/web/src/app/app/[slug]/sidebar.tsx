@@ -5,7 +5,9 @@ import { createClient, currentUser } from "@/lib/supabase/server";
 import { adminRole, canClaimAdmin } from "@/lib/admin";
 import Link from "next/link";
 import { myWorkspaces } from "@/lib/workspaces";
+import { notificationsFor } from "@/lib/notifications";
 import { NavLinks } from "./nav-links";
+import { NotificationBell } from "./notification-bell";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 
 export async function Sidebar({ params }: { params: Promise<{ slug: string }> }) {
@@ -15,10 +17,16 @@ export async function Sidebar({ params }: { params: Promise<{ slug: string }> })
   void createClient().then((s) => s.rpc("touch_last_seen")).catch(() => {});
   const current = workspaces.find((w) => w.slug === slug);
   if (!current) notFound();
+  const notes = user ? await notificationsFor(current.id).catch(() => ({ items: [], unread: 0 })) : { items: [], unread: 0 };
 
   return (
     <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-4 px-3 py-4 md:flex">
-      <div className="px-1.5"><Logo href="/app" /></div>
+      <div className="flex items-center justify-between pl-1.5">
+        <Logo href="/app" />
+        {user ? (
+          <NotificationBell key={current.id} slug={slug} userId={user.id} workspaceId={current.id} initial={notes.items} initialUnread={notes.unread} />
+        ) : null}
+      </div>
       <WorkspaceSwitcher current={current} workspaces={workspaces} />
       <button
         type="button"

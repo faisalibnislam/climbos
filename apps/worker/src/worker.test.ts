@@ -50,6 +50,35 @@ describe("config", () => {
 
   it("has sensible defaults", () => {
     expect(readConfig({ DATABASE_URL: "postgres://x/y" })).toMatchObject({ port: 8080, concurrency: 4, logLevel: "info" });
+    expect(readConfig({ DATABASE_URL: "postgres://x/y" }).journeys).toBeUndefined();
+  });
+
+  it("turns the journey runner on only with all of its settings", () => {
+    const base = { DATABASE_URL: "postgres://x/y" };
+    const full = {
+      ...base,
+      SUPABASE_URL: "https://p.supabase.co",
+      SUPABASE_SECRET_KEY: "sb_secret_hidden",
+      UNSUBSCRIBE_SECRET: "u".repeat(40),
+      APP_URL: "https://climbos.app",
+    };
+    expect(readConfig(full).journeys).toEqual({
+      supabaseUrl: "https://p.supabase.co",
+      supabaseSecretKey: "sb_secret_hidden",
+      unsubscribeSecret: "u".repeat(40),
+      appUrl: "https://climbos.app",
+      fromEmail: "",
+    });
+    let message = "";
+    try {
+      readConfig({ ...base, SUPABASE_SECRET_KEY: "sb_secret_hidden", UNSUBSCRIBE_SECRET: "short" });
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toMatch(/SUPABASE_URL must be/);
+    expect(message).toMatch(/UNSUBSCRIBE_SECRET must be at least 32/);
+    expect(message).toMatch(/APP_URL must be/);
+    expect(message).not.toMatch(/hidden|short/);
   });
 });
 

@@ -7,6 +7,7 @@ import { IconCheck, IconSpark, IconX } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageHeader, PageSkeleton } from "../page-header";
+import { RefreshWhileRunning } from "./refresh-while-running";
 import { RunAuditForm } from "./run-audit-form";
 
 export const metadata: Metadata = { title: "Growth plan" };
@@ -70,7 +71,10 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
       ) : audit.status === "failed" ? (
         <EmptyState icon={<IconX />} title="The last audit didn't finish" body={audit.error ?? "Please run it again."} />
       ) : audit.status === "running" ? (
-        <EmptyState icon={<IconSpark />} title="Audit running" body="This takes about a minute. Refresh to see the results." />
+        <>
+          <RefreshWhileRunning />
+          <EmptyState icon={<IconSpark />} title="Audit running" body="This takes about a minute. The results appear here when it's done." />
+        </>
       ) : (
         <div className="grid gap-6 p-6 xl:grid-cols-[1fr_360px]">
           <div className="flex flex-col gap-4">

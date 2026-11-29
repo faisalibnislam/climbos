@@ -2,11 +2,15 @@
 
 import { refresh } from "next/cache";
 import { enrichFromWebsite, findLocalBusinesses, guessEmails, type Company } from "@climbos/leads";
+import { workerEnabled } from "@/lib/jobs";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
 
-export type FoundState = { error?: string; companies?: Company[]; place?: string; attribution?: string } | undefined;
+/** Inline search: the results. Worker search: the job request to follow (its result has the same companies). */
+export type FoundState =
+  | { error?: string; companies?: Company[]; place?: string; attribution?: string; requestId?: string }
+  | undefined;
 
 async function editableWorkspace(slug: string) {
   const ws = await workspaceBySlug(slug);
@@ -28,6 +32,19 @@ export async function searchBusinesses(_: FoundState, fd: FormData): Promise<Fou
   const category = String(fd.get("category") ?? "").trim().slice(0, 60);
   const place = String(fd.get("place") ?? "").trim().slice(0, 120);
   if (!category || !place) return { error: "Enter what kind of business and where, for example: dentist, Leeds." };
+  if (workerEnabled()) {
+    // The worker searches (and caches the answer for 7 days); the page follows the request.
+    const r = await editableWorkspace(String(fd.get("slug") ?? ""));
+    if ("error" in r) return { error: r.error };
+    const supabase = await createClient();
+    const { data: requestId, error } = await supabase.rpc("enqueue_job", {
+      ws: r.ws.id,
+      kind: "lead_search",
+      payload: { category, place },
+    });
+    if (error || !requestId) return { error: error?.message ?? "We couldn't start the search." };
+    return { requestId: String(requestId) };
+  }
   try {
     const { companies, place: found } = await findLocalBusinesses({ category, place, limit: 60 });
     const { OSM_ATTRIBUTION } = await import("@climbos/leads");

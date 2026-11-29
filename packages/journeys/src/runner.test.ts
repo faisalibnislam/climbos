@@ -10,7 +10,7 @@ import {
   type RunnerJourney,
   type RunnerSender,
   type RunnerStore,
-} from "./journey-runner";
+} from "./runner";
 
 const SECRET = "x".repeat(40);
 const NOW = new Date("2026-12-01T12:00:00Z");

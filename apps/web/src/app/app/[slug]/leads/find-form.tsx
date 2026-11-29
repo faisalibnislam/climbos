@@ -1,16 +1,40 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
+import type { Company } from "@climbos/leads";
 import { addCompanies, searchBusinesses, type FoundState } from "@/app/leads-actions";
 import { Button, Card, EmptyState, ErrorText, inputClass } from "@/components/ui";
 import { IconCheck, IconGlobe, IconSearch, IconTarget } from "@/components/icons";
+import { useJobRequest, type JobProgress } from "@/lib/use-job-request";
+
+type WorkerResult = { companies?: Company[]; place?: { name?: string }; attribution?: string };
+
+/** What to show: the inline answer, or the worker's answer once its job request is done. */
+function shown(state: FoundState, job: JobProgress): FoundState {
+  if (!state?.requestId && job.state === "idle") return state;
+  if (job.state === "done") {
+    const r = (job.result ?? {}) as WorkerResult;
+    return { companies: r.companies ?? [], place: r.place?.name, attribution: r.attribution };
+  }
+  if (job.state === "failed") {
+    return { error: "We couldn't search right now. The map service may be busy; try again in a minute." };
+  }
+  return state?.error ? state : undefined;
+}
 
 export function FindForm(_: { params: Promise<{ slug: string }> }) {
   const { slug } = useParams<{ slug: string }>();
-  const [state, action, pending] = useActionState<FoundState, FormData>(searchBusinesses, undefined);
+  // A notification links here with ?request= to show a finished background search.
+  const linked = useSearchParams().get("request");
+  const [state, action, submitting] = useActionState<FoundState, FormData>(searchBusinesses, undefined);
+  const requestId = state ? state.requestId : linked;
+  const job = useJobRequest(requestId);
+  const waiting = job.state === "waiting";
+  const pending = submitting || waiting;
+  const view = shown(state ?? (linked ? { requestId: linked } : undefined), job);
   const [picked, setPicked] = useState<Set<number>>(new Set());
-  const companies = useMemo(() => state?.companies ?? [], [state]);
+  const companies = useMemo(() => view?.companies ?? [], [view]);
   const withSite = companies.filter((c) => c.website).length;
 
   const toggle = (i: number) =>
@@ -25,6 +49,7 @@ export function FindForm(_: { params: Promise<{ slug: string }> }) {
     <>
       <Card className="p-4">
         <form action={(fd) => { setPicked(new Set()); action(fd); }} className="flex flex-wrap items-end gap-2">
+          <input type="hidden" name="slug" value={slug} />
           <label className="flex min-w-48 flex-1 flex-col gap-1.5">
             <span className="text-[13px] font-medium">Kind of business</span>
             <input name="category" required placeholder="dentist, plumber, gym, accountant…" className={inputClass} />
@@ -37,10 +62,16 @@ export function FindForm(_: { params: Promise<{ slug: string }> }) {
             <IconSearch /> {pending ? "Searching…" : "Find businesses"}
           </Button>
         </form>
-        <p className="mt-2 text-xs text-fg-3">Free search of public map data. Climbos only collects business details, never personal ones.</p>
+        <p className="mt-2 text-xs text-fg-3">
+          {waiting
+            ? job.retrying
+              ? "The map service was busy, so we're trying again. You can leave this page; we'll notify you when it's done."
+              : "Searching in the background. This can take up to a minute; you can leave this page and we'll notify you."
+            : "Free search of public map data. Climbos only collects business details, never personal ones."}
+        </p>
       </Card>
 
-      <ErrorText>{state?.error}</ErrorText>
+      <ErrorText>{view?.error}</ErrorText>
 
       {companies.length > 0 ? (
         <Card className="overflow-hidden">
@@ -48,7 +79,7 @@ export function FindForm(_: { params: Promise<{ slug: string }> }) {
             <input type="hidden" name="slug" value={slug} />
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
               <p className="text-[13px]">
-                <span className="font-medium">{companies.length}</span> in {state?.place}
+                <span className="font-medium">{companies.length}</span> in {view?.place}
                 <span className="text-fg-3"> · {withSite} with a website</span>
               </p>
               <div className="flex gap-1.5">
@@ -75,9 +106,9 @@ export function FindForm(_: { params: Promise<{ slug: string }> }) {
               ))}
             </ul>
           </form>
-          {state?.attribution ? <p className="px-4 py-2 text-[11px] text-fg-3">{state.attribution}</p> : null}
+          {view?.attribution ? <p className="px-4 py-2 text-[11px] text-fg-3">{view.attribution}</p> : null}
         </Card>
-      ) : state && !state.error ? (
+      ) : view && !view.error && !pending ? (
         <EmptyState icon={<IconTarget />} title="No businesses found" body="Try a broader kind of business or a bigger place." />
       ) : (
         <EmptyState
