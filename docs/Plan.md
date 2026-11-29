@@ -88,7 +88,7 @@ A business with no connected money source still gets a plan, with every figure m
 | Crawling | Crawlee's HTTP crawler in Convex actions for most pages; Crawl4AI on the worker server for JavaScript-heavy sites | No headless browser inside Convex: actions have 512 MiB and 10 minutes ✔ |
 | SEO data | Search Console, PageSpeed/CrUX (free); DataForSEO (pay per call) | Metered per workspace |
 | Forecasting | StatsForecast (and MLForecast later) on the worker server, with backtests | A simple TypeScript fallback if the worker is down |
-| Worker server | One container host (Fly.io or Railway, to choose) running a private Python API: Crawl4AI, StatsForecast, MLForecast, Obsei, changedetection.io | Only Convex calls it, with a shared secret; no customer data stored there; jobs are idempotent |
+| Worker server | One container host (Fly.io or Railway, to choose) running a private Python API: Crawl4AI, StatsForecast, MLForecast, Obsei, changedetection.io | Only Convex calls it, with a shared secret; jobs are idempotent. It may store customer data (decided 2026-11-29), so it gets the same protection as Convex: data kept separate per workspace, encrypted disk and backups, deleted or exported along with the workspace, and listed as a data processor in the privacy policy |
 | Billing | Polar: subscriptions, credit top-ups, webhooks into a credit ledger in Convex | Behind a billing adapter. Usage metering details ? |
 | Tests | Vitest + convex-test, Playwright | Tenancy and approval tests are release blockers |
 
@@ -259,6 +259,7 @@ Slice 1 is chosen because it needs no platform approval, delivers something usef
 | AI plan quality | Benchmark from slice 1; claims must cite Facts; numbers come from code |
 | AI cost with included credits | Per-call metering into a credit ledger; cheap models for extraction, strong models for strategy; hard caps per workspace; own-key calls skip credits but are still metered |
 | Convex limits | Daily facts, not raw events; roll-ups at write time; paginated background jobs |
+| Worker server holds customer data | Per-workspace separation tested like Convex tenancy; encrypted backups with a restore drill; workspace deletion and export cover the worker; security updates on a schedule |
 | Public code shows attackers the rules | Security policy, tenancy tests, secret scanning, no customer data or secrets in the repo |
 | Someone else hosts our AGPL code | AGPL forces them to publish changes; the name is protected by a trademark policy; CLA keeps licensing options open |
 
