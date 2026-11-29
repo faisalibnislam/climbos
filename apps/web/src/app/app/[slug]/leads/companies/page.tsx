@@ -14,6 +14,7 @@ import { PageSkeleton } from "../../page-header";
 import { AddCompanyForm } from "./add-company-form";
 import { BulkBar, RowCheck, SelectAll } from "./bulk-bar";
 import { SaveListForm } from "./save-list-form";
+import { DuplicatesBanner } from "../duplicates/banner";
 import { scoreTone } from "./score-tone";
 
 export const metadata: Metadata = { title: "Companies" };
@@ -119,6 +120,9 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
 
   return (
     <div className="flex flex-col gap-4 p-4 sm:p-6">
+      <Suspense fallback={null}>
+        <DuplicatesBanner slug={slug} workspaceId={ws.id} kind="companies" />
+      </Suspense>
       <div className="flex flex-wrap items-end justify-between gap-3">
         {canEdit ? <AddCompanyForm slug={slug} /> : <span />}
         <div className="flex flex-wrap items-center gap-2">
