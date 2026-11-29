@@ -11,7 +11,11 @@ export type Company = {
   lat: number | null;
   lon: number | null;
   category: string | null;
-  source: { kind: "openstreetmap"; id: string; url: string } | { kind: "website"; url: string } | { kind: "manual" };
+  source:
+    | { kind: "openstreetmap"; id: string; url: string }
+    | { kind: "overture"; id: string; url: string }
+    | { kind: "website"; url: string }
+    | { kind: "manual" };
 };
 
 export type SocialNetwork = "linkedin" | "facebook" | "instagram" | "x" | "youtube" | "tiktok";

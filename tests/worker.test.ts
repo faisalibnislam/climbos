@@ -177,7 +177,14 @@ describe("lead_search task", () => {
     await task({ request_id: first, workspace_id: s.ws }, ctx());
     const done = await request(s.db, first);
     expect(done).toMatchObject({ status: "done", attempts: 1, error: null });
-    expect(done.result).toMatchObject({ cached: false, place: { name: "Leeds" }, companies: [{ name: "Smile Dental" }] });
+    expect(done.result).toMatchObject({
+      cached: false,
+      place: { name: "Leeds" },
+      companies: [{ name: "Smile Dental" }],
+      sources: ["openstreetmap"],
+      attributions: ["© OpenStreetMap contributors"],
+      attribution: "© OpenStreetMap contributors",
+    });
 
     const { rows } = await s.db.query<{ days: number }>(
       "select round(extract(epoch from expires_at - now()) / 86400) as days from public.worker_cache",
@@ -199,6 +206,21 @@ describe("lead_search task", () => {
     await task({ request_id: third, workspace_id: s.ws }, ctx());
     expect(await request(s.db, third)).toMatchObject({ status: "done", result: { cached: true } });
     expect(calls).toBe(1);
+  });
+
+  it("records the sources that answered and credits each", async () => {
+    const task = makeLeadSearch({
+      db: workerDb(s.db),
+      find: async () => ({ ...found, sources: ["openstreetmap", "overture"], attributions: ["OSM credit", "Overture credit"] }),
+      attribution: "unused",
+    });
+    const id = await enqueue(s.db, s.owner, s.ws, "lead_search", { category: "optician", place: "Ripon" });
+    await task({ request_id: id, workspace_id: s.ws }, ctx());
+    expect((await request(s.db, id)).result).toMatchObject({
+      sources: ["openstreetmap", "overture"],
+      attributions: ["OSM credit", "Overture credit"],
+      attribution: "OSM credit Overture credit",
+    });
   });
 
   it("ignores a job whose request belongs to another workspace", async () => {

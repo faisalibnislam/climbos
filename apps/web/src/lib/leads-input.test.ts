@@ -38,6 +38,13 @@ describe("cleanPickedCompanies", () => {
     expect(c!.phone).toBeNull();
     expect(c!.source).toEqual({ kind: "manual" });
   });
+
+  it("keeps Overture sources that point at the Overture explorer only", () => {
+    const good = { kind: "overture", id: "7c112200-d77a-4c75-92b5-524ece167ae8", url: "https://explore.overturemaps.org/#18/53.7/-1.6" };
+    expect(cleanPickedCompanies([company({ source: good })])[0]!.source).toEqual(good);
+    expect(cleanPickedCompanies([company({ source: { ...good, url: "https://evil.example/" } })])[0]!.source).toEqual({ kind: "manual" });
+    expect(cleanPickedCompanies([company({ source: { ...good, id: "../x" } })])[0]!.source).toEqual({ kind: "manual" });
+  });
 });
 
 describe("httpUrl", () => {

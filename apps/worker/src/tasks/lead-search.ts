@@ -1,5 +1,6 @@
-// lead_search: finds local businesses on OpenStreetMap and caches the answer
-// by (category, place) for 7 days, so the web app can enqueue a search and
+// lead_search: finds local businesses on OpenStreetMap and Overture Maps
+// Places (see ../lead-sources.ts) and caches the answer by (category, place)
+// for 7 days, so the web app can enqueue a search and
 // poll, instead of waiting 20–45 seconds on public Overpass servers.
 // Payload (on the job request): { category, place }.
 
@@ -20,13 +21,25 @@ export type FoundBusinesses = {
   areas?: string[];
   /** Why the search couldn't work as asked (an online-only kind of business, a place too big). */
   notice?: string;
+  /** The sources that answered, e.g. ["openstreetmap", "overture"]. */
+  sources?: string[];
+  /** One credit line per source that answered; shown under the results. */
+  attributions?: string[];
 };
 
-export type LeadSearchResult = FoundBusinesses & { attribution: string; fetchedAt: string; cached: boolean };
+export type LeadSearchResult = Omit<FoundBusinesses, "sources" | "attributions"> & {
+  sources: string[];
+  attributions: string[];
+  /** All the credit lines in one string, for older pages. */
+  attribution: string;
+  fetchedAt: string;
+  cached: boolean;
+};
 
 export type LeadSearchDeps = {
   db: Database;
   find: (input: { category: string; place: string; limit: number }) => Promise<FoundBusinesses>;
+  /** Used when find says nothing about its sources (OpenStreetMap only). */
   attribution: string;
   now?: () => Date;
   ttlMs?: number;
@@ -43,17 +56,20 @@ export function makeLeadSearch(deps: LeadSearchDeps) {
       if (hit) return { ...hit, cached: true };
 
       const found = await deps.find({ category, place, limit: LEAD_SEARCH_LIMIT });
+      const attributions = found.attributions ?? (deps.attribution ? [deps.attribution] : []);
       const value = {
         companies: found.companies,
         place: found.place,
         ...(found.areas ? { areas: found.areas } : {}),
         ...(found.notice ? { notice: found.notice } : {}),
-        attribution: deps.attribution,
+        sources: found.sources ?? ["openstreetmap"],
+        attributions,
+        attribution: attributions.join(" "),
         fetchedAt: (deps.now?.() ?? new Date()).toISOString(),
       };
       // An empty answer is often a busy map server or a too-narrow search: don't keep it.
       if (found.companies.length) await deps.db.asService((q) => setCache(q, key, value, deps.ttlMs ?? LEAD_SEARCH_TTL_MS));
-      ctx.log.info("lead search fetched", { companies: found.companies.length });
+      ctx.log.info("lead search fetched", { companies: found.companies.length, sources: value.sources });
       return { ...value, cached: false };
     });
 }
