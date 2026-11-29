@@ -9,6 +9,8 @@ import type { FormState } from "@/app/actions";
 import { Button, Card, EmptyState, ErrorText, inputClass } from "@/components/ui";
 import { IconArrowRight, IconCheck, IconGlobe, IconInbox, IconPlus, IconSearch, IconTarget } from "@/components/icons";
 import { useJobRequest, type JobProgress } from "@/lib/use-job-request";
+import { JobProgressPanel, PendingProgress } from "@/components/progress";
+import { JOB_STAGES } from "@/lib/job-stages";
 
 type WorkerResult = { companies?: Company[]; place?: { name?: string }; areas?: string[]; notice?: string; attribution?: string };
 
@@ -109,15 +111,21 @@ export function FindForm({ model }: { params: Promise<{ slug: string }>; model?:
             <IconSearch /> {pending ? "Searching…" : "Find businesses"}
           </Button>
         </form>
-        <p className="mt-2 text-xs text-fg-3">
-          {waiting
-            ? job.retrying
-              ? "The map service was busy, so we're trying again. You can leave this page; we'll notify you when it's done."
-              : "Searching in the background. This can take up to a minute; you can leave this page and we'll notify you."
-            : b2b
+        {waiting ? (
+          <div className="mt-3">
+            <JobProgressPanel job={job} title="Finding businesses" stages={JOB_STAGES.lead_search} />
+          </div>
+        ) : submitting ? (
+          <div className="mt-3">
+            <PendingProgress pending stages={JOB_STAGES.lead_search} expectedMs={20_000} title="Finding businesses" />
+          </div>
+        ) : (
+          <p className="mt-2 text-xs text-fg-3">
+            {b2b
               ? "Works best for businesses with an office people can visit. climbOS only collects business details, never personal ones."
               : "Free search of public map data. climbOS only collects business details, never personal ones."}
-        </p>
+          </p>
+        )}
       </Card>
 
       <ErrorText>{view?.error}</ErrorText>

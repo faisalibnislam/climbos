@@ -85,10 +85,13 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
       ) : audit.status === "failed" ? (
         <EmptyState icon={<IconX />} title="The last audit didn't finish" body={audit.error ?? "Please run it again."} />
       ) : audit.status === "running" ? (
-        <>
+        <div className="mx-auto flex w-full max-w-lg flex-col gap-3 px-6 py-12">
+          <div className="flex flex-col gap-1 text-center">
+            <h3 className="text-[15px]">Checking your website</h3>
+            <p className="text-[13px] text-fg-2">This takes about a minute. Your plan appears here when it&apos;s done.</p>
+          </div>
           <RefreshWhileRunning requestId={job?.id ?? null} />
-          <EmptyState icon={<IconSpark />} title="Audit running" body="This takes about a minute. The results appear here when it's done." />
-        </>
+        </div>
       ) : (
         <div className="grid gap-6 p-6 xl:grid-cols-[1fr_360px]">
           <div className="flex flex-col gap-4">

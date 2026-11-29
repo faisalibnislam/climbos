@@ -3,6 +3,8 @@
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useJobRequest } from "@/lib/use-job-request";
+import { JobProgressPanel, PendingProgress } from "@/components/progress";
+import { JOB_STAGES } from "@/lib/job-stages";
 
 const GIVE_UP_MS = 15 * 60_000;
 
@@ -26,7 +28,7 @@ function FollowJob({ requestId }: { requestId: string }) {
     refreshed.current = true;
     router.refresh();
   }, [finished, router]);
-  return null;
+  return <JobProgressPanel job={job} title="Checking your website" stages={JOB_STAGES.site_audit} />;
 }
 
 function RefreshEvery({ everyMs }: { everyMs: number }) {
@@ -39,5 +41,6 @@ function RefreshEvery({ everyMs }: { everyMs: number }) {
     }, everyMs);
     return () => clearInterval(id);
   }, [everyMs, router]);
-  return null;
+  // Nothing reports back from an audit running inside another request: estimate.
+  return <PendingProgress pending stages={JOB_STAGES.site_audit} expectedMs={45_000} title="Checking your website" />;
 }

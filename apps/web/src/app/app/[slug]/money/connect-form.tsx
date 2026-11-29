@@ -5,6 +5,8 @@ import { disconnectCommerce, syncCommerce, type SyncState } from "@/app/money-ac
 import type { FormState } from "@/app/actions";
 import { Button } from "@/components/ui";
 import { useJobForm } from "@/lib/use-job-form";
+import { JobProgressPanel } from "@/components/progress";
+import { JOB_STAGES } from "@/lib/job-stages";
 
 export function SyncControls({ slug, id, canSync = true }: { slug: string; id: string; canSync?: boolean }) {
   const [state, sync, submitting] = useActionState<SyncState, FormData>(syncCommerce, undefined);
@@ -18,7 +20,7 @@ export function SyncControls({ slug, id, canSync = true }: { slug: string; id: s
         <form action={sync}>
           <input type="hidden" name="slug" value={slug} />
           <input type="hidden" name="id" value={id} />
-          <Button type="submit" disabled={syncing}>{syncing ? "Syncing… this can take a few minutes" : "Sync last 12 months"}</Button>
+          <Button type="submit" disabled={syncing}>{syncing ? "Syncing…" : "Sync last 12 months"}</Button>
         </form>
       ) : null}
       <form
@@ -31,7 +33,13 @@ export function SyncControls({ slug, id, canSync = true }: { slug: string; id: s
         <input type="hidden" name="id" value={id} />
         <Button type="submit" variant="ghost" disabled={removing || syncing}>Disconnect</Button>
       </form>
-      {synced.ok ? <span role="status" className={synced.waiting ? "text-xs text-fg-3" : "text-xs text-sage"}>{synced.waiting ? `${synced.ok} You can leave this page.` : synced.ok}</span> : null}
+      {synced.waiting ? (
+        <div className="basis-full sm:max-w-md">
+          <JobProgressPanel job={synced.job} title="Syncing your store" stages={JOB_STAGES.commerce_sync} />
+        </div>
+      ) : synced.ok ? (
+        <span role="status" className="text-xs text-sage">{synced.ok}</span>
+      ) : null}
       {synced.error ? <span role="alert" className="text-xs text-red">{synced.error}</span> : null}
       {removed?.error ? <span role="alert" className="text-xs text-red">{removed.error}</span> : null}
     </div>

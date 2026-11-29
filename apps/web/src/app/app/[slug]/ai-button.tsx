@@ -6,6 +6,15 @@ import { explainPlanAction, howToAction, strategistBriefAction, summariseThemesA
 import { Button, ErrorText } from "@/components/ui";
 import { IconSpark } from "@/components/icons";
 import { AI_FEATURES, type AiFeature } from "@/lib/ai-features";
+import { PendingProgress } from "@/components/progress";
+
+// What each AI feature does while the page waits, and roughly how long it takes.
+const AI_STAGES: Record<AiFeature, { stages: string[]; ms: number }> = {
+  plan_explain: { stages: ["Reading your plan", "Writing plain explanations", "Checking every sentence against your audit"], ms: 15_000 },
+  plan_howto: { stages: ["Reading this task", "Writing the steps", "Checking each step"], ms: 10_000 },
+  insights_themes: { stages: ["Reading your customers' feedback", "Grouping it into themes", "Checking the summary"], ms: 12_000 },
+  strategist_brief: { stages: ["Gathering this week's numbers", "Choosing what matters most", "Writing your brief"], ms: 20_000 },
+};
 
 const ACTIONS: Record<AiFeature, (s: FormState, fd: FormData) => Promise<FormState>> = {
   plan_explain: explainPlanAction,
@@ -55,6 +64,11 @@ export function AiButton({
         <IconSpark /> {pending ? pendingLabel : text}
       </Button>
       <span className="text-xs text-fg-3">{costLabel(feature, mode)}</span>
+      {pending ? (
+        <div className="basis-full sm:max-w-sm">
+          <PendingProgress pending stages={AI_STAGES[feature].stages} expectedMs={AI_STAGES[feature].ms} title={text} />
+        </div>
+      ) : null}
       {state?.error ? <ErrorText>{state.error}</ErrorText> : null}
     </form>
   );

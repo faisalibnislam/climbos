@@ -6,6 +6,8 @@ import { addFeedback, buildSegments, importFeedback, type SegmentsState } from "
 import { Button, ErrorText, Field, inputClass, textareaClass } from "@/components/ui";
 import { FEEDBACK_SOURCES, SOURCE_LABELS } from "@/lib/insights";
 import { useJobForm } from "@/lib/use-job-form";
+import { JobProgressPanel } from "@/components/progress";
+import { JOB_STAGES } from "@/lib/job-stages";
 
 function Status({ state }: { state: FormState }) {
   if (state?.error) return <ErrorText>{state.error}</ErrorText>;
@@ -93,7 +95,13 @@ export function BuildSegmentsForm({ slug, id, rebuild }: { slug: string; id: str
       <Button type="submit" variant={rebuild ? "secondary" : "primary"} size="sm" disabled={pending}>
         {pending ? "Reading orders…" : rebuild ? "Rebuild segments" : "Build segments"}
       </Button>
-      <Status state={state} />
+      {job.waiting ? (
+        <div className="basis-full sm:max-w-md">
+          <JobProgressPanel job={job.job} title="Building customer segments" stages={JOB_STAGES.commerce_sync} compact />
+        </div>
+      ) : (
+        <Status state={state} />
+      )}
     </form>
   );
 }

@@ -3,6 +3,8 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useJobRequest } from "@/lib/use-job-request";
+import { JobProgressPanel } from "@/components/progress";
+import { JOB_STAGES } from "@/lib/job-stages";
 
 type Result = { added?: number; with_consent?: number; consent_dropped?: number; free_mail_consumers?: number; skipped?: { line: number; reason: string }[] };
 
@@ -16,7 +18,7 @@ export function ImportJob({ requestId }: { requestId: string }) {
   }, [finished, router]);
 
   if (job.state === "failed") return <p className="text-xs text-red">{job.error}</p>;
-  if (job.state !== "done") return <p className="text-xs text-fg-3">Importing in the background. You can leave this page; the rows appear in your leads when it finishes.</p>;
+  if (job.state !== "done") return <JobProgressPanel job={job} title="Importing your file" stages={JOB_STAGES.leads_import} />;
   const r = (job.result ?? {}) as Result;
   const skipped = r.skipped ?? [];
   return (

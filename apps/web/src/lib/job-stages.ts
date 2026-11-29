@@ -1,0 +1,14 @@
+// The steps each kind of background job goes through, in order, in the same words the
+// worker reports (apps/worker/src/tasks). The progress panel uses them to show what's
+// done and what's next, and to place the bar when the worker gives no percent.
+
+export const JOB_STAGES = {
+  lead_search: ["Looking up the place", "Picking the largest cities", "Searching the map", "Tidying the results"],
+  enrich_company: ["Reading their website", "Working out their email pattern", "Finding each person's email", "Looking up LinkedIn profiles", "Saving and scoring"],
+  bulk_enrich: ["Enriching companies"],
+  leads_import: ["Importing your file"],
+  rescore_companies: ["Re-scoring companies"],
+  site_audit: ["Reading your website", "Building your plan", "Saving your plan"],
+  commerce_sync: ["Connecting to your store", "Reading recent orders", "Building customer segments"],
+  livoform_import: ["Importing Livoform responses"],
+} as const satisfies Record<string, readonly string[]>;
