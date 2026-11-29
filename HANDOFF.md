@@ -25,9 +25,16 @@ App (`apps/web`, Next.js 16 with cacheComponents):
 - **Measure:** Google Search Console and Analytics connection (tokens sealed with AES-256-GCM, `CONNECTIONS_KEY`), daily facts. Not tested end to end: the owner must paste `GOOGLE_CLIENT_SECRET` into `apps/web/.env.local`. Redirect `http://localhost:3101/api/connections/google/callback` is on the Google client.
 - **Staff admin console (`/admin`):** overview, users (suspend), workspaces (plan, free-until, credits, suspend), platform API keys (encrypted), settings, audit log, admins. The owner's account claimed the first owner seat on climbos-dev. Sidebar shows "Admin console" to staff and records last-seen.
 
-Packages built and tested but not yet wired into the app: `@climbos/metrics` (22 metrics, metric packs), `@climbos/forecast` (seasonal naive, drift, ETS, theta with backtests and intervals; scenarios), `@climbos/commerce` (Shopify, WooCommerce, Stripe connectors, daily facts, product insights), `@climbos/messaging` (consent rules, rendering with footers, journeys, quiet hours, send guard, Resend/Twilio/WhatsApp senders, unsubscribe tokens, templates).
+- **Money:** connect Shopify, WooCommerce or Stripe (key checked, sealed), sync 12 months into daily facts, KPIs per metric pack, revenue chart, product insights. Not tried against a real store yet.
+- **Forecast:** forecast with 80/95% bands, backtest score, scenario planner (needs 14+ days of data).
+- **Journeys:** templates, step editor with preview, consent-checked enrollment, activation only through an approval, signed one-click unsubscribe at `/u/[token]`, Resend webhook. Sending is a dry run until `RESEND_API_KEY` and `JOURNEYS_FROM_EMAIL` are set; nothing runs the send runner yet. Known gap: `unsubscribe_contact` is callable by anon with any workspace/contact id pair (unsubscribe only); move it behind the service-role key.
+- **Experiments:** GrowthBook stats port (`@climbos/experiments`), planner, results entry or CSV, verdicts that won't call winners early; starting needs an approval.
+- **Worker (`apps/worker`):** Graphile Worker for lead search (7-day cache) and site audits via `enqueue_job`/`job_requests`; Dockerfile and `fly.toml` written, not built or deployed. The web app still runs these inline.
+- **CI:** `.github/workflows/ci.yml` (typecheck, lint, tests, gitleaks), not run yet because nothing is pushed.
 
-Database: migrations `20261129000000` to `20261129050000` (foundation, audits and plans, CRM, partners, facts and connections, admin) are **all applied to `climbos-dev` by hand in the SQL editor** (no migration history table).
+Packages: seo, plan, leads, metrics, forecast, commerce, messaging, experiments.
+
+Database: migrations `20261129000000` to `20261129090000` (foundation, audits and plans, CRM, partners, facts and connections, admin, journeys, experiments, worker) are **all applied to `climbos-dev` by hand in the SQL editor** (no migration history table).
 
 Accounts and projects:
 - **Supabase:** organisation **Climbos** (Free plan), project **`climbos-dev`**, ref `ypoutybzrovnotpscrll`, East US. Google provider on. Database password and Google client secret are only in the owner's password manager.
@@ -39,13 +46,15 @@ Accounts and projects:
 Plan and handoff updates may be pushed without asking (owner, 2026-11-29). Ask before pushing code.
 
 1. Owner: paste `GOOGLE_CLIENT_SECRET` into `apps/web/.env.local`, then test Measure connect and sync.
-2. Wire the built packages into the app: money page (commerce + metrics), forecasts, journeys and review requests (messaging; needs the send runner, receipts, approvals, unsubscribe endpoint, Resend webhooks).
-3. Remaining slices: experiments, customer insights, content calendar, notifications, landing pages (Puck), ads and social, agency mode, public API and MCP.
-4. Rest of slice 0: Fly.io worker (Graphile Worker, Python tools, Overpass cache), CI (typecheck, lint, tests, gitleaks), Polar billing, Resend, GlitchTip, backups. Enforce `signups_open` and `monthly_credits` settings.
-5. Push the code (owner's OK), then create the Vercel project and add its URL to Supabase redirects.
+2. Owner: approve or reject the test journey "Review request" waiting in Approvals (created while testing; no one is enrolled).
+3. Switch lead search and audits to the worker; run the journey send runner from the worker; auto-enrollment triggers.
+4. Remaining slices: customer insights, content calendar, notifications, landing pages (Puck), ads and social, agency mode, public API and MCP.
+5. Rest of slice 0: deploy the worker to Fly.io (ask first), Polar billing, Resend, GlitchTip, backups. Enforce `signups_open` and `monthly_credits` settings.
+6. Push the code (owner's OK), then create the Vercel project and add its URL to Supabase redirects.
 
 ## Change log
 
+- 2026-11-29 — Added Money, Forecast, Journeys, Experiments, the background worker and CI; applied the journeys, experiments and worker migrations to climbos-dev.
 - 2026-11-29 — Built slices 1–3 (growth plan, leads, partners), Measure, the staff admin console and the metrics, forecast, commerce and messaging packages; applied all migrations to climbos-dev; fixed lead search timing out on slow public Overpass servers.
 - 2026-11-29 — Slice 0 part 1: app scaffold, foundation schema with RLS tests, Google sign-in, onboarding, workspace app, new look; schema applied to climbos-dev.
 - 2026-11-29 — Created the Climbos Supabase organisation and the climbos-dev project in us-east-1 (a first attempt landed in Tokyo with default settings and was deleted while empty).
