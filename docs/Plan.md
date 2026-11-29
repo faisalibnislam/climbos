@@ -144,8 +144,10 @@ Checked 2026-11-29 (licence, language, last activity on GitHub). The rule: use a
 | GrowthBook SDK (`@growthbook/growthbook`) | MIT | Assigning visitors to variants in on-site experiments (module 11) |
 | LangGraph.js (`@langchain/langgraph`) | MIT | Candidate for the strategist's multi-step reasoning, if Convex workflows alone aren't enough (module 10) |
 | PostHog SDKs (`posthog-node`) | MIT | Optional connection for customers who already use PostHog (module 5) |
-| Activepieces pieces (`@activepieces/piece-*`) | MIT | Candidate source of long-tail integrations; running pieces outside Activepieces isn't officially supported, so test first (module 3) |
+| Activepieces pieces (`@activepieces/piece-*`) | MIT | Candidate source of long-tail integrations; running pieces outside Activepieces isn't officially supported, so test first (module 3). The Activepieces app itself isn't run: offering its visual builder to many customers needs its multi-tenant and embedding features, which are in its commercial `ee` folders, and Climbos ships fixed automation recipes instead. |
 | Twenty SDK (`twenty-sdk`) | MIT | Optional CRM connection (module 4) |
+| Lucide (`lucide-react`) | ISC | Icons throughout the app |
+| MCP TypeScript SDK (`@modelcontextprotocol/sdk`) | MIT | A Climbos MCP server, later, so owners can ask Claude, ChatGPT or other agents about their growth data and plans (read-only first; changes still go through approvals) |
 
 **Code ported into Climbos** (keeping each file's copyright notice, listed in `NOTICE`)
 
@@ -155,6 +157,7 @@ Checked 2026-11-29 (licence, language, last activity on GitHub). The rule: use a
 | Postiz | AGPL-3.0 | Its 36 social network adapters (Facebook, Instagram, LinkedIn, X, TikTok, YouTube, Pinterest, Threads, Reddit, Google Business Profile and more) for social posting (module 4). We still need our own approved app with each network. | — |
 | Dub | AGPL-3.0 outside its `(ee)` folders | Short links, QR codes and click analytics for tracked links (modules 4, 6) | Conversion tracking, Stripe and Shopify sale tracking, and its enterprise features: these are in Dub's commercial `(ee)` folders, so Climbos writes its own sale attribution, commissions and payouts |
 | InfluenceX | MIT | Creator records, campaigns, the contract → content → payment workflow, ROI and cost-per-outcome reports, YouTube discovery with quota handling (module 6). Node and React, so it ports to Convex and Next.js. | Its cold-email outreach: it finds creator emails by scraping and Hunter.io and sends through Resend, which Resend's rules forbid. Creator outreach goes from the owner's own mailbox, or is sent by hand. Instagram and TikTok discovery use Apify scraping, which breaks those platforms' terms, so Climbos leaves it out. |
+| CrawlSEO | MIT | Search Console sync, URL inspection and index status, Bing Webmaster Tools data, and Core Web Vitals through PageSpeed (module 2). It overlaps OpenSEO on crawling and DataForSEO, so only the parts OpenSEO lacks are taken. Young project (April 2026), so check its code quality before porting. | Its name and branding |
 | GrowthBook stats engine | MIT outside its `enterprise` folders | The Bayesian and frequentist test maths, ported from Python to TypeScript or run on the worker server (module 11) | Its enterprise features |
 
 **Connected to, for customers who already use them** (later integrations through each app's API; Climbos doesn't run them)
@@ -166,12 +169,15 @@ Checked 2026-11-29 (licence, language, last activity on GitHub). The rule: use a
 | Frappe CRM, ERPNext, Odoo | AGPL-3.0, GPL-3.0, LGPL-3.0 | CRM and sales data (modules 4, 8) |
 | Mautic, Listmonk | GPL-3.0, AGPL-3.0 | Email lists and campaign results (module 4) |
 | Matomo | GPL-3.0 | Web analytics, as an alternative to GA4 (module 5) |
+| Plausible | AGPL-3.0 | Privacy-friendly web analytics through its Stats API, as another alternative to GA4 (module 5) |
 
 We don't run or port these because each is a whole application with its own database, logins and servers, and Climbos only needs a small slice of what each does. All but Twenty are also in other languages (Ruby, PHP, Go, Python). Twenty is TypeScript, so parts of its interface could be ported later (outside its commercially licensed files).
 
 **Read for ideas only**
 
 SEOnaut (Go; OpenSEO's TypeScript checks cover the same ground), Unlighthouse (site-wide Lighthouse; it could run on the worker server later if PageSpeed's per-page checks aren't enough), Formbricks (Livoform is our forms provider).
+
+**Core platform** (open source, used directly): Next.js, React and TypeScript (MIT, Apache-2.0), Tailwind CSS and shadcn/ui (MIT), the Convex client and components (Apache-2.0) and the Vercel AI SDK (Apache-2.0). The Convex server (`convex-backend`) is source-available under FSL; we use Convex cloud and could self-host it later.
 
 **Not used**
 

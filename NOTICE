@@ -14,5 +14,6 @@ No third-party code has been ported yet. Planned sources (see docs/Plan.md, sect
 - OpenSEO, MIT, Copyright (c) 2026 Ben Senescu, https://github.com/every-app/open-seo
 - Postiz, AGPL-3.0, https://github.com/gitroomhq/postiz-app
 - Dub, AGPL-3.0 (excluding its (ee) folders), Copyright (c) 2024-present Dub Technologies, Inc., https://github.com/dubinc/dub
+- CrawlSEO, MIT, https://github.com/crawlseo/crawlseo
 - InfluenceX, MIT, https://github.com/oratis/influencex
 - GrowthBook, MIT (excluding its enterprise folders), Copyright (c) 2025 GrowthBook, Inc., https://github.com/growthbook/growthbook
