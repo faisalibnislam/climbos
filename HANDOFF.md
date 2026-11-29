@@ -14,7 +14,7 @@ climbOS is an open-source growth and marketing stack for small businesses, run a
 
 ## Current state
 
-**Live at https://climbos.app** (Vercel project `climbos`, pushes to `main` deploy production) on Supabase **climbos-prod** (`hseicaenjxcsitujchxv`). **climbos-dev** (`ypoutybzrovnotpscrll`) is for local work. Both databases have every migration through `20261129350000_import_consent.sql` (dev also has `20261129361000`), applied with `supabase db push`. `pnpm -r typecheck`, `pnpm lint`, `pnpm vitest run` (120 files, 1,197 tests, including RLS and grant tests on PGlite, `tests/db.ts`) and `next build` all pass.
+**Live at https://climbos.app** (Vercel project `climbos`, pushes to `main` deploy production) on Supabase **climbos-prod** (`hseicaenjxcsitujchxv`). **climbos-dev** (`ypoutybzrovnotpscrll`) is for local work. Both databases have every migration through `20261129361000_invite_only_email_cast.sql`, applied with `supabase db push`. `pnpm -r typecheck`, `pnpm lint`, `pnpm vitest run` (120 files, 1,197 tests, including RLS and grant tests on PGlite, `tests/db.ts`) and `next build` all pass.
 
 App (`apps/web`, Next.js 16 with cacheComponents): public site and pricing, Google sign-in, onboarding, workspace shell, Overview, growth plan (crawl + PageSpeed), Measure (Search Console and GA4), Money and Forecast (Shopify, WooCommerce, Stripe), Leads (OpenStreetMap search, enrichment, companies, people, lists, CSV import, pipeline board, outreach), Partners, Journeys, Experiments, content calendar and social posting, landing pages (Puck), ads (Meta/Google, owner-approved spend, caps, guard), AI strategist (credits), customer insights, notifications, Connected accounts page, public API + MCP + webhooks, staff admin console (`/admin`).
 
