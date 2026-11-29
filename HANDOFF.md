@@ -14,7 +14,11 @@ Climbos is an open-source growth and marketing stack for small businesses, run a
 
 ## Current state
 
-Planning only. The repository holds the licence, README and plan. No application code, no Vercel, Supabase or Fly.io project yet.
+Planning only. The repository holds the licence, README and plan. No application code yet.
+
+Accounts and projects created:
+- **Supabase:** organisation **Climbos** (Free plan), project **`climbos-dev`**, ref `ypoutybzrovnotpscrll`, region East US (North Virginia, `us-east-1`), created 2026-11-29. Row-level security is on by default for new tables and automatic API access for new tables is off. The database password is in the owner's password manager only; API keys stay in environment settings, never in this repo. Production will be a separate project on the Pro plan before launch.
+- No Vercel or Fly.io project yet.
 
 ## Next steps
 
@@ -26,6 +30,7 @@ Plan and handoff updates may be pushed without asking (owner, 2026-11-29). Ask b
 
 ## Change log
 
+- 2026-11-29 — Created the Climbos Supabase organisation and the climbos-dev project in us-east-1 (a first attempt landed in Tokyo with default settings and was deleted while empty).
 - 2026-11-29 — Checked Supabase prices and limits and recorded them in the plan.
 - 2026-11-29 — Made lead enrichment a first-class service for all leads (company, role, verified email, technology) as a cheapest-first waterfall; owner says finding leads and enrichment are top priority.
 - 2026-11-29 — Moved finding leads (slice 2) and creators and partners (slice 3) up to high priority; ads and social moved to slice 8. The outbound legal review is now on the critical path.
