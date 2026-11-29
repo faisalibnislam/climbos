@@ -2,12 +2,17 @@ import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 
 /** The v1 mark with the wordmark set in text, so it follows light and dark mode. */
-export function Logo({ href = "/", size = 22 }: { href?: string; size?: number }) {
+// The wordmark artwork is 16852 × 2893; `size` is its height in pixels.
+const LOGO_RATIO = 16852 / 2893;
+
+export function Logo({ href = "/", size = 20 }: { href?: string; size?: number }) {
+  const width = Math.round(size * LOGO_RATIO);
   return (
-    <Link href={href} className="group inline-flex items-center gap-2 rounded-sm text-fg">
+    <Link href={href} aria-label="climbOS home" className="inline-flex items-center rounded-sm transition-opacity duration-150 hover:opacity-80">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/brand/climbos-mark.svg" alt="" width={size} height={size} className="transition-transform duration-150 group-hover:-rotate-6" />
-      <span className="text-[15px] font-semibold tracking-tight">Climbos</span>
+      <img src="/brand/climbos-logo.svg" alt="climbOS" width={width} height={size} className="dark:hidden" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/climbos-logo-dark.svg" alt="climbOS" width={width} height={size} className="hidden dark:block" />
     </Link>
   );
 }
