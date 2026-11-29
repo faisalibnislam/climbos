@@ -164,7 +164,7 @@ Checked 2026-11-29 (licence, language, last activity on GitHub). The rule: use a
 | Mautic, Listmonk | GPL-3.0, AGPL-3.0 | Email lists and campaign results (module 4) |
 | Matomo | GPL-3.0 | Web analytics, as an alternative to GA4 (module 5) |
 
-We don't run or port these because each is a whole application in another language (Ruby, PHP, Go, Python) with its own database, and Climbos only needs a small slice of what each does.
+We don't run or port these because each is a whole application with its own database, logins and servers, and Climbos only needs a small slice of what each does. All but Twenty are also in other languages (Ruby, PHP, Go, Python). Twenty is TypeScript, so parts of its interface could be ported later (outside its commercially licensed files).
 
 **Read for ideas only**
 
