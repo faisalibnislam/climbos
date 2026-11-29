@@ -1,0 +1,78 @@
+// Copyright (c) 2026 the Climbos authors. Licensed under AGPL-3.0-or-later.
+
+export type Severity = "critical" | "warning" | "notice";
+
+export type Issue = {
+  code: string;
+  severity: Severity;
+  title: string;
+  description: string;
+  howToFix: string;
+  /** Pages the issue was found on (for broken links: the pages holding the link). */
+  pages: string[];
+  /** Times the issue was found. Usually pages.length; for broken links, one per broken link. */
+  count: number;
+};
+
+export type PageResult = {
+  url: string;
+  /** Final HTTP status after redirects; 0 when the request failed. */
+  status: number;
+  finalUrl: string;
+  title: string | null;
+  metaDescription: string | null;
+  h1: string[];
+  wordCount: number;
+  canonical: string | null;
+  noindex: boolean;
+  internalLinks: number;
+  responseMs: number;
+};
+
+export type SiteAudit = {
+  url: string;
+  startedAt: string;
+  finishedAt: string;
+  pages: PageResult[];
+  issues: Issue[];
+  stats: {
+    pagesCrawled: number;
+    pagesWithIssues: number;
+    score: number;
+    stoppedBecause: "done" | "page-limit" | "time-limit";
+  };
+};
+
+export type AuditOptions = {
+  /** Most pages to fetch. Default 30. */
+  maxPages?: number;
+  /** Wall-clock budget for the whole audit, discovery included. Default 45000. */
+  timeBudgetMs?: number;
+  /** Pages fetched at once. Default 4. */
+  concurrency?: number;
+  /** Fetch implementation (tests inject a fake). Default globalThis.fetch. */
+  fetch?: typeof fetch;
+  userAgent?: string;
+  /**
+   * Resolve each new hostname with DNS and refuse it when it points at a
+   * private address. Defaults to true when `fetch` is not injected.
+   */
+  dnsCheck?: boolean;
+};
+
+export type PageSpeed = {
+  strategy: "mobile" | "desktop";
+  performance: number | null;
+  seo: number | null;
+  accessibility: number | null;
+  lcpMs: number | null;
+  cls: number | null;
+  inpMs: number | null;
+  fcpMs: number | null;
+};
+
+export type PageSpeedOptions = {
+  strategy?: "mobile" | "desktop";
+  apiKey?: string;
+  fetch?: typeof fetch;
+};
