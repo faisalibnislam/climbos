@@ -131,6 +131,8 @@ Checked 2026-11-29 (licence, language, last activity on GitHub). The rule: use a
 | StatsForecast, MLForecast | Apache-2.0 | Revenue, demand and repeat-purchase forecasts with ranges (module 9) |
 | Obsei | Apache-2.0 | Collecting public feedback: app-store reviews, Reddit and similar sources (modules 1, 12) |
 | changedetection.io | Apache-2.0 | Watching competitor pages for price, promotion and content changes, through its API (modules 7, 8) |
+| OpenOutreach (OpenOutFind + OpenOutSend) | Apache-2.0 | B2B lead finding, qualification with reasons, verified work emails through BetterContact, and sending and replies from the owner's mailbox (module 1) |
+| Reacher (`check-if-email-exists`) | MIT | Checking that a guessed work email exists before paying for a lookup (module 1) |
 
 **Used as libraries inside Climbos**
 
@@ -178,7 +180,7 @@ Temporal, Kestra, Huginn (Convex workflows do this), Metabase (charts are built 
 
 For each: where the data really comes from, what blocks it, what ships first, and what waits.
 
-**1. Lead and audience discovery.** *Data:* the customer's own site and customers, public web pages, search results, OpenStreetMap, YouTube. *Blockers:* Resend's cold-email ban ✔; GDPR and PECR for personal contacts; LinkedIn forbids scraping. *First:* audience research (who buys, where they gather, what they ask), lead-capture forms and quizzes (through Livoform), and scored **company** lists with public contact routes. The owner sends any outreach. Finding named decision-makers and buying contact data from enrichment providers is not planned: it is legally risky in the EU and UK and can't be used with Resend. *Later:* sending from the owner's own mailbox, which needs Google's stricter Gmail review ?.
+**1. Lead and audience discovery.** *Data:* the customer's own site and customers, public web pages, search results, OpenStreetMap, YouTube. *Blockers:* Resend's cold-email ban ✔; GDPR and PECR for personal contacts; LinkedIn forbids scraping. *First:* audience research (who buys, where they gather, what they ask), lead-capture forms and quizzes (through Livoform), and scored **company** lists with public contact routes. *Outbound (decided 2026-11-29):* B2B prospecting runs on **[OpenOutreach](https://github.com/eracle/OpenOutreach)** (Apache-2.0) on the worker server, one isolated copy per workspace. OpenOutFind turns the owner's description into searches, pulls business profiles from BetterContact (a licensed data provider that checks 20+ email sources in order), judges each person against the ideal customer with a written reason, and buys a verified work email only for strong fits; Climbos's own website finder and the Reacher verifier run first because they cost nothing. OpenOutSend sends from the owner's own mailbox over SMTP with an app password (stored encrypted), reads and answers replies, honours "stop", and caps and ramps daily volume. Qualified leads, reasons and reply status sync into the Climbos CRM. Climbos adds on top: the owner approves each batch before it sends; business contacts only; country rules (US opt-out; UK legitimate interest with a notice within a month; Canada and Australia only for conspicuously published addresses relevant to the person's role); a workspace-wide do-not-contact list; and the source and legal basis recorded on every contact. OpenOutSend's Resend transport is switched off, because Resend bans cold outreach. *Later:* Gmail and Outlook sign-in (OAuth) in place of app passwords, after Google's security review.
 
 **2. SEO and organic traffic.** *Data:* our own crawl (no approval needed), Search Console, PageSpeed/CrUX, DataForSEO for keywords and rankings, AI models for AI-search visibility checks. *Blockers:* Search Console needs Google verification beyond 100 users. *First:* technical audit, keyword and content gaps, briefs, AI-visibility sampling. For local businesses: Google Business Profile completeness, review volume and local ranking checks. PageSpeed Insights runs Lighthouse for us, so no headless browser is needed. *Later:* publishing drafts to WordPress or Shopify through approvals. **This is the best first module**: it works from a pasted URL with no connections.
 
@@ -218,7 +220,7 @@ Climbos adds what OpenSEO doesn't have: content briefs and drafts (OpenSEO leave
 
 **12. Customer insights.** *Data:* reviews (Google Business Profile needs an access request ?), store review apps, surveys built in Livoform and sent through Resend, support email. *First:* themes with counts and quotes linked to their source, feeding modules 4, 8 and 10.
 
-**Not planned.** A self-hosted release of Climbos; an ERP or accounting system (connect to them instead); session replay; a general web analytics product; a drag-and-drop workflow builder; contact-data enrichment; multi-agent frameworks. Each is either a product on its own or doesn't fit one hosted platform.
+**Not planned.** A self-hosted release of Climbos; an ERP or accounting system (connect to them instead); session replay; a general web analytics product; a drag-and-drop workflow builder; multi-agent frameworks. Each is either a product on its own or doesn't fit one hosted platform.
 
 ## 6. Approvals to start in week 1
 
@@ -271,8 +273,9 @@ Every question from the first review is now decided (section 1). What remains ne
 2. **Prices and credit rates.** Set once slice 1 gives real AI and data costs per plan.
 3. **Polar usage metering** ?. Confirm it can sell credit packs and report balances the way the ledger needs.
 4. **Livoform webhook subscriptions.** Livoform needs an API endpoint that lets a connected app register its own webhook, so the owner doesn't have to paste a Climbos URL into Livoform. Polling covers the gap. Also open: whether Climbos plans include a Livoform plan.
-5. **Trademark policy** for the Climbos name and logo.
-6. **Switch-over** of climbos.app from the earlier prototype, including what its users are told.
+5. **Legal review of outbound.** Someone with data-protection expertise checks the UK and Canada rules for B2B outreach before module 1's outbound launches.
+6. **Trademark policy** for the Climbos name and logo.
+7. **Switch-over** of climbos.app from the earlier prototype, including what its users are told.
 
 ## Sources checked
 

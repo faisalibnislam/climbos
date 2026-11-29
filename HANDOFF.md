@@ -26,6 +26,7 @@ Plan and handoff updates may be pushed without asking (owner, 2026-11-29). Ask b
 
 ## Change log
 
+- 2026-11-29 — Outbound prospecting runs on OpenOutreach on the worker server, with BetterContact enrichment and sending from the owner's mailbox; contact enrichment is now planned.
 - 2026-11-29 — Dropped the rule that the worker server stores no customer data; added the safeguards that replace it.
 - 2026-11-29 — Port InfluenceX (MIT) for module 6; Chatwoot, Twenty, Frappe CRM, Mautic, Listmonk and Matomo become connections for customers who already use them.
 - 2026-11-29 — Decided to use open-source projects directly: a worker server for Crawl4AI, StatsForecast, MLForecast, Obsei and changedetection.io; ported code from OpenSEO, Postiz, Dub and GrowthBook; libraries such as Crawlee and the GrowthBook SDK.
