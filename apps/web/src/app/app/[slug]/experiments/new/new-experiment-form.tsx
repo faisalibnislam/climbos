@@ -1,0 +1,215 @@
+"use client";
+
+import { detectableLift, planMean, planProportion, type Plan } from "@climbos/experiments";
+import { useActionState, useMemo, useState } from "react";
+import type { FormState } from "@/app/actions";
+import { createExperiment } from "@/app/experiment-actions";
+import { Button, Card, ErrorText, Field, inputClass, textareaClass } from "@/components/ui";
+import { IconPlus, IconX } from "@/components/icons";
+
+type Version = { id: number; name: string; weight: string };
+
+const numberOf = (v: string) => {
+  const n = Number(v.replace(/[£$€,%\s]/g, ""));
+  return v.trim() && Number.isFinite(n) ? n : null;
+};
+
+export function NewExperimentForm({ slug, planItems }: { slug: string; planItems: { id: string; title: string }[] }) {
+  const [state, action, pending] = useActionState<FormState, FormData>(createExperiment, undefined);
+  const [kind, setKind] = useState<"proportion" | "mean">("proportion");
+  const [unit, setUnit] = useState("visitors");
+  const [versions, setVersions] = useState<Version[]>([
+    { id: 1, name: "Current version", weight: "50" },
+    { id: 2, name: "", weight: "50" },
+  ]);
+  const [baseline, setBaseline] = useState("3");
+  const [sd, setSd] = useState("");
+  const [mde, setMde] = useState("20");
+  const [power, setPower] = useState("80");
+  const [alpha, setAlpha] = useState("5");
+  const [daily, setDaily] = useState("");
+
+  const planned = useMemo((): { plan: Plan | null; error: string | null } => {
+    const b = numberOf(baseline);
+    const m = numberOf(mde);
+    if (b === null || m === null) return { plan: null, error: null };
+    const common = { mde: m / 100, alpha: (numberOf(alpha) ?? 5) / 100, power: (numberOf(power) ?? 80) / 100, variations: versions.length, dailyUnits: numberOf(daily) };
+    try {
+      return { plan: kind === "mean" ? planMean({ ...common, baselineMean: b, sd: numberOf(sd) ?? 0 }) : planProportion({ ...common, baselineRate: b / 100 }), error: null };
+    } catch (e) {
+      return { plan: null, error: e instanceof Error ? e.message : "Check the numbers." };
+    }
+  }, [kind, baseline, sd, mde, alpha, power, daily, versions.length]);
+
+  const { plan } = planned;
+  const days = plan?.days != null ? Math.max(7, plan.days) : null;
+  // What a month of their traffic could detect, to set expectations honestly.
+  const monthLift = useMemo(() => {
+    const d = numberOf(daily);
+    const b = numberOf(baseline);
+    if (kind !== "proportion" || !d || b === null) return null;
+    return detectableLift(b / 100, Math.floor((d * 28) / versions.length), (numberOf(alpha) ?? 5) / 100, (numberOf(power) ?? 80) / 100);
+  }, [kind, daily, baseline, alpha, power, versions.length]);
+
+  const update = (id: number, patch: Partial<Version>) => setVersions((vs) => vs.map((v) => (v.id === id ? { ...v, ...patch } : v)));
+  const evenSplit = (vs: Version[]) => {
+    const each = Math.floor(1000 / vs.length) / 10;
+    const first = Math.round((100 - each * (vs.length - 1)) * 10) / 10;
+    return vs.map((v, i) => ({ ...v, weight: String(i === 0 ? first : each) }));
+  };
+  const totalWeight = versions.reduce((t, v) => t + (numberOf(v.weight) ?? 0), 0);
+
+  return (
+    <form action={action} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <input type="hidden" name="slug" value={slug} />
+      <div className="flex flex-col gap-6">
+        <Card className="flex flex-col gap-4 p-5">
+          <h2 className="text-[15px]">The idea</h2>
+          <Field label="Name">
+            <input name="name" required maxLength={200} placeholder="Shorter quote form" className={inputClass} />
+          </Field>
+          <Field label="Hypothesis" hint="If we change …, then … will go up or down, because …">
+            <textarea name="hypothesis" required minLength={10} maxLength={2000} placeholder="If we cut the quote form to three fields, more visitors will ask for a quote, because the current form asks for details they don't have yet." className={textareaClass} />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Where it runs">
+              <select name="channel" className={inputClass} defaultValue="website">
+                <option value="website">Website</option>
+                <option value="email">Email</option>
+                <option value="ad">Ad</option>
+                <option value="social">Social post</option>
+                <option value="offline">In person</option>
+                <option value="other">Other</option>
+              </select>
+            </Field>
+            {planItems.length ? (
+              <Field label="From the growth plan" hint="Optional">
+                <select name="plan_item_id" className={inputClass} defaultValue="">
+                  <option value="">None</option>
+                  {planItems.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+                </select>
+              </Field>
+            ) : null}
+          </div>
+        </Card>
+
+        <Card className="flex flex-col gap-4 p-5">
+          <h2 className="text-[15px]">What decides it</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Metric">
+              <input name="metric_name" required maxLength={120} placeholder="Quote requests" className={inputClass} />
+            </Field>
+            <Field label="Counted per">
+              <input name="unit_name" value={unit} onChange={(e) => setUnit(e.target.value)} maxLength={40} className={inputClass} />
+            </Field>
+            <Field label="Kind of metric">
+              <select name="metric_kind" value={kind} onChange={(e) => setKind(e.target.value as "proportion" | "mean")} className={inputClass}>
+                <option value="proportion">Yes or no (did they convert?)</option>
+                <option value="mean">An amount (order value, revenue)</option>
+              </select>
+            </Field>
+            <Field label="Better when it">
+              <select name="direction" className={inputClass} defaultValue="increase">
+                <option value="increase">Goes up</option>
+                <option value="decrease">Goes down (refunds, unsubscribes)</option>
+              </select>
+            </Field>
+          </div>
+        </Card>
+
+        <Card className="flex flex-col gap-3 p-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-[15px]">Versions</h2>
+            <span className={`tnum text-xs ${Math.abs(totalWeight - 100) > 0.5 ? "text-amber" : "text-fg-3"}`}>Traffic split {Math.round(totalWeight * 10) / 10}%</span>
+          </div>
+          <p className="text-xs text-fg-3">The first one is the control: what happens today. Shares are scaled to add up to 100%.</p>
+          {versions.map((v, i) => (
+            <div key={v.id} className="flex items-center gap-2">
+              <span className="tnum w-5 text-xs text-fg-3">{i === 0 ? "A" : String.fromCharCode(65 + i)}</span>
+              <input name="variation_name" value={v.name} onChange={(e) => update(v.id, { name: e.target.value })} required maxLength={120} placeholder={i === 0 ? "Current version" : "What's different"} className={inputClass} />
+              <div className="relative w-24 shrink-0">
+                <input name="variation_weight" value={v.weight} onChange={(e) => update(v.id, { weight: e.target.value })} inputMode="decimal" aria-label="Share of traffic" className={`${inputClass} pr-6 text-right`} />
+                <span className="pointer-events-none absolute right-2.5 top-2 text-xs text-fg-3">%</span>
+              </div>
+              <button
+                type="button"
+                aria-label="Remove version"
+                disabled={versions.length <= 2}
+                onClick={() => setVersions((vs) => evenSplit(vs.filter((x) => x.id !== v.id)))}
+                className="grid size-8 shrink-0 place-items-center rounded-md text-fg-3 hover:bg-hover hover:text-fg disabled:opacity-30"
+              >
+                <IconX />
+              </button>
+            </div>
+          ))}
+          {versions.length < 6 ? (
+            <div>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setVersions((vs) => evenSplit([...vs, { id: Math.max(...vs.map((x) => x.id)) + 1, name: "", weight: "0" }]))}>
+                <IconPlus /> Add a version
+              </Button>
+            </div>
+          ) : null}
+        </Card>
+      </div>
+
+      <div className="flex flex-col gap-4 lg:sticky lg:top-6 lg:self-start">
+        <Card className="flex flex-col gap-4 p-5">
+          <h2 className="text-[15px]">How much data it needs</h2>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={kind === "mean" ? "Average today" : "Rate today"} hint={kind === "mean" ? "Per " + (unit || "unit") : "% who convert"}>
+              <input name="baseline" value={baseline} onChange={(e) => setBaseline(e.target.value)} inputMode="decimal" className={inputClass} />
+            </Field>
+            {kind === "mean" ? (
+              <Field label="Spread" hint="Standard deviation">
+                <input name="sd" value={sd} onChange={(e) => setSd(e.target.value)} inputMode="decimal" className={inputClass} />
+              </Field>
+            ) : null}
+            <Field label="Smallest change" hint="% lift worth knowing">
+              <input name="mde" value={mde} onChange={(e) => setMde(e.target.value)} inputMode="decimal" className={inputClass} />
+            </Field>
+            <Field label={`${unit ? unit[0]!.toUpperCase() + unit.slice(1) : "Units"} a day`} hint="Across all versions">
+              <input name="daily_units" value={daily} onChange={(e) => setDaily(e.target.value)} inputMode="numeric" placeholder="e.g. 300" className={inputClass} />
+            </Field>
+            <Field label="Power" hint="% chance to spot it">
+              <input name="power" value={power} onChange={(e) => setPower(e.target.value)} inputMode="decimal" className={inputClass} />
+            </Field>
+            <Field label="False alarm" hint="% risk, two-sided">
+              <input name="alpha" value={alpha} onChange={(e) => setAlpha(e.target.value)} inputMode="decimal" className={inputClass} />
+            </Field>
+          </div>
+          <div className="rounded-md border border-line bg-surface-2 p-3" aria-live="polite">
+            {plan ? (
+              <>
+                <p className="figure text-2xl">{plan.perVariation.toLocaleString("en-GB")}</p>
+                <p className="text-xs text-fg-2">{unit || "units"} per version, {plan.total.toLocaleString("en-GB")} in all</p>
+                <p className="mt-2 text-[13px]">
+                  {days != null ? (
+                    <>About <span className="font-medium">{days} days</span> at {Number(daily).toLocaleString("en-GB")} a day{plan.days != null && plan.days < 7 ? " (a full week at least, to cover weekdays and weekends)" : ""}.</>
+                  ) : (
+                    <span className="text-fg-3">Add daily {unit || "units"} to see how long it takes.</span>
+                  )}
+                </p>
+                {days != null && days > 90 ? (
+                  <p className="mt-2 text-xs text-amber">
+                    That&apos;s a long time. Test a bigger change, pick a metric that happens more often, or run it as a before-and-after comparison instead.
+                    {monthLift ? ` In four weeks your traffic can only detect a lift of about ${Math.round(monthLift * 100)}%.` : ""}
+                  </p>
+                ) : null}
+              </>
+            ) : (
+              <p className="text-xs text-fg-3">{planned.error ?? "Enter today's rate and the change you'd want to detect."}</p>
+            )}
+          </div>
+        </Card>
+        <Card className="flex flex-col gap-3 p-5">
+          <Field label="Decision rule" hint="Left blank, Climbos writes it from the plan above. It can't change once the experiment starts.">
+            <textarea name="decision_rule" maxLength={2000} placeholder="Ship the shorter form only if it beats the current one with 95% confidence after the planned sample." className={textareaClass} />
+          </Field>
+          <ErrorText>{state?.error}</ErrorText>
+          <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save as draft"}</Button>
+          <p className="text-xs text-fg-3">Starting it needs an approval from an owner or editor.</p>
+        </Card>
+      </div>
+    </form>
+  );
+}

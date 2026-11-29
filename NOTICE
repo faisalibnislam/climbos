@@ -18,6 +18,13 @@ Ported:
   src/server/lib/audit/: page-analyzer.ts, url-utils.ts, url-policy.ts, discovery.ts,
   classify-fetch.ts, html-response.ts, issues/page-reporters.ts, issues/multipage-checks.ts;
   and src/shared/audit-issues.ts (issue registry, as issues.ts).
+- GrowthBook, MIT, Copyright (c) 2025 GrowthBook, Inc., https://github.com/growthbook/growthbook
+  (licence text in packages/experiments/LICENSE-GrowthBook; MIT parts only, nothing from its
+  enterprise folders). Ported to TypeScript into
+  packages/experiments/src: from packages/stats/gbstats (frequentist/tests.py, bayesian/tests.py,
+  models/statistics.py, models/tests.py, utils.py) the Welch t-test, sequential test, Bayesian
+  effect test, CUPED adjustment and sample ratio mismatch check (statistics.ts, inference.ts);
+  from packages/sdk-js/src/util.ts the FNV-1a hashing and bucketing (hashing.ts).
 
 Planned sources (see docs/Plan.md, section 4.3):
 - Postiz, AGPL-3.0, https://github.com/gitroomhq/postiz-app
