@@ -26,6 +26,7 @@ Plan and handoff updates may be pushed without asking (owner, 2026-11-29). Ask b
 
 ## Change log
 
+- 2026-11-29 — Made lead enrichment a first-class service for all leads (company, role, verified email, technology) as a cheapest-first waterfall; owner says finding leads and enrichment are top priority.
 - 2026-11-29 — Moved finding leads (slice 2) and creators and partners (slice 3) up to high priority; ads and social moved to slice 8. The outbound legal review is now on the critical path.
 - 2026-11-29 — Reworked the build order into nine slices (0–8) that include the features added today.
 - 2026-11-29 — Climbos will create and manage Meta and Google ads, with owner-approved spend and caps, not only analyse them.

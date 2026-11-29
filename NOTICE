@@ -16,6 +16,7 @@ No third-party code has been ported yet. Planned sources (see docs/Plan.md, sect
 - OpenSEO, MIT, Copyright (c) 2026 Ben Senescu, https://github.com/every-app/open-seo
 - Postiz, AGPL-3.0, https://github.com/gitroomhq/postiz-app
 - Dub, AGPL-3.0 (excluding its (ee) folders), Copyright (c) 2024-present Dub Technologies, Inc., https://github.com/dubinc/dub
+- webappanalyzer, GPL-3.0, https://github.com/enthec/webappanalyzer (technology detection rules)
 - Jitsu, MIT, https://github.com/jitsucom/jitsu (Meta Conversions API and Google Ads conversion destinations)
 - Umami, MIT, https://github.com/umami-software/umami
 - CrawlSEO, MIT, https://github.com/crawlseo/crawlseo
