@@ -14,58 +14,44 @@ climbOS is an open-source growth and marketing stack for small businesses, run a
 
 ## Current state
 
-Runs locally only (not deployed; code not pushed). `pnpm test` runs 317 tests, all passing, including row-level security tests on in-memory Postgres (PGlite with a Supabase shim, `tests/db.ts`; no Docker).
+**Live at https://climbos.app** (Vercel project `climbos`, pushes to `main` deploy production) on Supabase **climbos-prod** (`hseicaenjxcsitujchxv`). **climbos-dev** (`ypoutybzrovnotpscrll`) is for local work. Both databases have every migration through `20261129340000_ux.sql`, applied with `supabase db push`. `pnpm -r typecheck`, `pnpm lint`, `pnpm vitest run` (117 files, 1,169 tests, including RLS and grant tests on PGlite, `tests/db.ts`) and `next build` all pass.
 
-App (`apps/web`, Next.js 16 with cacheComponents):
-- Public site, Google sign-in (Supabase Auth), onboarding, workspace shell with the new look (v1 lime `#C3EF88`, v1 logo, hover feedback everywhere).
-- Overview, approvals inbox, team invites, business profile.
-- **Growth plan (slice 1):** crawls the site (`@climbos/seo`), checks PageSpeed, builds a ranked plan with evidence (`@climbos/plan`). Verified on livoform.com (30 pages, score 98). PageSpeed numbers didn't show; probably needs `PAGESPEED_API_KEY` (not checked).
-- **Leads (slice 2):** find local businesses from OpenStreetMap (`@climbos/leads`), add them as companies, enrich from their websites, people, pipeline, suppressions. Verified: "dentist, Leeds, UK" returns 60 businesses. Public Overpass servers take 20s+, so two mirrors are asked at once with a 45s limit; move this to the worker with a cache later.
-- **Partners (slice 3):** partners, campaigns, deliverables (disclosure required before publishing), tracked links at `/l/[code]`, commissions.
-- **Measure:** Google Search Console and Analytics connection (tokens sealed with AES-256-GCM, `CONNECTIONS_KEY`), daily facts. Verified: connected the owner's Google account, chose livoform.com and the Livoform property, synced 100 daily numbers. Redirect `http://localhost:3101/api/connections/google/callback` is on the Google client.
-- **Staff admin console (`/admin`):** overview, users (suspend), workspaces (plan, free-until, credits, suspend), platform API keys (encrypted), settings, audit log, admins. The owner's account claimed the first owner seat on climbos-dev. Sidebar shows "Admin console" to staff and records last-seen.
+App (`apps/web`, Next.js 16 with cacheComponents): public site and pricing, Google sign-in, onboarding, workspace shell, Overview, growth plan (crawl + PageSpeed), Measure (Search Console and GA4), Money and Forecast (Shopify, WooCommerce, Stripe), Leads (OpenStreetMap search, enrichment, companies, people, lists, CSV import, pipeline board, outreach), Partners, Journeys, Experiments, content calendar and social posting, landing pages (Puck), ads (Meta/Google, owner-approved spend, caps, guard), AI strategist (credits), customer insights, notifications, Connected accounts page, public API + MCP + webhooks, staff admin console (`/admin`).
 
-- **Money:** connect Shopify, WooCommerce or Stripe (key checked, sealed), sync 12 months into daily facts, KPIs per metric pack, revenue chart, product insights. Not tried against a real store yet.
-- **Forecast:** forecast with 80/95% bands, backtest score, scenario planner (needs 14+ days of data).
-- **Journeys:** templates, step editor with preview, consent-checked enrollment, activation only through an approval, signed one-click unsubscribe at `/u/[token]`, Resend webhook. Sending is a dry run until `RESEND_API_KEY` and `JOURNEYS_FROM_EMAIL` are set; nothing runs the send runner yet. Known gap: `unsubscribe_contact` is callable by anon with any workspace/contact id pair (unsubscribe only); move it behind the service-role key.
-- **Experiments:** GrowthBook stats port (`@climbos/experiments`), planner, results entry or CSV, verdicts that won't call winners early; starting needs an approval.
-- **Worker (`apps/worker`):** Graphile Worker for lead search (7-day cache) and site audits via `enqueue_job`/`job_requests`; Dockerfile and `fly.toml` written, not built or deployed. The web app still runs these inline.
-- **Content calendar:** month/week calendar, ideas from plan items, per-network editor with live checks (`@climbos/social`), scheduling only through an approval. Nothing posts yet (no runner; Bluesky publisher written).
-- **Landing pages:** Puck 0.24.0 editor, eleven blocks, three templates, publish through an approval, public page at `/p/[workspace]/[page]`, lead form saving contacts with consent. Livoform embed URL is a placeholder.
-- **Customer insights:** feedback import with sentiment (AFINN-165) and themes; RFM segments and cohorts from store orders.
-- **Notifications:** bell with live count, notifications page, optional web push (needs VAPID keys), triggers for approvals, audits, jobs, form responses and feedback. With `WORKER_ENABLED=true` lead search and audits go to the worker.
-- **CI:** `.github/workflows/ci.yml` (typecheck, lint, tests, gitleaks), not run yet because nothing is pushed.
+Product rules (owner, 2026-11-29):
+- Customers never configure anything technical. Connections are one-click only; technical settings are admin-only; sender name and address come from the business profile.
+- **Cold outreach sends only from the customer's own Gmail or Outlook.** Managed (climbOS-pool) sending is off behind the platform setting `outreach_managed_enabled` (default false) until a lawyer reviews it. Don't switch it on without that review.
 
-Packages: seo, plan, leads, metrics, forecast, commerce, messaging, experiments.
+Security model (migration `20261129320000`): default privileges revoked; every function is regranted from an allowlist pinned in `tests/grants.test.ts`, so a new function granted to `authenticated` must be added there. Connection settings change only through `set_connection_settings`, and errors through `record_connection_error`. Consent is stored with evidence (`contact_consents`); `erase_contact`, retention pruning, and workspace and account deletion are in place.
 
-Database: migrations `20261129000000` to `20261129130000` (foundation through notifications) are **all applied to `climbos-dev` by hand in the SQL editor** (no migration history table).
+Worker (`apps/worker`, Graphile Worker): named queues per task, claimed ad launches with holds, per-channel post claims, no blind email resends, capped media downloads, abort on shutdown. **Not deployed yet**, so the web app runs lead search, audits and syncs inline. Store sync and Livoform import have job kinds but no worker tasks yet.
 
-Accounts and projects:
-- **Supabase:** organisation **climbOS** (Free plan), project **`climbos-dev`**, ref `ypoutybzrovnotpscrll`, East US. Google provider on. Database password and Google client secret are only in the owner's password manager.
-- **Google Cloud** project `climbos`: consent screen "Climbos" (Testing; rename it to climbOS in Google Cloud), OAuth client "Climbos web (Supabase)" (`136091233275-8qujjo94…`) with the Supabase callback and the local Measure callback; Search Console, Analytics Data and Analytics Admin APIs on. Leave the legacy "climbOS" client alone.
-- Owner is signed in to Vercel, Fly.io and Resend in the side browser; no projects created there yet.
+Accounts: Supabase organisation climbOS (Free plan). Google Cloud project `climbos` with the OAuth client "Climbos web (Supabase)". The owner keeps all passwords and secrets.
 
 ## Next steps
 
-Plan and handoff updates may be pushed without asking (owner, 2026-11-29). The owner asked on 2026-11-29 to push code and set up Vercel and Fly.
-
-Round 3 (2026-11-29) added, all migrated to climbos-dev (000000-200000): lead depth (people, email checks, scoring, lists, CSV), ads (Meta/Google, owner-approved spend, caps, guard), social posting (Bluesky + OAuth for LinkedIn/X/Meta/Threads, publish runner), Polar billing, AI strategist (credits or own key), public API + MCP + webhooks, ops (GlitchTip/Sentry SDK, Uptime Kuma, /api/health, deploy runbook, policies, security headers), polish (⌘K search, mobile nav, grouped nav, /workspaces agency view, Livoform, sending domains), Google disconnect, final logos, and "climbOS" naming in all prose. Code is pushed to GitHub `main`.
-
-Live: **climbos.app runs this app** (owner approved 2026-11-29; the old app was retired). Vercel project `climbos` (prj_EFrNvNdASbUb8ORfieUxarZbFEsM, team faisalibnislam) was the legacy app's project; it now builds `apps/web` from `faisalibnislam/climbos` on Node 22 in iad1. Env set: Supabase URL and publishable key, secret key, CONNECTIONS_KEY, UNSUBSCRIBE_SECRET, Google client id and secret, PageSpeed key, APP_URL. Legacy env vars (Convex, CLIMBOS_SERVER_SECRET, NEXT_PUBLIC_SITE_URL, NEXT_PUBLIC_AUTH_GOOGLE_ENABLED) are still on the project and unused. It now uses **climbos-prod** (ref `hseicaenjxcsitujchxv`, us-east-1, free plan) with all migrations applied through `supabase db push`; climbos-dev (`ypoutybzrovnotpscrll`) is for local development and also has full migration history now. Supabase Site URL is https://climbos.app with redirects for climbos.app, www and localhost; the Google OAuth client has the climbos.app Measure callback.
+Plan and handoff updates may be pushed without asking; ask before pushing code (owner, 2026-11-29).
 
 Owner to do:
-1. Sign in on https://climbos.app to confirm Google sign-in works there.
-2. Approve or reject the test journey "Review request" in Approvals; ignore the "CSP test page" draft landing page.
-3. Accounts and approvals: Polar products, token and webhook; Resend domain and key; Anthropic key in the admin console (and grant credits); Meta Business Verification + Marketing API App Review; Google Ads developer token; developer apps for LinkedIn, X and Threads; Livoform OAuth client; rename the Google consent screen to "climbOS"; legal entity name and address on the privacy and terms pages.
-4. Fly.io worker: `fly launch --no-deploy` from `apps/worker`, `fly secrets set DATABASE_URL=... SUPABASE_URL=... SUPABASE_SECRET_KEY=... CONNECTIONS_KEY=... UNSUBSCRIBE_SECRET=...` (values only you have), `fly deploy`, then set `WORKER_ENABLED=true` on Vercel.
+1. **Vercel:** replace the production `SUPABASE_SECRET_KEY` with climbos-prod's secret key, then redeploy. Until then `/api/health` reports the database down and server-key features fail.
+2. Supabase climbos-prod → JWT Keys: confirm the ES256 key is the current signing key, so sign-in checks run locally instead of calling Auth.
+3. Provider apps and redirect URIs (production `https://climbos.app/api/connections/<provider>/callback`): Shopify app, Stripe App (OAuth), WooCommerce (no app needed), Gmail (Google client), Outlook (Microsoft Entra app), Bluesky OAuth key, Meta app with Marketing API review, Google Ads developer token, LinkedIn, X and Threads apps, Livoform OAuth client.
+4. Polar products, token and webhook. Resend domain and key. AI gateway key in the admin console.
+5. Legal: fill `[LEGAL ENTITY NAME]` and `[POSTAL ADDRESS]` on the privacy and terms pages; legal review before managed sending.
+6. Fly.io worker: `fly launch --no-deploy` from `apps/worker`, set secrets, `fly deploy` (single machine, `--ha=false`), then `WORKER_ENABLED=true` on Vercel. This costs money, so it waits for the owner.
 
 Still to build:
-- OAuth connect for Meta Ads and Google Ads (start routes are stubs), alt-text inputs and video for social, OpenOutreach bridge (stub), nightly backup job, migration history (`supabase migration repair`), deep links from ⌘K to deals/plan items, retry/cleanup jobs (stuck AI runs, old webhook deliveries), and the AI quality benchmark.
-- Check every `// verify:` mark (Polar, BetterContact, Meta/Google Ads, social networks, Livoform) against live docs before turning each on.
-- Two admin error messages in the already-applied admin migration still say "Climbos".
+- Worker tasks for `commerce_sync` and `livoform_import` (add `@climbos/commerce` and `@climbos/insights` to the worker first).
+- An Erase button for a person (`erasePerson` in `crm-actions.ts` has no UI yet).
+- CSV import gaps: store the attestation on `lead_imports`, require it for every stated consent, and default free-mail rows to consumer.
+- Google Ads EU political-ads declaration; pruning stale `lead_import_batches`.
+- Review contacts opted in by the old enquiry-only landing-page tick box (`consent_source like 'landing_page:%'`).
+- Rerun the `/vercel-optimize` metrics audit once there is real traffic.
+- Check every `// verify:` mark (Polar, Meta/Google Ads, social networks, Livoform) against live docs before turning each on.
 
 ## Change log
 
+- 2026-11-29 — Full-app review fixed and shipped: worker duplicate-send and safety fixes, AI safety and credits, database grants and compliance (consent evidence, erasure, retention, deletion), web security (redirects, SSRF, admin powers, rate limits, webhook replay), performance (one-call imports, smaller sign-in bundle, cached shell and landing pages) and customer UX (no technical setup, CRM editing, pipeline board, approvals previews, mobile). Migrations 300000-340000 applied to dev and prod. Owner decision: managed outreach off until legal review; own Gmail or Outlook only.
 - 2026-11-29 — Created climbos-prod, pushed all 25 migrations with the CLI (and repaired dev's history), set prod auth (site URL, redirects, Google), switched climbos.app to it. Owner decision: customers never configure anything technical; outreach = managed sending + optional one-click Gmail/Outlook; connections = one-click only; technical areas admin-only; sender name/address from the business profile.
 - 2026-11-29 — climbos.app now serves the rebuilt app (Vercel production deploy); Supabase and Google redirect URLs updated.
 - 2026-11-29 — Round 3: leads depth, ads, social posting, billing, AI strategist, public API/MCP, ops prep, polish, Google disconnect, final logos, climbOS naming; all migrations applied; code pushed; Vercel project created.
