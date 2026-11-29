@@ -8,17 +8,21 @@ import { Button, ButtonLink, Card, EmptyState, Eyebrow, Pill } from "@/component
 import { IconArrowRight, IconChat, IconCoins, IconTrend, IconUsers, IconX } from "@/components/icons";
 import { ANALYSIS_ROWS, isFeedbackSource, monthLabel, percent, sentimentScore, sentimentTone, SOURCE_LABELS, type CustomerSnapshot } from "@/lib/insights";
 import { formatMoney, isCommerceProvider, isoDay, PROVIDER_LABELS } from "@/lib/money";
+import type { ThemesOutput } from "@/app/ai-actions";
+import { aiStatus, fingerprint, latestRun } from "@/lib/ai";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
+import { AiButton } from "../ai-button";
 import { PageHeader, PageSkeleton } from "../page-header";
 import { SentimentBars, Sparkline } from "./charts";
 import { AddFeedbackForm, BuildSegmentsForm, ImportFeedbackForm } from "./forms";
+import { LivoformCard } from "../polish-cards";
 
 export const metadata: Metadata = { title: "Customer insights" };
 // Building segments pulls up to a year of orders from the store.
 export const maxDuration = 300;
 
-type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: string; livoform?: string }> };
 
 export default function Insights(props: Props) {
   return (
@@ -62,6 +66,7 @@ async function InsightsContent({ params, searchParams }: Props) {
         }
       />
       <div className="flex flex-col gap-6 p-6">
+        {tab === "feedback" ? <LivoformCard slug={slug} workspaceId={ws.id} canEdit={canEdit} back="insights" notice={sp.livoform} /> : null}
         {tab === "feedback" ? <FeedbackView slug={slug} workspaceId={ws.id} canEdit={canEdit} /> : <CustomersView slug={slug} workspaceId={ws.id} canEdit={canEdit} />}
       </div>
     </>
@@ -114,6 +119,11 @@ async function FeedbackView({ slug, workspaceId, canEdit }: { slug: string; work
   const s = analysis.sentiment;
   const summary = plainSummary(analysis.themes, { total: s.count, averageSentiment: s.average, rising: analysis.rising });
   const capped = rows.length >= ANALYSIS_ROWS;
+  // An AI summary is shown only while the feedback it was written from is unchanged.
+  const [ai, aiSummary] = await Promise.all([
+    canEdit ? aiStatus(supabase, workspaceId) : null,
+    analysis.themes.length ? latestRun<ThemesOutput>(supabase, workspaceId, "insights_themes", fingerprint(rows.map((r) => r.id))) : null,
+  ]);
 
   return (
     <>
@@ -124,10 +134,14 @@ async function FeedbackView({ slug, workspaceId, canEdit }: { slug: string; work
         <Stat label="Negative" value={percent(s.count ? s.negative / s.count : null)} note={`${s.negative.toLocaleString("en-GB")} pieces`} />
       </section>
 
-      {summary ? (
+      {summary || aiSummary ? (
         <Card className="flex flex-col gap-1.5 p-4">
           <Eyebrow>In short</Eyebrow>
-          <p className="text-[13px] leading-relaxed">{summary}</p>
+          <p className="text-[13px] leading-relaxed">{aiSummary?.output.text ?? summary}</p>
+          {aiSummary ? <p className="text-[11px] text-fg-3">Summarised by AI from the themes below. Only their numbers are used.</p> : null}
+          {ai && analysis.themes.length && !aiSummary ? (
+            <div className="pt-1"><AiButton slug={slug} feature="insights_themes" mode={ai.access.kind} pendingLabel="Summarising…" /></div>
+          ) : null}
         </Card>
       ) : null}
 

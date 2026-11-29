@@ -4,8 +4,11 @@ import { notFound } from "next/navigation";
 import { setPlanItemStatus } from "@/app/audit-actions";
 import { Button, Card, EmptyState, Pill } from "@/components/ui";
 import { IconCheck, IconSpark, IconX } from "@/components/icons";
+import type { HowToOutput, PlanExplainOutput } from "@/app/ai-actions";
+import { aiStatus, latestRun, latestRunsByTarget, type LatestRun } from "@/lib/ai";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
+import { AiButton } from "../ai-button";
 import { PageHeader, PageSkeleton } from "../page-header";
 import { RefreshWhileRunning } from "./refresh-while-running";
 import { RunAuditForm } from "./run-audit-form";
@@ -52,6 +55,16 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
     ? await supabase.from("plan_items").select("*").eq("audit_id", audit.id).order("rank")
     : { data: [] };
   const canEdit = ws.role !== "viewer";
+  const planItems = (items ?? []) as Item[];
+  const done = audit?.status === "done";
+  const [ai, explained, howTos] = done
+    ? await Promise.all([
+        aiStatus(supabase, ws.id),
+        latestRun<PlanExplainOutput>(supabase, ws.id, "plan_explain", audit.id),
+        latestRunsByTarget<HowToOutput>(supabase, ws.id, "plan_howto", planItems.map((i) => i.id)),
+      ])
+    : [null, null, new Map<string, LatestRun<HowToOutput>>()];
+  const aiMode = ai?.access.kind ?? "off";
   const issues = ((audit?.issues ?? []) as Issue[]).slice().sort((a, b) => ["critical", "warning", "notice"].indexOf(a.severity) - ["critical", "warning", "notice"].indexOf(b.severity));
   const speed = audit?.pagespeed as { performance: number | null; lcpMs: number | null; cls: number | null } | null;
 
@@ -59,14 +72,14 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
     <>
       <PageHeader
         title="Growth plan"
-        subtitle="Climbos audits your website and ranks what to do next by likely impact for the effort."
+        subtitle="climbOS audits your website and ranks what to do next by likely impact for the effort."
         actions={canEdit ? <RunAuditForm slug={slug} defaultUrl={audit?.url ?? profile?.website_url ?? ""} /> : null}
       />
       {!audit ? (
         <EmptyState
           icon={<IconSpark />}
           title="No audit yet"
-          body="Enter your website above. Climbos checks up to 30 pages, your mobile speed and how search engines see you, then builds your first plan. It takes about a minute."
+          body="Enter your website above. climbOS checks up to 30 pages, your mobile speed and how search engines see you, then builds your first plan. It takes about a minute."
         />
       ) : audit.status === "failed" ? (
         <EmptyState icon={<IconX />} title="The last audit didn't finish" body={audit.error ?? "Please run it again."} />
@@ -78,10 +91,18 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
       ) : (
         <div className="grid gap-6 p-6 xl:grid-cols-[1fr_360px]">
           <div className="flex flex-col gap-4">
-            {audit.plan_summary ? <p className="text-[13px] text-fg-2">{audit.plan_summary}</p> : null}
+            {explained?.output.summary ? (
+              <div className="flex flex-col gap-1">
+                <p className="text-[13px] text-fg-2">{explained.output.summary}</p>
+                <p className="text-[11px] text-fg-3">Reworded by AI from the audit. Numbers and evidence are unchanged.</p>
+              </div>
+            ) : audit.plan_summary ? <p className="text-[13px] text-fg-2">{audit.plan_summary}</p> : null}
+            {canEdit && planItems.length ? (
+              <AiButton slug={slug} feature="plan_explain" mode={aiMode} fields={{ audit: audit.id }} label={explained ? "Explain again" : "Explain this plan"} pendingLabel="Explaining…" />
+            ) : null}
             <Card className="overflow-hidden">
               <ol>
-                {((items ?? []) as Item[]).map((it) => (
+                {planItems.map((it) => (
                   <li key={it.id} className={`group border-b border-line last:border-0 ${it.status === "dismissed" ? "opacity-50" : ""}`}>
                     <details className="[&[open]_.chev]:rotate-90">
                       <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-hover">
@@ -96,9 +117,19 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
                         <svg className="chev text-fg-3 transition-transform duration-150" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m4.5 3 3 3-3 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>
                       </summary>
                       <div className="flex flex-col gap-3 px-4 pb-4 pl-12">
-                        <p className="text-[13px] text-fg-2">{it.why}</p>
+                        <p className="text-[13px] text-fg-2">{explained?.output.items[it.key] ?? it.why}</p>
                         {it.steps.length ? (
                           <ul className="list-disc pl-4 text-[13px] text-fg-2">{it.steps.map((s) => <li key={s}>{s}</li>)}</ul>
+                        ) : null}
+                        {howTos.get(it.id) ? (
+                          <div className="flex flex-col gap-1.5 rounded-md border border-line bg-surface-2 p-3">
+                            <p className="text-xs font-medium">How to do it</p>
+                            <ol className="list-decimal pl-4 text-[13px] text-fg-2">{howTos.get(it.id)!.output.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+                            <p className="text-[11px] text-fg-3">Written by AI from this item and its evidence only. Check before acting.</p>
+                          </div>
+                        ) : null}
+                        {canEdit && !howTos.get(it.id) ? (
+                          <AiButton slug={slug} feature="plan_howto" mode={aiMode} fields={{ item: it.id }} pendingLabel="Writing steps…" />
                         ) : null}
                         <div className="flex flex-wrap gap-1.5">
                           {it.evidence.map((e, i) => (
