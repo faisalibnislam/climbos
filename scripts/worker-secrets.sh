@@ -25,6 +25,16 @@ REQUIRED="CONNECTIONS_KEY SUPABASE_SECRET_KEY UNSUBSCRIBE_SECRET"
 OPTIONAL="RESEND_API_KEY GOOGLE_CLIENT_SECRET PAGESPEED_API_KEY MICROSOFT_CLIENT_SECRET META_APP_SECRET GOOGLE_ADS_DEVELOPER_TOKEN \
 SHOPIFY_API_SECRET STRIPE_SECRET_KEY BETTERCONTACT_API_KEY REACHER_SECRET"
 
+# vercel and node may come from nvm, which non-login shells don't load: fall back to
+# the newest nvm-installed Node's bin folder.
+if ! command -v vercel >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
+  NVM_BIN_DIR="$(ls -d "${NVM_DIR:-$HOME/.nvm}"/versions/node/*/bin 2>/dev/null | sort -V | tail -1 || true)"
+  [ -n "$NVM_BIN_DIR" ] && PATH="$NVM_BIN_DIR:$PATH"
+fi
+for tool in vercel fly node; do
+  command -v "$tool" >/dev/null 2>&1 || { echo "Can't find '$tool'. Install it or add it to PATH, then run again."; exit 1; }
+done
+
 umask 077
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
