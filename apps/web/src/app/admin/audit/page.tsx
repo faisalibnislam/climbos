@@ -44,7 +44,7 @@ async function AuditContent({ searchParams }: { searchParams: SP }) {
 
   return (
     <>
-      <PageHeader title="Audit log" subtitle="Everything people and staff did across Climbos, newest first." />
+      <PageHeader title="Audit log" subtitle="Everything people and staff did across climbOS, newest first." />
       <div className="flex flex-col gap-4 p-6">
         <form action="/admin/audit" className="flex flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1">

@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Ben Senescu. MIT License (see packages/seo/LICENSE-OpenSEO).
  * Ported from OpenSEO src/server/lib/audit/issues/multipage-checks.ts.
- * Adapted for Climbos: runs on the in-memory crawl; broken internal links and
+ * Adapted for climbOS: runs on the in-memory crawl; broken internal links and
  * orphan pages are computed here from the link graph instead of a Durable
  * Object; redirect chains are reported per fetch in page-reporters.ts.
  */

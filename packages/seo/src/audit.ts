@@ -1,4 +1,4 @@
-// Copyright (c) 2026 the Climbos authors. Licensed under AGPL-3.0-or-later.
+// Copyright (c) 2026 the climbOS authors. Licensed under AGPL-3.0-or-later.
 //
 // The site audit: fetch the homepage, read robots.txt and the sitemap, crawl
 // same-site pages with a small worker pool until the page limit or the time

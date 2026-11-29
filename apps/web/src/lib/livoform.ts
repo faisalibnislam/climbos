@@ -78,7 +78,7 @@ export async function listForms(token: string): Promise<LivoformForm[]> {
   });
 }
 
-/** One form response, reduced to what Climbos keeps. */
+/** One form response, reduced to what climbOS keeps. */
 export type LivoformResponse = {
   id: string;
   formId: string;

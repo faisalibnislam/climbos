@@ -58,7 +58,7 @@ export async function sendTestPush(slug: string): Promise<{ error?: string; sent
   if (!user) return { error: "Sign in first." };
   if (!pushConfigured()) return { error: "Push notifications aren't set up on this server." };
   const sent = await pushToUser(user.id, {
-    title: "Climbos notifications are on",
+    title: "climbOS notifications are on",
     body: "You'll get approvals, finished audits and new leads here.",
     url: `/app/${encodeURIComponent(slug)}/notifications`,
     tag: "test",

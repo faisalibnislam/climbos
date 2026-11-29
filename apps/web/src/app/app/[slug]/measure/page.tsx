@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Measure" };
 export const maxDuration = 60;
 
 const ERRORS: Record<string, string> = {
-  "not-configured": "Google connections aren't switched on for this copy of Climbos yet.",
+  "not-configured": "Google connections aren't switched on for this copy of climbOS yet.",
   expired: "That took too long. Please connect again.",
   cancelled: "Google connection was cancelled.",
   permission: "Only owners and editors can connect services.",
@@ -87,7 +87,7 @@ async function MeasureContent({ params, searchParams }: { params: Promise<{ slug
             <p className="text-xs text-fg-3">
               {google
                 ? `${google.account_label} · ${google.last_synced_at ? `synced ${new Date(google.last_synced_at).toLocaleString("en-GB")}` : "not synced yet"}`
-                : "Read-only access. Climbos never changes anything in your Google accounts."}
+                : "Read-only access. climbOS never changes anything in your Google accounts."}
             </p>
           </div>
           {google ? <Pill tone={google.status === "connected" ? "good" : "bad"}>{google.status === "connected" ? "Connected" : "Needs attention"}</Pill> : null}
@@ -102,7 +102,7 @@ async function MeasureContent({ params, searchParams }: { params: Promise<{ slug
         </Card>
 
         {!rows.length ? (
-          <EmptyState icon={<IconGlobe />} title="No numbers yet" body="Connect Google, choose your site and property, then sync. Climbos pulls the last 90 days." />
+          <EmptyState icon={<IconGlobe />} title="No numbers yet" body="Connect Google, choose your site and property, then sync. climbOS pulls the last 90 days." />
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {TILES.map((t) => {

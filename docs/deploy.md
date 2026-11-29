@@ -25,7 +25,7 @@ Fly `iad`) to keep database round trips short.
 
 ## 1. Supabase
 
-1. Create the production project `climbos-prod` in the Climbos organisation
+1. Create the production project `climbos-prod` in the climbOS organisation
    (Pro plan, `us-east-1`, Micro compute). Save the database password in the
    password manager. `climbos-dev` stays on Free for development.
 2. Authentication > Providers > Google: on, with the Google client ID and secret
@@ -199,7 +199,7 @@ under a secret-looking key; users are identified by id only.
 
 ## 5. Google Cloud (project `climbos`)
 
-OAuth client "Climbos web (Supabase)". Authorised redirect URIs to add:
+OAuth client "climbOS web (Supabase)". Authorised redirect URIs to add:
 
 - `https://<climbos-prod-ref>.supabase.co/auth/v1/callback` (sign-in, production)
 - `https://ypoutybzrovnotpscrll.supabase.co/auth/v1/callback` (sign-in, dev; already there)

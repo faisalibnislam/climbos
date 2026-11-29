@@ -11,7 +11,7 @@ export default function SignIn({ searchParams }: { searchParams: Promise<{ next?
       <div className="flex w-full max-w-sm flex-col gap-6 rounded-xl border border-line bg-surface p-6 shadow-sm">
         <Logo />
         <div className="flex flex-col gap-1">
-          <h1 className="text-xl">Sign in to Climbos</h1>
+          <h1 className="text-xl">Sign in to climbOS</h1>
           <p className="text-sm text-fg-2">Use your Google account. We only ask for your name and email address.</p>
         </div>
         <Suspense fallback={<div className="h-8 rounded-md bg-hover" />}>

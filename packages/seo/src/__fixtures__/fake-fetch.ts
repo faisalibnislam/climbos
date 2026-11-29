@@ -1,4 +1,4 @@
-// Copyright (c) 2026 the Climbos authors. Licensed under AGPL-3.0-or-later.
+// Copyright (c) 2026 the climbOS authors. Licensed under AGPL-3.0-or-later.
 // Test helper: a fetch that serves a fixture site from memory. No network.
 
 export type Route = {

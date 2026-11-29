@@ -113,7 +113,7 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
 
         {!sendingOn ? (
           <p className="rounded-md bg-amber-soft px-3 py-2 text-[13px] text-amber">
-            Sending isn&apos;t turned on for this Climbos install yet. Approved journeys still run, but each message is recorded as skipped and nothing is sent.
+            Sending isn&apos;t turned on for this climbOS install yet. Approved journeys still run, but each message is recorded as skipped and nothing is sent.
           </p>
         ) : null}
         {journey.status === "paused" && journey.paused_reason ? (

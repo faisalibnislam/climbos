@@ -1,4 +1,4 @@
-// Climbos background worker: Graphile Worker jobs against Supabase Postgres,
+// climbOS background worker: Graphile Worker jobs against Supabase Postgres,
 // plus a health endpoint. Run locally with `DATABASE_URL=... pnpm worker:dev`.
 
 import { once } from "node:events";

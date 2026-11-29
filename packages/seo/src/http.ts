@@ -1,4 +1,4 @@
-// Copyright (c) 2026 the Climbos authors. Licensed under AGPL-3.0-or-later.
+// Copyright (c) 2026 the climbOS authors. Licensed under AGPL-3.0-or-later.
 //
 // One guarded request path for the whole audit: every hop is checked against
 // the SSRF policy, redirects are followed by hand so chains and loops are

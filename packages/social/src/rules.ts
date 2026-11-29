@@ -1,7 +1,7 @@
 // Per-network post rules. Numbers are the platforms' published limits as of
 // late 2026 (checked against each network's developer docs); where a network
 // allows more through its app than its API, the API limit is used, because
-// that is what Climbos posts through. Recommendations (hashtag counts) are
+// that is what climbOS posts through. Recommendations (hashtag counts) are
 // marked as such and only produce warnings.
 
 export const NETWORKS = ["linkedin", "x", "facebook", "instagram", "threads", "bluesky"] as const;
@@ -132,7 +132,7 @@ export const RULES: Record<Network, NetworkRules> = {
     requiresMedia: false,
     recommendedHashtags: 3,
     linksClickable: true,
-    linkNote: "Links are made clickable by Climbos; the full link counts towards the 300 characters.",
+    linkNote: "Links are made clickable by climbOS; the full link counts towards the 300 characters.",
     maxAltText: 2000,
   },
 };

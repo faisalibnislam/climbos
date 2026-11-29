@@ -107,7 +107,7 @@ export function PushToggle({ slug, publicKey }: { slug: string; publicKey: strin
                 ? "Notifications are blocked for this site in your browser settings."
                 : status === "on"
                   ? "On for this device."
-                  : "Get approvals and finished work even when Climbos isn't open."}
+                  : "Get approvals and finished work even when climbOS isn't open."}
         </span>
       </div>
       {message ? <p role="status" className="text-xs text-fg-2">{message}</p> : null}

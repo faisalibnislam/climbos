@@ -129,7 +129,7 @@ async function save(fd: FormData, wsId: string): Promise<Saved | { error: string
   // draft if what was approved changed.
   const keep = current.status === "scheduled" && status === "scheduled";
   if (!keep && !allowed.includes(status)) {
-    return { error: "Posts that go out through Climbos are scheduled only through an approval." };
+    return { error: "Posts that go out through climbOS are scheduled only through an approval." };
   }
   if ((status === "scheduled" || status === "published") && !at) return { error: "Pick a date first." };
 

@@ -1,4 +1,4 @@
-// @climbos/plan: turns a site audit and business profile into Climbos's
+// @climbos/plan: turns a site audit and business profile into climbOS's
 // first growth plan. Numbers come from deterministic code; the optional AI
 // layer (@climbos/plan/ai) only rewrites wording and is checked afterwards.
 

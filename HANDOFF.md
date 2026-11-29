@@ -1,4 +1,4 @@
-# Climbos handoff
+# climbOS handoff
 
 Read this first if you are picking the project up. Keep it current: after every change, update "Current state", "Next steps" and "Change log", and commit it.
 
@@ -6,7 +6,7 @@ Last updated: 2026-11-29
 
 ## What this is
 
-Climbos is an open-source growth and marketing stack for small businesses, run as a hosted service at climbos.app. The full plan, decisions and build order are in [docs/Plan.md](docs/Plan.md).
+climbOS is an open-source growth and marketing stack for small businesses, run as a hosted service at climbos.app. The full plan, decisions and build order are in [docs/Plan.md](docs/Plan.md).
 
 - Repository: https://github.com/faisalibnislam/climbos (public, AGPL-3.0-or-later)
 - Stack: Next.js on Vercel, Supabase (Postgres, auth, storage), a Fly.io worker for background jobs and open-source tools, Google sign-in, Resend, AI through one provider layer
@@ -41,8 +41,8 @@ Packages: seo, plan, leads, metrics, forecast, commerce, messaging, experiments.
 Database: migrations `20261129000000` to `20261129130000` (foundation through notifications) are **all applied to `climbos-dev` by hand in the SQL editor** (no migration history table).
 
 Accounts and projects:
-- **Supabase:** organisation **Climbos** (Free plan), project **`climbos-dev`**, ref `ypoutybzrovnotpscrll`, East US. Google provider on. Database password and Google client secret are only in the owner's password manager.
-- **Google Cloud** project `climbos`: consent screen "Climbos" (Testing), OAuth client "Climbos web (Supabase)" (`136091233275-8qujjo94…`) with the Supabase callback and the local Measure callback; Search Console, Analytics Data and Analytics Admin APIs on. Leave the legacy "ClimbOS" client alone.
+- **Supabase:** organisation **climbOS** (Free plan), project **`climbos-dev`**, ref `ypoutybzrovnotpscrll`, East US. Google provider on. Database password and Google client secret are only in the owner's password manager.
+- **Google Cloud** project `climbos`: consent screen "Climbos" (Testing; rename it to climbOS in Google Cloud), OAuth client "Climbos web (Supabase)" (`136091233275-8qujjo94…`) with the Supabase callback and the local Measure callback; Search Console, Analytics Data and Analytics Admin APIs on. Leave the legacy "climbOS" client alone.
 - Owner is signed in to Vercel, Fly.io and Resend in the side browser; no projects created there yet.
 
 ## Next steps
@@ -62,15 +62,15 @@ Plan and handoff updates may be pushed without asking (owner, 2026-11-29). Ask b
 - 2026-11-29 — Added Money, Forecast, Journeys, Experiments, the background worker and CI; applied the journeys, experiments and worker migrations to climbos-dev.
 - 2026-11-29 — Built slices 1–3 (growth plan, leads, partners), Measure, the staff admin console and the metrics, forecast, commerce and messaging packages; applied all migrations to climbos-dev; fixed lead search timing out on slow public Overpass servers.
 - 2026-11-29 — Slice 0 part 1: app scaffold, foundation schema with RLS tests, Google sign-in, onboarding, workspace app, new look; schema applied to climbos-dev.
-- 2026-11-29 — Created the Climbos Supabase organisation and the climbos-dev project in us-east-1 (a first attempt landed in Tokyo with default settings and was deleted while empty).
+- 2026-11-29 — Created the climbOS Supabase organisation and the climbos-dev project in us-east-1 (a first attempt landed in Tokyo with default settings and was deleted while empty).
 - 2026-11-29 — Checked Supabase prices and limits and recorded them in the plan.
 - 2026-11-29 — Made lead enrichment a first-class service for all leads (company, role, verified email, technology) as a cheapest-first waterfall; owner says finding leads and enrichment are top priority.
 - 2026-11-29 — Moved finding leads (slice 2) and creators and partners (slice 3) up to high priority; ads and social moved to slice 8. The outbound legal review is now on the critical path.
 - 2026-11-29 — Reworked the build order into nine slices (0–8) that include the features added today.
-- 2026-11-29 — Climbos will create and manage Meta and Google ads, with owner-approved spend and caps, not only analyse them.
+- 2026-11-29 — climbOS will create and manage Meta and Google ads, with owner-approved spend and caps, not only analyse them.
 - 2026-11-29 — Added gap features and their open-source projects: Puck landing pages, Satori/Fabric.js/Revideo creatives, Jitsu conversion sending, Schedule-X calendar, web-push notifications, Twilio and WhatsApp Cloud API, review requests, agency mode, goals; GlitchTip, OpenObserve, pgAudit, backups, Refine admin, Scalar and Svix for the public API.
 - 2026-11-29 — Switched the backend from Convex to Supabase (Postgres, auth, storage, realtime) with Graphile Worker jobs on Fly.io; added Umami (tracker), Chronos (forecasting) and Mastra (optional agents).
-- 2026-11-29 — Added Sim (Apache-2.0, without its ee folder) on Fly.io as the visual automation builder, with approvals kept in Climbos.
+- 2026-11-29 — Added Sim (Apache-2.0, without its ee folder) on Fly.io as the visual automation builder, with approvals kept in climbOS.
 - 2026-11-29 — Added CrawlSEO (port), Plausible (connection), Lucide and the MCP SDK (libraries) to the open-source plan, and noted why the Activepieces app isn't run.
 - 2026-11-29 — Added Uptime Kuma on its own Fly.io machine to monitor climbos.app, the worker and key integrations.
 - 2026-11-29 — Chose Fly.io for the worker server and kept Convex cloud as the backend.

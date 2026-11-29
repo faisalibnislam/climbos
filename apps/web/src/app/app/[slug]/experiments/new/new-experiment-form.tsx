@@ -202,7 +202,7 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
           </div>
         </Card>
         <Card className="flex flex-col gap-3 p-5">
-          <Field label="Decision rule" hint="Left blank, Climbos writes it from the plan above. It can't change once the experiment starts.">
+          <Field label="Decision rule" hint="Left blank, climbOS writes it from the plan above. It can't change once the experiment starts.">
             <textarea name="decision_rule" maxLength={2000} placeholder="Ship the shorter form only if it beats the current one with 95% confidence after the planned sample." className={textareaClass} />
           </Field>
           <ErrorText>{state?.error}</ErrorText>

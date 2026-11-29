@@ -1,4 +1,4 @@
-/** Defaults for the shared Climbos sending domain. A verified own domain passes higher limits. */
+/** Defaults for the shared climbOS sending domain. A verified own domain passes higher limits. */
 export const SHARED_DOMAIN_LIMITS = { maxPerDay: 50, maxBounceRate: 0.04, maxComplaintRate: 0.001 } as const;
 
 /**

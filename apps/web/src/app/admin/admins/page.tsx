@@ -64,7 +64,7 @@ async function AdminsContent() {
                       <input type="hidden" name="id" value={a.user_id} />
                     </ActionForm>
                   ) : lastOwner ? (
-                    <span className="text-xs text-fg-3" title="Climbos needs at least one platform owner.">Last owner</span>
+                    <span className="text-xs text-fg-3" title="climbOS needs at least one platform owner.">Last owner</span>
                   ) : null}
                 </li>
               );
@@ -74,7 +74,7 @@ async function AdminsContent() {
         {owner ? (
           <Card className="p-4">
             <p className="mb-1 text-[13px] font-medium">Add an admin</p>
-            <p className="mb-3 text-xs text-fg-3">They need to have signed in to Climbos once. Adding someone who&apos;s already an admin changes their role.</p>
+            <p className="mb-3 text-xs text-fg-3">They need to have signed in to climbOS once. Adding someone who&apos;s already an admin changes their role.</p>
             <ActionForm action={addAdmin} submit="Add admin" pending="Adding…">
               <Field label="Email">
                 <input name="email" type="email" required placeholder="sam@climbos.app" className={inputClass} />

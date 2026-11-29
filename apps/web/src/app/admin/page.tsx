@@ -28,7 +28,7 @@ async function OverviewContent() {
 
   return (
     <>
-      <PageHeader title="Overview" subtitle="Everyone on Climbos at a glance." />
+      <PageHeader title="Overview" subtitle="Everyone on climbOS at a glance." />
       <div className="flex flex-col gap-6 p-6">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Stat label="Users" value={num(o.users)} note={`${num(o.users_new_7d)} joined in the last 7 days`} href="/admin/users" />

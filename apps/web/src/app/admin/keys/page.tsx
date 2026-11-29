@@ -33,7 +33,7 @@ async function KeysContent() {
     <>
       <PageHeader
         title="API keys"
-        subtitle="Keys Climbos uses for AI and data providers. They're encrypted before they reach the database, and only the last four characters show here."
+        subtitle="Keys climbOS uses for AI and data providers. They're encrypted before they reach the database, and only the last four characters show here."
       />
       <div className="grid items-start gap-6 p-6 lg:grid-cols-[1fr_340px]">
         <Card className="overflow-hidden">
@@ -90,7 +90,7 @@ async function KeysContent() {
         {owner ? (
           <Card className="p-4">
             <p className="mb-1 text-[13px] font-medium">Add a key</p>
-            <p className="mb-3 text-xs text-fg-3">The newest key that&apos;s on is the one Climbos uses for each provider.</p>
+            <p className="mb-3 text-xs text-fg-3">The newest key that&apos;s on is the one climbOS uses for each provider.</p>
             <ActionForm action={addSecret} submit="Save key" pending="Saving…">
               <Field label="Provider">
                 <select name="provider" className={inputClass} defaultValue="anthropic">

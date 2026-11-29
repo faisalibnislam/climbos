@@ -1,4 +1,4 @@
-// Copyright (c) 2026 the Climbos authors. Licensed under AGPL-3.0-or-later.
+// Copyright (c) 2026 the climbOS authors. Licensed under AGPL-3.0-or-later.
 //
 // Google PageSpeed Insights v5. Free; an API key raises the quota but is
 // optional. Lab numbers come from Lighthouse; INP has no lab value, so it is

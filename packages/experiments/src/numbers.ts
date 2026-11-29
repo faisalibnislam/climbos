@@ -1,5 +1,5 @@
 // Probability functions the tests need: normal, Student t and chi-square
-// distributions. Written for Climbos from the standard algorithms (Lanczos
+// distributions. Written for climbOS from the standard algorithms (Lanczos
 // log-gamma, series and Lentz continued fractions for the incomplete gamma and
 // beta functions, Acklam's inverse normal with a Halley step), accurate to
 // about 1e-12 or better over the ranges an A/B test uses.

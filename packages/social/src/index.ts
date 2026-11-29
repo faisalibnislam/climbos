@@ -1,7 +1,7 @@
 // @climbos/social: post rules per network, validation and trimming, default
 // posting times, publishers and OAuth for each network. No runtime dependencies.
 //
-// Written for Climbos; no code is copied from Postiz or any other project.
+// Written for climbOS; no code is copied from Postiz or any other project.
 
 export type { Network, NetworkRules, Counting } from "./rules";
 export { NETWORKS, RULES, isNetwork } from "./rules";

@@ -1,4 +1,4 @@
-// Provider-agnostic model factory. Climbos pays for AI with credits by
+// Provider-agnostic model factory. climbOS pays for AI with credits by
 // default; an owner's own key can be passed the same way.
 
 import { createAnthropic } from "@ai-sdk/anthropic";

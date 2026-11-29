@@ -52,13 +52,13 @@ async function ApprovalsContent({ params }: { params: Promise<{ slug: string }> 
     <>
       <PageHeader
         title="Approvals"
-        subtitle="Everything Climbos wants to send or change waits here. Nothing goes live until an owner or editor approves it."
+        subtitle="Everything climbOS wants to send or change waits here. Nothing goes live until an owner or editor approves it."
       />
       {rows.length === 0 ? (
         <EmptyState
           icon={<IconInbox />}
           title="Nothing waiting"
-          body="When Climbos prepares an email, a post, an ad change or a store change, it appears here with its cost and what it will do."
+          body="When climbOS prepares an email, a post, an ad change or a store change, it appears here with its cost and what it will do."
         />
       ) : (
         <div className="flex flex-col">

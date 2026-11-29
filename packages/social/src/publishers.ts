@@ -1,4 +1,4 @@
-// Publishers: the one place a post leaves Climbos for a social network.
+// Publishers: the one place a post leaves climbOS for a social network.
 //
 // Bluesky (AT Protocol HTTP API: createSession, then createRecord, with link,
 // hashtag and mention facets and optional images via uploadBlob) lives here;
@@ -23,7 +23,7 @@ import { facebookPublisher, instagramPublisher, threadsPublisher } from "./meta"
 export type { FetchLike, FetchResponse, PostInput, PublishResult, Publisher } from "./types";
 export { NotConnectedError, PublishError } from "./types";
 
-/** A publisher for a network Climbos can't post to yet. */
+/** A publisher for a network climbOS can't post to yet. */
 export function notConnectedPublisher(network: Network): Publisher {
   return {
     network,

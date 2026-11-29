@@ -1,4 +1,4 @@
-// Climbos's own additions to AFINN-165 for customer feedback: words about
+// climbOS's own additions to AFINN-165 for customer feedback: words about
 // delivery, food, products and service that AFINN leaves out, scored on the
 // same -5…+5 scale. Only used for words AFINN doesn't have.
 

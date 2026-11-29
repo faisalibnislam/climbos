@@ -1,5 +1,5 @@
 // Client for a self-hosted Reacher backend (check-if-email-exists,
-// https://github.com/reacherhq/check-if-email-exists, AGPL-3.0; Climbos only
+// https://github.com/reacherhq/check-if-email-exists, AGPL-3.0; climbOS only
 // calls it over HTTP). Reacher talks SMTP to the company's mail server to
 // see if a mailbox exists, so it has to run on a machine that may open
 // outbound connections on port 25 with a clean IP (the worker's Fly.io

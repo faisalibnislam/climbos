@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Ben Senescu. MIT License (see packages/seo/LICENSE-OpenSEO).
  * Ported from OpenSEO src/server/lib/audit/issues/page-reporters.ts.
- * Adapted for Climbos: works on the in-memory CrawledPage, reports redirect
+ * Adapted for climbOS: works on the in-memory CrawledPage, reports redirect
  * chains and loops per fetch, flags failed requests and conflicting
  * canonicals, and drops the deep-page and database fields.
  */

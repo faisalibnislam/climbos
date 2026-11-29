@@ -1,4 +1,4 @@
-# Climbos worker image. Build from the repository root:
+# climbOS worker image. Build from the repository root:
 #   docker build -f apps/worker/Dockerfile -t climbos-worker .
 # Stage 1 installs only the worker and its workspace packages, then
 # `pnpm deploy` copies them with production dependencies into /out.

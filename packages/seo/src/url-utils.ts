@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Ben Senescu. MIT License (see packages/seo/LICENSE-OpenSEO).
  * Ported from OpenSEO src/server/lib/audit/url-utils.ts.
- * Adapted for Climbos: dropped URL templates, the canonical key and the
+ * Adapted for climbOS: dropped URL templates, the canonical key and the
  * Shopify path rules.
  */
 

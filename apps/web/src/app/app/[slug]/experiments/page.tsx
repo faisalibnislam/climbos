@@ -70,7 +70,7 @@ async function ExperimentsContent({ params }: { params: Promise<{ slug: string }
         <EmptyState
           icon={<IconFlask />}
           title="No experiments yet"
-          body="Test a new headline, a shorter form, an email subject or an ad. Climbos works out how many visitors you need and tells you plainly when there's an answer, and when there isn't one yet."
+          body="Test a new headline, a shorter form, an email subject or an ad. climbOS works out how many visitors you need and tells you plainly when there's an answer, and when there isn't one yet."
           action={canEdit ? <ButtonLink href={`/app/${slug}/experiments/new`} variant="secondary"><IconPlus /> Plan an experiment</ButtonLink> : undefined}
         />
       ) : (

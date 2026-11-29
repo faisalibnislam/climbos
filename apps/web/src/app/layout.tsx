@@ -6,9 +6,9 @@ const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const mono = JetBrains_Mono({ variable: "--font-mono-face", subsets: ["latin"], weight: ["400", "500"] });
 
 export const metadata: Metadata = {
-  title: { default: "Climbos", template: "%s · Climbos" },
+  title: { default: "climbOS", template: "%s · climbOS" },
   description:
-    "Climbos finds what is holding your business back, plans the work, and measures every result. You approve anything that goes live.",
+    "climbOS finds what is holding your business back, plans the work, and measures every result. You approve anything that goes live.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

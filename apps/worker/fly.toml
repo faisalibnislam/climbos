@@ -1,4 +1,4 @@
-# Fly.io config for the Climbos worker. Deploy from the repository root:
+# Fly.io config for the climbOS worker. Deploy from the repository root:
 #   fly deploy --config apps/worker/fly.toml
 # Secrets (fly secrets set ...): DATABASE_URL, and optionally DATABASE_CA_CERT,
 # PAGESPEED_API_KEY, SENTRY_DSN and the journeys group. See

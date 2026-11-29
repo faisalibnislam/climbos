@@ -1,4 +1,4 @@
-// Resend webhook payloads, reduced to what Climbos records.
+// Resend webhook payloads, reduced to what climbOS records.
 export type ResendEvent = {
   type?: string;
   created_at?: string;

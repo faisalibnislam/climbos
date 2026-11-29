@@ -33,7 +33,7 @@ export function cleanChannels(values: string[]): Network[] {
   return [...new Set(values.filter(isNetwork))].sort();
 }
 
-/** Posted through Climbos, so it needs an approval to be scheduled (matches content_goes_out in SQL). */
+/** Posted through climbOS, so it needs an approval to be scheduled (matches content_goes_out in SQL). */
 export const goesOut = (kind: string, channels: string[]) => kind === "social" || channels.length > 0;
 
 /** The text for one channel: its own version, or the main text. */

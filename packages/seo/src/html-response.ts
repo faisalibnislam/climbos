@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Ben Senescu. MIT License (see packages/seo/LICENSE-OpenSEO).
  * Ported from OpenSEO src/server/lib/audit/html-response.ts.
- * Adapted for Climbos: Cloudflare browser types removed; 2 MB page cap.
+ * Adapted for climbOS: Cloudflare browser types removed; 2 MB page cap.
  */
 
 export const MAX_HTML_BYTES = 2 * 1024 * 1024;

@@ -303,7 +303,7 @@ export function PageFooter({ business }: { business: string }) {
     <footer className="bg-white text-neutral-500">
       <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 border-t border-neutral-200 px-5 py-6 text-sm sm:px-8">
         <span>© {business}</span>
-        <a href="https://climbos.app" className="hover:text-neutral-900">Made with Climbos</a>
+        <a href="https://climbos.app" className="hover:text-neutral-900">Made with climbOS</a>
       </div>
     </footer>
   );

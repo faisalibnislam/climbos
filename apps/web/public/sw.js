@@ -1,4 +1,4 @@
-// Climbos service worker: shows push notifications and opens the page they
+// climbOS service worker: shows push notifications and opens the page they
 // point to. It caches nothing.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
@@ -8,11 +8,11 @@ self.addEventListener("push", (event) => {
   try {
     data = event.data ? event.data.json() : {};
   } catch {
-    data = { title: "Climbos", body: event.data ? event.data.text() : "" };
+    data = { title: "climbOS", body: event.data ? event.data.text() : "" };
   }
   const url = typeof data.url === "string" && data.url.startsWith("/") && !data.url.startsWith("//") ? data.url : "/app";
   event.waitUntil(
-    self.registration.showNotification(String(data.title || "Climbos").slice(0, 120), {
+    self.registration.showNotification(String(data.title || "climbOS").slice(0, 120), {
       body: String(data.body || "").slice(0, 240),
       tag: typeof data.tag === "string" ? data.tag : undefined,
       icon: "/icon.svg",

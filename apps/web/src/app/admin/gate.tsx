@@ -21,7 +21,7 @@ export async function AdminGate({ children }: { children: ReactNode }) {
       </div>
       <h1 className="text-xl tracking-tight">You don&apos;t have access</h1>
       <p className="max-w-sm text-[13px] text-fg-2">
-        This area is for Climbos staff. You&apos;re signed in as {user.email ?? "an account without an email"}. Ask a platform owner to add you.
+        This area is for climbOS staff. You&apos;re signed in as {user.email ?? "an account without an email"}. Ask a platform owner to add you.
       </p>
       {canClaim ? (
         <div className="mt-2 flex flex-col items-center gap-2">

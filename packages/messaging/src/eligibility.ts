@@ -12,7 +12,7 @@ const PHONE_SHAPE = /^\+[1-9]\d{6,14}$/;
 /**
  * Decides whether a marketing or review message may go to this contact on this channel.
  *
- * `sharedDomain` says whether the email would leave from the shared Climbos sending
+ * `sharedDomain` says whether the email would leave from the shared climbOS sending
  * domain on Resend. It defaults to true, the safe assumption.
  */
 export function eligibility(

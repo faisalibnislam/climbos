@@ -2,7 +2,7 @@ import { ButtonLink, Pill } from "@/components/ui";
 import { IconArrowRight, IconCheck, IconInbox, IconSpark, IconTarget } from "@/components/icons";
 
 const steps = [
-  { icon: IconTarget, title: "Paste your website", body: "Climbos audits your site, checks how AI search sees you, and sizes up your competitors." },
+  { icon: IconTarget, title: "Paste your website", body: "climbOS audits your site, checks how AI search sees you, and sizes up your competitors." },
   { icon: IconSpark, title: "Get a costed plan", body: "What to do next, ranked by profit, with the cost, effort, likely impact and the evidence behind each step." },
   { icon: IconInbox, title: "Approve, then measure", body: "Nothing goes live without your yes. Every action is tracked afterwards, so you see what worked." },
 ];
@@ -29,7 +29,7 @@ export default function Home() {
             Your growth team, <span className="text-fg-3">with you</span> in charge of what goes live.
           </h1>
           <p className="max-w-xl text-[17px] leading-relaxed text-fg-2">
-            Climbos connects to your website, store, ads and email, finds what is holding growth back, and plans the
+            climbOS connects to your website, store, ads and email, finds what is holding growth back, and plans the
             work, judged by profit rather than traffic. You approve every email, post and ad change.
           </p>
           <div className="flex flex-wrap gap-2">
@@ -80,7 +80,7 @@ export default function Home() {
       </section>
 
       <section className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-14 sm:px-6">
-        <h2 className="text-xl">What Climbos covers</h2>
+        <h2 className="text-xl">What climbOS covers</h2>
         <ul className="flex flex-wrap gap-2">
           {areas.map((a) => (
             <li key={a} className="rounded-full border border-line bg-surface px-3 py-1 text-[13px] text-fg-2 hover:border-line-3 hover:text-fg">{a}</li>

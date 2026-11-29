@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Ben Senescu. MIT License (see packages/seo/LICENSE-OpenSEO).
  * Ported from OpenSEO src/server/lib/audit/classify-fetch.ts.
- * Adapted for Climbos: the fetch-class type now lives here.
+ * Adapted for climbOS: the fetch-class type now lives here.
  */
 
 /** How a page fetch went, before looking at its content. */

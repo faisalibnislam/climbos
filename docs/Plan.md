@@ -1,4 +1,4 @@
-# Climbos plan
+# climbOS plan
 
 Status: plan only, nothing built. Written 2026-11-29. This is a fresh start: no code comes from the earlier closed prototype. Facts marked ✔ were checked on 2026-11-29 (npm or the provider's own pages); facts marked ? still need checking with the provider.
 
@@ -10,7 +10,7 @@ Status: plan only, nothing built. Written 2026-11-29. This is a fresh start: no 
 | Licence | **AGPL-3.0-or-later**, code public on GitHub |
 | Who runs it | **Only us, at climbos.app.** No self-hosted release. |
 | Hosting | **Vercel** (Next.js app and API) + **Supabase** cloud (Postgres database, auth, file storage, live updates), plus a **worker server on Fly.io** for background jobs and open-source tools (section 4.3). Decided 2026-11-29, replacing Convex: most of the projects we port or run already use Postgres. Supabase is Apache-2.0 and can be self-hosted later if cost or control requires it. |
-| Open-source projects | **Use them directly wherever they fit**: as libraries, on the worker server, or by porting their code into Climbos with credit (section 4.3) |
+| Open-source projects | **Use them directly wherever they fit**: as libraries, on the worker server, or by porting their code into climbOS with credit (section 4.3) |
 | Sign-in | **Login with Google** |
 | Email | **Resend** |
 | AI | **Included by default, paid with credits; bring-your-own-key as an advanced option.** Any provider behind one layer. |
@@ -19,10 +19,10 @@ Status: plan only, nothing built. Written 2026-11-29. This is a fresh start: no 
 | First countries | **US, UK, Canada, Australia.** English only. Built to UK privacy rules from the start so the EU can follow. |
 | Billing | **Polar** (it is the legal seller and handles sales tax and VAT) |
 | Pricing | **Monthly plans that include a credit allowance, plus credit top-ups.** Credits pay for AI and paid data. Calls on a customer's own AI key use no credits. |
-| Customer email domain | **Both:** a shared Climbos sending domain to start, the customer's own verified domain as an upgrade |
+| Customer email domain | **Both:** a shared climbOS sending domain to start, the customer's own verified domain as an upgrade |
 | Modules | The 11 listed, plus **customer insights as module 12** |
 | Contributors | **Contributor agreement (CLA)**, signed once on GitHub |
-| Forms and surveys | **[Livoform](https://livoform.com)**, connected through its OAuth API (sister product, separate codebase). Climbos keeps one minimal built-in form (name, email, consent) so every workspace can capture leads without it. |
+| Forms and surveys | **[Livoform](https://livoform.com)**, connected through its OAuth API (sister product, separate codebase). climbOS keeps one minimal built-in form (name, email, consent) so every workspace can capture leads without it. |
 
 ## 2. What the deeper review found
 
@@ -30,15 +30,15 @@ These are the points that change the plan. Each is explained further down.
 
 1. **The 11 modules need one shared spine, or they become 11 separate products.** Every module should read and write the same five objects (section 3). This is the most important design decision.
 2. **Bring-your-own-key is a poor default for small-business owners.** Getting an API key from an AI provider is beyond most of the audience, and since we host and bill anyway there's no need to push that on them. Decided 2026-11-29: AI is included and paid with credits by default, with bring-your-own-key as an advanced option.
-3. **Resend bans cold outreach and scraped contact data** ✔. So leads found by module 1 can't be emailed through Resend, and one abusive customer could get the whole Climbos Resend account paused. Resend is used only for opted-in email; B2B outreach goes from the owner's own mailbox through OpenOutreach (module 1).
-4. **Climbos is not a raw-event analytics product.** It stores **daily facts** (one row per workspace, metric, dimension, day), pulled from GA4, Shopify, ad platforms and Search Console, plus events from a small first-party tracker (ported from Umami) for conversions and tracked links. Postgres can query the raw events with SQL, but they are kept in a time-partitioned table with a retention limit and rolled up into daily facts, so the database stays small and fast. It does not try to be PostHog.
+3. **Resend bans cold outreach and scraped contact data** ✔. So leads found by module 1 can't be emailed through Resend, and one abusive customer could get the whole climbOS Resend account paused. Resend is used only for opted-in email; B2B outreach goes from the owner's own mailbox through OpenOutreach (module 1).
+4. **climbOS is not a raw-event analytics product.** It stores **daily facts** (one row per workspace, metric, dimension, day), pulled from GA4, Shopify, ad platforms and Search Console, plus events from a small first-party tracker (ported from Umami) for conversions and tracked links. Postgres can query the raw events with SQL, but they are kept in a time-partitioned table with a retention limit and rolled up into daily facts, so the database stays small and fast. It does not try to be PostHog.
 5. **Most small businesses don't have the traffic for classic A/B tests.** At a 2% conversion rate, detecting a 20% lift needs roughly 20,000 visitors per variant. The experiment engine therefore has to work as a *learning ledger* (hypothesis, bet, decision rule, outcome) that also supports email subject tests, ad creative tests and before/after comparisons, and says "not enough data" honestly.
 6. **Creator discovery is mostly closed by the platforms.** Instagram gives data only for a handle you already know; TikTok's creator data is partner-only; YouTube is the one open search. Module 6 starts as creator *management* (vetting, briefs, tracking codes, payouts), with discovery limited to YouTube and web search.
 7. **Competitor ad data is only officially available for ads shown in the EU or UK** ✔ (Meta Ad Library API). Google's Ads Transparency Center has no official API. Module 7 leads with the customer's own ad accounts (CAC, ROAS, profit after ads), and competitor ads are a regional extra.
 8. **Platform approvals are the long poles, not code.** Google OAuth verification (about 6 weeks for sensitive scopes, 100-user cap until then ✔), Google Ads developer token, Meta app review and Shopify app review each take weeks and need a live site, privacy policy and demo video. They must be started in week 1.
 9. **Shopify may force its own billing** ?. All public Shopify apps, listed or not, go through review ✔, and community reports say they must bill through Shopify. If confirmed, either Shopify customers pay through Shopify, or stores connect with a merchant-created access token. This needs a direct answer from Shopify before the ecommerce slice.
 10. **A contributor agreement (CLA) is better than sign-off only.** With AGPL and a hosted business, a CLA keeps the owner able to relicense or dual-license later. Changes the earlier default.
-11. **Don't build a visual workflow builder; run one.** A builder is a product on its own, so Climbos ships fixed, well-tested recipes first and then runs Sim (Apache-2.0) as the builder, with every live step still going through Climbos approvals.
+11. **Don't build a visual workflow builder; run one.** A builder is a product on its own, so climbOS ships fixed, well-tested recipes first and then runs Sim (Apache-2.0) as the builder, with every live step still going through climbOS approvals.
 
 ## 3. The spine: five objects every module shares
 
@@ -52,7 +52,7 @@ These are the points that change the plan. Each is explained further down.
 
 Rules that follow:
 - Numbers are computed by deterministic code from Facts. AI chooses, explains and drafts, and every claim it makes must cite Fact IDs. Uncited claims are rejected before the owner sees them.
-- Anything that leaves Climbos (an email, a post, an ad change, a store change) is an Action that needs the owner's approval. The receipt is written before the external call, and each call uses an idempotency key so a retry can't send twice.
+- Anything that leaves climbOS (an email, a post, an ad change, a store change) is an Action that needs the owner's approval. The receipt is written before the external call, and each call uses an idempotency key so a retry can't send twice.
 - A single metric layer defines CAC, ROAS, contribution profit, repeat rate, LTV and conversion rate once. Dashboards, forecasts, experiments and the AI all use it. Profit, not revenue, is the default yardstick.
 
 ### 3.1 What the objects are about
@@ -63,7 +63,7 @@ Rules that follow:
 
 ### 3.2 Business types and metric packs
 
-Climbos must not assume a business sells physical products. Each business model gets a metric pack: the handful of numbers that define growth for it, where they come from, and what counts as a "sale".
+climbOS must not assume a business sells physical products. Each business model gets a metric pack: the handful of numbers that define growth for it, where they come from, and what counts as a "sale".
 
 | Model | Core numbers | Where the money data comes from | Order |
 |---|---|---|---|
@@ -91,7 +91,7 @@ A business with no connected money source still gets a plan, with every figure m
 | Crawling | Crawlee's HTTP crawler in worker jobs for most pages; Crawl4AI on the worker for JavaScript-heavy sites | |
 | SEO data | Search Console, PageSpeed/CrUX (free); DataForSEO (pay per call) | Metered per workspace |
 | Forecasting | StatsForecast (and MLForecast later) plus Chronos for short histories, on the worker, with backtests | A simple TypeScript fallback if the worker is down |
-| Worker server | **Fly.io** (decided 2026-11-29): always-on machines with encrypted volumes and snapshots, in the US, London, Toronto and Sydney regions as needed. Runs the Node job runner (Graphile Worker) and a private Python API: Crawl4AI, StatsForecast, MLForecast, Chronos, Obsei, changedetection.io; plus OpenOutreach, Sim and Uptime Kuma (section 4.3) | Only Climbos calls it, with a shared secret; jobs are idempotent. It may store customer data (decided 2026-11-29), so it gets the same protection as the database: data kept separate per workspace, encrypted disk and backups, deleted or exported along with the workspace, and listed as a data processor in the privacy policy |
+| Worker server | **Fly.io** (decided 2026-11-29): always-on machines with encrypted volumes and snapshots, in the US, London, Toronto and Sydney regions as needed. Runs the Node job runner (Graphile Worker) and a private Python API: Crawl4AI, StatsForecast, MLForecast, Chronos, Obsei, changedetection.io; plus OpenOutreach, Sim and Uptime Kuma (section 4.3) | Only climbOS calls it, with a shared secret; jobs are idempotent. It may store customer data (decided 2026-11-29), so it gets the same protection as the database: data kept separate per workspace, encrypted disk and backups, deleted or exported along with the workspace, and listed as a data processor in the privacy policy |
 | Billing | Polar: subscriptions, credit top-ups, webhooks into a credit ledger in Postgres | Behind a billing adapter. Usage metering details ? |
 | Tests | Vitest (with a disposable local Supabase for database and RLS tests), Playwright | Tenancy, RLS and approval tests are release blockers |
 
@@ -115,10 +115,10 @@ Every integration is an adapter that declares what it can do. No module may assu
 
 ### 4.2 Livoform (forms and surveys)
 
-Climbos doesn't build a form builder. The owner clicks "Connect Livoform" and approves what Climbos may do through Livoform's OAuth (read forms, create drafts, publish and close, read and tag responses, read insights).
+climbOS doesn't build a form builder. The owner clicks "Connect Livoform" and approves what climbOS may do through Livoform's OAuth (read forms, create drafts, publish and close, read and tag responses, read insights).
 
-- **Creating forms is an Action.** The strategist proposes a lead form, quiz, booking or quote form, or survey. Climbos creates it in Livoform as a draft, and the owner approves publishing it.
-- **Responses come in as Facts and Contacts**, with consent recorded, through Livoform's signed webhooks. Until Climbos can subscribe to webhooks through the API, it polls for new responses on a schedule.
+- **Creating forms is an Action.** The strategist proposes a lead form, quiz, booking or quote form, or survey. climbOS creates it in Livoform as a draft, and the owner approves publishing it.
+- **Responses come in as Facts and Contacts**, with consent recorded, through Livoform's signed webhooks. Until climbOS can subscribe to webhooks through the API, it polls for new responses on a schedule.
 - **Used by:** module 1 (lead capture and quizzes), 4 (leads into the pipeline, post-purchase surveys), 11 (form versions as experiments) and 12 (survey answers and Livoform's insights feed customer themes).
 - **Without Livoform:** a minimal built-in form (name, email, consent) and CSV import.
 
@@ -136,11 +136,11 @@ Checked 2026-11-29 (licence, language, last activity on GitHub). The rule: use a
 | Obsei | Apache-2.0 | Collecting public feedback: app-store reviews, Reddit and similar sources (modules 1, 12) |
 | changedetection.io | Apache-2.0 | Watching competitor pages for price, promotion and content changes, through its API (modules 7, 8) |
 | OpenOutreach (OpenOutFind + OpenOutSend) | Apache-2.0 | B2B lead finding, qualification with reasons, verified work emails through BetterContact, and sending and replies from the owner's mailbox (module 1) |
-| Sim | Apache-2.0 outside `apps/sim/ee` | Visual automation and AI-agent builder with 280+ integrations (module 3). Runs on Fly.io with its own database (a separate Supabase project with pgvector, so Sim's tables never mix with Climbos's). Each Climbos workspace gets its own Sim workspace; owners sign in with the same Google account. Climbos's recipes ship as ready-made Sim workflows that owners can change. Any step that goes live (email, post, ad or store change) calls Climbos's approval API, so no workflow skips the owner's approval. Its `ee` folder (single sign-on, access control, audit logs, SCIM, data retention, workspace forking) is commercially licensed and is not used. |
+| Sim | Apache-2.0 outside `apps/sim/ee` | Visual automation and AI-agent builder with 280+ integrations (module 3). Runs on Fly.io with its own database (a separate Supabase project with pgvector, so Sim's tables never mix with climbOS's). Each climbOS workspace gets its own Sim workspace; owners sign in with the same Google account. climbOS's recipes ship as ready-made Sim workflows that owners can change. Any step that goes live (email, post, ad or store change) calls climbOS's approval API, so no workflow skips the owner's approval. Its `ee` folder (single sign-on, access control, audit logs, SCIM, data retention, workspace forking) is commercially licensed and is not used. |
 | Reacher (`check-if-email-exists`) | MIT | Checking that a guessed work email exists before paying for a lookup (module 1) |
 | Uptime Kuma | MIT | Monitoring climbos.app, the worker's services and key integrations (Supabase, Resend, DataForSEO, BetterContact); alerts the team by email and Slack, and can feed a public status page. Runs as its own small Fly.io machine, so an outage of the main worker is still detected. |
 
-**Used as libraries inside Climbos**
+**Used as libraries inside climbOS**
 
 | Project | Licence | Used for |
 |---|---|---|
@@ -154,21 +154,21 @@ Checked 2026-11-29 (licence, language, last activity on GitHub). The rule: use a
 | Activepieces pieces (`@activepieces/piece-*`) | MIT | Candidate source of long-tail integrations; running pieces outside Activepieces isn't officially supported, so test first (module 3). The Activepieces app itself isn't run: offering its visual builder to many customers needs its multi-tenant and embedding features, which are in its commercial `ee` folders. Sim is the visual builder instead. |
 | Twenty SDK (`twenty-sdk`) | MIT | Optional CRM connection (module 4) |
 | Lucide (`lucide-react`) | ISC | Icons throughout the app |
-| MCP TypeScript SDK (`@modelcontextprotocol/sdk`) | MIT | A Climbos MCP server, later, so owners can ask Claude, ChatGPT or other agents about their growth data and plans (read-only first; changes still go through approvals) |
+| MCP TypeScript SDK (`@modelcontextprotocol/sdk`) | MIT | A climbOS MCP server, later, so owners can ask Claude, ChatGPT or other agents about their growth data and plans (read-only first; changes still go through approvals) |
 
-**Code ported into Climbos** (keeping each file's copyright notice, listed in `NOTICE`)
+**Code ported into climbOS** (keeping each file's copyright notice, listed in `NOTICE`)
 
 | Project | Licence | What we take | What we can't take |
 |---|---|---|---|
 | OpenSEO | MIT | Audit checks, crawler helpers, DataForSEO client and costs, AI-visibility scoring, and its Postgres schema for these (section 5, module 2) | Its name and icon |
-| Umami | MIT | Its small tracking script and event intake, as Climbos's first-party tracker for page views, conversions and tracked-link visits (module 5). Umami is TypeScript and Next.js on Postgres, like Climbos | Its name and branding |
+| Umami | MIT | Its small tracking script and event intake, as climbOS's first-party tracker for page views, conversions and tracked-link visits (module 5). Umami is TypeScript and Next.js on Postgres, like climbOS | Its name and branding |
 | Postiz | AGPL-3.0 | Its 36 social network adapters (Facebook, Instagram, LinkedIn, X, TikTok, YouTube, Pinterest, Threads, Reddit, Google Business Profile and more) for social posting (module 4). We still need our own approved app with each network. | — |
-| Dub | AGPL-3.0 outside its `(ee)` folders | Short links, QR codes and click analytics for tracked links (modules 4, 6) | Conversion tracking, Stripe and Shopify sale tracking, and its enterprise features: these are in Dub's commercial `(ee)` folders, so Climbos writes its own sale attribution, commissions and payouts |
-| InfluenceX | MIT | Creator records, campaigns, the contract → content → payment workflow, ROI and cost-per-outcome reports, YouTube discovery with quota handling (module 6). Node, React and Postgres, so it ports to Supabase and Next.js. | Its cold-email outreach: it finds creator emails by scraping and Hunter.io and sends through Resend, which Resend's rules forbid. Creator outreach goes from the owner's own mailbox, or is sent by hand. Instagram and TikTok discovery use Apify scraping, which breaks those platforms' terms, so Climbos leaves it out. |
+| Dub | AGPL-3.0 outside its `(ee)` folders | Short links, QR codes and click analytics for tracked links (modules 4, 6) | Conversion tracking, Stripe and Shopify sale tracking, and its enterprise features: these are in Dub's commercial `(ee)` folders, so climbOS writes its own sale attribution, commissions and payouts |
+| InfluenceX | MIT | Creator records, campaigns, the contract → content → payment workflow, ROI and cost-per-outcome reports, YouTube discovery with quota handling (module 6). Node, React and Postgres, so it ports to Supabase and Next.js. | Its cold-email outreach: it finds creator emails by scraping and Hunter.io and sends through Resend, which Resend's rules forbid. Creator outreach goes from the owner's own mailbox, or is sent by hand. Instagram and TikTok discovery use Apify scraping, which breaks those platforms' terms, so climbOS leaves it out. |
 | CrawlSEO | MIT | Search Console sync, URL inspection and index status, Bing Webmaster Tools data, and Core Web Vitals through PageSpeed (module 2). It overlaps OpenSEO on crawling and DataForSEO, so only the parts OpenSEO lacks are taken. Young project (April 2026), so check its code quality before porting. | Its name and branding |
 | GrowthBook stats engine | MIT outside its `enterprise` folders | The Bayesian and frequentist test maths, ported from Python to TypeScript or run on the worker server (module 11) | Its enterprise features |
 
-**Connected to, for customers who already use them** (later integrations through each app's API; Climbos doesn't run them)
+**Connected to, for customers who already use them** (later integrations through each app's API; climbOS doesn't run them)
 
 | Project | Licence | Connection |
 |---|---|---|
@@ -180,7 +180,7 @@ Checked 2026-11-29 (licence, language, last activity on GitHub). The rule: use a
 | Plausible | AGPL-3.0 | Privacy-friendly web analytics through its Stats API, as another alternative to GA4 (module 5) |
 | Umami | MIT | Web analytics through its API, for customers who already run Umami (module 5) |
 
-We don't run or port these because each is a whole application with its own database, logins and servers, and Climbos only needs a small slice of what each does. All but Twenty are also in other languages (Ruby, PHP, Go, Python). Twenty is TypeScript, so parts of its interface could be ported later (outside its commercially licensed files).
+We don't run or port these because each is a whole application with its own database, logins and servers, and climbOS only needs a small slice of what each does. All but Twenty are also in other languages (Ruby, PHP, Go, Python). Twenty is TypeScript, so parts of its interface could be ported later (outside its commercially licensed files).
 
 **Read for ideas only**
 
@@ -190,7 +190,7 @@ SEOnaut (Go; OpenSEO's TypeScript checks cover the same ground), Unlighthouse (s
 
 **Not used**
 
-Temporal, Kestra, Huginn (Graphile Worker on Postgres does this), Metabase (charts are built into Climbos), dlt, dbt (the metric layer replaces them), CrewAI, LangGraph.js (Mastra instead, if needed), LiteLLM (the Vercel AI SDK covers providers), Scrapy (Crawlee and Crawl4AI instead), Convex (replaced by Supabase on 2026-11-29), and other self-hosting infrastructure (Valkey, Redis, MinIO, SeaweedFS, Docker Compose, Caddy; Supabase provides the database and storage). Climbos does use Docker for the worker server image, and runs Uptime Kuma for monitoring (above).
+Temporal, Kestra, Huginn (Graphile Worker on Postgres does this), Metabase (charts are built into climbOS), dlt, dbt (the metric layer replaces them), CrewAI, LangGraph.js (Mastra instead, if needed), LiteLLM (the Vercel AI SDK covers providers), Scrapy (Crawlee and Crawl4AI instead), Convex (replaced by Supabase on 2026-11-29), and other self-hosting infrastructure (Valkey, Redis, MinIO, SeaweedFS, Docker Compose, Caddy; Supabase provides the database and storage). climbOS does use Docker for the worker server image, and runs Uptime Kuma for monitoring (above).
 
 ### 4.4 Filling the gaps (added 2026-11-29)
 
@@ -200,15 +200,15 @@ Features the first plan left out, with the open-source projects that cover them.
 
 | Feature | Open source used | How |
 |---|---|---|
-| Landing pages | **Puck** (MIT, React) | A visual page editor inside Climbos. Pages are hosted on climbos.app or a customer's subdomain, tracked by the Umami-based tracker, and published only after approval. GrapesJS (BSD-3) is the fallback. |
+| Landing pages | **Puck** (MIT, React) | A visual page editor inside climbOS. Pages are hosted on climbos.app or a customer's subdomain, tracked by the Umami-based tracker, and published only after approval. GrapesJS (BSD-3) is the fallback. |
 | Ad and social creatives, brand kit | **Satori** and resvg (MPL-2.0) for templated images; **Fabric.js** (MIT) for editing them; **Revideo** (MIT) for short template videos | The workspace stores a brand kit (logo, colours, fonts, voice). AI drafts text and images through the AI providers, paid with credits. Remotion is not used: its licence requires a paid company licence for most businesses. |
-| Sending conversions to ad platforms | **Jitsu** (MIT, TypeScript): port its Meta Conversions API and Google Ads conversion destinations | Real orders and leads from Climbos go back to Meta and Google, server to server, with hashed customer details and consent respected (module 7) |
+| Sending conversions to ad platforms | **Jitsu** (MIT, TypeScript): port its Meta Conversions API and Google Ads conversion destinations | Real orders and leads from climbOS go back to Meta and Google, server to server, with hashed customer details and consent respected (module 7) |
 | Content calendar | **Schedule-X** (MIT) | One calendar for posts, emails, campaigns and experiments. FullCalendar's MIT core is the fallback (its premium plugins are commercial). |
 | Notifications | **web-push** (MPL-2.0) plus Supabase Realtime | In-app inbox and browser or phone push for approvals waiting, alerts and finished runs; the app is installable as a web app. Novu was considered: its MIT core needs MongoDB, Redis and several services, which is too much to run for this. |
 | SMS and WhatsApp | No open-source sender is suitable; Twilio for SMS and Meta's official WhatsApp Cloud API | Opted-in messages only: review requests, reminders, offers. Unofficial WhatsApp tools (Evolution API) and phone-based SMS gateways (textbee, httpSMS) are not used: they break WhatsApp's terms or don't scale. |
-| Review requests and replies | Built in Climbos on Livoform, Resend, Twilio and the Google Business Profile API | Ask happy customers for a review after a sale or booking, route unhappy ones to the owner, and draft replies to new reviews for approval |
-| Agency mode | Built in Climbos | Switch between client workspaces, an agency dashboard, and branded client reports |
-| Goals and progress | Built in Climbos | The profile's goal becomes a target with weekly progress, linked to the plan's actions |
+| Review requests and replies | Built in climbOS on Livoform, Resend, Twilio and the Google Business Profile API | Ask happy customers for a review after a sale or booking, route unhappy ones to the owner, and draft replies to new reviews for approval |
+| Agency mode | Built in climbOS | Switch between client workspaces, an agency dashboard, and branded client reports |
+| Goals and progress | Built in climbOS | The profile's goal becomes a target with weekly progress, linked to the plan's actions |
 
 **Platform and operations**
 
@@ -216,7 +216,7 @@ Features the first plan left out, with the open-source projects that cover them.
 |---|---|---|
 | Error tracking | **GlitchTip** (MIT) on Fly.io, with the **Sentry SDKs** (MIT) | Sentry-compatible error and performance tracking for the app, the worker and Sim. The Sentry server itself is FSL, so it is not used. |
 | Logs | **OpenObserve** (AGPL-3.0) on Fly.io | One searchable place for app, worker and job logs, cheap to store. SigNoz was considered (MIT core with commercial `ee`). |
-| Audit log | **pgAudit** (PostgreSQL licence, a Supabase extension) plus Climbos's own audit table | Who changed settings, connections, roles, approvals and billing, shown to workspace owners. Supabase's supa_audit is archived, so it is not used. |
+| Audit log | **pgAudit** (PostgreSQL licence, a Supabase extension) plus climbOS's own audit table | Who changed settings, connections, roles, approvals and billing, shown to workspace owners. Supabase's supa_audit is archived, so it is not used. |
 | Backups | Supabase point-in-time recovery, plus a nightly `pg_dump` job on the worker to separate object storage; Fly.io volume snapshots | A restore drill each quarter, written down in the runbook |
 | Admin console | **Refine** (MIT, React, has a Supabase data provider) | Staff view for support, refunds, credit adjustments, abuse checks and workspace lookups, behind staff-only access |
 | Usage and limits screen | Built on the credit ledger and Polar meters | Credits used, cost per run, and what the plan includes |
@@ -226,7 +226,7 @@ Features the first plan left out, with the open-source projects that cover them.
 
 For each: where the data really comes from, what blocks it, what ships first, and what waits.
 
-**1. Lead and audience discovery.** *Data:* the customer's own site and customers, public web pages, search results, OpenStreetMap, YouTube. *Blockers:* Resend's cold-email ban ✔; GDPR and PECR for personal contacts; LinkedIn forbids scraping. *First:* audience research (who buys, where they gather, what they ask), lead-capture forms and quizzes (through Livoform), and scored **company** lists with public contact routes. *Outbound (decided 2026-11-29):* B2B prospecting runs on **[OpenOutreach](https://github.com/eracle/OpenOutreach)** (Apache-2.0) on the worker server, one isolated copy per workspace. OpenOutFind turns the owner's description into searches, pulls business profiles from BetterContact (a licensed data provider that checks 20+ email sources in order), judges each person against the ideal customer with a written reason, and buys a verified work email only for strong fits; Climbos's own website finder and the Reacher verifier run first because they cost nothing. OpenOutSend sends from the owner's own mailbox over SMTP with an app password (stored encrypted), reads and answers replies, honours "stop", and caps and ramps daily volume. Qualified leads, reasons and reply status sync into the Climbos CRM. Climbos adds on top: the owner approves each batch before it sends; business contacts only; country rules (US opt-out; UK legitimate interest with a notice within a month; Canada and Australia only for conspicuously published addresses relevant to the person's role); a workspace-wide do-not-contact list; and the source and legal basis recorded on every contact. OpenOutSend's Resend transport is switched off, because Resend bans cold outreach. *Later:* Gmail and Outlook sign-in (OAuth) in place of app passwords, after Google's security review. *Enrichment (top priority, owner decision 2026-11-29):* enrichment is its own service, used for every lead, not only outbound ones. A new form response, CRM import, store customer or prospect is enriched automatically: company (website, industry, size, location, description), the person's role and seniority, a verified work email, and the company's technology (from its website, using webappanalyzer's open detection rules, GPL-3.0). It runs as a waterfall, cheapest first, stopping at the first verified answer: Climbos's own data and website crawl (Crawl4AI with AI extraction), the Reacher check, then BetterContact, with other providers (for example Prospeo or Dropcontact) addable later behind the same adapter, Clay-style. Each field records its source, date and cost; credits are charged only for paid hits; owners set a monthly enrichment cap; consumers are never enriched.
+**1. Lead and audience discovery.** *Data:* the customer's own site and customers, public web pages, search results, OpenStreetMap, YouTube. *Blockers:* Resend's cold-email ban ✔; GDPR and PECR for personal contacts; LinkedIn forbids scraping. *First:* audience research (who buys, where they gather, what they ask), lead-capture forms and quizzes (through Livoform), and scored **company** lists with public contact routes. *Outbound (decided 2026-11-29):* B2B prospecting runs on **[OpenOutreach](https://github.com/eracle/OpenOutreach)** (Apache-2.0) on the worker server, one isolated copy per workspace. OpenOutFind turns the owner's description into searches, pulls business profiles from BetterContact (a licensed data provider that checks 20+ email sources in order), judges each person against the ideal customer with a written reason, and buys a verified work email only for strong fits; climbOS's own website finder and the Reacher verifier run first because they cost nothing. OpenOutSend sends from the owner's own mailbox over SMTP with an app password (stored encrypted), reads and answers replies, honours "stop", and caps and ramps daily volume. Qualified leads, reasons and reply status sync into the climbOS CRM. climbOS adds on top: the owner approves each batch before it sends; business contacts only; country rules (US opt-out; UK legitimate interest with a notice within a month; Canada and Australia only for conspicuously published addresses relevant to the person's role); a workspace-wide do-not-contact list; and the source and legal basis recorded on every contact. OpenOutSend's Resend transport is switched off, because Resend bans cold outreach. *Later:* Gmail and Outlook sign-in (OAuth) in place of app passwords, after Google's security review. *Enrichment (top priority, owner decision 2026-11-29):* enrichment is its own service, used for every lead, not only outbound ones. A new form response, CRM import, store customer or prospect is enriched automatically: company (website, industry, size, location, description), the person's role and seniority, a verified work email, and the company's technology (from its website, using webappanalyzer's open detection rules, GPL-3.0). It runs as a waterfall, cheapest first, stopping at the first verified answer: climbOS's own data and website crawl (Crawl4AI with AI extraction), the Reacher check, then BetterContact, with other providers (for example Prospeo or Dropcontact) addable later behind the same adapter, Clay-style. Each field records its source, date and cost; credits are charged only for paid hits; owners set a monthly enrichment cap; consumers are never enriched.
 
 **2. SEO and organic traffic.** *Data:* our own crawl (no approval needed), Search Console, PageSpeed/CrUX, DataForSEO for keywords and rankings, AI models for AI-search visibility checks. *Blockers:* Search Console needs Google verification beyond 100 users. *First:* technical audit, keyword and content gaps, briefs, AI-visibility sampling. For local businesses: Google Business Profile completeness, review volume and local ranking checks. PageSpeed Insights runs Lighthouse for us, so no headless browser is needed. *Later:* publishing drafts to WordPress or Shopify through approvals. **This is the best first module**: it works from a pasted URL with no connections.
 
@@ -244,17 +244,17 @@ For each: where the data really comes from, what blocks it, what ships first, an
 | Competitor and keyword gaps | Our own comparison code on its DataForSEO Labs calls | 2 days |
 | Keyword research | Reference only | 2 days |
 
-Climbos adds what OpenSEO doesn't have: content briefs and drafts (OpenSEO leaves these to AI prompts), checks it skips (hreflang errors, structured-data validation), and linking search traffic to leads, orders and profit. Total for SEO parity on the core workflows: roughly 4 weeks instead of 8–10 from nothing.
+climbOS adds what OpenSEO doesn't have: content briefs and drafts (OpenSEO leaves these to AI prompts), checks it skips (hreflang errors, structured-data validation), and linking search traffic to leads, orders and profit. Total for SEO parity on the core workflows: roughly 4 weeks instead of 8–10 from nothing.
 
-**3. Marketing and workflow automation.** *Data:* internal. *First:* a small set of fixed recipes (weekly report, new-review alert, competitor change alert, lapsed-customer win-back) built as Graphile Worker jobs with approval gates. *Then:* **Sim** (decided 2026-11-29) as the visual builder, so owners can change recipes or build their own across 280+ integrations; every live action still goes through Climbos approvals.
+**3. Marketing and workflow automation.** *Data:* internal. *First:* a small set of fixed recipes (weekly report, new-review alert, competitor change alert, lapsed-customer win-back) built as Graphile Worker jobs with approval gates. *Then:* **Sim** (decided 2026-11-29) as the visual builder, so owners can change recipes or build their own across 280+ integrations; every live action still goes through climbOS approvals.
 
-**4. Customer acquisition and retention.** *Data:* store customers and orders, sign-up forms, Resend delivery events. *Blockers:* each customer should verify their own sending domain (DNS work, hard for non-technical owners); Resend's plans cap domains at 10 on Pro and 1,000 on Scale ✔; a shared sending domain is easier but shares reputation. *Decided:* new customers start on a shared Climbos sending domain, with their business name and reply-to address and a low daily cap; verifying their own domain lifts the cap. Consent rules follow the strictest of the first four countries (Canada and Australia both require consent before marketing email), which matches the opted-in-only rule. *First:* welcome, abandoned cart, replenishment and win-back journeys to opted-in contacts, with unsubscribe, suppression and automatic pausing on high bounce or complaint rates. Marketing email runs on a separate Resend account from system email. A **light sales pipeline** (lead → qualified → booked or quoted → won or lost, with value) is part of the first release, because for service, agency and B2B businesses it is the only record of a sale. *Later:* social posting (each network needs its own app review), HubSpot sync.
+**4. Customer acquisition and retention.** *Data:* store customers and orders, sign-up forms, Resend delivery events. *Blockers:* each customer should verify their own sending domain (DNS work, hard for non-technical owners); Resend's plans cap domains at 10 on Pro and 1,000 on Scale ✔; a shared sending domain is easier but shares reputation. *Decided:* new customers start on a shared climbOS sending domain, with their business name and reply-to address and a low daily cap; verifying their own domain lifts the cap. Consent rules follow the strictest of the first four countries (Canada and Australia both require consent before marketing email), which matches the opted-in-only rule. *First:* welcome, abandoned cart, replenishment and win-back journeys to opted-in contacts, with unsubscribe, suppression and automatic pausing on high bounce or complaint rates. Marketing email runs on a separate Resend account from system email. A **light sales pipeline** (lead → qualified → booked or quoted → won or lost, with value) is part of the first release, because for service, agency and B2B businesses it is the only record of a sale. *Later:* social posting (each network needs its own app review), HubSpot sync.
 
 **5. Analytics and conversion optimisation.** *Data:* GA4, Shopify or WooCommerce, ad platforms, Search Console, a small first-party tracker. *First:* the daily fact store, the metric layer, a profit funnel, landing-page conversion audits. *Limits to state plainly:* attribution is from UTM links and order data; no cross-device tracking.
 
 **6. Creators, affiliates and partnerships.** *Data:* YouTube Data API (open), Instagram data for known handles, tracked links and discount codes. *First:* partner records (creators, affiliates, referrers), vetting from public stats, briefs, deal and deliverable tracking, our own tracked links (Dub's open-source link code) and codes, a commission and payout ledger (written by us, since Dub's conversion and payout code is commercial), disclosure checks, return per partner. *Later:* wider discovery if a data partner is added.
 
-**7. Paid advertising intelligence.** *Data:* Google Ads API and Meta Marketing API for the customer's own accounts; Meta Ad Library API for competitor ads in the EU and UK ✔. *Blockers:* Google Ads developer token; Meta app review and business verification. *First:* spend joined to orders for CAC, ROAS and contribution profit, creative fatigue signals, budget suggestions as Actions. *Then, running ads (decided 2026-11-29):* Climbos creates and manages Meta (Facebook and Instagram) and Google ads from the plan: it drafts a campaign from a template (for example Meta Advantage+ or Google Search and Performance Max) with audience, creatives from the brand kit, daily budget and end date, and the owner approves the exact spend before anything goes live. After launch it can pause, resume, change budgets and swap creatives, each as an approved Action, with guardrails the owner sets: a hard daily and total spend cap per workspace, automatic pause when cost per result crosses a limit, and no change that raises spend without approval. Climbos never pays for ads itself: spend goes on the customer's own ad account and card. Uses the Meta Marketing API (called directly, or through Meta's own SDK under its Platform License) and `google-ads-api` (MIT) for the Google Ads API. *Blockers:* Meta's advanced access for ad management (app review and business verification) and a Google Ads developer token with standard access, both started in week 1. *Later:* competitor ad library where the API allows; LinkedIn and TikTok ads.
+**7. Paid advertising intelligence.** *Data:* Google Ads API and Meta Marketing API for the customer's own accounts; Meta Ad Library API for competitor ads in the EU and UK ✔. *Blockers:* Google Ads developer token; Meta app review and business verification. *First:* spend joined to orders for CAC, ROAS and contribution profit, creative fatigue signals, budget suggestions as Actions. *Then, running ads (decided 2026-11-29):* climbOS creates and manages Meta (Facebook and Instagram) and Google ads from the plan: it drafts a campaign from a template (for example Meta Advantage+ or Google Search and Performance Max) with audience, creatives from the brand kit, daily budget and end date, and the owner approves the exact spend before anything goes live. After launch it can pause, resume, change budgets and swap creatives, each as an approved Action, with guardrails the owner sets: a hard daily and total spend cap per workspace, automatic pause when cost per result crosses a limit, and no change that raises spend without approval. climbOS never pays for ads itself: spend goes on the customer's own ad account and card. Uses the Meta Marketing API (called directly, or through Meta's own SDK under its Platform License) and `google-ads-api` (MIT) for the Google Ads API. *Blockers:* Meta's advanced access for ad management (app review and business verification) and a Google Ads developer token with standard access, both started in week 1. *Later:* competitor ad library where the API allows; LinkedIn and TikTok ads.
 
 **8. Product and service intelligence.** *Data:* Shopify Admin API, WooCommerce REST API, Stripe; competitor product pages (many Shopify stores publish a product feed). *Blockers:* Shopify review and the billing question ?; product cost data is often missing, so the owner may need to enter it. *First:* best sellers, margin by product, bought-together pairs, returns, bundle and upsell suggestions, competitor price and promotion alerts. For service businesses and SaaS: revenue and margin per service or plan, pricing comparison against competitors, utilisation, and which offerings to push or retire, from Stripe, the pipeline and (later) accounting tools.
 
@@ -266,7 +266,7 @@ Climbos adds what OpenSEO doesn't have: content briefs and drafts (OpenSEO leave
 
 **12. Customer insights.** *Data:* reviews (Google Business Profile needs an access request ?), store review apps, surveys built in Livoform and sent through Resend, support email. *First:* themes with counts and quotes linked to their source, feeding modules 4, 8 and 10.
 
-**Not planned.** A self-hosted release of Climbos; an ERP or accounting system (connect to them instead); session replay; a general web analytics product; multi-agent frameworks. Each is either a product on its own or doesn't fit one hosted platform.
+**Not planned.** A self-hosted release of climbOS; an ERP or accounting system (connect to them instead); session replay; a general web analytics product; multi-agent frameworks. Each is either a product on its own or doesn't fit one hosted platform.
 
 ## 6. Approvals to start in week 1
 
@@ -291,12 +291,12 @@ Each slice is a complete loop for a real user, not a layer.
 | 1. Paste your URL | Paste a website and get an SEO and AI-search audit, a competitor snapshot and a ranked growth plan with evidence. Set a goal. Approve tasks. | 2, 10, goals |
 | 2. Find leads | Run the CRM and pipeline; capture leads with Livoform forms; research audiences; describe your ideal customer and get qualified B2B prospects with reasons and verified work emails; send approved outreach from your own mailbox, with replies and "stop" handled. | 1 (outbound, forms, audience research), 4 (CRM, pipeline) |
 | 3. Creators and partners | Find and vet creators, run campaigns with briefs and deliverables, track results with links and codes, and manage affiliate and referral commissions and payouts. | 6, tracked links |
-| 4. Measure | Connect Search Console and GA4, add the Climbos tracker, see daily numbers and the shared metrics, get a weekly report by email, and turn on the first automation recipes. See credit usage. | 5, 3 (recipes), usage screen |
+| 4. Measure | Connect Search Console and GA4, add the climbOS tracker, see daily numbers and the shared metrics, get a weekly report by email, and turn on the first automation recipes. See credit usage. | 5, 3 (recipes), usage screen |
 | 5. Money | Connect Shopify, WooCommerce or Stripe, or import a CSV. See profit by product, service or plan, competitor price alerts, forecasts and the scenario planner. | 8, 9 |
 | 6. Convert | Publish landing pages, send review requests and draft review replies, and message opted-in contacts by SMS and WhatsApp. | landing pages, 4 (reviews, SMS) |
 | 7. Retain and learn | Send approved email journeys, plan everything on the content calendar with the brand kit, run experiments with the learning ledger, and see customer insight themes. | 4 (journeys), 11, 12, calendar, brand kit |
 | 8. Ads and social | Connect ad accounts, see CAC, ROAS and profit after ads, send real sales back to Meta and Google, launch and manage campaigns within spend caps, and post to social networks. | 7, 4 (social), creatives |
-| 9. Power users | Build custom automations in Sim, run several client workspaces in agency mode, use the public API and webhooks, and ask Climbos questions from Claude or ChatGPT. | 3 (Sim), agency mode, API, MCP |
+| 9. Power users | Build custom automations in Sim, run several client workspaces in agency mode, use the public API and webhooks, and ask climbOS questions from Claude or ChatGPT. | 3 (Sim), agency mode, API, MCP |
 
 Slice 1 is chosen because it needs no platform approval, delivers something useful in minutes, and forces the spine and the AI benchmark to exist early. Finding leads and creators come next (owner decision, 2026-11-29): they are a main selling point and need no Meta or Google approval, only the legal review of outbound, which must be finished before slice 2 launches. Ads and social come late because they wait on the longest approvals (Meta ad management, Google Ads, each social network).
 
@@ -312,7 +312,7 @@ Slice 1 is chosen because it needs no platform approval, delivers something usef
 | Database growth | Raw tracker events in a time-partitioned table with a retention limit; daily roll-ups; indexes starting with workspace ID; watch Supabase usage |
 | A missing row-level security policy leaks one workspace's data to another | RLS on every table, enforced by a test that fails if any table lacks it; worker queries tested to always filter by workspace |
 | Worker server holds customer data | Per-workspace separation tested like the database's row-level security; encrypted backups with a restore drill; workspace deletion and export cover the worker; security updates on a schedule |
-| Sim is a second interface | Same Google sign-in, Climbos styling where Sim allows it, links both ways; approvals stay in Climbos |
+| Sim is a second interface | Same Google sign-in, climbOS styling where Sim allows it, links both ways; approvals stay in climbOS |
 | Public code shows attackers the rules | Security policy, tenancy tests, secret scanning, no customer data or secrets in the repo |
 | Someone else hosts our AGPL code | AGPL forces them to publish changes; the name is protected by a trademark policy; CLA keeps licensing options open |
 
@@ -323,9 +323,9 @@ Every question from the first review is now decided (section 1). What remains ne
 1. **Shopify billing** ?. Must a public Shopify app charge through Shopify? If yes, Shopify stores either pay through Shopify instead of Polar, or connect with a store-created access token. Ask Shopify before slice 3.
 2. **Prices and credit rates.** Set once slice 1 gives real AI and data costs per plan.
 3. **Polar usage metering** ?. Confirm it can sell credit packs and report balances the way the ledger needs.
-4. **Livoform webhook subscriptions.** Livoform needs an API endpoint that lets a connected app register its own webhook, so the owner doesn't have to paste a Climbos URL into Livoform. Polling covers the gap. Also open: whether Climbos plans include a Livoform plan.
+4. **Livoform webhook subscriptions.** Livoform needs an API endpoint that lets a connected app register its own webhook, so the owner doesn't have to paste a climbOS URL into Livoform. Polling covers the gap. Also open: whether climbOS plans include a Livoform plan.
 5. **Legal review of outbound.** Someone with data-protection expertise checks the UK and Canada rules for B2B outreach. It is now on the critical path: it must be finished before slice 2 launches.
-6. **Trademark policy** for the Climbos name and logo.
+6. **Trademark policy** for the climbOS name and logo.
 7. **Switch-over** of climbos.app from the earlier prototype, including what its users are told.
 
 ## Sources checked

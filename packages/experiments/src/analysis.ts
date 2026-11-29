@@ -1,6 +1,6 @@
 // Turns recorded counts into results for every variation against control, checks
 // the traffic split, and gives a plain-English verdict that refuses to call a winner
-// too early. Climbos code (AGPL); the statistics come from tests.ts.
+// too early. climbOS code (AGPL); the statistics come from tests.ts.
 
 import { proportion, sampleMean, type Statistic } from "./statistics";
 import {
@@ -173,7 +173,7 @@ export function analyseExperiment(input: AnalysisInput): Analysis {
       "No clear answer yet; keep it running",
       left !== null
         ? `${pct(progress ?? 0, 0)} of the planned sample is in (${left.toLocaleString("en-GB")} more units per version). Calling it now would be a guess.`
-        : "There's no planned sample size, so Climbos only calls a result when the always-valid interval rules out no change. Calling it now would be a guess.",
+        : "There's no planned sample size, so climbOS only calls a result when the always-valid interval rules out no change. Calling it now would be a guess.",
     );
   }
 }

@@ -2,7 +2,7 @@
 // models/tests.py and utils.py), MIT licence, Copyright (c) 2025 GrowthBook, Inc.,
 // https://github.com/growthbook/growthbook. Only the open-source stats engine is used;
 // nothing from GrowthBook's enterprise folders. Changes: plain objects instead of
-// dataclasses, and only the statistic types Climbos needs (sample means, proportions,
+// dataclasses, and only the statistic types climbOS needs (sample means, proportions,
 // and regression-adjusted means for CUPED).
 
 /** A metric summed per unit, such as revenue per visitor: n units, sum of values, sum of squared values. */

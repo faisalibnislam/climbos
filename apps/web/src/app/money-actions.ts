@@ -114,7 +114,7 @@ export async function connectCommerce(_: FormState, fd: FormData): Promise<FormS
     sealedSecret = seal(JSON.stringify(secret));
   } catch (e) {
     console.error("[money] sealing failed", e instanceof Error ? e.message : e);
-    return { error: "Connections aren't switched on for this copy of Climbos yet." };
+    return { error: "Connections aren't switched on for this copy of climbOS yet." };
   }
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_connection", {

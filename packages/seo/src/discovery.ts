@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Ben Senescu. MIT License (see packages/seo/LICENSE-OpenSEO).
  * Ported from OpenSEO src/server/lib/audit/discovery.ts.
- * Adapted for Climbos: requests go through the guarded fetcher in ./http,
+ * Adapted for climbOS: requests go through the guarded fetcher in ./http,
  * limits are sized for a short serverless run, and the Workflow checkpoints,
  * rate-limit waits, crawler-access headers and excluded paths are gone.
  */

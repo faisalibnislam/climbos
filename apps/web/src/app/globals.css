@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
-  Climbos design tokens.
+  climbOS design tokens.
   Near-monochrome UI on three grey levels, hairline borders, shadows only on
   things that float. v1's lime is the one call-to-action colour (always with
   dark text); pine and sage carry links, focus and "good" states.

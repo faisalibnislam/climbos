@@ -9,7 +9,7 @@ import { AdminGate } from "./gate";
 import { AdminNav, AdminNavBar } from "./nav";
 import { PageSkeleton } from "./shell";
 
-export const metadata: Metadata = { title: { default: "Admin", template: "%s · Admin · Climbos" }, robots: { index: false } };
+export const metadata: Metadata = { title: { default: "Admin", template: "%s · Admin · climbOS" }, robots: { index: false } };
 
 // Staff console shell: the same grey sidebar and inset white panel as the app.
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

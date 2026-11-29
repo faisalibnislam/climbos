@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Ben Senescu. MIT License (see packages/seo/LICENSE-OpenSEO).
  * Ported from OpenSEO src/shared/audit-issues.ts (the issue registry and its
  * severities).
- * Adapted for Climbos: all copy rewritten in plain English for small-business
+ * Adapted for climbOS: all copy rewritten in plain English for small-business
  * owners, "info" renamed "notice", and checks added for failed requests,
  * canonicals that point elsewhere and robots.txt blocking the homepage.
  */

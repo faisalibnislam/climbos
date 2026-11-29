@@ -68,7 +68,7 @@ export const EFFORT_WEIGHT: Record<Effort, number> = { low: 1, medium: 2, high: 
 export const EFFORT_PAGE_LIMITS = { low: 5, medium: 20 } as const;
 
 /**
- * Credits Climbos charges to draft the fix with AI, per affected page.
+ * Credits climbOS charges to draft the fix with AI, per affected page.
  * Zero means the owner does it by hand with our steps (no AI cost).
  */
 export const CREDITS_PER_PAGE = {

@@ -84,7 +84,7 @@ export function ConnectForm({ slug, open: startOpen }: { slug: string; open: boo
         {!startOpen ? (
           <Button type="button" variant="ghost" onClick={() => setShow(false)}>Cancel</Button>
         ) : null}
-        <span className="text-xs text-fg-3">Read-only. Climbos never changes anything in your store.</span>
+        <span className="text-xs text-fg-3">Read-only. climbOS never changes anything in your store.</span>
       </div>
       {state?.error ? <p role="alert" className="text-xs text-red">{state.error}</p> : null}
       {state?.ok ? <p className="text-xs text-sage">{state.ok}</p> : null}

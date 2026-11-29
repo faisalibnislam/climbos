@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Ben Senescu. MIT License (see packages/seo/LICENSE-OpenSEO).
  * Ported from OpenSEO src/server/lib/audit/url-policy.ts.
- * Adapted for Climbos: DNS checks use Node's resolver instead of DNS over
+ * Adapted for climbOS: DNS checks use Node's resolver instead of DNS over
  * HTTPS, start-URL parsing returns the site origin, and the Cloudflare,
  * Shopify and crawler-access code is gone.
  */

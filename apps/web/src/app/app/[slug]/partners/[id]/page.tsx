@@ -81,7 +81,7 @@ async function PartnerContent({ params }: { params: Promise<{ slug: string; id: 
           {canEdit ? <div className="border-t border-line p-4"><CommissionForm slug={slug} partnerId={p.id} /></div> : null}
         </Card>
       </div>
-      <p className="text-xs text-fg-3">Climbos records what you owe. You pay partners yourself; record each payment here so the balance stays right.</p>
+      <p className="text-xs text-fg-3">climbOS records what you owe. You pay partners yourself; record each payment here so the balance stays right.</p>
     </div>
   );
 }

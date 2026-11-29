@@ -109,8 +109,8 @@ async function FeedbackView({ slug, workspaceId, canEdit }: { slug: string; work
           icon={<IconChat />}
           title="No feedback yet"
           body={canEdit
-            ? "Add what customers say, or paste a CSV of reviews, survey answers or support tickets. Climbos finds the themes, how people feel about each and what's coming up more often, without sending anything to an AI."
-            : "Owners and editors can add reviews, survey answers and support messages here. Climbos then shows the themes and how customers feel about each."}
+            ? "Add what customers say, or paste a CSV of reviews, survey answers or support tickets. climbOS finds the themes, how people feel about each and what's coming up more often, without sending anything to an AI."
+            : "Owners and editors can add reviews, survey answers and support messages here. climbOS then shows the themes and how customers feel about each."}
         />
       </>
     );
@@ -357,7 +357,7 @@ function Snapshot({ s }: { s: CustomerSnapshot }) {
   const champions = s.segments.find((x) => x.segment === "champions");
   const atRisk = s.segments.filter((x) => x.segment === "at_risk" || x.segment === "cant_lose").reduce((t, x) => t + x.customers, 0);
   const notes = [
-    "Climbos reads 12 months of orders, so a customer whose earlier orders are older than that counts as new, and their first month here is the cohort they're in.",
+    "climbOS reads 12 months of orders, so a customer whose earlier orders are older than that counts as new, and their first month here is the cohort they're in.",
     "Scores: recency and spend are ranked into fifths of your customers; frequency is 1, 2, 3, 4–5 or 6+ orders. Segments combine recency with the average of frequency and spend.",
     "Spend is order totals without tax, less refunds. Pending, cancelled and fully refunded orders don't count.",
     s.customers < 20 ? "With under 20 customers the fifths are coarse, so treat the segments as a rough guide." : "",

@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Ben Senescu. MIT License (see packages/seo/LICENSE-OpenSEO).
  * Ported from OpenSEO src/server/lib/audit/page-analyzer.ts.
- * Adapted for Climbos: Open Graph, hreflang and structured-data extraction
+ * Adapted for climbOS: Open Graph, hreflang and structured-data extraction
  * removed; every canonical tag is collected so conflicts can be reported.
  */
 

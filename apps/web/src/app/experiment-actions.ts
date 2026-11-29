@@ -90,7 +90,7 @@ export async function createExperiment(_: FormState, fd: FormData): Promise<Form
     s(fd, "decision_rule", 2000) ||
     (plan
       ? `Run until every version has ${plan.perVariation.toLocaleString("en-GB")} ${unit}${days ? ` (about ${days} days)` : ""} and at least ${minDays} days. Ship a change only if its 95% interval is entirely ${s(fd, "direction", 20) === "decrease" ? "below" : "above"} control; otherwise keep control.`
-      : `Run for at least ${minDays} days. Ship a change only if Climbos's always-valid interval rules out no change; otherwise keep control.`);
+      : `Run for at least ${minDays} days. Ship a change only if climbOS's always-valid interval rules out no change; otherwise keep control.`);
 
   const supabase = await createClient();
   const user = await currentUser();

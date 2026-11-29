@@ -71,7 +71,7 @@ async function MoneyContent({ params, searchParams }: Props) {
   const fmt = (v: number) => formatMoney(v, currency, true);
 
   const honesty: string[] = [];
-  if (currencies.length > 1) honesty.push(`Your sources report in ${currencies.join(" and ")}. Climbos doesn't convert currencies, so money totals here add them together as they are.`);
+  if (currencies.length > 1) honesty.push(`Your sources report in ${currencies.join(" and ")}. climbOS doesn't convert currencies, so money totals here add them together as they are.`);
   for (const d of dropped) honesty.push(`Ignored ${d.replace("google", "Google Analytics")}, because a store or Stripe reports it directly.`);
   for (const c of commerce) {
     const s = (c.settings as CommerceSettings).sync;
@@ -81,7 +81,7 @@ async function MoneyContent({ params, searchParams }: Props) {
     if (s.otherCurrencies.length) honesty.push(`${name}: orders in ${s.otherCurrencies.join(", ")} are left out; only ${currency ?? "the main currency"} is counted.`);
     if (s.cogsEstimated) honesty.push(`${name}: some products have no cost price, so their cost is estimated at 40% of the selling price. Add costs in your store for real margins.`);
   }
-  if (hasCommerceFacts) honesty.push("Climbos reads 12 months of orders, so a customer whose last order before that was longer ago counts as new.");
+  if (hasCommerceFacts) honesty.push("climbOS reads 12 months of orders, so a customer whose last order before that was longer ago counts as new.");
 
   return (
     <>
@@ -137,7 +137,7 @@ async function MoneyContent({ params, searchParams }: Props) {
           <EmptyState
             icon={<IconCoins />}
             title="No money numbers yet"
-            body="Connect Shopify, WooCommerce or Stripe, then sync. Climbos pulls the last 12 months of orders, products and customers, read-only."
+            body="Connect Shopify, WooCommerce or Stripe, then sync. climbOS pulls the last 12 months of orders, products and customers, read-only."
           />
         ) : (
           <>

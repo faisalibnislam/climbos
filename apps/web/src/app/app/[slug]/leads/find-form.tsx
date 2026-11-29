@@ -67,7 +67,7 @@ export function FindForm(_: { params: Promise<{ slug: string }> }) {
             ? job.retrying
               ? "The map service was busy, so we're trying again. You can leave this page; we'll notify you when it's done."
               : "Searching in the background. This can take up to a minute; you can leave this page and we'll notify you."
-            : "Free search of public map data. Climbos only collects business details, never personal ones."}
+            : "Free search of public map data. climbOS only collects business details, never personal ones."}
         </p>
       </Card>
 
@@ -114,7 +114,7 @@ export function FindForm(_: { params: Promise<{ slug: string }> }) {
         <EmptyState
           icon={<IconTarget />}
           title="Find businesses that fit"
-          body="Search by kind of business and place. Add the ones you want, then Climbos reads each website for contact details, the team and the tools they use."
+          body="Search by kind of business and place. Add the ones you want, then climbOS reads each website for contact details, the team and the tools they use."
         />
       )}
     </>

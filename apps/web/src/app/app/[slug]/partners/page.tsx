@@ -50,7 +50,7 @@ async function PartnersContent({ params }: { params: Promise<{ slug: string }> }
       <div className="flex flex-col gap-4 p-6">
         {canEdit ? <AddPartnerForm slug={slug} /> : null}
         {!partners?.length ? (
-          <EmptyState icon={<IconUsers />} title="No partners yet" body="Add a creator or affiliate, give them a tracked link, and Climbos counts the clicks and keeps their commission ledger." />
+          <EmptyState icon={<IconUsers />} title="No partners yet" body="Add a creator or affiliate, give them a tracked link, and climbOS counts the clicks and keeps their commission ledger." />
         ) : (
           <Card className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-[13px]">
