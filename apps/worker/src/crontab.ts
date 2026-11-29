@@ -24,6 +24,8 @@ export const QUEUES = {
   webhooks: "webhooks",
   journeys: "journeys",
   maintenance: "maintenance",
+  /** The weekly signal watch (website changes, job boards): long and polite, so on its own queue. */
+  signals: "signals",
   /** One enrichment queue per workspace (the paid budget is per workspace). */
   enrich: (workspaceId: string) => `enrich:${workspaceId}`,
 } as const;
@@ -44,4 +46,6 @@ export const CRONTAB = [
   line("*/10 * * * *", "ads_guard", QUEUES.adsGuard),
   line("23 * * * *", "ads_sync", QUEUES.ads),
   line("*/10 * * * *", "openoutreach_sync", QUEUES.outreach),
+  // Mondays 04:29 UTC; each company at most once a week (see tasks/watch-signals.ts).
+  line("29 4 * * 1", "watch_signals", QUEUES.signals),
 ].join("\n");

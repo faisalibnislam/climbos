@@ -45,6 +45,7 @@ type CompanyRow = {
   tech: unknown;
   enriched_at: string | null;
   fit_score: number | null;
+  hiring: { open_roles?: number; more?: boolean } | null;
   contacts: { count: number }[];
 };
 
@@ -75,7 +76,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
     const verified = filters.has_email === "verified";
     const picked = activeList?.kind === "static";
     const columns = [
-      "id, name, domain, website, city, category, email, phone, tech, enriched_at, fit_score, contacts(count)",
+      "id, name, domain, website, city, category, email, phone, tech, enriched_at, fit_score, hiring, contacts(count)",
       verified ? "verified:contacts!inner(id)" : "",
       picked ? "lead_list_members!inner(list_id)" : "",
     ].filter(Boolean).join(", ");
@@ -204,7 +205,14 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
                   <tr key={c.id} className="group border-b border-line last:border-0 hover:bg-hover">
                     {canEdit ? <td className="py-2.5 pl-4"><RowCheck id={c.id} label={c.name} /></td> : null}
                     <td className="px-4 py-2.5">
-                      <Link href={`/app/${slug}/leads/companies/${c.id}`} className="font-medium hover:underline">{c.name}</Link>
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <Link href={`/app/${slug}/leads/companies/${c.id}`} className="font-medium hover:underline">{c.name}</Link>
+                        {c.hiring?.open_roles ? (
+                          <span title={`${c.hiring.open_roles}${c.hiring.more ? "+" : ""} open roles on their job board`}>
+                            <Pill tone="good">Hiring</Pill>
+                          </span>
+                        ) : null}
+                      </span>
                       <p className="text-xs text-fg-3">{[c.category, c.city, c.domain].filter(Boolean).join(" · ")}</p>
                     </td>
                     <td className="px-4 py-2.5">{score === null ? <span className="text-xs text-fg-3">–</span> : <Pill tone={scoreTone(score)}><span className="tnum">{score}</span></Pill>}</td>

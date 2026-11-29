@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { CompanyFacts, HiringSummary } from "@climbos/leads";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
@@ -14,6 +15,7 @@ import { ScrollToHash } from "../../../scroll-to-hash";
 import { CONSENT_LABEL, EMAIL_BADGE, scoreTone } from "../score-tone";
 import { currencySymbol, workspaceCurrency } from "../../currency";
 import { ErasePersonForm } from "../../contacts/erase-person-form";
+import { FactsCard, SignalsCard, type SignalRow } from "./signal-cards";
 import { AddPersonForm, CompanyDealForm, CompanyNoteForm, DeleteCompanyForm, EditCompanyForm, Panel, type CompanyValues } from "./company-forms";
 
 export const metadata: Metadata = { title: "Company" };
@@ -36,6 +38,11 @@ const SOURCE_LABEL: Record<string, string> = {
   reacher: "Mailbox check",
   bettercontact: "Paid lookup",
   web_search: "LinkedIn search",
+  hiring: "Job board",
+  wikidata: "Wikidata",
+  companies_house: "Companies House",
+  sec_edgar: "SEC EDGAR",
+  registries: "Open registries",
   csv: "CSV import",
   openstreetmap: "Public map data",
   manual: "Added by hand",
@@ -52,7 +59,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const [{ data: c }, { data: people }, { data: timeline }, { data: runs }, { data: log }, currency] = await Promise.all([
+  const [{ data: c }, { data: people }, { data: timeline }, { data: runs }, { data: log }, { data: signals }, currency] = await Promise.all([
     supabase.from("companies").select("*").eq("id", id).eq("workspace_id", ws.id).maybeSingle(),
     supabase
       .from("contacts")
@@ -63,6 +70,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
     supabase.from("activities").select("id, title, kind, created_at").eq("company_id", id).eq("workspace_id", ws.id).order("created_at", { ascending: false }).limit(30),
     supabase.from("enrichment_runs").select("id, trigger, status, cost_credits, summary, error, started_at").eq("company_id", id).eq("workspace_id", ws.id).order("started_at", { ascending: false }).limit(10),
     supabase.from("enrichment_log").select("id, run_id, contact_id, source, ok, fields, confidence, cost_credits, paid, note, error").eq("company_id", id).eq("workspace_id", ws.id).order("id").limit(500),
+    supabase.from("company_signals").select("id, kind, title, detail, detected_at, seen_at").eq("company_id", id).eq("workspace_id", ws.id).order("detected_at", { ascending: false }).limit(20),
     workspaceCurrency(supabase, ws.id),
   ]);
   if (!c) notFound();
@@ -103,6 +111,8 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
             <a href="#edit-details" className="text-xs text-fg-2 hover:text-fg hover:underline">Add their website to find people and emails</a>
           ) : null}
         </div>
+
+        <SignalsCard slug={slug} companyId={c.id} signals={(signals ?? []) as SignalRow[]} hiring={(c.hiring as HiringSummary | null) ?? null} canEdit={canEdit} />
 
         <Card className="overflow-hidden">
           <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
@@ -258,6 +268,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
             </div>
           ))}
         </Card>
+        <FactsCard facts={(c.facts as CompanyFacts | null) ?? {}} />
         {canEdit ? (
           <div className="flex flex-col gap-2">
             <Panel id="edit-details" label="Edit details">

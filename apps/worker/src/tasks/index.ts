@@ -22,6 +22,7 @@ import { makePublishDuePosts, type PublishPostsDeps } from "./publish-posts";
 import { makeRescoreCompanies } from "./rescore";
 import { makeCleanup, makeSweepJobRequests } from "./maintenance";
 import { makeSiteAudit, type SiteAuditDeps } from "./site-audit";
+import { makeWatchSignals, type WatchDeps } from "./watch-signals";
 
 export type TaskDeps = {
   db: Database;
@@ -40,6 +41,8 @@ export type TaskDeps = {
   commerce?: Omit<CommerceSyncDeps, "db">;
   /** Livoform imports; default to CONNECTIONS_KEY, LIVOFORM_* and APP_URL from the environment. */
   livoform?: Omit<LivoformImportDeps, "db">;
+  /** The weekly signal watch; defaults to reading the live sites and job boards. */
+  watch?: Omit<WatchDeps, "db">;
 };
 
 type Handler = (payload: unknown, ctx: JobContext) => Promise<void>;
@@ -68,6 +71,7 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
     ads_launch: makeAdsLaunch({ db, ...deps.ads }),
     ads_sync: makeAdsSync({ db, ...deps.ads }),
     ads_guard: makeAdsGuard({ db, ...deps.ads }),
+    watch_signals: makeWatchSignals({ db, ...deps.watch }),
   };
 }
 

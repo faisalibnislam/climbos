@@ -18,6 +18,8 @@ export type SocialNetwork = "linkedin" | "facebook" | "instagram" | "x" | "youtu
 
 export type Tech = { name: string; category: string };
 
+import type { AtsBoard } from "./hiring";
+
 export type WebsiteFacts = {
   url: string;
   title: string | null;
@@ -29,4 +31,9 @@ export type WebsiteFacts = {
   tech: Tech[];
   contactPage: string | null;
   address: string | null;
+  /** Public job boards (Greenhouse, Lever, Ashby, Workable) linked or embedded on the site. */
+  atsBoards?: AtsBoard[];
+  /** The site's own careers and pricing pages, when it links them. */
+  careersPage?: string | null;
+  pricingPage?: string | null;
 };

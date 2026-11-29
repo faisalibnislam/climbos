@@ -6,6 +6,11 @@
 // workspace's owner turned paid lookups on, the monthly cap has room and
 // BETTERCONTACT_API_KEY is set. Every run and source is recorded in
 // enrichment_runs and enrichment_log. People found get consent 'none'.
+//
+// Two more free steps run alongside: the public job board the website links
+// (hiring) and company facts from open registries (Wikidata; Companies House
+// with a key from the admin console or COMPANIES_HOUSE_API_KEY; SEC EDGAR
+// when SEC_USER_AGENT is set). Hiring and registry changes become signals.
 
 import {
   betterContactEnrich,
@@ -16,6 +21,8 @@ import {
   reacherVerify,
   findLinkedInCompany,
   findLinkedInProfile,
+  findHiring,
+  lookupCompanyFacts,
   webSearchFor,
   type CompanyEnrichment,
   type SearchProvider,
@@ -37,15 +44,22 @@ export type EnrichOptions = {
   search?: SearchConfig | null;
   /** Web searches this company may use (within the workspace's monthly allowance). */
   searchBudget?: number;
+  /** UK Companies House API key, when one is set up. */
+  companiesHouseKey?: string;
 };
 
 export type EnrichDeps = {
   db: Database;
-  enrich: (company: { name: string; website: string; domain: string | null }, opts: EnrichOptions) => Promise<CompanyEnrichment>;
+  enrich: (
+    company: { name: string; website: string; domain: string | null; country?: string | null; postcode?: string | null; city?: string | null },
+    opts: EnrichOptions,
+  ) => Promise<CompanyEnrichment>;
   /** Credits one paid lookup costs; 0 means paid lookups aren't set up. */
   paidCostCredits: number;
   /** The web search key: the newest active one in the admin console, else the environment. */
   loadSearch?: (q: Queryable) => Promise<SearchConfig | null>;
+  /** The Companies House key: the newest active one in the admin console, else the environment. */
+  loadCompaniesHouseKey?: (q: Queryable) => Promise<string | null>;
   now?: () => Date;
 };
 
@@ -56,6 +70,7 @@ export function enrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env): Omit<En
   const bcKey = env.BETTERCONTACT_API_KEY?.trim();
   const cost = Number(env.BETTERCONTACT_COST_CREDITS ?? "1");
   const paidCostCredits = bcKey ? (Number.isInteger(cost) && cost > 0 ? cost : 1) : 0;
+  const secUserAgent = env.SEC_USER_AGENT?.trim() || null;
   return {
     paidCostCredits,
     enrich: (company, opts) =>
@@ -75,9 +90,30 @@ export function enrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env): Omit<En
         budgetCredits: opts.budgetCredits,
         paidCostCredits,
         ...searchDeps(opts),
+        findHiring: (boards) => findHiring(boards),
+        findFacts: (c) => lookupCompanyFacts(c, { companiesHouseKey: opts.companiesHouseKey ?? null, secUserAgent }),
       }),
     loadSearch: (q) => loadSearchConfig(q, env),
+    loadCompaniesHouseKey: (q) => loadCompaniesHouseKey(q, env),
   };
+}
+
+/** The newest active Companies House key from the admin console, else COMPANIES_HOUSE_API_KEY; null skips Companies House. */
+export async function loadCompaniesHouseKey(q: Queryable, env: NodeJS.ProcessEnv = process.env): Promise<string | null> {
+  const row = (
+    await q.query<{ ciphertext: string }>(
+      "select ciphertext from public.platform_secrets where active and provider = 'companies_house' order by coalesce(rotated_at, created_at) desc limit 1",
+    )
+  ).rows[0];
+  const rawKey = env.CONNECTIONS_KEY?.trim();
+  if (row && rawKey) {
+    try {
+      return open(row.ciphertext, parseKey(rawKey));
+    } catch {
+      // A key sealed with another CONNECTIONS_KEY: fall back to the environment.
+    }
+  }
+  return env.COMPANIES_HOUSE_API_KEY?.trim() || null;
 }
 
 function searchDeps(opts: EnrichOptions) {
@@ -184,8 +220,10 @@ async function scoreProfile(q: Queryable, workspaceId: string): Promise<ScorePro
   return { categories: s.target_categories, locations: s.target_locations, tech: s.target_tech, minPeople: s.min_people, maxPeople: s.max_people };
 }
 
-const JSON_COLUMNS = new Set(["tech", "socials", "enrichment", "email_pattern", "score_reasons", "email_check", "source"]);
-const COMPANY_COLUMNS = new Set(["email", "phone", "address", "tech", "socials", "enrichment", "email_pattern", "fit_score", "score_reasons", "scored_at", "enriched_at", "updated_at"]);
+const JSON_COLUMNS = new Set(["tech", "socials", "enrichment", "email_pattern", "score_reasons", "email_check", "source", "hiring", "facts"]);
+const COMPANY_COLUMNS = new Set(["email", "phone", "address", "tech", "socials", "enrichment", "email_pattern", "fit_score", "score_reasons", "scored_at", "enriched_at", "updated_at", "hiring", "facts"]);
+/** JSON columns where null means SQL null (no value), not a JSON null. */
+const NULLABLE_JSON = new Set(["hiring"]);
 const CONTACT_COLUMNS = new Set(["full_name", "first_name", "last_name", "role", "seniority", "linkedin_url", "email", "email_status", "email_check", "email_checked_at", "phone", "enrichment"]);
 
 function setClause(patch: Record<string, unknown>, allowed: Set<string>, startAt: number): { sql: string; params: unknown[] } {
@@ -193,7 +231,7 @@ function setClause(patch: Record<string, unknown>, allowed: Set<string>, startAt
   const params: unknown[] = [];
   for (const [k, v] of Object.entries(patch)) {
     if (!allowed.has(k) || v === undefined) continue;
-    params.push(JSON_COLUMNS.has(k) ? JSON.stringify(v) : v);
+    params.push(JSON_COLUMNS.has(k) ? (v === null && NULLABLE_JSON.has(k) ? null : JSON.stringify(v)) : v);
     parts.push(`${k} = $${startAt + params.length - 1}${JSON_COLUMNS.has(k) ? "::jsonb" : ""}`);
   }
   return { sql: parts.join(", "), params };
@@ -247,6 +285,15 @@ export async function applyEnrichment(
       [ws, runId, companyId, l.contactKey ? (ids.get(l.contactKey) ?? null) : null, l.source, l.ok, l.fields, l.confidence, l.cost_credits, l.paid, l.ms, l.note, l.error],
     );
   }
+  for (const s of plan.signals) {
+    await q.query("insert into public.company_signals (workspace_id, company_id, kind, title, detail) values ($1, $2, $3, $4, $5::jsonb)", [
+      ws,
+      companyId,
+      s.kind,
+      s.title.slice(0, 300),
+      JSON.stringify(s.detail),
+    ]);
+  }
   await q.query(
     `update public.enrichment_runs set status = 'done', cost_credits = $3, summary = $4::jsonb, finished_at = now()
      where id = $1 and workspace_id = $2`,
@@ -274,7 +321,7 @@ export async function enrichOneCompany(
   const loaded = await deps.db.asService(async (q) => {
     const company = (
       await q.query<CompanyRow>(
-        "select id, name, website, domain, email, phone, address, city, country, category, enrichment from public.companies where id = $1 and workspace_id = $2",
+        "select id, name, website, domain, email, phone, address, city, postcode, country, category, enrichment, hiring, facts from public.companies where id = $1 and workspace_id = $2",
         [companyId, ws],
       )
     ).rows[0];
@@ -314,12 +361,14 @@ export async function enrichOneCompany(
           return config ? { config, budget: Math.min(WEB_SEARCHES_PER_COMPANY, await searchesLeft(q, ws)) } : null;
         })
       : null;
+    const chKey = deps.loadCompaniesHouseKey ? await deps.db.asService((q) => deps.loadCompaniesHouseKey!(q)) : null;
     outcome = await deps.enrich(
-      { name: company.name, website: company.website, domain: company.domain },
+      { name: company.name, website: company.website, domain: company.domain, country: company.country, postcode: company.postcode ?? null, city: company.city },
       {
         allowPaid: opts.allowPaid && reserve > 0,
         budgetCredits: reserve,
         ...(searching && searching.budget > 0 ? { search: searching.config, searchBudget: searching.budget } : {}),
+        ...(chKey ? { companiesHouseKey: chKey } : {}),
       },
     );
     planned = planEnrichmentWrite({ company, outcome, existingContacts: contacts, profile, at: (deps.now?.() ?? new Date()).toISOString() });

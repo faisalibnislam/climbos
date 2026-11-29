@@ -13,6 +13,7 @@ import robotsParser from "robots-parser";
 import { detectTech } from "./tech";
 import { classifyEmail } from "./emails";
 import { countryFromHost, extractPage, type PageLink } from "./extract";
+import { detectAtsBoards, type AtsBoard } from "./hiring";
 import { BOT_TOKEN, BlockedUrlError, assertPublicUrl, safeFetch, type FetchLike } from "./http";
 import type { Tech, WebsiteFacts } from "./types";
 
@@ -25,6 +26,11 @@ const LIKELY_TEXT = /^\s*(contact( us)?|get in touch|about( us)?|our story|who w
 // Pages that often carry the company's email or a named owner, read last: legal pages and help.
 const LEGAL_SEGMENT = /^(terms|terms-and-conditions|terms-conditions|terms-of-service|tos|privacy|privacy-policy|legal|legal-notice|faq|faqs|support|help)$/i;
 const CONTACT_LINK = /\b(contact|kontakt|get-in-touch|impressum|imprint)\b/i;
+// Pages the signal watch compares week to week, and where a job board is usually linked.
+const CAREERS_SEGMENT = /^(careers?|jobs|join-us|join-our-team|work-with-us|work-for-us|vacancies|hiring|open-positions)$/i;
+const CAREERS_TEXT = /^\s*(careers?|jobs|join (us|our team)|work with us|we'?re hiring|vacancies|open (positions|roles))\s*$/i;
+const PRICING_SEGMENT = /^(pricing|prices|plans|plans-and-pricing|plans-pricing|price-list|pricelist|fees|our-fees|rates|tariffs?)$/i;
+const PRICING_TEXT = /^\s*(pricing|prices|plans( (and|&) pricing)?|price list|fees|our fees|rates)\s*$/i;
 
 const segments = (path: string) => path.split("/").filter(Boolean).map((s) => s.replace(/\.(html?|php|aspx?)$/i, ""));
 const isLikelyPath = (path: string) => segments(path).some((s) => LIKELY_SEGMENT.test(s));
@@ -41,12 +47,35 @@ function pageKind(path: string): string {
   return path;
 }
 
-type Robots = { isAllowed: (url: string) => boolean; crawlDelayMs: number };
+/**
+ * The site's own pricing and careers pages among a page's links (first match
+ * wins; only pages on the same site).
+ */
+export function watchPagesFromLinks(links: PageLink[], home: URL): { pricing: string | null; careers: string | null } {
+  let pricing: string | null = null;
+  let careers: string | null = null;
+  for (const l of links) {
+    let u: URL;
+    try {
+      u = new URL(l.href);
+    } catch {
+      continue;
+    }
+    if ((u.protocol !== "https:" && u.protocol !== "http:") || !sameSite(u, home) || u.pathname === "/") continue;
+    const segs = segments(u.pathname);
+    const at = `${home.origin}${u.pathname}`;
+    if (!pricing && (segs.some((s) => PRICING_SEGMENT.test(s)) || PRICING_TEXT.test(l.text))) pricing = at;
+    if (!careers && (segs.some((s) => CAREERS_SEGMENT.test(s)) || CAREERS_TEXT.test(l.text))) careers = at;
+  }
+  return { pricing, careers };
+}
+
+export type Robots = { isAllowed: (url: string) => boolean; crawlDelayMs: number };
 
 const ALLOW_ALL: Robots = { isAllowed: () => true, crawlDelayMs: 0 };
 const DISALLOW_ALL: Robots = { isAllowed: () => false, crawlDelayMs: 0 };
 
-async function loadRobots(origin: string, fetchImpl: FetchLike | undefined, timeoutMs: number): Promise<Robots> {
+export async function loadRobots(origin: string, fetchImpl: FetchLike | undefined, timeoutMs: number): Promise<Robots> {
   const robotsUrl = `${origin}/robots.txt`;
   try {
     const res = await safeFetch(robotsUrl, { fetch: fetchImpl, timeoutMs, maxBytes: 500_000, accept: "text/plain,*/*;q=0.5" });
@@ -66,12 +95,12 @@ async function loadRobots(origin: string, fetchImpl: FetchLike | undefined, time
   }
 }
 
-function sameSite(a: URL, b: URL): boolean {
+export function sameSite(a: URL, b: URL): boolean {
   const strip = (h: string) => h.toLowerCase().replace(/^www\./, "");
   return strip(a.hostname) === strip(b.hostname);
 }
 
-function normaliseStart(raw: string): string {
+export function normaliseStart(raw: string): string {
   const s = raw.trim();
   return /^https?:\/\//i.test(s) ? s : `https://${s}`;
 }
@@ -81,7 +110,7 @@ function pageKey(u: URL): string {
 }
 
 function emptyFacts(url: string): WebsiteFacts {
-  return { url, title: null, description: null, emails: [], phones: [], socials: [], people: [], tech: [], contactPage: null, address: null };
+  return { url, title: null, description: null, emails: [], phones: [], socials: [], people: [], tech: [], contactPage: null, address: null, atsBoards: [], careersPage: null, pricingPage: null };
 }
 
 /**
@@ -112,7 +141,7 @@ async function sitemapPages(home: URL, fetchImpl: FetchLike | undefined, timeout
   return out;
 }
 
-function isHtml(headers: Record<string, string>, body: string): boolean {
+export function isHtml(headers: Record<string, string>, body: string): boolean {
   const ct = headers["content-type"];
   if (ct) return /html|xml/i.test(ct);
   return /<html|<body|<!doctype html/i.test(body.slice(0, 2000));
@@ -155,6 +184,7 @@ export async function enrichFromWebsite(
   const socials = new Map<string, WebsiteFacts["socials"][number]>();
   const people = new Map<string, WebsiteFacts["people"][number]>();
   const tech = new Map<string, Tech>();
+  const boards = new Map<string, AtsBoard>();
   let pageCountry: string | null = null;
 
   const absorb = (pageUrl: string, html: string, headers: Record<string, string>) => {
@@ -179,6 +209,7 @@ export async function enrichFromWebsite(
       );
     }
     for (const t of detectTech(html, headers)) if (!tech.has(t.name)) tech.set(t.name, t);
+    for (const b of detectAtsBoards(html)) if (!boards.has(`${b.provider}:${b.token.toLowerCase()}`)) boards.set(`${b.provider}:${b.token.toLowerCase()}`, b);
     return page.links;
   };
 
@@ -212,6 +243,11 @@ export async function enrichFromWebsite(
     if (isLikelyPath(l.url.pathname) || LIKELY_TEXT.test(l.text)) enqueue(new URL(`${homeUrl.origin}${l.url.pathname}`));
     else if (isLegalPath(l.url.pathname)) legal.push(new URL(`${homeUrl.origin}${l.url.pathname}`));
   }
+  const watch = watchPagesFromLinks(homeLinks, homeUrl);
+  facts.pricingPage = watch.pricing;
+  facts.careersPage = watch.careers;
+  // The careers page, when the homepage doesn't link a job board itself: that's where one usually is.
+  if (watch.careers && !boards.size) enqueue(new URL(watch.careers));
   // Guess the standard paths only for page kinds the homepage doesn't already link to,
   // and only when the sitemap doesn't say what exists.
   const linkedKinds = new Set(queue.map((u) => pageKind(u.pathname)));
@@ -257,5 +293,6 @@ export async function enrichFromWebsite(
   facts.socials = [...socials.values()];
   facts.people = [...people.values()];
   facts.tech = [...tech.values()];
+  facts.atsBoards = [...boards.values()];
   return facts;
 }

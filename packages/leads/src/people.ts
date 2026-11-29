@@ -7,6 +7,8 @@
 // have no consent to be emailed; whoever stores them sets consent 'none'.
 
 import type { BetterContactInput, BetterContactResult } from "./bettercontact";
+import { describeHiring, type AtsBoard, type HiringSummary } from "./hiring";
+import type { RegistryCompany, RegistryOutcome } from "./registry";
 import { classifyEmail } from "./emails";
 import { bySeniority, seniorityOf, splitName, type Seniority } from "./names";
 import { hostOf, inferEmailPattern, patternsMatching, type InferredPattern } from "./pattern";
@@ -46,6 +48,10 @@ export type FoundPerson = {
   linkedinSource?: "website" | "search";
   linkedinConfidence?: number;
   foundOn: string;
+  /** Where the person came from: the company's website (default) or the Companies House register. */
+  source?: "website" | "companies_house";
+  /** For a director from Companies House: when they were appointed. */
+  appointedOn?: string | null;
   email: EmailFinding | null;
   phone: string | null;
   /** The waterfall for this person's email. */
@@ -64,6 +70,10 @@ export type CompanyEnrichment = {
   costCredits: number;
   /** Web searches used (LinkedIn lookups); they count against the workspace's monthly allowance. */
   searches?: number;
+  /** The company's public job board: a summary, null when none was found, undefined when not checked (or it failed). */
+  hiring?: HiringSummary | null;
+  /** Facts from open registries (Wikidata, Companies House, SEC EDGAR); undefined when not looked up. */
+  registry?: RegistryOutcome;
 };
 
 export type EnrichCompanyDeps = {
@@ -85,6 +95,10 @@ export type EnrichCompanyDeps = {
   findCompanyPage?: (company: { name: string | null; domain: string | null }) => Promise<string | null>;
   /** Most web searches this run may use. */
   searchBudget?: number;
+  /** Reads the job boards the website links (free); off when not given. */
+  findHiring?: (boards: AtsBoard[]) => Promise<HiringSummary | null>;
+  /** Looks the company up in open registries (free); off when not given. */
+  findFacts?: (company: RegistryCompany) => Promise<RegistryOutcome>;
   now?: () => number;
 };
 
@@ -103,7 +117,7 @@ export function matchEmailToPerson(people: { name: string }[], emails: string[])
 }
 
 export async function enrichCompanyPeople(
-  company: { name: string | null; website: string; domain?: string | null },
+  company: { name: string | null; website: string; domain?: string | null; country?: string | null; postcode?: string | null; city?: string | null },
   deps: EnrichCompanyDeps = {},
 ): Promise<CompanyEnrichment> {
   const now = deps.now ?? Date.now;
@@ -152,6 +166,39 @@ export async function enrichCompanyPeople(
     note: pattern ? `Addresses look like ${pattern.pattern}@${domain}.` : "Not enough named emails to tell the pattern.",
   });
 
+  // Free company-level lookups, side by side: the job board the site links, and open registries.
+  const hiringStep = async (): Promise<HiringSummary | null | undefined> => {
+    const boards = facts!.atsBoards ?? [];
+    const t1 = now();
+    if (!boards.length) {
+      log.push({ source: "hiring", ok: false, fields: [], confidence: null, costCredits: 0, ms: 0, note: "No public job board linked from their website." });
+      return null;
+    }
+    try {
+      const h = await deps.findHiring!(boards);
+      log.push({
+        source: "hiring",
+        ok: !!h,
+        fields: h ? ["hiring"] : [],
+        confidence: h ? 0.95 : null,
+        costCredits: 0,
+        ms: now() - t1,
+        note: h ? describeHiring(h) : "The job board their website links is empty or gone.",
+      });
+      return h;
+    } catch (e) {
+      log.push({ source: "hiring", ok: false, fields: [], confidence: null, costCredits: 0, ms: now() - t1, error: e instanceof Error ? e.message.slice(0, 300) : "Couldn't read the job board" });
+      return undefined;
+    }
+  };
+  const [hiring, registry] = await Promise.all([
+    deps.findHiring ? hiringStep() : Promise.resolve(undefined),
+    deps.findFacts
+      ? deps.findFacts({ name: company.name, domain, website: facts.url, country: company.country ?? null, postcode: company.postcode ?? null, city: company.city ?? null }).catch(() => undefined)
+      : Promise.resolve(undefined),
+  ]);
+  if (registry) log.push(...registry.log);
+
   const mxCache = new Map<string, Promise<MxRecord[] | null | false>>();
   // The company's own address: a role address on its domain (info@, hello@), else a
   // free-mail address it lists (many small businesses use one), else a personal address
@@ -172,11 +219,17 @@ export async function enrichCompanyPeople(
     .map((a) => ({ address: a, name: nameFromAddress(a) }))
     .filter((x): x is { address: string; name: string } => !!x.name && !facts.people.some((p) => p.name.toLowerCase() === x.name!.toLowerCase()))
     .map((x) => ({ name: x.name, role: null, foundOn: facts.emails.find((e) => e.address === x.address)?.foundOn ?? facts.url, email: x.address, linkedin: null }));
+  // Current directors on the Companies House register the website doesn't already list.
+  const listed = new Set([...facts.people, ...fromAddresses].map((p) => splitName(p.name)?.display.toLowerCase() ?? p.name.toLowerCase()));
+  const directors = (registry?.directors ?? [])
+    .filter((d) => !listed.has(d.name.toLowerCase()))
+    .map((d) => ({ name: d.name, role: d.role as string | null, foundOn: d.url, email: null as string | null, linkedin: null as string | null, source: "companies_house" as const, appointedOn: d.appointedOn }));
 
   let budget = deps.allowPaid ? (deps.budgetCredits ?? 0) : 0;
   let spent = 0;
   const people: FoundPerson[] = [];
-  const sorted = [...facts.people, ...fromAddresses].sort(bySeniority).slice(0, deps.maxPeople ?? 15);
+  type Candidate = { name: string; role: string | null; foundOn: string; email: string | null; linkedin: string | null; source?: "website" | "companies_house"; appointedOn?: string | null };
+  const sorted = ([...facts.people, ...fromAddresses, ...directors] as Candidate[]).sort(bySeniority).slice(0, deps.maxPeople ?? 15);
   for (const p of sorted) {
     const name = splitName(p.name);
     if (!name) continue;
@@ -205,6 +258,7 @@ export async function enrichCompanyPeople(
       linkedin: p.linkedin,
       ...(p.linkedin ? { linkedinSource: "website" as const } : {}),
       foundOn: p.foundOn,
+      ...(p.source === "companies_house" ? { source: "companies_house" as const, appointedOn: p.appointedOn ?? null } : {}),
       email: r.email,
       phone: r.phone,
       log: r.log,
@@ -260,5 +314,15 @@ export async function enrichCompanyPeople(
       }
     }
   }
-  return { facts, pattern, companyEmail, people, log, costCredits: spent, searches };
+  return {
+    facts,
+    pattern,
+    companyEmail,
+    people,
+    log,
+    costCredits: spent,
+    searches,
+    ...(hiring !== undefined ? { hiring } : {}),
+    ...(registry ? { registry } : {}),
+  };
 }

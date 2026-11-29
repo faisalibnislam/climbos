@@ -45,7 +45,7 @@ export function makeRescoreCompanies(deps: RescoreDeps) {
       for (;;) {
         const page: { rows: number; updated: number; last: string | null } = await deps.db.asUser(user, async (q) => {
           const { rows } = await q.query<Row>(
-            `select c.id, c.category, c.city, c.country, c.address, c.website, c.email, c.phone, c.tech,
+            `select c.id, c.category, c.city, c.country, c.address, c.website, c.email, c.phone, c.tech, c.facts, c.hiring,
                coalesce((select jsonb_agg(jsonb_build_object('email_status', p.email_status))
                          from public.contacts p where p.company_id = c.id and p.workspace_id = c.workspace_id), '[]') as contacts
              from public.companies c
