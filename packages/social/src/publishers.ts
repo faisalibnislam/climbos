@@ -1,72 +1,27 @@
 // Publishers: the one place a post leaves Climbos for a social network.
 //
-// Only Bluesky is implemented (AT Protocol HTTP API: createSession, then
-// createRecord, with link, hashtag and mention facets and optional images via
-// uploadBlob). Every other network is a stub that throws NotConnectedError
-// until Climbos has an approved app with that network. Nothing in this package
+// Bluesky (AT Protocol HTTP API: createSession, then createRecord, with link,
+// hashtag and mention facets and optional images via uploadBlob) lives here;
+// LinkedIn, X and Meta (Facebook, Instagram, Threads) have their own modules.
+// Without stored credentials a network gets a publisher that throws
+// NotConnectedError. Nothing in this package
 // decides *whether* to post: callers must only publish content an owner or
 // editor approved (see request_content_publish in the content migration).
 //
 // fetch is always injected, so tests use a fake and no code path reaches a
 // real account by accident.
 
-import { RULES, type Network } from "./rules";
+import type { Network } from "./rules";
 import { findHashtags, findLinks, findMentions, utf8Length } from "./text";
-import { mediaKind, validatePost, type Media } from "./validate";
+import { mediaKind, validatePost } from "./validate";
+import { NotConnectedError, PublishError, type FetchLike, type Publisher } from "./types";
+import type { PublisherDeps, SocialCredentials } from "./credentials";
+import { linkedinPublisher } from "./linkedin";
+import { xPublisher } from "./x";
+import { facebookPublisher, instagramPublisher, threadsPublisher } from "./meta";
 
-export interface FetchResponse {
-  ok: boolean;
-  status: number;
-  headers: { get(name: string): string | null };
-  json(): Promise<unknown>;
-  text(): Promise<string>;
-  arrayBuffer(): Promise<ArrayBuffer>;
-}
-
-export type FetchLike = (
-  url: string,
-  init?: { method?: string; headers?: Record<string, string>; body?: string | Uint8Array },
-) => Promise<FetchResponse>;
-
-export interface PostInput {
-  text: string;
-  media?: Media[];
-  /** BCP-47 language tags, e.g. ["en"]. */
-  langs?: string[];
-}
-
-export interface PublishResult {
-  network: Network;
-  /** The network's id for the post (an at:// URI on Bluesky). */
-  id: string;
-  /** A link people can open, when the network gives one. */
-  url?: string;
-}
-
-export interface Publisher {
-  network: Network;
-  publish(post: PostInput): Promise<PublishResult>;
-}
-
-export class NotConnectedError extends Error {
-  readonly network: Network;
-  constructor(network: Network) {
-    super(`Posting to ${RULES[network].label} is not connected yet.`);
-    this.name = "NotConnectedError";
-    this.network = network;
-  }
-}
-
-export class PublishError extends Error {
-  readonly network: Network;
-  readonly status?: number;
-  constructor(network: Network, message: string, status?: number) {
-    super(message);
-    this.name = "PublishError";
-    this.network = network;
-    this.status = status;
-  }
-}
+export type { FetchLike, FetchResponse, PostInput, PublishResult, Publisher } from "./types";
+export { NotConnectedError, PublishError } from "./types";
 
 /** A publisher for a network Climbos can't post to yet. */
 export function notConnectedPublisher(network: Network): Publisher {
@@ -78,11 +33,7 @@ export function notConnectedPublisher(network: Network): Publisher {
   };
 }
 
-export const linkedinPublisher = (): Publisher => notConnectedPublisher("linkedin");
-export const xPublisher = (): Publisher => notConnectedPublisher("x");
-export const facebookPublisher = (): Publisher => notConnectedPublisher("facebook");
-export const instagramPublisher = (): Publisher => notConnectedPublisher("instagram");
-export const threadsPublisher = (): Publisher => notConnectedPublisher("threads");
+export { facebookPublisher, instagramPublisher, linkedinPublisher, threadsPublisher, xPublisher };
 
 // ---------------------------------------------------------------------------
 // Bluesky
@@ -225,4 +176,22 @@ export function blueskyPublisher(options: BlueskyOptions): Publisher {
 export function publisherFor(network: Network, bluesky?: BlueskyOptions): Publisher {
   if (network === "bluesky" && bluesky) return blueskyPublisher(bluesky);
   return notConnectedPublisher(network);
+}
+
+/** The publisher for stored credentials (see credentials.ts). */
+export function publisherFromCredentials(creds: SocialCredentials, deps: PublisherDeps): Publisher {
+  switch (creds.network) {
+    case "bluesky":
+      return blueskyPublisher({ identifier: creds.identifier, appPassword: creds.appPassword, service: creds.service, fetch: deps.fetch, now: deps.now });
+    case "linkedin":
+      return linkedinPublisher(creds, deps);
+    case "x":
+      return xPublisher(creds, deps);
+    case "facebook":
+      return facebookPublisher(creds, deps);
+    case "instagram":
+      return instagramPublisher(creds, deps);
+    case "threads":
+      return threadsPublisher(creds, deps);
+  }
 }

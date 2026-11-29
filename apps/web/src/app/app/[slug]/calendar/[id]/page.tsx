@@ -11,6 +11,7 @@ import { goesOut, STATUS_LABEL, STATUS_TONE, type ContentKind, type ContentStatu
 import type { BusinessType } from "@climbos/social";
 import { PageHeader, PageSkeleton } from "../../page-header";
 import { ContentEditor, type EditorValues } from "./editor";
+import { PublishStatus } from "./publish-status";
 
 export const metadata: Metadata = { title: "Content" };
 
@@ -77,7 +78,7 @@ async function ContentPageContent({ params }: { params: Params }) {
         : approval?.status === "rejected"
           ? { tone: "bad" as const, text: `Rejected${approval.decision_note ? `: ${approval.decision_note}` : "."} Change it and ask again.` }
           : approval?.status === "approved" && status === "scheduled"
-            ? { tone: "good" as const, text: "Approved and scheduled. Nothing is posted yet: posting isn't switched on." }
+            ? { tone: "good" as const, text: "Approved and scheduled. It goes out at that time to the connected accounts." }
             : null;
 
   return (
@@ -99,6 +100,9 @@ async function ContentPageContent({ params }: { params: Params }) {
           <p className={`rounded-md px-3 py-2 text-[13px] ${{ info: "bg-blue-soft text-blue", warn: "bg-amber-soft text-amber", bad: "bg-red-soft text-red", good: "bg-lime-soft text-sage" }[approvalNote.tone]}`}>
             {approvalNote.text}
           </p>
+        ) : null}
+        {outgoing ? (
+          <PublishStatus slug={slug} itemId={item.id} workspaceId={ws.id} channels={channels} publishState={(item.publish_state as string | null) ?? null} />
         ) : null}
         <ContentEditor
           slug={slug}

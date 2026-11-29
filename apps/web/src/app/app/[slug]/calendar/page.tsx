@@ -89,7 +89,12 @@ async function CalendarContent({ params, searchParams }: { params: Params; searc
     <>
       <PageHeader
         title="Content calendar"
-        subtitle="Plan posts, blogs, emails and videos in one place. Social posts are scheduled only after they're approved, and nothing is posted yet."
+        subtitle="Plan posts, blogs, emails and videos in one place. Social posts are scheduled only after they're approved, then go out to your connected accounts."
+        actions={
+          <Link href={`/app/${slug}/calendar/connections`} className={buttonClass("secondary", "sm")}>
+            Social connections
+          </Link>
+        }
       />
       <div className="flex flex-col gap-4 p-6">
         {canEdit ? <QuickAdd key={add || "new"} slug={slug} day={add} /> : null}

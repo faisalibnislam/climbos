@@ -1,5 +1,5 @@
 // @climbos/social: post rules per network, validation and trimming, default
-// posting times, and publishers. No runtime dependencies.
+// posting times, publishers and OAuth for each network. No runtime dependencies.
 //
 // Written for Climbos; no code is copied from Postiz or any other project.
 
@@ -22,6 +22,23 @@ export {
   linkedinPublisher,
   notConnectedPublisher,
   publisherFor,
+  publisherFromCredentials,
   threadsPublisher,
   xPublisher,
 } from "./publishers";
+export type {
+  BlueskyCredentials,
+  FacebookCredentials,
+  InstagramCredentials,
+  LinkedInCredentials,
+  OAuthToken,
+  PublisherDeps,
+  SocialCredentials,
+  ThreadsCredentials,
+  XCredentials,
+} from "./credentials";
+export { networkForProvider, parseCredentials, providerFor } from "./credentials";
+export type { ConnectedAccount, OAuthClient, OAuthNetwork, RefreshClients } from "./oauth";
+export { OAUTH_NETWORKS, OAUTH_SCOPES, authorizationUrl, exchangeCode, isOAuthNetwork, refreshCredentials, verifyBluesky } from "./oauth";
+export { LINKEDIN_VERSION, linkedinCommentary } from "./linkedin";
+export { GRAPH_VERSION } from "./meta";
