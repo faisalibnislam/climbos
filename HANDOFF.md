@@ -35,9 +35,8 @@ Plan and handoff updates may be pushed without asking; ask before pushing code (
 
 Owner to do:
 1. **Vercel:** replace the production `SUPABASE_SECRET_KEY` with climbos-prod's secret key, then redeploy. Until then `/api/health` reports the database down and server-key features fail.
-2. Supabase climbos-prod and climbos-dev → Authentication → Auth Hooks → Before User Created → Postgres function `public.hook_before_user_created` (refuses accounts that aren't invited or approved before they exist).
 3. Provider apps and redirect URIs (production `https://climbos.app/api/connections/<provider>/callback`): Shopify app, Stripe App (OAuth), WooCommerce (no app needed), Gmail (Google client), Outlook (Microsoft Entra app), Bluesky OAuth key, Meta app with Marketing API review, Google Ads developer token, LinkedIn, X and Threads apps, Livoform OAuth client.
-4. Resend domain and key. Anthropic key in the admin console (API keys). Polar is skipped for now.
+4. Anthropic key in the admin console (API keys). Polar is skipped for now.
 5. Legal: fill `[LEGAL ENTITY NAME]` and `[POSTAL ADDRESS]` on the privacy and terms pages; legal review before managed sending.
 6. Fly.io worker: run `bash scripts/worker-secrets.sh` (copies Vercel production values, asks for the climbos-prod database password, stages them on `climbos-worker`), then `fly deploy --config apps/worker/fly.toml --ha=false` and `WORKER_ENABLED=true` on Vercel.
 
@@ -48,6 +47,8 @@ Still to build:
 - Check every `// verify:` mark (Polar, Meta/Google Ads, social networks, Livoform) against live docs before turning each on.
 
 ## Change log
+
+- 2026-11-29 — Resend: climbos.app verified in the main Resend account (DNS unchanged); `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` and `JOURNEYS_FROM_EMAIL=hello@climbos.app` set on Vercel production. Before User Created Auth hook switched on in climbos-prod and climbos-dev. `scripts/worker-secrets.sh` now asks for Vercel's sensitive values (Vercel never returns them) and finds vercel/node from nvm.
 
 - 2026-11-29 — Invite-only: no public sign-up. Added `/demo` (Request a demo), the admin Demo requests page with allowed emails, the Before User Created Auth hook and a sign-in callback check (migrations `20261129360000`, `20261129361000`). Site buttons say Request a demo; billing hides checkout while Polar is skipped. Created the Fly app `climbos-worker` and `scripts/worker-secrets.sh`. Owner confirmed the climbos-prod ES256 JWT key is current.
 
