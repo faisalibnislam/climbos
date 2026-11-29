@@ -35,7 +35,7 @@ Plan and handoff updates may be pushed without asking; ask before pushing code (
 
 Owner to do:
 1. Provider apps and redirect URIs (production `https://climbos.app/api/connections/<provider>/callback`): Shopify app, Stripe App (OAuth), WooCommerce (no app needed), Gmail (Google client), Outlook (Microsoft Entra app), Bluesky OAuth key, Meta app with Marketing API review, Google Ads developer token, LinkedIn, X and Threads apps, Livoform OAuth client.
-2. Anthropic key in the admin console (API keys). Polar is skipped for now.
+2. Serper key (serper.dev, 2,500 free searches to start) in admin console › API keys, for LinkedIn lookups. Polar is skipped for now.
 3. Legal: fill `[LEGAL ENTITY NAME]` and `[POSTAL ADDRESS]` on the privacy and terms pages; legal review before managed sending.
 
 Still to build:
@@ -45,6 +45,8 @@ Still to build:
 - Check every `// verify:` mark (Polar, Meta/Google Ads, social networks, Livoform) against live docs before turning each on.
 
 ## Change log
+
+- 2026-11-29 — LinkedIn lookups by web search (`packages/leads/src/profile-search.ts`, migration `20261129368000`): during enrichment the worker searches `"Name" "Company" site:linkedin.com/in` through Serper (default) or Brave Search, keeps a result only when the title has the person's name and the result names the company, and fills empty LinkedIn fields (never replaces one). Also finds the company's LinkedIn page when the site doesn't link it. Links are marked "LinkedIn (likely)" / "Likely". Key: admin console › API keys (Serper or Brave Search); `SERPER_API_KEY`/`BRAVE_SEARCH_API_KEY` on the worker as a fallback. Allowance: platform setting `web_search_monthly_cap` (300 per workspace), 8 per company. Brave's terms only allow keeping results on its storage-rights plan, so Serper is preferred.
 
 - 2026-11-29 — Leads fixed end to end. Map search: a country or state searches its largest cities (built-in list for the main countries), B2B kinds (software, fintech, agencies, consultancies, recruiters) map to office tags plus name hints, online-only kinds (e-commerce) explain themselves, empty results aren't cached (cache key v2, migration `20261129365000`). Website reader: uses the sitemap, reads terms/privacy/FAQ last, matches whole path segments (no more product pages as "team"). Enrichment: company email prefers on-domain role address, then free-mail, then on-domain personal; unmatched personal addresses become people named from the address; history counts the company email and phones; failed writes close the run; stuck runs expire after 30 minutes. UI: Enrich and Re-score follow their job and refresh; bulk bar shows the latest action; adding found companies reports counts and skips repeats without a domain (`20261129367000`). Deal activities survive company/person deletion, job notifications have titles and links, lists and exports page past 1,000 rows (`20261129366000`). Ask climbOS database and playbook library added (`20261129370000`, `packages/plan/src/advisor`), not in the UI yet.
 

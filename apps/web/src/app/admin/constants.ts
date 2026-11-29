@@ -11,6 +11,8 @@ export const PROVIDERS = [
   { value: "bettercontact", label: "BetterContact" },
   { value: "resend", label: "Resend" },
   { value: "pagespeed", label: "PageSpeed Insights" },
+  { value: "serper", label: "Serper (web search for LinkedIn profiles)" },
+  { value: "brave_search", label: "Brave Search (web search for LinkedIn profiles)" },
 ] as const;
 export type Provider = (typeof PROVIDERS)[number]["value"];
 

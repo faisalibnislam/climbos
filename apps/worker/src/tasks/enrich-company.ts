@@ -14,22 +14,38 @@ import {
   planEnrichmentWrite,
   profileFromBusiness,
   reacherVerify,
+  findLinkedInCompany,
+  findLinkedInProfile,
+  webSearchFor,
   type CompanyEnrichment,
+  type SearchProvider,
   type EnrichmentWrite,
   type ExistingCompany,
   type ExistingContact,
   type ScoreProfile,
 } from "@climbos/leads";
 import { isUuid, type Database, type Queryable } from "../db";
+import { open, parseKey } from "../secrets";
 import { PermanentError, runRequest, type JobContext } from "./context";
 
-export type EnrichOptions = { allowPaid: boolean; budgetCredits: number };
+export type SearchConfig = { provider: SearchProvider; apiKey: string };
+
+export type EnrichOptions = {
+  allowPaid: boolean;
+  budgetCredits: number;
+  /** LinkedIn lookups by web search; null when no search key is set up. */
+  search?: SearchConfig | null;
+  /** Web searches this company may use (within the workspace's monthly allowance). */
+  searchBudget?: number;
+};
 
 export type EnrichDeps = {
   db: Database;
   enrich: (company: { name: string; website: string; domain: string | null }, opts: EnrichOptions) => Promise<CompanyEnrichment>;
   /** Credits one paid lookup costs; 0 means paid lookups aren't set up. */
   paidCostCredits: number;
+  /** The web search key: the newest active one in the admin console, else the environment. */
+  loadSearch?: (q: Queryable) => Promise<SearchConfig | null>;
   now?: () => Date;
 };
 
@@ -58,8 +74,63 @@ export function enrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env): Omit<En
         allowPaid: opts.allowPaid,
         budgetCredits: opts.budgetCredits,
         paidCostCredits,
+        ...searchDeps(opts),
       }),
+    loadSearch: (q) => loadSearchConfig(q, env),
   };
+}
+
+function searchDeps(opts: EnrichOptions) {
+  if (!opts.search || !opts.searchBudget) return {};
+  const search = webSearchFor(opts.search.provider, opts.search.apiKey);
+  return {
+    searchBudget: opts.searchBudget,
+    findProfile: (person: { fullName: string; first: string; last: string | null }, company: { name: string | null; domain: string | null }) =>
+      findLinkedInProfile(person, company, search),
+    findCompanyPage: (company: { name: string | null; domain: string | null }) => findLinkedInCompany(company, search),
+  };
+}
+
+/** Web searches a workspace may run each month unless the admin console says otherwise. */
+export const DEFAULT_WEB_SEARCH_MONTHLY_CAP = 300;
+/** Most web searches one company may use (its page plus decision makers first). */
+export const WEB_SEARCHES_PER_COMPANY = 8;
+
+const SEARCH_PROVIDERS: Record<string, SearchProvider> = { serper: "serper", brave_search: "brave" };
+
+/** The newest active search key from the admin console (Serper first), else SERPER_API_KEY / BRAVE_SEARCH_API_KEY. */
+export async function loadSearchConfig(q: Queryable, env: NodeJS.ProcessEnv = process.env): Promise<SearchConfig | null> {
+  const row = (
+    await q.query<{ provider: string; ciphertext: string }>(
+      "select provider, ciphertext from public.platform_secrets where active and provider in ('serper', 'brave_search') order by (provider = 'serper') desc, coalesce(rotated_at, created_at) desc limit 1",
+    )
+  ).rows[0];
+  const rawKey = env.CONNECTIONS_KEY?.trim();
+  if (row && rawKey) {
+    try {
+      return { provider: SEARCH_PROVIDERS[row.provider]!, apiKey: open(row.ciphertext, parseKey(rawKey)) };
+    } catch {
+      // A key sealed with another CONNECTIONS_KEY: fall back to the environment.
+    }
+  }
+  const serper = env.SERPER_API_KEY?.trim();
+  if (serper) return { provider: "serper", apiKey: serper };
+  const brave = env.BRAVE_SEARCH_API_KEY?.trim();
+  return brave ? { provider: "brave", apiKey: brave } : null;
+}
+
+/** Searches left this month for the workspace (the admin console's web_search_monthly_cap, default 300). */
+export async function searchesLeft(q: Queryable, ws: string): Promise<number> {
+  const r = (
+    await q.query<{ cap: number; used: number }>(
+      `select coalesce((select (s.value #>> '{}')::integer from public.platform_settings s
+                        where s.key = 'web_search_monthly_cap' and jsonb_typeof(s.value) = 'number'), $2) as cap,
+              (select count(*)::integer from public.enrichment_log l
+                where l.workspace_id = $1 and l.source = 'web_search' and l.created_at >= date_trunc('month', now())) as used`,
+      [ws, DEFAULT_WEB_SEARCH_MONTHLY_CAP],
+    )
+  ).rows[0];
+  return Math.max(0, (r?.cap ?? DEFAULT_WEB_SEARCH_MONTHLY_CAP) - (r?.used ?? 0));
 }
 
 type CompanyRow = ExistingCompany & { id: string };
@@ -208,7 +279,7 @@ export async function enrichOneCompany(
       )
     ).rows[0];
     if (!company) return null;
-    const contacts = (await q.query<ExistingContact>("select id, full_name, email, email_status from public.contacts where company_id = $1 and workspace_id = $2", [companyId, ws])).rows;
+    const contacts = (await q.query<ExistingContact>("select id, full_name, email, email_status, linkedin_url, enrichment from public.contacts where company_id = $1 and workspace_id = $2", [companyId, ws])).rows;
     const profile = await scoreProfile(q, ws);
     const run = (
       await q.query<{ id: string }>(
@@ -237,7 +308,20 @@ export async function enrichOneCompany(
   let outcome: CompanyEnrichment;
   let planned: ReturnType<typeof planEnrichmentWrite>;
   try {
-    outcome = await deps.enrich({ name: company.name, website: company.website, domain: company.domain }, { allowPaid: opts.allowPaid && reserve > 0, budgetCredits: reserve });
+    const searching = deps.loadSearch
+      ? await deps.db.asService(async (q) => {
+          const config = await deps.loadSearch!(q);
+          return config ? { config, budget: Math.min(WEB_SEARCHES_PER_COMPANY, await searchesLeft(q, ws)) } : null;
+        })
+      : null;
+    outcome = await deps.enrich(
+      { name: company.name, website: company.website, domain: company.domain },
+      {
+        allowPaid: opts.allowPaid && reserve > 0,
+        budgetCredits: reserve,
+        ...(searching && searching.budget > 0 ? { search: searching.config, searchBudget: searching.budget } : {}),
+      },
+    );
     planned = planEnrichmentWrite({ company, outcome, existingContacts: contacts, profile, at: (deps.now?.() ?? new Date()).toISOString() });
   } catch (e) {
     opts.budget.remaining += reserve;

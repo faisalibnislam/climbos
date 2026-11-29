@@ -2,6 +2,7 @@
 // of the enrichment waterfall (paid lookups come later, elsewhere).
 
 export type { Company, WebsiteFacts } from "./types";
+export { braveSearch, findLinkedInCompany, findLinkedInProfile, linkedInCompanyUrl, linkedInProfileUrl, pickProfile, serperSearch, webSearchFor, type ProfileMatch, type SearchProvider, type SearchResult, type WebSearch } from "./profile-search";
 export { findLocalBusinesses, isOnlineOnlyCategory, OSM_ATTRIBUTION, ONLINE_ONLY_NOTICE, type FoundBusinesses } from "./osm";
 export { enrichFromWebsite } from "./website";
 export { guessEmails } from "./emails";

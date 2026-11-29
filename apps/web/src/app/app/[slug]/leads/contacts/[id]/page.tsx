@@ -27,7 +27,7 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
   const supabase = await createClient();
   const { data: p } = await supabase
     .from("contacts")
-    .select("id, full_name, role, email, email_status, phone, linkedin_url, consent, company_id, companies(name)")
+    .select("id, full_name, role, email, email_status, phone, linkedin_url, enrichment, consent, company_id, companies(name)")
     .eq("workspace_id", ws.id)
     .eq("id", id)
     .maybeSingle();
@@ -67,7 +67,15 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
             <span className="text-[13px]">{p.phone ?? "–"}</span>
           </div>
           {p.linkedin_url ? (
-            <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="text-[13px] text-blue hover:underline">LinkedIn</a>
+            (p.enrichment as { linkedin_url?: { source?: string } } | null)?.linkedin_url?.source === "web_search" ? (
+              <span className="flex flex-wrap items-center gap-1.5 text-[13px]">
+                <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="text-blue hover:underline">LinkedIn</a>
+                <Pill tone="warn">Likely</Pill>
+                <span className="text-xs text-fg-3">Found by web search. Check it&apos;s them before you rely on it.</span>
+              </span>
+            ) : (
+              <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="text-[13px] text-blue hover:underline">LinkedIn</a>
+            )
           ) : null}
           <div className="flex flex-col gap-0.5">
             <span className="text-[11px] text-fg-3">Permission to email</span>

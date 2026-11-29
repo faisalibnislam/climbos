@@ -35,6 +35,7 @@ const SOURCE_LABEL: Record<string, string> = {
   checks: "Free checks",
   reacher: "Mailbox check",
   bettercontact: "Paid lookup",
+  web_search: "LinkedIn search",
   csv: "CSV import",
   openstreetmap: "Public map data",
   manual: "Added by hand",
@@ -126,7 +127,15 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
                       <p className="flex items-center gap-1.5 truncate text-[13px] font-medium">
                         <Link href={`/app/${slug}/leads/contacts/${p.id}`} className="hover:underline">{p.full_name ?? "Unnamed"}</Link>
                         {p.linkedin_url ? (
-                          <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="text-[11px] font-normal text-blue hover:underline">LinkedIn</a>
+                          <a
+                            href={p.linkedin_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[11px] font-normal text-blue hover:underline"
+                            title={searchedLinkedIn(p.enrichment) ? "Found by web search: likely this person. Check before you rely on it." : undefined}
+                          >
+                            {searchedLinkedIn(p.enrichment) ? "LinkedIn (likely)" : "LinkedIn"}
+                          </a>
                         ) : null}
                       </p>
                       <p className="truncate text-xs text-fg-3">{[p.role ?? "Role unknown", p.seniority].filter(Boolean).join(" · ")}</p>
@@ -286,4 +295,10 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
       </div>
     </div>
   );
+}
+
+/** True when the person's LinkedIn link came from a web search rather than their company's website. */
+function searchedLinkedIn(enrichment: unknown): boolean {
+  const e = enrichment as { linkedin_url?: { source?: string } } | null;
+  return e?.linkedin_url?.source === "web_search";
 }

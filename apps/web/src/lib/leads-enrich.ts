@@ -57,7 +57,7 @@ export async function enrichCompanyInline(
 ): Promise<InlineResult> {
   const [{ data: company }, { data: contacts }, profile] = await Promise.all([
     supabase.from("companies").select("id, name, website, domain, email, phone, address, city, country, category, enrichment").eq("id", companyId).eq("workspace_id", workspaceId).maybeSingle(),
-    supabase.from("contacts").select("id, full_name, email, email_status").eq("company_id", companyId).eq("workspace_id", workspaceId),
+    supabase.from("contacts").select("id, full_name, email, email_status, linkedin_url, enrichment").eq("company_id", companyId).eq("workspace_id", workspaceId),
     loadScoreProfile(supabase, workspaceId),
   ]);
   if (!company) return { ok: false, error: "Company not found." };

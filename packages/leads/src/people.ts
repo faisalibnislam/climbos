@@ -11,6 +11,7 @@ import { classifyEmail } from "./emails";
 import { bySeniority, seniorityOf, splitName, type Seniority } from "./names";
 import { hostOf, inferEmailPattern, patternsMatching, type InferredPattern } from "./pattern";
 import type { ReacherVerdict } from "./reacher";
+import type { ProfileMatch } from "./profile-search";
 import type { WebsiteFacts } from "./types";
 
 /** Personal mailbox providers: a small business often lists one of these as its address. */
@@ -41,6 +42,9 @@ export type FoundPerson = {
   role: string | null;
   seniority: Seniority | null;
   linkedin: string | null;
+  /** Where the LinkedIn link came from: the company's website, or a web search (a likely match). */
+  linkedinSource?: "website" | "search";
+  linkedinConfidence?: number;
   foundOn: string;
   email: EmailFinding | null;
   phone: string | null;
@@ -58,6 +62,8 @@ export type CompanyEnrichment = {
   /** Company-level steps (website crawl, pattern). People's steps are on each person. */
   log: StepLog[];
   costCredits: number;
+  /** Web searches used (LinkedIn lookups); they count against the workspace's monthly allowance. */
+  searches?: number;
 };
 
 export type EnrichCompanyDeps = {
@@ -73,6 +79,12 @@ export type EnrichCompanyDeps = {
   paidCostCredits?: number;
   /** People to look up emails for (decision makers first). */
   maxPeople?: number;
+  /** LinkedIn lookups by web search (see profile-search.ts); off when not given. */
+  findProfile?: (person: { fullName: string; first: string; last: string | null }, company: { name: string | null; domain: string | null }) => Promise<ProfileMatch | null>;
+  /** The company's LinkedIn page by web search, when its website doesn't link it. */
+  findCompanyPage?: (company: { name: string | null; domain: string | null }) => Promise<string | null>;
+  /** Most web searches this run may use. */
+  searchBudget?: number;
   now?: () => number;
 };
 
@@ -191,6 +203,7 @@ export async function enrichCompanyPeople(
       role: p.role,
       seniority: seniorityOf(p.role),
       linkedin: p.linkedin,
+      ...(p.linkedin ? { linkedinSource: "website" as const } : {}),
       foundOn: p.foundOn,
       email: r.email,
       phone: r.phone,
@@ -198,5 +211,54 @@ export async function enrichCompanyPeople(
       costCredits: r.costCredits,
     });
   }
-  return { facts, pattern, companyEmail, people, log, costCredits: spent };
+
+  // LinkedIn by web search, for people the website didn't link (decision makers first), and
+  // the company's own page if the website doesn't link one. Each search is logged; a failed
+  // search stops the rest (a refused key or a rate limit won't fix itself mid-run).
+  let searches = 0;
+  let searchBudget = deps.searchBudget ?? 0;
+  const companyRef = { name: company.name, domain };
+  if (deps.findCompanyPage && searchBudget > 0 && !facts.socials.some((x) => x.network === "linkedin" && /\/company\//i.test(x.url))) {
+    const t0 = now();
+    searches++;
+    searchBudget--;
+    try {
+      const page = await deps.findCompanyPage(companyRef);
+      if (page) facts.socials.push({ network: "linkedin", url: page });
+      log.push({ source: "web_search", ok: !!page, fields: page ? ["socials"] : [], confidence: page ? 0.7 : null, costCredits: 0, ms: now() - t0, note: page ? "Found the company's LinkedIn page by web search." : "No LinkedIn company page found." });
+    } catch (e) {
+      searchBudget = 0;
+      log.push({ source: "web_search", ok: false, fields: [], confidence: null, costCredits: 0, ms: now() - t0, error: e instanceof Error ? e.message.slice(0, 300) : "Search failed" });
+    }
+  }
+  if (deps.findProfile) {
+    for (const p of people) {
+      if (searchBudget <= 0) break;
+      if (p.linkedin) continue;
+      const t0 = now();
+      searches++;
+      searchBudget--;
+      try {
+        const match = await deps.findProfile({ fullName: p.name, first: p.firstName, last: p.lastName }, companyRef);
+        if (match) {
+          p.linkedin = match.url;
+          p.linkedinSource = "search";
+          p.linkedinConfidence = match.confidence;
+        }
+        p.log.push({
+          source: "web_search",
+          ok: !!match,
+          fields: match ? ["linkedin"] : [],
+          confidence: match?.confidence ?? null,
+          costCredits: 0,
+          ms: now() - t0,
+          note: match ? "Likely LinkedIn profile, found by web search. Check before use." : "No matching LinkedIn profile found.",
+        });
+      } catch (e) {
+        searchBudget = 0;
+        p.log.push({ source: "web_search", ok: false, fields: [], confidence: null, costCredits: 0, ms: now() - t0, error: e instanceof Error ? e.message.slice(0, 300) : "Search failed" });
+      }
+    }
+  }
+  return { facts, pattern, companyEmail, people, log, costCredits: spent, searches };
 }

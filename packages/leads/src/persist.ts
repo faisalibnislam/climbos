@@ -24,7 +24,15 @@ export type ExistingCompany = {
   enrichment: Record<string, unknown> | null;
 };
 
-export type ExistingContact = { id: string; full_name: string | null; email: string | null; email_status: string | null };
+export type ExistingContact = {
+  id: string;
+  full_name: string | null;
+  email: string | null;
+  email_status: string | null;
+  /** Optional so older callers still work; when given, a searched LinkedIn link never replaces it. */
+  linkedin_url?: string | null;
+  enrichment?: Record<string, unknown> | null;
+};
 
 export type Provenance = { source: string; at: string; cost_credits: number; confidence?: number; url?: string; pattern?: string };
 
@@ -157,7 +165,14 @@ export function planEnrichmentWrite(input: {
       enrichment: {
         ...(e ? { email: emailProvenance(e, at, p.costCredits, e.source === "website" ? p.foundOn : undefined) } : {}),
         role: { source: "website", at, cost_credits: 0, url: p.foundOn },
-        ...(p.linkedin ? { linkedin_url: { source: "website", at, cost_credits: 0, url: p.foundOn } } : {}),
+        ...(p.linkedin
+          ? {
+              linkedin_url:
+                p.linkedinSource === "search"
+                  ? { source: "web_search", at, cost_credits: 0, confidence: p.linkedinConfidence ?? 0.5 }
+                  : { source: "website", at, cost_credits: 0, url: p.foundOn },
+            }
+          : {}),
         ...(p.phone ? { phone: { source: "bettercontact", at, cost_credits: p.costCredits } } : {}),
       },
       source: { kind: "website", url: p.foundOn },
@@ -170,8 +185,15 @@ export function planEnrichmentWrite(input: {
     if (existing) {
       const better = write.email && (!existing.email || (STATUS_RANK[write.email_status ?? "unverified"] ?? 0) > (STATUS_RANK[existing.email_status ?? "unverified"] ?? 0));
       const emailFree = write.email && (!taken.has(write.email) || existing.email?.toLowerCase() === write.email);
-      const up: Partial<ContactWrite> = { role: write.role, seniority: write.seniority, linkedin_url: write.linkedin_url, first_name: write.first_name, last_name: write.last_name };
+      // A LinkedIn link from a web search is a guess: it fills an empty field, never replaces one.
+      const searched = p.linkedinSource === "search";
+      const linkedin = searched && existing.linkedin_url ? null : write.linkedin_url;
+      const up: Partial<ContactWrite> = { role: write.role, seniority: write.seniority, linkedin_url: linkedin, first_name: write.first_name, last_name: write.last_name };
       if (better && emailFree) Object.assign(up, { email: write.email, email_status: write.email_status, email_check: write.email_check, email_checked_at: at, enrichment: write.enrichment });
+      else if (linkedin && write.enrichment.linkedin_url) {
+        // Record where the link came from (the page marks searched links as "likely").
+        Object.assign(up, { enrichment: { ...(existing.enrichment ?? {}), linkedin_url: write.enrichment.linkedin_url } });
+      }
       updates.push({ id: existing.id, key, patch: Object.fromEntries(Object.entries(up).filter(([, v]) => v !== null && v !== undefined)) });
       continue;
     }

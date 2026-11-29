@@ -36,6 +36,8 @@ export type SafeFetchOptions = {
   method?: "GET" | "POST";
   body?: string;
   contentType?: string;
+  /** Extra request headers, such as an API key (only for trusted, fixed API endpoints). */
+  headers?: Record<string, string>;
   /** Skip the private-address checks (only for trusted, fixed API endpoints). */
   trustedEndpoint?: boolean;
 };
@@ -264,6 +266,9 @@ export async function safeFetch(rawUrl: string, opts: SafeFetchOptions = {}): Pr
         "accept-language": "en",
       };
       if (body !== undefined) headers["content-type"] = opts.contentType ?? "application/x-www-form-urlencoded";
+      // Extra headers (API keys) go only to a trusted endpoint, and only on the first request:
+      // never to a page climbOS is crawling, and never along a redirect to another server.
+      if (opts.headers && opts.trustedEndpoint && hop === 0) for (const [k, v] of Object.entries(opts.headers)) headers[k.toLowerCase()] = v;
       const res = await doFetch(current.href, {
         method,
         headers,
