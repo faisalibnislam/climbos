@@ -44,7 +44,8 @@ Fly `iad`) to keep database round trips short.
 
 The migrations in `supabase/migrations` were applied to `climbos-dev` by hand in
 the SQL editor, so the project has no migration history. Set it up once so
-`supabase db push` works from now on:
+`supabase db push` works from now on. `scripts/migration-history.sh` (section 9)
+does the same with checks; by hand:
 
 ```sh
 # Install the CLI (pinned): brew install supabase/tap/supabase, or npx supabase@<version>
@@ -132,8 +133,7 @@ different Supabase projects (prod and dev) and different Polar servers.
 | `POLAR_WEBHOOK_SECRET` | yes | Polar > Webhooks | Endpoint `https://climbos.app/api/webhooks/polar` |
 | `POLAR_PRODUCT_*` | no | Polar product ids | See `apps/web/.env.example` for the list |
 | `AI_GATEWAY_API_KEY` | yes | Vercel > AI Gateway > API keys | Included AI; on Vercel, OIDC can replace it |
-| `LIVOFORM_CLIENT_ID` | no | Livoform OAuth app | Optional |
-| `LIVOFORM_CLIENT_SECRET` | yes | same | |
+| `LIVOFORM_CLIENT_ID` | no | Livoform `POST /oauth/register` | Leave empty in production: climbOS uses its metadata document (`$APP_URL/api/connections/livoform/client`) as the client id. Only for local development. Livoform has no client secret (public clients with PKCE) |
 | `LIVOFORM_URL` | no | Livoform API base | Optional, defaults to `https://livoform.com` |
 | `SENTRY_DSN` | no* | GlitchTip > project `web` > DSN | Server and edge errors. *Not a secret, but no need to show it |
 | `NEXT_PUBLIC_SENTRY_DSN` | no | same DSN | Browser errors; also allowed in the CSP |
@@ -224,7 +224,7 @@ justifications: `docs/google-verification.md`.
 | --- | --- | --- |
 | Resend | Verify `send.climbos.app` (SPF, DKIM, DMARC); webhook for bounces and complaints | `https://climbos.app/api/webhooks/resend` |
 | Polar | Products, then webhook | `https://climbos.app/api/webhooks/polar` |
-| Livoform | OAuth app | `https://climbos.app/api/connections/livoform/callback` |
+| Livoform | Nothing to register: Livoform reads `https://climbos.app/api/connections/livoform/client`, which lists the callback | `https://climbos.app/api/connections/livoform/callback` (served in the document) |
 
 ## 7. Backups
 
@@ -232,30 +232,25 @@ justifications: `docs/google-verification.md`.
 | --- | --- | --- | --- |
 | Supabase daily backups | Included with Pro, kept 7 days, restore from the dashboard | included | On with Pro |
 | Supabase point-in-time recovery | Restore to any second in the last 7 days | about $100 a month | Add once paying customers rely on it (plan decision) |
-| Nightly `pg_dump` to separate storage | A logical dump outside Supabase, kept 30 days | a few dollars | To build (below) |
+| Nightly `pg_dump` to separate storage | An encrypted logical dump in a Tigris bucket outside Supabase: 14 daily, 8 weekly, 12 monthly | a few dollars | Built (`infra/backup/`), not deployed |
 | Fly volume snapshots | Uptime Kuma's volume (daily, Fly default) | included | Automatic |
 
-The nightly dump is not built into the worker yet, because it needs more than
-`DATABASE_URL`: a `pg_dump` binary matching the server's Postgres major
-version in the image, write credentials for separate object storage, and a
-public key to encrypt the dump. The planned approach:
+The nightly dump runs on its own scheduled Fly machine (`climbos-backup`,
+`fly machine run --schedule daily`), not on the worker: `pg_dump` (custom
+format, Postgres 17 client), `pg_restore --list` to check the archive, `age`
+encryption to a public key (the private key stays offline in the password
+manager), upload to the Tigris bucket `climbos-backups`, pruning by retention,
+then an Uptime Kuma push heartbeat. Setup, environment variables and the
+quarterly restore drill are in [`infra/backup/README.md`](../infra/backup/README.md).
+Don't add a lifecycle rule to the bucket: the script prunes, and an age-based
+rule would delete the monthly backups.
 
-1. A Tigris bucket on Fly (`fly storage create`, name `climbos-backups`, private)
-   with a lifecycle rule deleting objects after 30 days. Tigris keeps the dumps
-   off Supabase, so a Supabase account problem can't take both copies.
-2. A scheduled Fly machine (`fly machine run --schedule daily`) from a small
-   image with `postgresql-client` (same major version as Supabase, check with
-   `select version()`), `age` and the AWS CLI. It runs
-   `pg_dump --format=custom --no-owner "$DATABASE_URL" | age -r "$BACKUP_AGE_RECIPIENT" | aws s3 cp - s3://climbos-backups/climbos-$(date +%F).dump.age`.
-3. Secrets on that machine: `DATABASE_URL` (a read-only role is enough),
-   `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`/`AWS_ENDPOINT_URL_S3` from
-   Tigris, and `BACKUP_AGE_RECIPIENT` (the public key; the private key stays
-   offline in the password manager).
-4. A heartbeat: Uptime Kuma "Push" monitor that the job calls after a
-   successful upload, alerting if a day is missed.
-5. A restore drill each quarter: download, `age -d`, `pg_restore` into a
-   scratch Supabase project, run the RLS tests' smoke checks, write the date in
-   `HANDOFF.md`.
+The worker's crontab also cleans up the database itself: `expire_stuck_ai_runs`
+(every 5 minutes: AI runs stuck for 15 minutes fail and get their credits
+back), `worker_cleanup` (nightly: expired cache, finished job requests after 30
+days) and `prune_old_rows` (nightly: webhook deliveries and attempts after 30
+days, failed ones after 90, rate-limit windows after an hour, read
+notifications after 180 days).
 
 ## 8. First production deploy checklist
 
@@ -270,4 +265,43 @@ public key to encrypt the dump. The planned approach:
    check it arrives without cookies, emails or query strings.
 8. Uptime Kuma and its monitors.
 9. Resend domain and webhook; Polar products and webhook (sandbox first).
-10. Record everything in `HANDOFF.md`.
+10. Backups: `infra/backup/README.md` set-up, first run, restore drill.
+11. Record everything in `HANDOFF.md`.
+
+## 9. Migration history script
+
+`scripts/migration-history.sh` does the repair from section 1 with checks, for
+a project whose migrations were applied by hand (today: `climbos-dev`, every
+migration up to the newest one applied in the SQL editor; check `HANDOFF.md`
+for which). It never runs a migration and is a dry run unless given `--apply`.
+
+```sh
+supabase login
+supabase link --project-ref ypoutybzrovnotpscrll          # climbos-dev
+# 1. Dry run: checks that every table and function those migrations create
+#    exists, shows the remote history, prints the repair command, shows what
+#    `db push` would still run, and checks drift.
+CHECK_DATABASE_URL='postgresql://postgres.<ref>:<password>@<pooler-host>:5432/postgres' \
+  scripts/migration-history.sh --through 20261129200000
+# 2. Record the history (CONFIRM_PROJECT_REF must equal the linked ref):
+CONFIRM_PROJECT_REF=ypoutybzrovnotpscrll CHECK_DATABASE_URL='...' \
+  scripts/migration-history.sh --through 20261129200000 --apply
+# 3. Apply whatever is left (it lists them first):
+supabase db push --dry-run && supabase db push
+```
+
+- Pick the versions: `--through <version>` (every local migration up to it),
+  `--all`, or a list of versions. With `CHECK_DATABASE_URL` set, any missing
+  table or function stops the repair (`--force` overrides, for an object a
+  later migration dropped on purpose). Without it, the list is trusted.
+- Drift check: `supabase db diff --linked --schema public` compares the
+  project's `public` schema with what the migration files build. It needs
+  Docker (a shadow database). Any SQL in its output means drift: exit code 3,
+  and the differences are printed. Turn wanted changes into a new migration
+  (`supabase db diff --linked --schema public -f <name>`) or undo them in the
+  project. `--skip-diff` skips it.
+- Exit codes: 0 fine, 1 refused or failed, 3 drift found.
+- `climbos-prod` never needs it: `supabase db push` on the empty project
+  records the history as it goes.
+- Type the database password only in your own terminal (leading space, so it
+  stays out of shell history).
