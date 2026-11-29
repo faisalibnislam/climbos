@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite, type Transaction } from "@electric-sql/pglite";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 
 const SUPABASE_SHIM = `
   create role anon nologin noinherit;
@@ -53,7 +54,8 @@ const SUPABASE_SHIM = `
 const MIGRATIONS = join(__dirname, "..", "supabase", "migrations");
 
 export async function freshDatabase(): Promise<PGlite> {
-  const db = new PGlite();
+  // pg_trgm is available on Supabase (in the extensions schema); the duplicate finder uses it.
+  const db = new PGlite({ extensions: { pg_trgm } });
   await db.exec(SUPABASE_SHIM);
   for (const file of readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort()) {
     await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));

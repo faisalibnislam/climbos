@@ -9,6 +9,7 @@ import { workspaceBySlug } from "@/lib/workspaces";
 import { EMAIL_BADGE } from "../companies/score-tone";
 import { PageSkeleton } from "../../page-header";
 import { ScrollToHash } from "../../scroll-to-hash";
+import { DuplicatesBanner } from "../duplicates/banner";
 
 export const metadata: Metadata = { title: "People" };
 
@@ -38,6 +39,9 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
 
   return (
     <div className="flex flex-col gap-4 p-6">
+      <Suspense fallback={null}>
+        <DuplicatesBanner slug={slug} workspaceId={ws.id} kind="people" />
+      </Suspense>
       {sp.erased === "1" ? (
         <p role="status" className="rounded-lg bg-sage-soft px-4 py-2 text-[13px] text-sage">Person erased. Their details are gone from this workspace.</p>
       ) : null}
