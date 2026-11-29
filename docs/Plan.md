@@ -289,15 +289,16 @@ Each slice is a complete loop for a real user, not a layer.
 |---|---|---|
 | 0. Foundation | Sign in with Google, create a workspace, answer the business-profile questions, invite teammates (owner, editor, viewer). Public site, pricing, privacy policy and terms live. Approvals inbox, credit ledger and Polar billing, notifications, audit log. Behind the scenes: error tracking, logs, monitoring, backups and a basic admin console. All platform approvals submitted. | spine, platform |
 | 1. Paste your URL | Paste a website and get an SEO and AI-search audit, a competitor snapshot and a ranked growth plan with evidence. Set a goal. Approve tasks. | 2, 10, goals |
-| 2. Measure | Connect Search Console and GA4, add the Climbos tracker, see daily numbers and the shared metrics, get a weekly report by email, and turn on the first automation recipes. See credit usage. | 5, 3 (recipes), usage screen |
-| 3. Money | Connect Shopify, WooCommerce or Stripe, or import a CSV. See profit by product, service or plan, competitor price alerts, forecasts and the scenario planner. | 8, 9 |
-| 4. Capture and convert | Run the CRM and pipeline, capture leads with Livoform forms and landing pages, send review requests, and message opted-in contacts by SMS and WhatsApp. | 4 (CRM, pipeline, reviews, SMS), 1 (forms), landing pages |
-| 5. Retain and learn | Send approved email journeys, plan everything on the content calendar with the brand kit, run experiments with the learning ledger, and see customer insight themes. | 4 (journeys), 11, 12, calendar, brand kit |
-| 6. Ads and social | Connect ad accounts, see CAC, ROAS and profit after ads, send real sales back to Meta and Google, launch and manage campaigns within spend caps, and post to social networks. | 7, 4 (social), creatives |
-| 7. Creators and outbound | Manage creators and affiliates end to end, research audiences, and prospect B2B leads with outreach from the owner's mailbox. | 6, 1 (outbound) |
-| 8. Power users | Build custom automations in Sim, run several client workspaces in agency mode, use the public API and webhooks, and ask Climbos questions from Claude or ChatGPT. | 3 (Sim), agency mode, API, MCP |
+| 2. Find leads | Run the CRM and pipeline; capture leads with Livoform forms; research audiences; describe your ideal customer and get qualified B2B prospects with reasons and verified work emails; send approved outreach from your own mailbox, with replies and "stop" handled. | 1 (outbound, forms, audience research), 4 (CRM, pipeline) |
+| 3. Creators and partners | Find and vet creators, run campaigns with briefs and deliverables, track results with links and codes, and manage affiliate and referral commissions and payouts. | 6, tracked links |
+| 4. Measure | Connect Search Console and GA4, add the Climbos tracker, see daily numbers and the shared metrics, get a weekly report by email, and turn on the first automation recipes. See credit usage. | 5, 3 (recipes), usage screen |
+| 5. Money | Connect Shopify, WooCommerce or Stripe, or import a CSV. See profit by product, service or plan, competitor price alerts, forecasts and the scenario planner. | 8, 9 |
+| 6. Convert | Publish landing pages, send review requests and draft review replies, and message opted-in contacts by SMS and WhatsApp. | landing pages, 4 (reviews, SMS) |
+| 7. Retain and learn | Send approved email journeys, plan everything on the content calendar with the brand kit, run experiments with the learning ledger, and see customer insight themes. | 4 (journeys), 11, 12, calendar, brand kit |
+| 8. Ads and social | Connect ad accounts, see CAC, ROAS and profit after ads, send real sales back to Meta and Google, launch and manage campaigns within spend caps, and post to social networks. | 7, 4 (social), creatives |
+| 9. Power users | Build custom automations in Sim, run several client workspaces in agency mode, use the public API and webhooks, and ask Climbos questions from Claude or ChatGPT. | 3 (Sim), agency mode, API, MCP |
 
-Slice 1 is chosen because it needs no platform approval, delivers something useful in minutes, and forces the spine and the AI benchmark to exist early. Slices 6 and 7 come late partly because they wait on the longest approvals (Meta ad management, Google Ads, each social network) and on the legal review of outbound.
+Slice 1 is chosen because it needs no platform approval, delivers something useful in minutes, and forces the spine and the AI benchmark to exist early. Finding leads and creators come next (owner decision, 2026-11-29): they are a main selling point and need no Meta or Google approval, only the legal review of outbound, which must be finished before slice 2 launches. Ads and social come late because they wait on the longest approvals (Meta ad management, Google Ads, each social network).
 
 ## 8. Risks
 
@@ -323,7 +324,7 @@ Every question from the first review is now decided (section 1). What remains ne
 2. **Prices and credit rates.** Set once slice 1 gives real AI and data costs per plan.
 3. **Polar usage metering** ?. Confirm it can sell credit packs and report balances the way the ledger needs.
 4. **Livoform webhook subscriptions.** Livoform needs an API endpoint that lets a connected app register its own webhook, so the owner doesn't have to paste a Climbos URL into Livoform. Polling covers the gap. Also open: whether Climbos plans include a Livoform plan.
-5. **Legal review of outbound.** Someone with data-protection expertise checks the UK and Canada rules for B2B outreach before module 1's outbound launches.
+5. **Legal review of outbound.** Someone with data-protection expertise checks the UK and Canada rules for B2B outreach. It is now on the critical path: it must be finished before slice 2 launches.
 6. **Trademark policy** for the Climbos name and logo.
 7. **Switch-over** of climbos.app from the earlier prototype, including what its users are told.
 
