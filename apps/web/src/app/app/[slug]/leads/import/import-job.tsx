@@ -1,0 +1,37 @@
+"use client";
+
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useJobRequest } from "@/lib/use-job-request";
+
+type Result = { added?: number; with_consent?: number; skipped?: { line: number; reason: string }[] };
+
+/** Follows a CSV import the worker is running and shows what it added. */
+export function ImportJob({ requestId }: { requestId: string }) {
+  const job = useJobRequest(requestId);
+  const router = useRouter();
+  const finished = job.state === "done" || job.state === "failed";
+  useEffect(() => {
+    if (finished) router.refresh();
+  }, [finished, router]);
+
+  if (job.state === "failed") return <p className="text-xs text-red">{job.error}</p>;
+  if (job.state !== "done") return <p className="text-xs text-fg-3">Importing in the background. You can leave this page; the rows appear in your leads when it finishes.</p>;
+  const r = (job.result ?? {}) as Result;
+  const skipped = r.skipped ?? [];
+  return (
+    <div className="flex flex-col gap-1 text-xs text-fg-2">
+      <p className="text-sage">Done: {r.added ?? 0} added{typeof r.with_consent === "number" && r.with_consent ? `, ${r.with_consent} with consent stated in the file` : ""}.</p>
+      {skipped.length ? (
+        <details>
+          <summary className="cursor-pointer text-fg-3">{skipped.length} more rows skipped</summary>
+          <ul className="mt-1 flex flex-col gap-0.5 text-fg-3">
+            {skipped.slice(0, 50).map((s, i) => (
+              <li key={i}>{s.reason}</li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </div>
+  );
+}

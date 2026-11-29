@@ -25,7 +25,7 @@ export function costLabel(feature: AiFeature, mode: AiMode): string {
 
 /**
  * A button that runs one AI feature. It shows the credit cost before
- * running, and a "Coming soon" state while AI isn't available to the workspace.
+ * running. While AI isn't available it shows one quiet note instead of a dead button.
  */
 export function AiButton({
   slug,
@@ -46,14 +46,7 @@ export function AiButton({
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(ACTIONS[feature], undefined);
   const text = label ?? AI_FEATURES[feature].label;
-  if (mode === "off") {
-    return (
-      <span className="inline-flex items-center gap-2 text-xs text-fg-3" title="AI features are coming soon for your workspace.">
-        <Button type="button" size="sm" variant="secondary" disabled aria-disabled="true"><IconSpark /> {text}</Button>
-        Coming soon
-      </span>
-    );
-  }
+  if (mode === "off") return <AiComingSoon />;
   return (
     <form action={action} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="slug" value={slug} />
@@ -64,5 +57,13 @@ export function AiButton({
       <span className="text-xs text-fg-3">{costLabel(feature, mode)}</span>
       {state?.error ? <ErrorText>{state.error}</ErrorText> : null}
     </form>
+  );
+}
+
+export function AiComingSoon() {
+  return (
+    <p className="inline-flex items-center gap-1.5 text-xs text-fg-3">
+      <IconSpark /> AI help is coming soon.
+    </p>
   );
 }

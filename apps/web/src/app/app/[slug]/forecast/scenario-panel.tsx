@@ -30,7 +30,7 @@ function Slider({ label, value, onChange, min, max, step, suffix, hint }: { labe
   );
 }
 
-export function ScenarioPanel({ base, currency }: { base: ScenarioInputs; currency: string | null }) {
+export function ScenarioPanel({ base, currency, storeReady = true }: { base: ScenarioInputs; currency: string | null; storeReady?: boolean }) {
   const [visitorsPct, setVisitors] = useState(0);
   const [conversionRatePct, setConversion] = useState(0);
   const [aovPct, setAov] = useState(0);
@@ -42,7 +42,9 @@ export function ScenarioPanel({ base, currency }: { base: ScenarioInputs; curren
     return (
       <Card className="flex flex-col gap-1 p-4">
         <h2 className="text-[13px] font-medium">What if…</h2>
-        <p className="text-xs text-fg-3">The scenario planner needs orders and revenue from the last {base.days} days. Connect and sync a store or Stripe on Money.</p>
+        <p className="text-xs text-fg-3">{storeReady
+            ? `Try what-if changes once there are orders and sales from the last ${base.days} days. Connect your store or payments on Money and sync.`
+            : "Try what-if changes once store connections arrive. They're coming soon."}</p>
       </Card>
     );
   }

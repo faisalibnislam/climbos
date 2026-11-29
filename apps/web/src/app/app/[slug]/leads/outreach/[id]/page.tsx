@@ -10,6 +10,8 @@ import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../../page-header";
 import { RequestApprovalButton, StepsForm } from "../outreach-forms";
 import { BATCH_STATUS, ITEM_TONE } from "../status";
+import { SendCheck } from "./send-check";
+import { managedOutreachEnabled } from "@/lib/outreach-managed";
 
 export const metadata: Metadata = { title: "Outreach batch" };
 
@@ -31,6 +33,7 @@ type Item = {
   vars: OutreachVars;
   status: OutreachItemStatus;
   outcome: string | null;
+  send_token: string | null;
   reply_excerpt: string | null;
   emailed_at: string | null;
   replied_at: string | null;
@@ -48,7 +51,7 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
     supabase.from("outreach_batches").select("id, name, status, steps, list_id, approval_id, last_error, approved_at, started_at, finished_at, channel, sender_address, lead_lists(name)").eq("id", id).eq("workspace_id", ws.id).maybeSingle(),
     supabase
       .from("outreach_items")
-      .select("id, contact_id, email, linkedin_url, vars, status, outcome, reply_excerpt, emailed_at, replied_at")
+      .select("id, contact_id, email, linkedin_url, vars, status, outcome, send_token, reply_excerpt, emailed_at, replied_at")
       .eq("batch_id", id)
       .eq("workspace_id", ws.id)
       .order("created_at")
@@ -67,13 +70,15 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
   const sample = items[0];
   const preview = steps.length && sample ? composeEmails(steps, sample.vars ?? {}, footer, { unsubscribeUrl: "https://climbos.app/u/preview" }) : null;
   // Decided batches go out the way they were approved; drafts the way the workspace sends now.
-  const channel = (batch.channel as OutreachChannel | null) ?? (sending.mode === "own" ? (sending.provider ?? null) : sending.mode === "managed" ? "managed" : null);
+  // Managed sending only counts for drafts while the platform has it switched on.
+  const managedOn = sending.mode === "managed" && (await managedOutreachEnabled());
+  const channel = (batch.channel as OutreachChannel | null) ?? (sending.mode === "own" ? (sending.provider ?? null) : managedOn ? "managed" : null);
   const fromLine =
     channel === "managed"
       ? `through ${CHANNEL_LABEL.managed}, as “${managedFromName(footer.senderName)}”`
       : channel
         ? `from ${batch.sender_address ?? sending.address ?? "your mailbox"} (${CHANNEL_LABEL[channel]})`
-        : "once sending is set up";
+        : "once you connect Gmail or Outlook";
   const missing = steps.length ? Object.entries(missingCounts(steps, items.map((i) => i.vars ?? {}))) : [];
 
   const byStatus = new Map<string, number>();
@@ -235,7 +240,11 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
                 </td>
                 <td className="px-4 py-2.5">
                   <Pill tone={ITEM_TONE[i.status] ?? "neutral"}>{ITEM_STATUS_LABEL[i.status] ?? i.status}</Pill>
-                  <p className="text-xs text-fg-3">{day(i.replied_at) ?? day(i.emailed_at) ?? (i.outcome ? i.outcome.replaceAll("_", " ") : "")}</p>
+                  {i.send_token && i.outcome === "check_sent_folder" ? (
+                    <SendCheck slug={slug} itemId={i.id} canEdit={ws.role !== "viewer"} />
+                  ) : (
+                    <p className="text-xs text-fg-3">{day(i.replied_at) ?? day(i.emailed_at) ?? (i.outcome ? i.outcome.replaceAll("_", " ") : "")}</p>
+                  )}
                 </td>
                 <td className="max-w-80 px-4 py-2.5 text-xs text-fg-2">{i.reply_excerpt ? <p className="line-clamp-3 whitespace-pre-wrap">{i.reply_excerpt}</p> : null}</td>
                 {editable ? (

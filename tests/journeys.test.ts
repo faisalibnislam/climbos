@@ -201,11 +201,13 @@ describe("journeys", () => {
       tx.query("insert into public.journey_enrollments (workspace_id, journey_id, contact_id, created_by) values ($1, $2, $3, $4)", [ws, journey, other, owner]),
     );
     // Wrong workspace: nothing happens.
-    expect((await one<{ name: string | null }>({ role: "anon" }, "select public.unsubscribe_contact($1, $2) as name", [rivalWs, other])).name).toBeNull();
-    const name = (await one<{ name: string }>({ role: "anon" }, "select public.unsubscribe_contact($1, $2) as name", [ws, other])).name;
+    expect((await one<{ name: string | null }>({ role: "service_role" }, "select public.unsubscribe_contact($1, $2) as name", [rivalWs, other])).name).toBeNull();
+    const name = (await one<{ name: string }>({ role: "service_role" }, "select public.unsubscribe_contact($1, $2) as name", [ws, other])).name;
     expect(name).toBe("acme");
     // Idempotent.
-    await as(db, { role: "anon" }, (tx) => tx.query("select public.unsubscribe_contact($1, $2)", [ws, other]));
+    await as(db, { role: "service_role" }, (tx) => tx.query("select public.unsubscribe_contact($1, $2)", [ws, other]));
+    // The unsubscribe link goes through the server (service role), never anon directly.
+    await expect(as(db, { role: "anon" }, (tx) => tx.query("select public.unsubscribe_contact($1, $2)", [ws, other]))).rejects.toThrow(/permission denied/);
 
     const out = await as(db, { userId: owner }, async (tx) => ({
       unsubscribed: (await tx.query<{ u: string | null }>("select unsubscribed_at as u from public.contacts where id = $1", [other])).rows[0].u !== null,
@@ -216,7 +218,7 @@ describe("journeys", () => {
 
     await expect(
       as(db, { userId: owner }, (tx) => tx.query("update public.contacts set unsubscribed_at = null where id = $1", [other])),
-    ).rejects.toThrow(/opt in again themselves/);
+    ).rejects.toThrow(/opt in again themselves|permission denied/);
     // Anon can't read anything.
     await expect(as(db, { role: "anon" }, (tx) => tx.query("select * from public.journeys"))).rejects.toThrow(/permission denied/);
   });

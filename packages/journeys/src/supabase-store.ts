@@ -2,10 +2,23 @@
 // app's lib/supabase/admin.ts, or the worker's SUPABASE_URL and
 // SUPABASE_SECRET_KEY): claim_due_enrollments and receipt writes are not
 // open to signed-in users.
+//
+// Every Supabase error throws. Reading nothing because a query failed would
+// look like "no suppression", "no receipts" or "contact deleted", so the
+// runner would send when it shouldn't or stop for good; a thrown error makes
+// it defer the enrollment and try again.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Contact } from "@climbos/messaging";
 import type { ClaimedEnrollment, ReceiptRow, ReceiptStatus, RunnerJourney, RunnerStore } from "./runner";
 import { journeyFromRows, type JourneyRow, type SenderDefaults, type StepRow } from "./rows";
+
+type Failed = { error: { message: string } | null };
+
+/** Throws when Supabase reported an error. */
+function must<T extends Failed>(what: string, res: T): T {
+  if (res.error) throw new Error(`Couldn't ${what}: ${res.error.message}`);
+  return res;
+}
 
 export function supabaseRunnerStore(db: SupabaseClient): RunnerStore {
   return {
@@ -25,24 +38,30 @@ export function supabaseRunnerStore(db: SupabaseClient): RunnerStore {
     },
 
     async loadJourney(journeyId) {
-      const { data: j } = await db.from("journeys").select("*, workspaces(name)").eq("id", journeyId).maybeSingle();
+      const { data: j } = must("load the journey", await db.from("journeys").select("*, workspaces(name)").eq("id", journeyId).maybeSingle());
       if (!j) return null;
-      const { data: steps } = await db.from("journey_steps").select("*").eq("journey_id", journeyId).order("position").order("created_at");
+      const { data: steps } = must("load the journey's steps", await db.from("journey_steps").select("*").eq("journey_id", journeyId).order("position").order("created_at"));
       const business = (j.workspaces as { name: string } | null)?.name ?? "";
       // The business profile's sender name and postal address fill what the journey leaves empty.
-      const { data: profile } = await db.from("business_profiles").select("sender_name, postal_address").eq("workspace_id", j.workspace_id).maybeSingle();
+      const { data: profile } = must(
+        "load the business profile",
+        await db.from("business_profiles").select("sender_name, postal_address").eq("workspace_id", j.workspace_id).maybeSingle(),
+      );
       // The workspace's own verified domain, when it has one (sending_domains).
-      const { data: own } = await db.rpc("workspace_from_address", { ws: j.workspace_id });
+      const { data: own } = must("look up the sending domain", await db.rpc("workspace_from_address", { ws: j.workspace_id }));
       const fromEmail = typeof own === "string" && own ? own : null;
       return { ...journeyFromRows(j as JourneyRow, (steps ?? []) as StepRow[], business, (profile ?? {}) as SenderDefaults), fromEmail } as RunnerJourney;
     },
 
     async loadContact(contactId) {
-      const { data: c } = await db
-        .from("contacts")
-        .select("id, workspace_id, full_name, email, phone, consent, kind, unsubscribed_at, companies(country)")
-        .eq("id", contactId)
-        .maybeSingle();
+      const { data: c } = must(
+        "load the contact",
+        await db
+          .from("contacts")
+          .select("id, workspace_id, full_name, email, phone, consent, kind, unsubscribed_at, marketing_channels, companies(country)")
+          .eq("id", contactId)
+          .maybeSingle(),
+      );
       if (!c) return null;
       const contact: Contact = {
         id: c.id,
@@ -53,25 +72,30 @@ export function supabaseRunnerStore(db: SupabaseClient): RunnerStore {
         kind: c.kind,
         country: (c.companies as unknown as { country: string | null } | null)?.country ?? null,
         unsubscribed: c.unsubscribed_at !== null,
+        marketingChannels: (c.marketing_channels as Contact["marketingChannels"]) ?? null,
       };
       let suppressed = false;
       if (c.email) {
         const email = c.email.toLowerCase();
-        const { count } = await db
-          .from("suppressions")
-          .select("id", { count: "exact", head: true })
-          .eq("workspace_id", c.workspace_id)
-          .in("value", [email, email.split("@")[1] ?? email]);
-        suppressed = (count ?? 0) > 0;
+        const { count } = must(
+          "check the do-not-contact list",
+          await db
+            .from("suppressions")
+            .select("id", { count: "exact", head: true })
+            .eq("workspace_id", c.workspace_id)
+            .in("value", [email, email.split("@")[1] ?? email]),
+        );
+        if (count == null) throw new Error("Couldn't check the do-not-contact list: no count came back.");
+        suppressed = count > 0;
       }
       return { contact, suppressed };
     },
 
     async receipts(enrollmentId) {
-      const { data } = await db
-        .from("message_receipts")
-        .select("id, step_id, status, sent_at, created_at, opened_at")
-        .eq("enrollment_id", enrollmentId);
+      const { data } = must(
+        "load the receipts",
+        await db.from("message_receipts").select("id, step_id, status, sent_at, created_at, opened_at").eq("enrollment_id", enrollmentId),
+      );
       return (data ?? []).map(
         (r): ReceiptRow => ({
           id: r.id,
@@ -87,13 +111,17 @@ export function supabaseRunnerStore(db: SupabaseClient): RunnerStore {
     async stats(workspaceId, windowHours) {
       const since = new Date(Date.now() - windowHours * 3_600_000).toISOString();
       const count = async (statuses: string[]) => {
-        const { count } = await db
-          .from("message_receipts")
-          .select("id", { count: "exact", head: true })
-          .eq("workspace_id", workspaceId)
-          .in("status", statuses)
-          .gte("created_at", since);
-        return count ?? 0;
+        const { count } = must(
+          "count recent messages",
+          await db
+            .from("message_receipts")
+            .select("id", { count: "exact", head: true })
+            .eq("workspace_id", workspaceId)
+            .in("status", statuses)
+            .gte("created_at", since),
+        );
+        if (count == null) throw new Error("Couldn't count recent messages: no count came back.");
+        return count;
       };
       const [sentOnly, bounced, complaints] = await Promise.all([count(["sent"]), count(["bounced"]), count(["complained"])]);
       // Bounced and complained messages were sent too.
@@ -120,7 +148,7 @@ export function supabaseRunnerStore(db: SupabaseClient): RunnerStore {
         .single();
       if (data) return { id: data.id, status: data.status as ReceiptStatus, created: true };
       if (error?.code !== "23505") throw new Error(`Couldn't write the receipt: ${error?.message}`);
-      const { data: existing } = await db.from("message_receipts").select("id, status").eq("idempotency_key", r.idempotencyKey).single();
+      const { data: existing } = must("read the existing receipt", await db.from("message_receipts").select("id, status").eq("idempotency_key", r.idempotencyKey).single());
       if (!existing) throw new Error("Couldn't read the existing receipt.");
       return { id: existing.id, status: existing.status as ReceiptStatus, created: false };
     },
@@ -147,6 +175,7 @@ export function supabaseRunnerStore(db: SupabaseClient): RunnerStore {
           ...(patch.state ? { state: patch.state } : {}),
           ...(patch.stateReason !== undefined ? { state_reason: patch.stateReason } : {}),
           next_send_at: patch.nextSendAt,
+          ...(patch.attempts !== undefined ? { attempts: patch.attempts } : {}),
           locked_until: null,
         })
         .eq("id", id);
@@ -154,7 +183,7 @@ export function supabaseRunnerStore(db: SupabaseClient): RunnerStore {
     },
 
     async pauseJourney(id, reason) {
-      await db.from("journeys").update({ status: "paused", paused_reason: reason, activation_approval_id: null }).eq("id", id).eq("status", "active");
+      must("pause the journey", await db.from("journeys").update({ status: "paused", paused_reason: reason, activation_approval_id: null }).eq("id", id).eq("status", "active"));
     },
   };
 }

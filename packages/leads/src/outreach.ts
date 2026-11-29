@@ -95,7 +95,11 @@ export function composeEmails(
   const subject = take(steps[0]?.subject ?? "").replace(/\s+/g, " ").trim();
   const sign = `${footer.senderName.trim()}\n${footer.postalAddress.trim()}`;
   const optOut = opts.unsubscribeUrl ? `\n\n${unsubscribeLine(opts.unsubscribeUrl)}` : "";
-  const bodies = steps.map((s) => `${take(s.body).trim()}\n\n--\n${sign}${optOut}`);
+  // The first email says where the address was found and how to object (outreach_items.vars.notice,
+  // written by create_outreach_batch, migration 20261129320000).
+  const notice = (vars as Record<string, unknown>).notice;
+  const told = typeof notice === "string" && notice.trim() ? `\n\n${notice.trim().slice(0, 600)}` : "";
+  const bodies = steps.map((s, i) => `${take(s.body).trim()}\n\n--\n${sign}${i === 0 ? told : ""}${optOut}`);
   if (missing.size) return { missing: [...missing] };
   return { subject, bodies };
 }

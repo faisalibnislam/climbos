@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
   const slug = request.nextUrl.searchParams.get("ws") ?? "";
   const ws = await workspaceBySlug(slug);
   const origin = request.nextUrl.origin;
-  if (!ws || ws.role === "viewer") return NextResponse.redirect(new URL("/app", origin));
+  if (!ws || ws.role !== "owner") return NextResponse.redirect(new URL("/app", origin));
   if (!googleAdsConfigured()) return NextResponse.redirect(new URL(`/app/${ws.slug}/ads/accounts?error=google-not-configured`, origin));
   const { state, cookie } = newAdsState(ws.slug, "google");
   (await cookies()).set(ADS_STATE_COOKIE, cookie, { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https"), maxAge: 600, path: ADS_STATE_PATH });

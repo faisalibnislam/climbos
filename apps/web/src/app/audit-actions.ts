@@ -9,6 +9,7 @@ import { deliverPendingPush, pushConfigured } from "@/lib/push";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
+import { userMessage } from "@/lib/db-errors";
 
 /** requestId is set when the audit was handed to the worker; the form follows it. */
 export type AuditState = (NonNullable<FormState> & { requestId?: string }) | undefined;
@@ -29,7 +30,7 @@ export async function runAudit(_: AuditState, fd: FormData): Promise<AuditState>
 
   const supabase = await createClient();
   const { data: auditId, error: startError } = await supabase.rpc("start_site_audit", { ws: ws.id, site_url: url });
-  if (startError || !auditId) return { error: startError?.message ?? "We couldn't start the audit." };
+  if (startError || !auditId) return { error: userMessage(startError, "We couldn't start the audit.") };
 
   if (workerEnabled()) {
     const { data: requestId, error } = await supabase.rpc("enqueue_job", {
@@ -40,7 +41,7 @@ export async function runAudit(_: AuditState, fd: FormData): Promise<AuditState>
     if (error || !requestId) {
       await supabase.rpc("fail_site_audit", { audit_id: auditId, message: "We couldn't start the audit. Please try again." });
       refresh();
-      return { error: error?.message ?? "We couldn't start the audit." };
+      return { error: userMessage(error, "We couldn't start the audit.") };
     }
     refresh();
     return { ok: "Audit started.", requestId: String(requestId) };

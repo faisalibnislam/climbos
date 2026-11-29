@@ -1,11 +1,16 @@
 import "server-only";
+import { cache } from "react";
 import { createClient, currentUser } from "@/lib/supabase/server";
 
 export type Role = "owner" | "editor" | "viewer";
 export type Workspace = { id: string; name: string; slug: string; plan: string };
 
-/** Workspaces the signed-in user belongs to, oldest first. Row-level security limits the rows. */
-export async function myWorkspaces(): Promise<(Workspace & { role: Role })[]> {
+/**
+ * Workspaces the signed-in user belongs to, oldest first. Row-level security
+ * limits the rows. Cached for the request: the sidebar, the page and
+ * workspaceBySlug() share one query.
+ */
+export const myWorkspaces = cache(async (): Promise<(Workspace & { role: Role })[]> => {
   const user = await currentUser();
   if (!user) return [];
   const supabase = await createClient();
@@ -18,7 +23,7 @@ export async function myWorkspaces(): Promise<(Workspace & { role: Role })[]> {
     const ws = row.workspaces as unknown as Workspace | null;
     return ws ? [{ ...ws, role: row.role as Role }] : [];
   });
-}
+});
 
 /** The workspace with this slug if the user is a member, with their role; otherwise null. */
 export async function workspaceBySlug(slug: string): Promise<(Workspace & { role: Role }) | null> {

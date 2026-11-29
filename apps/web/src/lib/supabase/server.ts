@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
@@ -27,11 +28,15 @@ export async function createClient() {
   });
 }
 
-/** The signed-in user's id and email, verified against the project's signing keys, or null. */
-export async function currentUser() {
+/**
+ * The signed-in user's id and email, verified against the project's signing
+ * keys, or null. Cached for the request, so the layout, sidebar and page share
+ * one check.
+ */
+export const currentUser = cache(async () => {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims;
   if (!claims?.sub) return null;
   return { id: claims.sub, email: (claims.email as string | undefined) ?? null };
-}
+});

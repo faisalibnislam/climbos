@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
+import { latestOpenPlanItems } from "../../plan/latest-items";
 import { NewExperimentForm } from "./new-experiment-form";
 
 export const metadata: Metadata = { title: "New experiment" };
@@ -22,14 +23,7 @@ async function NewExperimentContent({ params }: { params: Promise<{ slug: string
   const ws = await workspaceBySlug(slug);
   if (!ws || ws.role === "viewer") notFound();
   const supabase = await createClient();
-  const { data: items } = await supabase
-    .from("plan_items")
-    .select("id, title, status")
-    .eq("workspace_id", ws.id)
-    .in("status", ["suggested", "accepted"])
-    .order("created_at", { ascending: false })
-    .order("rank")
-    .limit(40);
+  const items = await latestOpenPlanItems(supabase, ws.id, 40);
 
   return (
     <div className="flex flex-col gap-6 p-6">
@@ -38,7 +32,7 @@ async function NewExperimentContent({ params }: { params: Promise<{ slug: string
         <h1 className="text-xl tracking-tight">Plan an experiment</h1>
         <p className="text-[13px] text-fg-2">Decide what you&apos;re testing, what counts as a win and how long it needs, before anything changes.</p>
       </div>
-      <NewExperimentForm slug={slug} planItems={(items ?? []).map((i) => ({ id: i.id, title: i.title }))} />
+      <NewExperimentForm slug={slug} planItems={items.map((i) => ({ id: i.id, title: i.title }))} />
     </div>
   );
 }

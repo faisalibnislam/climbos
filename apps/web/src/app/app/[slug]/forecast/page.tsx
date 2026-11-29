@@ -8,7 +8,9 @@ import { IconTrend } from "@/components/icons";
 import { ForecastChart } from "@/components/charts";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
-import { dailyTotals, formatMoney, isCommerceProvider, isoDay, loadFacts, preferCommerce, shiftDay, sumFact, type CommerceSettings } from "@/lib/money";
+import { dailyTotals, forecastHistoryDays, formatMoney, isCommerceProvider, isoDay, loadFacts, preferCommerce, shiftDay, sumFact, type CommerceSettings } from "@/lib/money";
+import { commerceAvailability } from "@/lib/commerce-connect";
+import { StoreComingSoon } from "@/components/store-coming-soon";
 import { PageHeader, PageSkeleton } from "../page-header";
 import { ScenarioPanel, type ScenarioInputs } from "./scenario-panel";
 
@@ -51,10 +53,15 @@ async function ForecastContent({ params, searchParams }: Props) {
   if (!ws) notFound();
 
   const today = isoDay(new Date());
+  const storeAvail = commerceAvailability();
+  const storeReady = storeAvail.shopify || storeAvail.woocommerce || storeAvail.stripe;
   const supabase = await createClient();
+  const horizon = HORIZONS.find((h) => String(h) === sp.h) ?? 90;
+  // As much history as the model uses for this horizon (its backtest covers up to a
+  // third of the series), not always a year.
   const [{ data: conns }, rawFacts] = await Promise.all([
     supabase.from("connections").select("provider, settings").eq("workspace_id", ws.id),
-    loadFacts(supabase, ws.id, shiftDay(today, -365)),
+    loadFacts(supabase, ws.id, shiftDay(today, -forecastHistoryDays(horizon, SHOWN_HISTORY))),
   ]);
   // Today's numbers are still arriving, so they'd drag every forecast down.
   const facts = preferCommerce(rawFacts).facts.filter((f) => f.date < today);
@@ -62,7 +69,6 @@ async function ForecastContent({ params, searchParams }: Props) {
 
   const available = CHOICES.filter((c) => facts.some((f) => f.metric === c.id));
   const choice = available.find((c) => c.id === sp.metric) ?? available[0] ?? CHOICES[0];
-  const horizon = HORIZONS.find((h) => String(h) === sp.h) ?? 90;
   const money = "money" in choice && choice.money;
   const fmt = (v: number) => (money ? formatMoney(v, currency, true) : Math.round(v).toLocaleString("en-GB", Math.abs(v) >= 10_000 ? { notation: "compact" } : undefined));
   const history = dailyTotals(facts, choice.id);
@@ -87,12 +93,24 @@ async function ForecastContent({ params, searchParams }: Props) {
       <PageHeader title="Forecast" subtitle="Where your numbers are heading, with honest ranges, and what changes if you move the levers." />
       <div className="flex flex-col gap-6 p-6">
         {!available.length ? (
-          <EmptyState
-            icon={<IconTrend />}
-            title="Nothing to forecast yet"
-            body="Forecasts use your daily numbers. Connect a store or Stripe on Money, or Google Analytics on Measure, and sync."
-            action={<ButtonLink href={`/app/${slug}/money`}>Go to Money</ButtonLink>}
-          />
+          storeReady ? (
+            <EmptyState
+              icon={<IconTrend />}
+              title="Nothing to forecast yet"
+              body="Forecasts use your daily numbers. Connect your store or payments on Money, or your website stats on Measure, and sync."
+              action={<ButtonLink href={`/app/${slug}/money`}>Go to Money</ButtonLink>}
+            />
+          ) : (
+            <>
+              <StoreComingSoon />
+              <EmptyState
+                icon={<IconTrend />}
+                title="Nothing to forecast yet"
+                body="Forecasts use your daily numbers. Once your website visits come in on Measure, forecasts for them show up here."
+                action={<ButtonLink href={`/app/${slug}/measure`} variant="secondary">Go to Measure</ButtonLink>}
+              />
+            </>
+          )
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -138,7 +156,7 @@ async function ForecastContent({ params, searchParams }: Props) {
               </Card>
             )}
 
-            <ScenarioPanel base={base} currency={currency} />
+            <ScenarioPanel base={base} currency={currency} storeReady={storeReady} />
           </>
         )}
       </div>
@@ -168,14 +186,13 @@ function ForecastCard({ result, history, horizon, label, fmt }: { result: Foreca
           <span className="text-xs text-fg-3">80% likely. 95%: {fmt(last.low95)} – {fmt(last.high95)}</span>
         </div>
         <div className="flex flex-col gap-1">
-          <Eyebrow>Method</Eyebrow>
+          <Eyebrow>How reliable</Eyebrow>
           <span className="flex items-center gap-2 text-[13px] font-medium">
-            {method.name}
-            {mase !== null ? <Pill tone={mase < 1 ? "good" : "warn"}>MASE {mase.toFixed(2)}</Pill> : <Pill>No backtest</Pill>}
+            {mase === null ? <Pill>Not tested yet</Pill> : mase < 1 ? <Pill tone="good">Good guide</Pill> : <Pill tone="warn">Rough guide</Pill>}
           </span>
           <span className="text-xs text-fg-3">
-            It {method.about}. Picked from four methods by testing each on your own history ({result.backtest.folds} test runs).
-            {mase !== null ? (mase < 1 ? " A MASE under 1 beats simply repeating the past." : " A MASE of 1 or more means it barely beats repeating the past, so treat this as rough.") : ""}
+            climbOS tried four ways of forecasting on your own past numbers and picked the one that guessed best. This one {method.about}.
+            {mase !== null && mase >= 1 ? " It only just beats repeating the past, so treat it as rough." : ""}
           </span>
         </div>
       </div>

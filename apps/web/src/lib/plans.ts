@@ -29,7 +29,7 @@ export const PLANS: Plan[] = [
     priceUsd: 0,
     monthlyCredits: 0,
     blurb: "Try the growth plan and the tools that need no paid data.",
-    features: ["Every tool that needs no paid data", "Use your own AI key"],
+    features: ["Every tool that needs no paid data", "Your growth plan and audit"],
   },
   {
     id: "starter",

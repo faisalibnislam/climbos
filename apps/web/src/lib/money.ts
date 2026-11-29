@@ -38,29 +38,38 @@ export type CommerceSettings = {
   };
 };
 
-type FactRow = { date: string; metric: string; dimension: string; value: number | string; source: string };
+/** [date, metric, dimension, source, value], as fact_totals() returns them. */
+type FactTuple = [string, string, string, string, number | string];
 
-const PAGE = 1000;
-const MAX_ROWS = 50_000;
+/**
+ * Undimensioned (total) daily facts for a workspace from `since` (to `until`),
+ * in one call to fact_totals(), which returns them as a single value, so no
+ * paging and no row cap. `long` adds older days for a few metrics only (the
+ * 12-month LTV window needs revenue, refunds, orders, new customers and COGS).
+ */
+export async function loadFacts(
+  supabase: SupabaseClient,
+  workspaceId: string,
+  since: string,
+  opts: { until?: string; long?: { since: string; metrics: readonly string[] } } = {},
+): Promise<Fact[]> {
+  const { data, error } = await supabase.rpc("fact_totals", {
+    ws: workspaceId,
+    since,
+    until: opts.until ?? null,
+    long_since: opts.long && opts.long.since < since ? opts.long.since : null,
+    long_metrics: opts.long ? [...opts.long.metrics] : null,
+  });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as FactTuple[]).map(([date, metric, dimension, source, value]) => ({ date, metric, dimension, value: Number(value), source }));
+}
 
-/** Undimensioned (total) daily facts for a workspace since a date, paged past the API's row cap. */
-export async function loadFacts(supabase: SupabaseClient, workspaceId: string, since: string): Promise<Fact[]> {
-  const out: Fact[] = [];
-  for (let at = 0; at < MAX_ROWS; at += PAGE) {
-    const { data, error } = await supabase
-      .from("daily_facts")
-      .select("date, metric, dimension, value, source")
-      .eq("workspace_id", workspaceId)
-      .eq("dimension", "")
-      .gte("date", since)
-      .order("date")
-      .order("metric")
-      .range(at, at + PAGE - 1);
-    if (error) throw new Error(error.message);
-    for (const r of (data ?? []) as FactRow[]) out.push({ date: r.date, metric: r.metric, dimension: r.dimension, value: Number(r.value), source: r.source });
-    if (!data || data.length < PAGE) break;
-  }
-  return out;
+/** The facts the LTV metric reads over its 12-month window. */
+export const LTV_METRICS = ["revenue", "refunds", "orders", "new_customers", "cogs"] as const;
+
+/** How many days of history a forecast needs: what the chart shows, and three times the horizon so the backtest covers it (at most a year). */
+export function forecastHistoryDays(horizon: number, shown: number): number {
+  return Math.min(365, Math.max(shown, 3 * horizon, 56));
 }
 
 /**

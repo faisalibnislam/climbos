@@ -1,8 +1,8 @@
 // WooCommerce connector: REST API v3 (/wp-json/wc/v3), read-only key.
 //
 // Auth is HTTP Basic with the consumer key and secret, which WooCommerce only
-// accepts over HTTPS, so plain http:// sites are refused (localhost excepted,
-// for development). Pagination is page/per_page; we stop at X-WP-TotalPages,
+// accepts over HTTPS, so plain http:// sites are refused, as are IP literals,
+// ports and local names. Pagination is page/per_page; we stop at X-WP-TotalPages,
 // or when a page comes back shorter than per_page.
 //
 // WooCommerce has no built-in product cost. We read the common cost-of-goods
@@ -141,9 +141,12 @@ export function wooOrder(o: WooOrder): Order {
 
 export function woocommerce(opts: WooCommerceOptions): Connector {
   const site = new URL(opts.siteUrl);
-  const local = site.hostname === "localhost" || site.hostname === "127.0.0.1";
-  if (site.protocol !== "https:" && !local) {
+  if (site.protocol !== "https:") {
     throw new Error("WooCommerce keys are only sent over HTTPS; the site URL must start with https://");
+  }
+  const host = site.hostname.toLowerCase();
+  if (site.port || site.username || site.password || !host.includes(".") || /^[\d.]+$/.test(host) || host.startsWith("[") || /(^|\.)(localhost|local|internal|test)$/.test(host)) {
+    throw new Error("WooCommerce keys are only sent to a public store address.");
   }
   const base = `${site.origin}${site.pathname.replace(/\/+$/, "")}/wp-json/wc/v3`;
   const auth = `Basic ${Buffer.from(`${opts.consumerKey}:${opts.consumerSecret}`).toString("base64")}`;

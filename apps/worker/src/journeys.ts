@@ -15,7 +15,7 @@ export function makeRunDue(config: JourneysConfig, log: Log, env: NodeJS.Process
   const store = supabaseRunnerStore(db);
   const sender = defaultSender(env);
   log.info("journey runner ready", { mode: sender.mode });
-  return async (now: Date): Promise<{ sent: number; summary: RunSummary }> => {
+  return async (now: Date, signal?: AbortSignal): Promise<{ sent: number; summary: RunSummary }> => {
     const maxPerDay = await journeyDailyCap(db);
     const summary = await runJourneys({
       store,
@@ -25,6 +25,7 @@ export function makeRunDue(config: JourneysConfig, log: Log, env: NodeJS.Process
       appUrl: config.appUrl,
       fromEmail: config.fromEmail,
       now: () => now,
+      shouldStop: () => signal?.aborted === true,
     });
     if (summary.claimed > 0 || summary.paused.length > 0) log.info("journey tick", { ...summary });
     return { sent: summary.sent, summary };
@@ -38,7 +39,8 @@ export function makeRunDue(config: JourneysConfig, log: Log, env: NodeJS.Process
  */
 async function journeyDailyCap(db: SupabaseClient): Promise<number | null> {
   const { data, error } = await db.rpc("platform_defaults");
-  if (error) return null;
+  // Don't guess at the cap: a tick that can't read it waits for the next one.
+  if (error) throw new Error(`Couldn't read the platform's journey cap: ${error.message}`);
   const cap = (data as { journey_daily_cap?: unknown } | null)?.journey_daily_cap;
   return typeof cap === "number" && Number.isInteger(cap) && cap > 0 ? cap : null;
 }

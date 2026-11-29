@@ -17,6 +17,10 @@ describe("security headers", () => {
     expect(csp).not.toContain("key@");
   });
 
+  it("lets browser-made media previews play", () => {
+    expect(contentSecurityPolicy(env)).toContain("media-src 'self' blob: https:");
+  });
+
   it("sends HSTS outside development only", () => {
     expect(securityHeaders(env).some((h) => h.key === "Strict-Transport-Security")).toBe(true);
     expect(securityHeaders({ NODE_ENV: "development" }).some((h) => h.key === "Strict-Transport-Security")).toBe(false);

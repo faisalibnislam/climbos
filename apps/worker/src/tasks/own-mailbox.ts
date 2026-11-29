@@ -92,6 +92,17 @@ export function mintMessageId(fromAddress: string): string {
   return `<${randomUUID()}@${domain}>`;
 }
 
+/**
+ * The Message-ID for one outreach step to one person, on the sender's own
+ * domain. Always the same for that item and step, so if the email ever goes
+ * out twice, mail clients see one message.
+ */
+export function stableMessageId(fromAddress: string, itemId: string, step: number): string {
+  const domain = fromAddress.split("@")[1]?.replace(/[^A-Za-z0-9.-]/g, "") || "climbos.app";
+  const id = itemId.replace(/[^A-Za-z0-9-]/g, "").slice(0, 64) || "item";
+  return `<climbos.${id}.${Math.max(0, Math.trunc(step))}@${domain}>`;
+}
+
 const ascii = (s: string) => /^[\x20-\x7e]*$/.test(s);
 
 /** RFC 2047 encoded-word for a header value that isn't plain ASCII. */

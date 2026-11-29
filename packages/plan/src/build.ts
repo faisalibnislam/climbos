@@ -138,6 +138,7 @@ function issueEvidence(issue: Issue): Evidence {
     kind: "issue",
     ref: issue.code,
     detail: `${issue.title} on ${where}`,
+    figures: [n],
     ...(issue.pages.length > 0 ? { pages: [...issue.pages] } : {}),
   };
 }
@@ -190,6 +191,7 @@ function speedItem(issues: Map<string, Issue>, ps: PageSpeed | null, sitePages: 
       kind: "pagespeed",
       ref: "lcpMs",
       detail: `Main content appears after ${seconds(ps.lcpMs)} on ${device} (good is under ${seconds(PAGESPEED_LIMITS.lcpMs)})`,
+      figures: [round1(ps.lcpMs / 1000), round1(PAGESPEED_LIMITS.lcpMs / 1000)],
     });
     reasons.push(`Your main content takes ${seconds(ps.lcpMs)} to appear on ${device}; under ${seconds(PAGESPEED_LIMITS.lcpMs)} is good.`);
   }
@@ -198,6 +200,7 @@ function speedItem(issues: Map<string, Issue>, ps: PageSpeed | null, sitePages: 
       kind: "pagespeed",
       ref: "performance",
       detail: `Google speed score ${ps.performance} out of 100 on ${device}`,
+      figures: [ps.performance, 100],
     });
     reasons.push(`Google scores your speed on ${device} at ${ps.performance} out of 100.`);
   }
@@ -206,6 +209,7 @@ function speedItem(issues: Map<string, Issue>, ps: PageSpeed | null, sitePages: 
       kind: "pagespeed",
       ref: "inpMs",
       detail: `Pages take ${ps.inpMs} ms to react to a tap or click (good is under ${PAGESPEED_LIMITS.inpMs} ms)`,
+      figures: [ps.inpMs, PAGESPEED_LIMITS.inpMs],
     });
     reasons.push(`Pages take ${ps.inpMs} ms to react when someone taps or clicks.`);
   }
@@ -250,12 +254,14 @@ function layoutShiftItem(ps: PageSpeed | null): Draft | null {
     steps: [
       "Set a fixed width and height for images, videos and ads.",
       "Don't push content down with banners that appear after the page loads.",
+      "Check the page again with Google PageSpeed Insights after each change.",
     ],
     evidence: [
       {
         kind: "pagespeed",
         ref: "cls",
         detail: `Layout shift score ${ps.cls} on ${device} (good is under ${PAGESPEED_LIMITS.cls})`,
+        figures: [ps.cls, PAGESPEED_LIMITS.cls],
       },
     ],
     effort: "medium",
@@ -295,11 +301,12 @@ function unknownIssueItem(issue: Issue, sitePages: number): Draft {
 function businessProfileItem(profile: BusinessProfile): Draft | null {
   if (profile.businessModel !== "local_services") return null;
   const evidence: Evidence[] = [
-    { kind: "profile", ref: "businessModel", detail: "You told us you run a local service business" },
+    { kind: "profile", ref: "businessModel", detail: "You told us you run a local service business", figures: [] },
   ];
   const places = profile.locations.map((l) => l.trim()).filter(Boolean);
   if (places.length > 0) {
-    evidence.push({ kind: "profile", ref: "locations", detail: `You serve ${listOf(places)}` });
+    // Place names are the owner's own text, so their numbers are never figures.
+    evidence.push({ kind: "profile", ref: "locations", detail: `You serve ${listOf(places)}`, figures: [] });
   }
   const where = places.length > 0 ? ` in ${listOf(places)}` : "";
   return {
@@ -338,6 +345,7 @@ function productPagesItem(profile: BusinessProfile, audit: SiteAudit, issues: Ma
       kind: "issue",
       ref: issue.code,
       detail: `${issue.title} on ${plural(pages.length, "product page", "product pages")}`,
+      figures: [pages.length],
       pages,
     });
   }

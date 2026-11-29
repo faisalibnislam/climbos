@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { cleanPickedCompanies, httpUrl, MAX_PICKED_COMPANIES } from "./leads-input";
+
+const company = (extra: Record<string, unknown> = {}) =>
+  JSON.stringify({
+    name: "Acme Dental",
+    website: "https://www.acme.example/",
+    phone: "0113 000",
+    email: "Hello@Acme.example",
+    lat: 53.8,
+    lon: -1.5,
+    source: { kind: "openstreetmap", id: "node/123", url: "https://www.openstreetmap.org/node/123" },
+    ...extra,
+  });
+
+describe("cleanPickedCompanies", () => {
+  it("keeps good rows and derives the domain from the website", () => {
+    const [c] = cleanPickedCompanies([company()]);
+    expect(c).toMatchObject({ name: "Acme Dental", website: "https://www.acme.example/", domain: "acme.example", email: "hello@acme.example", lat: 53.8 });
+    expect(c!.source.kind).toBe("openstreetmap");
+  });
+
+  it("caps the number of rows", () => {
+    const many = Array.from({ length: 100 }, () => company());
+    expect(cleanPickedCompanies(many)).toHaveLength(MAX_PICKED_COMPANIES);
+  });
+
+  it("drops anything that isn't an http(s) website and junk rows", () => {
+    for (const website of ["javascript:alert(1)", "file:///etc/passwd", "ftp://acme.example", "https://user:pw@acme.example", "not a url"]) {
+      expect(cleanPickedCompanies([company({ website })])[0]!.website).toBeNull();
+    }
+    expect(cleanPickedCompanies(["not json", "[]", "null", JSON.stringify({ name: "" }), 42])).toEqual([]);
+  });
+
+  it("refuses bad types, coordinates and sources", () => {
+    const [c] = cleanPickedCompanies([company({ name: { x: 1 } }), company({ lat: 500, phone: 12, source: { kind: "openstreetmap", id: "x", url: "https://evil.example" } })]);
+    expect(c!.lat).toBeNull();
+    expect(c!.phone).toBeNull();
+    expect(c!.source).toEqual({ kind: "manual" });
+  });
+});
+
+describe("httpUrl", () => {
+  it("accepts only http and https", () => {
+    expect(httpUrl("http://acme.example")).toBe("http://acme.example/");
+    expect(httpUrl("data:text/html,hi")).toBeNull();
+  });
+});

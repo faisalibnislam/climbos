@@ -18,14 +18,16 @@ export type ModelTier = "rewrite" | "analysis";
  * Default model per provider and job. "rewrite" is a cheap, fast tier: it
  * only rewords or summarises text that code already wrote, so a small model
  * is enough. "analysis" writes the strategist's brief and how-to guidance.
- * Ids are taken from the pinned provider packages' model lists; change them
- * here, in one place, when a cheaper or better model ships.
+ * Ids are taken from the pinned provider packages' model lists (models.test.ts
+ * checks each one is in the installed SDK's model id union); change them here,
+ * in one place, when a cheaper or better model ships.
  */
 export const DEFAULT_MODELS = {
   anthropic: { rewrite: "claude-haiku-5-5", analysis: "claude-sonnet-5-5" },
   openai: { rewrite: "gpt-5.4-mini", analysis: "gpt-5.4" },
   google: { rewrite: "gemini-3.5-flash-lite", analysis: "gemini-3.5-flash" },
-  gateway: { rewrite: "anthropic/claude-haiku-5-5", analysis: "anthropic/claude-sonnet-5-5" },
+  // The AI Gateway spells versions with dots ("claude-haiku-5.5"), unlike Anthropic's own API.
+  gateway: { rewrite: "anthropic/claude-haiku-5.5", analysis: "anthropic/claude-sonnet-5.5" },
 } as const satisfies Record<Provider, Record<ModelTier, string>>;
 
 export type CreateModelOptions = {

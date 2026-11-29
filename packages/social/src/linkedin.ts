@@ -9,10 +9,10 @@
 //       .../shares/images-api, .../shares/videos-api
 
 import type { LinkedInCredentials, PublisherDeps } from "./credentials";
-import { defaultSleep, download, json, check } from "./http";
+import { defaultSleep, download, json, check, openMedia } from "./http";
 import { RULES } from "./rules";
 import { findHashtags } from "./text";
-import { PublishError, type Publisher } from "./types";
+import { PublishError, UNKNOWN_POST_ID, type Publisher } from "./types";
 import { mediaKind, validatePost } from "./validate";
 
 const API = "https://api.linkedin.com";
@@ -56,22 +56,24 @@ export function linkedinPublisher(creds: LinkedInCredentials, deps: PublisherDep
   // checked 2026-11-29 against https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api?view=li-lms-2026-11:
   // parts go to each uploadUrl with no OAuth header, their ETags go back in order to finalizeUpload.
   async function uploadVideo(url: string): Promise<string> {
-    const file = await download("linkedin", "LinkedIn", f, url, RULES.linkedin.video.maxBytes!);
+    // The size comes from a one-byte Range request; each part is fetched just before it is sent.
+    const file = await openMedia("linkedin", "LinkedIn", f, url, RULES.linkedin.video.maxBytes!, "video");
     const init = await json<{ value: { video: string; uploadToken?: string; uploadInstructions: { uploadUrl: string; firstByte: number; lastByte: number }[] } }>(
       "linkedin",
       "LinkedIn",
       await f(`${API}/rest/videos?action=initializeUpload`, {
         method: "POST",
         headers: headers({ "content-type": "application/json" }),
-        body: JSON.stringify({ initializeUploadRequest: { owner: creds.author, fileSizeBytes: file.bytes.byteLength, uploadCaptions: false, uploadThumbnail: false } }),
+        body: JSON.stringify({ initializeUploadRequest: { owner: creds.author, fileSizeBytes: file.total, uploadCaptions: false, uploadThumbnail: false } }),
       }),
     );
     const etags: string[] = [];
     for (const part of init.value.uploadInstructions ?? []) {
+      const bytes = await file.read(part.firstByte, part.lastByte);
       const res = await check(
         "linkedin",
         "LinkedIn",
-        await f(part.uploadUrl, { method: "PUT", headers: { "content-type": "application/octet-stream" }, body: file.bytes.slice(part.firstByte, part.lastByte + 1) }),
+        await f(part.uploadUrl, { method: "PUT", headers: { "content-type": "application/octet-stream" }, body: bytes }),
       );
       const etag = res.headers.get("etag");
       if (!etag) throw new PublishError("linkedin", "LinkedIn didn't confirm a part of the video upload.");
@@ -112,7 +114,7 @@ export function linkedinPublisher(creds: LinkedInCredentials, deps: PublisherDep
 
       const images: { id: string; altText?: string }[] = [];
       for (const m of video ? [] : media) {
-        const file = await download("linkedin", "LinkedIn", f, m.url, MAX_IMAGE_BYTES);
+        const file = await download("linkedin", "LinkedIn", f, m.url, MAX_IMAGE_BYTES, "image");
         const init = await json<{ value: { uploadUrl: string; image: string } }>(
           "linkedin",
           "LinkedIn",
@@ -147,9 +149,10 @@ export function linkedinPublisher(creds: LinkedInCredentials, deps: PublisherDep
         "LinkedIn",
         await f(`${API}/rest/posts`, { method: "POST", headers: headers({ "content-type": "application/json" }), body: JSON.stringify(body) }),
       );
-      // The new post's URN comes back in a header, not the body.
+      // The new post's URN comes back in a header, not the body. LinkedIn took
+      // the post (2xx) even without one: it went out, so never post it again.
       const id = res.headers.get("x-restli-id") ?? res.headers.get("x-linkedin-id");
-      if (!id) throw new PublishError("linkedin", "LinkedIn didn't say which post it created.");
+      if (!id) return { network: "linkedin", id: UNKNOWN_POST_ID, idUnknown: true };
       return { network: "linkedin", id, url: `https://www.linkedin.com/feed/update/${id}/` };
     },
   };

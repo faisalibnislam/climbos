@@ -94,7 +94,7 @@ export async function addAdAccount(_: FormState, fd: FormData): Promise<FormStat
   });
   if (error) return { error: error.code === "23505" ? "That ad account is already added." : dbError(error.message, "We couldn't add the ad account.") };
   refresh();
-  return { ok: "Ad account added. Until it's connected, launches are dry runs that show what would be sent." };
+  return { ok: "Ad account added. Connect it to launch campaigns." };
 }
 
 export async function setSpendCap(_: FormState, fd: FormData): Promise<FormState> {
@@ -137,6 +137,28 @@ async function adTokens(supabase: Awaited<ReturnType<typeof createClient>>, id: 
   }
 }
 
+/** Asks the platform, with the connection's own sign-in, which accounts and pages it can use. */
+async function discoverAdAccounts(
+  conn: { provider: AdsProvider },
+  tokens: AdTokens,
+): Promise<{ settings: MetaConnectionSettings | GoogleConnectionSettings } | { error: string }> {
+  try {
+    if (conn.provider === "meta_ads") {
+      if (!metaAdsConfigured() || !tokens.access_token) return { error: "Connecting Meta is coming soon." };
+      const proof = await metaAppSecretProof(tokens.access_token, metaApp().appSecret);
+      const d = await metaDiscover({ fetch: adsFetch, accessToken: tokens.access_token, appSecretProof: proof });
+      return { settings: { adAccounts: d.adAccounts, pages: d.pages, discoveredAt: new Date().toISOString(), discoveryError: null } };
+    }
+    if (!googleAdsConfigured() || !tokens.refresh_token) return { error: "Connecting Google Ads is coming soon." };
+    const app = googleAdsApp();
+    const { accessToken } = await refreshGoogleAccessToken({ fetch: adsFetch, clientId: app.clientId, clientSecret: app.clientSecret, refreshToken: tokens.refresh_token });
+    const customers = await googleDiscoverCustomers({ fetch: adsFetch, accessToken, developerToken: app.developerToken });
+    return { settings: { customers, discoveredAt: new Date().toISOString(), discoveryError: null } };
+  } catch (e) {
+    return { error: `The platform said: ${adsErrorMessage(e)}` };
+  }
+}
+
 /** Adds one of a connection's ad accounts to the workspace (or links an account already added by id). */
 export async function addConnectedAdAccount(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
@@ -146,28 +168,34 @@ export async function addConnectedAdAccount(_: FormState, fd: FormData): Promise
   const { supabase, conn } = found;
   const platform = ADS_PROVIDERS[conn.provider];
   const external = s(fd, "external_account_id", 40);
+  // The account, page, pixel and Instagram ids are checked against a fresh list from the
+  // platform (asked with the connection's own sign-in), not against stored or posted lists.
+  const tokens = await adTokens(supabase, conn.id);
+  if (!tokens) return { error: "The connection's sign-in couldn't be read. Connect again." };
+  const discovered = await discoverAdAccounts(conn, tokens);
+  if ("error" in discovered) return { error: discovered.error };
 
   let name: string;
   let currency: string;
   let timeZone: string;
   const settings: Record<string, string> = {};
   if (platform === "meta") {
-    const cs = conn.settings as MetaConnectionSettings;
+    const cs = discovered.settings as MetaConnectionSettings;
     const acc = (cs.adAccounts ?? []).find((a: MetaAdAccount) => a.id === external);
     if (!acc) return { error: "That ad account isn't on this connection any more. Refresh the list." };
     if (acc.status !== 1) return { error: "Meta says this ad account can't run ads right now (it's disabled, unsettled or under review)." };
     const page = s(fd, "page_id", 40);
-    if (!ID.test(page)) return { error: "Pick the Facebook Page the ads will run as." };
+    if (!ID.test(page) || !(cs.pages ?? []).some((p) => p.id === page)) return { error: "Pick the Facebook Page the ads will run as." };
     settings.page_id = page;
     const pixel = s(fd, "pixel_id", 40);
-    if (pixel && !ID.test(pixel)) return { error: "Pick a pixel from the list." };
+    if (pixel && (!ID.test(pixel) || !acc.pixels.some((p) => p.id === pixel))) return { error: "Pick a pixel from the list." };
     if (pixel) settings.pixel_id = pixel;
     const ig = s(fd, "instagram_user_id", 40);
-    if (ig && !ID.test(ig)) return { error: "Pick an Instagram account from the list." };
+    if (ig && (!ID.test(ig) || !acc.instagramAccounts.some((a) => a.id === ig))) return { error: "Pick an Instagram account from the list." };
     if (ig) settings.instagram_user_id = ig;
     ({ name, currency, timeZone } = acc);
   } else {
-    const cs = conn.settings as GoogleConnectionSettings;
+    const cs = discovered.settings as GoogleConnectionSettings;
     const acc = (cs.customers ?? []).find((c: GoogleAdsCustomer) => c.id === external);
     if (!acc) return { error: "That account isn't on this connection any more. Refresh the list." };
     if (acc.loginCustomerId) settings.login_customer_id = acc.loginCustomerId;
@@ -215,27 +243,10 @@ export async function refreshAdConnection(_: FormState, fd: FormData): Promise<F
   const { supabase, conn } = found;
   const tokens = await adTokens(supabase, conn.id);
   if (!tokens) return { error: "The connection's sign-in couldn't be read. Connect again." };
-  let settings: MetaConnectionSettings | GoogleConnectionSettings;
-  try {
-    if (conn.provider === "meta_ads") {
-      if (!metaAdsConfigured() || !tokens.access_token) return { error: "Connecting Meta is coming soon." };
-      const proof = await metaAppSecretProof(tokens.access_token, metaApp().appSecret);
-      const d = await metaDiscover({ fetch: adsFetch, accessToken: tokens.access_token, appSecretProof: proof });
-      settings = { adAccounts: d.adAccounts, pages: d.pages, discoveredAt: new Date().toISOString(), discoveryError: null };
-    } else {
-      if (!googleAdsConfigured() || !tokens.refresh_token) return { error: "Connecting Google Ads is coming soon." };
-      const app = googleAdsApp();
-      const { accessToken } = await refreshGoogleAccessToken({ fetch: adsFetch, clientId: app.clientId, clientSecret: app.clientSecret, refreshToken: tokens.refresh_token });
-      const customers = await googleDiscoverCustomers({ fetch: adsFetch, accessToken, developerToken: app.developerToken });
-      settings = { customers, discoveredAt: new Date().toISOString(), discoveryError: null };
-    }
-  } catch (e) {
-    return { error: `The platform said: ${adsErrorMessage(e)}` };
-  }
-  const { error } = await supabase
-    .from("connections")
-    .update({ settings: { ...conn.settings, ...settings }, updated_at: new Date().toISOString() })
-    .eq("id", conn.id);
+  const discovered = await discoverAdAccounts(conn, tokens);
+  if ("error" in discovered) return { error: discovered.error };
+  const settings = discovered.settings;
+  const { error } = await supabase.rpc("set_connection_settings", { conn: conn.id, settings: { ...conn.settings, ...settings } });
   if (error) return { error: "We couldn't save the new list." };
   refresh();
   return { ok: "List updated." };
@@ -297,8 +308,8 @@ export async function disconnectAdConnection(_: FormState, fd: FormData): Promis
   const where = platform === "meta" ? "Meta" : "Google";
   return {
     ok: revoked
-      ? `Disconnected, and climbOS's access was removed at ${where}. Its ad accounts stay as dry runs.`
-      : `Disconnected. Its ad accounts stay as dry runs. To remove climbOS's access completely, also remove it in your ${where} account settings.`,
+      ? `Disconnected, and climbOS's access was removed at ${where}. Its ad accounts stay listed, but nothing launches until you connect again.`
+      : `Disconnected. Its ad accounts stay listed, but nothing launches until you connect again. To remove climbOS's access completely, also remove it in your ${where} account settings.`,
   };
 }
 
@@ -334,6 +345,18 @@ export async function saveCampaign(_: FormState, fd: FormData): Promise<FormStat
   if (Number.isNaN(start) || Number.isNaN(end)) return { error: "Pick a start and end date." };
   if (!(input.dailyBudgetMinor > 0) || !(input.lifetimeCapMinor > 0)) return { error: "Enter a daily budget and a total cap." };
 
+  // Special ad categories: every answer is required and part of what the owner approves.
+  // climbOS can't run these ads yet, so "yes" stops here (the database refuses it too).
+  const special: Record<string, "yes" | "no"> = {};
+  for (const key of ["housing", "employment", "credit", "social_issues"]) {
+    const v = s(fd, `special_${key}`, 3);
+    if (v !== "yes" && v !== "no") return { error: "Answer the special ad category questions first." };
+    special[key] = v;
+  }
+  if (Object.values(special).includes("yes")) {
+    return { error: "climbOS can't run housing, employment, credit, or social issue and political ads yet." };
+  }
+
   const request = s(fd, "intent", 20) === "request";
   if (request) {
     const check = checkCampaign(input, account, cap);
@@ -353,6 +376,7 @@ export async function saveCampaign(_: FormState, fd: FormData): Promise<FormStat
     lifetime_cap_minor: input.lifetimeCapMinor,
     start_at: new Date(start).toISOString(),
     end_at: new Date(end).toISOString(),
+    special_categories: special,
   };
   let id = input.id;
   if (id) {

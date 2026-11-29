@@ -14,6 +14,10 @@ export type LeadFormProps = {
   showMessage: boolean;
   buttonLabel: string;
   consentText: string;
+  /** Optional separate tick box for marketing (news and offers), with the sender and how to unsubscribe. */
+  marketingText?: string;
+  /** Link to the business's privacy notice (required before the page can go live). */
+  privacyUrl?: string;
   successMessage: string;
   tone: Tone;
 };
@@ -31,9 +35,11 @@ export function LeadForm({
   ws,
   page,
   consent,
+  marketing,
   preview,
   ...p
-}: LeadFormProps & { id: string; ws?: string; page?: string; consent: string; preview: boolean }) {
+}: LeadFormProps & { id: string; ws?: string; page?: string; consent: string; marketing?: string; preview: boolean }) {
+  const privacy = p.privacyUrl && /^https:\/\/[^\s<>"]+$/.test(p.privacyUrl.trim()) ? p.privacyUrl.trim() : null;
   const [state, action, pending] = useActionState<FormState, FormData>(submitLandingForm, undefined);
   const uid = useId();
   const f = (name: string) => `${uid}-${name}`;
@@ -93,6 +99,23 @@ export function LeadForm({
               <input type="checkbox" name="consent" className="mt-0.5 size-5 shrink-0 accent-[var(--accent)]" />
               <span>{consent}</span>
             </label>
+            {marketing ? (
+              <label className="flex items-start gap-3 text-sm leading-snug text-neutral-700">
+                <input type="checkbox" name="marketing" className="mt-0.5 size-5 shrink-0 accent-[var(--accent)]" />
+                <span>{marketing}</span>
+              </label>
+            ) : null}
+            {privacy ? (
+              <p className="text-xs text-neutral-500">
+                How your details are used:{" "}
+                <a href={privacy} target="_blank" rel="noopener noreferrer" className="underline">
+                  privacy notice
+                </a>
+                .
+              </p>
+            ) : preview ? (
+              <p className="text-xs text-red-700">Add a link to your privacy notice: the page can&apos;t go live without it.</p>
+            ) : null}
             {state?.error ? (
               <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>
             ) : null}

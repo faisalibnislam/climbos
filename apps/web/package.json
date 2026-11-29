@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@atproto-labs/fetch-node": "0.5.0",
     "@atproto/oauth-client-node": "0.5.16",
     "@climbos/ads": "workspace:*",
     "@climbos/commerce": "workspace:*",

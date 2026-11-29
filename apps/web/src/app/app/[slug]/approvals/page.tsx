@@ -2,8 +2,11 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { decideApproval } from "@/app/actions";
+import Link from "next/link";
 import { Button, EmptyState, Pill } from "@/components/ui";
-import { IconCheck, IconInbox, IconX } from "@/components/icons";
+import { IconArrowRight, IconCheck, IconInbox, IconX } from "@/components/icons";
+import { formatDateTime } from "@/lib/format";
+import { toFriendly } from "../journeys/[id]/personal-details";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageHeader, PageSkeleton } from "../page-header";
@@ -27,10 +30,35 @@ type Approval = {
   status: "pending" | "approved" | "rejected" | "expired";
   created_at: string;
   decided_at: string | null;
+  payload: Record<string, unknown> | null;
 };
 
+/** Plain names for what each approval does; never the internal key. */
+const KIND_LABELS: Record<string, string> = {
+  "journey.activate": "Turn on journey",
+  "content.publish": "Schedule post",
+  "page.publish": "Publish page",
+  "ads.launch": "Launch ad campaign",
+  "ads.budget": "Raise ad budget",
+  "outreach.email": "Send outreach",
+  "experiment.start": "Start experiment",
+};
+const kindLabel = (k: string) => KIND_LABELS[k] ?? "Change";
+
+type Preview = { href: string | null; label: string; lines: string[] };
+
+const str = (v: unknown) => (typeof v === "string" ? v : null);
+const excerpt = (t: string | null | undefined, n = 220) => {
+  const s = toFriendly((t ?? "").replace(/\s+/g, " ").trim());
+  return s.length > n ? `${s.slice(0, n - 1)}…` : s;
+};
+/** Approval summaries are written by the database; keep them free of vendor and time-zone jargon. */
+const plainSummary = (s: string) =>
+  s
+    .replace(/ from your own mailbox through OpenOutreach/g, " from your own mailbox")
+    .replace(/(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) UTC/g, (_, d: string, t: string) => formatDateTime(`${d}T${t}:00Z`));
+
 const statusTone = { pending: "warn", approved: "good", rejected: "bad", expired: "neutral" } as const;
-const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 async function ApprovalsContent({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -39,7 +67,7 @@ async function ApprovalsContent({ params }: { params: Promise<{ slug: string }> 
   const supabase = await createClient();
   const { data } = await supabase
     .from("approvals")
-    .select("id, kind, title, summary, estimated_cost_cents, status, created_at, decided_at")
+    .select("id, kind, title, summary, estimated_cost_cents, status, created_at, decided_at, payload")
     .eq("workspace_id", ws.id)
     .order("created_at", { ascending: false })
     .limit(100);
@@ -47,6 +75,7 @@ async function ApprovalsContent({ params }: { params: Promise<{ slug: string }> 
   const pending = rows.filter((r) => r.status === "pending");
   const done = rows.filter((r) => r.status !== "pending");
   const canDecide = ws.role !== "viewer";
+  const previews = await loadPreviews(supabase, ws.id, slug, pending);
 
   return (
     <>
@@ -64,7 +93,7 @@ async function ApprovalsContent({ params }: { params: Promise<{ slug: string }> 
         <div className="flex flex-col">
           <Section title="Waiting" count={pending.length}>
             {pending.map((a) => (
-              <Row key={a.id} a={a}>
+              <Row key={a.id} a={a} preview={previews.get(a.id)}>
                 {canDecide ? (
                   <div className="flex gap-1.5 opacity-80 group-hover:opacity-100">
                     <form action={decideApproval}>
@@ -87,7 +116,7 @@ async function ApprovalsContent({ params }: { params: Promise<{ slug: string }> 
           {done.length > 0 ? (
             <Section title="Decided" count={done.length}>
               {done.map((a) => (
-                <Row key={a.id} a={a}>
+                <Row key={a.id} a={a} preview={linkOnly(slug, a)}>
                   <Pill tone={statusTone[a.status]}>{a.status[0].toUpperCase() + a.status.slice(1)}</Pill>
                 </Row>
               ))}
@@ -110,18 +139,113 @@ function Section({ title, count, children }: { title: string; count: number; chi
   );
 }
 
-function Row({ a, children }: { a: Approval; children: React.ReactNode }) {
+function Row({ a, preview, children }: { a: Approval; preview?: Preview | null; children: React.ReactNode }) {
   return (
-    <li className="group flex flex-wrap items-center gap-3 border-b border-line px-6 py-3 hover:bg-hover">
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[13px] font-medium">{a.title}</p>
-        <p className="truncate text-xs text-fg-3">
-          {a.kind} · {when(a.created_at)}
-          {a.estimated_cost_cents > 0 ? ` · ${(a.estimated_cost_cents / 100).toFixed(2)} spend` : ""}
-          {a.summary ? ` · ${a.summary}` : ""}
+    <li className="group flex flex-wrap items-start gap-3 border-b border-line px-4 py-3 hover:bg-hover sm:px-6">
+      <div className="min-w-0 flex-1 basis-64">
+        <p className="text-[13px] font-medium [overflow-wrap:anywhere]">
+          {preview?.href ? (
+            <Link href={preview.href} className="hover:underline">
+              {a.title}
+            </Link>
+          ) : (
+            a.title
+          )}
         </p>
+        <p className="text-xs text-fg-3">
+          {kindLabel(a.kind)} · {formatDateTime(a.created_at)}
+          {a.estimated_cost_cents > 0 ? ` · up to ${(a.estimated_cost_cents / 100).toFixed(2)} spend` : ""}
+        </p>
+        {a.summary ? <p className="mt-1 text-xs text-fg-2">{plainSummary(a.summary)}</p> : null}
+        {preview?.lines.length ? (
+          <div className="mt-2 flex flex-col gap-1 rounded-md border border-line bg-surface p-2.5 text-xs text-fg-2">
+            {preview.lines.map((l, i) => (
+              <p key={i} className={i === 0 ? "font-medium text-fg" : ""}>{l}</p>
+            ))}
+          </div>
+        ) : null}
+        {preview?.href ? (
+          <Link href={preview.href} className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-sage hover:text-fg">
+            {preview.label} <IconArrowRight />
+          </Link>
+        ) : null}
       </div>
-      {children}
+      <div className="self-center">{children}</div>
     </li>
   );
+}
+
+function linkOnly(slug: string, a: Approval): Preview | null {
+  const p = a.payload ?? {};
+  const base = `/app/${slug}`;
+  const id = (k: string) => str(p[k]);
+  switch (a.kind) {
+    case "content.publish":
+      return id("content_id") ? { href: `${base}/calendar/${id("content_id")}`, label: "Open post", lines: [] } : null;
+    case "journey.activate":
+      return id("journey_id") ? { href: `${base}/journeys/${id("journey_id")}`, label: "Open journey", lines: [] } : null;
+    case "page.publish":
+      return id("page_id") ? { href: `${base}/pages/${id("page_id")}`, label: "Open page", lines: [] } : null;
+    case "ads.launch":
+    case "ads.budget":
+      return id("campaign_id") ? { href: `${base}/ads/${id("campaign_id")}`, label: "Open campaign", lines: [] } : null;
+    case "outreach.email":
+      return id("batch_id") ? { href: `${base}/leads/outreach/${id("batch_id")}`, label: "Open outreach batch", lines: [] } : null;
+    case "experiment.start":
+      return id("experiment_id") ? { href: `${base}/experiments/${id("experiment_id")}`, label: "Open experiment", lines: [] } : null;
+    default:
+      return null;
+  }
+}
+
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+/** A short look at what will actually go out, for the approvals still waiting. */
+async function loadPreviews(supabase: Supabase, workspaceId: string, slug: string, pending: Approval[]): Promise<Map<string, Preview | null>> {
+  const ids = (kind: string, key: string) => [...new Set(pending.filter((a) => a.kind === kind).map((a) => str(a.payload?.[key])).filter((v): v is string => !!v))];
+  const contentIds = ids("content.publish", "content_id");
+  const journeyIds = ids("journey.activate", "journey_id");
+  const batchIds = ids("outreach.email", "batch_id");
+  const pageIds = ids("page.publish", "page_id");
+  const none = Promise.resolve({ data: [] as never[] });
+  const [content, steps, batches, pages] = await Promise.all([
+    contentIds.length ? supabase.from("content_items").select("id, body").eq("workspace_id", workspaceId).in("id", contentIds) : none,
+    journeyIds.length ? supabase.from("journey_steps").select("journey_id, position, subject, body").in("journey_id", journeyIds).order("position") : none,
+    batchIds.length ? supabase.from("outreach_batches").select("id, steps").eq("workspace_id", workspaceId).in("id", batchIds) : none,
+    pageIds.length ? supabase.from("landing_pages").select("id, title, slug").eq("workspace_id", workspaceId).in("id", pageIds) : none,
+  ]);
+  const body = new Map(((content.data ?? []) as { id: string; body: string }[]).map((c) => [c.id, c.body]));
+  const stepsBy = new Map<string, { subject: string | null; body: string }[]>();
+  for (const s of (steps.data ?? []) as { journey_id: string; subject: string | null; body: string }[]) stepsBy.set(s.journey_id, [...(stepsBy.get(s.journey_id) ?? []), s]);
+  const batchSteps = new Map(((batches.data ?? []) as { id: string; steps: { subject?: string; body?: string }[] }[]).map((b) => [b.id, b.steps ?? []]));
+  const pageBy = new Map(((pages.data ?? []) as { id: string; title: string; slug: string }[]).map((p) => [p.id, p]));
+
+  const out = new Map<string, Preview | null>();
+  for (const a of pending) {
+    const link = linkOnly(slug, a);
+    if (!link) {
+      out.set(a.id, null);
+      continue;
+    }
+    const p = a.payload ?? {};
+    let lines: string[] = [];
+    if (a.kind === "content.publish") {
+      const b = body.get(str(p.content_id) ?? "");
+      if (b) lines = [excerpt(b, 280)];
+    } else if (a.kind === "journey.activate") {
+      const list = stepsBy.get(str(p.journey_id) ?? "") ?? [];
+      lines = list.slice(0, 3).map((s, i) => `Email ${i + 1}: ${excerpt(s.subject) || "(no subject)"} — ${excerpt(s.body, 120)}`);
+      if (list.length > 3) lines.push(`…and ${list.length - 3} more`);
+    } else if (a.kind === "outreach.email") {
+      const list = batchSteps.get(str(p.batch_id) ?? "") ?? [];
+      const first = list[0];
+      if (first) lines = [excerpt(first.subject) || "(no subject)", excerpt(first.body, 240)];
+      if (list.length > 1) lines.push(`Then ${list.length - 1} follow-up${list.length > 2 ? "s" : ""} if there's no reply.`);
+    } else if (a.kind === "page.publish") {
+      const pg = pageBy.get(str(p.page_id) ?? "");
+      if (pg) lines = [pg.title, `Goes live at /p/${slug}/${pg.slug}`];
+    }
+    out.set(a.id, { ...link, lines });
+  }
+  return out;
 }

@@ -21,7 +21,7 @@ type Variant = "primary" | "secondary" | "ghost" | "danger" | "dark";
 type Size = "sm" | "md";
 
 const base =
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium select-none active:translate-y-px disabled:pointer-events-none disabled:opacity-50";
+  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium select-none active:translate-y-px disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none disabled:saturate-50 aria-disabled:pointer-events-none aria-disabled:opacity-45";
 const sizes: Record<Size, string> = { sm: "h-7 px-2.5 text-[13px]", md: "h-8 px-3 text-[13px]" };
 const variants: Record<Variant, string> = {
   primary: "bg-lime text-lime-ink hover:bg-lime-hover shadow-xs",
@@ -110,5 +110,48 @@ export function EmptyState({ icon, title, body, action }: { icon: ReactNode; tit
       <p className="max-w-sm text-[13px] text-fg-2">{body}</p>
       {action ? <div className="mt-2">{action}</div> : null}
     </div>
+  );
+}
+
+/** A small "?" that explains a term on hover or focus. */
+export function InfoTip({ children, label = "What does this mean?", side = "top" }: { children: ReactNode; label?: string; side?: "top" | "bottom" }) {
+  return (
+    <span className="group relative inline-flex align-middle">
+      <button
+        type="button"
+        aria-label={label}
+        className="grid size-4 place-items-center rounded-full border border-line-2 text-[10px] font-semibold leading-none text-fg-3 hover:border-line-3 hover:text-fg"
+      >
+        ?
+      </button>
+      <span
+        role="tooltip"
+        className={`pointer-events-none absolute left-1/2 z-30 w-56 ${side === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5"} -translate-x-1/2 rounded-md bg-fg px-2.5 py-1.5 text-xs font-normal leading-snug text-shell opacity-0 shadow-md transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100`}
+      >
+        {children}
+      </span>
+    </span>
+  );
+}
+
+/** One plain card for anything that isn't available yet. */
+export function ComingSoon({ title, body, items, className = "" }: { title: string; body?: ReactNode; items?: string[]; className?: string }) {
+  return (
+    <section className={`rounded-lg border border-dashed border-line-2 bg-surface-2 p-4 ${className}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-[14px]">{title}</h3>
+        <Pill>Coming soon</Pill>
+      </div>
+      {body ? <p className="mt-1 text-[13px] text-fg-2">{body}</p> : null}
+      {items?.length ? (
+        <ul className="mt-2 flex flex-wrap gap-1.5">
+          {items.map((i) => (
+            <li key={i} className="rounded-full border border-line px-2 py-0.5 text-xs text-fg-2">
+              {i}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
   );
 }

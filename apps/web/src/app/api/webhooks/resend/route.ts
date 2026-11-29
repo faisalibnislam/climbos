@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { eventType, type ResendEvent } from "@/lib/resend-events";
+import { eventType, waitForReceipt, type ResendEvent } from "@/lib/resend-events";
 import { verifySvix } from "@/lib/svix";
 
 // Resend delivery webhooks. Verifies the Svix signature (RESEND_WEBHOOK_SECRET),
@@ -44,6 +44,14 @@ export async function POST(request: NextRequest) {
   const admin = createAdminClient();
   // Resend retries on non-2xx, so a missing key is reported as unavailable.
   if (!admin) return NextResponse.json({ error: "Storage is not configured." }, { status: 503 });
+
+  // An event that beat its receipt is retried by Resend instead of being recorded
+  // without one (which would lose the bounce's suppression).
+  if (waitForReceipt(type, event.created_at)) {
+    const { data: receipt, error: lookupError } = await admin.from("message_receipts").select("id").eq("provider_message_id", messageId).maybeSingle();
+    if (lookupError) return NextResponse.json({ error: "Couldn't record the event." }, { status: 500 });
+    if (!receipt) return NextResponse.json({ error: "Receipt not saved yet; retry later." }, { status: 503 });
+  }
 
   const to = Array.isArray(event.data?.to) ? event.data?.to[0] : event.data?.to;
   const { error } = await admin.rpc("record_email_event", {

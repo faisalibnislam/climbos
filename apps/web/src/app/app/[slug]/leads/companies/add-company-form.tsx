@@ -1,20 +1,32 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import { addCompany } from "@/app/leads-actions";
 import type { FormState } from "@/app/actions";
 import { Button, inputClass } from "@/components/ui";
 import { IconPlus } from "@/components/icons";
 
+const label = "flex min-w-40 flex-1 flex-col gap-1 text-xs font-medium text-fg-2 sm:max-w-56";
+
 export function AddCompanyForm({ slug }: { slug: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(addCompany, undefined);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (state?.ok) form.current?.reset();
+  }, [state]);
   return (
-    <form action={action} className="flex flex-wrap items-center gap-2">
+    <form ref={form} action={action} aria-label="Add a company" className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="slug" value={slug} />
-      <input name="name" required placeholder="Company name" className={`${inputClass} max-w-56`} />
-      <input name="website" placeholder="website.com (optional)" className={`${inputClass} max-w-56`} />
-      <Button type="submit" variant="secondary" disabled={pending}><IconPlus /> Add company</Button>
-      {state?.error ? <span className="text-xs text-red">{state.error}</span> : null}
+      <label className={label}>
+        Company name
+        <input name="name" required maxLength={200} placeholder="e.g. Smile Dental" className={inputClass} />
+      </label>
+      <label className={label}>
+        Website <span className="sr-only">(optional)</span>
+        <input name="website" placeholder="website.com (optional)" className={inputClass} />
+      </label>
+      <Button type="submit" variant="secondary" disabled={pending} className="h-9"><IconPlus /> {pending ? "Adding…" : "Add company"}</Button>
+      {state?.error ? <span role="alert" className="text-xs text-red">{state.error}</span> : state?.ok ? <span role="status" className="text-xs text-sage">Added.</span> : null}
     </form>
   );
 }

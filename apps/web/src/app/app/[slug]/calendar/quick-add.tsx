@@ -24,7 +24,7 @@ export function QuickAdd({ slug, day }: { slug: string; day?: string }) {
       <form id="quick-add" action={action} className="flex flex-col gap-2.5">
         <input type="hidden" name="slug" value={slug} />
         <div className="flex flex-wrap items-end gap-2">
-          <input name="title" required maxLength={200} placeholder="What's it about?" aria-label="Title" className={`${inputClass} min-w-56 flex-1 basis-56`} autoFocus={!!day} />
+          <input name="title" required maxLength={200} placeholder="What's it about?" aria-label="Title" className={`${inputClass} min-w-0 flex-1 basis-56`} autoFocus={!!day} />
           <select name="kind" value={kind} onChange={(e) => setKind(e.target.value)} className={`${inputClass} max-w-40`} aria-label="Kind">
             {KINDS.map((k) => (
               <option key={k.value} value={k.value}>{k.label}</option>

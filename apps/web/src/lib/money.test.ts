@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProductInsights } from "@climbos/commerce";
-import { dailyTotals, formatChange, formatValue, loadFacts, preferCommerce, shiftDay, sumFact, trimInsights } from "./money";
+import { dailyTotals, forecastHistoryDays, formatChange, formatValue, loadFacts, preferCommerce, shiftDay, sumFact, trimInsights } from "./money";
 
 const f = (date: string, metric: string, value: number, source: string) => ({ date, metric, value, source, dimension: "" });
 
@@ -40,23 +40,30 @@ describe("totals", () => {
 });
 
 describe("loadFacts", () => {
-  it("pages past the 1000-row cap and converts numeric strings", async () => {
-    const rows = Array.from({ length: 1500 }, (_, i) => ({ date: "2026-11-01", metric: "orders", dimension: "", value: String(i), source: "shopify" }));
-    const ranges: [number, number][] = [];
-    const q = {
-      select: () => q,
-      eq: () => q,
-      gte: () => q,
-      order: () => q,
-      range: (a: number, b: number) => {
-        ranges.push([a, b]);
-        return Promise.resolve({ data: rows.slice(a, b + 1), error: null });
-      },
-    };
-    const facts = await loadFacts({ from: () => q } as never, "ws", "2026-01-01");
+  it("reads the window in one fact_totals call and converts numeric strings", async () => {
+    const calls: [string, Record<string, unknown>][] = [];
+    const tuples = Array.from({ length: 1500 }, (_, i) => ["2026-11-01", "orders", "", "shopify", String(i)]);
+    const supabase = { rpc: (fn: string, args: Record<string, unknown>) => (calls.push([fn, args]), Promise.resolve({ data: tuples, error: null })) };
+    const facts = await loadFacts(supabase as never, "ws", "2026-10-01", { until: "2026-11-28", long: { since: "2025-11-01", metrics: ["revenue"] } });
     expect(facts).toHaveLength(1500);
-    expect(facts[1499]!.value).toBe(1499);
-    expect(ranges).toEqual([[0, 999], [1000, 1999]]);
+    expect(facts[1499]).toEqual({ date: "2026-11-01", metric: "orders", dimension: "", source: "shopify", value: 1499 });
+    expect(calls).toEqual([["fact_totals", { ws: "ws", since: "2026-10-01", until: "2026-11-28", long_since: "2025-11-01", long_metrics: ["revenue"] }]]);
+  });
+
+  it("asks for no extra history when the long window starts later", async () => {
+    const calls: Record<string, unknown>[] = [];
+    const supabase = { rpc: (_: string, args: Record<string, unknown>) => (calls.push(args), Promise.resolve({ data: [], error: null })) };
+    await loadFacts(supabase as never, "ws", "2026-10-01", { long: { since: "2026-11-01", metrics: ["revenue"] } });
+    expect(calls[0]).toMatchObject({ until: null, long_since: null });
+    await expect(loadFacts({ rpc: () => Promise.resolve({ data: null, error: { message: "nope" } }) } as never, "ws", "2026-10-01")).rejects.toThrow("nope");
+  });
+});
+
+describe("forecastHistoryDays", () => {
+  it("covers the chart and three horizons, at most a year", () => {
+    expect(forecastHistoryDays(30, 120)).toBe(120);
+    expect(forecastHistoryDays(90, 120)).toBe(270);
+    expect(forecastHistoryDays(180, 120)).toBe(365);
   });
 });
 

@@ -34,9 +34,11 @@ export async function makeSocialPrimary(fd: FormData): Promise<void> {
   if (!found) return;
   const { supabase, ws, conn } = found;
   const { data: siblings } = await supabase.from("connections").select("id, settings").eq("workspace_id", ws.id).eq("provider", conn.provider);
-  for (const s of siblings ?? []) {
-    const settings = { ...((s.settings ?? {}) as Record<string, unknown>), primary: s.id === conn.id };
-    await supabase.from("connections").update({ settings, updated_at: new Date().toISOString() }).eq("id", s.id).eq("workspace_id", ws.id);
-  }
+  // Each account is a separate row, so the updates go out together rather than one after another.
+  await Promise.all(
+    (siblings ?? []).map((s) =>
+      supabase.rpc("set_connection_settings", { conn: s.id, settings: { ...((s.settings ?? {}) as Record<string, unknown>), primary: s.id === conn.id } }),
+    ),
+  );
   refresh();
 }

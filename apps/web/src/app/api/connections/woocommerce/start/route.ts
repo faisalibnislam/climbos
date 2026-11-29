@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { normalizeWooSiteUrl, wooAuthorizeUrl } from "@climbos/commerce/oauth";
+import { createDnsHostCheck } from "@climbos/seo";
 import { backToMoney, newState, rememberFlow, sha256Hex, wooAvailable } from "@/lib/commerce-connect";
+import { fromThisSite } from "@/lib/same-origin";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 
@@ -12,11 +14,16 @@ import { workspaceBySlug } from "@/lib/workspaces";
 export async function GET(request: NextRequest) {
   const origin = request.nextUrl.origin;
   const slug = request.nextUrl.searchParams.get("ws") ?? "";
+  // Only a click on the Money page may start this; a link on another site could otherwise
+  // start a link request and send the browser to a store of its choosing.
+  if (!fromThisSite(request.headers, origin)) return NextResponse.redirect(new URL("/app", origin));
   const ws = await workspaceBySlug(slug);
   if (!ws || ws.role === "viewer") return NextResponse.redirect(new URL("/app", origin));
   if (!wooAvailable(origin)) return backToMoney(origin, slug, "error=unavailable");
   const siteUrl = normalizeWooSiteUrl(request.nextUrl.searchParams.get("site") ?? "");
   if (!siteUrl) return backToMoney(origin, slug, "error=woo-address");
+  // A public https host that resolves only to public addresses (fails closed when it doesn't resolve).
+  if (!(await createDnsHostCheck()(new URL(siteUrl).hostname))) return backToMoney(origin, slug, "error=woo-address");
 
   const token = newState() + newState();
   const supabase = await createClient();

@@ -12,9 +12,9 @@
 // while it processes a container.
 
 import type { FacebookCredentials, InstagramCredentials, PublisherDeps, ThreadsCredentials } from "./credentials";
-import { defaultSleep, form, json, query } from "./http";
+import { check, defaultSleep, form, json, query } from "./http";
 import { findLinks } from "./text";
-import { PublishError, type FetchLike, type Publisher } from "./types";
+import { PublishError, UNKNOWN_POST_ID, type FetchLike, type Publisher, type PublishResult } from "./types";
 import { mediaKind, validatePost, type Media } from "./validate";
 import type { Network } from "./rules";
 
@@ -32,6 +32,22 @@ function poster(network: "facebook" | "instagram" | "threads", f: FetchLike) {
   return async <T>(url: string, params: Record<string, string | number | boolean | undefined>) =>
     json<T>(network, LABEL[network], await f(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: form(params) }));
 }
+
+/**
+ * The call that makes the post visible. A 2xx means it went out even when
+ * the body has no id (or isn't JSON), so that reads as "published, id
+ * unknown", never as a failure to retry.
+ */
+function finalPoster(network: "facebook" | "instagram" | "threads", f: FetchLike) {
+  return async <T extends Record<string, unknown>>(url: string, params: Record<string, string | number | boolean | undefined>): Promise<Partial<T>> => {
+    const res = await check(network, LABEL[network], await f(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: form(params) }));
+    const body = (await res.json().catch(() => null)) as Partial<T> | null;
+    return body && typeof body === "object" ? body : {};
+  };
+}
+
+const unknownId = (network: Network): PublishResult => ({ network, id: UNKNOWN_POST_ID, idUnknown: true });
+const idOf = (v: unknown) => (typeof v === "string" && v ? v : undefined);
 
 function checkPost(network: Network, text: string, media: Media[]) {
   const errors = validatePost(text, network, media).filter((p) => p.severity === "error");
@@ -57,6 +73,7 @@ async function permalink(f: FetchLike, url: string): Promise<string | undefined>
 export function facebookPublisher(creds: FacebookCredentials, deps: PublisherDeps): Publisher {
   const f = deps.fetch;
   const post = poster("facebook", f);
+  const final = finalPoster("facebook", f);
   const token = creds.pageAccessToken;
   const page = `${GRAPH}/${encodeURIComponent(creds.pageId)}`;
 
@@ -66,20 +83,20 @@ export function facebookPublisher(creds: FacebookCredentials, deps: PublisherDep
       const media = input.media ?? [];
       checkPost("facebook", input.text, media);
       const videos = media.filter((m) => mediaKind(m) === "video");
-      let id: string;
+      let id: string | undefined;
 
       if (videos.length) {
-        const v = await post<{ id: string }>(`${page}/videos`, { file_url: videos[0]!.url, description: input.text, access_token: token });
-        id = v.id;
+        const v = await final<{ id: string }>(`${page}/videos`, { file_url: videos[0]!.url, description: input.text, access_token: token });
+        id = idOf(v.id);
       } else if (media.length === 1) {
         // checked 2026-11-29 against https://developers.facebook.com/docs/graph-api/reference/page/photos: alt_text_custom is the photo's alt text.
-        const p = await post<{ id: string; post_id?: string }>(`${page}/photos`, {
+        const p = await final<{ id: string; post_id?: string }>(`${page}/photos`, {
           url: media[0]!.url,
           caption: input.text,
           alt_text_custom: media[0]!.altText || undefined,
           access_token: token,
         });
-        id = p.post_id ?? p.id;
+        id = idOf(p.post_id) ?? idOf(p.id);
       } else {
         const params: Record<string, string | undefined> = { message: input.text, access_token: token };
         for (const [i, m] of media.entries()) {
@@ -90,9 +107,10 @@ export function facebookPublisher(creds: FacebookCredentials, deps: PublisherDep
           const link = findLinks(input.text)[0]?.value;
           if (link) params.link = /^https?:\/\//i.test(link) ? link : `https://${link}`;
         }
-        const p = await post<{ id: string }>(`${page}/feed`, params);
-        id = p.id;
+        const p = await final<{ id: string }>(`${page}/feed`, params);
+        id = idOf(p.id);
       }
+      if (!id) return unknownId("facebook");
       const url = (await permalink(f, `${GRAPH}/${encodeURIComponent(id)}${query({ fields: "permalink_url", access_token: token })}`)) ?? `https://www.facebook.com/${id}`;
       return { network: "facebook", id, url };
     },
@@ -127,6 +145,7 @@ export function instagramPublisher(creds: InstagramCredentials, deps: PublisherD
   const f = deps.fetch;
   const sleep = deps.sleep ?? defaultSleep;
   const post = poster("instagram", f);
+  const final = finalPoster("instagram", f);
   const token = creds.accessToken;
   const user = `${GRAPH}/${encodeURIComponent(creds.igUserId)}`;
   const waiter: Waiter = { statusUrl: (id) => `${GRAPH}/${encodeURIComponent(id)}${query({ fields: "status_code", access_token: token })}`, field: "status_code" };
@@ -157,9 +176,10 @@ export function instagramPublisher(creds: InstagramCredentials, deps: PublisherD
         container = (await post<{ id: string }>(`${user}/media`, { media_type: "CAROUSEL", children: children.join(","), caption: input.text, access_token: token })).id;
       }
       await waitReady("instagram", f, sleep, container, waiter, hasVideo);
-      const published = await post<{ id: string }>(`${user}/media_publish`, { creation_id: container, access_token: token });
-      const url = await permalink(f, `${GRAPH}/${encodeURIComponent(published.id)}${query({ fields: "permalink", access_token: token })}`);
-      return { network: "instagram", id: published.id, url };
+      const published = idOf((await final<{ id: string }>(`${user}/media_publish`, { creation_id: container, access_token: token })).id);
+      if (!published) return unknownId("instagram");
+      const url = await permalink(f, `${GRAPH}/${encodeURIComponent(published)}${query({ fields: "permalink", access_token: token })}`);
+      return { network: "instagram", id: published, url };
     },
   };
 }
@@ -168,6 +188,7 @@ export function threadsPublisher(creds: ThreadsCredentials, deps: PublisherDeps)
   const f = deps.fetch;
   const sleep = deps.sleep ?? defaultSleep;
   const post = poster("threads", f);
+  const final = finalPoster("threads", f);
   const token = creds.accessToken;
   const user = `${THREADS_GRAPH}/${encodeURIComponent(creds.userId)}`;
   const waiter: Waiter = { statusUrl: (id) => `${THREADS_GRAPH}/${encodeURIComponent(id)}${query({ fields: "status,error_message", access_token: token })}`, field: "status" };
@@ -198,9 +219,10 @@ export function threadsPublisher(creds: ThreadsCredentials, deps: PublisherDeps)
         container = (await post<{ id: string }>(`${user}/threads`, { media_type: "CAROUSEL", children: children.join(","), text: input.text, access_token: token })).id;
       }
       await waitReady("threads", f, sleep, container, waiter, hasVideo);
-      const published = await post<{ id: string }>(`${user}/threads_publish`, { creation_id: container, access_token: token });
-      const url = await permalink(f, `${THREADS_GRAPH}/${encodeURIComponent(published.id)}${query({ fields: "permalink", access_token: token })}`);
-      return { network: "threads", id: published.id, url };
+      const published = idOf((await final<{ id: string }>(`${user}/threads_publish`, { creation_id: container, access_token: token })).id);
+      if (!published) return unknownId("threads");
+      const url = await permalink(f, `${THREADS_GRAPH}/${encodeURIComponent(published)}${query({ fields: "permalink", access_token: token })}`);
+      return { network: "threads", id: published, url };
     },
   };
 }

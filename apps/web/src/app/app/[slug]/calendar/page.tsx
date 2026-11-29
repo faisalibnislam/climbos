@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { isDay, kindLabel, rangeLabel, shift, STATUS_LABEL, STATUS_TONE, visibleRange, type CalendarView, type ContentStatus } from "@/lib/content";
 import { PageHeader, PageSkeleton } from "../page-header";
+import { latestOpenPlanItems } from "../plan/latest-items";
 import { CalendarGrid, type CalendarItem } from "./calendar-grid";
 import { QuickAdd } from "./quick-add";
 
@@ -57,13 +58,7 @@ async function CalendarContent({ params, searchParams }: { params: Params; searc
       .neq("status", "cancelled")
       .order("created_at", { ascending: false })
       .limit(50),
-    supabase
-      .from("plan_items")
-      .select("id, title, module, status")
-      .eq("workspace_id", ws.id)
-      .in("status", ["suggested", "accepted"])
-      .order("rank")
-      .limit(30),
+    latestOpenPlanItems(supabase, ws.id).then((data) => ({ data })),
     supabase.from("content_items").select("plan_item_id").eq("workspace_id", ws.id).not("plan_item_id", "is", null).limit(1000),
     supabase.from("approvals").select("id").eq("workspace_id", ws.id).eq("kind", "content.publish").eq("status", "pending"),
   ]);
@@ -92,21 +87,21 @@ async function CalendarContent({ params, searchParams }: { params: Params; searc
         subtitle="Plan posts, blogs, emails and videos in one place. Social posts are scheduled only after they're approved, then go out to your connected accounts."
         actions={
           <Link href={`/app/${slug}/calendar/connections`} className={buttonClass("secondary", "sm")}>
-            Social connections
+            Connect social accounts
           </Link>
         }
       />
       <div className="flex flex-col gap-4 p-6">
         {canEdit ? <QuickAdd key={add || "new"} slug={slug} day={add} /> : null}
-        <div className="grid gap-4 xl:grid-cols-[1fr_280px]">
-          <Card className="overflow-hidden">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
+          <Card className="min-w-0 overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
-              <div className="flex items-center gap-1">
-                <Link href={href(view, shift(anchor, view, -1))} className={buttonClass("ghost", "sm")} aria-label="Previous">
+              <div className="flex flex-wrap items-center gap-1">
+                <Link href={href(view, shift(anchor, view, -1))} className={buttonClass("ghost", "sm")} aria-label={view === "month" ? "Previous month" : "Previous week"}>
                   <IconArrowRight className="rotate-180" />
                 </Link>
                 <Link href={href(view, today)} className={buttonClass("secondary", "sm")}>Today</Link>
-                <Link href={href(view, shift(anchor, view, 1))} className={buttonClass("ghost", "sm")} aria-label="Next">
+                <Link href={href(view, shift(anchor, view, 1))} className={buttonClass("ghost", "sm")} aria-label={view === "month" ? "Next month" : "Next week"}>
                   <IconArrowRight />
                 </Link>
                 <h2 className="ml-2 text-[15px]">{rangeLabel(anchor, view)}</h2>
@@ -127,7 +122,7 @@ async function CalendarContent({ params, searchParams }: { params: Params; searc
             <CalendarGrid slug={slug} view={view} anchor={anchor} items={calendarItems} canEdit={canEdit} />
           </Card>
 
-          <div className="flex flex-col gap-4">
+          <div className="flex min-w-0 flex-col gap-4">
             <Card className="p-4">
               <Eyebrow>Ideas and unscheduled</Eyebrow>
               {!ideas?.length ? (

@@ -1,17 +1,47 @@
 // Periodic jobs (Graphile Worker crontab format: minute hour day month weekday task ?options).
-// max=1 stops a backlog of the same task piling up if the worker was down.
+//
+// What the options mean in graphile-worker 0.18:
+// - `max=1` is maxAttempts=1: a cron run that fails isn't retried (the next
+//   tick runs it again). It does NOT stop two runs overlapping.
+// - `queue=<name>` puts the job on a named queue. Jobs on one queue run one
+//   at a time, in order, so a slow run is never overlapped by the next tick
+//   or by a run the database queued. Every family that sends, spends or
+//   claims rows has its own queue, and the SQL functions that queue the same
+//   tasks use the same names (see QUEUES and
+//   supabase/migrations/20261129300000_worker_safety.sql).
+// - `jobKey` with `jobKeyMode=preserve_run_at` keeps at most one waiting run
+//   per task, so ticks don't pile up a backlog behind a slow run.
+//
+// ads_guard has its own queue so a pause never waits behind a slow launch
+// or sync; launch and guard coordinate through the database instead.
+
+/** Queue names, shared with the SQL side. */
+export const QUEUES = {
+  ads: "ads",
+  adsGuard: "ads_guard",
+  publish: "publish",
+  outreach: "outreach",
+  webhooks: "webhooks",
+  journeys: "journeys",
+  maintenance: "maintenance",
+  /** One enrichment queue per workspace (the paid budget is per workspace). */
+  enrich: (workspaceId: string) => `enrich:${workspaceId}`,
+} as const;
+
+const line = (schedule: string, task: string, queue: string) =>
+  `${schedule} ${task} ?max=1&queue=${queue}&jobKey=cron_${task}&jobKeyMode=preserve_run_at`;
 
 export const CRONTAB = [
-  "* * * * * journey_tick ?max=1",
-  "* * * * * publish_due_posts ?max=1",
-  "*/5 * * * * sweep_job_requests ?max=1",
-  "* * * * * deliver_webhooks ?max=1",
-  "17 3 * * * worker_cleanup ?max=1",
-  "*/5 * * * * expire_stuck_ai_runs ?max=1",
-  "47 3 * * * prune_old_rows ?max=1",
-  "41 2 * * * refresh_plan_credits ?max=1",
-  "*/5 * * * * ads_launch ?max=1",
-  "*/10 * * * * ads_guard ?max=1",
-  "23 * * * * ads_sync ?max=1",
-  "*/10 * * * * openoutreach_sync ?max=1",
+  line("* * * * *", "journey_tick", QUEUES.journeys),
+  line("* * * * *", "publish_due_posts", QUEUES.publish),
+  line("*/5 * * * *", "sweep_job_requests", QUEUES.maintenance),
+  line("* * * * *", "deliver_webhooks", QUEUES.webhooks),
+  line("17 3 * * *", "worker_cleanup", QUEUES.maintenance),
+  line("*/5 * * * *", "expire_stuck_ai_runs", QUEUES.maintenance),
+  line("47 3 * * *", "prune_old_rows", QUEUES.maintenance),
+  line("41 2 * * *", "refresh_plan_credits", QUEUES.maintenance),
+  line("*/5 * * * *", "ads_launch", QUEUES.ads),
+  line("*/10 * * * *", "ads_guard", QUEUES.adsGuard),
+  line("23 * * * *", "ads_sync", QUEUES.ads),
+  line("*/10 * * * *", "openoutreach_sync", QUEUES.outreach),
 ].join("\n");

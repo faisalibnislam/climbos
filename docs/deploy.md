@@ -152,10 +152,23 @@ fly secrets set --app climbos-worker \
   DATABASE_URL=... DATABASE_CA_CERT=... PAGESPEED_API_KEY=... \
   SUPABASE_URL=... SUPABASE_SECRET_KEY=... UNSUBSCRIBE_SECRET=... APP_URL=... \
   RESEND_API_KEY=... JOURNEYS_FROM_EMAIL=... SENTRY_DSN=...
-fly deploy --config apps/worker/fly.toml
+fly deploy --config apps/worker/fly.toml --ha=false
+fly scale count 1 --app climbos-worker
 fly status --app climbos-worker
 fly logs --app climbos-worker      # look for "worker running"
 ```
+
+Run exactly one worker machine. `fly deploy` makes two machines for a new app
+unless you pass `--ha=false`; `fly scale count 1` fixes an app that already
+has two. The worker's safety doesn't depend on it (every send, launch and paid
+lookup is claimed in the database first), but two machines would run every
+cron job twice and split the queues that keep each family's runs one at a time.
+
+On a deploy Fly sends SIGTERM and waits `kill_timeout` (120 seconds in
+`fly.toml`) before killing the machine. The worker stops taking jobs, tells
+running ones to stop before their next send, and exits after at most
+`SHUTDOWN_TIMEOUT_MS` (110 seconds), inside that window. A send cut off
+mid-way is never repeated by itself: it is marked for a person to check.
 
 (Type the values in your own terminal; don't save the command with values in
 shell history: prefix it with a space, or use `fly secrets import < file` from

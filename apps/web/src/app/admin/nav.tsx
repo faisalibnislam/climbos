@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { IconChart, IconHome, IconMail, IconSettings, IconUsers } from "@/components/icons";
+import { IconArrowUpRight, IconChart, IconHome, IconMail, IconSettings, IconUsers } from "@/components/icons";
 import { IconBuilding, IconKey, IconList, IconShield } from "./icons";
 
 const items = [
@@ -11,7 +11,7 @@ const items = [
   { href: "/admin/workspaces", label: "Workspaces", icon: IconBuilding },
   { href: "/admin/keys", label: "API keys", icon: IconKey },
   { href: "/admin/status", label: "Platform status", icon: IconChart },
-  { href: "/admin/outreach", label: "Outreach", icon: IconMail },
+  { href: "/admin/outreach", label: "Managed sending", icon: IconMail },
   { href: "/admin/settings", label: "Settings", icon: IconSettings },
   { href: "/admin/audit", label: "Audit log", icon: IconList },
   { href: "/admin/admins", label: "Admins", icon: IconShield },
@@ -40,6 +40,9 @@ export function AdminNav() {
           </Link>
         );
       })}
+      <Link href="/app" className="mt-3 flex h-8 items-center gap-2 rounded-md border-t border-line px-2.5 pt-px text-[13px] text-fg-2 hover:bg-hover hover:text-fg">
+        <IconArrowUpRight /> Back to climbOS
+      </Link>
     </nav>
   );
 }
@@ -60,6 +63,9 @@ export function AdminNavBar() {
           {label}
         </Link>
       ))}
+      <Link href="/app" className="flex h-7 shrink-0 items-center gap-1 rounded-md px-2.5 text-[13px] text-fg-2 hover:bg-hover hover:text-fg">
+        Back to climbOS <IconArrowUpRight />
+      </Link>
     </nav>
   );
 }

@@ -9,6 +9,10 @@ import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../../page-header";
 import { STAGES, money, stageLabel } from "../stages";
 import { DealNoteForm } from "./note-form";
+import { DeleteDealForm, EditDealForm, type DealValues } from "./deal-forms";
+import { Panel } from "../../companies/[id]/company-forms";
+import { currencySymbol } from "../../currency";
+import { formatDate, formatDateTime } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Deal" };
 
@@ -21,8 +25,8 @@ export default function DealPage({ params }: { params: Promise<{ slug: string; i
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const when = (iso: string) => formatDateTime(iso);
+const day = (iso: string) => formatDate(iso);
 const stageTone = (stage: string) => (stage === "won" ? "good" : stage === "lost" ? "bad" : "info");
 
 async function DealContent({ params }: { params: Promise<{ slug: string; id: string }> }) {
@@ -31,24 +35,39 @@ async function DealContent({ params }: { params: Promise<{ slug: string; id: str
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const [{ data: d }, { data: timeline }] = await Promise.all([
+  const [{ data: d }, { data: timeline }, { data: companies }, { data: people }] = await Promise.all([
     supabase
       .from("deals")
-      .select("id, title, stage, value_cents, currency, source, created_at, updated_at, closed_at, company_id, contact_id, companies(id, name, domain, city), contacts(id, full_name, email, role, company_id)")
+      // "*" picks up the close date and next step once those columns exist.
+      .select("*, companies(id, name, domain, city), contacts(id, full_name, email, role, company_id)")
       .eq("workspace_id", ws.id)
       .eq("id", id)
       .maybeSingle(),
     supabase.from("activities").select("id, kind, title, created_at").eq("workspace_id", ws.id).eq("deal_id", id).order("created_at", { ascending: false }).limit(50),
+    supabase.from("companies").select("id, name").eq("workspace_id", ws.id).order("name").limit(500),
+    supabase.from("contacts").select("id, full_name, email, company_id").eq("workspace_id", ws.id).order("full_name").limit(1000),
   ]);
   if (!d) notFound();
   const company = d.companies as unknown as { id: string; name: string; domain: string | null; city: string | null } | null;
   const contact = d.contacts as unknown as { id: string; full_name: string | null; email: string | null; role: string | null; company_id: string | null } | null;
   const canEdit = ws.role !== "viewer";
   const base = `/app/${slug}/leads`;
+  const hasPlanFields = Object.hasOwn(d, "next_step");
+  const values: DealValues = {
+    id: d.id,
+    title: d.title,
+    value: d.value_cents ? String(Number(d.value_cents) / 100) : "",
+    company_id: d.company_id,
+    contact_id: d.contact_id,
+    expected_close_on: (d.expected_close_on as string | null | undefined) ?? null,
+    next_step: (d.next_step as string | null | undefined) ?? null,
+    hasPlanFields,
+  };
+  const personOptions = (people ?? []).map((p) => ({ id: p.id, name: p.full_name || p.email || "Unnamed", company_id: p.company_id }));
   const contactHref = contact ? (contact.company_id ? `${base}/companies/${contact.company_id}#contact-${contact.id}` : `${base}/contacts#contact-${contact.id}`) : null;
 
   return (
-    <div className="grid gap-6 p-6 lg:grid-cols-[1fr_300px]">
+    <div className="grid gap-6 p-4 sm:p-6 lg:grid-cols-[1fr_300px]">
       <div className="flex min-w-0 flex-col gap-4">
         <div className="flex flex-col gap-1">
           <Link href={`${base}/pipeline`} className="w-fit text-xs text-fg-3 hover:text-fg">Pipeline /</Link>
@@ -113,10 +132,22 @@ async function DealContent({ params }: { params: Promise<{ slug: string; id: str
             {contact && contactHref ? <Link href={contactHref} className="text-sage hover:underline">{contact.full_name || contact.email || "Unnamed contact"}</Link> : "–"}
             {contact?.role ? <span className="block text-xs text-fg-3">{contact.role}</span> : null}
           </Row>
+          {values.expected_close_on ? <Row label="Expected to close">{day(values.expected_close_on)}</Row> : null}
+          {values.next_step ? <Row label="Next step">{values.next_step}</Row> : null}
           {d.source ? <Row label="Source">{d.source}</Row> : null}
           <Row label="Created">{day(d.created_at)}</Row>
           {d.closed_at ? <Row label={d.stage === "won" ? "Won on" : "Closed on"}>{day(d.closed_at)}</Row> : null}
         </Card>
+        {canEdit ? (
+          <>
+            <Panel label="Edit deal">
+              <EditDealForm slug={slug} d={values} companies={companies ?? []} people={personOptions} symbol={currencySymbol(d.currency)} />
+            </Panel>
+            <Panel label="Delete deal" tone="danger">
+              <DeleteDealForm slug={slug} id={d.id} title={d.title} />
+            </Panel>
+          </>
+        ) : null}
       </div>
     </div>
   );

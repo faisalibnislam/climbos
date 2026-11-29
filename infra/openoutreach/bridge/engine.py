@@ -29,6 +29,13 @@ managed sending"). The platform runs it; customers never see it:
 - **The workspace's name on every message.** The From header becomes
   "<sender name> via climbOS" <pool box address>: `_build_message` is wrapped to add
   the display name the batch was pushed with (kept in `climbos.json` in its folder).
+- **A workspace can be put on hold.** When climbOS pauses a workspace's outreach,
+  or its approval stops matching, the worker calls `POST /v1/workspaces/<ws>/hold`.
+  Every open deal of that workspace gets OpenOutSend's `stop` flag (so no pass picks
+  it up), the ids it set are kept in `climbos-holds.json`, and releasing the hold
+  clears the flag on exactly those deals, so people stopped for real stay stopped.
+  While held the workspace can't push new people, every pass re-applies the hold
+  first, and the From wrapper refuses to build a message for a held workspace.
 - **Suppression is platform-wide.** OpenOutSend's suppression list is per store, and
   here one store is the whole platform, so an opt-out or a bounce from any managed
   email stops all managed email to that address. climbOS mirrors it into its
@@ -95,6 +102,7 @@ UUID = re.compile(rf"^{UUID_RE}$")
 FOLDER = re.compile(rf"^{PREFIX}({UUID_RE}){SEPARATOR}({UUID_RE})$")
 META_FILE = "climbos.json"
 POOL_FILE = "climbos-pool.json"
+HOLDS_FILE = "climbos-holds.json"
 
 # A worded opt-out in the new part of a reply. Errs towards stopping: a false match
 # costs one lead, a missed one is mail to somebody who asked not to get it.
@@ -204,6 +212,91 @@ def write_pool(path: Path, boxes: dict[str, dict]) -> None:
     tmp.replace(path)
 
 
+class HoldStore:
+    """Held workspaces, kept in a JSON file next to the pool file (0600, written atomically).
+
+    {"holds": {workspace id: {"reason": str, "since": iso, "deals": [deal ids the hold stopped]}}}
+    A missing file means nothing is held. An unreadable one is logged and read as
+    empty; the stop flags a hold set live in OpenOutSend's store, so those deals stay
+    stopped (fail closed) until someone clears them by hand.
+    Not thread-safe on its own: the engine calls it under its lock.
+    """
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.holds: dict[str, dict] = self._read()
+
+    def _read(self) -> dict[str, dict]:
+        try:
+            data = json.loads(self.path.read_text())
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError):
+            log.error("holds file unreadable; treating every workspace as not held")
+            return {}
+        holds = data.get("holds") if isinstance(data, dict) else None
+        out: dict[str, dict] = {}
+        for ws, conf in (holds or {}).items() if isinstance(holds, dict) else ():
+            if not (isinstance(ws, str) and UUID.match(ws) and isinstance(conf, dict)):
+                continue
+            deals = conf.get("deals") if isinstance(conf.get("deals"), list) else []
+            out[ws] = {
+                "reason": clean_display(conf.get("reason") if isinstance(conf.get("reason"), str) else "") or "held by climbOS",
+                "since": conf.get("since") if isinstance(conf.get("since"), str) else "",
+                "deals": sorted({d for d in deals if isinstance(d, int) and not isinstance(d, bool)}),
+            }
+        return out
+
+    def _write(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_name(self.path.name + ".tmp")
+        tmp.write_text(json.dumps({"holds": self.holds}, sort_keys=True))
+        os.chmod(tmp, 0o600)
+        tmp.replace(self.path)
+
+    def is_held(self, workspace_id: str) -> bool:
+        return workspace_id in self.holds
+
+    def get(self, workspace_id: str) -> dict | None:
+        return self.holds.get(workspace_id)
+
+    def hold(self, workspace_id: str, reason: str, since: str) -> dict:
+        """Puts a hold on (or keeps it, with the new reason). Idempotent: `since` stays the first time."""
+        workspace_prefix(workspace_id)
+        entry = self.holds.get(workspace_id) or {"since": since, "deals": []}
+        entry["reason"] = clean_display(reason)[:200] or "held by climbOS"
+        self.holds[workspace_id] = entry
+        self._write()
+        return entry
+
+    def add_deals(self, workspace_id: str, deal_ids) -> None:
+        entry = self.holds.get(workspace_id)
+        if entry is None:
+            return
+        entry["deals"] = sorted(set(entry["deals"]) | {int(d) for d in deal_ids})
+        self._write()
+
+    def forget_deals(self, workspace_id: str, deal_ids) -> None:
+        """Deals stopped for real while held: releasing the hold must leave them stopped."""
+        entry = self.holds.get(workspace_id)
+        if entry is None:
+            return
+        drop = {int(d) for d in deal_ids}
+        entry["deals"] = [d for d in entry["deals"] if d not in drop]
+        self._write()
+
+    def release(self, workspace_id: str) -> list[int] | None:
+        """Removes the hold; returns the deal ids it had stopped, or None when it wasn't held."""
+        entry = self.holds.pop(workspace_id, None)
+        if entry is None:
+            return None
+        self._write()
+        return list(entry["deals"])
+
+    def summary(self) -> list[dict]:
+        return [{"workspace_id": ws, "reason": e["reason"], "since": e["since"]} for ws, e in sorted(self.holds.items())]
+
+
 # ── the engine ────────────────────────────────────────────────
 
 
@@ -215,6 +308,7 @@ class OutsendEngine:
         self.lock = threading.Lock()
         self.pool_path = self.home.parent / POOL_FILE
         self.pool: dict[str, dict] = {}
+        self.holds = HoldStore(self.home.parent / HOLDS_FILE)
         self.patches: dict[str, bool] = {"capacity": False, "display_name": False}
 
     # ── start-up ──────────────────────────────────────────────
@@ -263,6 +357,10 @@ class OutsendEngine:
         original_build = getattr(sender, "_build_message", None) if sender else None
         if callable(original_build):
             def build_message(mailbox, to_address, *args, **kwargs):
+                # Last line of defence: the hold's stop flags should mean this never runs for a held workspace.
+                held = engine._held_workspace_for(to_address)
+                if held:
+                    raise BridgeError("this workspace's outreach is on hold in climbOS", 409)
                 message = original_build(mailbox, to_address, *args, **kwargs)
                 display = engine._display_for(to_address) or engine.pool.get((mailbox.from_address or "").lower(), {}).get("display")
                 if display and message.get("From"):
@@ -293,6 +391,20 @@ class OutsendEngine:
             return None
         meta = self._read_meta(deal.sequence)
         return meta.get("from_name") if meta else None
+
+    def _held_workspace_for(self, to_address: str) -> str | None:
+        """The held workspace whose newest climbOS deal mails *to_address*, if any."""
+        if not self.holds.holds:
+            return None
+        from openoutsend.leads.models import Deal
+
+        deal = (
+            Deal.objects.filter(sequence__startswith=PREFIX, lead__email__iexact=to_address)
+            .order_by("-updated_at")
+            .first()
+        )
+        parsed = parse_folder(_folder_of(deal.sequence)) if deal is not None else None
+        return parsed[0] if parsed and self.holds.is_held(parsed[0]) else None
 
     def _sequences_dir(self) -> Path:
         from openoutsend.core.sequences import operator_dir
@@ -403,6 +515,7 @@ class OutsendEngine:
                     "message": message,
                     "mailboxes": report,
                     "patches": dict(self.patches),
+                    "holds": self.holds.summary(),
                     "versions": {
                         "openoutsend": _version("openoutsend"),
                         "openoutreach_commit": os.environ.get("OPENOUTREACH_COMMIT", ""),
@@ -411,6 +524,55 @@ class OutsendEngine:
                 }
             finally:
                 self._done()
+
+    # ── holds ─────────────────────────────────────────────────
+
+    def _apply_hold(self, workspace_id: str) -> int:
+        """Sets OpenOutSend's stop flag on every open deal of a held workspace; records which. Caller holds the lock."""
+        from openoutsend.leads.models import Deal
+
+        prefix = workspace_prefix(workspace_id)
+        ids = list(Deal.objects.filter(sequence__startswith=prefix, stop=False).values_list("id", flat=True))
+        if ids:
+            # Record first: a crash between the two steps then only means release clears a flag that wasn't set.
+            self.holds.add_deals(workspace_id, ids)
+            Deal.objects.filter(id__in=ids).update(stop=True)
+        return len(ids)
+
+    def hold(self, workspace_id: str, reason: str) -> dict:
+        from datetime import datetime, timezone
+
+        workspace_prefix(workspace_id)
+        with self.lock:
+            try:
+                entry = self.holds.hold(workspace_id, reason, datetime.now(timezone.utc).isoformat())
+                stopped = self._apply_hold(workspace_id)
+                return {"workspace_id": workspace_id, "held": True, "reason": entry["reason"], "since": entry["since"], "stopped_deals": stopped}
+            finally:
+                self._done()
+
+    def release(self, workspace_id: str) -> dict:
+        from openoutsend.leads.models import Deal
+
+        workspace_prefix(workspace_id)
+        with self.lock:
+            try:
+                ids = self.holds.release(workspace_id)
+                resumed = 0
+                if ids:
+                    # Only deals the hold stopped, and only in this workspace's folders.
+                    resumed = Deal.objects.filter(id__in=ids, sequence__startswith=workspace_prefix(workspace_id), stop=True).update(stop=False)
+                return {"workspace_id": workspace_id, "held": False, "resumed_deals": int(resumed or 0)}
+            finally:
+                self._done()
+
+    def hold_state(self, workspace_id: str) -> dict:
+        workspace_prefix(workspace_id)
+        with self.lock:
+            entry = self.holds.get(workspace_id)
+            if entry is None:
+                return {"workspace_id": workspace_id, "held": False, "reason": None, "since": None}
+            return {"workspace_id": workspace_id, "held": True, "reason": entry["reason"], "since": entry["since"]}
 
     # ── push ──────────────────────────────────────────────────
 
@@ -422,6 +584,8 @@ class OutsendEngine:
         name = folder_name(workspace_id, batch_id)
         with self.lock:
             try:
+                if self.holds.is_held(workspace_id):
+                    raise BridgeError("this workspace's outreach is on hold in climbOS; release the hold first", 409)
                 root = self._sequences_dir()
                 for other in root.glob(f"{PREFIX}*{SEPARATOR}{batch_id}"):
                     if other.name != name:
@@ -475,6 +639,7 @@ class OutsendEngine:
     def stop(self, workspace_id: str, leads: list[dict], reason: str) -> dict:
         from openoutsend.core.sequences import key
         from openoutsend.leads.ingest import ingest
+        from openoutsend.leads.models import Deal
         from openoutsend.leads.suppression import suppress_email
 
         with self.lock:
@@ -488,8 +653,13 @@ class OutsendEngine:
                     folder = self._sequences_dir() / folder_name(workspace_id, batch_id)
                     if not folder.is_dir():
                         continue
+                    sequence = key(str(folder))
                     lines = "\n".join(json.dumps({"lead_id": l["lead_id"], "stop": True}) for l in group) + "\n"
-                    ingest(io.StringIO(lines), sequence=key(str(folder)))
+                    ingest(io.StringIO(lines), sequence=sequence)
+                    if self.holds.is_held(workspace_id):
+                        # Stopped for real now: releasing the hold must not start them again.
+                        real = Deal.objects.filter(lead__lead_id__in=[l["lead_id"] for l in group], sequence=sequence).values_list("id", flat=True)
+                        self.holds.forget_deals(workspace_id, list(real))
                     for lead in group:
                         # Permanent and platform-wide: only for climbOS's platform suppression list.
                         if lead.get("suppress") and lead.get("email"):
@@ -509,6 +679,8 @@ class OutsendEngine:
         with self.lock:
             try:
                 self._register_folders()
+                # Deals added to a held workspace since the hold (or left over from a crash) are stopped before the pass.
+                held = sum(self._apply_hold(ws) for ws in list(self.holds.holds))
                 check_ready(agent_draft_active=True)
                 result = run_send_pass(None, narrate=False, agent_draft=OFF, sequence=None)
                 stops = self._honour_worded_stops()
@@ -521,6 +693,8 @@ class OutsendEngine:
                     "failed": result.failed,
                     "worded_stops": stops,
                     "holding": (result.holding or "")[:300],
+                    "held_workspaces": len(self.holds.holds),
+                    "newly_held_deals": held,
                 }
             finally:
                 self._done()
@@ -581,6 +755,11 @@ class OutsendEngine:
                 return out
             finally:
                 self._done()
+
+
+def _folder_of(sequence) -> str:
+    """The folder name of a Deal's sequence key (a folder path or name)."""
+    return Path(str(sequence or "")).name
 
 
 def _iso(value) -> str | None:

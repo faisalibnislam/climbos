@@ -149,7 +149,9 @@ export class MetaAdsClient {
       const code = typeof e.code === "number" ? e.code : undefined;
       // Rate limits (4, 17, 32, 613), temporary errors (1, 2) and anything Meta marks transient.
       const retryable = res.status >= 500 || e.is_transient === true || [1, 2, 4, 17, 32, 613].includes(code ?? -1);
-      const msg = typeof e.error_user_msg === "string" ? e.error_user_msg : typeof e.message === "string" ? e.message : `Meta answered ${res.status}.`;
+      const raw = typeof e.error_user_msg === "string" ? e.error_user_msg : typeof e.message === "string" ? e.message : `Meta answered ${res.status}.`;
+      // Meta can quote the token back ("Malformed access token EAA..."); never store or log it.
+      const msg = redactMetaToken(raw, this.o.accessToken);
       throw new AdsApiError(msg.slice(0, 500), "meta", res.status, code, retryable);
     }
     return isObject(data) ? data : {};
@@ -332,4 +334,11 @@ export class MetaAdsClient {
   pause(campaignId: string): Promise<void> {
     return this.setStatus(campaignId, "PAUSED");
   }
+}
+
+/** Takes access tokens out of a Meta error message: this one, any other Meta user token, and access_token= parameters. */
+export function redactMetaToken(message: string, token?: string): string {
+  let out = token && token.length >= 8 ? message.split(token).join("[redacted]") : message;
+  out = out.replace(/\bEAA[A-Za-z0-9]{16,}/g, "[redacted]");
+  return out.replace(/(access_token=)[^&\s"']+/gi, "$1[redacted]");
 }

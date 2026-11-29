@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { parseCrontab } from "graphile-worker";
 import { ConfigError, readConfig } from "./config";
-import { CRONTAB } from "./crontab";
+import { CRONTAB, QUEUES } from "./crontab";
 import { createHealthServer, makeHealthCheck } from "./health";
 import { createLog, redact } from "./log";
-import { buildHandlers } from "./tasks/index";
+import { buildHandlers, buildTaskList } from "./tasks/index";
 import { makeJourneyTick } from "./tasks/journey-tick";
 import { runRequest, type JobContext } from "./tasks/context";
 import type { Database } from "./db";
@@ -107,6 +107,41 @@ describe("crontab", () => {
     const handlers = buildHandlers({ db: {} as Database, log, leads: {} as any, audits: {} as any });
     expect(items.map((i) => i.task).sort()).toEqual(["ads_guard", "ads_launch", "ads_sync", "deliver_webhooks", "expire_stuck_ai_runs", "journey_tick", "openoutreach_sync", "prune_old_rows", "publish_due_posts", "refresh_plan_credits", "sweep_job_requests", "worker_cleanup"]);
     for (const i of items) expect(handlers[i.task]).toBeTypeOf("function");
+  });
+
+  // ?max=1 is maxAttempts in graphile-worker 0.18, not a lock: overlap is stopped by queues.
+  it("puts every task on a named queue, never retried, with at most one run waiting", () => {
+    const items = parseCrontab(CRONTAB);
+    const byTask = Object.fromEntries(items.map((i) => [i.task, i.options]));
+    for (const i of items) {
+      expect(i.options.queueName, i.task).toBeTruthy();
+      expect(i.options.maxAttempts, i.task).toBe(1);
+      expect(i.options.jobKey, i.task).toBe(`cron_${i.task}`);
+      expect(i.options.jobKeyMode, i.task).toBe("preserve_run_at");
+    }
+    expect(byTask.ads_launch?.queueName).toBe(QUEUES.ads);
+    expect(byTask.ads_sync?.queueName).toBe(QUEUES.ads);
+    expect(byTask.ads_guard?.queueName).toBe(QUEUES.adsGuard);
+    expect(byTask.publish_due_posts?.queueName).toBe(QUEUES.publish);
+    expect(byTask.openoutreach_sync?.queueName).toBe(QUEUES.outreach);
+    expect(byTask.deliver_webhooks?.queueName).toBe(QUEUES.webhooks);
+    expect(byTask.journey_tick?.queueName).toBe(QUEUES.journeys);
+    expect(QUEUES.enrich("w1")).toBe("enrich:w1");
+  });
+});
+
+describe("task context", () => {
+  it("passes Graphile's abort signal to tasks, which stop before their next side effect", async () => {
+    let queries = 0;
+    const db = { asService: async () => (queries++, undefined), asUser: async () => undefined } as unknown as Database;
+    const list = buildTaskList({ db, log, leads: {} as any, audits: {} as any });
+    const publish = list.publish_due_posts as (p: unknown, h: unknown) => Promise<void>;
+    const stopped = new AbortController();
+    stopped.abort();
+    await publish({}, { job: { id: "1", attempts: 1, max_attempts: 1 }, abortSignal: stopped.signal });
+    expect(queries).toBe(0);
+    await publish({}, { job: { id: "2", attempts: 1, max_attempts: 1 }, abortSignal: new AbortController().signal });
+    expect(queries).toBe(1); // claimed nothing, stopped
   });
 });
 

@@ -7,7 +7,7 @@ import { findLocalBusinesses, OSM_ATTRIBUTION } from "@climbos/leads";
 import { auditSite, pageSpeed } from "@climbos/seo";
 import { makeBlueskyOpener } from "./bluesky";
 import { ConfigError, readConfig } from "./config";
-import { CRONTAB } from "./crontab";
+import { CRONTAB, QUEUES } from "./crontab";
 import { createDatabase, createPool, pgTransact } from "./db";
 import { startErrorTracking } from "./errors";
 import { createHealthServer, makeHealthCheck, type HealthState } from "./health";
@@ -15,7 +15,10 @@ import { makeRunDue } from "./journeys";
 import { createLog, parseLevel, type Level } from "./log";
 import { buildTaskList } from "./tasks/index";
 
-const SHUTDOWN_TIMEOUT_MS = 25_000;
+// Must stay below kill_timeout in fly.toml (120 s) so the worker exits on its
+// own terms. Running jobs see their abort signal at once and stop before their
+// next send; this only covers one step that is already in flight.
+const SHUTDOWN_TIMEOUT_MS = 110_000;
 
 async function main() {
   let config;
@@ -81,6 +84,9 @@ async function main() {
       crontab: CRONTAB,
       concurrency: config.concurrency,
       noHandleSignals: true,
+      // On shutdown, running jobs' abort signal fires after a second: tasks
+      // then stop before their next side effect instead of being cut off.
+      gracefulShutdownAbortTimeout: 1_000,
       logger,
     });
   } catch (e) {
@@ -99,7 +105,7 @@ async function main() {
   log.info("worker running", { concurrency: config.concurrency });
 
   // Pick up anything recorded before the queue existed.
-  await runner.addJob("sweep_job_requests", {}, { jobKey: "sweep_job_requests" }).catch((e) =>
+  await runner.addJob("sweep_job_requests", {}, { jobKey: "sweep_job_requests", queueName: QUEUES.maintenance }).catch((e) =>
     log.warn("could not queue the startup sweep", { error: e }),
   );
 

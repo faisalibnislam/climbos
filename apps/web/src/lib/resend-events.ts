@@ -25,3 +25,22 @@ export function eventType(e: ResendEvent): string | null {
       return null;
   }
 }
+
+/** Event types that change a receipt (and may suppress an address). */
+const ACTS_ON_RECEIPT = new Set(["bounced", "complained", "opened"]);
+
+/**
+ * Resend can report a bounce before the send runner has saved the message's
+ * receipt (the id is only known once Resend answers the send). Such an event
+ * is answered 503 so Resend retries it (after 5 s, 5 min, 30 min, ...); once it
+ * is two hours old it is recorded as it is, since by then the message wasn't
+ * sent by a journey (Supabase sign-in emails, for example).
+ */
+export const RECEIPT_WAIT_MS = 2 * 60 * 60 * 1000;
+
+export function waitForReceipt(type: string, eventCreatedAt: string | null | undefined, now = Date.now()): boolean {
+  if (!ACTS_ON_RECEIPT.has(type)) return false;
+  const t = eventCreatedAt ? Date.parse(eventCreatedAt) : Number.NaN;
+  if (!Number.isFinite(t)) return false;
+  return now - t < RECEIPT_WAIT_MS;
+}

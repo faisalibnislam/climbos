@@ -22,14 +22,20 @@ export function eligibility(
 ): Result {
   if (contact.unsubscribed) return no("This contact has unsubscribed.");
   if (opts.suppressed) return no("This address is on the suppression list (an earlier bounce or complaint).");
-  if (contact.consent === "none") return no("This contact hasn't agreed to hear from you.");
+  // Per-channel consent, when recorded: an opt-in counts only for the channel it was given on.
+  const channels = Array.isArray(contact.marketingChannels) ? contact.marketingChannels : null;
+  const optedIn = channels ? channels.includes(channel) : contact.consent === "opted_in";
+  if (contact.consent === "none" && !optedIn) return no("This contact hasn't agreed to hear from you.");
 
   if (channel === "email") {
     if (!contact.email || !EMAIL_SHAPE.test(contact.email.trim())) {
       return no("This contact has no valid email address.");
     }
-    if (contact.consent === "opted_in") return { ok: true };
+    if (optedIn) return { ok: true };
     if (contact.consent === "customer") return { ok: true };
+    if (contact.consent === "opted_in" || contact.consent === "none") {
+      return no("This contact hasn't agreed to marketing emails.");
+    }
     // legitimate_interest
     if (contact.kind !== "business") {
       return no("Consumers need to opt in or be customers before you can email them.");
@@ -48,7 +54,7 @@ export function eligibility(
 
   // SMS and WhatsApp
   const label = channel === "sms" ? "text messages" : "WhatsApp messages";
-  if (contact.consent !== "opted_in") {
+  if (!optedIn) {
     return no(`This contact needs to opt in to ${label} first.`);
   }
   if (!contact.phone || !PHONE_SHAPE.test(contact.phone.replace(/[\s()-]/g, ""))) {

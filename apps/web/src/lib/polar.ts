@@ -315,3 +315,16 @@ export function parseOrder(data: Obj): PaidOrder | null {
     customerId: customerFrom(data).id,
   };
 }
+
+/**
+ * The refunded share (0 to 1] of an order.refunded payload: refunded_amount
+ * over total_amount (or amount), both in minor units. Null when nothing was refunded.
+ * verify: field names against https://api.polar.sh/openapi.json (Order) before relying on partial refunds.
+ */
+export function refundedShare(data: Obj): number | null {
+  const refunded = typeof data.refunded_amount === "number" ? data.refunded_amount : null;
+  const total = typeof data.total_amount === "number" ? data.total_amount : typeof data.amount === "number" ? data.amount : null;
+  if (refunded === null || refunded <= 0) return null;
+  if (total === null || total <= 0) return 1;
+  return Math.min(1, refunded / total);
+}

@@ -10,9 +10,9 @@
 // https://docs.x.com/x-api/posts/create-post
 
 import type { PublisherDeps, XCredentials } from "./credentials";
-import { check, defaultSleep, download, json, multipart } from "./http";
+import { check, defaultSleep, download, json, multipart, openMedia } from "./http";
 import { RULES } from "./rules";
-import { PublishError, type Publisher } from "./types";
+import { PublishError, UNKNOWN_POST_ID, type Publisher } from "./types";
 import { mediaKind, validatePost, type Media } from "./validate";
 
 const API = "https://api.x.com";
@@ -29,7 +29,7 @@ export function xPublisher(creds: XCredentials, deps: PublisherDeps): Publisher 
 
   async function uploadImage(m: Media, i: number): Promise<string> {
     const lim = RULES.x.image;
-    const file = await download("x", "X", f, m.url, Math.max(lim.maxBytes!, lim.maxGifBytes ?? 0));
+    const file = await download("x", "X", f, m.url, Math.max(lim.maxBytes!, lim.maxGifBytes ?? 0), "image");
     const gif = file.type === "image/gif";
     // multipart "media" plus "media_category"; the schema takes no other fields.
     const { body, contentType } = multipart(
@@ -44,23 +44,25 @@ export function xPublisher(creds: XCredentials, deps: PublisherDeps): Publisher 
   }
 
   async function uploadVideo(m: Media): Promise<string> {
-    const file = await download("x", "X", f, m.url, RULES.x.video.maxBytes!);
-    const type = file.type.startsWith("video/") ? file.type.split(";")[0]!.trim() : m.mime ?? "video/mp4";
+    // The size comes from a one-byte Range request; each chunk is fetched just before it is sent.
+    const file = await openMedia("x", "X", f, m.url, RULES.x.video.maxBytes!, "video");
+    const type = file.type.startsWith("video/") ? file.type : m.mime ?? "video/mp4";
     const init = await json<MediaData>(
       "x",
       "X",
       await f(`${API}/2/media/upload/initialize`, {
         method: "POST",
         headers: { ...auth, "content-type": "application/json" },
-        body: JSON.stringify({ media_type: type, total_bytes: file.bytes.byteLength, media_category: "tweet_video" }),
+        body: JSON.stringify({ media_type: type, total_bytes: file.total, media_category: "tweet_video" }),
       }),
     );
     const id = init.data?.id;
     if (!id) throw new PublishError("x", "X didn't return an id for the video upload.");
-    for (let at = 0, segment = 0; at < file.bytes.byteLength; at += X_CHUNK_BYTES, segment++) {
+    for (let at = 0, segment = 0; at < file.total; at += X_CHUNK_BYTES, segment++) {
+      const bytes = await file.read(at, Math.min(at + X_CHUNK_BYTES, file.total) - 1);
       const { body, contentType } = multipart(
         { segment_index: String(segment) },
-        { name: "media", filename: `video-part-${segment}`, type: "application/octet-stream", bytes: file.bytes.slice(at, at + X_CHUNK_BYTES) },
+        { name: "media", filename: `video-part-${segment}`, type: "application/octet-stream", bytes },
       );
       await check("x", "X", await f(`${API}/2/media/upload/${encodeURIComponent(id)}/append`, { method: "POST", headers: { ...auth, "content-type": contentType }, body }));
     }
@@ -109,13 +111,15 @@ export function xPublisher(creds: XCredentials, deps: PublisherDeps): Publisher 
 
       const body: Record<string, unknown> = { text: post.text };
       if (mediaIds.length) body.media = { media_ids: mediaIds };
-      const created = await json<{ data?: { id?: string } }>(
+      const res = await check(
         "x",
         "X",
         await f(`${API}/2/tweets`, { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify(body) }),
       );
-      const id = created.data?.id;
-      if (!id) throw new PublishError("x", "X didn't say which post it created.");
+      // X took the post (2xx). If it doesn't say which one, it still went out: never post it again.
+      const created = (await res.json().catch(() => ({}))) as { data?: { id?: string } } | null;
+      const id = created?.data?.id;
+      if (!id) return { network: "x", id: UNKNOWN_POST_ID, idUnknown: true, ...(creds.username ? { url: `https://x.com/${creds.username}` } : {}) };
       const url = creds.username ? `https://x.com/${creds.username}/status/${id}` : `https://x.com/i/web/status/${id}`;
       return { network: "x", id, url };
     },

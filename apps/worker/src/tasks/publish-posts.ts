@@ -1,9 +1,19 @@
-// publish_due_posts: runs every minute from the crontab. Claims scheduled
-// posts whose approved time has come (claim_due_posts, a lease with SKIP
-// LOCKED), posts each channel through @climbos/social with the workspace's
-// connected account, and records the outcome (mark_post_result). A channel
-// with no connected account, or a worker without CONNECTIONS_KEY, is a dry
-// run: it is recorded as skipped ("not connected") and nothing is sent.
+// publish_due_posts: runs every minute from the crontab (on the "publish"
+// queue, so runs never overlap). Claims one scheduled post at a time whose
+// approved time has come (claim_due_post: a lease and a token, with SKIP
+// LOCKED), then for each channel:
+//   begin_post_channel   checks this run still holds the post (and it is
+//                        still approved), writes a 'publishing' row for the
+//                        channel and renews the lease, before any network call;
+//   publish              through @climbos/social with the workspace's account;
+//   record_post_channel  records the channel's result straight away.
+// A channel left 'publishing' by a run that stopped part-way may be live, so
+// it is never posted again by itself: it is recorded as failed, "check
+// manually". finish_post settles the post once its channels are done.
+// A network that accepted the post but returned no id counts as published
+// (id "unknown"), never as failed, so it isn't posted twice.
+// A channel with no connected account, or a worker without CONNECTIONS_KEY,
+// is a dry run: it is recorded as skipped ("not connected") and nothing is sent.
 // Bluesky accounts are OAuth sessions restored through ../bluesky.ts; a worker
 // without BLUESKY_OAUTH_PRIVATE_KEY skips them the same way.
 //
@@ -17,6 +27,7 @@
 
 import {
   adaptPost,
+  UNKNOWN_POST_ID,
   isNetwork,
   NotConnectedError,
   parseCredentials,
@@ -32,8 +43,9 @@ import {
 } from "@climbos/social";
 import type { BlueskySessionOpener } from "../bluesky";
 import type { Database } from "../db";
+import { redactString } from "../log";
 import { open, seal } from "../secrets";
-import type { JobContext } from "./context";
+import { stopping, type JobContext } from "./context";
 
 export type PublishPostsDeps = {
   db: Database;
@@ -64,7 +76,13 @@ type Claimed = {
   media_urls: string[];
   media_alt: string[];
   done_networks: string[];
+  claim_token: string;
 };
+
+/** How long a claim lasts; renewed before every channel. Longer than one channel's slowest upload. */
+const LEASE = "15 minutes";
+/** Said when a network took the post but didn't say which one it created. */
+export const UNKNOWN_ID_NOTE = "The network accepted the post but didn't say which one it created, so there's no link to it.";
 
 export type ChannelResult = {
   network: string;
@@ -78,7 +96,8 @@ export type ChannelResult = {
 const NOT_CONNECTED = "not connected";
 
 function errorText(e: unknown): string {
-  const m = e instanceof Error ? e.message : "Unknown error";
+  // Stored on the post for people to read: never with a token in it.
+  const m = redactString(e instanceof Error ? e.message : "Unknown error");
   return m.slice(0, 300);
 }
 
@@ -186,6 +205,9 @@ export function makePublishDuePosts(deps: PublishPostsDeps) {
         ...(opener ? { blueskySession: (c: BlueskyCredentials) => opener(c, sealNew) } : {}),
       });
       const out = await publisher.publish({ text, media });
+      if (out.idUnknown || !out.id) {
+        return { network, status: "published", post_id: UNKNOWN_POST_ID, ...(out.url ? { url: out.url } : {}), error: UNKNOWN_ID_NOTE, connection_id: conn.id };
+      }
       return { network, status: "published", post_id: out.id, url: out.url, connection_id: conn.id };
     } catch (e) {
       if (e instanceof NotConnectedError) return { network, status: "skipped", error: NOT_CONNECTED, connection_id: conn.id };
@@ -194,33 +216,58 @@ export function makePublishDuePosts(deps: PublishPostsDeps) {
     }
   }
 
+  const claimNext = () =>
+    db.asService(async (q) => (await q.query<Claimed>("select * from public.claim_due_post($1::interval)", [LEASE])).rows[0] ?? null);
+
   return async (_payload: unknown, ctx: JobContext) => {
-    const claimed = await db.asService(async (q) => {
-      const { rows } = await q.query<Claimed>("select * from public.claim_due_posts($1, interval '10 minutes')", [deps.maxItems ?? 10]);
-      return rows;
-    });
-    for (const item of claimed) {
-      const log = ctx.log.child({ content_id: item.content_id, workspace_id: item.workspace_id });
-      const results: ChannelResult[] = [];
-      // Signed once per post, only when a channel actually posts.
-      let media: Promise<Media[]> | undefined;
-      const getMedia = () => (media ??= loadMedia(item));
-      for (const network of item.channels) {
-        if (item.done_networks.includes(network)) continue;
-        const r = await publishChannel(item, network, getMedia);
-        log.info("post channel", { network, status: r.status, ...(r.status === "failed" ? { error: r.error } : {}) });
-        results.push(r);
-      }
-      try {
-        const state = await db.asService(async (q) => {
-          const { rows } = await q.query<{ state: string }>("select public.mark_post_result($1, $2::jsonb) as state", [item.content_id, JSON.stringify(results)]);
-          return rows[0]?.state;
-        });
-        log.info("post result", { state });
-      } catch (e) {
-        // The item changed while we posted (unscheduled, deleted). What went out is in the log above.
-        log.warn("could not record the post result", { error: e, results: results.map((r) => ({ network: r.network, status: r.status, post_id: r.post_id })) });
-      }
+    const max = deps.maxItems ?? 10;
+    for (let n = 0; n < max && !stopping(ctx); n++) {
+      const item = await claimNext();
+      if (!item) break;
+      await publishItem(item, ctx);
     }
   };
+
+  async function publishItem(item: Claimed, ctx: JobContext) {
+    const log = ctx.log.child({ content_id: item.content_id, workspace_id: item.workspace_id });
+    // Signed once per post, only when a channel actually posts.
+    let media: Promise<Media[]> | undefined;
+    const getMedia = () => (media ??= loadMedia(item));
+    for (const network of item.channels) {
+      if (item.done_networks.includes(network)) continue;
+      if (stopping(ctx)) {
+        // The lease runs out and a later run carries on with the channels left.
+        log.info("worker stopping; leaving the rest of this post for the next run");
+        return;
+      }
+      const go = await db.asService(async (q) =>
+        (await q.query<{ s: string }>("select public.begin_post_channel($1, $2, $3, $4::interval) as s", [item.content_id, item.claim_token, network, LEASE])).rows[0]?.s,
+      );
+      if (go === "lost") {
+        log.warn("post changed or was taken over while posting; stopping", { network });
+        return;
+      }
+      if (go === "check") {
+        log.warn("a run stopped while posting this channel; it needs a manual check", { network });
+        continue;
+      }
+      if (go !== "go") continue;
+      const r = await publishChannel(item, network, getMedia);
+      log.info("post channel", { network, status: r.status, ...(r.status === "failed" ? { error: r.error } : {}), ...(r.post_id === UNKNOWN_POST_ID ? { id_unknown: true } : {}) });
+      try {
+        await db.asService((q) => q.query("select public.record_post_channel($1, $2::jsonb)", [item.content_id, JSON.stringify(r)]));
+      } catch (e) {
+        // The 'publishing' row stays, so this channel is never posted again by itself.
+        log.error("could not record a channel's result", { error: e, network, status: r.status, post_id: r.post_id });
+      }
+    }
+    try {
+      const state = await db.asService(async (q) =>
+        (await q.query<{ state: string }>("select public.finish_post($1, $2) as state", [item.content_id, item.claim_token])).rows[0]?.state,
+      );
+      log.info("post result", { state });
+    } catch (e) {
+      log.warn("could not settle the post", { error: e });
+    }
+  }
 }

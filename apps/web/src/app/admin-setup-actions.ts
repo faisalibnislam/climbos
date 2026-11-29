@@ -4,16 +4,18 @@ import { refresh } from "next/cache";
 import { checkWebhookUrl } from "@climbos/webhooks";
 import { API_SCOPES, WEBHOOK_EVENTS } from "@/lib/api/spec";
 import { isOwnKeyProvider, last4, OWN_KEY_PROVIDERS, verifyAiKey } from "@/lib/ai-features";
-import { platformSecret } from "@/lib/admin";
+import { adminRole, platformSecret } from "@/lib/admin";
 import { seal } from "@/lib/secrets";
 import { normaliseDomain, normaliseLocalPart, resendDomains } from "@/lib/sending-domains";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient, currentUser } from "@/lib/supabase/server";
 
 // Staff tools for one workspace: API keys and webhooks, AI, sending domain.
 // Each calls an admin_* function from 20261129290000_admin_scope.sql with the
 // staff member's own session; the database checks they are staff (an owner
 // for anything that creates or reveals a credential) and writes the platform
-// audit log. These checks only validate input.
+// audit log. These checks validate input, and actions that call an outside
+// service first (AI key check, Resend) check the owner role here before it.
 
 export type SetupState = { error?: string; ok?: string; secret?: string } | undefined;
 
@@ -33,6 +35,16 @@ async function rpc(fn: string, args: Record<string, unknown>): Promise<Rpc | { e
   if (!(await currentUser())) return { data: null, error: { code: "42501", message: "Sign in first." } };
   const supabase = await createClient();
   return (await supabase.rpc(fn, args)) as Rpc;
+}
+
+/**
+ * Platform owners only, checked before anything leaves this server (an AI provider
+ * or Resend call), so nobody else can use climbOS to probe keys or domains. The
+ * database checks the role again inside each admin_* function.
+ */
+async function ownerOnly(): Promise<SetupState | null> {
+  if (!(await currentUser())) return { error: "Sign in first." };
+  return (await adminRole()) === "owner" ? null : { error: "Only platform owners can do this." };
 }
 
 function failed(error: { code?: string; message: string }, fallback = "That didn't work. Please try again."): SetupState {
@@ -131,6 +143,8 @@ export async function saveWorkspaceAiKey(_: SetupState, fd: FormData): Promise<S
   const provider = text(fd, "provider", 40);
   if (!isOwnKeyProvider(provider)) return { error: "Choose a provider." };
   const key = String(fd.get("key") ?? "").trim();
+  const denied = await ownerOnly();
+  if (denied) return denied;
   const problem = await verifyAiKey(provider, key);
   if (problem) return { error: problem };
   let sealed: string;
@@ -198,8 +212,15 @@ export async function addWorkspaceDomain(_: SetupState, fd: FormData): Promise<S
 export async function checkWorkspaceDomain(_: SetupState, fd: FormData): Promise<SetupState> {
   const id = uuid(fd, "id");
   if (!id) return { error: "Domain not found." };
-  const domain = text(fd, "domain", 260);
-  let providerId = text(fd, "provider_id", 200) || null;
+  const denied = await ownerOnly();
+  if (denied) return denied;
+  // The domain and its Resend id come from the database, not the form.
+  const admin = createAdminClient();
+  if (!admin) return { error: "The server key isn't set on this deployment. See Platform status." };
+  const { data: row } = await admin.from("sending_domains").select("domain, provider_id").eq("id", id).maybeSingle();
+  if (!row) return { error: "Domain not found." };
+  const domain = String(row.domain);
+  let providerId = (row.provider_id as string | null) || null;
   const api = await resend();
   if (!api) return { error: "Resend isn't configured on this deployment. See Platform status." };
   try {

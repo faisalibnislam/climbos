@@ -78,7 +78,7 @@ export const ISSUE_GROUPS: readonly IssueGroup[] = [
       `${p} ${pl ? "tell" : "tells"} Google not to show ${pl ? "them" : "it"}, or ${pl ? "point" : "points"} Google to a different page. If that isn't on purpose, ${pl ? "they" : "it"} can't bring you any search visits.`,
     steps: [
       "Look at each page in the list and decide if it should appear in Google.",
-      "For pages that should, remove the \"noindex\" setting in your website builder.",
+      "Remove the \"noindex\" setting in your website builder from pages that should show up.",
       "Make sure each page's main address (canonical) points to itself unless it really is a copy.",
     ],
     impact: "indexing",

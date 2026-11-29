@@ -34,7 +34,7 @@ beforeAll(async () => {
 });
 
 const createKey = (userId: string, scopes: string[] = ["read"], name = "Zapier", days: number | null = null) =>
-  as(db, { userId }, async (tx) =>
+  as(db, { userId, role: "service_role" }, async (tx) =>
     (await tx.query<{ id: string; key: string; prefix: string }>("select * from public.create_api_key($1, $2, $3, $4)", [ws, name, scopes, days])).rows[0],
   );
 
@@ -61,6 +61,10 @@ describe("API keys", () => {
   });
 
   it("refuses editors, outsiders, unknown scopes and bad expiry", async () => {
+    // Members can't call the old owner functions at all (keys come from the admin console).
+    await expect(
+      as(db, { userId: owner }, (tx) => tx.query("select * from public.create_api_key($1, 'k', array['read'])", [ws])),
+    ).rejects.toThrow(/permission denied/);
     await expect(createKey(editor)).rejects.toThrow(/Only owners/);
     await expect(createKey(outsider)).rejects.toThrow(/Only owners/);
     await expect(createKey(owner, ["admin"])).rejects.toThrow(/valid scope/);
@@ -95,8 +99,8 @@ describe("API keys", () => {
 
   it("stops working once revoked or expired, or when the workspace is suspended", async () => {
     const k = await createKey(owner);
-    await expect(as(db, { userId: editor }, (tx) => tx.query("select public.revoke_api_key($1)", [k.id]))).rejects.toThrow(/not found/);
-    await as(db, { userId: owner }, (tx) => tx.query("select public.revoke_api_key($1)", [k.id]));
+    await expect(as(db, { userId: editor, role: "service_role" }, (tx) => tx.query("select public.revoke_api_key($1)", [k.id]))).rejects.toThrow(/not found/);
+    await as(db, { userId: owner, role: "service_role" }, (tx) => tx.query("select public.revoke_api_key($1)", [k.id]));
     expect(await resolve(k.key)).toBeNull();
 
     const e = await createKey(owner, ["read"], "Short", 1);
@@ -141,7 +145,7 @@ describe("webhooks", () => {
   let secret: string;
 
   it("lets owners add https endpoints with a whsec_ secret", async () => {
-    const e = await as(db, { userId: owner }, async (tx) =>
+    const e = await as(db, { userId: owner, role: "service_role" }, async (tx) =>
       (await tx.query<{ id: string; secret: string }>("select * from public.create_webhook_endpoint($1, 'https://hooks.example.com/climbos', $2, 'CRM sync')", [ws, ["contact.created", "deal.stage_changed"]])).rows[0],
     );
     endpointId = e.id;
@@ -149,21 +153,21 @@ describe("webhooks", () => {
     expect(secret).toMatch(/^whsec_[A-Za-z0-9+/=]{40,}$/);
     expect(Buffer.from(secret.slice(6), "base64").length).toBe(32);
     await expect(
-      as(db, { userId: owner }, (tx) => tx.query("select * from public.create_webhook_endpoint($1, 'http://insecure.example.com')", [ws])),
+      as(db, { userId: owner, role: "service_role" }, (tx) => tx.query("select * from public.create_webhook_endpoint($1, 'http://insecure.example.com')", [ws])),
     ).rejects.toThrow(/https/);
     await expect(
-      as(db, { userId: editor }, (tx) => tx.query("select * from public.create_webhook_endpoint($1, 'https://x.example.com')", [ws])),
+      as(db, { userId: editor, role: "service_role" }, (tx) => tx.query("select * from public.create_webhook_endpoint($1, 'https://x.example.com')", [ws])),
     ).rejects.toThrow(/Only owners/);
     await expect(
-      as(db, { userId: owner }, (tx) => tx.query("select * from public.create_webhook_endpoint($1, 'https://x.example.com', $2)", [ws, ["everything"]])),
+      as(db, { userId: owner, role: "service_role" }, (tx) => tx.query("select * from public.create_webhook_endpoint($1, 'https://x.example.com', $2)", [ws, ["everything"]])),
     ).rejects.toThrow(/event types/);
   });
 
   it("keeps the secret away from table reads but shows it to owners on request", async () => {
     await expect(as(db, { userId: owner }, (tx) => tx.query("select secret from public.webhook_endpoints"))).rejects.toThrow(/permission denied/);
-    const again = await as(db, { userId: owner }, async (tx) => (await tx.query<{ s: string }>("select public.webhook_endpoint_secret($1) as s", [endpointId])).rows[0].s);
+    const again = await as(db, { userId: owner, role: "service_role" }, async (tx) => (await tx.query<{ s: string }>("select public.webhook_endpoint_secret($1) as s", [endpointId])).rows[0].s);
     expect(again).toBe(secret);
-    await expect(as(db, { userId: editor }, (tx) => tx.query("select public.webhook_endpoint_secret($1)", [endpointId]))).rejects.toThrow(/not found/);
+    await expect(as(db, { userId: editor, role: "service_role" }, (tx) => tx.query("select public.webhook_endpoint_secret($1)", [endpointId]))).rejects.toThrow(/not found/);
   });
 
   it("records a delivery when a contact is created or a deal changes stage", async () => {
@@ -192,10 +196,10 @@ describe("webhooks", () => {
   });
 
   it("only sends events an endpoint subscribed to, and nothing to disabled endpoints", async () => {
-    const e = await as(db, { userId: owner }, async (tx) =>
+    const e = await as(db, { userId: owner, role: "service_role" }, async (tx) =>
       (await tx.query<{ id: string }>("select id from public.create_webhook_endpoint($1, 'https://deals.example.com', $2)", [ws, ["deal.stage_changed"]])).rows[0].id,
     );
-    await as(db, { userId: owner }, (tx) => tx.query("update public.webhook_endpoints set enabled = false where id = $1", [endpointId]));
+    await as(db, { userId: owner, role: "service_role" }, (tx) => tx.query("update public.webhook_endpoints set enabled = false where id = $1", [endpointId]));
     await as(db, { userId: editor }, (tx) => tx.query("insert into public.contacts (workspace_id, full_name) values ($1, 'Ben')", [ws]));
     const counts = await as(db, { role: "service_role" }, async (tx) =>
       (await tx.query<{ endpoint_id: string; n: number }>(
@@ -204,11 +208,11 @@ describe("webhooks", () => {
     );
     expect(counts).toEqual([{ endpoint_id: endpointId, n: 1 }]);
     expect(counts.find((c) => c.endpoint_id === e)).toBeUndefined();
-    await as(db, { userId: owner }, (tx) => tx.query("update public.webhook_endpoints set enabled = true where id = $1", [endpointId]));
+    await as(db, { userId: owner, role: "service_role" }, (tx) => tx.query("update public.webhook_endpoints set enabled = true where id = $1", [endpointId]));
   });
 
   it("delivers signed webhooks from the worker and retries failures with backoff", async () => {
-    await as(db, { userId: owner }, (tx) => tx.query("select public.send_test_webhook($1)", [endpointId]));
+    await as(db, { userId: owner, role: "service_role" }, (tx) => tx.query("select public.send_test_webhook($1)", [endpointId]));
     const seen: { url: string; headers: Record<string, string>; body: string }[] = [];
     let failNext = true;
     const fakeFetch = async (url: string | URL | Request, init?: RequestInit) => {
@@ -247,7 +251,7 @@ describe("webhooks", () => {
   });
 
   it("gives up after eight failed attempts", async () => {
-    const d = await as(db, { userId: owner }, async (tx) => (await tx.query<{ id: string }>("select public.send_test_webhook($1) as id", [endpointId])).rows[0].id);
+    const d = await as(db, { userId: owner, role: "service_role" }, async (tx) => (await tx.query<{ id: string }>("select public.send_test_webhook($1) as id", [endpointId])).rows[0].id);
     const outcomes: string[] = [];
     for (let i = 0; i < 8; i++) {
       outcomes.push(
@@ -261,11 +265,11 @@ describe("webhooks", () => {
   });
 
   it("refuses private addresses without sending", async () => {
-    const e = await as(db, { userId: owner }, async (tx) =>
+    const e = await as(db, { userId: owner, role: "service_role" }, async (tx) =>
       (await tx.query<{ id: string }>("select id from public.create_webhook_endpoint($1, 'https://internal.example.com/hook')", [ws])).rows[0].id,
     );
     await as(db, { role: "service_role" }, (tx) => tx.query("update public.webhook_deliveries set status = 'failed' where status <> 'succeeded'"));
-    await as(db, { userId: owner }, (tx) => tx.query("select public.send_test_webhook($1)", [e]));
+    await as(db, { userId: owner, role: "service_role" }, (tx) => tx.query("select public.send_test_webhook($1)", [e]));
     let called = 0;
     const deliver = makeDeliverWebhooks({
       db: workerDb(db),
@@ -284,7 +288,7 @@ describe("webhooks", () => {
   });
 
   it("lets owners remove endpoints, which removes their deliveries", async () => {
-    await as(db, { userId: owner }, (tx) => tx.query("delete from public.webhook_endpoints where id = $1", [endpointId]));
+    await as(db, { userId: owner, role: "service_role" }, (tx) => tx.query("delete from public.webhook_endpoints where id = $1", [endpointId]));
     const left = await as(db, { role: "service_role" }, async (tx) => (await tx.query("select id from public.webhook_deliveries where endpoint_id = $1", [endpointId])).rows.length);
     expect(left).toBe(0);
   });

@@ -7,6 +7,7 @@ import { IconArrowRight, IconArrowUpRight, IconInbox, IconLayout } from "@/compo
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { blockCount } from "@/lib/landing";
+import { formatDateTime } from "@/lib/format";
 import { PageHeader, PageSkeleton } from "../../page-header";
 import { pageState, thirtyDaysAgo, type PageRow } from "../status";
 import { DeleteForm, PublishForm, SettingsForm, UnpublishForm } from "./forms";
@@ -23,8 +24,7 @@ export default function LandingPageDetail({ params }: { params: Params }) {
   );
 }
 
-const when = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "–";
+const when = (iso: string | null) => formatDateTime(iso);
 
 async function DetailContent({ params }: { params: Params }) {
   const { slug, id } = await params;
@@ -50,9 +50,14 @@ async function DetailContent({ params }: { params: Params }) {
 
   return (
     <>
+      <div className="px-6 pt-4">
+        <Link href={`/app/${slug}/pages`} className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-fg-3 hover:bg-hover hover:text-fg">
+          <IconArrowRight className="rotate-180" width={12} height={12} /> Landing pages
+        </Link>
+      </div>
       <PageHeader
         title={p.title}
-        subtitle={path}
+        subtitle={st.live ? `Live at ${path}` : `Will be live at ${path} once published`}
         actions={
           <div className="flex flex-wrap gap-2">
             {st.live ? (
@@ -60,8 +65,8 @@ async function DetailContent({ params }: { params: Params }) {
                 <IconArrowUpRight /> View live<span className="sr-only"> (opens in a new tab)</span>
               </a>
             ) : null}
-            <ButtonLink href={`/app/${slug}/pages/${id}/edit`}>
-              <IconLayout /> {canEdit ? "Open editor" : "Preview"}
+            <ButtonLink href={`/app/${slug}/pages/${id}/edit`} variant={canEdit ? "primary" : "secondary"}>
+              <IconLayout /> {canEdit ? "Edit and preview" : "Preview"}
             </ButtonLink>
           </div>
         }
@@ -88,7 +93,7 @@ async function DetailContent({ params }: { params: Params }) {
                   : st.live
                     ? "You've changed the page since it went live. Visitors still see the approved version."
                     : blocks === 0
-                      ? "Add some blocks in the editor, then ask to publish."
+                      ? "The page is empty. Open the editor, add a few blocks, then press Publish."
                       : "Not live yet. Asking to publish sends this exact version to Approvals."}
             </p>
             {canEdit && !st.waiting && (!st.live || st.changed) && blocks > 0 ? (

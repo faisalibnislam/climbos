@@ -1,0 +1,114 @@
+// Pins exactly which functions in public signed-in people (authenticated) and
+// visitors (anon) may execute, with Supabase's default privileges emulated
+// (tests/db.ts). A new function shows up here as a failure: grant it on
+// purpose (and add it below) or keep it for the service role.
+import { beforeAll, describe, expect, it } from "vitest";
+import type { PGlite } from "@electric-sql/pglite";
+import { as, freshDatabase } from "./db";
+
+let db: PGlite;
+
+const AUTHENTICATED = [
+  "accept_invite", "account_deletion_blockers", "ad_campaign_hash_at", "ad_currency_ok",
+  "ad_special_categories_valid", "add_companies", "admin_add_admin", "admin_add_platform_suppression",
+  "admin_add_secret", "admin_add_sending_domain", "admin_adjust_credits", "admin_audit_log",
+  "admin_create_api_key", "admin_create_webhook_endpoint", "admin_delete_webhook_endpoint",
+  "admin_get_settings", "admin_list_admins", "admin_list_secrets", "admin_list_users",
+  "admin_list_workspaces", "admin_outreach_check_now", "admin_outreach_overview", "admin_overview",
+  "admin_record_sending_domain", "admin_remove_admin", "admin_remove_ai_key",
+  "admin_remove_platform_suppression", "admin_remove_sending_domain", "admin_revoke_api_key",
+  "admin_rotate_secret", "admin_save_ai_key", "admin_save_pool_mailbox", "admin_secret_ciphertext",
+  "admin_send_test_webhook", "admin_set_ai_daily_cap", "admin_set_outreach_limits",
+  "admin_set_outreach_service", "admin_set_plan", "admin_set_secret_active", "admin_set_setting",
+  "admin_set_user_suspended", "admin_set_webhook_endpoint_enabled", "admin_set_workspace_suspended",
+  "admin_webhook_endpoint_secret", "admin_workspace_detail", "admin_workspace_setup", "ai_daily_cap",
+  "ai_failed_run_cap", "ai_feature_cost", "ai_rejected_charge", "ai_used_today", "apply_fit_scores",
+  "begin_commerce_link", "can_claim_first_admin", "can_edit_workspace", "cancel_outreach_batch",
+  "charge_credits", "claim_first_admin", "clear_ad_launch_hold", "commerce_link_status",
+  "connection_provider_role", "connection_secret", "contacts_by_email", "contacts_not_suppressed",
+  "content_goes_out", "content_media_info", "content_media_locked", "content_media_workspace",
+  "content_publish_hash_with_alt", "content_text_for", "create_invite", "create_outreach_batch",
+  "create_workspace", "credit_balance", "decide_approval", "delete_workspace", "disconnect_outreach_mailbox",
+  "enqueue_job", "enrichment_paid_this_month", "erase_contact", "fact_totals", "fail_site_audit",
+  "finish_site_audit", "follow_link", "get_published_page", "get_published_page_footer", "import_feedback",
+  "import_lead_batch", "import_leads", "import_people_rows", "is_platform_admin", "is_suppressed",
+  "is_workspace_member", "is_workspace_owner", "journey_enrollment_counts", "landing_page_hash_v2",
+  "landing_pages_overview", "mark_notifications_read", "my_editable_workspace_ids", "my_workspace_ids",
+  "my_workspace_summaries", "outreach_batch_counts", "outreach_sending", "partner_balance", "pause_journey",
+  "platform_admin_role", "platform_defaults", "record_connection_error", "record_page_view",
+  "remove_suppression", "request_ad_budget_change", "request_ad_campaign_launch", "request_ad_pause",
+  "request_ad_resume", "request_content_publish", "request_experiment_start", "request_journey_activation",
+  "request_outreach_approval", "request_page_publish", "resolve_outreach_send", "safe_destination",
+  "save_connection", "save_outreach_mailbox", "save_push_subscription", "search_workspace",
+  "set_ad_spend_cap", "set_connection_settings", "set_contact_consent", "set_feedback_analysis",
+  "set_plan_item_status", "shell_context", "start_site_audit", "stop_experiment", "suppression_is_durable",
+  "touch_last_seen", "unpublish_page", "upsert_facts", "valid_api_scopes", "valid_experiment_variations",
+  "valid_webhook_events", "workspace_is_active", "workspace_member_profiles", "workspace_rate_hit",
+  "workspace_role_of",
+];
+
+const ANON = ["follow_link", "get_published_page", "get_published_page_footer", "record_page_view"];
+
+const executable = async (role: string) =>
+  (
+    await db.query<{ name: string }>(
+      `select distinct p.proname as name from pg_proc p
+       where p.pronamespace = 'public'::regnamespace and has_function_privilege($1, p.oid, 'execute') order by 1`,
+      [role],
+    )
+  ).rows.map((r) => r.name);
+
+beforeAll(async () => {
+  db = await freshDatabase();
+});
+
+describe("function grants", () => {
+  it("lets signed-in people execute only the functions the app calls as them", async () => {
+    expect(await executable("authenticated")).toEqual([...AUTHENTICATED].sort());
+  });
+
+  it("lets visitors execute only the public page and link functions", async () => {
+    expect(await executable("anon")).toEqual([...ANON].sort());
+  });
+
+  it("grants nothing through PUBLIC and gives trigger functions no grants", async () => {
+    const { rows } = await db.query<{ name: string }>(
+      `select p.proname as name from pg_proc p
+       where p.pronamespace = 'public'::regnamespace
+         and (exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0)
+              or (p.prorettype = 'pg_catalog.trigger'::regtype and has_function_privilege('authenticated', p.oid, 'execute')))`,
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it("lets the service role execute every function", async () => {
+    const { rows } = await db.query<{ name: string }>(
+      "select p.proname as name from pg_proc p where p.pronamespace = 'public'::regnamespace and not has_function_privilege('service_role', p.oid, 'execute')",
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it("grants visitors no table or sequence", async () => {
+    const { rows } = await db.query<{ name: string }>(
+      `select c.relname as name from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'm', 'S')
+         and (has_table_privilege('anon', c.oid, 'select') or has_table_privilege('anon', c.oid, 'insert')
+              or has_table_privilege('anon', c.oid, 'update') or has_table_privilege('anon', c.oid, 'delete'))`,
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it("grants nothing by default to functions, tables and sequences created later", async () => {
+    await db.exec(`
+      create function public.zz_new_helper() returns int language sql as 'select 1';
+      create table public.zz_new_table (id int);
+    `);
+    try {
+      await expect(as(db, { role: "anon" }, (tx) => tx.query("select public.zz_new_helper()"))).rejects.toThrow(/permission denied/);
+      await expect(as(db, { role: "authenticated" }, (tx) => tx.query("select public.zz_new_helper()"))).rejects.toThrow(/permission denied/);
+      await expect(as(db, { role: "authenticated" }, (tx) => tx.query("select * from public.zz_new_table"))).rejects.toThrow(/permission denied/);
+      await as(db, { role: "service_role" }, (tx) => tx.query("select public.zz_new_helper(), (select count(*) from public.zz_new_table)"));
+    } finally {
+      await db.exec("drop function public.zz_new_helper(); drop table public.zz_new_table;");
+    }
+  });
+});

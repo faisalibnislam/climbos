@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ButtonLink, Logo } from "@/components/ui";
+import { Logo } from "@/components/ui";
+import { HeaderAuth } from "@/components/site/auth-cta";
 
 const nav = [
   { href: "/#how", label: "How it works" },
@@ -11,18 +12,15 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
   return (
     <div className="flex min-h-full flex-1 flex-col bg-surface">
       <header className="sticky top-0 z-20 border-b border-line bg-surface/85 backdrop-blur">
-        <nav className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+        <nav className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <Logo />
-          <div className="flex items-center gap-1">
+          <div className="flex min-w-0 items-center gap-1">
             {nav.map((n) => (
               <Link key={n.href} href={n.href} className="hidden rounded-md px-2.5 py-1.5 text-[13px] text-fg-2 hover:bg-hover hover:text-fg sm:inline-flex">
                 {n.label}
               </Link>
             ))}
-            <Link href="/sign-in" className="rounded-md px-2.5 py-1.5 text-[13px] text-fg-2 hover:bg-hover hover:text-fg">
-              Sign in
-            </Link>
-            <ButtonLink href="/sign-in" size="sm">Start free</ButtonLink>
+            <HeaderAuth />
           </div>
         </nav>
       </header>

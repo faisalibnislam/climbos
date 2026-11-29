@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
 import { ImportForm } from "./import-form";
+import { ColumnGuide } from "./column-guide";
+import { formatDateTime } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Import leads" };
-// Large files are imported row by row.
-export const maxDuration = 300;
+// One import_leads call adds the whole file (5,000 rows at most), and with the
+// worker on, big files run there instead.
+export const maxDuration = 60;
 
 export default function ImportLeads({ params }: { params: Promise<{ slug: string }> }) {
   return (
@@ -19,7 +21,7 @@ export default function ImportLeads({ params }: { params: Promise<{ slug: string
   );
 }
 
-const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const when = (iso: string) => formatDateTime(iso);
 
 async function Content({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -34,13 +36,13 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
     .limit(10);
 
   return (
-    <div className="flex max-w-3xl flex-col gap-6 p-6">
+    <div className="flex max-w-3xl flex-col gap-6 p-4 sm:p-6">
       <div>
-        <Link href={`/app/${slug}/leads/companies`} className="text-xs text-fg-3 hover:text-fg">Companies /</Link>
         <h2 className="text-lg">Import a CSV</h2>
-        <p className="text-[13px] text-fg-2">Companies or people, up to about 5,000 rows. Duplicates (same domain or email) are skipped.</p>
+        <p className="text-[13px] text-fg-2">Companies or people, up to about 5,000 rows. Duplicates (same website or email) are skipped.</p>
       </div>
       {ws.role === "viewer" ? <p className="text-[13px] text-fg-3">Viewers can&apos;t import. Ask an owner or editor.</p> : <ImportForm slug={slug} />}
+      <ColumnGuide />
       {past?.length ? (
         <div className="flex flex-col gap-2">
           <p className="text-xs font-medium text-fg-2">Earlier imports</p>

@@ -3,15 +3,24 @@
 // approval, and these tasks re-check that before every platform call.
 //
 //   ads_launch  (every 5 minutes, and queued when an owner approves or
-//               someone asks to resume) creates approved campaigns on Meta or
-//               Google, paused first, then enables them and records them live.
-//   ads_sync    (hourly) pulls daily insights into daily_facts, records
-//               lifetime spend per campaign and pushes lowered or newly
-//               approved budgets to the platform.
+//               someone asks to resume) claims each campaign in the database
+//               (ads_claim_launch) before any platform call, creates it on
+//               Meta or Google paused, records the platform ids at once, then
+//               enables it and records it live. A campaign with platform ids
+//               already recorded is never created again: a complete, unchanged
+//               one is switched on, anything else is paused and put on hold
+//               for an owner (as is a claim left by a run that died).
+//   ads_sync    (hourly) records each account's daily spend in its own
+//               currency (ad_account_daily_spend) and whether the sync worked,
+//               pulls daily insights into daily_facts (only whole, one-currency
+//               totals), records lifetime spend per campaign and pushes lowered
+//               or newly approved budgets to the platform.
 //   ads_guard   (every 10 minutes, and queued by the pause button) pauses
 //               campaigns whose spend could pass their approved cap or the
 //               workspace's monthly cap, ended ones, and ones people asked to
-//               pause, and notifies owners and editors.
+//               pause, and notifies owners and editors. When some account's
+//               spend couldn't be read, spend is unknown: new launches and
+//               resumes wait, and owners and editors are told once.
 //
 // Dry run: without platform credentials (a connection with sealed tokens,
 // CONNECTIONS_KEY, and for Google GOOGLE_ADS_DEVELOPER_TOKEN,
@@ -19,13 +28,12 @@
 // ads_launch then records the exact calls it would have made
 // (ad_campaign_drafts.last_dry_run) and leaves the campaign approved.
 
-import { createDecipheriv } from "node:crypto";
+import { createDecipheriv, randomUUID } from "node:crypto";
 import {
   AdsApiError,
   GoogleAdsClient,
   MetaAdsClient,
   campaignDaysToFacts,
-  majorToMinor,
   metaAppSecretProof,
   planGuard,
   recordingFetch,
@@ -42,7 +50,8 @@ import {
 } from "@climbos/ads";
 import type { Database, Queryable } from "../db";
 import { isUuid } from "../db";
-import type { JobContext } from "./context";
+import { redactString } from "../log";
+import { stopping, type JobContext } from "./context";
 
 // ---------------------------------------------------------------------------
 // Settings and credentials
@@ -217,10 +226,13 @@ type CampaignRow = {
   launched_at: Date | string | null;
   last_dry_run: unknown;
   last_error: string | null;
+  launch_token: string | null;
+  /** ad_campaign_hash() now: platform objects made for another hash are never reused. */
+  plan_hash: string;
 } & { account: AccountRow };
 
 const CAMPAIGN_SELECT = `
-  select d.*, json_build_object('id', a.id, 'workspace_id', a.workspace_id, 'platform', a.platform,
+  select d.*, public.ad_campaign_hash(d) as plan_hash, json_build_object('id', a.id, 'workspace_id', a.workspace_id, 'platform', a.platform,
     'external_account_id', a.external_account_id, 'currency', a.currency, 'settings', a.settings,
     'connection_id', a.connection_id) as account
   from public.ad_campaign_drafts d join public.ad_accounts a on a.id = d.ad_account_id`;
@@ -253,20 +265,31 @@ function readCampaignPayload(payload: unknown): string | undefined {
 const approvalMatches = async (q: Queryable, id: string) =>
   (await q.query<{ ok: boolean }>("select public.ad_approval_matches(d) as ok from public.ad_campaign_drafts d where d.id = $1", [id])).rows[0]?.ok === true;
 
-const errorText = (e: unknown) => (e instanceof Error ? e.message : "Unknown error").slice(0, 900);
+/** An error for storing on the campaign (people see it): tokens taken out first. */
+const errorText = (e: unknown) => redactString(e instanceof Error ? e.message : "Unknown error").slice(0, 900);
 
 // ---------------------------------------------------------------------------
 // ads_launch
 // ---------------------------------------------------------------------------
 
+/** A claim older than this belongs to a run that died (runs on the ads queue never overlap). */
+export const STALE_LAUNCH_CLAIM_MINUTES = 30;
+
+const platformLabel = (p: AccountRow["platform"]) => (p === "meta" ? "Meta" : "Google Ads");
+
+const hasAny = (ids: Record<string, unknown> | undefined) =>
+  !!ids && Object.values(ids).some((v) => (Array.isArray(v) ? v.length > 0 : v != null && v !== ""));
+
 export function makeAdsLaunch(deps: AdsDeps) {
   return async (payload: unknown, ctx: JobContext) => {
     const only = readCampaignPayload(payload);
+    await recoverStaleClaims(deps, ctx);
     const due = await deps.db.asService(async (q) =>
       (
         await q.query<CampaignRow>(
           `${CAMPAIGN_SELECT}
            where ((d.status = 'approved' and d.pause_requested_at is null) or (d.status = 'paused' and d.resume_requested_at is not null))
+             and d.launch_token is null and d.launch_hold is null
              and ($1::uuid is null or d.id = $1::uuid)
            order by d.updated_at limit 20`,
           [only ?? null],
@@ -274,34 +297,73 @@ export function makeAdsLaunch(deps: AdsDeps) {
       ).rows,
     );
     for (const c of due) {
+      if (stopping(ctx)) break;
       const log = ctx.log.child({ campaign_id: c.id, workspace_id: c.workspace_id, platform: c.account.platform });
       try {
         await launchOne(deps, c, log);
       } catch (e) {
         log.warn("ads launch failed", { error: e });
-        const partial = (e as { partial?: Record<string, unknown> }).partial;
-        await deps.db.asService(async (q) => {
-          const platformId = partial ? ((partial.campaignId as string | undefined) ?? null) : null;
-          if (partial) await q.query("select public.ads_record_ids($1, $2, $3)", [c.id, platformId, JSON.stringify({ partial })]);
-          await q.query("select public.ads_record_sync($1, null, null, $2)", [c.id, errorText(e)]);
-        });
         if (e instanceof AdsApiError && e.retryable) throw e;
       }
     }
   };
 }
 
+/** Claims left by a run that died: pause whatever it recorded and hold the campaign for a person. Never relaunched. */
+async function recoverStaleClaims(deps: AdsDeps, ctx: JobContext) {
+  const stale = await deps.db.asService(async (q) =>
+    (
+      await q.query<CampaignRow>(
+        `${CAMPAIGN_SELECT}
+         where d.launch_token is not null and d.launch_claimed_at < now() - make_interval(mins => $1)
+         order by d.launch_claimed_at limit 20`,
+        [STALE_LAUNCH_CLAIM_MINUTES],
+      )
+    ).rows,
+  );
+  for (const c of stale) {
+    const log = ctx.log.child({ campaign_id: c.id, workspace_id: c.workspace_id, platform: c.account.platform });
+    const label = platformLabel(c.account.platform);
+    let paused = "";
+    if (c.platform_campaign_id) {
+      try {
+        const platform = await deps.db.asService((q) => getPlatform(deps, c.account, q));
+        if (isDry(platform)) throw new Error(platform.dryRun);
+        await platform.pause(c.platform_campaign_id, c.platform_ids);
+        paused = ` It paused campaign ${c.platform_campaign_id} on ${label}.`;
+      } catch (e) {
+        log.error("couldn't pause a half-launched campaign", { error: e });
+        paused = ` It couldn't pause campaign ${c.platform_campaign_id} on ${label}: pause it there by hand.`;
+      }
+    }
+    const reason =
+      `climbOS stopped part-way through launching this campaign.${paused} Check the ${label} ad account for a copy it may have made, ` +
+      "then clear the hold to launch it again.";
+    await deps.db.asService((q) => q.query("select public.ads_hold_launch($1, $2, $3)", [c.id, c.launch_token, reason]));
+    log.warn("stale launch claim; campaign held for a person to check");
+  }
+}
+
 async function launchOne(deps: AdsDeps, c: CampaignRow, log: JobContext["log"]) {
   const resume = c.status === "paused";
-  // Re-check the approval before anything reaches the platform.
-  const platform = await deps.db.asService(async (q) => {
-    if (!(await approvalMatches(q, c.id))) return null;
-    return getPlatform(deps, c.account, q);
+  const now = deps.now?.() ?? new Date();
+  // Re-check the approval, and that this month's spend is known, before anything reaches the platform.
+  const pre = await deps.db.asService(async (q) => {
+    if (!(await approvalMatches(q, c.id))) return { kind: "no_approval" as const };
+    const spend = await workspaceSpend(q, c.workspace_id, now, c.currency);
+    if (spend.unknown) return { kind: "spend_unknown" as const, reason: spend.unknown };
+    return { kind: "ok" as const, platform: await getPlatform(deps, c.account, q) };
   });
-  if (!platform) {
+  if (pre.kind === "no_approval") {
     log.warn("approval no longer matches; not launching");
     return;
   }
+  if (pre.kind === "spend_unknown") {
+    log.warn("ad spend unknown; not launching", { why: pre.reason });
+    await deps.db.asService((q) => q.query("select public.ads_record_sync($1, null, null, $2)", [c.id, `Waiting to launch until this month's ad spend can be checked. ${pre.reason}`]));
+    return;
+  }
+  const platform = pre.platform;
   if (isDry(platform)) {
     if (!resume && c.last_dry_run) return;
     const rec = recordingFetch();
@@ -318,32 +380,157 @@ async function launchOne(deps: AdsDeps, c: CampaignRow, log: JobContext["log"]) 
     return;
   }
 
-  let ids = c.platform_ids;
+  // Only one run launches a campaign: claim it before any platform call.
+  const token = randomUUID();
+  const claimed = await deps.db.asService(async (q) => (await q.query<{ ok: boolean }>("select public.ads_claim_launch($1, $2) as ok", [c.id, token])).rows[0]?.ok === true);
+  if (!claimed) {
+    log.info("campaign is claimed by another run, on hold, or no longer waiting; skipping");
+    return;
+  }
+  const label = platformLabel(c.account.platform);
+  const release = (error: string | null) => deps.db.asService((q) => q.query("select public.ads_release_launch($1, $2, $3)", [c.id, token, error]));
+  const hold = (reason: string) => deps.db.asService((q) => q.query("select public.ads_hold_launch($1, $2, $3)", [c.id, token, reason]));
+  const recordIds = (platformId: string | null, ids: Record<string, unknown>) =>
+    deps.db.asService((q) => q.query("select public.ads_record_ids($1, $2, $3)", [c.id, platformId, JSON.stringify(ids)]));
+
+  let ids = c.platform_ids ?? {};
   let platformCampaignId = c.platform_campaign_id;
-  if (!resume || !platformCampaignId) {
-    // Leftovers from an earlier failed attempt stay paused on the platform; start clean.
-    const made = await platform.launchPaused(toPlan(c));
-    ids = made.ids;
+  if (!platformCampaignId) {
+    let made: { platformCampaignId: string; ids: Record<string, unknown> };
+    try {
+      made = await platform.launchPaused(toPlan(c));
+    } catch (e) {
+      const partial = (e as { partial?: Record<string, unknown> }).partial;
+      if (hasAny(partial)) {
+        // Something exists on the platform now: record it, pause it, and let a person decide.
+        const pid = (partial!.campaignId as string | undefined) ?? (partial!.campaign as string | undefined)?.split("/").pop() ?? null;
+        await recordIds(pid, { partial, plan_hash: c.plan_hash });
+        let paused = "";
+        if (pid) {
+          try {
+            await platform.pause(pid, { ...partial });
+            paused = ` It paused campaign ${pid} on ${label}.`;
+          } catch (pe) {
+            log.error("couldn't pause a half-made campaign", { error: pe });
+            paused = ` It couldn't pause campaign ${pid} on ${label}: pause it there by hand.`;
+          }
+        }
+        await hold(`climbOS couldn't finish creating this campaign on ${label} (${errorText(e)}).${paused} Delete the unfinished copy there, then clear the hold to launch it again.`);
+        log.warn("launch failed part-way; campaign held", { error: e });
+        return;
+      }
+      await release(errorText(e));
+      throw e;
+    }
+    ids = { ...made.ids, partial: null, plan_hash: c.plan_hash };
     platformCampaignId = made.platformCampaignId;
-    await deps.db.asService((q) => q.query("select public.ads_record_ids($1, $2, $3)", [c.id, platformCampaignId, JSON.stringify({ ...ids, partial: null })]));
+    // Recorded before anything is switched on, so a crash can always find it.
+    await recordIds(platformCampaignId, ids);
+  } else if (!resume) {
+    // Made by an earlier run. Reuse it only when it was made in full for exactly this plan.
+    if (ids.partial || ids.plan_hash !== c.plan_hash) {
+      let paused = "";
+      try {
+        await platform.pause(platformCampaignId, ids);
+        paused = ` It paused campaign ${platformCampaignId} there.`;
+      } catch (e) {
+        log.error("couldn't pause an earlier copy", { error: e });
+        paused = ` It couldn't pause campaign ${platformCampaignId} there: pause it by hand.`;
+      }
+      await hold(
+        `climbOS had already started this campaign on ${label} but it wasn't finished or the campaign changed since.${paused} ` +
+          "Check the ad account and delete the old copy, then clear the hold to launch it again.",
+      );
+      log.warn("earlier platform copy can't be reused; campaign held", { platform_campaign_id: platformCampaignId });
+      return;
+    }
   }
 
   // Check again right before switching on (the owner may have changed something meanwhile).
-  const stillOk = await deps.db.asService((q) => approvalMatches(q, c.id));
+  const stillOk = await deps.db.asService(async (q) => (await q.query<{ ok: boolean }>("select public.ads_launch_still_ok($1, $2) as ok", [c.id, token])).rows[0]?.ok === true);
   if (!stillOk) {
+    await release(null);
     log.warn("approval changed during launch; left paused on the platform");
     return;
   }
-  await platform.enable(ids);
+  try {
+    await platform.enable(ids);
+  } catch (e) {
+    // Part of it may be on: switch it back off, and try again on a later run (it is reused, not made again).
+    try {
+      await platform.pause(platformCampaignId!, ids);
+    } catch (pe) {
+      log.error("couldn't pause after a failed enable", { error: pe });
+      await hold(`climbOS couldn't switch this campaign on (${errorText(e)}) and then couldn't pause it on ${label}. Pause campaign ${platformCampaignId} there by hand.`);
+      throw e;
+    }
+    await release(errorText(e));
+    throw e;
+  }
   try {
     await deps.db.asService((q) => q.query("select public.ads_record_launch($1, $2, $3, $4)", [c.id, platformCampaignId, JSON.stringify(ids), n(c.daily_budget_minor)]));
     log.info(resume ? "ads campaign resumed" : "ads campaign live", { platform_campaign_id: platformCampaignId });
   } catch (e) {
     // The database refused (approval, cap or end date): switch it straight back off.
     log.error("database refused live; pausing on the platform", { error: e });
-    await platform.pause(platformCampaignId!, ids);
+    try {
+      await platform.pause(platformCampaignId!, ids);
+    } finally {
+      await release(errorText(e));
+    }
     throw e;
   }
+}
+
+// ---------------------------------------------------------------------------
+// This month's spend
+// ---------------------------------------------------------------------------
+
+/** Spend synced longer ago than this is too old to trust (ads_sync runs hourly). */
+export const SPEND_STALE_HOURS = 3;
+
+export type WorkspaceSpend = {
+  /** This month's spend per currency, in minor units, summed over every account. */
+  byCurrency: Map<string, number>;
+  /** Why the total can't be trusted, or null when every account synced. */
+  unknown: string | null;
+};
+
+/** This month's ad spend for a workspace, per currency, and whether it is complete. */
+export async function workspaceSpend(q: Queryable, ws: string, now: Date, capCurrency?: string): Promise<WorkspaceSpend> {
+  const accounts = (
+    await q.query<{ name: string; currency: string; spend_synced_at: Date | string | null; spend_sync_error: string | null; since: Date | string | null }>(
+      `select a.name, a.currency, a.spend_synced_at, a.spend_sync_error, min(coalesce(d.launched_at, d.updated_at)) as since
+       from public.ad_accounts a join public.ad_campaign_drafts d on d.ad_account_id = a.id
+       where a.workspace_id = $1 and d.platform_campaign_id is not null
+         and (d.status in ('live', 'paused') or d.ended_at > $2::timestamptz - interval '3 days')
+       group by a.id, a.name, a.currency, a.spend_synced_at, a.spend_sync_error`,
+      [ws, now.toISOString()],
+    )
+  ).rows;
+  const problems: string[] = [];
+  const stale = now.getTime() - SPEND_STALE_HOURS * 3_600_000;
+  for (const a of accounts) {
+    const synced = a.spend_synced_at ? date(a.spend_synced_at).getTime() : null;
+    if (a.spend_sync_error) problems.push(`${a.name}: ${a.spend_sync_error}`);
+    else if (synced === null && a.since && date(a.since).getTime() < now.getTime() - 2 * 3_600_000) problems.push(`${a.name} hasn't synced its spend yet.`);
+    else if (synced !== null && synced < stale) problems.push(`${a.name} last synced its spend over ${SPEND_STALE_HOURS} hours ago.`);
+  }
+  const rows = (
+    await q.query<{ currency: string; total: string | number }>(
+      `select currency, coalesce(sum(spend_minor), 0) as total from public.ad_account_daily_spend
+       where workspace_id = $1 and date >= date_trunc('month', $2::timestamptz)::date
+       group by currency`,
+      [ws, now.toISOString()],
+    )
+  ).rows;
+  const byCurrency = new Map(rows.map((r) => [r.currency, n(r.total)]));
+  if (capCurrency) {
+    for (const [cur, minor] of byCurrency) {
+      if (cur !== capCurrency && minor > 0) problems.push(`Spend in ${cur} can't be added to a monthly cap in ${capCurrency}.`);
+    }
+  }
+  return { byCurrency, unknown: problems.length ? problems.join(" ").slice(0, 900) : null };
 }
 
 // ---------------------------------------------------------------------------
@@ -367,28 +554,61 @@ export function makeAdsSync(deps: AdsDeps) {
     for (const c of campaigns) byAccount.set(c.ad_account_id, [...(byAccount.get(c.ad_account_id) ?? []), c]);
 
     // Facts are written per workspace and platform, so two accounts on one platform add up.
-    const facts = new Map<string, { ws: string; source: string; currency: string; days: CampaignDay[] }>();
+    // A bucket is written only when every account in it synced and they share one currency:
+    // never a partial or mixed-currency total.
+    const facts = new Map<string, { ws: string; source: string; currency: string; days: CampaignDay[]; incomplete: string | null }>();
+    const markAccount = (account: AccountRow, error: string | null) =>
+      deps.db.asService((q) =>
+        q.query(
+          error
+            ? "update public.ad_accounts set spend_sync_error = left($2, 1000) where id = $1"
+            : "update public.ad_accounts set spend_synced_at = now(), spend_sync_error = null where id = $1",
+          error ? [account.id, error] : [account.id],
+        ),
+      );
     for (const list of byAccount.values()) {
+      if (stopping(ctx)) break;
       const account = list[0]!.account;
       const log = ctx.log.child({ workspace_id: account.workspace_id, ad_account_id: account.id, platform: account.platform });
+      const key = `${account.workspace_id}:${account.platform}`;
+      const bucket = facts.get(key) ?? { ws: account.workspace_id, source: `${account.platform}_ads`, currency: account.currency, days: [], incomplete: null };
+      facts.set(key, bucket);
       try {
         const platform = await deps.db.asService((q) => getPlatform(deps, account, q));
         if (isDry(platform)) {
           log.debug("ads sync skipped", { reason: platform.dryRun });
+          bucket.incomplete ??= "an account couldn't be read";
+          await markAccount(account, `Couldn't read spend: ${platform.dryRun}`);
           continue;
         }
         const until = ymd(now);
+        const since = ymd(new Date(now.getTime() - 6 * 86_400_000));
         // Recent days for every campaign in the account (real total ad spend)...
-        const recent = await platform.insights({ since: ymd(new Date(now.getTime() - 6 * 86_400_000)), until });
+        const recent = await platform.insights({ since, until });
         // ...and lifetime for the campaigns climbOS manages (for the caps).
         const earliest = list.reduce((m, c) => Math.min(m, date(c.launched_at ?? c.start_at).getTime()), now.getTime());
         const lifetime = await platform.insights({ since: ymd(new Date(earliest)), until, campaignIds: list.map((c) => c.platform_campaign_id!) });
         const spent = spendByCampaign(lifetime);
-        const key = `${account.workspace_id}:${account.platform}`;
-        const bucket = facts.get(key) ?? { ws: account.workspace_id, source: `${account.platform}_ads`, currency: account.currency, days: [] };
+
+        // The account's own daily spend, in its currency; days with no rows spent nothing.
+        const perDay = new Map<string, number>();
+        for (let t = new Date(`${since}T00:00:00Z`).getTime(); t <= new Date(`${until}T00:00:00Z`).getTime(); t += 86_400_000) perDay.set(ymd(new Date(t)), 0);
+        for (const d of recent) perDay.set(d.date, (perDay.get(d.date) ?? 0) + Math.max(0, Math.round(d.spendMinor)));
+        await deps.db.asService(async (q) => {
+          await q.query(
+            `insert into public.ad_account_daily_spend (ad_account_id, workspace_id, date, currency, spend_minor, synced_at)
+             select $1, $2, (f ->> 'date')::date, $3, (f ->> 'minor')::bigint, now() from jsonb_array_elements($4::jsonb) f
+             on conflict (ad_account_id, date) do update set spend_minor = excluded.spend_minor, currency = excluded.currency, synced_at = now()`,
+            [account.id, account.workspace_id, account.currency, JSON.stringify([...perDay].map(([d, minor]) => ({ date: d, minor })))],
+          );
+          await q.query("update public.ad_accounts set spend_synced_at = now(), spend_sync_error = null where id = $1", [account.id]);
+        });
+
         if (bucket.currency === account.currency) bucket.days.push(...recent);
-        else log.warn("ad accounts on one platform bill in different currencies; leaving this one out of the total");
-        facts.set(key, bucket);
+        else {
+          bucket.incomplete ??= "accounts bill in different currencies";
+          log.warn("ad accounts on one platform bill in different currencies; not writing a combined total");
+        }
 
         for (const c of list) {
           let budgetPushed: number | null = null;
@@ -401,6 +621,8 @@ export function makeAdsSync(deps: AdsDeps) {
         }
       } catch (e) {
         log.warn("ads sync failed", { error: e });
+        bucket.incomplete ??= "an account failed to sync";
+        await markAccount(account, `Sync failed: ${errorText(e)}`).catch(() => undefined);
         await deps.db.asService(async (q) => {
           for (const c of list) await q.query("select public.ads_record_sync($1, null, null, $2)", [c.id, `Sync failed: ${errorText(e)}`]);
         });
@@ -408,6 +630,10 @@ export function makeAdsSync(deps: AdsDeps) {
     }
 
     for (const b of facts.values()) {
+      if (b.incomplete) {
+        ctx.log.warn("ads facts not written: the total would be incomplete", { workspace_id: b.ws, source: b.source, why: b.incomplete });
+        continue;
+      }
       const rows = campaignDaysToFacts(b.days, b.currency);
       if (!rows.length) continue;
       await deps.db.asService((q) =>
@@ -442,16 +668,9 @@ export function makeAdsGuard(deps: AdsDeps) {
           [ws],
         )
       ).rows;
-      // This month's spend across every ad account (major units), from the synced totals.
-      const spend = (
-        await q.query<{ workspace_id: string; total: string | number }>(
-          `select workspace_id, coalesce(sum(value), 0) as total from public.daily_facts
-           where workspace_id = any($1::uuid[]) and metric = 'ad_spend' and dimension = ''
-             and source in ('meta_ads', 'google_ads') and date >= date_trunc('month', $2::timestamptz)::date
-           group by workspace_id`,
-          [ws, now.toISOString()],
-        )
-      ).rows;
+      // This month's spend across every ad account, per currency, and whether every account synced.
+      const spend = new Map<string, WorkspaceSpend>();
+      for (const w of ws) spend.set(w, await workspaceSpend(q, w, now, caps.find((c) => c.workspace_id === w)?.currency));
       return { campaigns, caps, spend };
     });
 
@@ -460,7 +679,11 @@ export function makeAdsGuard(deps: AdsDeps) {
       const list = campaigns.filter((c) => c.workspace_id === ws);
       const cap = caps.find((c) => c.workspace_id === ws);
       const monthlyCap = cap ? { minor: n(cap.monthly_cap_minor), currency: cap.currency } : null;
-      const monthSpentMinor = majorToMinor(n(spend.find((s) => s.workspace_id === ws)?.total), monthlyCap?.currency ?? "GBP");
+      const known = spend.get(ws);
+      const monthSpentMinor = monthlyCap ? (known?.byCurrency.get(monthlyCap.currency) ?? 0) : 0;
+      // Unknown spend: new launches wait (ads_launch checks too) and people are told once.
+      await deps.db.asService((q) => q.query("select public.ads_record_spend_status($1, $2)", [ws, known?.unknown ?? null]));
+      if (known?.unknown) ctx.log.warn("ad spend unknown", { workspace_id: ws, why: known.unknown });
       const requested = list.filter((c) => c.pause_requested_at);
       for (const c of requested) actions.push({ c, a: { id: c.id, reason: "campaign_cap", message: "Paused on request." } });
       const guarded: GuardCampaign[] = list

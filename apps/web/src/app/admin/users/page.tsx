@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { Card, EmptyState, Pill } from "@/components/ui";
 import { IconUsers } from "@/components/icons";
 import { listUsers } from "@/lib/admin";
+import { currentUser } from "@/lib/supabase/server";
 import { setUserSuspended } from "@/app/admin-actions";
 import { ActionForm } from "../action-form";
 import { PAGE_SIZE } from "../constants";
@@ -27,8 +28,11 @@ async function UsersContent({ searchParams }: { searchParams: SP }) {
   const q = param(sp, "q");
   const page = pageNumber(sp);
   let rows;
+  let meId: string | null = null;
   try {
-    rows = await listUsers(q, PAGE_SIZE, (page - 1) * PAGE_SIZE);
+    const [list, me] = await Promise.all([listUsers(q, PAGE_SIZE, (page - 1) * PAGE_SIZE), currentUser()]);
+    rows = list;
+    meId = me?.id ?? null;
   } catch (e) {
     return <LoadError message={(e as Error).message} />;
   }
@@ -70,6 +74,9 @@ async function UsersContent({ searchParams }: { searchParams: SP }) {
                       </Link>
                     ))}
                   </div>
+                  {u.id === meId && !u.suspended_at ? (
+                    <span className="text-xs text-fg-3">This is you</span>
+                  ) : (
                   <ActionForm
                     action={setUserSuspended}
                     inline
@@ -82,6 +89,7 @@ async function UsersContent({ searchParams }: { searchParams: SP }) {
                     <input type="hidden" name="id" value={u.id} />
                     <input type="hidden" name="suspend" value={u.suspended_at ? "false" : "true"} />
                   </ActionForm>
+                  )}
                 </li>
               ))}
             </ul>

@@ -13,7 +13,7 @@ describe("normaliseSiteUrl", () => {
     ["  ACME.com  ", "https://acme.com"],
     ["https://acme.com/x?y=1#z", "https://acme.com"],
     ["http://www.acme.co.uk/about", "http://www.acme.co.uk"],
-    ["acme.com:8080/shop", "https://acme.com:8080"],
+    ["acme.com:443/shop", "https://acme.com"],
     ["https://shop.acme.com.", "https://shop.acme.com."],
     ["8.8.8.8", "https://8.8.8.8"],
   ])("%s -> %s", (input, expected) => {
@@ -25,6 +25,8 @@ describe("normaliseSiteUrl", () => {
     "   ",
     "localhost",
     "localhost:3000",
+    "acme.com:8080/shop",
+    "http://acme.com:22",
     "http://127.0.0.1",
     "127.0.0.1:8080",
     "http://10.0.0.5",
@@ -55,6 +57,15 @@ describe("isCrawlableUrl", () => {
     expect(isCrawlableUrl("http://192.168.0.1/")).toBe(false);
     expect(isCrawlableUrl("http://[fe80::1]/")).toBe(false);
     expect(isCrawlableUrl("gopher://acme.com/")).toBe(false);
+    expect(isCrawlableUrl("https://acme.com:443/")).toBe(true);
+    expect(isCrawlableUrl("http://acme.com:80/")).toBe(true);
+    expect(isCrawlableUrl("https://acme.com:8443/")).toBe(false);
+    expect(isCrawlableUrl("http://acme.com:6379/")).toBe(false);
+  });
+
+  it("the DNS check fails closed when a name doesn't resolve", async () => {
+    const check = createDnsHostCheck();
+    expect(await check("no-such-host.invalid")).toBe(false);
   });
 
   it("the DNS check refuses names that resolve to loopback", async () => {

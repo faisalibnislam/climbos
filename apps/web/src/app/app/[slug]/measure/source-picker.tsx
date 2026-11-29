@@ -14,19 +14,24 @@ export function SourcePicker({ slug, conn }: { slug: string; conn: { id: string;
   const [disconnected, disconnect, disconnecting] = useActionState<FormState, FormData>(disconnectGoogle, undefined);
   return (
     <div className="flex w-full flex-col gap-2 border-t border-line pt-3">
-      <form action={save} className="flex flex-wrap items-center gap-2">
+      <form action={save} className="flex flex-wrap items-end gap-2">
         <input type="hidden" name="slug" value={slug} />
         <input type="hidden" name="id" value={conn.id} />
-        <input type="hidden" name="settings" value={JSON.stringify({ searchConsoleSites: s.searchConsoleSites, analyticsProperties: s.analyticsProperties })} />
         {/* key remounts the select after a save, since React resets forms after an action */}
-        <select key={`site-${s.searchConsoleSite ?? ""}-${saved?.ok ?? ""}`} name="site" defaultValue={s.searchConsoleSite ?? ""} className={`${inputClass} max-w-64`}>
-          <option value="">Search Console site…</option>
-          {(s.searchConsoleSites ?? []).map((x) => <option key={x} value={x}>{x.replace("sc-domain:", "")}</option>)}
-        </select>
-        <select key={`prop-${s.analyticsProperty ?? ""}-${saved?.ok ?? ""}`} name="property" defaultValue={s.analyticsProperty ?? ""} className={`${inputClass} max-w-64`}>
-          <option value="">Analytics property…</option>
-          {(s.analyticsProperties ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
+        <label className="flex w-full flex-col gap-1 text-xs font-medium text-fg-2 sm:w-64">
+          Website (from Search Console)
+          <select key={`site-${s.searchConsoleSite ?? ""}-${saved?.ok ?? ""}`} name="site" defaultValue={s.searchConsoleSite ?? ""} className={inputClass}>
+            <option value="">Choose your website</option>
+            {(s.searchConsoleSites ?? []).map((x) => <option key={x} value={x}>{x.replace("sc-domain:", "").replace(/^https?:\/\//, "").replace(/\/$/, "")}</option>)}
+          </select>
+        </label>
+        <label className="flex w-full flex-col gap-1 text-xs font-medium text-fg-2 sm:w-64">
+          Analytics property
+          <select key={`prop-${s.analyticsProperty ?? ""}-${saved?.ok ?? ""}`} name="property" defaultValue={s.analyticsProperty ?? ""} className={inputClass}>
+            <option value="">Choose a property</option>
+            {(s.analyticsProperties ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
         <Button type="submit" variant="secondary" disabled={saving}>Save</Button>
         {saved?.error ? <span className="text-xs text-red">{saved.error}</span> : null}
       </form>

@@ -27,7 +27,8 @@ import {
 import { LeadForm, type LeadFormProps } from "./lead-form";
 
 /** Passed as Puck `metadata`: the page theme and, on the live page, where the form posts. */
-export type PageMetadata = { theme?: string; business?: string; ws?: string; page?: string };
+/** business is the sender name (or workspace name) and address the postal address, as the form's consent wording uses them. */
+export type PageMetadata = { theme?: string; business?: string; address?: string; ws?: string; page?: string };
 
 type ColumnsProps = { layout: "1-1" | "1-2" | "2-1" | "1-1-1"; tone: Tone; one: Slot; two: Slot; three: Slot };
 type LivoformProps = { formId: string; title: string; height: number };
@@ -305,7 +306,12 @@ export const pageConfig: Config<{ components: Components; root: { title?: string
         showPhone: yesNo("Phone field"),
         showMessage: yesNo("Message field"),
         buttonLabel: { type: "text", label: "Button" },
-        consentText: { type: "textarea", label: "Consent wording ({business} becomes your business name)" },
+        consentText: { type: "textarea", label: "Enquiry consent wording ({business} becomes your business name)" },
+        marketingText: {
+          type: "textarea",
+          label: "Marketing tick box (optional; leave empty for none). Say who you are ({business}, {address}) and that people can unsubscribe",
+        },
+        privacyUrl: { type: "text", label: "Privacy notice link (https://, required)" },
         successMessage: { type: "textarea", label: "Thank-you message" },
         tone,
       },
@@ -318,6 +324,9 @@ export const pageConfig: Config<{ components: Components; root: { title?: string
         showMessage: true,
         buttonLabel: "Send",
         consentText: "I agree to {business} contacting me about my enquiry. I can ask them to stop at any time.",
+        marketingText:
+          "Yes, send me news and offers by email from {business}, {address}. I can unsubscribe at any time with the link in every email.",
+        privacyUrl: "",
         successMessage: "Thanks, we'll be in touch soon.",
         tone: "muted",
       },
@@ -329,7 +338,8 @@ export const pageConfig: Config<{ components: Components; root: { title?: string
             id={id}
             ws={meta.ws}
             page={meta.page}
-            consent={consentWording(p.consentText, meta.business || "us")}
+            consent={consentWording(p.consentText, meta.business || "us", meta.address)}
+            marketing={p.marketingText?.trim() ? consentWording(p.marketingText, meta.business || "us", meta.address) : undefined}
             preview={puck.isEditing || !meta.ws || !meta.page}
           />
         );

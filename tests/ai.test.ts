@@ -12,13 +12,19 @@ let ws: string;
 let rivalWs: string;
 
 const q = async <T>(user: string, sql: string, params: unknown[] = []) => as(db, { userId: user }, async (tx) => (await tx.query<T>(sql, params)).rows);
+// Own AI keys and the daily cap are set from the admin console now (migration 20261129320000):
+// signed-in members can't call the old owner functions, so these run them server-side as the user.
+const legacy = async <T>(user: string, sql: string, params: unknown[] = []) =>
+  as(db, { userId: user, role: "service_role" }, async (tx) => (await tx.query<T>(sql, params)).rows);
 const svc = async (sql: string, params: unknown[] = []) => as(db, { role: "service_role" }, async (tx) => (await tx.query(sql, params)).rows);
 const grant = (w: string, n: number, ref: string) => svc("insert into public.credit_ledger (workspace_id, delta, reason, reference) values ($1, $2, 'grant', $3)", [w, n, ref]);
 const balance = async (w: string) => Number((await q<{ b: string }>(owner, "select public.credit_balance($1) as b", [w]))[0]!.b);
-const start = (user: string, feature: string, own = false, target = "t") =>
-  q<{ id: string }>(user, "select public.start_ai_run($1, $2, $3, 'anthropic', 'claude-haiku-5-5', $4) as id", [ws, feature, target, own]).then((r) => r[0]!.id);
-const finish = (user: string, run: string, ok: boolean) =>
-  q(user, "select public.finish_ai_run($1, $2, 100, 20, $3, $4)", [run, ok, ok ? JSON.stringify({ text: "hi" }) : null, ok ? null : "offline"]);
+// Runs are started and finished by the server (service role) on behalf of a member.
+const start = (user: string, feature: string, own = false, target = "t", w = ws) =>
+  svc("select public.start_ai_run($1, $2, $3, $4, 'anthropic', 'claude-haiku-5-5', $5) as id", [w, user, feature, target, own]).then((r) => (r[0] as { id: string }).id);
+/** A provider error with no tokens used (refunded in full), or a success. */
+const finish = (_user: string, run: string, ok: boolean) =>
+  svc("select public.finish_ai_run($1, $2, $3, $4, $5, $6, $7)", [run, ok, ok ? 100 : 0, ok ? 20 : 0, ok ? JSON.stringify({ text: "hi" }) : null, ok ? null : "offline", ok ? null : "provider_error"]);
 
 beforeAll(async () => {
   db = await freshDatabase();
@@ -78,7 +84,7 @@ describe("AI runs", () => {
     await expect(finish(editor, run, true)).rejects.toThrow(/already finished/);
 
     const failed = await start(owner, "plan_howto");
-    expect(await balance(ws)).toBe(before - 3);
+    expect(await balance(ws)).toBe(before - 4);
     await finish(owner, failed, false);
     expect(await balance(ws)).toBe(before - 2);
     const [f] = await q<{ status: string; error: string; output: unknown }>(owner, "select status, error, output from public.ai_runs where id = $1", [failed]);
@@ -87,9 +93,9 @@ describe("AI runs", () => {
 
   it("refuses viewers, other workspaces, unknown features and low balances", async () => {
     await expect(start(viewer, "plan_explain")).rejects.toThrow(/Only owners and editors/);
-    await expect(q(rival, "select public.start_ai_run($1, 'plan_explain', null, 'anthropic', 'm', false)", [ws])).rejects.toThrow(/Only owners and editors/);
+    await expect(start(rival, "plan_explain")).rejects.toThrow(/Only owners and editors/);
     await expect(start(owner, "write_novel")).rejects.toThrow(/Unknown AI feature/);
-    await expect(q(rival, "select public.start_ai_run($1, 'strategist_brief', null, 'anthropic', 'm', false)", [rivalWs])).rejects.toThrow(/Not enough credits/);
+    await expect(start(rival, "strategist_brief", false, "t", rivalWs)).rejects.toThrow(/Not enough credits/);
     // A refused charge leaves no run behind.
     expect(await q(rival, "select id from public.ai_runs where workspace_id = $1", [rivalWs])).toHaveLength(0);
     // Runs are only visible inside the workspace, and can't be written directly.
@@ -97,17 +103,19 @@ describe("AI runs", () => {
     await expect(q(owner, "insert into public.ai_runs (workspace_id, feature, provider, model, credits) values ($1, 'plan_explain', 'x', 'y', 0)", [ws])).rejects.toThrow(/permission denied/);
     await expect(q(owner, "update public.ai_runs set credits = 0")).rejects.toThrow(/permission denied/);
     const run = await start(owner, "insights_themes");
-    await expect(q(rival, "select public.finish_ai_run($1, true, 1, 1, null)", [run])).rejects.toThrow(/not found/);
-    await expect(q(viewer, "select public.finish_ai_run($1, true, 1, 1, null)", [run])).rejects.toThrow(/not found/);
+    // Members can't finish runs themselves: only the server can.
+    await expect(q(owner, "select public.finish_ai_run($1, true, 1, 1, null)", [run])).rejects.toThrow(/permission denied/);
+    await expect(q(rival, "select public.finish_ai_run($1, true, 1, 1, null)", [run])).rejects.toThrow(/permission denied/);
     await finish(owner, run, true);
   });
 
   it("needs a connected own key to skip credits, and own-key runs are free", async () => {
     await expect(start(owner, "strategist_brief", true)).rejects.toThrow(/no AI key of its own/);
-    await expect(q(editor, "select public.save_ai_key($1, 'ai_anthropic', 'Mine', 'v1.sealed.secret.value', 'abcd')", [ws])).rejects.toThrow(/Only owners/);
-    await expect(q(owner, "select public.save_ai_key($1, 'ai_gemini', 'Mine', 'v1.sealed.secret.value', 'abcd')", [ws])).rejects.toThrow(/Unsupported/);
-    await q(owner, "select public.save_ai_key($1, 'ai_openai', 'Mine', 'v1.sealed.secret.value', 'wxyz')", [ws]);
-    await q(owner, "select public.save_ai_key($1, 'ai_anthropic', 'Mine', 'v1.sealed.secret.value', 'abcd')", [ws]);
+    await expect(q(editor, "select public.save_ai_key($1, 'ai_anthropic', 'Mine', 'v1.sealed.secret.value', 'abcd')", [ws])).rejects.toThrow(/permission denied/);
+    await expect(legacy(editor, "select public.save_ai_key($1, 'ai_anthropic', 'Mine', 'v1.sealed.secret.value', 'abcd')", [ws])).rejects.toThrow(/Only owners/);
+    await expect(legacy(owner, "select public.save_ai_key($1, 'ai_gemini', 'Mine', 'v1.sealed.secret.value', 'abcd')", [ws])).rejects.toThrow(/Unsupported/);
+    await legacy(owner, "select public.save_ai_key($1, 'ai_openai', 'Mine', 'v1.sealed.secret.value', 'wxyz')", [ws]);
+    await legacy(owner, "select public.save_ai_key($1, 'ai_anthropic', 'Mine', 'v1.sealed.secret.value', 'abcd')", [ws]);
     // One key per workspace: the OpenAI key was replaced.
     const keys = await q<{ provider: string; settings: { last4: string } }>(editor, "select provider, settings from public.connections where workspace_id = $1 and provider like 'ai_%'", [ws]);
     expect(keys).toEqual([{ provider: "ai_anthropic", settings: { last4: "abcd" } }]);
@@ -122,25 +130,27 @@ describe("AI runs", () => {
     expect(row).toEqual({ own_key: true, credits: 3 });
     expect(await q(owner, "select id from public.credit_ledger where reference = $1", [`ai_run:${run}`])).toHaveLength(0);
 
-    await expect(q(editor, "select public.remove_ai_key($1)", [ws])).rejects.toThrow(/Only owners/);
-    await q(owner, "select public.remove_ai_key($1)", [ws]);
+    await expect(q(editor, "select public.remove_ai_key($1)", [ws])).rejects.toThrow(/permission denied/);
+    await expect(legacy(editor, "select public.remove_ai_key($1)", [ws])).rejects.toThrow(/Only owners/);
+    await legacy(owner, "select public.remove_ai_key($1)", [ws]);
     await expect(start(owner, "strategist_brief", true)).rejects.toThrow(/no AI key of its own/);
   });
 
   it("enforces the daily cap, own-key runs included, and only owners change it", async () => {
-    await expect(q(editor, "select public.set_ai_daily_cap($1, 5)", [ws])).rejects.toThrow(/Only owners/);
-    await expect(q(owner, "select public.set_ai_daily_cap($1, -1)", [ws])).rejects.toThrow(/between 0 and 100000/);
+    await expect(q(editor, "select public.set_ai_daily_cap($1, 5)", [ws])).rejects.toThrow(/permission denied/);
+    await expect(legacy(editor, "select public.set_ai_daily_cap($1, 5)", [ws])).rejects.toThrow(/Only owners/);
+    await expect(legacy(owner, "select public.set_ai_daily_cap($1, -1)", [ws])).rejects.toThrow(/between 0 and 100000/);
     const used = (await q<{ u: number }>(owner, "select public.ai_used_today($1) as u", [ws]))[0]!.u;
     // Succeeded runs so far: plan_explain 2 + insights_themes 1 + own-key brief 3. The failed run doesn't count.
     expect(used).toBe(6);
-    await q(owner, "select public.set_ai_daily_cap($1, $2)", [ws, used + 1]);
+    await legacy(owner, "select public.set_ai_daily_cap($1, $2)", [ws, used + 1]);
     expect((await q<{ c: number }>(viewer, "select public.ai_daily_cap($1) as c", [ws]))[0]!.c).toBe(used + 1);
     await grant(ws, 50, "grant-2");
     await expect(start(owner, "plan_explain")).rejects.toThrow(/daily AI limit/);
-    const run = await start(owner, "plan_howto");
+    const run = await start(owner, "insights_themes");
     await finish(owner, run, true);
-    await expect(start(owner, "plan_howto")).rejects.toThrow(/daily AI limit/);
-    await q(owner, "select public.set_ai_daily_cap($1, null)", [ws]);
+    await expect(start(owner, "insights_themes")).rejects.toThrow(/daily AI limit/);
+    await legacy(owner, "select public.set_ai_daily_cap($1, null)", [ws]);
     expect((await q<{ c: number }>(owner, "select public.ai_daily_cap($1) as c", [ws]))[0]!.c).toBe(DEFAULT_DAILY_CAP);
     expect(await q(rival, "select * from public.workspace_ai_settings where workspace_id = $1", [ws])).toHaveLength(0);
     expect((await q<{ c: number | null }>(rival, "select public.ai_daily_cap($1) as c", [ws]))[0]!.c).toBeNull();

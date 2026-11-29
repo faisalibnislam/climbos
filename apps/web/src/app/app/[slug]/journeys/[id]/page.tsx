@@ -6,7 +6,10 @@ import { addStep, deleteJourney, deleteStep, pauseJourney, stopEnrollment } from
 import { Button, Card, EmptyState, Eyebrow, inputClass, Pill } from "@/components/ui";
 import { IconPlus, IconUsers, IconX } from "@/components/icons";
 import { senderDefaults } from "@/lib/business-profile";
+import { SenderDetailsPrompt } from "@/components/sender-details-prompt";
+import { formatDateTime } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { selectAll } from "@/lib/supabase/paginate";
 import { workspaceBySlug } from "@/lib/workspaces";
 import {
   audience,
@@ -20,6 +23,7 @@ import {
 } from "@/lib/journeys";
 import { PageHeader, PageSkeleton } from "../../page-header";
 import { ActivateForm, EnrollForm, SettingsForm, StepForm } from "./forms";
+import { journeySendingOn, SENDING_RULE, SendingStatus } from "../sending-status";
 
 export const metadata: Metadata = { title: "Journey" };
 
@@ -37,10 +41,11 @@ export default function JourneyPage({ params, searchParams }: { params: Params; 
 const statusTone = { draft: "neutral", active: "good", paused: "warn" } as const;
 const statusLabel = { draft: "Draft", active: "On", paused: "Paused" } as const;
 const receiptTone = { queued: "info", sent: "good", skipped: "neutral", failed: "bad", bounced: "bad", complained: "bad" } as const;
+const receiptLabel: Record<string, string> = { queued: "Waiting to send", sent: "Sent", skipped: "Skipped", failed: "Failed", bounced: "Bounced", complained: "Marked as spam" };
+const enrollmentLabel: Record<string, string> = { active: "In progress", completed: "Finished", stopped: "Removed", unsubscribed: "Unsubscribed", failed: "Failed" };
 const enrollmentTone = { active: "good", completed: "neutral", stopped: "warn", unsubscribed: "neutral", failed: "bad" } as const;
 const conditionLabel: Record<string, string> = { always: "", not_purchased: "if they haven't bought", not_opened: "if they didn't open the last one" };
-const when = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "–";
+const when = (iso: string | null) => formatDateTime(iso);
 const one = (v: string | string[] | undefined, max = 100) => (Array.isArray(v) ? v[0] : v ?? "").trim().slice(0, max);
 
 async function JourneyContent({ params, searchParams }: { params: Params; searchParams: Search }) {
@@ -53,16 +58,32 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
   if (!j) notFound();
   const journey = j as JourneyRow;
 
-  const [{ data: stepRows }, { data: contacts }, { data: sup }, { data: enrollments }, { data: receipts }, { data: approval }] = await Promise.all([
+  const filter = { q: one(sp.q), consent: one(sp.consent, 30), kind: one(sp.kind, 20) };
+  // Everyone the filter matches, past the API's 1,000-row cap. Each contact carries
+  // its enrollment in this journey (if any), so nobody downloads the enrollment list to count.
+  const contactPage = (from: number, to: number) => {
+    let q = supabase
+      .from("contacts")
+      .select("id, full_name, email, phone, consent, kind, unsubscribed_at, marketing_channels, companies(country), journey_enrollments(journey_id)")
+      .eq("workspace_id", ws.id)
+      .eq("journey_enrollments.journey_id", id);
+    if (filter.consent) q = q.eq("consent", filter.consent);
+    if (filter.kind) q = q.eq("kind", filter.kind);
+    const term = filter.q.replace(/[,()*%\\:"']/g, " ").trim().slice(0, 80);
+    if (term) q = q.or(`full_name.ilike.*${term}*,email.ilike.*${term}*`);
+    return q.order("id").range(from, to);
+  };
+  const [{ data: stepRows }, contacts, sup, { data: enrollments }, { count: activeCount }, { data: receipts }, { data: approval }] = await Promise.all([
     supabase.from("journey_steps").select("id, position, wait_hours, subject, body, condition").eq("journey_id", id).order("position").order("created_at"),
-    supabase.from("contacts").select("id, full_name, email, phone, consent, kind, unsubscribed_at, companies(country)").eq("workspace_id", ws.id).limit(5000),
-    supabase.from("suppressions").select("value").eq("workspace_id", ws.id),
+    selectAll(contactPage),
+    selectAll((from, to) => supabase.from("suppressions").select("value").eq("workspace_id", ws.id).order("value").range(from, to)),
     supabase
       .from("journey_enrollments")
       .select("id, contact_id, state, state_reason, next_send_at, started_at, contacts(full_name, email)")
       .eq("journey_id", id)
       .order("created_at", { ascending: false })
-      .limit(1000),
+      .limit(100),
+    supabase.from("journey_enrollments").select("id", { count: "exact", head: true }).eq("journey_id", id).eq("state", "active"),
     supabase
       .from("message_receipts")
       .select("id, to_address, subject, status, reason, created_at, sent_at")
@@ -80,19 +101,18 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
   const locked = !canEdit || journey.status === "active";
   const waiting = approval?.status === "pending";
   const appUrl = process.env.APP_URL || "https://climbos.app";
-  const sendingOn = Boolean(process.env.RESEND_API_KEY && process.env.JOURNEYS_FROM_EMAIL);
+  const sendingOn = journeySendingOn();
 
-  const filter = { q: one(sp.q), consent: one(sp.consent, 30), kind: one(sp.kind, 20) };
-  const all = (contacts ?? []) as unknown as ContactRow[];
+  const all = contacts as unknown as (ContactRow & { journey_enrollments: { journey_id: string }[] | null })[];
   const people = filterPeople(all, filter);
-  const enrolledIds = new Set((enrollments ?? []).map((e) => e.contact_id));
-  const reach = audience(people, journey.channel, new Set((sup ?? []).map((r) => r.value)), enrolledIds);
+  const enrolledIds = new Set(all.filter((c) => c.journey_enrollments?.length).map((c) => c.id));
+  const reach = audience(people, journey.channel, new Set(sup.map((r) => r.value)), enrolledIds);
 
   return (
     <>
       <PageHeader
         title={journey.name}
-        subtitle={`${steps.length} ${steps.length === 1 ? "step" : "steps"} by email · ${(enrollments ?? []).filter((e) => e.state === "active").length} people active`}
+        subtitle={`${steps.length} ${steps.length === 1 ? "step" : "steps"} by email · ${activeCount ?? 0} people active`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Pill tone={statusTone[journey.status]}>{statusLabel[journey.status]}</Pill>
@@ -112,12 +132,9 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
       />
       <div className="flex flex-col gap-4 p-6">
         <Link href={`/app/${slug}/journeys`} className="w-fit text-xs text-fg-3 hover:text-fg">← All journeys</Link>
+        <SenderDetailsPrompt slug={slug} workspaceId={ws.id} businessName={ws.name} canEdit={canEdit} />
 
-        {!sendingOn ? (
-          <p className="rounded-md bg-amber-soft px-3 py-2 text-[13px] text-amber">
-            Email sending is coming soon. You can build journeys and get them approved now; nothing is sent until sending opens for your workspace.
-          </p>
-        ) : null}
+        <SendingStatus on={sendingOn} />
         {journey.status === "paused" && journey.paused_reason ? (
           <p className="rounded-md bg-amber-soft px-3 py-2 text-[13px] text-amber">Paused: {journey.paused_reason}</p>
         ) : null}
@@ -249,7 +266,7 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
                     <tr key={e.id} className="group border-b border-line last:border-0 hover:bg-hover">
                       <td className="px-4 py-2.5"><p className="font-medium">{c?.full_name ?? "–"}</p><p className="font-mono text-xs text-fg-3">{c?.email}</p></td>
                       <td className="px-4 py-2.5">
-                        <Pill tone={enrollmentTone[e.state as keyof typeof enrollmentTone] ?? "neutral"}>{e.state}</Pill>
+                        <Pill tone={enrollmentTone[e.state as keyof typeof enrollmentTone] ?? "neutral"}>{enrollmentLabel[e.state] ?? e.state}</Pill>
                         {e.state_reason ? <p className="mt-0.5 text-xs text-fg-3">{e.state_reason}</p> : null}
                       </td>
                       <td className="px-4 py-2.5 text-fg-2">{e.state === "active" ? when(e.next_send_at) : "–"}</td>
@@ -269,7 +286,7 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
             </table>
           </Card>
         ) : (
-          <EmptyState icon={<IconUsers />} title="No one in this journey yet" body="Filter your people above and add the ones who can be emailed. Nothing is sent until the journey is approved and turned on." />
+          <EmptyState icon={<IconUsers />} title="No one in this journey yet" body={`Filter your people above and add the ones who can be emailed. ${SENDING_RULE}`} />
         )}
 
         <section className="flex flex-col gap-2">
@@ -291,7 +308,7 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
                       <td className="px-4 py-2.5 font-mono text-xs">{r.to_address}</td>
                       <td className="px-4 py-2.5">{r.subject ?? "–"}</td>
                       <td className="px-4 py-2.5">
-                        <Pill tone={receiptTone[r.status as keyof typeof receiptTone] ?? "neutral"}>{r.status}</Pill>
+                        <Pill tone={receiptTone[r.status as keyof typeof receiptTone] ?? "neutral"}>{receiptLabel[r.status] ?? r.status}</Pill>
                         {r.reason ? <p className="mt-0.5 text-xs text-fg-3">{r.reason}</p> : null}
                       </td>
                       <td className="px-4 py-2.5 text-fg-2">{when(r.sent_at ?? r.created_at)}</td>
@@ -301,7 +318,7 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
               </table>
             </Card>
           ) : (
-            <p className="text-[13px] text-fg-3">No messages yet. Each one is recorded here before it is sent.</p>
+            <p className="text-[13px] text-fg-3">No messages yet. Every email is listed here, with whether it was sent, skipped or failed.</p>
           )}
         </section>
 

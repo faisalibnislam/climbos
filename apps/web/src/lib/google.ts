@@ -39,6 +39,7 @@ async function tokenRequest(body: Record<string, string>): Promise<Tokens> {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(body),
+    signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) throw new Error(`Google token request failed (${res.status}).`);
   return res.json();
@@ -64,7 +65,11 @@ export function emailFromIdToken(idToken?: string): string | null {
 }
 
 async function api<T>(token: string, url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, { ...init, headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...(init?.headers ?? {}) } });
+  const res = await fetch(url, {
+    ...init,
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...(init?.headers ?? {}) },
+    signal: AbortSignal.timeout(15_000),
+  });
   if (!res.ok) throw new Error(`Google API error ${res.status} for ${new URL(url).pathname}`);
   return res.json() as Promise<T>;
 }
@@ -80,6 +85,44 @@ export async function listAnalyticsProperties(token: string): Promise<{ id: stri
     "https://analyticsadmin.googleapis.com/v1beta/accountSummaries?pageSize=200",
   );
   return (r.accountSummaries ?? []).flatMap((a) => (a.propertySummaries ?? []).map((p) => ({ id: p.property.replace("properties/", ""), name: p.displayName })));
+}
+
+/** GA4 property ids are plain numbers ("123456789"). */
+export function validAnalyticsProperty(id: string): boolean {
+  return /^\d{1,20}$/.test(id);
+}
+
+/** Search Console sites are either "sc-domain:example.com" or an http(s) URL prefix. */
+export function validSearchConsoleSite(site: string): boolean {
+  if (site.length > 300) return false;
+  if (site.startsWith("sc-domain:")) return /^sc-domain:[a-z0-9.-]+$/i.test(site);
+  try {
+    const u = new URL(site);
+    return u.protocol === "https:" || u.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+export type GoogleSettings = {
+  searchConsoleSites?: string[];
+  analyticsProperties?: { id: string; name: string }[];
+  searchConsoleSite?: string | null;
+  analyticsProperty?: string | null;
+  [key: string]: unknown;
+};
+
+/**
+ * Applies a customer's choice of site and property to the stored settings. Only values
+ * that Google listed for this connection (saved server-side when it was connected) are
+ * accepted; everything else in the stored settings is kept as it was.
+ */
+export function chooseGoogleSources(stored: GoogleSettings, site: string, property: string): { settings: GoogleSettings } | { error: string } {
+  const sites = Array.isArray(stored.searchConsoleSites) ? stored.searchConsoleSites : [];
+  const props = Array.isArray(stored.analyticsProperties) ? stored.analyticsProperties.map((p) => p.id) : [];
+  if (site && (!validSearchConsoleSite(site) || !sites.includes(site))) return { error: "Choose a Search Console site from the list." };
+  if (property && (!validAnalyticsProperty(property) || !props.includes(property))) return { error: "Choose an Analytics property from the list." };
+  return { settings: { ...stored, searchConsoleSite: site || null, analyticsProperty: property || null } };
 }
 
 export type FactRow = { date: string; metric: string; dimension?: string; value: number };
@@ -100,9 +143,10 @@ export async function searchConsoleFacts(token: string, siteUrl: string, from: s
 
 /** Daily sessions, conversions, revenue and new users from GA4. */
 export async function analyticsFacts(token: string, propertyId: string, from: string, to: string): Promise<FactRow[]> {
+  if (!validAnalyticsProperty(propertyId)) throw new Error("That Analytics property id isn't valid.");
   const r = await api<{ rows?: { dimensionValues: { value: string }[]; metricValues: { value: string }[] }[] }>(
     token,
-    `https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`,
+    `https://analyticsdata.googleapis.com/v1beta/properties/${encodeURIComponent(propertyId)}:runReport`,
     {
       method: "POST",
       body: JSON.stringify({

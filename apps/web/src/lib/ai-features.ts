@@ -1,13 +1,18 @@
 // AI features and what each run costs in credits. The database is the
-// authority (ai_feature_cost() in supabase/migrations/20261129180000_ai.sql);
-// tests/ai.test.ts checks these numbers match it. Runs on a workspace's own
-// AI key cost no credits.
+// authority (ai_feature_cost(), last set in
+// supabase/migrations/20261129310000_ai_safety.sql); tests/ai.test.ts checks
+// these numbers match it. Runs on a workspace's own AI key cost no credits.
+//
+// Costs follow what a run costs us. The "analysis" tier (a larger model) costs
+// roughly three times the "rewrite" tier per token, so a how-to on the
+// analysis tier costs as much as rewording a whole plan on the rewrite tier,
+// and the brief, which reads the most data on the analysis tier, costs most.
 
 import type { ModelTier } from "@climbos/plan/ai";
 
 export const AI_FEATURES = {
   plan_explain: { label: "Explain this plan", credits: 2, tier: "rewrite" },
-  plan_howto: { label: "How do I do this?", credits: 1, tier: "analysis" },
+  plan_howto: { label: "How do I do this?", credits: 2, tier: "analysis" },
   insights_themes: { label: "Summarise themes", credits: 1, tier: "rewrite" },
   strategist_brief: { label: "Write this week's brief", credits: 3, tier: "analysis" },
 } as const satisfies Record<string, { label: string; credits: number; tier: ModelTier }>;
@@ -16,6 +21,42 @@ export type AiFeature = keyof typeof AI_FEATURES;
 
 /** The default daily cap, in credits, when an owner hasn't set one (ai_daily_cap()). */
 export const DEFAULT_DAILY_CAP = 100;
+
+/** Failed runs a workspace may have per UTC day before start_ai_run refuses more (ai_failed_run_cap()). */
+export const DAILY_FAILED_RUN_CAP = 20;
+
+/**
+ * Credits kept when the model answered but the answer failed climbOS's checks:
+ * half the feature's cost, rounded up. The model call still cost us, and a
+ * free retry would let anyone run the model for nothing by making it fail.
+ * Only a provider error with no tokens used is refunded in full
+ * (finish_ai_run applies the same rule).
+ */
+export const rejectedCharge = (cost: number) => Math.ceil(cost / 2);
+
+/** What the owner is told when a run fails, matching what finish_ai_run did with the credits. */
+export function failureMessage(ownKey: boolean, providerError: boolean, cost: number, refunded: number): string {
+  const what = providerError ? "The AI provider didn't answer, so nothing changed." : "The AI answer didn't pass our checks, so nothing changed.";
+  if (ownKey) return `${what} Please try again.`;
+  if (refunded >= cost) return `${what} Your credits were given back. Please try again.`;
+  const kept = cost - refunded;
+  return `${what} The model still ran, so it used ${kept} of the ${cost} credit${cost === 1 ? "" : "s"}${refunded > 0 ? "; the rest were given back" : ""}. Please try again.`;
+}
+
+/** Whether a feature's failure came from the model call itself (it threw) rather than our checks. */
+export const providerFailed = (reasons: string) => /\bcall failed\b/.test(reasons);
+
+/**
+ * The own key a run uses. A workspace normally has one, but if it has both,
+ * Anthropic's is always chosen, so runs don't switch provider at random.
+ */
+export function pickOwnKey<T extends { provider: string }>(rows: readonly T[]): (T & { provider: OwnKeyProvider }) | null {
+  for (const p of ["ai_anthropic", "ai_openai"] as const) {
+    const row = rows.find((r) => r.provider === p);
+    if (row) return row as T & { provider: OwnKeyProvider };
+  }
+  return null;
+}
 
 /** Providers a workspace can bring its own key for, stored in connections. */
 export const OWN_KEY_PROVIDERS = {

@@ -16,7 +16,7 @@ import {
 } from "@climbos/commerce";
 import { shopifyNeedsRefresh, shopifyRefresh } from "@climbos/commerce/oauth";
 import { shopifyApp, stripeApp } from "@/lib/commerce-connect";
-import { open, seal } from "@/lib/secrets";
+import { open, seal, WOO_SECRET_PURPOSE } from "@/lib/secrets";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { DAY_MS, isCommerceProvider, isoDay, PROVIDER_LABELS, trimInsights, type CommerceProvider, type CommerceSettings } from "@/lib/money";
@@ -34,7 +34,8 @@ const INSIGHT_DAYS = 90;
 // the app install (older tokens have no expiry). Stripe: the account that
 // installed climbOS's Stripe App (read with the platform key), or for
 // connections made before that, the account's own restricted key.
-// WooCommerce: the read-only key pair the store handed over.
+// WooCommerce: the read-only key pair the store handed over, plus the store
+// address it was approved for.
 type Secret = {
   accessToken?: string;
   refreshToken?: string;
@@ -43,6 +44,7 @@ type Secret = {
   scope?: string;
   consumerKey?: string;
   consumerSecret?: string;
+  siteUrl?: string;
   stripeAccount?: string;
   livemode?: boolean;
   secretKey?: string;
@@ -54,7 +56,12 @@ class ReconnectError extends Error {}
 
 function connectorFor(provider: CommerceProvider, s: Secret, settings: CommerceSettings): Connector {
   if (provider === "shopify") return shopify({ shop: settings.shop ?? "", accessToken: s.accessToken ?? "" });
-  if (provider === "woocommerce") return woocommerce({ siteUrl: settings.siteUrl ?? "", consumerKey: s.consumerKey ?? "", consumerSecret: s.consumerSecret ?? "" });
+  if (provider === "woocommerce") {
+    // The store address is sealed with the keys, so editing the connection's settings can't
+    // send them anywhere else. Connections made before that have to be connected again.
+    if (!s.siteUrl) throw new ReconnectError("Disconnect WooCommerce and connect it again so climbOS can keep syncing.");
+    return woocommerce({ siteUrl: s.siteUrl, consumerKey: s.consumerKey ?? "", consumerSecret: s.consumerSecret ?? "" });
+  }
   if (s.stripeAccount) {
     const app = stripeApp();
     if (!app) throw new ReconnectError("Stripe isn't available right now. Try again later.");
@@ -141,7 +148,7 @@ export async function syncCommerce(_: FormState, fd: FormData): Promise<FormStat
   try {
     const { data: sealed, error: secretError } = await supabase.rpc("connection_secret", { conn: id });
     if (secretError || !sealed) throw new Error(secretError?.message ?? "No secret stored");
-    const stored = JSON.parse(open(String(sealed))) as Secret;
+    const stored = JSON.parse(open(String(sealed), provider === "woocommerce" ? WOO_SECRET_PURPOSE : undefined)) as Secret;
     const c = connectorFor(provider, await freshSecret(supabase, ws, { ...conn, provider }, stored, settings), settings);
 
     const started = Date.now();
@@ -191,10 +198,8 @@ export async function syncCommerce(_: FormState, fd: FormData): Promise<FormStat
         facts: written,
       },
     };
-    const { error: saveError } = await supabase
-      .from("connections")
-      .update({ settings: next, status: "connected", updated_at: new Date().toISOString() })
-      .eq("id", id);
+    // Only the sync results change here (set_connection_settings); upsert_facts already marked it connected.
+    const { error: saveError } = await supabase.rpc("set_connection_settings", { conn: id, settings: next });
     if (saveError) throw new Error(`save settings: ${saveError.message}`);
     refresh();
     const partial = next.sync!.partial ? " The store is large, so this sync stopped early; sync again to continue." : "";
@@ -202,7 +207,7 @@ export async function syncCommerce(_: FormState, fd: FormData): Promise<FormStat
   } catch (e) {
     console.error(`[money] ${provider} sync failed`, e instanceof Error ? e.message : e);
     const message = friendly(provider, e);
-    await supabase.from("connections").update({ status: "error", last_error: message }).eq("id", id);
+    await supabase.rpc("record_connection_error", { conn: id, message });
     refresh();
     return { error: message };
   }

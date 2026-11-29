@@ -12,4 +12,6 @@ regexes = [
   '''cos_YOUR_KEY''',
   '''climbos-bluesky-1''',
   '''-----BEGIN PRIVATE KEY-----( hidden)?"''',
+  # Length checks on a browser push subscription's keys, not a key value.
+  '''p256dh\.length''',
 ]

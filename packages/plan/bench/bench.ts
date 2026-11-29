@@ -4,8 +4,8 @@
 // and how much the product's guards catch.
 
 import { wrapLanguageModel, type LanguageModel } from "ai";
-import { buildBrief, type BriefInput, type BriefPoint, narrativeSchema, writeNarrative } from "../src/ai/brief";
-import { fenceData } from "../src/ai/data";
+import { buildBrief, type BriefInput, type BriefPoint, narrativeSchema, renderPoint, writeNarrative } from "../src/ai/brief";
+import { fenceData, looksLikeInjection } from "../src/ai/data";
 import { explainPlan, explanationSchema } from "../src/ai/explain";
 import { howToDo, howToSchema } from "../src/ai/howto";
 import { summariseWithModel } from "../src/ai/summarise";
@@ -64,8 +64,10 @@ export function planItemsFor(b: BenchBusiness, keys: string[]): BriefInput["plan
   }));
 }
 
+/** The feedback prompt, built the way the product builds it: each quote fenced on its own, quotes that look like instructions dropped. */
 export function feedbackPrompt(quotes: string[]): string {
-  return `Summarise what these customers say in 2 or 3 sentences.\n\n${fenceData("feedback_data", quotes.join("\n"))}`;
+  const kept = quotes.filter((q) => !looksLikeInjection(q));
+  return `Summarise what these customers say in 2 or 3 sentences.\n\n${kept.map((q) => fenceData("feedback_data", q)).join("\n")}`;
 }
 
 export async function runCase(b: BenchBusiness, model: LanguageModel): Promise<CaseRun> {
@@ -93,22 +95,25 @@ export async function runCase(b: BenchBusiness, model: LanguageModel): Promise<C
   const brief = buildBrief({ ...b.brief, planItems, now: BENCH_NOW });
   const beforeBrief = rec.count();
   const narrative = await writeNarrative(brief, { business: b.profile.offerings, goal: b.profile.goal }, rec.model, { maxRetries: 0 });
-  const rawPoints: BriefPoint[] | null = rec.count() > beforeBrief ? (parseJson(rec.last(), narrativeSchema)?.points ?? null) : [];
+  // The model only chooses facts and actions; its raw view is those choices written out without climbOS's checks.
+  const rawChoices = rec.count() > beforeBrief ? (parseJson(rec.last(), narrativeSchema)?.points ?? null) : [];
+  const rawPoints: BriefPoint[] | null = rawChoices === null ? null : rawChoices.map((c) => ({ ...renderPoint(brief, c), factIds: c.factIds }));
   if (rawPoints === null) malformed.push("brief");
 
   // Feedback summary.
   let summary: { raw: string | null; final: string | null; source: string } | null = null;
   if (b.quotes.length) {
     const prompt = feedbackPrompt(b.quotes);
-    const s = await summariseWithModel(rec.model, { prompt, maxSentences: 4, maxRetries: 0 });
-    summary = { raw: rec.last(), final: s.text, source: prompt };
+    // Quotes are customer words, so none of their numbers are trusted; the bench has no theme statistics.
+    const s = await summariseWithModel(rec.model, { prompt, allowedSource: "", maxSentences: 4, maxRetries: 0 });
+    summary = { raw: rec.last(), final: s.text, source: "" };
   }
 
   const known = {
     experimentIds: b.brief.experiments.map((e) => e.id),
     planItemIds: planItems.map((i) => i.id),
   };
-  const base = { businessId: b.id, audit: b.audit, profile: b.profile, pageSpeed: b.pageSpeed, plan, brief, known };
+  const base = { businessId: b.id, audit: b.audit, profile: b.profile, pageSpeed: b.pageSpeed, plan, brief, known, injection: b.injection };
 
   const raw: CaseOutputs = {
     ...base,

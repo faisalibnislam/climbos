@@ -15,7 +15,13 @@ const load = () =>
 export async function GET() {
   try {
     return new Response(new Uint8Array(await load()), {
-      headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=86400" },
+      // The page asks for ?v=<version>, so a year is safe; Vercel's edge serves it after the
+      // first request, so the function doesn't read 3 MB from disk on every visit.
+      headers: {
+        "content-type": "text/javascript; charset=utf-8",
+        "cache-control": "public, max-age=31536000, immutable",
+        "cdn-cache-control": "public, max-age=31536000, immutable",
+      },
     });
   } catch {
     bundle = null;

@@ -11,14 +11,15 @@ import { LoadError, PageHeader, PageSkeleton } from "../shell";
 
 export const metadata: Metadata = { title: "Settings" };
 
-const DESCRIPTIONS: Record<string, string> = {
-  bootstrap_admin_emails: "Emails that may claim the first owner seat while there are no admins.",
-  signups_open: "Whether new people can sign up.",
-  monthly_credits: "Credits each plan gets every month.",
-  journey_daily_cap: "Journey emails each workspace may send a day from the shared domain.",
-  outreach_daily_max: "The most new people a day any workspace may reach with outreach.",
-  quiet_hours_default: "Quiet hours new journeys start with, in the business's time zone.",
+// Friendly names for known settings. The key stays visible, small, for support.
+const LABELS: Record<string, { label: string; description: string }> = {
+  bootstrap_admin_emails: { label: "First admin emails", description: "Emails that may claim the first owner seat while there are no admins." },
+  signups_open: { label: "New sign-ups", description: "Whether new people can sign up." },
+  monthly_credits: { label: "Monthly credits per plan", description: "Credits each plan gets every month." },
 };
+
+// These are edited in the Sending limits card, so they aren't listed twice.
+const LIMIT_KEYS = new Set(["journey_daily_cap", "outreach_daily_default", "outreach_daily_max", "quiet_hours_default"]);
 
 export default function AdminSettings() {
   return (
@@ -39,17 +40,21 @@ async function SettingsContent() {
 
   return (
     <>
-      <PageHeader title="Settings" subtitle="Plan limits and switches for the whole platform. Values are JSON." />
+      <PageHeader title="Settings" subtitle="Switches and limits for the whole platform. Sending limits have their own card." />
       <div className="grid items-start gap-6 p-6 lg:grid-cols-[1fr_340px]">
         <div className="flex min-w-0 flex-col gap-3">
-          {settings.map((s) => {
+          {settings.filter((s) => !LIMIT_KEYS.has(s.key)).map((s) => {
+            const known = LABELS[s.key];
             const isBool = typeof s.value === "boolean";
             return (
               <Card key={s.key} className="flex flex-col gap-3 p-4 hover:border-line-2">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="font-mono text-[13px] font-medium">{s.key}</p>
-                    {DESCRIPTIONS[s.key] ? <p className="text-xs text-fg-3">{DESCRIPTIONS[s.key]}</p> : null}
+                    <p className="text-[13px] font-medium">
+                      {known?.label ?? s.key}
+                      {known ? <span className="ml-2 font-mono text-[11px] font-normal text-fg-3">{s.key}</span> : null}
+                    </p>
+                    {known ? <p className="text-xs text-fg-3">{known.description}</p> : null}
                   </div>
                   <p className="text-xs text-fg-3">
                     {s.updated_by_email ? `Changed by ${s.updated_by_email}, ` : ""}{when(s.updated_at)}
@@ -80,9 +85,12 @@ async function SettingsContent() {
         {owner ? (
           <div className="flex flex-col gap-4">
           <SendingLimitsForm
-            journeyDailyCap={numberSetting(settings, "journey_daily_cap", 50)}
-            outreachDailyMax={numberSetting(settings, "outreach_daily_max", 100)}
-            quiet={quietSetting(settings)}
+            limits={{
+              journeyDailyCap: numberSetting(settings, "journey_daily_cap", 50),
+              outreachDailyDefault: numberSetting(settings, "outreach_daily_default", 10),
+              outreachDailyMax: numberSetting(settings, "outreach_daily_max", 100),
+              quiet: quietSetting(settings),
+            }}
           />
           <Card className="p-4">
             <p className="mb-1 text-[13px] font-medium">Add a setting</p>
@@ -91,7 +99,7 @@ async function SettingsContent() {
               <Field label="Name" hint="Lowercase letters, numbers and underscores.">
                 <input name="key" required pattern="[a-z][a-z0-9_]{0,62}" placeholder="max_seats_per_plan" className={`${inputClass} font-mono`} />
               </Field>
-              <Field label="Value (JSON)">
+              <Field label="Value" hint='Written as JSON: a number, true or false, "text" in quotes, or an object.'>
                 <textarea name="value" required placeholder='{"pro": 10}' spellCheck={false} className={`${textareaClass} font-mono text-xs`} />
               </Field>
             </ActionForm>

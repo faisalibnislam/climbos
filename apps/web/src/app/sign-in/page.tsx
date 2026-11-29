@@ -2,12 +2,16 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Logo } from "@/components/ui";
 import { GoogleButton } from "./google-button";
+import { SignedInRedirect } from "./signed-in-redirect";
 
 export const metadata: Metadata = { title: "Sign in" };
 
 export default function SignIn({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
   return (
     <main className="flex flex-1 items-center justify-center bg-shell px-4 py-16">
+      <Suspense fallback={null}>
+        <SignedInRedirect searchParams={searchParams} />
+      </Suspense>
       <div className="flex w-full max-w-sm flex-col gap-6 rounded-xl border border-line bg-surface p-6 shadow-sm">
         <Logo />
         <div className="flex flex-col gap-1">

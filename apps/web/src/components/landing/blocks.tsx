@@ -94,8 +94,9 @@ export function Hero(p: HeroProps) {
           </div>
         </div>
         {img ? (
+          // Usually the largest thing on screen: fetched first, with its box reserved (4:3).
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={img} alt={p.imageAlt ?? ""} className="aspect-[4/3] w-full rounded-2xl object-cover" />
+          <img src={img} alt={p.imageAlt ?? ""} width={1200} height={900} fetchPriority="high" decoding="async" className="aspect-[4/3] w-full rounded-2xl object-cover" />
         ) : null}
       </div>
     </Section>
@@ -141,7 +142,7 @@ export function Testimonial(p: TestimonialProps) {
         <figcaption className="flex items-center gap-3">
           {avatar ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={avatar} alt="" className="size-11 rounded-full object-cover" />
+            <img src={avatar} alt="" width={44} height={44} loading="lazy" decoding="async" className="size-11 rounded-full object-cover" />
           ) : null}
           <span className="text-left">
             <span className="block font-semibold">{p.name}</span>
@@ -249,8 +250,9 @@ export function ImageBlock(p: ImageProps & { editing?: boolean }) {
     <Section tone={p.tone} className="[&>div]:py-8">
       <figure className={`mx-auto flex flex-col gap-3 ${width}`}>
         {src ? (
+          // width/height only reserve a 16:9 box until the image loads; h-auto then keeps its own shape.
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={src} alt={p.alt ?? ""} loading="lazy" className="h-auto w-full rounded-2xl" />
+          <img src={src} alt={p.alt ?? ""} width={1600} height={900} loading="lazy" decoding="async" className="h-auto w-full rounded-2xl" />
         ) : p.editing ? (
           <div className="grid aspect-[16/9] place-items-center rounded-2xl border-2 border-dashed border-neutral-300 text-sm text-neutral-500">Add an image URL</div>
         ) : null}

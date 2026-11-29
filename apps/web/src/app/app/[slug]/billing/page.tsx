@@ -87,7 +87,7 @@ async function BillingContent({ params, searchParams }: Props) {
 
   return (
     <>
-      <PageHeader title="Billing" subtitle="Your plan, your credits and how you pay. Polar handles payments, sales tax and VAT for us." />
+      <PageHeader title="Billing" subtitle="Your plan, your credits and how you pay." />
       <div className="flex flex-col gap-6 p-6">
         {sp.checkout === "done" ? (
           <p role="status" className="rounded-md bg-lime-soft px-3 py-2 text-[13px] text-sage">
@@ -184,7 +184,7 @@ async function BillingContent({ params, searchParams }: Props) {
               );
             })}
           </div>
-          <p className="text-xs text-fg-3">Prices are placeholders while we finalise them, and may change before launch. Prices exclude any sales tax or VAT, which Polar adds at checkout.</p>
+          <p className="text-xs text-fg-3">Prices are placeholders while we finalise them, and may change before launch. Any sales tax or VAT is added at checkout.</p>
         </section>
 
         <section className="flex flex-col gap-3">

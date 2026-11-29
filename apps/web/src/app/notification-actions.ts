@@ -5,6 +5,7 @@ import { refresh } from "next/cache";
 import { deliverPendingPush, pushConfigured, pushToUser } from "@/lib/push";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
+import { isPushServiceEndpoint } from "@/lib/push-endpoints";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -36,7 +37,9 @@ export async function savePushSubscription(sub: PushSubscriptionJson, userAgent:
   const endpoint = sub.endpoint ?? "";
   const p256dh = sub.keys?.p256dh ?? "";
   const auth = sub.keys?.auth ?? "";
-  if (!endpoint.startsWith("https://") || !p256dh || !auth) return { error: "This browser gave us a subscription we can't use." };
+  if (!isPushServiceEndpoint(endpoint) || !p256dh || !auth || p256dh.length > 200 || auth.length > 100) {
+    return { error: "This browser gave us a subscription we can't use." };
+  }
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_push_subscription", {
     endpoint_in: endpoint,

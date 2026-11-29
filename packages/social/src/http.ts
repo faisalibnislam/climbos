@@ -92,10 +92,18 @@ export async function errorDetail(res: FetchResponse): Promise<string> {
   return "";
 }
 
+/** Takes tokens a network quoted back out of its error text (Meta's "EAA..." tokens, access_token= parameters, bearer tokens). */
+export function scrubTokens(s: string): string {
+  return s
+    .replace(/\bEAA[A-Za-z0-9]{16,}/g, "[redacted]")
+    .replace(/(access_token=)[^&\s"']+/gi, "$1[redacted]")
+    .replace(/(\bBearer\s+)[A-Za-z0-9._~+/-]{8,}=*/gi, "$1[redacted]");
+}
+
 /** Throws a PublishError for a failed response, with a plain-English reason. */
 export async function check(network: Network, label: string, res: FetchResponse): Promise<FetchResponse> {
   if (res.ok) return res;
-  const detail = (await errorDetail(res)).slice(0, 300);
+  const detail = scrubTokens(await errorDetail(res)).slice(0, 300);
   const why =
     res.status === 401
       ? `${label} didn't accept the connection. Reconnect the account.`
@@ -108,18 +116,175 @@ export async function json<T>(network: Network, label: string, res: FetchRespons
   return (await res.json()) as T;
 }
 
-/** climbOS never holds more than this in memory for one upload, whatever a network allows. */
-export const MAX_DOWNLOAD_BYTES = 1_000_000_000;
+/**
+ * The largest media file climbOS will move for one post, whatever a network
+ * allows. Kept well below the worker's memory: chunked uploads (X, LinkedIn
+ * video) hold one chunk at a time, but a host that ignores Range requests and
+ * the single-request uploads (Bluesky, images) hold the whole file.
+ */
+export const MAX_DOWNLOAD_BYTES = 150_000_000;
 
-/** Downloads a media file for upload. */
-export async function download(network: Network, label: string, f: FetchLike, url: string, maxBytes: number) {
-  const cap = Math.min(maxBytes, MAX_DOWNLOAD_BYTES);
-  const tooBig = () => new PublishError(network, `${label} files must be ${Math.round(cap / 1_000_000)} MB or smaller.`);
-  const res = await f(url, { method: "GET" });
-  if (!res.ok) throw new PublishError(network, `Couldn't download ${url.split("?")[0]} (${res.status}).`, res.status);
-  const declared = Number(res.headers.get("content-length") ?? "");
-  if (Number.isFinite(declared) && declared > cap) throw tooBig();
+const mb = (n: number) => Math.round(n / 1_000_000);
+
+/** "X videos must be 150 MB or smaller." */
+export function tooLarge(network: Network, label: string, what: string, cap: number): PublishError {
+  return new PublishError(network, `${label} ${what}s must be ${mb(cap)} MB or smaller.`);
+}
+
+const contentLength = (res: FetchResponse): number | undefined => {
+  const raw = res.headers.get("content-length");
+  if (raw == null || raw.trim() === "") return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+};
+
+/** Drops a response body we won't read, so the connection is freed. */
+async function discard(res: FetchResponse): Promise<void> {
+  try {
+    await res.body?.getReader().cancel();
+  } catch {
+    // Nothing to free.
+  }
+}
+
+/**
+ * Reads a body, never holding more than `cap` bytes: a declared length over
+ * the cap is refused before reading, and a stream is stopped as soon as it
+ * passes the cap. Without a stream (small test fakes) the body is read whole
+ * and then checked; real fetch always has one.
+ */
+export async function readCapped(res: FetchResponse, cap: number, tooBig: () => PublishError): Promise<Uint8Array> {
+  const declared = contentLength(res);
+  if (declared !== undefined && declared > cap) {
+    await discard(res);
+    throw tooBig();
+  }
+  const reader = res.body?.getReader();
+  if (reader) {
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value?.byteLength) continue;
+      total += value.byteLength;
+      if (total > cap) {
+        await reader.cancel().catch(() => {});
+        throw tooBig();
+      }
+      chunks.push(value);
+    }
+    if (chunks.length === 1) return chunks[0]!;
+    const out = new Uint8Array(total);
+    let at = 0;
+    for (const c of chunks) {
+      out.set(c, at);
+      at += c.byteLength;
+    }
+    return out;
+  }
   const bytes = new Uint8Array(await res.arrayBuffer());
   if (bytes.byteLength > cap) throw tooBig();
-  return { bytes, type: res.headers.get("content-type")?.split(";")[0]?.trim() || "image/jpeg" };
+  return bytes;
+}
+
+const fileType = (res: FetchResponse, fallback: string) => res.headers.get("content-type")?.split(";")[0]?.trim() || fallback;
+const shortUrl = (url: string) => url.split("?")[0];
+
+/** Downloads a whole media file (images, and uploads that take one request), capped at MAX_DOWNLOAD_BYTES. */
+export async function download(
+  network: Network,
+  label: string,
+  f: FetchLike,
+  url: string,
+  maxBytes: number,
+  what = "file",
+  fallbackType = "image/jpeg",
+) {
+  const cap = Math.min(maxBytes, MAX_DOWNLOAD_BYTES);
+  const res = await f(url, { method: "GET" });
+  if (!res.ok) throw new PublishError(network, `Couldn't download ${shortUrl(url)} (${res.status}).`, res.status);
+  const bytes = await readCapped(res, cap, () => tooLarge(network, label, what, cap));
+  return { bytes, type: fileType(res, fallbackType) };
+}
+
+/** A media file read in byte ranges, so a chunked upload holds one chunk at a time. */
+export interface MediaSource {
+  /** The file's size in bytes. */
+  total: number;
+  /** Its content type, from the host. */
+  type: string;
+  /** False when the host ignored Range and the whole (capped) file is in memory. */
+  ranged: boolean;
+  /** Bytes start..end, both inclusive. */
+  read(start: number, end: number): Promise<Uint8Array>;
+}
+
+/**
+ * Opens a media file for a chunked upload. Asks for the first byte with a
+ * Range request to learn the size (Content-Range) without downloading the
+ * file; a file over the cap is refused there. A host that ignores Range
+ * answers with the whole file, which is then read capped at the same limit.
+ */
+export async function openMedia(
+  network: Network,
+  label: string,
+  f: FetchLike,
+  url: string,
+  maxBytes: number,
+  what = "file",
+  fallbackType = "application/octet-stream",
+): Promise<MediaSource> {
+  const cap = Math.min(maxBytes, MAX_DOWNLOAD_BYTES);
+  const big = () => tooLarge(network, label, what, cap);
+  const failed = (status: number) => new PublishError(network, `Couldn't download ${shortUrl(url)} (${status}).`, status);
+  const res = await f(url, { method: "GET", headers: { range: "bytes=0-0" } });
+  if (!res.ok) throw failed(res.status);
+  const type = fileType(res, fallbackType);
+  const total = res.status === 206 ? Number(/\/(\d+)\s*$/.exec(res.headers.get("content-range") ?? "")?.[1] ?? NaN) : NaN;
+
+  if (res.status === 206 && Number.isSafeInteger(total) && total > 0) {
+    await discard(res);
+    if (total > cap) throw big();
+    return {
+      total,
+      type,
+      ranged: true,
+      async read(start, end) {
+        if (start < 0 || end < start || end >= total) throw new PublishError(network, `${label} asked for a part of the file that isn't there.`);
+        const want = end - start + 1;
+        const part = await f(url, { method: "GET", headers: { range: `bytes=${start}-${end}` } });
+        if (!part.ok) throw failed(part.status);
+        const whole = part.status === 200 && start === 0 && end === total - 1;
+        if (part.status !== 206 && !whole) {
+          await discard(part);
+          throw new PublishError(network, `The host of ${shortUrl(url)} stopped answering partial downloads. Try again later.`);
+        }
+        const bytes = await readCapped(part, want, big);
+        if (bytes.byteLength !== want) throw new PublishError(network, `Downloading ${shortUrl(url)} came back short. Try again later.`);
+        return bytes;
+      },
+    };
+  }
+
+  // The host sent the whole file (it ignores Range) or a size we can't read: hold it, capped.
+  if (res.status === 206) {
+    await discard(res);
+    const again = await f(url, { method: "GET" });
+    if (!again.ok) throw failed(again.status);
+    return wholeSource(network, label, await readCapped(again, cap, big), type);
+  }
+  return wholeSource(network, label, await readCapped(res, cap, big), type);
+}
+
+function wholeSource(network: Network, label: string, bytes: Uint8Array, type: string): MediaSource {
+  return {
+    total: bytes.byteLength,
+    type,
+    ranged: false,
+    async read(start, end) {
+      if (start < 0 || end < start || end >= bytes.byteLength) throw new PublishError(network, `${label} asked for a part of the file that isn't there.`);
+      return bytes.subarray(start, end + 1);
+    },
+  };
 }

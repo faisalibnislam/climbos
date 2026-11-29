@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { IconSearch, IconX } from "@/components/icons";
 import { Kbd } from "@/components/ui";
 import { IconMenu } from "./nav-icons";
@@ -56,11 +56,27 @@ export function SidebarFrame({
   const [openState, setOpen] = useState(false);
   const mobile = useSyncExternalStore(subscribe, () => window.matchMedia(MOBILE).matches, () => false);
   const open = mobile && openState;
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  // Closing the sheet by hand (Escape, the close button, the backdrop) puts focus back on the menu button.
+  const returnFocus = useRef(false);
+  const closeAndReturn = useCallback(() => {
+    returnFocus.current = true;
+    setOpen(false);
+  }, []);
+
+  // After the sheet has closed (and gone inert), put focus back where it came from.
+  useEffect(() => {
+    if (open || !returnFocus.current) return;
+    returnFocus.current = false;
+    menuButton.current?.focus();
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
+    closeButton.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") closeAndReturn();
     };
     const close = () => setOpen(false);
     document.addEventListener("keydown", onKey);
@@ -72,12 +88,13 @@ export function SidebarFrame({
       window.removeEventListener(PALETTE_EVENT, close);
       document.body.style.overflow = overflow;
     };
-  }, [open]);
+  }, [open, closeAndReturn]);
 
   return (
     <>
       <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-1 border-b border-line bg-shell/90 px-2 backdrop-blur md:hidden">
         <button
+          ref={menuButton}
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Open menu"
@@ -102,7 +119,7 @@ export function SidebarFrame({
 
       <div
         aria-hidden="true"
-        onClick={() => setOpen(false)}
+        onClick={closeAndReturn}
         className={`fixed inset-0 z-40 bg-black/30 transition-opacity duration-200 md:hidden ${open ? "opacity-100" : "pointer-events-none opacity-0"}`}
       />
 
@@ -125,8 +142,9 @@ export function SidebarFrame({
             {mobile ? null : bell}
             {mobile ? (
               <button
+                ref={closeButton}
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={closeAndReturn}
                 aria-label="Close menu"
                 className="grid size-8 place-items-center rounded-md text-fg-3 hover:bg-hover hover:text-fg"
               >

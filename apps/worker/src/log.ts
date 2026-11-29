@@ -19,10 +19,17 @@ const ORDER: Record<Level, number> = { debug: 10, info: 20, warn: 30, error: 40 
 const SECRET_KEY = /pass(word)?|secret|token|api[-_]?key|apikey|authorization|cookie|credential|private|database_?url|connection_?string|dsn/i;
 const URL_CREDENTIALS = /(\b[a-z][a-z0-9+.-]*:\/\/)[^/\s:@]+(:[^/\s@]*)?@/gi;
 const SECRET_PARAM = /([?&](?:key|api_?key|token|access_token|secret|password|sig|signature)=)[^&\s#]+/gi;
+// Meta user and page tokens start "EAA"; providers sometimes quote them back in errors.
+const META_TOKEN = /\bEAA[A-Za-z0-9]{16,}/g;
+const BEARER = /(\bBearer\s+)[A-Za-z0-9._~+/-]{8,}=*/gi;
 const REDACTED = "[redacted]";
 
 export function redactString(s: string): string {
-  return s.replace(URL_CREDENTIALS, `$1${REDACTED}@`).replace(SECRET_PARAM, `$1${REDACTED}`);
+  return s
+    .replace(URL_CREDENTIALS, `$1${REDACTED}@`)
+    .replace(SECRET_PARAM, `$1${REDACTED}`)
+    .replace(META_TOKEN, REDACTED)
+    .replace(BEARER, `$1${REDACTED}`);
 }
 
 export function redact(value: unknown, depth = 0): unknown {

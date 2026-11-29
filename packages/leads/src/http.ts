@@ -7,6 +7,7 @@
 
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { pinnedFetch } from "./pinned-fetch";
 
 export const BOT_USER_AGENT = "ClimbosBot/1.0 (+https://climbos.app/bot)";
 /** Product token used to match robots.txt groups. */
@@ -233,13 +234,18 @@ async function readCapped(res: Response, maxBytes: number): Promise<string> {
 
 /**
  * Fetches a URL with the bot's User-Agent, manual redirect checks, a timeout
- * and a body cap. When the default global fetch is used, DNS answers are
- * checked for private addresses too (an injected fetch is trusted to do its
- * own resolution).
+ * and a body cap. When the default fetch is used, DNS answers are checked for
+ * private addresses too, and the connection is pinned to the checked answer
+ * (an injected fetch is trusted to do its own resolution).
  */
+// One pooled dispatcher for every untrusted request: its DNS lookup refuses private
+// answers at connect time, so the address checked is the address connected to.
+let guarded: FetchLike | null = null;
+const guardedFetch = (): FetchLike => (guarded ??= pinnedFetch((ip) => !isPrivateAddress(ip)));
+
 export async function safeFetch(rawUrl: string, opts: SafeFetchOptions = {}): Promise<SafeResponse> {
-  const doFetch = opts.fetch ?? globalThis.fetch;
   const resolveDns = !opts.fetch && !opts.trustedEndpoint;
+  const doFetch = opts.fetch ?? (opts.trustedEndpoint ? globalThis.fetch : guardedFetch());
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES;
   const maxRedirects = opts.maxRedirects ?? 5;

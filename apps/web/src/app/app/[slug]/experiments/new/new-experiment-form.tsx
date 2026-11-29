@@ -4,7 +4,7 @@ import { detectableLift, planMean, planProportion, type Plan } from "@climbos/ex
 import { useActionState, useMemo, useState } from "react";
 import type { FormState } from "@/app/actions";
 import { createExperiment } from "@/app/experiment-actions";
-import { Button, Card, ErrorText, Field, inputClass, textareaClass } from "@/components/ui";
+import { Button, Card, ErrorText, Field, InfoTip, inputClass, textareaClass } from "@/components/ui";
 import { IconPlus, IconX } from "@/components/icons";
 
 type Version = { id: number; name: string; weight: string };
@@ -119,10 +119,13 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
 
         <Card className="flex flex-col gap-3 p-5">
           <div className="flex items-center justify-between">
-            <h2 className="text-[15px]">Versions</h2>
+            <h2 className="flex items-center gap-1.5 text-[15px]">
+              Versions
+              <InfoTip>Version A is what happens today (the &quot;control&quot;). Every other version is a change you want to try against it.</InfoTip>
+            </h2>
             <span className={`tnum text-xs ${Math.abs(totalWeight - 100) > 0.5 ? "text-amber" : "text-fg-3"}`}>Traffic split {Math.round(totalWeight * 10) / 10}%</span>
           </div>
-          <p className="text-xs text-fg-3">The first one is the control: what happens today. Shares are scaled to add up to 100%.</p>
+          <p className="text-xs text-fg-3">Version A is what happens today. Traffic shares are scaled to add up to 100%.</p>
           {versions.map((v, i) => (
             <div key={v.id} className="flex items-center gap-2">
               <span className="tnum w-5 text-xs text-fg-3">{i === 0 ? "A" : String.fromCharCode(65 + i)}</span>
@@ -154,26 +157,31 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
 
       <div className="flex flex-col gap-4 lg:sticky lg:top-6 lg:self-start">
         <Card className="flex flex-col gap-4 p-5">
-          <h2 className="text-[15px]">How much data it needs</h2>
+          <h2 className="flex items-center gap-1.5 text-[15px]">
+            How much data it needs
+            <InfoTip side="bottom">
+              Smaller changes need more visitors to spot. &quot;Smallest change&quot; is the lift you care about; &quot;Chance to spot it&quot; is how sure you want to be of seeing it if it&apos;s there; &quot;False alarm&quot; is the risk of calling a winner that isn&apos;t one.
+            </InfoTip>
+          </h2>
           <div className="grid grid-cols-2 gap-3">
             <Field label={kind === "mean" ? "Average today" : "Rate today"} hint={kind === "mean" ? "Per " + (unit || "unit") : "% who convert"}>
               <input name="baseline" value={baseline} onChange={(e) => setBaseline(e.target.value)} inputMode="decimal" className={inputClass} />
             </Field>
             {kind === "mean" ? (
-              <Field label="Spread" hint="Standard deviation">
+              <Field label="Spread" hint="How much it varies from one to the next">
                 <input name="sd" value={sd} onChange={(e) => setSd(e.target.value)} inputMode="decimal" className={inputClass} />
               </Field>
             ) : null}
-            <Field label="Smallest change" hint="% lift worth knowing">
+            <Field label="Smallest change" hint="% improvement worth knowing about">
               <input name="mde" value={mde} onChange={(e) => setMde(e.target.value)} inputMode="decimal" className={inputClass} />
             </Field>
             <Field label={`${unit ? unit[0]!.toUpperCase() + unit.slice(1) : "Units"} a day`} hint="Across all versions">
               <input name="daily_units" value={daily} onChange={(e) => setDaily(e.target.value)} inputMode="numeric" placeholder="e.g. 300" className={inputClass} />
             </Field>
-            <Field label="Power" hint="% chance to spot it">
+            <Field label="Chance to spot it" hint="% (80 is usual)">
               <input name="power" value={power} onChange={(e) => setPower(e.target.value)} inputMode="decimal" className={inputClass} />
             </Field>
-            <Field label="False alarm" hint="% risk, two-sided">
+            <Field label="False alarm risk" hint="% (5 is usual)">
               <input name="alpha" value={alpha} onChange={(e) => setAlpha(e.target.value)} inputMode="decimal" className={inputClass} />
             </Field>
           </div>
@@ -203,7 +211,7 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
         </Card>
         <Card className="flex flex-col gap-3 p-5">
           <Field label="Decision rule" hint="Left blank, climbOS writes it from the plan above. It can't change once the experiment starts.">
-            <textarea name="decision_rule" maxLength={2000} placeholder="Ship the shorter form only if it beats the current one with 95% confidence after the planned sample." className={textareaClass} />
+            <textarea name="decision_rule" maxLength={2000} placeholder="Use the shorter form only if it clearly beats the current one once all the data is in." className={textareaClass} />
           </Field>
           <ErrorText>{state?.error}</ErrorText>
           <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save as draft"}</Button>

@@ -8,6 +8,12 @@ export type Contact = {
   /** ISO 3166-1 alpha-2 code, for example "GB", "US", "CA", "AU". */
   country: string | null;
   unsubscribed: boolean;
+  /**
+   * Channels the person opted in to marketing on (contacts.marketing_channels,
+   * from recorded consent). Null or missing for contacts from before per-channel
+   * consent, where `consent` alone decides.
+   */
+  marketingChannels?: Channel[] | null;
 };
 
 export type Channel = "email" | "sms" | "whatsapp";

@@ -4,9 +4,12 @@ Standard library only; OpenOutSend is replaced by a fake engine, so this runs
 anywhere: `python3 -m unittest discover -s infra/openoutreach/bridge`.
 """
 import json
+import sys
 import tempfile
 import threading
+import types
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -14,6 +17,8 @@ from pathlib import Path
 
 from engine import (
     BridgeError,
+    HoldStore,
+    OutsendEngine,
     asked_to_stop,
     clean_display,
     effective_cap,
@@ -63,6 +68,18 @@ class FakeEngine:
         self.calls.append(("results", ws, ids))
         return [{"lead_id": i, "state": "Emailed"} for i in ids]
 
+    def hold(self, ws, reason):
+        self.calls.append(("hold", ws, reason))
+        return {"workspace_id": ws, "held": True, "reason": reason, "since": "2026-11-29T00:00:00+00:00", "stopped_deals": 2}
+
+    def release(self, ws):
+        self.calls.append(("release", ws))
+        return {"workspace_id": ws, "held": False, "resumed_deals": 2}
+
+    def hold_state(self, ws):
+        self.calls.append(("hold_state", ws))
+        return {"workspace_id": ws, "held": False, "reason": None, "since": None}
+
 
 class BridgeHTTPTest(unittest.TestCase):
     def setUp(self):
@@ -104,9 +121,12 @@ class BridgeHTTPTest(unittest.TestCase):
             ("POST", f"/v1/workspaces/{WS}/results"),
             ("POST", f"/v1/workspaces/{WS}/stop"),
             ("POST", self.push_path()),
+            ("GET", f"/v1/workspaces/{WS}/hold"),
+            ("POST", f"/v1/workspaces/{WS}/hold"),
+            ("DELETE", f"/v1/workspaces/{WS}/hold"),
         ]
         for method, path in routes:
-            body = None if method == "GET" else {}
+            body = None if method in ("GET", "DELETE") else {}
             self.assertEqual(self.call(method, path, body, token=None)[0], 401, path)
             self.assertEqual(self.call(method, path, body, token="x" * 40)[0], 401, path)
         self.assertEqual(self.engine.calls, [])
@@ -168,6 +188,196 @@ class BridgeHTTPTest(unittest.TestCase):
         self.assertEqual(self.engine.calls[-1][1], OTHER_WS)
         self.assertEqual(self.call("POST", f"/v1/workspaces/{WS}/results", {"lead_ids": ["x"]})[0], 400)
         self.assertEqual(self.call("POST", "/v1/results", {"lead_ids": [LEAD]})[0], 404)
+
+    def test_hold_routes(self):
+        status, body = self.call("POST", f"/v1/workspaces/{WS}/hold", {"reason": "Outreach paused\r\nin climbOS"})
+        self.assertEqual((status, body["held"], body["stopped_deals"]), (200, True, 2))
+        self.assertEqual(self.engine.calls[-1], ("hold", WS, "Outreach paused in climbOS"))
+        self.assertEqual(self.call("POST", f"/v1/workspaces/{WS}/hold", {})[0], 200)
+        self.assertEqual(self.engine.calls[-1], ("hold", WS, "held by climbOS"))
+        self.assertEqual(self.call("GET", f"/v1/workspaces/{WS}/hold")[1]["workspace_id"], WS)
+        self.assertEqual(self.call("DELETE", f"/v1/workspaces/{WS}/hold"), (200, {"workspace_id": WS, "held": False, "resumed_deals": 2}))
+        self.assertEqual(self.engine.calls[-1], ("release", WS))
+        n = len(self.engine.calls)
+        self.assertEqual(self.call("POST", f"/v1/workspaces/{WS}/hold", {"reason": "x" * 201})[0], 400)
+        self.assertEqual(self.call("POST", f"/v1/workspaces/{'0' * 36}/hold", {})[0], 400)
+        self.assertEqual(self.call("PUT", f"/v1/workspaces/{WS}/hold", {})[0], 405)
+        self.assertEqual(self.call("DELETE", "/v1/send")[0], 405)
+        self.assertEqual(len(self.engine.calls), n)
+
+
+# ── the real engine against a fake OpenOutSend ───────────────
+
+
+class FakeQuerySet:
+    def __init__(self, items):
+        self.items = list(items)
+
+    @staticmethod
+    def _match(item, lookup, value):
+        parts = lookup.split("__")
+        op = parts[-1] if parts[-1] in ("startswith", "in", "iexact") else "exact"
+        if op != "exact":
+            parts = parts[:-1]
+        v = item
+        for part in parts:
+            v = getattr(v, part)
+        if op == "startswith":
+            return str(v).startswith(value)
+        if op == "in":
+            return v in list(value)
+        if op == "iexact":
+            return str(v).lower() == str(value).lower()
+        return v == value
+
+    def filter(self, **kw):
+        return FakeQuerySet(i for i in self.items if all(self._match(i, k, v) for k, v in kw.items()))
+
+    def values_list(self, field, flat=False):
+        return [getattr(i, field) for i in self.items]
+
+    def update(self, **kw):
+        for i in self.items:
+            for k, v in kw.items():
+                setattr(i, k, v)
+        return len(self.items)
+
+    def order_by(self, field):
+        name = field.lstrip("-")
+        return FakeQuerySet(sorted(self.items, key=lambda i: getattr(i, name), reverse=field.startswith("-")))
+
+    def first(self):
+        return self.items[0] if self.items else None
+
+
+class FakeDeal:
+    store: list = []
+
+    class objects:
+        @staticmethod
+        def filter(**kw):
+            return FakeQuerySet(FakeDeal.store).filter(**kw)
+
+    def __init__(self, id, ws, lead_id, email, stop=False, batch=BATCH):
+        self.id, self.stop, self.updated_at = id, stop, id
+        self.sequence = folder_name(ws, batch)
+        self.lead = types.SimpleNamespace(lead_id=lead_id, email=email)
+
+
+def fake_openoutsend(sequences_dir: Path, passes: list):
+    def ingest(stream, sequence):
+        for line in stream.getvalue().splitlines():
+            rec = json.loads(line)
+            for d in FakeDeal.store:
+                if d.sequence == sequence and d.lead.lead_id == rec["lead_id"] and rec.get("stop"):
+                    d.stop = True
+
+    def run_send_pass(*args, **kwargs):
+        # What a real pass could send: every deal without the stop flag.
+        passes.append(sorted(d.id for d in FakeDeal.store if not d.stop))
+        return types.SimpleNamespace(mirrored=0, opened=0, stepped=0, gave_up=0, undeliverable=0, failed=0, holding="")
+
+    def mod(name, **attrs):
+        m = types.ModuleType(name)
+        m.__dict__.update(attrs)
+        return m
+
+    return {
+        "django": mod("django"),
+        "django.db": mod("django.db", close_old_connections=lambda: None),
+        "openoutsend": mod("openoutsend"),
+        "openoutsend.core": mod("openoutsend.core"),
+        "openoutsend.core.sequences": mod("openoutsend.core.sequences", key=lambda path: Path(path).name, operator_dir=lambda: sequences_dir),
+        "openoutsend.core.agent_draft": mod("openoutsend.core.agent_draft", OFF="off"),
+        "openoutsend.first_run": mod("openoutsend.first_run", check_ready=lambda **kw: None),
+        "openoutsend.send_pass": mod("openoutsend.send_pass", run_send_pass=run_send_pass),
+        "openoutsend.leads": mod("openoutsend.leads"),
+        "openoutsend.leads.models": mod("openoutsend.leads.models", Deal=FakeDeal, DealState=None, Outcome=None),
+        "openoutsend.leads.ingest": mod("openoutsend.leads.ingest", ingest=ingest),
+        "openoutsend.leads.suppression": mod("openoutsend.leads.suppression", suppress_email=lambda *a, **k: None, is_suppressed=lambda e: False),
+    }
+
+
+LEAD2 = "bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+LEAD3 = "cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+
+
+class EngineHoldTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        seq = root / "home" / "sequences"
+        seq.mkdir(parents=True)
+        (seq / folder_name(WS, BATCH)).mkdir()
+        self.passes = []
+        self.modules = mock.patch.dict(sys.modules, fake_openoutsend(seq, self.passes))
+        self.modules.start()
+        FakeDeal.store = [
+            FakeDeal(1, WS, LEAD, "ann@a.co"),
+            FakeDeal(2, WS, LEAD2, "bo@a.co"),
+            FakeDeal(3, WS, LEAD3, "cy@a.co", stop=True),  # stopped for real before any hold
+            FakeDeal(4, OTHER_WS, LEAD, "dee@b.co"),
+        ]
+        self.engine = OutsendEngine(root / "home")
+        self.engine._honour_worded_stops = lambda: 0
+
+    def tearDown(self):
+        self.modules.stop()
+        self.tmp.cleanup()
+
+    def stopped(self):
+        return {d.id: d.stop for d in FakeDeal.store}
+
+    def test_hold_blocks_sends_for_that_workspace_only(self):
+        r = self.engine.hold(WS, "Outreach paused in climbOS")
+        self.assertEqual((r["held"], r["stopped_deals"]), (True, 2))
+        self.assertEqual(self.stopped(), {1: True, 2: True, 3: True, 4: False})
+        # A deal that reached the store after the hold is stopped before the pass runs.
+        FakeDeal.store.append(FakeDeal(5, WS, "dddddddd-bbbb-4ccc-8ddd-eeeeeeeeeeee", "ed@a.co"))
+        out = self.engine.send()
+        self.assertEqual(self.passes, [[4]])
+        self.assertEqual((out["held_workspaces"], out["newly_held_deals"]), (1, 1))
+        with self.assertRaises(BridgeError) as e:
+            self.engine.push(WS, BATCH, "Ann", [], [{"lead_id": LEAD, "email": "ann@a.co", "climbos_subject": "Hi", "climbos_bodies": ["a"]}])
+        self.assertEqual(e.exception.status, 409)
+        self.assertEqual(self.engine._held_workspace_for("ann@a.co"), WS)
+        self.assertIsNone(self.engine._held_workspace_for("dee@b.co"))
+
+    def test_release_resumes_only_what_the_hold_stopped(self):
+        self.engine.hold(WS, "paused")
+        # Stopped for real while held (a cancelled batch): stays stopped after release.
+        self.engine.stop(WS, [{"lead_id": LEAD2, "batch_id": BATCH, "email": "bo@a.co", "suppress": False}], "cancelled")
+        r = self.engine.release(WS)
+        self.assertEqual((r["held"], r["resumed_deals"]), (False, 1))
+        self.assertEqual(self.stopped(), {1: False, 2: True, 3: True, 4: False})
+        self.engine.send()
+        self.assertEqual(self.passes, [[1, 4]])
+        self.assertEqual(self.engine.hold_state(WS)["held"], False)
+
+    def test_hold_and_release_are_idempotent_and_persisted(self):
+        first = self.engine.hold(WS, "paused")
+        again = self.engine.hold(WS, "approval no longer matches")
+        self.assertEqual(again["since"], first["since"])
+        self.assertEqual(again["stopped_deals"], 0)
+        state = self.engine.hold_state(WS)
+        self.assertEqual((state["held"], state["reason"]), (True, "approval no longer matches"))
+        # A restarted bridge reads the hold back.
+        reread = HoldStore(self.engine.holds.path)
+        self.assertEqual(reread.get(WS)["deals"], [1, 2])
+        self.assertEqual(self.engine.holds.path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.engine.release(WS)["resumed_deals"], 2)
+        self.assertEqual(self.engine.release(WS), {"workspace_id": WS, "held": False, "resumed_deals": 0})
+        self.assertEqual(self.stopped(), {1: False, 2: False, 3: True, 4: False})
+        with self.assertRaises(BridgeError):
+            self.engine.hold("../etc", "x")
+
+    def test_hold_file_round_trip_ignores_junk(self):
+        path = Path(self.tmp.name) / "holds.json"
+        self.assertEqual(HoldStore(path).holds, {})
+        path.write_text(json.dumps({"holds": {WS: {"reason": "r", "since": "s", "deals": [2, 1, True, "x"]}, "nope": {}}}))
+        self.assertEqual(HoldStore(path).holds, {WS: {"reason": "r", "since": "s", "deals": [1, 2]}})
+        path.write_text("not json")
+        self.assertEqual(HoldStore(path).holds, {})
 
 
 class EngineHelpersTest(unittest.TestCase):

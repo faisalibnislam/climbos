@@ -11,8 +11,11 @@ import { formatMoney, isCommerceProvider, isoDay, PROVIDER_LABELS } from "@/lib/
 import type { ThemesOutput } from "@/app/ai-actions";
 import { aiStatus, fingerprint, latestRun } from "@/lib/ai";
 import { createClient } from "@/lib/supabase/server";
+import { selectAll } from "@/lib/supabase/paginate";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { AiButton } from "../ai-button";
+import { commerceAvailability } from "@/lib/commerce-connect";
+import { StoreComingSoon } from "@/components/store-coming-soon";
 import { PageHeader, PageSkeleton } from "../page-header";
 import { SentimentBars, Sparkline } from "./charts";
 import { AddFeedbackForm, BuildSegmentsForm, ImportFeedbackForm } from "./forms";
@@ -80,14 +83,19 @@ async function FeedbackView({ slug, workspaceId, canEdit }: { slug: string; work
   const now = new Date();
   const today = isoDay(now);
   const from = `${isoDay(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1)))}T00:00:00Z`;
-  const { data } = await supabase
-    .from("feedback")
-    .select("id, source, author, rating, text, created_at, sentiment, themes")
-    .eq("workspace_id", workspaceId)
-    .gte("created_at", from)
-    .order("created_at", { ascending: false })
-    .limit(ANALYSIS_ROWS);
-  const rows = (data ?? []) as FeedbackRow[];
+  // Paged: a single request stops at the API's 1,000-row cap.
+  const rows = (await selectAll(
+    (start, end) =>
+      supabase
+        .from("feedback")
+        .select("id, source, author, rating, text, created_at, sentiment, themes")
+        .eq("workspace_id", workspaceId)
+        .gte("created_at", from)
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(start, end),
+    { max: ANALYSIS_ROWS },
+  )) as FeedbackRow[];
   const analysis = analyseFeedback(
     rows.map((r) => ({ id: r.id, text: r.text, rating: r.rating === null ? null : Number(r.rating), createdAt: r.created_at, source: r.source })),
     { range: { from, to: now.toISOString() } },
@@ -308,11 +316,13 @@ async function CustomersView({ slug, workspaceId, canEdit }: { slug: string; wor
   ]);
   const stores = (conns ?? []).filter((c) => isCommerceProvider(c.provider));
   if (!stores.length) {
+    const avail = commerceAvailability();
+    if (!avail.shopify && !avail.woocommerce && !avail.stripe) return <StoreComingSoon />;
     return (
       <EmptyState
         icon={<IconUsers />}
         title="Customer segments need a store"
-        body="Segments and retention are worked out from orders, so they need a Shopify, WooCommerce or Stripe connection. Connect one on the Money page, then come back and build segments."
+        body="Customer groups and repeat buying are worked out from orders, so they need your store or payments connected. Connect it on Money, then come back here."
         action={<ButtonLink href={`/app/${slug}/money`} variant="secondary">Go to Money <IconArrowRight /></ButtonLink>}
       />
     );

@@ -74,9 +74,10 @@ export async function importLivoform(_: FormState, fd: FormData): Promise<FormSt
   // Contacts: find the ones we already have by email, add the rest.
   const emails = [...new Set(responses.flatMap((r) => (r.email ? [r.email] : [])))];
   const known = new Map<string, string>();
-  for (let i = 0; i < emails.length; i += 200) {
-    const { data } = await supabase.from("contacts").select("id, email").eq("workspace_id", ws.id).in("email", emails.slice(i, i + 200));
-    for (const c of data ?? []) if (c.email) known.set(String(c.email).toLowerCase(), c.id);
+  if (emails.length) {
+    // Matches lower(email), so it uses the index and finds mixed-case addresses too.
+    const { data: found } = await supabase.rpc("contacts_by_email", { ws: ws.id, emails });
+    for (const [email, id] of Object.entries((found ?? {}) as Record<string, string>)) known.set(email, id);
   }
   const fresh = contactsToCreate(responses, new Set(known.keys()));
   let added = 0;
@@ -111,10 +112,7 @@ export async function importLivoform(_: FormState, fd: FormData): Promise<FormSt
 }
 
 async function markImported(supabase: Awaited<ReturnType<typeof createClient>>, id: string, settings: Record<string, unknown> | null, at: string) {
-  await supabase
-    .from("connections")
-    .update({ settings: { ...(settings ?? {}), lastImportAt: at, lastImportRunAt: new Date().toISOString() }, updated_at: new Date().toISOString() })
-    .eq("id", id);
+  await supabase.rpc("set_connection_settings", { conn: id, settings: { ...(settings ?? {}), lastImportAt: at, lastImportRunAt: new Date().toISOString() } });
 }
 
 export async function disconnectLivoform(_: FormState, fd: FormData): Promise<FormState> {

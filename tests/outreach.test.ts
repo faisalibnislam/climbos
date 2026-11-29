@@ -22,7 +22,7 @@ import {
   type PushBody,
   type StopLead,
 } from "../apps/worker/src/tasks/openoutreach-sync";
-import { ReconnectError, type MailProvider, type OutgoingMail, type ThreadMessage } from "../apps/worker/src/tasks/own-mailbox";
+import { ProviderError, ReconnectError, stableMessageId, type MailProvider, type OutgoingMail, type ThreadMessage } from "../apps/worker/src/tasks/own-mailbox";
 import type { BridgeLead } from "../packages/leads/src/outreach";
 
 const quiet = createLog({ level: "error", write: () => {} });
@@ -73,6 +73,8 @@ async function setFooter(name: string | null, address: string | null, workspace 
 }
 
 async function enableManaged(boxes = 1) {
+  // Managed sending is off by platform default (pending legal review); these tests switch it on.
+  await run(svc, "insert into public.platform_settings (key, value) values ('outreach_managed_enabled', 'true'::jsonb) on conflict (key) do update set value = excluded.value");
   await run(svc, "update public.outreach_managed_service set enabled = true, bridge_ciphertext = $1 where id", [
     seal(JSON.stringify({ url: "http://climbos-outreach.internal:8080", token: "t".repeat(40) }), KEY),
   ]);
@@ -186,11 +188,15 @@ describe("approval", () => {
     await run({ userId: editor }, "update public.outreach_batches set steps = $2::jsonb where id = $1", [id, STEPS]);
     await expect(one({ userId: editor }, "select public.request_outreach_approval($1)", [id])).rejects.toThrow(/postal address in Business profile/);
     await setFooter(null, "1 High Street, Leeds");
-    await expect(one({ userId: editor }, "select public.request_outreach_approval($1)", [id])).rejects.toThrow(/isn't available yet/);
+    await expect(one({ userId: editor }, "select public.request_outreach_approval($1)", [id])).rejects.toThrow(/Connect Gmail or Outlook/);
     // Managed sending switched on but with no mailbox in the pool is still unavailable.
     await run(svc, "update public.outreach_managed_service set enabled = true, bridge_ciphertext = 'x' where id");
-    await expect(one({ userId: editor }, "select public.request_outreach_approval($1)", [id])).rejects.toThrow(/isn't available yet/);
+    await expect(one({ userId: editor }, "select public.request_outreach_approval($1)", [id])).rejects.toThrow(/Connect Gmail or Outlook/);
     await run(svc, "insert into public.outreach_pool_mailboxes (address, password_ciphertext) values ('box@send.climbos.app', 'x')");
+    // Still off until the platform switch is on (managed sending waits for a legal review).
+    await expect(one({ userId: editor }, "select public.request_outreach_approval($1)", [id])).rejects.toThrow(/Connect Gmail or Outlook/);
+    expect((await one<{ e: boolean }>(svc, "select public.outreach_managed_enabled() as e")).e).toBe(false);
+    await run(svc, "update public.platform_settings set value = 'true' where key = 'outreach_managed_enabled'");
     const appr = (await one<{ id: string }>({ userId: editor }, "select public.request_outreach_approval($1) as id", [id])).id;
     const a = await one<{ summary: string; payload: { channel: string; sender_name: string } }>(svc, "select summary, payload from public.approvals where id = $1", [appr]);
     // No sender name in the profile: the workspace name is used.
@@ -319,6 +325,11 @@ describe("admin console", () => {
     ).rejects.toThrow(/already in the pool/);
     await expect(run({ userId: staffOwner }, "select public.admin_save_pool_mailbox(null, 'c@d.co', null, null, null, null, null, null, 20, 1, 'active')")).rejects.toThrow(/app password/);
 
+    // Managed sending stays off until the platform switch is on (owner decision, migration 20261129320000).
+    const off = (await one<{ o: { service: { available: boolean } } }>({ userId: staffSupport }, "select public.admin_outreach_overview() as o")).o;
+    expect(off.service.available).toBe(false);
+    await expect(run({ userId: staffOwner }, "select public.admin_set_setting('outreach_managed_enabled', '\"yes\"')")).rejects.toThrow(/true or false/);
+    await run({ userId: staffOwner }, "select public.admin_set_setting('outreach_managed_enabled', 'true')");
     const o = (await one<{ o: Record<string, unknown> }>({ userId: staffSupport }, "select public.admin_outreach_overview() as o")).o;
     expect(o).toMatchObject({
       service: { enabled: true, configured: true, bridge_label: "climbos-outreach.internal", available: true },
@@ -387,6 +398,14 @@ function fakeBridge(opts: { ready?: boolean; results?: (ids: string[]) => Bridge
       calls.push(`results:${ids.length}`);
       return opts.results ? opts.results(ids) : [];
     },
+    async hold(w) {
+      calls.push(`hold:${w}`);
+      return { held: true };
+    },
+    async release(w) {
+      calls.push(`release:${w}`);
+      return { held: false };
+    },
   };
   return { bridge, calls, pushed, stopped, pools };
 }
@@ -422,7 +441,7 @@ describe("managed sending", () => {
     const lead = p.body.leads[0]!;
     expect(lead.climbos_subject).toBe("Quick question for Smile Dental");
     expect(lead.climbos_bodies[0]).toMatch(new RegExp(`^Hi ${lead.first_name},`));
-    expect(lead.climbos_bodies[0]).toMatch(/,\n\nWe help clinics like yours fill gaps in the diary\.\n\n--\nAnn at Acme\n1 High Street, Leeds LS1 1AA\n\nNot interested\? Unsubscribe here and you won't hear from us again: https:\/\/climbos\.app\/u\//);
+    expect(lead.climbos_bodies[0]).toMatch(/,\n\nWe help clinics like yours fill gaps in the diary\.\n\n--\nAnn at Acme\n1 High Street, Leeds LS1 1AA\n\nI found your work address through a business directory\. Ann at Acme keeps it only to contact you about this; reply "stop" and you won't hear from us again\.\n\nNot interested\? Unsubscribe here and you won't hear from us again: https:\/\/climbos\.app\/u\//);
     expect((await items(id)).map((i) => i.status).sort()).toEqual(["pushed", "pushed", "queued"]);
     expect((await batch(id)).status).toBe("sending");
     expect(await one(svc, "select bridge_version, credentials_version from public.outreach_pool_mailboxes")).toEqual({ bridge_version: 1, credentials_version: 1 });
@@ -592,7 +611,8 @@ describe("own mailbox", () => {
     expect(mb.sent).toHaveLength(1);
     const first = mb.sent[0]!.mail;
     expect(first).toMatchObject({ fromName: "Ann at Acme", fromAddress: "ann@acme.co.uk", subject: "Quick question for Smile Dental", references: [] });
-    expect(first.body).toMatch(/--\nAnn at Acme\n1 High Street, Leeds LS1 1AA\n\nNot interested\?/);
+    // The opener says where the address was found and how to object (migration 20261129320000).
+    expect(first.body).toMatch(/--\nAnn at Acme\n1 High Street, Leeds LS1 1AA\n\nI found your work address .*reply "stop".*\n\nNot interested\?/);
     expect(first.unsubscribeUrl).toMatch(/^https:\/\/climbos\.app\/u\//);
     const emailed = (await items(id)).find((i) => i.status === "emailed")!;
     expect(emailed).toMatchObject({ steps_sent: 1, thread_ref: "thread-1", sent_from: "ann@acme.co.uk", message_ids: [first.messageId] });
@@ -680,5 +700,123 @@ describe("own mailbox", () => {
     await own(fakeMailbox(), { refresh: async () => ({ accessToken: "a", refreshToken: "rotated" }) });
     const after = (await one<{ secret_ciphertext: string }>(svc, "select secret_ciphertext from public.connections where workspace_id = $1", [ws])).secret_ciphertext;
     expect(after).not.toBe(before);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Worker safety (supabase/migrations/20261129300000_worker_safety.sql)
+// ---------------------------------------------------------------------------
+
+describe("outreach safety", () => {
+  beforeEach(async () => {
+    for (const e of ["ann@smile.co.uk", "bob@smile.co.uk"]) await person(e, { first_name: e.slice(0, 3) });
+  });
+
+  const sending = (id: string) =>
+    run<{ id: string; email: string; status: string; outcome: string | null; send_token: string | null; send_step: number | null }>(
+      svc,
+      "select id, email, status, outcome, send_token, send_step from public.outreach_items where batch_id = $1 order by email",
+      [id],
+    );
+
+  it("never sends again an email it couldn't confirm, until a person says it didn't go out", async () => {
+    const id = await approvedBatch("gmail");
+    await run(svc, "update public.outreach_settings set daily_limit = 10 where workspace_id = $1", [ws]);
+    const mb = fakeMailbox();
+    // The provider never answers: nobody knows whether the email left.
+    const timeout: MailProvider = { ...mb.provider, send: async () => Promise.reject(new ProviderError("Couldn't reach the mailbox (TimeoutError).", 0)) };
+    await own({ ...mb, provider: timeout });
+    const stuck = (await sending(id)).find((i) => i.send_token)!;
+    expect(stuck).toMatchObject({ status: "queued", outcome: "check_sent_folder", send_step: 0 });
+    expect((await batch(id)).last_error).toMatch(/couldn't confirm whether its email to .* went out.*Sent folder/);
+
+    // Later runs send to the other person, never to this one.
+    for (let n = 0; n < 3; n++) await own(mb);
+    expect(mb.sent.map((s) => s.mail.to)).not.toContain(stuck.email);
+    expect(mb.sent.length).toBeGreaterThan(0);
+
+    // Only editors and owners settle it; "not sent" lets it go again, with the same Message-ID for that step.
+    await expect(run({ userId: viewer }, "select public.resolve_outreach_send($1, false)", [stuck.id])).rejects.toThrow(/Only owners and editors/);
+    await run({ userId: editor }, "select public.resolve_outreach_send($1, false)", [stuck.id]);
+    await own(mb);
+    const again = mb.sent.find((s) => s.mail.to === stuck.email)!;
+    expect(again.mail.messageId).toBe(stableMessageId("ann@acme.co.uk", stuck.id, 0));
+    expect((await sending(id)).find((i) => i.id === stuck.id)).toMatchObject({ status: "emailed", send_token: null });
+  });
+
+  it("releases a send the provider refused before sending, and marks a confirmed one sent", async () => {
+    const id = await approvedBatch("gmail");
+    const mb = fakeMailbox();
+    const limited: MailProvider = { ...mb.provider, send: async () => Promise.reject(new ProviderError("The mailbox answered 429.", 429)) };
+    await own({ ...mb, provider: limited });
+    expect((await sending(id)).every((i) => i.send_token === null && i.status === "queued")).toBe(true);
+    await own(mb);
+    expect(mb.sent).toHaveLength(1);
+
+    // An item a person confirms was sent moves on to its next step.
+    const timeout: MailProvider = { ...mb.provider, send: async () => Promise.reject(new ProviderError("The mailbox answered 503.", 503)) };
+    await run(svc, "update public.outreach_settings set daily_limit = 10 where workspace_id = $1", [ws]);
+    await own({ ...mb, provider: timeout });
+    const stuck = (await sending(id)).find((i) => i.send_token)!;
+    await run({ userId: owner }, "select public.resolve_outreach_send($1, true)", [stuck.id]);
+    expect(await one(svc, "select status, steps_sent, send_token, outcome, next_send_at > now() as later from public.outreach_items where id = $1", [stuck.id])).toMatchObject({
+      status: "emailed",
+      steps_sent: 1,
+      send_token: null,
+      outcome: null,
+      later: true,
+    });
+  });
+
+  it("surfaces a send left mid-way by a run that died", async () => {
+    const id = await approvedBatch("gmail");
+    const [a] = await items(id);
+    await run(svc, "update public.outreach_items set send_token = gen_random_uuid(), send_started_at = now() - interval '1 hour', send_step = 0 where id = $1", [a!.id]);
+    const mb = fakeMailbox();
+    await own(mb);
+    expect(mb.sent.map((s) => s.mail.to)).not.toContain(a!.email);
+    expect((await sending(id)).find((i) => i.id === a!.id)).toMatchObject({ outcome: "check_sent_folder" });
+    expect((await batch(id)).last_error).toMatch(/Sent folder/);
+  });
+
+  it("holds follow-ups too while the postal address is missing", async () => {
+    const id = await approvedBatch("gmail");
+    const mb = fakeMailbox();
+    await own(mb);
+    expect(mb.sent).toHaveLength(1);
+    const emailed = (await items(id)).find((i) => i.status === "emailed")!;
+    await run(svc, "update public.outreach_items set next_send_at = now() - interval '1 minute' where id = $1", [emailed.id]);
+    await setFooter("Ann at Acme", null);
+    const r = await own(mb);
+    expect(r).toMatchObject({ kind: "ok", summary: { waiting: expect.stringMatching(/postal address/) } });
+    expect(mb.sent).toHaveLength(1);
+  });
+
+  it("holds a paused workspace at the bridge once, lifts it when switched back on, and stops people whose approval changed", async () => {
+    const id = await approvedBatch();
+    await managed(fakeBridge().bridge);
+    expect((await items(id)).filter((i) => i.status === "pushed")).toHaveLength(2);
+
+    await run(svc, "update public.outreach_settings set paused = true where workspace_id = $1", [ws]);
+    const f = fakeBridge();
+    await managed(f.bridge);
+    expect(f.calls).toContain(`hold:${ws}`);
+    expect(f.pushed).toHaveLength(0);
+    const g = fakeBridge();
+    await managed(g.bridge);
+    expect(g.calls.filter((c) => c.startsWith("hold"))).toEqual([]);
+
+    await run(svc, "update public.outreach_settings set paused = false where workspace_id = $1", [ws]);
+    const h = fakeBridge();
+    await managed(h.bridge);
+    expect(h.calls).toContain(`release:${ws}`);
+    expect(await run(svc, "select * from public.outreach_bridge_holds")).toEqual([]);
+
+    // The footer changed after approval: people already with the bridge are stopped there too.
+    await setFooter("Ann at Acme", "9 New Street, Leeds");
+    const k = fakeBridge();
+    await managed(k.bridge);
+    expect(k.stopped).toHaveLength(2);
+    expect((await items(id)).filter((i) => i.status === "stopped").map((i) => i.outcome)).toEqual(["approval_changed", "approval_changed"]);
   });
 });

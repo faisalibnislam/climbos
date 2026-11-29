@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { poolMailboxCap, WARMUP_STAGE_CAPS } from "@climbos/leads/outreach";
 import { Card, EmptyState, Field, Pill, inputClass } from "@/components/ui";
@@ -9,9 +10,9 @@ import { ActionForm } from "../action-form";
 import { num, when } from "../format";
 import { isOwner } from "../gate";
 import { LoadError, PageHeader, PageSkeleton, Stat } from "../shell";
-import { addPlatformSuppression, checkOutreachNow, removePlatformSuppression, saveOutreachLimits, saveOutreachService, savePoolMailbox } from "./actions";
+import { addPlatformSuppression, checkOutreachNow, removePlatformSuppression, saveOutreachService, savePoolMailbox } from "./actions";
 
-export const metadata: Metadata = { title: "Outreach" };
+export const metadata: Metadata = { title: "Managed sending" };
 
 type Mailbox = {
   id: string;
@@ -82,8 +83,8 @@ async function OutreachContent() {
   return (
     <>
       <PageHeader
-        title="Outreach"
-        subtitle="climbOS managed sending: the shared OpenOutreach bridge, its mailbox pool, and the limits every workspace sends within. Customers only see “climbOS managed sending” or their own Gmail or Outlook."
+        title="Managed sending"
+        subtitle="The shared outreach sending service (the OpenOutreach bridge), its mailbox pool, and the platform suppression list. Customers only see “climbOS managed sending” or their own Gmail or Outlook."
       />
       <div className="flex flex-col gap-6 p-6">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -146,22 +147,12 @@ async function OutreachContent() {
           <Card className="flex flex-col gap-3 p-4">
             <p className="text-[13px] font-medium">Daily limits</p>
             <p className="text-xs text-fg-3">New people a day per workspace. Owners pick their own number up to the maximum; this applies to managed sending and own mailboxes alike.</p>
-            {owner ? (
-              <ActionForm action={saveOutreachLimits} submit="Save limits" pending="Saving…">
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label="Default">
-                    <input name="default" type="number" min={1} max={100} defaultValue={o.limits.default} className={inputClass} />
-                  </Field>
-                  <Field label="Maximum">
-                    <input name="max" type="number" min={1} max={100} defaultValue={o.limits.max} className={inputClass} />
-                  </Field>
-                </div>
-              </ActionForm>
-            ) : (
-              <p className="text-[13px]">
-                Default {o.limits.default} · maximum {o.limits.max}
-              </p>
-            )}
+            <p className="text-[13px]">
+              Starting limit {o.limits.default} · maximum {o.limits.max} new people a day
+            </p>
+            <Link href="/admin/settings#sending-limits" className="w-fit text-xs text-sage hover:underline">
+              Change in Settings → Sending limits
+            </Link>
             <p className="text-xs text-fg-3">
               Own mailbox options shown to customers: Gmail {options.gmail ? "on" : "off (GOOGLE_CLIENT_ID/SECRET)"} · Outlook {options.outlook ? "on" : "off (MICROSOFT_CLIENT_ID/SECRET)"}.
             </p>

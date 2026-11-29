@@ -3,6 +3,7 @@ import { analyseFeedback } from "@climbos/insights";
 import type { BriefInput, BriefModule } from "@climbos/plan/ai";
 import type { BusinessProfile, PlanItem } from "@climbos/plan";
 import type { createClient } from "@/lib/supabase/server";
+import { selectAll } from "@/lib/supabase/paginate";
 
 // Loads what the strategist reads: daily facts, the latest plan, experiments,
 // feedback and pending approvals. All reads use the signed-in member's own
@@ -27,18 +28,30 @@ export const MODULE_LABELS: Record<BriefModule, string> = {
 export async function loadBriefInput(supabase: Supabase, workspaceId: string, now = new Date()): Promise<BriefInput> {
   const since = iso(new Date(now.getTime() - 15 * DAY));
   const feedbackSince = new Date(now.getTime() - 90 * DAY).toISOString();
-  const [facts, audit, experiments, feedback, approvals] = await Promise.all([
-    supabase.from("daily_facts").select("date, metric, dimension, value").eq("workspace_id", workspaceId).gte("date", since).limit(5000),
-    supabase.from("site_audits").select("id").eq("workspace_id", workspaceId).eq("status", "done").order("started_at", { ascending: false }).limit(1).maybeSingle(),
+  // One round trip each, all at once: facts come back as one value (no row cap), the
+  // latest audit brings its plan items, and feedback is paged past the 1,000-row cap.
+  const [facts, audit, experiments, feedbackRows, approvals] = await Promise.all([
+    supabase.rpc("fact_totals", { ws: workspaceId, since, with_dimensions: true }),
+    supabase
+      .from("site_audits")
+      .select("id, plan_items(id, title, status, rank, needs_approval)")
+      .eq("workspace_id", workspaceId)
+      .eq("status", "done")
+      .order("started_at", { ascending: false })
+      .order("rank", { referencedTable: "plan_items" })
+      .limit(1)
+      .maybeSingle(),
     supabase.from("experiments").select("id, name, status, started_at").eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(50),
-    supabase.from("feedback").select("id, text, rating, created_at, source").eq("workspace_id", workspaceId).gte("created_at", feedbackSince).order("created_at", { ascending: false }).limit(2000),
+    selectAll(
+      (from, to) =>
+        supabase.from("feedback").select("id, text, rating, created_at, source").eq("workspace_id", workspaceId).gte("created_at", feedbackSince).order("created_at", { ascending: false }).order("id").range(from, to),
+      { max: 2000 },
+    ),
     supabase.from("approvals").select("id", { count: "exact", head: true }).eq("workspace_id", workspaceId).eq("status", "pending"),
   ]);
-  const items = audit.data
-    ? (await supabase.from("plan_items").select("id, title, status, rank").eq("audit_id", audit.data.id).order("rank")).data ?? []
-    : [];
+  const items = (audit.data?.plan_items ?? []) as { id: string; title: string; status: string; rank: number; needs_approval: boolean }[];
 
-  const rows = feedback.data ?? [];
+  const rows = feedbackRows;
   const weekAgo = now.getTime() - 7 * DAY;
   const analysis = analyseFeedback(rows.map((r) => ({ id: r.id, text: r.text, rating: r.rating === null ? null : Number(r.rating), createdAt: r.created_at, source: r.source })));
   const recentIds = new Set(rows.filter((r) => Date.parse(r.created_at) >= weekAgo).map((r) => r.id));
@@ -47,8 +60,8 @@ export async function loadBriefInput(supabase: Supabase, workspaceId: string, no
 
   return {
     now,
-    dailyFacts: (facts.data ?? []).map((f) => ({ date: f.date as string, metric: f.metric as string, dimension: (f.dimension as string) ?? "", value: Number(f.value) })),
-    planItems: items.map((i) => ({ id: i.id as string, title: i.title as string, status: i.status as BriefInput["planItems"][number]["status"], rank: Number(i.rank) })),
+    dailyFacts: ((facts.data ?? []) as [string, string, string, string, number | string][]).map(([date, metric, dimension, , value]) => ({ date, metric, dimension, value: Number(value) })),
+    planItems: items.map((i) => ({ id: i.id as string, title: i.title as string, status: i.status as BriefInput["planItems"][number]["status"], rank: Number(i.rank), needsApproval: i.needs_approval === true })),
     experiments: (experiments.data ?? []).map((e) => ({ id: e.id as string, name: e.name as string, status: e.status as "draft" | "running" | "stopped", startedAt: e.started_at as string | null })),
     feedback: {
       last7Days: recent.length,

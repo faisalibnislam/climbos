@@ -139,7 +139,18 @@ export function isCrawlableUrl(url: string): boolean {
     return false;
   }
   if (parsed.username || parsed.password) return false;
+  if (!isStandardPort(parsed)) return false;
   return !isBlockedHost(parsed.hostname);
+}
+
+/** Only the default web ports: no probing other services on a host. */
+function isStandardPort(url: URL): boolean {
+  return url.port === "" || url.port === "80" || url.port === "443";
+}
+
+/** True for addresses the crawler may connect to (used by the pinned DNS lookup). */
+export function isPublicAddress(ip: string): boolean {
+  return !isBlockedHost(ip) && isIpLiteral(ip);
 }
 
 /**
@@ -166,6 +177,7 @@ export function normaliseSiteUrl(input: string): string | null {
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
   if (parsed.username || parsed.password) return null;
+  if (!isStandardPort(parsed)) return null;
   const host = normalizeHost(parsed.hostname);
   if (isBlockedHost(host)) return null;
   // A public website needs a dotted name or a public IP address.
@@ -176,8 +188,9 @@ export function normaliseSiteUrl(input: string): string | null {
 export type HostCheck = (hostname: string) => Promise<boolean>;
 
 /**
- * DNS check: false when the hostname resolves to a private address. A failed
- * lookup passes (the request itself will then fail). Cached per hostname.
+ * DNS check: false when the hostname resolves to a private address or can't
+ * be resolved at all (fail closed). Cached per hostname. The fetch itself is
+ * pinned too (see pinned-fetch.ts), so a later DNS answer can't differ.
  */
 export function createDnsHostCheck(): HostCheck {
   const cache = new Map<string, Promise<boolean>>();
@@ -189,11 +202,12 @@ export function createDnsHostCheck(): HostCheck {
       pending = lookup(host, { all: true, verbatim: true })
         .then(
           (addresses) =>
+            addresses.length > 0 &&
             !addresses.some(
               ({ address }) => isPrivateIpv4(address) || isPrivateIpv6(address),
             ),
         )
-        .catch(() => true);
+        .catch(() => false);
       cache.set(host, pending);
     }
     return pending;

@@ -2,7 +2,9 @@
 // pinned in package.json, served from /docs/api/scalar.js) from the OpenAPI
 // document at /api/v1/openapi.json. A plain HTML page so Scalar owns the
 // whole document.
-const SCALAR = "/docs/api/scalar.js";
+import { SCALAR_VERSION } from "./scalar-version";
+
+const SCALAR = `/docs/api/scalar.js?v=${SCALAR_VERSION}`;
 
 const PAGE = `<!doctype html>
 <html lang="en">
@@ -36,6 +38,8 @@ export async function GET() {
     headers: {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "public, max-age=300",
+      // Vercel's edge keeps it for a day (each deployment starts a fresh cache).
+      "cdn-cache-control": "public, max-age=86400",
       "x-content-type-options": "nosniff",
     },
   });

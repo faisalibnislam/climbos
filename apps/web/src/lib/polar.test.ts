@@ -112,6 +112,14 @@ describe("payloads", () => {
     expect(polar.parsePolarEvent("{nope")).toBeNull();
     expect(polar.parsePolarEvent(JSON.stringify({ type: "order.paid", data: { id: "x" } }))?.type).toBe("order.paid");
   });
+
+  it("reads the refunded share of an order", () => {
+    expect(polar.refundedShare({ id: "ord_1", total_amount: 1000, refunded_amount: 250 })).toBe(0.25);
+    expect(polar.refundedShare({ id: "ord_1", amount: 1000, refunded_amount: 2000 })).toBe(1);
+    expect(polar.refundedShare({ id: "ord_1", refunded_amount: 300 })).toBe(1);
+    expect(polar.refundedShare({ id: "ord_1", total_amount: 1000, refunded_amount: 0 })).toBeNull();
+    expect(polar.refundedShare({ id: "ord_1" })).toBeNull();
+  });
 });
 
 describe("REST calls", () => {

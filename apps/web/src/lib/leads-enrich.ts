@@ -11,12 +11,13 @@ import {
   enrichCompanyPeople,
   nodeMxResolver,
   planEnrichmentWrite,
-  profileFromBusiness,
   reacherVerify,
-  scoreLead,
+  scoreProfileFrom,
+  scoreStoredCompany,
   type ExistingCompany,
   type ExistingContact,
   type ScoreProfile,
+  type StoredCompany,
 } from "@climbos/leads";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -29,11 +30,7 @@ export async function loadScoreProfile(supabase: Supabase, workspaceId: string):
     supabase.from("lead_settings").select("target_categories, target_locations, target_tech, min_people, max_people").eq("workspace_id", workspaceId).maybeSingle(),
     supabase.from("business_profiles").select("customers, locations").eq("workspace_id", workspaceId).maybeSingle(),
   ]);
-  const hasTargets = s && (s.target_categories?.length || s.target_locations?.length || s.target_tech?.length);
-  const base = hasTargets
-    ? { categories: s.target_categories as string[], locations: s.target_locations as string[], tech: s.target_tech as string[] }
-    : profileFromBusiness(bp as { customers: string | null; locations: string[] } | null);
-  return { ...base, minPeople: s?.min_people ?? null, maxPeople: s?.max_people ?? null };
+  return scoreProfileFrom(s, bp as { customers: string | null; locations: string[] } | null);
 }
 
 function reacherFromEnv() {
@@ -105,17 +102,35 @@ export async function enrichCompanyInline(
 
   await supabase.from("companies").update(plan.companyPatch).eq("id", companyId).eq("workspace_id", workspaceId);
   const ids = new Map<string, string>();
-  for (const { key, ...c } of plan.inserts) {
-    const row = { ...c, workspace_id: workspaceId, company_id: companyId, created_by: userId };
-    let { data } = await supabase.from("contacts").insert(row).select("id").maybeSingle();
-    // Email already used by another contact in the workspace: keep the person without it.
-    if (!data && c.email) ({ data } = await supabase.from("contacts").insert({ ...row, email: null, email_status: null, email_check: null, email_checked_at: null }).select("id").maybeSingle());
-    if (data) ids.set(key, data.id);
+  const rows = plan.inserts.map(({ key, ...c }) => ({ key, row: { ...c, workspace_id: workspaceId, company_id: companyId, created_by: userId } }));
+  // Everyone in one insert. Rows are matched back by name and email, so the order
+  // the database returns them in doesn't matter.
+  const sig = (r: { full_name?: string | null; email?: string | null }) => `${r.full_name ?? ""}\u0000${r.email ?? ""}`;
+  const { data: inserted, error: insertError } = rows.length
+    ? await supabase.from("contacts").insert(rows.map((r) => r.row)).select("id, full_name, email")
+    : { data: [], error: null };
+  if (!insertError && inserted?.length === rows.length) {
+    const bySig = new Map<string, string[]>();
+    for (const c of inserted) bySig.set(sig(c), [...(bySig.get(sig(c)) ?? []), c.id]);
+    for (const r of rows) {
+      const id = bySig.get(sig(r.row))?.shift();
+      if (id) ids.set(r.key, id);
+    }
+  } else {
+    // One email is already used by another contact in the workspace: add them one
+    // by one, keeping that person without the email.
+    for (const { key, row } of rows) {
+      let { data } = await supabase.from("contacts").insert(row).select("id").maybeSingle();
+      if (!data && row.email) ({ data } = await supabase.from("contacts").insert({ ...row, email: null, email_status: null, email_check: null, email_checked_at: null }).select("id").maybeSingle());
+      if (data) ids.set(key, data.id);
+    }
   }
-  for (const u of plan.updates) {
-    ids.set(u.key, u.id);
-    if (Object.keys(u.patch).length) await supabase.from("contacts").update({ ...u.patch, updated_at: at }).eq("id", u.id).eq("workspace_id", workspaceId);
-  }
+  for (const u of plan.updates) ids.set(u.key, u.id);
+  await Promise.all(
+    plan.updates
+      .filter((u) => Object.keys(u.patch).length)
+      .map((u) => supabase.from("contacts").update({ ...u.patch, updated_at: at }).eq("id", u.id).eq("workspace_id", workspaceId)),
+  );
   await supabase.from("enrichment_log").insert(plan.log.map((l) => logRow(l, l.contactKey ? (ids.get(l.contactKey) ?? null) : null)));
   await supabase.from("enrichment_runs").update({ status: "done", cost_credits: plan.costCredits, summary: plan.summary, finished_at: at }).eq("id", run.id);
   await supabase.from("activities").insert({
@@ -129,39 +144,46 @@ export async function enrichCompanyInline(
   return { ok: true, summary: plan.summary };
 }
 
-/** Re-scores companies from what is already stored (no fetching). */
+const RESCORE_PAGE = 1000;
+const ID_CHUNK = 100;
+const COMPANY_COLUMNS = "id, category, city, country, address, website, email, phone, tech, contacts(email_status)";
+
+/**
+ * Re-scores companies from what is already stored (no fetching): reads them a
+ * page at a time (past the API's 1,000-row cap), scores each page here and
+ * writes it back with one apply_fit_scores call. Returns how many changed.
+ */
 export async function rescoreCompanies(supabase: Supabase, workspaceId: string, companyIds?: string[]): Promise<number> {
   const profile = await loadScoreProfile(supabase, workspaceId);
-  let q = supabase
-    .from("companies")
-    .select("id, category, city, country, address, website, email, phone, tech, contacts(email_status)")
-    .eq("workspace_id", workspaceId)
-    .limit(1000);
-  if (companyIds?.length) q = q.in("id", companyIds);
-  const { data } = await q;
-  const rank = { valid: 3, risky: 2, unverified: 1, invalid: 0 } as const;
-  const at = new Date().toISOString();
+  const write = async (rows: (StoredCompany & { id: string })[]) => {
+    if (!rows.length) return 0;
+    const scores = rows.map((c) => {
+      const s = scoreStoredCompany(c, profile);
+      return { id: c.id, score: s.score, reasons: s.reasons };
+    });
+    const { data, error } = await supabase.rpc("apply_fit_scores", { ws: workspaceId, scores });
+    if (error) throw new Error(`apply_fit_scores: ${error.message}`);
+    return Number(data ?? 0);
+  };
   let n = 0;
-  for (const c of data ?? []) {
-    const people = (c.contacts as { email_status: keyof typeof rank | null }[] | null) ?? [];
-    const best = people.map((p) => p.email_status).filter((s): s is keyof typeof rank => !!s).sort((a, b) => rank[b] - rank[a])[0] ?? null;
-    const s = scoreLead(
-      {
-        category: c.category,
-        city: c.city,
-        country: c.country,
-        address: c.address,
-        website: c.website,
-        email: c.email,
-        phone: c.phone,
-        tech: (c.tech as { name: string }[] | null) ?? [],
-        peopleCount: people.length,
-        bestEmailStatus: best ?? (c.email ? "unverified" : null),
-      },
-      profile,
-    );
-    const { error } = await supabase.from("companies").update({ fit_score: s.score, score_reasons: s.reasons, scored_at: at }).eq("id", c.id).eq("workspace_id", workspaceId);
-    if (!error) n++;
+  if (companyIds?.length) {
+    // Short id lists keep the request URL small.
+    for (let i = 0; i < companyIds.length; i += ID_CHUNK) {
+      const { data, error } = await supabase.from("companies").select(COMPANY_COLUMNS).eq("workspace_id", workspaceId).in("id", companyIds.slice(i, i + ID_CHUNK));
+      if (error) throw new Error(`load companies: ${error.message}`);
+      n += await write((data ?? []) as unknown as (StoredCompany & { id: string })[]);
+    }
+    return n;
   }
-  return n;
+  let after: string | null = null;
+  for (;;) {
+    let q = supabase.from("companies").select(COMPANY_COLUMNS).eq("workspace_id", workspaceId).order("id").limit(RESCORE_PAGE);
+    if (after) q = q.gt("id", after);
+    const { data, error } = await q;
+    if (error) throw new Error(`load companies: ${error.message}`);
+    const rows = (data ?? []) as unknown as (StoredCompany & { id: string })[];
+    n += await write(rows);
+    if (rows.length < RESCORE_PAGE) return n;
+    after = rows[rows.length - 1]!.id;
+  }
 }

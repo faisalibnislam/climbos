@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import type { SVGProps } from "react";
 import { markNotificationsRead } from "@/app/notification-actions";
-import { createClient } from "@/lib/supabase/client";
 import type { NotificationItem } from "@/lib/notifications";
 import { ago } from "./notification-time";
 
@@ -22,7 +21,8 @@ export const IconBell = (p: SVGProps<SVGSVGElement>) => (
 /**
  * The bell in the workspace sidebar: unread count and the latest
  * notifications. Live over Supabase Realtime; if that isn't available it
- * checks every minute and whenever the window regains focus.
+ * checks every minute while the tab is visible and whenever the window
+ * regains focus.
  */
 export function NotificationBell({
   slug,
@@ -44,7 +44,7 @@ export function NotificationBell({
   const root = useRef<HTMLDivElement>(null);
 
   const reload = useCallback(async () => {
-    const supabase = createClient();
+    const supabase = (await import("@/lib/supabase/client")).createClient();
     const [list, count] = await Promise.all([
       supabase.from("notifications").select(COLUMNS).eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(KEEP),
       supabase.from("notifications").select("id", { count: "exact", head: true }).eq("workspace_id", workspaceId).is("read_at", null),
@@ -53,36 +53,57 @@ export function NotificationBell({
     if (typeof count.count === "number") setUnread(count.count);
   }, [workspaceId]);
 
+  // Supabase's browser client loads after the page is interactive. While
+  // Realtime is connected nothing polls; if it drops, the bell checks every
+  // minute (not while the tab is hidden) and when the window regains focus.
   useEffect(() => {
-    const supabase = createClient();
+    let stopped = false;
+    let live = false;
     let poll: ReturnType<typeof setInterval> | undefined;
+    let cleanup: (() => void) | undefined;
     const startPolling = () => {
-      if (!poll) poll = setInterval(() => void reload(), POLL_MS);
+      if (!poll) poll = setInterval(() => { if (!document.hidden) void reload(); }, POLL_MS);
     };
-    const onFocus = () => void reload();
+    const stopPolling = () => {
+      if (poll) clearInterval(poll);
+      poll = undefined;
+    };
+    const onFocus = () => { if (!live) void reload(); };
     window.addEventListener("focus", onFocus);
 
-    const channel = supabase
-      .channel(`notifications:${userId}:${workspaceId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` }, (payload) => {
-        const row = (payload.new ?? {}) as Partial<NotificationItem>;
-        if (row.workspace_id !== workspaceId) return;
-        if (payload.eventType === "INSERT") {
-          setItems((xs) => [row as NotificationItem, ...xs.filter((x) => x.id !== row.id)].slice(0, KEEP));
-          if (!row.read_at) setUnread((n) => n + 1);
-        } else if (payload.eventType === "UPDATE") {
-          setItems((xs) => xs.map((x) => (x.id === row.id ? { ...x, ...row } : x)));
-          void reload(); // the count may include rows not in the list
-        }
-      })
-      .subscribe((status) => {
-        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") startPolling();
-      });
+    void import("@/lib/supabase/client").then(({ createClient }) => {
+      if (stopped) return;
+      const supabase = createClient();
+      const channel = supabase
+        .channel(`notifications:${userId}:${workspaceId}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` }, (payload) => {
+          const row = (payload.new ?? {}) as Partial<NotificationItem>;
+          if (row.workspace_id !== workspaceId) return;
+          if (payload.eventType === "INSERT") {
+            setItems((xs) => [row as NotificationItem, ...xs.filter((x) => x.id !== row.id)].slice(0, KEEP));
+            if (!row.read_at) setUnread((n) => n + 1);
+          } else if (payload.eventType === "UPDATE") {
+            setItems((xs) => xs.map((x) => (x.id === row.id ? { ...x, ...row } : x)));
+            void reload(); // the count may include rows not in the list
+          }
+        })
+        .subscribe((status) => {
+          if (status === "SUBSCRIBED") {
+            live = true;
+            stopPolling();
+          } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+            live = false;
+            startPolling();
+          }
+        });
+      cleanup = () => void supabase.removeChannel(channel);
+    }).catch(() => startPolling());
 
     return () => {
+      stopped = true;
       window.removeEventListener("focus", onFocus);
-      if (poll) clearInterval(poll);
-      void supabase.removeChannel(channel);
+      stopPolling();
+      cleanup?.();
     };
   }, [reload, userId, workspaceId]);
 

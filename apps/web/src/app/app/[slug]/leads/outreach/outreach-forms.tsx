@@ -75,11 +75,11 @@ export function NewBatchForm({ slug, lists }: { slug: string; lists: { id: strin
   if (!lists.length)
     return (
       <p className="text-[13px] text-fg-2">
-        Save a lead list first:{" "}
-        <Link href={`/app/${slug}/leads/companies`} className="underline">
-          filter your companies
-        </Link>{" "}
-        and press Save as list.
+        Make a lead list first: on{" "}
+        <Link href={`/app/${slug}/leads/companies`} className="underline hover:text-fg">
+          Companies
+        </Link>
+        , tick the companies you want and press Add to list.
       </p>
     );
   return (

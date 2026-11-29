@@ -8,9 +8,12 @@ import { IconArrowUpRight, IconSpark } from "@/components/icons";
 import { workerEnabled } from "@/lib/jobs";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
+import { formatDateTime } from "@/lib/format";
 import { PageSkeleton } from "../../../page-header";
 import { ScrollToHash } from "../../../scroll-to-hash";
 import { CONSENT_LABEL, EMAIL_BADGE, scoreTone } from "../score-tone";
+import { currencySymbol, workspaceCurrency } from "../../currency";
+import { AddPersonForm, CompanyDealForm, CompanyNoteForm, DeleteCompanyForm, EditCompanyForm, Panel, type CompanyValues } from "./company-forms";
 
 export const metadata: Metadata = { title: "Company" };
 export const maxDuration = 60;
@@ -23,19 +26,20 @@ export default function CompanyPage({ params }: { params: Promise<{ slug: string
   );
 }
 
-const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const when = (iso: string) => formatDateTime(iso);
 
 const SOURCE_LABEL: Record<string, string> = {
   website: "Their website",
   pattern: "Email pattern",
   checks: "Free checks",
-  reacher: "Reacher (mailbox check)",
-  bettercontact: "BetterContact (paid)",
+  reacher: "Mailbox check",
+  bettercontact: "Paid lookup",
   csv: "CSV import",
-  openstreetmap: "OpenStreetMap",
+  openstreetmap: "Public map data",
   manual: "Added by hand",
 };
 const sourceLabel = (s: string) => SOURCE_LABEL[s] ?? s;
+const TRIGGER_LABEL: Record<string, string> = { manual: "By hand", bulk: "Several at once", import: "After an import", auto: "Automatic" };
 
 type Reason = { factor: string; points: number; max: number; text: string };
 type LogRow = { id: number; run_id: string; contact_id: string | null; source: string; ok: boolean; fields: string[]; confidence: number | null; cost_credits: number; paid: boolean; note: string | null; error: string | null };
@@ -46,7 +50,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const [{ data: c }, { data: people }, { data: timeline }, { data: runs }, { data: log }] = await Promise.all([
+  const [{ data: c }, { data: people }, { data: timeline }, { data: runs }, { data: log }, currency] = await Promise.all([
     supabase.from("companies").select("*").eq("id", id).eq("workspace_id", ws.id).maybeSingle(),
     supabase
       .from("contacts")
@@ -57,6 +61,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
     supabase.from("activities").select("id, title, kind, created_at").eq("company_id", id).eq("workspace_id", ws.id).order("created_at", { ascending: false }).limit(30),
     supabase.from("enrichment_runs").select("id, trigger, status, cost_credits, summary, error, started_at").eq("company_id", id).eq("workspace_id", ws.id).order("started_at", { ascending: false }).limit(10),
     supabase.from("enrichment_log").select("id, run_id, contact_id, source, ok, fields, confidence, cost_credits, paid, note, error").eq("company_id", id).eq("workspace_id", ws.id).order("id").limit(500),
+    workspaceCurrency(supabase, ws.id),
   ]);
   if (!c) notFound();
   const tech = (c.tech as { name: string; category: string }[]) ?? [];
@@ -75,22 +80,30 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
     ["Category", c.category, "category"],
   ];
   const noConsent = (people ?? []).filter((p) => p.consent === "none").length;
+  const canEdit = ws.role !== "viewer";
+  const values: CompanyValues = {
+    id: c.id, name: c.name, website: c.website, email: c.email, phone: c.phone, address: c.address,
+    city: c.city, country: c.country, category: c.category, notes: c.notes, domain: c.domain,
+  };
+  const personOptions = (people ?? []).map((p) => ({ id: p.id, name: p.full_name || p.email || "Unnamed" }));
 
   return (
-    <div className="grid gap-6 p-6 lg:grid-cols-[1fr_320px]">
-      <div className="flex flex-col gap-4">
+    <div className="grid gap-6 p-4 sm:p-6 lg:grid-cols-[1fr_320px]">
+      <div className="flex min-w-0 flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <Link href={`/app/${slug}/leads/companies`} className="text-xs text-fg-3 hover:text-fg">Companies /</Link>
             <h2 className="text-lg">{c.name}</h2>
           </div>
-          {ws.role !== "viewer" && c.website ? (
+          {canEdit && c.website ? (
             <form action={enrichCompany} className="flex items-center gap-2">
               <input type="hidden" name="slug" value={slug} />
               <input type="hidden" name="id" value={c.id} />
-              {workerEnabled() ? <span className="text-xs text-fg-3">Runs in the background</span> : null}
+              {workerEnabled() ? <span className="text-xs text-fg-3">We&apos;ll let you know when it&apos;s done</span> : null}
               <Button variant={c.enriched_at ? "secondary" : "primary"} type="submit"><IconSpark /> {c.enriched_at ? "Enrich again" : "Find people and emails"}</Button>
             </form>
+          ) : canEdit ? (
+            <a href="#edit-details" className="text-xs text-fg-2 hover:text-fg hover:underline">Add their website to find people and emails</a>
           ) : null}
         </div>
 
@@ -101,7 +114,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
           </div>
           {noConsent ? (
             <p className="border-b border-line bg-amber-soft px-4 py-2 text-xs text-amber">
-              {noConsent === people?.length ? "None of these people have" : `${noConsent} of these people haven't`} agreed to hear from you (consent: none). They are business contacts from public sources: they can&apos;t join email journeys, and any outreach needs an approved batch that follows the country rules.
+              {noConsent === people?.length ? "None of these people have" : `${noConsent} of these people haven't`} agreed to hear from you. They are business contacts from public sources: they can&apos;t join email journeys, and any outreach needs an approved batch that follows the country rules.
             </p>
           ) : null}
           {people?.length ? (
@@ -139,8 +152,14 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
               })}
             </ul>
           ) : (
-            <p className="px-4 py-6 text-center text-[13px] text-fg-3">No people yet. Find them on the company&apos;s own website.</p>
+            <p className="px-4 py-6 text-center text-[13px] text-fg-3">No people yet. Find them on the company&apos;s own website, or add someone you know.</p>
           )}
+          {canEdit ? (
+            <details className="group border-t border-line">
+              <summary className="cursor-pointer list-none px-4 py-2.5 text-[13px] font-medium text-fg-2 hover:bg-hover hover:text-fg [&::-webkit-details-marker]:hidden">+ Add person</summary>
+              <div className="border-t border-line p-4"><AddPersonForm slug={slug} companyId={c.id} /></div>
+            </details>
+          ) : null}
         </Card>
         <ScrollToHash />
 
@@ -160,7 +179,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
                           ? `${s.people_found ?? 0} people, ${s.emails_found ?? 0} emails, ${s.verified ?? 0} verified`
                           : (r.error ?? "In progress")}
                       </span>
-                      <span className="text-xs text-fg-3">{r.cost_credits ? `${r.cost_credits} credits · ` : "Free · "}{r.trigger} · {when(r.started_at)}</span>
+                      <span className="text-xs text-fg-3">{r.cost_credits ? `${r.cost_credits} credits · ` : "Free · "}{TRIGGER_LABEL[r.trigger] ?? "By hand"} · {when(r.started_at)}</span>
                     </div>
                     {steps.length ? (
                       <ul className="mt-2 flex flex-col gap-1 border-l border-line pl-3">
@@ -186,16 +205,17 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
         </Card>
 
         <Card className="overflow-hidden">
-          <p className="border-b border-line px-4 py-2.5 text-xs font-medium text-fg-2">Timeline</p>
+          <p className="border-b border-line px-4 py-2.5 text-xs font-medium text-fg-2">Notes and activity</p>
+          {canEdit ? <CompanyNoteForm slug={slug} companyId={c.id} /> : null}
           <ul>
             {(timeline ?? []).map((a) => (
               <li key={a.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 text-[13px] last:border-0">
-                <span className="size-1.5 rounded-full bg-leaf" />
-                <span className="flex-1">{a.title}</span>
+                <span className={`size-1.5 shrink-0 rounded-full ${a.kind === "note" ? "bg-sage" : "bg-leaf"}`} />
+                <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{a.title}</span>
                 <span className="text-xs text-fg-3">{when(a.created_at)}</span>
               </li>
             ))}
-            {!timeline?.length ? <li className="px-4 py-6 text-center text-[13px] text-fg-3">Nothing yet.</li> : null}
+            {!timeline?.length ? <li className="px-4 py-6 text-center text-[13px] text-fg-3">Nothing yet. Notes and deal changes show here.</li> : null}
           </ul>
         </Card>
       </div>
@@ -221,6 +241,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
           <Link href={`/app/${slug}/leads/settings`} className="text-xs text-fg-3 hover:text-fg hover:underline">Change scoring targets</Link>
         </Card>
         <Card className="flex flex-col gap-3 p-4">
+          <p className="text-xs font-medium text-fg-2">Details</p>
           {fields.map(([label, value, key]) => (
             <div key={label} className="flex flex-col gap-0.5">
               <span className="text-[11px] text-fg-3">{label}{enrichment[key] ? ` · from ${sourceLabel(enrichment[key].source).toLowerCase()}` : ""}</span>
@@ -232,6 +253,16 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
             </div>
           ))}
         </Card>
+        {canEdit ? (
+          <div className="flex flex-col gap-2">
+            <Panel id="edit-details" label="Edit details">
+              <EditCompanyForm slug={slug} c={values} />
+            </Panel>
+            <Panel label="Create deal">
+              <CompanyDealForm slug={slug} companyId={c.id} companyName={c.name} people={personOptions} symbol={currencySymbol(currency)} />
+            </Panel>
+          </div>
+        ) : null}
         {tech.length ? (
           <Card className="flex flex-col gap-2 p-4">
             <p className="text-xs text-fg-3">Tools on their website</p>
@@ -245,6 +276,11 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
               <a key={s.url} href={s.url} target="_blank" rel="noreferrer" className="truncate rounded-md px-1 py-1 text-[13px] capitalize hover:bg-hover">{s.network}</a>
             ))}
           </Card>
+        ) : null}
+        {canEdit ? (
+          <Panel label="Delete company" tone="danger">
+            <DeleteCompanyForm slug={slug} c={values} people={people?.length ?? 0} />
+          </Panel>
         ) : null}
       </div>
     </div>

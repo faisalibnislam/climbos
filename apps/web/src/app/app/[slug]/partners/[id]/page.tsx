@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
 import { CommissionForm, LinkForm } from "./forms";
+import { COMMISSION_LABEL, KIND_LABEL, STAGE_LABEL, label } from "../labels";
 
 export const metadata: Metadata = { title: "Partner" };
 
@@ -41,9 +42,9 @@ async function PartnerContent({ params }: { params: Promise<{ slug: string; id: 
   return (
     <div className="flex flex-col gap-6 p-6">
       <div>
-        <Link href={`/app/${slug}/partners`} className="text-xs text-fg-3 hover:text-fg">Partners /</Link>
+        <Link href={`/app/${slug}/partners`} className="text-xs text-fg-3 hover:text-fg">Creators and partners /</Link>
         <h1 className="text-xl tracking-tight">{p.name}</h1>
-        <p className="text-[13px] capitalize text-fg-2">{p.kind}{p.commission_rate != null ? ` · ${p.commission_rate}% commission` : ""} · {p.stage}</p>
+        <p className="text-[13px] text-fg-2">{label(KIND_LABEL, p.kind)}{p.commission_rate != null ? ` · ${p.commission_rate}% commission` : ""} · {label(STAGE_LABEL, p.stage)}</p>
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="overflow-hidden">
@@ -72,7 +73,7 @@ async function PartnerContent({ params }: { params: Promise<{ slug: string; id: 
             {(ledger ?? []).map((c) => (
               <li key={c.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 text-[13px] last:border-0 hover:bg-hover">
                 <span className="w-14 text-xs text-fg-3">{day(c.created_at)}</span>
-                <span className="flex-1 capitalize">{c.kind}{c.reference ? <span className="text-fg-3"> · {c.reference}</span> : null}</span>
+                <span className="flex-1">{label(COMMISSION_LABEL, c.kind)}{c.reference ? <span className="text-fg-3"> · {c.reference}</span> : null}</span>
                 <span className={`figure ${Number(c.amount_cents) < 0 ? "text-fg-2" : "text-sage"}`}>{money(Number(c.amount_cents))}</span>
               </li>
             ))}

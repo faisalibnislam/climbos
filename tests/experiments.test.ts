@@ -61,7 +61,8 @@ describe("experiments", () => {
   it("can't be started or given results without an approval", async () => {
     const id = await draft();
     await expect(as(db, { userId: owner }, (tx) => tx.query("update public.experiments set status = 'running' where id = $1", [id]))).rejects.toThrow(/permission denied/);
-    await expect(as(db, { userId: owner }, (tx) => tx.query("select public.start_experiment($1)", [id]))).rejects.toThrow(/needs an approved request/);
+    // Only the approval trigger starts experiments; people can't call it at all.
+    await expect(as(db, { userId: owner }, (tx) => tx.query("select public.start_experiment($1)", [id]))).rejects.toThrow(/permission denied/);
     await expect(as(db, { role: "service_role" }, (tx) => tx.query("update public.experiments set status = 'running', started_at = now() where id = $1", [id]))).rejects.toThrow(/needs an approved request/);
     await expect(
       as(db, { userId: owner }, (tx) => tx.query("insert into public.experiment_results (workspace_id, experiment_id, day, variation_key, units) values ($1, $2, current_date, 'control', 10)", [ws, id])),

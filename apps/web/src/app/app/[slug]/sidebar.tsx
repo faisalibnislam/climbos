@@ -1,11 +1,11 @@
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 import Link from "next/link";
 import { Logo } from "@/components/ui";
 import { IconLogout } from "@/components/icons";
 import { createClient, currentUser } from "@/lib/supabase/server";
-import { adminRole, canClaimAdmin } from "@/lib/admin";
 import { myWorkspaces } from "@/lib/workspaces";
-import { notificationsFor } from "@/lib/notifications";
+import type { NotificationItem } from "@/lib/notifications";
 import { CommandPalette } from "./command-palette";
 import { NavLinks } from "./nav-links";
 import { IconBellLine } from "./nav-icons";
@@ -15,13 +15,18 @@ import { WorkspaceSwitcher } from "./workspace-switcher";
 
 export async function Sidebar({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [user, workspaces, role, canClaim] = await Promise.all([currentUser(), myWorkspaces(), adminRole(), canClaimAdmin()]);
-  // Records "last seen" for the staff console; the database limits it to once an hour.
-  void createClient().then((s) => s.rpc("touch_last_seen")).catch(() => {});
+  // Three calls at once: the user (checked locally against the signing keys), their
+  // workspaces, and one shell_context call for the admin link and notifications.
+  const [user, workspaces, shell] = await Promise.all([currentUser(), myWorkspaces(), shellContext(slug)]);
+  // Records "last seen" for the staff console after the response is sent; the database limits it to once an hour.
+  after(async () => {
+    const supabase = await createClient();
+    await supabase.rpc("touch_last_seen");
+  });
   const current = workspaces.find((w) => w.slug === slug);
   if (!current) notFound();
-  const notes = user ? await notificationsFor(current.id).catch(() => ({ items: [], unread: 0 })) : { items: [], unread: 0 };
-  const showAdmin = Boolean(role || canClaim);
+  const notes = user ? { items: shell.notifications, unread: shell.unread } : { items: [], unread: 0 };
+  const showAdmin = Boolean(shell.admin_role || shell.can_claim_admin);
 
   return (
     <SidebarFrame
@@ -70,6 +75,15 @@ export async function Sidebar({ params }: { params: Promise<{ slug: string }> })
       </div>
     </SidebarFrame>
   );
+}
+
+type Shell = { admin_role: string | null; can_claim_admin: boolean; notifications: NotificationItem[]; unread: number };
+
+async function shellContext(slug: string): Promise<Shell> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("shell_context", { ws_slug: slug });
+  if (error || !data) return { admin_role: null, can_claim_admin: false, notifications: [], unread: 0 };
+  return data as Shell;
 }
 
 export function SidebarSkeleton() {

@@ -11,7 +11,8 @@ export type {
   AuditOptions,
   PageSpeedOptions,
 } from "./types";
-export { normaliseSiteUrl } from "./url-policy";
+export { createDnsHostCheck, normaliseSiteUrl } from "./url-policy";
+export { pinnedFetch } from "./pinned-fetch";
 export { auditSite, SiteAuditError, type SiteAuditErrorCode } from "./audit";
 export { pageSpeed } from "./pagespeed";
 export { ISSUES, type IssueCode } from "./issues";

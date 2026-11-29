@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { createWorkspace, type FormState } from "@/app/actions";
-import { Button, ErrorText, Field, inputClass, textareaClass } from "@/components/ui";
+import { Button, ErrorText, Field, inputClass } from "@/components/ui";
 import { IconArrowRight } from "@/components/icons";
 
 const MODELS = [
@@ -61,27 +61,8 @@ export function OnboardingForm({ timeZones }: { timeZones: string[] }) {
         <input name="goal" maxLength={300} placeholder="40 new patients a month" className={inputClass} />
       </Field>
 
-      <fieldset className="flex flex-col gap-3 border-t border-line pt-4">
-        <legend className="sr-only">Emails you send</legend>
-        <p className="text-[13px] font-medium">For the emails you send</p>
-        <p className="-mt-2 text-xs text-fg-3">Every marketing email needs a sender and a postal address. You can add these later in the business profile.</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Sender name" hint="Leave empty to use the business name.">
-            <input name="sender_name" maxLength={120} placeholder="Acme Dental" className={inputClass} />
-          </Field>
-          <Field label="Time zone">
-            <select name="time_zone" value={tz} onChange={(e) => setTz(e.target.value)} className={inputClass}>
-              <option value="">Choose one</option>
-              {timeZones.map((z) => (
-                <option key={z} value={z}>{z.replace(/_/g, " ")}</option>
-              ))}
-            </select>
-          </Field>
-        </div>
-        <Field label="Postal address" hint="Shown in the footer of your marketing emails and landing pages.">
-          <textarea name="postal_address" rows={2} maxLength={500} placeholder="1 High Street, Leeds LS1 1AA, UK" className={textareaClass} />
-        </Field>
-      </fieldset>
+      {/* The time zone is taken from the browser; sender details are asked for before the first email goes out. */}
+      <input type="hidden" name="time_zone" value={tz} />
 
       <ErrorText>{state?.error}</ErrorText>
       <Button type="submit" disabled={pending} className="h-10 text-sm">

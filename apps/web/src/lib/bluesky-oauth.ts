@@ -7,6 +7,7 @@ import {
   type NodeSavedState,
 } from "@atproto/oauth-client-node";
 import { BLUESKY_OAUTH_KID, blueskyClientMetadata, blueskyOriginOk } from "@climbos/social";
+import { safeFetchWrap } from "@atproto-labs/fetch-node";
 
 // Bluesky sign-in (AT Protocol OAuth) with the official client,
 // @atproto/oauth-client-node: it resolves the handle or server, does PAR,
@@ -29,6 +30,16 @@ export const blueskyOrigin = () => env("APP_URL").replace(/\/+$/, "");
 
 export function blueskyConfigured(): boolean {
   return Boolean(env("BLUESKY_OAUTH_PRIVATE_KEY") && env("CONNECTIONS_KEY")) && blueskyOriginOk(blueskyOrigin());
+}
+
+// Handles, DID documents and the account's server are named by whoever signs in, so
+// every request the client makes (and every redirect hop) goes through the
+// atproto SSRF guard: https only, public unicast addresses checked at connect
+// time (no DNS rebinding), no custom ports, a 512 kB answer cap and a timeout.
+let guarded: typeof fetch | null = null;
+export function blueskyFetch(): typeof fetch {
+  guarded ??= safeFetchWrap({ allowImplicitRedirect: true, timeout: 15_000 }) as unknown as typeof fetch;
+  return guarded;
 }
 
 let keys: Promise<JoseKey[]> | null = null;
@@ -55,6 +66,7 @@ export async function blueskyClient(o: { state: Map<string, NodeSavedState>; onS
   const sessions = new Map<string, NodeSavedSession>();
   return new NodeOAuthClient({
     clientMetadata: clientMetadata(),
+    fetch: blueskyFetch(),
     keyset: await keyset(),
     requestLock: requestLocalLock,
     stateStore: {

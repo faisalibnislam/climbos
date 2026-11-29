@@ -4,6 +4,8 @@ import { refresh } from "next/cache";
 import { findLocalBusinesses, type Company } from "@climbos/leads";
 import { enrichCompanyInline } from "@/lib/leads-enrich";
 import { workerEnabled } from "@/lib/jobs";
+import { cleanPickedCompanies, domainOf, httpUrl } from "@/lib/leads-input";
+import { workspaceRateHit } from "@/lib/rate-limit";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
@@ -20,31 +22,33 @@ async function editableWorkspace(slug: string) {
   return { ws };
 }
 
-function domainOf(url: string | null): string | null {
-  if (!url) return null;
-  try {
-    return new URL(url.startsWith("http") ? url : `https://${url}`).hostname.replace(/^www\./, "").toLowerCase();
-  } catch {
-    return null;
-  }
-}
+// Inline searches call the public map services from this server: keep each workspace polite.
+const INLINE_SEARCHES_PER_HOUR = 30;
 
 export async function searchBusinesses(_: FoundState, fd: FormData): Promise<FoundState> {
   const category = String(fd.get("category") ?? "").trim().slice(0, 60);
   const place = String(fd.get("place") ?? "").trim().slice(0, 120);
   if (!category || !place) return { error: "Enter what kind of business and where, for example: dentist, Leeds." };
+  // Both paths need an owner or editor of this workspace before anything leaves the server.
+  const r = await editableWorkspace(String(fd.get("slug") ?? ""));
+  if ("error" in r) return { error: r.error };
+  const supabase = await createClient();
   if (workerEnabled()) {
     // The worker searches (and caches the answer for 7 days); the page follows the request.
-    const r = await editableWorkspace(String(fd.get("slug") ?? ""));
-    if ("error" in r) return { error: r.error };
-    const supabase = await createClient();
+    // enqueue_job also limits each workspace to 200 background jobs an hour.
     const { data: requestId, error } = await supabase.rpc("enqueue_job", {
       ws: r.ws.id,
       kind: "lead_search",
       payload: { category, place },
     });
-    if (error || !requestId) return { error: error?.message ?? "We couldn't start the search." };
+    if (error || !requestId) {
+      if (error) console.error("[leads] enqueue_job failed", error.code ?? "", error.message);
+      return { error: error?.code === "P0001" ? "Too many searches this hour. Try again later." : "We couldn't start the search." };
+    }
     return { requestId: String(requestId) };
+  }
+  if (!(await workspaceRateHit(supabase, r.ws.id, "lead_search", INLINE_SEARCHES_PER_HOUR))) {
+    return { error: "Too many searches this hour. Try again later." };
   }
   try {
     const { companies, place: found } = await findLocalBusinesses({ category, place, limit: 60 });
@@ -58,14 +62,13 @@ export async function searchBusinesses(_: FoundState, fd: FormData): Promise<Fou
 export async function addCompanies(fd: FormData): Promise<void> {
   const r = await editableWorkspace(String(fd.get("slug") ?? ""));
   if ("error" in r) return;
-  const user = await currentUser();
-  const picked = fd.getAll("company").map((v) => JSON.parse(String(v)) as Company);
+  // The rows come back from the browser as JSON: parse, type-check and cap them.
+  const picked = cleanPickedCompanies(fd.getAll("company"));
   if (!picked.length) return;
   const supabase = await createClient();
   const rows = picked.map((c) => ({
-    workspace_id: r.ws.id,
-    name: c.name.slice(0, 200),
-    domain: c.domain ?? domainOf(c.website),
+    name: c.name,
+    domain: c.domain,
     website: c.website,
     phone: c.phone,
     email: c.email,
@@ -77,12 +80,9 @@ export async function addCompanies(fd: FormData): Promise<void> {
     lat: c.lat,
     lon: c.lon,
     source: c.source,
-    created_by: user?.id,
   }));
-  // Skip companies already saved (same domain); insert the rest one by one so one duplicate doesn't block all.
-  for (const row of rows) {
-    await supabase.from("companies").insert(row);
-  }
+  // One statement; companies already saved (same domain) are skipped, the rest are added.
+  await supabase.rpc("add_companies", { ws: r.ws.id, rows });
   refresh();
 }
 
@@ -90,14 +90,16 @@ export async function addCompany(_: FormState, fd: FormData): Promise<FormState>
   const r = await editableWorkspace(String(fd.get("slug") ?? ""));
   if ("error" in r) return { error: r.error };
   const name = String(fd.get("name") ?? "").trim().slice(0, 200);
-  const website = String(fd.get("website") ?? "").trim().slice(0, 300) || null;
+  const typed = String(fd.get("website") ?? "").trim().slice(0, 300);
   if (!name) return { error: "Enter the company name." };
+  const website = typed ? httpUrl(/^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`, 300) : null;
+  if (typed && !website) return { error: "Enter a website like acme.com or https://acme.com." };
   const user = await currentUser();
   const supabase = await createClient();
   const { error } = await supabase.from("companies").insert({
     workspace_id: r.ws.id,
     name,
-    website: website && !website.startsWith("http") ? `https://${website}` : website,
+    website,
     domain: domainOf(website),
     created_by: user?.id,
   });

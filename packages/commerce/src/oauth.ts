@@ -25,6 +25,7 @@ async function postForm<T>(url: string, form: Record<string, string>, label: str
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json", ...headers },
     body: new URLSearchParams(form).toString(),
+    signal: AbortSignal.timeout(15_000),
   });
   const text = await res.text();
   if (!res.ok) throw new CommerceApiError(`${label}: HTTP ${res.status}: ${text.slice(0, 200)}`, res.status);

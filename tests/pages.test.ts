@@ -22,7 +22,18 @@ const all = async <T>(who: Who, sql: string, args: unknown[] = []) => as(db, who
 const DOC = (headline: string) =>
   JSON.stringify({
     root: { props: { title: "Spring offer" } },
-    content: [{ type: "Hero", props: { id: "Hero-1", headline } }],
+    content: [
+      { type: "Hero", props: { id: "Hero-1", headline } },
+      {
+        type: "LeadForm",
+        props: {
+          id: "LeadForm-1",
+          consentText: "I agree to {business} contacting me about my enquiry.",
+          marketingText: "Send me offers by email from {business}, {address}. I can unsubscribe at any time.",
+          privacyUrl: "https://acme.example/privacy",
+        },
+      },
+    ],
   });
 
 const pageRow = (id = page) =>
@@ -32,11 +43,12 @@ const pageRow = (id = page) =>
     [id],
   );
 
+// The server action calls the form with the service role; consent here ticks both boxes.
 const submit = (fields: Record<string, unknown>, consent = true, slug = "spring", wsSlug = "acme") =>
   one<{ id: string }>(
-    { role: "anon" },
-    "select public.submit_landing_form($1, $2, $3, $4, $5) as id",
-    [wsSlug, slug, JSON.stringify(fields), consent, "I agree to Acme contacting me about my enquiry."],
+    { role: "service_role" },
+    "select public.submit_landing_form($1, $2, 'LeadForm-1', $3, $4, $5) as id",
+    [wsSlug, slug, JSON.stringify(fields), consent, consent],
   );
 
 const publish = async (id = page) => {
@@ -151,7 +163,7 @@ describe("landing pages", () => {
     );
     expect(pub.workspace_name).toBe("acme");
     expect(pub.seo.seo_title).toBe("Spring sale");
-    expect(pub.data.content).toHaveLength(1);
+    expect(pub.data.content).toHaveLength(2);
 
     const audit = await all<{ action: string }>({ userId: owner }, "select action from public.audit_log where target_id = $1 order by id", [page]);
     expect(audit.map((r) => r.action)).toContain("page.published");

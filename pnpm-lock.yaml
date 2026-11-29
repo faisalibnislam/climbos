@@ -47,6 +47,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@atproto-labs/fetch-node':
+        specifier: 0.4.5
+        version: 0.4.5
       '@atproto/oauth-client-node':
         specifier: 0.5.16
         version: 0.5.16
@@ -269,6 +272,9 @@ importers:
       robots-parser:
         specifier: 3.0.1
         version: 3.0.1
+      undici:
+        specifier: 7.30.2
+        version: 7.30.2
     devDependencies:
       '@types/node':
         specifier: 20.19.43
@@ -331,6 +337,9 @@ importers:
       robots-parser:
         specifier: 3.0.1
         version: 3.0.1
+      undici:
+        specifier: 7.30.2
+        version: 7.30.2
     devDependencies:
       '@types/node':
         specifier: 20.19.43

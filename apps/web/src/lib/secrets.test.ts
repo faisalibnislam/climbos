@@ -21,4 +21,22 @@ describe("seal / open", () => {
     parts[3] = Buffer.from("zzz").toString("base64url");
     expect(() => open(parts.join("."))).toThrow();
   });
+
+  it("binds a purpose as associated data", async () => {
+    const { open, seal } = await import("./secrets");
+    const s = seal("ck:cs", "connection:woocommerce");
+    expect(s.startsWith("v2.")).toBe(true);
+    expect(open(s, "connection:woocommerce")).toBe("ck:cs");
+    expect(() => open(s, "cookie:bluesky-oauth")).toThrow();
+    expect(() => open(s)).toThrow();
+    expect(() => seal("x", "Bad Purpose!")).toThrow();
+  });
+
+  it("still opens older v1 values, with or without a purpose", async () => {
+    const { open, seal } = await import("./secrets");
+    const legacy = seal("old-token");
+    expect(legacy.startsWith("v1.")).toBe(true);
+    expect(open(legacy)).toBe("old-token");
+    expect(open(legacy, "connection:woocommerce")).toBe("old-token");
+  });
 });

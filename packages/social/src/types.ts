@@ -11,6 +11,14 @@ export interface FetchResponse {
   json(): Promise<unknown>;
   text(): Promise<string>;
   arrayBuffer(): Promise<ArrayBuffer>;
+  /**
+   * The body as a stream (real fetch always has one). Media downloads read
+   * it chunk by chunk so a file over the cap is stopped, not buffered.
+   * Optional so small fakes in tests can leave it out.
+   */
+  body?: {
+    getReader(): { read(): Promise<{ done: boolean; value?: Uint8Array }>; cancel(reason?: unknown): Promise<void> };
+  } | null;
 }
 
 export type FetchLike = (
@@ -25,12 +33,20 @@ export interface PostInput {
   langs?: string[];
 }
 
+/** The id recorded when a network accepted a post (2xx) but didn't say which post it made. */
+export const UNKNOWN_POST_ID = "unknown";
+
 export interface PublishResult {
   network: Network;
-  /** The network's id for the post (an at:// URI on Bluesky). */
+  /** The network's id for the post (an at:// URI on Bluesky), or UNKNOWN_POST_ID. */
   id: string;
   /** A link people can open, when the network gives one. */
   url?: string;
+  /**
+   * The network accepted the post but sent back no id. It went out: record
+   * it as published and never post it again.
+   */
+  idUnknown?: true;
 }
 
 export interface Publisher {

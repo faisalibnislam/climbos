@@ -209,7 +209,7 @@ export async function enrollContacts(_: FormState, fd: FormData): Promise<FormSt
   const [{ data: contacts }, { data: sup }, { data: existing }] = await Promise.all([
     supabase
       .from("contacts")
-      .select("id, full_name, email, phone, consent, kind, unsubscribed_at, companies(country)")
+      .select("id, full_name, email, phone, consent, kind, unsubscribed_at, marketing_channels, companies(country)")
       .eq("workspace_id", ws.id)
       .limit(5000),
     supabase.from("suppressions").select("value").eq("workspace_id", ws.id),

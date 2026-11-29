@@ -217,7 +217,7 @@ export function ConnectionActions({ slug, id, label }: { slug: string; id: strin
         <form
           action={action}
           onSubmit={(e) => {
-            if (!window.confirm(`Disconnect ${label}? Its ad accounts stay, but launches become dry runs.`)) e.preventDefault();
+            if (!window.confirm(`Disconnect ${label}? Its ad accounts stay listed, but nothing can launch until you connect again.`)) e.preventDefault();
           }}
         >
           <input type="hidden" name="slug" value={slug} />

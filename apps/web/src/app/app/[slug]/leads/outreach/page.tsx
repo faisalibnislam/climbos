@@ -7,6 +7,8 @@ import { Card, EmptyState, Pill, buttonClass } from "@/components/ui";
 import { IconUsers } from "@/components/icons";
 import { disconnectMailbox } from "@/app/outreach-actions";
 import { mailboxOptions } from "@/lib/outreach-mailbox";
+import { visibleSending } from "@/lib/outreach-managed";
+import { SenderDetailsPrompt } from "@/components/sender-details-prompt";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
@@ -59,22 +61,18 @@ async function Content({ params, searchParams }: Props) {
     supabase.from("outreach_settings").select("paused").eq("workspace_id", ws.id).maybeSingle(),
     supabase.from("outreach_batches").select("id, name, status, created_at, last_error").eq("workspace_id", ws.id).order("created_at", { ascending: false }).limit(50),
     supabase.from("lead_lists").select("id, name, kind").eq("workspace_id", ws.id).order("name"),
-    supabase.from("outreach_items").select("batch_id, status").eq("workspace_id", ws.id).limit(10000),
+    // Counted in the database: fetching every item hit the API's 1,000-row cap.
+    supabase.rpc("outreach_batch_counts", { ws: ws.id, max_batches: 50 }),
   ]);
-  const sending = (sendingData ?? { mode: "unavailable", daily_limit: 10, daily_max: 100, sender_name: ws.name, has_postal_address: false }) as Sending;
+  // Managed sending is off unless the platform turns it on: then only Gmail and Outlook are offered.
+  const sending = await visibleSending((sendingData ?? { mode: "unavailable", daily_limit: 10, daily_max: 100, sender_name: ws.name, has_postal_address: false }) as Sending);
   const options = mailboxOptions();
   const canEdit = ws.role !== "viewer";
   const isOwner = ws.role === "owner";
   const notice = mailboxResult ? MAILBOX_MESSAGE[mailboxResult] : undefined;
 
   const tally = new Map<string, { people: number; emailed: number; replied: number }>();
-  for (const i of counts ?? []) {
-    const t = tally.get(i.batch_id) ?? { people: 0, emailed: 0, replied: 0 };
-    t.people += 1;
-    if (i.status !== "queued" && i.status !== "pushed" && i.status !== "skipped") t.emailed += 1;
-    if (i.status === "replied") t.replied += 1;
-    tally.set(i.batch_id, t);
-  }
+  for (const c of (counts ?? []) as { batch_id: string; people: number; emailed: number; replied: number }[]) tally.set(c.batch_id, c);
 
   const connectLinks = (["gmail", "outlook"] as const).filter((p) => options[p] && !(sending.mode === "own" && sending.provider === p && !sending.needs_reconnect));
 
@@ -88,6 +86,7 @@ async function Content({ params, searchParams }: Props) {
           </p>
         </div>
 
+        <SenderDetailsPrompt slug={slug} workspaceId={ws.id} businessName={ws.name} canEdit={canEdit} />
         {canEdit ? (
           <Card className="flex flex-col gap-3 p-4">
             <p className="text-[13px] font-medium">New batch</p>
@@ -145,7 +144,7 @@ async function Content({ params, searchParams }: Props) {
             ) : sending.mode === "managed" ? (
               <Pill tone="good">Ready</Pill>
             ) : (
-              <Pill>Not ready yet</Pill>
+              <Pill>Not connected</Pill>
             )}
           </div>
           {sending.mode === "own" && sending.provider ? (
@@ -161,7 +160,11 @@ async function Content({ params, searchParams }: Props) {
             </>
           ) : (
             <p className="text-xs text-fg-2">
-              Sending isn&apos;t ready for this workspace yet.{connectLinks.length && isOwner ? " Connect your own mailbox to send from it now." : " You can build and write batches meanwhile."}
+              {!connectLinks.length
+                ? "Sending from your own mailbox is coming soon. You can build and write batches meanwhile."
+                : isOwner
+                  ? "Connect your Gmail or Outlook to start sending. Emails go out from your own address, and replies land in your inbox."
+                  : "Ask the workspace owner to connect their Gmail or Outlook to start sending. You can build and write batches meanwhile."}
             </p>
           )}
           {!sending.has_postal_address ? (
@@ -191,7 +194,7 @@ async function Content({ params, searchParams }: Props) {
                 </form>
               ) : null}
             </div>
-          ) : sending.mode !== "own" && connectLinks.length ? (
+          ) : sending.mode === "managed" && connectLinks.length ? (
             <p className="text-xs text-fg-3">The workspace owner can connect their own mailbox instead.</p>
           ) : null}
           {sending.mode === "own" && connectLinks.length ? (
@@ -204,7 +207,7 @@ async function Content({ params, searchParams }: Props) {
           <OutreachSettingsForm
             slug={slug}
             isOwner={isOwner}
-            values={{ dailyLimit: sending.daily_limit, dailyMax: sending.daily_max, paused: !!settings?.paused, managed: sending.mode !== "own" }}
+            values={{ dailyLimit: sending.daily_limit, dailyMax: sending.daily_max, paused: !!settings?.paused, managed: sending.mode === "managed" }}
           />
         </Card>
       </div>

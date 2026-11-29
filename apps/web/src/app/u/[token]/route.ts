@@ -1,6 +1,6 @@
 import { type NextRequest } from "next/server";
 import { escapeHtml, verifyUnsubscribeToken } from "@climbos/messaging";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 // Public unsubscribe link from every journey email.
 // GET shows a confirmation page (link scanners open GETs, so a GET never
@@ -73,7 +73,12 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     return v.error === "config" ? unavailable() : invalid();
   }
 
-  const supabase = await createClient();
+  // The signed token is the authority here; unsubscribe_contact runs with the service role only.
+  const supabase = createAdminClient();
+  if (!supabase) {
+    if (oneClick) return new Response("Unavailable", { status: 503, headers: HEADERS });
+    return unavailable();
+  }
   const { data, error } = await supabase.rpc("unsubscribe_contact", { ws: v.ids.workspaceId, contact: v.ids.contactId });
   if (error) {
     if (oneClick) return new Response("Unavailable", { status: 503, headers: HEADERS });

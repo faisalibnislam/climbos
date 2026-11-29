@@ -3,9 +3,9 @@ import type { ReactNode } from "react";
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
   return (
     <header className="flex flex-wrap items-end justify-between gap-3 border-b border-line px-6 pb-4 pt-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-xl tracking-tight">{title}</h1>
-        {subtitle ? <p className="text-[13px] text-fg-2">{subtitle}</p> : null}
+      <div className="flex min-w-0 flex-col gap-1">
+        <h1 className="text-xl tracking-tight [overflow-wrap:anywhere]">{title}</h1>
+        {subtitle ? <p className="max-w-3xl text-[13px] text-fg-2">{subtitle}</p> : null}
       </div>
       {actions}
     </header>

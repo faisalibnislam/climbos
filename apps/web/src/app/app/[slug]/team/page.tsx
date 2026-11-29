@@ -5,6 +5,7 @@ import { Card, Pill } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageHeader, PageSkeleton } from "../page-header";
+import { DangerZone } from "./danger-zone";
 import { InviteForm } from "./invite-form";
 
 export const metadata: Metadata = { title: "Team" };
@@ -79,7 +80,10 @@ async function TeamContent({ params }: { params: Promise<{ slug: string }> }) {
             ))}
           </ul>
         </Card>
-        {ws.role === "owner" ? <InviteForm slug={slug} /> : null}
+        <div className="flex flex-col gap-4">
+          {ws.role === "owner" ? <InviteForm slug={slug} /> : null}
+          <DangerZone slug={slug} name={ws.name} owner={ws.role === "owner"} />
+        </div>
       </div>
     </>
   );

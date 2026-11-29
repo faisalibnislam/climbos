@@ -1,0 +1,85 @@
+import type { Company } from "@climbos/leads";
+
+// Checks the companies a browser posts back from the search results before they
+// are saved: the page sends them as JSON, so nothing in them can be trusted.
+
+export const MAX_PICKED_COMPANIES = 60;
+
+const str = (v: unknown, max: number): string | null => {
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  return t ? t.slice(0, max) : null;
+};
+
+const coord = (v: unknown, limit: number): number | null => (typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= limit ? v : null);
+
+/** An http(s) address with a public-looking host, else null. */
+export function httpUrl(v: unknown, max = 500): string | null {
+  const raw = str(v, max);
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    if ((u.protocol !== "https:" && u.protocol !== "http:") || u.username || u.password || !u.hostname.includes(".")) return null;
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function domainOf(url: string | null): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url.startsWith("http") ? url : `https://${url}`).hostname.replace(/^www\./, "").toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+function source(v: unknown): Company["source"] {
+  const s = (v ?? {}) as Record<string, unknown>;
+  if (s.kind === "openstreetmap") {
+    const id = str(s.id, 60);
+    const url = httpUrl(s.url);
+    if (id && /^[a-z]+\/\d+$/.test(id) && url && new URL(url).hostname.endsWith("openstreetmap.org")) return { kind: "openstreetmap", id, url };
+  }
+  if (s.kind === "website") {
+    const url = httpUrl(s.url);
+    if (url) return { kind: "website", url };
+  }
+  return { kind: "manual" };
+}
+
+/** Parses and cleans the posted companies. At most MAX_PICKED_COMPANIES; rows without a name are dropped. */
+export function cleanPickedCompanies(values: unknown[]): Company[] {
+  const out: Company[] = [];
+  for (const raw of values.slice(0, MAX_PICKED_COMPANIES)) {
+    let c: Record<string, unknown>;
+    try {
+      const parsed: unknown = typeof raw === "string" ? JSON.parse(raw) : null;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) continue;
+      c = parsed as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    const name = str(c.name, 200);
+    if (!name) continue;
+    const website = httpUrl(c.website);
+    const email = str(c.email, 254);
+    out.push({
+      name,
+      website,
+      domain: domainOf(website),
+      phone: str(c.phone, 40),
+      email: email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email.toLowerCase() : null,
+      address: str(c.address, 300),
+      city: str(c.city, 120),
+      postcode: str(c.postcode, 20),
+      country: str(c.country, 60),
+      lat: coord(c.lat, 90),
+      lon: coord(c.lon, 180),
+      category: str(c.category, 80),
+      source: source(c.source),
+    });
+  }
+  return out;
+}

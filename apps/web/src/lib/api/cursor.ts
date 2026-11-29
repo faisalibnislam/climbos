@@ -56,3 +56,13 @@ export function searchTerm(q: string | undefined): string | null {
   const s = q.replace(/[^\p{L}\p{N}@.\-_' ]/gu, "").trim().slice(0, 100);
   return s.length >= 1 ? s : null;
 }
+
+/**
+ * A case-insensitive exact-match pattern for PostgREST's ilike: "%", "_" and "\"
+ * are escaped. PostgREST turns "*" into "%" before the escape applies, so a value
+ * containing "*" returns null and callers fall back to an exact eq().
+ */
+export function exactIlike(value: string): string | null {
+  if (value.includes("*")) return null;
+  return value.replace(/[%_\\]/g, (m) => `\\${m}`);
+}

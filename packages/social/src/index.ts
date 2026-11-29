@@ -15,6 +15,7 @@ export type { BlueskyOptions, Facet, FetchLike, FetchResponse, PostInput, Publis
 export {
   NotConnectedError,
   PublishError,
+  UNKNOWN_POST_ID,
   blueskyFacets,
   blueskyPublisher,
   facebookPublisher,
@@ -46,3 +47,5 @@ export { BLUESKY_ENTRYWAY, BLUESKY_OAUTH_KID, BLUESKY_OAUTH_PATHS, BLUESKY_OAUTH
 export { LINKEDIN_VERSION, linkedinCommentary } from "./linkedin";
 export { BLUESKY_VIDEO_SERVICE } from "./publishers";
 export { GRAPH_VERSION } from "./meta";
+export type { MediaSource } from "./http";
+export { MAX_DOWNLOAD_BYTES, openMedia } from "./http";

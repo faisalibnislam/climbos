@@ -88,6 +88,7 @@ export function resendDomains(apiKey: string, fetcher: typeof fetch = fetch) {
       method,
       headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(15_000),
     });
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     if (!res.ok) throw new Error(typeof json.message === "string" ? json.message : `Resend request failed (${res.status}).`);

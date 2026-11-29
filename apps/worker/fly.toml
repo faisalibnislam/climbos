@@ -4,10 +4,15 @@
 # PAGESPEED_API_KEY, SENTRY_DSN and the journeys group. See
 # apps/worker/.env.example and docs/deploy.md.
 
+# Run exactly one machine: deploy with `fly deploy --ha=false` (a new app
+# otherwise gets two) and `fly scale count 1` if it already has two. Two
+# would run every cron job twice (see docs/deploy.md).
 app = "climbos-worker"
 primary_region = "iad"
 kill_signal = "SIGTERM"
-kill_timeout = "30s"
+# Running jobs get this long to reach a safe point after SIGTERM. Keep it
+# above SHUTDOWN_TIMEOUT_MS in src/main.ts (110 s), which exits first.
+kill_timeout = "120s"
 
 [build]
   dockerfile = "Dockerfile"

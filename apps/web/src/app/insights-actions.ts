@@ -7,13 +7,14 @@ import { analyseFeedback, analyseOne, parseDate, parseFeedbackCsv, parseRating }
 import { buildSnapshot } from "@/lib/customer-snapshot";
 import { ANALYSIS_ROWS, isFeedbackSource, sourceFrom, type FeedbackSource } from "@/lib/insights";
 import { DAY_MS, isCommerceProvider, isoDay, PROVIDER_LABELS, type CommerceProvider, type CommerceSettings } from "@/lib/money";
-import { open } from "@/lib/secrets";
+import { open, WOO_SECRET_PURPOSE } from "@/lib/secrets";
+import { selectAll } from "@/lib/supabase/paginate";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
-type Secret = { accessToken?: string; consumerKey?: string; consumerSecret?: string; secretKey?: string };
+type Secret = { accessToken?: string; consumerKey?: string; consumerSecret?: string; siteUrl?: string; secretKey?: string };
 
 const text = (fd: FormData, k: string, max = 400) => String(fd.get(k) ?? "").trim().slice(0, max);
 
@@ -35,15 +36,21 @@ async function editable(fd: FormData) {
  */
 async function reanalyse(supabase: Supabase, workspaceId: string): Promise<void> {
   const since = new Date(Date.now() - 365 * DAY_MS).toISOString();
-  const { data, error } = await supabase
-    .from("feedback")
-    .select("id, text, rating, created_at, source")
-    .eq("workspace_id", workspaceId)
-    .gte("created_at", since)
-    .order("created_at", { ascending: false })
-    .limit(ANALYSIS_ROWS);
-  if (error) throw new Error(`load feedback: ${error.message}`);
-  const a = analyseFeedback((data ?? []).map((r) => ({ id: r.id, text: r.text, rating: r.rating === null ? null : Number(r.rating), createdAt: r.created_at, source: r.source })));
+  const data = await selectAll(
+    (start, end) =>
+      supabase
+        .from("feedback")
+        .select("id, text, rating, created_at, source")
+        .eq("workspace_id", workspaceId)
+        .gte("created_at", since)
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(start, end),
+    { max: ANALYSIS_ROWS },
+  ).catch((e: unknown) => {
+    throw new Error(`load feedback: ${e instanceof Error ? e.message : e}`);
+  });
+  const a = analyseFeedback(data.map((r) => ({ id: r.id, text: r.text, rating: r.rating === null ? null : Number(r.rating), createdAt: r.created_at, source: r.source })));
   const rows = a.items.map((i) => ({ id: i.id, sentiment: i.sentiment, themes: i.themes }));
   if (!rows.length) return;
   const { error: e2 } = await supabase.rpc("set_feedback_analysis", { ws: workspaceId, rows });
@@ -110,12 +117,12 @@ export async function importFeedback(_: FormState, fd: FormData): Promise<FormSt
   const now = Date.now();
 
   const supabase = await createClient();
-  // Link rows to existing contacts by email.
+  // Link rows to existing contacts by email (contacts_by_email matches lower(email), so it uses the index).
   const emails = [...new Set(parsed.rows.map((r) => r.email).filter((e): e is string => !!e))];
   const contacts = new Map<string, string>();
-  for (let i = 0; i < emails.length; i += 200) {
-    const { data } = await supabase.from("contacts").select("id, email").eq("workspace_id", ws.id).in("email", emails.slice(i, i + 200));
-    for (const c of data ?? []) if (c.email) contacts.set(String(c.email).toLowerCase(), c.id);
+  if (emails.length) {
+    const { data: found } = await supabase.rpc("contacts_by_email", { ws: ws.id, emails });
+    for (const [email, id] of Object.entries((found ?? {}) as Record<string, string>)) contacts.set(email, id);
   }
 
   const rows = parsed.rows
@@ -176,7 +183,11 @@ export async function deleteFeedback(fd: FormData): Promise<void> {
 
 function connectorFor(provider: CommerceProvider, s: Secret, settings: CommerceSettings): Connector {
   if (provider === "shopify") return shopify({ shop: settings.shop ?? "", accessToken: s.accessToken ?? "" });
-  if (provider === "woocommerce") return woocommerce({ siteUrl: settings.siteUrl ?? "", consumerKey: s.consumerKey ?? "", consumerSecret: s.consumerSecret ?? "" });
+  if (provider === "woocommerce") {
+    // The store address is sealed with the keys (see the WooCommerce callback).
+    if (!s.siteUrl) throw new Error("Disconnect WooCommerce and connect it again so climbOS can read it.");
+    return woocommerce({ siteUrl: s.siteUrl, consumerKey: s.consumerKey ?? "", consumerSecret: s.consumerSecret ?? "" });
+  }
   return stripe({ secretKey: s.secretKey ?? "" });
 }
 
@@ -198,7 +209,7 @@ export async function buildSegments(_: FormState, fd: FormData): Promise<FormSta
   try {
     const { data: sealed, error: secretError } = await supabase.rpc("connection_secret", { conn: conn.id });
     if (secretError || !sealed) throw new Error(secretError?.message ?? "No secret stored");
-    const c = connectorFor(provider, JSON.parse(open(String(sealed))) as Secret, settings);
+    const c = connectorFor(provider, JSON.parse(open(String(sealed), provider === "woocommerce" ? WOO_SECRET_PURPOSE : undefined)) as Secret, settings);
     const started = Date.now();
     const since = `${isoDay(new Date(started - 365 * DAY_MS))}T00:00:00Z`;
     const orders: Order[] = [];

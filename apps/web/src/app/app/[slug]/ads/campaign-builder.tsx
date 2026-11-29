@@ -60,6 +60,13 @@ function LinesField(props: { label: string; hint: string; value: string; onChang
   );
 }
 
+const SPECIAL_CATEGORIES = [
+  ["housing", "Is this ad about housing (homes for sale or rent, mortgages, home insurance)?"],
+  ["employment", "Is it about jobs (job offers, internships, recruitment)?"],
+  ["credit", "Is it about credit or financial products (loans, credit cards, financing)?"],
+  ["social_issues", "Is it about social issues, elections or politics?"],
+] as const;
+
 export function CampaignBuilder({ slug, accounts, monthlyCap, initial }: Props) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveCampaign, undefined);
   const first = initial?.creatives[0];
@@ -155,6 +162,24 @@ export function CampaignBuilder({ slug, accounts, monthlyCap, initial }: Props) 
               <input className={inputClass} value={landing} onChange={(e) => setLanding(e.target.value)} placeholder="https://" inputMode="url" />
             </Field>
           </div>
+        </Card>
+
+        <Card className="flex flex-col gap-3 p-5">
+          <h2 className="text-[15px]">Special ad categories</h2>
+          <p className="text-xs text-fg-3">
+            Ads platforms have extra rules for these. climbOS can&apos;t run them yet, so answer each one before saving.
+          </p>
+          {SPECIAL_CATEGORIES.map(([key, question]) => (
+            <fieldset key={key} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
+              <legend className="mb-1 w-full text-[13px]">{question}</legend>
+              {(["no", "yes"] as const).map((v) => (
+                <label key={v} className="flex items-center gap-1.5">
+                  <input type="radio" name={`special_${key}`} value={v} required />
+                  {v === "no" ? "No" : "Yes"}
+                </label>
+              ))}
+            </fieldset>
+          ))}
         </Card>
 
         <Card className="flex flex-col gap-4 p-5">

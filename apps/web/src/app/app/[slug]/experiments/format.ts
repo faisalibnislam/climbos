@@ -8,7 +8,7 @@ export const statusLabel = { draft: "Draft", running: "Running", stopped: "Stopp
 
 export const decisionLabel: Record<string, string> = {
   ship: "Shipped the change",
-  keep_control: "Kept control",
+  keep_control: "Kept the current version",
   iterate: "Trying another version",
   inconclusive: "Inconclusive",
 };

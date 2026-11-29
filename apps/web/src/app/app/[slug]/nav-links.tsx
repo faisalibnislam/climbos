@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { IconCalendar, IconChart, IconChat, IconLayout, IconCoins, IconFlask, IconHome, IconInbox, IconMail, IconSettings, IconSpark, IconTarget, IconTrend, IconUsers } from "@/components/icons";
+import { IconCalendar, IconChart, IconChat, IconLayout, IconCoins, IconFlask, IconGlobe, IconHome, IconInbox, IconMail, IconSettings, IconSpark, IconTarget, IconTrend, IconUsers } from "@/components/icons";
 import { IconBellLine, IconCard, IconCompass, IconMegaphone } from "./nav-icons";
 
 export type NavItem = { href: string; label: string; icon: typeof IconHome; keywords?: string };
@@ -48,6 +48,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/billing", label: "Billing", icon: IconCard, keywords: "plan credits invoices" },
       { href: "/team", label: "Team", icon: IconUsers, keywords: "members invite" },
       { href: "/settings", label: "Business profile", icon: IconSettings, keywords: "settings" },
+      { href: "/connections", label: "Connected accounts", icon: IconGlobe, keywords: "connections integrations accounts social store ads google" },
     ],
   },
 ];

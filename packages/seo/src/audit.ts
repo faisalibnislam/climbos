@@ -38,7 +38,8 @@ import type {
   Severity,
   SiteAudit,
 } from "./types";
-import { createDnsHostCheck, normaliseSiteUrl } from "./url-policy";
+import { pinnedFetch } from "./pinned-fetch";
+import { createDnsHostCheck, isPublicAddress, normaliseSiteUrl } from "./url-policy";
 import { isAuditablePageUrl, isSameOrigin, normalizeUrl } from "./url-utils";
 
 export const DEFAULT_MAX_PAGES = 30;
@@ -164,7 +165,8 @@ export async function auditSite(
     timeBudgetMs,
   );
   const fetcher: Fetcher = {
-    fetchImpl: opts.fetch ?? globalThis.fetch.bind(globalThis),
+    // The real fetch connects only to addresses that pass the SSRF check.
+    fetchImpl: opts.fetch ?? pinnedFetch(isPublicAddress),
     userAgent: opts.userAgent ?? DEFAULT_USER_AGENT,
     hostCheck,
     deadline: budget.signal,

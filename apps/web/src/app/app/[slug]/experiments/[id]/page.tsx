@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { analyseExperiment, type Analysis, type VariationCounts } from "@climbos/experiments";
 import { deleteDraftExperiment, requestExperimentStart } from "@/app/experiment-actions";
-import { Button, ButtonLink, Card, Pill } from "@/components/ui";
+import { Button, ButtonLink, Card, InfoTip, Pill } from "@/components/ui";
 import { IconArrowRight, IconFlask } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -182,8 +182,13 @@ function Results({ analysis, e }: { analysis: Analysis; e: Experiment }) {
     <>
       {analysis.srm ? (
         <div role="alert" className="rounded-lg border border-red/30 bg-red-soft px-4 py-3 text-[13px] text-red">
-          <p className="font-medium">Sample ratio mismatch</p>
-          <p>The versions didn&apos;t get the share of {e.unit_name} the plan set (p = {analysis.srmPValue < 0.0001 ? "< 0.0001" : analysis.srmPValue.toFixed(4)}). Find the cause before trusting any result below.</p>
+          <p className="flex items-center gap-1.5 font-medium">
+            The traffic split looks off
+            <InfoTip label="Why the split matters">
+              Each version should get the share of {e.unit_name} you planned. When it doesn&apos;t, something in the setup is favouring one version, so the numbers can&apos;t be compared fairly.
+            </InfoTip>
+          </p>
+          <p>The versions didn&apos;t get the share of {e.unit_name} the plan set. Check that every version is shown and counted the same way before trusting any result below.</p>
         </div>
       ) : null}
       <Card className="flex flex-col gap-3 p-5">
@@ -194,7 +199,7 @@ function Results({ analysis, e }: { analysis: Analysis; e: Experiment }) {
               <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-hover">
                 <div className="h-full rounded-full bg-leaf" style={{ width: `${Math.round(analysis.progress * 100)}%` }} />
               </div>
-              <span className="tnum text-xs text-fg-3">{Math.round(analysis.progress * 100)}% of planned sample</span>
+              <span className="tnum text-xs text-fg-3">{Math.round(analysis.progress * 100)}% of the data needed</span>
             </div>
           ) : null}
         </div>
@@ -211,9 +216,24 @@ function Results({ analysis, e }: { analysis: Analysis; e: Experiment }) {
               {isProportion ? <th className="px-4 py-2 text-right font-medium">Converted</th> : null}
               <th className="px-4 py-2 text-right font-medium">{isProportion ? "Rate" : "Average"}</th>
               <th className="px-4 py-2 text-right font-medium">Change</th>
-              <th className="px-4 py-2 font-medium">{sequential ? "Likely range (always valid)" : "95% interval"}</th>
-              <th className="px-4 py-2 text-right font-medium">Chance to beat control</th>
-              <th className="px-4 py-2 text-right font-medium">p-value</th>
+              <th className="px-4 py-2 font-medium">
+                <span className="inline-flex items-center gap-1">
+                  Likely range
+                  <InfoTip>Where the real change probably sits. If the whole bar is on one side of zero, the difference is real.</InfoTip>
+                </span>
+              </th>
+              <th className="px-4 py-2 text-right font-medium">
+                <span className="inline-flex items-center gap-1">
+                  Chance it&apos;s better
+                  <InfoTip>How likely this version beats the current one, assuming most changes make only a small difference.</InfoTip>
+                </span>
+              </th>
+              <th className="px-4 py-2 text-right font-medium">
+                <span className="inline-flex items-center gap-1">
+                  Luck score
+                  <InfoTip>How easily a gap this big could happen by pure chance (the p-value). Under 0.05 usually means it isn&apos;t luck.</InfoTip>
+                </span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -226,7 +246,7 @@ function Results({ analysis, e }: { analysis: Analysis; e: Experiment }) {
                 <tr key={r.key} className="border-b border-line last:border-0 hover:bg-hover">
                   <td className="px-4 py-2.5">
                     <p className="font-medium">{r.name}</p>
-                    <p className="text-xs text-fg-3">{i === 0 ? "Control" : `Version ${String.fromCharCode(65 + i)}`} · {pct(v.weight, 0)} of traffic</p>
+                    <p className="text-xs text-fg-3">{i === 0 ? "Current version" : `Version ${String.fromCharCode(65 + i)}`} · {pct(v.weight, 0)} of traffic</p>
                   </td>
                   <td className="tnum px-4 py-2.5 text-right">{count(r.units)}</td>
                   {isProportion ? <td className="tnum px-4 py-2.5 text-right">{count(r.conversions)}</td> : null}
@@ -238,7 +258,7 @@ function Results({ analysis, e }: { analysis: Analysis; e: Experiment }) {
                         <EffectBar ci={ci} point={counts!.expected} domain={domain} tone={tone} />
                         <span className="tnum whitespace-nowrap text-xs text-fg-3">{signedPct(ci[0])} to {signedPct(ci[1])}</span>
                       </div>
-                    ) : i === 0 ? <span className="text-xs text-fg-3">Baseline</span> : <span className="text-xs text-fg-3">Not enough data</span>}
+                    ) : i === 0 ? <span className="text-xs text-fg-3">Compared against</span> : <span className="text-xs text-fg-3">Not enough data</span>}
                   </td>
                   <td className="tnum px-4 py-2.5 text-right">{i > 0 && r.bayesian && !r.bayesian.error ? pct(r.bayesian.chanceToWin) : "–"}</td>
                   <td className="tnum px-4 py-2.5 text-right">{i > 0 && counts && !counts.error ? (counts.pValue < 0.001 ? "< 0.001" : counts.pValue.toFixed(3)) : "–"}</td>
@@ -249,9 +269,8 @@ function Results({ analysis, e }: { analysis: Analysis; e: Experiment }) {
         </table>
         <p className="border-t border-line px-4 py-2 text-xs text-fg-3">
           {sequential
-            ? "Before the planned sample, the range is an always-valid interval (GrowthBook's sequential method), so checking every day doesn't raise false alarms."
-            : "The planned sample is in, so the range is the standard 95% interval."}{" "}
-          Chance to beat control uses a cautious prior that expects most changes to be small. The p-value is the standard fixed-sample test.
+            ? "The test isn't finished, so the range is kept extra wide. That means you can check every day without being fooled by an early lucky streak."
+            : "The planned amount of data is in, so the range is the usual 95% range."}
         </p>
       </Card>
     </>
@@ -265,7 +284,7 @@ const verdictLabel = {
   not_enough_data: "Not enough data",
   keep_going: "Keep going",
   winner: "Winner",
-  loser: "Control wins",
+  loser: "Current version wins",
   no_difference: "No clear difference",
 } as const;
 
@@ -316,13 +335,13 @@ function PlanCard({ e, planItem }: { e: Experiment; planItem: string | null }) {
   const isProportion = e.metric_kind === "proportion";
   const facts: [string, string][] = [
     ["Metric", `${e.metric_name} (${isProportion ? "yes or no" : "an amount"}, better when it ${e.metric_direction === "increase" ? "goes up" : "goes down"})`],
-    ["Split", e.variations.map((v) => `${v.name} ${pct(v.weight, 0)}`).join(", ")],
+    ["Traffic split", e.variations.map((v) => `${v.name} ${pct(v.weight, 0)}`).join(", ")],
   ];
   if (e.baseline_value !== null) facts.push(["Rate today", isProportion ? `${Number(e.baseline_value)}%` : String(Number(e.baseline_value))]);
   if (e.mde !== null) facts.push(["Smallest change", `${Math.round(Number(e.mde) * 1000) / 10}%`]);
-  if (e.planned_units_per_variation) facts.push(["Planned sample", `${count(e.planned_units_per_variation)} ${e.unit_name} per version`]);
+  if (e.planned_units_per_variation) facts.push(["Data needed", `${count(e.planned_units_per_variation)} ${e.unit_name} per version`]);
   if (e.planned_days) facts.push(["Planned length", `${e.planned_days} days`]);
-  facts.push(["Confidence", `${Math.round((1 - Number(e.alpha)) * 100)}%, power ${Math.round(Number(e.power) * 100)}%`]);
+  facts.push(["Certainty", `${Math.round((1 - Number(e.alpha)) * 100)}% sure, ${Math.round(Number(e.power) * 100)}% chance to spot the change`]);
   if (planItem) facts.push(["From the plan", planItem]);
 
   return (
@@ -346,7 +365,7 @@ function PlanCard({ e, planItem }: { e: Experiment; planItem: string | null }) {
         ))}
       </dl>
       <p className="border-t border-line pt-3 text-xs text-fg-3">
-        Assignment seed <span className="font-mono">{e.hash_seed.slice(0, 8)}</span>: the same visitor always sees the same version (GrowthBook-compatible hashing).
+        Each visitor always sees the same version, every time they come back.
       </p>
     </Card>
   );

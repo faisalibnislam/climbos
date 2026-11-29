@@ -23,6 +23,9 @@ password or the token.
     POST /v1/workspaces/<ws>/batches/<batch>/leads        {from_name, follow_up_days, leads:[...]} → stored/suppressed/skipped
     POST /v1/workspaces/<ws>/stop                         {leads:[{lead_id, email, batch_id, suppress}], reason}
     POST /v1/workspaces/<ws>/results                      {lead_ids:[...]} → each one's state
+    GET  /v1/workspaces/<ws>/hold                         → {workspace_id, held, reason, since}
+    POST /v1/workspaces/<ws>/hold                         {reason?} → stops every send for that workspace until released
+    DELETE /v1/workspaces/<ws>/hold                       → resumes exactly the deals the hold stopped
     POST /v1/send                                         one OpenOutSend pass for the whole pool
 """
 from __future__ import annotations
@@ -47,6 +50,7 @@ UUID_PART = r"[0-9a-f-]{36}"
 LEADS_PATH = re.compile(rf"^/v1/workspaces/({UUID_PART})/batches/({UUID_PART})/leads$")
 STOP_PATH = re.compile(rf"^/v1/workspaces/({UUID_PART})/stop$")
 RESULTS_PATH = re.compile(rf"^/v1/workspaces/({UUID_PART})/results$")
+HOLD_PATH = re.compile(rf"^/v1/workspaces/({UUID_PART})/hold$")
 ADDRESS = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 HOST = re.compile(r"^[A-Za-z0-9.-]{1,253}$")
 
@@ -162,6 +166,11 @@ def validate_stop(body: dict) -> tuple[list[dict], str]:
     return clean, reason
 
 
+def validate_hold(body: dict) -> str:
+    reason = _str(body.get("reason"), "reason", 200, required=False) or "held by climbOS"
+    return clean_display(reason) or "held by climbOS"
+
+
 def validate_results(body: dict) -> list[str]:
     ids = body.get("lead_ids")
     if not isinstance(ids, list) or len(ids) > MAX_LEADS or not all(isinstance(i, str) and UUID.match(i) for i in ids):
@@ -223,6 +232,20 @@ def make_handler(engine, token: str):
                     result = engine.set_mailboxes(boxes)
                     log.info("mailboxes listed=%d with_password=%d", len(boxes), sum(1 for b in boxes if "password" in b))
                     return self._send(200, result)
+                m = HOLD_PATH.match(path)
+                if m:
+                    ws = _uuid(m.group(1), "workspace id")
+                    if method == "GET":
+                        return self._send(200, engine.hold_state(ws))
+                    if method == "DELETE":
+                        result = engine.release(ws)
+                        log.info("hold released ws=%s resumed=%s", ws[:8], result.get("resumed_deals"))
+                        return self._send(200, result)
+                    if method == "POST":
+                        result = engine.hold(ws, validate_hold(self._body()))
+                        log.info("hold ws=%s stopped=%s", ws[:8], result.get("stopped_deals"))
+                        return self._send(200, result)
+                    return self._send(405, {"error": "method not allowed"})
                 if method != "POST":
                     return self._send(405, {"error": "method not allowed"})
                 body = self._body()
@@ -260,6 +283,9 @@ def make_handler(engine, token: str):
 
         def do_PUT(self):
             self._route("PUT")
+
+        def do_DELETE(self):
+            self._route("DELETE")
 
     return Handler
 

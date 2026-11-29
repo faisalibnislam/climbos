@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
   }
   const [entry] = [...state.entries()];
   if (!entry) return back("error=failed&network=bluesky");
-  (await cookies()).set("b_oauth", seal(JSON.stringify({ key: entry[0], data: entry[1], slug, nonce })), {
+  (await cookies()).set("b_oauth", seal(JSON.stringify({ key: entry[0], data: entry[1], slug, nonce }), "cookie:bluesky-oauth"), {
     httpOnly: true,
     sameSite: "lax",
     secure: true,

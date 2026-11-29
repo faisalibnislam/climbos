@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageHeader, PageSkeleton } from "../page-header";
 import { CreatePageForm } from "./create-page-form";
-import { pageState, thirtyDaysAgo, type PageRow } from "./status";
+import { pageState, thirtyDaysAgo, type PageSummary } from "./status";
 import { LivoformCard } from "../polish-cards";
 
 export const metadata: Metadata = { title: "Landing pages" };
@@ -30,21 +30,13 @@ async function PagesContent({ params, searchParams }: Props) {
   if (!ws) notFound();
   const supabase = await createClient();
   const since = thirtyDaysAgo();
-  const [{ data: pages }, { data: approvals }, { data: views }, { data: subs }] = await Promise.all([
-    supabase
-      .from("landing_pages")
-      .select("id, slug, title, status, data, published_data, published_seo, seo_title, seo_description, theme_color, publish_approval_id, updated_at")
-      .eq("workspace_id", ws.id)
-      .order("updated_at", { ascending: false }),
+  const [{ data: pageRows }, { data: approvals }] = await Promise.all([
+    // Views, responses and whether a live page has unpublished changes, without downloading the documents.
+    supabase.rpc("landing_pages_overview", { ws: ws.id, since }),
     supabase.from("approvals").select("id").eq("workspace_id", ws.id).eq("kind", "page.publish").eq("status", "pending"),
-    supabase.from("page_views").select("page_id, views").eq("workspace_id", ws.id).gte("day", since).limit(10000),
-    supabase.from("page_submissions").select("page_id").eq("workspace_id", ws.id).gte("created_at", since).limit(10000),
   ]);
   const pending = new Set((approvals ?? []).map((a) => a.id));
-  const viewCount = new Map<string, number>();
-  for (const v of views ?? []) viewCount.set(v.page_id, (viewCount.get(v.page_id) ?? 0) + v.views);
-  const subCount = new Map<string, number>();
-  for (const r of subs ?? []) subCount.set(r.page_id, (subCount.get(r.page_id) ?? 0) + 1);
+  const pages = (pageRows ?? []) as (PageSummary & { slug: string; title: string; theme_color: string; views: number; responses: number })[];
   const canEdit = ws.role !== "viewer";
 
   return (
@@ -55,7 +47,7 @@ async function PagesContent({ params, searchParams }: Props) {
       />
       <div className="flex flex-col gap-4 p-6">
         {canEdit ? <CreatePageForm slug={slug} /> : null}
-        {!pages?.length ? (
+        {!pages.length ? (
           <EmptyState
             icon={<IconLayout />}
             title="No pages yet"
@@ -74,7 +66,7 @@ async function PagesContent({ params, searchParams }: Props) {
               </thead>
               <tbody>
                 {pages.map((p) => {
-                  const st = pageState(p as PageRow, pending);
+                  const st = pageState(p, pending);
                   return (
                     <tr key={p.id} className="border-b border-line last:border-0 hover:bg-hover">
                       <td className="px-4 py-2.5">
@@ -91,8 +83,8 @@ async function PagesContent({ params, searchParams }: Props) {
                           ))}
                         </div>
                       </td>
-                      <td className="tnum px-4 py-2.5 text-right">{(viewCount.get(p.id) ?? 0).toLocaleString("en-GB")}</td>
-                      <td className="tnum px-4 py-2.5 text-right">{(subCount.get(p.id) ?? 0).toLocaleString("en-GB")}</td>
+                      <td className="tnum px-4 py-2.5 text-right">{p.views.toLocaleString("en-GB")}</td>
+                      <td className="tnum px-4 py-2.5 text-right">{p.responses.toLocaleString("en-GB")}</td>
                     </tr>
                   );
                 })}

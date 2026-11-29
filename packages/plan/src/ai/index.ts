@@ -5,6 +5,7 @@ export { createModel, modelIdFor, DEFAULT_MODELS, type Provider, type ModelTier,
 export {
   explainPlan,
   applyExplanation,
+  explainInput,
   explanationSchema,
   MAX_INTRO_CHARS,
   MAX_INTRO_SENTENCES,
@@ -13,16 +14,19 @@ export {
   type ExplainResult,
   type ExplainOptions,
 } from "./explain";
-export { howToDo, applyHowTo, howToSchema, MAX_HOWTO_STEPS, MIN_HOWTO_STEPS, MAX_HOWTO_STEP_CHARS, type HowToItem, type HowToResult } from "./howto";
+export { howToDo, applyHowTo, howToInput, howToSchema, MAX_HOWTO_STEPS, MIN_HOWTO_STEPS, MAX_HOWTO_STEP_CHARS, type HowToItem, type HowToResult } from "./howto";
 export { summariseWithModel, type SummariseOptions, type SummariseResult } from "./summarise";
 export {
   buildBrief,
   writeNarrative,
   applyNarrative,
+  renderPoint,
   weekOf,
   narrativeSchema,
   MAX_BRIEF_POINTS,
   MAX_BRIEF_POINT_CHARS,
+  MAX_FACTS_PER_POINT,
+  type NarrativeChoice,
   type Brief,
   type BriefAction,
   type BriefFact,
@@ -31,5 +35,20 @@ export {
   type BriefPoint,
   type NarrativeResult,
 } from "./brief";
-export { checkRewrite, numbersIn, type RewriteCheck } from "./check";
-export { fenceData, usageOf, addUsage, type TokenUsage } from "./data";
+export {
+  checkRewrite,
+  numbersIn,
+  quantitiesIn,
+  inventedQuantities,
+  actionSafety,
+  actionProblems,
+  injectionEcho,
+  itemWords,
+  APPROVAL_NOTE,
+  type RewriteCheck,
+  type SafetyContext,
+  type SafetyResult,
+  type Quantity,
+  type Unit,
+} from "./check";
+export { fenceData, looksLikeInjection, screenUntrusted, usageOf, addUsage, type TokenUsage } from "./data";

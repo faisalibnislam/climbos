@@ -56,9 +56,10 @@ export function safeImageSrc(src: unknown): string | null {
 }
 
 /** Puts the business name into consent wording written with {business}. */
-export function consentWording(text: unknown, business: string): string {
+export function consentWording(text: unknown, business: string, address = ""): string {
   const t = typeof text === "string" && text.trim() ? text.trim() : "I agree to {business} contacting me about my enquiry. I can ask them to stop at any time.";
-  return t.replaceAll("{business}", business).slice(0, 1000);
+  // The database fills the same placeholders when it records what someone agreed to (submit_landing_form).
+  return t.replaceAll("{business}", business).replaceAll("{address}", address).slice(0, 1000);
 }
 
 /** A Puck document we are willing to store: { root: object, content: array, zones?: object }. */

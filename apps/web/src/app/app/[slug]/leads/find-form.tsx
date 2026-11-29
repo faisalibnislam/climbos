@@ -1,11 +1,12 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
+import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import type { Company } from "@climbos/leads";
 import { addCompanies, searchBusinesses, type FoundState } from "@/app/leads-actions";
 import { Button, Card, EmptyState, ErrorText, inputClass } from "@/components/ui";
-import { IconCheck, IconGlobe, IconSearch, IconTarget } from "@/components/icons";
+import { IconArrowRight, IconCheck, IconGlobe, IconInbox, IconPlus, IconSearch, IconTarget } from "@/components/icons";
 import { useJobRequest, type JobProgress } from "@/lib/use-job-request";
 
 type WorkerResult = { companies?: Company[]; place?: { name?: string }; attribution?: string };
@@ -23,8 +24,43 @@ function shown(state: FoundState, job: JobProgress): FoundState {
   return state?.error ? state : undefined;
 }
 
-export function FindForm(_: { params: Promise<{ slug: string }> }) {
+/** Business models that mostly sell to other businesses online, not to people nearby. */
+const ONLINE_B2B = new Set(["saas", "b2b", "agency"]);
+
+function B2bOptions({ slug }: { slug: string }) {
+  const base = `/app/${slug}/leads`;
+  const options = [
+    { href: `${base}/import`, icon: <IconInbox />, title: "Import a list of companies", body: "A spreadsheet of company websites is enough. Then climbOS finds people and emails on each site." },
+    { href: `${base}/companies`, icon: <IconPlus />, title: "Add companies you know", body: "Type a name and website, for example from a conference list or your competitors' customers." },
+    { href: "#search", icon: <IconSearch />, title: "Search by industry and area", body: "Look up businesses listed on public maps, such as software companies or agencies in a city." },
+  ];
+  return (
+    <Card className="flex flex-col gap-3 p-4">
+      <div>
+        <h2 className="text-[15px]">Find businesses to sell to</h2>
+        <p className="text-[13px] text-fg-2">You sell to other businesses, so the best leads often come from a list you already have or can build. Pick a way to start.</p>
+      </div>
+      <ul className="grid gap-2 sm:grid-cols-3">
+        {options.map((o) => (
+          <li key={o.title}>
+            <Link href={o.href} className="group flex h-full flex-col gap-1.5 rounded-lg border border-line bg-surface-2 p-3 hover:-translate-y-px hover:border-line-3 hover:bg-surface hover:shadow-sm">
+              <span className="flex items-center gap-2 text-[13px] font-medium">
+                <span className="text-fg-3 group-hover:text-fg">{o.icon}</span>
+                {o.title}
+                <IconArrowRight className="ml-auto text-fg-3 opacity-0 transition-opacity group-hover:opacity-100" />
+              </span>
+              <span className="text-xs text-fg-2">{o.body}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+export function FindForm({ model }: { params: Promise<{ slug: string }>; model?: string | null }) {
   const { slug } = useParams<{ slug: string }>();
+  const b2b = ONLINE_B2B.has(model ?? "");
   // A notification links here with ?request= to show a finished background search.
   const linked = useSearchParams().get("request");
   const [state, action, submitting] = useActionState<FoundState, FormData>(searchBusinesses, undefined);
@@ -47,16 +83,19 @@ export function FindForm(_: { params: Promise<{ slug: string }> }) {
 
   return (
     <>
+      {b2b ? <B2bOptions slug={slug} /> : null}
+      <div id="search" className="-mb-4 scroll-mt-20" />
       <Card className="p-4">
+        {b2b ? <p className="mb-3 text-[13px] font-medium">Search public map listings</p> : null}
         <form action={(fd) => { setPicked(new Set()); action(fd); }} className="flex flex-wrap items-end gap-2">
           <input type="hidden" name="slug" value={slug} />
           <label className="flex min-w-48 flex-1 flex-col gap-1.5">
             <span className="text-[13px] font-medium">Kind of business</span>
-            <input name="category" required placeholder="dentist, plumber, gym, accountant…" className={inputClass} />
+            <input name="category" required placeholder={b2b ? "software company, marketing agency, accountant…" : "dentist, plumber, gym, accountant…"} className={inputClass} />
           </label>
           <label className="flex min-w-48 flex-1 flex-col gap-1.5">
             <span className="text-[13px] font-medium">Where</span>
-            <input name="place" required placeholder="Leeds, UK" className={inputClass} />
+            <input name="place" required placeholder={b2b ? "Manchester, UK" : "Leeds, UK"} className={inputClass} />
           </label>
           <Button type="submit" disabled={pending} className="h-9">
             <IconSearch /> {pending ? "Searching…" : "Find businesses"}
@@ -67,7 +106,9 @@ export function FindForm(_: { params: Promise<{ slug: string }> }) {
             ? job.retrying
               ? "The map service was busy, so we're trying again. You can leave this page; we'll notify you when it's done."
               : "Searching in the background. This can take up to a minute; you can leave this page and we'll notify you."
-            : "Free search of public map data. climbOS only collects business details, never personal ones."}
+            : b2b
+              ? "Works best for businesses with an office people can visit. climbOS only collects business details, never personal ones."
+              : "Free search of public map data. climbOS only collects business details, never personal ones."}
         </p>
       </Card>
 
@@ -114,7 +155,11 @@ export function FindForm(_: { params: Promise<{ slug: string }> }) {
         <EmptyState
           icon={<IconTarget />}
           title="Find businesses that fit"
-          body="Search by kind of business and place. Add the ones you want, then climbOS reads each website for contact details, the team and the tools they use."
+          body={
+            b2b
+              ? "Search by industry and city, or import a list of company websites. Add the ones you want, then climbOS reads each website for contact details, the team and the tools they use."
+              : "Search by kind of business and place. Add the ones you want, then climbOS reads each website for contact details, the team and the tools they use."
+          }
         />
       )}
     </>

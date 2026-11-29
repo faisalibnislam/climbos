@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ButtonLink, Card, EmptyState, ErrorText, Pill } from "@/components/ui";
 import { IconGlobe } from "@/components/icons";
 import { googleConfigured } from "@/lib/google";
+import { formatDateTime } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageHeader, PageSkeleton } from "../page-header";
@@ -36,7 +37,7 @@ const TILES = [
   { metric: "sessions", label: "Website visits", sum: true },
   { metric: "conversions", label: "Conversions", sum: true },
   { metric: "revenue", label: "Revenue", sum: true, money: true },
-  { metric: "search_position", label: "Average position", sum: false },
+  { metric: "search_position", label: "Average place in Google", sum: false },
 ];
 
 function spark(values: number[]) {
@@ -73,36 +74,44 @@ async function MeasureContent({ params, searchParams }: { params: Promise<{ slug
   const last = dates.slice(-28);
   const prev = dates.slice(-56, -28);
   const canEdit = ws.role !== "viewer";
+  const googleReady = googleConfigured();
 
   return (
     <>
-      <PageHeader title="Measure" subtitle="Your daily numbers from Google Search Console and Analytics, in one place. More sources arrive with later slices." />
+      <PageHeader title="Measure" subtitle="How people find and use your website: search clicks, visits and sales, day by day." />
       <div className="flex flex-col gap-6 p-6">
         <ErrorText>{sp.error ? ERRORS[sp.error] ?? "Something went wrong." : null}</ErrorText>
 
-        <Card className="flex flex-wrap items-center gap-4 p-4">
-          <span className="grid size-9 place-items-center rounded-md border border-line bg-surface-2"><IconGlobe /></span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-medium">Google Search Console and Analytics</p>
-            <p className="text-xs text-fg-3">
-              {google
-                ? `${google.account_label} · ${google.last_synced_at ? `synced ${new Date(google.last_synced_at).toLocaleString("en-GB")}` : "not synced yet"}`
-                : "Read-only access. climbOS never changes anything in your Google accounts."}
-            </p>
-          </div>
-          {google ? <Pill tone={google.status === "connected" ? "good" : "bad"}>{google.status === "connected" ? "Connected" : "Needs attention"}</Pill> : null}
-          {canEdit ? (
-            googleConfigured() ? (
+        <Card className="flex flex-col gap-3 p-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-md border border-line bg-surface-2"><IconGlobe /></span>
+            <div className="min-w-0 flex-1 basis-48">
+              <p className="flex flex-wrap items-center gap-2 text-[13px] font-medium">
+                Google Search Console and Analytics
+                {google ? <Pill tone={google.status === "connected" ? "good" : "bad"}>{google.status === "connected" ? "Connected" : "Needs attention"}</Pill> : null}
+                {!google && !googleReady ? <Pill>Coming soon</Pill> : null}
+              </p>
+              <p className="text-xs text-fg-3 [overflow-wrap:anywhere]">
+                {google
+                  ? `${google.account_label} · ${google.last_synced_at ? `synced ${formatDateTime(google.last_synced_at)}` : "not synced yet"}`
+                  : googleReady
+                    ? "Read-only. climbOS never changes anything in your Google accounts."
+                    : "Soon you'll connect your Google search and website stats in one click."}
+              </p>
+            </div>
+            {canEdit && googleReady ? (
               <ButtonLink href={`/api/connections/google/start?ws=${slug}`} variant={google ? "secondary" : "primary"}>{google ? "Reconnect" : "Connect Google"}</ButtonLink>
-            ) : (
-              <span className="text-xs text-fg-3">Coming soon</span>
-            )
-          ) : null}
+            ) : null}
+          </div>
           {google && canEdit ? <SourcePicker slug={slug} conn={{ id: google.id, settings: google.settings as Record<string, unknown> }} /> : null}
         </Card>
 
         {!rows.length ? (
-          <EmptyState icon={<IconGlobe />} title="No numbers yet" body="Connect Google, choose your site and property, then sync. climbOS pulls the last 90 days." />
+          <EmptyState
+            icon={<IconGlobe />}
+            title="No numbers yet"
+            body={googleReady || google ? "Connect Google, choose your website and Analytics property, then sync. climbOS reads the last 90 days." : "Your website numbers will show here once connecting Google is available."}
+          />
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {TILES.map((t) => {
@@ -114,7 +123,10 @@ async function MeasureContent({ params, searchParams }: { params: Promise<{ slug
               const a = agg(cur);
               const b = agg(pre);
               const change = b ? (a - b) / b : null;
-              const good = change == null ? null : t.metric === "search_position" ? change < 0 : change > 0;
+              const isPosition = t.metric === "search_position";
+              // For search position a smaller number is better: 1 is the top result.
+              const good = change == null ? null : isPosition ? change < 0 : change > 0;
+              const placesMoved = isPosition && b ? b - a : null;
               const shown = t.money
                 ? new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 }).format(a)
                 : t.sum ? Math.round(a).toLocaleString("en-GB") : a.toFixed(1);
@@ -122,9 +134,14 @@ async function MeasureContent({ params, searchParams }: { params: Promise<{ slug
                 <Card key={t.metric} interactive className="flex flex-col gap-2 p-4">
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-fg-3">{t.label} · 28 days</span>
-                    {change != null ? <Pill tone={good ? "good" : "bad"}>{change > 0 ? "+" : ""}{Math.round(change * 100)}%</Pill> : null}
+                    {placesMoved != null && Math.abs(placesMoved) >= 0.05 ? (
+                      <Pill tone={placesMoved > 0 ? "good" : "bad"}>{placesMoved > 0 ? "Up" : "Down"} {Math.abs(placesMoved).toFixed(1)}</Pill>
+                    ) : change != null && !isPosition ? (
+                      <Pill tone={good ? "good" : "bad"}>{change > 0 ? "+" : ""}{Math.round(change * 100)}%</Pill>
+                    ) : null}
                   </div>
                   <span className="figure text-[28px] leading-none">{shown}</span>
+                  {isPosition ? <span className="text-xs text-fg-3">Lower is better. 1 is the top result.</span> : null}
                   {spark(cur)}
                 </Card>
               );

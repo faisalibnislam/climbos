@@ -34,6 +34,7 @@ So in climbOS:
 | `PUT /v1/mailboxes` | The pool: each box's address and cap, plus an app password (and SMTP/IMAP hosts) for boxes the bridge hasn't connected. |
 | `POST /v1/workspaces/<ws>/batches/<batch>/leads` | Writes the batch's sequence folder (once; it can't change) with its From name, and ingests the people with their rendered emails. |
 | `POST /v1/workspaces/<ws>/stop` | Stops that workspace's people; `suppress` also puts the address on the permanent platform-wide list. |
+| `POST`, `GET`, `DELETE /v1/workspaces/<ws>/hold` | Holds every send for that workspace (the worker does this while the workspace has outreach paused), reads the hold, or lifts it. Lifting restarts only what the hold stopped. |
 | `POST /v1/send` | One OpenOutSend pass over the whole pool: read mail, send what is due. Then suppresses anyone who asked to stop in words. |
 | `POST /v1/workspaces/<ws>/results` | That workspace's people: emailed, replied (first 500 characters of the new text), asked to stop, bounced, finished, and which box sent. |
 

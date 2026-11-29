@@ -37,7 +37,7 @@ export {
 } from "./bettercontact";
 export { runWaterfall, findPersonEmail, type StepLog, type WaterfallStep, type EmailFinding, type PersonEmailInput, type PersonEmailDeps } from "./waterfall";
 export { enrichCompanyPeople, matchEmailToPerson, type CompanyEnrichment, type EnrichCompanyDeps, type FoundPerson } from "./people";
-export { scoreLead, profileFromBusiness, SCORE_WEIGHTS, type ScoreInput, type ScoreProfile, type LeadScore, type ScoreReason } from "./score";
+export { scoreLead, profileFromBusiness, scoreProfileFrom, scoreStoredCompany, SCORE_WEIGHTS, type ScoreInput, type ScoreProfile, type LeadScore, type ScoreReason, type StoredCompany } from "./score";
 export {
   parseCsv,
   toCsv,

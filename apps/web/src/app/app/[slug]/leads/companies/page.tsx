@@ -24,7 +24,6 @@ type Search = Promise<Record<string, string | string[] | undefined>>;
 
 const FILTER_KEYS = ["q", "category", "city", "min_score", "has_email", "enriched"] as const;
 type Filters = Partial<Record<(typeof FILTER_KEYS)[number], string>>;
-const NO_ID = "00000000-0000-0000-0000-000000000000";
 
 export default function Companies({ params, searchParams }: { params: Params; searchParams: Search }) {
   return (
@@ -33,6 +32,21 @@ export default function Companies({ params, searchParams }: { params: Params; se
     </Suspense>
   );
 }
+
+type CompanyRow = {
+  id: string;
+  name: string;
+  domain: string | null;
+  website: string | null;
+  city: string | null;
+  category: string | null;
+  email: string | null;
+  phone: string | null;
+  tech: unknown;
+  enriched_at: string | null;
+  fit_score: number | null;
+  contacts: { count: number }[];
+};
 
 /** Text for PostgREST filters: drop the characters that have meaning there. */
 const safe = (s: string) => s.replace(/[,()*%\\:"']/g, " ").trim().slice(0, 80);
@@ -45,45 +59,67 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
   const supabase = await createClient();
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
 
-  const { data: lists } = await supabase.from("lead_lists").select("id, name, kind, filters").eq("workspace_id", ws.id).order("created_at");
-  const activeList = lists?.find((l) => l.id === one("list")) ?? null;
-  // A saved filter list fills in the filters; anything in the URL wins.
-  const filters: Filters = {};
-  for (const k of FILTER_KEYS) {
-    const v = one(k) || (activeList?.kind === "filter" ? String((activeList.filters as Filters)[k] ?? "") : "");
-    if (v) filters[k] = v.slice(0, 100);
-  }
+  type List = { id: string; name: string; kind: string; filters: unknown };
+  const listsQuery = supabase.from("lead_lists").select("id, name, kind, filters").eq("workspace_id", ws.id).order("created_at");
   const sort = one("sort") === "new" ? "new" : "score";
 
-  let q = supabase
-    .from("companies")
-    .select("id, name, domain, website, city, category, email, phone, tech, enriched_at, fit_score, contacts(count)")
-    .eq("workspace_id", ws.id);
-  if (filters.q && safe(filters.q)) q = q.or(`name.ilike.*${safe(filters.q)}*,domain.ilike.*${safe(filters.q)}*`);
-  if (filters.category && safe(filters.category)) q = q.ilike("category", `%${safe(filters.category)}%`);
-  if (filters.city && safe(filters.city)) q = q.ilike("city", `%${safe(filters.city)}%`);
-  const min = Number(filters.min_score);
-  if (filters.min_score && Number.isFinite(min)) q = q.gte("fit_score", Math.max(0, Math.min(100, Math.round(min))));
-  if (filters.enriched === "yes") q = q.not("enriched_at", "is", null);
-  if (filters.enriched === "no") q = q.is("enriched_at", null);
-  if (filters.has_email === "any") q = q.not("email", "is", null);
-  if (filters.has_email === "verified") {
-    const { data: verified } = await supabase.from("contacts").select("company_id").eq("workspace_id", ws.id).eq("email_status", "valid").not("company_id", "is", null).limit(2000);
-    q = q.in("id", [...new Set((verified ?? []).map((v) => v.company_id as string)), NO_ID]);
+  // A saved filter list fills in the filters; anything in the URL wins. "Has a
+  // verified person" and picked lists are inner joins on the embedded rows, so no
+  // list of ids travels in the URL.
+  const companiesFor = (activeList: List | null) => {
+    const filters: Filters = {};
+    for (const k of FILTER_KEYS) {
+      const v = one(k) || (activeList?.kind === "filter" ? String((activeList.filters as Filters)[k] ?? "") : "");
+      if (v) filters[k] = v.slice(0, 100);
+    }
+    const verified = filters.has_email === "verified";
+    const picked = activeList?.kind === "static";
+    const columns = [
+      "id, name, domain, website, city, category, email, phone, tech, enriched_at, fit_score, contacts(count)",
+      verified ? "verified:contacts!inner(id)" : "",
+      picked ? "lead_list_members!inner(list_id)" : "",
+    ].filter(Boolean).join(", ");
+    let q = supabase.from("companies").select(columns).eq("workspace_id", ws.id);
+    if (filters.q && safe(filters.q)) q = q.or(`name.ilike.*${safe(filters.q)}*,domain.ilike.*${safe(filters.q)}*`);
+    if (filters.category && safe(filters.category)) q = q.ilike("category", `%${safe(filters.category)}%`);
+    if (filters.city && safe(filters.city)) q = q.ilike("city", `%${safe(filters.city)}%`);
+    const min = Number(filters.min_score);
+    if (filters.min_score && Number.isFinite(min)) q = q.gte("fit_score", Math.max(0, Math.min(100, Math.round(min))));
+    if (filters.enriched === "yes") q = q.not("enriched_at", "is", null);
+    if (filters.enriched === "no") q = q.is("enriched_at", null);
+    if (filters.has_email === "any") q = q.not("email", "is", null);
+    if (verified) q = q.eq("verified.email_status", "valid").limit(1, { referencedTable: "verified" });
+    if (picked) q = q.eq("lead_list_members.list_id", activeList!.id).limit(1, { referencedTable: "lead_list_members" });
+    q = sort === "score" ? q.order("fit_score", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false }) : q.order("created_at", { ascending: false });
+    return { filters, query: q.limit(500) };
+  };
+
+  // Without a list in the URL the lists and the companies load at the same time.
+  const listParam = one("list");
+  let lists: List[] | null;
+  let activeList: List | null;
+  let filters: Filters;
+  let companyRows: unknown[] | null;
+  if (listParam) {
+    ({ data: lists } = await listsQuery);
+    activeList = lists?.find((l) => l.id === listParam) ?? null;
+    const c = companiesFor(activeList);
+    filters = c.filters;
+    ({ data: companyRows } = await c.query);
+  } else {
+    const c = companiesFor(null);
+    filters = c.filters;
+    activeList = null;
+    [{ data: lists }, { data: companyRows }] = await Promise.all([listsQuery, c.query]);
   }
-  if (activeList?.kind === "static") {
-    const { data: members } = await supabase.from("lead_list_members").select("company_id").eq("list_id", activeList.id).limit(2000);
-    q = q.in("id", [...(members ?? []).map((m) => m.company_id as string), NO_ID]);
-  }
-  q = sort === "score" ? q.order("fit_score", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false }) : q.order("created_at", { ascending: false });
-  const { data: companies } = await q.limit(500);
+  const companies = companyRows as CompanyRow[] | null;
   const canEdit = ws.role !== "viewer";
   const filtered = Object.keys(filters).length > 0 || !!activeList;
   const listHref = (id?: string) => `/app/${slug}/leads/companies${id ? `?list=${id}` : ""}`;
 
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex flex-col gap-4 p-4 sm:p-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         {canEdit ? <AddCompanyForm slug={slug} /> : <span />}
         <div className="flex flex-wrap items-center gap-2">
           {canEdit ? <ButtonLink href={`/app/${slug}/leads/import`} variant="secondary" size="sm">Import CSV</ButtonLink> : null}
@@ -99,7 +135,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
         {(lists ?? []).map((l) => (
           <span key={l.id} className={`inline-flex items-center gap-1 rounded-full py-1 pl-2.5 pr-1.5 text-xs ${activeList?.id === l.id ? "bg-fg text-surface" : "bg-hover text-fg-2"}`}>
             <Link href={listHref(l.id)} className="hover:underline">{l.name}</Link>
-            <span className="opacity-60">{l.kind === "filter" ? "filter" : "picked"}</span>
+            <span className="opacity-60">{l.kind === "filter" ? "updates itself" : "picked"}</span>
             {canEdit ? (
               <form action={deleteList}>
                 <input type="hidden" name="slug" value={slug} />
@@ -143,7 +179,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
         <EmptyState
           icon={<IconTarget />}
           title={filtered ? "No companies match" : "No companies yet"}
-          body={filtered ? "Try fewer filters." : "Find businesses on the Find tab, import a CSV, or add one by hand above."}
+          body={filtered ? "Try fewer filters." : "Find businesses on the Find tab, import a list on the Import tab, or add one by hand above."}
         />
       ) : (
         <Card className="overflow-x-auto">

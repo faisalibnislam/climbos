@@ -97,30 +97,33 @@ describe("my_workspace_summaries", () => {
 });
 
 describe("sending_domains", () => {
-  it("lets editors add and remove domains, members read, and nobody else", async () => {
-    const [row] = await q<{ id: string; domain: string; status: string; created_by: string }>(
-      { userId: owner },
-      "insert into public.sending_domains (workspace_id, domain, from_local) values ($1, 'Mail.Acme.test', 'Hello') returning id, domain, status, created_by",
+  it("lets the admin console add domains, members read, and nobody else write", async () => {
+    // Sending domains are set up from the admin console (migration 20261129320000): members can't write them.
+    await expect(
+      q({ userId: owner }, "insert into public.sending_domains (workspace_id, domain, from_local) values ($1, 'x.acme.test', 'hello')", [ws]),
+    ).rejects.toThrow(/permission denied/);
+    const [row] = await svc<{ id: string; domain: string; status: string }>(
+      "insert into public.sending_domains (workspace_id, domain, from_local) values ($1, 'Mail.Acme.test', 'Hello') returning id, domain, status",
       [ws],
     );
-    expect(row).toMatchObject({ domain: "mail.acme.test", status: "not_started", created_by: owner });
+    expect(row).toMatchObject({ domain: "mail.acme.test", status: "not_started" });
     expect(await q({ userId: viewer }, "select id from public.sending_domains where id = $1", [row!.id])).toHaveLength(1);
     expect(await q({ userId: rival }, "select id from public.sending_domains where id = $1", [row!.id])).toHaveLength(0);
-    await expect(q({ userId: viewer }, "insert into public.sending_domains (workspace_id, domain) values ($1, 'x.acme.test')", [ws])).rejects.toThrow(/row-level security/);
-    await expect(q({ userId: rival }, "insert into public.sending_domains (workspace_id, domain) values ($1, 'x.acme.test')", [ws])).rejects.toThrow(/row-level security/);
-    expect(await q({ userId: viewer }, "delete from public.sending_domains where id = $1 returning id", [row!.id])).toHaveLength(0);
+    await expect(q({ userId: viewer }, "insert into public.sending_domains (workspace_id, domain) values ($1, 'x.acme.test')", [ws])).rejects.toThrow(/permission denied/);
+    await expect(q({ userId: owner }, "delete from public.sending_domains where id = $1 returning id", [row!.id])).rejects.toThrow(/permission denied/);
     const [audit] = await svc<{ n: number }>("select count(*)::int as n from public.audit_log where action = 'sending_domain.added'");
     expect(audit!.n).toBe(1);
   });
 
   it("only lets the server record status, and checks domains and addresses", async () => {
-    const [row] = await q<{ id: string }>({ userId: owner }, "insert into public.sending_domains (workspace_id, domain) values ($1, 'news.acme.test') returning id", [ws]);
+    const [row] = await svc<{ id: string }>("insert into public.sending_domains (workspace_id, domain) values ($1, 'news.acme.test') returning id", [ws]);
     await expect(q({ userId: owner }, "update public.sending_domains set status = 'verified', verified_at = now() where id = $1", [row!.id])).rejects.toThrow(/permission denied/);
     await expect(q({ userId: owner }, "update public.sending_domains set records = '[]' where id = $1", [row!.id])).rejects.toThrow(/permission denied/);
-    await q({ userId: owner }, "update public.sending_domains set from_local = 'Team' where id = $1", [row!.id]);
-    await expect(q({ userId: owner }, "update public.sending_domains set from_local = 'no spaces' where id = $1", [row!.id])).rejects.toThrow(/check constraint/);
+    await expect(q({ userId: owner }, "update public.sending_domains set from_local = 'team' where id = $1", [row!.id])).rejects.toThrow(/permission denied/);
+    await svc("update public.sending_domains set from_local = 'Team' where id = $1", [row!.id]);
+    await expect(svc("update public.sending_domains set from_local = 'no spaces' where id = $1", [row!.id])).rejects.toThrow(/check constraint/);
     for (const bad of ["acme", "-acme.test", "acme..test", "http://acme.test", "a".repeat(64) + ".test"]) {
-      await expect(q({ userId: owner }, "insert into public.sending_domains (workspace_id, domain) values ($1, $2)", [ws, bad])).rejects.toThrow(/check constraint/);
+      await expect(svc("insert into public.sending_domains (workspace_id, domain) values ($1, $2)", [ws, bad])).rejects.toThrow(/check constraint/);
     }
     await expect(svc("update public.sending_domains set status = 'verified' where id = $1", [row!.id])).rejects.toThrow(/check constraint/);
     await expect(svc("update public.sending_domains set domain = 'other.test' where id = $1", [row!.id])).rejects.toThrow(/can't be moved/);
@@ -141,7 +144,7 @@ describe("sending_domains", () => {
 
   it("goes with the workspace when it is deleted", async () => {
     const tmp = (await q<{ id: string }>({ userId: rival }, "select public.create_workspace('Temp','temp') as id"))[0]!.id;
-    await q({ userId: rival }, "insert into public.sending_domains (workspace_id, domain) values ($1, 'temp.test')", [tmp]);
+    await svc("insert into public.sending_domains (workspace_id, domain) values ($1, 'temp.test')", [tmp]);
     await svc("delete from public.workspaces where id = $1", [tmp]);
     expect(await svc("select id from public.sending_domains where workspace_id = $1", [tmp])).toHaveLength(0);
   });

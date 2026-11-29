@@ -4,7 +4,7 @@ import "@puckeditor/core/puck.css";
 import { Puck, type Data, type Overrides } from "@puckeditor/core";
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { savePageData } from "@/app/page-actions";
+import { requestPublish, savePageData } from "@/app/page-actions";
 import { buttonClass } from "@/components/ui";
 import { IconArrowUpRight, IconCheck, IconX } from "@/components/icons";
 import { pageConfig, type PageMetadata } from "@/components/landing/puck-config";
@@ -16,8 +16,13 @@ type SaveState = {
   error?: string;
   savedAt?: string;
   save: () => void;
+  publish: () => void;
+  publishing: boolean;
+  published?: string;
+  empty: boolean;
   backHref: string;
   liveHref?: string;
+  live: boolean;
 };
 
 const SaveContext = createContext<SaveState | null>(null);
@@ -32,6 +37,8 @@ function HeaderActions() {
     <div className="flex items-center gap-2 font-sans">
       {s.error ? (
         <span role="alert" className="max-w-56 truncate text-xs text-red">{s.error}</span>
+      ) : s.published ? (
+        <span role="status" className="max-w-64 truncate text-xs text-sage" title={s.published}>Sent to Approvals</span>
       ) : s.canEdit ? (
         <span className="hidden text-xs text-fg-3 sm:inline" aria-live="polite">
           {s.dirty ? "Unsaved changes" : s.savedAt ? `Saved ${new Date(s.savedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "Draft"}
@@ -48,8 +55,19 @@ function HeaderActions() {
         <IconX /> Close
       </Link>
       {s.canEdit ? (
-        <button type="button" onClick={s.save} disabled={s.saving || !s.dirty} className={buttonClass("primary", "sm")} title="Save (⌘S)">
+        <button type="button" onClick={s.save} disabled={s.saving || !s.dirty} className={buttonClass("secondary", "sm")} title="Save (⌘S)">
           <IconCheck /> {label}
+        </button>
+      ) : null}
+      {s.canEdit ? (
+        <button
+          type="button"
+          onClick={s.publish}
+          disabled={s.publishing || s.saving || s.empty}
+          className={buttonClass("primary", "sm")}
+          title={s.empty ? "Add a block first" : "Saves the draft and sends it to Approvals"}
+        >
+          {s.publishing ? "Sending…" : s.live ? "Publish changes" : "Publish"}
         </button>
       ) : null}
     </div>
@@ -83,12 +101,17 @@ export function PageEditor({
   const [error, setError] = useState<string>();
   const [savedAt, setSavedAt] = useState<string>();
   const [saving, startSaving] = useTransition();
+  const [publishing, startPublishing] = useTransition();
+  const [published, setPublished] = useState<string>();
+  const [empty, setEmpty] = useState(() => !(Array.isArray(initialData.content) && initialData.content.length));
   // Puck makes random ids while rendering, so it runs in the browser only (no server render to mismatch).
   const mounted = useSyncExternalStore(noop, () => true, () => false);
 
   const onChange = useCallback((d: Data) => {
     latest.current = d;
     setDirty(JSON.stringify(d) !== savedJson.current);
+    setEmpty(!(Array.isArray(d.content) && d.content.length));
+    setPublished(undefined);
   }, []);
 
   const save = useCallback(() => {
@@ -104,6 +127,34 @@ export function PageEditor({
       savedJson.current = JSON.stringify(snapshot);
       setSavedAt(res.savedAt);
       setDirty(JSON.stringify(latest.current) !== savedJson.current);
+    });
+  }, [canEdit, slug, id]);
+
+  // Publishing saves the latest draft first, then asks for approval of that exact version.
+  const publish = useCallback(() => {
+    if (!canEdit) return;
+    const snapshot = latest.current;
+    startPublishing(async () => {
+      if (JSON.stringify(snapshot) !== savedJson.current) {
+        const saved = await savePageData(slug, id, snapshot);
+        if (saved.error) {
+          setError(saved.error);
+          return;
+        }
+        savedJson.current = JSON.stringify(snapshot);
+        setSavedAt(saved.savedAt);
+        setDirty(false);
+      }
+      const fd = new FormData();
+      fd.set("slug", slug);
+      fd.set("id", id);
+      const res = await requestPublish(undefined, fd);
+      if (res?.error) {
+        setError(res.error);
+        return;
+      }
+      setError(undefined);
+      setPublished(res?.ok ?? "Sent to Approvals.");
     });
   }, [canEdit, slug, id]);
 
@@ -127,8 +178,8 @@ export function PageEditor({
   }, [save, dirty]);
 
   const ctx = useMemo<SaveState>(
-    () => ({ canEdit, dirty, saving, error, savedAt, save, backHref: `/app/${slug}/pages/${id}`, liveHref: live ? path : undefined }),
-    [canEdit, dirty, saving, error, savedAt, save, slug, id, live, path],
+    () => ({ canEdit, dirty, saving, error, savedAt, save, publish, publishing, published, empty, live, backHref: `/app/${slug}/pages/${id}`, liveHref: live ? path : undefined }),
+    [canEdit, dirty, saving, error, savedAt, save, publish, publishing, published, empty, slug, id, live, path],
   );
 
   return (
@@ -152,6 +203,11 @@ export function PageEditor({
               { width: 1280, height: "auto", label: "Desktop", icon: "Monitor" },
             ]}
           />
+          {empty && canEdit ? (
+            <div className="pointer-events-none fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-lg border border-line bg-surface px-4 py-2.5 text-center text-[13px] text-fg-2 shadow-md">
+              Your page is empty. Drag a block from the left onto the page to start, for example a Hero, then a Lead form.
+            </div>
+          ) : null}
         </SaveContext.Provider>
       ) : (
         <p className="m-auto text-[13px] text-fg-3">Opening the editor…</p>

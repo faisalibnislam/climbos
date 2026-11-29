@@ -25,6 +25,17 @@ const c = (over: Partial<Contact>): Contact => ({ ...base, ...over });
 const ok = { suppressed: false };
 
 describe("eligibility", () => {
+  it("counts an opt-in only for the channels it was recorded on", () => {
+    const c: Contact = { ...base, consent: "opted_in", phone: "+447700900123", marketingChannels: ["email"] };
+    expect(eligibility(c, "email", { suppressed: false }).ok).toBe(true);
+    expect(eligibility(c, "sms", { suppressed: false })).toEqual({ ok: false, reason: expect.stringMatching(/opt in to text messages/) });
+    expect(eligibility({ ...c, marketingChannels: ["email", "whatsapp"] }, "whatsapp", { suppressed: false }).ok).toBe(true);
+    // An enquiry form leaves no marketing channel: not eligible even if consent says opted_in.
+    expect(eligibility({ ...c, marketingChannels: [] }, "email", { suppressed: false }).ok).toBe(false);
+    // SMS opt-in without email consent still allows SMS.
+    expect(eligibility({ ...c, consent: "none", marketingChannels: ["sms"] }, "sms", { suppressed: false }).ok).toBe(true);
+  });
+
   type Row = [string, Partial<Contact>, "email" | "sms" | "whatsapp", { suppressed: boolean; sharedDomain?: boolean }, boolean];
   const rows: Row[] = [
     ["opted-in consumer, email", {}, "email", ok, true],

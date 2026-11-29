@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
 
   let saved: { key?: string; data?: NodeSavedState; slug?: string; nonce?: string } = {};
   try {
-    saved = raw ? (JSON.parse(open(raw)) as typeof saved) : {};
+    saved = raw ? (JSON.parse(open(raw, "cookie:bluesky-oauth")) as typeof saved) : {};
   } catch {
     saved = {};
   }

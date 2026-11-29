@@ -71,5 +71,6 @@ export {
   type SegmentSummary,
 } from "./rfm";
 export { parseDelimited, parseFeedbackCsv, parseRating, parseDate, type FeedbackCsv, type FeedbackRow } from "./csv";
-export { plainSummary, plainSummariser, summaryPrompt, type SummaryContext, type ThemeSummariser } from "./summary";
+export { plainSummary, plainSummariser, summaryPrompt, summaryStats, type SummaryContext, type ThemeSummariser } from "./summary";
 export { monthOf, weekOf, periodOf, periodRange, monthRange, type Grain } from "./dates";
+export { fenceData, looksLikeInjection } from "./fence";

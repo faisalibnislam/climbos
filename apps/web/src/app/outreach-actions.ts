@@ -1,7 +1,8 @@
 "use server";
 
-// Outreach: how mail goes out (climbOS managed sending, or the owner's own
-// Gmail or Outlook, connected with one click), outreach settings, and batches
+// Outreach: how mail goes out (the owner's own Gmail or Outlook, connected with
+// one click; climbOS managed sending only while the platform setting
+// outreach_managed_enabled is on, which it is not by default), outreach settings, and batches
 // (build from a list, write the emails, ask the owner to approve, cancel).
 // Sending itself only happens in the worker, and only for batches the owner
 // approved. Nothing here shows or takes anything technical.
@@ -12,6 +13,8 @@ import { missingCounts, stepsProblem, type OutreachStep, type OutreachVars } fro
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
+import { userMessage } from "@/lib/db-errors";
+import { managedOutreachEnabled } from "@/lib/outreach-managed";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const str = (fd: FormData, k: string, max = 10_000) => String(fd.get(k) ?? "").slice(0, max);
@@ -26,7 +29,7 @@ async function member(slug: string, need: "editor" | "owner") {
 
 // ---------- the sending mailbox ----------
 
-/** Back to climbOS managed sending. Waiting approval requests expire (who the mail is from changed). */
+/** Disconnects the owner's mailbox. Waiting approval requests expire (who the mail is from changed). */
 export async function disconnectMailbox(fd: FormData): Promise<void> {
   const r = await member(str(fd, "slug", 100), "owner");
   if ("error" in r) return;
@@ -71,7 +74,7 @@ export async function createBatch(_: FormState, fd: FormData): Promise<FormState
     list_in: list,
     verified_only: fd.get("include_unverified") !== "on",
   });
-  if (error || !data) return { error: error?.message ?? "We couldn't build the batch." };
+  if (error || !data) return { error: userMessage(error, "We couldn't build the batch.") };
   redirect(`/app/${r.ws.slug}/leads/outreach/${String(data)}`);
 }
 
@@ -102,7 +105,7 @@ export async function saveBatch(_: FormState, fd: FormData): Promise<FormState> 
     .eq("id", id)
     .eq("workspace_id", r.ws.id)
     .select("id");
-  if (error) return { error: error.message };
+  if (error) return { error: userMessage(error, "We couldn't save the batch.") };
   if (!data?.length) return { error: "This batch can't be changed any more." };
   refresh();
   return { ok: "Saved." };
@@ -127,11 +130,19 @@ export async function requestBatchApproval(_: FormState, fd: FormData): Promise<
     const [v, n] = missing[0]!;
     return { error: `${n} ${n === 1 ? "person has" : "people have"} no ${v.replace("_", " ")}. Add a fallback, like {{${v}|there}}, or remove them.` };
   }
+  // With managed sending switched off, a batch can only go out from a connected mailbox.
+  if (!(await managedOutreachEnabled())) {
+    const { data: sending } = await supabase.rpc("outreach_sending", { ws: r.ws.id });
+    if ((sending as { mode?: string } | null)?.mode !== "own") {
+      return { error: "Connect your Gmail or Outlook first, then send the batch for approval.", link: `/app/${r.ws.slug}/leads/outreach` };
+    }
+  }
   const { error } = await supabase.rpc("request_outreach_approval", { b: id });
   if (error) {
     // The postal address comes from the business profile: point there.
-    if (/Business profile/.test(error.message)) return { error: error.message, link: `/app/${r.ws.slug}/settings` };
-    return { error: error.message };
+    const message = userMessage(error, "We couldn't send the batch for approval.");
+    if (/Business profile/.test(message)) return { error: message, link: `/app/${r.ws.slug}/settings` };
+    return { error: message };
   }
   refresh();
   return { ok: "Sent to Approvals. Nothing is emailed until the workspace owner approves it.", link: `/app/${r.ws.slug}/approvals` };

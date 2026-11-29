@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { verifyUnsubscribeToken, type Contact } from "@climbos/messaging";
 import {
   DRY_RUN_REASON,
+  DRY_RUN_WAIT,
   defaultSender,
   runJourneys,
   type ClaimedEnrollment,
@@ -120,16 +121,20 @@ const deps = (store: RunnerStore, sender: RunnerSender) => ({
 });
 
 describe("journey runner", () => {
-  it("defaults to a dry run that marks receipts skipped and still moves on", async () => {
+  it("defaults to a dry run that never uses up a step: the step waits until sending is on", async () => {
     expect(defaultSender({})).toEqual({ mode: "dry_run" });
     expect(defaultSender({ RESEND_API_KEY: "re_x" }).mode).toBe("dry_run");
+    expect(DRY_RUN_REASON).toBe("sending not enabled");
     const f = fakeStore({});
     const out = await runJourneys(deps(f.store, { mode: "dry_run" }));
-    expect(out).toMatchObject({ claimed: 1, sent: 0, skipped: 1 });
-    expect(f.receipts).toHaveLength(1);
-    expect(f.receipts[0]).toMatchObject({ status: "skipped", reason: DRY_RUN_REASON, subject: "Welcome, Ana", toAddress: "ana@example.com" });
-    // Next step is two days later.
-    expect(f.enrollmentUpdates.at(-1)?.patch.nextSendAt).toBe(new Date(NOW.getTime() + 48 * HOUR).toISOString());
+    expect(out).toMatchObject({ claimed: 1, sent: 0, skipped: 0, deferred: 1 });
+    expect(f.receipts).toHaveLength(0);
+    expect(f.enrollmentUpdates.at(-1)?.patch).toMatchObject({ nextSendAt: new Date(NOW.getTime() + HOUR).toISOString(), stateReason: DRY_RUN_WAIT, attempts: 0 });
+    // Switching sending on later sends that same first step.
+    const { sender, sent } = liveSender();
+    await runJourneys(deps(f.store, sender));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.subject).toBe("Welcome, Ana");
   });
 
   it("writes the receipt before sending, with footer, one-click headers and a valid unsubscribe link", async () => {
@@ -245,7 +250,7 @@ describe("journey runner", () => {
       journey: journey({ steps: [journey().steps[0]] }),
       receipts: [],
     });
-    await runJourneys(deps(done.store, { mode: "dry_run" }));
+    await runJourneys(deps(done.store, liveSender().sender));
     expect(done.enrollmentUpdates.at(-1)?.patch).toMatchObject({ state: "completed", nextSendAt: null });
   });
 
@@ -262,6 +267,44 @@ describe("journey runner", () => {
       return original(id);
     };
     const out = await runJourneys(deps(f.store, { mode: "dry_run" }));
-    expect(out).toMatchObject({ claimed: 2, failed: 1, skipped: 1 });
+    expect(out).toMatchObject({ claimed: 2, failed: 1, deferred: 1 });
+    // A storage error defers without counting an attempt.
+    expect(f.enrollmentUpdates.find((u) => u.id === "e1")?.patch).toMatchObject({ nextSendAt: new Date(NOW.getTime() + HOUR / 4).toISOString() });
+    expect(f.enrollmentUpdates.find((u) => u.id === "e1")?.patch.attempts).toBeUndefined();
+  });
+
+  it("counts only real failures: a failed send adds one, a sent step resets, and five in a row stop it", async () => {
+    const failing: RunnerSender = { mode: "live", provider: "fake", email: async () => Promise.reject(new Error("resend returned 500: boom")) };
+    const f = fakeStore({ enrollments: [{ id: "e1", workspaceId: "w1", journeyId: "j1", contactId: "c1", startedAt: NOW.toISOString(), attempts: 2 }] });
+    await runJourneys(deps(f.store, failing));
+    expect(f.enrollmentUpdates.at(-1)?.patch.attempts).toBe(3);
+
+    const ok = fakeStore({ enrollments: [{ id: "e1", workspaceId: "w1", journeyId: "j1", contactId: "c1", startedAt: NOW.toISOString(), attempts: 3 }] });
+    await runJourneys(deps(ok.store, liveSender().sender));
+    expect(ok.enrollmentUpdates.at(-1)?.patch.attempts).toBe(0);
+
+    // Waiting for the next step isn't a failure either: many claims in a row never stop it.
+    const waiting = fakeStore({ enrollments: [{ id: "e1", workspaceId: "w1", journeyId: "j1", contactId: "c1", startedAt: NOW.toISOString(), attempts: 0 }] });
+    for (let i = 0; i < 8; i++) await runJourneys(deps(waiting.store, liveSender().sender));
+    expect(waiting.enrollmentUpdates.some((u) => u.patch.state === "failed")).toBe(false);
+
+    const tooMany = fakeStore({ enrollments: [{ id: "e1", workspaceId: "w1", journeyId: "j1", contactId: "c1", startedAt: NOW.toISOString(), attempts: 5 }] });
+    const { sender, sent } = liveSender();
+    await runJourneys(deps(tooMany.store, sender));
+    expect(sent).toHaveLength(0);
+    expect(tooMany.enrollmentUpdates.at(-1)?.patch).toMatchObject({ state: "failed" });
+  });
+
+  it("applies the shared-domain rules only when sending from the shared domain", async () => {
+    // A legitimate-interest business contact: not on the shared domain, fine from the workspace's own.
+    const li = contact({ consent: "legitimate_interest", kind: "business" });
+    const shared = fakeStore({ contact: li });
+    const a = liveSender();
+    await runJourneys(deps(shared.store, a.sender));
+    expect(a.sent).toHaveLength(0);
+    const own = fakeStore({ contact: li, journey: journey({ fromEmail: "hello@acme.test" }) });
+    const b = liveSender();
+    await runJourneys(deps(own.store, b.sender));
+    expect(b.sent).toHaveLength(1);
   });
 });

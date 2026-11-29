@@ -41,6 +41,19 @@ describe("templates", () => {
     expect(composeEmails(steps, {}, footer)).toEqual({ missing: ["company"] });
     expect(missingCounts(steps, [{}, { company: "x" }, {}])).toEqual({ company: 2 });
   });
+
+  it("says in the first email where the address was found", () => {
+    const steps = [{ subject: "Hi", body: "Hello" }, { body: "Again", delay_days: 3 }];
+    const vars = { notice: "I found your work address on https://smile.co.uk/team." } as Record<string, string>;
+    const r = composeEmails(steps, vars, footer);
+    expect(r).toEqual({
+      subject: "Hi",
+      bodies: [
+        "Hello\n\n--\nAnn at Acme\n1 High Street, Leeds\n\nI found your work address on https://smile.co.uk/team.",
+        "Again\n\n--\nAnn at Acme\n1 High Street, Leeds",
+      ],
+    });
+  });
 });
 
 describe("bridge", () => {

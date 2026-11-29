@@ -1,11 +1,13 @@
 "use server";
 
 import { createHash, randomBytes } from "node:crypto";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
+import { appOrigin } from "@/lib/app-url";
+import { expireLandingPages } from "@/lib/landing-cache";
 import { createClient, currentUser } from "@/lib/supabase/server";
-import { isMissingColumn, validTimeZone } from "@/lib/business-profile";
+import { isMissingColumn, MAX_BRAND_COLORS, normaliseColor, validTimeZone } from "@/lib/business-profile";
+import { pathWorkspace } from "@/lib/content-media";
 import { slugify, workspaceBySlug } from "@/lib/workspaces";
 
 export type FormState = { error?: string; ok?: string; link?: string } | undefined;
@@ -108,23 +110,74 @@ export async function saveBusinessProfile(_: FormState, fd: FormData): Promise<F
     goal: text(fd, "goal", 300) || null,
     updated_at: new Date().toISOString(),
   };
-  let { error } = await supabase
-    .from("business_profiles")
-    .update({ ...base, ...sender })
-    .eq("workspace_id", ws.id);
-  if (isMissingColumn(error)) ({ error } = await supabase.from("business_profiles").update(base).eq("workspace_id", ws.id));
+  const brand = brandFields(fd, ws.id);
+  if ("error" in brand) return brand;
+  // Newest columns first; a database without them yet still saves the rest.
+  let error = null as { code?: string } | null;
+  for (const row of [{ ...base, ...sender, ...brand }, { ...base, ...sender }, base]) {
+    ({ error } = await supabase.from("business_profiles").update(row).eq("workspace_id", ws.id));
+    if (!isMissingColumn(error)) break;
+  }
   if (error) return { error: "We couldn't save the profile. Please try again." };
+
+  // The business name is the workspace's name, which only owners change.
+  const name = text(fd, "business_name", 80);
+  if (fd.has("business_name") && ws.role === "owner" && name && name !== ws.name) {
+    const { error: nameError } = await supabase.from("workspaces").update({ name }).eq("id", ws.id);
+    if (nameError) return { error: "We saved the profile but couldn't change the business name. Please try again." };
+  }
+  // Live landing pages show the business name, sender name and postal address.
+  expireLandingPages(ws.slug);
   refresh();
   return { ok: "Saved" };
 }
 
+/** Logo and brand colours from the business profile form. */
+function brandFields(fd: FormData, workspaceId: string): { error: string } | { logo_path: string | null; brand_colors: string[] } {
+  const logo = text(fd, "logo_path", 260);
+  if (logo && pathWorkspace(logo) !== workspaceId.toLowerCase()) return { error: "That logo didn't upload properly. Please upload it again." };
+  const colors: string[] = [];
+  for (const raw of fd.getAll("brand_colors")) {
+    const c = normaliseColor(String(raw));
+    if (c && !colors.includes(c)) colors.push(c);
+  }
+  return { logo_path: logo || null, brand_colors: colors.slice(0, MAX_BRAND_COLORS) };
+}
+
+/** Just the sender details, from the prompt shown before the first email goes out. */
+export async function saveSenderDetails(_: FormState, fd: FormData): Promise<FormState> {
+  const ws = await workspaceBySlug(text(fd, "slug", 60));
+  if (!ws) return { error: "Workspace not found." };
+  if (ws.role === "viewer") return { error: "Ask an owner or editor to add these details." };
+  const sender = senderFields(fd);
+  if ("error" in sender) return sender;
+  if (!sender.postal_address) return { error: "Add your postal address. Every marketing email has to show one." };
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("business_profiles")
+    .update({ ...sender, updated_at: new Date().toISOString() })
+    .eq("workspace_id", ws.id);
+  if (error) return { error: "We couldn't save these details. Please try again." };
+  // Landing page footers show the sender name and postal address.
+  expireLandingPages(ws.slug);
+  refresh();
+  return { ok: "Saved. Your emails will use these details." };
+}
+
 export async function decideApproval(fd: FormData): Promise<void> {
   const supabase = await createClient();
-  await supabase.rpc("decide_approval", {
-    approval_id: text(fd, "id", 60),
-    approve: text(fd, "decision", 10) === "approve",
-    note: text(fd, "note", 500) || null,
-  });
+  const id = text(fd, "id", 60);
+  const [{ error }, { data: approval }] = await Promise.all([
+    supabase.rpc("decide_approval", {
+      approval_id: id,
+      approve: text(fd, "decision", 10) === "approve",
+      note: text(fd, "note", 500) || null,
+    }),
+    supabase.from("approvals").select("kind, workspaces(slug)").eq("id", id).maybeSingle(),
+  ]);
+  // An approved page version goes live now, so the cached public page expires.
+  const wsSlug = (approval?.workspaces as { slug?: string } | null)?.slug;
+  if (!error && approval?.kind === "page.publish" && wsSlug) expireLandingPages(wsSlug);
   refresh();
 }
 
@@ -147,8 +200,8 @@ export async function inviteMember(_: FormState, fd: FormData): Promise<FormStat
   });
   if (error) return { error: "We couldn't create the invite. Please try again." };
 
-  const h = await headers();
-  const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
+  // From APP_URL, not the Host header, so a forged Host can't put another site in the link.
+  const origin = appOrigin();
   refresh();
   return {
     ok: `Invite ready for ${email}. Copy the link and send it to them. It works once and expires in 7 days.`,

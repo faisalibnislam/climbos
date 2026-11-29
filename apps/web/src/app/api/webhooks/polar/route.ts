@@ -9,6 +9,7 @@ import {
   parsePolarEvent,
   parseSubscription,
   planForProduct,
+  refundedShare,
   productMap,
   verifyPolarWebhook,
   workspaceFrom,
@@ -21,6 +22,8 @@ import {
 //   past_due/paused/resumed/cycled
 //     -> apply_subscription(): plan, status, period, credits for the period
 //   order.paid for a credit pack -> add_topup_credits(), once per order
+//   order.refunded for a credit pack -> refund_topup_credits(): takes back the
+//     refunded share of its credits (never below a zero balance)
 // Polar retries any non-2xx (or no answer within 10 s) up to 10 times and
 // disables the endpoint after 10 failed events in a row, so storage problems
 // answer 5xx and events we can't use answer 200. Writes go through
@@ -50,7 +53,7 @@ export async function POST(request: NextRequest) {
   const admin = createAdminClient();
   if (!admin) return NextResponse.json({ error: "Storage is not configured." }, { status: 503 });
 
-  const handled = (SUBSCRIPTION_EVENTS as readonly string[]).includes(event.type) || event.type === "order.paid";
+  const handled = (SUBSCRIPTION_EVENTS as readonly string[]).includes(event.type) || event.type === "order.paid" || event.type === "order.refunded";
   const ws = handled ? await resolveWorkspace(admin, event) : null;
 
   // Keep a trimmed summary only: no names, addresses or payment details.
@@ -87,6 +90,14 @@ async function resolveWorkspace(admin: SupabaseClient, event: PolarEvent): Promi
 async function handle(admin: SupabaseClient, event: PolarEvent, ws: string): Promise<"done" | "ignored" | "error"> {
   const products = await productMap();
   const customer = customerFrom(event.data);
+
+  if (event.type === "order.refunded") {
+    const order = parseOrder(event.data);
+    const share = refundedShare(event.data);
+    if (!order || share === null || !packForProduct(products, order.productId)) return "ignored";
+    const { error } = await admin.rpc("refund_topup_credits", { ws, order_id: order.orderId, refunded_share: share });
+    return error ? "error" : "done";
+  }
 
   if (event.type === "order.paid") {
     const order = parseOrder(event.data);

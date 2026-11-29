@@ -3,7 +3,12 @@
 //
 // It is a plain function with its storage and sender injected, so it can run
 // in the worker, a cron route or a test. Nothing is sent unless a live sender
-// is passed: the default is a dry run that marks receipts "skipped".
+// is passed. The default is a dry run, which never uses up a step: each due
+// step waits (deferred an hour at a time) until sending is switched on.
+//
+// attempts counts real failures only (a send the provider refused or that
+// threw); it goes back to 0 whenever a step goes out or simply waits. A
+// storage error defers the enrollment without counting.
 import {
   eligibility,
   idempotencyKey,
@@ -37,6 +42,7 @@ export type ClaimedEnrollment = {
   journeyId: string;
   contactId: string;
   startedAt: string;
+  /** Failed sends in a row. */
   attempts: number;
 };
 
@@ -81,7 +87,7 @@ export interface RunnerStore {
   /** Updates the enrollment and releases its lease. */
   updateEnrollment(
     id: string,
-    patch: { state?: "active" | "completed" | "stopped" | "failed"; stateReason?: string | null; nextSendAt: string | null },
+    patch: { state?: "active" | "completed" | "stopped" | "failed"; stateReason?: string | null; nextSendAt: string | null; attempts?: number },
   ): Promise<void>;
   pauseJourney(id: string, reason: string): Promise<void>;
 }
@@ -91,6 +97,8 @@ export type RunnerSender =
   | { mode: "live"; provider: string; email: Sender["email"] };
 
 export const DRY_RUN_REASON = "sending not enabled";
+/** Why a step waits while journeys are a dry run. */
+export const DRY_RUN_WAIT = "Sending isn't switched on yet, so this step is waiting. Nothing was sent.";
 
 /** Live Resend sending only when RESEND_API_KEY and a from address are set; otherwise a dry run. */
 export function defaultSender(env: Record<string, string | undefined> = process.env): RunnerSender {
@@ -110,8 +118,10 @@ export type RunnerDeps = {
   now?: () => Date;
   limit?: number;
   limits?: { maxPerDay?: number; maxBounceRate?: number; maxComplaintRate?: number };
-  /** Attempts per enrollment before it is marked failed. */
+  /** Failed sends in a row before an enrollment is marked failed. */
   maxAttempts?: number;
+  /** True when the host is shutting down: no further enrollment is started (their leases run out and a later run takes them). */
+  shouldStop?: () => boolean;
 };
 
 export type RunSummary = {
@@ -136,6 +146,7 @@ export async function runJourneys(deps: RunnerDeps): Promise<RunSummary> {
   const journeys = new Map<string, RunnerJourney | null>();
 
   for (const enrollment of claimed) {
+    if (deps.shouldStop?.()) break;
     try {
       if (!journeys.has(enrollment.journeyId)) journeys.set(enrollment.journeyId, await deps.store.loadJourney(enrollment.journeyId));
       const journey = journeys.get(enrollment.journeyId) ?? null;
@@ -143,6 +154,7 @@ export async function runJourneys(deps: RunnerDeps): Promise<RunSummary> {
       // A pause during this run applies to the rest of the batch.
       if (journey && summary.paused.includes(journey.id)) journey.status = "paused";
     } catch (err) {
+      // Storage or runner trouble, not the contact's: wait and try again, without counting an attempt.
       summary.failed++;
       await deps.store
         .updateEnrollment(enrollment.id, {
@@ -169,7 +181,7 @@ async function runOne(
     summary.deferred++;
     return;
   }
-  if (e.attempts > (deps.maxAttempts ?? 5)) {
+  if (e.attempts >= (deps.maxAttempts ?? 5)) {
     await store.updateEnrollment(e.id, { state: "failed", stateReason: "Too many failed attempts.", nextSendAt: null });
     summary.stopped++;
     return;
@@ -185,7 +197,7 @@ async function runOne(
     return;
   }
   if (!plan.due) {
-    await store.updateEnrollment(e.id, { nextSendAt: plan.at?.toISOString() ?? null });
+    await store.updateEnrollment(e.id, { nextSendAt: plan.at?.toISOString() ?? null, attempts: 0 });
     summary.deferred++;
     return;
   }
@@ -211,8 +223,9 @@ async function runOne(
     idempotencyKey: key,
   };
 
-  // 1. Eligibility, checked again at send time.
-  const ok = eligibility(contact, journey.channel, { suppressed });
+  // 1. Eligibility, checked again at send time. Only the shared climbOS
+  // domain has the stricter rules; the workspace's own verified domain doesn't.
+  const ok = eligibility(contact, journey.channel, { suppressed, sharedDomain: !journey.fromEmail?.trim() });
   if (!ok.ok) {
     await store.insertReceipt({ ...base, subject: null, status: "skipped", reason: ok.reason });
     await store.updateEnrollment(e.id, { state: "stopped", stateReason: ok.reason, nextSendAt: null });
@@ -232,7 +245,7 @@ async function runOne(
   }
   const cap = sendGuard({ ...stats, windowHours: 24 }, deps.limits);
   if (!cap.ok) {
-    await store.updateEnrollment(e.id, { nextSendAt: new Date(now().getTime() + HOUR).toISOString(), stateReason: cap.reason });
+    await store.updateEnrollment(e.id, { nextSendAt: new Date(now().getTime() + HOUR).toISOString(), stateReason: cap.reason, attempts: 0 });
     summary.deferred++;
     return;
   }
@@ -243,6 +256,13 @@ async function runOne(
     await store.insertReceipt({ ...base, subject: null, status: "skipped", reason });
     summary.skipped++;
     await reschedule(deps, now, e, journey, receipts, step.id, "skipped", summary);
+    return;
+  }
+
+  // Dry run: the step waits until sending is on; nothing is written or used up.
+  if (deps.sender.mode === "dry_run") {
+    await store.updateEnrollment(e.id, { nextSendAt: new Date(now().getTime() + HOUR).toISOString(), stateReason: DRY_RUN_WAIT, attempts: 0 });
+    summary.deferred++;
     return;
   }
 
@@ -274,13 +294,7 @@ async function runOne(
     return;
   }
 
-  // 6. Send (or record the dry run).
-  if (deps.sender.mode === "dry_run") {
-    await store.updateReceipt(receipt.id, { status: "skipped", reason: DRY_RUN_REASON });
-    summary.skipped++;
-    await reschedule(deps, now, e, journey, receipts, step.id, "skipped", summary);
-    return;
-  }
+  // 6. Send.
   try {
     const address = journey.fromEmail?.trim() || deps.fromEmail;
     const from = journey.fromName ? `${journey.fromName.replace(/[<>"\r\n]/g, "")} <${address}>` : address;
@@ -305,8 +319,8 @@ async function runOne(
     await reschedule(deps, now, e, journey, receipts, step.id, "sent", summary);
   } catch (err) {
     await store.updateReceipt(receipt.id, { status: "failed", reason: message(err) });
-    // Try again later with the same idempotency key.
-    await store.updateEnrollment(e.id, { nextSendAt: new Date(now().getTime() + HOUR / 2).toISOString(), stateReason: message(err) });
+    // A real failure: count it, and try again later with the same idempotency key.
+    await store.updateEnrollment(e.id, { nextSendAt: new Date(now().getTime() + HOUR / 2).toISOString(), stateReason: message(err), attempts: e.attempts + 1 });
     summary.failed++;
   }
 }
@@ -328,11 +342,11 @@ async function reschedule(
   ];
   const plan = schedule(journey, new Date(e.startedAt), progressOf(next), {}, now());
   if (plan.done) {
-    await deps.store.updateEnrollment(e.id, { state: "completed", stateReason: null, nextSendAt: null });
+    await deps.store.updateEnrollment(e.id, { state: "completed", stateReason: null, nextSendAt: null, attempts: 0 });
     summary.completed++;
     return;
   }
-  await deps.store.updateEnrollment(e.id, { stateReason: null, nextSendAt: (plan.at ?? now()).toISOString() });
+  await deps.store.updateEnrollment(e.id, { stateReason: null, nextSendAt: (plan.at ?? now()).toISOString(), attempts: 0 });
 }
 
 function progressOf(receipts: ReceiptRow[]): { stepId: string; sentAt: string; opened?: boolean }[] {

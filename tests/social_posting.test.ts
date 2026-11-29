@@ -188,7 +188,10 @@ describe("mark_post_result", () => {
     await expect(mark(id, [{ network: "x", status: "posted" }])).rejects.toThrow(/Unknown result/);
     await expect(run(SERVICE, "select public.mark_post_result($1, '{}'::jsonb)", [id])).rejects.toThrow(/list/);
     await run(SERVICE, "update public.content_items set status = 'cancelled' where id = $1", [id]);
-    await expect(mark(id, [{ network: "x", status: "failed", error: "e" }])).rejects.toThrow(/Only scheduled/);
+    // A post taken back while it was being posted: a failure isn't recorded, but nothing raises
+    // (a channel that went out must still be recordable; see tests/worker_safety.test.ts).
+    expect(await mark(id, [{ network: "x", status: "failed", error: "e" }])).toBe("unscheduled");
+    expect((await all(SERVICE, "select 1 from public.post_attempts where content_id = $1", [id])).length).toBe(0);
   });
 
   it("ignores a connection from another workspace", async () => {

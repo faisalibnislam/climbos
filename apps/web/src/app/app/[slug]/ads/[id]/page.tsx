@@ -10,6 +10,7 @@ import { workspaceBySlug } from "@/lib/workspaces";
 import { PLATFORM_LABEL, STATUS, type AccountOption, type CampaignInput, type CampaignStatus } from "@/lib/ads";
 import { PageHeader, PageSkeleton } from "../../page-header";
 import { CampaignBuilder } from "../campaign-builder";
+import { LaunchHoldCard } from "./launch-hold";
 import { BudgetForm, ResumeForm } from "../forms";
 import { SpendBar } from "../spend";
 
@@ -49,6 +50,7 @@ type Row = {
   pause_requested_at: string | null;
   pause_reason: string | null;
   last_error: string | null;
+  launch_hold: string | null;
   last_dry_run: { at: string; note: string; calls: { method: string; url: string; body: unknown }[] } | null;
 };
 
@@ -119,7 +121,10 @@ async function CampaignContent({ params, searchParams }: Props) {
             budget, cap, dates, audience and ads. Editing it cancels the request.
           </Card>
         ) : null}
-        {c.last_error ? <Card className="p-4 text-[13px] text-red">{c.last_error}</Card> : null}
+        {c.launch_hold ? (
+          <LaunchHoldCard slug={slug} id={c.id} isOwner={ws.role === "owner"} canStartFresh={c.status === "draft" || c.status === "pending" || c.status === "approved"} />
+        ) : null}
+        {c.last_error && c.last_error !== c.launch_hold ? <Card className="p-4 text-[13px] text-red">{c.last_error}</Card> : null}
 
         {launched || c.status === "approved" ? (
           <Card className="flex flex-col gap-4 p-5">
@@ -155,20 +160,11 @@ async function CampaignContent({ params, searchParams }: Props) {
         ) : null}
 
         {c.last_dry_run ? (
-          <Card className="flex flex-col gap-2 p-5">
-            <h2 className="text-[15px]">Dry run</h2>
-            <p className="text-[13px] text-fg-2">{c.last_dry_run.note}</p>
-            <details className="text-xs">
-              <summary className="cursor-pointer text-fg-2">The {c.last_dry_run.calls.length} calls climbOS would make</summary>
-              <ol className="mt-2 flex flex-col gap-2">
-                {c.last_dry_run.calls.map((call, i) => (
-                  <li key={i} className="rounded-md bg-surface-2 p-2">
-                    <p className="font-mono">{call.method} {call.url.replace(/^https:\/\/[^/]+/, "")}</p>
-                    <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all font-mono text-fg-3">{JSON.stringify(call.body, null, 2)}</pre>
-                  </li>
-                ))}
-              </ol>
-            </details>
+          <Card className="flex flex-col gap-1 p-5">
+            <h2 className="text-[15px]">Practice launch</h2>
+            <p className="text-[13px] text-fg-2">
+              This ad account isn&apos;t connected yet, so climbOS checked the campaign without spending anything. Connect the account in Ad accounts to launch it for real.
+            </p>
           </Card>
         ) : null}
 

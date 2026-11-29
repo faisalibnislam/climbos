@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Card } from "@/components/ui";
+import { IconArrowRight } from "@/components/icons";
 import { aiStatus } from "@/lib/ai";
-import { loadProfile, TIME_ZONES } from "@/lib/business-profile";
+import { loadProfile, logoUrl, timeZoneOptions } from "@/lib/business-profile";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageHeader, PageSkeleton } from "../page-header";
@@ -25,16 +27,30 @@ async function SettingsContent({ params }: { params: Promise<{ slug: string }> }
   if (!ws) notFound();
   const supabase = await createClient();
   const [data, ai] = await Promise.all([loadProfile(supabase, ws.id), aiStatus(supabase, ws.id)]);
+  const logo = data?.logo_path ? logoUrl(data.logo_path) : null;
 
   return (
     <>
-      <PageHeader title="Business profile" subtitle="The first thing climbOS reads. The more specific, the better the plan." />
+      <PageHeader
+        title="Business profile"
+        subtitle="The first thing climbOS reads. The more specific, the better the plan."
+        actions={
+          <Link href={`/app/${slug}/connections`} className="flex items-center gap-1 text-[13px] text-fg-2 hover:text-fg">
+            Connected accounts <IconArrowRight />
+          </Link>
+        }
+      />
       <div className="p-6">
         <ProfileForm
           slug={slug}
           readOnly={ws.role === "viewer"}
-          timeZones={TIME_ZONES}
+          timeZones={timeZoneOptions()}
+          canRename={ws.role === "owner"}
+          workspaceId={ws.id}
+          logo={data?.logo_path && logo ? { path: data.logo_path, url: logo } : null}
+          colors={data?.brand_colors ?? []}
           initial={{
+            business_name: ws.name,
             website: data?.website_url ?? "",
             business_model: data?.business_model ?? "",
             offerings: data?.offerings ?? "",

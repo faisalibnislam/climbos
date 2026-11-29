@@ -3,6 +3,9 @@
 import { useActionState } from "react";
 import { saveBusinessProfile, type FormState } from "@/app/actions";
 import { Button, Card, ErrorText, Field, inputClass, textareaClass } from "@/components/ui";
+import { TimeZonePicker } from "@/components/time-zone-picker";
+import type { TimeZoneOption } from "@/lib/business-profile";
+import { BrandFields } from "./brand-fields";
 
 const MODELS = [
   ["ecommerce", "Online store"],
@@ -14,7 +17,7 @@ const MODELS = [
 ];
 
 type Initial = Record<
-  "website" | "business_model" | "offerings" | "customers" | "locations" | "channels" | "goal" | "sender_name" | "postal_address" | "time_zone",
+  "business_name" | "website" | "business_model" | "offerings" | "customers" | "locations" | "channels" | "goal" | "sender_name" | "postal_address" | "time_zone",
   string
 >;
 
@@ -24,12 +27,20 @@ export function ProfileForm({
   readOnly,
   timeZones,
   defaultSenderName,
+  canRename,
+  workspaceId,
+  logo,
+  colors,
 }: {
   slug: string;
   initial: Initial;
   readOnly: boolean;
-  timeZones: string[];
+  timeZones: TimeZoneOption[];
   defaultSenderName: string;
+  canRename: boolean;
+  workspaceId: string;
+  logo: { path: string; url: string } | null;
+  colors: string[];
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveBusinessProfile, undefined);
 
@@ -38,6 +49,15 @@ export function ProfileForm({
       <input type="hidden" name="slug" value={slug} />
       <fieldset disabled={readOnly} className="contents">
         <Card className="grid gap-4 p-5 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <Field label="Business name" hint={canRename ? "Shown across climbOS and on your emails and pages." : "Only the workspace owner can change the name."}>
+              {canRename ? (
+                <input name="business_name" required maxLength={80} defaultValue={initial.business_name} className={inputClass} />
+              ) : (
+                <input defaultValue={initial.business_name} readOnly aria-readonly="true" className={`${inputClass} bg-surface-2 text-fg-2`} />
+              )}
+            </Field>
+          </div>
           <Field label="Website">
             <input name="website" defaultValue={initial.website} placeholder="acmedental.co.uk" className={inputClass} />
           </Field>
@@ -71,6 +91,7 @@ export function ProfileForm({
             </Field>
           </div>
         </Card>
+        <BrandFields workspaceId={workspaceId} logo={logo} colors={colors} disabled={readOnly} />
         <Card className="grid gap-4 p-5 sm:grid-cols-2">
           <div className="flex flex-col gap-0.5 sm:col-span-2">
             <h2 className="text-[13px] font-medium">Emails you send</h2>
@@ -80,12 +101,7 @@ export function ProfileForm({
             <input name="sender_name" defaultValue={initial.sender_name} maxLength={120} placeholder={defaultSenderName} className={inputClass} />
           </Field>
           <Field label="Time zone" hint="Quiet hours and send times follow it.">
-            <select name="time_zone" defaultValue={initial.time_zone} className={inputClass}>
-              <option value="">Choose one</option>
-              {timeZones.map((tz) => (
-                <option key={tz} value={tz}>{tz.replace(/_/g, " ")}</option>
-              ))}
-            </select>
+            <TimeZonePicker name="time_zone" options={timeZones} defaultValue={initial.time_zone} disabled={readOnly} />
           </Field>
           <div className="sm:col-span-2">
             <Field label="Postal address" hint="Your business address, shown in the footer of every marketing email and landing page.">

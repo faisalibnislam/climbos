@@ -39,6 +39,22 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
+// Only the paths that use the cookie session. Everything else (the marketing
+// site, docs, /p landing pages, /l links, /u unsubscribes, the API under
+// /api/v1 and /api/mcp, provider webhooks, static files, and prefetches of
+// those) skips the proxy and so never waits on it. Prefetches of app pages
+// still run it, so a token is only ever refreshed where the new cookies can be
+// saved. Next.js reads this list at build time, so it has to stay literal.
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  matcher: [
+    "/app/:path*",
+    "/admin/:path*",
+    "/onboarding/:path*",
+    "/invite/:path*",
+    "/workspaces",
+    "/sign-in",
+    "/auth/:path*",
+    "/api/search",
+    "/api/connections/:path*",
+  ],
 };

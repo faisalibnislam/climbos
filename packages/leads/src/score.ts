@@ -127,3 +127,62 @@ export function profileFromBusiness(bp: { customers?: string | null; locations?:
     .slice(0, 12);
   return { categories, locations: (bp?.locations ?? []).filter(Boolean).slice(0, 20), tech: [] };
 }
+
+type LeadTargets = {
+  target_categories?: string[] | null;
+  target_locations?: string[] | null;
+  target_tech?: string[] | null;
+  min_people?: number | null;
+  max_people?: number | null;
+};
+
+/**
+ * The profile scoring uses: the saved lead targets when any are set, otherwise
+ * targets read from the business profile. Team-size limits come from the settings.
+ */
+export function scoreProfileFrom(settings: LeadTargets | null, business: { customers?: string | null; locations?: string[] | null } | null): ScoreProfile {
+  const hasTargets = settings && (settings.target_categories?.length || settings.target_locations?.length || settings.target_tech?.length);
+  const base = hasTargets
+    ? { categories: settings.target_categories ?? [], locations: settings.target_locations ?? [], tech: settings.target_tech ?? [] }
+    : profileFromBusiness(business);
+  return { ...base, minPeople: settings?.min_people ?? null, maxPeople: settings?.max_people ?? null };
+}
+
+/** A company as stored, with its people's email checks. */
+export type StoredCompany = {
+  category: string | null;
+  city: string | null;
+  country: string | null;
+  address: string | null;
+  website: string | null;
+  email: string | null;
+  phone: string | null;
+  tech: { name: string }[] | null;
+  contacts: { email_status: string | null }[] | null;
+};
+
+const EMAIL_RANK: Record<string, number> = { valid: 3, risky: 2, unverified: 1, invalid: 0 };
+
+/** Re-scores a company from what is already stored (no fetching). */
+export function scoreStoredCompany(c: StoredCompany, profile: ScoreProfile): LeadScore {
+  const people = c.contacts ?? [];
+  const best = people
+    .map((p) => p.email_status)
+    .filter((s): s is NonNullable<ScoreInput["bestEmailStatus"]> => !!s && s in EMAIL_RANK)
+    .sort((a, b) => EMAIL_RANK[b]! - EMAIL_RANK[a]!)[0] ?? null;
+  return scoreLead(
+    {
+      category: c.category,
+      city: c.city,
+      country: c.country,
+      address: c.address,
+      website: c.website,
+      email: c.email,
+      phone: c.phone,
+      tech: c.tech ?? [],
+      peopleCount: people.length,
+      bestEmailStatus: best ?? (c.email ? "unverified" : null),
+    },
+    profile,
+  );
+}

@@ -9,8 +9,11 @@
 //      pool     move warm-up stages (or pause a box with too many bounces or
 //               opt-outs), then hand the bridge every box with its cap, and
 //               the app password of any box it hasn't connected yet.
-//      stop     stop people in cancelled batches, on the workspace's
-//               do-not-contact list, unsubscribed, or on the platform list.
+//      stop     stop people in cancelled batches, in batches whose approval
+//               no longer matches, on the workspace's do-not-contact list,
+//               unsubscribed, or on the platform list. A paused workspace's
+//               people already with the bridge are held there (POST
+//               /hold) until it is switched back on (DELETE /hold).
 //      push     per workspace, approved batches whose approval still matches
 //               (outreach_approval_matches(), right before): render each
 //               person's emails and push at most the workspace's daily limit,
@@ -21,7 +24,15 @@
 //               workspace); opt-outs and bounces also go on the platform list.
 // 2. The workspace's own Gmail or Outlook (own-mailbox.ts): the worker sends
 //    each email itself through the Gmail API or Microsoft Graph, paced over
-//    working hours, reading only headers for replies and bounces.
+//    working hours, reading only headers for replies and bounces. Each send
+//    is claimed on the item first (send_token, FOR UPDATE SKIP LOCKED) and
+//    carries a Message-ID fixed for that person and step. An email whose
+//    outcome is unknown (the run died, or the provider didn't answer) is
+//    never sent again by itself: it waits for a person to check the Sent
+//    folder (resolve_outreach_send).
+//
+// Daily limits count the workspace's own day (its time zone, as the sending
+// window does), not UTC.
 //
 // Nothing is sent without an owner-approved batch, and nothing for a paused
 // workspace. Customers never see the bridge, the pool or any token.
@@ -42,14 +53,15 @@ import {
   type OutreachVars,
 } from "@climbos/leads/outreach";
 import { unsubscribeToken } from "@climbos/journeys";
+import { randomUUID } from "node:crypto";
 import type { Database, Queryable } from "../db";
 import type { Log } from "../log";
 import { open, parseKey, seal } from "../secrets";
-import { PermanentError, runRequest, type JobContext } from "./context";
+import { PermanentError, runRequest, stopping, type JobContext } from "./context";
 import {
   classifyThread,
   gmailProvider,
-  mintMessageId,
+  stableMessageId,
   outlookProvider,
   ProviderError,
   ReconnectError,
@@ -129,6 +141,10 @@ export interface Bridge {
   stop(workspaceId: string, leads: StopLead[], reason: string): Promise<{ stopped: number }>;
   send(): Promise<SendResult>;
   results(workspaceId: string, leadIds: string[]): Promise<BridgeLead[]>;
+  /** Stops every send for the workspace until release (its people stay with the bridge). Idempotent. */
+  hold(workspaceId: string, reason: string): Promise<unknown>;
+  /** Lifts hold(); only what the hold stopped starts again. Idempotent. */
+  release(workspaceId: string): Promise<unknown>;
 }
 
 export class BridgeError extends Error {
@@ -144,7 +160,7 @@ export class BridgeError extends Error {
 /** The bridge's HTTP API (infra/openoutreach/bridge/server.py). Never logs or returns the token or a password. */
 export function httpBridge(cfg: BridgeConfig, fetchImpl: FetchLike = (u, i) => fetch(u, i)): Bridge {
   const base = cfg.url.replace(/\/+$/, "");
-  async function call<T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown, timeoutMs = 30_000): Promise<T> {
+  async function call<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown, timeoutMs = 30_000): Promise<T> {
     let res: Response;
     try {
       res = await fetchImpl(base + path, {
@@ -180,6 +196,8 @@ export function httpBridge(cfg: BridgeConfig, fetchImpl: FetchLike = (u, i) => f
     // One pass reads every pool mailbox and may send a few emails; give it time.
     send: () => call<SendResult>("POST", "/v1/send", {}, 170_000),
     results: async (workspaceId, leadIds) => (await call<{ leads?: BridgeLead[] }>("POST", `${ws(workspaceId)}/results`, { lead_ids: leadIds })).leads ?? [],
+    hold: (workspaceId, reason) => call("POST", `${ws(workspaceId)}/hold`, { reason: reason.slice(0, 200) }),
+    release: (workspaceId) => call("DELETE", `${ws(workspaceId)}/hold`),
   };
 }
 
@@ -203,7 +221,11 @@ export type OpenOutreachDeps = {
   /** UNSUBSCRIBE_SECRET and APP_URL by default; null means no links (own-mailbox sending then waits). */
   unsubscribe?: { secret: string; appUrl: string } | null;
   now?: () => Date;
+  /** The job's abort signal: no new send starts once it fires. */
+  signal?: AbortSignal;
 };
+
+const aborted = (deps: OpenOutreachDeps) => deps.signal?.aborted === true;
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : "Unknown error").slice(0, 500);
 
@@ -258,8 +280,9 @@ export type ManagedOutcome = { kind: "not_configured" } | { kind: "unreachable";
 export type OwnSummary = { provider: "gmail" | "outlook"; sent: number; followUps: number; checked: number; updated: number; held?: string[]; waiting?: string };
 export type OwnOutcome = { kind: "not_connected" } | { kind: "reconnect"; message: string } | { kind: "ok"; summary: OwnSummary };
 
-export function makeOpenOutreachSync(deps: OpenOutreachDeps) {
+export function makeOpenOutreachSync(base: OpenOutreachDeps) {
   return async (payload: unknown, ctx: JobContext): Promise<void> => {
+    const deps: OpenOutreachDeps = { ...base, signal: base.signal ?? ctx.signal };
     const p = (payload ?? {}) as Record<string, unknown>;
     if (typeof p.request_id === "string") {
       // A check for one workspace, result on its job request.
@@ -294,6 +317,7 @@ export function makeOpenOutreachSync(deps: OpenOutreachDeps) {
       ).rows.map((r) => r.workspace_id),
     );
     for (const ws of workspaces) {
+      if (stopping(ctx)) break;
       const log = ctx.log.child({ workspace_id: ws });
       try {
         const r = await runOwnMailbox(deps, ws, log);
@@ -354,7 +378,11 @@ async function recordService(deps: OpenOutreachDeps, error: string | null, healt
  * workspaceId, only that workspace's batches are pushed and pulled.
  */
 export async function runManaged(deps: OpenOutreachDeps, log: Log, opts: { workspaceId?: string; checkOnly?: boolean } = {}): Promise<ManagedOutcome> {
-  const svc = await deps.db.asService(async (q) => (await q.query<ServiceRow>("select enabled, bridge_ciphertext from public.outreach_managed_service where id")).rows[0]);
+  const svc = await deps.db.asService(async (q) => (await q.query<ServiceRow>(
+    // Managed sending also needs the platform switch (off until a legal review);
+    // with it off the worker still stops and syncs people already at the bridge, but pushes no one new.
+    "select s.enabled and coalesce((select p.value = 'true'::jsonb from public.platform_settings p where p.key = 'outreach_managed_enabled'), false) as enabled, s.bridge_ciphertext from public.outreach_managed_service s where s.id",
+  )).rows[0]);
   if (!svc?.bridge_ciphertext) return { kind: "not_configured" };
   const key = connectionsKey(deps);
   if (!key) {
@@ -408,6 +436,11 @@ export async function runManaged(deps: OpenOutreachDeps, log: Log, opts: { works
       )
     ).rows.map((r) => r.workspace_id),
   );
+  // Workspaces switched back on (or with nothing left at the bridge) get their hold lifted.
+  for (const ws of await heldWorkspaces(deps, opts.workspaceId)) {
+    if (workspaces.includes(ws)) continue;
+    await holdIfPaused(deps, ws, bridge, await isPaused(deps, ws), log.child({ workspace_id: ws })).catch((e) => log.warn("couldn't lift a bridge hold", { workspace_id: ws, error: e }));
+  }
   if (!workspaces.length) return { kind: "ok", summary };
 
   // What the pool can still start today: every active box's cap, less people already waiting for a first email.
@@ -424,10 +457,12 @@ export async function runManaged(deps: OpenOutreachDeps, log: Log, opts: { works
   const unsubscribe = unsubscribeConfig(deps);
 
   for (const ws of workspaces) {
+    if (aborted(deps)) break;
     const wlog = log.child({ workspace_id: ws });
     try {
       summary.stopped += await stopManaged(deps, ws, bridge);
       const paused = await isPaused(deps, ws);
+      await holdIfPaused(deps, ws, bridge, paused, wlog);
       if (ready && svc.enabled && !paused && poolAllowance > 0) {
         const r = await pushManaged(deps, ws, bridge, poolAllowance, unsubscribe, wlog);
         summary.pushed += r.pushed;
@@ -549,6 +584,46 @@ async function syncPool(deps: OpenOutreachDeps, bridge: Bridge, key: Buffer, hea
   return rows;
 }
 
+async function heldWorkspaces(deps: OpenOutreachDeps, only?: string): Promise<string[]> {
+  return deps.db.asService(async (q) =>
+    (await q.query<{ workspace_id: string }>("select workspace_id from public.outreach_bridge_holds where $1::uuid is null or workspace_id = $1 limit 1000", [only ?? null])).rows.map(
+      (r) => r.workspace_id,
+    ),
+  );
+}
+
+export const PAUSED_HOLD_REASON = "The workspace paused outreach in climbOS.";
+
+/**
+ * A paused workspace's people already with the bridge must not be emailed:
+ * hold the workspace there (and remember it), and lift the hold once it is
+ * switched back on.
+ */
+async function holdIfPaused(deps: OpenOutreachDeps, ws: string, bridge: Bridge, paused: boolean, log: Log) {
+  const held = await deps.db.asService(async (q) => (await q.query("select 1 from public.outreach_bridge_holds where workspace_id = $1", [ws])).rows.length > 0);
+  if (paused && !held) {
+    const atBridge = await deps.db.asService(async (q) =>
+      (
+        await q.query(
+          `select 1 from public.outreach_items i join public.outreach_batches b on b.id = i.batch_id
+           where i.workspace_id = $1 and b.channel = 'managed' and i.status in ('pushed', 'emailed') limit 1`,
+          [ws],
+        )
+      ).rows.length > 0,
+    );
+    if (!atBridge) return;
+    await bridge.hold(ws, PAUSED_HOLD_REASON);
+    await deps.db.asService((q) =>
+      q.query("insert into public.outreach_bridge_holds (workspace_id, reason) values ($1, $2) on conflict (workspace_id) do nothing", [ws, PAUSED_HOLD_REASON]),
+    );
+    log.info("workspace paused; held at the bridge");
+  } else if (!paused && held) {
+    await bridge.release(ws);
+    await deps.db.asService((q) => q.query("delete from public.outreach_bridge_holds where workspace_id = $1", [ws]));
+    log.info("workspace switched back on; bridge hold lifted");
+  }
+}
+
 async function isPaused(deps: OpenOutreachDeps, ws: string): Promise<boolean> {
   return deps.db.asService(async (q) => (await q.query<{ paused: boolean }>("select paused from public.outreach_settings where workspace_id = $1", [ws])).rows[0]?.paused === true);
 }
@@ -573,13 +648,16 @@ async function stopManaged(deps: OpenOutreachDeps, ws: string, bridge: Bridge): 
     (
       await q.query<{ id: string; email: string; batch_id: string; reason: string; platform: boolean }>(
         `select i.id, i.email, i.batch_id,
-           case when b.status = 'cancelled' then 'cancelled' else 'suppressed' end as reason,
+           case when b.status = 'cancelled' then 'cancelled'
+                when c.unsubscribed_at is null and not ${SUPPRESSED_SQL} then 'approval_changed'
+                else 'suppressed' end as reason,
            public.outreach_platform_suppressed(i.email) as platform
          from public.outreach_items i
          join public.outreach_batches b on b.id = i.batch_id
          join public.contacts c on c.id = i.contact_id
          where i.workspace_id = $1 and b.channel = 'managed' and i.status in ('pushed', 'emailed')
-           and (b.status = 'cancelled' or c.unsubscribed_at is not null or ${SUPPRESSED_SQL})
+           and (b.status = 'cancelled' or c.unsubscribed_at is not null or ${SUPPRESSED_SQL}
+                or (b.status in ('approved', 'sending') and not public.outreach_approval_matches(b.id)))
          limit 500`,
         [ws],
       )
@@ -590,7 +668,7 @@ async function stopManaged(deps: OpenOutreachDeps, ws: string, bridge: Bridge): 
   await bridge.stop(
     ws,
     rows.map((r) => ({ lead_id: r.id, email: r.email, batch_id: r.batch_id, suppress: r.platform })),
-    "climbOS: cancelled, unsubscribed or on a do-not-contact list",
+    "climbOS: cancelled, approval changed, unsubscribed or on a do-not-contact list",
   );
   await deps.db.asService(async (q) => {
     for (const r of rows) await setItemStatus(q, ws, r.id, { status: "stopped", outcome: r.reason });
@@ -631,20 +709,50 @@ async function claimQueued(q: Queryable, ws: string, batchId: string, limit: num
       `select i.id, i.contact_id, i.email, i.linkedin_url, i.vars from public.outreach_items i
        join public.contacts c on c.id = i.contact_id
        where i.batch_id = $1 and i.workspace_id = $2 and i.status = 'queued' and c.unsubscribed_at is null
+         and i.send_token is null
        order by i.created_at, i.id limit $3`,
       [batchId, ws, limit],
     )
   ).rows;
 }
 
-/** Today's (UTC) first contacts and people still waiting for theirs. */
-async function todayCounts(q: Queryable, ws: string): Promise<{ today: number; waiting: number }> {
+/** Midnight where the business is (UTC when its time zone is unknown or not valid), as inSendWindow reads it. */
+export function startOfLocalDay(now: Date, timeZone: string | null | undefined): Date {
+  let tz = timeZone || "UTC";
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+  } catch {
+    tz = "UTC";
+  }
+  const fmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+  const parts = (d: Date) => {
+    const p = Object.fromEntries(fmt.formatToParts(d).map((x) => [x.type, x.value]));
+    return { y: Number(p.year), m: Number(p.month), d: Number(p.day), h: Number(p.hour), mi: Number(p.minute), s: Number(p.second) };
+  };
+  // How far the zone is ahead of UTC at a moment.
+  const offsetAt = (d: Date) => {
+    const p = parts(d);
+    return Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi, p.s) - Math.floor(d.getTime() / 1000) * 1000;
+  };
+  const p = parts(now);
+  const midnight = Date.UTC(p.y, p.m - 1, p.d);
+  let t = midnight - offsetAt(now);
+  t = midnight - offsetAt(new Date(t));
+  return new Date(t);
+}
+
+/**
+ * First contacts since midnight where the business is, and people still
+ * waiting for theirs. pushed_at comes from the database clock, so "now" here
+ * is the real time, not deps.now.
+ */
+async function todayCounts(q: Queryable, ws: string, timeZone: string | null, now = new Date()): Promise<{ today: number; waiting: number }> {
   const r = (
     await q.query<{ today: string; waiting: string }>(
-      `select count(*) filter (where pushed_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc')::text as today,
+      `select count(*) filter (where pushed_at >= $2::timestamptz)::text as today,
               count(*) filter (where status = 'pushed')::text as waiting
        from public.outreach_items where workspace_id = $1 and pushed_at is not null`,
-      [ws],
+      [ws, startOfLocalDay(now, timeZone).toISOString()],
     )
   ).rows[0];
   return { today: Number(r?.today ?? 0), waiting: Number(r?.waiting ?? 0) };
@@ -659,7 +767,10 @@ async function pushManaged(
   log: Log,
 ): Promise<{ pushed: number; skipped: number; held: string[] }> {
   const out = { pushed: 0, skipped: 0, held: [] as string[] };
-  const { sender, counts } = await deps.db.asService(async (q) => ({ sender: await senderOf(q, ws), counts: await todayCounts(q, ws) }));
+  const { sender, counts } = await deps.db.asService(async (q) => {
+    const sender = await senderOf(q, ws);
+    return { sender, counts: await todayCounts(q, ws, sender.timeZone) };
+  });
   if (!sender.senderName.trim() || !sender.postalAddress.trim()) return out;
   const footer = { senderName: sender.senderName, postalAddress: sender.postalAddress };
   let allowance = Math.min(sender.dailyLimit - counts.today, sender.dailyLimit - counts.waiting, poolAllowance);
@@ -675,7 +786,7 @@ async function pushManaged(
     ).rows,
   );
   for (const b of batches) {
-    if (allowance <= 0) break;
+    if (allowance <= 0 || aborted(deps)) break;
     // Re-check the approval right before anything leaves climbOS.
     const items = await deps.db.asService((q) => claimQueued(q, ws, b.id, allowance, true));
     if (items === null) {
@@ -931,6 +1042,13 @@ export async function runOwnMailbox(deps: OpenOutreachDeps, ws: string, log: Log
       await holdOwnBatches(deps, ws, summary.waiting);
       return { kind: "ok", summary };
     }
+    if (!sender.postalAddress.trim()) {
+      // Every email, follow-ups included, has to show the business's postal address.
+      summary.waiting = "Sending is waiting for your business's postal address: every email has to show it. Add it in Business profile.";
+      await holdOwnBatches(deps, ws, summary.waiting);
+      return { kind: "ok", summary };
+    }
+    await surfaceUnconfirmed(deps, ws);
     if (!inSendWindow(now, sender.timeZone)) return { kind: "ok", summary };
     const footer = { senderName: sender.senderName, postalAddress: sender.postalAddress };
     let budget = MAX_SENDS_PER_RUN;
@@ -943,7 +1061,7 @@ export async function runOwnMailbox(deps: OpenOutreachDeps, ws: string, log: Log
                   b.steps, b.status as batch_status
            from public.outreach_items i join public.outreach_batches b on b.id = i.batch_id
            where i.workspace_id = $1 and b.channel = $2 and b.sender_address = $3 and i.status = 'emailed'
-             and i.next_send_at <= now() and b.status in ('approved', 'sending')
+             and i.next_send_at <= now() and b.status in ('approved', 'sending') and i.send_token is null
            order by i.next_send_at limit 50`,
           [ws, conn.provider, conn.external_id],
         )
@@ -956,7 +1074,7 @@ export async function runOwnMailbox(deps: OpenOutreachDeps, ws: string, log: Log
         summary.updated += 1;
         continue;
       }
-      if (budget <= 0) break;
+      if (budget <= 0 || aborted(deps)) break;
       if (!approved.has(it.batch_id)) {
         approved.set(it.batch_id, await deps.db.asService(async (q) => (await q.query<{ ok: boolean }>("select public.outreach_approval_matches($1) as ok", [it.batch_id])).rows[0]?.ok === true));
       }
@@ -967,27 +1085,29 @@ export async function runOwnMailbox(deps: OpenOutreachDeps, ws: string, log: Log
       const emails = composeEmails(it.steps, it.vars ?? {}, footer, { unsubscribeUrl: unsubscribeUrl(unsubscribe, ws, it.contact_id) });
       if ("missing" in emails) continue;
       const step = it.steps_sent;
-      const sent = await sendOne(provider, sender.senderName, it, emails.subject, emails.bodies[step]!, it.message_ids ?? [], unsubscribeUrl(unsubscribe, ws, it.contact_id));
+      const sent = await sendClaimed(deps, ws, provider, sender.senderName, { ...it, step, status: "emailed" }, emails.subject, emails.bodies[step]!, it.message_ids ?? [], unsubscribeUrl(unsubscribe, ws, it.contact_id));
+      if (sent.kind === "busy") continue;
       budget -= 1;
-      if (sent === "rejected") {
+      if (sent.kind === "rejected") {
         await deps.db.asService((q) => setItemStatus(q, ws, it.id, { status: "stopped", outcome: "rejected_by_mailbox" }));
         continue;
       }
       const nextStep = it.steps[step + 1];
       const next = nextStep ? addWorkingDays(now, Number(nextStep.delay_days)) : addWorkingDays(now, FINISH_AFTER_DAYS);
-      await deps.db.asService((q) =>
-        q.query(
+      await deps.db.asService(async (q) => {
+        const { rows } = await q.query(
           `update public.outreach_items set steps_sent = steps_sent + 1, next_send_at = $3, thread_ref = coalesce($4, thread_ref),
-             message_ids = array_append(message_ids, $5), updated_at = now()
-           where id = $1 and workspace_id = $2 and status = 'emailed' and steps_sent = $6`,
-          [it.id, ws, next.toISOString(), sent.threadRef, sent.messageId.slice(0, 500), step],
-        ),
-      );
+             message_ids = array_append(message_ids, $5), send_token = null, send_started_at = null, send_step = null, updated_at = now()
+           where id = $1 and workspace_id = $2 and status = 'emailed' and steps_sent = $6 and send_token = $7 returning id`,
+          [it.id, ws, next.toISOString(), sent.threadRef, sent.messageId.slice(0, 500), step, sent.token],
+        );
+        if (!rows.length) await releaseSend(q, ws, it.id, sent.token);
+      });
       summary.followUps += 1;
     }
 
     // 3. Today's first emails, spread across the working day.
-    const counts = await deps.db.asService((q) => todayCounts(q, ws));
+    const counts = await deps.db.asService((q) => todayCounts(q, ws, sender.timeZone));
     const remaining = Math.max(0, sender.dailyLimit - counts.today);
     let allowance = Math.min(budget, firstEmailsThisRun(remaining, now, sender.timeZone));
     if (allowance > 0 && sender.postalAddress) {
@@ -1002,23 +1122,24 @@ export async function runOwnMailbox(deps: OpenOutreachDeps, ws: string, log: Log
         ).rows,
       );
       for (const b of batches) {
-        if (allowance <= 0) break;
+        if (allowance <= 0 || aborted(deps)) break;
         const items = await deps.db.asService((q) => claimQueued(q, ws, b.id, allowance, false));
         if (items === null) {
           summary.held = [...(summary.held ?? []), b.id];
           continue;
         }
         for (const it of items) {
-          if (allowance <= 0) break;
+          if (allowance <= 0 || aborted(deps)) break;
           const link = unsubscribeUrl(unsubscribe, ws, it.contact_id);
           const emails = composeEmails(b.steps, it.vars ?? {}, footer, { unsubscribeUrl: link });
           if ("missing" in emails) {
             await deps.db.asService((q) => setItemStatus(q, ws, it.id, { status: "skipped", outcome: `missing_${emails.missing[0]}` }));
             continue;
           }
-          const sent = await sendOne(provider, sender.senderName, it, emails.subject, emails.bodies[0]!, [], link);
+          const sent = await sendClaimed(deps, ws, provider, sender.senderName, { ...it, batch_id: b.id, thread_ref: null, step: 0, status: "queued" }, emails.subject, emails.bodies[0]!, [], link);
+          if (sent.kind === "busy") continue;
           allowance -= 1;
-          if (sent === "rejected") {
+          if (sent.kind === "rejected") {
             await deps.db.asService((q) => setItemStatus(q, ws, it.id, { status: "skipped", outcome: "rejected_by_mailbox" }));
             continue;
           }
@@ -1027,13 +1148,15 @@ export async function runOwnMailbox(deps: OpenOutreachDeps, ws: string, log: Log
           await deps.db.asService(async (q) => {
             const { rows } = await q.query<{ id: string }>(
               `update public.outreach_items set status = 'emailed', pushed_at = now(), emailed_at = now(), steps_sent = 1, next_send_at = $3,
-                 thread_ref = $4, message_ids = array[$5]::text[], sent_from = $6, checked_at = now(), updated_at = now()
-               where id = $1 and workspace_id = $2 and status = 'queued' returning id`,
-              [it.id, ws, next.toISOString(), sent.threadRef, sent.messageId.slice(0, 500), conn.external_id],
+                 thread_ref = $4, message_ids = array[$5]::text[], sent_from = $6, checked_at = now(),
+                 send_token = null, send_started_at = null, send_step = null, updated_at = now()
+               where id = $1 and workspace_id = $2 and status = 'queued' and send_token = $7 returning id`,
+              [it.id, ws, next.toISOString(), sent.threadRef, sent.messageId.slice(0, 500), conn.external_id, sent.token],
             );
             if (rows.length) await recordStatusChange(q, ws, it.id, "emailed", null, null);
+            else await releaseSend(q, ws, it.id, sent.token);
             await q.query(
-              `update public.outreach_batches set status = 'sending', started_at = coalesce(started_at, now()), last_error = null
+              `update public.outreach_batches set status = 'sending', started_at = coalesce(started_at, now()), last_error = case when exists (select 1 from public.outreach_items u where u.batch_id = $1 and u.send_token is not null and u.outcome = 'check_sent_folder') then last_error else null end
                where id = $1 and workspace_id = $2 and status in ('approved', 'sending')`,
               [b.id, ws],
             );
@@ -1061,17 +1184,72 @@ export async function runOwnMailbox(deps: OpenOutreachDeps, ws: string, log: Log
   return { kind: "ok", summary };
 }
 
-async function sendOne(
+/** A send claimed this long ago and never finished: a person has to check the Sent folder. */
+export const UNCONFIRMED_AFTER_MINUTES = 15;
+export const CHECK_SENT_FOLDER = "check_sent_folder";
+
+const unconfirmedMessage = (email: string) =>
+  `climbOS couldn't confirm whether its email to ${email} went out, so it won't send it again by itself. Check your mailbox's Sent folder.`;
+
+/** Sends a run left mid-way (it died, or the provider never answered) are shown to people, once. */
+async function surfaceUnconfirmed(deps: OpenOutreachDeps, ws: string) {
+  await deps.db.asService(async (q) => {
+    const { rows } = await q.query<{ id: string; batch_id: string; email: string }>(
+      `update public.outreach_items set outcome = $3, updated_at = now()
+       where workspace_id = $1 and send_token is not null and send_started_at < now() - make_interval(mins => $2)
+         and outcome is distinct from $3
+       returning id, batch_id, email`,
+      [ws, UNCONFIRMED_AFTER_MINUTES, CHECK_SENT_FOLDER],
+    );
+    for (const r of rows) await q.query("update public.outreach_batches set last_error = $3 where id = $1 and workspace_id = $2", [r.batch_id, ws, unconfirmedMessage(r.email)]);
+  });
+}
+
+const releaseSend = (q: Queryable, ws: string, itemId: string, token: string) =>
+  q.query("update public.outreach_items set send_token = null, send_started_at = null, send_step = null where id = $1 and workspace_id = $2 and send_token = $3", [itemId, ws, token]);
+
+/** True when the provider refused before sending (so sending again is safe); false when nobody knows. */
+function refusedBeforeSending(e: unknown): boolean {
+  if (e instanceof ReconnectError || e instanceof RejectedError) return true;
+  if (e instanceof ProviderError) return e.status >= 400 && e.status < 500 && e.status !== 408;
+  return false;
+}
+
+type SendOutcome = { kind: "sent"; token: string; messageId: string; threadRef: string | null } | { kind: "rejected" } | { kind: "busy" };
+
+/**
+ * Claims the item for this send (nobody else holds it, and it is still at
+ * this step), then sends. busy: another run has it, or an earlier send of it
+ * was never confirmed. A provider error after which nobody knows whether the
+ * email left keeps the claim, so it is never sent again by itself.
+ */
+async function sendClaimed(
+  deps: OpenOutreachDeps,
+  ws: string,
   provider: MailProvider,
   senderName: string,
-  it: { email: string; thread_ref?: string | null },
+  it: { id: string; email: string; batch_id: string; thread_ref?: string | null; step: number; status: "queued" | "emailed" },
   subject: string,
   body: string,
   references: string[],
   link: string | undefined,
-): Promise<{ messageId: string; threadRef: string | null } | "rejected"> {
+): Promise<SendOutcome> {
+  const token = randomUUID();
+  const claimed = await deps.db.asService(async (q) =>
+    (
+      await q.query(
+        `update public.outreach_items i set send_token = $3, send_started_at = now(), send_step = $4, updated_at = now()
+         where i.id = (select o.id from public.outreach_items o
+                       where o.id = $1 and o.workspace_id = $2 and o.status = $5 and o.steps_sent = $4 and o.send_token is null
+                       for update skip locked)
+         returning i.id`,
+        [it.id, ws, token, it.step, it.status],
+      )
+    ).rows.length > 0,
+  );
+  if (!claimed) return { kind: "busy" };
   try {
-    return await provider.send(
+    const sent = await provider.send(
       {
         fromName: senderName,
         fromAddress: provider.address,
@@ -1079,14 +1257,24 @@ async function sendOne(
         // Follow-ups keep the opener's subject so every client threads them.
         subject: references.length ? `Re: ${subject}` : subject,
         body,
-        messageId: mintMessageId(provider.address),
+        // The same for this person and step every time, so a repeat is recognisably the same email.
+        messageId: stableMessageId(provider.address, it.id, it.step),
         references,
         unsubscribeUrl: link,
       },
       it.thread_ref ?? null,
     );
+    return { kind: "sent", token, ...sent };
   } catch (e) {
-    if (e instanceof RejectedError) return "rejected";
+    if (refusedBeforeSending(e)) {
+      await deps.db.asService((q) => releaseSend(q, ws, it.id, token));
+      if (e instanceof RejectedError) return { kind: "rejected" };
+      throw e;
+    }
+    await deps.db.asService(async (q) => {
+      await q.query("update public.outreach_items set outcome = $3, updated_at = now() where id = $1 and workspace_id = $2", [it.id, ws, CHECK_SENT_FOLDER]);
+      await q.query("update public.outreach_batches set last_error = $3 where id = $1 and workspace_id = $2", [it.batch_id, ws, unconfirmedMessage(it.email)]);
+    });
     throw e;
   }
 }

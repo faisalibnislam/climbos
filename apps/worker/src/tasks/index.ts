@@ -14,8 +14,10 @@ import { enrichDepsFromEnv, makeEnrichCompany, type EnrichDeps } from "./enrich-
 import { makeGoogleSync } from "./google-sync";
 import { makeJourneyTick, type JourneyTickDeps } from "./journey-tick";
 import { makeLeadSearch, type LeadSearchDeps } from "./lead-search";
+import { makeLeadsImport } from "./leads-import";
 import { makeOpenOutreachSync, type OpenOutreachDeps } from "./openoutreach-sync";
 import { makePublishDuePosts, type PublishPostsDeps } from "./publish-posts";
+import { makeRescoreCompanies } from "./rescore";
 import { makeCleanup, makeSweepJobRequests } from "./maintenance";
 import { makeSiteAudit, type SiteAuditDeps } from "./site-audit";
 
@@ -52,6 +54,8 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
     refresh_plan_credits: makeRefreshPlanCredits({ db }),
     enrich_company: makeEnrichCompany({ db, ...(deps.enrich ?? enrichDepsFromEnv()) }),
     bulk_enrich: makeBulkEnrich({ db, ...(deps.enrich ?? enrichDepsFromEnv()) }),
+    leads_import: makeLeadsImport({ db }),
+    rescore_companies: makeRescoreCompanies({ db }),
     openoutreach_sync: makeOpenOutreachSync({ db, ...deps.openOutreach }),
     ads_launch: makeAdsLaunch({ db, ...deps.ads }),
     ads_sync: makeAdsSync({ db, ...deps.ads }),
@@ -67,6 +71,7 @@ export function buildTaskList(deps: TaskDeps): TaskList {
         log: deps.log.child({ task: name, job_id: helpers.job.id }),
         attempts: helpers.job.attempts,
         maxAttempts: helpers.job.max_attempts,
+        signal: helpers.abortSignal,
       });
   }
   return list;

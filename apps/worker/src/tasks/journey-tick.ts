@@ -7,8 +7,8 @@
 import type { JobContext } from "./context";
 
 export type JourneyTickDeps = {
-  /** Sends what is due at `now`. Returns how many messages went out. */
-  runDue?: (now: Date) => Promise<{ sent: number } | void>;
+  /** Sends what is due at `now`, stopping early once `signal` fires. Returns how many messages went out. */
+  runDue?: (now: Date, signal?: AbortSignal) => Promise<{ sent: number } | void>;
   now?: () => Date;
 };
 
@@ -18,7 +18,7 @@ export function makeJourneyTick(deps: JourneyTickDeps = {}) {
       ctx.log.debug("journey runner not configured");
       return;
     }
-    const out = await deps.runDue(deps.now?.() ?? new Date());
+    const out = await deps.runDue(deps.now?.() ?? new Date(), ctx.signal);
     if (out && out.sent > 0) ctx.log.info("journey messages sent", { sent: out.sent });
   };
 }

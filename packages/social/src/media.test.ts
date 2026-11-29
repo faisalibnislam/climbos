@@ -7,6 +7,7 @@ import {
   LINKEDIN_VERSION,
   RULES,
   threadsPublisher,
+  UNKNOWN_POST_ID,
   validatePost,
   xPublisher,
   type BlueskySession,
@@ -240,5 +241,213 @@ describe("Threads video", () => {
     ]);
     await threadsPublisher({ network: "threads", userId: "5", accessToken: "t" }, { fetch, sleep: noSleep }).publish({ text: "Tour", media: [{ url: VID, altText: "A walk round" }] });
     expect(Object.fromEntries(new URLSearchParams(String(calls[0]!.body)))).toMatchObject({ media_type: "VIDEO", video_url: VID, alt_text: "A walk round", text: "Tour" });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Memory: capped downloads, ranged chunk uploads, and posts that went out without an id
+// ---------------------------------------------------------------------------
+
+const MB = 1_000_000;
+const pattern = (start: number, len: number) => Uint8Array.from({ length: len }, (_, i) => (start + i) % 251);
+
+/** A media host that honours Range: answers bytes=a-b with 206 and just those bytes. Records each range served. */
+function rangeHost(size: number, type = "video/mp4") {
+  const served: { start: number; end: number }[] = [];
+  const reply = (call: Call): Reply => {
+    const m = /^bytes=(\d+)-(\d+)$/.exec(call.headers?.range ?? "");
+    if (!m) throw new Error(`A whole-file download of ${call.url}`);
+    const start = Number(m[1]);
+    const end = Math.min(Number(m[2]), size - 1);
+    served.push({ start, end });
+    return { status: 206, type, bytes: pattern(start, end - start + 1), headers: { "content-range": `bytes ${start}-${end}/${size}` } };
+  };
+  return { reply, served };
+}
+
+/** A response whose body streams `chunks` (sizes in bytes); counts what was read and whether it was cancelled. */
+function streamed(chunks: number[], headers: Record<string, string> = {}) {
+  const state = { reads: 0, cancelled: false, arrayBuffer: false };
+  const all: Record<string, string> = { "content-type": "image/jpeg", ...headers };
+  const res: FetchResponse = {
+    ok: true,
+    status: 200,
+    headers: { get: (n) => all[n.toLowerCase()] ?? null },
+    json: async () => ({}),
+    text: async () => "",
+    arrayBuffer: async () => {
+      state.arrayBuffer = true;
+      return new ArrayBuffer(chunks.reduce((a, b) => a + b, 0));
+    },
+    body: {
+      getReader: () => ({
+        read: async () => {
+          const n = chunks[state.reads++];
+          return n === undefined ? { done: true } : { done: false, value: new Uint8Array(n) };
+        },
+        cancel: async () => {
+          state.cancelled = true;
+        },
+      }),
+    },
+  };
+  return { res, state };
+}
+
+describe("media downloads are capped", () => {
+  it("refuses a file whose Content-Length is over the cap without reading it", async () => {
+    const big = streamed([1], { "content-length": String(16 * MB) });
+    const fetch: FetchLike = async () => big.res;
+    await expect(xPublisher({ network: "x", userId: "1", accessToken: "t" }, { fetch }).publish({ text: "Hi", media: [{ url: "https://c.test/a.jpg" }] })).rejects.toThrow(
+      "X images must be 15 MB or smaller.",
+    );
+    expect(big.state.reads).toBe(0);
+    expect(big.state.arrayBuffer).toBe(false);
+  });
+
+  it("stops a stream as soon as it passes the cap, with no Content-Length", async () => {
+    const big = streamed(Array.from({ length: 100 }, () => MB));
+    const calls: string[] = [];
+    const fetch: FetchLike = async (url) => {
+      calls.push(url);
+      return big.res;
+    };
+    await expect(xPublisher({ network: "x", userId: "1", accessToken: "t" }, { fetch }).publish({ text: "Hi", media: [{ url: "https://c.test/a.jpg" }] })).rejects.toThrow(
+      "X images must be 15 MB or smaller.",
+    );
+    expect(big.state.reads).toBe(16);
+    expect(big.state.cancelled).toBe(true);
+    expect(big.state.arrayBuffer).toBe(false);
+    expect(calls).toEqual(["https://c.test/a.jpg"]); // nothing was uploaded
+  });
+
+  it("caps Bluesky downloads too, from the Content-Length", async () => {
+    const { fetch, calls } = fakeFetch([[VID, () => ({ type: "video/mp4", headers: { "content-length": String(400 * MB) } })]]);
+    await expect(blueskyPublisher({ session: oauthSession(fetch), fetch, sleep: noSleep }).publish({ text: "", media: [{ url: VID }] })).rejects.toThrow(
+      /Bluesky videos must be \d+ MB or smaller\./,
+    );
+    expect(calls.map((c) => c.url)).toEqual([VID]);
+  });
+
+  it("refuses a video over 150 MB from the size probe, before starting an upload", async () => {
+    const host = rangeHost(151 * MB);
+    const { fetch, calls } = fakeFetch([[VID, host.reply]]);
+    await expect(xPublisher({ network: "x", userId: "1", accessToken: "t" }, { fetch, sleep: noSleep }).publish({ text: "", media: [{ url: VID }] })).rejects.toThrow(
+      "X videos must be 150 MB or smaller.",
+    );
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.headers).toEqual({ range: "bytes=0-0" });
+  });
+
+  it("refuses a big file from a host that ignores Range, from its Content-Length", async () => {
+    const { fetch, calls } = fakeFetch([[VID, () => ({ type: "video/mp4", headers: { "content-length": String(200 * MB) } })]]);
+    const p = linkedinPublisher({ network: "linkedin", author: "urn:li:person:me", accessToken: "tok" }, { fetch, sleep: noSleep });
+    await expect(p.publish({ text: "x", media: [{ url: VID }] })).rejects.toThrow("LinkedIn videos must be 150 MB or smaller.");
+    expect(calls).toHaveLength(1);
+  });
+});
+
+describe("chunked video uploads fetch one range at a time", () => {
+  it("X: sizes the file with a Range probe and fetches each 4 MB chunk just before sending it", async () => {
+    const size = 2 * 4 * 1024 * 1024 + 123;
+    const host = rangeHost(size);
+    const order: string[] = [];
+    const { fetch, calls } = fakeFetch([
+      [VID, (c) => (order.push(`get ${c.headers?.range}`), host.reply(c))],
+      ["2/media/upload/initialize", () => ({ json: { data: { id: "77" } } })],
+      ["2/media/upload/77/append", () => (order.push("append"), { json: {} })],
+      ["2/media/upload/77/finalize", () => ({ json: { data: { id: "77" } } })],
+      ["2/tweets", () => ({ status: 201, json: { data: { id: "9" } } })],
+    ]);
+    await xPublisher({ network: "x", userId: "1", accessToken: "tok" }, { fetch, sleep: noSleep }).publish({ text: "Clip", media: [{ url: VID }] });
+
+    expect(JSON.parse(String(calls.find((c) => c.url.endsWith("initialize"))!.body)).total_bytes).toBe(size);
+    expect(host.served.map((r) => r.end - r.start + 1)).toEqual([1, 4 * 1024 * 1024, 4 * 1024 * 1024, 123]);
+    expect(order).toEqual(["get bytes=0-0", "get bytes=0-4194303", "append", "get bytes=4194304-8388607", "append", "get bytes=8388608-8388730", "append"]);
+    // Each append carries exactly the bytes of its range.
+    const last = calls.filter((c) => c.url.endsWith("/append"))[2]!.body as Uint8Array;
+    const at = new TextDecoder().decode(last).indexOf("application/octet-stream\r\n\r\n") + "application/octet-stream\r\n\r\n".length;
+    expect(Array.from(last.slice(at, at + 123))).toEqual(Array.from(pattern(8388608, 123)));
+  });
+
+  it("LinkedIn: fetches each part's byte range on demand", async () => {
+    const host = rangeHost(10);
+    const order: string[] = [];
+    const { fetch, calls } = fakeFetch([
+      [VID, (c) => (order.push(`get ${c.headers?.range}`), host.reply(c))],
+      [
+        "rest/videos?action=initializeUpload",
+        () => ({
+          json: {
+            value: {
+              video: "urn:li:video:V1",
+              uploadInstructions: [
+                { uploadUrl: "https://upload.linkedin.test/p1", firstByte: 0, lastByte: 5 },
+                { uploadUrl: "https://upload.linkedin.test/p2", firstByte: 6, lastByte: 9 },
+              ],
+            },
+          },
+        }),
+      ],
+      ["upload.linkedin.test/p1", () => (order.push("put p1"), { headers: { etag: "e1" } })],
+      ["upload.linkedin.test/p2", () => (order.push("put p2"), { headers: { etag: "e2" } })],
+      ["rest/videos?action=finalizeUpload", () => ({ json: {} })],
+      ["GET https://api.linkedin.com/rest/videos/", () => ({ json: { status: "AVAILABLE" } })],
+      ["rest/posts", () => ({ status: 201, headers: { "x-restli-id": "urn:li:share:9" } })],
+    ]);
+    const p = linkedinPublisher({ network: "linkedin", author: "urn:li:person:me", accessToken: "tok" }, { fetch, sleep: noSleep });
+    await p.publish({ text: "Tour", media: [{ url: VID }] });
+    expect(JSON.parse(String(calls.find((c) => c.url.includes("initializeUpload"))!.body)).initializeUploadRequest.fileSizeBytes).toBe(10);
+    expect(order).toEqual(["get bytes=0-0", "get bytes=0-5", "put p1", "get bytes=6-9", "put p2"]);
+    const parts = calls.filter((c) => c.url.startsWith("https://upload.linkedin.test/"));
+    expect(parts.map((c) => Array.from(c.body as Uint8Array))).toEqual([Array.from(pattern(0, 6)), Array.from(pattern(6, 4))]);
+  });
+});
+
+describe("a post the network took but gave no id for", () => {
+  it("X: a 2xx without an id (or without JSON) is published with an unknown id", async () => {
+    for (const reply of [{ status: 201, json: {} }, { status: 201, json: undefined }]) {
+      const { fetch } = fakeFetch([["2/tweets", () => reply]]);
+      const out = await xPublisher({ network: "x", userId: "1", accessToken: "tok", username: "acme" }, { fetch }).publish({ text: "Hi" });
+      expect(out).toEqual({ network: "x", id: UNKNOWN_POST_ID, idUnknown: true, url: "https://x.com/acme" });
+    }
+    const failing: FetchLike = async () => ({
+      ok: true,
+      status: 201,
+      headers: { get: () => null },
+      json: async () => {
+        throw new Error("Unexpected end of JSON input");
+      },
+      text: async () => "",
+      arrayBuffer: async () => new ArrayBuffer(0),
+    });
+    expect((await xPublisher({ network: "x", userId: "1", accessToken: "tok" }, { fetch: failing }).publish({ text: "Hi" })).idUnknown).toBe(true);
+  });
+
+  it("LinkedIn: a 2xx without the post URN header is published with an unknown id", async () => {
+    const { fetch } = fakeFetch([["rest/posts", () => ({ status: 201 })]]);
+    const out = await linkedinPublisher({ network: "linkedin", author: "urn:li:person:me", accessToken: "tok" }, { fetch }).publish({ text: "Hi" });
+    expect(out).toEqual({ network: "linkedin", id: UNKNOWN_POST_ID, idUnknown: true });
+  });
+
+  it("Threads and Bluesky: a 2xx publish without an id is published with an unknown id", async () => {
+    const t = fakeFetch([
+      ["POST https://graph.threads.net/v1.0/5/threads_publish", () => ({ json: {} })],
+      ["POST https://graph.threads.net/v1.0/5/threads", () => ({ json: { id: "C1" } })],
+      ["GET https://graph.threads.net/v1.0/C1", () => ({ json: { status: "FINISHED" } })],
+    ]);
+    expect(await threadsPublisher({ network: "threads", userId: "5", accessToken: "t" }, { fetch: t.fetch, sleep: noSleep }).publish({ text: "Hi" })).toEqual({
+      network: "threads",
+      id: UNKNOWN_POST_ID,
+      idUnknown: true,
+    });
+    const b = fakeFetch([["com.atproto.repo.createRecord", () => ({ json: {} })]]);
+    const out = await blueskyPublisher({ session: oauthSession(b.fetch), fetch: b.fetch }).publish({ text: "Hi" });
+    expect(out).toMatchObject({ network: "bluesky", id: UNKNOWN_POST_ID, idUnknown: true });
+  });
+
+  it("still fails on a non-2xx answer", async () => {
+    const { fetch } = fakeFetch([["2/tweets", () => ({ status: 503, json: { title: "Service Unavailable" } })]]);
+    await expect(xPublisher({ network: "x", userId: "1", accessToken: "tok" }, { fetch }).publish({ text: "Hi" })).rejects.toThrow(/X said no \(503\)/);
   });
 });

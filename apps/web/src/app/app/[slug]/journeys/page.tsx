@@ -9,6 +9,7 @@ import { workspaceBySlug } from "@/lib/workspaces";
 import { PageHeader, PageSkeleton } from "../page-header";
 import { CreateJourneyForm } from "./create-journey-form";
 import { SendingFromNote } from "../polish-cards";
+import { journeySendingOn, SENDING_RULE, SendingStatus } from "./sending-status";
 
 export const metadata: Metadata = { title: "Journeys" };
 
@@ -42,26 +43,22 @@ async function JourneysContent({ params }: { params: Promise<{ slug: string }> }
       .select("id, name, kind, status, activation_approval_id, journey_steps(count)")
       .eq("workspace_id", ws.id)
       .order("created_at", { ascending: false }),
-    supabase.from("journey_enrollments").select("journey_id, state").eq("workspace_id", ws.id).limit(10000),
+    supabase.rpc("journey_enrollment_counts", { ws: ws.id }),
     supabase.from("approvals").select("id").eq("workspace_id", ws.id).eq("kind", "journey.activate").eq("status", "pending"),
   ]);
   const pending = new Set((approvals ?? []).map((a) => a.id));
   const people = new Map<string, { active: number; total: number }>();
-  for (const e of enrollments ?? []) {
-    const p = people.get(e.journey_id) ?? { active: 0, total: 0 };
-    p.total++;
-    if (e.state === "active") p.active++;
-    people.set(e.journey_id, p);
-  }
+  for (const e of (enrollments ?? []) as { journey_id: string; active: number; total: number }[]) people.set(e.journey_id, e);
   const canEdit = ws.role !== "viewer";
 
   return (
     <>
       <PageHeader
         title="Journeys"
-        subtitle="Follow-up emails and review requests to people who agreed to hear from you. Each one goes live only after it's approved."
+        subtitle={`Follow-up emails and review requests to people who agreed to hear from you. ${SENDING_RULE}`}
       />
       <div className="flex flex-col gap-4 p-6">
+        <SendingStatus on={journeySendingOn()} />
         {canEdit ? (
           <div id="new-journey" className="scroll-mt-4">
             <CreateJourneyForm slug={slug} />

@@ -255,9 +255,13 @@ describe("web push subscriptions", () => {
 
   it("lets people save, see and delete only their own", async () => {
     await as(db, { userId: owner }, (tx) => tx.query("select public.save_push_subscription($1, $2, $3, $4)", sub()));
-    await as(db, { userId: viewer }, (tx) =>
-      tx.query("insert into public.web_push_subscriptions (endpoint, p256dh, auth) values ($1, $2, $3)", sub("https://push.example/viewer").slice(0, 3)),
-    );
+    await as(db, { userId: viewer }, (tx) => tx.query("select public.save_push_subscription($1, $2, $3, $4)", sub("https://push.example/viewer")));
+    // Only through save_push_subscription (migration 20261129320000).
+    await expect(
+      as(db, { userId: viewer }, (tx) =>
+        tx.query("insert into public.web_push_subscriptions (endpoint, p256dh, auth) values ($1, $2, $3)", sub("https://push.example/v2").slice(0, 3)),
+      ),
+    ).rejects.toThrow(/permission denied/);
     const list = (userId: string) =>
       as(db, { userId }, async (tx) => (await tx.query<{ endpoint: string; user_id: string }>("select endpoint, user_id from public.web_push_subscriptions")).rows);
     expect(await list(owner)).toEqual([{ endpoint: "https://push.example/abc", user_id: owner }]);
@@ -278,10 +282,13 @@ describe("web push subscriptions", () => {
     );
   });
 
-  it("moves a browser's endpoint to whoever saves it now", async () => {
-    await as(db, { userId: editor }, (tx) => tx.query("select public.save_push_subscription($1, $2, $3, $4)", sub()));
+  it("never hands a browser's endpoint to another account", async () => {
+    await as(db, { userId: owner }, (tx) => tx.query("select public.save_push_subscription($1, $2, $3, $4)", sub()));
+    await expect(as(db, { userId: editor }, (tx) => tx.query("select public.save_push_subscription($1, $2, $3, $4)", sub()))).rejects.toThrow(/another account/);
+    // Saving again as the same person just refreshes the keys.
+    await as(db, { userId: owner }, (tx) => tx.query("select public.save_push_subscription($1, $2, $3, $4)", sub()));
     const owners = await service(async (tx) => (await tx.query<{ user_id: string }>("select user_id from public.web_push_subscriptions where endpoint = 'https://push.example/abc'")).rows);
-    expect(owners).toEqual([{ user_id: editor }]);
+    expect(owners).toEqual([{ user_id: owner }]);
   });
 });
 

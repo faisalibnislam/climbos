@@ -9,12 +9,15 @@ import { enrichCompanyInline, INLINE_ENRICH_MAX, rescoreCompanies } from "@/lib/
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
+import { userMessage } from "@/lib/db-errors";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BULK_MAX = 150;
 /** Server actions accept about 1 MB; the import form checks this first. */
 const MAX_CSV_CHARS = 950_000;
 const MAX_IMPORT_ROWS = 5000;
+/** With the worker on, files with more rows than this import in the background. */
+const WORKER_IMPORT_ROWS = 1000;
 
 async function editable(slug: string) {
   const ws = await workspaceBySlug(slug);
@@ -44,7 +47,7 @@ export async function enrichSelected(_: BulkState, fd: FormData): Promise<BulkSt
   if (workerEnabled()) {
     if (ids.length > BULK_MAX) return { error: `Pick at most ${BULK_MAX} companies at a time.` };
     const { data, error } = await supabase.rpc("enqueue_job", { ws: r.ws.id, kind: "bulk_enrich", payload: { company_ids: ids } });
-    if (error || !data) return { error: error?.message ?? "We couldn't start enrichment." };
+    if (error || !data) return { error: userMessage(error, "We couldn't start enrichment.") };
     return { requestId: String(data), ok: `Enriching ${ids.length} compan${ids.length === 1 ? "y" : "ies"} in the background.` };
   }
   if (ids.length > INLINE_ENRICH_MAX) {
@@ -65,10 +68,23 @@ export async function enrichSelected(_: BulkState, fd: FormData): Promise<BulkSt
     : { ok: `Enriched ${done} of ${results.length}; the rest couldn't be read (see each company's history).` };
 }
 
+/**
+ * Re-scores every company: on the worker when it runs (rescore_companies),
+ * otherwise here. Returns true when it was handed to the worker.
+ */
+async function rescoreWorkspace(supabase: Awaited<ReturnType<typeof createClient>>, workspaceId: string): Promise<boolean> {
+  if (workerEnabled()) {
+    const { data, error } = await supabase.rpc("enqueue_job", { ws: workspaceId, kind: "rescore_companies", payload: {} });
+    if (!error && data) return true;
+  }
+  await rescoreCompanies(supabase, workspaceId);
+  return false;
+}
+
 export async function rescoreAll(fd: FormData): Promise<void> {
   const r = await editable(String(fd.get("slug") ?? ""));
   if ("error" in r) return;
-  await rescoreCompanies(await createClient(), r.ws.id);
+  await rescoreWorkspace(await createClient(), r.ws.id);
   refresh();
 }
 
@@ -163,15 +179,15 @@ export async function saveLeadSettings(_: FormState, fd: FormData): Promise<Form
   const supabase = await createClient();
   const { error } = await supabase.from("lead_settings").upsert(row, { onConflict: "workspace_id" });
   if (error) return { error: error.message.includes("Only owners") ? "Only owners can change paid lookups." : "We couldn't save the settings." };
-  await rescoreCompanies(supabase, r.ws.id);
+  const queued = await rescoreWorkspace(supabase, r.ws.id);
   refresh();
-  return { ok: "Saved and re-scored" };
+  return { ok: queued ? "Saved. Scores update in the background in a minute or two." : "Saved and re-scored" };
 }
 
 // ---------- CSV import ----------
 
 export type ImportState =
-  | { error?: string; ok?: string; added?: number; skipped?: { line: number; reason: string }[]; withConsent?: number }
+  | { error?: string; ok?: string; added?: number; skipped?: { line: number; reason: string }[]; withConsent?: number; requestId?: string }
   | undefined;
 
 export async function importCsv(_: ImportState, fd: FormData): Promise<ImportState> {
@@ -192,101 +208,76 @@ export async function importCsv(_: ImportState, fd: FormData): Promise<ImportSta
   } catch {
     mapping = guessMapping(rows[0]!, kind);
   }
-  const user = await currentUser();
-  const supabase = await createClient();
-  const ws = r.ws.id;
-  const source = { kind: "csv", filename };
-  let added = 0;
-  let withConsent = 0;
-  let skipped: { line: number; reason: string }[] = [];
+  const contactKind = String(fd.get("contact_kind") ?? "business") === "consumer" ? "consumer" : "business";
+  const attested = ["on", "true", "1"].includes(String(fd.get("attested") ?? ""));
 
+  // Mapping and row checks happen here; the database adds everything in one call
+  // (import_leads), matching each person's company once by domain or name.
+  let pre: { line: number; reason: string }[];
+  let payload: Record<string, unknown>[];
   if (kind === "companies") {
     const mapped = mapCompanies(rows, mapping);
-    skipped = mapped.skipped;
-    for (const c of mapped.rows) {
-      const website = c.website ? (c.website.startsWith("http") ? c.website : `https://${c.website}`) : null;
-      const { error } = await supabase.from("companies").insert({
-        workspace_id: ws,
-        name: c.name,
-        website,
-        domain: domainOf(c.domain ?? c.website),
-        email: c.email?.toLowerCase() ?? null,
-        phone: c.phone ?? null,
-        address: c.address ?? null,
-        city: c.city ?? null,
-        postcode: c.postcode ?? null,
-        country: c.country ?? null,
-        category: c.category ?? null,
-        notes: c.notes ?? null,
-        source,
-        created_by: user?.id,
-      });
-      if (error) skipped.push({ line: 0, reason: error.code === "23505" ? `${c.name}: already in your leads.` : `${c.name}: couldn't be added.` });
-      else added++;
-    }
+    pre = mapped.skipped;
+    payload = mapped.rows.map((c) => ({
+      ...c,
+      website: c.website ? (c.website.startsWith("http") ? c.website : `https://${c.website}`) : null,
+      domain: domainOf(c.domain ?? c.website),
+    }));
   } else {
     const mapped = mapPeople(rows, mapping);
-    skipped = mapped.skipped;
-    const companyIds = new Map<string, string>();
-    const companyFor = async (name: string | null, website: string | null): Promise<string | null> => {
-      const domain = domainOf(website);
-      const key = domain ?? name?.toLowerCase() ?? "";
-      if (!key) return null;
-      if (companyIds.has(key)) return companyIds.get(key)!;
-      let q = supabase.from("companies").select("id").eq("workspace_id", ws).limit(1);
-      q = domain ? q.eq("domain", domain) : q.ilike("name", name!);
-      let { data } = await q.maybeSingle();
-      if (!data) {
-        ({ data } = await supabase
-          .from("companies")
-          .insert({ workspace_id: ws, name: (name ?? domain)!.slice(0, 200), domain, website: domain ? `https://${domain}` : null, source, created_by: user?.id })
-          .select("id")
-          .maybeSingle());
-      }
-      if (data) companyIds.set(key, data.id);
-      return data?.id ?? null;
-    };
-    const now = new Date().toISOString();
-    for (const p of mapped.rows) {
-      const companyId = await companyFor(p.company, p.company_website ?? (p.email ? p.email.split("@")[1]! : null));
-      // Consent only when the file states it; otherwise 'none'. Record where it came from.
-      const stated = p.consent !== "none";
-      const { error } = await supabase.from("contacts").insert({
-        workspace_id: ws,
-        company_id: companyId,
-        full_name: p.full_name,
-        email: p.email,
-        email_status: p.email ? "unverified" : null,
-        phone: p.phone,
-        role: p.role,
-        linkedin_url: p.linkedin && /^https:\/\/www\.linkedin\.com\/in\//.test(p.linkedin) ? p.linkedin : null,
-        kind: "business",
-        consent: p.consent,
-        consent_source: stated ? (p.consent_source ?? `CSV import${filename ? `: ${filename}` : ""}`) : null,
-        consent_at: stated ? now : null,
-        source,
-        enrichment: { full_name: { source: "csv", at: now, cost_credits: 0 } },
-        created_by: user?.id,
-      });
-      if (error) skipped.push({ line: 0, reason: error.code === "23505" ? `${p.email}: already in your leads.` : `${p.full_name ?? p.email}: couldn't be added.` });
-      else {
-        added++;
-        if (stated) withConsent++;
-      }
-    }
+    pre = mapped.skipped;
+    payload = mapped.rows.map((p) => ({
+      full_name: p.full_name,
+      email: p.email,
+      phone: p.phone,
+      role: p.role,
+      linkedin_url: p.linkedin && /^https:\/\/www\.linkedin\.com\/in\//.test(p.linkedin) ? p.linkedin : null,
+      company: p.company,
+      company_domain: domainOf(p.company_website ?? (p.email ? p.email.split("@")[1]! : null)),
+      // Consent only when the file states it; otherwise 'none'. The database records where it came from.
+      consent: p.consent,
+      consent_source: p.consent_source,
+    }));
   }
-
-  await supabase.from("lead_imports").insert({
-    workspace_id: ws,
+  const supabase = await createClient();
+  const args = {
+    ws: r.ws.id,
     kind,
+    rows: payload,
+    contact_kind: contactKind,
+    attested,
     filename,
     mapping,
     rows_total: rows.length - 1,
-    rows_added: added,
-    rows_skipped: skipped.length,
-    rows_with_consent: withConsent,
-    skipped: skipped.slice(0, 200),
-  });
+    pre_skipped: pre.slice(0, 200),
+  };
+
+  // Big files go to the worker when it runs, so the page isn't held open.
+  if (workerEnabled() && payload.length > WORKER_IMPORT_ROWS) {
+    const { data: batch, error } = await supabase
+      .from("lead_import_batches")
+      .insert({ workspace_id: r.ws.id, kind, contact_kind: contactKind, attested, filename, mapping, data: payload, pre_skipped: pre.slice(0, 200), rows_total: rows.length - 1 })
+      .select("id")
+      .single();
+    if (error || !batch) return { error: userMessage(error, "We couldn't start the import.") };
+    const { data: requestId, error: jobError } = await supabase.rpc("enqueue_job", { ws: r.ws.id, kind: "leads_import", payload: { batch_id: batch.id } });
+    if (jobError || !requestId) {
+      await supabase.from("lead_import_batches").delete().eq("id", batch.id);
+      return { error: userMessage(jobError, "We couldn't start the import.") };
+    }
+    return { ok: `Importing ${payload.length.toLocaleString("en-GB")} rows in the background.`, requestId: String(requestId), skipped: pre.slice(0, 50) };
+  }
+
+  const { data, error } = await supabase.rpc("import_leads", args);
+  if (error || !data) return { error: userMessage(error, "We couldn't import the file. Please try again.") };
+  const result = data as { added: number; with_consent: number; skipped: { line: number; reason: string }[] };
+  const skipped = [...pre, ...result.skipped];
+  const added = result.added;
   refresh();
-  return { ok: `Imported ${added} ${kind === "companies" ? "compan" + (added === 1 ? "y" : "ies") : added === 1 ? "person" : "people"}.`, added, skipped: skipped.slice(0, 50), withConsent };
+  return {
+    ok: `Imported ${added} ${kind === "companies" ? "compan" + (added === 1 ? "y" : "ies") : added === 1 ? "person" : "people"}.`,
+    added,
+    skipped: skipped.slice(0, 50),
+    withConsent: result.with_consent,
+  };
 }

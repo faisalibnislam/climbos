@@ -1,7 +1,7 @@
 import "server-only";
 import type { z } from "zod";
 import type { ApiContext } from "./auth";
-import { decodeKeyset, decodeOffset, encodeKeyset, encodeOffset, keysetFilter, searchTerm } from "./cursor";
+import { decodeKeyset, decodeOffset, encodeKeyset, encodeOffset, exactIlike, keysetFilter, searchTerm } from "./cursor";
 import { ApiError, fromDatabase, notFound } from "./errors";
 import type {
   CompanyCreate,
@@ -94,7 +94,11 @@ async function withSuppressed<T extends Record<string, unknown>>(ctx: Ctx, rows:
 
 export async function listContacts(ctx: Ctx, q: z.output<typeof ContactListQuery>) {
   let query = ctx.db.from("contacts").select(CONTACT_COLUMNS).eq("workspace_id", ctx.workspaceId);
-  if (q.email) query = query.ilike("email", q.email.replace(/[%_\\]/g, (m) => `\\${m}`));
+  if (q.email) {
+    // Exact match, ignoring case: wildcards in the filter must not widen it.
+    const pattern = exactIlike(q.email);
+    query = pattern === null ? query.eq("email", q.email.toLowerCase()) : query.ilike("email", pattern);
+  }
   if (q.company_id) query = query.eq("company_id", q.company_id);
   const term = searchTerm(q.q);
   if (term) query = query.or(`full_name.ilike."*${term}*",email.ilike."*${term}*"`);

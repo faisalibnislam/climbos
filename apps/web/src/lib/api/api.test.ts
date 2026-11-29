@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { decodeKeyset, decodeOffset, encodeKeyset, encodeOffset, keysetFilter, searchTerm } from "./cursor";
+import { decodeKeyset, decodeOffset, encodeKeyset, encodeOffset, exactIlike, keysetFilter, searchTerm } from "./cursor";
 import { fromDatabase } from "./errors";
 import { API_SCOPES, buildOpenApi, ContactCreate, OPERATIONS, WEBHOOK_EVENTS } from "./spec";
 
@@ -53,6 +53,15 @@ describe("cursors", () => {
   });
 });
 
+describe("exactIlike", () => {
+  it("escapes LIKE wildcards and refuses PostgREST's *", () => {
+    expect(exactIlike("a_b%c@x.com")).toBe("a\\_b\\%c@x.com");
+    expect(exactIlike("back\\slash@x.com")).toBe("back\\\\slash@x.com");
+    expect(exactIlike("*@x.com")).toBeNull();
+    expect(exactIlike("ana@x.com")).toBe("ana@x.com");
+  });
+});
+
 describe("database errors", () => {
   it("maps codes to statuses without leaking internals", () => {
     expect(fromDatabase({ code: "23505", message: "duplicate key value violates unique constraint contacts_workspace_email" })).toMatchObject({ status: 409, code: "conflict" });
@@ -60,5 +69,13 @@ describe("database errors", () => {
     const unknown = fromDatabase({ code: "XX000", message: "internal detail" });
     expect(unknown.status).toBe(500);
     expect(unknown.message).not.toMatch(/internal detail/);
+  });
+
+  it("answers a record in another workspace exactly like a missing one", () => {
+    const other = fromDatabase({ code: "23514", message: "That company belongs to another workspace." });
+    const missing = fromDatabase({ code: "23503", message: "insert or update violates foreign key constraint" });
+    expect(other).toMatchObject({ status: 422, message: missing.message });
+    expect(other.message).not.toMatch(/another workspace/);
+    expect(fromDatabase({ code: "42501", message: 'new row violates row-level security policy for table "contacts"' }).message).toBe("Not allowed.");
   });
 });

@@ -13,11 +13,15 @@ let ws: string;
 let endpoint: string;
 
 const q = async <T>(user: string, sql: string, params: unknown[] = []) => as(db, { userId: user }, async (tx) => (await tx.query<T>(sql, params)).rows);
+// Keys and webhook endpoints are made from the admin console now; run the old owner functions server-side as the user.
+const legacy = async <T>(user: string, sql: string, params: unknown[] = []) =>
+  as(db, { userId: user, role: "service_role" }, async (tx) => (await tx.query<T>(sql, params)).rows);
 const svc = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) =>
   as(db, { role: "service_role" }, async (tx) => (await tx.query<T>(sql, params)).rows);
 const balance = async () => Number((await q<{ b: string }>(owner, "select public.credit_balance($1) as b", [ws]))[0]!.b);
+// Runs are started by the server (service role) on behalf of a member.
 const start = (feature: string, own = false) =>
-  q<{ id: string }>(owner, "select public.start_ai_run($1, $2, 't', 'anthropic', 'claude-haiku-5-5', $3) as id", [ws, feature, own]).then((r) => r[0]!.id);
+  svc<{ id: string }>("select public.start_ai_run($1, $2, $3, 't', 'anthropic', 'claude-haiku-5-5', $4) as id", [ws, owner, feature, own]).then((r) => r[0]!.id);
 const age = (table: string, id: string, column: string, ago: string) =>
   svc(`update public.${table} set ${column} = now() - $2::interval where id = $1`, [id, ago]);
 const exists = async (table: string, id: string) => (await svc(`select 1 from public.${table} where id = $1`, [id])).length === 1;
@@ -38,7 +42,7 @@ beforeAll(async () => {
   owner = await createUser(db, "o@example.com");
   ws = (await q<{ id: string }>(owner, "select public.create_workspace('Acme','acme') as id"))[0]!.id;
   await svc("insert into public.credit_ledger (workspace_id, delta, reason, reference) values ($1, 100, 'grant', 'grant-1')", [ws]);
-  endpoint = (await q<{ id: string }>(owner, "select id from public.create_webhook_endpoint($1, 'https://example.com/hook')", [ws]))[0]!.id;
+  endpoint = (await legacy<{ id: string }>(owner, "select id from public.create_webhook_endpoint($1, 'https://example.com/hook')", [ws]))[0]!.id;
 });
 
 describe("expire_stuck_ai_runs", () => {
@@ -54,8 +58,8 @@ describe("expire_stuck_ai_runs", () => {
     })();
     const fresh = await start("plan_explain"); // 2 credits, only 5 minutes old
     const done = await start("plan_howto");
-    await q(owner, "select public.finish_ai_run($1, true, 1, 1, '{}'::jsonb)", [done]);
-    expect(await balance()).toBe(before - 3 - 2 - 1);
+    await svc("select public.finish_ai_run($1, true, 1, 1, '{}'::jsonb)", [done]);
+    expect(await balance()).toBe(before - 3 - 2 - 2);
 
     await age("ai_runs", stuck, "created_at", "16 minutes");
     await age("ai_runs", ownKeyStuck, "created_at", "1 hour");
@@ -74,15 +78,15 @@ describe("expire_stuck_ai_runs", () => {
     expect(byId[fresh]!.status).toBe("running");
     expect(byId[done]!.status).toBe("succeeded");
     // Only the credit-paid stuck run is refunded; the own-key run cost nothing.
-    expect(await balance()).toBe(before - 2 - 1);
+    expect(await balance()).toBe(before - 2 - 2);
     expect((await svc<{ n: number }>("select public.expire_stuck_ai_runs() as n"))[0]!.n).toBe(0);
-    expect(await balance()).toBe(before - 2 - 1);
+    expect(await balance()).toBe(before - 2 - 2);
     // The app finishing it late is refused instead of charging or refunding twice.
-    await expect(q(owner, "select public.finish_ai_run($1, false, 0, 0, null, 'late')", [stuck])).rejects.toThrow(/already finished/);
-    expect(await balance()).toBe(before - 2 - 1);
+    await expect(svc("select public.finish_ai_run($1, false, 0, 0, null, 'late')", [stuck])).rejects.toThrow(/already finished/);
+    expect(await balance()).toBe(before - 2 - 2);
     // A failed run no longer counts towards today's cap.
     const used = Number((await q<{ u: number }>(owner, "select public.ai_used_today($1) as u", [ws]))[0]!.u);
-    expect(used).toBe(2 + 1);
+    expect(used).toBe(2 + 2);
   });
 
   it("refuses a too-short timeout and isn't callable by users", async () => {
@@ -109,7 +113,7 @@ describe("prune_old_rows", () => {
     const pending91 = await delivery("pending", "91 days");
     const pending40 = await delivery("pending", "40 days");
 
-    const [key] = await q<{ id: string }>(owner, "select id from public.create_api_key($1, 'k', array['read'])", [ws]);
+    const [key] = await legacy<{ id: string }>(owner, "select id from public.create_api_key($1, 'k', array['read'])", [ws]);
     await svc(
       "insert into public.api_rate_counters (key_id, window_start, hits) values ($1, date_trunc('minute', now()) - interval '2 hours', 5), ($1, date_trunc('minute', now()), 1)",
       [key!.id],

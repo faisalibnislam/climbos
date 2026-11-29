@@ -56,7 +56,8 @@ export function contentSecurityPolicy(env: Env, opts: { frameAncestors?: string 
     `frame-src ${frame.join(" ")}`,
     "worker-src 'self' blob:",
     "manifest-src 'self'",
-    "media-src 'self' https:",
+    // blob: for media previews made in the browser (uploads before they're saved).
+    "media-src 'self' blob: https:",
     "object-src 'none'",
     "base-uri 'self'",
     `form-action ${forms.join(" ")}`,

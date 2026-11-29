@@ -1,12 +1,13 @@
 import type { CommerceAvailability } from "@/lib/commerce-connect";
 import { LinkForm } from "@/components/link-form";
 import { buttonClass, inputClass } from "@/components/ui";
+import { STORE_COMING_SOON_TITLE } from "@/components/store-coming-soon";
 
 // One-click store connections. Each button opens the provider's own approval
 // page; nobody pastes a key. Providers this server can't offer aren't shown.
 export function ConnectSources({ slug, available }: { slug: string; available: CommerceAvailability }) {
   if (!available.shopify && !available.woocommerce && !available.stripe) {
-    return <p className="text-xs text-fg-3">Store connections aren&apos;t available yet. Check back soon.</p>;
+    return <p className="text-xs text-fg-3">{STORE_COMING_SOON_TITLE}.</p>;
   }
   return (
     <div className="flex flex-col gap-4">

@@ -47,6 +47,8 @@ export async function setUserSuspended(_: FormState, fd: FormData): Promise<Form
   const target = id(fd);
   if (!target) return { error: "User not found." };
   const suspend = text(fd, "suspend", 5) === "true";
+  // Suspending yourself would lock you out of the console you'd need to undo it.
+  if (suspend && (await currentUser())?.id === target) return { error: "You can't suspend your own account." };
   return run("admin_set_user_suspended", { target, suspend, reason: text(fd, "reason", 300) || null }, suspend ? "User suspended." : "User restored.");
 }
 
@@ -159,4 +161,40 @@ export async function removeAdmin(_: FormState, fd: FormData): Promise<FormState
   const target = id(fd);
   if (!target) return { error: "Admin not found." };
   return run("admin_remove_admin", { target }, "Admin removed.");
+}
+
+// ---------------------------------------------------------------------------
+// Sending limits: one form for every daily limit and the quiet hours
+// ---------------------------------------------------------------------------
+
+function wholeIn(fd: FormData, key: string, min: number, max: number): number | null {
+  const raw = text(fd, key, 8);
+  if (!/^\d+$/.test(raw)) return null;
+  const n = Number(raw);
+  return n >= min && n <= max ? n : null;
+}
+
+export async function saveAllSendingLimits(_: FormState, fd: FormData): Promise<FormState> {
+  const journey = wholeIn(fd, "journey_daily_cap", 1, 10_000);
+  if (journey === null) return { error: "Journey emails a day: a whole number from 1 to 10,000." };
+  const outreachDefault = wholeIn(fd, "outreach_daily_default", 1, 100);
+  const outreachMax = wholeIn(fd, "outreach_daily_max", 1, 100);
+  if (outreachDefault === null || outreachMax === null) return { error: "Outreach limits: whole numbers from 1 to 100." };
+  if (outreachDefault > outreachMax) return { error: "The outreach default can't be more than the maximum." };
+  const start = wholeIn(fd, "quiet_start", 0, 23);
+  const end = wholeIn(fd, "quiet_end", 0, 23);
+  if (start === null || end === null) return { error: "Quiet hours are whole hours from 0 to 23." };
+  if (!(await currentUser())) return { error: "Sign in first." };
+  const supabase = await createClient();
+  const steps: [string, Record<string, unknown>][] = [
+    ["admin_set_setting", { key_in: "journey_daily_cap", value_in: journey }],
+    ["admin_set_setting", { key_in: "quiet_hours_default", value_in: { start, end } }],
+    ["admin_set_outreach_limits", { default_in: outreachDefault, max_in: outreachMax }],
+  ];
+  for (const [fn, args] of steps) {
+    const { error } = await supabase.rpc(fn, args);
+    if (error) return { error: error.code && READABLE.has(error.code) ? error.message : "That didn't work. Please try again." };
+  }
+  refresh();
+  return { ok: "Limits saved. They apply to every workspace." };
 }

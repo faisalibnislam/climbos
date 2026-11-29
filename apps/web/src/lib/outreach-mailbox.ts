@@ -99,7 +99,12 @@ export async function exchangeMailboxCode(provider: MailboxProvider, code: strin
     code_verifier: verifier,
   };
   if (provider === "outlook") body.scope = OUTLOOK_SCOPES.join(" ");
-  const res = await fetch(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body) });
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(body),
+    signal: AbortSignal.timeout(15_000),
+  });
   const t = (await res.json().catch(() => ({}))) as TokenResponse;
   if (!res.ok || !t.access_token) throw new MailboxConnectError("failed");
   if (!t.refresh_token) throw new MailboxConnectError("no-refresh");

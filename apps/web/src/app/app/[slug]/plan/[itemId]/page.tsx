@@ -35,13 +35,13 @@ async function PlanItemContent({ params }: { params: Promise<{ slug: string; ite
   if (!data) notFound();
   const it = data as Item;
   const canEdit = ws.role !== "viewer";
-  const [{ data: audit }, ai, explained, howTo] = await Promise.all([
+  const [{ data: audit }, ai, explained, howTo, { data: latest }] = await Promise.all([
     supabase.from("site_audits").select("id, url, finished_at").eq("id", it.audit_id).maybeSingle(),
     aiStatus(supabase, ws.id),
     latestRun<PlanExplainOutput>(supabase, ws.id, "plan_explain", it.audit_id),
     latestRun<HowToOutput>(supabase, ws.id, "plan_howto", it.id),
+    supabase.from("site_audits").select("id").eq("workspace_id", ws.id).order("started_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
-  const { data: latest } = await supabase.from("site_audits").select("id").eq("workspace_id", ws.id).order("started_at", { ascending: false }).limit(1).maybeSingle();
   const outdated = latest && latest.id !== it.audit_id;
   const why = explained?.output.items[it.key] ?? it.why;
 

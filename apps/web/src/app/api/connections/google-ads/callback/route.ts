@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
   if (!code) return back("error=google-cancelled");
 
   const ws = await workspaceBySlug(saved.slug);
-  if (!ws || ws.role === "viewer") return back("error=permission");
+  if (!ws || ws.role !== "owner") return back("error=permission");
   if (!googleAdsConfigured()) return back("error=google-not-configured");
   const app = googleAdsApp();
 

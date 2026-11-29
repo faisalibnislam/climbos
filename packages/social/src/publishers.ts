@@ -15,8 +15,8 @@
 import type { Network } from "./rules";
 import { findHashtags, findLinks, findMentions, utf8Length } from "./text";
 import { mediaKind, validatePost } from "./validate";
-import { NotConnectedError, PublishError, type FetchLike, type Publisher } from "./types";
-import { defaultSleep } from "./http";
+import { NotConnectedError, PublishError, UNKNOWN_POST_ID, type FetchLike, type Publisher } from "./types";
+import { defaultSleep, download as downloadCapped } from "./http";
 import { RULES } from "./rules";
 import type { BlueskySession, PublisherDeps, SocialCredentials } from "./credentials";
 import { linkedinPublisher } from "./linkedin";
@@ -24,7 +24,7 @@ import { xPublisher } from "./x";
 import { facebookPublisher, instagramPublisher, threadsPublisher } from "./meta";
 
 export type { FetchLike, FetchResponse, PostInput, PublishResult, Publisher } from "./types";
-export { NotConnectedError, PublishError } from "./types";
+export { NotConnectedError, PublishError, UNKNOWN_POST_ID } from "./types";
 
 /** A publisher for a network climbOS can't post to yet. */
 export function notConnectedPublisher(network: Network): Publisher {
@@ -109,7 +109,8 @@ export function blueskyPublisher(options: BlueskyOptions): Publisher {
   const f = options.fetch;
   const now = options.now ?? (() => new Date());
 
-  async function call<T>(path: string, init: { method?: string; headers?: Record<string, string>; body?: string | Uint8Array }): Promise<T> {
+  /** One PDS request; throws a PublishError for a non-2xx answer. */
+  async function send(path: string, init: { method?: string; headers?: Record<string, string>; body?: string | Uint8Array }) {
     const res = await session.xrpc(`/xrpc/${path}`, init);
     if (!res.ok) {
       let detail = "";
@@ -122,7 +123,11 @@ export function blueskyPublisher(options: BlueskyOptions): Publisher {
       const why = res.status === 401 ? "Bluesky signed climbOS out of this account. Reconnect it." : `Bluesky said no (${res.status})${detail ? `: ${detail}` : "."}`;
       throw new PublishError("bluesky", why, res.status);
     }
-    return (await res.json()) as T;
+    return res;
+  }
+
+  async function call<T>(path: string, init: { method?: string; headers?: Record<string, string>; body?: string | Uint8Array }): Promise<T> {
+    return (await (await send(path, init)).json()) as T;
   }
 
   return {
@@ -145,13 +150,11 @@ export function blueskyPublisher(options: BlueskyOptions): Publisher {
         }
       };
 
-      const download = async (url: string, maxBytes: number, what: string) => {
-        const res = await f(url, { method: "GET" });
-        if (!res.ok) throw new PublishError("bluesky", `Couldn't download the ${what} ${url} (${res.status}).`, res.status);
-        const bytes = new Uint8Array(await res.arrayBuffer());
-        if (bytes.byteLength > maxBytes) throw new PublishError("bluesky", `Bluesky ${what}s must be ${Math.round(maxBytes / 1_000_000)} MB or smaller.`);
-        return { bytes, type: res.headers.get("content-type")?.split(";")[0]?.trim() || undefined };
-      };
+      // The video service and uploadBlob each take the file in one request, so
+      // it is held in memory: capped (at most MAX_DOWNLOAD_BYTES), and refused
+      // from its Content-Length before reading when that is over the cap.
+      const download = (url: string, maxBytes: number, what: string, fallbackType = "image/jpeg") =>
+        downloadCapped("bluesky", "Bluesky", f, url, maxBytes, what, fallbackType);
 
       let embed: Record<string, unknown> | undefined;
       const video = media.find((m) => mediaKind(m) === "video");
@@ -187,10 +190,10 @@ export function blueskyPublisher(options: BlueskyOptions): Publisher {
       } else if (media.length) {
         const images: Record<string, unknown>[] = [];
         for (const m of media) {
-          const file = await download(m.url, RULES.bluesky.image.maxBytes!, "image");
+          const file = await download(m.url, RULES.bluesky.image.maxBytes!, "image", m.mime ?? "image/jpeg");
           const uploaded = await call<{ blob: unknown }>("com.atproto.repo.uploadBlob", {
             method: "POST",
-            headers: { "content-type": file.type ?? m.mime ?? "image/jpeg" },
+            headers: { "content-type": file.type },
             body: file.bytes,
           });
           images.push({
@@ -212,13 +215,17 @@ export function blueskyPublisher(options: BlueskyOptions): Publisher {
       if (post.langs?.length) record.langs = post.langs;
       if (embed) record.embed = embed;
 
-      const created = await call<{ uri: string; cid: string }>("com.atproto.repo.createRecord", {
+      const res = await send("com.atproto.repo.createRecord", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ repo: session.did, collection: "app.bsky.feed.post", record }),
       });
-      const rkey = created.uri.split("/").pop();
-      return { network: "bluesky", id: created.uri, url: rkey ? `https://bsky.app/profile/${profile}/post/${rkey}` : undefined };
+      // The PDS took the post (2xx); without a uri it still went out, so never post it again.
+      const created = (await res.json().catch(() => null)) as { uri?: unknown } | null;
+      const uri = typeof created?.uri === "string" && created.uri ? created.uri : undefined;
+      if (!uri) return { network: "bluesky", id: UNKNOWN_POST_ID, idUnknown: true, url: `https://bsky.app/profile/${profile}` };
+      const rkey = uri.split("/").pop();
+      return { network: "bluesky", id: uri, url: rkey ? `https://bsky.app/profile/${profile}/post/${rkey}` : undefined };
     },
   };
 }

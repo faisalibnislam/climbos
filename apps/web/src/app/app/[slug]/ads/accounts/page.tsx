@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { ButtonLink, Card, ErrorText, Pill } from "@/components/ui";
+import { ButtonLink, buttonClass, Card, ComingSoon, ErrorText, Pill } from "@/components/ui";
 import { isAdCurrency, type GoogleAdsCustomer, type MetaAdAccount } from "@climbos/ads";
 import { googleAdsConfigured, metaAdsConfigured, type GoogleConnectionSettings, type MetaConnectionSettings } from "@/lib/ads-connect";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PLATFORM_LABEL } from "@/lib/ads";
+import { formatDate } from "@/lib/format";
 import { PageHeader, PageSkeleton } from "../../page-header";
-import { AdAccountForm, ConnectedAccountForm, ConnectionActions, SpendCapForm, type ConnectedChoice } from "../forms";
+import { ConnectedAccountForm, ConnectionActions, SpendCapForm, type ConnectedChoice } from "../forms";
 
 export const metadata: Metadata = { title: "Ad accounts" };
 
@@ -71,7 +72,7 @@ async function AccountsContent({ params, searchParams }: Props) {
 
   return (
     <>
-      <PageHeader title="Ad accounts and cap" subtitle="Your own Meta and Google ad accounts, and the most climbOS may spend on ads in a month." actions={<ButtonLink href={`/app/${slug}/ads`} variant="secondary">Back to ads</ButtonLink>} />
+      <PageHeader title="Ad accounts and cap" subtitle="Your Meta and Google ad accounts, and the most climbOS may spend on ads in a month." actions={<ButtonLink href={`/app/${slug}/ads`} variant="secondary">Back to ads</ButtonLink>} />
       <div className="flex flex-col gap-6 p-6">
         <ErrorText>{sp.error ? ERRORS[sp.error] ?? "Something went wrong." : null}</ErrorText>
         {sp.connected && CONNECTED[sp.connected] ? <p className="text-[13px] text-sage">{CONNECTED[sp.connected]}</p> : null}
@@ -86,39 +87,34 @@ async function AccountsContent({ params, searchParams }: Props) {
           )}
         </Card>
 
-        <Card className="flex flex-col gap-4 p-5">
-          <h2 className="text-[15px]">Connect</h2>
-          <p className="text-[13px] text-fg-2">
-            Sign in with Meta or Google to pick the ad accounts climbOS may manage. Without a connection you can still add an account by id below: you can build
-            campaigns and get them approved, and launches are dry runs that show exactly what would be sent. Nothing spends until the owner approves a campaign.
-          </p>
-          <div className="grid gap-3 md:grid-cols-2">
-            <div className="flex flex-col gap-2 rounded-md border border-line p-4">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[13px] font-medium">Meta (Facebook and Instagram)</p>
-                <Pill tone={meta ? "good" : "neutral"}>{meta ? "Ready" : "Coming soon"}</Pill>
-              </div>
-              <p className="text-xs text-fg-3">
-                {meta
-                  ? "Sign in with Facebook and choose the business, ad accounts and Pages to share with climbOS."
-                  : "Signing in with Meta is coming soon. Until then, add an account by its id below."}
-              </p>
-              {canEdit && meta ? <ButtonLink href={`/api/connections/meta-ads/start?ws=${slug}`} variant="secondary" size="sm">Connect Meta</ButtonLink> : null}
+        {meta || google ? (
+          <Card className="flex flex-col gap-4 p-5">
+            <h2 className="text-[15px]">Connect your ad accounts</h2>
+            <p className="text-[13px] text-fg-2">Sign in once and pick the ad accounts climbOS may manage. Nothing spends until the owner approves a campaign.</p>
+            <div className="grid gap-3 md:grid-cols-2">
+              <ConnectTile
+                title="Meta (Facebook and Instagram)"
+                ready={meta}
+                body="Sign in with Facebook and choose the business, ad accounts and Pages to share with climbOS."
+                href={canEdit && meta ? `/api/connections/meta-ads/start?ws=${slug}` : null}
+                cta="Connect Meta"
+              />
+              <ConnectTile
+                title="Google Ads"
+                ready={google}
+                body="Sign in with the Google account that manages your Google Ads accounts."
+                href={canEdit && google ? `/api/connections/google-ads/start?ws=${slug}` : null}
+                cta="Connect Google Ads"
+              />
             </div>
-            <div className="flex flex-col gap-2 rounded-md border border-line p-4">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[13px] font-medium">Google Ads</p>
-                <Pill tone={google ? "good" : "neutral"}>{google ? "Ready" : "Coming soon"}</Pill>
-              </div>
-              <p className="text-xs text-fg-3">
-                {google
-                  ? "Sign in with the Google account that can manage your Google Ads accounts, including through a manager account."
-                  : "Signing in with Google Ads is coming soon. Until then, add an account by its id below."}
-              </p>
-              {canEdit && google ? <ButtonLink href={`/api/connections/google-ads/start?ws=${slug}`} variant="secondary" size="sm">Connect Google Ads</ButtonLink> : null}
-            </div>
-          </div>
-        </Card>
+          </Card>
+        ) : (
+          <ComingSoon
+            title="Connecting ad accounts"
+            body="Soon you'll sign in with Meta or Google in one click and climbOS will run your campaigns within your monthly cap. You can already plan campaigns and get them approved."
+            items={["Meta (Facebook and Instagram)", "Google Ads"]}
+          />
+        )}
 
         {connections.map((c) => (
           <ConnectionCard key={c.id} slug={slug} conn={c} canEdit={canEdit} added={added} />
@@ -132,17 +128,16 @@ async function AccountsContent({ params, searchParams }: Props) {
                 <li key={a.id} className="flex flex-wrap items-center gap-3 py-2.5 text-[13px]">
                   <span className="min-w-0 flex-1">
                     <span className="font-medium">{a.name}</span>
-                    <span className="text-fg-3"> · {PLATFORM_LABEL[a.platform as "meta" | "google"]} · {a.external_account_id} · {a.currency}</span>
+                    <span className="text-fg-3"> · {PLATFORM_LABEL[a.platform as "meta" | "google"]} · {a.currency}</span>
                   </span>
-                  <Pill tone={a.connection_id ? "good" : "neutral"}>{a.connection_id ? `Connected${connLabel.get(a.connection_id) ? ` as ${connLabel.get(a.connection_id)}` : ""}` : "Dry run"}</Pill>
+                  <Pill tone={a.connection_id ? "good" : "neutral"}>{a.connection_id ? `Connected${connLabel.get(a.connection_id) ? ` as ${connLabel.get(a.connection_id)}` : ""}` : "Not connected"}</Pill>
                   {a.status !== "active" ? <Pill tone="warn">Switched off</Pill> : null}
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-[13px] text-fg-3">None yet.</p>
+            <p className="text-[13px] text-fg-3">{meta || google ? "None yet. Connect an account above to add it here." : "None yet."}</p>
           )}
-          {canEdit ? <AdAccountForm slug={slug} /> : null}
         </Card>
       </div>
     </>
@@ -200,7 +195,7 @@ function ConnectionCard({ slug, conn, canEdit, added }: { slug: string; conn: Co
           </h2>
           <p className="text-xs text-fg-3">
             {conn.status === "connected" ? "Connected" : "Needs reconnecting"}
-            {expires ? ` · sign-in lasts until ${new Date(expires).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}; connect again before then` : ""}
+            {expires ? ` · connect again before ${formatDate(expires)} to stay connected` : ""}
           </p>
         </div>
         {canEdit ? <ConnectionActions slug={slug} id={conn.id} label={label} /> : null}
@@ -213,7 +208,7 @@ function ConnectionCard({ slug, conn, canEdit, added }: { slug: string; conn: Co
               <ConnectedAccountForm key={c.id} slug={slug} connectionId={conn.id} platform={platform} choice={c} pages={pages} />
             ) : (
               <p key={c.id} className="py-2 text-[13px]">
-                {c.name} <span className="text-fg-3">· {c.id} · {c.currency}</span>
+                {c.name} <span className="text-fg-3">· {c.currency}</span>
               </p>
             ),
           )}
@@ -224,5 +219,22 @@ function ConnectionCard({ slug, conn, canEdit, added }: { slug: string; conn: Co
         </p>
       ) : null}
     </Card>
+  );
+}
+
+function ConnectTile({ title, ready, body, href, cta }: { title: string; ready: boolean; body: string; href: string | null; cta: string }) {
+  return (
+    <div className={`flex flex-col gap-2 rounded-md border p-4 ${ready ? "border-line" : "border-dashed border-line-2 bg-surface-2"}`}>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[13px] font-medium">{title}</p>
+        {ready ? null : <Pill>Coming soon</Pill>}
+      </div>
+      <p className="text-xs text-fg-3">{ready ? body : "Coming soon."}</p>
+      {href ? (
+        <a href={href} className={buttonClass("primary", "sm", "w-fit")}>
+          {cta}
+        </a>
+      ) : null}
+    </div>
   );
 }

@@ -37,6 +37,12 @@ describe("woocommerce connector", () => {
     expect(() => woocommerce({ ...site, siteUrl: "http://shop.example.com" })).toThrow(/HTTPS/);
   });
 
+  it("refuses local and private store addresses, including over http", () => {
+    for (const siteUrl of ["http://localhost:8080", "http://127.0.0.1", "https://localhost", "https://127.0.0.1", "https://10.0.0.5", "https://[::1]", "https://shop.internal", "https://shop.example.com:8443"]) {
+      expect(() => woocommerce({ ...site, siteUrl }), siteUrl).toThrow();
+    }
+  });
+
   it("pages through orders with basic auth and retries a 429", async () => {
     const f = scriptedFetch([
       { status: 429, json: { code: "too_many" } },

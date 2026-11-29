@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { COMPANY_FIELDS, PEOPLE_FIELDS, guessMapping, parseCsv, type ColumnMapping, type ImportKind } from "@climbos/leads/csv";
 import { importCsv, type ImportState } from "@/app/leads-enrich-actions";
 import { Button, inputClass } from "@/components/ui";
+import { ImportJob } from "./import-job";
 
 const MAX_CHARS = 950_000;
 
@@ -145,6 +146,7 @@ export function ImportForm({ slug }: { slug: string }) {
       {state?.ok ? (
         <div className="flex flex-col gap-1 rounded-lg border border-line p-3 text-[13px]">
           <p className="text-sage">{state.ok}{kind === "people" && state.withConsent !== undefined ? ` ${state.withConsent} with consent stated in the file; the rest have none.` : ""}</p>
+          {state.requestId ? <ImportJob key={state.requestId} requestId={state.requestId} /> : null}
           {state.skipped?.length ? (
             <details>
               <summary className="cursor-pointer text-xs text-fg-3">{state.skipped.length} rows skipped</summary>

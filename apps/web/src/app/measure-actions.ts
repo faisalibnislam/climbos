@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { accessToken, analyticsFacts, searchConsoleFacts } from "@/lib/google";
+import { accessToken, analyticsFacts, chooseGoogleSources, searchConsoleFacts, type GoogleSettings } from "@/lib/google";
 import { open } from "@/lib/secrets";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -13,18 +13,29 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 export async function chooseSources(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
   if (!ws || ws.role === "viewer") return { error: "Only owners and editors can change connections." };
+  const id = String(fd.get("id") ?? "");
   const supabase = await createClient();
-  const { error } = await supabase
+  // Settings come from the stored row, never from the browser: the site and property
+  // must be ones Google listed for this workspace's own Google connection.
+  const { data: conn } = await supabase
     .from("connections")
-    .update({
-      settings: {
-        ...(JSON.parse(String(fd.get("settings") ?? "{}")) as object),
-        searchConsoleSite: String(fd.get("site") ?? "") || null,
-        analyticsProperty: String(fd.get("property") ?? "") || null,
-      },
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", String(fd.get("id") ?? ""));
+    .select("id, settings")
+    .eq("id", id)
+    .eq("workspace_id", ws.id)
+    .eq("provider", "google")
+    .maybeSingle();
+  if (!conn) return { error: "Connection not found." };
+  const chosen = chooseGoogleSources(
+    (conn.settings ?? {}) as GoogleSettings,
+    String(fd.get("site") ?? "").trim(),
+    String(fd.get("property") ?? "").trim(),
+  );
+  if ("error" in chosen) return { error: chosen.error };
+  // set_connection_settings (migration 20261129320000) checks the caller can edit the
+  // connection's workspace, checks both values against the stored lists again and
+  // merges only these two keys into the settings.
+  const { searchConsoleSite, analyticsProperty } = chosen.settings;
+  const { error } = await supabase.rpc("set_connection_settings", { conn: conn.id, settings: { searchConsoleSite, analyticsProperty } });
   if (error) return { error: "We couldn't save your choice." };
   refresh();
   return { ok: "Saved" };
@@ -76,7 +87,7 @@ export async function syncGoogle(_: FormState, fd: FormData): Promise<FormState>
   if (!ws || ws.role === "viewer") return { error: "Only owners and editors can sync." };
   const id = String(fd.get("id") ?? "");
   const supabase = await createClient();
-  const { data: conn } = await supabase.from("connections").select("id, settings").eq("id", id).eq("workspace_id", ws.id).maybeSingle();
+  const { data: conn } = await supabase.from("connections").select("id, settings").eq("id", id).eq("workspace_id", ws.id).eq("provider", "google").maybeSingle();
   if (!conn) return { error: "Connection not found." };
   const settings = conn.settings as { searchConsoleSite?: string | null; analyticsProperty?: string | null };
   if (!settings.searchConsoleSite && !settings.analyticsProperty) return { error: "Choose a Search Console site or an Analytics property first." };
@@ -95,7 +106,8 @@ export async function syncGoogle(_: FormState, fd: FormData): Promise<FormState>
     refresh();
     return { ok: `Synced ${n} daily numbers.` };
   } catch (e) {
-    await supabase.from("connections").update({ status: "error", last_error: e instanceof Error ? e.message.slice(0, 300) : "Sync failed" }).eq("id", id);
+    // record_connection_error (migration 20261129320000): editors can't update connection rows directly.
+    await supabase.rpc("record_connection_error", { conn: id, message: e instanceof Error ? e.message.slice(0, 300) : "Sync failed" });
     refresh();
     return { error: "Sync failed. Try reconnecting Google." };
   }

@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 import { enrollContacts, requestActivation, saveJourneySettings, saveStep } from "@/app/journey-actions";
 import type { FormState } from "@/app/actions";
 import { Button, Field, inputClass, textareaClass } from "@/components/ui";
 import { IconCheck } from "@/components/icons";
+import { PERSONAL_DETAILS, toFriendly, toTokens } from "./personal-details";
 
 function Status({ state }: { state: FormState }) {
   if (state?.error) return <span role="alert" className="text-xs text-red">{state.error}</span>;
@@ -71,8 +72,24 @@ export type StepValues = { id: string; subject: string | null; body: string; wai
 export function StepForm({ slug, step, locked }: { slug: string; step: StepValues; locked: boolean }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveStep, undefined);
   const inDays = step.wait_hours > 0 && step.wait_hours % 24 === 0;
+  const body = useRef<HTMLTextAreaElement>(null);
+  // People edit friendly [labels]; the stored text keeps the {{codes}}.
+  const submit = (fd: FormData) => {
+    fd.set("body", toTokens(String(fd.get("body") ?? "")));
+    fd.set("subject", toTokens(String(fd.get("subject") ?? "")));
+    action(fd);
+  };
+  // Drops a personal detail in at the cursor, so nobody has to type it.
+  const insert = (token: string) => {
+    const el = body.current;
+    if (!el) return;
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? start;
+    el.setRangeText(token, start, end, "end");
+    el.focus();
+  };
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form action={submit} className="flex flex-col gap-2">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="step_id" value={step.id} />
       <fieldset disabled={locked} className="contents">
@@ -96,9 +113,25 @@ export function StepForm({ slug, step, locked }: { slug: string; step: StepValue
             </select>
           </label>
         </div>
-        <input name="subject" defaultValue={step.subject ?? ""} placeholder="Subject" maxLength={200} className={inputClass} aria-label="Subject" />
-        <textarea name="body" defaultValue={step.body} rows={7} maxLength={10000} className={`${textareaClass} font-mono text-xs`} aria-label="Message" />
-        <p className="text-xs text-fg-3">Placeholders: {"{{firstName}}"}, {"{{business}}"}, {"{{link}}"}. The footer with your address and an unsubscribe link is added for you.</p>
+        <input name="subject" defaultValue={toFriendly(step.subject ?? "")} placeholder="Subject" maxLength={200} className={inputClass} aria-label="Subject" />
+        <textarea ref={body} name="body" defaultValue={toFriendly(step.body)} rows={7} maxLength={10000} className={`${textareaClass} text-[13px]`} aria-label="Message" />
+        {!locked ? (
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Add a personal detail">
+            <span className="text-xs text-fg-3">Add:</span>
+            {PERSONAL_DETAILS.map((d) => (
+              <button
+                key={d.token}
+                type="button"
+                onClick={() => insert(`[${d.label}]`)}
+                title={`Adds ${d.label.toLowerCase()} where your cursor is`}
+                className="inline-flex h-6 items-center gap-1 rounded-full border border-line-2 bg-surface-2 px-2 text-xs text-fg-2 hover:border-line-3 hover:bg-hover hover:text-fg"
+              >
+                + {d.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <p className="text-xs text-fg-3">Personal details are filled in for each person, as in the preview. Your address and an unsubscribe link are added at the bottom for you.</p>
         <div className="flex items-center gap-2">
           <Button type="submit" variant="secondary" size="sm" disabled={pending || locked}>Save step</Button>
           <Status state={state} />

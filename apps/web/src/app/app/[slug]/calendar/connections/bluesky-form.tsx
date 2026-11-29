@@ -11,7 +11,7 @@ export function BlueskyConnect({ slug, again }: { slug: string; again: boolean }
       <div className="flex flex-wrap items-center gap-2">
         <button type="submit" className={buttonClass(again ? "secondary" : "primary", "sm")}>{again ? "Connect another" : "Connect Bluesky"}</button>
         <details className="text-xs text-fg-3">
-          <summary className="cursor-pointer select-none hover:text-fg-2">Account on another server?</summary>
+          <summary className="cursor-pointer select-none hover:text-fg-2">Use a custom handle?</summary>
           <label className="mt-2 flex min-w-56 flex-col gap-1 text-xs text-fg-2">
             Your handle
             <input name="handle" autoComplete="off" spellCheck={false} placeholder="you.example.com" className={inputClass} />

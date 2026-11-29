@@ -41,7 +41,7 @@ export function LeadSettingsForm({ slug, values, isOwner, paidSpent }: { slug: s
       <fieldset className="flex flex-col gap-3 rounded-lg border border-line p-4" disabled={!isOwner}>
         <legend className="px-1 text-[13px] font-medium">Paid email lookups</legend>
         <p className="text-xs text-fg-3">
-          Free sources always run first: the company&apos;s website, its email pattern, free checks and a mailbox check. A paid lookup (BetterContact) runs only for people still without a verified email, only in background jobs, and only up to your monthly cap. {isOwner ? "" : "Only owners can change this."}
+          Free sources always run first: the company&apos;s website, its email pattern and free email checks. A paid lookup is tried only for people still without a checked email, and never past your monthly cap. {isOwner ? "" : "Only owners can change this."}
         </p>
         <label className="flex items-center gap-2 text-[13px]">
           <input type="checkbox" name="allow_paid_lookups" defaultChecked={values.allowPaid} /> Allow paid lookups

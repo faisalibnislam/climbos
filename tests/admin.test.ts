@@ -155,22 +155,26 @@ describe("users", () => {
 describe("workspaces", () => {
   it("changes the plan with a free-until date and audits it", async () => {
     const until = new Date(Date.now() + 30 * 864e5).toISOString();
-    await as(db, { userId: support }, (tx) => tx.query("select public.admin_set_plan($1, 'growth', $2, 'free upgrade')", [ws, until]));
+    // Plans and credits are money: platform owners only (migration 20261129320000).
+    await expect(as(db, { userId: support }, (tx) => tx.query("select public.admin_set_plan($1, 'growth', $2, 'free upgrade')", [ws, until]))).rejects.toThrow(/platform owners/);
+    await as(db, { userId: founder }, (tx) => tx.query("select public.admin_set_plan($1, 'growth', $2, 'free upgrade')", [ws, until]));
     const w = await db.query<{ plan: string; plan_note: string; plan_free_until: Date }>("select plan, plan_note, plan_free_until from public.workspaces where id = $1", [ws]);
     expect(w.rows[0].plan).toBe("growth");
     expect(w.rows[0].plan_note).toBe("free upgrade");
     expect(w.rows[0].plan_free_until).not.toBeNull();
     const a = await db.query<{ details: { from: string; to: string } }>("select details from public.audit_log where action = 'admin.plan_changed' and workspace_id = $1", [ws]);
     expect(a.rows[0].details).toMatchObject({ from: "free", to: "growth" });
-    await expect(as(db, { userId: support }, (tx) => tx.query("select public.admin_set_plan($1, 'platinum')", [ws]))).rejects.toThrow(/Choose/);
+    await expect(as(db, { userId: founder }, (tx) => tx.query("select public.admin_set_plan($1, 'platinum')", [ws]))).rejects.toThrow(/Choose/);
   });
 
   it("grants and removes credits through the ledger and audits them", async () => {
-    const bal = await as(db, { userId: support }, async (tx) => (await one<{ b: number }>(tx, "select public.admin_adjust_credits($1, 500, 'welcome') as b", [ws])).b);
+    await expect(as(db, { userId: support }, (tx) => tx.query("select public.admin_adjust_credits($1, 500, 'welcome')", [ws]))).rejects.toThrow(/platform owners/);
+    await expect(as(db, { userId: founder }, (tx) => tx.query("select public.admin_adjust_credits($1, 500)", [ws]))).rejects.toThrow(/note/);
+    const bal = await as(db, { userId: founder }, async (tx) => (await one<{ b: number }>(tx, "select public.admin_adjust_credits($1, 500, 'welcome') as b", [ws])).b);
     expect(Number(bal)).toBe(500);
-    const after = await as(db, { userId: support }, async (tx) => (await one<{ b: number }>(tx, "select public.admin_adjust_credits($1, -200) as b", [ws])).b);
+    const after = await as(db, { userId: founder }, async (tx) => (await one<{ b: number }>(tx, "select public.admin_adjust_credits($1, -200, 'correction') as b", [ws])).b);
     expect(Number(after)).toBe(300);
-    await expect(as(db, { userId: support }, (tx) => tx.query("select public.admin_adjust_credits($1, -1000)", [ws]))).rejects.toThrow(/below zero/);
+    await expect(as(db, { userId: founder }, (tx) => tx.query("select public.admin_adjust_credits($1, -1000, 'too much')", [ws]))).rejects.toThrow(/below zero/);
     const ledger = await db.query<{ delta: number; reason: string; reference: string }>("select delta, reason, reference from public.credit_ledger where workspace_id = $1 order by id", [ws]);
     expect(ledger.rows.map((r) => [r.delta, r.reason])).toEqual([[500, "admin.grant"], [-200, "admin.remove"]]);
     expect(new Set(ledger.rows.map((r) => r.reference)).size).toBe(2);

@@ -91,15 +91,18 @@ describe("job requests", () => {
     expect(await seen(s.outsider)).toBe(0);
   });
 
-  it("allows direct inserts only by editors, as themselves, as fresh requests", async () => {
-    await as(s.db, { userId: s.owner }, (tx) =>
-      tx.query("insert into public.job_requests (workspace_id, kind, payload) values ($1, 'lead_search', '{}')", [s.ws]),
-    );
+  it("takes requests only through enqueue_job, never direct inserts", async () => {
+    // Direct inserts skipped enqueue_job's checks and limits (migration 20261129320000).
+    await expect(
+      as(s.db, { userId: s.owner }, (tx) =>
+        tx.query("insert into public.job_requests (workspace_id, kind, payload) values ($1, 'lead_search', '{}')", [s.ws]),
+      ),
+    ).rejects.toThrow(/permission denied/);
     await expect(
       as(s.db, { userId: s.viewer }, (tx) =>
         tx.query("insert into public.job_requests (workspace_id, kind, payload) values ($1, 'lead_search', '{}')", [s.ws]),
       ),
-    ).rejects.toThrow(/row-level security/);
+    ).rejects.toThrow(/permission denied/);
     await expect(
       as(s.db, { userId: s.owner }, (tx) =>
         tx.query("insert into public.job_requests (workspace_id, kind, status) values ($1, 'lead_search', 'done')", [s.ws]),

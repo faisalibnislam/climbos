@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { parseWooCallback } from "@climbos/commerce/oauth";
+import { normalizeWooSiteUrl, parseWooCallback } from "@climbos/commerce/oauth";
 import { sha256Hex } from "@/lib/commerce-connect";
-import { seal } from "@/lib/secrets";
+import { seal, WOO_SECRET_PURPOSE } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Where a WooCommerce store posts the read-only keys after its owner clicks
@@ -32,10 +32,14 @@ export async function POST(request: NextRequest) {
     .maybeSingle();
   if (!pending) return NextResponse.json({ error: "Unknown or expired request." }, { status: 400 });
 
-  const host = new URL(String(pending.site_url)).host;
+  // Re-check the address saved when the link started; it is sealed with the keys so the
+  // sync never reads it from settings an editor could change.
+  const siteUrl = normalizeWooSiteUrl(String(pending.site_url ?? ""));
+  if (!siteUrl) return NextResponse.json({ error: "Unknown or expired request." }, { status: 400 });
+  const host = new URL(siteUrl).host;
   let secret: string;
   try {
-    secret = seal(JSON.stringify({ consumerKey: keys.consumerKey, consumerSecret: keys.consumerSecret, keyId: keys.keyId }));
+    secret = seal(JSON.stringify({ consumerKey: keys.consumerKey, consumerSecret: keys.consumerSecret, keyId: keys.keyId, siteUrl }), WOO_SECRET_PURPOSE);
   } catch {
     return NextResponse.json({ error: "Not available." }, { status: 503 });
   }

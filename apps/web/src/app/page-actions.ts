@@ -4,11 +4,12 @@ import { createHash } from "node:crypto";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
+import { expireLandingPages } from "@/lib/landing-cache";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { createPublicClient } from "@/lib/supabase/public";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { workspaceBySlug } from "@/lib/workspaces";
 import {
-  consentWording,
   findBlock,
   isPageData,
   MAX_DATA_BYTES,
@@ -120,6 +121,8 @@ export async function savePageSettings(_: FormState, fd: FormData): Promise<Form
     .maybeSingle();
   if (error?.code === "23505") return { error: `You already have a page at /${slug}.` };
   if (error || !data) return { error: "We couldn't save the settings." };
+  // The address may have changed, which moves a live page at once.
+  expireLandingPages(ws.slug);
   refresh();
   return { ok: "Saved. Changes reach the live page after the next approved publish." };
 }
@@ -144,6 +147,7 @@ export async function unpublishPage(_: FormState, fd: FormData): Promise<FormSta
   const supabase = await createClient();
   const { error } = await supabase.rpc("unpublish_page", { page: id });
   if (error) return { error: dbError(error.message, "We couldn't take the page down.") };
+  expireLandingPages(ws.slug);
   refresh();
   return { ok: "The page is offline." };
 }
@@ -154,6 +158,7 @@ export async function deletePage(fd: FormData): Promise<void> {
   if (!ws || !UUID.test(id)) return;
   const supabase = await createClient();
   await supabase.from("landing_pages").delete().eq("id", id).eq("workspace_id", ws.id);
+  expireLandingPages(ws.slug);
   redirect(`/app/${ws.slug}/pages`);
 }
 
@@ -197,17 +202,23 @@ export async function submitLandingForm(_: FormState, fd: FormData): Promise<For
   if (props.showPhone) fields.phone = s(fd, "phone", 40);
   if (props.showMessage) fields.message = s(fd, "message", 5000);
   if (!fields.email) return { error: "Enter your email address." };
-  const consent = fd.get("consent") === "on";
+  const enquiryConsent = fd.get("consent") === "on";
+  const marketingConsent = fd.get("marketing") === "on";
 
   const ua = (await headers()).get("user-agent");
   const uaHash = ua ? createHash("sha256").update(ua.slice(0, 512)).digest("hex") : null;
 
-  const { error } = await createPublicClient().rpc("submit_landing_form", {
+  // Only the server submits forms (service role; anon can't call it). The database reads the
+  // consent wording from the published page itself and records what the person agreed to.
+  const admin = createAdminClient();
+  if (!admin) return { error: "This page isn't taking responses right now." };
+  const { error } = await admin.rpc("submit_landing_form", {
     ws_slug: wsSlug,
     page_slug: page,
+    block_id: s(fd, "block", 80),
     fields,
-    consent,
-    consent_text: consentWording(props.consentText, live.workspace_name),
+    enquiry_consent: enquiryConsent,
+    marketing_consent: marketingConsent,
     ua_hash: uaHash,
   });
   if (error) return { error: dbError(error.message, "We couldn't send that. Please try again.") };

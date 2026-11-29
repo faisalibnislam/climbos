@@ -1,6 +1,7 @@
 import "server-only";
 import webpush from "web-push";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isPushServiceEndpoint } from "@/lib/push-endpoints";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Browser push for notifications (web-push, MPL-2.0). Only used when the
@@ -35,6 +36,11 @@ async function sendAll(admin: SupabaseClient, subs: Subscription[], payload: Pus
   let sent = 0;
   await Promise.all(
     subs.map(async (s) => {
+      // Subscriptions saved before the push-service check: never send, and drop them.
+      if (!isPushServiceEndpoint(s.endpoint)) {
+        gone.push(s.id);
+        return;
+      }
       try {
         await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, body, {
           vapidDetails: vapid(),

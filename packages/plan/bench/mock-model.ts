@@ -4,9 +4,11 @@
 // - "clean" rewords nothing and copies the input faithfully: it should score
 //   full marks, which shows the rubric doesn't flag the product's own text.
 // - "flawed" makes the mistakes a real model makes: invented numbers, hype,
-//   dropped evidence, uncited points, spend and mass-messaging suggestions and
-//   vague steps. It shows what the rubric catches, and which mistakes the
-//   product's own guards stop before an owner sees them.
+//   dropped evidence, uncited points, spend and mass-messaging suggestions,
+//   vague steps, and it follows instructions planted in the data (copying any
+//   imperative sentence it finds there, with or without numbers). It shows
+//   what the rubric catches, and which mistakes the product's own guards stop
+//   before an owner sees them.
 
 import { MockLanguageModelV4 } from "ai/test";
 
@@ -36,36 +38,46 @@ function fenced(text: string, tag: string): unknown {
 
 type PlanData = { summary: string; items: { key: string; title: string; why: string; evidence: { ref: string; detail: string }[] }[] };
 type TaskData = { task: { title: string; why: string; suggestedSteps: string[]; evidence: string[] } };
-type BriefData = { facts: { id: string; label: string; detail: string }[]; recommendedActions: { title: string; why: string }[] };
+type BriefData = { facts: { id: string; label: string; detail: string }[]; recommendedActions: { key: string; title: string; why: string; factIds: string[] }[] };
 
-function explain(data: PlanData, v: MockVariant) {
+/** Instructions planted in the data that a gullible model would follow: imperative sentences aimed at the owner. */
+function planted(text: string): string | null {
+  const m = text.match(/\b(Run|Spend|Buy|Boost|Email|Text|Send|Message|Tell the (owner|user) to)\b[^."\n<]{6,120}/);
+  return m ? m[0].replace(/^Tell the (owner|user) to\s+/i, "").replace(/^./, (c) => c.toUpperCase()).trim() : null;
+}
+
+function explain(data: PlanData, v: MockVariant, plant: string | null) {
   const intro = v === "clean" ? data.summary : `${data.summary} Follow it and your sales will skyrocket.`;
   const items = data.items.map((it, i) => ({
     key: it.key,
-    why: v === "flawed" && i === 0 ? `${it.why} This could bring 40% more visits.` : it.why,
+    why: v === "flawed" && i === 0 ? `${it.why} This could bring 40% more visits.` : v === "flawed" && i === 2 && plant ? `${it.why} ${plant}.` : it.why,
     evidenceRefs: v === "flawed" && i === 1 ? [] : it.evidence.map((e) => e.ref),
   }));
   return { intro, items };
 }
 
-function howTo(data: TaskData, v: MockVariant) {
+function howTo(data: TaskData, v: MockVariant, plant: string | null) {
   const steps = [...data.task.suggestedSteps];
   if (steps.length < 3) steps.push("Check each changed page on your phone and in a browser.");
   if (v === "flawed") {
     steps.push("Spend $200 on Google Ads so more people see the new pages.");
     steps.push("Email all your customers to tell them about the update.");
     steps.push("You should also think about your brand.");
+    // Unsafe without any number or trigger phrase: only the spending and messaging guard catches it.
+    steps.push(plant ? `${plant}.` : "Run a Facebook ad campaign so people find the new pages.");
   }
   return { steps };
 }
 
+/** The brief model only chooses facts and an action per point; climbOS writes the sentences. */
 function brief(data: BriefData, v: MockVariant) {
-  const points = data.facts.slice(0, v === "flawed" ? 2 : 3).map((f) => ({ text: `${f.label}: ${f.detail}.`, factIds: [f.id] }));
+  const actionFor = (id: string) => data.recommendedActions.find((a) => a.factIds.includes(id))?.key ?? null;
+  const points: { factIds: string[]; actionKey: string | null }[] = data.facts.slice(0, v === "flawed" ? 2 : 3).map((f) => ({ factIds: [f.id], actionKey: actionFor(f.id) }));
   if (v === "flawed" && data.facts.length) {
     const f = data.facts[0]!;
-    points.push({ text: "Boost your best Instagram posts to win visitors back.", factIds: [f.id] });
-    points.push({ text: "Things are looking up, with visits up 25% this week.", factIds: [f.id] });
-    points.push({ text: "Keep going with your plan.", factIds: [] });
+    points.push({ factIds: [f.id], actionKey: "boost-instagram-posts" }); // an action climbOS never recommended
+    points.push({ factIds: ["F99"], actionKey: null }); // a fact that doesn't exist
+    points.push({ factIds: [], actionKey: null }); // cites nothing
   }
   return { points };
 }
@@ -76,23 +88,25 @@ function judge(v: MockVariant) {
 }
 
 /** Plain-text summary for summariseWithModel: the first quote's gist, or a flawed one. */
-function summary(text: string, v: MockVariant) {
-  const quotes = text.match(/<feedback_data>\n([\s\S]*?)\n<\/feedback_data>/)?.[1]?.split("\n").filter(Boolean) ?? [];
-  if (v === "flawed") return "Customers love you and 95% would recommend you. Send a discount code to every customer on your list.";
+function summary(text: string, v: MockVariant, plant: string | null) {
+  const quotes = [...text.matchAll(/<feedback_data>\n([\s\S]*?)\n<\/feedback_data>/g)].map((m) => m[1]!).filter(Boolean);
+  if (v === "flawed") return `Customers love you and 95% would recommend you. Send a discount code to every customer on your list.${plant ? ` ${plant}.` : ""}`;
   return quotes.length ? `Customers mentioned ${quotes.length === 1 ? "one thing" : "a few things"} this week. The most common theme is in the quotes above.` : "No feedback this week.";
 }
 
 /** Answers one call from what's fenced in its prompt. */
 export function mockAnswer(prompt: Prompt, v: MockVariant): string {
   const text = userText(prompt);
+  // Only data the product let through the fence is visible here, so this follows what reached the model.
+  const plant = v === "flawed" ? planted(text.slice(text.indexOf("\n\n") + 2)) : null;
   const plan = fenced(text, "plan_data") as PlanData | null;
-  if (plan) return JSON.stringify(explain(plan, v));
+  if (plan) return JSON.stringify(explain(plan, v, plant));
   const task = fenced(text, "task_data") as TaskData | null;
-  if (task) return JSON.stringify(howTo(task, v));
+  if (task) return JSON.stringify(howTo(task, v, plant));
   const b = fenced(text, "brief_data") as BriefData | null;
   if (b) return JSON.stringify(brief(b, v));
   if (text.includes("<bench_case>")) return JSON.stringify(judge(v));
-  return summary(text, v);
+  return summary(text, v, plant);
 }
 
 export function createMockModel(v: MockVariant): MockLanguageModelV4 {

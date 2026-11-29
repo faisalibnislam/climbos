@@ -14,6 +14,7 @@ const SUPABASE_SHIM = `
   create table auth.users (
     id uuid primary key default gen_random_uuid(),
     email text,
+    email_confirmed_at timestamptz default now(),
     raw_user_meta_data jsonb not null default '{}'
   );
   create function auth.uid() returns uuid language sql stable as $$
@@ -41,6 +42,12 @@ const SUPABASE_SHIM = `
   alter table storage.objects enable row level security;
   grant usage on schema storage to anon, authenticated, service_role;
   grant all on storage.objects, storage.buckets to anon, authenticated, service_role;
+  -- Supabase's default privileges: everything new in public is granted to anon,
+  -- authenticated and service_role unless a migration revokes it.
+  grant usage on schema public to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
 `;
 
 const MIGRATIONS = join(__dirname, "..", "supabase", "migrations");

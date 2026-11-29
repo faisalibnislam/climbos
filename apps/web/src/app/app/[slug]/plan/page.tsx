@@ -28,6 +28,9 @@ export default function PlanPage({ params }: { params: Promise<{ slug: string }>
 type Issue = { code: string; severity: "critical" | "warning" | "notice"; title: string; count: number; pages: string[]; howToFix: string };
 
 const sevTone = { critical: "bad", warning: "warn", notice: "neutral" } as const;
+const sevLabel = { critical: "Fix first", warning: "Worth fixing", notice: "Minor" } as const;
+const sevCount = { critical: "urgent", warning: "worth fixing", notice: "minor" } as const;
+const sevDot = { critical: "bg-red", warning: "bg-amber", notice: "bg-fg-3" } as const;
 
 async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -44,9 +47,14 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
       .limit(1),
   ]);
   const audit = audits?.[0];
-  const { data: items } = audit
-    ? await supabase.from("plan_items").select("*").eq("audit_id", audit.id).order("rank")
-    : { data: [] };
+  const running = audit?.status === "running";
+  const [{ data: items }, { data: job }] = await Promise.all([
+    audit && !running ? supabase.from("plan_items").select("*").eq("audit_id", audit.id).order("rank") : Promise.resolve({ data: [] }),
+    // The worker's job for a running audit, so the page can follow it instead of polling.
+    running
+      ? supabase.from("job_requests").select("id").eq("workspace_id", ws.id).eq("kind", "site_audit").eq("payload->>audit_id", audit.id).order("created_at", { ascending: false }).limit(1).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
   const canEdit = ws.role !== "viewer";
   const planItems = (items ?? []) as Item[];
   const done = audit?.status === "done";
@@ -78,7 +86,7 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
         <EmptyState icon={<IconX />} title="The last audit didn't finish" body={audit.error ?? "Please run it again."} />
       ) : audit.status === "running" ? (
         <>
-          <RefreshWhileRunning />
+          <RefreshWhileRunning requestId={job?.id ?? null} />
           <EmptyState icon={<IconSpark />} title="Audit running" body="This takes about a minute. The results appear here when it's done." />
         </>
       ) : (
@@ -146,18 +154,44 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
               {speed ? (
                 <div className="grid grid-cols-3 gap-2 border-t border-line pt-3 text-center">
                   <Metric label="Mobile speed" value={speed.performance != null ? String(speed.performance) : "–"} />
-                  <Metric label="Load (LCP)" value={speed.lcpMs != null ? `${(speed.lcpMs / 1000).toFixed(1)}s` : "–"} />
-                  <Metric label="Layout shift" value={speed.cls != null ? speed.cls.toFixed(2) : "–"} />
+                  <Metric label="Main content loads" value={speed.lcpMs != null ? `${(speed.lcpMs / 1000).toFixed(1)}s` : "–"} />
+                  <Metric label="Page jumps" value={speed.cls != null ? (speed.cls <= 0.1 ? "Steady" : speed.cls <= 0.25 ? "Some" : "A lot") : "–"} />
                 </div>
               ) : null}
             </Card>
             <Card className="overflow-hidden">
-              <p className="border-b border-line px-4 py-2.5 text-xs font-medium text-fg-2">Issues found <span className="tnum text-fg-3">{issues.length}</span></p>
+              <div className="flex flex-col gap-2 border-b border-line px-4 py-3">
+                <p className="text-xs font-medium text-fg-2">
+                  {issues.length ? `${issues.length} ${issues.length === 1 ? "issue" : "issues"} found` : "No issues found"}
+                </p>
+                {issues.length ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {(["critical", "warning", "notice"] as const).map((sev) => {
+                      const n = issues.filter((i) => i.severity === sev).length;
+                      return n ? (
+                        <Pill key={sev} tone={sevTone[sev]}>
+                          {n} {sevCount[sev]}
+                        </Pill>
+                      ) : null;
+                    })}
+                  </div>
+                ) : null}
+              </div>
               <ul className="max-h-[420px] overflow-auto">
                 {issues.map((i) => (
-                  <li key={i.code} className="flex items-center gap-2 border-b border-line px-4 py-2.5 last:border-0 hover:bg-hover" title={i.howToFix}>
-                    <Pill tone={sevTone[i.severity]}>{i.count}</Pill>
-                    <span className="min-w-0 flex-1 truncate text-[13px]">{i.title}</span>
+                  <li key={i.code} className="border-b border-line last:border-0">
+                    <details className="group/issue">
+                      <summary className="flex cursor-pointer list-none items-start gap-2 px-4 py-2.5 hover:bg-hover">
+                        <span className={`mt-1.5 size-2 shrink-0 rounded-full ${sevDot[i.severity]}`} aria-hidden="true" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[13px]">{i.title}</span>
+                          <span className="text-xs text-fg-3">
+                            {sevLabel[i.severity]} · {i.count === 1 ? "on 1 page" : `on ${i.count} pages`}
+                          </span>
+                        </span>
+                      </summary>
+                      <p className="px-4 pb-3 pl-8 text-xs text-fg-2">{i.howToFix}</p>
+                    </details>
                   </li>
                 ))}
               </ul>

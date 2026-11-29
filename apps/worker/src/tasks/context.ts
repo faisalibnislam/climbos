@@ -10,7 +10,16 @@ export type JobContext = {
   /** 1 on the first run. */
   attempts: number;
   maxAttempts: number;
+  /**
+   * Graphile Worker's abort signal: set when the worker is shutting down.
+   * Tasks check it between side-effecting steps (never in the middle of one)
+   * and stop early, leaving the rest for the next run.
+   */
+  signal?: AbortSignal;
 };
+
+/** True when the worker is shutting down and the task should stop before its next side effect. */
+export const stopping = (ctx: Pick<JobContext, "signal">) => ctx.signal?.aborted === true;
 
 /** A failure retrying can't fix (bad input, missing rows). Marks the request failed without a retry. */
 export class PermanentError extends Error {

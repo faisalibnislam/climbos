@@ -152,8 +152,10 @@ describe("ads_guard", () => {
     const a = await approvedCampaign(2000, 30000);
     const fake = fakePlatform();
     await makeAdsLaunch({ db: workerDb(db), platform: async () => fake.platform })({}, ctx);
-    // This month's synced spend is close to the 1,000.00 cap.
-    await as(db, svc, (tx) => tx.query("insert into public.daily_facts (workspace_id, date, metric, dimension, value, source) values ($1, current_date, 'ad_spend', '', 980, 'meta_ads')", [ws]));
+    // This month's synced spend (per account, in its currency) is close to the 1,000.00 cap.
+    await as(db, svc, (tx) =>
+      tx.query("insert into public.ad_account_daily_spend (ad_account_id, workspace_id, date, currency, spend_minor) values ($1, $2, current_date, 'GBP', 98000)", [account, ws]),
+    );
     await makeAdsGuard({ db: workerDb(db), platform: async () => ({ dryRun: "No credentials." }) })({}, ctx);
     expect((await row(a)).status).toBe("live");
     const n = await as(db, svc, (tx) => tx.query<{ title: string }>("select title from public.notifications where kind = 'ads.pause_failed'"));

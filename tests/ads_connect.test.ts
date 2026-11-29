@@ -21,8 +21,10 @@ const newWorkspace = (userId: string, slug: string) =>
   as(db, { userId }, async (tx) => (await tx.query<{ id: string }>("select public.create_workspace($1, $1) as id", [slug])).rows[0]!.id);
 
 async function connectedAccount(workspace: string, externalId: string, who = editor) {
+  // Ad sign-ins are owner-only; the workspace's owner connects, editors manage accounts.
+  const connector = who === editor ? owner : who;
   const conn = (
-    await one<{ id: string }>({ userId: who }, "select public.save_connection($1, 'meta_ads', $2, 'Sam', '{ads_management}', 'v1.a.b.c', '{}') as id", [workspace, `user-${externalId}`])
+    await one<{ id: string }>({ userId: connector }, "select public.save_connection($1, 'meta_ads', $2, 'Sam', '{ads_management}', 'v1.a.b.c', '{}') as id", [workspace, `user-${externalId}`])
   ).id;
   const account = (
     await one<{ id: string }>(
@@ -64,23 +66,27 @@ describe("ad connections", () => {
     const { conn, account } = await connectedAccount(ws, "111111");
     await run({ userId: editor }, "update public.ad_accounts set connection_id = null where id = $1", [account]);
     await run({ userId: editor }, "update public.ad_accounts set connection_id = $2 where id = $1", [account, conn]);
-    await run({ userId: editor }, "delete from public.connections where id = $1", [conn]);
+    // Only owners remove ad sign-ins (migration 20261129320000).
+    expect((await run({ userId: editor }, "delete from public.connections where id = $1 returning id", [conn])).rows).toHaveLength(0);
+    await run({ userId: owner }, "delete from public.connections where id = $1", [conn]);
     expect((await one<{ connection_id: string | null }>(svc, "select connection_id from public.ad_accounts where id = $1", [account])).connection_id).toBeNull();
   });
 
   it("refuses to disconnect or unlink while a campaign is live, and allows it once paused", async () => {
     const { conn, account } = await connectedAccount(ws, "222222");
     const id = await liveCampaign(ws, account);
-    await expect(run({ userId: editor }, "delete from public.connections where id = $1", [conn])).rejects.toThrow(/Pause or end live ad campaigns/);
+    await expect(run({ userId: owner }, "delete from public.connections where id = $1", [conn])).rejects.toThrow(/Pause or end live ad campaigns/);
     await expect(run(svc, "delete from public.connections where id = $1", [conn])).rejects.toThrow(/Pause or end live ad campaigns/);
     await expect(run({ userId: editor }, "update public.ad_accounts set connection_id = null where id = $1", [account])).rejects.toThrow(/Pause or end live ad campaigns/);
     // Reconnecting (a new connection of the same provider) is fine.
-    const other = (await one<{ id: string }>({ userId: editor }, "select public.save_connection($1, 'meta_ads', 'user-new', 'Sam', '{}', 'v1.a.b.c', '{}') as id", [ws])).id;
+    // Ad account sign-ins are owner-only (migration 20261129320000).
+    await expect(run({ userId: editor }, "select public.save_connection($1, 'meta_ads', 'user-new', 'Sam', '{}', 'v1.a.b.c', '{}')", [ws])).rejects.toThrow(/owners/);
+    const other = (await one<{ id: string }>({ userId: owner }, "select public.save_connection($1, 'meta_ads', 'user-new', 'Sam', '{}', 'v1.a.b.c', '{}') as id", [ws])).id;
     await run({ userId: editor }, "update public.ad_accounts set connection_id = $2 where id = $1", [account, other]);
     await run({ userId: editor }, "update public.ad_accounts set connection_id = $2 where id = $1", [account, conn]);
 
     await run(svc, "update public.ad_campaign_drafts set status = 'paused' where id = $1", [id]);
-    await run({ userId: editor }, "delete from public.connections where id = $1", [conn]);
+    await run({ userId: owner }, "delete from public.connections where id = $1", [conn]);
   });
 
   it("doesn't block other providers or deleting the workspace", async () => {

@@ -1,11 +1,13 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { analyseFeedback, summaryPrompt } from "@climbos/insights";
+import { analyseFeedback, summaryPrompt, summaryStats } from "@climbos/insights";
 import { buildBrief, explainPlan, howToDo, summariseWithModel, writeNarrative, type Brief, type BriefPoint } from "@climbos/plan/ai";
 import type { Plan } from "@climbos/plan";
 import { fingerprint, runAi } from "@/lib/ai";
+import { providerFailed } from "@/lib/ai-features";
 import { ANALYSIS_ROWS } from "@/lib/insights";
+import { selectAll } from "@/lib/supabase/paginate";
 import { loadBriefInput, toBusinessProfile, toPlanItem, type PlanItemRow } from "@/lib/strategist";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -55,7 +57,10 @@ export async function explainPlanAction(_: FormState, fd: FormData): Promise<For
     target: audit.id,
     call: async (model) => {
       const r = await explainPlan(plan, businessProfile, model);
-      if (!r.usedAi) return { ok: false, reason: r.rejected.map((x) => `${x.target}: ${x.reasons.join("; ")}`).join(" | ") || "no rewrites passed", usage: r.usage };
+      if (!r.usedAi) {
+        const reason = r.rejected.map((x) => `${x.target}: ${x.reasons.join("; ")}`).join(" | ") || "no rewrites passed";
+        return { ok: false, reason, usage: r.usage, failure: providerFailed(reason) ? "provider_error" : "rejected" };
+      }
       const accepted = new Set(r.accepted);
       return {
         ok: true,
@@ -92,7 +97,9 @@ export async function howToAction(_: FormState, fd: FormData): Promise<FormState
     target: (row as PlanItemRow).id,
     call: async (model) => {
       const r = await howToDo(item, businessProfile, model);
-      return r.usedAi ? { ok: true, output: { steps: r.steps }, usage: r.usage } : { ok: false, reason: r.rejected.map((x) => x.reasons.join("; ")).join(" | ") || "no steps passed", usage: r.usage };
+      if (r.usedAi) return { ok: true, output: { steps: r.steps }, usage: r.usage };
+      const reason = r.rejected.map((x) => x.reasons.join("; ")).join(" | ") || "no steps passed";
+      return { ok: false, reason, usage: r.usage, failure: providerFailed(reason) ? "provider_error" : "rejected" };
     },
   });
   if (!result.ok) return { error: result.error };
@@ -103,14 +110,20 @@ export async function howToAction(_: FormState, fd: FormData): Promise<FormState
 /** Loads the feedback the insights page analyses, newest first. */
 async function feedbackRows(supabase: Awaited<ReturnType<typeof createClient>>, workspaceId: string, now: Date) {
   const from = `${new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1)).toISOString().slice(0, 10)}T00:00:00Z`;
-  const { data } = await supabase
-    .from("feedback")
-    .select("id, source, rating, text, created_at")
-    .eq("workspace_id", workspaceId)
-    .gte("created_at", from)
-    .order("created_at", { ascending: false })
-    .limit(ANALYSIS_ROWS);
-  return { rows: data ?? [], from };
+  // Same rows, in the same order, as the insights page (paged past the API's row cap).
+  const rows = await selectAll(
+    (start, end) =>
+      supabase
+        .from("feedback")
+        .select("id, source, rating, text, created_at")
+        .eq("workspace_id", workspaceId)
+        .gte("created_at", from)
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(start, end),
+    { max: ANALYSIS_ROWS },
+  );
+  return { rows, from };
 }
 
 /** "Summarise themes" on Customer insights. */
@@ -126,7 +139,11 @@ export async function summariseThemesAction(_: FormState, fd: FormData): Promise
     { range: { from, to: now.toISOString() } },
   );
   if (!analysis.themes.length) return { error: "There aren't enough repeated themes to summarise yet." };
-  const prompt = summaryPrompt(analysis.themes.slice(0, 8), { total: analysis.sentiment.count, averageSentiment: analysis.sentiment.average, rising: analysis.rising.slice(0, 3) });
+  const themes = analysis.themes.slice(0, 8);
+  const context = { total: analysis.sentiment.count, averageSentiment: analysis.sentiment.average, rising: analysis.rising.slice(0, 3) };
+  const prompt = summaryPrompt(themes, context);
+  // Only the theme statistics are trusted numbers; quotes are customer words.
+  const allowedSource = summaryStats(themes, context);
 
   const result = await runAi<ThemesOutput>({
     supabase,
@@ -134,8 +151,10 @@ export async function summariseThemesAction(_: FormState, fd: FormData): Promise
     feature: "insights_themes",
     target: fingerprint(rows.map((r) => r.id)),
     call: async (model) => {
-      const r = await summariseWithModel(model, { prompt, maxChars: 900, maxSentences: 5 });
-      return r.text ? { ok: true, output: { text: r.text }, usage: r.usage } : { ok: false, reason: r.reasons.join("; "), usage: r.usage };
+      const r = await summariseWithModel(model, { prompt, allowedSource, maxChars: 900, maxSentences: 5 });
+      if (r.text) return { ok: true, output: { text: r.text }, usage: r.usage };
+      const reason = r.reasons.join("; ");
+      return { ok: false, reason, usage: r.usage, failure: providerFailed(reason) ? "provider_error" : "rejected" };
     },
   });
   if (!result.ok) return { error: result.error };
@@ -163,7 +182,9 @@ export async function strategistBriefAction(_: FormState, fd: FormData): Promise
     target: brief.weekOf,
     call: async (model) => {
       const r = await writeNarrative(brief, { business, goal: profile?.goal ?? null }, model);
-      return r.points.length ? { ok: true, output: { brief, points: r.points }, usage: r.usage } : { ok: false, reason: r.rejected.map((x) => x.reasons.join("; ")).join(" | ") || "no points passed", usage: r.usage };
+      if (r.points.length) return { ok: true, output: { brief, points: r.points }, usage: r.usage };
+      const reason = r.rejected.map((x) => x.reasons.join("; ")).join(" | ") || "no points passed";
+      return { ok: false, reason, usage: r.usage, failure: providerFailed(reason) ? "provider_error" : "rejected" };
     },
   });
   if (!result.ok) return { error: result.error };

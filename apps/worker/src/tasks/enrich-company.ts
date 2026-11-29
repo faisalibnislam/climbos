@@ -66,8 +66,24 @@ type CompanyRow = ExistingCompany & { id: string };
 
 export type EnrichOneResult = { company_id: string; run_id: string; ok: boolean; error?: string; summary?: EnrichmentWrite["summary"]; cost_credits: number };
 
-/** Paid credits shared by the companies in one job, reserved before each lookup so concurrency can't overspend. */
+/**
+ * Paid credits one job may still use (an upper bound read at the start). The
+ * real check is in the database: each company reserves its credits with
+ * reserve_paid_enrichment() under a lock before the paid call, so concurrent
+ * jobs can't pass the monthly cap together.
+ */
 export type PaidBudget = { remaining: number };
+
+/** Reserves up to `wanted` paid credits in the database; null when none are left. */
+export async function reservePaidCredits(q: Queryable, workspaceId: string, wanted: number): Promise<{ id: string; credits: number } | null> {
+  if (wanted <= 0) return null;
+  const r = (await q.query<{ reservation_id: string; credits: number }>("select * from public.reserve_paid_enrichment($1, $2)", [workspaceId, wanted])).rows[0];
+  return r ? { id: r.reservation_id, credits: Number(r.credits) } : null;
+}
+
+async function releasePaidCredits(q: Queryable, id: string | undefined): Promise<void> {
+  if (id) await q.query("select public.release_paid_enrichment($1)", [id]);
+}
 
 export async function loadPaidBudget(q: Queryable, workspaceId: string, paidCostCredits: number): Promise<{ allowPaid: boolean; budget: PaidBudget }> {
   const { rows } = await q.query<{ allow_paid_lookups: boolean; monthly_paid_cap_credits: number }>(
@@ -212,31 +228,43 @@ export async function enrichOneCompany(
   };
   if (!company.website) return fail("This company has no website to read.");
 
-  // Reserve the most this company could spend, then hand back what wasn't used.
-  const reserve = opts.allowPaid ? Math.min(opts.budget.remaining, deps.paidCostCredits * (opts.maxPeople ?? 15)) : 0;
+  // Reserve the most this company could spend (in the database, under a lock), then hand back what wasn't used.
+  const wanted = opts.allowPaid ? Math.min(opts.budget.remaining, deps.paidCostCredits * (opts.maxPeople ?? 15)) : 0;
+  const reservation = wanted > 0 ? await deps.db.asService((q) => reservePaidCredits(q, ws, wanted)) : null;
+  const reserve = reservation?.credits ?? 0;
   opts.budget.remaining -= reserve;
+  const release = () => deps.db.asService((q) => releasePaidCredits(q, reservation?.id)).catch(() => undefined);
   let outcome: CompanyEnrichment;
   try {
     outcome = await deps.enrich({ name: company.name, website: company.website, domain: company.domain }, { allowPaid: opts.allowPaid && reserve > 0, budgetCredits: reserve });
   } catch (e) {
     opts.budget.remaining += reserve;
+    await release();
     return fail(e instanceof Error ? e.message : "Enrichment failed.");
   }
   opts.budget.remaining += Math.max(0, reserve - outcome.costCredits);
   const plan = planEnrichmentWrite({ company, outcome, existingContacts: contacts, profile, at: (deps.now?.() ?? new Date()).toISOString() });
   if (!outcome.facts) {
-    // Keep the log of what was tried, then mark the run failed.
+    // Keep the log of what was tried (with anything paid, so it counts), then mark the run failed.
+    // If this write fails, the reservation stays (until it expires) so the unlogged spend still counts.
     await deps.db.asService(async (q) => {
       for (const l of plan.log) {
         await q.query(
-          "insert into public.enrichment_log (workspace_id, run_id, company_id, source, ok, fields, ms, note, error) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
-          [ws, runId, companyId, l.source, l.ok, l.fields, l.ms, l.note, l.error],
+          "insert into public.enrichment_log (workspace_id, run_id, company_id, source, ok, fields, cost_credits, paid, ms, note, error) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+          [ws, runId, companyId, l.source, l.ok, l.fields, l.cost_credits, l.paid, l.ms, l.note, l.error],
         );
       }
+      // The spend is in the log now: the reservation goes in the same transaction.
+      await releasePaidCredits(q, reservation?.id);
     });
     return fail(outcome.log[0]?.error ?? "Couldn't read the website.");
   }
-  await deps.db.asService((q) => applyEnrichment(q, ws, companyId, runId, plan, opts.requestedBy));
+  // The log (with what was paid) and the reservation's release commit together; if the write
+  // fails, the reservation stays until it expires, so the spend still counts.
+  await deps.db.asService(async (q) => {
+    await applyEnrichment(q, ws, companyId, runId, plan, opts.requestedBy);
+    await releasePaidCredits(q, reservation?.id);
+  });
   return { company_id: companyId, run_id: runId, ok: true, summary: plan.summary, cost_credits: plan.costCredits };
 }
 

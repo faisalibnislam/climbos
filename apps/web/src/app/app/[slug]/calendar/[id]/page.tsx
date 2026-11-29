@@ -36,17 +36,20 @@ async function ContentPageContent({ params }: { params: Params }) {
   const { data: item } = await supabase.from("content_items").select("*").eq("id", id).eq("workspace_id", ws.id).maybeSingle();
   if (!item) notFound();
 
-  const [{ data: campaigns }, { data: planItems }, { data: members }, { data: profile }, { data: approval }] = await Promise.all([
+  const media = fromRow((item.media_urls ?? []) as string[], (item.media_alt ?? []) as string[], item.media_meta);
+  const stored = media.filter((m) => isStorageRef(m.ref));
+  // Everything else the editor needs, at once: members come with their names, and
+  // uploaded files (private) get links that last an hour.
+  const [{ data: campaigns }, { data: planItems }, { data: people }, { data: profile }, { data: approval }, { data: signed }] = await Promise.all([
     supabase.from("campaigns").select("id, name").eq("workspace_id", ws.id).order("created_at", { ascending: false }).limit(200),
     supabase.from("plan_items").select("id, title").eq("workspace_id", ws.id).neq("status", "dismissed").order("rank").limit(200),
-    supabase.from("workspace_members").select("user_id").eq("workspace_id", ws.id),
+    supabase.rpc("workspace_member_profiles", { ws: ws.id }),
     supabase.from("business_profiles").select("business_model").eq("workspace_id", ws.id).maybeSingle(),
     item.approval_id
       ? supabase.from("approvals").select("status, decision_note, decided_at").eq("id", item.approval_id).maybeSingle()
       : Promise.resolve({ data: null }),
+    stored.length ? supabase.storage.from(MEDIA_BUCKET).createSignedUrls(stored.map((m) => storagePath(m.ref)), 3600) : Promise.resolve({ data: [] }),
   ]);
-  const ids = (members ?? []).map((m) => m.user_id as string);
-  const { data: people } = ids.length ? await supabase.from("profiles").select("id, email, full_name").in("id", ids) : { data: [] };
 
   const status = item.status as ContentStatus;
   const kind = item.kind as ContentKind;
@@ -56,14 +59,8 @@ async function ContentPageContent({ params }: { params: Params }) {
   const locked = outgoing && status === "published";
   const model = profile?.business_model as string | null;
 
-  const media = fromRow((item.media_urls ?? []) as string[], (item.media_alt ?? []) as string[], item.media_meta);
-  // Uploaded files are private: the editor shows them through links that last an hour.
   const mediaPreviews: Record<string, string> = {};
-  const stored = media.filter((m) => isStorageRef(m.ref));
-  if (stored.length) {
-    const { data: signed } = await supabase.storage.from(MEDIA_BUCKET).createSignedUrls(stored.map((m) => storagePath(m.ref)), 3600);
-    for (const s of signed ?? []) if (s.path && s.signedUrl) mediaPreviews[`storage:${s.path}`] = s.signedUrl;
-  }
+  for (const s of (signed ?? []) as { path: string | null; signedUrl: string | null }[]) if (s.path && s.signedUrl) mediaPreviews[`storage:${s.path}`] = s.signedUrl;
 
   const values: EditorValues = {
     id: item.id,
@@ -123,7 +120,7 @@ async function ContentPageContent({ params }: { params: Params }) {
           businessType={(model && BUSINESS_TYPES.has(model) ? model : "other") as BusinessType}
           campaigns={(campaigns ?? []).map((c) => ({ id: c.id, label: c.name }))}
           planItems={(planItems ?? []).map((p) => ({ id: p.id, label: p.title }))}
-          people={(people ?? []).map((p) => ({ id: p.id, label: p.full_name || p.email }))}
+          people={((people ?? []) as { id: string; email: string; full_name: string | null }[]).map((p) => ({ id: p.id, label: p.full_name || p.email }))}
         />
         {canEdit && !locked ? (
           <Card className="flex flex-wrap items-center gap-2 p-4">

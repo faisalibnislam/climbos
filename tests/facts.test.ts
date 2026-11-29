@@ -17,7 +17,7 @@ beforeAll(async () => {
   ws = await as(db, { userId: owner }, async (tx) => (await tx.query<{ id: string }>("select public.create_workspace('Acme','acme') as id")).rows[0].id);
   await as(db, { role: "service_role" }, (tx) => tx.query("insert into public.workspace_members values ($1, $2, 'viewer')", [ws, viewer]));
   conn = await as(db, { userId: owner }, async (tx) =>
-    (await tx.query<{ id: string }>("select public.save_connection($1, 'google_search_console', 'sc-domain:acme.example', 'acme.example', array['webmasters.readonly'], 'ciphertext-abc') as id", [ws])).rows[0].id,
+    (await tx.query<{ id: string }>("select public.save_connection($1, 'google', 'sc-domain:acme.example', 'acme.example', array['webmasters.readonly'], 'ciphertext-abc') as id", [ws])).rows[0].id,
   );
 });
 

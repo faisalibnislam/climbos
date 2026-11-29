@@ -55,6 +55,13 @@ export type Evidence = {
   ref: string;
   detail: string;
   pages?: string[];
+  /**
+   * The numbers in `detail`, recorded by code when the plan is built. AI
+   * rewrites may only use these (and the numbers in the item's own why), never
+   * numbers from site text or the owner's profile. Missing on plans built
+   * before figures were recorded, which then allow no evidence numbers.
+   */
+  figures?: number[];
 };
 
 export type Impact = {

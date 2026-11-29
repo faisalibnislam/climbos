@@ -84,6 +84,8 @@ export function resendSender(opts: { apiKey: string; fetch?: Fetch }): Pick<Send
           "Idempotency-Key": m.idempotencyKey,
         },
         body: JSON.stringify(body),
+        // A hung call can't hold the journey tick; the idempotency key makes the retry safe.
+        signal: AbortSignal.timeout(30_000),
       });
       if (!res.ok) throw await failure("resend", res);
       const json = (await res.json()) as { id?: unknown };
