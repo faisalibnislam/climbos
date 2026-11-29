@@ -14,11 +14,11 @@ climbOS is an open-source growth and marketing stack for small businesses, run a
 
 ## Current state
 
-**Live at https://climbos.app** (Vercel project `climbos`, pushes to `main` deploy production) on Supabase **climbos-prod** (`hseicaenjxcsitujchxv`). **climbos-dev** (`ypoutybzrovnotpscrll`) is for local work. Production has every migration through `20261129380000_web_search.sql`; dev has every migration through `20261130140000_directory.sql` (applied with `supabase db push`, `--include-all` when one sorts before an applied one). `pnpm -r typecheck`, `pnpm lint`, `pnpm vitest run` (138 files, 1,401 tests, including RLS and grant tests on PGlite, `tests/db.ts`) and `next build` all pass.
+**Live at https://climbos.app** (Vercel project `climbos`, pushes to `main` deploy production) on Supabase **climbos-prod** (`hseicaenjxcsitujchxv`). **climbos-dev** (`ypoutybzrovnotpscrll`) is for local work. Both databases have every migration through `20261130140000_directory.sql` (applied with `supabase db push`, `--include-all` when one sorts before an applied one). `pnpm -r typecheck`, `pnpm lint`, `pnpm vitest run` (138 files, 1,401 tests, including RLS and grant tests on PGlite, `tests/db.ts`) and `next build` all pass.
 
 App (`apps/web`, Next.js 16 with cacheComponents): public site and pricing, Google sign-in, onboarding, workspace shell, Overview, growth plan (crawl + PageSpeed), Measure (Search Console and GA4), Money and Forecast (Shopify, WooCommerce, Stripe), Leads (OpenStreetMap search, enrichment, companies, people, lists, CSV import, pipeline board, outreach), Partners, Journeys, Experiments, content calendar and social posting, landing pages (Puck), ads (Meta/Google, owner-approved spend, caps, guard), AI strategist (credits), customer insights, notifications, Connected accounts page, public API + MCP + webhooks, staff admin console (`/admin`).
 
-**Committed on `main` locally, not pushed or deployed yet** (since `ab08339`): live progress bars, Ask climbOS, outreach sequences, duplicates and merge, hiring and change signals, Overture Maps places, web-search discovery, and the climbOS Directory. See the 2026-11-30 change log entry. Prod needs migrations `20261130090000` to `20261130140000`, then a push and a `fly deploy` of the worker.
+**Deployed 2026-11-30:** live progress bars, Ask climbOS, outreach sequences, duplicates and merge, hiring and change signals, Overture Maps places, web-search discovery and the climbOS Directory (web app on Vercel, worker v8 on Fly). See the 2026-11-30 change log entries.
 
 Product rules (owner, 2026-11-29):
 - **Invite-only, no public sign-up.** Visitors request a demo at `/demo`; staff approve requests (or allow emails) in the admin console under Demo requests. Workspace invitees can always sign in. The platform setting `signups_open` (false) opens it to everyone. Enforced by the Auth hook `public.hook_before_user_created` and by the sign-in callback (`my_access_allowed`). Billing (Polar) is skipped for now: staff set plans and credits in the admin console, and the billing page shows no checkout.
@@ -35,13 +35,8 @@ Accounts: Supabase organisation climbOS (Free plan). Google Cloud project `climb
 
 Plan and handoff updates may be pushed without asking; ask before pushing code (owner, 2026-11-29).
 
-To deploy (needs the owner's go-ahead for the code push and prod migrations):
-1. Apply migrations `20261130090000`–`20261130140000` to climbos-prod (`--include-all`).
-2. Run gitleaks, push `main` (deploys the web app), then `fly deploy` the worker (its image now has DuckDB with httpfs for Overture).
-3. Measure Overture's memory on the 512 MB machine: `fly ssh console -C "node --import tsx src/overture-probe.ts 'software company' 'USA'"` (it peaked at 253–395 MB locally). Ask the owner before moving to 1 GB, which costs more.
-4. Live check on prod: Ask climbOS (the workspace needs credits or its own AI key), progress panels, duplicates, sequences, signal cards, a small Directory upload (tests the worker reading Supabase Storage).
-
 Owner to do:
+0. **Replace the Anthropic key** in admin console › API keys: Anthropic rejects the saved one (`invalid x-api-key`, key ending `bAAA`), so every AI feature fails and refunds its credits. Use an API key (`sk-ant-api03-…`), not an admin key.
 0. Before the 200k-person Directory upload: Supabase Pro (the Free plan caps each upload at 50 MB; raise it in Storage settings, or split the CSV) and a review of the data's legal basis and licence. 200k people take about 170 MB.
 0. Companies House key (admin console › API keys, `companies_house`) and `SEC_USER_AGENT` on the worker (`climbOS contact@…`) for the registry signals.
 1. Provider apps and redirect URIs (production `https://climbos.app/api/connections/<provider>/callback`): Shopify app, Stripe App (OAuth), WooCommerce (no app needed), Gmail (Google client), Outlook (Microsoft Entra app), Bluesky OAuth key, Meta app with Marketing API review, Google Ads developer token, LinkedIn, X and Threads apps, Livoform OAuth client.
@@ -55,6 +50,8 @@ Still to build:
 - Check every `// verify:` mark (Polar, Meta/Google Ads, social networks, Livoform) against live docs before turning each on.
 
 ## Change log
+
+- 2026-11-30 — Deployed everything below: prod migrations `20261130090000`–`20261130140000`, web app, worker. Worker image fix: `/app/.duckdb` is created and given to `node` before `USER node` (WORKDIR makes `/app` root-owned, so DuckDB couldn't install httpfs). Overture on the 512 MB worker: the probe peaked at 313 MB RSS while the worker ran beside it, no out-of-memory (DuckDB is capped at 192 MB, 2 threads), so 512 MB stays. Live check on climbos.app: Find with live progress (Boise accountants, 60 results in 9 s from OpenStreetMap and Overture; no web results until a Serper key is added), a 3-row Directory upload imported by the worker from Storage (UK row blocked, US rows searchable with masked emails, Add worked, dataset deleted after), duplicates, outreach, lists, pipeline and plan pages load. Ask climbOS failed on the invalid Anthropic key and refunded its credits (the QA workspace got 20 test credits). Find now keeps the bar moving while the place is geocoded and no longer says "plus the web" without a key.
 
 - 2026-11-30 — Built locally, on `main`, not deployed:
   - **Progress everywhere** (`20261130090000`): jobs report `{stage, detail, percent, history}` to `job_requests.progress` (`progressReporter` in `apps/worker/src/tasks/context.ts`, throttled to about 0.8 s); `JobProgressPanel` follows them by Realtime and shows the stage, what's happening, a bar and the elapsed time. Inline waits (AI buttons, forms) use `PendingProgress`, an estimated bar. Wired into Find, enrichment (single and bulk "N of M"), imports, re-score, the site audit (page by page), store syncs, Livoform import, segments and AI buttons.
