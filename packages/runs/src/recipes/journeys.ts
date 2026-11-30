@@ -185,6 +185,7 @@ export const welcomeNewCustomers = defineRecipe<WelcomeParams>({
     }),
   repeatable: true,
   weekly: (p) => ({ ...p, reuse: true, withinDays: 8, file: null, dates: {}, counts: null }),
+  weeklyNote: "Every week, the people who qualified that week join the same journey.",
 });
 
 // ---------------------------------------------------------------------------
@@ -342,6 +343,7 @@ export const askForReviewsAfterVisit = defineRecipe<ReviewParams>({
     }),
   repeatable: true,
   weekly: (p) => ({ ...p, reuse: true, withinDays: 8, file: null, dates: {}, counts: null }),
+  weeklyNote: "Every week, the people who qualified that week join the same journey.",
 });
 
 // ---------------------------------------------------------------------------
@@ -423,6 +425,7 @@ export const followUpUnbookedEnquiries = defineRecipe<FollowUpParams>({
     }),
   repeatable: true,
   weekly: (p) => ({ ...p, reuse: true, withinDays: 8, file: null, dates: {}, counts: null }),
+  weeklyNote: "Every week, the people who qualified that week join the same journey.",
 });
 
 // ---------------------------------------------------------------------------

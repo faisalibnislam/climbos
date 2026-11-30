@@ -97,6 +97,7 @@ function moneyRecipe<P extends Base>(
     },
     repeatable: true,
     weekly: (p) => schema.parse({ ...p, check: true, changedOn: p.changedOn ?? today() }),
+    weeklyNote: "Every week, a check of the store's numbers since the change against the weeks before it.",
   });
 }
 

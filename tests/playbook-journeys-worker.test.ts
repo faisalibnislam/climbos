@@ -246,6 +246,9 @@ describe("journey audiences in the database", () => {
     await q({ userId: owner }, "select public.decide_approval($1, true, null)", [j.a]);
     expect((await one<{ s: string }>(svc, "select status::text as s from public.journeys where id = $1", [j.id])).s).toBe("active");
     const u = await one<{ r: { undone: number; kept: number } }>({ userId: editor }, "select public.undo_playbook_run($1) as r", [run]);
+    // The journey trigger keeps the active journey; the totals count it as kept.
+    expect(u.r.kept).toBe(await n("select count(*)::integer as n from public.playbook_run_items where run_id = $1 and state = 'kept'", [run]));
+    expect(u.r.kept).toBeGreaterThanOrEqual(1);
     expect(u.r.undone + u.r.kept).toBe(2);
     expect(await one(svc, "select status::text as status, paused_reason from public.journeys where id = $1", [j.id])).toEqual({ status: "paused", paused_reason: "The run that made it was undone." });
     expect(await one(svc, "select state, note from public.playbook_run_items where run_id = $1 and kind = 'journey'", [run])).toEqual({ state: "kept", note: "Paused it and stopped everyone in it. Emails already sent can't be unsent." });

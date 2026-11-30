@@ -286,7 +286,7 @@ export async function repeatWeekly(_: RunFormState, fd: FormData): Promise<RunFo
   const { error } = await supabase.rpc("schedule_playbook_run", { run: run.id, params_in: recipe.weekly(recipe.params.parse(run.params)), every_days_in: 7 });
   if (error) return { error: userMessage(error, "We couldn't set up the repeat.") };
   refresh();
-  return { ok: "Repeats every week, with only businesses not already in your leads." };
+  return { ok: recipe.weeklyNote ? `Repeats every week. ${recipe.weeklyNote}` : "Repeats every week." };
 }
 
 export async function setSchedule(fd: FormData): Promise<void> {

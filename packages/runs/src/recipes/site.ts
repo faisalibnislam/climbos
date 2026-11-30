@@ -64,6 +64,7 @@ export const fixBrokenLinks = defineRecipe<LinksParams>({
   repeatable: true,
   // Every week: crawl again and report what's fixed since.
   weekly: (p) => ({ ...p, fresh: "yes" }),
+  weeklyNote: "Every week, a fresh crawl of your site and what's fixed since the last one.",
 });
 
 // ---------------------------------------------------------------------------
@@ -99,6 +100,7 @@ export const fixSlowestMobilePage = defineRecipe<SpeedParams>({
   repeatable: true,
   // Every week: measure the same page again and report the change.
   weekly: (p) => ({ ...p, repeat: "yes" }),
+  weeklyNote: "Every week, the same page measured again on a phone, with the change since last time.",
 });
 
 // ---------------------------------------------------------------------------

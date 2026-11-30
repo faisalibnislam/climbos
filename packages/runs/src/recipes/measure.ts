@@ -39,6 +39,7 @@ export const findPagesLosingClicks = defineRecipe<LosingParams>({
   ],
   repeatable: true,
   weekly: (p) => p,
+  weeklyNote: "Every week, a fresh look at which pages lost clicks in Google.",
 });
 
 export const measureRecipes = [findPagesLosingClicks];

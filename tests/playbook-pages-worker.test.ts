@@ -138,7 +138,9 @@ describe("pages playbooks on the worker", () => {
     expect(r.status).toBe("done");
     expect(r.state.steps[1]!.summary).toBe("Kept 1 draft unpublished. Publish it from Landing pages.");
     await q({ userId: editor }, "update public.landing_pages set data = jsonb_set(data, '{root,props,title}', '\"Edited\"') where id = $1", [page]);
-    await one({ userId: editor }, "select public.undo_playbook_run($1) as r", [run]);
+    const undone = await one<{ r: { undone: number; kept: number } }>({ userId: editor }, "select public.undo_playbook_run($1) as r", [run]);
+    // The page_draft trigger keeps it (the run's only item); the totals count it as kept.
+    expect(undone.r).toEqual({ undone: 0, kept: 1 });
     const item = await one<{ state: string; note: string }>(svc, "select state, note from public.playbook_run_items where run_id = $1 and kind = 'page_draft'", [run]);
     expect(item).toEqual({ state: "kept", note: "Kept: the page was edited after the run. Open it to change it back." });
     expect((await one<{ t: string }>(svc, "select data -> 'root' -> 'props' ->> 'title' as t from public.landing_pages where id = $1", [page])).t).toBe("Edited");

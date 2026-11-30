@@ -12,6 +12,7 @@
 import type { z } from "zod";
 import type { Company } from "@climbos/leads";
 import type { ScoreProfile } from "@climbos/leads/score";
+import type { AdsPlanData, AdsService, ContentService, CopyService, ExperimentsPlanData, ExperimentsService, InsightsPlanData, InsightsService } from "./content-types";
 
 // ---------------------------------------------------------------------------
 // Runs
@@ -57,7 +58,23 @@ export type InputKind =
 
 export type InputOption = { value: string; label: string; detail?: string };
 
-export type ConnectionProvider = "gmail" | "outlook" | "shopify" | "search_console" | "woocommerce" | "stripe" | "livoform";
+export type ConnectionProvider =
+  | "gmail"
+  | "outlook"
+  | "shopify"
+  | "search_console"
+  | "woocommerce"
+  | "stripe"
+  | "livoform"
+  // Content, ads and insights playbooks: ad accounts and social accounts (connections.provider).
+  | "meta_ads"
+  | "google_ads"
+  | "social_linkedin"
+  | "social_x"
+  | "social_facebook"
+  | "social_instagram"
+  | "social_threads"
+  | "social_bluesky";
 
 export type InputRow = { id: string; label: string; detail?: string };
 
@@ -136,7 +153,15 @@ export type PlanFacts = {
   recommendation: { title: string; why: string; steps: string[]; question: string | null } | null;
   /** The latest website audit's top fixes. */
   auditItems: { title: string; why: string }[];
-  counts: { companies: number; contactsWithEmail: number; openDeals: number };
+  counts: {
+    companies: number;
+    contactsWithEmail: number;
+    openDeals: number;
+    /** Feedback in Customer insights (content and insights playbooks). */
+    feedback?: number;
+    /** climbOS landing pages (experiments playbook). */
+    landingPages?: number;
+  };
 };
 
 /** The latest site audit as the planner sees it: counts only. */
@@ -190,6 +215,10 @@ export interface PlanData {
   pages?: PagesPlanData;
   /** The connected store's synced numbers (money recipes). */
   money?: MoneyPlanData;
+  /** Customer insights, ads and landing pages (content, ads, experiments and insights playbooks). */
+  insights?: InsightsPlanData;
+  ads?: AdsPlanData;
+  experiments?: ExperimentsPlanData;
 }
 
 export type PlanContext = { facts: PlanFacts; data: PlanData; now: Date };
@@ -251,7 +280,13 @@ export type ItemKind =
   /** A new draft of a climbOS landing page (ref: the playbook_page_drafts id that keeps the old draft). */
   | "page_draft"
   /** A climbOS landing page the run changed (links, title): undo puts the old values back while the page is unchanged since. */
-  | "page_edit";
+  | "page_edit"
+  // Content, ads, experiments and insights playbooks.
+  | "content_item"
+  | "landing_page"
+  | "experiment"
+  | "ad_spend_cap"
+  | "notification_pref";
 
 export type NewItem = {
   kind: ItemKind;
@@ -272,12 +307,12 @@ export type NewItem = {
  * person in one click. Later playbooks (pages, speed, search) produce these.
  */
 export type FixBrief = {
-  /** "fix" (the default): changes for the web person. "report": what climbOS found, to read and share. */
-  kind?: "fix" | "report";
+  /** fix (the default): changes for the web person. copy: ready-to-copy text, a Copy button per item. report: what climbOS found, to read and share. */
+  kind?: "fix" | "copy" | "report";
   title: string;
   /** One sentence: why this matters. */
   summary: string;
-  items: { what: string; where: string; why: string; snippet?: string; language?: string }[];
+  items: { what: string; where: string; why: string; snippet?: string; language?: string; /** A path under /app/<slug>. */ href?: string }[];
 };
 
 export type ActionResult<O> = {
@@ -350,6 +385,8 @@ export type Recipe<P = Record<string, unknown>> = {
   repeatable?: boolean;
   /** The params a weekly repeat runs with (e.g. only companies not already in leads). */
   weekly?(params: P): P;
+  /** One line under "Do this every week": what each repeat does. */
+  weeklyNote?: string;
   /** A guided checklist the owner ticks (no worker run): the fallback for playbooks without a recipe yet. */
   checklist?: boolean;
 };
@@ -540,6 +577,12 @@ export type RunServices = {
   pages: PagesService;
   /** The connected store, read-only (money recipes). */
   commerce: CommerceService;
+  /** Content, ads, experiments and insights playbooks. */
+  content: ContentService;
+  insights: InsightsService;
+  ads: AdsService;
+  experiments: ExperimentsService;
+  copy: CopyService;
   /** Who the business is (for emails). */
   sender(): Promise<DraftInput["sender"]>;
   /** The owner's website: audits, PageSpeed, link checks, climbOS landing pages, AI page titles. */

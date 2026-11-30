@@ -64,4 +64,9 @@ export const ITEM_LABELS: Record<string, { one: string; many: string }> = {
   journey_enrollments: { one: "group added to a journey", many: "groups added to journeys" },
   page_draft: { one: "landing page draft", many: "landing page drafts" },
   page_edit: { one: "landing page changed", many: "landing pages changed" },
+  content_item: { one: "post in Content", many: "posts in Content" },
+  landing_page: { one: "landing page", many: "landing pages" },
+  experiment: { one: "experiment", many: "experiments" },
+  ad_spend_cap: { one: "ad spend cap", many: "ad spend caps" },
+  notification_pref: { one: "alert setting", many: "alert settings" },
 };

@@ -11,7 +11,7 @@ import { randomBytes } from "node:crypto";
 import type { Company } from "@climbos/leads";
 import { hostOf, politeMap, scoreStoredCompany, type StoredCompany } from "@climbos/leads";
 import { looksLikeInjection } from "@climbos/plan/ai";
-import { audienceCountOf, audienceJson, type BatchItem, type CompanyFacts, type CompanySummary, type DealSummary, type DraftService, type JourneysService, type RunServices } from "@climbos/runs";
+import { audienceCountOf, audienceJson, type BatchItem, type CompanyFacts, type CompanySummary, type CopyService, type DealSummary, type DraftService, type JourneysService, type RunServices } from "@climbos/runs";
 import type { Database, Queryable } from "./db";
 import { enrichOneCompany, loadPaidBudget, type EnrichDeps } from "./tasks/enrich-company";
 import { searchCached, type LeadSearchDeps } from "./tasks/lead-search";
@@ -19,12 +19,15 @@ import { loadProfile } from "./tasks/rescore";
 import { BULK_CONCURRENCY, BULK_DOMAIN_GAP_MS } from "./tasks/bulk-enrich";
 import { pagesServices, type PagesServiceDeps } from "./playbook-services-pages";
 import { siteServices, type SiteServiceDeps } from "./playbook-site";
+import { contentServices } from "./playbook-services-content";
 
 export type PlaybookServiceDeps = {
   db: Database;
   leads: Omit<LeadSearchDeps, "db">;
   enrich: Omit<EnrichDeps, "db">;
   drafts: DraftService;
+  /** AI copy for the content, ads, experiments and insights playbooks (posts, replies, offers). */
+  copy?: CopyService;
   /** The app's public address, for referral links (APP_URL). */
   appUrl: string;
   /** Enrichment politeness (tests set these to zero). */
@@ -408,6 +411,7 @@ export function playbookServices(deps: PlaybookServiceDeps, run: RunIdentity): R
     ...siteServices(db, deps.site ?? {}, { ...run, appUrl: deps.appUrl }),
 
     ...pagesServices(db, deps.pages ?? {}, { ...run, appUrl: deps.appUrl }),
+    ...contentServices({ db, ...(deps.copy ? { copy: deps.copy } : {}) }, run),
 
     async sender() {
       const r = (

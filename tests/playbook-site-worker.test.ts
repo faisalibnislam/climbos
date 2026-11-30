@@ -178,7 +178,9 @@ describe("website playbooks on the worker", () => {
     expect(r.state.steps[0]!.summary).toMatch(/^Used your website audit from /);
     const appr = (await one<{ id: string }>(svc, "select publish_approval_id as id from public.landing_pages where id = $1", [landing])).id;
     await q({ userId: owner }, "select public.decide_approval($1, true)", [appr]);
-    await q({ userId: editor }, "select public.undo_playbook_run($1)", [run]);
+    const undone = await one<{ r: { undone: number; kept: number } }>({ userId: editor }, "select public.undo_playbook_run($1) as r", [run]);
+    // The page_edit trigger keeps it; the totals count it as kept.
+    expect(undone.r).toEqual({ undone: 1, kept: 1 });
     expect(await one(svc, "select state, note from public.playbook_run_items where run_id = $1 and kind = 'page_edit'", [run])).toEqual({ state: "kept", note: "Already published. Change it back in the page editor if you need to." });
     expect((await one<{ live: string }>(svc, "select published_data -> 'content' -> 0 -> 'props' ->> 'primaryHref' as live from public.landing_pages where id = $1", [landing])).live).toBe(`${ORIGIN}/services/teeth-whitening`);
   });
