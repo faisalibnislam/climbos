@@ -2,20 +2,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { Card, EmptyState, Pill } from "@/components/ui";
+import { DataTable, EmptyState, PageBody, Pill, type Column } from "@/components/ui";
 import { IconMail } from "@/components/icons";
+import { must, mustRows } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageHeader, PageSkeleton } from "../page-header";
-import { CreateJourneyForm } from "./create-journey-form";
-import { SendingFromNote } from "../polish-cards";
-import { journeySendingOn, SENDING_RULE, SendingStatus } from "./sending-status";
+import { CreateJourneyDialog } from "./create-journey-form";
+import { journeySendingOn, SendingStatus } from "./sending-status";
 
 export const metadata: Metadata = { title: "Journeys" };
 
 export default function Journeys({ params }: { params: Promise<{ slug: string }> }) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton tiles={0} />}>
       <JourneysContent params={params} />
     </Suspense>
   );
@@ -32,83 +32,93 @@ const kindLabel: Record<string, string> = {
   custom: "Custom",
 };
 
+type JourneyRow = { id: string; name: string; kind: string; status: keyof typeof statusTone; activation_approval_id: string | null; journey_steps: { count: number }[] };
+
 async function JourneysContent({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const [{ data: journeys }, { data: enrollments }, { data: approvals }] = await Promise.all([
-    supabase
-      .from("journeys")
-      .select("id, name, kind, status, activation_approval_id, journey_steps(count)")
-      .eq("workspace_id", ws.id)
-      .order("created_at", { ascending: false }),
+  const [journeysRes, enrollmentsRes, approvalsRes, domainRes] = await Promise.all([
+    supabase.from("journeys").select("id, name, kind, status, activation_approval_id, journey_steps(count)").eq("workspace_id", ws.id).order("created_at", { ascending: false }),
     supabase.rpc("journey_enrollment_counts", { ws: ws.id }),
     supabase.from("approvals").select("id").eq("workspace_id", ws.id).eq("kind", "journey.activate").eq("status", "pending"),
+    supabase.from("sending_domains").select("domain, from_local").eq("workspace_id", ws.id).eq("status", "verified").order("verified_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
-  const pending = new Set((approvals ?? []).map((a) => a.id));
-  const people = new Map<string, { active: number; total: number }>();
-  for (const e of (enrollments ?? []) as { journey_id: string; active: number; total: number }[]) people.set(e.journey_id, e);
+  const journeys = mustRows(journeysRes, "journeys") as unknown as JourneyRow[];
+  const pending = new Set(mustRows(approvalsRes, "approvals").map((a) => a.id as string));
+  const people = new Map((must(enrollmentsRes, "journey counts", []) as { journey_id: string; active: number; total: number }[]).map((e) => [e.journey_id, e]));
+  // A missing sending domain is normal; an error here only hides the note.
+  const domain = domainRes.data as { domain: string; from_local: string } | null;
   const canEdit = ws.role !== "viewer";
+
+  const columns: Column<JourneyRow>[] = [
+    {
+      key: "journey",
+      header: "Journey",
+      cell: (j) => (
+        <span className="flex min-w-0 flex-col">
+          <Link href={`/app/${slug}/journeys/${j.id}`} className="font-medium hover:underline">
+            {j.name}
+          </Link>
+          <span className="text-meta font-normal text-fg-2">{kindLabel[j.kind] ?? "Custom"}</span>
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      width: "w-56",
+      cell: (j) => (
+        <span className="flex flex-wrap gap-1">
+          <Pill tone={statusTone[j.status] ?? "neutral"}>{statusLabel[j.status] ?? "Draft"}</Pill>
+          {j.activation_approval_id && pending.has(j.activation_approval_id) ? <Pill tone="info">Waiting for approval</Pill> : null}
+        </span>
+      ),
+    },
+    { key: "steps", header: "Emails", align: "right", width: "w-24", priority: 2, cell: (j) => j.journey_steps?.[0]?.count ?? 0 },
+    {
+      key: "people",
+      header: "People in it",
+      align: "right",
+      width: "w-36",
+      cell: (j) => {
+        const p = people.get(j.id);
+        return p ? `${p.active.toLocaleString("en-GB")} of ${p.total.toLocaleString("en-GB")}` : "0";
+      },
+    },
+  ];
 
   return (
     <>
       <PageHeader
         title="Journeys"
-        subtitle="Follow-up emails and review requests to people who agreed to hear from you."
+        description="Follow-up emails and review requests to people who agreed to hear from you."
+        actions={canEdit && journeys.length ? <CreateJourneyDialog slug={slug} /> : null}
       />
-      <div className="flex flex-col gap-4 p-6">
-        {journeySendingOn() ? <p className="text-xs text-fg-2">{SENDING_RULE}</p> : <SendingStatus on={false} />}
-        {canEdit ? (
-          <div id="new-journey" className="scroll-mt-4">
-            <CreateJourneyForm slug={slug} />
-          </div>
-        ) : null}
-        {!journeys?.length ? (
-          <EmptyState
-            icon={<IconMail />}
-            title="No journeys yet"
-            body="Start from a welcome, abandoned cart, win-back or review request journey, or write your own. Every email carries your address and an unsubscribe link."
-          />
-        ) : (
-          <Card className="overflow-x-auto">
-            <table className="w-full min-w-[600px] text-[13px]">
-              <thead>
-                <tr className="border-b border-line text-left text-xs text-fg-3">
-                  <th className="px-4 py-2 font-medium">Journey</th>
-                  <th className="px-4 py-2 font-medium">Status</th>
-                  <th className="px-4 py-2 text-right font-medium">Steps</th>
-                  <th className="px-4 py-2 text-right font-medium">People in it</th>
-                </tr>
-              </thead>
-              <tbody>
-                {journeys.map((j) => {
-                  const steps = (j.journey_steps as unknown as { count: number }[])[0]?.count ?? 0;
-                  const p = people.get(j.id);
-                  const waiting = j.activation_approval_id && pending.has(j.activation_approval_id);
-                  return (
-                    <tr key={j.id} className="border-b border-line last:border-0 hover:bg-hover">
-                      <td className="px-4 py-2.5">
-                        <Link href={`/app/${slug}/journeys/${j.id}`} className="font-medium hover:underline">{j.name}</Link>
-                        <p className="text-xs text-fg-2">{kindLabel[j.kind] ?? j.kind}</p>
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <div className="flex gap-1">
-                          <Pill tone={statusTone[j.status as keyof typeof statusTone]}>{statusLabel[j.status as keyof typeof statusLabel]}</Pill>
-                          {waiting ? <Pill tone="info">Waiting for approval</Pill> : null}
-                        </div>
-                      </td>
-                      <td className="tnum px-4 py-2.5 text-right">{steps}</td>
-                      <td className="tnum px-4 py-2.5 text-right">{p ? `${p.active} active of ${p.total}` : "0"}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </Card>
-        )}
-        <SendingFromNote workspaceId={ws.id} />
-      </div>
+      <PageBody>
+        <SendingStatus on={journeySendingOn()} />
+        <DataTable
+          caption="Journeys"
+          columns={columns}
+          rows={journeys}
+          rowKey={(j) => j.id}
+          count={journeys.length ? `${journeys.length} ${journeys.length === 1 ? "journey" : "journeys"}` : undefined}
+          empty={
+            <EmptyState
+              icon={<IconMail />}
+              title="No journeys yet"
+              body="Start from a welcome, win-back or review request, or write your own. You approve each one before it sends."
+              action={canEdit ? <CreateJourneyDialog slug={slug} /> : null}
+            />
+          }
+        />
+        <p className="text-meta text-fg-2">
+          {domain
+            ? `Journeys send from ${domain.from_local}@${domain.domain}, with your business name and reply-to address.`
+            : "Journeys send through climbOS with your business name and reply-to address. Ask support to send from your own domain."}
+        </p>
+      </PageBody>
     </>
   );
 }

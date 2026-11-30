@@ -52,7 +52,7 @@ export async function createJourney(_: FormState, fd: FormData): Promise<FormSta
   const user = await currentUser();
   const supabase = await createClient();
   // New journeys start from the business profile's sender details and the platform's default quiet hours.
-  const [profile, quiet] = await Promise.all([senderDefaults(supabase, ws.id), defaultQuietHours(supabase)]);
+  const [profile, quiet] = await Promise.all([senderDefaults(ws.id), defaultQuietHours(supabase)]);
   const browserTz = s(fd, "timezone", 64);
   const timezone = profile.time_zone || (validTimeZone(browserTz) ? browserTz : "Europe/London");
   const { data: j, error } = await supabase
@@ -122,7 +122,7 @@ export async function saveJourneySettings(_: FormState, fd: FormData): Promise<F
 
   const supabase = await createClient();
   // Empty sender details fall back to the business profile.
-  const profile = await senderDefaults(supabase, ws.id);
+  const profile = await senderDefaults(ws.id);
   const { error } = await supabase
     .from("journeys")
     .update({

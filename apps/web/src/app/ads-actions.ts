@@ -108,7 +108,7 @@ export async function setSpendCap(_: FormState, fd: FormData): Promise<FormState
   const { error } = await supabase.rpc("set_ad_spend_cap", { ws: ws.id, cap_minor: minor, currency_in: currency });
   if (error) return { error: dbError(error.message, "We couldn't save the cap.") };
   refresh();
-  return { ok: "Monthly cap saved." };
+  return { ok: "Monthly limit saved." };
 }
 
 // ---------------------------------------------------------------------------
@@ -215,7 +215,7 @@ export async function addConnectedAdAccount(_: FormState, fd: FormData): Promise
     const { error } = await supabase.from("ad_accounts").update({ connection_id: conn.id, settings, time_zone: timeZone, status: "active" }).eq("id", existing.id);
     if (error) return { error: dbError(error.message, "We couldn't link the ad account.") };
     refresh();
-    return { ok: "Linked. Launches on this account now go to the platform once the owner approves them." };
+    return { ok: "Linked. Launches on this account now go to the platform once you approve them." };
   }
   const user = await currentUser();
   const { error } = await supabase.from("ad_accounts").insert({
@@ -231,7 +231,7 @@ export async function addConnectedAdAccount(_: FormState, fd: FormData): Promise
   });
   if (error) return { error: dbError(error.message, "We couldn't add the ad account.") };
   refresh();
-  return { ok: "Ad account added. Nothing runs until the owner approves a campaign." };
+  return { ok: "Ad account added. Nothing runs until you approve a campaign." };
 }
 
 /** Asks the platform again which ad accounts (and Pages, pixels) the connection can use. */
@@ -395,7 +395,7 @@ export async function saveCampaign(_: FormState, fd: FormData): Promise<FormStat
   }
   if (!input.id) redirect(`/app/${ws.slug}/ads/${id}${request ? "?requested=1" : ""}`);
   refresh();
-  return { ok: request ? "Sent to the owner for approval. Nothing runs until they approve." : "Saved." };
+  return { ok: request ? "Sent for approval. Nothing runs until it's approved in Approvals." : "Saved." };
 }
 
 export async function pauseCampaign(fd: FormData): Promise<void> {
@@ -430,7 +430,7 @@ export async function changeBudget(_: FormState, fd: FormData): Promise<FormStat
   const { data, error } = await supabase.rpc("request_ad_budget_change", { campaign: id, daily, cap });
   if (error) return { error: dbError(error.message, "We couldn't change the budget.") };
   refresh();
-  return { ok: data ? "Raising spend needs the owner's approval; it's in Approvals." : "Lowered. climbOS updates the platform within the hour." };
+  return { ok: data ? "Raising spend needs approval. It's waiting in Approvals." : "Lowered. climbOS updates the platform within the hour." };
 }
 
 export async function deleteCampaign(fd: FormData): Promise<void> {

@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { OBJECTIVE_LABELS, campaignDimension, formatMoney, type Audience, type Creative, type Objective } from "@climbos/ads";
+import { OBJECTIVE_LABELS, formatMoney, type Audience, type Creative, type Objective } from "@climbos/ads";
 import { deleteCampaign, pauseCampaign } from "@/app/ads-actions";
-import { ButtonLink, Card, Pill } from "@/components/ui";
+import { Banner, DataTable, DetailsList, PageBody, Pill, Section, type Column } from "@/components/ui";
+import { must, mustRows } from "@/lib/must";
 import { SubmitButton } from "@/components/submit-button";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
+import { formatDateTime } from "@/lib/format";
 import { PLATFORM_LABEL, STATUS, type AccountOption, type CampaignInput, type CampaignStatus } from "@/lib/ads";
 import { PageHeader, PageSkeleton } from "../../page-header";
 import { CampaignBuilder } from "../campaign-builder";
@@ -56,38 +58,47 @@ type Row = {
   last_dry_run: { at: string; note: string; calls: { method: string; url: string; body: unknown }[] } | null;
 };
 
-const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type Day = { day: string; spend: number; impressions: number; clicks: number; conversions: number; revenue: number };
 
 async function CampaignContent({ params, searchParams }: Props) {
   const { slug, id } = await params;
   const sp = await searchParams;
   const ws = await workspaceBySlug(slug);
-  if (!ws || !/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (!ws || !UUID.test(id)) notFound();
   const supabase = await createClient();
-  const { data } = await supabase.from("ad_campaign_drafts").select("*").eq("id", id).eq("workspace_id", ws.id).maybeSingle();
-  if (!data) notFound();
-  const c = data as Row;
-  const [{ data: accounts }, { data: cap }, { data: facts }] = await Promise.all([
+  // One round: the campaign, the accounts, the limit and its last 14 days of results (ad_campaign_days).
+  const [campaignRes, accountsRes, capRes, daysRes] = await Promise.all([
+    supabase.from("ad_campaign_drafts").select("*").eq("id", id).eq("workspace_id", ws.id).maybeSingle(),
     supabase.from("ad_accounts").select("id, platform, name, currency, external_account_id, status").eq("workspace_id", ws.id).order("created_at"),
     supabase.from("ad_spend_caps").select("monthly_cap_minor, currency").eq("workspace_id", ws.id).maybeSingle(),
-    c.platform_campaign_id
-      ? supabase.from("daily_facts").select("date, metric, value").eq("workspace_id", ws.id).eq("dimension", campaignDimension(c.platform_campaign_id)).in("source", ["meta_ads", "google_ads"]).order("date", { ascending: false }).limit(300)
-      : Promise.resolve({ data: [] as { date: string; metric: string; value: number }[] }),
+    supabase.rpc("ad_campaign_days", { campaign: id, days: 14 }),
   ]);
-  const account = (accounts ?? []).find((a) => a.id === c.ad_account_id) as AccountOption | undefined;
+  const data = must(campaignRes, "this campaign", null);
+  if (!data) notFound();
+  const c = data as Row;
+  const accounts = mustRows(accountsRes, "ad accounts") as AccountOption[];
+  const cap = must(capRes, "the monthly limit", null);
+  const days = (must(daysRes, "campaign results", []) as Day[]).map((d) => ({ ...d, day: String(d.day) }));
+  const account = accounts.find((a) => a.id === c.ad_account_id);
   const canEdit = ws.role !== "viewer";
   const st = STATUS[c.status];
   const monthlyCap = cap ? { minor: Number(cap.monthly_cap_minor), currency: String(cap.currency) } : null;
   const editable = canEdit && (c.status === "draft" || c.status === "pending" || c.status === "approved");
   const launched = c.status === "live" || c.status === "paused" || c.status === "ended";
+  const minor = (v: number) => formatMoney(Math.round(Number(v) * 100), c.currency);
+  const n = (v: number) => Math.round(Number(v)).toLocaleString("en-GB");
 
-  const byDate = new Map<string, Record<string, number>>();
-  for (const f of facts ?? []) {
-    const m = byDate.get(f.date) ?? {};
-    m[f.metric] = Number(f.value);
-    byDate.set(f.date, m);
-  }
-  const days = [...byDate.entries()].slice(0, 14);
+  const dayColumns: Column<Day>[] = [
+    { key: "day", header: "Day", cell: (d) => day(d.day) },
+    { key: "spend", header: "Spend", align: "right", cell: (d) => minor(d.spend) },
+    { key: "impressions", header: "Impressions", align: "right", priority: 3, cell: (d) => n(d.impressions) },
+    { key: "clicks", header: "Clicks", align: "right", cell: (d) => n(d.clicks) },
+    { key: "conversions", header: "Conversions", align: "right", priority: 2, cell: (d) => n(d.conversions) },
+    { key: "revenue", header: "Revenue", align: "right", priority: 2, cell: (d) => minor(d.revenue) },
+  ];
 
   const initial: CampaignInput = {
     id: c.id,
@@ -107,38 +118,31 @@ async function CampaignContent({ params, searchParams }: Props) {
   return (
     <>
       <PageHeader
+        breadcrumb={[{ label: "Ads", href: `/app/${slug}/ads` }]}
         title={c.name}
-        subtitle={`${account ? PLATFORM_LABEL[account.platform] : "Ad"} campaign · ${OBJECTIVE_LABELS[c.objective]} · ${day(c.start_at)} to ${day(c.end_at)}`}
-        actions={
-          <div className="flex items-center gap-2">
-            <Pill tone={st.tone}>{c.pause_requested_at ? "Pausing…" : st.label}</Pill>
-            <ButtonLink href={`/app/${slug}/ads`} variant="secondary">Back to ads</ButtonLink>
-          </div>
-        }
+        tags={<Pill tone={st.tone}>{c.pause_requested_at ? "Pausing" : st.label}</Pill>}
+        description={`${account ? PLATFORM_LABEL[account.platform] : "Ad"} campaign for ${OBJECTIVE_LABELS[c.objective].toLowerCase()}, ${day(c.start_at)} to ${day(c.end_at)}`}
       />
-      <div className="flex flex-col gap-6 p-6">
+      <PageBody width="dashboard">
         {sp.requested || c.status === "pending" ? (
-          <Card className="p-4 text-[13px]">
-            Waiting for the owner in <Link className="underline" href={`/app/${slug}/approvals`}>Approvals</Link>. Nothing runs and nothing is spent until they approve this exact
-            budget, cap, dates, audience and ads. Editing it cancels the request.
-          </Card>
+          <Banner tone="info" action={<Link href={`/app/${slug}/approvals`} className="text-ui font-medium underline underline-offset-2">Open Approvals</Link>}>
+            Waiting for approval. Nothing runs or spends until this exact budget, limit, dates, audience and ads are approved. Editing it cancels the request.
+          </Banner>
         ) : null}
         {c.launch_hold ? (
           <LaunchHoldCard slug={slug} id={c.id} isOwner={ws.role === "owner"} canStartFresh={c.status === "draft" || c.status === "pending" || c.status === "approved"} />
         ) : null}
-        {c.last_error && c.last_error !== c.launch_hold ? <Card className="p-4 text-[13px] text-red">{c.last_error}</Card> : null}
+        {c.last_error && c.last_error !== c.launch_hold ? <Banner tone="bad">{c.last_error}</Banner> : null}
+        {c.last_dry_run ? (
+          <Banner tone="neutral">This ad account isn&apos;t connected, so the launch was a practice run and nothing was spent. Connect it in Ad accounts to launch for real.</Banner>
+        ) : null}
 
         {launched || c.status === "approved" ? (
-          <Card className="flex flex-col gap-4 p-5">
+          <Section card title="Spend" description={`${formatMoney(c.daily_budget_minor, c.currency)} a day${c.platform_budget_minor != null && c.platform_budget_minor !== c.daily_budget_minor ? `, updating the platform from ${formatMoney(c.platform_budget_minor, c.currency)}` : ""}`}>
             <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="flex flex-col gap-1">
-                <h2 className="text-[15px]">Spend</h2>
-                <p className="text-xs text-fg-2">
-                  {formatMoney(c.daily_budget_minor, c.currency)} a day
-                  {c.platform_budget_minor != null && c.platform_budget_minor !== c.daily_budget_minor ? ` (platform still at ${formatMoney(c.platform_budget_minor, c.currency)}, updating)` : ""}
-                  {c.spend_synced_at ? ` · synced ${new Date(c.spend_synced_at).toLocaleString("en-GB")}` : ""}
-                </p>
-                {c.status === "paused" && c.pause_reason ? <p className="text-xs text-fg-2">Paused: {c.pause_reason}</p> : null}
+              <div className="flex min-w-0 flex-col gap-1">
+                {c.spend_synced_at ? <p className="text-meta text-fg-2">Last synced {formatDateTime(c.spend_synced_at)}</p> : null}
+                {c.status === "paused" && c.pause_reason ? <p className="text-meta text-fg-2">Paused: {c.pause_reason}</p> : null}
               </div>
               <SpendBar spent={c.spent_minor} cap={c.lifetime_cap_minor} currency={c.currency} />
             </div>
@@ -157,68 +161,46 @@ async function CampaignContent({ params, searchParams }: Props) {
                 ) : null}
               </div>
             ) : null}
-            {c.budget_approval_id ? <p className="text-xs text-amber">A budget increase is waiting for the owner in Approvals.</p> : null}
-          </Card>
+            {c.budget_approval_id ? <p className="text-meta text-amber">A budget increase is waiting in Approvals.</p> : null}
+          </Section>
         ) : null}
 
-        {c.last_dry_run ? (
-          <Card className="flex flex-col gap-1 p-5">
-            <h2 className="text-[15px]">Practice launch</h2>
-            <p className="text-[13px] text-fg-2">
-              This ad account isn&apos;t connected, so nothing was spent. Connect it in Ad accounts to launch for real.
-            </p>
-          </Card>
+        {launched ? (
+          <Section title="Last 14 days">
+            <DataTable
+              caption="Results by day"
+              columns={dayColumns}
+              rows={days}
+              rowKey={(d) => d.day}
+              empty={<p className="px-4 py-8 text-center text-ui text-fg-2">No results yet. climbOS syncs results every hour once the ad account is connected.</p>}
+            />
+          </Section>
         ) : null}
 
-        {days.length ? (
-          <Card className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-[13px]">
-              <thead className="text-left text-xs text-fg-3">
-                <tr className="border-b border-line">
-                  {["Day", "Spend", "Impressions", "Clicks", "Conversions", "Revenue"].map((h) => (
-                    <th key={h} className="px-4 py-2 font-medium">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="tabular-nums">
-                {days.map(([d, m]) => (
-                  <tr key={d} className="border-b border-line last:border-0">
-                    <td className="px-4 py-2">{day(d)}</td>
-                    <td className="px-4 py-2">{formatMoney(Math.round((m.ad_spend ?? 0) * 100), c.currency)}</td>
-                    <td className="px-4 py-2">{Math.round(m.impressions ?? 0).toLocaleString("en-GB")}</td>
-                    <td className="px-4 py-2">{Math.round(m.clicks ?? 0).toLocaleString("en-GB")}</td>
-                    <td className="px-4 py-2">{(m.conversions ?? 0).toLocaleString("en-GB")}</td>
-                    <td className="px-4 py-2">{formatMoney(Math.round((m.revenue ?? 0) * 100), c.currency)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
+        {editable && accounts.length ? (
+          <CampaignBuilder slug={slug} accounts={accounts.filter((a) => a.status === "active" || a.id === c.ad_account_id)} monthlyCap={monthlyCap} initial={initial} specialCategories={c.special_categories ?? undefined} />
         ) : launched ? (
-          <Card className="p-4 text-[13px] text-fg-3">No results yet. climbOS syncs results every hour once the ad account is connected.</Card>
-        ) : null}
-
-        {editable && accounts?.length ? (
-          <CampaignBuilder slug={slug} accounts={(accounts as AccountOption[]).filter((a) => a.status === "active" || a.id === c.ad_account_id)} monthlyCap={monthlyCap} initial={initial} specialCategories={c.special_categories ?? undefined} />
-        ) : launched ? (
-          <Card className="flex flex-col gap-2 p-5 text-[13px]">
-            <h2 className="text-[15px]">What was approved</h2>
-            <p className="text-fg-2">Countries: {c.audience.countries.join(", ")} · ages {c.audience.ageMin ?? 18}–{c.audience.ageMax ?? 65}</p>
-            {c.creatives.map((cr, i) => (
-              <p key={i} className="text-fg-2">Ad {i + 1}: {cr.headlines.join(" · ")}</p>
-            ))}
-            <p className="text-fg-2">A launched campaign can&apos;t be edited. Pause it and build a new one to change the ads or audience.</p>
-          </Card>
+          <Section card title="What was approved" description="A launched campaign can't be edited. Pause it and build a new one to change the ads or audience.">
+            <DetailsList
+              items={[
+                { label: "Countries", value: c.audience.countries.join(", ") },
+                { label: "Ages", value: `${c.audience.ageMin ?? 18} to ${c.audience.ageMax ?? 65}` },
+                ...c.creatives.map((cr, i) => ({ label: `Ad ${i + 1}`, value: cr.headlines.join(", ") })),
+              ]}
+            />
+          </Section>
         ) : null}
 
         {canEdit && (c.status === "draft" || c.status === "pending") ? (
           <form action={deleteCampaign} className="self-start">
             <input type="hidden" name="slug" value={slug} />
             <input type="hidden" name="id" value={c.id} />
-            <SubmitButton variant="ghost" size="sm">Delete draft</SubmitButton>
+            <SubmitButton variant="ghost" size="sm">
+              Delete draft
+            </SubmitButton>
           </form>
         ) : null}
-      </div>
+      </PageBody>
     </>
   );
 }

@@ -12,8 +12,8 @@ export function LinkForm({ slug, partnerId }: { slug: string; partnerId: string 
     <form {...form} className="flex flex-wrap gap-2">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="partner_id" value={partnerId} />
-      <input name="destination" required placeholder="Page to open, e.g. acme.com/spring" className={`${inputClass} min-w-48 flex-1`} />
-      <input name="discount_code" placeholder="Discount code" className={`${inputClass} max-w-36`} />
+      <input name="destination" required aria-label="Page the link opens" placeholder="Page to open, e.g. acme.com/spring" className={`${inputClass} min-w-48 flex-1`} />
+      <input name="discount_code" aria-label="Discount code (optional)" placeholder="Discount code" className={`${inputClass} w-36`} />
       <SubmitButton variant="secondary">Create link</SubmitButton>
       <FormMessage state={state?.error ? state : undefined} className="w-full" />
     </form>
@@ -39,8 +39,8 @@ export function CommissionForm({ slug, partnerId }: { slug: string; partnerId: s
           { value: "adjustment", label: "Adjustment" },
         ]}
       />
-      <input name="amount" required inputMode="decimal" placeholder="£" className={`${inputClass} max-w-24`} />
-      <input name="reference" placeholder="Order or invoice no." className={`${inputClass} min-w-32 flex-1`} />
+      <input name="amount" required inputMode="decimal" aria-label="Amount in pounds" placeholder="£0.00" className={`${inputClass} w-24`} />
+      <input name="reference" aria-label="Order or invoice number (optional)" placeholder="Order or invoice no." className={`${inputClass} min-w-32 flex-1`} />
       <SubmitButton variant="secondary">Record</SubmitButton>
       <FormMessage state={state?.error ? state : undefined} className="w-full" />
     </form>

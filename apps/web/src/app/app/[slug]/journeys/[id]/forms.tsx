@@ -42,16 +42,16 @@ export function SettingsForm({ slug, id, values, locked }: { slug: string; id: s
           <input name="link_url" defaultValue={values.link_url ?? ""} placeholder="https://" className={inputClass} />
         </Field>
         <div className="sm:col-span-2">
-          <Field label="Postal address" hint="The law needs it in the footer of every marketing email. Leave empty to use the one in your business profile.">
+          <Field label="Postal address" hint="Shown in every email footer. Leave empty to use the one in your business profile.">
             <textarea name="postal_address" defaultValue={values.postal_address ?? ""} maxLength={500} rows={2} className={textareaClass} />
           </Field>
         </div>
         <div className="flex flex-wrap items-end gap-2 sm:col-span-2">
-          <label className="flex h-8 items-center gap-2 text-[13px]">
+          <label className="flex h-8 items-center gap-2 text-ui">
             <Checkbox name="quiet" defaultChecked={quietOn} disabled={locked} /> Quiet hours from
           </label>
           <NumberInput name="quiet_start" min={0} max={23} defaultValue={values.quiet_start ?? 21} disabled={locked} className="w-20" aria-label="Quiet hours start" />
-          <span className="h-8 content-center text-[13px]">to</span>
+          <span className="h-8 content-center text-ui">to</span>
           <NumberInput name="quiet_end" min={0} max={23} defaultValue={values.quiet_end ?? 8} disabled={locked} className="w-20" aria-label="Quiet hours end" />
           <input name="timezone" defaultValue={values.timezone} className={`${inputClass} max-w-52`} aria-label="Time zone" />
         </div>
@@ -93,7 +93,7 @@ export function StepForm({ slug, step, locked }: { slug: string; step: StepValue
       <input type="hidden" name="step_id" value={step.id} />
       <fieldset disabled={locked} className="contents">
         <div className="flex flex-wrap items-end gap-2">
-          <label className="flex flex-col gap-1 text-xs text-fg-2">
+          <label className="flex flex-col gap-1 text-meta text-fg-2">
             Wait
             <div className="flex gap-1">
               <NumberInput name="wait" min={0} step="any" defaultValue={inDays ? step.wait_hours / 24 : step.wait_hours} disabled={locked} className="w-20" aria-label="Wait" />
@@ -110,7 +110,7 @@ export function StepForm({ slug, step, locked }: { slug: string; step: StepValue
               />
             </div>
           </label>
-          <label className="flex flex-col gap-1 text-xs text-fg-2">
+          <label className="flex flex-col gap-1 text-meta text-fg-2">
             Send
             <Select
               name="condition"
@@ -127,16 +127,16 @@ export function StepForm({ slug, step, locked }: { slug: string; step: StepValue
           </label>
         </div>
         <input name="subject" defaultValue={toFriendly(step.subject ?? "")} placeholder="Subject" maxLength={200} className={inputClass} aria-label="Subject" />
-        <textarea ref={body} name="body" defaultValue={toFriendly(step.body)} rows={7} maxLength={10000} className={`${textareaClass} text-[13px]`} aria-label="Message" />
+        <textarea ref={body} name="body" defaultValue={toFriendly(step.body)} rows={7} maxLength={10000} className={`${textareaClass} text-ui`} aria-label="Message" />
         {!locked ? (
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Add a personal detail">
-            <span className="text-xs text-fg-2">Add:</span>
+            <span className="text-meta text-fg-2">Add:</span>
             {PERSONAL_DETAILS.map((d) => (
               <Tooltip key={d.token} content={`Adds ${d.label.toLowerCase()} where your cursor is`}>
                 <button
                   type="button"
                   onClick={() => insert(`[${d.label}]`)}
-                  className="inline-flex h-6 items-center gap-1 rounded-sm border border-line-2 bg-surface-2 px-2 text-xs text-fg-2 hover:border-line-3 hover:bg-hover hover:text-fg"
+                  className="inline-flex h-6 items-center gap-1 rounded-chip border border-line-2 bg-surface-2 px-2 text-meta text-fg-2 hover:border-line-3 hover:bg-hover hover:text-fg"
                 >
                   + {d.label}
                 </button>
@@ -144,7 +144,7 @@ export function StepForm({ slug, step, locked }: { slug: string; step: StepValue
             ))}
           </div>
         ) : null}
-        <p className="text-xs text-fg-2">Personal details are filled in for each person, as in the preview. Your address and an unsubscribe link are added at the bottom for you.</p>
+        <p className="text-meta text-fg-2">Personal details are filled in for each person, as in the preview. Your address and an unsubscribe link are added at the bottom for you.</p>
         <div className="flex items-center gap-2">
           <SubmitButton variant="secondary" size="sm" disabled={locked}>Save step</SubmitButton>
           <FormMessage state={state} />
@@ -177,7 +177,7 @@ export function ActivateForm({ slug, id, label }: { slug: string; id: string; la
     <form {...form} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={id} />
-      <SubmitButton size="sm" icon={<IconCheck />}>{label}</SubmitButton>
+      <SubmitButton icon={<IconCheck />}>{label}</SubmitButton>
       <FormMessage state={state} />
     </form>
   );

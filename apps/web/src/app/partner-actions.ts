@@ -41,12 +41,22 @@ export async function addPartner(_: FormState, fd: FormData): Promise<FormState>
   return { ok: "Added" };
 }
 
-export async function setPartnerStage(fd: FormData): Promise<void> {
+/** Moves a partner to another stage, straight from the row (it saves on change). */
+export async function setPartnerStage(_: FormState, fd: FormData): Promise<FormState> {
+  const ws = await editable(fd);
+  if (!ws) return { error: "Only owners and editors can change a partner's stage." };
   const stage = s(fd, "stage", 20);
-  if (!["prospect", "contacted", "negotiating", "active", "paused", "ended"].includes(stage)) return;
+  if (!["prospect", "contacted", "negotiating", "active", "paused", "ended"].includes(stage)) return { error: "Pick a stage." };
   const supabase = await createClient();
-  await supabase.from("partners").update({ stage, updated_at: new Date().toISOString() }).eq("id", s(fd, "id", 60));
+  const { data, error } = await supabase
+    .from("partners")
+    .update({ stage, updated_at: new Date().toISOString() })
+    .eq("id", s(fd, "id", 60))
+    .eq("workspace_id", ws.id)
+    .select("id");
+  if (error || !data?.length) return { error: "We couldn't change the stage. Try again." };
   refresh();
+  return { ok: "Saved" };
 }
 
 export async function createLink(_: FormState, fd: FormData): Promise<FormState> {

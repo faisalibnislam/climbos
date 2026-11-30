@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // The business profile's sender defaults (supabase/migrations/
@@ -34,11 +35,19 @@ const NO_SENDER: SenderDefaults = { sender_name: null, postal_address: null, tim
 // Postgres "undefined column", or PostgREST's "column not in the schema cache".
 export const isMissingColumn = (e: { code?: string } | null | undefined) => e?.code === "42703" || e?.code === "PGRST204";
 
-export async function senderDefaults(supabase: SupabaseClient, workspaceId: string): Promise<SenderDefaults> {
+/**
+ * The sender defaults of a workspace, read once per request: a page and the
+ * SenderDetailsPrompt on it share one query (React `cache`, keyed on the id).
+ * The server client is imported lazily so client components can keep
+ * importing this file's constants.
+ */
+export const senderDefaults = cache(async (workspaceId: string): Promise<SenderDefaults> => {
+  const { createClient } = await import("@/lib/supabase/server");
+  const supabase = await createClient();
   const { data, error } = await supabase.from("business_profiles").select(SENDER_COLUMNS).eq("workspace_id", workspaceId).maybeSingle();
   if (error || !data) return NO_SENDER;
   return data as SenderDefaults;
-}
+});
 
 export async function loadProfile(supabase: SupabaseClient, workspaceId: string): Promise<ProfileRow | null> {
   // Newest columns first; each older database shape falls back a step.
