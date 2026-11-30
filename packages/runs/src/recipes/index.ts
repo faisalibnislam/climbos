@@ -7,6 +7,7 @@ import type { Recipe } from "../types";
 import { checklistRecipe } from "./fallback";
 import { leadsRecipes } from "./leads";
 import { partnerRecipes } from "./partners";
+import { journeyRecipes } from "./journeys";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRecipe = Recipe<any>;
@@ -14,6 +15,7 @@ type AnyRecipe = Recipe<any>;
 const REGISTERED: readonly AnyRecipe[] = [
   ...leadsRecipes,
   ...partnerRecipes,
+  ...journeyRecipes,
   // journeys, calendar/content, ads, pages, experiments, insights, measure, money and plan recipes go here.
 ];
 

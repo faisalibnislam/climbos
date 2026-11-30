@@ -7,11 +7,12 @@ import { commonActions } from "./common";
 import { leadsActions } from "./leads";
 import { outreachActions } from "./outreach";
 import { partnerActions } from "./partners";
+import { journeyActions } from "./journeys";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyAction = ActionDef<any, any>;
 
-const ALL: readonly AnyAction[] = [...leadsActions, ...outreachActions, ...partnerActions, ...commonActions];
+const ALL: readonly AnyAction[] = [...leadsActions, ...outreachActions, ...partnerActions, ...journeyActions, ...commonActions];
 
 export const ACTIONS: ReadonlyMap<string, AnyAction> = (() => {
   const m = new Map<string, AnyAction>();
