@@ -173,6 +173,7 @@ export function parseCompaniesHouseProfile(body: unknown, at: string, confidence
   const sic = (p.sic_codes ?? []).map(sicDescription).filter((s): s is string => !!s);
   if (sic.length) facts.industry = { ...src, value: [...new Set(sic)].slice(0, 2).join("; ") };
   if (p.company_status) facts.status = { ...src, value: p.company_status };
+  if (p.company_name?.trim()) facts.legal_name = { ...src, value: p.company_name.trim() };
   const a = p.registered_office_address;
   const office = a ? [a.locality, a.postal_code, a.country].filter((x): x is string => !!x?.trim()).join(", ") : "";
   if (office) facts.registered_office = { ...src, value: office };

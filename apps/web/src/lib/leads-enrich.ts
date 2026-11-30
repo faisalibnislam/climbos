@@ -6,8 +6,9 @@ import "server-only";
 //
 // Inline runs never use paid lookups: those only run on the worker, where
 // the monthly cap is enforced across the whole job. The free hiring and
-// company-facts steps run here too (Companies House and SEC EDGAR only when
-// COMPANIES_HOUSE_API_KEY and SEC_USER_AGENT are set for the web app).
+// company-facts steps run here too (Wikidata and GLEIF always; Companies
+// House and SEC EDGAR only when COMPANIES_HOUSE_API_KEY and SEC_USER_AGENT
+// are set for the web app).
 
 import {
   enrichCompanyPeople,

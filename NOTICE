@@ -25,6 +25,9 @@ Ported:
   models/statistics.py, models/tests.py, utils.py) the Welch t-test, sequential test, Bayesian
   effect test, CUPED adjustment and sample ratio mismatch check (statistics.ts, inference.ts);
   from packages/sdk-js/src/util.ts the FNV-1a hashing and bucketing (hashing.ts).
+- exora, MIT, Copyright (c) 2026 Jahanzaib Ali, https://github.com/Jahanzaib211/exora. Small parts of
+  src/prospector/connectors/gleif.py (the search.gleif.org record link, reading "NULL" statuses as
+  unknown, title-casing upper-case towns) adapted into packages/leads/src/gleif.ts.
 
 Included data:
 - AFINN-165 sentiment lexicon by Finn Årup Nielsen, from the afinn-165 package 2.0.2, MIT,
@@ -38,6 +41,8 @@ Data read at run time (not stored in this repository):
   (packages/leads/src/overture.ts): CDLA-Permissive-2.0 (Meta, Microsoft, BrightQuery and others),
   Apache-2.0 (Foursquare: Copyright 2024 Foursquare Labs, Inc. All rights reserved.) and CC0-1.0
   (AllThePlaces). Read with DuckDB (MIT, https://duckdb.org) on the worker only.
+- GLEIF LEI data, Global Legal Entity Identifier Foundation, CC0-1.0, https://www.gleif.org/en/meta/lei-data-terms-of-use
+  (api.gleif.org; packages/leads/src/gleif.ts).
 
 Planned sources (see docs/Plan.md, section 4.3):
 - Postiz, AGPL-3.0, https://github.com/gitroomhq/postiz-app
