@@ -83,7 +83,9 @@ async function ForecastContent({ params, searchParams }: Props) {
   const currency = (must(connsRes, "connections") ?? []).filter((c) => isCommerceProvider(c.provider)).map((c) => (c.settings as CommerceSettings).currency).find(Boolean) ?? null;
 
   const available = CHOICES.filter((c) => facts.some((f) => f.metric === c.id));
-  const choice = available.find((c) => c.id === sp.metric) ?? available[0] ?? CHOICES[0];
+  // By default, the first number with enough history to forecast.
+  const enough = (id: string) => new Set(facts.filter((f) => f.metric === id).map((f) => f.date)).size >= MIN_POINTS;
+  const choice = available.find((c) => c.id === sp.metric) ?? available.find((c) => enough(c.id)) ?? available[0] ?? CHOICES[0];
   const money = "money" in choice && choice.money;
   const fmt = (v: number) => (money ? formatMoney(v, currency, true) : Math.round(v).toLocaleString("en-GB", Math.abs(v) >= 10_000 ? { notation: "compact" } : undefined));
   const history = dailyTotals(facts, choice.id);

@@ -94,7 +94,7 @@ export function GoogleSourceRow({ slug, source, canEdit, reconnectHref }: { slug
   return (
     <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className="grid size-9 shrink-0 place-items-center rounded-control border border-line bg-surface-2 text-fg-3"><IconGlobe /></span>
+        <span className="grid size-9 shrink-0 place-items-center self-start rounded-control border border-line bg-surface-2 text-fg-3"><IconGlobe /></span>
         <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
           <p className="flex flex-wrap items-center gap-2 text-ui font-medium">
             Google Search Console and Analytics

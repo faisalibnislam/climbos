@@ -157,7 +157,7 @@ async function MoneyContent({ params, searchParams }: Props) {
     <>
       <PageHeader
         title="Money"
-        description="Sales, margins and products from your store or payments."
+        description="Sales, margins and products from your store."
         actions={
           facts.length ? (
             <SegmentedLinks
@@ -221,7 +221,10 @@ async function MoneyContent({ params, searchParams }: Props) {
               ) : null}
             </Section>
 
-            <RevenueChart facts={facts} current={current} previous={previous} grain={GRAIN[period]} format={fmt} />
+            {/* Without a store nothing reports sales, so there's no chart to show yet. */}
+            {commerce.length || facts.some((f) => f.metric === "revenue" && f.value !== 0) ? (
+              <RevenueChart facts={facts} current={current} previous={previous} grain={GRAIN[period]} format={fmt} />
+            ) : null}
 
             {commerce.map((c) => {
               const st = c.settings as CommerceSettings;
