@@ -59,6 +59,8 @@ Still to build:
 
 ## Change log
 
+- 2026-11-30 — Plan 10.7: the 100M+ contact directory stays server-side (Parquet on R2, DuckDB in a Cloudflare Container, ClickHouse server as the alternative, Worker for masking, caps and reveals), separate from local-first workspace data; global suppression list synced to every Mac; benchmark target p95 under 2 s.
+
 - 2026-11-30 — Plan section 10 extended: Mac-first rule (cloud only for public URLs, our secrets, an always-on clock or checks the user can't fake; list of what runs on the Mac in 10.1a and the few cloud jobs in 10.1b), sync indicator with states, retry, progress and a details panel (10.5), Tauri 2 shell with a Node engine and on-demand Python, Chromium and DuckDB helpers (10.4) with a table of every process and when it runs (10.4b), launch and loading screens (10.4c), and quit stops every process after handing back job leases (10.4a).
 
 - 2026-12-01 — Merged buying intent and the Understand, Grow, admin and public site, and Leads area passes; dev migrated through `20261201020000`. Full dev check passed (65 pages, 2,043 tests, build, gitleaks after allowlisting a fixed test UUID). Not deployed yet.

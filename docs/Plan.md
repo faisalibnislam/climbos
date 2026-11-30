@@ -467,6 +467,31 @@ Rules:
 | Mac-only shrinks the market | Web client later (10.4). |
 | Migration from the current build | The UI can stay; the data layer (Supabase queries, RLS, Graphile jobs) is replaced. Decide whether to switch before or after slice 2. |
 
+### 10.7 The contact directory at 100 million records (owner, 2026-11-30)
+
+The owner plans a directory of over 100 million contacts. That can't follow the local-first design: it would be about 50–100 GB with indexes, too big to copy to every Mac, too big for one Durable Object (storage limit per object about 10 GB ?) or one D1 database (10 GB ?), and copying it to customers' Macs would hand them the whole dataset, including emails they haven't paid to reveal. So climbOS keeps **two kinds of data**:
+
+| | Workspace data | Directory |
+|---|---|---|
+| What | The customer's own contacts, companies, lists, pipeline, campaigns, approvals | The shared 100M+ contact and company directory every workspace searches |
+| Size | Thousands to about a million rows per workspace | 100M+ rows, shared |
+| Where | Local SQLite on each Mac, synced through the workspace Durable Object (10.1) | Server-side only, never synced to a Mac |
+| How it's used | Read and edited locally | Searched through a Worker; results come back masked (no email or phone); **Add** copies the chosen records into the workspace, spends credits and reveals the fields |
+
+Directory design:
+- **Master copy: Parquet files on R2**, partitioned by country and region, sorted by industry and company domain, so a filtered search reads only a small part. About 15–30 GB compressed ?; R2 storage is $0.015 per GB-month with no egress fees ?, so under $1 a month to store.
+- **Query engine, recommended: DuckDB in a Cloudflare Container** ? (containers run beside R2 and are reached only through our Worker). Fits the Cloudflare-only setup and DuckDB is what the worker already uses for Overture.
+- **Alternative if search must be faster or busier:** one dedicated server running ClickHouse (Apache-2.0), roughly $50–100 a month ?. It's an exception to the no-servers-to-operate rule, so only if the benchmark needs it.
+- **The Worker in front** checks sign-in and plan, applies rate limits and per-workspace daily caps (so no one can page through the whole directory), masks fields, and logs every reveal.
+- **Text search** (names, titles, company names) uses a precomputed search index built when the directory is loaded, stored on R2 next to the Parquet files ?; structured filters (place, industry, size, title level) cover most searches.
+- **Updates:** each directory load is a new version on R2; records already added to a workspace keep their source and version, and "Refresh" re-checks them against the latest version for credits.
+- **Benchmark before committing** ?: 100M rows, p95 under 2 seconds for a filtered search, 20 searches at once, measured on DuckDB-in-container and ClickHouse.
+
+Rules for personal data at this scale:
+- A **global suppression list** (opt-outs, erasure requests, bounced and complained addresses) is checked on every search, every Add and every send, and its updates sync to every Mac, which removes or blocks suppressed records already copied into workspaces.
+- Every record keeps its source and licence; the directory only holds data whose legal basis and licence have been reviewed (the HANDOFF already flags this for the 200k upload). UK and EU people stay blocked until that review says otherwise.
+- An erasure request deletes the record from the directory and, through sync, from every workspace copy.
+
 ## Sources checked
 
 - Resend acceptable use policy: https://resend.com/legal/acceptable-use
