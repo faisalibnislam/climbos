@@ -8,7 +8,7 @@ import { lit, rows, runWithProgress, type QueryProgress } from "./duck";
 import { KeyIndexes, KEY_MACROS, keysSql } from "./keys";
 import { allLinkedIds, linkedIds, LINK_SQL, propagate, rewire, type MergedPerson } from "./links";
 import { AUTO_MERGE, companyPairs, MATCH_LIMITS, NEAR_MATCH_MAX_SCOPE, personPairs } from "./match";
-import { COMPANY_FIELDS, EMAILS_TYPE, MERGE_FIELDS, mergeGroupSql, MODEL_SQL, PROV_TYPE, rankMacros, recordCandidates, token, type MergeField } from "./model";
+import { COMPANY_FIELDS, EMAILS_TYPE, MERGE_FIELDS, sourceTkSql, mergeGroupSql, MODEL_SQL, PROV_TYPE, rankMacros, recordCandidates, token, type MergeField } from "./model";
 import { freeMailFromDefinition } from "./normalise";
 import { PEOPLE_COLUMN_LIST, type DirectoryStore } from "./store";
 import { SEARCH_SQL } from "./search";
@@ -70,7 +70,7 @@ export const personKey = (p: { email: string | null; linkedin_url: string | null
 export const PERSON_KEY_SQL = "case when email is not null then 'e:' || email when linkedin_url is not null then 'l:' || linkedin_url when other_emails[1] is not null then 'e:' || other_emails[1] end";
 
 /** Source rows: every imported row as it arrived (normalised), with the person it went to. */
-export const SOURCE_COLUMNS = `person_id, dataset_id, row, imported_at, ${MERGE_FIELDS.join(", ")}, tk, region_blocked, extra`;
+export const SOURCE_COLUMNS = `person_id, dataset_id, row, imported_at, ${MERGE_FIELDS.join(", ")}, tok, tk, region_blocked, extra`;
 
 /** People columns from mergeGroupSql()'s output; `newId` gives ids to groups without a stored record. */
 export function mergedPeopleSql(groups: string, newId = "null::bigint", passthrough: readonly string[] = []): string {
@@ -78,7 +78,7 @@ export function mergedPeopleSql(groups: string, newId = "null::bigint", passthro
     full_name, first_name, last_name, title, company_name, company_domain, website, phone, linkedin_url, city, state, country,
     region_blocked or coalesce(list_contains(${BLOCKED}, country), false) as region_blocked, email_status, coalesce(extra, '{}') as extra, dataset_ids,
     coalesce(created_at, now()::timestamp) as created_at, case when changed or old_updated is null then now()::timestamp else old_updated end as updated_at,
-    prov, other_emails, other_phones, merged_ids, emails${passthrough.map((x) => `, ${x}`).join("")}
+    prov, src_tok, other_emails, other_phones, merged_ids, emails${passthrough.map((x) => `, ${x}`).join("")}
   from (${groups})`;
 }
 
@@ -135,12 +135,8 @@ export class DirectoryModel {
     this.trust = Object.fromEntries(r.rows.map((x) => [x.source, x.trust]));
     const sql = rankMacros(this.trust, this.freeMail) + KEY_MACROS + TAXONOMY_MACROS;
     if (sql !== this.macros) {
-      const c = await this.store.duck.connect();
-      try {
-        await c.run(sql);
-      } finally {
-        c.closeSync();
-      }
+      // Replayed whenever DuckDB's process restarts (macros live in the instance).
+      await this.store.duck.define("model", sql);
       this.macros = sql;
     }
     return this.trust;
@@ -157,7 +153,7 @@ export class DirectoryModel {
     const files = this.sourceFiles();
     if (!files.length)
       return `(select null::bigint as person_id, null::varchar as dataset_id, null::bigint as row, null::timestamp as imported_at, ${MERGE_FIELDS.map((f) => `null::varchar as ${f}`).join(", ")},
-        null::${PROV_TYPE} as tk, null::boolean as region_blocked, null::varchar as extra where false)`;
+        null::varchar as tok, null::${PROV_TYPE} as tk, null::boolean as region_blocked, null::varchar as extra where false)`;
     return `(select ${SOURCE_COLUMNS} from read_parquet([${files.map(lit).join(", ")}], union_by_name = true, hive_partitioning = false))`;
   }
 
@@ -175,7 +171,8 @@ export class DirectoryModel {
     const dir = join(this.sourceRoot, `ds=${datasetId}`);
     mkdirSync(dir, { recursive: true });
     const out = join(dir, `${jobId}.parquet`);
-    await run(`copy (select ${SOURCE_COLUMNS} from ${relation}) to ${lit(`${out}.tmp`)} (format parquet, compression zstd, row_group_size 100000)`);
+    // Sorted by person, so a rebuild reading one id range at a time skips the other row groups.
+    await run(`copy (select ${SOURCE_COLUMNS} from ${relation} order by person_id) to ${lit(`${out}.tmp`)} (format parquet, compression zstd, row_group_size 50000)`);
     renameSync(`${out}.tmp`, out);
   }
 
@@ -187,7 +184,7 @@ export class DirectoryModel {
       const dir = join(this.sourceRoot, "ds=legacy");
       mkdirSync(dir, { recursive: true });
       await c.run(`copy (select id as person_id, coalesce(dataset_ids[1], 'legacy') as dataset_id, 0::bigint as row, created_at as imported_at, ${MERGE_FIELDS.join(", ")},
-          tk, region_blocked, extra from ${recordCandidates(this.store.peopleSql())}) to ${lit(join(dir, "legacy.parquet"))} (format parquet, compression zstd)`);
+          null::varchar as tok, tk, region_blocked, extra from ${recordCandidates(this.store.peopleSql())}) to ${lit(join(dir, "legacy.parquet"))} (format parquet, compression zstd)`);
     }
     writeFileSync(marker, new Date().toISOString());
   }
@@ -692,10 +689,10 @@ export class DirectoryModel {
         for (let i = 0; i < alias.length; i += 5000) await c.run(`insert into m_alias values ${alias.slice(i, i + 5000).map((a) => `(${a.id}, ${a.root})`).join(", ")}`);
         await this.allFieldChanges(c, new Map(alias.map((a) => [a.id, a.root])));
         const [{ n: srcRows, hi }] = (await rows<{ n: number; hi: number | null }>(c, `select count(*) as n, max(person_id) as hi from ${this.sourcesSql()}`)) as [{ n: number; hi: number | null }];
-        // Batches of about 300k rows by id range, as the import's merge: the per-field aggregates hold text and don't spill
+        // Batches of about 150k rows by id range, as the import's merge: the per-field aggregates hold text and don't spill
         // well. Each batch reads the source files with a filter on person_id, which their row-group statistics mostly skip
         // (ids follow the files), so nothing is split or held in memory first.
-        const batches = Math.max(1, Math.ceil(srcRows / 300_000));
+        const batches = Math.max(1, Math.ceil(srcRows / 150_000));
         const span = Math.max(1, Math.ceil(((hi ?? 0) + 1) / batches));
         mkdirSync(join(work, "merged"), { recursive: true });
         const halt = () => !!opts.shouldStop?.();
@@ -709,7 +706,7 @@ export class DirectoryModel {
           await c.run(
             `copy (${mergedPeopleSql(
               mergeGroupSql(`(
-                select 'i:' || ${root} as g, s.row as sk, 'row' as src, s.person_id as id, ${MERGE_FIELDS.map((f) => `s.${f}`).join(", ")}, s.tk,
+                select 'i:' || ${root} as g, s.row as sk, 'row' as src, s.person_id as id, ${MERGE_FIELDS.map((f) => `s.${f}`).join(", ")}, ${sourceTkSql("s")} as tk,
                   s.region_blocked, s.extra, [s.dataset_id] as dataset_ids, null::varchar[] as other_emails, null::varchar[] as other_phones, null::bigint[] as merged_ids,
                   null::${EMAILS_TYPE} as emails, s.imported_at as created_at, s.imported_at as updated_at
                 from ${this.sourcesSql()} s left join m_alias a on a.id = s.person_id
@@ -773,7 +770,7 @@ export class DirectoryModel {
     await c.run(`create or replace temp table m_ids as select unnest([${[...roots].join(", ")}]::bigint[]) as id`);
     await this.allFieldChanges(c, am, roots);
     await c.run(`create or replace temp table m_old as select * from ${this.store.visibleSql()} where id in (select id from m_ids)`);
-    const src = `(select 'i:' || coalesce(a.root, s.person_id) as g, s.row as sk, 'row' as src, s.person_id as id, ${MERGE_FIELDS.map((f) => `s.${f}`).join(", ")}, s.tk,
+    const src = `(select 'i:' || coalesce(a.root, s.person_id) as g, s.row as sk, 'row' as src, s.person_id as id, ${MERGE_FIELDS.map((f) => `s.${f}`).join(", ")}, ${sourceTkSql("s")} as tk,
         s.region_blocked, s.extra, [s.dataset_id] as dataset_ids, null::varchar[] as other_emails, null::varchar[] as other_phones, null::bigint[] as merged_ids, null::${EMAILS_TYPE} as emails,
         s.imported_at as created_at, s.imported_at as updated_at
       from ${this.sourcesSql()} s left join m_alias a on a.id = s.person_id where coalesce(a.root, s.person_id) in (select id from m_ids))`;
@@ -799,7 +796,7 @@ export class DirectoryModel {
       const ids = (
         await rows<{ id: number }>(
           c,
-          `select id from ${this.store.visibleSql()} where ${MERGE_FIELDS.map((f) => `starts_with(prov.${f}, ${prefix})`).join(" or ")}`,
+          `select id from ${this.store.visibleSql()} where starts_with(src_tok, ${prefix}) or ${MERGE_FIELDS.map((f) => `starts_with(prov.${f}, ${prefix})`).join(" or ")}`,
         )
       ).map((r) => r.id);
       rmSync(join(this.sourceRoot, `ds=${datasetId}`), { recursive: true, force: true });
@@ -894,7 +891,7 @@ export class DirectoryModel {
       );
       const sources = Object.fromEntries(
         MERGE_FIELDS.map((f: MergeField) => {
-          const t = p.prov?.[f];
+          const t = p.prov?.[f] ?? (p[f] !== null && p[f] !== undefined && !(f === "email_status" && p[f] === "unverified") ? (p.src_tok as string | null) : null);
           if (!t) return [f, null];
           const [source = "", at = "0", v = "0", conf = "1", ref = ""] = t.split("|");
           return [f, { source, label: datasets.get(source) ?? source, at: new Date(Number(at)).toISOString(), verified: v === "1", confidence: Number(conf), change_id: ref || null }];

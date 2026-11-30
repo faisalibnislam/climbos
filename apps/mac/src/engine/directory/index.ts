@@ -61,7 +61,9 @@ export async function openLocalDirectory(opts: {
 }): Promise<LocalDirectory> {
   await opts.pg.db.exec(LOCAL_DIRECTORY_SQL);
   const root = join(opts.dataDir, "directory");
-  const duck = await openDuck({ tempDir: join(root, "tmp"), memoryLimit: opts.memoryLimit, threads: opts.threads });
+  // DuckDB runs in a process of its own, so heavy imports and rebuilds can't grow the engine and their memory is
+  // given back after each job (duck.ts). CLIMBOS_DUCK_IN_PROCESS=1 keeps it in this process (debugging).
+  const duck = await openDuck({ tempDir: join(root, "tmp"), memoryLimit: opts.memoryLimit, threads: opts.threads, child: process.env.CLIMBOS_DUCK_IN_PROCESS !== "1" });
   const store = new DirectoryStore(root, duck);
   const model = await DirectoryModel.open(store, opts.pg.db, opts.log);
   // Change rows made here or received from teammates are folded in as they arrive.
@@ -71,6 +73,16 @@ export async function openLocalDirectory(opts: {
   const rpcs = directoryRpc({ pg: opts.pg, store, model, pickFile: opts.pickFile ?? macFilePicker, connections });
   const importTask = makeLocalDirectoryImport({ db: opts.pg.db, store, storageRoot: opts.storageRoot, log: opts.log, connections, model });
   const deleteTask = makeLocalDirectoryDelete({ pg: opts.pg, store, log: opts.log });
+  // After a heavy job DuckDB's process restarts (once nothing else is using it), so its memory goes back to the Mac.
+  const thenRecycle =
+    (task: ImportTask): ImportTask =>
+    async (payload, helpers) => {
+      try {
+        await task(payload, helpers);
+      } finally {
+        duck.recycle();
+      }
+    };
   return {
     duck,
     store,
@@ -80,10 +92,10 @@ export async function openLocalDirectory(opts: {
     importTask,
     deleteTask,
     tasks: {
-      directory_import: importTask,
-      directory_delete: deleteTask,
-      directory_enrich: makeLocalDirectoryEnrich({ ...opts.enrich, db: opts.pg.db, model }),
-      directory_rebuild: makeLocalDirectoryRebuild({ db: opts.pg.db, model }),
+      directory_import: thenRecycle(importTask),
+      directory_delete: thenRecycle(deleteTask),
+      directory_enrich: thenRecycle(makeLocalDirectoryEnrich({ ...opts.enrich, db: opts.pg.db, model })),
+      directory_rebuild: thenRecycle(makeLocalDirectoryRebuild({ db: opts.pg.db, model })),
       directory_add_matching: rpcs.addMatchingTask,
     },
     close: async () => {

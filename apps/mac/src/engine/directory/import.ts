@@ -8,7 +8,7 @@ import { fillGeo, freeMailFromDefinition, normaliseSql, planColumns, prepareLook
 import type { DbConnections } from "./databases";
 import { openSource, SourceError, type Chunk, type OpenedSource, type SourceCursor, type SourceKind, type SourcePayload } from "./sources";
 import { dirBytes, PEOPLE_COLUMN_LIST, type DirectoryStore } from "./store";
-import { datasetSource, EMAILS_TYPE, MERGE_FIELDS, mergeGroupSql, rankMacros, recordCandidates, token as makeToken, tokStruct } from "./model";
+import { datasetSource, EMAILS_TYPE, MERGE_FIELDS, PROV_TYPE, mergeGroupSql, rankMacros, recordCandidates, token as makeToken, tokStruct } from "./model";
 import { KEY_MACROS } from "./keys";
 import { mergedPeopleSql, type DirectoryModel } from "./merged";
 
@@ -191,7 +191,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
       await prepareLookups(conn, freeMailFromDefinition(def), supps);
       // The field-rule macros (model.ts), with the owner's trust ranking when the model is there.
       if (deps.model) await deps.model.loadTrust();
-      else await conn.run(rankMacros({}, freeMailFromDefinition(def)) + KEY_MACROS);
+      else await store.duck.define("model", rankMacros({}, freeMailFromDefinition(def)) + KEY_MACROS);
 
       // ---------------------------------------------------------------- 1. read
       if (cp.phase === "read") {
@@ -366,6 +366,8 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
 
       // ------------------------------------------------- 2 and 3. dedupe, write
       if ((cp.phase === "dedupe" || cp.phase === "write") && store.manifest.applied_jobs.includes(job.id)) cp.phase = "finish";
+      // The last chunk's tables hold about a chunk of text in memory: free it before the merge needs the room.
+      await conn.run("drop view if exists rawv; drop table if exists raw; drop table if exists rej; drop table if exists rej_scan");
       if (cp.phase === "dedupe" || cp.phase === "write") {
         stage("dedupe", store.locked ? "Waiting for another change to the directory to finish" : "Starting", 60);
         await store.withLock(async () => {
@@ -415,11 +417,25 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
             check();
             const [{ n: dupKeys }] = (await rows<{ n: number }>(conn, "select count(*) as n from dup_keys")) as [{ n: number }];
             const onSingles = phaseTimer("dedupe", `Copying people found once (${short(dupKeys)} found more than once are merged next)`, 63, 3);
-            await runWithProgress(conn, plan.singles(join(merged, "single.parquet")), (q) => void onSingles(q), { everyMs: every, shouldStop: halt });
-            check();
+            // In batches of about 2M rows (stored people by id, new ones by place in the file), so memory stays bounded at any size.
+            const [range] = await rows<{ hi_id: number | null; hi_ord: number | null }>(
+              conn,
+              `select (select max(id) from ${store.peopleSql()}) as hi_id, (select max(ord) from read_parquet(${lit(staged)})) as hi_ord`,
+            );
+            const SPAN = 2_000_000;
+            const jobs: [kind: "stored" | "new", lo: number][] = [];
+            for (let lo = 0; lo <= (range!.hi_id ?? -1); lo += SPAN) jobs.push(["stored", lo]);
+            for (let lo = 0; lo <= (range!.hi_ord ?? -1); lo += SPAN) jobs.push(["new", lo]);
+            for (let i = 0; i < jobs.length; i++) {
+              const [kind, lo] = jobs[i]!;
+              const out = join(merged, `single-${kind}-${i}.parquet`);
+              const sql = kind === "stored" ? plan.singlesStored(out, lo, lo + SPAN - 1) : plan.singlesNew(out, lo, lo + SPAN - 1);
+              await runWithProgress(conn, sql, (q) => void onSingles({ percent: ((i + (q.percent ?? 0) / 100) / jobs.length) * 100 }), { everyMs: every, shouldStop: halt });
+              check();
+            }
             if (dupKeys > 0) {
-              // People found more than once are merged in buckets of about 300k, so memory stays within the cap at any size.
-              const buckets = Math.max(1, Math.ceil(dupKeys / 300_000));
+              // People found more than once are merged in buckets of about 100k, so memory stays within the cap at any size (a 2 GB cap on a 16 GB Mac).
+              const buckets = Math.max(1, Math.ceil(dupKeys / 100_000));
               const onSplit = phaseTimer("dedupe", `Sorting ${short(dupKeys)} people found more than once into ${buckets} batches`, 66, 2);
               await runWithProgress(conn, plan.splitDups(join(work, "dups"), buckets), (q) => void onSplit(q), { everyMs: every, shouldStop: halt });
               check();
@@ -667,8 +683,10 @@ export function mergeSql(
   const nw = `(select coalesce('i:' || m.id, n.k) as g, n.* from ${nw0} n left join read_parquet(${lit(opts.keyMapFile)}) m on m.k = n.k)`;
   // A company domain taken from the email address gets its own, lower-ranked source ("email:ds:<id>").
   const tk = tokStruct(tok, (f) => (f === "email_status" ? null : f), { company_domain: `case when domain_from_email then ${lit(`email:${opts.token}`)} else ${tok} end` });
+  const sparseTk = `{${MERGE_FIELDS.map((f) => `'${f}': ${f === "company_domain" ? `case when domain_from_email and company_domain is not null then ${lit(`email:${opts.token}`)} end` : "null::varchar"}`).join(", ")}}::${PROV_TYPE}`;
   const now = "now()::timestamp";
-  const copyTo = (sql: string, out: string, extra = "") => `copy (${sql}) to ${lit(out)} (format parquet, compression zstd${extra})`;
+  // Small row groups: each writing thread buffers one in memory, outside DuckDB's cap, and these rows are wide.
+  const copyTo = (sql: string, out: string, extra = "") => `copy (${sql}) to ${lit(out)} (format parquet, compression zstd, row_group_size 20000${extra})`;
   return {
     /** Which stored person each new key belongs to: from the key indexes, or (before they are built) the people themselves. */
     keyMap: (indexRel: { email: string; social: string } | null) =>
@@ -690,24 +708,28 @@ export function mergeSql(
 create or replace temp table dup_keys as
 with nk as (select g, count(*) as n from ${nw} group by g)
 select g from nk where n > 1 or starts_with(g, 'i:')`,
-    singles: (out: string) =>
+    /** People stored and not in this file (unchanged), ids lo..hi; then new people listed once, rows lo..hi (batches bound the memory). */
+    singlesStored: (out: string, lo: number, hi: number) =>
       copyTo(
-        `-- People stored and not in this file: unchanged.
-select id, email, ${FIELDS.join(", ")}, region_blocked, email_status, extra, dataset_ids, created_at, updated_at, prov, other_emails, other_phones, merged_ids, emails,
+        `select id, email, ${FIELDS.join(", ")}, region_blocked, email_status, extra, dataset_ids, created_at, updated_at, prov, src_tok, other_emails, other_phones, merged_ids, emails,
   g, true as existed, 0::bigint as new_rows, false as new_blocked, true as keep_row
-from ${ex} e anti join dup_keys d on d.g = e.g
-union all by name
--- New people listed once.
-select ${next} + ord as id,
+from ${ex} e where e.id between ${lo} and ${hi} and e.g not in (select g from dup_keys)`,
+        out,
+      ),
+    singlesNew: (out: string, lo: number, hi: number) =>
+      copyTo(
+        `select ${next} + ord as id,
   -- A role inbox (info@, sales@...) is kept among the addresses but never as the person's own.
   case when email_kind(email) = 'role' then null else email end as email,
   ${FIELDS.map((f) => (f === "email_domain" ? "case when email_kind(email) = 'role' then null else email_domain end as email_domain" : f)).join(", ")},
   region_blocked, 'unverified' as email_status, coalesce(extra, '{}') as extra,
-  [${ds}] as dataset_ids, ${now} as created_at, ${now} as updated_at, struct_update(${tk}, email := case when email_kind(email) = 'role' then null else ${tok} end) as prov,
+  [${ds}] as dataset_ids, ${now} as created_at, ${now} as updated_at,
+  -- One source for everything (src_tok); prov only where it differs: a company domain taken from the email.
+  ${sparseTk} as prov, ${tok} as src_tok,
   case when email_kind(email) = 'role' then [email] end as other_emails, null::varchar[] as other_phones, null::bigint[] as merged_ids,
-  case when email is not null then [{'email': email, 'kind': email_kind(email), 'source': ${tok}, 'status': 'unverified'}]::${EMAILS_TYPE} end as emails,
+  case when email_kind(email) = 'role' then [{'email': email, 'kind': 'role', 'source': ${tok}, 'status': 'unverified'}]::${EMAILS_TYPE} end as emails,
   g, false as existed, 1::bigint as new_rows, region_blocked as new_blocked, ${keepBlocked ? "true" : "not region_blocked"} as keep_row
-from ${nw} n anti join dup_keys d on d.g = n.g`,
+from ${nw} n where n.ord between ${lo} and ${hi} and n.g not in (select g from dup_keys)`,
         out,
       ),
     splitDups: (dir: string, buckets: number) =>
@@ -743,7 +765,7 @@ from ${nw} n anti join dup_keys d on d.g = n.g`,
     sourceRows: (merged: string, importedAtMs: number) =>
       `(select m.id as person_id, ${ds} as dataset_id, n.ord + 1 as row, epoch_ms(${importedAtMs}::bigint) as imported_at,
          n.email, ${MERGE_FIELDS.filter((f) => f !== "email" && f !== "email_status").map((f) => `n.${f}`).join(", ")}, null::varchar as email_status,
-         ${tk} as tk, n.region_blocked, n.extra
+         ${tok} as tok, ${sparseTk} as tk, n.region_blocked, n.extra
        from ${nw} n join (select g, id from read_parquet(${lit(merged)}, union_by_name = true) where new_rows > 0 and keep_row) m on m.g = n.g)`,
   };
 }
