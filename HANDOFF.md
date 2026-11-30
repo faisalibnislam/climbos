@@ -15,6 +15,8 @@ climbOS is an open-source growth and marketing stack for small businesses, run a
 
 ## Current state
 
+**Mac app (`apps/mac`, 2026-11-30):** runs the full web app on the user's computer. The engine (Node, `src/engine/`) runs PGlite with all migrations, a local Supabase stand-in on 127.0.0.1 (`local-supabase/`: PostgREST queries and RPC with RLS, ES256 sessions, file storage), the web app's own Next.js server built with `NEXT_PUBLIC_CLIMBOS_LOCAL=1` (`scripts/build-web.mjs`), and the worker's tasks on a local `graphile_worker` queue (`jobs.ts`, worker setup shared via `apps/worker/src/setup.ts`). Team sync over the local network (`sync/`): change capture with hybrid clocks, Bonjour discovery, encrypted pulls, last-writer-wins, pairing codes in Admin › Devices, one sending Mac runs scheduled work. Verified: every page loads with no rejected queries, onboarding, site audit, a lead search, and two Macs pairing and syncing both ways. Not done yet: bundled Node + Sparkle (macloving.app, slug `climbos`) + signed DMG (in progress on branch `mac/sparkle`), large directory imports on DuckDB/Parquet with progress (in progress on branch `mac/directory-import`), the Cloudflare relay (needs climbos.app DNS on Cloudflare and `wrangler login` by the owner), live push (realtime) and Windows.
+
 **Web app paused (2026-11-30, owner):** climbos.app serves only the landing site (home, pricing, Request a demo, privacy, terms). App pages, admin, sign-in, API docs and the app's API are off (`apps/web/src/lib/site-mode.ts`, `APP_PAUSED = true`; flip it to bring the app back). Still served because outsiders rely on them: published pages `/p`, tracked links `/l`, tracking `/t`, unsubscribe `/u`, and provider webhooks. All Supabase data is kept for the move into the Mac app. Demo requests still save to Supabase (`request_demo`), but with the admin console off they are only visible in the Supabase dashboard until the Mac app's Admin area exists. The Fly worker and Reacher are scaled to zero. The Mac app is being built in `apps/mac` (`docs/Plan.md` section 10).
 
 **Live at https://climbos.app** (Vercel project `climbos`, pushes to `main` deploy production) on Supabase **climbos-prod** (`hseicaenjxcsitujchxv`). **climbos-dev** (`ypoutybzrovnotpscrll`) is for local work. Both databases have every migration through `20261201040000_lead_search_cache_v6.sql` (applied with `supabase db push`, `--include-all` when one sorts before an applied one). `pnpm -r typecheck`, `pnpm lint`, `pnpm vitest run` (138 files, 1,401 tests, including RLS and grant tests on PGlite, `tests/db.ts`) and `next build` all pass.
@@ -62,6 +64,8 @@ Still to build:
 - Check every `// verify:` mark (Polar, Meta/Google Ads, social networks, Livoform) against live docs before turning each on.
 
 ## Change log
+
+- 2026-11-30 — Mac app: full web app running locally (PGlite, local Supabase stand-in, Next.js local build, worker tasks on a local queue) and team sync over the local network with pairing codes and a sending Mac. 2,101+ tests pass; see Current state for what's verified and what's left.
 
 - 2026-11-30 — Mac app made platform-neutral for a later Windows version (owner): standard window frame instead of the macOS overlay title bar, data folder from the platform, process stopping per platform. Plan 10.19: interface exactly like the web app via a shared `packages/ui`.
 

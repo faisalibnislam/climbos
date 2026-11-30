@@ -524,6 +524,10 @@ Teammates' Macs sync **directly with each other** whenever they can reach each o
 - **Sync indicator (10.5)** shows the route: "Synced with Sara's Mac · local network" or "Synced · via climbOS cloud", and in the details panel which teammates are reachable directly.
 - **What it saves:** speed in the office, work that carries on when the internet is down, and less data through Cloudflare (large files and directory copies go over the local network). Hosting cost was already small, so cost is not the main gain.
 
+### 10.8a How it was built (2026-11-30)
+
+Owner decision while building: the Mac app reuses the web app unchanged instead of rewriting screens, and uses **PGlite** (Postgres in the engine) rather than SQLite, so all 76 migrations, database functions and row-level security run as they are. A small local stand-in answers Supabase's REST, auth and storage calls on 127.0.0.1. 10.9's SQLite choice is replaced by this; DuckDB/Parquet stays for the large directory. Sync captures row changes with triggers (hybrid logical clocks, last writer wins per row) and runs over the local network first; the Cloudflare relay follows once DNS is moved.
+
 ### 10.9 Databases (2026-11-30)
 
 | Data | Engine | Why |
