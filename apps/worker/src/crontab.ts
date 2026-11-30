@@ -27,6 +27,8 @@ export const QUEUES = {
   maintenance: "maintenance",
   /** The weekly signal watch (website changes, job boards): long and polite, so on its own queue. */
   signals: "signals",
+  /** Buying intent: hourly engagement and the daily rescoring, learning, AI match and notifications. */
+  intent: "intent",
   /** SEC EDGAR Form D searches (funding_search) for every workspace, one at a time: the SEC allows 10 requests a second per client. */
   sec: "sec",
   /** climbOS Directory imports and enrichment, one at a time (dispatch_directory_job). */
@@ -66,6 +68,9 @@ export const CRONTAB = [
   line("29 4 * * 1", "watch_signals", QUEUES.signals),
   // Mondays 05:29 UTC, after the site watch: registers and news (see tasks/intent-watch.ts).
   line("29 5 * * 1", "intent_watch", QUEUES.signals),
+  // Buying intent: new engagement every hour; decay, learning, AI match and notifications daily (see tasks/intent-daily.ts).
+  line("11 * * * *", "intent_engagement", QUEUES.intent),
+  line("37 6 * * *", "intent_daily", QUEUES.intent),
   // Make it happen: weekly repeats that are due, and runs that stopped reporting.
   line("*/15 * * * *", "playbook_schedules", QUEUES.maintenance),
 ].join("\n");

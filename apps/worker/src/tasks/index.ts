@@ -29,6 +29,7 @@ import { makeCleanup, makeSweepJobRequests } from "./maintenance";
 import { makeSiteAudit, type SiteAuditDeps } from "./site-audit";
 import { makeWatchSignals, type WatchDeps } from "./watch-signals";
 import { intentWatchDepsFromEnv, makeIntentWatch, type IntentWatchDeps } from "./intent-watch";
+import { makeIntentDaily, makeIntentEngagement, type IntentDailyDeps } from "./intent-daily";
 
 export type TaskDeps = {
   db: Database;
@@ -53,6 +54,8 @@ export type TaskDeps = {
   watch?: Omit<WatchDeps, "db">;
   /** The weekly register and news watch for buying intent; defaults to SEC_USER_AGENT and the Companies House key. */
   intentWatch?: Omit<IntentWatchDeps, "db">;
+  /** The daily intent pass (decay, learning, AI match, notifications). */
+  intentDaily?: Omit<IntentDailyDeps, "db">;
   /** climbOS Directory: the uploads bucket (needs SUPABASE_URL and SUPABASE_SECRET_KEY), and enrichment (REACHER_* by default). */
   directory?: { files?: DirectoryFiles | null; enrich?: Omit<DirectoryEnrichDeps, "db"> };
   /** Make it happen runs; default to the database-backed services, the lead search above and APP_URL. */
@@ -93,6 +96,8 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
     ads_guard: makeAdsGuard({ db, ...deps.ads }),
     watch_signals: makeWatchSignals({ db, ...deps.watch }),
     intent_watch: makeIntentWatch({ db, ...(deps.intentWatch ?? intentWatchDepsFromEnv()) }),
+    intent_engagement: makeIntentEngagement({ db }),
+    intent_daily: makeIntentDaily({ db, ...deps.intentDaily }),
     directory_import: makeDirectoryImport({ db, files: deps.directory?.files ?? null }),
     playbook_run: makePlaybookRun({
       db,

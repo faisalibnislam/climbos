@@ -10,8 +10,16 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
   const secret = process.env.UNSUBSCRIBE_SECRET ?? "";
   const t = secret.length >= 32 ? readTrackingToken(secret, token) : null;
   if (!t || t.kind !== "c" || !t.url) return new Response("This link isn't valid.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
-  await createAdminClient()
+  const admin = createAdminClient();
+  await admin
     ?.rpc("record_outreach_tracking", { rfc: t.messageId, kind_in: "c" })
+    .then(
+      () => undefined,
+      () => undefined,
+    );
+  // Buying intent: a click through to the workspace's pricing page, landing page or website is a visit by a known person.
+  await admin
+    ?.rpc("record_intent_visit", { rfc: t.messageId, url: t.url })
     .then(
       () => undefined,
       () => undefined,
