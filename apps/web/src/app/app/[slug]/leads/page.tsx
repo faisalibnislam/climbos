@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { loadProfile } from "@/lib/business-profile";
+import { fundingSearchReady } from "@/lib/jobs";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { FindForm } from "./find-form";
@@ -23,5 +24,5 @@ async function FindSection({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const ws = await workspaceBySlug(slug);
   const profile = ws ? await loadProfile(await createClient(), ws.id) : null;
-  return <FindForm params={params} model={profile?.business_model ?? null} />;
+  return <FindForm params={params} model={profile?.business_model ?? null} fundingReady={fundingSearchReady()} />;
 }

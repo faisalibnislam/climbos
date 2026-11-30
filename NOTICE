@@ -27,7 +27,10 @@ Ported:
   from packages/sdk-js/src/util.ts the FNV-1a hashing and bucketing (hashing.ts).
 - exora, MIT, Copyright (c) 2026 Jahanzaib Ali, https://github.com/Jahanzaib211/exora. Small parts of
   src/prospector/connectors/gleif.py (the search.gleif.org record link, reading "NULL" statuses as
-  unknown, title-casing upper-case towns) adapted into packages/leads/src/gleif.ts.
+  unknown, title-casing upper-case towns) adapted into packages/leads/src/gleif.ts; and small parts of
+  src/prospector/connectors/sec_formd.py (the filing's archive URL from a search hit, skipping "N/A" and
+  company-name related persons, failing on a 403 instead of reporting no filings) adapted into
+  packages/leads/src/form-d.ts.
 
 Included data:
 - AFINN-165 sentiment lexicon by Finn Årup Nielsen, from the afinn-165 package 2.0.2, MIT,
@@ -43,6 +46,10 @@ Data read at run time (not stored in this repository):
   (AllThePlaces). Read with DuckDB (MIT, https://duckdb.org) on the worker only.
 - GLEIF LEI data, Global Legal Entity Identifier Foundation, CC0-1.0, https://www.gleif.org/en/meta/lei-data-terms-of-use
   (api.gleif.org; packages/leads/src/gleif.ts).
+- SEC EDGAR Form D filings, U.S. Securities and Exchange Commission, public domain, https://www.sec.gov/edgar
+  (efts.sec.gov full-text search and each filing's primary_doc.xml; packages/leads/src/form-d.ts).
+  Credited under the results as "Source: SEC EDGAR Form D filings." The fixtures in
+  packages/leads/src/fixtures/form-d are real filings with related persons' street addresses removed.
 
 Planned sources (see docs/Plan.md, section 4.3):
 - Postiz, AGPL-3.0, https://github.com/gitroomhq/postiz-app

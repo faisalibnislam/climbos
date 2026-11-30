@@ -47,6 +47,16 @@ function source(v: unknown): Company["source"] {
     const url = httpUrl(s.url);
     if (id && /^[A-Za-z0-9-]{8,64}$/.test(id) && url && new URL(url).hostname === "explore.overturemaps.org") return { kind: "overture", id, url };
   }
+  if (s.kind === "sec_form_d") {
+    // An SEC Form D filing: the page's link is rebuilt from the accession number and CIK, never taken from the browser.
+    const id = str(s.id, 20);
+    const cik = str(s.cik, 10);
+    const filed = str(s.filed, 10);
+    if (id && /^\d{10}-\d{2}-\d{6}$/.test(id) && cik && /^\d{10}$/.test(cik) && filed && /^\d{4}-\d{2}-\d{2}$/.test(filed)) {
+      const url = `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${id.replace(/-/g, "")}/${id}-index.htm`;
+      return { kind: "sec_form_d", id, url, cik, filed };
+    }
+  }
   if (s.kind === "website" || s.kind === "web") {
     const url = httpUrl(s.url);
     if (url) return { kind: s.kind, url };

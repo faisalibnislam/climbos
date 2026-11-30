@@ -2,8 +2,9 @@
 
 import { refresh } from "next/cache";
 import { findLocalBusinesses, type Company } from "@climbos/leads";
+import { FORM_D_INDUSTRIES, FORM_D_NOT_SET_UP, FORM_D_WINDOWS, US_STATES } from "@climbos/leads/form-d-options";
 import { enrichCompanyInline } from "@/lib/leads-enrich";
-import { workerEnabled } from "@/lib/jobs";
+import { fundingSearchReady, workerEnabled } from "@/lib/jobs";
 import { cleanPickedCompanies, domainOf, httpUrl } from "@/lib/leads-input";
 import { workspaceRateHit } from "@/lib/rate-limit";
 import { createClient, currentUser } from "@/lib/supabase/server";
@@ -59,6 +60,37 @@ export async function searchBusinesses(_: FoundState, fd: FormData): Promise<Fou
   } catch {
     return { error: "We couldn't search right now. The map service may be busy; try again in a minute." };
   }
+}
+
+/** The largest minimum amount the form accepts, in dollars ($10 billion). */
+const MAX_MIN_AMOUNT = 10_000_000_000;
+
+export async function searchFunding(_: FoundState, fd: FormData): Promise<FoundState> {
+  const state = String(fd.get("state") ?? "").trim().toUpperCase();
+  const industry = String(fd.get("industry") ?? "").trim();
+  const days = Number(fd.get("days"));
+  // "500000", "$500,000", "500k" and "2m" all work.
+  const rawMin = String(fd.get("min_amount") ?? "").replace(/[$,\s]/g, "").toLowerCase();
+  const m = /^(\d+(?:\.\d+)?)([km]?)$/.exec(rawMin);
+  const minAmount = !rawMin ? null : m ? Number(m[1]) * (m[2] === "m" ? 1_000_000 : m[2] === "k" ? 1000 : 1) : NaN;
+  if (state !== "ALL" && !US_STATES[state]) return { error: "Pick a US state, or all states." };
+  if (industry !== "any" && !(industry in FORM_D_INDUSTRIES)) return { error: "Pick an industry." };
+  if (!(FORM_D_WINDOWS as readonly number[]).includes(days)) return { error: "Pick how far back to look." };
+  if (minAmount !== null && (!Number.isFinite(minAmount) || minAmount < 0 || minAmount > MAX_MIN_AMOUNT)) return { error: "Enter the minimum amount in dollars, for example 1000000." };
+  const r = await editableWorkspace(String(fd.get("slug") ?? ""));
+  if ("error" in r) return { error: r.error };
+  if (!fundingSearchReady()) return { error: FORM_D_NOT_SET_UP };
+  const supabase = await createClient();
+  const { data: requestId, error } = await supabase.rpc("enqueue_job", {
+    ws: r.ws.id,
+    kind: "funding_search",
+    payload: { state: state === "ALL" ? "all" : state, industry, days, ...(minAmount ? { min_amount: Math.round(minAmount) } : {}) },
+  });
+  if (error || !requestId) {
+    if (error) console.error("[leads] enqueue_job funding_search failed", error.code ?? "", error.message);
+    return { error: error?.code === "P0001" ? "Too many searches this hour. Try again later." : "We couldn't start the search." };
+  }
+  return { requestId: String(requestId) };
 }
 
 export async function addCompanies(_: FormState, fd: FormData): Promise<FormState> {

@@ -1,9 +1,19 @@
+import { validSecUserAgent } from "@climbos/leads/form-d-options";
+
 // Background work on the worker (apps/worker). When WORKER_ENABLED is "true",
 // slow work (lead search, site audits) is handed over with enqueue_job() and
 // the page follows the job_requests row; otherwise it runs inline in the
 // server action, so local development works without the worker.
 export function workerEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.WORKER_ENABLED === "true";
+}
+
+/**
+ * Whether "Recently raised money" can run: the worker reads the SEC filings,
+ * and the SEC needs SEC_USER_AGENT (a name and a contact email) here and on the worker.
+ */
+export function fundingSearchReady(env: Record<string, string | undefined> = process.env): boolean {
+  return workerEnabled(env) && validSecUserAgent(env.SEC_USER_AGENT?.trim());
 }
 
 export type JobStatus = "queued" | "running" | "done" | "failed";

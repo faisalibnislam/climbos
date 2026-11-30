@@ -6,6 +6,7 @@
 // search result's title and address are kept; the site itself is read later by
 // enrichment, which respects robots.txt.
 
+import { domainMatchesName, nameSimilarity } from "./company-names";
 import { domainFromUrl } from "./osm";
 import type { WebSearch } from "./profile-search";
 import type { Company } from "./types";
@@ -164,3 +165,39 @@ export async function discoverCompaniesOnWeb(
 
 export const WEB_ATTRIBUTION =
   "Some businesses were found by web search; their details come from their own websites.";
+
+export type FoundWebsite = { website: string; domain: string; url: string; confidence: number };
+
+const LEGAL_SUFFIX = /[,\s]+(inc|incorporated|llc|l\.l\.c|ltd|limited|corp|corporation|co|company|lp|l\.p|llp|plc|pbc)\.?$/i;
+
+/**
+ * A company's own website by one web search, for a company saved without one
+ * (an SEC Form D filer, a map listing with no website). Keeps the first result
+ * whose domain spells the name, or whose title is the name; directories,
+ * social networks and news are skipped. Null when nothing fits.
+ */
+export async function findCompanyWebsite(
+  company: { name: string; city?: string | null; region?: string | null },
+  search: WebSearch,
+): Promise<FoundWebsite | null> {
+  let core = company.name.trim();
+  for (let i = 0; i < 2; i++) core = core.replace(LEGAL_SUFFIX, "").trim();
+  if (core.length < 2) return null;
+  const query = [`"${core}"`, company.city?.trim(), company.region?.trim()].filter(Boolean).join(" ");
+  const results = await search(query);
+  for (const r of results.slice(0, 8)) {
+    const domain = domainFromUrl(r.url);
+    if (!domain || NOT_A_COMPANY.test(domain) || LISTICLE.test(r.title)) continue;
+    const byDomain = domainMatchesName(domain, company.name);
+    const byTitle = nameSimilarity(companyNameFromTitle(r.title, domain), company.name);
+    if (byDomain < 0.5 && byTitle < 0.85) continue;
+    let website: string;
+    try {
+      website = new URL(r.url).origin + "/";
+    } catch {
+      continue;
+    }
+    return { website, domain, url: r.url, confidence: byDomain === 1 ? 0.85 : byDomain >= 0.5 && byTitle >= 0.85 ? 0.8 : 0.6 };
+  }
+  return null;
+}

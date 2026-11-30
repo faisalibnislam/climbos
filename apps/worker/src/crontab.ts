@@ -26,6 +26,8 @@ export const QUEUES = {
   maintenance: "maintenance",
   /** The weekly signal watch (website changes, job boards): long and polite, so on its own queue. */
   signals: "signals",
+  /** SEC EDGAR Form D searches (funding_search) for every workspace, one at a time: the SEC allows 10 requests a second per client. */
+  sec: "sec",
   /** climbOS Directory imports and enrichment, one at a time (dispatch_directory_job). */
   directory: "directory",
   /** One enrichment queue per workspace (the paid budget is per workspace). */

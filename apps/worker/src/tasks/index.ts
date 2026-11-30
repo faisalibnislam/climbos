@@ -13,6 +13,7 @@ import { makeBulkEnrich } from "./bulk-enrich";
 import { commerceDepsFromEnv, makeCommerceSync, type CommerceSyncDeps } from "./commerce-sync";
 import { makeExpireStuckAiRuns, makePruneOldRows } from "./cleanup";
 import { enrichDepsFromEnv, makeEnrichCompany, type EnrichDeps } from "./enrich-company";
+import { fundingDepsFromEnv, makeFundingSearch, type FundingSearchDeps } from "./funding-search";
 import { makeGoogleSync } from "./google-sync";
 import { makeJourneyTick, type JourneyTickDeps } from "./journey-tick";
 import { makeLeadSearch, type LeadSearchDeps } from "./lead-search";
@@ -29,6 +30,8 @@ export type TaskDeps = {
   db: Database;
   log: Log;
   leads: Omit<LeadSearchDeps, "db">;
+  /** Recently funded companies (SEC Form D); defaults to SEC_USER_AGENT from the environment. */
+  funding?: Omit<FundingSearchDeps, "db">;
   audits: Omit<SiteAuditDeps, "db">;
   journeys?: JourneyTickDeps;
   social?: Omit<PublishPostsDeps, "db">;
@@ -54,6 +57,7 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
   const { db } = deps;
   return {
     lead_search: makeLeadSearch({ db, ...deps.leads }),
+    funding_search: makeFundingSearch({ db, ...(deps.funding ?? fundingDepsFromEnv()) }),
     site_audit: makeSiteAudit({ db, ...deps.audits }),
     google_sync: makeGoogleSync({ db }),
     journey_tick: makeJourneyTick(deps.journeys),

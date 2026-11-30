@@ -16,6 +16,8 @@ export type Company = {
     | { kind: "overture"; id: string; url: string }
     | { kind: "website"; url: string }
     | { kind: "web"; url: string }
+    /** An SEC Form D filing: id is its accession number, url its page on sec.gov. */
+    | { kind: "sec_form_d"; id: string; url: string; cik: string; filed: string }
     | { kind: "manual" };
 };
 
