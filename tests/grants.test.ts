@@ -57,6 +57,8 @@ const AUTHENTICATED = [
   "enroll_journey_audience", "journey_audience_count",
   // Make it happen: landing page playbooks (20261130232000).
   "save_playbook_page_draft",
+  // Understand pages: experiment totals in SQL (20261130271000).
+  "experiment_totals", "experiment_unit_totals",
 ];
 
 const ANON = ["follow_link", "get_published_page", "get_published_page_footer", "record_page_view", "request_demo"];
