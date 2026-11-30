@@ -76,6 +76,7 @@ export function makePlaybookRun(deps: PlaybookRunDeps) {
             leads: deps.serviceDeps!.leads,
             enrich: deps.serviceDeps!.enrich,
             appUrl: deps.serviceDeps!.appUrl,
+            ...(deps.serviceDeps!.pages ? { pages: deps.serviceDeps!.pages } : {}),
             drafts: makeRunDrafter({ db: deps.db, ...deps.ai, runId: row.id, workspaceId: ws, log: (m, d) => ctx.log.warn(m, { detail: d }) }),
           },
           identity,

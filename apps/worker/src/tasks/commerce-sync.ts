@@ -76,7 +76,7 @@ type Conn = ConnRow & { provider: CommerceProvider };
 
 const errorText = (e: unknown) => redactString(e instanceof Error ? e.message : String(e));
 
-function secretPort(db: Database, user: string, ws: string, conn: Conn, key: Buffer): SecretPort {
+export function secretPort(db: Database, user: string, ws: string, conn: Conn, key: Buffer): SecretPort {
   const purpose = commerceSecretPurpose(conn.provider);
   return {
     async secret() {

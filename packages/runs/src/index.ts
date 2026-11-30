@@ -17,4 +17,4 @@ export { TRANSITIONS, ACTIVE, FINISHED, canMove, move, initialState, readState, 
 export { LIMITS, DRAFT_CREDITS, PLAN_CREDITS } from "./limits";
 export { runDisplay, durationText, creditsText, ITEM_LABELS, type RunDisplay } from "./display";
 export { puckProblems, applyChange, parseTiers, parsePrices, type PageChange } from "./actions/pages-puck";
-export { orderStats, money as formatMoney } from "./actions/money-math";
+export { orderStats, summarizeStore, money as formatMoney } from "./actions/money-math";

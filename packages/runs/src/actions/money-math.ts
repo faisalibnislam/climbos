@@ -14,7 +14,7 @@
 //   pairs         two products in the same order, kept when at least 3 orders
 //                 have both and lift = both × N / (a × b) is above 1
 
-import type { OrderLite } from "../types";
+import type { OrderLite, StoreProvider, StoreSummary } from "../types";
 
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -191,3 +191,33 @@ export function money(n: number | null, currency: string | null): string {
 }
 
 export const pct = (share: number) => `${Math.round(share * 100)}%`;
+
+const STORES = ["shopify", "woocommerce", "stripe"] as const;
+
+/** The plan's store numbers from a connections row (its settings from the last sync) and 90 days of daily facts. */
+export function summarizeStore(
+  c: { provider: string; settings: unknown; account_label: string | null; external_id: string | null; last_synced_at: string | null },
+  totals: Partial<Record<"orders" | "revenue" | "discounts" | "shipping", number>>,
+): StoreSummary | null {
+  if (!(STORES as readonly string[]).includes(c.provider)) return null;
+  const s = (c.settings && typeof c.settings === "object" ? c.settings : {}) as {
+    shop?: string;
+    siteUrl?: string;
+    currency?: string | null;
+    sync?: { at?: string };
+    insights?: { aov?: number | null; boughtTogether?: { a: string; b: string; titleA: string; titleB: string; orders: number; lift: number }[] } | null;
+  };
+  const r = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? round2(n) : 0);
+  return {
+    provider: c.provider as StoreProvider,
+    label: c.account_label ?? s.shop ?? s.siteUrl ?? c.external_id ?? c.provider,
+    currency: s.currency ?? null,
+    syncedAt: s.sync?.at ?? c.last_synced_at ?? null,
+    orders90: Math.round(r(totals.orders)),
+    revenue90: r(totals.revenue),
+    discounts90: r(totals.discounts),
+    shipping90: r(totals.shipping),
+    aov: typeof s.insights?.aov === "number" ? round2(s.insights.aov) : null,
+    pairs: (Array.isArray(s.insights?.boughtTogether) ? s.insights.boughtTogether : []).slice(0, 5).map((p) => ({ a: p.a, b: p.b, titleA: p.titleA, titleB: p.titleB, orders: p.orders, lift: p.lift })),
+  };
+}
