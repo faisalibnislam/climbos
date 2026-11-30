@@ -5,6 +5,7 @@ import type { AdvisorModule } from "@climbos/plan/advisor";
 import { aiAccess, runAi } from "@/lib/ai";
 import { providerFailed } from "@/lib/ai-features";
 import type { createClient } from "@/lib/supabase/server";
+import { moneyPlanData, pagesPlanData } from "@/lib/runs-pages";
 
 // "Make it happen" on the web: the workspace facts and read-only lookups the
 // planner works from (with the member's own session, so row-level security
@@ -33,7 +34,7 @@ export function recipeForRec(rec: Pick<RecRow, "playbook_key" | "title" | "steps
   return { key: "custom", recipe: checklistRecipe({ key: "custom", title: rec.title, steps: rec.steps, module: (rec.module as AdvisorModule) ?? "plan" }) };
 }
 
-const CONNECTIONS: Record<string, ConnectionProvider> = { gmail: "gmail", outlook: "outlook", shopify: "shopify", google: "search_console" };
+const CONNECTIONS: Record<string, ConnectionProvider> = { gmail: "gmail", outlook: "outlook", shopify: "shopify", google: "search_console", woocommerce: "woocommerce", stripe: "stripe" };
 
 export async function loadPlanFacts(supabase: Supabase, ws: { id: string; name: string; slug: string }, rec: RecRow | null): Promise<PlanFacts> {
   const [{ data: profile }, { data: targets }, { data: conns }, access, { data: question }, { data: audit }, companies, contacts, deals] = await Promise.all([
@@ -103,6 +104,8 @@ const toDeal = (d: DealJoin, now: number): DealSummary => ({
 
 export function planData(supabase: Supabase, workspaceId: string, now = Date.now()): PlanData {
   return {
+    pages: pagesPlanData(supabase, workspaceId),
+    money: moneyPlanData(supabase, workspaceId),
     async stalledDeals(idleDays, limit) {
       const before = new Date(now - idleDays * 86_400_000).toISOString();
       const { data } = await supabase.from("deals").select(DEAL_COLUMNS).eq("workspace_id", workspaceId).in("stage", ["lead", "qualified", "booked"]).lt("updated_at", before).order("updated_at").limit(limit);

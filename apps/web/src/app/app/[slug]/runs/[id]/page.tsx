@@ -77,9 +77,14 @@ async function RunContent({ params }: { params: Promise<{ slug: string; id: stri
   const batchIds = items.filter((i) => i.kind === "outreach_batch" && i.state === "made").map((i) => i.ref);
   const { data: batches } = batchIds.length ? await supabase.from("outreach_batches").select("id, name, status").in("id", batchIds) : { data: [] };
   const pending = (batches ?? []).filter((b) => b.status === "pending");
+  // Landing page drafts waiting in Approvals (the page id is in the item's link, pages/<id>/edit).
+  const draftPages = items.filter((i) => i.kind === "page_draft" && i.state === "made").map((i) => /^pages\/([0-9a-f-]{36})\//.exec(i.link ?? "")?.[1]).filter((x): x is string => !!x);
+  const { data: draftRows } = draftPages.length ? await supabase.from("landing_pages").select("publish_approval_id").in("id", draftPages).not("publish_approval_id", "is", null) : { data: [] };
+  const draftApprovals = (draftRows ?? []).map((r) => r.publish_approval_id as string);
+  const { data: waitingPages } = draftApprovals.length ? await supabase.from("approvals").select("id").in("id", draftApprovals).eq("status", "pending") : { data: [] };
   const recipe = recipeForRec({ playbook_key: run.playbook_key === "custom" ? null : run.playbook_key, title: run.title, steps: (rec?.steps as string[] | undefined) ?? [], module: (rec?.module as string | undefined) ?? "plan" }).recipe;
   const stageTexts = (run.estimate.steps ?? []).map((s) => s.text);
-  const display = runDisplay({ status: run.status, pendingApprovals: pending.length });
+  const display = runDisplay({ status: run.status, pendingApprovals: pending.length + (waitingPages ?? []).length });
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
@@ -201,7 +206,11 @@ async function Draft({ slug, run, rec, recipe, ws, canEdit }: { slug: string; ru
     (s.providers ?? []).map((p) =>
       p === "gmail" || p === "outlook"
         ? { label: `Connect ${p === "gmail" ? "Gmail" : "Outlook"}`, href: `/api/connections/mailbox/${p}/start?ws=${encodeURIComponent(slug)}&next=${encodeURIComponent(next)}` }
-        : { label: "Open Connected accounts", href: `/app/${slug}/settings/connections` },
+        : p === "stripe"
+          ? { label: "Connect Stripe", href: `/api/connections/stripe/start?ws=${encodeURIComponent(slug)}` }
+          : p === "shopify" || p === "woocommerce"
+            ? { label: `Connect ${p === "shopify" ? "Shopify" : "WooCommerce"}`, href: `/app/${slug}/money` }
+            : { label: "Open Connected accounts", href: `/app/${slug}/settings/connections` },
     );
   const file = inputs.find((s) => s.kind === "file");
   const connections = inputs.filter((s) => s.kind === "connection");
