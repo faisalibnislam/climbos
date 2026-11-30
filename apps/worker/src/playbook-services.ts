@@ -17,6 +17,7 @@ import { enrichOneCompany, loadPaidBudget, type EnrichDeps } from "./tasks/enric
 import { searchCached, type LeadSearchDeps } from "./tasks/lead-search";
 import { loadProfile } from "./tasks/rescore";
 import { BULK_CONCURRENCY, BULK_DOMAIN_GAP_MS } from "./tasks/bulk-enrich";
+import { siteServices, type SiteServiceDeps } from "./playbook-site";
 
 export type PlaybookServiceDeps = {
   db: Database;
@@ -27,6 +28,8 @@ export type PlaybookServiceDeps = {
   appUrl: string;
   /** Enrichment politeness (tests set these to zero). */
   enrichGapMs?: number;
+  /** The website, PageSpeed, landing pages, AI titles and Search Console (playbook-site.ts). */
+  site?: SiteServiceDeps;
 };
 
 export type RunIdentity = { workspaceId: string; userId: string; runId: string; requestId: string | null };
@@ -397,6 +400,7 @@ export function playbookServices(deps: PlaybookServiceDeps, run: RunIdentity): R
     },
 
     drafts: deps.drafts,
+    ...siteServices(db, deps.site ?? {}, { ...run, appUrl: deps.appUrl }),
 
     async sender() {
       const r = (

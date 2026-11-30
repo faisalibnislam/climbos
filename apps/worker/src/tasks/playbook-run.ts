@@ -14,7 +14,7 @@
 import { executeRun, recipeFor, type NewItem, type RunServices } from "@climbos/runs";
 import { isUuid, type Database } from "../db";
 import type { Log } from "../log";
-import { makeRunDrafter, type WorkerAiOptions } from "../ai";
+import { makeRunDrafter, makeRunTitleWriter, type WorkerAiOptions } from "../ai";
 import { playbookServices, type PlaybookServiceDeps, type RunIdentity } from "../playbook-services";
 import { PermanentError, runRequest, type JobContext } from "./context";
 
@@ -77,6 +77,7 @@ export function makePlaybookRun(deps: PlaybookRunDeps) {
             enrich: deps.serviceDeps!.enrich,
             appUrl: deps.serviceDeps!.appUrl,
             drafts: makeRunDrafter({ db: deps.db, ...deps.ai, runId: row.id, workspaceId: ws, log: (m, d) => ctx.log.warn(m, { detail: d }) }),
+            site: { titles: makeRunTitleWriter({ db: deps.db, ...deps.ai, runId: row.id, workspaceId: ws, log: (m, d) => ctx.log.warn(m, { detail: d }) }), ...deps.serviceDeps!.site },
           },
           identity,
         );

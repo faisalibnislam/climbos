@@ -7,8 +7,8 @@
 // Keys are opened only when a run starts and never logged.
 
 import { createModel, runAiWith, type AiKeyChoice, type AiRunPorts, type CreateModelOptions, type LanguageModel, type ModelTier } from "@climbos/plan/ai";
-import { draftEmail } from "@climbos/runs/ai";
-import type { DraftInput, DraftOutcome, DraftService } from "@climbos/runs";
+import { draftEmail, writePageTitles } from "@climbos/runs/ai";
+import type { DraftInput, DraftOutcome, DraftService, TitleInput, TitleOutcome } from "@climbos/runs";
 import type { Database } from "./db";
 import { open, parseKey } from "./secrets";
 
@@ -143,5 +143,38 @@ export function makeRunDrafter(opts: WorkerAiOptions & { runId: string; workspac
       if (refusedForCredits) creditsGone = true;
       return { ok: false, reason: result.error, ...(refusedForCredits ? { credits: true } : {}) };
     },
+  };
+}
+
+/** Writes page titles for a run: one AI run (one credit) per page, paid from the reservation. */
+export function makeRunTitleWriter(opts: WorkerAiOptions & { runId: string; workspaceId: string; tier?: ModelTier }): (input: TitleInput) => Promise<TitleOutcome> {
+  const ports = playbookAiPorts(opts);
+  let creditsGone = false;
+  return async (input) => {
+    if (creditsGone) return { ok: false, reason: "The credits reserved for this run are used up.", credits: true };
+    let refusedForCredits = false;
+    const result = await runAiWith(
+      {
+        ...ports,
+        start: async (run) => {
+          const r = await ports.start(run);
+          if ("error" in r && /reserved for this run are used up|Not enough credits/i.test(r.error)) refusedForCredits = true;
+          return r;
+        },
+      },
+      {
+        feature: "playbook_titles",
+        target: input.url.slice(0, 200),
+        tier: opts.tier ?? "rewrite",
+        messages: { ...MESSAGES, off: "AI isn't set up for this workspace, so the title was written from a plain pattern.", failure: () => "The AI title didn't pass climbOS's checks." },
+        call: async (model) => {
+          const r = await writePageTitles(input, model);
+          return r.ok ? { ok: true, output: { title: r.title, description: r.description }, usage: r.usage } : { ok: false, reason: r.reason, usage: r.usage, failure: r.failure };
+        },
+      },
+    );
+    if (result.ok) return { ok: true, title: result.output.title, description: result.output.description };
+    if (refusedForCredits) creditsGone = true;
+    return { ok: false, reason: result.error, ...(refusedForCredits ? { credits: true } : {}) };
   };
 }

@@ -28,3 +28,5 @@ export {
   type SpeedFinding,
   type SpeedItem,
 } from "./pagespeed-report";
+export { checkLinkStatus, type LinkCheckOptions } from "./link-check";
+export { isCrawlableUrl } from "./url-policy";
