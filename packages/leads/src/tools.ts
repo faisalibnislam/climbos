@@ -12,11 +12,13 @@
 //   it; made by scripts/webappanalyzer-subset.py from a pinned commit), and
 //   are listed in NOTICE. GPL-3.0 data is compatible with climbOS's AGPL-3.0.
 //
-// Server-only (reads the data file on first use). Each pattern is a
+// Server-only. The data file is imported as JSON, so every bundler (esbuild for the
+// Mac engine, Turbopack for the web app) embeds it and nothing is read from disk.
+// Rules are built on first use. Each pattern is a
 // case-insensitive regular expression with Wappalyzer's "\;version:" and
 // "\;confidence:" tags dropped.
 
-import { readFileSync } from "node:fs";
+import technologies from "../data/webappanalyzer/technologies.json" with { type: "json" };
 import { detectTech } from "./tech";
 import type { Tech } from "./types";
 
@@ -123,21 +125,7 @@ export function buildRules(data: { technologies: Record<string, RawTech> }): Rul
 }
 
 export function webappanalyzerRules(): Rule[] {
-  if (!loaded) {
-    // Beside the package (src/../data), or beside a bundle that copied it (the Mac engine's dist-engine/data).
-    const candidates = [new URL("../data/webappanalyzer/technologies.json", import.meta.url), new URL("./data/webappanalyzer/technologies.json", import.meta.url)];
-    let raw: string | null = null;
-    for (const c of candidates) {
-      try {
-        raw = readFileSync(c, "utf8");
-        break;
-      } catch {
-        // try the next place
-      }
-    }
-    if (raw === null) throw new Error("webappanalyzer data file not found (packages/leads/data/webappanalyzer/technologies.json)");
-    loaded = buildRules(JSON.parse(raw) as { technologies: Record<string, RawTech> });
-  }
+  if (!loaded) loaded = buildRules(technologies as unknown as { technologies: Record<string, RawTech> });
   return loaded;
 }
 
