@@ -179,7 +179,7 @@ describe("Parquet", () => {
     const { job_id } = await kit.rpc<{ job_id: string }>("climbos_directory_import_local", { name: "Parquet", path: f, mapping: { "0": "email", "1": "full_name", "2": "title", "3": "ignore" } });
     const { done } = await quitAndResume(job_id, N);
     expect(done.progress).toMatchObject({ rows_read: N, inserted: N });
-    expect(await kit.parquet(`select full_name, title from $people where email = 'pq9@parquet.io'`)).toEqual([{ full_name: "PQ Person 9", title: "CTO" }]);
+    expect(await kit.parquet(`select full_name, title from $people where email = 'pq9@parquet.io'`)).toEqual([{ full_name: "PQ Person 9", title: "Chief Technology Officer" }]);
   });
 });
 

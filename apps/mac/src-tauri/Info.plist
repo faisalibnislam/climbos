@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Merged into the app's Info.plist by Tauri. Sparkle, as in the Macloving apps: SUPublicEDKey only; the feed URL is
-  set at run time (src/updates.rs), so there is no SUFeedURL.
+  Merged into the app's Info.plist by Tauri. Sparkle: climbOS's own feed (an R2 bucket at updates.climbos.app,
+  apps/mac/updates/README.md) and silent updates: automatic checks without the first-launch permission prompt,
+  every 4 hours (14400 s), downloaded and installed by Sparkle on quit or relaunch. "Check for Updates…" still
+  shows Sparkle's window.
 
   SUPublicEDKey below is a PLACEHOLDER. The owner runs once, on the Mac that releases:
     apps/mac/vendor/Sparkle/bin/generate_keys --account climbos
@@ -11,6 +13,16 @@
 -->
 <plist version="1.0">
 <dict>
+  <key>SUFeedURL</key>
+  <string>https://updates.climbos.app/appcast.xml</string>
+  <key>SUEnableAutomaticChecks</key>
+  <true/>
+  <key>SUAutomaticallyUpdate</key>
+  <true/>
+  <key>SUAllowsAutomaticUpdates</key>
+  <true/>
+  <key>SUScheduledCheckInterval</key>
+  <integer>14400</integer>
   <key>SUPublicEDKey</key>
   <string>REPLACE_WITH_CLIMBOS_SPARKLE_PUBLIC_KEY</string>
   <!-- Team sync finds teammates' Macs on the local network with Bonjour (docs/Plan.md 10.8). -->

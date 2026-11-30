@@ -14,6 +14,8 @@ import { keysSql, type IndexName, type KeyIndexes } from "./keys";
 
 export const AUTO_MERGE = 0.95;
 export const REVIEW = 0.7;
+/** Same surname at the same company with nickname first names (Bob and Robert): reviewed, below AUTO_MERGE even with another rule. */
+const NICKNAME_SCORE = 0.8;
 
 /** Keys shared by more records than this say little (a switchboard number, a common name at a big firm), so they are skipped. */
 const MAX_SHARED = 20;
@@ -73,6 +75,16 @@ export async function personPairs(c: DuckDBConnection, idx: KeyIndexes, scope: s
       join (select id, name_key(coalesce(full_name, concat_ws(' ', first_name, last_name))) as nk from ${people} where id in (select id from peers)) p on p.id = pp.id
       where q.nk is not null and p.nk is not null and q.nk <> p.nk and jaro_winkler_similarity(q.nk, p.nk) >= 0.88
         and (split_part(q.nk, ' ', -1) = split_part(p.nk, ' ', -1) or left(q.nk, 1) = left(p.nk, 1))`);
+    // Nicknames (Bob and Robert Smith at the same company): a possible duplicate for review, never merged on its own.
+    await c.run(`insert into mp_pairs
+      with peers as (select i.k, i.id from ${dom} i semi join mp_k q on q.k = i.k),
+           small as (select k from peers group by k having count(*) <= 200)
+      select least(q.id, p.id), greatest(q.id, p.id), ${NICKNAME_SCORE}, 'Same surname at the same company, first names a nickname apart'
+      from (select m.id, m.k, name_key(coalesce(s.full_name, concat_ws(' ', s.first_name, s.last_name))) as nk from mp_k m join mp_scope s on s.id = m.id) q
+      join (select pe.k, pe.id from peers pe semi join small using (k)) pp on pp.k = q.k and pp.id <> q.id
+      join (select id, name_key(coalesce(full_name, concat_ws(' ', first_name, last_name))) as nk from ${people} where id in (select id from peers)) p on p.id = pp.id
+      where contains(q.nk, ' ') and contains(p.nk, ' ') and split_part(q.nk, ' ', -1) = split_part(p.nk, ' ', -1)
+        and split_part(q.nk, ' ', 1) <> split_part(p.nk, ' ', 1) and list_contains(first_variants(split_part(q.nk, ' ', 1)), split_part(p.nk, ' ', 1))`);
   }
   // Keep pairs whose records both still exist; phone matches need similar names; combine the rules of each pair.
   const out = await rows<{ a: number; b: number; score: number; reasons: string[] }>(

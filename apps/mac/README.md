@@ -10,7 +10,8 @@ Data lives in `~/Library/Application Support/app.climbos.climbOS/` (override wit
 
 ```bash
 pnpm --filter @climbos/mac dev        # run the app (rebuilds the engine, serves the UI on 1420)
-pnpm --filter @climbos/mac build      # unsigned local build (src-tauri/target/release/bundle)
+pnpm --filter @climbos/mac build      # local build signed with Apple Development (src-tauri/target/release/bundle)
+pnpm --filter @climbos/mac build:install  # the same, copied to ~/Applications/climbOS Dev.app
 pnpm --filter @climbos/mac release    # signed release, dry run (see Releasing)
 npx vitest run apps/mac               # engine, UI and release-tooling tests
 ```
@@ -23,30 +24,38 @@ The app ships its own Node (the one the build runs with, Node 24, arm64) as a Ta
 
 Hardened-runtime entitlements are in `src-tauri/entitlements/`: none for the app, and for Node `allow-jit` and `allow-unsigned-executable-memory` (V8) plus `disable-library-validation` (native addons such as DuckDB's `duckdb.node`; release.mjs signs those with our Developer ID too).
 
+## Signing local builds
+
+Every build is signed by team 7K32QQ2FX8, never ad hoc, so macOS keeps the app's privacy permissions (local network, files) and the Keychain keeps trusting it for stored secrets (directory connection passwords) from one rebuild to the next. Releases use "Developer ID Application: Abu Mohammad Faisal (7K32QQ2FX8)" (`scripts/release.mjs`, needed for teammates' Macs and notarization); every other build uses "Apple Development: Abu Mohammad Faisal (BM8PK4JCA2)" (`scripts/build-local.mjs`, what `pnpm build` runs).
+
+- Both sign the same way (`scripts/signing.mjs`): inside out, every Mach-O file in Resources (DuckDB's and PGlite's native modules, dylibs), the Node sidecar with `node.entitlements`, Sparkle's XPC services, Autoupdate, Updater.app and framework, then the app with `climbOS.entitlements`, all with the hardened runtime. Local builds skip the secure timestamp (it needs the network). `build-local.mjs` then checks `codesign --verify --deep --strict` and that the app and its Node are signed by the identity (`Authority=Apple Development: …`, `TeamIdentifier=7K32QQ2FX8`).
+- The identity is looked up by kind in `security find-identity -v -p codesigning`, and its team is read from the certificate (OU), so only team 7K32QQ2FX8's identities are ever used. Without one the build stops and says how to make it. `CLIMBOS_SIGN_IDENTITY` picks another of the team's identities (exact name or SHA-1), or `-` signs ad hoc (macOS then asks for permissions again after each build).
+- Options: `--debug` (a debug build), `--skip-web` (reuse `dist-web/` and `migrations/`), `--install` (copy to `~/Applications/climbOS Dev.app`; it refuses while that copy is running).
+- Permissions and Keychain access follow the signing identity, so the Apple Development build and an installed Developer ID release are different apps to macOS: each asks once.
+- `tauri dev` runs the unbundled binary and doesn't sign it (Sparkle and macOS permissions need the bundled app); running `npx tauri build` directly gives an unsigned build.
+
 ## Updates (Sparkle)
 
-Updated with Sparkle 2.10.0 exactly like the Macloving apps (MaclovingKit's `MaclovingUpdates`): the feed is `https://macloving.app/api/v1/apps/climbos/appcast.xml`, set at run time by the updater delegate (no `SUFeedURL`); `SUPublicEDKey` is in `src-tauri/Info.plist`; the app menu has "Check for Updates…" and "Get Beta Updates" (the `beta` channel, saved in UserDefaults `macloving.betaUpdates`) right after About.
+Updated with Sparkle 2.10.0 from climbOS's own feed, `https://updates.climbos.app/appcast.xml`: a Cloudflare R2 bucket (`climbos-updates`) on a custom domain. Setup, hosting and how a release is published: [updates/README.md](updates/README.md).
 
+- **Silent.** `src-tauri/Info.plist` sets `SUFeedURL`, `SUEnableAutomaticChecks` (no first-launch "check automatically?" prompt), `SUAutomaticallyUpdate` and `SUAllowsAutomaticUpdates` (download and install in the background, applied on quit or relaunch) and `SUScheduledCheckInterval` 14400 (every 4 hours), next to `SUPublicEDKey`. "Check for Updates…" in the app menu shows Sparkle's window as usual; "Get Beta Updates" adds the `beta` channel (UserDefaults `climbos.betaUpdates`). Both sit right after About.
 - `vendor/Sparkle/`: Sparkle.framework and its `bin/` tools (`generate_keys`, `sign_update`, …), MIT licence in `vendor/Sparkle/LICENSE`. Embedded with `bundle.macOS.frameworks`.
-- `src-tauri/native/Updates.swift`: `SPUStandardUpdaterController` with the delegate, exposed as C functions; `build.rs` compiles it into a static library. `src-tauri/src/updates.rs` calls it and adds the menu items. macOS only; other platforms compile without it.
+- `src-tauri/native/Updates.swift`: `SPUStandardUpdaterController` with a delegate for the beta channel, exposed as C functions; `build.rs` compiles it into a static library. `src-tauri/src/updates.rs` calls it and adds the menu items. macOS only; other platforms compile without it.
 - The updater starts in release builds only; `CLIMBOS_UPDATES=on` turns it on in a bundled debug build (`tauri build --debug`), `CLIMBOS_UPDATES=off` turns it off. Unbundled `tauri dev` runs can't start Sparkle (it needs an app bundle).
 - The EdDSA private key stays in the login Keychain (service `https://sparkle-project.org`, account `climbos`). `scripts/check-sparkle-key.mjs` compares `SUPublicEDKey` with `generate_keys -p --account climbos` and fails a release when they differ or either is missing.
 
 ## Releasing
 
-`scripts/release.mjs` follows `macloving-release/release.sh`, adapted to Tauri. Developer ID only (no App Store build), team 7K32QQ2FX8, macOS 26+, Apple silicon.
+`scripts/release.mjs`: Developer ID only (no App Store build), team 7K32QQ2FX8, macOS 26+, Apple silicon. A dry run unless `--publish`.
 
 ```bash
-node apps/mac/scripts/release.mjs [--skip-web] [--launch-check]   # dry run: build, sign, DMG, checks
+node apps/mac/scripts/release.mjs [--skip-web] [--launch-check]   # dry run: build, sign, DMG, appcast; prints the uploads
 node apps/mac/scripts/release.mjs --notarize                       # also notarize (airly-notary) and staple
-node apps/mac/scripts/release.mjs --release --build N              # needs an annotated mac-v<version> tag on HEAD,
-                                                                   # a clean tree and the Sparkle key
+node apps/mac/scripts/release.mjs --release [--notes FILE]         # everything but the upload; needs an annotated
+                                                                   # mac-v<version> tag on HEAD, a clean tree and the Sparkle key
+node apps/mac/scripts/release.mjs --publish                        # a real release: upload the DMG, then the appcast
 ```
 
-It bundles Node, builds the engine, web app and UI, runs `tauri build` (arm64, unsigned), signs inside out with "Developer ID Application: Abu Mohammad Faisal (7K32QQ2FX8)" (every Mach-O file in Resources, the Node sidecar, Sparkle's XPC services, Autoupdate, Updater.app and framework, then the app), checks the result, makes the DMG with macloving-release's DMG Designer (or hdiutil), signs it, notarizes and staples it, and signs it for Sparkle (`sign_update --account climbos`). It **never uploads or registers**: it prints what release.sh would send to macloving.app (`ci/build-number`, `ci/upload`, `ci/register`) and saves it as `release.json` next to the app and DMG in `apps/mac/release/<version>-<build>/` (gitignored).
+It bundles Node, builds the engine, web app and UI, runs `tauri build` (arm64, unsigned), signs inside out with "Developer ID Application: Abu Mohammad Faisal (7K32QQ2FX8)" (every Mach-O file in Resources, the Node sidecar, Sparkle's XPC services, Autoupdate, Updater.app and framework, then the app), checks the result (including the feed URL and the silent-update keys), makes the DMG with macloving-release's DMG Designer when it's installed locally (or hdiutil), signs it, notarizes and staples it, and signs it for Sparkle (`sign_update --account climbos`). The build number is the live appcast's latest `sparkle:version` + 1 (`--build N` to override). It writes `appcast.xml` (this release plus the live feed's last items, newest 10) and, with `--publish` only, uploads `climbOS-<version>-<build>.dmg` and then the appcast to R2 with wrangler. Everything goes to `apps/mac/release/<version>-<build>/` (gitignored) with a `release.json` log.
 
-Before the first real release the owner must:
-
-1. Make the Sparkle key on the releasing Mac: `apps/mac/vendor/Sparkle/bin/generate_keys --account climbos`, and put the public key it prints in `src-tauri/Info.plist` (`SUPublicEDKey`, replacing the placeholder). `node apps/mac/scripts/check-sparkle-key.mjs` should then pass. For the GitHub backup pipeline, export it once as RELEASING.md describes.
-2. Add the app in macloving.app Admin → Apps with the slug `climbos` (target internal).
-3. Have the Macloving CI token in the Keychain (`macloving-release/set-ci-token.sh`), then wire the upload step.
+Before the first real release the owner sets up the Sparkle key, wrangler, the `climbos-updates` bucket and the `updates.climbos.app` custom domain: [updates/README.md](updates/README.md#one-time-setup-owner).

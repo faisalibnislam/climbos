@@ -101,10 +101,10 @@ describe("field rules", () => {
   let dsB: string;
 
   it("newer wins at equal trust; a more trusted source beats a newer one; verified beats both; every field says where it came from", async () => {
-    dsA = await importCsv(["Email,Name,Title,Company,Website,Phone,Country", "max@rules.com,Max Rule,CEO,Rules Inc,rules.com,(512) 555-0199,US"], "Rules A");
+    dsA = await importCsv(["Email,Name,Title,Company,Website,Phone,Country", "max@rules.com,Max Rule,CEO,Rules Inc,rules.com,(512) 867-5309,US"], "Rules A");
     dsB = await importCsv(["Email,Name,Title,Country", "max@rules.com,Max Rule,CTO,US"], "Rules B");
     let max = await one<{ id: number; title: string; phone: string; prov: Record<string, string> }>(`select * replace (${EFF}) from $people where email = 'max@rules.com'`);
-    expect(max.title).toBe("CTO");
+    expect(max.title).toBe("Chief Technology Officer");
     expect(parseToken(max.prov.title)).toMatchObject({ source: `ds:${dsB}`, verified: false, confidence: 1 });
     expect(parseToken(max.prov.phone)!.source).toBe(`ds:${dsA}`);
 
@@ -112,7 +112,7 @@ describe("field rules", () => {
     await model.addChanges([{ record_key: "e:max@rules.com", kind: "finding", field: "title", value: "Founder", source: "web_search", confidence: 0.6 }]);
     await model.applyPending();
     max = await one(`select * replace (${EFF}) from $people where email = 'max@rules.com'`);
-    expect(max.title).toBe("CTO");
+    expect(max.title).toBe("Chief Technology Officer");
 
     // Verified beats any trust.
     await model.addChanges([{ record_key: "e:max@rules.com", kind: "finding", field: "title", value: "Chair", source: "web_search", confidence: 0.9, verified: true }]);
@@ -141,7 +141,7 @@ describe("field rules", () => {
     expect(j.status).toBe("done");
     const max = await one<{ title: string; company_name: string; phone: string | null }>("select * from $people where email = 'max@rules.com'");
     expect(max.title).toBe("Chair"); // verified
-    expect(max.phone).toBe("+15125550199");
+    expect(max.phone).toBe("+15128675309");
   });
 });
 
@@ -255,6 +255,9 @@ describe("fuzzy matching", () => {
         "jonathan.rayner@fuzz.com,Jonathan Rayner,Fuzz,fuzz.com,Austin,US",
         "kim@acmewidgets.com,Kim Ode,Acme Widgets,acmewidgets.com,Austin,US",
         "lou@gmail.com,Lou Ode,Acme Widgets Inc,,Austin,US",
+        "bob.ware@nick.com,Bob Ware,Nick,nick.com,Austin,US",
+        "rware@nick.com,Robert Ware,Nick,nick.com,Austin,US",
+        "ron.ware@nick.com,Ron Ware,Nick,nick.com,Austin,US",
       ],
       "Fuzzy",
     );
@@ -268,6 +271,12 @@ describe("fuzzy matching", () => {
     expect(await q("select count(*) as n from $people where email in ('jo.ray@fuzz.com', 'jray@fuzz.com')")).toEqual([{ n: 2 }]);
     // Different people at the same company aren't listed.
     expect(list.candidates.some((x) => x.a?.full_name === "Jonathan Rayner")).toBe(false);
+    // Nicknames: Bob and Robert Ware at the same company are listed for review, never merged; Ron isn't Robert's nickname.
+    const bob = list.candidates.filter((x) => x.record_type === "person" && x.reasons.includes("Same surname at the same company, first names a nickname apart"));
+    expect(bob).toHaveLength(1);
+    expect(bob[0]!.score).toBeLessThan(0.95);
+    expect(["Bob Ware", "Robert Ware"]).toContain(bob[0]!.a?.full_name);
+    expect(await q("select count(*) as n from $people where email in ('bob.ware@nick.com', 'rware@nick.com')")).toEqual([{ n: 2 }]);
     // The company without a domain, same name in the same place: merged into the one with the domain.
     expect(await q(`select key from ${model.companies.sql()} where key like 'n:acme widgets%'`)).toEqual([]);
     expect(await one<{ merged_keys: string[]; people: number }>(`select merged_keys, people from ${model.companies.sql()} where key = 'd:acmewidgets.com'`)).toEqual({
@@ -286,7 +295,7 @@ describe("fuzzy matching", () => {
 describe("enrichment on the merged records", () => {
   it("looks in the directory first, then free checks, then paid; writes every finding back with source, date and confidence", async () => {
     await importCsv(
-      ["Email,Name,Company,Website,Phone,Country", "rae@enrich.com,Rae Finch,Enrich,enrich.com,,US", "rae.finch@enrich.com,Rae Finch,Enrich,enrich.com,+1 303 555 0142,US", "bad@enrich.com,Bad Mail,Enrich,enrich.com,,US"],
+      ["Email,Name,Company,Website,Phone,Country", "rae@enrich.com,Rae Finch,Enrich,enrich.com,,US", "rae.finch@enrich.com,Rae Finch,Enrich,enrich.com,+1 303 867 0142,US", "bad@enrich.com,Bad Mail,Enrich,enrich.com,,US"],
       "Enrich",
     );
     const job = (
@@ -315,7 +324,7 @@ describe("enrichment on the merged records", () => {
     expect(seen.some((p) => typeof p.detail === "string" && / of .* people/.test(p.detail as string))).toBe(true);
     // Step 1: the other Rae record (same name at the same company) had the phone.
     const rae = await one<{ id: number; phone: string; email_status: string; prov: Record<string, string> }>(`select id, phone, email_status, ${EFF} from $people where email = 'rae@enrich.com'`);
-    expect(rae.phone).toBe("+13035550142");
+    expect(rae.phone).toBe("+13038670142");
     expect(parseToken(rae.prov.phone)).toMatchObject({ source: "directory", confidence: 0.85 });
     // Steps 2 and 3: free check said valid, Reacher said risky; Reacher's answer is the newer finding.
     expect(rae.email_status).toBe("risky");
@@ -383,7 +392,7 @@ describe("workspace links", () => {
 
 describe("erasure", () => {
   it("removes a person from source rows, merged records, indexes, change rows and the review list", async () => {
-    await importCsv(["Email,Name,Company,Website,Phone,Country", "gone@erase.com,Gone Person,Erase,erase.com,+1 212 555 0123,US", "gone2@erase.com,Gone Person,Erase,erase.com,,US"], "Erase");
+    await importCsv(["Email,Name,Company,Website,Phone,Country", "gone@erase.com,Gone Person,Erase,erase.com,+1 212 867 0123,US", "gone2@erase.com,Gone Person,Erase,erase.com,,US"], "Erase");
     const p = await one<{ id: number }>("select id from $people where email = 'gone@erase.com'");
     await rpc("climbos_directory_edit", { id: p.id, kind: "note", value: "Asked to be removed" });
     await rpc("climbos_directory_edit", { id: p.id, field: "title", value: "Leaving" });
@@ -393,7 +402,7 @@ describe("erasure", () => {
     expect(await q("select count(*) as n from $people where email = 'gone@erase.com' or list_contains(other_emails, 'gone@erase.com')")).toEqual([{ n: 0 }]);
     expect(await q(`select count(*) as n from ${model.sourcesSql()} where email = 'gone@erase.com' or person_id = ${p.id}`)).toEqual([{ n: 0 }]);
     const files = readdirSync(join(store.root, "index"), { recursive: true }).filter((f) => String(f).endsWith(".parquet"));
-    const left = await q<{ n: number }>(`select count(*) as n from read_parquet([${files.map((f) => `'${join(store.root, "index", String(f))}'`).join(", ")}]) where id = ${p.id} or k in ('gone@erase.com', '+12125550123')`);
+    const left = await q<{ n: number }>(`select count(*) as n from read_parquet([${files.map((f) => `'${join(store.root, "index", String(f))}'`).join(", ")}]) where id = ${p.id} or k in ('gone@erase.com', '+12128670123')`);
     expect(left).toEqual([{ n: 0 }]);
     expect((await pg.db.query("select 1 from public.directory_changes where record_key = 'e:gone@erase.com' or person_id = $1", [p.id])).rows).toEqual([]);
     expect((await pg.db.query("select 1 from public.directory_match_candidates where a_key = 'e:gone@erase.com' or b_key = 'e:gone@erase.com'")).rows).toEqual([]);

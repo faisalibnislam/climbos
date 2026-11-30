@@ -158,6 +158,7 @@ export const SENIORITIES: Option[] = [
   { value: "director", label: "Director" },
   { value: "manager", label: "Manager" },
   { value: "senior", label: "Senior" },
+  { value: "staff", label: "Individual contributor" },
   { value: "entry", label: "Entry level" },
   { value: "intern", label: "Intern" },
 ];
@@ -177,6 +178,7 @@ export const DEPARTMENTS: Option[] = [
   { value: "legal", label: "Legal" },
   { value: "education", label: "Education" },
   { value: "medical", label: "Medical and health" },
+  { value: "other", label: "Other" },
 ];
 
 export const EMAIL_STATUSES: Option[] = [

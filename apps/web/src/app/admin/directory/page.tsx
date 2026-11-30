@@ -8,6 +8,7 @@ import { isOwner } from "../gate";
 import { day, num, when } from "../format";
 import { IconDatabase } from "../icons";
 import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
+import { cleanupSummary } from "@climbos/leads/clean";
 import { AutoRefresh } from "./auto-refresh";
 import { LiveDirectoryJob } from "./live-job";
 import { PossibleDuplicates, TrustRanking } from "./merged";
@@ -119,6 +120,7 @@ async function DirectoryContent() {
                     d={d}
                     owner={owner}
                     job={o.jobs.find((j) => j.dataset_id === d.id && j.kind === "directory_import" && (j.status === "running" || j.status === "queued"))}
+                    cleanup={CLIMBOS_LOCAL ? cleanupOf(o.jobs.find((j) => j.dataset_id === d.id && j.kind === "directory_import" && j.status === "done")) : ""}
                     deleting={CLIMBOS_LOCAL && o.jobs.some((j) => j.dataset_id === d.id && j.kind === "directory_delete" && (j.status === "running" || j.status === "queued"))}
                   />
                 ))}
@@ -150,7 +152,13 @@ async function DirectoryContent() {
   );
 }
 
-function DatasetRow({ d, owner, job, deleting = false }: { d: AdminDataset; owner: boolean; job?: AdminDirectoryJob; deleting?: boolean }) {
+/** The Mac app's imports count what the clean-up rules changed (packages/leads/src/clean): "fixed 12,431 email typos, …". */
+function cleanupOf(j: AdminDirectoryJob | undefined): string {
+  const c = (j?.progress as Record<string, unknown> | undefined)?.cleaned;
+  return c && typeof c === "object" ? cleanupSummary(c as Record<string, number>) : "";
+}
+
+function DatasetRow({ d, owner, job, cleanup, deleting = false }: { d: AdminDataset; owner: boolean; job?: AdminDirectoryJob; cleanup: string; deleting?: boolean }) {
   const s = STATUS[d.status];
   const pct = job && d.file_bytes ? Math.min(99, Math.round(((Number(job.progress.bytes_read) || 0) / Number(d.file_bytes)) * 100)) : null;
   return (
@@ -171,6 +179,7 @@ function DatasetRow({ d, owner, job, deleting = false }: { d: AdminDataset; owne
           {num(d.rows_read)} rows read, {num(d.rows_imported)} new people, {num(d.rows_merged)} duplicates merged, {num(d.rows_blocked)} region-blocked,{" "}
           {num(d.rows_invalid)} invalid{d.rows_suppressed ? `, ${num(d.rows_suppressed)} suppressed` : ""}
         </p>
+        {cleanup ? <p className="mt-1 text-meta text-fg-2">Clean-up: {cleanup}</p> : null}
         {d.source ? <p className="mt-1 whitespace-pre-line text-meta text-fg-2"><span className="text-fg-2">Source:</span> {d.source}</p> : null}
         {d.licence ? <p className="whitespace-pre-line text-meta text-fg-2"><span className="text-fg-2">Licence:</span> {d.licence}</p> : null}
         {d.error ? <p className="mt-1 text-meta text-red">{d.error}</p> : null}
@@ -251,6 +260,7 @@ function JobRow({ j }: { j: AdminDirectoryJob }) {
           <span className="text-fg-2">{j.dataset_name ?? (CLIMBOS_LOCAL && j.payload.dataset_name ? j.payload.dataset_name : j.kind === "directory_enrich" || j.kind === "directory_rebuild" ? "Whole directory" : "Deleted dataset")}</span>
         </p>
         <p className="text-meta tnum text-fg-2">{summary}</p>
+        {CLIMBOS_LOCAL && j.kind === "directory_import" && cleanupOf(j) ? <p className="text-meta text-fg-2">Clean-up: {cleanupOf(j)}</p> : null}
         {/* The Mac app's imports report every half second: a live bar with what's happening and what's slow. */}
         {CLIMBOS_LOCAL && (j.status === "queued" || j.status === "running") ? (
           <LiveDirectoryJob

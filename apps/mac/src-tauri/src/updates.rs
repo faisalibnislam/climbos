@@ -1,14 +1,14 @@
-//! Sparkle updates, the way the Macloving apps do them (MaclovingKit's MaclovingUpdates and MaclovingCommands):
-//! the feed is macloving.app's appcast for the `climbos` slug, set at run time rather than with SUFeedURL;
-//! "Get Beta Updates" adds the beta channel; the app menu gets "Check for Updates…" and "Get Beta Updates" after
-//! About. The Sparkle side is native/Updates.swift (built by build.rs). macOS only: other platforms (Windows
-//! later) get the stubs at the bottom and no menu items.
+//! Sparkle updates from climbOS's own feed (`SUFeedURL` in src-tauri/Info.plist, an R2 bucket served at
+//! updates.climbos.app), silent: Sparkle checks every 4 hours, downloads by itself and installs on quit or
+//! relaunch. "Get Beta Updates" adds the beta channel; the app menu gets "Check for Updates…" and "Get Beta
+//! Updates" after About. The Sparkle side is native/Updates.swift (built by build.rs). macOS only: other
+//! platforms (Windows later) get the stubs at the bottom and no menu items.
 
 use tauri::AppHandle;
 
-/// The appcast for the Macloving slug `climbos` (also the Sparkle key's Keychain account,
-/// `generate_keys --account climbos`).
-pub const FEED_URL: &str = "https://macloving.app/api/v1/apps/climbos/appcast.xml";
+/// The appcast Info.plist's `SUFeedURL` points at (kept here so a test catches the two drifting apart).
+#[allow(dead_code)]
+pub const FEED_URL: &str = "https://updates.climbos.app/appcast.xml";
 
 const CHECK_ID: &str = "check-for-updates";
 const BETA_ID: &str = "get-beta-updates";
@@ -25,20 +25,17 @@ pub fn wanted(release: bool, setting: Option<&str>) -> bool {
 
 #[cfg(target_os = "macos")]
 mod native {
-    use std::ffi::{c_char, CString};
-
     extern "C" {
-        fn climbos_updates_start(feed_url: *const c_char) -> bool;
+        fn climbos_updates_start() -> bool;
         fn climbos_updates_check();
         fn climbos_updates_can_check() -> bool;
         fn climbos_updates_set_beta(on: bool);
         fn climbos_updates_beta() -> bool;
     }
 
-    pub fn start(feed_url: &str) -> bool {
-        let url = CString::new(feed_url).expect("feed URL has no NUL");
-        // SAFETY: the pointer is valid for the call; Swift copies the string.
-        unsafe { climbos_updates_start(url.as_ptr()) }
+    pub fn start() -> bool {
+        // SAFETY: no arguments; Swift runs it on the main thread and reads the feed from Info.plist.
+        unsafe { climbos_updates_start() }
     }
     pub fn check() {
         // SAFETY: no arguments; Swift runs it on the main thread.
@@ -64,13 +61,13 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     use tauri::menu::{CheckMenuItem, Menu, MenuItem, MenuItemKind};
 
     let setting = std::env::var("CLIMBOS_UPDATES").ok();
-    let running = wanted(!cfg!(debug_assertions), setting.as_deref()) && native::start(FEED_URL);
+    let running = wanted(!cfg!(debug_assertions), setting.as_deref()) && native::start();
 
     let menu = Menu::default(app)?;
     if let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() {
         let check = MenuItem::with_id(app, CHECK_ID, "Check for Updates…", running, None::<&str>)?;
         let beta = CheckMenuItem::with_id(app, BETA_ID, "Get Beta Updates", true, native::beta(), None::<&str>)?;
-        // Right after About, like MaclovingCommands' CommandGroup(after: .appInfo).
+        // Right after About.
         app_menu.insert(&check, 1)?;
         app_menu.insert(&beta, 2)?;
     }
@@ -114,7 +111,12 @@ mod tests {
     }
 
     #[test]
-    fn feed_is_the_slugs_macloving_appcast() {
-        assert_eq!(FEED_URL, "https://macloving.app/api/v1/apps/climbos/appcast.xml");
+    fn feed_is_climbos_own_appcast_in_info_plist() {
+        assert_eq!(FEED_URL, "https://updates.climbos.app/appcast.xml");
+        let plist = include_str!("../Info.plist");
+        assert!(plist.contains(&format!("<key>SUFeedURL</key>\n  <string>{FEED_URL}</string>")));
+        for key in ["SUEnableAutomaticChecks", "SUAutomaticallyUpdate", "SUAllowsAutomaticUpdates"] {
+            assert!(plist.contains(&format!("<key>{key}</key>\n  <true/>")), "{key} isn't on");
+        }
     }
 }

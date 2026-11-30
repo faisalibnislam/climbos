@@ -54,10 +54,8 @@ function copyExternals() {
     rmSync(dest, { recursive: true, force: true });
     cpSync(src, dest, { recursive: true, dereference: true });
   }
-  // The webappanalyzer fingerprints (packages/leads/src/tools.ts reads them beside the bundle as ./data/...).
-  const data = join(process.cwd(), "..", "..", "packages", "leads", "data", "webappanalyzer");
-  rmSync(join("dist-engine", "data", "webappanalyzer"), { recursive: true, force: true });
-  cpSync(data, join("dist-engine", "data", "webappanalyzer"), { recursive: true });
+  // The webappanalyzer fingerprints are imported as JSON by packages/leads/src/tools.ts, so the bundle carries them.
+  rmSync(join("dist-engine", "data"), { recursive: true, force: true });
 }
 
 if (process.argv.includes("--watch")) {

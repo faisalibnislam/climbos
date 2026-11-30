@@ -4,7 +4,8 @@ import type { PGlite } from "@electric-sql/pglite";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import type { DirectoryMapping } from "@climbos/leads/directory";
 import { lit, rows, runWithProgress } from "./duck";
-import { fillGeo, freeMailFromDefinition, normaliseSql, planColumns, prepareLookups } from "./normalise";
+import { CLEAN_RULE_KEYS, cleanupSummary } from "@climbos/leads/clean";
+import { freeMailFromDefinition, normaliseChunk, planColumns, prepareLookups, rejectReasonSql } from "./normalise";
 import type { DbConnections } from "./databases";
 import { openSource, SourceError, type Chunk, type OpenedSource, type SourceCursor, type SourceKind, type SourcePayload } from "./sources";
 import { dirBytes, PEOPLE_COLUMN_LIST, type DirectoryStore } from "./store";
@@ -57,7 +58,16 @@ type Checkpoint = {
   after_done?: boolean;
 };
 
-type Counts = { rows_read: number; inserted: number; merged: number; blocked: number; invalid: number; suppressed: number };
+type Counts = {
+  rows_read: number;
+  inserted: number;
+  merged: number;
+  blocked: number;
+  invalid: number;
+  suppressed: number;
+  /** What the clean-up rules changed, per rule (packages/leads/src/clean CLEAN_RULES), plus throwaway_email and test_data rejects. */
+  cleaned: Record<string, number>;
+};
 
 type JobRow = { id: string; dataset_id: string | null; payload: Record<string, unknown>; progress: Record<string, unknown>; attempts: number };
 type DatasetRow = { id: string; file_path: string | null; file_bytes: number | null; mapping: DirectoryMapping; headers: string[]; keep_blocked: boolean };
@@ -123,6 +133,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
       blocked: n0(prev.blocked),
       invalid: n0(prev.invalid),
       suppressed: n0(prev.suppressed),
+      cleaned: Object.fromEntries(Object.entries((prev.cleaned as Record<string, unknown> | undefined) ?? {}).map(([k, v]) => [k, n0(v)])),
     };
     const history: string[] = Array.isArray(prev.history) ? (prev.history as string[]).slice(-8) : [];
     const p = {
@@ -353,15 +364,23 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
             // 2. Normalise it into its staging file.
             const done = loaded.then(async ({ before: rb, bad }) => {
               await lc.run(`create or replace temp view rawv as select (${rb} + rowid)::bigint as ord, * from raw`);
-              // The lookups are shared by both connections: one writer at a time.
-              const g = geoLock.then(() => fillGeo(lc, "raw", plan));
+              // The lookups (normaliseChunk fills them) are shared by both connections: one writer at a time.
+              const g = geoLock.then(() => normaliseChunk(lc, "rawv", plan));
               geoLock = g.catch(() => {});
-              await g;
-              await lc.run(`copy (${normaliseSql("rawv", plan)}) to ${lit(join(work, `stage-${pad}.parquet`))} (format parquet, compression zstd)`);
+              const people = await g;
+              await lc.run(`copy (${people}) to ${lit(join(work, `stage-${pad}.parquet`))} (format parquet, compression zstd)`);
+              const stageFile = lit(join(work, `stage-${pad}.parquet`));
               const [st] = await rows<{ n: number; invalid: number; suppressed: number }>(
                 lc,
-                `select count(*) as n, count(*) filter (where reason in ('invalid_email', 'no_key')) as invalid,
-                   count(*) filter (where reason = 'suppressed') as suppressed from read_parquet(${lit(join(work, `stage-${pad}.parquet`))})`,
+                `select count(*) as n, count(*) filter (where reason is not null and reason <> 'suppressed') as invalid,
+                   count(*) filter (where reason = 'suppressed') as suppressed from read_parquet(${stageFile})`,
+              );
+              // What the clean-up changed in this chunk (a bit per rule), and the rows it refused as throwaway or test data.
+              const [cl] = await rows<Record<string, number>>(
+                lc,
+                `select ${CLEAN_RULE_KEYS.map((k, i) => `sum((cleaned >> ${i}) & 1) as ${k}`).join(", ")},
+                   count(*) filter (where reason = 'throwaway_email') as throwaway_email, count(*) filter (where reason = 'test_data') as test_data
+                 from read_parquet(${stageFile})`,
               );
               // Lines DuckDB couldn't read at all (padded short rows are kept and checked like any row).
               if (bad) {
@@ -372,12 +391,13 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
               }
               await lc.run("drop view if exists rawv; drop table if exists raw");
               rmSync(chunk.file, { force: true });
-              return { st: st!, bad };
+              return { st: st!, bad, cl: cl ?? {} };
             });
             // 3. In file order: counts, checkpoint, progress.
             const prev = inOrder;
-            inOrder = done.then(async ({ st, bad }) => {
+            inOrder = done.then(async ({ st, bad, cl }) => {
               await prev;
+              for (const [ck, cn] of Object.entries(cl)) if (Number(cn)) counts.cleaned[ck] = (counts.cleaned[ck] ?? 0) + Number(cn);
               counts.rows_read += st.n + bad;
               counts.invalid += st.invalid + bad;
               counts.suppressed += st.suppressed;
@@ -406,6 +426,8 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
         if (counts.rows_read === 0) throw new Permanent(EMPTY[kind] ?? "That table has no rows.");
         if (!fromDb) p.bytes_read = sourceBytes;
         history.push(`Read ${short(counts.rows_read)} rows (${short(counts.invalid)} unusable, ${short(counts.suppressed)} suppressed)`);
+        const tidy = cleanupSummary(counts.cleaned);
+        if (tidy) history.push(`Clean-up: ${tidy}`);
         cp.phase = "dedupe";
         await save();
       }
@@ -554,8 +576,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
       if (stagedFiles.length || parseFiles.length) {
         const parts: string[] = [];
         if (stagedFiles.length)
-          parts.push(`select ord + 1 as row, case reason when 'invalid_email' then 'The email address isn''t valid.' when 'no_key' then 'No email address or LinkedIn profile.'
-              else 'On the suppression list (nothing kept)' end as reason,
+          parts.push(`select ord + 1 as row, ${rejectReasonSql("reason")} as reason,
               coalesce(raw_email, '') as email, coalesce(raw_linkedin, '') as linkedin, coalesce(full_name, '') as name, coalesce(company_name, '') as company, '' as line
             from read_parquet(${lit(join(work, "stage-*.parquet"))}) where reason is not null`);
         if (parseFiles.length)

@@ -73,13 +73,14 @@ async function parquet<T = Record<string, unknown>>(sql: string): Promise<T[]> {
 
 const CSV1 = [
   "Name,Email,Company,Website,Title,Phone,LinkedIn,City,State,Country",
-  "Jane Doe,jane@acme.com,Acme,acme.com,CEO,(512) 555-0100,,Austin,TX,US",
+  "Jane Doe,jane@acme.com,Acme,acme.com,CEO,(512) 867-5309,,Austin,TX,US",
   "Jane D.,JANE@acme.com,,,VP,,https://linkedin.com/in/janedoe,,,",
   "Bob Smith,bob@shop.co.uk,Shop,,Owner,,,London,,United Kingdom",
   '"Multi\nLine",multi@beta.io,Beta,,"Head of ""Growth""",,,Denver,CO,USA',
   "Bad Email,not-an-email,,,,,,,,",
   "No Key,,,,,,,,,",
   "Sup Person,sup@spam.com,Spam,,,,,,,US",
+  "Temp Person,temp@mailinator.com,,,,,,,,US",
   "Li Only,,Solo,,Founder,,https://www.linkedin.com/in/li-only,,,US",
   ...Array.from({ length: 30 }, (_, i) => `Person ${i},p${i}@corp${i % 3}.com,Corp ${i % 3},,Engineer,,,Austin,TX,US`),
 ].join("\n");
@@ -127,12 +128,15 @@ describe("importing a CSV on this computer", () => {
     expect(seen.some((p) => /^\d+ of ~\d+ rows · .* of .* · .*\/s/.test(String(p.detail)))).toBe(true);
     expect(seen.some((p) => typeof p.percent === "number" && (p.percent as number) > 0 && (p.percent as number) < 100)).toBe(true);
     expect(j.progress.history).toEqual(expect.arrayContaining(["Reading rows", "Removing duplicates", "Writing Parquet"]));
-    expect(j.progress).toMatchObject({ percent: 100, rows_read: 38, invalid: 2, suppressed: 1, merged: 1, blocked: 1, inserted: 34 });
-    expect(await dataset(dataset_id)).toMatchObject({ status: "ready", rows_read: 38, rows_imported: 34, rows_merged: 1, rows_invalid: 2, rows_suppressed: 1, rows_blocked: 1 });
+    expect(j.progress).toMatchObject({ percent: 100, rows_read: 39, invalid: 3, suppressed: 1, merged: 1, blocked: 1, inserted: 34 });
+    expect(await dataset(dataset_id)).toMatchObject({ status: "ready", rows_read: 39, rows_imported: 34, rows_merged: 1, rows_invalid: 3, rows_suppressed: 1, rows_blocked: 1 });
+    // What the clean-up did, for the summary (and the throwaway inbox refused).
+    expect(j.progress.cleaned).toMatchObject({ title: 2, throwaway_email: 1, phone_code: 1 });
+    expect((j.progress.history as string[]).some((h) => /^Clean-up: .*wrote out abbreviations in 2 job titles.*rejected 1 throwaway emails/.test(h))).toBe(true);
 
     // Jane: one person, the first row's values kept, the second's LinkedIn filling the gap.
     const [jane] = await parquet(`select * from $people where email = 'jane@acme.com'`);
-    expect(jane).toMatchObject({ full_name: "Jane Doe", title: "CEO", linkedin_url: "https://www.linkedin.com/in/janedoe", phone: "+15125550100", country: "US", dataset_ids: [dataset_id] });
+    expect(jane).toMatchObject({ full_name: "Jane Doe", title: "Chief Executive Officer", linkedin_url: "https://www.linkedin.com/in/janedoe", phone: "+15128675309", country: "US", dataset_ids: [dataset_id] });
     const [bob] = await parquet(`select region_blocked, country from $people where email = 'bob@shop.co.uk'`);
     expect(bob).toEqual({ region_blocked: true, country: "GB" });
     const [multi] = await parquet(`select full_name, title from $people where email = 'multi@beta.io'`);
@@ -145,8 +149,9 @@ describe("importing a CSV on this computer", () => {
     expect(rejects).toContain("The email address isn't valid.");
     expect(rejects).toContain("No email address or LinkedIn profile.");
     expect(rejects).toContain("On the suppression list");
+    expect(rejects).toContain("Throwaway email address");
     expect(rejects).not.toContain("Sup Person");
-    expect(String(j.progress.note)).toContain("3 rejected rows");
+    expect(String(j.progress.note)).toContain("4 rejected rows");
   });
 
   it("merges a second dataset into the people already there", async () => {
@@ -159,7 +164,7 @@ describe("importing a CSV on this computer", () => {
     const [jane] = await parquet<{ title: string; full_name: string; phone: string; dataset_ids: string[]; id: number; prov: Record<string, string> }>(
       `select title, full_name, phone, dataset_ids, id, ${EFF} from $people where email = 'jane@acme.com'`,
     );
-    expect(jane).toMatchObject({ title: "CTO", full_name: "Jane Other", phone: "+15125550100", dataset_ids: [ds1, dataset_id] });
+    expect(jane).toMatchObject({ title: "Chief Technology Officer", full_name: "Jane Other", phone: "+15128675309", dataset_ids: [ds1, dataset_id] });
     expect(jane!.prov.title).toMatch(new RegExp(`^ds:${dataset_id}\\|\\d+\\|0\\|1\\|$`));
     expect(jane!.prov.phone).toMatch(new RegExp(`^ds:${ds1}\\|`));
     const [fresh] = await parquet<{ id: number }>(`select id from $people where email = 'new@acme.com'`);
@@ -322,7 +327,7 @@ describe("SQL dumps and SQLite files", () => {
     await task({ directory_job_id: job_id }, helpers());
     expect((await job(job_id)).status).toBe("done");
     expect(await parquet(`select email, full_name, title from $people where email like 'lite%' order by email`)).toEqual([
-      { email: "lite1@db.com", full_name: "Lite One", title: "CEO" },
+      { email: "lite1@db.com", full_name: "Lite One", title: "Chief Executive Officer" },
       { email: "lite2@db.com", full_name: "Lite Two", title: null },
     ]);
   });

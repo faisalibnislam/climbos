@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ITEM_STATUS_LABEL, outcomeLabel, type OutreachItemStatus, type OutreachVars } from "@climbos/leads/outreach";
+import { isPersonalEmail } from "@climbos/leads/clean";
 import { Card, EmptyState, Pill } from "@/components/ui";
 import { IconUsers } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
@@ -96,7 +97,10 @@ export default async function People({ params, searchParams }: Props) {
                       <Link href={`/app/${slug}/leads/contacts/${i.contact_id}`} className="font-medium hover:underline">
                         {i.vars?.full_name || i.email}
                       </Link>
-                      <p className="text-xs text-fg-2">{i.email}</p>
+                      <p className="flex flex-wrap items-center gap-1.5 text-xs text-fg-2">
+                        {i.email}
+                        {isPersonalEmail(i.email) ? <Pill>Personal email</Pill> : null}
+                      </p>
                       {i.vars?.first_line ? <p className="mt-0.5 line-clamp-2 max-w-[48ch] text-xs text-fg-2">“{i.vars.first_line}”</p> : null}
                     </td>
                     <td className="px-4 py-2">
@@ -130,6 +134,11 @@ export default async function People({ params, searchParams }: Props) {
                       {i.vars?.company ? `${i.vars.company}, ` : ""}
                       {i.email}
                     </p>
+                    {isPersonalEmail(i.email) ? (
+                      <div className="mt-1">
+                        <Pill>Personal email</Pill>
+                      </div>
+                    ) : null}
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
                     <Pill tone={ITEM_STATUS_TONE[i.status] ?? "neutral"}>{ITEM_STATUS_LABEL[i.status] ?? i.status}</Pill>

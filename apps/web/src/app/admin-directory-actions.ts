@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 import type { FormState } from "@/app/actions";
+import { DIRECTORY_EXTRA_FIELDS, type DirectoryField } from "@climbos/leads/directory";
 
 // Staff: climbOS Directory datasets, imports, enrichment and erasure. The
 // database checks the caller is staff (an owner where needed) and audits each
@@ -51,7 +52,9 @@ export async function startDatasetImport(input: { id: string; mapping: Record<st
   if (!UUID.test(String(input?.id ?? ""))) return { error: "Dataset not found." };
   const mapping: Record<string, string> = {};
   for (const [k, v] of Object.entries(input?.mapping ?? {})) {
+    // The database's import knows the original fields; the newer ones (industry, size, socials…) are kept as extra columns there.
     if (/^\d{1,4}$/.test(k) && TARGETS.has(v)) mapping[k] = v;
+    else if (/^\d{1,4}$/.test(k) && DIRECTORY_EXTRA_FIELDS.has(v as DirectoryField)) mapping[k] = "extra";
   }
   const headers = (Array.isArray(input?.headers) ? input.headers : []).slice(0, 300).map((h) => String(h).slice(0, 100));
   const supabase = await createClient();

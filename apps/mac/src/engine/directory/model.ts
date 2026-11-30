@@ -1,4 +1,5 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
+import { nameVariants, NICKNAME_LINKS, ROLE_LOCALS } from "@climbos/leads/clean";
 import { lit } from "./duck";
 
 // The Directory's data model at 300 million people (docs/Plan.md 10.17):
@@ -113,6 +114,11 @@ export function trustOf(source: string, trust: Record<string, number>): number {
  * The SQL macros that rank tokens, with the trust ranking baked in. Macros
  * live in the DuckDB instance's catalog, so every connection sees a change.
  */
+// First names with nicknames, as two parallel SQL lists (nameVariants()).
+const NICK_NAMES = [...NICKNAME_LINKS.keys()].sort();
+const nickKeys = `[${NICK_NAMES.map(lit).join(", ")}]`;
+const nickValues = `[${NICK_NAMES.map((n) => `[${nameVariants(n).map(lit).join(", ")}]`).join(", ")}]`;
+
 export function rankMacros(trust: Record<string, number>, freeMail: readonly string[] = []): string {
   const all = { ...DEFAULT_TRUST, ...trust };
   const cases = Object.entries(all)
@@ -120,15 +126,38 @@ export function rankMacros(trust: Record<string, number>, freeMail: readonly str
     .map(([k, v]) => `when ${lit(k)} then ${Math.round(v)}`)
     .join(" ");
   return `
--- The email class (owner, 2026-11-30): 'role' (team inbox: info@, sales@...), 'work', 'sole_trader' (a personal
--- provider used by a business with no domain of its own) or 'personal'; and how well the address fits the name.
--- ADAPTER: the one place to swap in the shared clean-up module's labels (packages/leads clean/, branch mac/dir-clean).
-create or replace macro email_role(e) as regexp_full_match(split_part(e, '@', 1), '(info|sales|contact|contactus|contact-us|hello|hi|admin|administrator|support|office|enquiries|enquiry|inquiries|inquiry|team|marketing|hr|jobs|careers|recruiting|billing|accounts|accounting|finance|noreply|no-reply|donotreply|do-not-reply|help|helpdesk|service|services|customerservice|mail|email|webmaster|press|media|pr|reception|frontdesk|bookings|booking|reservations|orders|order|shop|store|general|newsletter|news|privacy|legal|compliance|security|abuse|postmaster|hostmaster|feedback|partners|partnerships|events)[0-9]*');
-create or replace macro email_class(e, co_domain, co_name) as case when e is null then null
+-- The email class (owner, 2026-11-30), as emailClass() in packages/leads/src/clean/emails.ts: 'role' (team inbox: info@,
+-- sales@...), 'work', 'personal', or 'sole_trader' (a personal provider used by a business with no domain of its own,
+-- unless the address spells only the person's name); and how well the address fits the name (emailNameMatch()).
+create or replace macro email_role(e) as list_contains([${[...ROLE_LOCALS].map(lit).join(", ")}], split_part(split_part(e, '@', 1), '+', 1));
+-- nameVariants(): a first name and its nicknames (only worked out where the email class needs it: free mail on a business without a domain).
+create or replace macro first_variants(f) as case when f is null or f = '' then []::varchar[]
+  else coalesce(${nickValues}[list_position(${nickKeys}, f)], [f]) end;
+create or replace macro email_name_match(e, first, last) as case when e is null or email_role(e) then null else list_transform([{
+    'base': split_part(split_part(e, '@', 1), '+', 1),
+    'loc': regexp_replace(split_part(split_part(e, '@', 1), '+', 1), '[^a-z]', '', 'g'),
+    'f': name_part(split_part(coalesce(first, ''), ' ', 1)), 'l': name_part(regexp_extract(coalesce(last, ''), '([^ ]*)$', 1))}], z ->
+  list_transform([first_variants(z.f)], fs ->
+  case when z.f = '' and z.l = '' then null
+    when z.loc = '' then 'none'
+    when z.l <> '' and len(list_filter(fs, v -> z.loc in (v || z.l, z.l || v, left(v, 1) || z.l, v || left(z.l, 1), z.l || left(v, 1)))) > 0 then 'high'
+    when list_contains(fs, z.loc) or (z.l <> '' and z.loc = z.l) then 'medium'
+    when z.l <> '' and length(z.loc) > 2 and len(list_filter(fs, v -> z.loc = left(v, 1) || left(z.l, 1) || z.l or z.loc = v || left(z.l, 2))) > 0 then 'medium'
+    when len(list_filter(fs, v -> length(v) >= 3 and contains(z.loc, v))) > 0 or (length(z.l) >= 3 and contains(z.loc, z.l)) then 'low'
+    when z.f <> '' and z.l <> '' and list_transform([regexp_extract(regexp_replace(z.base, '\\d+$', ''), '^([a-z]+)[._-]([a-z]{2,})$', ['a', 'b'])], p ->
+        p.a <> '' and not (p.a in (z.l, left(z.l, 1)) or starts_with(z.l, p.a) or starts_with(p.a, z.l) or len(list_filter(fs, v -> p.a = v or p.a = left(v, 1) or starts_with(v, p.a) or starts_with(p.a, v))) > 0)
+        and not (p.b in (z.l, left(z.l, 1)) or starts_with(z.l, p.b) or starts_with(p.b, z.l) or len(list_filter(fs, v -> p.b = v or p.b = left(v, 1) or starts_with(v, p.b) or starts_with(p.b, v))) > 0))[1] then 'other'
+    else 'none' end)[1])[1] end;
+-- The address spells a word (3+ letters) of the business's name: joesplumbing@ for "Joe's Plumbing".
+create or replace macro email_names_business(e, co_name) as coalesce(list_transform([regexp_replace(split_part(split_part(e, '@', 1), '+', 1), '[^a-z]', '', 'g')], loc ->
+  len(list_filter(string_split(coalesce(co_key(replace(replace(co_name, '''', ''), '’', '')), ''), ' '), w -> length(w) >= 3 and w <> 'and' and (contains(loc, w) or (length(loc) >= 3 and starts_with(w, loc))))) > 0)[1], false);
+create or replace macro email_class_named(e, co_domain, co_name, first, last) as case when e is null then null
   when email_role(e) then 'role'
   when not free_mail_domain(split_part(e, '@', 2)) then 'work'
-  when (co_domain is null or free_mail_domain(co_domain)) and nullif(co_name, '') is not null then 'sole_trader'
-  else 'personal' end;
+  when (co_domain is not null and not free_mail_domain(co_domain)) or nullif(trim(co_name), '') is null then 'personal'
+  when email_name_match(e, first, last) in ('high', 'medium') and not email_names_business(e, co_name) then 'personal'
+  else 'sole_trader' end;
+create or replace macro email_class(e, co_domain, co_name) as email_class_named(e, co_domain, co_name, null, null);
 create or replace macro email_kind(e) as email_class(e, null, null);
 create or replace macro email_name_fit(e, first, last) as
   (case when name_part(coalesce(last, '')) <> '' and contains(regexp_replace(split_part(e, '@', 1), '[^a-z]', '', 'g'), name_part(last)) then 0.6 else 0 end)
@@ -220,7 +249,7 @@ select g, old_id, first_row,
   nullif(list_filter(ids_all, i -> i <> old_id), []) as merged_ids,
   -- Every address seen, kept as a list only when there is more than the person's own (one address is just email + prov).
   case when len(em) > 1 or best.email is null then
-    nullif(list_transform(em, e -> {'email': e.email, 'kind': email_class(e.email, coalesce(nullif(v_company_domain, ''), email_co_domain), nullif(v_company_name, '')), 'source': e.source,
+    nullif(list_transform(em, e -> {'email': e.email, 'kind': email_class_named(e.email, coalesce(nullif(v_company_domain, ''), email_co_domain), nullif(v_company_name, ''), nullif(v_first_name, ''), nullif(v_last_name, '')), 'source': e.source,
       'status': case when e.email = best.email then status_now when list_contains(valid_emails, e.email) then 'valid' else 'unverified' end}), [])::${EMAILS_TYPE} end as emails,
   created_at, old_updated, changed${extra.map(([, n]) => `, ${n}`).join("")}
 from (
@@ -234,9 +263,9 @@ from (
       -- The best address (owner, 2026-11-30): verified work, then work (the address that fits the name best, then the
       -- company's own domain), then sole trader, then personal; never a role inbox.
       case when len(em) = 1 then (case when email_role(em[1].email) then null else {'a': 0, 'b': 0, 'c': 0.0, 'd': 0, 'i': 1, 'email': em[1].email, 'source': em[1].source} end)
-      else list_sort(list_transform(list_filter(em, x -> email_class(x.email, nullif(v_company_domain, ''), nullif(v_company_name, '')) <> 'role'), (x, i) -> {
-        'a': case when email_class(x.email, nullif(v_company_domain, ''), nullif(v_company_name, '')) = 'work' and list_contains(valid_emails, x.email) then 0 else 1 end,
-        'b': case email_class(x.email, nullif(v_company_domain, ''), nullif(v_company_name, '')) when 'work' then 0 when 'sole_trader' then 1 else 2 end,
+      else list_sort(list_transform(list_filter(em, x -> email_class_named(x.email, nullif(v_company_domain, ''), nullif(v_company_name, ''), nullif(v_first_name, ''), nullif(v_last_name, '')) <> 'role'), (x, i) -> {
+        'a': case when email_class_named(x.email, nullif(v_company_domain, ''), nullif(v_company_name, ''), nullif(v_first_name, ''), nullif(v_last_name, '')) = 'work' and list_contains(valid_emails, x.email) then 0 else 1 end,
+        'b': case email_class_named(x.email, nullif(v_company_domain, ''), nullif(v_company_name, ''), nullif(v_first_name, ''), nullif(v_last_name, '')) when 'work' then 0 when 'sole_trader' then 1 else 2 end,
         'c': -email_name_fit(x.email, nullif(v_first_name, ''), coalesce(nullif(v_last_name, ''), nullif(v_full_name, ''))),
         'd': case when split_part(x.email, '@', 2) = nullif(v_company_domain, '') then 0 else 1 end,
         'i': i, 'email': x.email, 'source': x.source}))[1] end as best
