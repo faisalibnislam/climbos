@@ -1,25 +1,18 @@
-// Sparkle 2 for climbOS, the way MaclovingKit's MaclovingUpdates wires it in the Macloving apps: the feed URL comes
-// from the updater delegate at run time (Info.plist has SUPublicEDKey and no SUFeedURL), and "Get Beta Updates"
-// adds the "beta" channel, saved in UserDefaults under macloving.betaUpdates.
+// Sparkle 2 for climbOS. The feed is climbOS's own appcast, https://updates.climbos.app/appcast.xml (an R2 bucket,
+// apps/mac/updates/README.md), set with SUFeedURL in src-tauri/Info.plist next to SUPublicEDKey. Updates are silent:
+// Info.plist turns on automatic checks (so Sparkle never asks for permission on first launch), checks every 4 hours,
+// and downloads and installs updates by itself; they take effect when climbOS quits or relaunches. "Check for
+// Updates…" still shows Sparkle's window. "Get Beta Updates" adds the "beta" channel, saved in UserDefaults under
+// climbos.betaUpdates.
 //
 // build.rs compiles this into a static library; lib.rs (`updates` module) calls the @_cdecl functions below from
 // the main thread. Each one also hops to the main thread itself, so a call from elsewhere can't break Sparkle.
 import Foundation
 import Sparkle
 
-private let betaKey = "macloving.betaUpdates"
+private let betaKey = "climbos.betaUpdates"
 
 private final class Delegate: NSObject, SPUUpdaterDelegate {
-    let feedURL: String
-
-    init(feedURL: String) {
-        self.feedURL = feedURL
-    }
-
-    func feedURLString(for updater: SPUUpdater) -> String? {
-        feedURL
-    }
-
     func allowedChannels(for updater: SPUUpdater) -> Set<String> {
         UserDefaults.standard.bool(forKey: betaKey) ? ["beta"] : []
     }
@@ -39,13 +32,13 @@ private func onMain<T: Sendable>(_ body: @MainActor () -> T) -> T {
     return DispatchQueue.main.sync { MainActor.assumeIsolated(body) }
 }
 
-/// Starts Sparkle with `feedURL` (UTF-8). Returns false if it couldn't start (for example no SUPublicEDKey).
+/// Starts Sparkle with the Info.plist feed and settings. Returns false if it couldn't start (for example no
+/// SUFeedURL or SUPublicEDKey).
 @_cdecl("climbos_updates_start")
-public func climbosUpdatesStart(_ feedURL: UnsafePointer<CChar>) -> Bool {
-    let url = String(cString: feedURL)
-    return onMain {
+public func climbosUpdatesStart() -> Bool {
+    onMain {
         if Updates.controller != nil { return true }
-        let delegate = Delegate(feedURL: url)
+        let delegate = Delegate()
         let controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: delegate, userDriverDelegate: nil)
         do {
             try controller.updater.start()
@@ -53,6 +46,10 @@ public func climbosUpdatesStart(_ feedURL: UnsafePointer<CChar>) -> Bool {
             NSLog("climbOS updates didn't start: %@", error.localizedDescription)
             return false
         }
+        // Info.plist sets these as defaults; set them here too so a stale preference (for example from an old
+        // "Check automatically?" answer) can't turn silent updates off.
+        controller.updater.automaticallyChecksForUpdates = true
+        controller.updater.automaticallyDownloadsUpdates = true
         Updates.delegate = delegate
         Updates.controller = controller
         return true

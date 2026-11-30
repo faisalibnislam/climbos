@@ -1,26 +1,31 @@
 #!/usr/bin/env node
-// Builds a climbOS for Mac release the way macloving-release/release.sh ships the Macloving apps, adapted to Tauri:
-// Developer ID (team 7K32QQ2FX8), hardened runtime, the designed DMG, notarized and stapled, signed for Sparkle.
-// It never uploads or registers anything: at the end it prints what release.sh's upload and register steps
-// (macloving.app /api/v1/ci/upload and /ci/register) would send. A DRY RUN BY DEFAULT.
+// Builds a climbOS for Mac release and publishes it to climbOS's own update feed: Developer ID (team 7K32QQ2FX8),
+// hardened runtime, the designed DMG, notarized and stapled, signed for Sparkle, then the DMG and a new appcast
+// uploaded to the climbos-updates R2 bucket (https://updates.climbos.app, apps/mac/updates/README.md).
+// A DRY RUN BY DEFAULT: without --publish nothing is uploaded; it prints exactly what --publish would upload.
 //
-//   node apps/mac/scripts/release.mjs                       dry run: build, sign, DMG, checks; no notarization
-//   node apps/mac/scripts/release.mjs --notarize            also notarize and staple (airly-notary profile)
-//   node apps/mac/scripts/release.mjs --release --build N   a real release: also requires an annotated tag
-//                                                           mac-v<version> on HEAD, a clean tree and the Sparkle key
+//   node apps/mac/scripts/release.mjs                    dry run: build, sign, DMG, appcast, checks; no notarization
+//   node apps/mac/scripts/release.mjs --notarize         also notarize and staple (airly-notary profile)
+//   node apps/mac/scripts/release.mjs --release          everything a release does except uploading; requires an
+//                                                        annotated tag mac-v<version> on HEAD, a clean tree and the
+//                                                        Sparkle key
+//   node apps/mac/scripts/release.mjs --publish          a real release: --release, then upload the DMG and the appcast
 // Options:
-//   --build N        CFBundleVersion, what Sparkle compares. A real release takes the next one from Macloving
-//                    (ci/build-number); dry runs default to the commit count.
+//   --build N        CFBundleVersion, what Sparkle compares. By default the live appcast's latest sparkle:version + 1
+//                    (1 when there is no feed yet). N is used when the feed can't be read, and must be newer than it.
+//   --notes FILE     release notes (plain text, "- " lines become a list). Default: the mac-v tag's message, else
+//                    the commit subjects since the previous mac-v tag.
 //   --skip-web       reuse dist-web/ and migrations/ (the web build takes a few minutes)
 //   --launch-check   open the signed app once on a scratch data folder (updates off) and check the engine runs
 //                    on the bundled Node
-//   --out DIR        where the app and DMG go (default apps/mac/release/<version>-<build>, gitignored)
+//   --out DIR        where the app, DMG and appcast go (default apps/mac/release/<version>-<build>, gitignored)
 //
 // Steps: Node 24 sidecar → engine + web + UI → `tauri build` (arm64, release, unsigned) → sign inside out: native
 // addons and other Mach-O files in Resources, the Node sidecar (node.entitlements), Sparkle's XPC services,
 // Autoupdate, Updater.app and framework, then the app (climbOS.entitlements) → checks → DMG (DMG Designer from
-// macloving-release, else hdiutil) → sign the DMG → notarize + staple → Sparkle EdDSA signature
-// (sign_update --account climbos; skipped while the key isn't in the Keychain) → the upload/register preview.
+// macloving-release when it's installed locally, else hdiutil) → sign the DMG → notarize + staple → Sparkle EdDSA
+// signature (sign_update --account climbos) → appcast (the live feed's items + this one, newest 10) → with
+// --publish: `wrangler r2 object put` the DMG, check it's served, then the appcast.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -29,12 +34,12 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { prepareNode, NODE_MAJOR } from "./prepare-node.mjs";
 import { ACCOUNT, SPARKLE_BIN, checkSparkleKey, keychainKey } from "./check-sparkle-key.mjs";
+import { FEED_URL, KEEP, dmgKey, nextBuild, renderItem, uploadPlan, writeAppcast } from "./appcast.mjs";
 
 export const TEAM = "7K32QQ2FX8";
 export const IDENTITY_NAME = `Developer ID Application: Abu Mohammad Faisal (${TEAM})`;
 export const BUNDLE_ID = "app.climbos.climbOS";
 export const NOTARY_PROFILE = process.env.NOTARY_PROFILE ?? "airly-notary";
-export const SLUG = ACCOUNT;
 export const NAME = "climbOS";
 const TARGET = "aarch64-apple-darwin";
 const MAC = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -55,12 +60,17 @@ export function parseArgs(argv) {
     const i = argv.indexOf(flag);
     return i >= 0 ? argv[i + 1] : undefined;
   };
-  const release = argv.includes("--release");
+  const publish = argv.includes("--publish");
+  const release = publish || argv.includes("--release");
   const build = value("--build");
   if (build !== undefined && !/^[1-9][0-9]*$/.test(build)) throw new Error(`--build takes a whole number (got ${build}).`);
+  const notes = value("--notes");
+  if (argv.includes("--notes") && (!notes || notes.startsWith("--"))) throw new Error("--notes takes a file.");
   return {
+    publish,
     release,
     notarize: release || argv.includes("--notarize"),
+    notes,
     skipWeb: argv.includes("--skip-web"),
     launchCheck: argv.includes("--launch-check"),
     build,
@@ -195,7 +205,8 @@ export function verifyApp(app, { version, build, notarized = false }) {
   if (plist(info, "CFBundleShortVersionString") !== version) problems.push(`version ${plist(info, "CFBundleShortVersionString")}, expected ${version}`);
   if (plist(info, "CFBundleVersion") !== String(build)) problems.push(`CFBundleVersion ${plist(info, "CFBundleVersion")}, expected ${build}`);
   if (plist(info, "LSMinimumSystemVersion") !== "26.0") problems.push(`minimum macOS ${plist(info, "LSMinimumSystemVersion")}`);
-  if (plist(info, "SUFeedURL")) problems.push("Info.plist sets SUFeedURL (the feed is set at run time, src/updates.rs)");
+  if (plist(info, "SUFeedURL") !== FEED_URL) problems.push(`SUFeedURL is "${plist(info, "SUFeedURL")}", expected ${FEED_URL}`);
+  for (const k of ["SUEnableAutomaticChecks", "SUAutomaticallyUpdate", "SUAllowsAutomaticUpdates"]) if (plist(info, k) !== "true") problems.push(`Info.plist's ${k} isn't true (updates must be silent)`);
   if (!plist(info, "SUPublicEDKey")) problems.push("Info.plist has no SUPublicEDKey");
   const archs = read("lipo", ["-archs", join(app, "Contents", "MacOS", plist(info, "CFBundleExecutable"))]).stdout.trim();
   if (archs !== "arm64") problems.push(`architectures: ${archs}`);
@@ -311,57 +322,95 @@ export function sparkleSignature(dmg) {
   return sig;
 }
 
-/** What release.sh would send to macloving.app (never sent from here). */
-export function uploadPreview({ version, build, dmg, file, signature, notes, archs }) {
-  const sha256 = createHash("sha256").update(readFileSync(dmg)).digest("hex");
-  return {
-    buildNumber: { path: "/api/v1/ci/build-number", body: { app: SLUG } },
-    upload: { path: "/api/v1/ci/upload", body: { app: SLUG, version, build: String(build), fileName: file }, then: `PUT ${file} to the uploadUrl it returns` },
-    register: {
-      path: "/api/v1/ci/register",
-      body: {
-        app: SLUG,
-        appName: NAME,
-        version,
-        build: String(build),
-        storageKey: "<storageKey from ci/upload>",
-        fileName: file,
-        sizeBytes: statSync(dmg).size,
-        sha256,
-        edSignature: signature ?? "<missing: no climbOS Sparkle key in the Keychain>",
-        notes: notes || "<the mac-v tag's message>",
-        // climbOS is internal only (docs/Plan.md 10.0): Macloving's /internal-app-listing, not the public catalog.
-        target: "internal",
-        publish: true,
-        runUrl: `local release on ${read("scutil", ["--get", "ComputerName"]).stdout.trim() || "this Mac"}`,
-        minMacOS: "26.0",
-        architectures: archs.split(/\s+/).map((a) => ({ arm64: "apple_silicon", x86_64: "intel" })[a]).filter(Boolean),
-      },
-    },
-  };
+/** The live appcast: { feed } (null when the bucket has none yet) or { reachable: false } when it can't be read. */
+export async function fetchFeed(url = FEED_URL) {
+  try {
+    // A query string the edge hasn't cached, so a just-published feed is read as it is now.
+    const res = await fetch(`${url}?release=${Date.now()}`, { cache: "no-store", headers: { "cache-control": "no-cache" } });
+    // A 404 means "no feed yet" only when R2 (through Cloudflare) says it; before the custom domain exists the name
+    // falls through to Vercel's wildcard, which also answers 404.
+    const server = res.headers.get("server") ?? "unknown";
+    if (!/cloudflare/i.test(server)) return { reachable: false, why: `served by ${server}, not the R2 bucket (HTTP ${res.status})` };
+    if (res.status === 404) return { reachable: true, feed: null };
+    if (!res.ok) return { reachable: false, why: `HTTP ${res.status}` };
+    return { reachable: true, feed: await res.text() };
+  } catch (e) {
+    return { reachable: false, why: e.cause?.code ?? e.message };
+  }
+}
+
+/** Release notes: --notes FILE, else the annotated tag's message, else commit subjects since the last mac-v tag. */
+export function releaseNotes({ file, tagNotes }) {
+  if (file) return readFileSync(resolve(file), "utf8").trim();
+  if (tagNotes) return tagNotes;
+  const previous = git("describe", "--tags", "--abbrev=0", "--match", "mac-v*", "HEAD^").stdout.trim();
+  const range = previous ? `${previous}..HEAD` : "HEAD~20..HEAD";
+  return git("log", "--no-merges", "--format=- %s", range, "--", MAC).stdout.trim();
+}
+
+/** Wrangler from the relay's devDependencies (no download), else npx. */
+function wrangler() {
+  const local = join(MAC, "..", "relay", "node_modules", ".bin", "wrangler");
+  return existsSync(local) ? [local, []] : ["npx", ["--yes", "wrangler@4"]];
+}
+
+/** Uploads the DMG, checks updates.climbos.app serves it at the right size, then uploads the appcast. */
+export async function publish(plan) {
+  const [cmd, pre] = wrangler();
+  const [dmg, appcast] = plan;
+  console.log(`Uploading ${dmg.key} (${(statSync(dmg.file).size / 1e6).toFixed(1)} MB)`);
+  run(cmd, [...pre, ...dmg.args]);
+  // Don't point the feed at a DMG Macs can't download: wait until the custom domain serves it whole.
+  const size = statSync(dmg.file).size;
+  let served = null;
+  for (let i = 0; i < 10 && served !== size; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 3000));
+    try {
+      const res = await fetch(`${dmg.url}?release=${Date.now()}`, { method: "HEAD", cache: "no-store" });
+      served = res.ok ? Number(res.headers.get("content-length")) : null;
+    } catch {
+      served = null;
+    }
+  }
+  if (served !== size) throw new Error(`${dmg.url} isn't served at ${size} bytes (got ${served ?? "nothing"}); the appcast was NOT uploaded. Check the custom domain (apps/mac/updates/README.md), then run --publish again (the feed still has the old latest build, so it reuses this number).`);
+  console.log(`  ok  ${dmg.url} serves ${size} bytes`);
+  console.log(`Uploading ${appcast.key}`);
+  run(cmd, [...pre, ...appcast.args]);
 }
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
-  const mode = opts.release ? "release" : opts.notarize ? "dry run with notarization" : "dry run";
+  const mode = opts.publish ? "release and publish" : opts.release ? "release, not published" : opts.notarize ? "dry run with notarization" : "dry run";
 
   step(`Checking (${mode})`);
   const id = identity();
-  const { version, tag, annotated, notes } = versionInfo();
-  const build = opts.build ?? git("rev-list", "--count", "HEAD").stdout.trim();
+  const { version, tag, annotated, notes: tagNotes } = versionInfo();
   const warnings = [];
   const blockers = [];
+  const live = await fetchFeed();
+  let next;
+  try {
+    next = nextBuild({ feed: live.feed ?? null, reachable: live.reachable, flag: opts.build });
+  } catch (e) {
+    if (opts.release || live.reachable) throw e;
+    // A dry run can go on without the feed (before updates.climbos.app exists).
+    warnings.push(`${e.message} (${live.why}); this dry run uses build 1.`);
+    next = { build: 1, source: "dry run without the feed" };
+  }
+  const build = next.build;
+  // Publishing without reading the feed would drop its older items (and the DMG check needs the domain anyway).
+  if (opts.publish && !live.reachable) blockers.push(`Couldn't read ${FEED_URL} (${live.why}): set up the bucket's custom domain first (apps/mac/updates/README.md).`);
+  else if (!live.reachable && next.source !== "dry run without the feed") warnings.push(`Couldn't read ${FEED_URL} (${live.why}); the new appcast has only this release.`);
   (opts.release ? blockers : warnings).push(
     ...(!tag ? [`HEAD has no mac-v${version} tag (git tag -a mac-v${version} -m "- What changed"); its message is the release notes.`] : []),
-    ...(tag && !annotated ? [`${tag} is a lightweight tag; use an annotated one so it carries the release notes.`] : []),
-    ...(opts.build ? [] : ["No --build: a real release uses the next build number from Macloving (ci/build-number)."]),
+    ...(tag && !annotated && !opts.notes ? [`${tag} is a lightweight tag; use an annotated one (or --notes FILE) so the release has notes.`] : []),
     ...(git("status", "--porcelain", "--", MAC, join(MAC, "..", "web"), join(MAC, "..", "..", "packages")).stdout.trim() ? ["Uncommitted changes in apps/mac, apps/web or packages would ship."] : []),
   );
   const key = checkSparkleKey();
   (opts.release ? blockers : warnings).push(...key.problems);
   for (const w of warnings) console.log(`  warning: ${w}`);
   if (blockers.length) throw new Error(`Not releasable:\n  ${blockers.join("\n  ")}`);
-  console.log(`${NAME} ${version} (build ${build}), signing as ${IDENTITY_NAME}`);
+  console.log(`${NAME} ${version} (build ${build}: ${next.source}), signing as ${IDENTITY_NAME}`);
 
   const out = resolve(opts.out ?? join(MAC, "release", `${version}-${build}`));
   rmSync(out, { recursive: true, force: true });
@@ -405,7 +454,7 @@ async function main() {
   if (problems.length) throw new Error(`The app isn't fit to release:\n  ${problems.join("\n  ")}`);
 
   step("Making the disk image");
-  const file = `${NAME}-${version}.dmg`;
+  const file = dmgKey(version, build);
   const dmg = join(out, file);
   console.log(`Made with ${makeDmg(app, dmg)}`);
   run("codesign", ["--sign", id, "--timestamp", dmg]);
@@ -424,16 +473,35 @@ async function main() {
   if (signature) console.log(`EdDSA signature made with the Keychain's "${ACCOUNT}" key.`);
   else console.log(`Skipped: no Sparkle key for "${ACCOUNT}" in the Keychain yet (the owner runs apps/mac/vendor/Sparkle/bin/generate_keys --account ${ACCOUNT}).`);
 
-  step("Upload and register: NOT sent (preview of what macloving-release/release.sh would send)");
-  const archs = read("lipo", ["-archs", join(app, "Contents", "MacOS", plist(join(app, "Contents", "Info.plist"), "CFBundleExecutable"))]).stdout.trim();
-  const preview = uploadPreview({ version, build, dmg, file, signature, notes, archs });
-  console.log(JSON.stringify(preview, null, 2));
-  writeFileSync(join(out, "release.json"), `${JSON.stringify({ version, build, mode, notarized, at: new Date().toISOString(), ...preview }, null, 2)}\n`);
+  step(`Writing the appcast (newest ${KEEP} items)`);
+  const notes = releaseNotes({ file: opts.notes, tagNotes });
+  const item = renderItem({ version, build, signature: signature ?? "MISSING-NO-CLIMBOS-SPARKLE-KEY", length: statSync(dmg).size, notes });
+  const appcastPath = join(out, "appcast.xml");
+  writeFileSync(appcastPath, writeAppcast({ existing: live.feed ?? null, item }));
+  console.log(`${appcastPath}\n${item}`);
+  const plan = uploadPlan({ dmgPath: dmg, dmgFile: file, appcastPath });
+  const [wcmd, wpre] = wrangler();
+  const commands = plan.map((p) => [wcmd, ...wpre, ...p.args].map((a) => (/[\s;]/.test(a) ? JSON.stringify(a) : a)).join(" "));
+  writeFileSync(
+    join(out, "release.json"),
+    `${JSON.stringify({ version, build, buildSource: next.source, mode, notarized, published: false, at: new Date().toISOString(), sha256: createHash("sha256").update(readFileSync(dmg)).digest("hex"), uploads: plan.map(({ args, ...p }) => p) }, null, 2)}\n`,
+  );
+
+  if (opts.publish) {
+    step(`Publishing to ${FEED_URL}`);
+    await publish(plan);
+    const log = JSON.parse(readFileSync(join(out, "release.json"), "utf8"));
+    writeFileSync(join(out, "release.json"), `${JSON.stringify({ ...log, published: true }, null, 2)}\n`);
+  } else {
+    step("Upload: NOT sent (dry run). --publish would run, in this order:");
+    for (const c of commands) console.log(`  ${c}`);
+    console.log(`  then check ${plan[0].url} is served at ${statSync(dmg).size} bytes before uploading the appcast.`);
+  }
 
   const ls = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
   for (const a of [built, app]) spawnSync(ls, ["-u", a], { stdio: "ignore" });
-  console.log(`\n\x1b[32m✓ ${NAME} ${version} (${build}): ${notarized ? "signed, notarized and stapled" : "signed, not notarized"}. Nothing was uploaded.\x1b[0m`);
-  console.log(`  app  ${app}\n  dmg  ${dmg}\n  log  ${join(out, "release.json")}`);
+  console.log(`\n\x1b[32m✓ ${NAME} ${version} (${build}): ${notarized ? "signed, notarized and stapled" : "signed, not notarized"}. ${opts.publish ? `Published to ${FEED_URL}.` : "Nothing was uploaded."}\x1b[0m`);
+  console.log(`  app      ${app}\n  dmg      ${dmg}\n  appcast  ${appcastPath}\n  log      ${join(out, "release.json")}`);
 }
 
 if (fileURLToPath(import.meta.url) === process.argv[1]) {

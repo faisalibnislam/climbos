@@ -1,12 +1,26 @@
-// The release tooling (scripts/prepare-node.mjs, check-sparkle-key.mjs, release.mjs) and how the Tauri config
-// wires the bundled Node, Sparkle and the entitlements.
+// The release tooling (scripts/prepare-node.mjs, check-sparkle-key.mjs, appcast.mjs, release.mjs) and how the Tauri
+// config wires the bundled Node, Sparkle and the entitlements.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { releaseProblems, targetTriple } from "../scripts/prepare-node.mjs";
 import { PLACEHOLDER, compare, isEdKey } from "../scripts/check-sparkle-key.mjs";
-import { isMachO, machOFiles, parseArgs, secretFiles, uploadPreview } from "../scripts/release.mjs";
+import { isMachO, machOFiles, parseArgs, secretFiles } from "../scripts/release.mjs";
+import {
+  APPCAST_KEY,
+  BUCKET,
+  FEED_URL,
+  dmgKey,
+  latestBuild,
+  nextBuild,
+  notesHtml,
+  parseItems,
+  renderItem,
+  rfc822,
+  uploadPlan,
+  writeAppcast,
+} from "../scripts/appcast.mjs";
 
 const mac = join(import.meta.dirname, "..");
 const KEY = "C2DZ3ZpOfkv5Q8bFMqi4h0yvKH5rMHtpD9cRpTUYsHE=";
@@ -57,11 +71,14 @@ describe("check-sparkle-key", () => {
 });
 
 describe("release", () => {
-  it("is a dry run unless --release, which also notarizes", () => {
-    expect(parseArgs([])).toMatchObject({ release: false, notarize: false });
-    expect(parseArgs(["--notarize"])).toMatchObject({ release: false, notarize: true });
-    expect(parseArgs(["--release", "--build", "12"])).toMatchObject({ release: true, notarize: true, build: "12" });
+  it("is a dry run unless --publish, which is a release, which also notarizes", () => {
+    expect(parseArgs([])).toMatchObject({ publish: false, release: false, notarize: false });
+    expect(parseArgs(["--notarize"])).toMatchObject({ publish: false, release: false, notarize: true });
+    expect(parseArgs(["--release", "--build", "12"])).toMatchObject({ publish: false, release: true, notarize: true, build: "12" });
+    expect(parseArgs(["--publish", "--notes", "notes.txt"])).toMatchObject({ publish: true, release: true, notarize: true, notes: "notes.txt" });
     expect(() => parseArgs(["--build", "1.2"])).toThrow(/whole number/);
+    expect(() => parseArgs(["--notes"])).toThrow(/file/);
+    expect(() => parseArgs(["--notes", "--publish"])).toThrow(/file/);
   });
 
   it("finds the Mach-O files to sign, deepest first, and nothing else", () => {
@@ -81,15 +98,101 @@ describe("release", () => {
     expect(secretFiles(d)).toEqual([join(d, "web", ".env.local")]);
   });
 
-  it("previews release.sh's upload and register payloads for the internal listing", () => {
-    const d = scratch();
-    const dmg = join(d, "climbOS-0.1.0.dmg");
-    writeFileSync(dmg, "disk image");
-    const p = uploadPreview({ version: "0.1.0", build: 7, dmg, file: "climbOS-0.1.0.dmg", signature: null, notes: "", archs: "arm64" });
-    expect(p.upload.body).toEqual({ app: "climbos", version: "0.1.0", build: "7", fileName: "climbOS-0.1.0.dmg" });
-    expect(p.register.body).toMatchObject({ app: "climbos", target: "internal", sizeBytes: 10, minMacOS: "26.0", architectures: ["apple_silicon"] });
-    expect(p.register.body.sha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(p.register.body.edSignature).toMatch(/missing/);
+});
+
+const SIG = "pXo4WzcvGJxJ9VJ1W1N8n+3xVd0yS3iq2lBH0b8Hq5O0D4dyF6LtLwQmZ8j5Gq2kT5r1D1G2v6C1yH0m9b5lCg==";
+const at = new Date(Date.UTC(2026, 10, 30, 12, 0, 0));
+const item = (build: number, version = "0.1.0", extra: Record<string, unknown> = {}) => renderItem({ version, build, signature: SIG, length: 1000 + build, notes: "- Faster imports", date: at, ...extra });
+const builds = (xml: string) => parseItems(xml).map((i) => i.build);
+
+describe("appcast", () => {
+  it("writes the item Sparkle 2 reads", () => {
+    const xml = item(7);
+    expect(xml).toContain("<sparkle:version>7</sparkle:version>");
+    expect(xml).toContain("<sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>");
+    expect(xml).toContain("<sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>");
+    expect(xml).toContain("<pubDate>Mon, 30 Nov 2026 12:00:00 +0000</pubDate>");
+    expect(xml).toContain(`<enclosure url="https://updates.climbos.app/climbOS-0.1.0-7.dmg" length="1007" type="application/octet-stream" sparkle:edSignature="${SIG}"/>`);
+    expect(xml).toMatch(/<description><!\[CDATA\[\s*<ul>\n<li>Faster imports<\/li>\n<\/ul>\s*\]\]><\/description>/);
+    expect(xml).not.toContain("sparkle:channel");
+    expect(item(8, "0.2.0-beta.1")).toContain("<sparkle:channel>beta</sparkle:channel>");
+  });
+
+  it("refuses an item Sparkle couldn't install", () => {
+    expect(() => item(7, "0.1.0", { signature: "" })).toThrow(/EdDSA/);
+    expect(() => item(7, "0.1.0", { length: 0 })).toThrow(/length/);
+    expect(() => item(0)).toThrow(/whole number/);
+  });
+
+  it("escapes release notes so they can't break the XML or close the CDATA", () => {
+    const html = notesHtml("Fixed <script> & ]]> issues\n- a & b\n- c\nLast");
+    expect(html).toBe("<p>Fixed &lt;script&gt; &amp; ]]&gt; issues</p>\n<ul>\n<li>a &amp; b</li>\n<li>c</li>\n</ul>\n<p>Last</p>");
+    expect(notesHtml("")).toBe("<p>Bug fixes and improvements.</p>");
+    expect(rfc822(at)).toBe("Mon, 30 Nov 2026 12:00:00 +0000");
+  });
+
+  it("is a well-formed RSS feed with the Sparkle namespace", () => {
+    const xml = writeAppcast({ item: item(1) });
+    expect(xml.startsWith('<?xml version="1.0" encoding="utf-8"?>\n<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"')).toBe(true);
+    expect(xml).toContain(`<link>${FEED_URL}</link>`);
+    expect(xml.match(/<item>/g)).toHaveLength(1);
+    expect(xml.trimEnd().endsWith("</channel>\n</rss>")).toBe(true);
+    // Well-formed: every element opened is closed (DOMParser isn't in Node, so balance the tags).
+    const stack: string[] = [];
+    for (const [, close, name, self] of xml.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, "").replace(/<\?xml[^>]*\?>/, "").matchAll(/<(\/?)([\w:]+)[^>]*?(\/?)>/g)) {
+      if (self) continue;
+      if (close) expect(stack.pop()).toBe(name);
+      else stack.push(name!);
+    }
+    expect(stack).toEqual([]);
+  });
+
+  it("puts the newest build first, keeps the old items as written, and trims to the last 10", () => {
+    let feed: string | null = null;
+    for (const b of [3, 1, 2]) feed = writeAppcast({ existing: feed, item: item(b) });
+    expect(builds(feed!)).toEqual([3, 2, 1]);
+    expect(feed).toContain(item(1).trim());
+    for (let b = 4; b <= 14; b++) feed = writeAppcast({ existing: feed, item: item(b) });
+    expect(builds(feed!)).toEqual([14, 13, 12, 11, 10, 9, 8, 7, 6, 5]);
+    expect(builds(writeAppcast({ existing: feed, item: item(15), keep: 3 }))).toEqual([15, 14, 13]);
+  });
+
+  it("replaces an item with the same build instead of listing it twice", () => {
+    const feed = writeAppcast({ existing: writeAppcast({ item: item(5) }), item: item(5, "0.1.1") });
+    expect(builds(feed)).toEqual([5]);
+    expect(feed).toContain("0.1.1");
+    expect(feed).not.toContain("<sparkle:shortVersionString>0.1.0<");
+  });
+
+  it("reads build numbers from Sparkle 2 elements and older enclosure attributes", () => {
+    const old = '<rss><channel><item><enclosure url="x" sparkle:version="41" sparkle:shortVersionString="1.0"/></item><item><title>no build</title></item></channel></rss>';
+    expect(builds(old)).toEqual([41, null]);
+    expect(latestBuild(old)).toBe(41);
+    expect(latestBuild(writeAppcast({ existing: old, item: item(42) }))).toBe(42);
+    expect(builds(writeAppcast({ existing: old, item: item(42) }))).toEqual([42, 41]);
+    expect(latestBuild("")).toBe(0);
+    expect(latestBuild(null as unknown as string)).toBe(0);
+  });
+
+  it("numbers the next build from the live feed, --build, or 1", () => {
+    const feed = writeAppcast({ item: item(9) });
+    expect(nextBuild({ feed })).toEqual({ build: 10, source: "feed's latest build 9 + 1" });
+    expect(nextBuild({ feed, flag: "12" }).build).toBe(12);
+    expect(() => nextBuild({ feed, flag: "9" })).toThrow(/isn't newer than the feed's latest build 9/);
+    expect(nextBuild({ feed: null }).build).toBe(1);
+    expect(nextBuild({ feed: null, flag: "5" }).build).toBe(5);
+    expect(() => nextBuild({ feed: null, reachable: false })).toThrow(/--build 1/);
+    expect(nextBuild({ feed: null, reachable: false, flag: "3" }).build).toBe(3);
+    expect(() => nextBuild({ feed, flag: "x" })).toThrow(/whole number/);
+  });
+
+  it("uploads the immutable DMG first, then the no-cache appcast, to the climbos-updates bucket", () => {
+    expect(dmgKey("0.1.0", 7)).toBe("climbOS-0.1.0-7.dmg");
+    const plan = uploadPlan({ dmgPath: "/out/climbOS-0.1.0-7.dmg", dmgFile: "climbOS-0.1.0-7.dmg", appcastPath: "/out/appcast.xml" });
+    expect(plan.map((p) => p.key)).toEqual(["climbOS-0.1.0-7.dmg", APPCAST_KEY]);
+    expect(plan[0]!.url).toBe("https://updates.climbos.app/climbOS-0.1.0-7.dmg");
+    expect(plan[0]!.args).toEqual(["r2", "object", "put", `${BUCKET}/climbOS-0.1.0-7.dmg`, "--file", "/out/climbOS-0.1.0-7.dmg", "--content-type", "application/x-apple-diskimage", "--cache-control", "public, max-age=31536000, immutable", "--remote"]);
+    expect(plan[1]!.args).toEqual(["r2", "object", "put", "climbos-updates/appcast.xml", "--file", "/out/appcast.xml", "--content-type", "application/xml; charset=utf-8", "--cache-control", "no-cache", "--remote"]);
   });
 });
 
@@ -107,8 +210,14 @@ describe("Tauri config", () => {
     for (const e of ["allow-jit", "allow-unsigned-executable-memory", "disable-library-validation"]) expect(node).toContain(`com.apple.security.cs.${e}`);
   });
 
-  it("sets SUPublicEDKey and leaves the feed to the updater (no SUFeedURL)", () => {
+  it("points Sparkle at climbOS's own feed and updates silently", () => {
     expect(plist).toContain("<key>SUPublicEDKey</key>");
-    expect(plist).not.toContain("<key>SUFeedURL</key>");
+    expect(plist).toContain(`<key>SUFeedURL</key>\n  <string>${FEED_URL}</string>`);
+    expect(FEED_URL).toBe("https://updates.climbos.app/appcast.xml");
+    for (const k of ["SUEnableAutomaticChecks", "SUAutomaticallyUpdate", "SUAllowsAutomaticUpdates"]) expect(plist).toContain(`<key>${k}</key>\n  <true/>`);
+    expect(plist).toContain("<key>SUScheduledCheckInterval</key>\n  <integer>14400</integer>");
+    expect(plist).not.toMatch(/macloving/i);
+    const swift = readFileSync(join(mac, "src-tauri", "native", "Updates.swift"), "utf8");
+    expect(swift).not.toMatch(/feedURLString|macloving/i);
   });
 });
