@@ -25,7 +25,7 @@ export type SentRef = { providerMessageId: string | null; providerThreadId: stri
 export type MessageRef = { providerMessageId: string; providerThreadId: string | null; folder: Folder };
 
 export interface MailClient {
-  readonly provider: "gmail" | "outlook";
+  readonly provider: "gmail" | "outlook" | "yahoo";
   readonly address: string;
   /** Sends one RFC 5322 message. threadId keeps a Gmail reply in its thread. */
   send(raw: Buffer, opts: { threadId?: string | null; rfcMessageId: string }): Promise<SentRef>;

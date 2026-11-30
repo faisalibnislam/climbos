@@ -32,6 +32,8 @@ export type EngineDeps = {
   verify?: ((email: string) => Promise<Verdict>) | null;
   /** MX lookups for provider matching. */
   mx?: (domain: string) => Promise<string[]>;
+  /** Tests replace staff seed mailboxes' clients. */
+  seedClient?: (s: { id: string; provider: "gmail" | "outlook" | "yahoo"; address: string }) => MailClient;
   /** Labels and drafted answers. */
   ai?: OutreachAi | null;
   /** Queues a Graphile job (graphile_worker.add_job by default). */

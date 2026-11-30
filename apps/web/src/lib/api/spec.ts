@@ -488,6 +488,21 @@ export function buildOpenApi(serverUrl: string): Json {
         "deal.stage_changed",
         z.object({ id, title: z.string(), from: z.enum(DEAL_STAGES), to: z.enum(DEAL_STAGES), value_cents: z.number().int(), currency: z.string(), contact_id: id.nullable(), company_id: id.nullable(), closed_at: timestamp.nullable(), changed_at: timestamp }),
       ),
+      // Outreach (supabase/migrations/20261130270000_outreach_sending.sql). Business contact details only.
+      "outreach.email_sent": webhookPayload(
+        "outreach.email_sent",
+        z.object({ message_id: id, campaign_id: id.nullable(), contact_id: id.nullable(), to: z.string(), from: z.string(), kind: z.enum(["campaign", "subsequence", "reply"]), step: z.number().int().nullable(), variant: z.string().nullable(), sent_at: timestamp }),
+      ),
+      "outreach.reply_received": webhookPayload(
+        "outreach.reply_received",
+        z.object({ message_id: id, thread_id: id, campaign_id: id.nullable(), contact_id: id.nullable(), from: z.string(), subject: z.string().nullable(), received_at: timestamp }),
+      ),
+      "outreach.lead_interested": webhookPayload(
+        "outreach.lead_interested",
+        z.object({ thread_id: id, campaign_id: id.nullable(), contact_id: id.nullable(), email: z.string().nullable(), labelled_by: z.enum(["person", "climbos"]) }),
+      ),
+      "outreach.bounced": webhookPayload("outreach.bounced", z.object({ campaign_id: id, contact_id: id, email: z.string(), outcome: z.string().nullable() })),
+      "outreach.unsubscribed": webhookPayload("outreach.unsubscribed", z.object({ campaign_id: id, contact_id: id, email: z.string() })),
     },
     components: {
       securitySchemes: { apiKey: { type: "http", scheme: "bearer", bearerFormat: "cos_<64 hex characters>", description: "A workspace API key, issued by climbOS support." } },

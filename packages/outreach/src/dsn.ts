@@ -37,7 +37,11 @@ const ADDRESS_FAILURES = /\b(user unknown|unknown user|no such user|does not exi
 export function parseBounce(text: string): Bounce {
   const t = text.replace(/\r\n/g, "\n");
   const recipientRaw = field(t, "Final-Recipient") ?? field(t, "Original-Recipient");
-  const recipient = recipientRaw ? (recipientRaw.split(";").pop()?.trim().toLowerCase().replace(/^<|>$/g, "") ?? null) : (/\b([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\b(?=.{0,80}(wasn't delivered|couldn't be delivered|could not be delivered|address not found))/is.exec(t)?.[1]?.toLowerCase() ?? null);
+  const ADDR = "([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,})";
+  const FAILED = "(wasn't delivered|couldn't be delivered|could not be delivered|undeliverable|address not found)";
+  // Microsoft: "Your message to bob@x couldn't be delivered." Gmail: "Your message wasn't delivered to bob@x because ...".
+  const human = new RegExp(`\\b${ADDR}\\b(?=[\\s\\S]{0,80}${FAILED})`, "i").exec(t)?.[1] ?? new RegExp(`${FAILED}[\\s\\S]{0,40}?\\b${ADDR}`, "i").exec(t)?.[2];
+  const recipient = recipientRaw ? (recipientRaw.split(";").pop()?.trim().toLowerCase().replace(/^<|>$/g, "") ?? null) : (human?.toLowerCase() ?? null);
   const statusField = field(t, "Status");
   const code = (statusField && /([245]\.\d{1,3}\.\d{1,3})/.exec(statusField)?.[1]) ?? /\b[245]\d\d[ -]#?([245]\.\d{1,3}\.\d{1,3})\b/.exec(t)?.[1] ?? /\b([45]\.\d\.\d{1,3})\b/.exec(t)?.[1] ?? null;
   const diagnostic = field(t, "Diagnostic-Code");

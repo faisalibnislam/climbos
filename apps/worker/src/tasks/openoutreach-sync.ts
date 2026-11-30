@@ -966,7 +966,10 @@ export async function runOwnMailbox(deps: OpenOutreachDeps, ws: string, log: Log
       await q.query<OwnConn>(
         `select id, provider, external_id, secret_ciphertext, status::text as status from public.connections
          where workspace_id = $1 and provider in ('gmail', 'outlook') and status <> 'revoked' and secret_ciphertext is not null
-         order by updated_at desc limit 1`,
+         -- A workspace may now connect many mailboxes: legacy batches go out from the one they were approved for.
+         order by exists (select 1 from public.outreach_batches b where b.workspace_id = connections.workspace_id and b.engine = 'legacy'
+                          and b.channel = connections.provider and b.sender_address = connections.external_id and b.status in ('approved', 'sending')) desc,
+                  updated_at desc limit 1`,
         [ws],
       )
     ).rows[0],

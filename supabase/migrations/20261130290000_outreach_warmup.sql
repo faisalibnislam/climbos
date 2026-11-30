@@ -66,6 +66,9 @@ create table public.outreach_warmup_sends (
   provider_thread_id text check (provider_thread_id is null or char_length(provider_thread_id) <= 500),
   -- Where it landed in the recipient's mailbox, and what the recipient did.
   placement text check (placement is null or placement in ('inbox', 'spam', 'promotions', 'other', 'missing')),
+  -- The copy in the recipient's mailbox (for engaging with it and replying in its thread).
+  recipient_message_id text check (recipient_message_id is null or char_length(recipient_message_id) <= 500),
+  recipient_thread_id text check (recipient_thread_id is null or char_length(recipient_thread_id) <= 500),
   rescued boolean not null default false,
   opened boolean not null default false,
   important boolean not null default false,
@@ -86,7 +89,10 @@ alter table public.outreach_warmup_sends enable row level security;
 
 -- What an owner agreed to, word for word (shown on the opt-in dialog, packages/outreach WARMUP_CONSENT).
 alter table public.outreach_mailboxes
-  add column warmup_consent text check (warmup_consent is null or char_length(warmup_consent) <= 2000);
+  add column warmup_consent text check (warmup_consent is null or char_length(warmup_consent) <= 2000),
+  -- When this mailbox's next warm-up email is due (the worker spreads them over the day).
+  add column warmup_next_at timestamptz;
+alter table public.outreach_seed_mailboxes add column warmup_next_at timestamptz;
 
 -- ---------------------------------------------------------------------------
 -- 3. Opting in

@@ -694,12 +694,14 @@ describe("own mailbox", () => {
     expect((await batch(id)).last_error).toMatch(/Reconnect/);
     expect(await one({ userId: owner }, "select public.outreach_sending($1) as s", [ws])).toMatchObject({ s: { mode: "own", needs_reconnect: true } });
 
-    // A batch approved for this mailbox doesn't go out from another one.
+    // A workspace may now connect more mailboxes: the first one stays, and the
+    // legacy batch still goes out only from the mailbox it was approved for.
     await run({ userId: owner }, "select public.save_outreach_mailbox($1, 'gmail', 'other@acme.co.uk', '{}', $2)", [ws, seal("rt", KEY)]);
-    const other = fakeMailbox("other@acme.co.uk");
-    await own(other);
-    expect(other.sent).toHaveLength(0);
-    expect((await batch(id)).last_error).toMatch(/approved for a different mailbox/);
+    expect(await run(svc, "select external_id from public.connections where workspace_id = $1 order by external_id", [ws])).toEqual([{ external_id: "ann@acme.co.uk" }, { external_id: "other@acme.co.uk" }]);
+    const again = fakeMailbox("ann@acme.co.uk");
+    await own(again);
+    expect(again.sent.length).toBeGreaterThan(0);
+    expect(again.sent.every((s) => s.mail.fromAddress === "ann@acme.co.uk")).toBe(true);
   });
 
   it("re-seals a rotated Microsoft refresh token", async () => {

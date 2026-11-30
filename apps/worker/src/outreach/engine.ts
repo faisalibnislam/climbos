@@ -237,6 +237,7 @@ export async function sendNext(d: EngineDeps, mailboxId: string): Promise<SendOu
     const reply = await sendQueuedReply(d, m, getClient);
     if (reply) return reply;
     if (m.status !== "active") return { kind: "idle", why: "paused" };
+    if (m.next_send_at && new Date(m.next_send_at).getTime() > now.getTime()) return { kind: "idle", why: "not due" };
 
     const sender = await d.db.asService((q) => senderOf(q, m.workspace_id));
     const paused = await d.db.asService(async (q) => (await q.query<{ paused: boolean }>("select paused from public.outreach_settings where workspace_id = $1", [m.workspace_id])).rows[0]?.paused === true);
