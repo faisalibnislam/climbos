@@ -10,7 +10,8 @@ Data lives in `~/Library/Application Support/app.climbos.climbOS/` (override wit
 
 ```bash
 pnpm --filter @climbos/mac dev        # run the app (rebuilds the engine, serves the UI on 1420)
-pnpm --filter @climbos/mac build      # unsigned local build (src-tauri/target/release/bundle)
+pnpm --filter @climbos/mac build      # local build signed with Apple Development (src-tauri/target/release/bundle)
+pnpm --filter @climbos/mac build:install  # the same, copied to ~/Applications/climbOS Dev.app
 pnpm --filter @climbos/mac release    # signed release, dry run (see Releasing)
 npx vitest run apps/mac               # engine, UI and release-tooling tests
 ```
@@ -22,6 +23,16 @@ Not done yet: the sync service on Cloudflare, and every ported area.
 The app ships its own Node (the one the build runs with, Node 24, arm64) as a Tauri sidecar: `scripts/prepare-node.mjs` copies `process.execPath` to `src-tauri/binaries/node-aarch64-apple-darwin` (gitignored), and Tauri puts it at `Contents/MacOS/node`. The dev and build scripts run it, and `build.rs` runs it if the file is missing. The shell starts the engine with that Node, then `CLIMBOS_NODE`, then Homebrew's or the one on PATH. The engine starts the web app's server with the same Node (`process.execPath`).
 
 Hardened-runtime entitlements are in `src-tauri/entitlements/`: none for the app, and for Node `allow-jit` and `allow-unsigned-executable-memory` (V8) plus `disable-library-validation` (native addons such as DuckDB's `duckdb.node`; release.mjs signs those with our Developer ID too).
+
+## Signing local builds
+
+Every build is signed by team 7K32QQ2FX8, never ad hoc, so macOS keeps the app's privacy permissions (local network, files) and the Keychain keeps trusting it for stored secrets (directory connection passwords) from one rebuild to the next. Releases use "Developer ID Application: Abu Mohammad Faisal (7K32QQ2FX8)" (`scripts/release.mjs`, needed for teammates' Macs and notarization); every other build uses "Apple Development: Abu Mohammad Faisal (BM8PK4JCA2)" (`scripts/build-local.mjs`, what `pnpm build` runs).
+
+- Both sign the same way (`scripts/signing.mjs`): inside out, every Mach-O file in Resources (DuckDB's and PGlite's native modules, dylibs), the Node sidecar with `node.entitlements`, Sparkle's XPC services, Autoupdate, Updater.app and framework, then the app with `climbOS.entitlements`, all with the hardened runtime. Local builds skip the secure timestamp (it needs the network). `build-local.mjs` then checks `codesign --verify --deep --strict` and that the app and its Node are signed by the identity (`Authority=Apple Development: …`, `TeamIdentifier=7K32QQ2FX8`).
+- The identity is looked up by kind in `security find-identity -v -p codesigning`, and its team is read from the certificate (OU), so only team 7K32QQ2FX8's identities are ever used. Without one the build stops and says how to make it. `CLIMBOS_SIGN_IDENTITY` picks another of the team's identities (exact name or SHA-1), or `-` signs ad hoc (macOS then asks for permissions again after each build).
+- Options: `--debug` (a debug build), `--skip-web` (reuse `dist-web/` and `migrations/`), `--install` (copy to `~/Applications/climbOS Dev.app`; it refuses while that copy is running).
+- Permissions and Keychain access follow the signing identity, so the Apple Development build and an installed Developer ID release are different apps to macOS: each asks once.
+- `tauri dev` runs the unbundled binary and doesn't sign it (Sparkle and macOS permissions need the bundled app); running `npx tauri build` directly gives an unsigned build.
 
 ## Updates (Sparkle)
 

@@ -28,15 +28,16 @@
 // --publish: `wrangler r2 object put` the DMG, check it's served, then the appcast.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { prepareNode, NODE_MAJOR } from "./prepare-node.mjs";
 import { ACCOUNT, SPARKLE_BIN, checkSparkleKey, keychainKey } from "./check-sparkle-key.mjs";
+import { DEVELOPER_ID, TEAM, findIdentity, machOFiles, signApp } from "./signing.mjs";
 import { FEED_URL, KEEP, dmgKey, nextBuild, renderItem, uploadPlan, writeAppcast } from "./appcast.mjs";
 
-export const TEAM = "7K32QQ2FX8";
+export { TEAM };
 export const IDENTITY_NAME = `Developer ID Application: Abu Mohammad Faisal (${TEAM})`;
 export const BUNDLE_ID = "app.climbos.climbOS";
 export const NOTARY_PROFILE = process.env.NOTARY_PROFILE ?? "airly-notary";
@@ -44,7 +45,6 @@ export const NAME = "climbOS";
 const TARGET = "aarch64-apple-darwin";
 const MAC = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TAURI = join(MAC, "src-tauri");
-const ENTITLEMENTS = { app: join(TAURI, "entitlements", "climbOS.entitlements"), node: join(TAURI, "entitlements", "node.entitlements") };
 
 const step = (s) => console.log(`\n\x1b[1m▸ ${s}\x1b[0m`);
 const run = (cmd, args, o = {}) => execFileSync(cmd, args, { stdio: "inherit", maxBuffer: 256 * 1024 * 1024, ...o });
@@ -89,38 +89,6 @@ export function versionInfo() {
   return { version: tag.slice("mac-v".length), tag, annotated, notes };
 }
 
-/** The Developer ID Application identity's SHA-1 in the login keychain. */
-export function identity() {
-  const m = new RegExp(`([0-9A-F]{40}) "Developer ID Application: [^"]*\\(${TEAM}\\)"`).exec(read("security", ["find-identity", "-v", "-p", "codesigning"]).out);
-  if (!m) throw new Error(`No "Developer ID Application: … (${TEAM})" identity in the login keychain.`);
-  return m[1];
-}
-
-const MACHO = new Set(["feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "bebafeca"]);
-/** Whether a file is Mach-O code (a native addon, dylib or executable). Java classes share the fat magic; `file` decides. */
-export function isMachO(file) {
-  const fd = openSync(file, "r");
-  const buf = Buffer.alloc(4);
-  const n = readSync(fd, buf, 0, 4, 0);
-  closeSync(fd);
-  if (n < 4 || !MACHO.has(buf.toString("hex"))) return false;
-  return /Mach-O/.test(read("file", ["-b", file]).stdout);
-}
-
-/** Every Mach-O file under `dir` (symlinks aren't followed), deepest first so nested code is signed before its container. */
-export function machOFiles(dir) {
-  const found = [];
-  const walk = (d) => {
-    for (const e of readdirSync(d, { withFileTypes: true })) {
-      const p = join(d, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (e.isFile() && statSync(p).size >= 4 && isMachO(p)) found.push(p);
-    }
-  };
-  walk(dir);
-  return found.sort((a, b) => b.split("/").length - a.split("/").length);
-}
-
 /** Files that must never ship (a developer's secrets copied in by a build). */
 export function secretFiles(dir) {
   const found = [];
@@ -133,31 +101,6 @@ export function secretFiles(dir) {
   };
   walk(dir);
   return found;
-}
-
-/** Signs the app inside out with Developer ID, the hardened runtime and a secure timestamp. */
-export function signApp(app, id) {
-  const sign = (path, ...extra) => {
-    const r = read("codesign", ["--force", "--options", "runtime", "--timestamp", ...extra, "--sign", id, path]);
-    if (!r.ok) throw new Error(`codesign ${path}: ${r.out.trim()}`);
-  };
-  const resources = join(app, "Contents", "Resources");
-  const native = machOFiles(resources);
-  console.log(`Signing ${native.length} native files in Resources (addons, dylibs, executables)`);
-  for (const f of native) sign(f);
-  console.log("Signing the Node sidecar (node.entitlements)");
-  sign(join(app, "Contents", "MacOS", "node"), "--entitlements", ENTITLEMENTS.node);
-  // Sparkle's documented order for Developer ID (sparkle-project.org/documentation/sandboxing#code-signing).
-  const fw = join(app, "Contents", "Frameworks", "Sparkle.framework");
-  const b = join(fw, "Versions", "B");
-  console.log("Signing Sparkle (XPC services, Autoupdate, Updater.app, framework)");
-  sign(join(b, "XPCServices", "Installer.xpc"));
-  sign(join(b, "XPCServices", "Downloader.xpc"), "--preserve-metadata=entitlements");
-  sign(join(b, "Autoupdate"));
-  sign(join(b, "Updater.app"));
-  sign(fw);
-  console.log("Signing climbOS.app (climbOS.entitlements)");
-  sign(app, "--entitlements", ENTITLEMENTS.app);
 }
 
 /** Every check on the signed app; returns problems and notes. */
@@ -383,7 +326,8 @@ async function main() {
   const mode = opts.publish ? "release and publish" : opts.release ? "release, not published" : opts.notarize ? "dry run with notarization" : "dry run";
 
   step(`Checking (${mode})`);
-  const id = identity();
+  // Always Developer ID (teammates' Macs and notarization need it); CLIMBOS_SIGN_IDENTITY is for local builds only.
+  const { id } = findIdentity(DEVELOPER_ID);
   const { version, tag, annotated, notes: tagNotes } = versionInfo();
   const warnings = [];
   const blockers = [];

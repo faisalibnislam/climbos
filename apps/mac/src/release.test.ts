@@ -1,4 +1,4 @@
-// The release tooling (scripts/prepare-node.mjs, check-sparkle-key.mjs, appcast.mjs, release.mjs) and how the Tauri
+// The release tooling (scripts/prepare-node.mjs, check-sparkle-key.mjs, signing.mjs, appcast.mjs, release.mjs) and how the Tauri
 // config wires the bundled Node, Sparkle and the entitlements.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { releaseProblems, targetTriple } from "../scripts/prepare-node.mjs";
 import { PLACEHOLDER, compare, isEdKey } from "../scripts/check-sparkle-key.mjs";
-import { isMachO, machOFiles, parseArgs, secretFiles } from "../scripts/release.mjs";
+import { parseArgs, secretFiles } from "../scripts/release.mjs";
+import { APPLE_DEVELOPMENT, DEVELOPER_ID, TEAM, chooseIdentity, isMachO, machOFiles } from "../scripts/signing.mjs";
 import {
   APPCAST_KEY,
   BUCKET,
@@ -98,6 +99,34 @@ describe("release", () => {
     expect(secretFiles(d)).toEqual([join(d, "web", ".env.local")]);
   });
 
+});
+
+describe("signing identity", () => {
+  const list = [
+    { sha: "A".repeat(40), name: "Apple Development: Someone Else (ZZZZZZZZZZ)", team: "558GMKM4KY" },
+    { sha: "B".repeat(40), name: "Apple Distribution: Abu Mohammad Faisal (7K32QQ2FX8)", team: TEAM },
+    { sha: "C".repeat(40), name: "Developer ID Application: Abu Mohammad Faisal (7K32QQ2FX8)", team: TEAM },
+    { sha: "D".repeat(40), name: "Apple Development: Abu Mohammad Faisal (BM8PK4JCA2)", team: TEAM },
+    { sha: "E".repeat(40), name: "Developer ID Application: Emily Lien (MP3F2VY4AY)", team: "MP3F2VY4AY" },
+  ];
+
+  it("picks the team's identity of each kind by the certificate's team, not its name", () => {
+    expect(chooseIdentity({ kind: APPLE_DEVELOPMENT, list })).toEqual({ id: "D".repeat(40), name: "Apple Development: Abu Mohammad Faisal (BM8PK4JCA2)" });
+    expect(chooseIdentity({ kind: DEVELOPER_ID, list }).id).toBe("C".repeat(40));
+  });
+
+  it("never signs with another team's identity", () => {
+    expect(() => chooseIdentity({ kind: APPLE_DEVELOPMENT, list: list.filter((i) => i.team !== TEAM) })).toThrow(/No valid "Apple Development: …" identity of team 7K32QQ2FX8/);
+    expect(() => chooseIdentity({ kind: APPLE_DEVELOPMENT, list, override: "Apple Development: Someone Else (ZZZZZZZZZZ)" })).toThrow(/team 558GMKM4KY, not 7K32QQ2FX8/);
+    expect(() => chooseIdentity({ kind: APPLE_DEVELOPMENT, list, override: "E".repeat(40) })).toThrow(/not 7K32QQ2FX8/);
+    expect(() => chooseIdentity({ kind: APPLE_DEVELOPMENT, list, override: "missing" })).toThrow(/isn't a valid signing identity/);
+  });
+
+  it("takes CLIMBOS_SIGN_IDENTITY: another team identity by name or SHA-1, or - for ad hoc", () => {
+    expect(chooseIdentity({ kind: APPLE_DEVELOPMENT, list, override: "-" })).toEqual({ id: "-", name: "ad hoc", adhoc: true });
+    expect(chooseIdentity({ kind: APPLE_DEVELOPMENT, list, override: "c".repeat(40) }).name).toMatch(/^Developer ID Application/);
+    expect(chooseIdentity({ kind: APPLE_DEVELOPMENT, list, override: "Apple Distribution: Abu Mohammad Faisal (7K32QQ2FX8)" }).id).toBe("B".repeat(40));
+  });
 });
 
 const SIG = "pXo4WzcvGJxJ9VJ1W1N8n+3xVd0yS3iq2lBH0b8Hq5O0D4dyF6LtLwQmZ8j5Gq2kT5r1D1G2v6C1yH0m9b5lCg==";
