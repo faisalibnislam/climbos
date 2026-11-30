@@ -2,7 +2,7 @@
 // (supabase/migrations/20261129170000_billing.sql).
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
 let owner: string;
@@ -60,8 +60,12 @@ beforeAll(async () => {
   viewer = await createUser(db, "v@example.com");
   outsider = await createUser(db, "x@example.com");
   ws = await as(db, { userId: owner }, async (tx) => (await one<{ id: string }>(tx, "select public.create_workspace('Acme', 'acme') as id")).id);
-  other = await as(db, { userId: outsider }, async (tx) => (await one<{ id: string }>(tx, "select public.create_workspace('Other', 'other') as id")).id);
-  await service((tx) => tx.query("insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'viewer')", [ws, viewer]));
+  // One team: an Admin owns the second workspace and "viewer" is a Member;
+  // the outsider isn't on the team.
+  const admin = await createUser(db, "a@example.com");
+  await joinTeam(db, admin, "admin");
+  await joinTeam(db, viewer, "member");
+  other = await as(db, { userId: admin }, async (tx) => (await one<{ id: string }>(tx, "select public.create_workspace('Other', 'other') as id")).id);
 });
 
 beforeEach(async () => {
@@ -235,14 +239,16 @@ describe("billing events", () => {
 });
 
 describe("access", () => {
-  it("lets members read their workspace's billing and nobody else's", async () => {
+  it("lets everyone on the team read billing, and nobody else", async () => {
     await apply();
     const read = (userId: string) =>
       as(db, { userId }, async (tx) => ({
         subs: (await tx.query("select id from public.subscriptions")).rows.length,
         customers: (await tx.query("select workspace_id from public.billing_customers")).rows.length,
       }));
-    expect(await read(viewer)).toEqual({ subs: 1, customers: 1 });
+    const all = await read(owner);
+    expect(all.subs).toBeGreaterThan(0);
+    expect(await read(viewer)).toEqual(all);
     expect(await read(outsider)).toEqual({ subs: 0, customers: 0 });
   });
 

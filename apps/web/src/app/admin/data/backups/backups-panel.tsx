@@ -98,7 +98,7 @@ export function BackupsPanel() {
         ) : (
           <ul className="divide-y divide-line rounded-card border border-line">
             {data.backups.map((b) => (
-              <SnapshotRow key={b.id} b={b} busy={busy === `restore:${b.id}` || previewing?.startsWith(b.id) === true} onRestore={(ds) => void restore(b, ds)} />
+              <SnapshotRow key={b.id} b={b} owner={data.role === "owner"} busy={busy === `restore:${b.id}` || previewing?.startsWith(b.id) === true} onRestore={(ds) => void restore(b, ds)} />
             ))}
           </ul>
         )}
@@ -152,7 +152,7 @@ function BackupSettings({ initial }: { initial: { keep: number; nightly: boolean
   );
 }
 
-function SnapshotRow({ b, busy, onRestore }: { b: Backup; busy: boolean; onRestore: (datasetId: string | null) => void }) {
+function SnapshotRow({ b, owner, busy, onRestore }: { b: Backup; owner: boolean; busy: boolean; onRestore: (datasetId: string | null) => void }) {
   const [ds, setDs] = useState("");
   return (
     <li className="flex flex-wrap items-center gap-3 px-4 py-3">
@@ -174,9 +174,12 @@ function SnapshotRow({ b, busy, onRestore }: { b: Backup; busy: boolean; onResto
             </Button>
           </>
         ) : null}
-        <Button variant="danger" size="sm" pending={busy && !ds} onClick={() => onRestore(null)}>
-          Restore all…
-        </Button>
+        {/* Replacing the whole directory is for the Owner. */}
+        {owner ? (
+          <Button variant="danger" size="sm" pending={busy && !ds} onClick={() => onRestore(null)}>
+            Restore all…
+          </Button>
+        ) : null}
       </div>
     </li>
   );

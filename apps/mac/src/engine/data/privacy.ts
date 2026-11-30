@@ -153,8 +153,9 @@ export async function sendLicenceReminders(pg: LocalPg, today = new Date()): Pro
     const when = d.days < 0 ? "has ended" : d.days === 0 ? "ends today" : `ends in ${d.days} day${d.days === 1 ? "" : "s"}`;
     await pg.db.query(
       `select public.notify(m.workspace_id, 'data_licence', $1, $2, '/admin/data/privacy', 'user', a.user_id)
-       from public.platform_admins a
-       join lateral (select workspace_id from public.workspace_members wm where wm.user_id = a.user_id order by wm.created_at limit 1) m on true`,
+       from public.team_members a
+       join lateral (select workspace_id from public.workspace_members wm where wm.user_id = a.user_id order by wm.created_at limit 1) m on true
+       where a.role in ('owner', 'admin') and not public.is_user_suspended(a.user_id)`,
       [`The licence for ${d.source.slice(0, 80)} ${when}`, `${d.datasets} dataset${d.datasets === 1 ? "" : "s"} from this source. Renew it, or remove the data in Admin › Data › Privacy.`],
     );
     await pg.db.query("update public.data_licences set reminded_at = now() where source = $1", [d.source]);

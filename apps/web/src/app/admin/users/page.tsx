@@ -39,7 +39,7 @@ const columns: Column<AdminUser>[] = [
         sub={u.full_name ? u.email : undefined}
         tags={
           <>
-            {u.admin_role ? <Pill tone="info">Staff, {u.admin_role}</Pill> : null}
+            {u.admin_role ? <Pill tone={u.admin_role === "member" ? "neutral" : "info"}>{u.admin_role === "owner" ? "Owner" : u.admin_role === "admin" ? "Admin" : "Member"}</Pill> : null}
             {u.suspended_at ? <Pill tone="bad">Suspended</Pill> : null}
           </>
         }

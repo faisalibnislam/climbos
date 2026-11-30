@@ -2,7 +2,7 @@
 // export and the enrichment job kinds (supabase/migrations/20261129140000_leads_depth.sql).
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 import type { CompanyEnrichment } from "../packages/leads/src/people";
 import { createDatabase, type Database, type Queryable } from "../apps/worker/src/db";
 import { createLog } from "../apps/worker/src/log";
@@ -15,6 +15,7 @@ let owner: string;
 let editor: string;
 let viewer: string;
 let rival: string;
+let outsider: string;
 let ws: string;
 let rivalWs: string;
 let company: string;
@@ -32,7 +33,10 @@ beforeAll(async () => {
   editor = await createUser(db, "e@example.com");
   viewer = await createUser(db, "v@example.com");
   rival = await createUser(db, "r@example.com");
+  outsider = await createUser(db, "x@example.com");
   ws = await newWorkspace(owner, "acme");
+  // The owner is the team's Owner; the rival an Admin on the same team, the editor and viewer Members, the outsider on none.
+  await joinTeam(db, rival, "admin");
   rivalWs = await newWorkspace(rival, "rival");
   await as(db, { role: "service_role" }, async (tx) => {
     await tx.query("insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'editor'), ($1, $3, 'viewer')", [ws, editor, viewer]);
@@ -54,14 +58,14 @@ describe("enrichment runs and log", () => {
     await as(db, { userId: editor }, (tx) => tx.query("update public.enrichment_runs set status = 'done', cost_credits = 2, finished_at = now() where id = $1", [run.id]));
     const seen = await as(db, { userId: viewer }, async (tx) => (await tx.query("select source from public.enrichment_log order by id")).rows);
     expect(seen).toEqual([{ source: "website" }, { source: "bettercontact" }]);
-    expect(await as(db, { userId: rival }, async (tx) => (await tx.query("select * from public.enrichment_log")).rows.length)).toBe(0);
+    expect(await as(db, { userId: outsider }, async (tx) => (await tx.query("select * from public.enrichment_log")).rows.length)).toBe(0);
     expect((await one<{ n: number }>(viewer, "select public.enrichment_paid_this_month($1) as n", [ws])).n).toBe(2);
-    expect((await one<{ n: number }>(rival, "select public.enrichment_paid_this_month($1) as n", [ws])).n).toBe(0);
+    expect((await one<{ n: number }>(outsider, "select public.enrichment_paid_this_month($1) as n", [ws])).n).toBe(0);
   });
 
-  it("keeps viewers from writing and stops cross-workspace links", async () => {
+  it("keeps outsiders from writing and stops cross-workspace links", async () => {
     await expect(
-      as(db, { userId: viewer }, (tx) => tx.query("insert into public.enrichment_runs (workspace_id, company_id) values ($1, $2)", [ws, company])),
+      as(db, { userId: outsider }, (tx) => tx.query("insert into public.enrichment_runs (workspace_id, company_id) values ($1, $2)", [ws, company])),
     ).rejects.toThrow(/row-level security/);
     await expect(
       as(db, { userId: rival }, (tx) => tx.query("insert into public.enrichment_runs (workspace_id, company_id) values ($1, $2)", [rivalWs, company])),
@@ -112,7 +116,7 @@ describe("lead settings", () => {
     const s = await one<{ allow_paid_lookups: boolean; target_tech: string[] }>(viewer, "select * from public.lead_settings where workspace_id = $1", [ws]);
     expect(s).toMatchObject({ allow_paid_lookups: true, target_tech: ["WordPress"] });
     await expect(
-      as(db, { userId: viewer }, (tx) => tx.query("update public.lead_settings set target_tech = '{}' where workspace_id = $1 returning 1", [ws])).then((r) => r.rows.length),
+      as(db, { userId: outsider }, (tx) => tx.query("update public.lead_settings set target_tech = '{}' where workspace_id = $1 returning 1", [ws])).then((r) => r.rows.length),
     ).resolves.toBe(0);
   });
 });
@@ -132,7 +136,7 @@ describe("lists", () => {
       as(db, { userId: owner }, (tx) => tx.query("insert into public.lead_list_members (list_id, company_id, workspace_id) values ($1, $2, $3)", [filterList.id, company, ws])),
     ).rejects.toThrow(/hand-picked lists/);
     expect(await as(db, { userId: viewer }, async (tx) => (await tx.query("select * from public.lead_lists")).rows.length)).toBe(2);
-    expect(await as(db, { userId: rival }, async (tx) => (await tx.query("select * from public.lead_lists")).rows.length)).toBe(0);
+    expect(await as(db, { userId: outsider }, async (tx) => (await tx.query("select * from public.lead_lists")).rows.length)).toBe(0);
   });
 });
 
@@ -147,7 +151,7 @@ describe("imports and export", () => {
       (await tx.query<{ full_name: string }>("select full_name from public.contacts_not_suppressed($1) order by full_name", [ws])).rows.map((r) => r.full_name),
     );
     expect(names).toEqual(["Ana Lee", "Cy", "No Email"]);
-    const rivalNames = await as(db, { userId: rival }, async (tx) => (await tx.query("select * from public.contacts_not_suppressed($1)", [ws])).rows.length);
+    const rivalNames = await as(db, { userId: outsider }, async (tx) => (await tx.query("select * from public.contacts_not_suppressed($1)", [ws])).rows.length);
     expect(rivalNames).toBe(0);
   });
 });
@@ -166,7 +170,7 @@ describe("enrichment jobs", () => {
       expect((await enqueue(editor, kind, payload)).id).toMatch(/^[0-9a-f-]{36}$/);
     }
     await expect(enqueue(editor, "drop_tables", {})).rejects.toThrow(/Unknown kind/);
-    await expect(enqueue(viewer, "enrich_company", { company_id: company })).rejects.toThrow(/Only owners and editors/);
+    await expect(enqueue(outsider, "enrich_company", { company_id: company })).rejects.toThrow(/Only owners and editors/);
   });
 
   it("limits bulk enrichment to 150 companies", async () => {

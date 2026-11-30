@@ -1,11 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
 let owner: string;
 let viewer: string;
 let rival: string;
+let outsider: string;
 let ws: string;
 let rivalWs: string;
 let contact: string;
@@ -20,7 +21,10 @@ beforeAll(async () => {
   owner = await createUser(db, "o@example.com");
   viewer = await createUser(db, "v@example.com");
   rival = await createUser(db, "r@example.com");
+  outsider = await createUser(db, "x@example.com");
   ws = (await q<{ id: string }>(owner, "select public.create_workspace('Acme','acme') as id"))[0]!.id;
+  // The owner's first workspace made them the team's Owner; the rival is an Admin on the same team, the viewer a Member, the outsider on no team.
+  await joinTeam(db, rival, "admin");
   rivalWs = (await q<{ id: string }>(rival, "select public.create_workspace('Rival','rival') as id"))[0]!.id;
   await as(db, { role: "service_role" }, (tx) => tx.query("insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'viewer')", [ws, viewer]));
   contact = (await q<{ id: string }>(owner, "insert into public.contacts (workspace_id, email, kind) values ($1, 'ana@example.com', 'consumer') returning id", [ws]))[0]!.id;
@@ -30,7 +34,7 @@ beforeAll(async () => {
 });
 
 describe("feedback", () => {
-  it("lets members read and editors write, inside their workspace only", async () => {
+  it("lets everyone on the team read and write, and nobody else", async () => {
     const [row] = await q<{ id: string; added_by: string; language: string; themes: string[] }>(
       owner,
       "insert into public.feedback (workspace_id, source, text, rating, sentiment, themes, contact_id) values ($1, 'review', 'Slow delivery', 2, -0.4588, array['delivery'], $2) returning id, added_by, language, themes",
@@ -38,11 +42,14 @@ describe("feedback", () => {
     );
     expect(row).toMatchObject({ added_by: owner, language: "en", themes: ["delivery"] });
     expect(await q(viewer, "select id from public.feedback where id = $1", [row!.id])).toHaveLength(1);
-    expect(await q(rival, "select id from public.feedback where id = $1", [row!.id])).toHaveLength(0);
-    await expect(q(viewer, "insert into public.feedback (workspace_id, text) values ($1, 'Hi')", [ws])).rejects.toThrow(/row-level security/);
-    await expect(q(rival, "insert into public.feedback (workspace_id, text) values ($1, 'Hi')", [ws])).rejects.toThrow(/row-level security/);
-    expect(await q(viewer, "update public.feedback set text = 'x' where id = $1 returning id", [row!.id])).toHaveLength(0);
-    expect(await q(viewer, "delete from public.feedback where id = $1 returning id", [row!.id])).toHaveLength(0);
+    expect(await q(rival, "select id from public.feedback where id = $1", [row!.id])).toHaveLength(1);
+    expect(await q(outsider, "select id from public.feedback where id = $1", [row!.id])).toHaveLength(0);
+    // Members (once viewers) write too.
+    const [mine] = await q<{ id: string }>(viewer, "insert into public.feedback (workspace_id, text) values ($1, 'Hi') returning id", [ws]);
+    expect(await q(viewer, "delete from public.feedback where id = $1 returning id", [mine!.id])).toHaveLength(1);
+    await expect(q(outsider, "insert into public.feedback (workspace_id, text) values ($1, 'Hi')", [ws])).rejects.toThrow(/row-level security/);
+    expect(await q(outsider, "update public.feedback set text = 'x' where id = $1 returning id", [row!.id])).toHaveLength(0);
+    expect(await q(outsider, "delete from public.feedback where id = $1 returning id", [row!.id])).toHaveLength(0);
     await expect(as(db, { role: "anon" }, (tx) => tx.query("select * from public.feedback"))).rejects.toThrow(/permission denied/);
   });
 
@@ -85,8 +92,7 @@ describe("feedback", () => {
     const audit = await q<{ details: { rows: number } }>(owner, "select details from public.audit_log where workspace_id = $1 and action = 'feedback.imported' order by created_at", [ws]);
     expect(audit.map((a) => a.details.rows)).toEqual([3, 1]);
 
-    await expect(q(viewer, "select public.import_feedback($1, $2)", [ws, rows])).rejects.toThrow(/Only owners and editors/);
-    await expect(q(rival, "select public.import_feedback($1, $2)", [ws, rows])).rejects.toThrow(/Only owners and editors/);
+    await expect(q(outsider, "select public.import_feedback($1, $2)", [ws, rows])).rejects.toThrow(/Only owners and editors/);
     await expect(q(owner, "select public.import_feedback($1, $2)", [ws, JSON.stringify([{ text: "x", contact_id: rivalContact }])])).rejects.toThrow(/another workspace/);
     await expect(q(owner, "select public.import_feedback($1, $2)", [ws, JSON.stringify(Array.from({ length: 2001 }, () => ({ text: "x" })))])).rejects.toThrow(/2,000/);
     await expect(as(db, { role: "anon" }, (tx) => tx.query("select public.import_feedback($1, $2)", [ws, rows]))).rejects.toThrow(/permission denied/);
@@ -102,13 +108,13 @@ describe("feedback", () => {
     expect((await q<{ n: number }>(owner, "select public.set_feedback_analysis($1, $2) as n", [ws, rows]))[0]!.n).toBe(1);
     expect((await q<{ n: number }>(owner, "select public.set_feedback_analysis($1, $2) as n", [ws, rows]))[0]!.n).toBe(0);
     expect((await q<{ themes: string[] }>(rival, "select themes from public.feedback where id = $1", [r!.id]))[0]!.themes).toEqual([]);
-    await expect(q(viewer, "select public.set_feedback_analysis($1, $2)", [ws, rows])).rejects.toThrow(/Only owners and editors/);
+    await expect(q(outsider, "select public.set_feedback_analysis($1, $2)", [ws, rows])).rejects.toThrow(/Only owners and editors/);
   });
 
   it("audits deletes", async () => {
     const [row] = await q<{ id: string }>(owner, "insert into public.feedback (workspace_id, source, text) values ($1, 'support', 'Refund please') returning id", [ws]);
     expect(await q(owner, "delete from public.feedback where id = $1 returning id", [row!.id])).toHaveLength(1);
-    const audit = await q<{ target_id: string; details: { source: string }; actor_id: string }>(owner, "select target_id, details, actor_id from public.audit_log where action = 'feedback.deleted'", []);
+    const audit = await q<{ target_id: string; details: { source: string }; actor_id: string }>(owner, "select target_id, details, actor_id from public.audit_log where action = 'feedback.deleted' and target_id = $1", [row!.id]);
     expect(audit).toEqual([{ target_id: row!.id, details: { source: "support" }, actor_id: owner }]);
   });
 
@@ -123,7 +129,7 @@ describe("feedback", () => {
 describe("customer snapshots", () => {
   const data = JSON.stringify({ segments: [], cohorts: { rows: [] } });
 
-  it("lets editors save one per connection and members read it", async () => {
+  it("lets the team save one per connection and read it, and nobody else", async () => {
     await q(owner, "insert into public.customer_snapshots (connection_id, workspace_id, orders, customers, currency, data) values ($1, $2, 10, 4, 'GBP', $3)", [conn, ws, data]);
     await q(
       owner,
@@ -132,9 +138,9 @@ describe("customer snapshots", () => {
     );
     const rows = await q<{ orders: number; computed_by: string }>(viewer, "select orders, computed_by from public.customer_snapshots", []);
     expect(rows).toEqual([{ orders: 12, computed_by: owner }]);
-    expect(await q(rival, "select * from public.customer_snapshots where workspace_id = $1", [ws])).toHaveLength(0);
-    await expect(q(viewer, "insert into public.customer_snapshots (connection_id, workspace_id, orders, customers, data) values ($1, $2, 1, 1, '{}')", [conn, ws])).rejects.toThrow(/row-level security/);
-    expect(await q(viewer, "delete from public.customer_snapshots where connection_id = $1 returning connection_id", [conn])).toHaveLength(0);
+    expect(await q(outsider, "select * from public.customer_snapshots where workspace_id = $1", [ws])).toHaveLength(0);
+    await expect(q(outsider, "insert into public.customer_snapshots (connection_id, workspace_id, orders, customers, data) values ($1, $2, 1, 1, '{}')", [conn, ws])).rejects.toThrow(/row-level security/);
+    expect(await q(outsider, "delete from public.customer_snapshots where connection_id = $1 returning connection_id", [conn])).toHaveLength(0);
   });
 
   it("rejects another workspace's connection and bad data", async () => {

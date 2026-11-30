@@ -34,6 +34,7 @@ const localInput = (d: Date) => {
 export function Conversation({
   slug,
   canEdit,
+  canSend,
   thread: t,
   messages,
   labels,
@@ -43,6 +44,7 @@ export function Conversation({
 }: {
   slug: string;
   canEdit: boolean;
+  canSend: boolean;
   thread: Thread;
   messages: Message[];
   labels: LabelOption[];
@@ -176,7 +178,7 @@ export function Conversation({
         ))}
       </ol>
 
-      <Composer slug={slug} thread={t} disabled={!canEdit || optedOut || mailbox?.status === "error"} reason={!canEdit ? "Viewers can't reply. Ask an owner or editor." : optedOut ? "This person asked not to be emailed." : mailbox?.status === "error" ? `Sign in to ${mailbox.address} again to reply from it.` : null} />
+      <Composer slug={slug} thread={t} canSend={canSend} disabled={!canEdit || optedOut || mailbox?.status === "error"} reason={!canEdit ? "Viewers can't reply. Ask an owner or editor." : optedOut ? "This person asked not to be emailed." : mailbox?.status === "error" ? `Sign in to ${mailbox.address} again to reply from it.` : null} />
     </div>
   );
 }
@@ -211,7 +213,7 @@ function MessageCard({ m }: { m: Message }) {
   );
 }
 
-function Composer({ slug, thread: t, disabled, reason }: { slug: string; thread: Thread; disabled: boolean; reason: string | null }) {
+function Composer({ slug, thread: t, canSend, disabled, reason }: { slug: string; thread: Thread; canSend: boolean; disabled: boolean; reason: string | null }) {
   const id = useId();
   const [body, setBody] = useState(t.draft_body ?? "");
   const [ai, setAi] = useState(t.draft_source === "ai");
@@ -227,7 +229,7 @@ function Composer({ slug, thread: t, disabled, reason }: { slug: string; thread:
       className="flex flex-col gap-2 border-t border-line px-4 py-3 sm:px-5"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!body.trim()) return;
+        if (!body.trim() || !canSend) return;
         start(async () => {
           const r = await sendReply(slug, t.id, body, key);
           if ("error" in r) toast(r.error, { tone: "error" });
@@ -266,10 +268,16 @@ function Composer({ slug, thread: t, disabled, reason }: { slug: string; thread:
         className={`${textareaClass} resize-none`}
       />
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs text-fg-2">Sent from the same mailbox, in this thread. Your signature is added.</p>
-        <Button type="submit" disabled={pending || !body.trim()}>
-          Send reply
-        </Button>
+        {canSend ? (
+          <>
+            <p className="text-xs text-fg-2">Sent from the same mailbox, in this thread. Your signature is added.</p>
+            <Button type="submit" disabled={pending || !body.trim()}>
+              Send reply
+            </Button>
+          </>
+        ) : (
+          <p className="text-xs text-fg-2">Your draft is saved here. Ask an Owner or Admin to send it.</p>
+        )}
       </div>
     </form>
   );

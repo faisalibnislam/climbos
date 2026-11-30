@@ -600,11 +600,12 @@ export function dataRpcOverrides(deps: DataRpcDeps): Map<string, RpcOverride> {
   };
 
   const backupRestore: RpcOverride = async (a, caller) => {
-    const me = await manager(caller);
+    const ds = a.dataset_id ? uuid(a.dataset_id) : null;
+    // Restoring everything replaces the whole team's directory: the Owner only.
+    const me = await manager(caller, !ds);
     const id = str(a.backup_id, 40) ?? "";
     const b = readBackup(dataDir, id);
     if (!b) throw new RestError(404, "P0002", "That snapshot isn't on this Mac any more.");
-    const ds = a.dataset_id ? uuid(a.dataset_id) : null;
     if (ds && (await busy(ds))) throw bad("This dataset is busy with another job. Wait for it to finish.");
     const { jobId } = await queueDataJob(pg, {
       kind: "data_backup_restore",

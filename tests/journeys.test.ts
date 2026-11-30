@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
 let owner: string;
-let editor: string;
-let viewer: string;
+let member: string;
+let outsider: string;
 let rival: string;
 let ws: string;
 let rivalWs: string;
@@ -25,14 +25,14 @@ const KEY = (n: number) => n.toString(16).padStart(64, "0");
 beforeAll(async () => {
   db = await freshDatabase();
   owner = await createUser(db, "o@example.com");
-  editor = await createUser(db, "e@example.com");
-  viewer = await createUser(db, "v@example.com");
+  member = await createUser(db, "e@example.com");
+  // Not on the team.
+  outsider = await createUser(db, "v@example.com");
   rival = await createUser(db, "r@example.com");
   ws = await newWorkspace(owner, "acme");
+  await joinTeam(db, rival, "admin");
   rivalWs = await newWorkspace(rival, "rival");
-  await as(db, { role: "service_role" }, (tx) =>
-    tx.query("insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'editor'), ($1, $3, 'viewer')", [ws, editor, viewer]),
-  );
+  await joinTeam(db, member, "member");
   journey = (
     await one<{ id: string }>(
       { userId: owner },
@@ -53,8 +53,8 @@ beforeAll(async () => {
 });
 
 describe("journeys", () => {
-  it("keeps other workspaces out", async () => {
-    const seen = await as(db, { userId: rival }, async (tx) => ({
+  it("keeps people outside the team out, and other workspaces' rows apart", async () => {
+    const seen = await as(db, { userId: outsider }, async (tx) => ({
       journeys: (await tx.query("select id from public.journeys")).rows.length,
       steps: (await tx.query("select id from public.journey_steps")).rows.length,
     }));
@@ -65,26 +65,28 @@ describe("journeys", () => {
       ),
     ).rejects.toThrow(/another workspace/);
     await expect(
-      as(db, { userId: rival }, (tx) => tx.query("select public.request_journey_activation($1)", [journey])),
+      as(db, { userId: outsider }, (tx) => tx.query("select public.request_journey_activation($1)", [journey])),
     ).rejects.toThrow(/not found/);
   });
 
-  it("lets viewers read but not edit", async () => {
-    const n = await as(db, { userId: viewer }, async (tx) => (await tx.query("select id from public.journeys")).rows.length);
-    expect(n).toBe(1);
+  it("lets people outside the team neither read nor edit", async () => {
+    const n = await as(db, { userId: outsider }, async (tx) => (await tx.query("select id from public.journeys")).rows.length);
+    expect(n).toBe(0);
+    // Every Member works in every workspace.
+    expect(await as(db, { userId: member }, async (tx) => (await tx.query("select id from public.journeys")).rows.length)).toBe(1);
     await expect(
-      as(db, { userId: viewer }, (tx) => tx.query("insert into public.journeys (workspace_id, name) values ($1, 'Nope')", [ws])),
+      as(db, { userId: outsider }, (tx) => tx.query("insert into public.journeys (workspace_id, name) values ($1, 'Nope')", [ws])),
     ).rejects.toThrow(/row-level security/);
-    const updated = await as(db, { userId: viewer }, async (tx) => (await tx.query("update public.journey_steps set body = 'hacked' returning id")).rows.length);
+    const updated = await as(db, { userId: outsider }, async (tx) => (await tx.query("update public.journey_steps set body = 'hacked' returning id")).rows.length);
     expect(updated).toBe(0);
     await expect(
-      as(db, { userId: viewer }, (tx) =>
-        tx.query("insert into public.journey_enrollments (workspace_id, journey_id, contact_id, created_by) values ($1, $2, $3, $4)", [ws, journey, contact, viewer]),
+      as(db, { userId: outsider }, (tx) =>
+        tx.query("insert into public.journey_enrollments (workspace_id, journey_id, contact_id, created_by) values ($1, $2, $3, $4)", [ws, journey, contact, outsider]),
       ),
     ).rejects.toThrow(/row-level security/);
     await expect(
-      as(db, { userId: viewer }, (tx) => tx.query("select public.request_journey_activation($1)", [journey])),
-    ).rejects.toThrow(/owners and editors/);
+      as(db, { userId: outsider }, (tx) => tx.query("select public.request_journey_activation($1)", [journey])),
+    ).rejects.toThrow(/not found/);
   });
 
   it("can't be switched on directly", async () => {
@@ -98,35 +100,35 @@ describe("journeys", () => {
     ).rejects.toThrow(/permission denied/);
   });
 
-  it("goes live only when an owner or editor approves the exact content", async () => {
-    const appr = (await one<{ id: string }>({ userId: editor }, "select public.request_journey_activation($1) as id", [journey])).id;
+  it("goes live only when an Owner or Admin approves the exact content", async () => {
+    const appr = (await one<{ id: string }>({ userId: member }, "select public.request_journey_activation($1) as id", [journey])).id;
     expect(await status()).toBe("draft");
-    const a = await one<{ kind: string; status: string }>({ userId: viewer }, "select kind, status from public.approvals where id = $1", [appr]);
+    const a = await one<{ kind: string; status: string }>({ userId: member }, "select kind, status from public.approvals where id = $1", [appr]);
     expect(a).toEqual({ kind: "journey.activate", status: "pending" });
 
-    // Viewers can't approve.
+    // Members ask; they can't approve.
     await expect(
-      as(db, { userId: viewer }, (tx) => tx.query("select public.decide_approval($1, true)", [appr])),
-    ).rejects.toThrow(/owners and editors/);
+      as(db, { userId: member }, (tx) => tx.query("select public.decide_approval($1, true)", [appr])),
+    ).rejects.toThrow(/Only an Owner or Admin can approve/);
     expect(await status()).toBe("draft");
 
     // Editing after the request expires it.
-    await as(db, { userId: editor }, (tx) => tx.query("update public.journey_steps set body = 'Changed {{firstName}}' where journey_id = $1", [journey]));
+    await as(db, { userId: member }, (tx) => tx.query("update public.journey_steps set body = 'Changed {{firstName}}' where journey_id = $1", [journey]));
     const expired = await one<{ status: string }>({ userId: owner }, "select status from public.approvals where id = $1", [appr]);
     expect(expired.status).toBe("expired");
     await expect(as(db, { userId: owner }, (tx) => tx.query("select public.decide_approval($1, true)", [appr]))).rejects.toThrow(/already decided/);
     expect(await status()).toBe("draft");
 
     // A fresh request approved by the owner turns it on.
-    const appr2 = (await one<{ id: string }>({ userId: editor }, "select public.request_journey_activation($1) as id", [journey])).id;
+    const appr2 = (await one<{ id: string }>({ userId: member }, "select public.request_journey_activation($1) as id", [journey])).id;
     await as(db, { userId: owner }, (tx) => tx.query("select public.decide_approval($1, true)", [appr2]));
     expect(await status()).toBe("active");
 
     // Active journeys are locked until paused.
     await expect(
-      as(db, { userId: editor }, (tx) => tx.query("update public.journey_steps set body = 'x' where journey_id = $1", [journey])),
+      as(db, { userId: member }, (tx) => tx.query("update public.journey_steps set body = 'x' where journey_id = $1", [journey])),
     ).rejects.toThrow(/Pause the journey/);
-    await as(db, { userId: editor }, (tx) => tx.query("select public.pause_journey($1, 'Checking copy')", [journey]));
+    await as(db, { userId: member }, (tx) => tx.query("select public.pause_journey($1, 'Checking copy')", [journey]));
     expect(await status()).toBe("paused");
   });
 
@@ -143,8 +145,8 @@ describe("journeys", () => {
   it("lets only the service role claim due enrollments", async () => {
     const appr = (await one<{ id: string }>({ userId: owner }, "select public.request_journey_activation($1) as id", [journey])).id;
     await as(db, { userId: owner }, (tx) => tx.query("select public.decide_approval($1, true)", [appr]));
-    await as(db, { userId: editor }, (tx) =>
-      tx.query("insert into public.journey_enrollments (workspace_id, journey_id, contact_id, created_by) values ($1, $2, $3, $4)", [ws, journey, contact, editor]),
+    await as(db, { userId: member }, (tx) =>
+      tx.query("insert into public.journey_enrollments (workspace_id, journey_id, contact_id, created_by) values ($1, $2, $3, $4)", [ws, journey, contact, member]),
     );
     await expect(as(db, { userId: owner }, (tx) => tx.query("select * from public.claim_due_enrollments(10, 60)"))).rejects.toThrow(/permission denied/);
     const first = await as(db, { role: "service_role" }, async (tx) => (await tx.query("select * from public.claim_due_enrollments(10, 60)")).rows.length);
@@ -171,7 +173,7 @@ describe("journeys", () => {
         tx.query("insert into public.message_receipts (workspace_id, channel, to_address, idempotency_key, status) values ($1, 'email', 'x@y.z', $2, 'skipped')", [ws, KEY(3)]),
       ),
     ).rejects.toThrow(/check constraint/);
-    const rivalSees = await as(db, { userId: rival }, async (tx) => (await tx.query("select id from public.message_receipts")).rows.length);
+    const rivalSees = await as(db, { userId: outsider }, async (tx) => (await tx.query("select id from public.message_receipts")).rows.length);
     expect(rivalSees).toBe(0);
   });
 
@@ -193,7 +195,7 @@ describe("journeys", () => {
     ).rejects.toThrow(/permission denied/);
   });
 
-  it("unsubscribes through the public path and can't be undone by an editor", async () => {
+  it("unsubscribes through the public path and can't be undone by a member", async () => {
     const other = (
       await one<{ id: string }>({ userId: owner }, "insert into public.contacts (workspace_id, email, consent) values ($1, 'Bo@Example.com', 'opted_in') returning id", [ws])
     ).id;

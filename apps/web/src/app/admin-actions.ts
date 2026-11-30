@@ -39,7 +39,7 @@ async function run(fn: string, args: Record<string, unknown>, ok: string): Promi
 }
 
 export async function claimFirstAdmin(): Promise<FormState> {
-  return run("claim_first_admin", {}, "You're now a platform owner.");
+  return run("claim_first_admin", {}, "You're now the team's Owner.");
 }
 
 // ---------------------------------------------------------------------------
@@ -151,19 +151,6 @@ export async function saveSetting(_: FormState, fd: FormData): Promise<FormState
     return { error: "The value must be valid JSON, for example true, 100 or {\"pro\": 5000}." };
   }
   return run("admin_set_setting", { key_in: key, value_in: value }, "Setting saved.");
-}
-
-export async function addAdmin(_: FormState, fd: FormData): Promise<FormState> {
-  const email = text(fd, "email", 200).toLowerCase();
-  if (!EMAIL.test(email)) return { error: "Enter a valid email address." };
-  const role = text(fd, "role", 10) === "owner" ? "owner" : "support";
-  return run("admin_add_admin", { target_email: email, new_role: role }, `${email} is now ${role === "owner" ? "an owner" : "support"}.`);
-}
-
-export async function removeAdmin(_: FormState, fd: FormData): Promise<FormState> {
-  const target = id(fd);
-  if (!target) return { error: "Admin not found." };
-  return run("admin_remove_admin", { target }, "Admin removed.");
 }
 
 // ---------------------------------------------------------------------------

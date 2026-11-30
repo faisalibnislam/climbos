@@ -1,11 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
 let owner: string;
 let viewer: string;
 let rival: string;
+let outsider: string;
 let ws: string;
 let rivalWs: string;
 
@@ -20,7 +21,10 @@ beforeAll(async () => {
   owner = await createUser(db, "o@example.com");
   viewer = await createUser(db, "v@example.com");
   rival = await createUser(db, "r@example.com");
+  outsider = await createUser(db, "x@example.com");
   ws = (await q<{ id: string }>({ userId: owner }, "select public.create_workspace('Acme','acme') as id"))[0]!.id;
+  // The owner is the team's Owner; the rival an Admin on the same team, the viewer a Member, the outsider on none.
+  await joinTeam(db, rival, "admin");
   rivalWs = (await q<{ id: string }>({ userId: rival }, "select public.create_workspace('Rival','rival') as id"))[0]!.id;
   await svc("insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'viewer')", [ws, viewer]);
 
@@ -57,8 +61,8 @@ describe("search_workspace", () => {
     expect(hits.some((h) => h.title.includes("Rival"))).toBe(false);
   });
 
-  it("returns nothing to non-members and to anon", async () => {
-    expect(await search(rival, ws, "orbit")).toHaveLength(0);
+  it("returns nothing to people who aren't on the team, and to anon", async () => {
+    expect(await search(outsider, ws, "orbit")).toHaveLength(0);
     await expect(q({ role: "anon" }, "select * from public.search_workspace($1, 'orbit')", [ws])).rejects.toThrow(/permission denied/);
   });
 
@@ -80,18 +84,21 @@ describe("search_workspace", () => {
 });
 
 describe("my_workspace_summaries", () => {
-  it("counts visits, new contacts and pending approvals for the user's workspaces only", async () => {
+  it("counts visits, new contacts and pending approvals per workspace, for everyone on the team", async () => {
     await svc(
       "insert into public.daily_facts (workspace_id, date, metric, value, source) values ($1, current_date - 1, 'sessions', 120, 'google'), ($1, current_date - 40, 'sessions', 999, 'google')",
       [ws],
     );
     await svc("insert into public.approvals (workspace_id, kind, title, payload_hash) values ($1, 'test', 'Check this', 'h')", [ws]);
     const mine = await q<{ workspace_id: string; visits_30d: string; leads_30d: number; pending_approvals: number }>({ userId: owner }, "select * from public.my_workspace_summaries()");
-    expect(mine).toHaveLength(1);
-    expect(mine[0]).toMatchObject({ workspace_id: ws, leads_30d: 1, pending_approvals: 1 });
-    expect(Number(mine[0]!.visits_30d)).toBe(120);
+    expect(mine.map((r) => r.workspace_id).sort()).toEqual([ws, rivalWs].sort());
+    const acme = mine.find((r) => r.workspace_id === ws)!;
+    expect(acme).toMatchObject({ workspace_id: ws, leads_30d: 1, pending_approvals: 1 });
+    expect(Number(acme.visits_30d)).toBe(120);
+    expect(mine.find((r) => r.workspace_id === rivalWs)).toMatchObject({ pending_approvals: 0 });
     const theirs = await q<{ workspace_id: string }>({ userId: rival }, "select * from public.my_workspace_summaries()");
-    expect(theirs.map((r) => r.workspace_id)).toEqual([rivalWs]);
+    expect(theirs.map((r) => r.workspace_id).sort()).toEqual([ws, rivalWs].sort());
+    expect(await q({ userId: outsider }, "select * from public.my_workspace_summaries()")).toEqual([]);
     await expect(q({ role: "anon" }, "select * from public.my_workspace_summaries()")).rejects.toThrow(/permission denied/);
   });
 });
@@ -108,7 +115,7 @@ describe("sending_domains", () => {
     );
     expect(row).toMatchObject({ domain: "mail.acme.test", status: "not_started" });
     expect(await q({ userId: viewer }, "select id from public.sending_domains where id = $1", [row!.id])).toHaveLength(1);
-    expect(await q({ userId: rival }, "select id from public.sending_domains where id = $1", [row!.id])).toHaveLength(0);
+    expect(await q({ userId: outsider }, "select id from public.sending_domains where id = $1", [row!.id])).toHaveLength(0);
     await expect(q({ userId: viewer }, "insert into public.sending_domains (workspace_id, domain) values ($1, 'x.acme.test')", [ws])).rejects.toThrow(/permission denied/);
     await expect(q({ userId: owner }, "delete from public.sending_domains where id = $1 returning id", [row!.id])).rejects.toThrow(/permission denied/);
     const [audit] = await svc<{ n: number }>("select count(*)::int as n from public.audit_log where action = 'sending_domain.added'");

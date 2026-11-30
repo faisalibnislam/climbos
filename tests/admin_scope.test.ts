@@ -1,16 +1,17 @@
 import { createHash } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 // supabase/migrations/20261129290000_admin_scope.sql: staff-run setup tools,
 // business profile defaults and platform limit defaults.
 
 let db: PGlite;
-let founder: string; // platform owner (bootstrap email)
-let support: string; // platform support
-let owner: string; // workspace owner, not staff
-let editor: string;
+// Team roles (20261201060000): one team-wide role per person.
+let founder: string; // the team's Owner (bootstrap email)
+let support: string; // an Admin
+let owner: string; // a Member (there are no per-workspace owners any more)
+let editor: string; // a Member
 let ws: string;
 
 type Who = { userId?: string; role?: "authenticated" | "anon" | "service_role" };
@@ -36,9 +37,10 @@ beforeAll(async () => {
   owner = await createUser(db, "owner@acme.example", "Olive");
   editor = await createUser(db, "editor@acme.example");
   await q({ userId: founder }, "select public.claim_first_admin()");
-  await q({ userId: founder }, "select public.admin_add_admin('support@example.com', 'support')");
-  ws = (await one<{ id: string }>({ userId: owner }, "select public.create_workspace('Acme', 'acme') as id")).id;
-  await q({ role: "service_role" }, "insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'editor')", [ws, editor]);
+  await joinTeam(db, support, "admin");
+  await joinTeam(db, owner, "member");
+  await joinTeam(db, editor, "member");
+  ws = (await one<{ id: string }>({ userId: founder }, "select public.create_workspace('Acme', 'acme') as id")).id;
 });
 
 describe("access", () => {
@@ -59,11 +61,11 @@ describe("access", () => {
     ["select * from public.admin_remove_sending_domain(gen_random_uuid())", []],
   ];
 
-  it("refuses workspace owners and editors, who aren't staff", async () => {
+  it("refuses Members, who have no Admin area", async () => {
     for (const who of [owner, editor]) {
       for (const [sql, params] of calls) {
         const p = params.map((x) => (x === "ws" ? ws : x));
-        await expect(q({ userId: who }, sql, p), sql).rejects.toThrow(/staff/);
+        await expect(q({ userId: who }, sql, p), sql).rejects.toThrow(/Only an Owner or Admin/);
       }
     }
   });
@@ -74,10 +76,10 @@ describe("access", () => {
     await expect(q({ userId: support }, "select public.admin_require_workspace($1)", [ws])).rejects.toThrow(/permission denied/);
   });
 
-  it("keeps creating and revealing credentials to platform owners", async () => {
-    await expect(q({ userId: support }, "select * from public.admin_create_api_key($1, 'k', array['read'])", [ws])).rejects.toThrow(/platform owners/);
-    await expect(q({ userId: support }, "select * from public.admin_create_webhook_endpoint($1, 'https://hooks.example.com')", [ws])).rejects.toThrow(/platform owners/);
-    await expect(q({ userId: support }, "select public.admin_save_ai_key($1, 'ai_openai', 'Own', 'v1.sealed.secret.value', 'abcd')", [ws])).rejects.toThrow(/platform owners/);
+  it("keeps creating and revealing credentials to Owners and Admins", async () => {
+    await expect(q({ userId: editor }, "select * from public.admin_create_api_key($1, 'k', array['read'])", [ws])).rejects.toThrow(/Only an Owner or Admin/);
+    await expect(q({ userId: editor }, "select * from public.admin_create_webhook_endpoint($1, 'https://hooks.example.com')", [ws])).rejects.toThrow(/Only an Owner or Admin/);
+    await expect(q({ userId: editor }, "select public.admin_save_ai_key($1, 'ai_openai', 'Own', 'v1.sealed.secret.value', 'abcd')", [ws])).rejects.toThrow(/Only an Owner or Admin/);
   });
 
   it("says when the workspace doesn't exist", async () => {
@@ -133,8 +135,8 @@ describe("webhooks", () => {
     expect(JSON.stringify(s)).not.toContain(e.secret);
   });
 
-  it("reveals the secret only to owners, auditing each read", async () => {
-    await expect(q({ userId: support }, "select public.admin_webhook_endpoint_secret($1)", [endpoint])).rejects.toThrow(/platform owners/);
+  it("reveals the secret only to Owners and Admins, auditing each read", async () => {
+    await expect(q({ userId: editor }, "select public.admin_webhook_endpoint_secret($1)", [endpoint])).rejects.toThrow(/Only an Owner or Admin/);
     const { s } = await one<{ s: string }>({ userId: founder }, "select public.admin_webhook_endpoint_secret($1) as s", [endpoint]);
     expect(s).toMatch(/^whsec_/);
     expect(await platformAudit("admin.webhook_secret_read")).toHaveLength(1);
@@ -250,8 +252,8 @@ describe("platform defaults", () => {
     expect(d).toEqual({ journey_daily_cap: 50, outreach_daily_max: 100, quiet_hours_default: { start: 21, end: 8 } });
   });
 
-  it("only platform owners change them, within limits", async () => {
-    await expect(q({ userId: support }, "select public.admin_set_setting('journey_daily_cap', '80')")).rejects.toThrow(/platform owners/);
+  it("only Owners and Admins change them, within limits", async () => {
+    await expect(q({ userId: editor }, "select public.admin_set_setting('journey_daily_cap', '80')")).rejects.toThrow(/Only an Owner or Admin/);
     await expect(q({ userId: founder }, "select public.admin_set_setting('journey_daily_cap', '0')")).rejects.toThrow(/1 to 10000/);
     await expect(q({ userId: founder }, "select public.admin_set_setting('journey_daily_cap', '2.5')")).rejects.toThrow(/whole number/);
     await expect(q({ userId: founder }, "select public.admin_set_setting('outreach_daily_max', '500')")).rejects.toThrow(/1 to 100/);

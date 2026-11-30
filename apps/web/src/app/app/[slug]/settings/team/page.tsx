@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Card } from "@/components/ui";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { SettingsHeader, SettingsSkeleton, Tag } from "../section";
 import { Avatar } from "@/components/avatar";
 import { personName } from "@/lib/user-settings";
-import { InviteForm } from "./invite-form";
 import { mustRows } from "@/lib/must";
+import { AddPersonForm, ROLE_LABEL, TeamRowMenu, type TeamRole } from "./team-ui";
 
 export const metadata: Metadata = { title: "Team" };
 
@@ -20,66 +20,100 @@ export default function Team({ params }: { params: Promise<{ slug: string }> }) 
   );
 }
 
-const roleTone = { owner: "good", editor: "info", viewer: "neutral" } as const;
+const ROLE_TONE = { owner: "good", admin: "info", member: "neutral" } as const;
+
+/** What each role can do, in the owner's words (decision 2026-11-30). */
+const ROLES: { role: TeamRole; can: string }[] = [
+  { role: "owner", can: "Everything, including handing ownership to someone else. There is one Owner." },
+  {
+    role: "admin",
+    can: "Everything else: approves what goes out or spends money, adds and removes people, creates workspaces, and uses Admin (directory, Macs, keys, settings). Can't change the Owner.",
+  },
+  {
+    role: "member",
+    can: "Works in every workspace: leads, outreach drafts, plans, content and experiments. Asks an Owner or Admin to approve anything that goes out or spends money.",
+  },
+];
+
+type TeamRow = {
+  user_id: string | null;
+  email: string | null;
+  full_name: string | null;
+  avatar_path: string | null;
+  avatar_url: string | null;
+  role: TeamRole;
+  suspended_at: string | null;
+};
 
 async function TeamContent({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  type ProfileRow = { id: string; email: string; full_name: string | null; avatar_path: string | null; avatar_url: string | null };
-  // One round: members, their profiles (workspace_member_profiles) and open invites together.
-  const [members_, profiles_, invites_] = await Promise.all([
-    supabase.from("workspace_members").select("role, user_id").eq("workspace_id", ws.id).order("created_at"),
-    supabase.rpc("workspace_member_profiles", { ws: ws.id }),
-    ws.role === "owner"
-      ? supabase
-          .from("workspace_invites")
-          .select("id, email, role, expires_at")
-          .eq("workspace_id", ws.id)
-          .is("accepted_at", null)
-          .gt("expires_at", new Date().toISOString())
-      : Promise.resolve({ data: [] as { id: string; email: string; role: string; expires_at: string }[], error: null }),
-  ]);
-  const memberRows = mustRows(members_, "the team") as { role: string; user_id: string }[];
-  const byId = new Map((mustRows(profiles_, "the team") as ProfileRow[]).map((p) => [p.id, p]));
-  const members = memberRows.map((m) => ({ ...m, profiles: byId.get(m.user_id) ?? null }));
-  const invites = mustRows(invites_, "invites");
+  const [team_, me] = await Promise.all([supabase.rpc("team_list"), currentUser()]);
+  const rows = mustRows(team_, "the team") as TeamRow[];
+  const myRole = ws.teamRole;
+  const manages = myRole === "owner" || myRole === "admin";
+  const order: Record<TeamRole, number> = { owner: 0, admin: 1, member: 2 };
+  const people = rows.filter((r) => r.user_id).sort((a, b) => order[a.role] - order[b.role]);
+  const waiting = rows.filter((r) => !r.user_id);
 
   return (
     <>
-      <SettingsHeader title="Team" subtitle="Owners manage people and billing. Editors approve work. Viewers look." />
+      <SettingsHeader title="Team" subtitle="Everyone on the team works in every workspace. One role each." />
       <div className="grid items-start gap-6 p-6 lg:grid-cols-[1fr_340px]">
         <Card className="overflow-hidden">
           <ul>
-            {members.map((m) => {
-              const p = m.profiles as unknown as { email: string; full_name: string | null; avatar_path: string | null; avatar_url: string | null } | null;
-              const role = m.role as keyof typeof roleTone;
+            {people.map((p) => {
+              const person = { email: p.email ?? "", full_name: p.full_name, avatar_path: p.avatar_path, avatar_url: p.avatar_url };
+              const name = personName(person);
               return (
-                <li key={m.user_id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-hover">
-                  <Avatar person={p} size={28} />
+                <li key={p.user_id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-hover">
+                  <Avatar person={person} size={28} />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-medium">{personName(p)}</p>
-                    <p className="truncate text-xs text-fg-2">{p?.email}</p>
+                    <p className="truncate text-[13px] font-medium">
+                      {name}
+                      {p.user_id === me?.id ? <span className="font-normal text-fg-2"> (you)</span> : null}
+                    </p>
+                    <p className="truncate text-xs text-fg-2">{p.email}</p>
                   </div>
-                  <Tag tone={roleTone[role]}>{role[0].toUpperCase() + role.slice(1)}</Tag>
+                  {p.suspended_at ? <Tag tone="bad">Suspended</Tag> : null}
+                  <Tag tone={ROLE_TONE[p.role]}>{ROLE_LABEL[p.role]}</Tag>
+                  {manages && me ? (
+                    <TeamRowMenu row={{ userId: p.user_id, email: p.email ?? "", name, role: p.role }} me={me.id} myRole={myRole} />
+                  ) : null}
                 </li>
               );
             })}
-            {invites.map((i) => (
-              <li key={i.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-hover">
+            {waiting.map((i) => (
+              <li key={i.email} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-hover">
                 <span className="grid size-7 place-items-center rounded-full border border-dashed border-line-3 text-xs text-fg-2">@</span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[13px]">{i.email}</p>
-                  <p className="text-xs text-fg-2">Invited as {i.role}</p>
+                  <p className="text-xs text-fg-2">Joins as {ROLE_LABEL[i.role]} when they first sign in</p>
                 </div>
-                <Tag tone="warn">Invite sent</Tag>
+                <Tag tone="warn">Not signed in yet</Tag>
+                {manages && me ? <TeamRowMenu row={{ userId: null, email: i.email ?? "", name: i.email ?? "", role: i.role }} me={me.id} myRole={myRole} /> : null}
               </li>
             ))}
           </ul>
         </Card>
         <div className="flex flex-col gap-4">
-          {ws.role === "owner" ? <InviteForm slug={slug} /> : null}
+          {manages ? <AddPersonForm /> : null}
+          <Card className="flex h-fit flex-col gap-3 p-4">
+            <h2 className="text-section-title">What each role can do</h2>
+            <dl className="flex flex-col gap-3">
+              {ROLES.map((r) => (
+                <div key={r.role} className="flex flex-col gap-1">
+                  <dt>
+                    <Tag tone={ROLE_TONE[r.role]}>{ROLE_LABEL[r.role]}</Tag>
+                  </dt>
+                  <dd className="text-meta text-fg-2">{r.can}</dd>
+                </div>
+              ))}
+            </dl>
+            {!manages ? <p className="text-meta text-fg-2">Ask an Owner or Admin to add people or change roles.</p> : null}
+          </Card>
         </div>
       </div>
     </>

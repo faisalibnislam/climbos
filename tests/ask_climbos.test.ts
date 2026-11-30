@@ -3,7 +3,7 @@
 // workspace's questions; editors set a recommendation's status.
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite, Transaction } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
 let owner: string;
@@ -47,8 +47,12 @@ beforeAll(async () => {
   viewer = await createUser(db, "viewer@clinic.example");
   stranger = await createUser(db, "stranger@other.example");
   ws = await as(db, { userId: owner }, async (tx) => (await one<{ id: string }>(tx, "select public.create_workspace('Clinic', 'clinic') as id")).id);
-  otherWs = await as(db, { userId: stranger }, async (tx) => (await one<{ id: string }>(tx, "select public.create_workspace('Other', 'other') as id")).id);
-  await db.query("insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'viewer')", [ws, viewer]);
+  // One team: an Admin owns a second workspace, "viewer" is a Member (no
+  // read-only role any more), and the stranger isn't on the team.
+  const otherAdmin = await createUser(db, "admin@clinic.example");
+  await joinTeam(db, otherAdmin, "admin");
+  await joinTeam(db, viewer, "member");
+  otherWs = await as(db, { userId: otherAdmin }, async (tx) => (await one<{ id: string }>(tx, "select public.create_workspace('Other', 'other') as id")).id);
 });
 
 describe("ask climbOS", () => {
@@ -81,11 +85,11 @@ describe("ask climbOS", () => {
     await expect(save(stranger, [ws, await run(ws, stranger), "Question here", null, "[]", JSON.stringify([rec()]), null, "[]"])).rejects.toThrow(/owners and editors/);
   });
 
-  it("keeps viewers to reading", async () => {
+  it("lets Members ask too, and keeps people off the team out", async () => {
     const r = await run(ws, viewer);
-    await expect(save(viewer, [ws, r, "Question here", null, "[]", JSON.stringify([rec()]), null, "[]"])).rejects.toThrow(/owners and editors/);
+    expect(await save(viewer, [ws, r, "Question here", null, "[]", JSON.stringify([rec()]), null, "[]"])).toBeTruthy();
     const rows = await as(db, { userId: viewer }, async (tx) => (await tx.query("select id from public.advisor_questions")).rows);
-    expect(rows.length).toBe(1);
+    expect(rows.length).toBe(2);
     const strangerRows = await as(db, { userId: stranger }, async (tx) => (await tx.query("select id from public.advisor_recommendations")).rows);
     expect(strangerRows.length).toBe(0);
   });
@@ -103,12 +107,13 @@ describe("ask climbOS", () => {
     expect(row.rows[0].parent_id).toBe(parent);
   });
 
-  it("editors set status; viewers and strangers can't", async () => {
+  it("people on the team set status; strangers can't", async () => {
     const id = (await db.query<{ id: string }>("select id from public.advisor_recommendations where workspace_id = $1 order by created_at limit 1", [ws])).rows[0].id;
     await as(db, { userId: owner }, (tx) => tx.query("select public.set_advisor_status($1, 'planned')", [id]));
     const st = await db.query<{ status: string }>("select status from public.advisor_recommendations where id = $1", [id]);
     expect(st.rows[0].status).toBe("planned");
-    await expect(as(db, { userId: viewer }, (tx) => tx.query("select public.set_advisor_status($1, 'done')", [id]))).rejects.toThrow(/not found/);
+    await as(db, { userId: viewer }, (tx) => tx.query("select public.set_advisor_status($1, 'done')", [id]));
+    expect((await db.query<{ status: string }>("select status from public.advisor_recommendations where id = $1", [id])).rows[0].status).toBe("done");
     await expect(as(db, { userId: stranger }, (tx) => tx.query("select public.set_advisor_status($1, 'done')", [id]))).rejects.toThrow(/not found/);
     await expect(as(db, { userId: owner }, (tx) => tx.query("select public.set_advisor_status($1, 'archived')", [id]))).rejects.toThrow(/Choose/);
   });

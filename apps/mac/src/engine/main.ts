@@ -26,6 +26,7 @@ import { openLocalPg, type LocalPg } from "./local-supabase/pg";
 import { loadSchema, type SchemaCache } from "./local-supabase/schema";
 import { startLocalServer, type LocalServer } from "./local-supabase/server";
 import { LocalStorage } from "./local-supabase/storage";
+import { admitToTeam, IS_TEAM_ADMIN_SQL } from "./team-roles";
 import type { EngineStatus, LaunchProgress, LocalUser } from "./protocol";
 import { serveRpc } from "./rpc";
 import { SyncController } from "./sync";
@@ -245,18 +246,16 @@ function status(): EngineStatus {
 }
 
 /**
- * Makes `u` this computer's user. On a brand-new database the first person
- * becomes the platform owner (the Admin area's top role), because the Mac app
- * is only used by our own team (docs/Plan.md 10.0); later people are added by
- * an owner in Admin.
+ * Makes `u` this computer's user and puts them on the team (one role for the
+ * whole team, migration 20261201060000): on a brand-new database the first
+ * person becomes the Owner, because the Mac app is only used by our own team
+ * (docs/Plan.md 10.0); later people become Members (or the role an Owner or
+ * Admin added their email with) until an Owner or Admin changes it in
+ * Settings › Team.
  */
 async function adopt(u: LocalUser): Promise<LocalUser> {
   await setSetting("local_user", JSON.stringify(u));
-  await pg!.db.query(
-    `insert into public.platform_admins (user_id, role, added_by)
-     select $1::uuid, 'owner', $1::uuid where not exists (select 1 from public.platform_admins)`,
-    [u.id],
-  );
+  await admitToTeam(pg!.db, u.id);
   return u;
 }
 
@@ -395,9 +394,10 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
       body: { state: sync.current, pending, teammates: size.rows[0]!.n, teammatesOnline: online.size, isSender, sendingHere: holdsLease, leaseHolder, cloud: { ok: cloud?.lastError === null && cloud?.lastOk !== null, lastOk: cloud?.lastOk ?? null, error: cloud?.lastError ?? null } },
     };
   }
+  // Owner or Admin (one team role, migration 20261201060000).
   const isOwner = async () => {
-    const r = await pg!.as("authenticated", caller.claims as Record<string, unknown>, (tx) => tx.query<{ role: string | null }>("select public.platform_admin_role() as role"));
-    return r.rows[0]?.role === "owner" || r.rows[0]?.role === "admin";
+    const r = await pg!.as("authenticated", caller.claims as Record<string, unknown>, (tx) => tx.query<{ ok: boolean }>(IS_TEAM_ADMIN_SQL));
+    return r.rows[0]?.ok === true;
   };
   if (method === "GET" && path === "/__climbos/devices") {
     const r = await pg!.db.query<{ device_id: string; name: string; is_sender: boolean; added_at: string; last_seen: string | null }>(

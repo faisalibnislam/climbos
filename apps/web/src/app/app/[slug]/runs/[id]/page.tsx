@@ -10,7 +10,7 @@ import { formatDateTime } from "@/lib/format";
 import { loadPlanFacts, recipeForRec, type RecRow } from "@/lib/runs";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
-import { decideApproval } from "@/app/actions";
+import { decideApproval, remindApprovers } from "@/app/actions";
 import { DetailsList, PageBody, PageHeader, PageSkeleton, Section } from "@/components/ui";
 import { ApprovalCard } from "@/components/ui/approval-card";
 import { loadApprovalCards, PENDING_COLUMNS, type ApprovalRow } from "@/lib/approvals";
@@ -161,7 +161,7 @@ async function RunContent({ params }: { params: Promise<{ slug: string; id: stri
                   <p className="text-meta text-fg-2">Nothing here goes out until you approve it.</p>
                 </div>
                 {waiting.map((c) => (
-                  <ApprovalCard key={c.id} data={c} canDecide={canEdit} decide={decideApproval}>
+                  <ApprovalCard key={c.id} data={c} canDecide={ws.role === "owner"} decide={decideApproval} remind={remindApprovers}>
                     {outreach.get(c.id)?.length ? <OutreachPeople slug={slug} people={outreach.get(c.id)!} canEdit={canEdit} /> : null}
                   </ApprovalCard>
                 ))}

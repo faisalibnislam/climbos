@@ -30,7 +30,7 @@ let downloads: string;
 let a: string; // dataset A
 let b: string; // dataset B (shares people with A)
 let member: string;
-let support: string;
+let teamAdmin: string;
 
 const HEADERS = ["email", "name", "title"];
 const csv = (name: string, lines: string[]) => {
@@ -96,8 +96,9 @@ beforeAll(async () => {
   });
   schema = await loadSchema(kit.pg.db);
   member = (await kit.pg.db.query<{ id: string }>("insert into auth.users (email, raw_user_meta_data) values ('member@example.com', '{}') returning id")).rows[0]!.id;
-  support = (await kit.pg.db.query<{ id: string }>("insert into auth.users (email, raw_user_meta_data) values ('support@example.com', '{}') returning id")).rows[0]!.id;
-  await kit.pg.db.query("insert into public.platform_admins (user_id, role, added_by) values ($1, 'support', $2)", [support, kit.admin]);
+  teamAdmin = (await kit.pg.db.query<{ id: string }>("insert into auth.users (email, raw_user_meta_data) values ('admin@example.com', '{}') returning id")).rows[0]!.id;
+  // Team roles: the kit's user is the Owner; one Admin and one Member.
+  await kit.pg.db.query("insert into public.team_members (user_id, role, added_by) values ($1, 'admin', $3), ($2, 'member', $3)", [teamAdmin, member, kit.admin]);
   // A: 30 people (a0..a29); B: 10 of them (a0..a9) plus b0..b4.
   a = await importCsv("Dataset A", csv("a-v1", Array.from({ length: 30 }, (_, i) => `a${i}@data.io,A ${i},Engineer`)));
   b = await importCsv("Dataset B", csv("b-v1", [...Array.from({ length: 10 }, (_, i) => `a${i}@data.io,B ${i},`), ...Array.from({ length: 5 }, (_, i) => `b${i}@data.io,B only ${i},Sales`)]), "Other source");
@@ -110,13 +111,14 @@ afterAll(async () => {
 });
 
 describe("permissions", () => {
-  it("lets Owners and Admins in, keeps Members out, and keeps emptying the trash early for Owners", async () => {
+  it("lets the Owner and Admins in (team roles), keeps Members out, and keeps the Owner-only actions for the Owner", async () => {
     expect((await call("climbos_data_overview", {}, member)).status).toBe(403);
     expect((await call("climbos_data_imports", {}, member)).status).toBe(403);
     expect((await call("climbos_data_export", { format: "csv" }, member)).status).toBe(403);
     expect((await rpc<{ role: string }>("climbos_data_role", {}, member)).role).toBeNull();
-    expect((await rpc<{ role: string }>("climbos_data_overview", {}, support)).role).toBe("admin");
-    expect((await call("climbos_data_empty_trash", {}, support)).status).toBe(403);
+    expect((await rpc<{ role: string }>("climbos_data_overview", {}, teamAdmin)).role).toBe("admin");
+    expect((await call("climbos_data_empty_trash", {}, teamAdmin)).status).toBe(403);
+    expect((await call("climbos_data_backup_restore", { backup_id: "2026-01-01T00-00-00-000Z" }, teamAdmin)).status).toBe(403);
     expect((await rpc<{ role: string }>("climbos_data_overview")).role).toBe("owner");
   });
 });
@@ -279,8 +281,11 @@ describe("privacy", () => {
     const n = (await kit.pg.db.query<{ title: string; link: string }>("select title, link from public.notifications where user_id = $1 and kind = 'data_licence'", [kit.admin])).rows;
     expect(n).toHaveLength(1);
     expect(n[0]!.title).toMatch(/Other source ends in 10 days/);
+    // One each for the Owner and the Admin (not the Member), and only once.
+    const who = async () => (await kit.pg.db.query<{ user_id: string }>("select user_id from public.notifications where kind = 'data_licence' order by user_id")).rows.map((r) => r.user_id);
+    expect(await who()).toEqual([kit.admin, teamAdmin].sort());
     await runHousekeeping({ pg: kit.pg, store: kit.store, dataDir: kit.tmp });
-    expect((await kit.pg.db.query("select 1 from public.notifications where kind = 'data_licence'")).rows).toHaveLength(1);
+    expect(await who()).toEqual([kit.admin, teamAdmin].sort());
     const lic = await rpc<{ source: string; days_left: number; datasets: number }[]>("climbos_data_licences");
     expect(lic.find((l) => l.source === "Other source")).toMatchObject({ days_left: 10, datasets: 1 });
     // Ten days on, the licence has ended: B is deleted.

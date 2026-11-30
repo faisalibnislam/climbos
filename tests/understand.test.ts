@@ -3,12 +3,13 @@
 // the Customer insights snapshot with its stale flag.
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
 let owner: string;
-let viewer: string;
+let viewer: string; // A Member (viewers became Members, 20261201060000).
 let rival: string;
+let outsider: string;
 let ws: string;
 let rivalWs: string;
 
@@ -43,9 +44,12 @@ beforeAll(async () => {
   owner = await createUser(db, "o@example.com");
   viewer = await createUser(db, "v@example.com");
   rival = await createUser(db, "r@example.com");
+  // Not on the team: sees and changes nothing.
+  outsider = await createUser(db, "x@example.com");
   ws = (await q<{ id: string }>(owner, "select public.create_workspace('Acme','acme') as id"))[0]!.id;
+  await joinTeam(db, rival, "admin");
   rivalWs = (await q<{ id: string }>(rival, "select public.create_workspace('Rival','rival') as id"))[0]!.id;
-  await svc("insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'viewer')", [ws, viewer]);
+  await joinTeam(db, viewer, "member");
 });
 
 describe("experiment_totals", () => {
@@ -78,11 +82,11 @@ describe("experiment_totals", () => {
     ]);
   });
 
-  it("shows another workspace nothing", async () => {
+  it("shows people outside the team nothing", async () => {
     const id = await running(5);
     await q(owner, "insert into public.experiment_results (workspace_id, experiment_id, day, variation_key, units) values ($1, $2, current_date, 'control', 10)", [ws, id]);
-    expect(await q(rival, "select * from public.experiment_totals($1)", [id])).toEqual([]);
-    expect(await q(rival, "select * from public.experiment_unit_totals($1)", [ws])).toEqual([]);
+    expect(await q(outsider, "select * from public.experiment_totals($1)", [id])).toEqual([]);
+    expect(await q(outsider, "select * from public.experiment_unit_totals($1)", [ws])).toEqual([]);
     await expect(as(db, { role: "anon" }, (tx) => tx.query("select * from public.experiment_totals($1)", [id]))).rejects.toThrow(/permission denied/);
   });
 });
@@ -124,12 +128,15 @@ describe("feedback_snapshots", () => {
       [workspace, rows],
     );
 
-  it("lets editors save it and members read it, inside their workspace only", async () => {
+  it("lets the team save and read it, and keeps people outside the team out", async () => {
     await save(owner);
     expect(await snapshot(viewer)).toEqual([{ stale: false, stale_since: null, rows: 1, computed_by: owner, fingerprint: "abc" }]);
-    expect(await snapshot(rival)).toEqual([]);
-    await expect(save(viewer)).rejects.toThrow(/row-level security/);
-    await expect(save(rival)).rejects.toThrow(/row-level security/);
+    expect(await snapshot(outsider)).toEqual([]);
+    // Members work in every workspace.
+    await save(viewer);
+    expect((await snapshot(owner))[0]).toMatchObject({ computed_by: viewer });
+    await save(owner);
+    await expect(save(outsider)).rejects.toThrow(/row-level security/);
     await expect(q(owner, "update public.feedback_snapshots set workspace_id = $2 where workspace_id = $1", [ws, rivalWs])).rejects.toThrow(/row-level security|move between workspaces/);
     await expect(q(owner, "delete from public.feedback_snapshots where workspace_id = $1", [ws])).rejects.toThrow(/permission denied/);
   });

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { decideApproval } from "@/app/actions";
+import { decideApproval, remindApprovers } from "@/app/actions";
 import { ApprovalCard } from "@/components/ui/approval-card";
 import { ButtonLink, EmptyState, PageBody, PageHeader, PageSkeleton, Section, SegmentedLinks } from "@/components/ui";
 import { IconCheck, IconInbox } from "@/components/icons";
@@ -75,8 +75,9 @@ async function ApprovalsContent({ params, searchParams }: { params: Promise<{ sl
   const rows = mustRows((view === "waiting" ? pendingRes : decidedRes) as { data: unknown[] | null; error: null }, "the approvals") as ApprovalRow[];
   const people = new Map(mustRows(membersRes as { data: (Person & { id: string })[] | null; error: null }, "your team").map((m) => [m.id, m]));
   const { cards, outreach } = await loadApprovalCards(supabase, ws, rows, { tz, people, me: me?.id ?? null });
-  // Owners and editors approve; viewers see what's waiting.
-  const canDecide = ws.role !== "viewer";
+  // The Owner and Admins approve (workspace role "owner"); Members prepare, edit and ask.
+  const canDecide = ws.role === "owner";
+  const canEdit = ws.role !== "viewer";
   const total = view === "waiting" ? waitingCount : doneCount;
   const base = `/app/${slug}/approvals`;
   const href = (v: "waiting" | "done", p = 1) => {
@@ -115,8 +116,8 @@ async function ApprovalsContent({ params, searchParams }: { params: Promise<{ sl
               <ul className="flex flex-col gap-3">
                 {list.map((c) => (
                   <li key={c.id}>
-                    <ApprovalCard data={c} canDecide={canDecide} decide={decideApproval}>
-                      {outreach.get(c.id)?.length ? <OutreachPeople slug={slug} people={outreach.get(c.id)!} canEdit={canDecide} /> : null}
+                    <ApprovalCard data={c} canDecide={canDecide} decide={decideApproval} remind={remindApprovers}>
+                      {outreach.get(c.id)?.length ? <OutreachPeople slug={slug} people={outreach.get(c.id)!} canEdit={canEdit} /> : null}
                     </ApprovalCard>
                   </li>
                 ))}

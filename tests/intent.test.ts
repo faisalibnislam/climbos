@@ -4,13 +4,14 @@
 // settings, and the daily pass.
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 import { DEFAULT_STRENGTH, SIGNAL_KINDS, scoreIntent, priorityScore, type IntentSignal, type SignalKind } from "../packages/leads/src/intent";
 
 let db: PGlite;
 let owner: string;
 let viewer: string;
 let rival: string;
+let outsider: string;
 let ws: string;
 let rivalWs: string;
 
@@ -36,7 +37,10 @@ beforeAll(async () => {
   owner = await createUser(db, "o@example.com");
   viewer = await createUser(db, "v@example.com");
   rival = await createUser(db, "r@example.com");
+  outsider = await createUser(db, "x@example.com");
   ws = await newWorkspace(owner, "acme");
+  // The owner is the team's Owner; the rival an Admin on the same team, the viewer a Member, the outsider on none.
+  await joinTeam(db, rival, "admin");
   rivalWs = await newWorkspace(rival, "rival");
   await svc("insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'viewer')", [ws, viewer]);
 });
@@ -119,12 +123,12 @@ describe("the intent score", () => {
     const inserted = (await rows<{ intent_score: number | null }>(owner, "insert into public.companies (workspace_id, name, intent_score) values ($1, 'Forged', 99) returning intent_score", [ws]))[0]!;
     expect(inserted.intent_score).toBeNull();
     await expect(rows(owner, "update public.contacts set intent_score = 5")).rejects.toThrow(/permission denied/);
-    expect(await rows(rival, "select * from public.company_intent_history")).toEqual([]);
+    expect(await rows(outsider, "select * from public.company_intent_history")).toEqual([]);
   });
 });
 
 describe("settings", () => {
-  it("editors save weights, watched kinds and keywords; the scores follow", async () => {
+  it("the team saves weights, watched kinds and keywords; the scores follow", async () => {
     const c = await addCompany(ws, "Weighted Co");
     await addSignal(ws, c, { kind: "news", strength: null, at: daysAgo(1), reason: "In the news" });
     expect((await svc<{ intent_score: number }>("select intent_score from public.companies where id = $1", [c]))[0]!.intent_score).toBe(45);
@@ -138,10 +142,10 @@ describe("settings", () => {
     )[0]!.s;
     expect(saved).toMatchObject({ weights: { news: 0.9 }, watch: { funding: false }, keywords: ["HR software", "payroll"] });
     expect((await svc<{ intent_score: number }>("select intent_score from public.companies where id = $1", [c]))[0]!.intent_score).toBe(90);
-    await expect(rows(viewer, "select public.save_intent_settings($1, '{}', '{}', '{}', true)", [ws])).rejects.toThrow(/Only owners and editors/);
+    await expect(rows(outsider, "select public.save_intent_settings($1, '{}', '{}', '{}', true)", [ws])).rejects.toThrow(/Only owners and editors/);
     await expect(rows(owner, "select public.save_intent_settings($1, '{\"gossip\":1}', '{}', '{}', true)", [ws])).rejects.toThrow(/Unknown signal weight/);
     expect(await rows(viewer, "select keywords from public.intent_settings")).toEqual([{ keywords: ["HR software", "payroll"] }]);
-    expect(await rows(rival, "select * from public.intent_settings")).toEqual([]);
+    expect(await rows(outsider, "select * from public.intent_settings")).toEqual([]);
     // Learned weights apply when there's no manual one.
     await svc("update public.intent_settings set weights = '{}', learned = '{\"weights\":{\"news\":0.225}}' where workspace_id = $1", [ws]);
     await svc("select public.intent_recompute($1, null, null)", [ws]);
