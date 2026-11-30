@@ -152,6 +152,8 @@ export { toast, ToastProvider } from "./ui/toast";
 export { Tooltip, TooltipProvider } from "./ui/tooltip";
 export { Disclosure } from "./ui/disclosure";
 export { Tabs } from "./ui/tabs";
+export { Slider } from "./ui/slider";
+export { ColorPicker, COLOR_SWATCHES } from "./ui/color-picker";
 export { FileDrop } from "./ui/file-drop";
 export { NumberInput } from "./ui/number-input";
 export { FieldError } from "./ui/form-validation";

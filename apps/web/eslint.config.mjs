@@ -8,14 +8,15 @@ import nextTs from "eslint-config-next/typescript";
   Only those components, and the renderers of customers' published landing
   pages, may use the native elements underneath.
 */
-const NATIVE_INPUT_TYPES = "date|time|datetime-local|checkbox|radio|file|number";
+const NATIVE_INPUT_TYPES = "date|time|datetime-local|month|week|checkbox|radio|file|number|range|color";
 const nativeUi = [
   { selector: "JSXOpeningElement[name.name='select']", message: "Use <Select> (or <Combobox> for long lists) from @/components/ui, not a native <select>." },
   { selector: "JSXOpeningElement[name.name='details']", message: "Use <Disclosure> from @/components/ui, not <details>." },
+  { selector: "JSXOpeningElement[name.name=/^(dialog|datalist)$/]", message: "Use the climbOS dialog (useConfirm / ConfirmDialog) or Combobox instead of a native <dialog> or <datalist>." },
   {
     selector: `JSXOpeningElement[name.name='input'] > JSXAttribute[name.name='type'][value.value=/^(${NATIVE_INPUT_TYPES})$/]`,
     message:
-      "Use the climbOS control instead of a native input of this type: DatePicker, TimePicker, DateTimePicker, Checkbox, RadioGroup/Radio, Switch, FileDrop or NumberInput from @/components/ui.",
+      "Use the climbOS control instead of a native input of this type: DatePicker, TimePicker, DateTimePicker, Checkbox, RadioGroup/Radio, Switch, FileDrop, NumberInput, Slider or ColorPicker from @/components/ui.",
   },
   {
     // Any lowercase (DOM) element except <iframe>, where title names the frame for screen readers.

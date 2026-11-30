@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   Checkbox,
+  ColorPicker,
   Combobox,
   ContextMenu,
   DatePicker,
@@ -22,7 +23,9 @@ import {
   Radio,
   RadioGroup,
   Select,
+  Slider,
   Switch,
+  Tabs,
   TimePicker,
   Tooltip,
   inputClass,
@@ -98,6 +101,22 @@ export function Gallery() {
         <Row label="Number">
           <NumberInput aria-label="Budget" defaultValue={250} className="w-32" />
           <NumberInput aria-label="Steps" defaultValue={3} min={1} max={9} stepper className="w-32" />
+        </Row>
+        <Row label="Slider and colour">
+          <div className="w-60">
+            <Slider aria-label="Visitors" defaultValue={20} min={-50} max={100} step={5} />
+          </div>
+          <ColorPicker aria-label="Theme colour" defaultValue="#4d6043" />
+        </Row>
+        <Row label="Tabs">
+          <Tabs
+            label="Add feedback"
+            className="w-full max-w-md"
+            tabs={[
+              { value: "one", label: "Add one", content: <p className="text-[13px] text-fg-2">One piece of feedback at a time.</p> },
+              { value: "many", label: "Import many", content: <p className="text-[13px] text-fg-2">Paste rows or drop a CSV.</p> },
+            ]}
+          />
         </Row>
         <Row label="Choices">
           <div className="flex flex-col gap-2">

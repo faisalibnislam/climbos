@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { deletePage, requestPublish, savePageSettings, unpublishPage } from "@/app/page-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Field, inputClass, textareaClass, useConfirmSubmit, type ConfirmOptions } from "@/components/ui";
+import { Button, ColorPicker, Field, inputClass, textareaClass, useConfirmSubmit, type ConfirmOptions } from "@/components/ui";
 import { IconCheck } from "@/components/icons";
 
 function Status({ state }: { state: FormState }) {
@@ -28,15 +28,15 @@ export function SettingsForm({ slug, id, values, readOnly }: { slug: string; id:
           <input name="title" defaultValue={values.title} required maxLength={120} className={inputClass} />
         </Field>
         <Field label="Address" hint={`climbos.app/p/${slug}/…`}>
-          <input name="page_slug" defaultValue={values.slug} required maxLength={60} pattern="[a-z0-9][a-z0-9\-]*" className={inputClass} />
+          <input name="page_slug" defaultValue={values.slug} required maxLength={60} pattern="[a-z0-9][a-z0-9\-]*" data-pattern-message="Use lowercase letters, numbers and dashes, starting with a letter or number." className={inputClass} />
         </Field>
         <Field label="Search title" hint={`${seoTitle.length}/70. Shown in Google and the browser tab.`}>
           <input name="seo_title" value={seoTitle} onChange={(e) => setSeoTitle(e.target.value)} maxLength={70} className={inputClass} />
         </Field>
         <Field label="Theme colour" hint="Buttons, highlights and accent sections.">
           <span className="flex gap-2">
-            <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Pick theme colour" className="h-9 w-12 cursor-pointer rounded-md border border-line-2 bg-surface p-1" />
-            <input name="theme_color" value={color} onChange={(e) => setColor(e.target.value)} pattern="#[0-9a-fA-F]{6}" className={`${inputClass} font-mono`} />
+            <ColorPicker value={/^#[0-9a-fA-F]{6}$/.test(color) ? color : "#000000"} onValueChange={setColor} aria-label="Pick theme colour" />
+            <input name="theme_color" value={color} onChange={(e) => setColor(e.target.value)} pattern="#[0-9a-fA-F]{6}" data-pattern-message="Use a hex colour like #2f3c29." aria-label="Theme colour hex" className={`${inputClass} font-mono`} />
           </span>
         </Field>
         <div className="sm:col-span-2">
