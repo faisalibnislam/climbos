@@ -154,14 +154,17 @@ export class JobRunner {
     private readonly db: PGlite,
     private readonly tasks: Record<string, Task>,
     private readonly log: JobLog,
-    opts: { crontab?: string | string[]; concurrency?: number } = {},
+    opts: { crontab?: string | string[]; concurrency?: number; cronEnabled?: () => boolean } = {},
   ) {
+    this.cronEnabled = opts.cronEnabled ?? (() => true);
     const lines = opts.crontab ?? [];
     this.cron = parseCrontab(typeof lines === "string" ? lines.split("\n") : lines);
     this.concurrency = opts.concurrency ?? 4;
   }
 
   private readonly concurrency: number;
+  /** Scheduled work runs only on the team's sending Mac (docs/Plan.md 10.8). */
+  private readonly cronEnabled: () => boolean;
 
   async start(): Promise<void> {
     await this.db.exec(JOBS_SCHEMA);
@@ -263,6 +266,7 @@ export class JobRunner {
     this.cronTimer = setTimeout(() => {
       const at = new Date(next);
       void (async () => {
+        if (!this.cronEnabled()) return;
         for (const line of this.cron) {
           if (!cronMatches(line, at)) continue;
           await this.db.query(

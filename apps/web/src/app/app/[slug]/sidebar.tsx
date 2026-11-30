@@ -5,6 +5,8 @@ import { createClient, currentUser } from "@/lib/supabase/server";
 import { isTheme, THEME_COOKIE, type Theme } from "@/lib/user-settings";
 import { myWorkspaces } from "@/lib/workspaces";
 import type { NotificationItem } from "@/lib/notifications";
+import { LocalSyncIndicator } from "@/components/local/sync-indicator";
+import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 import { AccountMenu } from "./account-menu";
 import { RememberWorkspace } from "./remember-workspace";
 import { CommandPalette } from "./command-palette";
@@ -55,6 +57,7 @@ export async function SidebarData({ slug }: { slug: string }) {
         <WorkspaceSwitcher current={withLogos.find((w) => w.slug === slug)!} workspaces={withLogos} />
       </div>
       <div className="mt-auto w-full min-w-0 [grid-area:foot] [[data-compact]_&]:w-auto">
+        {CLIMBOS_LOCAL ? <LocalSyncIndicator /> : null}
         <AccountMenu slug={slug} me={me} credits={credits} showAdmin={showAdmin} />
       </div>
       <CommandPalette

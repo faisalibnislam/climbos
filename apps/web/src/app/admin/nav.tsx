@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import type { ComponentType, SVGProps } from "react";
 import { IconArrowUpRight, IconChart, IconHome, IconMail, IconSettings, IconUsers } from "@/components/icons";
 import { LinkTabs } from "@/components/ui/link-tabs";
+import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 import { IconBuilding, IconDatabase, IconInbox, IconKey, IconList, IconShield } from "./icons";
 
 type NavItem = { href: string; label: string; icon: ComponentType<SVGProps<SVGSVGElement>> };
@@ -23,6 +24,8 @@ export const ADMIN_NAV: NavItem[] = [
   { href: "/admin/settings", label: "Settings", icon: IconSettings },
   { href: "/admin/audit", label: "Audit log", icon: IconList },
   { href: "/admin/admins", label: "Admins", icon: IconShield },
+  // The team's Macs, in the Mac app only.
+  ...(CLIMBOS_LOCAL ? [{ href: "/admin/devices", label: "Devices", icon: IconSettings }] : []),
 ];
 
 function useActive() {

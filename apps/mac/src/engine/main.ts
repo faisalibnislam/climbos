@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { createServer } from "node:net";
-import { homedir } from "node:os";
+import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readConfig } from "../../../worker/src/config";
@@ -12,6 +12,9 @@ import { createLog } from "../../../worker/src/log";
 import { buildWorker } from "../../../worker/src/setup";
 import { HelperRegistry } from "./helpers";
 import { JobRunner } from "./jobs";
+import { LanSync } from "./sync/lan";
+import { installSync, pendingCount } from "./sync/store";
+import { loadTeam, newDeviceId, newTeam, PairingCodes, saveTeam, type Team } from "./sync/team";
 import { LocalAuth } from "./local-supabase/auth";
 import { openLocalPg, type LocalPg } from "./local-supabase/pg";
 import { loadSchema, type SchemaCache } from "./local-supabase/schema";
@@ -56,9 +59,25 @@ let launch: LaunchProgress = { step: "starting", detail: "Starting the engine" }
 let shuttingDown = false;
 let pending = 0;
 let jobs: JobRunner | null = null;
+const TEAM_FILE = join(DATA_DIR, "team.json");
+const DEVICE_FILE = join(DATA_DIR, "device.json");
+const DEVICE_NAME = hostname().replace(/\.local$/, "");
+let team: Team | null = loadTeam(TEAM_FILE);
+let lan: LanSync | null = null;
+let isSender = false;
+const codes = new PairingCodes();
+let decideTeam: (() => void) | null = null;
 let closeWorker: (() => void) | null = null;
 
-const sync = new SyncController({ transport: null, pendingChanges: () => pending });
+let sync = new SyncController({ transport: null, pendingChanges: () => pending });
+
+function deviceId(): string {
+  if (team) return team.deviceId;
+  if (existsSync(DEVICE_FILE)) return (JSON.parse(readFileSync(DEVICE_FILE, "utf8")) as { deviceId: string }).deviceId;
+  const id = newDeviceId();
+  writeFileSync(DEVICE_FILE, JSON.stringify({ deviceId: id }));
+  return id;
+}
 
 const rpc = serveRpc(
   process.stdin,
@@ -73,6 +92,48 @@ const rpc = serveRpc(
       return sync.current;
     },
     "user.get": () => user,
+    "team.get": () => (team ? { teamId: team.teamId, deviceId: team.deviceId, isSender } : null),
+    /** First launch: this Mac starts a new team (and becomes its sending Mac). */
+    "team.start": async () => {
+      if (team) return { teamId: team.teamId };
+      const keys = localKeys();
+      team = newTeam(deviceId(), keys.connectionsKey, keys.unsubscribeSecret);
+      saveTeam(TEAM_FILE, team);
+      await pg!.db.query("insert into climbos_team.devices (device_id, name, is_sender) values ($1, $2, true) on conflict (device_id) do nothing", [team.deviceId, DEVICE_NAME]);
+      lan?.setTeam(team);
+      decideTeam?.();
+      return { teamId: team.teamId };
+    },
+    /** First launch: joins the team of a Mac on this network that shows `code`, then copies the team's data. */
+    "team.join": async (p) => {
+      if (team) throw new Error("This Mac is already in a team.");
+      const code = String((p as { code?: string } | undefined)?.code ?? "");
+      setLaunch({ step: "joining_team", detail: "Looking for your team's Mac on this network" });
+      const id = deviceId();
+      const shared = await lan!.pair(code, id).catch((e: unknown) => {
+        setLaunch({ step: "needs_team" });
+        throw e;
+      });
+      team = { ...shared, deviceId: id };
+      // This Mac's own starting rows mustn't overwrite the team's: forget them and take the team's.
+      await pg!.db.exec("delete from climbos_sync.changes; delete from climbos_sync.versions; update climbos_sync.state set baseline_done = true");
+      saveTeam(TEAM_FILE, team);
+      lan!.setTeam(team);
+      setLaunch({ step: "joining_team", detail: "Waiting for your team's Mac" });
+      const t0 = Date.now();
+      while (lan!.teammates().length === 0 && Date.now() - t0 < 15_000) await new Promise((r) => setTimeout(r, 250));
+      let copied = 0;
+      for (;;) {
+        const before = copied;
+        const r = await lan!.pullAll();
+        copied += r.applied;
+        setLaunch({ step: "joining_team", detail: `Copying your team's data · ${copied.toLocaleString("en-US")} changes` });
+        if (copied === before) break;
+      }
+      await pg!.db.query("insert into climbos_team.devices (device_id, name, is_sender) values ($1, $2, false) on conflict (device_id) do nothing", [id, DEVICE_NAME]);
+      decideTeam?.();
+      return { teamId: team.teamId, copied };
+    },
     "user.set": async (p) => {
       const { name, email } = (p ?? {}) as { name?: string; email?: string };
       const cleanEmail = String(email ?? "").trim().toLowerCase();
@@ -174,8 +235,9 @@ function appEnv(keys: LocalKeys): Record<string, string> {
   return {
     SUPABASE_URL: server!.baseUrl,
     SUPABASE_SECRET_KEY: keys.secretKey,
-    CONNECTIONS_KEY: keys.connectionsKey,
-    UNSUBSCRIBE_SECRET: keys.unsubscribeSecret,
+    // The team's, so every Mac can open connections and unsubscribe links the others made.
+    CONNECTIONS_KEY: team?.connectionsKey ?? keys.connectionsKey,
+    UNSUBSCRIBE_SECRET: team?.unsubscribeSecret ?? keys.unsubscribeSecret,
     APP_URL: server!.baseUrl,
   };
 }
@@ -194,7 +256,7 @@ async function startJobs(keys: LocalKeys): Promise<void> {
   const db = createDatabase((fn) => pg!.db.transaction((tx) => fn({ query: (text, params) => tx.query(text, params) } as Queryable)));
   const worker = buildWorker(config, db, log);
   closeWorker = worker.close;
-  jobs = new JobRunner(pg!.db, worker.taskList as never, log, { crontab: CRONTAB, concurrency: config.concurrency });
+  jobs = new JobRunner(pg!.db, worker.taskList as never, log, { crontab: CRONTAB, concurrency: config.concurrency, cronEnabled: () => isSender });
   await jobs.start();
   await jobs.add("sweep_job_requests", {}, { jobKey: "sweep_job_requests", queue: QUEUES.maintenance });
 }
@@ -264,6 +326,72 @@ async function startWeb(keys: LocalKeys): Promise<void> {
   webPort = port;
 }
 
+/** /__climbos/ endpoints for the web UI: the sync indicator and Admin › Devices. */
+async function localApi(method: string, path: string, body: unknown, caller: { role: string; claims: { sub?: string } }): Promise<{ status: number; body: unknown }> {
+  if (caller.role !== "authenticated" || !caller.claims.sub) return { status: 401, body: { message: "Sign in first." } };
+  const online = new Set(lan?.teammates().map((p) => p.deviceId) ?? []);
+  if (method === "GET" && path === "/__climbos/sync") {
+    const size = await pg!.db.query<{ n: number }>("select count(*)::int as n from climbos_team.devices where device_id <> $1", [team?.deviceId ?? ""]);
+    return { status: 200, body: { state: sync.current, pending, teammates: size.rows[0]!.n, teammatesOnline: online.size, isSender } };
+  }
+  const isOwner = async () => {
+    const r = await pg!.as("authenticated", caller.claims as Record<string, unknown>, (tx) => tx.query<{ role: string | null }>("select public.platform_admin_role() as role"));
+    return r.rows[0]?.role === "owner" || r.rows[0]?.role === "admin";
+  };
+  if (method === "GET" && path === "/__climbos/devices") {
+    const r = await pg!.db.query<{ device_id: string; name: string; is_sender: boolean; added_at: string; last_seen: string | null }>(
+      "select d.device_id, d.name, d.is_sender, d.added_at::text, s.at::text as last_seen from climbos_team.devices d left join climbos_sync.seen s using (device_id) order by d.added_at",
+    );
+    return {
+      status: 200,
+      body: { canManage: await isOwner(), thisDevice: team?.deviceId ?? null, devices: r.rows.map((d) => ({ ...d, online: d.device_id === team?.deviceId || online.has(d.device_id) })) },
+    };
+  }
+  if (method === "POST" && path === "/__climbos/sync/retry") {
+    sync.retryNow();
+    return { status: 200, body: { state: sync.current } };
+  }
+  if (method === "POST" && path === "/__climbos/devices/pair-code") {
+    if (!(await isOwner())) return { status: 403, body: { message: "Only owners and admins can add a Mac." } };
+    return { status: 200, body: codes.create() };
+  }
+  if (method === "POST" && path === "/__climbos/devices/sender") {
+    if (!(await isOwner())) return { status: 403, body: { message: "Only owners and admins can choose the sending Mac." } };
+    const id = String((body as { deviceId?: string } | undefined)?.deviceId ?? "");
+    const r = await pg!.db.query("update climbos_team.devices set is_sender = (device_id = $1) where exists (select 1 from climbos_team.devices where device_id = $1) returning device_id", [id]);
+    if (!r.rows.length) return { status: 404, body: { message: "No such Mac." } };
+    await refreshSyncFacts();
+    return { status: 200, body: { ok: true } };
+  }
+  return { status: 404, body: { message: "Not found." } };
+}
+
+async function refreshSyncFacts(): Promise<void> {
+  pending = await pendingCount(pg!.db);
+  const me = await pg!.db.query<{ is_sender: boolean }>("select is_sender from climbos_team.devices where device_id = $1", [team?.deviceId ?? ""]);
+  isSender = Boolean(me.rows[0]?.is_sender);
+}
+
+/** Pulls from teammates every few seconds; the sync indicator follows the controller's state. */
+function startSync(): void {
+  sync.stop();
+  sync = new SyncController({
+    transport: {
+      syncOnce: async () => {
+        await lan!.pullAll();
+        await refreshSyncFacts();
+      },
+    },
+    pendingChanges: () => pending,
+  });
+  sync.onChange((state) => rpc.emit({ event: "sync", state }));
+  sync.start();
+  const timer = setInterval(() => {
+    if (shuttingDown) clearInterval(timer);
+    else sync.retryNow();
+  }, 3000);
+}
+
 async function start(): Promise<void> {
   setLaunch({ step: "opening_workspace", detail: "Opening your database" });
   pg = await openLocalPg(join(DATA_DIR, "pg"), MIGRATIONS, (done, total, name) => {
@@ -283,11 +411,6 @@ async function start(): Promise<void> {
   const storage = new LocalStorage(join(DATA_DIR, "storage"), keys.storageSecret);
   const saved = (await pg.db.query<{ value: string }>("select value from climbos_local.settings where key = 'local_user'")).rows[0];
   user = saved ? (JSON.parse(saved.value) as LocalUser) : null;
-  // For development and automated tests only: "Name <email>" skips the first-run question.
-  const devUser = /^(.+?)\s*<([^>]+)>$/.exec(process.env.CLIMBOS_DEV_USER ?? "");
-  if (!user && devUser) {
-    user = await adopt(await auth.ensureUser(devUser[2]!.trim().toLowerCase(), devUser[1]!.trim()));
-  }
 
   server = await startLocalServer({
     pg,
@@ -299,9 +422,23 @@ async function start(): Promise<void> {
     nextPort: () => webPort,
     currentUser: () => user,
     startupStatus: () => launch.detail ?? "Starting",
+    localApi,
   });
 
-  sync.start();
+  // Team sync: capture changes, find teammates on this network, and on first launch start or join a team.
+  await installSync(pg.db, deviceId());
+  lan = new LanSync(pg.db, team, codes, DEVICE_NAME, { log: (m) => process.stderr.write(`[sync] ${m}\n`) });
+  await lan.start();
+  if (!team) {
+    setLaunch({ step: "needs_team", detail: "Start a new team, or join your team's" });
+    await new Promise<void>((resolve) => (decideTeam = resolve));
+  }
+  // For development and automated tests only: "Name <email>" skips the first-run question.
+  const devUser = /^(.+?)\s*<([^>]+)>$/.exec(process.env.CLIMBOS_DEV_USER ?? "");
+  if (!user && devUser) {
+    user = await adopt(await auth.ensureUser(devUser[2]!.trim().toLowerCase(), devUser[1]!.trim()));
+  }
+  startSync();
   await startWeb(keys);
   await startJobs(keys).catch((e: unknown) => rpc.emit({ event: "error", message: `Background jobs couldn't start: ${e instanceof Error ? e.message : String(e)}` }));
   if (!webPort) return;
@@ -316,6 +453,7 @@ async function shutdown(code: number): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   sync.stop();
+  await lan?.stop().catch(() => {});
   await jobs?.stop().catch(() => {});
   closeWorker?.();
   await helpers.stopAll();

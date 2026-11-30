@@ -25,6 +25,8 @@ export type LocalServerDeps = {
   currentUser: () => LocalUser | null;
   /** What to show while the web app is still starting (status text for the waiting page). */
   startupStatus: () => string;
+  /** The engine's own endpoints under /__climbos/ (sync state, devices), for the web UI in the Mac app. */
+  localApi?: (method: string, path: string, body: unknown, caller: { role: Role; claims: Claims }) => Promise<{ status: number; body: unknown }>;
 };
 
 export type LocalServer = { port: number; baseUrl: string; newLaunchToken(): string; close(): Promise<void> };
@@ -56,7 +58,9 @@ export async function startLocalServer(deps: LocalServerDeps): Promise<LocalServ
 
   async function who(req: IncomingMessage): Promise<{ role: Role; claims: Claims }> {
     const apikey = String(req.headers["apikey"] ?? "");
-    const bearer = String(req.headers["authorization"] ?? "").replace(/^Bearer\s+/i, "");
+    let bearer = String(req.headers["authorization"] ?? "").replace(/^Bearer\s+/i, "");
+    // The web UI's own fetches to /__climbos/ carry the session cookie instead of a header.
+    if (!bearer && req.url?.startsWith("/__climbos/")) bearer = sessionFromCookie(String(req.headers.cookie ?? "")) ?? "";
     if (bearer && bearer !== deps.publishableKey && bearer !== deps.secretKey) {
       const claims = await deps.auth.verify(bearer);
       if (claims?.sub) return { role: "authenticated", claims };
@@ -86,6 +90,14 @@ export async function startLocalServer(deps: LocalServerDeps): Promise<LocalServ
         "set-cookie": `${cookie.name}=${cookie.value}; Path=/; Max-Age=34560000; SameSite=Lax`,
       });
       res.end();
+      return;
+    }
+
+    if (path.startsWith("/__climbos/") && deps.localApi) {
+      const caller = await who(req);
+      const body = method === "GET" ? undefined : parseJson(await readBody(req));
+      const out = await deps.localApi(method, path, body, caller);
+      json(res, out.status, out.body, { "cache-control": "no-store" });
       return;
     }
 
@@ -268,6 +280,22 @@ export async function startLocalServer(deps: LocalServerDeps): Promise<LocalServ
     },
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
+}
+
+/** The access token from @supabase/ssr's session cookie (possibly split into .0, .1 … parts). */
+function sessionFromCookie(header: string): string | null {
+  const jar = new Map(header.split(/;\s*/).map((c) => [c.slice(0, c.indexOf("=")), decodeURIComponent(c.slice(c.indexOf("=") + 1))] as const));
+  const name = [...jar.keys()].find((k) => /^sb-.+-auth-token(\.0)?$/.test(k))?.replace(/\.0$/, "");
+  if (!name) return null;
+  let raw = jar.get(name) ?? "";
+  for (let i = 0; !raw && jar.has(`${name}.${i}`); i++) raw += jar.get(`${name}.${i}`);
+  for (let i = 1; jar.has(`${name}.${i}`); i++) raw += jar.get(`${name}.${i}`);
+  try {
+    const text = raw.startsWith("base64-") ? Buffer.from(raw.slice(7), "base64url").toString("utf8") : raw;
+    return (JSON.parse(text) as { access_token?: string }).access_token ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function sendFile(res: ServerResponse, file: { data: Buffer; contentType: string } | null) {

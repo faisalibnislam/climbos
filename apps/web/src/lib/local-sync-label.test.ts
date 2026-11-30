@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ago, syncLabel } from "./sync-label";
+import { ago, syncLabel } from "./local-sync-label";
 
 const now = 10_000_000;
 

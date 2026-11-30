@@ -1,7 +1,16 @@
-import type { SyncState } from "../engine/protocol";
+// What the Mac app's sync indicator says for each state (docs/Plan.md 10.5).
+// The status is always written out, never shown by colour alone.
 
-// What the sync indicator says for each state (docs/Plan.md 10.5). The status
-// is always written out, never shown by colour alone.
+/** The engine's sync state (apps/mac/src/engine/protocol.ts). */
+export type SyncState =
+  | { kind: "not_set_up"; pending: number }
+  | { kind: "synced"; at: number }
+  | { kind: "syncing"; done: number; total: number; label: string }
+  | { kind: "offline"; pending: number }
+  | { kind: "retrying"; pending: number; attempt: number; nextAt: number; lastError: string }
+  | { kind: "attention"; rejected: number; reason: string }
+  | { kind: "update_required"; minimum: string }
+  | { kind: "signed_out" };
 
 export type SyncTone = "good" | "busy" | "warn" | "bad" | "quiet";
 export type SyncAction = "retry" | "update" | "sign_in" | "open" | null;

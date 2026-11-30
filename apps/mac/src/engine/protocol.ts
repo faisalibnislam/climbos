@@ -14,7 +14,7 @@ export type SyncState =
   | { kind: "update_required"; minimum: string }
   | { kind: "signed_out" };
 
-export type LaunchStep = "starting" | "opening_workspace" | "updating_database" | "starting_web" | "needs_user" | "ready";
+export type LaunchStep = "starting" | "opening_workspace" | "updating_database" | "needs_team" | "joining_team" | "starting_web" | "needs_user" | "ready";
 
 /** What launch is doing right now, for the launch screen's bar and details (owner rule: always say what's slow). */
 export type LaunchProgress = { step: LaunchStep; detail?: string; done?: number; total?: number };

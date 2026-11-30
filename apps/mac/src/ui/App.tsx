@@ -63,8 +63,79 @@ export function App() {
   };
 
   if (progress.step === "needs_user" && !error) return <WhoIsThis />;
+  if (progress.step === "needs_team" && !error) return <TeamChoice />;
   if (!showLaunch && !error) return <div className="h-full bg-shell" />;
   return <LaunchScreen progress={progress} error={error} onRetry={retry} />;
+}
+
+/** First launch: start a new team on this Mac, or join the team of a Mac on this network with its pairing code. */
+function TeamChoice() {
+  const [mode, setMode] = useState<"choose" | "join">("choose");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const run = async (method: string, params?: unknown) => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await request(method, params);
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  };
+
+  const button = "inline-flex h-10 w-full items-center justify-center rounded-control text-ui font-medium disabled:opacity-60";
+  return (
+    <div className="flex h-full items-center justify-center bg-shell">
+      <div className="w-96 rounded-panel border border-line bg-surface p-6 shadow-sm">
+        <p className="text-title text-fg">Welcome to climbOS</p>
+        {mode === "choose" ? (
+          <>
+            <p className="mt-1 text-meta text-fg-2">Is this the first Mac in your team, or are you joining teammates who already use climbOS?</p>
+            <button type="button" disabled={busy} onClick={() => void run("team.start")} className={`${button} mt-5 bg-lime text-lime-ink hover:bg-lime-hover`}>
+              Start a new team
+            </button>
+            <button type="button" disabled={busy} onClick={() => setMode("join")} className={`${button} mt-2 border border-line-2 bg-surface text-fg hover:bg-hover`}>
+              Join my team
+            </button>
+          </>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run("team.join", { code });
+            }}
+          >
+            <p className="mt-1 text-meta text-fg-2">On a teammate's Mac, an owner opens Admin › Devices and chooses Add a Mac. Enter the code it shows. Both Macs must be on the same network.</p>
+            <label className="mt-4 block text-ui text-fg">
+              Pairing code
+              <input
+                className="mt-1 h-10 w-full rounded-control border border-line-2 bg-surface px-3 font-mono text-body tracking-widest text-fg uppercase outline-none focus:border-pine"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="XXXX-XXXX"
+                autoFocus
+              />
+            </label>
+            <button type="submit" disabled={busy || code.replace(/[^a-z0-9]/gi, "").length < 8} className={`${button} mt-5 bg-lime text-lime-ink hover:bg-lime-hover`}>
+              {busy ? "Joining…" : "Join"}
+            </button>
+            <button type="button" disabled={busy} onClick={() => setMode("choose")} className="mt-2 h-8 w-full text-meta text-fg-2 hover:text-fg">
+              Back
+            </button>
+          </form>
+        )}
+        {problem && <p className="mt-3 text-meta text-red">{problem}</p>}
+        {busy && (
+          <div className="mt-3 h-1 overflow-hidden rounded-full bg-line-2" role="progressbar" aria-label="Working">
+            <div className="h-full w-2/5 animate-[launch-slide_1.2s_ease-in-out_infinite] rounded-full bg-pine" />
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function WhoIsThis() {
