@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { addFromDirectory } from "@/app/directory-actions";
-import { Button, Pill } from "@/components/ui";
+import { Button, Checkbox, Pill } from "@/components/ui";
 
 export type ResultPerson = {
   person_id: number;
@@ -55,10 +55,9 @@ export function DirectoryResults({ slug, people, canAdd, showCompany = true }: {
       {canAdd && open.length ? (
         <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2">
           <label className="flex items-center gap-2 text-xs text-fg-2">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={allOn}
-              onChange={() => setSelected(allOn ? new Set() : new Set(open.slice(0, MAX).map((p) => p.person_id)))}
+              onCheckedChange={() => setSelected(allOn ? new Set() : new Set(open.slice(0, MAX).map((p) => p.person_id)))}
               aria-label="Select everyone on this page"
             />
             Select all
@@ -77,11 +76,10 @@ export function DirectoryResults({ slug, people, canAdd, showCompany = true }: {
           return (
             <li key={p.person_id} className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5 last:border-0 hover:bg-hover">
               {canAdd ? (
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={selected.has(p.person_id)}
                   disabled={!!contact || pending}
-                  onChange={() => toggle(p.person_id)}
+                  onCheckedChange={() => toggle(p.person_id)}
                   aria-label={`Select ${p.full_name ?? "this person"}`}
                 />
               ) : null}

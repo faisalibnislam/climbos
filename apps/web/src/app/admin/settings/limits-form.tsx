@@ -1,6 +1,6 @@
 "use client";
 
-import { Card, Field, inputClass } from "@/components/ui";
+import { Card, Field, NumberInput, inputClass } from "@/components/ui";
 import { saveAllSendingLimits } from "@/app/admin-actions";
 import { ActionForm } from "../action-form";
 
@@ -33,9 +33,9 @@ export function SendingLimitsForm({ limits }: { limits: SendingLimits }) {
         <div className="flex flex-col gap-1.5">
           <span className="text-[13px] font-medium">Default quiet hours</span>
           <div className="flex items-center gap-2">
-            <input name="quiet_start" type="number" min={0} max={23} defaultValue={limits.quiet.start} aria-label="Quiet hours start" className={`${inputClass} w-20`} />
+            <NumberInput name="quiet_start" min={0} max={23} defaultValue={limits.quiet.start} aria-label="Quiet hours start" className="w-20" />
             <span className="text-[13px] text-fg-2">to</span>
-            <input name="quiet_end" type="number" min={0} max={23} defaultValue={limits.quiet.end} aria-label="Quiet hours end" className={`${inputClass} w-20`} />
+            <NumberInput name="quiet_end" min={0} max={23} defaultValue={limits.quiet.end} aria-label="Quiet hours end" className="w-20" />
           </div>
           <span className="text-xs text-fg-3">Whole hours, in each business&apos;s own time zone.</span>
         </div>

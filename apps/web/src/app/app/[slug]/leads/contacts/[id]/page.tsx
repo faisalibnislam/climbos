@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { Card, Pill } from "@/components/ui";
+import { Card, Pill, Tooltip } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { CONSENT_LABEL, emailBadge } from "../../companies/score-tone";
@@ -59,7 +59,7 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
             <span className="text-[11px] text-fg-3">Email</span>
             <span className="flex items-center gap-1.5 text-[13px]">
               <span className="font-mono text-xs">{p.email ?? "–"}</span>
-              {badge ? <span title={badge.title}><Pill tone={badge.tone}>{badge.label}</Pill></span> : null}
+              {badge ? <Tooltip content={badge.title}><span><Pill tone={badge.tone}>{badge.label}</Pill></span></Tooltip> : null}
             </span>
           </div>
           <div className="flex flex-col gap-0.5">

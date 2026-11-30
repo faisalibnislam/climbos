@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Card, EmptyState, Field, Pill, inputClass } from "@/components/ui";
+import { Card, Checkbox, Disclosure, EmptyState, Field, Pill, inputClass } from "@/components/ui";
 import { directoryOverview, type AdminDataset, type AdminDirectoryJob } from "@/lib/directory";
 import { deleteDataset, eraseDirectoryPerson, saveDirectorySettings, startDirectoryEnrich, stopDirectoryJob } from "@/app/admin-directory-actions";
 import { ActionForm } from "../action-form";
@@ -45,7 +45,7 @@ async function DirectoryContent() {
       <AutoRefresh active={active} />
       <PageHeader
         title="climbOS Directory"
-        subtitle="People from public sources that customers search and add to their leads, free and without limit. People in the EU, EEA, UK or Switzerland are never shown."
+        subtitle="Public-source people customers can add for free. Nobody in the EU, EEA, UK or Switzerland is shown."
       />
       <div className="flex flex-col gap-6 p-6">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -72,7 +72,7 @@ async function DirectoryContent() {
               {owner ? (
                 <ActionForm action={saveDirectorySettings} submit="Save" pending="Saving…">
                   <label className="flex items-center gap-2 text-[13px]">
-                    <input type="checkbox" name="enabled" defaultChecked={o.settings.enabled} /> Customers see the Directory tab
+                    <Checkbox name="enabled" defaultChecked={o.settings.enabled} /> Customers see the Directory tab
                   </label>
                   <Field label="People a workspace may add each month" hint="Leave empty for no limit (the default).">
                     <input name="monthly_cap" inputMode="numeric" defaultValue={o.settings.monthly_cap ?? ""} className={inputClass} placeholder="No limit" />
@@ -189,11 +189,13 @@ function DatasetRow({ d, owner, job }: { d: AdminDataset; owner: boolean; job?: 
 
 function EnrichForm({ dataset, label }: { dataset?: string; label: string }) {
   return (
-    <details className="group relative">
-      <summary className="flex h-7 cursor-pointer list-none items-center rounded-md border border-line-2 bg-surface px-2.5 text-[13px] font-medium shadow-xs hover:border-line-3 [&::-webkit-details-marker]:hidden">
-        {label}
-      </summary>
-      <div className="absolute right-0 z-10 mt-1 w-80 rounded-lg border border-line bg-surface p-4 shadow-sm">
+    <Disclosure
+      className="relative"
+      chevron={false}
+      summary={label}
+      summaryClassName="h-7 rounded-md border border-line-2 bg-surface px-2.5 text-[13px] font-medium shadow-xs hover:border-line-3"
+      panelClassName="absolute right-0 z-10 mt-1 w-80 rounded-lg border border-line bg-surface p-4 shadow-sm"
+    >
         <ActionForm action={startDirectoryEnrich} submit="Start" pending="Starting…" size="sm">
           {dataset ? <input type="hidden" name="dataset" value={dataset} /> : null}
           <p className="text-xs text-fg-2">
@@ -207,11 +209,10 @@ function EnrichForm({ dataset, label }: { dataset?: string; label: string }) {
             <input name="linkedin_budget" inputMode="numeric" defaultValue="0" className={inputClass} />
           </Field>
           <label className="flex items-center gap-2 text-[13px] text-fg-2">
-            <input type="checkbox" name="recheck" /> Check people checked before too
+            <Checkbox name="recheck" /> Check people checked before too
           </label>
         </ActionForm>
-      </div>
-    </details>
+    </Disclosure>
   );
 }
 

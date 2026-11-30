@@ -1,10 +1,12 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useMemo, useState } from "react";
 import { AD_CURRENCIES } from "@climbos/ads";
 import { addAdAccount, addConnectedAdAccount, changeBudget, disconnectAdConnection, refreshAdConnection, resumeCampaign, setSpendCap } from "@/app/ads-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Field, inputClass } from "@/components/ui";
+import { Button, Field, inputClass, Select, useConfirmSubmit } from "@/components/ui";
+
+const CURRENCY_OPTIONS = AD_CURRENCIES.map((c) => ({ value: c, label: c }));
 
 function Status({ state, idle }: { state: FormState; idle?: string }) {
   return (
@@ -22,10 +24,15 @@ export function AdAccountForm({ slug }: { slug: string }) {
       <input type="hidden" name="slug" value={slug} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Platform">
-          <select name="platform" className={inputClass} value={platform} onChange={(e) => setPlatform(e.target.value as "meta" | "google")}>
-            <option value="meta">Meta (Facebook and Instagram)</option>
-            <option value="google">Google Ads</option>
-          </select>
+          <Select
+            name="platform"
+            value={platform}
+            onValueChange={(v) => setPlatform(v as "meta" | "google")}
+            options={[
+              { value: "meta", label: "Meta (Facebook and Instagram)" },
+              { value: "google", label: "Google Ads" },
+            ]}
+          />
         </Field>
         <Field label="Name" hint="So you can tell accounts apart.">
           <input name="name" className={inputClass} maxLength={120} placeholder="Main ad account" />
@@ -34,11 +41,7 @@ export function AdAccountForm({ slug }: { slug: string }) {
           <input name="external_account_id" className={inputClass} required inputMode="numeric" placeholder={platform === "google" ? "123-456-7890" : "1234567890"} />
         </Field>
         <Field label="Currency" hint="Must match what the account bills in.">
-          <select name="currency" className={inputClass} defaultValue="GBP">
-            {AD_CURRENCIES.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
+          <Select name="currency" defaultValue="GBP" options={CURRENCY_OPTIONS} />
         </Field>
         {platform === "meta" ? (
           <>
@@ -73,11 +76,7 @@ export function SpendCapForm({ slug, cap, isOwner }: { slug: string; cap: { mino
           <input name="monthly_cap" className={`${inputClass} max-w-40`} inputMode="decimal" defaultValue={cap ? (cap.minor / 100).toFixed(2) : ""} placeholder="500.00" required />
         </Field>
         <Field label="Currency">
-          <select name="currency" className={`${inputClass} max-w-28`} defaultValue={cap?.currency ?? "GBP"}>
-            {AD_CURRENCIES.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
+          <Select name="currency" className="w-28" defaultValue={cap?.currency ?? "GBP"} options={CURRENCY_OPTIONS} />
         </Field>
         <Button type="submit" variant="secondary" disabled={pending}>Save cap</Button>
       </div>
@@ -166,30 +165,27 @@ export function ConnectedAccountForm({
           {platform === "meta" ? (
             <div className="grid gap-3 sm:grid-cols-3">
               <Field label="Facebook Page" hint="The Page the ads run as.">
-                <select name="page_id" className={inputClass} required defaultValue={pages.length === 1 ? pages[0]!.id : ""}>
-                  <option value="" disabled>
-                    {pages.length ? "Pick a Page" : "No Pages found"}
-                  </option>
-                  {pages.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name}</option>
-                  ))}
-                </select>
+                <Select
+                  name="page_id"
+                  required
+                  defaultValue={pages.length === 1 ? pages[0]!.id : ""}
+                  placeholder={pages.length ? "Pick a Page" : "No Pages found"}
+                  options={pages.map((p) => ({ value: p.id, label: p.name }))}
+                />
               </Field>
               <Field label="Meta pixel" hint="Needed for lead and sales goals.">
-                <select name="pixel_id" className={inputClass} defaultValue="">
-                  <option value="">None</option>
-                  {(choice.pixels ?? []).map((p) => (
-                    <option key={p.id} value={p.id}>{p.name || p.id}</option>
-                  ))}
-                </select>
+                <Select
+                  name="pixel_id"
+                  defaultValue=""
+                  options={[{ value: "", label: "None" }, ...(choice.pixels ?? []).map((p) => ({ value: p.id, label: p.name || p.id }))]}
+                />
               </Field>
               <Field label="Instagram account" hint="To run on Instagram as that account.">
-                <select name="instagram_user_id" className={inputClass} defaultValue="">
-                  <option value="">None</option>
-                  {(choice.instagramAccounts ?? []).map((a) => (
-                    <option key={a.id} value={a.id}>{a.username ? `@${a.username}` : a.id}</option>
-                  ))}
-                </select>
+                <Select
+                  name="instagram_user_id"
+                  defaultValue=""
+                  options={[{ value: "", label: "None" }, ...(choice.instagramAccounts ?? []).map((a) => ({ value: a.id, label: a.username ? `@${a.username}` : a.id }))]}
+                />
               </Field>
             </div>
           ) : null}
@@ -206,6 +202,17 @@ export function ConnectedAccountForm({
 export function ConnectionActions({ slug, id, label }: { slug: string; id: string; label: string }) {
   const [refreshState, refreshAction, refreshing] = useActionState<FormState, FormData>(refreshAdConnection, undefined);
   const [state, action, pending] = useActionState<FormState, FormData>(disconnectAdConnection, undefined);
+  const confirmDisconnect = useConfirmSubmit(
+    useMemo(
+      () => ({
+        title: `Disconnect ${label}?`,
+        body: "Its ad accounts stay listed, but nothing can launch until you connect again.",
+        confirmLabel: "Disconnect",
+        destructive: true,
+      }),
+      [label],
+    ),
+  );
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-2">
@@ -214,12 +221,7 @@ export function ConnectionActions({ slug, id, label }: { slug: string; id: strin
           <input type="hidden" name="id" value={id} />
           <Button type="submit" variant="secondary" size="sm" disabled={refreshing}>Refresh list</Button>
         </form>
-        <form
-          action={action}
-          onSubmit={(e) => {
-            if (!window.confirm(`Disconnect ${label}? Its ad accounts stay listed, but nothing can launch until you connect again.`)) e.preventDefault();
-          }}
-        >
+        <form action={action} onSubmit={confirmDisconnect}>
           <input type="hidden" name="slug" value={slug} />
           <input type="hidden" name="id" value={id} />
           <Button type="submit" variant="secondary" size="sm" disabled={pending}>Disconnect</Button>

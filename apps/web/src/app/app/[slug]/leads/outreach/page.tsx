@@ -82,7 +82,7 @@ async function Content({ params, searchParams }: Props) {
         <div>
           <h2 className="text-lg">Outreach</h2>
           <p className="max-w-2xl text-[13px] text-fg-2">
-            Email business contacts from a lead list. You write the emails; the workspace owner approves each batch before anything is sent; follow-ups stop as soon as someone replies. climbOS never signs in to LinkedIn or messages anyone there.
+            Email contacts from a lead list. The owner approves each batch; a reply stops follow-ups. No LinkedIn.
           </p>
         </div>
 

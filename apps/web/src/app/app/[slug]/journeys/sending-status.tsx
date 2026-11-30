@@ -7,7 +7,7 @@ export function SendingStatus({ on }: { on: boolean }) {
   if (on) return null;
   return (
     <p className="rounded-md bg-amber-soft px-3 py-2 text-[13px] text-amber">
-      Email sending is coming soon. Build journeys and get them approved now; no emails go out until sending opens for your workspace.
+      Email sending is coming soon. Build and approve journeys now; nothing goes out until it opens.
     </p>
   );
 }

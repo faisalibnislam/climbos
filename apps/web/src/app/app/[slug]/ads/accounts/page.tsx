@@ -80,7 +80,7 @@ async function AccountsContent({ params, searchParams }: Props) {
         <Card className="flex flex-col gap-3 p-5">
           <h2 className="text-[15px]">Monthly ad cap</h2>
           <p className="text-[13px] text-fg-2">
-            A hard limit across every campaign. Nothing launches without it, and climbOS pauses campaigns before this month&apos;s spend could pass it.
+            A hard limit across every campaign. Nothing launches without one, and campaigns pause before passing it.
           </p>
           {canEdit ? <SpendCapForm slug={slug} cap={cap ? { minor: Number(cap.monthly_cap_minor), currency: String(cap.currency) } : null} isOwner={ws.role === "owner"} /> : (
             <p className="text-[13px]">{cap ? `${cap.currency} ${(Number(cap.monthly_cap_minor) / 100).toFixed(2)} a month` : "Not set"}</p>

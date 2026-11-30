@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ButtonLink, Card, Eyebrow, Pill } from "@/components/ui";
+import { ButtonLink, Card, Disclosure, Eyebrow, Pill } from "@/components/ui";
 import { IconCheck } from "@/components/icons";
 import { PrimaryCta } from "@/components/site/auth-cta";
 import { PLANS, PRICES_ARE_PLACEHOLDERS, TOPUP_PACKS, formatCredits, formatUsd, type PlanId } from "@/lib/plans";
@@ -125,7 +125,7 @@ export default function Pricing() {
         <h2 className="text-[15px]">Credit top-ups</h2>
         <ul className="flex flex-wrap gap-2">
           {TOPUP_PACKS.map((t) => (
-            <li key={t.id} className="rounded-full border border-line px-3 py-1 text-[13px] text-fg-2 hover:border-line-3 hover:text-fg">
+            <li key={t.id} className="rounded-sm border border-line px-3 py-1 text-[13px] text-fg-2 hover:border-line-3 hover:text-fg">
               {t.name} for {formatUsd(t.priceUsd)}
             </li>
           ))}
@@ -136,13 +136,20 @@ export default function Pricing() {
         <h2 className="text-xl">Questions</h2>
         <div className="flex flex-col divide-y divide-line rounded-lg border border-line">
           {FAQ.map((f) => (
-            <details key={f.q} className="group px-4 py-3 hover:bg-hover">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-[14px] font-medium [&::-webkit-details-marker]:hidden">
-                {f.q}
-                <span aria-hidden="true" className="text-fg-3 transition-transform group-open:rotate-45">+</span>
-              </summary>
+            <Disclosure
+              key={f.q}
+              className="px-4 py-3 hover:bg-hover"
+              chevron={false}
+              summaryClassName="justify-between gap-3 text-[14px] font-medium"
+              summary={
+                <>
+                  {f.q}
+                  <span aria-hidden="true" className="text-fg-3 transition-transform group-data-[open]/disclosure:rotate-45">+</span>
+                </>
+              }
+            >
               <p className="mt-2 text-[13px] leading-relaxed text-fg-2">{f.a}</p>
-            </details>
+            </Disclosure>
           ))}
         </div>
       </section>
