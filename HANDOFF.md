@@ -59,6 +59,8 @@ Still to build:
 
 ## Change log
 
+- 2026-11-30 — Plan 10.8: Macs sync directly over the local network (Bonjour, device keys) and use the Durable Object only as relay, mailbox and backup; changes merge on any device (hybrid clocks, last-writer-wins, Yjs for text); exactly-once actions (job claims, approvals, sends, spend) still claim through Cloudflare.
+
 - 2026-11-30 — Plan 10.0: the Mac app is for our own team only, no external customers. Drops credits, Polar, the AI proxy, our own sign-in (Cloudflare Access instead), directory masking and caps, demo and invite flows, and platform app reviews (own stores and ad accounts; Google OAuth app set to Internal). Directory 10.7 now searched on each Mac with DuckDB reading Parquet from R2, with an optional full local copy; no container or server.
 
 - 2026-11-30 — Plan 10.7: the 100M+ contact directory stays server-side (Parquet on R2, DuckDB in a Cloudflare Container, ClickHouse server as the alternative, Worker for masking, caps and reveals), separate from local-first workspace data; global suppression list synced to every Mac; benchmark target p95 under 2 s.

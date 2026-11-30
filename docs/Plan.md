@@ -380,7 +380,7 @@ Offload as much as possible to the Mac. The test for keeping something in the cl
 | Opted-in email through Resend | Our Resend key and sending reputation | Sends messages the Mac has already composed and the owner approved |
 | Time-bound fallback | A clock that never sleeps | By default scheduled sends and posts wait for an online Mac. A workspace can switch on "send even when every Mac is asleep", which stores the needed connection tokens in the cloud, encrypted; only then does cloud cron send prepared items |
 
-Sync model: the server decides (as in Linear and Replicache), not every device merging on its own. Clients send changes; the Durable Object accepts or rejects them and fixes their order. Collaborative text that two people may edit at once (a post or email draft) uses Yjs inside one field.
+Sync model: superseded by 10.8 (every device merges; local network first, Cloudflare as relay). Original text: the server decides (as in Linear and Replicache), not every device merging on its own. Clients send changes; the Durable Object accepts or rejects them and fixes their order. Collaborative text that two people may edit at once (a post or email draft) uses Yjs inside one field.
 
 ### 10.2 Rules this forces
 
@@ -509,6 +509,17 @@ Rules for personal data at this scale:
 - A **global suppression list** (opt-outs, erasure requests, bounced and complained addresses) is checked on every search, every Add and every send, and its updates sync to every Mac, which removes or blocks suppressed records already copied into workspaces.
 - Every record keeps its source and licence; the directory only holds data whose legal basis and licence have been reviewed (the HANDOFF already flags this for the 200k upload). UK and EU people stay blocked until that review says otherwise.
 - An erasure request deletes the record from the directory and, through sync, from every workspace copy.
+
+### 10.8 Local network sync first, Cloudflare when needed (owner, 2026-11-30)
+
+Teammates' Macs sync **directly with each other** whenever they can reach each other, and use Cloudflare only when they can't. This changes the sync model in 10.1 from "the server decides the order" to **"every device merges"**, which is safe here because only trusted teammates use it (10.0).
+
+- **Merge-based changes.** Every change carries a hybrid logical clock timestamp and the device that made it; fields merge last-writer-wins, lists and sets merge as sets, and collaborative text uses Yjs. Any two devices can swap changes in any order and end up identical, so it doesn't matter which route a change took. Candidates to evaluate ?: cr-sqlite (CRDT tables in SQLite; check it is still maintained), Automerge, or our own change log on these rules. LiveStore (10.6) assumes one ordering server and fits less well now.
+- **On the same network:** Macs find each other with Bonjour and connect directly over an encrypted channel, authenticated with per-device keys enrolled in the workspace. Changes, files, snapshots and the directory's local copy (10.7) move over the local network at full speed, with no internet needed. macOS asks once for local network permission; the app declares its Bonjour service and the reason.
+- **Not on the same network:** the workspace Durable Object acts as a **relay and mailbox**: it holds changes for teammates who are offline and passes them on when they connect. It is also the always-on copy for backups and for a new Mac's first sync. Direct internet peer-to-peer (WebRTC through NAT, or Tailscale) is possible later ? but not needed to start.
+- **What still needs Cloudflare:** anything that must happen exactly once. Job claims (10.2, rule 3), approvals that trigger external writes, send and post receipts with idempotency keys, and spend changes are claimed through the Durable Object. These all touch the internet anyway (sending an email, crawling a site), so needing Cloudflare for the claim costs nothing extra. Webhooks, links, the tracker, published pages and R2 stay as in 10.1b.
+- **Sync indicator (10.5)** shows the route: "Synced with Sara's Mac · local network" or "Synced · via climbOS cloud", and in the details panel which teammates are reachable directly.
+- **What it saves:** speed in the office, work that carries on when the internet is down, and less data through Cloudflare (large files and directory copies go over the local network). Hosting cost was already small, so cost is not the main gain.
 
 ## Sources checked
 
