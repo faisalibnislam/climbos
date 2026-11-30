@@ -149,7 +149,7 @@ export {
   type SecHit,
   type SecOptions,
 } from "./signals-registers";
-export { detectNews, newsSignals, parseGdelt, gdeltUrl, gdeltDate, articleMatch, classifyHeadline, GDELT_ATTRIBUTION, GDELT_GAP_MS, type GdeltArticle, type NewsClass } from "./signals-news";
+export { detectNews, newsSignals, newsClassSignal, parseGdelt, gdeltUrl, gdeltDate, articleMatch, classifyHeadline, GDELT_ATTRIBUTION, GDELT_GAP_MS, type GdeltArticle, type NewsClass } from "./signals-news";
 export { snapshotSite, normalisePageText, hashText, hashBasis, changeSnippet, pageChangeSignal, SNAPSHOT_CHARS, type PageSnapshot, type SiteSnapshot, type WatchedPageKind, type SnapshotOptions } from "./watch";
 export { watchPagesFromLinks } from "./website";
 export { employeeRange, mergeFacts, type CompanyFacts, type FactField, type FactSource } from "./facts";

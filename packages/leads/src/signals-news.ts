@@ -53,6 +53,13 @@ const CLASS_TO: Record<NewsClass, { kind: SignalDraft["kind"]; strength: number;
   partnership: { kind: "news", strength: 0.55, label: "In the news: new partnership" },
 };
 
+/** The kind, strength and reason a headline class becomes ("other": plain news). */
+export function newsClassSignal(c: NewsClass | "other"): { kind: SignalDraft["kind"]; strength: number; reason: string } {
+  if (c === "other") return { kind: "news", strength: 0.45, reason: "In the news" };
+  const x = CLASS_TO[c];
+  return { kind: x.kind, strength: x.strength, reason: x.label };
+}
+
 export type GdeltArticle = { url: string; title: string; seendate: string; domain: string; language?: string };
 
 export function parseGdelt(body: string): GdeltArticle[] {

@@ -43,6 +43,7 @@ export {
   actionSafety,
   actionProblems,
   injectionEcho,
+  sentences,
   itemWords,
   APPROVAL_NOTE,
   type RewriteCheck,

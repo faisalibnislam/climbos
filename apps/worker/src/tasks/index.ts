@@ -30,6 +30,7 @@ import { makeSiteAudit, type SiteAuditDeps } from "./site-audit";
 import { makeWatchSignals, type WatchDeps } from "./watch-signals";
 import { intentWatchDepsFromEnv, makeIntentWatch, type IntentWatchDeps } from "./intent-watch";
 import { makeIntentDaily, makeIntentEngagement, type IntentDailyDeps } from "./intent-daily";
+import { makeIntentMatchStep } from "./intent-match";
 
 export type TaskDeps = {
   db: Database;
@@ -97,7 +98,11 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
     watch_signals: makeWatchSignals({ db, ...deps.watch }),
     intent_watch: makeIntentWatch({ db, ...(deps.intentWatch ?? intentWatchDepsFromEnv()) }),
     intent_engagement: makeIntentEngagement({ db }),
-    intent_daily: makeIntentDaily({ db, ...deps.intentDaily }),
+    intent_daily: makeIntentDaily({
+      db,
+      ...deps.intentDaily,
+      steps: deps.intentDaily?.steps ?? [{ name: "match", run: async (ws, ctx) => void (await makeIntentMatchStep({ db })(ws, ctx)) }],
+    }),
     directory_import: makeDirectoryImport({ db, files: deps.directory?.files ?? null }),
     playbook_run: makePlaybookRun({
       db,

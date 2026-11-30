@@ -4,3 +4,4 @@ export { checkDraft, draftEmail, specifics, MAX_BODY, MAX_SUBJECT, MIN_BODY, typ
 export { writePageTitles, type TitlesResult } from "./titles";
 export { checkJourneyDraft, draftJourneyEmail, JOURNEY_PLACEHOLDERS, type JourneyDraftCheck, type JourneyDraftResult } from "./journey-draft";
 export { checkCopy, writeCopy, type CopyCheck, type CopyResult } from "./copy";
+export { checkIntentMatch, matchIntent, HEADLINE_KINDS, MAX_BECAUSE, MAX_CITED, MIN_BECAUSE, type HeadlineClass, type HeadlineKind, type IntentEvidence, type IntentMatchCheck, type IntentMatchInput, type IntentMatchResult, type LikelyNeed } from "./intent-match";
