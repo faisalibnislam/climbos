@@ -75,7 +75,8 @@ describe("formatting", () => {
     expect(formatValue(3.25, "ratio")).toBe("3.3x");
     expect(formatValue(null, "count")).toBe("—");
     expect(formatChange(0.123)).toBe("+12%");
-    expect(formatChange(-0.04)).toBe("-4.0%");
+    expect(formatChange(-0.04)).toBe("−4.0%");
+    expect(formatChange(-0.25)).toBe("−25%");
   });
 });
 
