@@ -601,6 +601,43 @@ No feature is dropped to save money; each rule is a way to pay less for the same
 - **Rate limits** are shared budgets per provider per workspace, carried by the job lease (10.6), so several Macs never trip a provider's limit together.
 - **Benchmarks before launch ?:** 1M contacts in one workspace (list, filter, search under 200 ms), a first sync of a 1 GB workspace, 100M-row directory search (10.7), and local AI throughput on the smallest and largest Macs.
 
+### 10.14 Importing large contact files and SQL data (owner, 2026-11-30)
+
+Imports of any size work on every Mac, including the 16 GB M1 Pro, because nothing is loaded into memory at once. Large imports go to the **directory** (10.7, DuckDB and Parquet), not to workspace SQLite; the user then adds the records they want into a workspace. Small imports (under about 100,000 rows ?) can go straight into a workspace.
+
+**Sources supported**
+
+| Source | How it's read |
+|---|---|
+| CSV and TSV of any size (tested target: 20 GB) | DuckDB's streaming, parallel CSV reader |
+| Excel, JSON, NDJSON, Parquet | DuckDB readers (Excel through its extension ?) |
+| SQLite database files (`.db`, `.sqlite`) | DuckDB attaches the file read-only and reads tables directly |
+| Live SQL databases: Postgres, MySQL, MariaDB | DuckDB's Postgres and MySQL extensions ?, read-only, with credentials kept in the Keychain; tables or a custom query |
+| SQL Server and others | Through an ODBC driver ?, or an export to CSV or Parquet |
+| SQL dump files: `pg_dump` plain format (`COPY` and `INSERT`), MySQL and MariaDB `mysqldump` | A streaming parser in the engine turns `CREATE TABLE`, `COPY` blocks and `INSERT` rows into records without running the SQL; the user picks which tables to import |
+| `pg_dump` custom or directory format | A bundled `pg_restore` ? converts it to plain format as a stream, or the user exports plain format |
+
+Dump files are parsed, never executed, so a dump can't run commands or change anything on the Mac.
+
+**Import flow**
+
+1. **Pick the file or connection.** Files are read where they are (an external drive is fine), with no copy first.
+2. **Preview.** The app detects delimiter, encoding, header row and, for SQL sources, the tables and columns with row counts, then shows sample rows.
+3. **Map fields.** Local AI suggests the mapping (email, name, title, company, domain, phone, address, country, consent and source fields); the user confirms. Mappings are saved and reused for the next file from the same source.
+4. **Check space.** Free disk space is checked first: about a quarter to a half of the source size for compressed Parquet plus a few GB of temporary space ?.
+5. **Convert.** DuckDB streams the data with a memory cap (about 3 GB on a 16 GB Mac, more on bigger Macs) and spills to disk when needed. It normalises emails, phones (libphonenumber), domains and names; removes duplicates within the file and against the directory; checks the global suppression list; partitions by country and region; and writes rejected rows to a rejects file with the reason for each.
+6. **Version and share.** The result becomes a new directory version, uploaded to R2 in resumable chunks and copied to teammates over the local network (10.8).
+
+**While it runs**
+- Progress shows GB or rows read, rows per second, accepted, duplicate and rejected counts, and time remaining, in the job panel and the sync indicator details (10.5).
+- It runs at background priority, so the app stays usable, and pauses on battery (10.12).
+- Checkpoints make it resumable after quitting, sleep or a crash (10.13).
+- Time for 20 GB: roughly 10–40 minutes on an M5, longer on an M1 Pro ?; measured in the benchmark.
+
+**Messy data:** mixed encodings (UTF-8, Windows-1252), byte-order marks, quoted line breaks, ragged rows, invalid emails and duplicate headers either go through reader options or into the rejects file, so an import never stops halfway.
+
+**Rules:** every imported record keeps its source file or database, import date and licence; the legal-basis and licence review (10.7) applies before use, and UK and EU people stay blocked until it clears them.
+
 ## Sources checked
 
 - Resend acceptable use policy: https://resend.com/legal/acceptable-use
