@@ -4,6 +4,7 @@ import type { RpcOverride } from "../local-supabase/rest";
 import { openDuck, type Duck } from "./duck";
 import { makeLocalDirectoryImport, type ImportLog, type ImportTask } from "./import";
 import { directoryRpcOverrides, macFilePicker } from "./rpc";
+import { DirectoryModel } from "./merged";
 import { DirectoryStore } from "./store";
 
 // The climbOS Directory in the Mac app: people in Parquet under
@@ -23,6 +24,7 @@ export const LOCAL_DIRECTORY_SQL = `
 export type LocalDirectory = {
   duck: Duck;
   store: DirectoryStore;
+  model: DirectoryModel;
   rpc: Map<string, RpcOverride>;
   importTask: ImportTask;
   close(): Promise<void>;
@@ -33,12 +35,17 @@ export async function openLocalDirectory(opts: { dataDir: string; pg: LocalPg; s
   const root = join(opts.dataDir, "directory");
   const duck = await openDuck({ tempDir: join(root, "tmp"), memoryLimit: opts.memoryLimit, threads: opts.threads });
   const store = new DirectoryStore(root, duck);
+  const model = await DirectoryModel.open(store, opts.pg.db, opts.log);
+  // Change rows made here or received from teammates are folded in as they arrive.
+  model.startAutoApply();
   return {
     duck,
     store,
-    rpc: directoryRpcOverrides({ pg: opts.pg, store, pickFile: opts.pickFile ?? macFilePicker }),
-    importTask: makeLocalDirectoryImport({ db: opts.pg.db, store, storageRoot: opts.storageRoot, log: opts.log }),
+    model,
+    rpc: directoryRpcOverrides({ pg: opts.pg, store, model, pickFile: opts.pickFile ?? macFilePicker }),
+    importTask: makeLocalDirectoryImport({ db: opts.pg.db, store, storageRoot: opts.storageRoot, log: opts.log, model }),
     close: async () => {
+      await model.stop().catch(() => {});
       await store.settled().catch(() => {});
       duck.close();
     },

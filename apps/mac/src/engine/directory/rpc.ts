@@ -9,6 +9,8 @@ import { RestError, type RpcCaller, type RpcOverride } from "../local-supabase/r
 import { rows } from "./duck";
 import { previewSource } from "./sources";
 import type { DirectoryStore } from "./store";
+import { stampKeys } from "./links";
+import { personKey, type DirectoryModel } from "./merged";
 
 // The Directory's RPCs in the Mac app (supabase/migrations/20261130140000_directory.sql),
 // answered from the Parquet files with the same JSON as the SQL functions so
@@ -27,6 +29,8 @@ import type { DirectoryStore } from "./store";
 export type DirectoryRpcDeps = {
   pg: LocalPg;
   store: DirectoryStore;
+  /** The merged-record layers (Plan 10.17); without it only the people files are used. */
+  model?: DirectoryModel | null;
   /** Opens the system's file chooser; null when cancelled. */
   pickFile?: () => Promise<string | null>;
 };
@@ -264,7 +268,16 @@ export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOv
         }
       });
     }
-    return asCaller(caller, async (tx) => (await tx.query<{ v: unknown }>("select public.directory_add_to_leads($1::uuid, $2::bigint[]) as v", [ws, `{${ids.join(",")}}`])).rows[0]!.v);
+    const out = await asCaller(caller, async (tx) => (await tx.query<{ v: unknown }>("select public.directory_add_to_leads($1::uuid, $2::bigint[]) as v", [ws, `{${ids.join(",")}}`])).rows[0]!.v);
+    // The contacts stay linked to the merged record by its stable key too (links.ts).
+    if (canEdit && ids.length && ids.length <= 100) {
+      const people = await duckRows<{ id: number; email: string | null; linkedin_url: string | null }>(
+        `select id, email, linkedin_url from ${store.visibleSql()} where id in (${ids.map(() => "?").join(", ")})`,
+        ids,
+      );
+      await stampKeys(pg.db, ws as string, people.flatMap((p) => (personKey(p) ? [{ id: p.id, key: personKey(p)! }] : [])));
+    }
+    return out;
   };
 
   // ------------------------------------------------------------ staff

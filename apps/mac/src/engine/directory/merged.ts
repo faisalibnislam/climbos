@@ -1,0 +1,882 @@
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { PGlite } from "@electric-sql/pglite";
+import type { DuckDBConnection } from "@duckdb/node-api";
+import { BLOCKED_COUNTRIES } from "@climbos/leads/directory";
+import { CompanyStore, COMPANY_KEY_SQL } from "./companies";
+import { lit, rows, runWithProgress, type QueryProgress } from "./duck";
+import { KeyIndexes, KEY_MACROS, keysSql } from "./keys";
+import { allLinkedIds, linkedIds, LINK_SQL, propagate, rewire, type MergedPerson } from "./links";
+import { AUTO_MERGE, companyPairs, MATCH_LIMITS, personPairs } from "./match";
+import { COMPANY_FIELDS, MERGE_FIELDS, mergeGroupSql, MODEL_SQL, PROV_TYPE, rankMacros, recordCandidates, token, type MergeField } from "./model";
+import { PEOPLE_COLUMN_LIST, type DirectoryStore } from "./store";
+
+// The Directory's layers on this computer (docs/Plan.md 10.17; see model.ts):
+// source rows, change rows, merged people and companies, key indexes, and the
+// links to workspace contacts. DirectoryModel keeps them in step:
+//
+//   afterImport()  an import wrote new source rows and a new people version:
+//                  extend the indexes, update companies, look for duplicates
+//                  under other keys, refresh linked contacts
+//   applyPending() change rows not yet folded in here (made on this Mac or
+//                  received from teammates): fold them into the records they
+//                  touch, written as a small delta, then indexes, companies, links
+//   rebuild()      every merged record from all source and change rows (after
+//                  the owner changes the trust ranking)
+//   recompute()    only some records from their sources (after a dataset is deleted)
+//   purge()        an erased person out of every layer
+
+export type ChangeKind = "edit" | "note" | "finding" | "merge" | "separate";
+
+export type ChangeInput = {
+  record_type?: "person" | "company";
+  record_key: string;
+  person_id?: number | null;
+  kind: ChangeKind;
+  field?: string | null;
+  value?: string | null;
+  source: string;
+  confidence?: number;
+  verified?: boolean;
+  detail?: Record<string, unknown>;
+  made_by?: string | null;
+  workspace_id?: string | null;
+};
+
+type Pending = {
+  id: string;
+  record_type: "person" | "company";
+  record_key: string;
+  person_id: string | null;
+  kind: ChangeKind;
+  field: string | null;
+  value: string | null;
+  source: string;
+  confidence: number;
+  verified: boolean;
+  at: string;
+};
+
+export type ApplyResult = { applied: number; records: number; merged: number; unresolved: number; contacts: number };
+
+const BLOCKED = `[${[...BLOCKED_COUNTRIES].map(lit).join(", ")}]`;
+
+/** A person's stable key ('e:<email>' or 'l:<linkedin>'), the same on every Mac. */
+export const personKey = (p: { email: string | null; linkedin_url: string | null }) => (p.email ? `e:${p.email}` : p.linkedin_url ? `l:${p.linkedin_url}` : null);
+export const PERSON_KEY_SQL = "case when email is not null then 'e:' || email when linkedin_url is not null then 'l:' || linkedin_url end";
+
+/** Source rows: every imported row as it arrived (normalised), with the person it went to. */
+export const SOURCE_COLUMNS = `person_id, dataset_id, row, imported_at, ${MERGE_FIELDS.join(", ")}, tk, region_blocked, extra`;
+
+/** People columns from mergeGroupSql()'s output; `newId` gives ids to groups without a stored record. */
+export function mergedPeopleSql(groups: string, newId = "null::bigint", passthrough: readonly string[] = []): string {
+  return `select coalesce(old_id, ${newId}) as id, email, case when email is not null then split_part(email, '@', 2) end as email_domain,
+    full_name, first_name, last_name, title, company_name, company_domain, website, phone, linkedin_url, city, state, country,
+    region_blocked or coalesce(list_contains(${BLOCKED}, country), false) as region_blocked, email_status, coalesce(extra, '{}') as extra, dataset_ids,
+    coalesce(created_at, now()::timestamp) as created_at, case when changed or old_updated is null then now()::timestamp else old_updated end as updated_at,
+    prov, other_emails, other_phones, merged_ids${passthrough.map((x) => `, ${x}`).join("")}
+  from (${groups})`;
+}
+
+/** Wide candidate rows from a table of change rows (g, field, value, tok). */
+const changeCandidates = (table: string) => `(select g, 0::bigint as sk, 'change' as src, null::bigint as id,
+    ${MERGE_FIELDS.map((f) => `case when field = '${f}' then value end as ${f}`).join(", ")},
+    {${MERGE_FIELDS.map((f) => `'${f}': case when field = '${f}' then tok end`).join(", ")}}::${PROV_TYPE} as tk,
+    false as region_blocked, null::varchar as extra, null::varchar[] as dataset_ids, null::varchar[] as other_emails,
+    null::varchar[] as other_phones, null::bigint[] as merged_ids, null::timestamp as created_at, null::timestamp as updated_at
+  from ${table})`;
+
+const EMPTY_CHANGES = "(select null::varchar as g, null::varchar as field, null::varchar as value, null::varchar as tok where false)";
+
+export type ModelLog = { info(msg: string, meta?: object): void; warn(msg: string, meta?: object): void };
+
+export class DirectoryModel {
+  readonly indexes: KeyIndexes;
+  readonly companies: CompanyStore;
+  readonly sourceRoot: string;
+  trust: Record<string, number> = {};
+  private macros = "";
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private applying: Promise<unknown> | null = null;
+
+  private constructor(
+    readonly store: DirectoryStore,
+    readonly db: PGlite,
+    readonly log: ModelLog,
+  ) {
+    this.indexes = new KeyIndexes(join(store.root, "index"));
+    this.companies = new CompanyStore(join(store.root, "companies"));
+    this.sourceRoot = join(store.root, "source");
+    mkdirSync(this.sourceRoot, { recursive: true });
+  }
+
+  static async open(store: DirectoryStore, db: PGlite, log: ModelLog = { info: () => {}, warn: () => {} }): Promise<DirectoryModel> {
+    await db.exec(MODEL_SQL);
+    await db.exec(LINK_SQL);
+    const m = new DirectoryModel(store, db, log);
+    await m.loadTrust();
+    store.onPurge = (erased) => m.purge(erased);
+    store.onDatasetDeleted = (id) => m.datasetDeleted(id);
+    return m;
+  }
+
+  /** The owner's trust ranking from PGlite, baked into the ranking macros. */
+  async loadTrust(): Promise<Record<string, number>> {
+    const r = await this.db.query<{ source: string; trust: number }>("select source, trust from public.directory_source_trust");
+    this.trust = Object.fromEntries(r.rows.map((x) => [x.source, x.trust]));
+    const sql = rankMacros(this.trust) + KEY_MACROS;
+    if (sql !== this.macros) {
+      const c = await this.store.duck.connect();
+      try {
+        await c.run(sql);
+      } finally {
+        c.closeSync();
+      }
+      this.macros = sql;
+    }
+    return this.trust;
+  }
+
+  async connect(): Promise<DuckDBConnection> {
+    if (!this.macros) await this.loadTrust();
+    return this.store.duck.connect();
+  }
+
+  // ------------------------------------------------------------------ source rows
+
+  sourcesSql(): string {
+    const files = this.sourceFiles();
+    if (!files.length)
+      return `(select null::bigint as person_id, null::varchar as dataset_id, null::bigint as row, null::timestamp as imported_at, ${MERGE_FIELDS.map((f) => `null::varchar as ${f}`).join(", ")},
+        null::${PROV_TYPE} as tk, null::boolean as region_blocked, null::varchar as extra where false)`;
+    return `(select ${SOURCE_COLUMNS} from read_parquet([${files.map(lit).join(", ")}], union_by_name = true, hive_partitioning = false))`;
+  }
+
+  sourceFiles(): string[] {
+    const out: string[] = [];
+    for (const d of existsSync(this.sourceRoot) ? readdirSync(this.sourceRoot) : []) {
+      if (!d.startsWith("ds=")) continue;
+      for (const f of readdirSync(join(this.sourceRoot, d))) if (f.endsWith(".parquet")) out.push(join(this.sourceRoot, d, f));
+    }
+    return out;
+  }
+
+  /** Writes an import's source rows (SOURCE_COLUMNS) as one file of the dataset; idempotent for a job. */
+  async writeSourceRows(c: DuckDBConnection, relation: string, datasetId: string, jobId: string, run: (sql: string) => Promise<void> = (s) => c.run(s).then(() => undefined)): Promise<void> {
+    const dir = join(this.sourceRoot, `ds=${datasetId}`);
+    mkdirSync(dir, { recursive: true });
+    const out = join(dir, `${jobId}.parquet`);
+    await run(`copy (select ${SOURCE_COLUMNS} from ${relation}) to ${lit(`${out}.tmp`)} (format parquet, compression zstd, row_group_size 100000)`);
+    renameSync(`${out}.tmp`, out);
+  }
+
+  /** A directory imported before source rows were kept: its people become the source rows, once. */
+  async ensureSourceLayer(c: DuckDBConnection): Promise<void> {
+    const marker = join(this.sourceRoot, ".ready");
+    if (existsSync(marker)) return;
+    if (this.store.manifest.people && !this.sourceFiles().length) {
+      const dir = join(this.sourceRoot, "ds=legacy");
+      mkdirSync(dir, { recursive: true });
+      await c.run(`copy (select id as person_id, coalesce(dataset_ids[1], 'legacy') as dataset_id, 0::bigint as row, created_at as imported_at, ${MERGE_FIELDS.join(", ")},
+          tk, region_blocked, extra from ${recordCandidates(this.store.peopleSql())}) to ${lit(join(dir, "legacy.parquet"))} (format parquet, compression zstd)`);
+    }
+    writeFileSync(marker, new Date().toISOString());
+  }
+
+  // ------------------------------------------------------------------ change rows
+
+  /** Records change rows (shared with the team through sync). Fold them in with applyPending(). */
+  async addChanges(changes: readonly ChangeInput[]): Promise<string[]> {
+    if (!changes.length) return [];
+    const ids: string[] = [];
+    for (let i = 0; i < changes.length; i += 1000) {
+      const part = changes.slice(i, i + 1000).map((x) => ({
+        record_type: x.record_type ?? "person",
+        record_key: x.record_key,
+        person_id: x.person_id ?? null,
+        kind: x.kind,
+        field: x.field ?? null,
+        value: x.value ?? null,
+        source: x.source,
+        confidence: Math.min(1, Math.max(0, x.confidence ?? 1)),
+        verified: !!x.verified,
+        detail: x.detail ?? {},
+        made_by: x.made_by ?? null,
+        workspace_id: x.workspace_id ?? null,
+      }));
+      const r = await this.db.query<{ id: string }>(
+        `insert into public.directory_changes (record_type, record_key, person_id, kind, field, value, source, confidence, verified, detail, made_by, workspace_id)
+         select record_type, record_key, person_id, kind, field, value, source, confidence, verified, detail, made_by, workspace_id
+         from jsonb_to_recordset($1::jsonb) as x(record_type text, record_key text, person_id bigint, kind text, field text, value text, source text,
+           confidence real, verified boolean, detail jsonb, made_by uuid, workspace_id uuid)
+         returning id`,
+        [JSON.stringify(part)],
+      );
+      ids.push(...r.rows.map((x) => x.id));
+    }
+    return ids;
+  }
+
+  /** How many change rows wait to be folded in on this computer. */
+  async pendingCount(): Promise<number> {
+    const r = await this.db.query<{ n: number }>(
+      "select count(*)::int as n from public.directory_changes c where not exists (select 1 from climbos_local.directory_applied a where a.change_id = c.id)",
+    );
+    return r.rows[0]!.n;
+  }
+
+  /** Folds pending change rows in, in batches, until none are left (or `max` batches). */
+  async applyPending(opts: { batch?: number; max?: number; onProgress?: (detail: string) => void } = {}): Promise<ApplyResult> {
+    const total: ApplyResult = { applied: 0, records: 0, merged: 0, unresolved: 0, contacts: 0 };
+    for (let i = 0; i < (opts.max ?? 1000); i++) {
+      const r = await this.store.withLock(() => this.applyBatch(opts.batch ?? 20_000, opts.onProgress));
+      for (const k of Object.keys(total) as (keyof ApplyResult)[]) total[k] += r[k];
+      if (r.applied === 0) break;
+    }
+    return total;
+  }
+
+  /** Checks for change rows (from this Mac or teammates) every `ms` and folds them in. */
+  startAutoApply(ms = 2000): void {
+    if (this.timer) return;
+    this.timer = setInterval(() => {
+      if (this.applying || this.store.locked) return;
+      this.applying = this.pendingCount()
+        .then((n) => (n > 0 ? this.applyPending() : null))
+        .catch((e: unknown) => this.log.warn("directory changes not applied", { error: e instanceof Error ? e.message : String(e) }))
+        .finally(() => (this.applying = null));
+    }, ms);
+  }
+
+  async stop(): Promise<void> {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    await this.applying;
+  }
+
+  private async pending(limit: number): Promise<Pending[]> {
+    return (
+      await this.db.query<Pending>(
+        `select c.id, c.record_type, c.record_key, c.person_id::text as person_id, c.kind, c.field, c.value, c.source, c.confidence, c.verified,
+           (extract(epoch from c.made_at) * 1000)::bigint::text as at
+         from public.directory_changes c
+         where not exists (select 1 from climbos_local.directory_applied a where a.change_id = c.id)
+         order by c.made_at, c.id limit $1`,
+        [limit],
+      )
+    ).rows;
+  }
+
+  private async markApplied(done: readonly Pending[], unresolved: ReadonlySet<string>): Promise<void> {
+    if (!done.length) return;
+    await this.db.query(
+      `insert into climbos_local.directory_applied (change_id, record_key, resolved)
+       select x.id, x.k, x.ok from jsonb_to_recordset($1::jsonb) as x(id uuid, k text, ok boolean) on conflict (change_id) do update set resolved = excluded.resolved`,
+      [JSON.stringify(done.map((p) => ({ id: p.id, k: p.record_key, ok: !unresolved.has(p.id) })))],
+    );
+  }
+
+  /**
+   * Person keys -> current merged ids, through the indexes when they're built
+   * (else a scan), checked against the records. 'i:<id>' keys pass through
+   * when that record exists.
+   */
+  async resolvePeople(c: DuckDBConnection, keys: readonly string[]): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    const emails = [...new Set(keys.filter((k) => k.startsWith("e:")).map((k) => k.slice(2)))];
+    const links = [...new Set(keys.filter((k) => k.startsWith("l:")).map((k) => k.slice(2)))];
+    const ids = [...new Set(keys.filter((k) => k.startsWith("i:")).map((k) => Number(k.slice(2))).filter(Number.isSafeInteger))];
+    if (!emails.length && !links.length && !ids.length) return out;
+    const people = this.store.visibleSql();
+    let where: string;
+    if (this.indexes.ready) {
+      const cand = new Set<number>(ids);
+      for (const v of (await this.indexes.lookup(c, "email", emails)).values()) v.forEach((x) => cand.add(x));
+      const slugs = links.map((l) => `linkedin.com/in/${l.split("/in/")[1] ?? ""}`);
+      for (const v of (await this.indexes.lookup(c, "social", slugs)).values()) v.forEach((x) => cand.add(x));
+      if (!cand.size) return out;
+      where = `id in (${[...cand].join(", ")})`;
+    } else {
+      const el = emails.length ? emails.map(lit).join(", ") : "null";
+      const ll = links.length ? links.map(lit).join(", ") : "null";
+      where = `email in (${el}) or list_has_any(coalesce(other_emails, []), [${el}]::varchar[]) or linkedin_url in (${ll})${ids.length ? ` or id in (${ids.join(", ")})` : ""}`;
+    }
+    const found = await rows<{ id: number; email: string | null; other_emails: string[] | null; linkedin_url: string | null }>(
+      c,
+      `select id, email, other_emails, linkedin_url from ${people} where ${where} order by id`,
+    );
+    const set = (k: string, id: number) => {
+      if (!out.has(k)) out.set(k, id);
+    };
+    for (const p of found) {
+      if (p.email) set(`e:${p.email}`, p.id);
+      for (const e of p.other_emails ?? []) set(`e:${e}`, p.id);
+      if (p.linkedin_url) set(`l:${p.linkedin_url}`, p.id);
+      set(`i:${p.id}`, p.id);
+    }
+    // Only the keys asked for.
+    for (const k of [...out.keys()]) if (!keys.includes(k)) out.delete(k);
+    return out;
+  }
+
+  private async applyBatch(limit: number, onProgress?: (detail: string) => void): Promise<ApplyResult> {
+    const res: ApplyResult = { applied: 0, records: 0, merged: 0, unresolved: 0, contacts: 0 };
+    const pend = await this.pending(limit);
+    if (!pend.length) return res;
+    res.applied = pend.length;
+    const unresolved = new Set<string>();
+    if (!this.store.manifest.people) {
+      pend.forEach((p) => p.kind !== "note" && unresolved.add(p.id));
+      res.unresolved = unresolved.size;
+      await this.markApplied(pend, unresolved);
+      return res;
+    }
+    const c = await this.connect();
+    try {
+      onProgress?.(`Folding in ${pend.length.toLocaleString("en-GB")} changes`);
+      const person = pend.filter((p) => p.record_type === "person" && (p.kind === "edit" || p.kind === "finding" || p.kind === "merge"));
+      const company = pend.filter((p) => p.record_type === "company" && (p.kind === "edit" || p.kind === "finding" || p.kind === "merge"));
+      const keys = [...new Set(person.flatMap((p) => (p.kind === "merge" ? [p.record_key, p.value ?? ""] : [p.record_key])))];
+      const resolved = await this.resolvePeople(c, keys);
+      // Fall back to the id the change was made against when its key isn't here (yet).
+      const hinted = person.filter((p) => !resolved.has(p.record_key) && p.person_id).map((p) => `i:${p.person_id}`);
+      const byHint = hinted.length ? await this.resolvePeople(c, hinted) : new Map<string, number>();
+      const idOf = (p: Pending) => resolved.get(p.record_key) ?? (p.person_id ? byHint.get(`i:${p.person_id}`) : undefined);
+
+      // Merges: connected records become one, keeping the smallest id.
+      const parent = new Map<number, number>();
+      const find = (x: number): number => {
+        let r = x;
+        while (parent.has(r) && parent.get(r) !== r) r = parent.get(r)!;
+        parent.set(x, r);
+        return r;
+      };
+      const union = (a: number, b: number) => {
+        const [ra, rb] = [find(a), find(b)];
+        if (ra !== rb) parent.set(Math.max(ra, rb), Math.min(ra, rb));
+      };
+      const fields: { g: string; field: string; value: string; tok: string }[] = [];
+      for (const p of person) {
+        const id = idOf(p);
+        if (id === undefined) {
+          unresolved.add(p.id);
+          continue;
+        }
+        if (p.kind === "merge") {
+          const other = resolved.get(p.value ?? "");
+          if (other === undefined) unresolved.add(p.id);
+          else if (other !== id) {
+            find(id);
+            find(other);
+            union(id, other);
+          }
+        } else if (p.field && (MERGE_FIELDS as readonly string[]).includes(p.field)) {
+          find(id);
+        }
+      }
+      for (const p of person) {
+        const id = idOf(p);
+        if (id === undefined || p.kind === "merge" || !p.field || !(MERGE_FIELDS as readonly string[]).includes(p.field)) continue;
+        fields.push({ g: `i:${find(id)}`, field: p.field, value: p.value ?? "", tok: token({ source: p.source, at: Number(p.at), verified: p.verified, confidence: p.confidence, ref: p.id }) });
+      }
+      const touched = [...parent.keys()];
+      if (touched.length) {
+        res.merged = touched.filter((x) => find(x) !== x).length;
+        await this.foldPeople(c, touched.map((id) => ({ id, root: find(id) })), fields);
+        res.records = touched.length - res.merged;
+        const moved = touched.filter((x) => find(x) !== x);
+        const newRows = await rows<MergedPerson & { key: string | null }>(c, `select *, ${PERSON_KEY_SQL} as key from m_new`);
+        const keyOf = new Map(newRows.map((r) => [r.id, r.key]));
+        await rewire(this.db, moved.map((x) => ({ from: x, to: find(x), key: keyOf.get(find(x)) ?? null })));
+        const linked = new Set(await linkedIds(this.db, newRows.map((r) => r.id)));
+        res.contacts = await propagate(this.db, newRows.filter((r) => linked.has(r.id)));
+      }
+      if (company.length || touched.length) await this.foldCompanies(c, company, touched.length > 0);
+      res.unresolved = unresolved.size;
+      await this.markApplied(pend, unresolved);
+      return res;
+    } finally {
+      await c.run("drop table if exists m_alias; drop table if exists m_chg; drop table if exists m_old; drop table if exists m_new").catch(() => {});
+      c.closeSync();
+    }
+  }
+
+  /** Recomputes these records (id -> root after merges) with these field changes on top; writes the delta and extends the indexes. Leaves m_old and m_new. */
+  private async foldPeople(c: DuckDBConnection, alias: { id: number; root: number }[], fields: { g: string; field: string; value: string; tok: string }[]): Promise<void> {
+    await c.run("create or replace temp table m_alias (id bigint, root bigint)");
+    for (let i = 0; i < alias.length; i += 5000)
+      await c.run(`insert into m_alias values ${alias.slice(i, i + 5000).map((a) => `(${a.id}, ${a.root})`).join(", ")}`);
+    await this.loadChanges(c, "m_chg", fields);
+    await c.run(`create or replace temp table m_old as select * from ${this.store.visibleSql()} where id in (select id from m_alias)`);
+    const input = `(select * from ${recordCandidates("(select o.*, a.root from m_old o join m_alias a on a.id = o.id)", "'i:' || root")}
+      union all by name select * from ${changeCandidates("m_chg")})`;
+    await c.run(`create or replace temp table m_new as ${mergedPeopleSql(mergeGroupSql(input))}`);
+    await this.store.writeDelta(
+      c,
+      `(select *, false as deleted from m_new union all by name
+        select o.*, true as deleted from m_old o join m_alias a on a.id = o.id where a.root <> a.id)`,
+    );
+    const removed = alias.filter((a) => a.root !== a.id).map((a) => a.id);
+    await this.indexes.append(c, "m_new", { removed });
+  }
+
+  /** Loads field changes (g, field, value, tok) into a DuckDB temp table through a JSON file. */
+  private async loadChanges(c: DuckDBConnection, table: string, fields: readonly Record<string, unknown>[], columns = "g varchar, field varchar, value varchar, tok varchar"): Promise<void> {
+    await c.run(`create or replace temp table ${table} (${columns})`);
+    if (!fields.length) return;
+    const file = join(this.store.root, "tmp", `${table}-${process.pid}-${Date.now()}.json`);
+    writeFileSync(file, fields.map((f) => JSON.stringify(f)).join("\n"));
+    try {
+      const cols = columns.split(",").map((x) => x.trim().split(/\s+/));
+      await c.run(`insert into ${table} select * from read_json(${lit(file)}, format = 'newline_delimited', columns = {${cols.map(([n, t]) => `'${n}': '${t!.toUpperCase()}'`).join(", ")}})`);
+    } finally {
+      rmSync(file, { force: true });
+    }
+  }
+
+  // ------------------------------------------------------------------ companies
+
+  /** Company merges: key -> root key (a domain key wins over a name key, then the smaller key). */
+  private async companyAlias(c: DuckDBConnection): Promise<void> {
+    const r = await this.db.query<{ a: string; b: string }>(
+      "select record_key as a, value as b from public.directory_changes where record_type = 'company' and kind = 'merge' and value is not null",
+    );
+    const parent = new Map<string, string>();
+    const better = (x: string, y: string) => ((x.startsWith("d:") ? 0 : 1) - (y.startsWith("d:") ? 0 : 1) || (x < y ? -1 : 1)) < 0;
+    const find = (x: string): string => {
+      let k = x;
+      while (parent.has(k) && parent.get(k) !== k) k = parent.get(k)!;
+      return k;
+    };
+    for (const { a, b } of r.rows) {
+      const [ra, rb] = [find(a), find(b)];
+      if (ra === rb) continue;
+      if (better(ra, rb)) parent.set(rb, ra);
+      else parent.set(ra, rb);
+    }
+    await c.run("create or replace temp table m_calias (key varchar, root varchar)");
+    const pairs = [...parent.keys()].map((k) => [k, find(k)] as const).filter(([k, v]) => k !== v);
+    for (let i = 0; i < pairs.length; i += 5000) await c.run(`insert into m_calias values ${pairs.slice(i, i + 5000).map(([k, v]) => `(${lit(k)}, ${lit(v)})`).join(", ")}`);
+  }
+
+  /** Company change rows (edits and findings) for these keys, or all, as wide rows in m_cchg. */
+  private async companyChanges(c: DuckDBConnection, keys: string[] | null): Promise<void> {
+    const r = await this.db.query<{ id: string; key: string; field: string; value: string; source: string; confidence: number; verified: boolean; at: string }>(
+      `select id, record_key as key, field, value, source, confidence, verified, (extract(epoch from made_at) * 1000)::bigint::text as at
+       from public.directory_changes where record_type = 'company' and kind in ('edit', 'finding') and field = any($1::text[]) ${keys ? "and record_key = any($2::text[])" : ""}`,
+      keys ? [[...COMPANY_FIELDS], keys] : [[...COMPANY_FIELDS]],
+    );
+    await this.loadChanges(
+      c,
+      "m_cchg_long",
+      r.rows.map((x) => ({ key: x.key, field: x.field, value: x.value ?? "", tok: token({ source: x.source, at: Number(x.at), verified: x.verified, confidence: x.confidence, ref: x.id }) })),
+      "key varchar, field varchar, value varchar, tok varchar",
+    );
+    await c.run(`create or replace temp table m_cchg as select key, 0::bigint as sk, tok, ${COMPANY_FIELDS.map((f) => `case when field = '${f}' then value end as ${f}`).join(", ")} from m_cchg_long`);
+  }
+
+  /** Brings companies up to date after a batch: the companies of the people in m_old / m_new and of these company changes. */
+  private async foldCompanies(c: DuckDBConnection, changes: readonly Pending[], peopleChanged: boolean): Promise<void> {
+    await this.companyAlias(c);
+    const keys = new Set<string>(changes.map((p) => p.record_key));
+    for (const p of changes) if (p.kind === "merge" && p.value) keys.add(p.value);
+    await c.run("create or replace temp table m_ck (key varchar)");
+    if (keys.size) await c.run(`insert into m_ck values ${[...keys].map((k) => `(${lit(k)})`).join(", ")}`);
+    if (peopleChanged) await c.run(`insert into m_ck select distinct ${COMPANY_KEY_SQL} from (select * from m_old union all by name select * from m_new) where ${COMPANY_KEY_SQL} is not null`);
+    await c.run("insert into m_ck select root from m_calias where key in (select key from m_ck) union select key from m_calias where root in (select key from m_ck)");
+    await c.run("create or replace temp table m_ck as select distinct key from m_ck");
+    if (!this.companies.manifest.base) return this.buildCompanies(c);
+    await this.companyChanges(c, (await rows<{ key: string }>(c, "select key from m_ck")).map((r) => r.key));
+    await this.companies.update(c, this.peopleForCompanies("m_ck"), "m_cchg", "m_calias", "m_ck");
+  }
+
+  /** People whose company key (before aliases) is in `keys`, read without working out every person's key. */
+  private peopleForCompanies(keys: string): string {
+    return `(select * from ${this.store.visibleSql()}
+      where company_domain in (select substr(key, 3) from ${keys} where starts_with(key, 'd:'))
+         or (company_domain is null and company_name is not null and co_key(company_name) in (select split_part(substr(key, 3), '|', 1) from ${keys} where starts_with(key, 'n:'))))`;
+  }
+
+  async buildCompanies(c: DuckDBConnection): Promise<void> {
+    await this.companyAlias(c);
+    await this.companyChanges(c, null);
+    await this.companies.build(c, this.store.visibleSql(), "m_cchg", "m_calias");
+  }
+
+  // ------------------------------------------------------------------ after an import
+
+  /**
+   * After an import switched to its new version: extend (or build) the key
+   * indexes, update companies, look for the same people and companies under
+   * other keys (merging the sure ones, listing the rest for review) and
+   * refresh contacts linked to people the import changed. `scope` is the
+   * import's new and changed people (a people relation).
+   */
+  async afterImport(opts: { newFrom: number; touchedFile: string | null; onProgress: (detail: string, part: number) => void; shouldStop?: () => boolean }): Promise<{ autoMerged: number; review: number; contacts: number }> {
+    const out = await this.store.withLock(async () => {
+      const c = await this.connect();
+      try {
+        await this.ensureSourceLayer(c);
+        const touched = opts.touchedFile && existsSync(opts.touchedFile) ? `(select id from read_parquet(${lit(opts.touchedFile)}))` : "(select null::bigint as id where false)";
+        await c.run(`create or replace temp table m_scope as select * from ${this.store.visibleSql()} where id >= ${opts.newFrom} or id in ${touched}`);
+        const [{ n: scopeN }] = (await rows<{ n: number }>(c, "select count(*) as n from m_scope")) as [{ n: number }];
+        const total = this.store.manifest.totals.people;
+        const people = this.store.visibleSql();
+        const watch = (what: string, from: number, span: number) => (q: QueryProgress) =>
+          opts.onProgress(`${what}${q.percent !== null ? ` · ${Math.round(q.percent)}%` : ""}`, from + ((q.percent ?? 0) / 100) * span);
+        // 1. Indexes: a full build when most of the directory is new, else the new keys are appended.
+        const m = this.indexes.manifest;
+        if (!m || m.appends >= 16 || scopeN > total * 0.3) {
+          opts.onProgress(`Building key indexes for ${total.toLocaleString("en-GB")} people`, 0);
+          await this.indexes.build(c, people, total, (d, t, ix) => opts.onProgress(`Building key indexes: ${ix.replace("_", " + ")} (${d + 1} of ${t})`, (d / t) * 40));
+        } else {
+          opts.onProgress(`Adding ${scopeN.toLocaleString("en-GB")} people to the key indexes`, 10);
+          await this.indexes.append(c, "m_scope");
+        }
+        // 2. Companies.
+        opts.onProgress("Updating merged companies", 40);
+        if (!this.companies.manifest.base || scopeN > total * 0.05) await this.buildCompanies(c);
+        else {
+          await c.run("create or replace temp table m_old as select * from m_scope where false; create or replace temp table m_new as select * from m_scope");
+          await this.foldCompanies(c, [], true);
+        }
+        // 3. Duplicates under other keys.
+        opts.onProgress(`Looking for the same people under other keys (${scopeN.toLocaleString("en-GB")} new or changed)`, 55);
+        const pairs = await personPairs(c, this.indexes, "m_scope", people);
+        const sep = await this.separated();
+        const keyRows = await rows<{ id: number; key: string | null }>(
+          c,
+          `select id, ${PERSON_KEY_SQL} as key from ${people} where id in (${[...new Set(pairs.flatMap((p) => [p.a, p.b]))].join(", ") || "null"})`,
+        );
+        const keyOf = new Map(keyRows.map((r) => [r.id, r.key]));
+        const merges: ChangeInput[] = [];
+        const review: { a: string; b: string; a_id: number; b_id: number; score: number; reasons: string[] }[] = [];
+        for (const p of pairs) {
+          const [a, b] = [keyOf.get(p.a), keyOf.get(p.b)];
+          if (!a || !b || sep.has(`${a}\n${b}`) || sep.has(`${b}\n${a}`)) continue;
+          if (p.score >= AUTO_MERGE) merges.push({ record_key: b, person_id: p.b, kind: "merge", value: a, source: "match", confidence: p.score, detail: { reasons: p.reasons } });
+          else review.push({ a, b, a_id: p.a, b_id: p.b, score: p.score, reasons: p.reasons });
+        }
+        opts.onProgress("Looking for the same companies under other names", 75);
+        await c.run(`create or replace temp table m_sck as select distinct ${COMPANY_KEY_SQL} as key from m_scope`);
+        const cpairs = await companyPairs(c, this.companies.sql(), scopeN > total * 0.3 ? null : "m_sck");
+        for (const p of cpairs) {
+          if (sep.has(`${p.a}\n${p.b}`) || sep.has(`${p.b}\n${p.a}`)) continue;
+          if (p.score >= AUTO_MERGE) merges.push({ record_type: "company", record_key: p.b, kind: "merge", value: p.a, source: "match", confidence: p.score, detail: { reasons: p.reasons } });
+        }
+        await this.addChanges(merges);
+        const companyReview = cpairs.filter((p) => p.score < AUTO_MERGE);
+        const reviewed = await this.saveCandidates("person", review.slice(0, MATCH_LIMITS.MAX_REVIEW)) + (await this.saveCandidates("company", companyReview.slice(0, MATCH_LIMITS.MAX_REVIEW).map((p) => ({ ...p, a_id: null, b_id: null }))));
+        // 4. Contacts linked to people the import changed.
+        opts.onProgress("Updating linked workspace contacts", 90);
+        const changedIds = (await rows<{ id: number }>(c, `select id from ${touched}`)).map((r) => r.id);
+        const linked = await linkedIds(this.db, changedIds);
+        let contacts = 0;
+        if (linked.length) contacts = await propagate(this.db, await rows<MergedPerson>(c, `select * from ${people} where id in (${linked.join(", ")})`));
+        // Changes that couldn't find their record before may find it now.
+        await this.db.query("delete from climbos_local.directory_applied where not resolved");
+        await c.run("drop table if exists m_scope; drop table if exists m_sck");
+        return { autoMerged: merges.length, review: reviewed, contacts };
+      } finally {
+        c.closeSync();
+      }
+    });
+    if (out.autoMerged || (await this.pendingCount())) {
+      opts.onProgress(`Merging ${out.autoMerged.toLocaleString("en-GB")} people and companies found under other keys`, 95);
+      await this.applyPending();
+    }
+    return out;
+  }
+
+  /** Pairs staff said are different (never merged automatically), as "a\nb". */
+  private async separated(): Promise<Set<string>> {
+    const r = await this.db.query<{ a: string; b: string }>(
+      `select record_key as a, value as b from public.directory_changes where kind = 'separate'
+       union select a_key, b_key from public.directory_match_candidates where status = 'separate'`,
+    );
+    return new Set(r.rows.map((x) => `${x.a}\n${x.b}`));
+  }
+
+  private async saveCandidates(type: "person" | "company", list: readonly { a: string; b: string; a_id: number | null; b_id: number | null; score: number; reasons: string[] }[]): Promise<number> {
+    if (!list.length) return 0;
+    const r = await this.db.query(
+      `insert into public.directory_match_candidates (record_type, a_key, b_key, a_id, b_id, score, reasons)
+       select $1, a, b, a_id, b_id, score, reasons from jsonb_to_recordset($2::jsonb) as x(a text, b text, a_id bigint, b_id bigint, score real, reasons jsonb)
+       on conflict (record_type, a_key, b_key) do update set score = excluded.score, reasons = excluded.reasons, a_id = excluded.a_id, b_id = excluded.b_id
+         where public.directory_match_candidates.status = 'open'`,
+      [type, JSON.stringify(list)],
+    );
+    return r.affectedRows ?? list.length;
+  }
+
+  // ------------------------------------------------------------------ full rebuild and recompute
+
+  /** Every merge decision as id -> root id (smallest id of each group). */
+  private async personAlias(c: DuckDBConnection): Promise<{ id: number; root: number }[]> {
+    const r = await this.db.query<{ a: string; b: string }>("select record_key as a, value as b from public.directory_changes where record_type = 'person' and kind = 'merge' and value is not null");
+    if (!r.rows.length) return [];
+    const resolved = await this.resolvePeople(c, [...new Set(r.rows.flatMap((x) => [x.a, x.b]))]);
+    const parent = new Map<number, number>();
+    const find = (x: number): number => {
+      let k = x;
+      while (parent.has(k) && parent.get(k) !== k) k = parent.get(k)!;
+      return k;
+    };
+    for (const { a, b } of r.rows) {
+      const [ia, ib] = [resolved.get(a), resolved.get(b)];
+      if (ia === undefined || ib === undefined) continue;
+      const [ra, rb] = [find(ia), find(ib)];
+      if (ra !== rb) parent.set(Math.max(ra, rb), Math.min(ra, rb));
+    }
+    return [...parent.keys()].map((id) => ({ id, root: find(id) })).filter((x) => x.id !== x.root);
+  }
+
+  /** Every field change, resolved to the record it belongs to now, as m_chg (g, field, value, tok). */
+  private async allFieldChanges(c: DuckDBConnection, alias: Map<number, number>, onlyIds?: Set<number>): Promise<void> {
+    const r = await this.db.query<Pending>(
+      `select id, record_type, record_key, person_id::text as person_id, kind, field, value, source, confidence, verified, (extract(epoch from made_at) * 1000)::bigint::text as at
+       from public.directory_changes where record_type = 'person' and kind in ('edit', 'finding') and field = any($1::text[])`,
+      [[...MERGE_FIELDS]],
+    );
+    const resolved = await this.resolvePeople(c, [...new Set(r.rows.map((p) => p.record_key))]);
+    const out: { g: string; field: string; value: string; tok: string }[] = [];
+    for (const p of r.rows) {
+      const id = resolved.get(p.record_key) ?? (p.person_id ? Number(p.person_id) : undefined);
+      if (id === undefined) continue;
+      const root = alias.get(id) ?? id;
+      if (onlyIds && !onlyIds.has(root)) continue;
+      out.push({ g: `i:${root}`, field: p.field!, value: p.value ?? "", tok: token({ source: p.source, at: Number(p.at), verified: p.verified, confidence: p.confidence, ref: p.id }) });
+    }
+    await this.loadChanges(c, "m_chg", out);
+  }
+
+  /**
+   * Rebuilds every merged person from the source rows and change rows, in
+   * buckets so memory stays within the cap, then the indexes and companies,
+   * and refreshes linked contacts. For a change of trust ranking.
+   */
+  async rebuild(opts: { onProgress: (stage: string, detail: string, percent: number) => void; shouldStop?: () => boolean; every?: number }): Promise<{ people: number }> {
+    await this.loadTrust();
+    const result = await this.store.withLock(async () => {
+      const c = await this.connect();
+      const work = join(this.store.root, "tmp", `rebuild-${Date.now()}`);
+      try {
+        await this.ensureSourceLayer(c);
+        opts.onProgress("Reading source rows", "Resolving merge decisions", 2);
+        const alias = await this.personAlias(c);
+        await c.run("create or replace temp table m_alias (id bigint, root bigint)");
+        for (let i = 0; i < alias.length; i += 5000) await c.run(`insert into m_alias values ${alias.slice(i, i + 5000).map((a) => `(${a.id}, ${a.root})`).join(", ")}`);
+        await this.allFieldChanges(c, new Map(alias.map((a) => [a.id, a.root])));
+        const [{ n: srcRows }] = (await rows<{ n: number }>(c, `select count(*) as n from ${this.sourcesSql()}`)) as [{ n: number }];
+        const buckets = Math.max(1, Math.ceil(srcRows / 2_000_000));
+        mkdirSync(work, { recursive: true });
+        const halt = () => !!opts.shouldStop?.();
+        opts.onProgress("Reading source rows", `Sorting ${srcRows.toLocaleString("en-GB")} source rows into ${buckets} batches`, 5);
+        await runWithProgress(
+          c,
+          `copy (select *, hash(g) % ${buckets} as bucket from (
+              select 'i:' || coalesce(a.root, s.person_id) as g, s.row as sk, 'row' as src, s.person_id as id, ${MERGE_FIELDS.map((f) => `s.${f}`).join(", ")}, s.tk,
+                s.region_blocked, s.extra, [s.dataset_id] as dataset_ids, null::varchar[] as other_emails, null::varchar[] as other_phones, null::bigint[] as merged_ids,
+                s.imported_at as created_at, s.imported_at as updated_at
+              from ${this.sourcesSql()} s left join m_alias a on a.id = s.person_id
+              union all by name select * from ${changeCandidates("m_chg")}))
+            to ${lit(join(work, "split"))} (format parquet, compression zstd, partition_by (bucket))`,
+          (q) => opts.onProgress("Reading source rows", `Sorting source rows into batches · ${Math.round(q.percent ?? 0)}%`, 5 + ((q.percent ?? 0) / 100) * 25),
+          { everyMs: opts.every ?? 500, shouldStop: halt },
+        );
+        const parts = existsSync(join(work, "split")) ? readdirSync(join(work, "split")) : [];
+        mkdirSync(join(work, "merged"), { recursive: true });
+        const t0 = Date.now();
+        for (let i = 0; i < parts.length; i++) {
+          if (halt()) throw new Error("Stopped by staff.");
+          await c.run(
+            `copy (${mergedPeopleSql(mergeGroupSql(`(select * from read_parquet(${lit(join(work, "split", parts[i]!, "*.parquet"))}, hive_partitioning = false))`))})
+             to ${lit(join(work, "merged", `m-${i}.parquet`))} (format parquet, compression zstd)`,
+          );
+          const left = ((Date.now() - t0) / (i + 1)) * (parts.length - i - 1);
+          opts.onProgress("Merging records", `Batch ${i + 1} of ${parts.length}${left > 1000 ? ` · about ${Math.ceil(left / 1000)} s left` : ""}`, 30 + ((i + 1) / parts.length) * 35);
+        }
+        const dir = this.store.nextVersionDir();
+        opts.onProgress("Writing Parquet", "Writing the merged people, split by country", 66);
+        const merged = parts.length
+          ? `(select ${PEOPLE_COLUMN_LIST} from read_parquet(${lit(join(work, "merged", "*.parquet"))}, union_by_name = true) where id not in (select id from m_alias) and (email is not null or linkedin_url is not null))`
+          : this.store.baseSql(null);
+        await this.store.writeVersion(c, merged, dir, undefined, (d, t) => opts.onProgress("Writing Parquet", `Sorting file ${d} of ${t}`, 66 + (d / t) * 14));
+        await this.store.switchTo(c, dir);
+        if (this.store.manifest.pending_erase.length || (this.store.manifest.pending_erase_ids ?? []).length) await this.store.purgeErased();
+        opts.onProgress("Building indexes", "Key indexes", 82);
+        await this.indexes.build(c, this.store.visibleSql(), this.store.manifest.totals.people, (d, t, ix) => opts.onProgress("Building indexes", `Key indexes: ${ix.replace("_", " + ")} (${d + 1} of ${t})`, 82 + (d / t) * 8));
+        opts.onProgress("Building indexes", "Merged companies", 91);
+        await this.buildCompanies(c);
+        await this.db.query("insert into climbos_local.directory_applied (change_id, record_key, resolved) select id, record_key, true from public.directory_changes on conflict (change_id) do update set resolved = true");
+        return { people: this.store.manifest.totals.people, linked: await allLinkedIds(this.db) };
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+        c.closeSync();
+      }
+    });
+    opts.onProgress("Updating linked contacts", `${result.linked.length.toLocaleString("en-GB")} linked people`, 96);
+    await this.propagateIds(result.linked);
+    return { people: result.people };
+  }
+
+  /** Copies the merged values of these people into their linked contacts. */
+  async propagateIds(ids: readonly number[]): Promise<number> {
+    if (!ids.length) return 0;
+    const c = await this.connect();
+    try {
+      let n = 0;
+      for (let i = 0; i < ids.length; i += 5000) {
+        const part = ids.slice(i, i + 5000);
+        n += await propagate(this.db, await rows<MergedPerson>(c, `select * from ${this.store.visibleSql()} where id in (${part.join(", ")})`));
+      }
+      return n;
+    } finally {
+      c.closeSync();
+    }
+  }
+
+  /** Rebuilds these people from their source rows and every change (e.g. after a dataset is deleted), as a delta. */
+  async recompute(c: DuckDBConnection, ids: readonly number[]): Promise<number> {
+    if (!ids.length) return 0;
+    const alias = await this.personAlias(c);
+    const am = new Map(alias.map((a) => [a.id, a.root]));
+    const roots = new Set(ids.map((i) => am.get(i) ?? i));
+    await c.run("create or replace temp table m_alias (id bigint, root bigint)");
+    if (alias.length) await c.run(`insert into m_alias values ${alias.map((a) => `(${a.id}, ${a.root})`).join(", ")}`);
+    await c.run(`create or replace temp table m_ids as select unnest([${[...roots].join(", ")}]::bigint[]) as id`);
+    await this.allFieldChanges(c, am, roots);
+    await c.run(`create or replace temp table m_old as select * from ${this.store.visibleSql()} where id in (select id from m_ids)`);
+    const src = `(select 'i:' || coalesce(a.root, s.person_id) as g, s.row as sk, 'row' as src, s.person_id as id, ${MERGE_FIELDS.map((f) => `s.${f}`).join(", ")}, s.tk,
+        s.region_blocked, s.extra, [s.dataset_id] as dataset_ids, null::varchar[] as other_emails, null::varchar[] as other_phones, null::bigint[] as merged_ids,
+        s.imported_at as created_at, s.imported_at as updated_at
+      from ${this.sourcesSql()} s left join m_alias a on a.id = s.person_id where coalesce(a.root, s.person_id) in (select id from m_ids))`;
+    await c.run(`create or replace temp table m_new as ${mergedPeopleSql(mergeGroupSql(`(select * from ${src} union all by name select * from ${changeCandidates("m_chg")})`))}`);
+    // People left with no source rows at all go.
+    await this.store.writeDelta(
+      c,
+      `(select *, false as deleted from m_new where email is not null or linkedin_url is not null
+        union all by name select o.*, true as deleted from m_old o where o.id not in (select id from m_new where email is not null or linkedin_url is not null))`,
+    );
+    await this.indexes.append(c, "m_new");
+    await this.foldCompanies(c, [], true);
+    const linked = await linkedIds(this.db, [...roots]);
+    if (linked.length) await propagate(this.db, await rows<MergedPerson>(c, `select * from m_new where id in (${linked.join(", ")})`));
+    return roots.size;
+  }
+
+  /** After DirectoryStore.deleteDataset(): drop the dataset's source rows and recompute the people whose fields came from it. */
+  async datasetDeleted(datasetId: string): Promise<void> {
+    const c = await this.connect();
+    try {
+      const prefix = lit(`ds:${datasetId}|`);
+      const ids = (
+        await rows<{ id: number }>(
+          c,
+          `select id from ${this.store.visibleSql()} where ${MERGE_FIELDS.map((f) => `starts_with(prov.${f}, ${prefix})`).join(" or ")}`,
+        )
+      ).map((r) => r.id);
+      rmSync(join(this.sourceRoot, `ds=${datasetId}`), { recursive: true, force: true });
+      for (let i = 0; i < ids.length; i += 50_000) await this.recompute(c, ids.slice(i, i + 50_000));
+    } finally {
+      c.closeSync();
+    }
+  }
+
+  // ------------------------------------------------------------------ erasure
+
+  /**
+   * Removes erased people from every other layer (Plan 10.17): their keys
+   * from the indexes (rewriting only the buckets that held them), their
+   * source rows, their change rows and review entries, their company counts,
+   * and the link from workspace contacts (the contacts themselves stay, and
+   * the suppression list stops all outreach to them). Called by the store,
+   * inside its lock, before it rewrites the people files.
+   */
+  async purge(erased: { emails: string[]; ids: number[] }): Promise<void> {
+    const c = await this.connect();
+    try {
+      const el = erased.emails.length ? erased.emails.map(lit).join(", ") : "null";
+      const idl = erased.ids.length ? erased.ids.join(", ") : "null";
+      await c.run(
+        `create or replace temp table m_er as select * from ${this.store.peopleSql()} where id in (${idl}) or email in (${el}) or list_has_any(coalesce(other_emails, []), [${el}]::varchar[])`,
+      );
+      const er = await rows<{ id: number; email: string | null; other_emails: string[] | null; linkedin_url: string | null }>(c, "select id, email, other_emails, linkedin_url from m_er");
+      const ids = [...new Set([...erased.ids, ...er.map((p) => p.id)])];
+      const emails = [...new Set([...erased.emails, ...er.flatMap((p) => [p.email, ...(p.other_emails ?? [])]).filter((e): e is string => !!e)])];
+      const keys = [...new Set([...emails.map((e) => `e:${e}`), ...er.flatMap((p) => (p.linkedin_url ? [`l:${p.linkedin_url}`] : []))])];
+      // Indexes: the buckets of their keys.
+      await this.indexes.erase(c, ids, keysSql("m_er"));
+      // Source rows: rewrite the files that hold them.
+      const elist = emails.length ? emails.map(lit).join(", ") : "null";
+      const ilist = ids.length ? ids.join(", ") : "null";
+      for (const f of this.sourceFiles()) {
+        const [hit] = await rows<{ n: number }>(c, `select count(*) as n from read_parquet(${lit(f)}) where coalesce(person_id in (${ilist}) or email in (${elist}), false)`);
+        if (!hit!.n) continue;
+        await c.run(`copy (select * from read_parquet(${lit(f)}) where not coalesce(person_id in (${ilist}) or email in (${elist}), false)) to ${lit(`${f}.tmp`)} (format parquet, compression zstd, row_group_size 100000)`);
+        renameSync(`${f}.tmp`, f);
+      }
+      // Change rows and review entries (deleting them syncs the deletion to the team).
+      const idText = ids.map(String);
+      await this.db.query(
+        `delete from public.directory_changes where record_type = 'person' and (record_key = any($1::text[]) or person_id::text = any($2::text[]) or (kind in ('merge', 'separate') and value = any($1::text[])))`,
+        [keys, idText],
+      );
+      await this.db.query(`delete from public.directory_match_candidates where record_type = 'person' and (a_key = any($1::text[]) or b_key = any($1::text[]) or a_id::text = any($2::text[]) or b_id::text = any($2::text[]))`, [keys, idText]);
+      await this.db.query("delete from climbos_local.directory_applied a where a.record_key = any($1::text[])", [keys]);
+      await this.db.query("delete from public.directory_people where id::text = any($1::text[]) or email = any($2::text[])", [idText, emails]);
+      // Workspace contacts keep what the workspace has, but are no longer linked.
+      await this.db.transaction(async (tx) => {
+        await tx.query("select set_config('climbos.directory_propagating', '1', true)");
+        await tx.query(
+          `update public.contacts set source = (source - 'person_id' - 'record_key') || '{"erased_from_directory": true}'::jsonb
+           where source ->> 'kind' = 'directory' and (source ->> 'person_id' = any($1::text[]) or source ->> 'record_key' = any($2::text[]))`,
+          [idText, keys],
+        );
+      });
+      // Companies: recount the companies they were at.
+      if (this.companies.manifest.base) {
+        await c.run(`create or replace temp table m_ck as select distinct ${COMPANY_KEY_SQL} as key from m_er where ${COMPANY_KEY_SQL} is not null`);
+        await this.companyAlias(c);
+        await this.companyChanges(c, (await rows<{ key: string }>(c, "select key from m_ck")).map((r) => r.key));
+        await this.companies.update(c, `(select * from ${this.peopleForCompanies("m_ck")} where id not in (${ilist}))`, "m_cchg", "m_calias", "m_ck");
+      }
+      await c.run("drop table if exists m_er");
+    } finally {
+      c.closeSync();
+    }
+  }
+
+  // ------------------------------------------------------------------ reading
+
+  /** One merged person with where each field came from and the change history of the record. */
+  async person(id: number): Promise<Record<string, unknown> | null> {
+    const c = await this.connect();
+    try {
+      const [p] = await rows<Record<string, unknown> & { prov: Record<string, string | null> | null }>(c, `select * from ${this.store.visibleSql()} where id = ?`, [id]);
+      if (!p) return null;
+      const keys = [personKey(p as never), ...((p.other_emails as string[] | null) ?? []).map((e) => `e:${e}`)].filter((k): k is string => !!k);
+      const history = (
+        await this.db.query(
+          `select id, kind, field, value, source, confidence, verified, made_at, made_by, workspace_id, detail from public.directory_changes
+           where record_type = 'person' and (record_key = any($1::text[]) or person_id = $2) order by made_at desc limit 200`,
+          [keys, id],
+        )
+      ).rows;
+      const datasets = new Map(
+        (await this.db.query<{ id: string; name: string }>("select id::text, name from public.directory_datasets")).rows.map((d) => [`ds:${d.id}`, d.name]),
+      );
+      const sources = Object.fromEntries(
+        MERGE_FIELDS.map((f: MergeField) => {
+          const t = p.prov?.[f];
+          if (!t) return [f, null];
+          const [source = "", at = "0", v = "0", conf = "1", ref = ""] = t.split("|");
+          return [f, { source, label: datasets.get(source) ?? source, at: new Date(Number(at)).toISOString(), verified: v === "1", confidence: Number(conf), change_id: ref || null }];
+        }),
+      );
+      return { ...p, key: keys[0] ?? null, sources, history };
+    } finally {
+      c.closeSync();
+    }
+  }
+}
