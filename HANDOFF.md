@@ -43,12 +43,15 @@ Owner to do:
 3. Legal: fill `[LEGAL ENTITY NAME]` and `[POSTAL ADDRESS]` on the privacy and terms pages; legal review before managed sending.
 
 Still to build:
+- Design pass phase 2: work packages WP1–WP5 in `docs/design-audit.md`, following `DESIGN.md`.
 - Google Ads EU political-ads declaration; pruning stale `lead_import_batches`.
 - Review contacts opted in by the old enquiry-only landing-page tick box (`consent_source like 'landing_page:%'`).
 - Rerun the `/vercel-optimize` metrics audit once there is real traffic.
 - Check every `// verify:` mark (Polar, Meta/Google Ads, social networks, Livoform) against live docs before turning each on.
 
 ## Change log
+
+- 2026-11-30 — Design pass, phase 1 (docs only, branch `feat/design-pass`): `DESIGN.md` at the repo root is now the design contract (tokens, type scale, spacing, 12px radius scale, motion, components, the approval card, the outreach suite patterns, voice, accessibility). `docs/design-audit.md` lists 88 prioritised findings across every page, marks what the in-flight `feat/ui-controls`, `feat/settings` and `feat/make-it-happen` branches already cover, and splits phase 2 into five work packages (WP1 foundations first). Four owner decisions are listed at the end of the audit.
 
 - 2026-11-30 — New Anthropic API key (its own workspace in the Anthropic console) added in the admin console; AI works on prod. Ask climbOS live test in "QA Leads Test": a sales-leads question gave 4 recommendations with steps and 2 follow-up questions in about 22 s (5 credits); answering them gave a refined answer that used the answers (1 credit); "Add to my plan" shows it under "From Ask climbOS" on the growth plan. Playbook wording now says Find searches maps and the web.
 
