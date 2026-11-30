@@ -199,7 +199,7 @@ export function TimePicker({
         }}
       >
         <div
-          className={`group/trigger flex w-full items-center rounded-control border border-line-2 bg-surface hover:border-line-3 focus-within:border-leaf focus-within:ring-2 focus-within:ring-leaf/25 ${disabled ? "opacity-55" : ""} ${controlHeight[size]}`}
+          className={`group/trigger flex w-full items-center rounded-control border border-line-2 bg-surface hover:border-line-3 focus-within:border-sage focus-within:ring-[3px] focus-within:ring-sage/20 ${disabled ? "opacity-55" : ""} ${controlHeight[size]}`}
         >
           <Autocomplete.Input
             ref={input}

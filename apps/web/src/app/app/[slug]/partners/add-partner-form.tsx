@@ -1,19 +1,20 @@
 "use client";
 
-import { useActionState } from "react";
 import { addPartner } from "@/app/partner-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Card, Select, inputClass } from "@/components/ui";
+import { useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { Card, Select, inputClass } from "@/components/ui";
 import { IconPlus } from "@/components/icons";
 import { KIND_LABEL, NETWORK_LABEL } from "./labels";
 
 const labelText = "text-xs font-medium text-fg-2";
 
 export function AddPartnerForm({ slug }: { slug: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(addPartner, undefined);
+  const { state, form } = useActionForm<FormState>(addPartner);
   return (
     <Card className="p-4">
-      <form action={action} className="flex flex-wrap items-end gap-2">
+      <form {...form} className="flex flex-wrap items-end gap-2">
         <input type="hidden" name="slug" value={slug} />
         <label className="flex w-full flex-col gap-1 sm:w-48">
           <span className={labelText}>Name</span>
@@ -35,7 +36,7 @@ export function AddPartnerForm({ slug }: { slug: string }) {
           <span className={labelText}>Commission %</span>
           <input name="rate" inputMode="decimal" placeholder="Optional" className={inputClass} />
         </label>
-        <Button type="submit" variant="secondary" disabled={pending}><IconPlus /> {pending ? "Adding…" : "Add partner"}</Button>
+        <SubmitButton variant="secondary" icon={<IconPlus />}>Add partner</SubmitButton>
         {state?.error ? <span role="alert" className="w-full text-xs text-red">{state.error}</span> : null}
       </form>
     </Card>

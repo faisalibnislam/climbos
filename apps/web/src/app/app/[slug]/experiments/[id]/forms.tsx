@@ -119,7 +119,7 @@ export function StopForm({ slug, id, running, suggested }: { slug: string; id: s
           <textarea name="reasoning" required minLength={10} maxLength={4000} placeholder="What the numbers showed, and anything else that mattered." className={textareaClass} />
         </Field>
         <div className="flex items-center gap-3">
-          <Button type="submit" variant={running ? "dark" : "secondary"} size="sm" disabled={pending}>{pending ? "Saving…" : running ? "Stop experiment" : "Save decision"}</Button>
+          <Button type="submit" variant="secondary" size="sm" disabled={pending}>{pending ? "Saving…" : running ? "Stop experiment" : "Save decision"}</Button>
           <Status state={state} />
         </div>
       </form>

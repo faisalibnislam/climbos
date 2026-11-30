@@ -10,8 +10,14 @@ import { isMissingColumn, MAX_BRAND_COLORS, normaliseColor, validTimeZone } from
 import { pathWorkspace } from "@/lib/content-media";
 import { slugify, workspaceBySlug } from "@/lib/workspaces";
 import type { SaveResult } from "@/lib/autosave";
+import type { FormValues } from "@/lib/form-values";
 
-export type FormState = { error?: string; ok?: string; link?: string } | undefined;
+/**
+ * What a form action returns. `values` echoes what was typed when the action
+ * fails (lib/form-values `withValues`), so a form submitted without
+ * JavaScript can fill itself in again.
+ */
+export type FormState = { error?: string; ok?: string; link?: string; values?: FormValues } | undefined;
 
 const MODELS = new Set(["ecommerce", "local_services", "agency", "saas", "b2b", "other"]);
 

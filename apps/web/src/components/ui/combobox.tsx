@@ -100,7 +100,7 @@ export function Combobox({
         autoHighlight
       >
         <Base.InputGroup
-          className={`group/trigger relative flex w-full items-center rounded-control border border-line-2 bg-surface hover:border-line-3 focus-within:border-leaf focus-within:ring-2 focus-within:ring-leaf/25 data-[disabled]:opacity-55 ${controlHeight[size]}`}
+          className={`group/trigger relative flex w-full items-center rounded-control border border-line-2 bg-surface hover:border-line-3 focus-within:border-sage focus-within:ring-[3px] focus-within:ring-sage/20 data-[disabled]:opacity-55 ${controlHeight[size]}`}
         >
           <Base.Input
             id={id}

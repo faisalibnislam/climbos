@@ -168,7 +168,7 @@ export function Switch({
       onCheckedChange={(c) => onCheckedChange?.(c)}
       disabled={disabled}
       aria-label={ariaLabel}
-      className={`relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full border border-line-3 bg-press p-px outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-leaf/40 data-[checked]:border-leaf data-[checked]:bg-lime data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 ${label ? "mt-px" : className}`}
+      className={`relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full border border-line-3 bg-press p-px outline-none transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-sage data-[checked]:border-leaf data-[checked]:bg-lime data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 ${label ? "mt-px" : className}`}
     >
       <BaseSwitch.Thumb className="size-3.5 rounded-full bg-surface shadow-sm ring-1 ring-black/5 transition-transform duration-150 ease-[var(--ease)] data-[checked]:translate-x-3.5" />
     </BaseSwitch.Root>
