@@ -1,3 +1,5 @@
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import { lit, rows } from "./duck";
 import { keysSql, type IndexName, type KeyIndexes } from "./keys";
@@ -37,24 +39,29 @@ const RULES: { ix: IndexName; score: number; reason: string; needsName?: boolean
  * and changed records) and everyone, from the indexes. `people` is the
  * current people relation (for names and to skip records that are gone).
  */
-export async function personPairs(c: DuckDBConnection, idx: KeyIndexes, scope: string, people: string, opts: { near?: boolean } = {}): Promise<Pair[]> {
-  await c.run(`create or replace temp table mp_scope as select * from ${scope}`);
-  await c.run(`create or replace temp table mp_keys as select * from ${keysSql("mp_scope")} where k is not null`);
+export async function personPairs(c: DuckDBConnection, idx: KeyIndexes, scope: string, people: string, opts: { near?: boolean; work: string } = { work: "" }): Promise<Pair[]> {
+  // Nothing about the scope is held in memory: it is a view, and its keys go to a Parquet file (10M people have ~40M keys).
+  const keysFile = join(opts.work, `mp-keys-${process.pid}-${Date.now()}.parquet`);
+  const hitsFile = `${keysFile}.hits.parquet`;
+  await c.run(`create or replace temp view mp_scope as select * from ${scope}`);
+  await c.run(`copy (select * from ${keysSql("mp_scope")} where k is not null and ix in ('social', 'phone', 'name_company', 'name_postcode', 'domain')) to ${lit(keysFile)} (format parquet)`);
+  await c.run(`create or replace temp view mp_keys as select * from read_parquet(${lit(keysFile)})`);
   await c.run("create or replace temp table mp_pairs (a bigint, b bigint, score double, reason varchar)");
+  try {
   for (const r of RULES) {
-    await c.run(`create or replace temp table mp_k as select k, id from mp_keys where ix = ${lit(r.ix)}`);
+    await c.run(`create or replace temp view mp_k as select k, id from mp_keys where ix = ${lit(r.ix)}`);
     const rel = await idx.relationFor(c, r.ix, "mp_k");
     if (!rel) continue;
-    // Keys held by few records only; pairs between different records.
+    // Keys held by few records only; pairs between different records. In steps, so each one can spill to disk.
+    await c.run(`copy (select distinct k, id from (select i.k, i.id from ${rel} i semi join mp_k q on q.k = i.k union all select k, id from mp_k)) to ${lit(hitsFile)} (format parquet)`);
     await c.run(`insert into mp_pairs
-      with hits as (select i.k, i.id from ${rel} i semi join mp_k q on q.k = i.k
-                    union select k, id from mp_k),
-           shared as (select k, list(distinct id) as ids from hits group by k having len(list(distinct id)) between 2 and ${MAX_SHARED})
-      select distinct least(q.id, o) as a, greatest(q.id, o) as b, ${r.score}, ${lit(r.reason)}
-      from mp_k q join shared s on s.k = q.k, unnest(s.ids) as u(o) where o <> q.id`);
+      with hits as (select * from read_parquet(${lit(hitsFile)})),
+           few as (select k from hits group by k having count(*) between 2 and ${MAX_SHARED})
+      select distinct least(q.id, h.id) as a, greatest(q.id, h.id) as b, ${r.score}, ${lit(r.reason)}
+      from (select * from mp_k semi join few using (k)) q join (select * from hits semi join few using (k)) h on h.k = q.k and h.id <> q.id`);
   }
   // Near matches: people at the same company domain with similar names (not caught above).
-  await c.run(`create or replace temp table mp_k as select k, id from mp_keys where ix = 'domain'`);
+  await c.run(`create or replace temp view mp_k as select k, id from mp_keys where ix = 'domain'`);
   const dom = opts.near === false ? null : await idx.relationFor(c, "domain", "mp_k");
   if (dom) {
     await c.run(`insert into mp_pairs
@@ -86,8 +93,12 @@ export async function personPairs(c: DuckDBConnection, idx: KeyIndexes, scope: s
      qualify row_number() over (partition by a order by score desc, b) <= ${PER_RECORD}
      order by score desc, a, b limit ${MAX_PAIRS}`,
   );
-  await c.run("drop table if exists mp_scope; drop table if exists mp_keys; drop table if exists mp_pairs; drop table if exists mp_k");
   return out;
+  } finally {
+    await c.run("drop view if exists mp_scope; drop view if exists mp_keys; drop table if exists mp_pairs; drop view if exists mp_k").catch(() => {});
+    rmSync(keysFile, { force: true });
+    rmSync(hitsFile, { force: true });
+  }
 }
 
 export type CompanyPair = { a: string; b: string; score: number; reasons: string[] };

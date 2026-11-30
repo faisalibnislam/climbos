@@ -538,7 +538,8 @@ export class DirectoryModel {
       try {
         await this.ensureSourceLayer(c);
         const touched = opts.touchedFile && existsSync(opts.touchedFile) ? `(select id from read_parquet(${lit(opts.touchedFile)}))` : "(select null::bigint as id where false)";
-        await c.run(`create or replace temp table m_scope as select * from ${this.store.visibleSql()} where id >= ${opts.newFrom} or id in ${touched}`);
+        // A view, not a copy: after a first import the scope is the whole directory.
+        await c.run(`create or replace temp view m_scope as select * from ${this.store.visibleSql()} where id >= ${opts.newFrom} or id in ${touched}`);
         const [{ n: scopeN }] = (await rows<{ n: number }>(c, "select count(*) as n from m_scope")) as [{ n: number }];
         const total = this.store.manifest.totals.people;
         const people = this.store.visibleSql();
@@ -558,13 +559,14 @@ export class DirectoryModel {
         if (!this.companies.manifest.base || scopeN > total * 0.05) await this.buildCompanies(c);
         else {
           await c.run("create or replace temp table m_old as select * from m_scope where false; create or replace temp table m_new as select * from m_scope");
+          // (scope is under 5% of the directory here)
           await this.foldCompanies(c, [], true);
         }
         // 3. Duplicates under other keys.
         opts.onProgress(`Looking for the same people under other keys (${scopeN.toLocaleString("en-GB")} new or changed)`, 55);
         const near = scopeN <= NEAR_MATCH_MAX_SCOPE;
         if (!near) this.log.info("directory: near-match pass skipped for a batch this large", { people: scopeN });
-        const pairs = await personPairs(c, this.indexes, "m_scope", people, { near });
+        const pairs = await personPairs(c, this.indexes, "m_scope", people, { near, work: join(this.store.root, "tmp") });
         const sep = await this.separated();
         const keyRows = await rows<{ id: number; key: string | null }>(
           c,
@@ -597,7 +599,7 @@ export class DirectoryModel {
         if (linked.length) contacts = await propagate(this.db, await rows<MergedPerson>(c, `select * from ${people} where id in (${linked.join(", ")})`));
         // Changes that couldn't find their record before may find it now.
         await this.db.query("delete from climbos_local.directory_applied where not resolved");
-        await c.run("drop table if exists m_scope; drop table if exists m_sck");
+        await c.run("drop view if exists m_scope; drop table if exists m_sck");
         return { autoMerged: merges.length, review: reviewed, contacts };
       } finally {
         c.closeSync();
