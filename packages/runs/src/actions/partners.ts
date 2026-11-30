@@ -56,7 +56,8 @@ export const create = defineAction({
     const targets: DraftTarget[] = [];
     const partnerIds: string[] = [];
     for (const [i, c] of candidates.entries()) {
-      const s = saved[i]!;
+      const s = saved[i];
+      if (!s) continue;
       if (s.created) await ctx.record({ kind: "company", ref: s.id, label: c.company.name, link: `leads/companies/${s.id}` });
       const partner = await ctx.services.partners.createPartner({ name: c.company.name, email: c.company.email, website: c.company.website, niche: c.company.category, location: c.company.city });
       await ctx.record({ kind: "partner", ref: partner.id, label: c.company.name, link: "partners" });

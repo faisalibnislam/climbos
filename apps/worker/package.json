@@ -20,6 +20,7 @@
     "@climbos/journeys": "workspace:*",
     "@climbos/leads": "workspace:*",
     "@climbos/plan": "workspace:*",
+    "@climbos/runs": "workspace:*",
     "@climbos/seo": "workspace:*",
     "@climbos/social": "workspace:*",
     "@climbos/webhooks": "workspace:*",

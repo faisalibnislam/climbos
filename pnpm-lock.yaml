@@ -180,6 +180,9 @@ importers:
       '@climbos/plan':
         specifier: workspace:*
         version: link:../../packages/plan
+      '@climbos/runs':
+        specifier: workspace:*
+        version: link:../../packages/runs
       '@climbos/seo':
         specifier: workspace:*
         version: link:../../packages/seo

@@ -39,6 +39,8 @@
 
 import {
   composeEmails,
+  itemSteps,
+  type PersonalMessage,
   firstEmailsThisRun,
   inSendWindow,
   itemStatusFromBridge,
@@ -676,7 +678,7 @@ async function stopManaged(deps: OpenOutreachDeps, ws: string, bridge: Bridge): 
 }
 
 type BatchRow = { id: string; steps: OutreachStep[] };
-type ItemRow = { id: string; contact_id: string; email: string; linkedin_url: string | null; vars: OutreachVars };
+type ItemRow = { id: string; contact_id: string; email: string; linkedin_url: string | null; vars: OutreachVars; message?: PersonalMessage | null };
 
 const HOLD_MESSAGE = "The approval no longer matches this batch (did the sender details change?). Cancel it and build a new one.";
 
@@ -714,10 +716,10 @@ async function claimQueued(q: Queryable, ws: string, batchId: string, limit: num
   }
   return (
     await q.query<ItemRow>(
-      `select i.id, i.contact_id, i.email, i.linkedin_url, i.vars from public.outreach_items i
+      `select i.id, i.contact_id, i.email, i.linkedin_url, i.vars, i.message from public.outreach_items i
        join public.contacts c on c.id = i.contact_id
        where i.batch_id = $1 and i.workspace_id = $2 and i.status = 'queued' and c.unsubscribed_at is null
-         and i.send_token is null
+         and i.send_token is null and (i.send_after is null or i.send_after <= now())
        order by i.created_at, i.id limit $3`,
       [batchId, ws, limit],
     )
@@ -807,7 +809,7 @@ async function pushManaged(
     const leads: PushLead[] = [];
     const missing: { id: string; outcome: string }[] = [];
     for (const it of items) {
-      const emails = composeEmails(b.steps, it.vars ?? {}, footer, { unsubscribeUrl: unsubscribeUrl(unsubscribe, ws, it.contact_id) });
+      const emails = composeEmails(itemSteps(b.steps, it.message), it.vars ?? {}, footer, { unsubscribeUrl: unsubscribeUrl(unsubscribe, ws, it.contact_id) });
       if ("missing" in emails) {
         missing.push({ id: it.id, outcome: `missing_${emails.missing[0]}` });
         continue;
@@ -1097,7 +1099,7 @@ export async function runOwnMailbox(deps: OpenOutreachDeps, ws: string, log: Log
     const due = await deps.db.asService(async (q) =>
       (
         await q.query<OwnItem>(
-          `select i.id, i.contact_id, i.email, i.linkedin_url, i.vars, i.batch_id, i.steps_sent, i.next_send_at, i.thread_ref, i.message_ids,
+          `select i.id, i.contact_id, i.email, i.linkedin_url, i.vars, i.message, i.batch_id, i.steps_sent, i.next_send_at, i.thread_ref, i.message_ids,
                   i.extra_threads, b.steps, b.status as batch_status
            from public.outreach_items i join public.outreach_batches b on b.id = i.batch_id
            where i.workspace_id = $1 and b.channel = $2 and b.sender_address = $3 and i.status = 'emailed'
@@ -1123,7 +1125,7 @@ export async function runOwnMailbox(deps: OpenOutreachDeps, ws: string, log: Log
         continue;
       }
       const link = unsubscribeUrl(unsubscribe, ws, it.contact_id);
-      const emails = composeEmails(it.steps, it.vars ?? {}, footer, { unsubscribeUrl: link });
+      const emails = composeEmails(itemSteps(it.steps, it.message), it.vars ?? {}, footer, { unsubscribeUrl: link });
       if ("missing" in emails) continue;
       const step = it.steps_sent;
       // The default "Re: <first subject>" goes in the first email's thread, as a reply to the emails there;
@@ -1187,7 +1189,7 @@ export async function runOwnMailbox(deps: OpenOutreachDeps, ws: string, log: Log
         for (const it of items) {
           if (allowance <= 0 || aborted(deps)) break;
           const link = unsubscribeUrl(unsubscribe, ws, it.contact_id);
-          const emails = composeEmails(b.steps, it.vars ?? {}, footer, { unsubscribeUrl: link });
+          const emails = composeEmails(itemSteps(b.steps, it.message), it.vars ?? {}, footer, { unsubscribeUrl: link });
           if ("missing" in emails) {
             await deps.db.asService((q) => setItemStatus(q, ws, it.id, { status: "skipped", outcome: `missing_${emails.missing[0]}` }));
             continue;

@@ -114,11 +114,11 @@ export const save = defineAction({
     const saved = await ctx.services.leads.addCompanies(kept.map((c) => c.company));
     let created = 0;
     for (const [i, s] of saved.entries()) {
-      if (!s.created) continue;
+      if (!s?.created) continue;
       created++;
       await ctx.record({ kind: "company", ref: s.id, label: kept[i]!.company.name, link: `leads/companies/${s.id}` });
     }
-    const ids = [...new Set(saved.map((s) => s.id))];
+    const ids = [...new Set(saved.flatMap((s) => (s ? [s.id] : [])))];
     const list = await ctx.services.leads.list(p.listName);
     if (list.created) await ctx.record({ kind: "list", ref: list.id, label: p.listName, link: `leads/companies?list=${list.id}` });
     const added = await ctx.services.leads.addToList(list.id, ids);

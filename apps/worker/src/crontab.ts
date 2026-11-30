@@ -52,4 +52,6 @@ export const CRONTAB = [
   line("*/10 * * * *", "openoutreach_sync", QUEUES.outreach),
   // Mondays 04:29 UTC; each company at most once a week (see tasks/watch-signals.ts).
   line("29 4 * * 1", "watch_signals", QUEUES.signals),
+  // Make it happen: weekly repeats that are due, and runs that stopped reporting.
+  line("*/15 * * * *", "playbook_schedules", QUEUES.maintenance),
 ].join("\n");

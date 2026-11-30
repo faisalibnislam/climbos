@@ -367,8 +367,8 @@ export interface LeadsService {
   search(q: { category: string; place: string; limit: number }, onProgress?: (detail: string) => void): Promise<{ companies: Company[]; notice?: string }>;
   /** Whether each candidate is already in the workspace's leads (same domain, or same name). */
   existing(candidates: { domain: string | null; name: string }[]): Promise<boolean[]>;
-  /** Saves companies (skipping ones already there) and returns each row's company id and whether it was new. */
-  addCompanies(rows: Company[]): Promise<{ id: string; created: boolean }[]>;
+  /** Saves companies (skipping ones already there): per row, its company id and whether it was new, or null when it couldn't be saved. */
+  addCompanies(rows: Company[]): Promise<({ id: string; created: boolean } | null)[]>;
   /** A static list with that name (reused when it exists). */
   list(name: string): Promise<{ id: string; created: boolean }>;
   /** Adds companies to a list; returns the ones newly added. */
@@ -393,8 +393,8 @@ export interface PipelineService {
 }
 
 export interface OutreachService {
-  /** The connected Gmail or Outlook mailbox, if any. */
-  mailbox(): Promise<{ provider: "gmail" | "outlook"; status: string; address: string | null } | null>;
+  /** Why outreach can't be prepared right now (no connected Gmail or Outlook, no postal address), or null. Checked before anything is made. */
+  sendingProblem(): Promise<string | null>;
   /**
    * A draft batch for these companies (one person each: the given contact, or
    * the best one there), through create_outreach_batch so every safeguard

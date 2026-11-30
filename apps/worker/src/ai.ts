@@ -1,0 +1,147 @@
+// AI on the worker, accounted exactly like the web app's runAi
+// (apps/web/src/lib/ai.ts): the same runner (runAiWith in @climbos/plan/ai),
+// the same key choice (the workspace's own key, else the newest active
+// platform key, else the AI Gateway), the same caps and refund rules. Runs
+// inside a playbook run are paid from its reserved credits
+// (start_playbook_ai_run in 20261130180000_make_it_happen.sql).
+// Keys are opened only when a run starts and never logged.
+
+import { createModel, runAiWith, type AiKeyChoice, type AiRunPorts, type CreateModelOptions, type LanguageModel, type ModelTier } from "@climbos/plan/ai";
+import { draftEmail } from "@climbos/runs/ai";
+import type { DraftInput, DraftOutcome, DraftService } from "@climbos/runs";
+import type { Database } from "./db";
+import { open, parseKey } from "./secrets";
+
+const OWN = ["ai_anthropic", "ai_openai"] as const;
+const OWN_PROVIDER: Record<(typeof OWN)[number], "anthropic" | "openai"> = { ai_anthropic: "anthropic", ai_openai: "openai" };
+
+export type WorkerAiOptions = {
+  db: Database;
+  env?: NodeJS.ProcessEnv;
+  /** Tests inject a model; production builds one from the key. */
+  createModel?: (o: CreateModelOptions) => LanguageModel;
+  log?: (message: string, detail?: string) => void;
+};
+
+type Choice = AiKeyChoice & { sealed: string | null };
+
+/** The key a run in this workspace would use (sealed), without opening it. */
+export async function workerAiAccess(db: Database, workspaceId: string, env: NodeJS.ProcessEnv = process.env): Promise<Choice | null> {
+  return db.asService(async (q) => {
+    const own = (
+      await q.query<{ provider: (typeof OWN)[number]; secret_ciphertext: string | null }>(
+        "select provider, secret_ciphertext from public.connections where workspace_id = $1 and provider = any($2::text[]) and status = 'connected' order by (provider = 'ai_anthropic') desc limit 1",
+        [workspaceId, OWN],
+      )
+    ).rows[0];
+    if (own) return { kind: "own", provider: OWN_PROVIDER[own.provider], sealed: own.secret_ciphertext };
+    const platform = (
+      await q.query<{ provider: "anthropic" | "openai"; ciphertext: string }>(
+        "select provider, ciphertext from public.platform_secrets where active and provider in ('anthropic', 'openai') order by (provider = 'anthropic') desc, coalesce(rotated_at, created_at) desc limit 1",
+      )
+    ).rows[0];
+    if (platform) return { kind: "included", provider: platform.provider, sealed: platform.ciphertext };
+    if (env.AI_GATEWAY_API_KEY?.trim()) return { kind: "included", provider: "gateway", sealed: null };
+    return null;
+  });
+}
+
+const MESSAGES = {
+  off: "AI isn't set up for this workspace, so the email was written from a template.",
+  unavailable: "AI isn't available right now.",
+  notSaved: "The AI run couldn't be recorded.",
+  failure: () => "The AI draft didn't pass climbOS's checks.",
+};
+
+/** Ports for runAiWith inside one playbook run. */
+export function playbookAiPorts(opts: WorkerAiOptions & { runId: string; workspaceId: string }): AiRunPorts {
+  const env = opts.env ?? process.env;
+  let choice: Choice | null = null;
+  return {
+    access: async () => {
+      choice = await workerAiAccess(opts.db, opts.workspaceId, env);
+      return choice ? { kind: choice.kind, provider: choice.provider } : null;
+    },
+    apiKey: async () => {
+      if (!choice) return null;
+      if (choice.provider === "gateway") return env.AI_GATEWAY_API_KEY?.trim() || null;
+      const raw = env.CONNECTIONS_KEY?.trim();
+      if (!raw || !choice.sealed) return null;
+      return open(choice.sealed, parseKey(raw));
+    },
+    start: async (run) => {
+      try {
+        const id = await opts.db.asService(async (q) =>
+          (
+            await q.query<{ id: string }>("select public.start_playbook_ai_run($1, $2, $3, $4, $5, $6) as id", [opts.runId, run.feature, run.target, run.provider, run.model, run.ownKey])
+          ).rows[0]?.id,
+        );
+        return id ? { runId: id } : { error: "The AI run couldn't start." };
+      } catch (e) {
+        const hint = (e as { hint?: string }).hint;
+        return { error: e instanceof Error ? e.message : "The AI run couldn't start.", ...(hint ? { hint } : {}) };
+      }
+    },
+    finish: async (args) => {
+      for (let i = 0; i < 2; i++) {
+        try {
+          return await opts.db.asService(async (q) =>
+            Number(
+              (
+                await q.query<{ n: number }>("select public.finish_ai_run($1, $2, $3, $4, $5::jsonb, $6, $7) as n", [
+                  args.run,
+                  args.ok,
+                  args.input_tokens_in,
+                  args.output_tokens_in,
+                  args.output_in === null ? null : JSON.stringify(args.output_in),
+                  args.error_in,
+                  args.failure_in,
+                ])
+              ).rows[0]?.n ?? 0,
+            ),
+          );
+        } catch (e) {
+          opts.log?.("finish_ai_run failed", e instanceof Error ? e.message : String(e));
+        }
+      }
+      return null;
+    },
+    createModel: opts.createModel ?? createModel,
+    ...(opts.log ? { log: opts.log } : {}),
+  };
+}
+
+/** Drafts personal emails for a run: one AI run (one credit) per email, paid from the reservation. */
+export function makeRunDrafter(opts: WorkerAiOptions & { runId: string; workspaceId: string; tier?: ModelTier }): DraftService {
+  const ports = playbookAiPorts(opts);
+  let creditsGone = false;
+  return {
+    async draft(input: DraftInput): Promise<DraftOutcome> {
+      if (creditsGone) return { ok: false, reason: "The credits reserved for this run are used up.", credits: true };
+      let refusedForCredits = false;
+      const result = await runAiWith(
+        {
+          ...ports,
+          start: async (run) => {
+            const r = await ports.start(run);
+            if ("error" in r && /reserved for this run are used up|Not enough credits/i.test(r.error)) refusedForCredits = true;
+            return r;
+          },
+        },
+        {
+          feature: "playbook_draft",
+          target: input.recipient.company.companyId.slice(0, 200) || null,
+          tier: opts.tier ?? "analysis",
+          messages: MESSAGES,
+          call: async (model) => {
+            const d = await draftEmail(input, model);
+            return d.ok ? { ok: true, output: d.draft, usage: d.usage } : { ok: false, reason: d.reason, usage: d.usage, failure: d.failure };
+          },
+        },
+      );
+      if (result.ok) return { ok: true, draft: result.output };
+      if (refusedForCredits) creditsGone = true;
+      return { ok: false, reason: result.error, ...(refusedForCredits ? { credits: true } : {}) };
+    },
+  };
+}

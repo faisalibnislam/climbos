@@ -49,6 +49,10 @@ const AUTHENTICATED = [
   "touch_last_seen", "unpublish_page", "upsert_facts", "valid_api_scopes", "valid_experiment_variations",
   "valid_webhook_events", "workspace_is_active", "workspace_member_profiles", "workspace_rate_hit",
   "workspace_role_of",
+  // Make it happen (20261130180000).
+  "answer_playbook_run", "cancel_playbook_run", "create_playbook_run", "remove_outreach_item", "schedule_playbook_run",
+  "set_outreach_item_message", "set_playbook_schedule", "start_playbook_run", "tick_playbook_step", "undo_playbook_run",
+  "update_playbook_run",
 ];
 
 const ANON = ["follow_link", "get_published_page", "get_published_page_footer", "record_page_view", "request_demo"];

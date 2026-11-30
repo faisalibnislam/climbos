@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { createModel, modelIdFor, type LanguageModel, type ModelTier, type Provider, type TokenUsage } from "@climbos/plan/ai";
+import { runAiWith, type AiRunOutcome, type AiRunResult, type LanguageModel, type ModelTier, type Provider } from "@climbos/plan/ai";
 import { AI_FEATURES, DEFAULT_DAILY_CAP, OWN_KEY_PROVIDERS, failureMessage, pickOwnKey, type AiFeature, type OwnKeyProvider } from "@/lib/ai-features";
 import { open } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -83,15 +83,7 @@ export async function aiStatus(supabase: Supabase, workspaceId: string): Promise
   return { access, usedToday: Number(used.data ?? 0), cap: Number(cap.data ?? DEFAULT_DAILY_CAP), balance: Number(bal.data ?? 0) };
 }
 
-/**
- * What a feature's call produced. A failure is "provider_error" when the
- * model call itself failed (it threw) and "rejected" when the model answered
- * but the answer failed climbOS's checks.
- */
-export type RunOutcome<T> =
-  | { ok: true; output: T; usage: TokenUsage }
-  | { ok: false; reason: string; usage: TokenUsage; failure?: "provider_error" | "rejected" };
-export type RunResult<T> = { ok: true; output: T; runId: string } | { ok: false; error: string };
+export type { AiRunOutcome as RunOutcome, AiRunResult as RunResult } from "@climbos/plan/ai";
 
 export const AI_OFF_MESSAGE = "AI features are coming soon for your workspace.";
 export const AI_UNAVAILABLE_MESSAGE = "AI isn't available right now. Please try again later.";
@@ -111,13 +103,22 @@ async function finishRun(admin: Admin, args: Record<string, unknown>): Promise<n
   return null;
 }
 
+/** start_ai_run's refusals, in the owner's words. */
+export function startErrorMessage(error: { hint?: string | null; message: string } | null): string {
+  if (error?.hint === "daily_cap") return "Today's AI limit for this workspace is used up. It resets at midnight UTC.";
+  if (error?.hint === "failed_cap") return "Too many AI runs failed in this workspace today, so AI is paused until midnight UTC.";
+  if (error?.hint === "insufficient_credits") return error.message;
+  return "We couldn't start that. Please try again.";
+}
+
 /**
  * Runs one AI feature: checks the signed-in member can edit the workspace,
  * picks the key, records the run with the service role (charging its credits
  * unless the workspace's own key is used), calls the model, and records the
  * outcome. Credits come back in full only when the provider failed before
  * answering; an answer that fails our checks still costs part of the run
- * (see rejectedCharge in ai-features.ts).
+ * (see rejectedCharge in ai-features.ts). The accounting itself is
+ * runAiWith (@climbos/plan/ai), shared with the worker.
  */
 export async function runAi<T>(opts: {
   supabase: Supabase;
@@ -125,8 +126,8 @@ export async function runAi<T>(opts: {
   feature: AiFeature;
   target: string | null;
   tier?: ModelTier;
-  call: (model: LanguageModel) => Promise<RunOutcome<T>>;
-}): Promise<RunResult<T>> {
+  call: (model: LanguageModel) => Promise<AiRunOutcome<T>>;
+}): Promise<AiRunResult<T>> {
   const { supabase, workspaceId, feature, target } = opts;
   const tier = opts.tier ?? AI_FEATURES[feature].tier;
 
@@ -139,61 +140,48 @@ export async function runAi<T>(opts: {
   const admin = createAdminClient();
   if (!admin) return { ok: false, error: AI_UNAVAILABLE_MESSAGE };
 
-  const access = await aiAccess(supabase, workspaceId);
-  if (access.kind === "off") return { ok: false, error: AI_OFF_MESSAGE };
-
-  let model: LanguageModel;
-  const provider: Provider = access.provider;
-  const modelId = modelIdFor(provider, tier);
-  try {
-    const key = await apiKeyFor(supabase, access);
-    if (!key) return { ok: false, error: AI_OFF_MESSAGE };
-    model = createModel({ provider, apiKey: key, tier });
-  } catch (e) {
-    console.error("[ai] key could not be read", e instanceof Error ? e.message : e);
-    return { ok: false, error: AI_UNAVAILABLE_MESSAGE };
-  }
-
-  const { data: runId, error: startError } = await admin.rpc("start_ai_run", {
-    ws: workspaceId,
-    actor,
-    feature_in: feature,
-    target_in: target,
-    provider_in: provider,
-    model_in: modelId,
-    own_key_in: access.kind === "own",
-  });
-  if (startError?.hint === "daily_cap") return { ok: false, error: "Today's AI limit for this workspace is used up. It resets at midnight UTC." };
-  if (startError?.hint === "failed_cap") return { ok: false, error: "Too many AI runs failed in this workspace today, so AI is paused until midnight UTC." };
-  if (startError?.hint === "insufficient_credits") return { ok: false, error: startError.message };
-  if (startError || !runId) {
-    if (startError) console.error("[ai] start_ai_run failed", startError.message);
-    return { ok: false, error: "We couldn't start that. Please try again." };
-  }
-
-  let outcome: RunOutcome<T>;
-  try {
-    outcome = await opts.call(model);
-  } catch (e) {
-    outcome = { ok: false, reason: e instanceof Error ? e.message : String(e), usage: { inputTokens: 0, outputTokens: 0 }, failure: "provider_error" };
-  }
-  const failure = outcome.ok ? null : (outcome.failure ?? "rejected");
-  const refunded = await finishRun(admin, {
-    run: runId,
-    ok: outcome.ok,
-    input_tokens_in: outcome.usage.inputTokens,
-    output_tokens_in: outcome.usage.outputTokens,
-    output_in: outcome.ok ? outcome.output : null,
-    error_in: outcome.ok ? null : outcome.reason.slice(0, 500),
-    failure_in: failure,
-  });
-  // The run couldn't be recorded: say so plainly, without claiming anything about credits.
-  if (refunded === null) return { ok: false, error: AI_NOT_SAVED_MESSAGE };
-  if (!outcome.ok) {
-    console.error(`[ai] ${feature} failed (${failure})`, outcome.reason);
-    return { ok: false, error: failureMessage(access.kind === "own", failure === "provider_error", AI_FEATURES[feature].credits, refunded) };
-  }
-  return { ok: true, output: outcome.output, runId: runId as string };
+  let chosen: Exclude<AiAccess, { kind: "off" }> | null = null;
+  return runAiWith<T>(
+    {
+      access: async () => {
+        const a = await aiAccess(supabase, workspaceId);
+        if (a.kind === "off") return null;
+        chosen = a;
+        return { kind: a.kind, provider: a.provider as Provider };
+      },
+      apiKey: async () => (chosen ? apiKeyFor(supabase, chosen) : null),
+      start: async (run) => {
+        const { data: runId, error } = await admin.rpc("start_ai_run", {
+          ws: workspaceId,
+          actor,
+          feature_in: run.feature,
+          target_in: run.target,
+          provider_in: run.provider,
+          model_in: run.model,
+          own_key_in: run.ownKey,
+        });
+        if (error || !runId) {
+          if (error && !error.hint) console.error("[ai] start_ai_run failed", error.message);
+          return { error: startErrorMessage(error) };
+        }
+        return { runId: runId as string };
+      },
+      finish: (args) => finishRun(admin, args),
+      log: (message, detail) => console.error(`[ai] ${message}`, detail ?? ""),
+    },
+    {
+      feature,
+      target,
+      tier,
+      call: opts.call,
+      messages: {
+        off: AI_OFF_MESSAGE,
+        unavailable: AI_UNAVAILABLE_MESSAGE,
+        notSaved: AI_NOT_SAVED_MESSAGE,
+        failure: (ownKey, providerError, refunded) => failureMessage(ownKey, providerError, AI_FEATURES[feature].credits, refunded),
+      },
+    },
+  );
 }
 
 export type LatestRun<T> = { output: T; created_at: string; model: string; own_key: boolean };

@@ -3,7 +3,7 @@
 
 import type { Queryable } from "./db";
 
-export type JobKind = "lead_search" | "site_audit" | "google_sync" | "enrich_company" | "bulk_enrich" | "openoutreach_sync" | "leads_import" | "rescore_companies" | "commerce_sync" | "livoform_import" | "funding_search";
+export type JobKind = "lead_search" | "site_audit" | "google_sync" | "enrich_company" | "bulk_enrich" | "openoutreach_sync" | "leads_import" | "rescore_companies" | "commerce_sync" | "livoform_import" | "funding_search" | "playbook_run";
 
 export type JobRequest = {
   id: string;

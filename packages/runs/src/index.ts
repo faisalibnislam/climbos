@@ -10,7 +10,7 @@ export { fixBriefMailto, fixBriefText, type ChecklistStep } from "./actions/comm
 export { RECIPES, recipeFor, hasRecipe } from "./recipes";
 export { checklistRecipe, stepLink } from "./recipes/fallback";
 export { defineRecipe } from "./recipes/define";
-export { estimateRun, executeRun, parseParams, refundFor, stepsOf, type ExecuteDeps, type ExecuteResult, type PlanEstimate, type RunStore, type StepEstimate } from "./engine";
+export { estimateRun, executeRun, storedEstimate, parseParams, refundFor, stepsOf, type ExecuteDeps, type ExecuteResult, type PlanEstimate, type RunStore, type StepEstimate } from "./engine";
 export { planRun, replanRun, describeRun, type Filler, type PlannedRun } from "./plan";
 export { readInputValues, missingInputs, connected, budgetText, type FormLike } from "./inputs";
 export { TRANSITIONS, ACTIVE, FINISHED, canMove, move, initialState, readState, type RunState, type StepState } from "./state";

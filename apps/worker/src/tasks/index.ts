@@ -20,6 +20,7 @@ import { makeLeadSearch, type LeadSearchDeps } from "./lead-search";
 import { makeLeadsImport } from "./leads-import";
 import { livoformDepsFromEnv, makeLivoformImport, type LivoformImportDeps } from "./livoform-import";
 import { makeOpenOutreachSync, type OpenOutreachDeps } from "./openoutreach-sync";
+import { makePlaybookRun, makePlaybookSchedules, type PlaybookRunDeps } from "./playbook-run";
 import { makePublishDuePosts, type PublishPostsDeps } from "./publish-posts";
 import { makeRescoreCompanies } from "./rescore";
 import { makeCleanup, makeSweepJobRequests } from "./maintenance";
@@ -49,6 +50,8 @@ export type TaskDeps = {
   watch?: Omit<WatchDeps, "db">;
   /** climbOS Directory: the uploads bucket (needs SUPABASE_URL and SUPABASE_SECRET_KEY), and enrichment (REACHER_* by default). */
   directory?: { files?: DirectoryFiles | null; enrich?: Omit<DirectoryEnrichDeps, "db"> };
+  /** Make it happen runs; default to the database-backed services, the lead search above and APP_URL. */
+  playbooks?: Omit<PlaybookRunDeps, "db">;
 };
 
 type Handler = (payload: unknown, ctx: JobContext) => Promise<void>;
@@ -80,6 +83,12 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
     ads_guard: makeAdsGuard({ db, ...deps.ads }),
     watch_signals: makeWatchSignals({ db, ...deps.watch }),
     directory_import: makeDirectoryImport({ db, files: deps.directory?.files ?? null }),
+    playbook_run: makePlaybookRun({
+      db,
+      ...(deps.playbooks ?? {}),
+      serviceDeps: deps.playbooks?.serviceDeps ?? { leads: deps.leads, enrich: deps.enrich ?? enrichDepsFromEnv(), appUrl: process.env.APP_URL?.trim() || "https://climbos.app" },
+    }),
+    playbook_schedules: makePlaybookSchedules({ db }),
     directory_enrich: makeDirectoryEnrich({ db, ...(deps.directory?.enrich ?? directoryEnrichDepsFromEnv()) }),
   };
 }

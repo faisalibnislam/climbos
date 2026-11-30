@@ -16,7 +16,7 @@ const PAGE = 1000;
 
 type Row = StoredCompany & { id: string };
 
-async function loadProfile(q: Queryable, ws: string) {
+export async function loadProfile(q: Queryable, ws: string) {
   const [settings, business] = await Promise.all([
     q.query<{ target_categories: string[]; target_locations: string[]; target_tech: string[]; min_people: number | null; max_people: number | null }>(
       "select target_categories, target_locations, target_tech, min_people, max_people from public.lead_settings where workspace_id = $1",

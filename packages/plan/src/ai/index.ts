@@ -52,3 +52,4 @@ export {
   type Unit,
 } from "./check";
 export { fenceData, looksLikeInjection, screenUntrusted, usageOf, addUsage, type TokenUsage } from "./data";
+export { runAiWith, type AiKeyChoice, type AiRunMessages, type AiRunPorts, type RunOutcome as AiRunOutcome, type RunResult as AiRunResult } from "./run";

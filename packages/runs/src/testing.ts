@@ -188,7 +188,7 @@ export function fakeWorld(seed: Partial<FakeWorld> = {}) {
       },
     },
     outreach: {
-      mailbox: async () => w.mailbox,
+      sendingProblem: async () => (w.mailbox?.status === "connected" ? null : "Connect your Gmail or Outlook first, then try again."),
       createBatch: async ({ name, companies }) => {
         const items: BatchItem[] = [];
         for (const t of companies) {

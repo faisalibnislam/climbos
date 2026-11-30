@@ -55,49 +55,44 @@ export type LeadSearchDeps = {
   ttlMs?: number;
 };
 
+/**
+ * One search with the 7-day cache: the cached answer when there is one,
+ * otherwise a live search (kept when it found anything). Shared by the
+ * lead_search task and playbook runs.
+ */
+export async function searchCached(
+  deps: LeadSearchDeps,
+  category: string,
+  place: string,
+  onProgress?: (update: { stage: string; detail?: string; percent?: number }) => void,
+): Promise<LeadSearchResult> {
+  const key = leadSearchCacheKey(category, place);
+  const hit = await deps.db.asService((q) => getCache<Omit<LeadSearchResult, "cached">>(q, key));
+  if (hit) return { ...hit, cached: true };
+  const found = await deps.find({ category, place, limit: LEAD_SEARCH_LIMIT }, onProgress);
+  const attributions = found.attributions ?? (deps.attribution ? [deps.attribution] : []);
+  const value = {
+    companies: found.companies,
+    place: found.place,
+    ...(found.areas ? { areas: found.areas } : {}),
+    ...(found.notice ? { notice: found.notice } : {}),
+    sources: found.sources ?? ["openstreetmap"],
+    attributions,
+    attribution: attributions.join(" "),
+    fetchedAt: (deps.now?.() ?? new Date()).toISOString(),
+  };
+  // An empty answer is often a busy map server or a too-narrow search: don't keep it.
+  if (found.companies.length) await deps.db.asService((q) => setCache(q, key, value, deps.ttlMs ?? LEAD_SEARCH_TTL_MS));
+  return { ...value, cached: false };
+}
+
 export function makeLeadSearch(deps: LeadSearchDeps) {
   return (payload: unknown, ctx: JobContext) =>
-    runRequest(
-      deps.db,
-      "lead_search",
-      payload,
-      ctx,
-      async (request, progress): Promise<LeadSearchResult> => {
-        const category = stringField(request.payload, "category", 60);
-        const place = stringField(request.payload, "place", 120);
-        const key = leadSearchCacheKey(category, place);
-
-        const hit = await deps.db.asService((q) =>
-          getCache<Omit<LeadSearchResult, "cached">>(q, key),
-        );
-        if (hit) return { ...hit, cached: true };
-
-        const found = await deps.find(
-          { category, place, limit: LEAD_SEARCH_LIMIT },
-          progress.report,
-        );
-        const attributions =
-          found.attributions ?? (deps.attribution ? [deps.attribution] : []);
-        const value = {
-          companies: found.companies,
-          place: found.place,
-          ...(found.areas ? { areas: found.areas } : {}),
-          ...(found.notice ? { notice: found.notice } : {}),
-          sources: found.sources ?? ["openstreetmap"],
-          attributions,
-          attribution: attributions.join(" "),
-          fetchedAt: (deps.now?.() ?? new Date()).toISOString(),
-        };
-        // An empty answer is often a busy map server or a too-narrow search: don't keep it.
-        if (found.companies.length)
-          await deps.db.asService((q) =>
-            setCache(q, key, value, deps.ttlMs ?? LEAD_SEARCH_TTL_MS),
-          );
-        ctx.log.info("lead search fetched", {
-          companies: found.companies.length,
-          sources: value.sources,
-        });
-        return { ...value, cached: false };
-      },
-    );
+    runRequest(deps.db, "lead_search", payload, ctx, async (request, progress): Promise<LeadSearchResult> => {
+      const category = stringField(request.payload, "category", 60);
+      const place = stringField(request.payload, "place", 120);
+      const result = await searchCached(deps, category, place, progress.report);
+      if (!result.cached) ctx.log.info("lead search fetched", { companies: result.companies.length, sources: result.sources });
+      return result;
+    });
 }

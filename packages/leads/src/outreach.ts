@@ -75,6 +75,15 @@ export function stepsProblem(steps: unknown): string | null {
   return null;
 }
 
+/** One person's own first email (outreach_items.message), written for them by a playbook run and editable in Approvals. */
+export type PersonalMessage = { subject: string; body: string };
+
+/** The steps one person gets: the batch's, with their own first email when they have one. */
+export function itemSteps(steps: OutreachStep[], message: PersonalMessage | null | undefined): OutreachStep[] {
+  if (!message || typeof message.subject !== "string" || typeof message.body !== "string" || !message.subject.trim() || !message.body.trim()) return steps;
+  return [{ ...(steps[0] ?? {}), subject: message.subject, body: message.body }, ...steps.slice(1)];
+}
+
 /** "Re: <first subject>" for a follow-up without a subject of its own. */
 export function replySubject(firstSubject: string): string {
   const s = firstSubject.trim();

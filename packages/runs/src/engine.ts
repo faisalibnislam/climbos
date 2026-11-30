@@ -23,6 +23,18 @@ export type PlanEstimate = {
   approval: boolean;
 };
 
+/** The estimate as stored on playbook_runs.estimate (snake_case keys the database reads). */
+export function storedEstimate(e: PlanEstimate) {
+  return {
+    credits: e.credits,
+    ai_credits: e.aiCredits,
+    reserve: e.reserve,
+    seconds: e.seconds,
+    approval: e.approval,
+    steps: e.steps.map((s) => ({ id: s.id, action: s.action, text: s.text, credits: s.credits, seconds: s.seconds, ...(s.approval ? { approval: true } : {}) })),
+  };
+}
+
 /** Validates params with the recipe's schema; throws with a plain message when they don't fit. */
 export function parseParams<P>(recipe: Recipe<P>, params: unknown): P {
   const r = recipe.params.safeParse(params);

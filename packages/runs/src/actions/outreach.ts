@@ -128,8 +128,8 @@ export const draft = defineAction({
     const none: DraftOutput = { batchId: null, approvalId: null, drafted: 0, ai: 0, templates: 0 };
     if (!list.length) return { output: none, summary: `No ${WHAT[p.kind]} to draft.` };
 
-    const mailbox = await ctx.services.outreach.mailbox();
-    if (!mailbox || mailbox.status !== "connected") throw new Error("Connect your Gmail or Outlook first, then try again.");
+    const problem = await ctx.services.outreach.sendingProblem();
+    if (problem) throw new Error(problem);
 
     ctx.progress("building the batch", 5);
     const batch = await ctx.services.outreach.createBatch({ name: p.batchName, companies: list.map((t) => ({ companyId: t.companyId, contactId: t.contactId ?? null })) });

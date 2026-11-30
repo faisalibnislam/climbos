@@ -17,6 +17,9 @@ export const AI_FEATURES = {
   strategist_brief: { label: "Write this week's brief", credits: 3, tier: "analysis" },
   advisor_ask: { label: "Ask climbOS", credits: 5, tier: "analysis" },
   advisor_refine: { label: "Refine the answer", credits: 1, tier: "analysis" },
+  playbook_plan: { label: "Plan it with AI", credits: 1, tier: "rewrite" },
+  // Paid from a run's reserved credits, on the worker (apps/worker/src/ai.ts).
+  playbook_draft: { label: "Draft a personal email", credits: 1, tier: "analysis" },
 } as const satisfies Record<string, { label: string; credits: number; tier: ModelTier }>;
 
 export type AiFeature = keyof typeof AI_FEATURES;
