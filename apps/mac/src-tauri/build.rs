@@ -37,7 +37,7 @@ fn ensure_node_sidecar(manifest: &Path) {
     }
 }
 
-/// Compiles native/Updates.swift (Sparkle, MaclovingKit-style) into a static library and links it with the
+/// Compiles native/Updates.swift (Sparkle) into a static library and links it with the
 /// vendored Sparkle.framework. tauri-build copies the framework (bundle.macOS.frameworks) next to the build and
 /// sets the @executable_path/../Frameworks rpath, for development runs and the app bundle alike.
 fn build_updates(manifest: &Path) {

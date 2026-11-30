@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "tauri dev",
-    "build": "tauri build",
+    "build": "node scripts/build-local.mjs",
+    "build:install": "node scripts/build-local.mjs --install",
     "ui:dev": "node scripts/dev.mjs",
     "ui:build": "node scripts/prepare-node.mjs && node scripts/build-engine.mjs && node scripts/build-web.mjs && vite build",
     "engine:build": "node scripts/build-engine.mjs",
