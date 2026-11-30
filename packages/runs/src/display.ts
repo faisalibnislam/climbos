@@ -60,4 +60,5 @@ export const ITEM_LABELS: Record<string, { one: string; many: string }> = {
   merge: { one: "merge", many: "merges" },
   fix_brief: { one: "fix brief", many: "fix briefs" },
   note: { one: "note", many: "notes" },
+  page_draft: { one: "landing page draft", many: "landing page drafts" },
 };

@@ -15,8 +15,9 @@ const deal = (over: Partial<DealSummary>): DealSummary => ({ id: fakeId(), title
 
 describe("registry", () => {
   it("has the six leads and partners recipes and a checklist for the rest", () => {
-    expect([...RECIPES.keys()].sort()).toEqual(
-      ["build-nearby-business-list", "check-in-before-renewal", "clear-stalled-deals", "import-existing-contacts", "partner-referrals", "personal-outreach-to-best-fit"].sort(),
+    // Other modules add their own recipes (and check them in their own tests).
+    expect([...RECIPES.keys()]).toEqual(expect.arrayContaining(
+      ["build-nearby-business-list", "check-in-before-renewal", "clear-stalled-deals", "import-existing-contacts", "partner-referrals", "personal-outreach-to-best-fit"]),
     );
     expect(hasRecipe("fix-slowest-mobile-page")).toBe(false);
     expect(recipeFor("fix-slowest-mobile-page")?.checklist).toBe(true);

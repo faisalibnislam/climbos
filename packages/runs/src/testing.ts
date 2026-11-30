@@ -5,6 +5,7 @@ import type { Company } from "@climbos/leads";
 import type { RunState } from "./state";
 import type { BatchItem, CompanySummary, DealSummary, DraftInput, NewItem, PlanData, PlanFacts, RunInfo, RunServices } from "./types";
 import type { RunStore } from "./engine";
+import { fakePages } from "./testing-pages";
 
 let counter = 0;
 export const fakeId = () => `00000000-0000-4000-8000-${(++counter).toString(16).padStart(12, "0")}`;
@@ -85,6 +86,8 @@ export function fakeWorld(seed: Partial<FakeWorld> = {}) {
   const findCompany = (domain: string | null, name: string) =>
     [...w.companies.values()].find((c) => (domain && c.domain === domain) || c.name.toLowerCase() === name.toLowerCase());
 
+  // Landing pages, website, feedback and store (pages and money recipes).
+  const pm = fakePages();
   const services: RunServices = {
     leads: {
       scoreProfile: async () => ({ categories: [], locations: [], tech: [] }),
@@ -242,6 +245,8 @@ export function fakeWorld(seed: Partial<FakeWorld> = {}) {
         return { ok: true, draft: { subject: `About ${input.recipient.company.name}`, body: `Hi ${input.recipient.firstName ?? "there"}, I saw ${input.recipient.company.facts[0]}.`, ai: true } };
       },
     },
+    pages: pm.pages,
+    commerce: pm.commerce,
     sender: async () => ({ business: "Bright Smile Agency", offerings: "patient booking websites", customers: "dental clinics", website: "https://brightsmile.example" }),
   };
 
@@ -271,9 +276,11 @@ export function fakeWorld(seed: Partial<FakeWorld> = {}) {
         contactsWithEmail: [...w.contacts.values()].filter((p) => p.companyId === c.id && p.email).length,
       })),
     clients: async (limit) => [...w.deals.values()].filter((d) => d.stage === "won").slice(0, limit),
+    pages: pm.planPages,
+    money: pm.planMoney,
   };
 
-  return { world: w, services, store, data };
+  return { world: w, services, store, data, pm: pm.world, undoDraft: pm.undoDraft };
 }
 
 export const RUN: RunInfo = { id: "00000000-0000-4000-8000-00000000ffff", workspaceId: "00000000-0000-4000-8000-00000000fffe", slug: "clinic", startedBy: "00000000-0000-4000-8000-00000000fffd", recommendationId: null, scheduled: false };
