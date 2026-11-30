@@ -11,6 +11,7 @@ import { createDatabase, type Queryable } from "../../../worker/src/db";
 import { createLog } from "../../../worker/src/log";
 import { buildWorker } from "../../../worker/src/setup";
 import { openLocalDirectory, type LocalDirectory } from "./directory";
+import { dataImportHooks, openLocalData, type LocalData } from "./data";
 import { HelperRegistry } from "./helpers";
 import { JobRunner } from "./jobs";
 import { CloudRelay, DEFAULT_RELAY, offerPairing, takePairing } from "./sync/cloud";
@@ -80,6 +81,8 @@ const codes = new PairingCodes();
 let decideTeam: (() => void) | null = null;
 let closeWorker: (() => void) | null = null;
 let directory: LocalDirectory | null = null;
+/** Admin › Data (data/): its RPCs, jobs and hourly housekeeping. */
+let data: LocalData | null = null;
 
 let sync = new SyncController({ transport: null, pendingChanges: () => pending });
 
@@ -305,7 +308,8 @@ async function startJobs(keys: LocalKeys): Promise<void> {
     (worker.taskList as Record<string, unknown>).directory_import = directory.importTask;
     (worker.taskList as Record<string, unknown>).directory_delete = directory.deleteTask;
   }
-  jobs = new JobRunner(pg!.db, worker.taskList as never, log, { crontab: CRONTAB, concurrency: config.concurrency, cronEnabled: async () => {
+  if (data) Object.assign(worker.taskList as Record<string, unknown>, data.tasks);
+  jobs = new JobRunner(pg!.db, worker.taskList as never, log, { crontab: [...CRONTAB, ...(data?.crontab ?? [])], concurrency: config.concurrency, cronEnabled: async () => {
     await leaseTick();
     return holdsLease;
   } });
@@ -517,6 +521,15 @@ async function start(): Promise<void> {
     pg,
     storageRoot: join(DATA_DIR, "storage"),
     log: { info: (m, meta) => process.stderr.write(`[directory] ${m} ${JSON.stringify(meta ?? {})}\n`), warn: (m, meta) => process.stderr.write(`[directory] ${m} ${JSON.stringify(meta ?? {})}\n`) },
+    importHooks: dataImportHooks(pg.db),
+  });
+  data = openLocalData({
+    pg,
+    directory,
+    dataDir: DATA_DIR,
+    pgDir: join(DATA_DIR, "pg"),
+    deviceName: () => DEVICE_NAME,
+    log: { info: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`), warn: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`) },
   });
   const saved = (await pg.db.query<{ value: string }>("select value from climbos_local.settings where key = 'local_user'")).rows[0];
   user = saved ? (JSON.parse(saved.value) as LocalUser) : null;
@@ -532,7 +545,8 @@ async function start(): Promise<void> {
     currentUser: () => user,
     startupStatus: () => launch.detail ?? "Starting",
     localApi,
-    rpcOverrides: directory.rpc,
+    // Admin › Data's calls, and its wrapper round the Directory's erase (an erasure reaches every layer and is logged).
+    rpcOverrides: new Map([...directory.rpc, ...data.rpc]),
   });
 
   // Team sync: capture changes, find teammates on this network, and on first launch start or join a team.

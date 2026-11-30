@@ -24,8 +24,13 @@ export const ADMIN_NAV: NavItem[] = [
   { href: "/admin/settings", label: "Settings", icon: IconSettings },
   { href: "/admin/audit", label: "Audit log", icon: IconList },
   { href: "/admin/admins", label: "Admins", icon: IconShield },
-  // The team's Macs, in the Mac app only.
-  ...(CLIMBOS_LOCAL ? [{ href: "/admin/devices", label: "Devices", icon: IconSettings }] : []),
+  // The Mac app only: data management (docs/Plan.md 10.20) and the team's Macs.
+  ...(CLIMBOS_LOCAL
+    ? [
+        { href: "/admin/data", label: "Data", icon: IconDatabase },
+        { href: "/admin/devices", label: "Devices", icon: IconSettings },
+      ]
+    : []),
 ];
 
 function useActive() {

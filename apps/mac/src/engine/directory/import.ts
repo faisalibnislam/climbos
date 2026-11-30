@@ -36,6 +36,28 @@ export type ImportDeps = {
   freeBytes?: () => number;
   /** Saved live-database connections (passwords in the Keychain). */
   connections?: DbConnections;
+  /** Admin › Data keeps each dataset's rows as they arrived (data/source-rows.ts). */
+  hooks?: ImportHooks;
+};
+
+/** Optional steps another module adds to an import; both must be safe to run twice (a resumed job repeats them). */
+export type ImportHooks = {
+  /** After a chunk is read into `view` (columns ord, c0..c<width-1>): may write `file` (a src-<n>.parquet in the job's work folder). */
+  onChunk?: (c: DuckDBConnection, chunk: { view: string; width: number; file: string }) => Promise<void>;
+  /** Before the work folder goes: the job's work folder (src-*.parquet, stage-*.parquet), its file and counts. */
+  onFinish?: (c: DuckDBConnection, done: ImportFinished) => Promise<void>;
+};
+
+export type ImportFinished = {
+  jobId: string;
+  datasetId: string;
+  work: string;
+  /** The file read (null for a live database). */
+  source: string | null;
+  payload: SourcePayload;
+  requestedBy: string | null;
+  startedAt: string | null;
+  counts: { rows_read: number; inserted: number; merged: number; blocked: number; invalid: number; suppressed: number; rejected: number };
 };
 
 type Checkpoint = {
@@ -193,7 +215,6 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
         const headers = (dsRow.headers ?? []).map(String);
         const plan = planColumns(dsRow.mapping ?? {}, headers);
         const width = Math.max(headers.length, 1);
-        const colsDef = `{${Array.from({ length: width }, (_, i) => `'c${i}': 'VARCHAR'`).join(", ")}}`;
         // Between chunks, how far the source reader has got (bytes, a note on what's slow, rows when it counts them).
         const live = { bytes: 0, note: "", rows: 0 };
         if (fromDb) stage("read", `Connecting to the database`, 0);
@@ -268,45 +289,10 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
             const k = cp.chunk;
             const pad = String(k).padStart(6, "0");
             const header = chunk.header && kind === "csv";
-            const opts = (parallel: boolean) =>
-              [
-                `header = ${header}`,
-                `delim = ${lit(kind === "csv" ? delimiter : ",")}`,
-                `quote = '"'`,
-                `escape = '"'`,
-                `auto_detect = false`,
-                `columns = ${colsDef}`,
-                `null_padding = true`,
-                `strict_mode = false`,
-                `ignore_errors = true`,
-                `store_rejects = true`,
-                `rejects_table = 'rej'`,
-                `rejects_scan = 'rej_scan'`,
-                `max_line_size = 10000000`,
-                `parallel = ${parallel}`,
-                `encoding = ${lit(kind === "csv" ? encoding : "utf-8")}`,
-              ].join(", ");
-            const load = async (parallel: boolean) => {
-              if (chunk.format === "parquet") {
-                // JSON and Parquet chunks: the columns already split out; unreadable JSON lines are rejects.
-                const cols = Array.from({ length: width }, (_, i) => `c${i}`).join(", ");
-                await conn.run(`create or replace temp table raw as select ${cols} from read_parquet(${lit(chunk.file)}) where ok`);
-                await conn.run(
-                  `create or replace temp table rej as select (file_row_number + 1)::bigint as line, 'UNREADABLE' as error_type,
-                     'not valid JSON' as error_message, line as csv_line from read_parquet(${lit(chunk.file)}, file_row_number = true) where not ok`,
-                );
-                return;
-              }
-              await conn.run(`create or replace temp table raw as select * from read_csv(${lit(chunk.file)}, ${opts(parallel)})`);
-            };
-            await conn.run("drop table if exists rej; drop table if exists rej_scan");
-            try {
-              await load(chunk.parallel);
-            } catch (e) {
-              if (!chunk.parallel || !/parallel/i.test(String((e as Error).message))) throw e;
-              await load(false);
-            }
+            await loadChunk(conn, chunk, { kind, delimiter, encoding, width });
             await conn.run(`create or replace temp view rawv as select (${cp.rows_before} + rowid)::bigint as ord, * from raw`);
+            // The rows as they arrived, kept per dataset for re-imports and re-cleaning (data/source-rows.ts).
+            await deps.hooks?.onChunk?.(conn, { view: "rawv", width, file: join(work, `src-${pad}.parquet`) });
             await fillGeo(conn, "raw", plan);
             await conn.run(`copy (${normaliseSql("rawv", plan)}) to ${lit(join(work, `stage-${pad}.parquet`))} (format parquet, compression zstd)`);
             const [st] = await rows<{ n: number; invalid: number; suppressed: number }>(
@@ -465,6 +451,21 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
         if (r!.n === 0) rmSync(rejects, { force: true });
         else p.note = `${short(r!.n)} rejected rows listed in ${rejects}`;
       }
+      if (deps.hooks?.onFinish) {
+        stage("finish", "Keeping the rows for re-imports", 98.5);
+        const meta = (await db.query<{ requested_by: string | null; started_at: string | null }>("select requested_by, started_at::text from public.directory_jobs where id = $1", [job.id])).rows[0];
+        const rejected = existsSync(rejects) ? n0((await rows<{ n: number }>(c, `select count(*) as n from read_csv(${lit(rejects)}, header = true, all_varchar = true)`))[0]?.n) : 0;
+        await deps.hooks.onFinish(c, {
+          jobId: job.id,
+          datasetId: dsRow.id,
+          work,
+          source,
+          payload: (job.payload ?? {}) as SourcePayload,
+          requestedBy: meta?.requested_by ?? null,
+          startedAt: meta?.started_at ?? null,
+          counts: { ...counts, rejected },
+        });
+      }
       stage("finish", "Updating the dataset", 99);
       await db.query(
         `update public.directory_datasets set status = 'ready', error = null, file_path = null, imported_at = now(),
@@ -538,6 +539,59 @@ const EMPTY: Partial<Record<SourceKind, string>> = {
   postgres: "That table or query returned no rows.",
   mysql: "That table or query returned no rows.",
 };
+
+/**
+ * Loads one chunk into the temp table `raw` (columns c0..c<width-1>, all
+ * text) and the lines DuckDB couldn't read into `rej`. CSV chunks are read
+ * with fixed columns and no guessing; JSON and Parquet chunks arrive with
+ * their columns split out already.
+ */
+export async function loadChunk(
+  conn: DuckDBConnection,
+  chunk: Chunk,
+  o: { kind: SourceKind; delimiter: string; encoding: string; width: number },
+): Promise<void> {
+  const header = chunk.header && o.kind === "csv";
+  const colsDef = `{${Array.from({ length: o.width }, (_, i) => `'c${i}': 'VARCHAR'`).join(", ")}}`;
+  const opts = (parallel: boolean) =>
+    [
+      `header = ${header}`,
+      `delim = ${lit(o.kind === "csv" ? o.delimiter : ",")}`,
+      `quote = '"'`,
+      `escape = '"'`,
+      `auto_detect = false`,
+      `columns = ${colsDef}`,
+      `null_padding = true`,
+      `strict_mode = false`,
+      `ignore_errors = true`,
+      `store_rejects = true`,
+      `rejects_table = 'rej'`,
+      `rejects_scan = 'rej_scan'`,
+      `max_line_size = 10000000`,
+      `parallel = ${parallel}`,
+      `encoding = ${lit(o.kind === "csv" ? o.encoding : "utf-8")}`,
+    ].join(", ");
+  const load = async (parallel: boolean) => {
+    if (chunk.format === "parquet") {
+      // JSON and Parquet chunks: the columns already split out; unreadable JSON lines are rejects.
+      const cols = Array.from({ length: o.width }, (_, i) => `c${i}`).join(", ");
+      await conn.run(`create or replace temp table raw as select ${cols} from read_parquet(${lit(chunk.file)}) where ok`);
+      await conn.run(
+        `create or replace temp table rej as select (file_row_number + 1)::bigint as line, 'UNREADABLE' as error_type,
+           'not valid JSON' as error_message, line as csv_line from read_parquet(${lit(chunk.file)}, file_row_number = true) where not ok`,
+      );
+      return;
+    }
+    await conn.run(`create or replace temp table raw as select * from read_csv(${lit(chunk.file)}, ${opts(parallel)})`);
+  };
+  await conn.run("drop table if exists rej; drop table if exists rej_scan");
+  try {
+    await load(chunk.parallel);
+  } catch (e) {
+    if (!chunk.parallel || !/parallel/i.test(String((e as Error).message))) throw e;
+    await load(false);
+  }
+}
 
 /** Reads the next chunk from the source while DuckDB works on this one. */
 export async function* oneAhead<T>(gen: AsyncGenerator<T>): AsyncGenerator<T> {

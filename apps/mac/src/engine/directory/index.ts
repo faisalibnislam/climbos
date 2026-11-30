@@ -4,7 +4,7 @@ import type { RpcOverride } from "../local-supabase/rest";
 import { DbConnections } from "./databases";
 import { makeLocalDirectoryDelete } from "./delete-job";
 import { openDuck, type Duck } from "./duck";
-import { makeLocalDirectoryImport, type ImportLog, type ImportTask } from "./import";
+import { makeLocalDirectoryImport, type ImportHooks, type ImportLog, type ImportTask } from "./import";
 import { directoryRpcOverrides, macFilePicker } from "./rpc";
 import { platformSecrets, type SecretStore } from "./secrets";
 import { DirectoryStore } from "./store";
@@ -17,14 +17,15 @@ import { DirectoryStore } from "./store";
  * Local-only schema changes (the web database keeps its own rules): a file
  * chosen on this computer can be far bigger than the 250 MB a browser upload
  * may be, so the dataset's size check is widened; deleting a dataset is a
- * job (kind directory_delete, one at a time per dataset); and a job's
+ * job (kind directory_delete, one at a time per dataset); Admin › Data's
+ * jobs are data_* kinds (data/jobs.ts); and a job's
  * payload may hold a custom database query and a JSON file's column paths.
  */
 export const LOCAL_DIRECTORY_SQL = `
   alter table public.directory_datasets drop constraint if exists directory_datasets_file_bytes_check;
   alter table public.directory_datasets add constraint directory_datasets_file_bytes_check check (file_bytes >= 0);
   alter table public.directory_jobs drop constraint if exists directory_jobs_kind_check;
-  alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete'));
+  alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete') or kind ~ '^data_[a-z_]{1,40}$');
   alter table public.directory_jobs drop constraint if exists directory_jobs_payload_check;
   alter table public.directory_jobs add constraint directory_jobs_payload_check check (jsonb_typeof(payload) = 'object' and octet_length(payload::text) <= 64000);
   create unique index if not exists directory_jobs_one_delete on public.directory_jobs (dataset_id)
@@ -51,6 +52,8 @@ export async function openLocalDirectory(opts: {
   threads?: number;
   pickFile?: () => Promise<string | null>;
   secrets?: SecretStore;
+  /** Extra import steps (Admin › Data keeps each dataset's source rows). */
+  importHooks?: (store: DirectoryStore) => ImportHooks;
 }): Promise<LocalDirectory> {
   await opts.pg.db.exec(LOCAL_DIRECTORY_SQL);
   const root = join(opts.dataDir, "directory");
@@ -63,7 +66,7 @@ export async function openLocalDirectory(opts: {
     store,
     connections,
     rpc: directoryRpcOverrides({ pg: opts.pg, store, pickFile: opts.pickFile ?? macFilePicker, connections }),
-    importTask: makeLocalDirectoryImport({ db: opts.pg.db, store, storageRoot: opts.storageRoot, log: opts.log, connections }),
+    importTask: makeLocalDirectoryImport({ db: opts.pg.db, store, storageRoot: opts.storageRoot, log: opts.log, connections, hooks: opts.importHooks?.(store) }),
     deleteTask: makeLocalDirectoryDelete({ pg: opts.pg, store, log: opts.log }),
     close: async () => {
       await store.settled().catch(() => {});
