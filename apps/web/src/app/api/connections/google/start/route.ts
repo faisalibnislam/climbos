@@ -12,6 +12,9 @@ export async function GET(request: NextRequest) {
   if (!ws || ws.role === "viewer") return NextResponse.redirect(new URL("/app", origin));
   if (!googleConfigured()) return NextResponse.redirect(new URL(`/app/${slug}/measure?error=not-configured`, origin));
   const state = randomBytes(16).toString("base64url");
-  (await cookies()).set("g_oauth", JSON.stringify({ state, slug }), { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https"), maxAge: 600, path: "/" });
+  // Where to come back to: only a page of this workspace (the run screen's one-click connect).
+  const raw = request.nextUrl.searchParams.get("next") ?? "";
+  const next = raw.startsWith(`/app/${slug}/`) && /^\/app\/[a-z0-9-]+\/[a-zA-Z0-9/_-]{1,200}$/.test(raw) ? raw : null;
+  (await cookies()).set("g_oauth", JSON.stringify({ state, slug, ...(next ? { next } : {}) }), { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https"), maxAge: 600, path: "/" });
   return NextResponse.redirect(authUrl(`${origin}/api/connections/google/callback`, state));
 }

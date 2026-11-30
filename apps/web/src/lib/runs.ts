@@ -37,12 +37,12 @@ const CONNECTIONS: Record<string, ConnectionProvider> = { gmail: "gmail", outloo
 
 export async function loadPlanFacts(supabase: Supabase, ws: { id: string; name: string; slug: string }, rec: RecRow | null): Promise<PlanFacts> {
   const [{ data: profile }, { data: targets }, { data: conns }, access, { data: question }, { data: audit }, companies, contacts, deals] = await Promise.all([
-    supabase.from("business_profiles").select("website_url, business_model, offerings, customers, locations, goal").eq("workspace_id", ws.id).maybeSingle(),
+    supabase.from("business_profiles").select("website_url, business_model, offerings, customers, locations, goal, sender_name, postal_address").eq("workspace_id", ws.id).maybeSingle(),
     supabase.from("lead_settings").select("target_categories, target_locations").eq("workspace_id", ws.id).maybeSingle(),
     supabase.from("connections").select("provider, status").eq("workspace_id", ws.id).in("provider", Object.keys(CONNECTIONS)),
     aiAccess(supabase, ws.id),
     rec ? supabase.from("advisor_questions").select("question").eq("id", rec.question_id).maybeSingle() : Promise.resolve({ data: null }),
-    supabase.from("site_audits").select("id").eq("workspace_id", ws.id).eq("status", "done").order("started_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("site_audits").select("id, url, finished_at, stats, issues, pagespeed").eq("workspace_id", ws.id).eq("status", "done").order("started_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("companies").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id),
     supabase.from("contacts").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id).not("email", "is", null),
     supabase.from("deals").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id).in("stage", ["lead", "qualified", "booked"]),
@@ -65,13 +65,30 @@ export async function loadPlanFacts(supabase: Supabase, ws: { id: string; name: 
       customers: (profile?.customers as string | null) ?? null,
       locations: list(profile?.locations),
       goal: (profile?.goal as string | null) ?? null,
+      name: (profile?.sender_name as string | null) ?? null,
+      address: (profile?.postal_address as string | null) ?? null,
     },
+    audit: planAudit(audit),
     leadTargets: { categories: list(targets?.target_categories), locations: list(targets?.target_locations) },
     connections,
     ownAiKey: access.kind === "own",
     recommendation: rec ? { title: rec.title, why: rec.why, steps: rec.steps, question: (question?.question as string | null) ?? null } : null,
     auditItems: (items ?? []).map((i) => ({ title: String(i.title), why: String(i.why) })),
     counts: { companies: companies.count ?? 0, contactsWithEmail: contacts.count ?? 0, openDeals: deals.count ?? 0 },
+  };
+}
+
+/** The latest audit in numbers, for the plan's preview lines. */
+function planAudit(a: { url?: unknown; finished_at?: unknown; stats?: unknown; issues?: unknown; pagespeed?: unknown } | null): PlanFacts["audit"] {
+  if (!a || typeof a.finished_at !== "string") return null;
+  const stats = (a.stats ?? {}) as { pagesCrawled?: number };
+  const speed = (a.pagespeed ?? null) as { performance?: number | null; lcpMs?: number | null } | null;
+  return {
+    url: String(a.url ?? ""),
+    finishedAt: a.finished_at,
+    pagesCrawled: Number(stats.pagesCrawled) || 0,
+    issues: (Array.isArray(a.issues) ? a.issues : []).slice(0, 60).map((i: { code?: unknown; count?: unknown; pages?: unknown }) => ({ code: String(i.code ?? ""), count: Number(i.count) || 0, pages: Array.isArray(i.pages) ? i.pages.length : 0 })),
+    mobile: speed ? { performance: speed.performance ?? null, lcpMs: speed.lcpMs ?? null } : null,
   };
 }
 

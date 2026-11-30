@@ -106,3 +106,22 @@ describe("PageSpeed findings", () => {
     expect(r.findings.find((f) => f.category === "third-party")!.items.map((i) => i.url)).toEqual(["Chat widget", "Google Tag Manager"]);
   });
 });
+
+describe("link checks", () => {
+  it("follows redirects to the final status, retries HEAD as GET, and never contacts private addresses", async () => {
+    const { checkLinkStatus } = await import("./link-check");
+    const { redirect } = await import("./__fixtures__/fake-fetch");
+    const fetch = fakeFetch({
+      "https://x.test/old": redirect("/moved"),
+      "https://x.test/moved": { status: 404 },
+      "https://x.test/ok": { status: 200 },
+      "https://x.test/nohead": (u) => ({ status: fetch.requests.filter((r) => r === u).length === 1 ? 405 : 200 }),
+    });
+    expect(await checkLinkStatus("https://x.test/old", { fetch })).toBe(404);
+    expect(await checkLinkStatus("https://x.test/ok", { fetch })).toBe(200);
+    expect(await checkLinkStatus("https://x.test/nohead", { fetch })).toBe(200);
+    expect(await checkLinkStatus("http://127.0.0.1/admin", { fetch })).toBe(0);
+    expect(await checkLinkStatus("http://localhost/", { fetch })).toBe(0);
+    expect(fetch.requests.some((r) => r.includes("127.0.0.1") || r.includes("localhost"))).toBe(false);
+  });
+});
