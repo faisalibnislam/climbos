@@ -50,7 +50,7 @@ export async function startCheckout(_: BillingState, fd: FormData): Promise<Bill
       productId,
       workspaceId: ws.id,
       customerEmail: user?.email,
-      successUrl: `${appUrl()}/app/${ws.slug}/billing?checkout=done&checkout_id={CHECKOUT_ID}`,
+      successUrl: `${appUrl()}/app/${ws.slug}/settings/billing?checkout=done&checkout_id={CHECKOUT_ID}`,
       metadata: { kind, item },
     });
     url = checkout.url;

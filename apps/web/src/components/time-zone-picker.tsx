@@ -16,12 +16,15 @@ export function TimeZonePicker({
   defaultValue = "",
   disabled = false,
   id,
+  onChange,
 }: {
   name: string;
   options: TimeZoneOption[];
   defaultValue?: string;
   disabled?: boolean;
   id?: string;
+  /** Called when a time zone is picked from the list (not for the browser's own, filled in on load). */
+  onChange?: (value: string) => void;
 }) {
   const autoId = useId();
   const inputId = id ?? `${autoId}-tz`;
@@ -69,6 +72,7 @@ export function TimeZonePicker({
 
   const choose = (o: TimeZoneOption) => {
     setValue(o.value);
+    onChange?.(o.value);
     setDetected(false);
     setQuery("");
     setOpen(false);

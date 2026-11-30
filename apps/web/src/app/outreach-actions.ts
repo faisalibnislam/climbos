@@ -151,7 +151,7 @@ export async function requestBatchApproval(_: FormState, fd: FormData): Promise<
   if (error) {
     // The postal address comes from the business profile: point there.
     const message = userMessage(error, "We couldn't send the batch for approval.");
-    if (/Business profile/.test(message)) return { error: message, link: `/app/${r.ws.slug}/settings` };
+    if (/Business profile/.test(message)) return { error: message, link: `/app/${r.ws.slug}/settings/business` };
     return { error: message };
   }
   refresh();

@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { securityHeaderRoutes } from "./src/lib/security-headers";
+import { legacySettingsRedirects } from "./src/lib/settings-routes";
 
 const nextConfig: NextConfig = {
   // The API docs route reads Scalar's bundle from disk at runtime; make sure Vercel ships it.
@@ -10,6 +11,10 @@ const nextConfig: NextConfig = {
   // Security headers (CSP, HSTS, framing, referrer); see src/lib/security-headers.ts.
   async headers() {
     return securityHeaderRoutes(process.env);
+  },
+  // Billing, Team, Business profile and Connected accounts moved under Settings.
+  async redirects() {
+    return legacySettingsRedirects();
   },
   partialPrefetching: true,
   turbopack: {

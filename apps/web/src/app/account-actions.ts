@@ -1,6 +1,6 @@
 "use server";
 
-// Deleting a workspace or a whole account (Team page).
+// Deleting a workspace (Settings › Danger zone) or a whole account (Settings › Sign-in & security).
 //
 // Account deletion path: the person first deletes or hands over every
 // workspace where they are the only owner (account_deletion_blockers lists
@@ -12,6 +12,7 @@
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient, currentUser } from "@/lib/supabase/server";
+import { AVATAR_BUCKET } from "@/lib/user-settings";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
 
@@ -44,6 +45,9 @@ export async function deleteMyAccount(_: FormState, fd: FormData): Promise<FormS
   }
   const admin = createAdminClient();
   if (!admin) return { error: "Account deletion isn't available right now." };
+  // Their photos go too (Storage keeps files apart from the database rows).
+  const { data: photos } = await admin.storage.from(AVATAR_BUCKET).list(user.id, { limit: 100 });
+  if (photos?.length) await admin.storage.from(AVATAR_BUCKET).remove(photos.map((f) => `${user.id}/${f.name}`));
   const { error: delError } = await admin.auth.admin.deleteUser(user.id);
   if (delError) return { error: "We couldn't delete your account. Try again." };
   await supabase.auth.signOut();

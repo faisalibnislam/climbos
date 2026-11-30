@@ -46,8 +46,8 @@ async function OverviewContent({ params }: { params: Promise<{ slug: string }> }
 
   const stats = [
     { label: "Waiting for approval", value: String(pending ?? 0), icon: IconInbox, href: `/app/${slug}/approvals` },
-    { label: "Credits", value: Number(balance ?? 0).toLocaleString("en-GB"), icon: IconCoins, href: `/app/${slug}/billing` },
-    { label: "Website", value: site ?? "Not added", icon: IconGlobe, href: `/app/${slug}/settings`, small: true },
+    { label: "Credits", value: Number(balance ?? 0).toLocaleString("en-GB"), icon: IconCoins, href: `/app/${slug}/settings/billing` },
+    { label: "Website", value: site ?? "Not added", icon: IconGlobe, href: `/app/${slug}/settings/business`, small: true },
   ];
 
   return (

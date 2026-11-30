@@ -1,0 +1,44 @@
+import "server-only";
+import { cache } from "react";
+import { createClient, currentUser } from "@/lib/supabase/server";
+import { isTheme, type NotificationPrefs, type Theme } from "@/lib/user-settings";
+
+export type MyProfile = { id: string; email: string; full_name: string | null; avatar_path: string | null; avatar_url: string | null };
+export type MySettings = { theme: Theme; time_zone: string | null; language: "en"; notification_prefs: NotificationPrefs };
+
+const DEFAULTS: MySettings = { theme: "system", time_zone: null, language: "en", notification_prefs: {} };
+
+/** The signed-in person's name and photo (profiles). Cached for the request. */
+export const myProfile = cache(async (): Promise<MyProfile | null> => {
+  const user = await currentUser();
+  if (!user) return null;
+  const supabase = await createClient();
+  const { data } = await supabase.from("profiles").select("id, email, full_name, avatar_path, avatar_url").eq("id", user.id).maybeSingle();
+  if (data) return data as MyProfile;
+  // Before the user settings migration (no avatar_path yet).
+  const { data: old } = await supabase.from("profiles").select("id, email, full_name, avatar_url").eq("id", user.id).maybeSingle();
+  return old ? ({ ...old, avatar_path: null } as MyProfile) : { id: user.id, email: user.email ?? "", full_name: null, avatar_path: null, avatar_url: null };
+});
+
+/** Theme, time zone, language and notification choices, or the defaults. Cached for the request. */
+export const mySettings = cache(async (): Promise<MySettings> => {
+  const user = await currentUser();
+  if (!user) return DEFAULTS;
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("user_settings").select("theme, time_zone, language, notification_prefs").eq("user_id", user.id).maybeSingle();
+  if (error || !data) return DEFAULTS;
+  return {
+    theme: isTheme(data.theme) ? data.theme : "system",
+    time_zone: (data.time_zone as string | null) ?? null,
+    language: "en",
+    notification_prefs: (data.notification_prefs ?? {}) as NotificationPrefs,
+  };
+});
+
+/**
+ * The time zone to show this person's dates and times in: the one they chose,
+ * else undefined (the server's, UTC on Vercel; pages that care say so).
+ */
+export async function myTimeZone(): Promise<string | undefined> {
+  return (await mySettings()).time_zone ?? undefined;
+}

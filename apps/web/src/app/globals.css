@@ -43,8 +43,13 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
+/*
+  Dark: follows the system unless someone picked a theme in Settings › Your
+  profile (data-theme on <html>, set before paint from a cookie). The values
+  appear twice because a media query and a selector can't share one rule.
+*/
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --shell: #0f110e;
     --sidebar: #131611;
     --surface: #171a15;
@@ -72,6 +77,47 @@
     --shadow-md: 0 4px 12px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(255 255 255 / 0.06);
     --shadow-lg: 0 16px 48px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06);
     color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --shell: #0f110e;
+  --sidebar: #131611;
+  --surface: #171a15;
+  --surface-2: #1c2019;
+  --fg: rgb(236 240 232 / 0.94);
+  --fg-2: rgb(236 240 232 / 0.6);
+  --fg-3: rgb(236 240 232 / 0.42);
+  --line: rgb(236 240 232 / 0.07);
+  --line-2: rgb(236 240 232 / 0.11);
+  --line-3: rgb(236 240 232 / 0.18);
+  --hover: rgb(236 240 232 / 0.05);
+  --press: rgb(236 240 232 / 0.09);
+  --lime-soft: #26331a;
+  --leaf: #a2d462;
+  --pine: #e3f7c4;
+  --sage: #b3e273;
+  --sage-soft: #1f2719;
+  --amber: #f2cf6f;
+  --amber-soft: #3a2f0f;
+  --red: #f19aac;
+  --red-soft: #3c1a22;
+  --blue: #9fd2d8;
+  --blue-soft: #16292c;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 8px rgb(0 0 0 / 0.25);
+  --shadow-md: 0 4px 12px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(255 255 255 / 0.06);
+  --shadow-lg: 0 16px 48px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06);
+  color-scheme: dark;
+}
+
+/* Tailwind's dark: variant follows the same rule (the logo swaps with it). */
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="light"]) *) {
+      @slot;
+    }
+  }
+  &:where(:root[data-theme="dark"] *) {
+    @slot;
   }
 }
 

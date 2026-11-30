@@ -1,23 +1,28 @@
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
 import Link from "next/link";
 import { Logo } from "@/components/ui";
-import { IconLogout } from "@/components/icons";
+import { logoUrl } from "@/lib/business-profile";
+import { parseSidebar, SIDEBAR_COOKIE } from "@/lib/sidebar-state";
 import { createClient, currentUser } from "@/lib/supabase/server";
+import { isTheme, THEME_COOKIE, type Theme } from "@/lib/user-settings";
 import { myWorkspaces } from "@/lib/workspaces";
 import type { NotificationItem } from "@/lib/notifications";
+import { AccountMenu } from "./account-menu";
 import { CommandPalette } from "./command-palette";
 import { NavLinks } from "./nav-links";
 import { IconBellLine } from "./nav-icons";
 import { NotificationBell } from "./notification-bell";
 import { SearchButton, SidebarFrame } from "./sidebar-frame";
+import { ThemeSync } from "./theme-sync";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 
 export async function Sidebar({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   // Three calls at once: the user (checked locally against the signing keys), their
-  // workspaces, and one shell_context call for the admin link and notifications.
-  const [user, workspaces, shell] = await Promise.all([currentUser(), myWorkspaces(), shellContext(slug)]);
+  // workspaces (with logos), and one shell_context call for the account menu and notifications.
+  const [user, workspaces, shell, jar] = await Promise.all([currentUser(), myWorkspaces(), shellContext(slug), cookies()]);
   // Records "last seen" for the staff console after the response is sent; the database limits it to once an hour.
   // The client is made here, during the request: connection() and cookies() aren't allowed inside after().
   const supabase = await createClient();
@@ -29,9 +34,15 @@ export async function Sidebar({ params }: { params: Promise<{ slug: string }> })
   if (!current) notFound();
   const notes = user ? { items: shell.notifications, unread: shell.unread } : { items: [], unread: 0 };
   const showAdmin = Boolean(shell.admin_role || shell.can_claim_admin);
+  const layout = parseSidebar(jar.get(SIDEBAR_COOKIE)?.value);
+  const withLogos = workspaces.map((w) => ({ name: w.name, slug: w.slug, role: w.role, logo: logoUrl(w.logo_path) }));
+  const me = { full_name: shell.me?.name ?? null, email: shell.me?.email ?? user?.email ?? "", avatar_path: shell.me?.avatar_path ?? null, avatar_url: shell.me?.avatar_url ?? null };
+  const theme: Theme = isTheme(shell.me?.theme) ? shell.me.theme : "system";
+  const cookieTheme = jar.get(THEME_COOKIE)?.value ?? "system";
 
   return (
     <SidebarFrame
+      initial={layout}
       brand={<Logo href={`/app/${slug}`} />}
       bell={
         user ? <NotificationBell key={current.id} slug={slug} userId={user.id} workspaceId={current.id} initial={notes.items} initialUnread={notes.unread} /> : null
@@ -40,7 +51,7 @@ export async function Sidebar({ params }: { params: Promise<{ slug: string }> })
         <Link
           href={`/app/${slug}/notifications`}
           aria-label={notes.unread ? `Notifications, ${notes.unread} unread` : "Notifications"}
-          className="relative grid size-9 place-items-center rounded-md text-fg-2 hover:bg-hover hover:text-fg active:bg-press"
+          className="relative grid size-9 place-items-center rounded-[8px] text-fg-2 hover:bg-hover hover:text-fg active:bg-press"
         >
           <IconBellLine />
           {notes.unread ? (
@@ -51,35 +62,35 @@ export async function Sidebar({ params }: { params: Promise<{ slug: string }> })
         </Link>
       }
       palette={
-        <CommandPalette slug={slug} workspaceId={current.id} canEdit={current.role !== "viewer"} workspaces={workspaces.map((w) => ({ name: w.name, slug: w.slug }))} />
+        <CommandPalette
+          slug={slug}
+          workspaceId={current.id}
+          canEdit={current.role !== "viewer"}
+          showAdmin={showAdmin}
+          workspaces={withLogos.map((w) => ({ name: w.name, slug: w.slug, logo: w.logo }))}
+        />
       }
+      footer={<AccountMenu slug={slug} me={me} credits={typeof shell.credits === "number" ? shell.credits : null} showAdmin={showAdmin} />}
     >
-      <WorkspaceSwitcher current={current} workspaces={workspaces} />
+      {cookieTheme !== theme && shell.me ? <ThemeSync theme={theme} /> : null}
+      <WorkspaceSwitcher current={withLogos.find((w) => w.slug === slug)!} workspaces={withLogos} />
       <SearchButton />
       <div className="-mx-1 min-h-0 shrink-0 px-1 py-0.5 md:shrink md:overflow-y-auto">
         <NavLinks slug={slug} />
-      </div>
-      {showAdmin ? (
-        <Link href="/admin" className="mt-auto flex h-8 shrink-0 items-center gap-2 rounded-md px-2 text-[13px] text-fg-2 hover:bg-hover hover:text-fg">
-          <span className="size-1.5 rounded-full bg-leaf" /> Admin console
-        </Link>
-      ) : null}
-      <div className={`${showAdmin ? "" : "mt-auto "}flex shrink-0 items-center gap-2 rounded-md px-1.5 py-1`}>
-        <span className="grid size-6 shrink-0 place-items-center rounded-full bg-lime text-[11px] font-semibold text-lime-ink">
-          {(user?.email ?? "?").slice(0, 1).toUpperCase()}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-[13px] text-fg-2">{user?.email}</span>
-        <form action="/auth/sign-out" method="post">
-          <button type="submit" title="Sign out" aria-label="Sign out" className="grid size-7 place-items-center rounded-md text-fg-3 hover:bg-hover hover:text-fg">
-            <IconLogout />
-          </button>
-        </form>
       </div>
     </SidebarFrame>
   );
 }
 
-type Shell = { admin_role: string | null; can_claim_admin: boolean; notifications: NotificationItem[]; unread: number };
+type Shell = {
+  admin_role: string | null;
+  can_claim_admin: boolean;
+  notifications: NotificationItem[];
+  unread: number;
+  /** From migration 20261130190000; absent on an older database. */
+  me?: { name: string | null; email: string; avatar_path: string | null; avatar_url: string | null; theme: string } | null;
+  credits?: number | null;
+};
 
 async function shellContext(slug: string): Promise<Shell> {
   const supabase = await createClient();
@@ -92,9 +103,10 @@ export function SidebarSkeleton() {
   return (
     <>
       <div className="h-12 shrink-0 border-b border-line md:hidden" aria-hidden="true" />
-      <aside className="hidden w-60 shrink-0 flex-col gap-3 px-3 py-4 md:flex" aria-hidden="true">
+      {/* Collapsed or not comes from the cookie, set on <html> before paint (app/layout.tsx), so this never jumps. */}
+      <aside className="hidden w-60 shrink-0 flex-col gap-3 px-3 py-4 md:flex [[data-sidebar=c]_&]:w-14 [[data-sidebar=c]_&]:px-2" aria-hidden="true">
         {[28, 36, 32, 28, 28, 28, 28].map((h, i) => (
-          <div key={i} className="animate-pulse rounded-md bg-hover" style={{ height: h }} />
+          <div key={i} className="animate-pulse rounded-[6px] bg-hover" style={{ height: h }} />
         ))}
       </aside>
     </>

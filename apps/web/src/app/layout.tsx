@@ -13,9 +13,19 @@ export const metadata: Metadata = {
     "climbOS finds what is holding your business back, plans the work, and measures every result. You approve anything that goes live.",
 };
 
+// Runs before the first paint: the theme someone chose (light or dark; no
+// cookie means follow the system) and whether their sidebar is collapsed, both
+// from cookies the app keeps in step with their settings. Without it a dark
+// theme or a collapsed sidebar would flash the default first.
+const BEFORE_PAINT = `try{var c=document.cookie,r=document.documentElement,t=/(?:^|; )climbos-theme=(light|dark)/.exec(c);if(t)r.dataset.theme=t[1];if(/(?:^|; )climbos-sidebar=c/.test(c))r.dataset.sidebar="c"}catch(e){}`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${mono.variable} h-full antialiased`}>
+    // The script above changes <html> attributes before React hydrates.
+    <html lang="en" className={`${inter.variable} ${mono.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: BEFORE_PAINT }} />
+      </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

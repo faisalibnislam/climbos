@@ -12,7 +12,7 @@ import {
 } from "@/lib/plans";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
-import { PageHeader, PageSkeleton } from "../page-header";
+import { SettingsHeader, SettingsSkeleton } from "../section";
 import { CheckoutButton, PortalButton } from "./billing-buttons";
 
 export const metadata: Metadata = { title: "Billing" };
@@ -24,7 +24,7 @@ type Props = {
 
 export default function Billing(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<SettingsSkeleton />}>
       <BillingContent {...props} />
     </Suspense>
   );
@@ -140,7 +140,7 @@ async function BillingContent({ params, searchParams }: Props) {
 
   return (
     <>
-      <PageHeader
+      <SettingsHeader
         title="Billing"
         subtitle="Your plan, your credits and how you pay."
       />

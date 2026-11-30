@@ -142,7 +142,6 @@ export function NotificationBell({
         aria-label={label}
         aria-expanded={open}
         aria-haspopup="dialog"
-        title={label}
         className="relative grid size-8 place-items-center rounded-md text-fg-2 hover:bg-hover hover:text-fg"
       >
         <IconBell />

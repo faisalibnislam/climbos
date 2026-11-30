@@ -3,7 +3,7 @@ import { cache } from "react";
 import { createClient, currentUser } from "@/lib/supabase/server";
 
 export type Role = "owner" | "editor" | "viewer";
-export type Workspace = { id: string; name: string; slug: string; plan: string };
+export type Workspace = { id: string; name: string; slug: string; plan: string; logo_path?: string | null };
 
 /**
  * Workspaces the signed-in user belongs to, oldest first. Row-level security
@@ -16,12 +16,16 @@ export const myWorkspaces = cache(async (): Promise<(Workspace & { role: Role })
   const supabase = await createClient();
   const { data } = await supabase
     .from("workspace_members")
-    .select("role, created_at, workspaces(id, name, slug, plan)")
+    // The logo rides along (business_profiles is one row per workspace) so the switcher needs no extra query.
+    .select("role, created_at, workspaces(id, name, slug, plan, business_profiles(logo_path))")
     .eq("user_id", user.id)
     .order("created_at");
   return (data ?? []).flatMap((row) => {
-    const ws = row.workspaces as unknown as Workspace | null;
-    return ws ? [{ ...ws, role: row.role as Role }] : [];
+    const ws = row.workspaces as unknown as (Omit<Workspace, "logo_path"> & { business_profiles?: { logo_path: string | null } | { logo_path: string | null }[] | null }) | null;
+    if (!ws) return [];
+    const { business_profiles: bp, ...rest } = ws;
+    const logo_path = (Array.isArray(bp) ? bp[0]?.logo_path : bp?.logo_path) ?? null;
+    return [{ ...rest, logo_path, role: row.role as Role }];
   });
 });
 
