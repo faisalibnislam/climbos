@@ -36,9 +36,13 @@ export function DevicesPanel() {
   }, []);
 
   useEffect(() => {
-    void load();
+    // First load right after mount (not synchronously in the effect), then every 3 s.
+    const first = setTimeout(() => void load(), 0);
     const t = setInterval(() => void load(), 3000);
-    return () => clearInterval(t);
+    return () => {
+      clearTimeout(first);
+      clearInterval(t);
+    };
   }, [load]);
 
   const post = async (path: string, body: object, what: string) => {
@@ -122,7 +126,7 @@ export function DevicesPanel() {
           </p>
           {cloudBundle ? (
             <>
-              <p className="mt-3 text-meta font-medium text-red">This contains your team key. Store it as a secret, don't send it in chat or email, and leave this page when done.</p>
+              <p className="mt-3 text-meta font-medium text-red">This contains your team key. Store it as a secret, never send it in chat or email, and leave this page when done.</p>
               <textarea readOnly value={cloudBundle} rows={4} className="mt-2 w-full rounded-control border border-line-2 bg-surface-2 p-2 font-mono text-code text-fg" onFocus={(e) => e.currentTarget.select()} />
               <Button size="sm" variant="secondary" className="mt-2" onClick={() => void navigator.clipboard.writeText(cloudBundle)}>
                 Copy
