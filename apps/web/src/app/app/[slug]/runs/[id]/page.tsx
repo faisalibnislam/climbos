@@ -12,6 +12,7 @@ import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
 import { StatusTag } from "../status-tag";
+import { approvalNote, contentConnectLinks, editorsConnect } from "../content-connect";
 import { AnswerForm, ConnectionInput, CopyButton, FileInput, InputsForm, LiveProgress, RepeatForm, StartForm, UndoForm, type ConnectLink } from "./parts";
 
 export const metadata: Metadata = { title: "Make it happen" };
@@ -136,7 +137,7 @@ async function RunContent({ params }: { params: Promise<{ slug: string; id: stri
             <Steps run={run} />
             <Made slug={slug} items={items} pendingBatches={pending.map((b) => ({ id: String(b.id), name: String(b.name) }))} />
             {(run.state?.briefs ?? []).map((b, i) => (
-              <Brief key={i} brief={b} />
+              <Brief key={i} slug={slug} brief={b} />
             ))}
           </div>
           <aside className="flex flex-col gap-3">
@@ -163,7 +164,7 @@ async function RunContent({ params }: { params: Promise<{ slug: string; id: stri
                 {run.status === "done" && recipe.repeatable && !schedule ? (
                   <div className="flex flex-col gap-1.5">
                     <RepeatForm slug={slug} runId={run.id} />
-                    <p className="text-xs text-fg-3">Same plan every week, only businesses not already in your leads. Pause or stop it any time.</p>
+                    <p className="text-xs text-fg-3">{recipe.weeklyNote ?? "Same plan every week, only businesses not already in your leads."} Pause or stop it any time.</p>
                   </div>
                 ) : null}
                 {schedule ? <ScheduleControls slug={slug} schedule={schedule as { id: string; status: string; next_run_at: string; last_error: string | null }} /> : null}
@@ -197,12 +198,15 @@ async function Draft({ slug, run, rec, recipe, ws, canEdit }: { slug: string; ru
   const reserve = estimate.reserve;
   const short = !facts.ownAiKey && reserve > ai.balance;
   const next = `/app/${slug}/runs/${run.id}`;
-  const connectLinks = (s: InputSpec): ConnectLink[] =>
-    (s.providers ?? []).map((p) =>
+  const connectLinks = (s: InputSpec): ConnectLink[] => {
+    const own = contentConnectLinks(s, slug);
+    if (own) return own;
+    return (s.providers ?? []).map((p) =>
       p === "gmail" || p === "outlook"
         ? { label: `Connect ${p === "gmail" ? "Gmail" : "Outlook"}`, href: `/api/connections/mailbox/${p}/start?ws=${encodeURIComponent(slug)}&next=${encodeURIComponent(next)}` }
         : { label: "Open Connected accounts", href: `/app/${slug}/settings/connections` },
     );
+  };
   const file = inputs.find((s) => s.kind === "file");
   const connections = inputs.filter((s) => s.kind === "connection");
   const fileValue = params && (params as { file?: { filename: string; rows: number } | null }).file;
@@ -232,7 +236,7 @@ async function Draft({ slug, run, rec, recipe, ws, canEdit }: { slug: string; ru
             </div>
             {canEdit && file ? <FileInput slug={slug} runId={run.id} spec={file} current={fileValue ?? null} /> : null}
             {connections.map((s) => (
-              <ConnectionInput key={s.key} spec={s} connected={connected(s, facts)} links={connectLinks(s)} canConnect={ws.role === "owner"} />
+              <ConnectionInput key={s.key} spec={s} connected={connected(s, facts)} links={connectLinks(s)} canConnect={ws.role === "owner" || (ws.role === "editor" && editorsConnect(s))} />
             ))}
             {canEdit ? <InputsForm slug={slug} runId={run.id} specs={inputs} params={params as Record<string, unknown>} /> : null}
           </section>
@@ -248,7 +252,7 @@ async function Draft({ slug, run, rec, recipe, ws, canEdit }: { slug: string; ru
             <dt className="text-fg-3">Balance</dt>
             <dd className="tnum text-right">{facts.ownAiKey ? "Own AI key" : ai.balance.toLocaleString("en-US")}</dd>
           </dl>
-          {estimate.approval ? <p className="text-xs text-fg-3">Emails wait in Approvals, each one editable, until you approve them. They go from your own mailbox.</p> : null}
+          {estimate.approval ? <p className="text-xs text-fg-3">{approvalNote(estimate.steps.filter((x) => x.approval).map((x) => x.action))}</p> : null}
           {reserve > 0 ? <p className="text-xs text-fg-3">The credits are set aside when you start; whatever isn&apos;t used comes back.</p> : null}
           {missing.length ? (
             <div className="rounded-[8px] bg-amber-soft px-3 py-2 text-xs text-amber">
@@ -373,12 +377,15 @@ function Made({ slug, items, pendingBatches }: { slug: string; items: Item[]; pe
   );
 }
 
-function Brief({ brief }: { brief: FixBrief }) {
+const BRIEF_HEADINGS: Record<NonNullable<FixBrief["kind"]>, string> = { fix: "Fix brief for your web person", copy: "Ready to copy", report: "Report" };
+
+function Brief({ slug, brief }: { slug: string; brief: FixBrief }) {
+  const kind = brief.kind ?? "fix";
   return (
     <section className={`${card} flex flex-col gap-3 p-4`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="text-xs font-medium text-fg-3">Fix brief for your web person</p>
+          <p className="text-xs font-medium text-fg-3">{BRIEF_HEADINGS[kind]}</p>
           <h2 className="text-[15px]">{brief.title}</h2>
           {brief.summary ? <p className="text-[13px] text-fg-2">{brief.summary}</p> : null}
         </div>
@@ -386,7 +393,7 @@ function Brief({ brief }: { brief: FixBrief }) {
           <a href={fixBriefMailto(brief)} className="inline-flex h-8 items-center rounded-[8px] bg-lime px-3 text-[13px] font-medium text-lime-ink hover:bg-lime-hover">
             Email it
           </a>
-          <CopyButton text={fixBriefText(brief)} />
+          <CopyButton text={fixBriefText(brief)} label={kind === "copy" ? "Copy all" : "Copy"} />
         </div>
       </div>
       <ol className="flex flex-col gap-3">
@@ -395,9 +402,32 @@ function Brief({ brief }: { brief: FixBrief }) {
             <p className="font-medium">
               {n + 1}. {i.what}
             </p>
-            <p className="text-fg-2">Where: {i.where}</p>
-            <p className="text-fg-2">Why: {i.why}</p>
-            {i.snippet ? <pre className="overflow-x-auto rounded-[8px] bg-surface-2 p-2.5 text-xs">{i.snippet}</pre> : null}
+            {kind === "fix" ? (
+              <>
+                <p className="text-fg-2">Where: {i.where}</p>
+                <p className="text-fg-2">Why: {i.why}</p>
+              </>
+            ) : (
+              <>
+                <p className="text-fg-2">{i.why}</p>
+                <p className="text-xs text-fg-2">{i.where}</p>
+              </>
+            )}
+            {i.snippet ? (
+              kind === "copy" ? (
+                <div className="flex flex-col items-start gap-1.5">
+                  <pre className="w-full overflow-x-auto whitespace-pre-wrap rounded-[8px] bg-surface-2 p-2.5 text-xs">{i.snippet}</pre>
+                  <CopyButton text={i.snippet} />
+                </div>
+              ) : (
+                <pre className="overflow-x-auto rounded-[8px] bg-surface-2 p-2.5 text-xs">{i.snippet}</pre>
+              )
+            ) : null}
+            {i.href && /^[a-z0-9][a-zA-Z0-9/_?=&.%-]*$/.test(i.href) ? (
+              <Link href={`/app/${slug}/${i.href}`} className="inline-flex items-center gap-1 text-xs text-sage hover:underline">
+                Open <IconArrowRight />
+              </Link>
+            ) : null}
           </li>
         ))}
       </ol>

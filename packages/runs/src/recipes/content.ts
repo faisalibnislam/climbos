@@ -156,6 +156,7 @@ export const planSteadyHelpfulContent = defineRecipe<SteadyParams>({
     { id: "approve", action: "content.request_publish", params: { from: "draft", expected: p.posts } },
   ],
   repeatable: true,
+  weeklyNote: "Every week, one more week of posts after the ones already planned, each sent for your approval.",
   // Each week: one more week of posts after the ones already planned, so the calendar stays a few weeks ahead.
   weekly: (p) => ({ ...p, weeks: 1, posts: Math.ceil(p.posts / p.weeks), blogs: Math.ceil(p.blogs / p.weeks), startOn: null, continueAfterPlanned: true }),
 });

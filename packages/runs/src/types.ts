@@ -347,6 +347,8 @@ export type Recipe<P = Record<string, unknown>> = {
   repeatable?: boolean;
   /** The params a weekly repeat runs with (e.g. only companies not already in leads). */
   weekly?(params: P): P;
+  /** One line under "Do this every week": what each repeat does. */
+  weeklyNote?: string;
   /** A guided checklist the owner ticks (no worker run): the fallback for playbooks without a recipe yet. */
   checklist?: boolean;
 };

@@ -42,6 +42,7 @@ export const readComplaintsFirst = defineRecipe<ComplaintsParams>({
     { id: "report", action: "insights.complaints_report", params: { from: "analyse", top: p.top } },
   ],
   repeatable: true,
+  weeklyNote: "Every week, a fresh complaints report from your latest feedback.",
   weekly: (p) => ({ ...p, days: Math.max(30, p.days) }),
 });
 
@@ -101,6 +102,7 @@ export const replyToEveryReview = defineRecipe<ReplyParams>({
     return [{ id: "replies", action: "insights.reply_drafts", params: { ids: p.everyReview ? [] : chosen(p), days: p.days, max: Math.max(1, n), signoff: p.signoff } }];
   },
   repeatable: true,
+  weeklyNote: "Every week, replies ready to copy for that week's new reviews.",
   // Every week: replies to that week's new reviews.
   weekly: (p) => ({ ...p, days: 7, picks: [], reviews: [], everyReview: true, weeklyMax: Math.max(1, chosen(p).length) }),
 });
