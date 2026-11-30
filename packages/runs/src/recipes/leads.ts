@@ -69,6 +69,7 @@ export const buildNearbyBusinessList = defineRecipe<NearbyParams>({
   ],
   repeatable: true,
   weekly: (p) => ({ ...p, onlyNew: true }),
+  weeklyNote: "Same plan every week, only businesses not already in your leads.",
 });
 
 // ---------------------------------------------------------------------------

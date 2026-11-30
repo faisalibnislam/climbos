@@ -65,7 +65,7 @@ export function fixBriefText(b: FixBrief): string {
 /** A mailto: link that opens the owner's own email with the brief filled in. */
 export function fixBriefMailto(b: FixBrief, to = ""): string {
   const body = fixBriefText(b).slice(0, 1800);
-  return `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(`Website change: ${b.title}`)}&body=${encodeURIComponent(body)}`;
+  return `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent((b.kind ?? "fix") === "fix" ? `Website change: ${b.title}` : b.title)}&body=${encodeURIComponent(body)}`;
 }
 
 export const commonActions = [checklist, fixBrief];

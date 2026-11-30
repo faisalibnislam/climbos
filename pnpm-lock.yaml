@@ -404,6 +404,9 @@ importers:
       '@climbos/leads':
         specifier: workspace:*
         version: link:../leads
+      '@climbos/messaging':
+        specifier: workspace:*
+        version: link:../messaging
       '@climbos/plan':
         specifier: workspace:*
         version: link:../plan

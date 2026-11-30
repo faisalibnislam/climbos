@@ -7,6 +7,7 @@ export { defineAction, plural, type CompaniesOutput } from "./actions/define";
 export { companyKey, preScore, relationshipOf, RELATIONSHIP_LISTS, RELATIONSHIPS, type Candidate, type FindOutput, type Relationship } from "./actions/leads";
 export { templateDraft, sendDate, BATCH_TEMPLATE, DRAFT_KINDS, type DraftTarget } from "./actions/outreach";
 export { fixBriefMailto, fixBriefText, type ChecklistStep } from "./actions/common";
+export { audienceJson, audienceCountOf } from "./actions/journeys";
 export { RECIPES, recipeFor, hasRecipe } from "./recipes";
 export { checklistRecipe, stepLink } from "./recipes/fallback";
 export { defineRecipe } from "./recipes/define";
@@ -16,3 +17,8 @@ export { readInputValues, missingInputs, connected, budgetText, type FormLike } 
 export { TRANSITIONS, ACTIVE, FINISHED, canMove, move, initialState, readState, type RunState, type StepState } from "./state";
 export { LIMITS, DRAFT_CREDITS, PLAN_CREDITS } from "./limits";
 export { runDisplay, durationText, creditsText, ITEM_LABELS, type RunDisplay } from "./display";
+export { puckProblems, applyChange, parseTiers, parsePrices, type PageChange } from "./actions/pages-puck";
+export { orderStats, summarizeStore, money as formatMoney } from "./actions/money-math";
+export * from "./content-types";
+export { currentOffer, withOffer, experimentPlan } from "./actions/experiments";
+export { questionsIn, postSlots, templateCopy } from "./actions/content";

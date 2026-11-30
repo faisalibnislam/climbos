@@ -53,7 +53,11 @@ const AUTHENTICATED = [
   "answer_playbook_run", "cancel_playbook_run", "create_playbook_run", "remove_outreach_item", "schedule_playbook_run",
   "set_outreach_item_message", "set_playbook_schedule", "start_playbook_run", "tick_playbook_step", "undo_playbook_run",
   "update_playbook_run",
-  // Outreach engine (20261130220000 onwards).
+  // Make it happen: Journeys (20261130230000).
+  "enroll_journey_audience", "journey_audience_count",
+  // Make it happen: landing page playbooks (20261130232000).
+  "save_playbook_page_draft",
+  // Outreach engine (20261130260000 onwards).
   "add_outreach_people", "create_outreach_campaign", "outreach_mailbox_daily_max", "outreach_settings_problem",
   "remove_outreach_mailbox", "set_outreach_campaign_paused", "update_outreach_mailbox",
   "delete_outreach_label", "save_outreach_draft", "save_outreach_label", "send_outreach_reply", "set_outreach_thread_label",

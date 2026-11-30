@@ -55,7 +55,7 @@ async function ready() {
 
 async function draft(steps: unknown = SEQUENCE) {
   const id = (await one<{ id: string }>({ userId: editor }, "select public.create_outreach_batch($1, 'Leeds dentists', $2) as id", [ws, list])).id;
-  // These tests cover the legacy engine (batches made before 20261130220000_outreach_engine.sql, and managed sending).
+  // These tests cover the legacy engine (batches made before 20261130260000_outreach_engine.sql, and managed sending).
   await db.query("update public.outreach_batches set engine = 'legacy' where id = $1", [id]);
   await run({ userId: editor }, "update public.outreach_batches set steps = $2::jsonb where id = $1", [id, JSON.stringify(steps)]);
   return id;
@@ -215,7 +215,7 @@ describe("stops", () => {
     await run(svc, "delete from public.outreach_platform_suppressions");
     await person("eve@smile.co.uk");
     const other = (await one<{ id: string }>({ userId: editor }, "select public.create_outreach_batch($1, 'Second', $2) as id", [ws, list])).id;
-    // These tests cover the legacy engine (batches made before 20261130220000_outreach_engine.sql, and managed sending).
+    // These tests cover the legacy engine (batches made before 20261130260000_outreach_engine.sql, and managed sending).
     await db.query("update public.outreach_batches set engine = 'legacy' where id = $1", [other]);
     const before = await items(other);
     await run(svc, "update public.contacts set email_status = 'invalid' where email = 'eve@smile.co.uk'");

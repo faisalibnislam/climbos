@@ -91,7 +91,7 @@ create table public.outreach_mailboxes (
   health jsonb not null default '{}' check (jsonb_typeof(health) = 'object'),
   -- What the granted permissions allow: send, read (replies), modify (labels, spam rescue).
   capabilities text[] not null default '{}',
-  -- Warm-up (20261130240000_outreach_warmup.sql adds the rest). Opt-in is per mailbox, by its owner.
+  -- Warm-up (20261130290000_outreach_warmup.sql adds the rest). Opt-in is per mailbox, by its owner.
   warmup_enabled boolean not null default false,
   warmup_opted_in_at timestamptz,
   warmup_opted_in_by uuid references auth.users (id) on delete set null,

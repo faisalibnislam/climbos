@@ -18,6 +18,7 @@
  */
 import { Parser } from "htmlparser2";
 import { normalizeUrl, isSameOrigin } from "./url-utils";
+import { addContact, contactHref, emptyContact, phonesInText, readJsonLd, type PageContact } from "./contact";
 
 /** One outgoing link edge, deduped by target URL within a page. */
 export interface PageLink {
@@ -45,6 +46,8 @@ export interface PageAnalysis {
   javascriptShell: boolean;
   images: Array<{ src: string | null; alt: string | null }>;
   links: PageLink[];
+  /** Phone numbers, emails, addresses and schema.org business data the page shows. */
+  contact: PageContact;
 }
 
 const SKIPPED_LINK_PROTOCOLS = /^(javascript:|mailto:|tel:|#)/;
@@ -169,6 +172,9 @@ export function analyzeHtml(html: string, pageUrl: string): PageAnalysis {
   const images: Array<{ src: string | null; alt: string | null }> = [];
   const linksByTarget = new Map<string, PageLink>();
   let openAnchor: OpenAnchor | null = null;
+  const contact = emptyContact();
+  let jsonLd: string[] | null = null;
+  let openAddress: string[] | null = null;
 
   // Visible text: prefer text inside an explicit <body>; when the document
   // never opens one (fragments), fall back to all non-head text. Both
@@ -239,6 +245,7 @@ export function analyzeHtml(html: string, pageUrl: string): PageAnalysis {
           hasAppRoot ||=
             APP_ROOT_IDS.has(attribs["id"] ?? "") || name === "app-root";
         }
+        if (name === "address" && suppressDepth === 0 && openAddress === null) openAddress = [];
         switch (name) {
           case "title":
             // Ignore <title> inside <svg> — only the document title counts.
@@ -269,6 +276,7 @@ export function analyzeHtml(html: string, pageUrl: string): PageAnalysis {
             }
             break;
           case "script":
+            if (attribs["type"]?.trim().toLowerCase() === "application/ld+json") jsonLd = [];
             hasExecutableScript ||= [
               "",
               "module",
@@ -281,6 +289,8 @@ export function analyzeHtml(html: string, pageUrl: string): PageAnalysis {
             // one, and the tokenizer has no tree correction, so mirror that.
             closeAnchor();
             const href = attribs["href"];
+            const reach = href ? contactHref(href) : null;
+            if (reach) addContact(contact, reach.kind === "phone" ? "phones" : "emails", reach.value);
             if (href && !SKIPPED_LINK_PROTOCOLS.test(href)) {
               openAnchor = {
                 href,
@@ -298,7 +308,9 @@ export function analyzeHtml(html: string, pageUrl: string): PageAnalysis {
         }
       },
       ontext(text) {
+        if (jsonLd) jsonLd.push(text);
         if (suppressDepth > 0) return;
+        if (openAddress) openAddress.push(text);
         if (titleDepth > 0) {
           if (title !== null) title += text;
           return;
@@ -308,6 +320,14 @@ export function analyzeHtml(html: string, pageUrl: string): PageAnalysis {
         addVisibleText(text);
       },
       onclosetag(name) {
+        if (name === "script" && jsonLd) {
+          readJsonLd(jsonLd.join(""), contact);
+          jsonLd = null;
+        }
+        if (name === "address" && openAddress) {
+          addContact(contact, "addresses", openAddress.join(" "));
+          openAddress = null;
+        }
         if (NON_CONTENT_TAGS.has(name) && suppressDepth > 0) {
           suppressDepth -= 1;
         }
@@ -339,6 +359,7 @@ export function analyzeHtml(html: string, pageUrl: string): PageAnalysis {
   const rawText = (sawBody ? bodyParts : fallbackParts).join("");
   const bodyText = rawText.replace(/\s+/g, " ").trim();
   const wordCount = countWords(bodyText);
+  for (const phone of phonesInText(bodyText)) addContact(contact, "phones", phone);
 
   return {
     url: pageUrl,
@@ -360,5 +381,6 @@ export function analyzeHtml(html: string, pageUrl: string): PageAnalysis {
       images.length === 0,
     images,
     links: Array.from(linksByTarget.values()),
+    contact,
   };
 }

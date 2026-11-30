@@ -1,5 +1,12 @@
 // Copyright (c) 2026 the climbOS authors. Licensed under AGPL-3.0-or-later.
 
+import type { PageContact } from "./contact";
+
+export type { PageContact };
+
+/** One broken internal link: the page holding it, where it points, its text and what the target answered. */
+export type BrokenLink = { from: string; to: string; text: string | null; status: number };
+
 export type Severity = "critical" | "warning" | "notice";
 
 export type Issue = {
@@ -12,6 +19,8 @@ export type Issue = {
   pages: string[];
   /** Times the issue was found. Usually pages.length; for broken links, one per broken link. */
   count: number;
+  /** broken-internal-link only: each broken link (at most 200). */
+  links?: BrokenLink[];
 };
 
 export type PageResult = {
@@ -27,6 +36,10 @@ export type PageResult = {
   noindex: boolean;
   internalLinks: number;
   responseMs: number;
+  /** Contact details the page shows; left out when it shows none. */
+  contact?: PageContact;
+  /** Listed in the sitemap. */
+  inSitemap?: boolean;
 };
 
 export type SiteAudit = {

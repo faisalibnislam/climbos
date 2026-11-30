@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@climbos/leads": "workspace:*",
+    "@climbos/messaging": "workspace:*",
     "@climbos/plan": "workspace:*",
     "ai": "7.0.184",
     "zod": "4.6.7"

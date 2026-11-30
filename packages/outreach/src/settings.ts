@@ -1,5 +1,5 @@
 // A campaign's settings (outreach_batches.settings), their defaults and checks.
-// Mirrors public.outreach_settings_problem() in 20261130220000_outreach_engine.sql.
+// Mirrors public.outreach_settings_problem() in 20261130260000_outreach_engine.sql.
 
 import { isTimeZone, type SendWindow } from "./time";
 

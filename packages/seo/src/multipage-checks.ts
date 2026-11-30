@@ -101,6 +101,29 @@ export function findBrokenInternalLinks(
   return issues;
 }
 
+/** Each broken internal link with its page, target, link text and status (for fix briefs). */
+export function brokenLinkDetails(
+  pages: CrawledPage[],
+  max = 200,
+): { from: string; to: string; text: string | null; status: number }[] {
+  const statusByUrl = new Map<string, CrawledPage>();
+  for (const page of pages) statusByUrl.set(page.url, page);
+  const out: { from: string; to: string; text: string | null; status: number }[] = [];
+  for (const page of pages) {
+    if (!isOkHtmlPage(page)) continue;
+    for (const link of page.links) {
+      if (!link.isInternal) continue;
+      const target = statusByUrl.get(link.targetUrl);
+      if (!target || target.redirectLoop) continue;
+      if (target.statusCode >= 400 || (target.fetchClass === "error" && target.statusCode === 0)) {
+        out.push({ from: page.url, to: link.targetUrl, text: link.anchor, status: target.statusCode });
+        if (out.length >= max) return out;
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * Pages listed in the sitemap that no other crawled page links to. Only
  * meaningful when the crawl finished: on a partial crawl the linking page may

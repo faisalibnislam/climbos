@@ -30,7 +30,12 @@ begin
   select pg_catalog.pg_get_constraintdef(c.oid) into def from pg_catalog.pg_constraint c
   where c.conname = 'ai_runs_feature_check' and c.conrelid = 'public.ai_runs'::regclass;
   select array_agg(distinct x.k order by x.k) into features
-  from (select (regexp_matches(def, '''([a-z_]+)''', 'g'))[1] as k union select unnest(extra)) x where x.k <> '';
+  -- Both forms: "feature in ('a', 'b')" / ARRAY['a'::text] and '{a,b}'::text[].
+  from (
+    select (regexp_matches(def, '''([a-z_]+)''', 'g'))[1] as k
+    union select unnest(string_to_array((regexp_match(def, '''\{([a-z_,]*)\}'''))[1], ','))
+    union select unnest(extra)
+  ) x where x.k <> '';
   if cardinality(features) < 10 or not (features @> array['playbook_draft', 'advisor_ask']) then
     raise exception 'ai_runs_feature_check lists fewer features than expected (%); update this migration.', def;
   end if;
@@ -39,25 +44,25 @@ begin
 end;
 $$;
 
--- Same as in 20261130180000_make_it_happen.sql, plus outreach (1 each).
-create or replace function public.ai_feature_cost(feature text)
-returns integer
-language sql immutable set search_path = ''
-as $$
-  select case feature
-    when 'plan_explain' then 2
-    when 'plan_howto' then 2
-    when 'insights_themes' then 1
-    when 'strategist_brief' then 3
-    when 'advisor_ask' then 5
-    when 'advisor_refine' then 1
-    when 'playbook_plan' then 1
-    when 'playbook_draft' then 1
+-- ai_feature_cost() plus the three outreach features (1 each), keeping every
+-- feature already listed (patched in place, as in 20261130233000_pb_site.sql).
+do $$
+declare
+  def text := pg_get_functiondef('public.ai_feature_cost(text)'::regprocedure);
+  patched text;
+begin
+  if def ~ 'outreach_label' then
+    return;
+  end if;
+  patched := replace(def, $q$when 'playbook_draft' then 1$q$, $q$when 'playbook_draft' then 1
     when 'outreach_label' then 1
     when 'outreach_draft' then 1
-    when 'outreach_first_line' then 1
-  end
-$$;
+    when 'outreach_first_line' then 1$q$);
+  if patched = def then
+    raise exception 'ai_feature_cost() no longer lists playbook_draft as expected; update this migration.';
+  end if;
+  execute patched;
+end $$;
 
 -- ---------------------------------------------------------------------------
 -- 2. Labels

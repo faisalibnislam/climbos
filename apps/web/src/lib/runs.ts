@@ -1,10 +1,11 @@
 import "server-only";
-import { checklistRecipe, recipeFor, type ConnectionProvider, type DealSummary, type PlanContext, type PlanData, type PlanFacts, type Recipe } from "@climbos/runs";
+import { audienceCountOf, audienceJson, checklistRecipe, currentOffer, recipeFor, type AdsOverview, type ConnectionProvider, type FeedbackItem, type FeedbackQuery, type LandingPageSummary, type DealSummary, type PlanContext, type PlanData, type PlanFacts, type Recipe } from "@climbos/runs";
 import { fillPlan } from "@climbos/runs/ai";
 import type { AdvisorModule } from "@climbos/plan/advisor";
 import { aiAccess, runAi } from "@/lib/ai";
 import { providerFailed } from "@/lib/ai-features";
 import type { createClient } from "@/lib/supabase/server";
+import { moneyPlanData, pagesPlanData } from "@/lib/runs-pages";
 
 // "Make it happen" on the web: the workspace facts and read-only lookups the
 // planner works from (with the member's own session, so row-level security
@@ -33,19 +34,40 @@ export function recipeForRec(rec: Pick<RecRow, "playbook_key" | "title" | "steps
   return { key: "custom", recipe: checklistRecipe({ key: "custom", title: rec.title, steps: rec.steps, module: (rec.module as AdvisorModule) ?? "plan" }) };
 }
 
-const CONNECTIONS: Record<string, ConnectionProvider> = { gmail: "gmail", outlook: "outlook", shopify: "shopify", google: "search_console" };
+const CONNECTIONS: Record<string, ConnectionProvider> = {
+  gmail: "gmail",
+  outlook: "outlook",
+  shopify: "shopify",
+  google: "search_console",
+  woocommerce: "woocommerce",
+  stripe: "stripe",
+  // Content, ads and insights playbooks.
+  livoform: "livoform",
+  meta_ads: "meta_ads",
+  google_ads: "google_ads",
+  social_linkedin: "social_linkedin",
+  social_x: "social_x",
+  social_facebook: "social_facebook",
+  social_instagram: "social_instagram",
+  social_threads: "social_threads",
+  social_bluesky: "social_bluesky",
+};
 
 export async function loadPlanFacts(supabase: Supabase, ws: { id: string; name: string; slug: string }, rec: RecRow | null): Promise<PlanFacts> {
   const [{ data: profile }, { data: targets }, { data: conns }, access, { data: question }, { data: audit }, companies, contacts, deals] = await Promise.all([
-    supabase.from("business_profiles").select("website_url, business_model, offerings, customers, locations, goal").eq("workspace_id", ws.id).maybeSingle(),
+    supabase.from("business_profiles").select("website_url, business_model, offerings, customers, locations, goal, sender_name, postal_address").eq("workspace_id", ws.id).maybeSingle(),
     supabase.from("lead_settings").select("target_categories, target_locations").eq("workspace_id", ws.id).maybeSingle(),
     supabase.from("connections").select("provider, status").eq("workspace_id", ws.id).in("provider", Object.keys(CONNECTIONS)),
     aiAccess(supabase, ws.id),
     rec ? supabase.from("advisor_questions").select("question").eq("id", rec.question_id).maybeSingle() : Promise.resolve({ data: null }),
-    supabase.from("site_audits").select("id").eq("workspace_id", ws.id).eq("status", "done").order("started_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("site_audits").select("id, url, finished_at, stats, issues, pagespeed").eq("workspace_id", ws.id).eq("status", "done").order("started_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("companies").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id),
     supabase.from("contacts").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id).not("email", "is", null),
     supabase.from("deals").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id).in("stage", ["lead", "qualified", "booked"]),
+  ]);
+  const [feedback, landingPages] = await Promise.all([
+    supabase.from("feedback").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id),
+    supabase.from("landing_pages").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id),
   ]);
   const { data: items } = audit ? await supabase.from("plan_items").select("title, why").eq("audit_id", audit.id).in("status", ["suggested", "accepted"]).order("rank").limit(5) : { data: [] };
   const connections: PlanFacts["connections"] = {};
@@ -65,13 +87,30 @@ export async function loadPlanFacts(supabase: Supabase, ws: { id: string; name: 
       customers: (profile?.customers as string | null) ?? null,
       locations: list(profile?.locations),
       goal: (profile?.goal as string | null) ?? null,
+      name: (profile?.sender_name as string | null) ?? null,
+      address: (profile?.postal_address as string | null) ?? null,
     },
+    audit: planAudit(audit),
     leadTargets: { categories: list(targets?.target_categories), locations: list(targets?.target_locations) },
     connections,
     ownAiKey: access.kind === "own",
     recommendation: rec ? { title: rec.title, why: rec.why, steps: rec.steps, question: (question?.question as string | null) ?? null } : null,
     auditItems: (items ?? []).map((i) => ({ title: String(i.title), why: String(i.why) })),
-    counts: { companies: companies.count ?? 0, contactsWithEmail: contacts.count ?? 0, openDeals: deals.count ?? 0 },
+    counts: { companies: companies.count ?? 0, contactsWithEmail: contacts.count ?? 0, openDeals: deals.count ?? 0, feedback: feedback.count ?? 0, landingPages: landingPages.count ?? 0 },
+  };
+}
+
+/** The latest audit in numbers, for the plan's preview lines. */
+function planAudit(a: { url?: unknown; finished_at?: unknown; stats?: unknown; issues?: unknown; pagespeed?: unknown } | null): PlanFacts["audit"] {
+  if (!a || typeof a.finished_at !== "string") return null;
+  const stats = (a.stats ?? {}) as { pagesCrawled?: number };
+  const speed = (a.pagespeed ?? null) as { performance?: number | null; lcpMs?: number | null } | null;
+  return {
+    url: String(a.url ?? ""),
+    finishedAt: a.finished_at,
+    pagesCrawled: Number(stats.pagesCrawled) || 0,
+    issues: (Array.isArray(a.issues) ? a.issues : []).slice(0, 60).map((i: { code?: unknown; count?: unknown; pages?: unknown }) => ({ code: String(i.code ?? ""), count: Number(i.count) || 0, pages: Array.isArray(i.pages) ? i.pages.length : 0 })),
+    mobile: speed ? { performance: speed.performance ?? null, lcpMs: speed.lcpMs ?? null } : null,
   };
 }
 
@@ -103,6 +142,14 @@ const toDeal = (d: DealJoin, now: number): DealSummary => ({
 
 export function planData(supabase: Supabase, workspaceId: string, now = Date.now()): PlanData {
   return {
+    pages: pagesPlanData(supabase, workspaceId),
+    money: moneyPlanData(supabase, workspaceId),
+    ...contentPlanData(supabase, workspaceId, now),
+    async journeyAudience(spec) {
+      const { data, error } = await supabase.rpc("journey_audience_count", { ws: workspaceId, spec: audienceJson(spec) });
+      if (error) throw new Error("climbOS couldn't count who this journey reaches.");
+      return audienceCountOf(data);
+    },
     async stalledDeals(idleDays, limit) {
       const before = new Date(now - idleDays * 86_400_000).toISOString();
       const { data } = await supabase.from("deals").select(DEAL_COLUMNS).eq("workspace_id", workspaceId).in("stage", ["lead", "qualified", "booked"]).lt("updated_at", before).order("updated_at").limit(limit);
@@ -137,6 +184,73 @@ export function planData(supabase: Supabase, workspaceId: string, now = Date.now
         enriched: !!r.enriched_at,
         contactsWithEmail: withEmail.get(r.id as string) ?? 0,
       }));
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Content, ads, experiments and insights playbooks: read-only lookups
+// ---------------------------------------------------------------------------
+
+type FeedbackRow = { id: string; source: string; author: string | null; rating: number | string | null; text: string; created_at: string; sentiment: number | string | null };
+const toFeedback = (r: FeedbackRow): FeedbackItem => ({ id: r.id, source: r.source, author: r.author, rating: r.rating === null ? null : Number(r.rating), text: r.text, createdAt: r.created_at, sentiment: r.sentiment === null ? null : Number(r.sentiment) });
+// Rating first when there is one, else the stored sentiment (the worker uses the same rule).
+const isPositive = (f: FeedbackItem) => (f.rating !== null && f.rating > 0 ? f.rating >= 4 : (f.sentiment ?? 0) >= 0.05);
+const isNegative = (f: FeedbackItem) => (f.rating !== null && f.rating > 0 ? f.rating <= 2 : (f.sentiment ?? 0) <= -0.05);
+
+function contentPlanData(supabase: Supabase, workspaceId: string, now: number): Pick<PlanData, "insights" | "ads" | "experiments"> {
+  const feedback = async (q: FeedbackQuery): Promise<FeedbackItem[]> => {
+    let query = supabase.from("feedback").select("id, source, author, rating, text, created_at, sentiment").eq("workspace_id", workspaceId);
+    if (q.ids) query = query.in("id", q.ids);
+    if (q.days) query = query.gte("created_at", new Date(now - q.days * 86_400_000).toISOString());
+    if (q.kind === "reviews") query = query.eq("source", "review");
+    // Positive and negative are filtered here from a wider page, newest first.
+    const { data } = await query.order("created_at", { ascending: false }).order("id").limit(q.kind === "positive" || q.kind === "negative" ? Math.min(500, q.limit * 10) : q.limit);
+    const rows = ((data ?? []) as FeedbackRow[]).map(toFeedback);
+    return (q.kind === "positive" ? rows.filter(isPositive) : q.kind === "negative" ? rows.filter(isNegative) : rows).slice(0, q.limit);
+  };
+  return {
+    insights: {
+      feedback,
+      async stats() {
+        const head = () => supabase.from("feedback").select("id", { count: "exact", head: true }).eq("workspace_id", workspaceId);
+        const [all, reviews, latest] = await Promise.all([head(), head().eq("source", "review"), supabase.from("feedback").select("created_at").eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(1).maybeSingle()]);
+        const recent = await feedback({ kind: "all", limit: 500 });
+        return { total: all.count ?? 0, reviews: reviews.count ?? 0, positive: recent.filter(isPositive).length, negative: recent.filter(isNegative).length, latest: (latest.data?.created_at as string | undefined) ?? null };
+      },
+    },
+    ads: {
+      async overview(): Promise<AdsOverview> {
+        const monthStart = new Date(now);
+        const month = `${monthStart.getUTCFullYear()}-${String(monthStart.getUTCMonth() + 1).padStart(2, "0")}-01`;
+        const since30 = new Date(now - 30 * 86_400_000).toISOString().slice(0, 10);
+        const [{ data: accounts }, { data: spend }, { data: cap }, { data: live }] = await Promise.all([
+          supabase.from("ad_accounts").select("id, platform, name, currency, spend_synced_at, spend_sync_error").eq("workspace_id", workspaceId).eq("status", "active").order("created_at"),
+          supabase.from("ad_account_daily_spend").select("ad_account_id, date, spend_minor").eq("workspace_id", workspaceId).gte("date", since30 < month ? since30 : month).limit(1000),
+          supabase.from("ad_spend_caps").select("monthly_cap_minor, currency, spend_unknown_reason").eq("workspace_id", workspaceId).maybeSingle(),
+          supabase.from("ad_campaign_drafts").select("currency, daily_budget_minor").eq("workspace_id", workspaceId).eq("status", "live").limit(1000),
+        ]);
+        const sum = (id: string, from: string) => (spend ?? []).filter((s) => s.ad_account_id === id && String(s.date) >= from).reduce((n, s) => n + Number(s.spend_minor), 0);
+        const dailyMinor: Record<string, number> = {};
+        for (const l of live ?? []) dailyMinor[String(l.currency)] = (dailyMinor[String(l.currency)] ?? 0) + Number(l.daily_budget_minor);
+        return {
+          accounts: (accounts ?? []).map((a) => ({ id: String(a.id), platform: a.platform as "meta" | "google", name: String(a.name), currency: String(a.currency), monthSpentMinor: sum(String(a.id), month), last30Minor: sum(String(a.id), since30), syncedAt: (a.spend_synced_at as string | null) ?? null, syncError: (a.spend_sync_error as string | null) ?? null })),
+          cap: cap ? { minor: Number(cap.monthly_cap_minor), currency: String(cap.currency) } : null,
+          live: { count: (live ?? []).length, dailyMinor },
+          spendUnknown: (cap?.spend_unknown_reason as string | null | undefined) ?? null,
+        };
+      },
+    },
+    experiments: {
+      async pages(): Promise<LandingPageSummary[]> {
+        const since = new Date(now - 30 * 86_400_000).toISOString().slice(0, 10);
+        const { data: rows } = await supabase.rpc("landing_pages_overview", { ws: workspaceId, since });
+        const list = ((rows ?? []) as { id: string; slug: string; title: string; status: "draft" | "published"; views: number; responses: number }[]).slice(0, 12);
+        if (!list.length) return [];
+        const { data: docs } = await supabase.from("landing_pages").select("id, data").eq("workspace_id", workspaceId).in("id", list.map((p) => p.id));
+        const offers = new Map((docs ?? []).map((d) => [String(d.id), currentOffer(d.data)]));
+        return list.map((p) => ({ id: p.id, slug: p.slug, title: p.title, status: p.status, views: Number(p.views) || 0, responses: Number(p.responses) || 0, offer: offers.get(p.id) ?? null })).sort((a, b) => b.views - a.views);
+      },
     },
   };
 }
