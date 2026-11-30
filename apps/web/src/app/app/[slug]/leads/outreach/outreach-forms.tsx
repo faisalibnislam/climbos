@@ -1,33 +1,33 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { MAX_STEPS, OUTREACH_VARIABLES, replySubject } from "@climbos/leads/outreach";
 import type { FormState } from "@/app/actions";
 import { createBatch, requestBatchApproval, saveBatch, saveOutreachSettings, stopRecipient } from "@/app/outreach-actions";
+import { useActionForm, FormMessage } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
 import { Button, Checkbox, Field, NumberInput, Select, inputClass, textareaClass } from "@/components/ui";
 
+/** FormMessage, plus the "Open" link some outreach actions return. */
 function Status({ state }: { state: FormState }) {
-  if (state?.error)
+  if (!state?.link) return <FormMessage state={state ?? null} />;
+  if (state.error)
     return (
       <span className="text-xs text-red">
         {state.error}{" "}
-        {state.link ? (
-          <Link href={state.link} className="underline">
-            Open
-          </Link>
-        ) : null}
+        <Link href={state.link} className="underline">
+          Open
+        </Link>
       </span>
     );
-  if (state?.ok)
+  if (state.ok)
     return (
       <span className="text-xs text-sage">
         {state.ok}{" "}
-        {state.link ? (
-          <Link href={state.link} className="underline">
-            Open
-          </Link>
-        ) : null}
+        <Link href={state.link} className="underline">
+          Open
+        </Link>
       </span>
     );
   return null;
@@ -36,9 +36,9 @@ function Status({ state }: { state: FormState }) {
 export type OutreachSettingsValues = { dailyLimit: number; dailyMax: number; paused: boolean; managed: boolean };
 
 export function OutreachSettingsForm({ slug, values, isOwner }: { slug: string; values: OutreachSettingsValues; isOwner: boolean }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(saveOutreachSettings, undefined);
+  const { state, form } = useActionForm<FormState>(saveOutreachSettings);
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form {...form} className="flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
       <fieldset disabled={!isOwner} className="flex flex-col gap-3">
         <Field label="New people a day" hint={`Up to ${values.dailyMax}. Low numbers keep replies personal and inboxes healthy.`}>
@@ -58,9 +58,7 @@ export function OutreachSettingsForm({ slug, values, isOwner }: { slug: string; 
       </fieldset>
       {isOwner ? (
         <div className="flex items-center gap-3">
-          <Button type="submit" size="sm" disabled={pending}>
-            {pending ? "Saving…" : "Save settings"}
-          </Button>
+          <SubmitButton size="sm">Save settings</SubmitButton>
           <Status state={state} />
         </div>
       ) : (
@@ -71,7 +69,7 @@ export function OutreachSettingsForm({ slug, values, isOwner }: { slug: string; 
 }
 
 export function NewBatchForm({ slug, lists }: { slug: string; lists: { id: string; name: string; kind: string }[] }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(createBatch, undefined);
+  const { state, form } = useActionForm<FormState>(createBatch);
   if (!lists.length)
     return (
       <p className="text-[13px] text-fg-2">
@@ -83,7 +81,7 @@ export function NewBatchForm({ slug, lists }: { slug: string; lists: { id: strin
       </p>
     );
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form {...form} className="flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Lead list">
@@ -105,9 +103,7 @@ export function NewBatchForm({ slug, lists }: { slug: string; lists: { id: strin
         Up to 500 business contacts from the list. Skips unsubscribed, do-not-contact and recently emailed people.
       </p>
       <div className="flex items-center gap-3">
-        <Button type="submit" size="sm" disabled={pending}>
-          {pending ? "Building…" : "Build batch"}
-        </Button>
+        <SubmitButton size="sm">Build batch</SubmitButton>
         <Status state={state} />
       </div>
     </form>
@@ -122,12 +118,13 @@ const blankFollowUp = (n: number): FollowUpValues & { key: number } => ({ key: n
 
 /** The sequence editor: the first email, then up to four follow-ups, each with its wait, subject and message. */
 export function StepsForm({ slug, batchId, values }: { slug: string; batchId: string; values: StepValues }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(saveBatch, undefined);
+  // The follow-up fields live in local state, not refreshed from the server, so a save keeps them as typed.
+  const { state, form } = useActionForm<FormState>(saveBatch, { resetOnSuccess: false });
   const [firstSubject, setFirstSubject] = useState(values.subject);
   const [followUps, setFollowUps] = useState(() => values.followUps.slice(0, MAX_STEPS - 1).map((f) => ({ ...f, key: nextKey++ })));
   const reply = firstSubject.trim() ? replySubject(firstSubject) : "Re: (the first email's subject)";
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form {...form} className="flex flex-col gap-4">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="batch_id" value={batchId} />
       <Field label="Batch name">
@@ -178,9 +175,7 @@ export function StepsForm({ slug, batchId, values }: { slug: string; batchId: st
         business is.
       </p>
       <div className="flex items-center gap-3">
-        <Button type="submit" size="sm" disabled={pending}>
-          {pending ? "Saving…" : "Save emails"}
-        </Button>
+        <SubmitButton size="sm">Save emails</SubmitButton>
         <Status state={state} />
       </div>
     </form>
@@ -189,29 +184,27 @@ export function StepsForm({ slug, batchId, values }: { slug: string; batchId: st
 
 /** Stops one person's follow-ups (approved batches). */
 export function StopRecipientButton({ slug, itemId }: { slug: string; itemId: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(stopRecipient, undefined);
+  const { state, pending, form } = useActionForm<FormState>(stopRecipient);
   if (state?.ok) return <span className="text-xs text-fg-3">{state.ok}</span>;
   return (
-    <form action={action} className="flex flex-col items-end gap-1">
+    <form {...form} className="flex flex-col items-end gap-1">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="item_id" value={itemId} />
       <button type="submit" disabled={pending} className="text-xs text-fg-3 hover:text-red hover:underline">
         {pending ? "Stopping…" : "Stop"}
       </button>
-      {state?.error ? <span className="max-w-48 text-right text-xs text-red">{state.error}</span> : null}
+      <FormMessage state={{ error: state?.error }} className="max-w-48 text-right" />
     </form>
   );
 }
 
 export function RequestApprovalButton({ slug, batchId, again }: { slug: string; batchId: string; again: boolean }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(requestBatchApproval, undefined);
+  const { state, form } = useActionForm<FormState>(requestBatchApproval);
   return (
-    <form action={action} className="flex flex-wrap items-center gap-3">
+    <form {...form} className="flex flex-wrap items-center gap-3">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="batch_id" value={batchId} />
-      <Button type="submit" size="sm" disabled={pending}>
-        {pending ? "Asking…" : again ? "Ask again" : "Ask the owner to approve"}
-      </Button>
+      <SubmitButton size="sm">{again ? "Ask again" : "Ask the owner to approve"}</SubmitButton>
       <Status state={state} />
     </form>
   );

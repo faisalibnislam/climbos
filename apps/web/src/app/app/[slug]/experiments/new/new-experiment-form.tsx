@@ -1,9 +1,11 @@
 "use client";
 
 import { detectableLift, planMean, planProportion, type Plan } from "@climbos/experiments";
-import { useActionState, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { FormState } from "@/app/actions";
 import { createExperiment } from "@/app/experiment-actions";
+import { useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
 import { Button, Card, ErrorText, Field, InfoTip, inputClass, Select, textareaClass } from "@/components/ui";
 import { IconPlus, IconX } from "@/components/icons";
 
@@ -15,7 +17,7 @@ const numberOf = (v: string) => {
 };
 
 export function NewExperimentForm({ slug, planItems }: { slug: string; planItems: { id: string; title: string }[] }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(createExperiment, undefined);
+  const { state, form } = useActionForm<FormState>(createExperiment);
   const [kind, setKind] = useState<"proportion" | "mean">("proportion");
   const [unit, setUnit] = useState("visitors");
   const [versions, setVersions] = useState<Version[]>([
@@ -60,7 +62,7 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
   const totalWeight = versions.reduce((t, v) => t + (numberOf(v.weight) ?? 0), 0);
 
   return (
-    <form action={action} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <form {...form} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
       <input type="hidden" name="slug" value={slug} />
       <div className="flex flex-col gap-6">
         <Card className="flex flex-col gap-4 p-5">
@@ -232,7 +234,7 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
             <textarea name="decision_rule" maxLength={2000} placeholder="Use the shorter form only if it clearly beats the current one once all the data is in." className={textareaClass} />
           </Field>
           <ErrorText>{state?.error}</ErrorText>
-          <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save as draft"}</Button>
+          <SubmitButton>Save as draft</SubmitButton>
           <p className="text-xs text-fg-3">Starting it needs an approval from an owner or editor.</p>
         </Card>
       </div>

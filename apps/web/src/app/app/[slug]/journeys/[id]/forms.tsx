@@ -1,17 +1,13 @@
 "use client";
 
-import { useActionState, useRef } from "react";
+import { useRef } from "react";
 import { enrollContacts, requestActivation, saveJourneySettings, saveStep } from "@/app/journey-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Checkbox, Field, inputClass, NumberInput, Select, textareaClass, Tooltip } from "@/components/ui";
+import { FormMessage, useActionForm, type FormAction } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { Checkbox, Field, inputClass, NumberInput, Select, textareaClass, Tooltip } from "@/components/ui";
 import { IconCheck } from "@/components/icons";
 import { PERSONAL_DETAILS, toFriendly, toTokens } from "./personal-details";
-
-function Status({ state }: { state: FormState }) {
-  if (state?.error) return <span role="alert" className="text-xs text-red">{state.error}</span>;
-  if (state?.ok) return <span className="text-xs text-sage">{state.ok}</span>;
-  return null;
-}
 
 export type SettingsValues = {
   name: string;
@@ -25,10 +21,11 @@ export type SettingsValues = {
 };
 
 export function SettingsForm({ slug, id, values, locked }: { slug: string; id: string; values: SettingsValues; locked: boolean }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(saveJourneySettings, undefined);
+  // An edit form: the fields already show what was saved, so keep them.
+  const { state, form } = useActionForm<FormState>(saveJourneySettings, { resetOnSuccess: false });
   const quietOn = values.quiet_start !== null;
   return (
-    <form action={action} className="grid gap-3 sm:grid-cols-2">
+    <form {...form} className="grid gap-3 sm:grid-cols-2">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={id} />
       <fieldset disabled={locked} className="contents">
@@ -59,26 +56,28 @@ export function SettingsForm({ slug, id, values, locked }: { slug: string; id: s
           <input name="timezone" defaultValue={values.timezone} className={`${inputClass} max-w-52`} aria-label="Time zone" />
         </div>
         <div className="flex items-center gap-2 sm:col-span-2">
-          <Button type="submit" variant="secondary" disabled={pending || locked}>Save settings</Button>
-          <Status state={state} />
+          <SubmitButton variant="secondary" disabled={locked}>Save settings</SubmitButton>
+          <FormMessage state={state} />
         </div>
       </fieldset>
     </form>
   );
 }
 
+// People edit friendly [labels]; the stored text keeps the {{codes}}.
+const saveStepTokens: FormAction<FormState> = (prev, fd) => {
+  fd.set("body", toTokens(String(fd.get("body") ?? "")));
+  fd.set("subject", toTokens(String(fd.get("subject") ?? "")));
+  return saveStep(prev, fd);
+};
+
 export type StepValues = { id: string; subject: string | null; body: string; wait_hours: number; condition: string };
 
 export function StepForm({ slug, step, locked }: { slug: string; step: StepValues; locked: boolean }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(saveStep, undefined);
+  // An edit form: the fields already show what was saved, so keep them.
+  const { state, form } = useActionForm<FormState>(saveStepTokens, { resetOnSuccess: false });
   const inDays = step.wait_hours > 0 && step.wait_hours % 24 === 0;
   const body = useRef<HTMLTextAreaElement>(null);
-  // People edit friendly [labels]; the stored text keeps the {{codes}}.
-  const submit = (fd: FormData) => {
-    fd.set("body", toTokens(String(fd.get("body") ?? "")));
-    fd.set("subject", toTokens(String(fd.get("subject") ?? "")));
-    action(fd);
-  };
   // Drops a personal detail in at the cursor, so nobody has to type it.
   const insert = (token: string) => {
     const el = body.current;
@@ -89,7 +88,7 @@ export function StepForm({ slug, step, locked }: { slug: string; step: StepValue
     el.focus();
   };
   return (
-    <form action={submit} className="flex flex-col gap-2">
+    <form {...form} className="flex flex-col gap-2">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="step_id" value={step.id} />
       <fieldset disabled={locked} className="contents">
@@ -147,8 +146,8 @@ export function StepForm({ slug, step, locked }: { slug: string; step: StepValue
         ) : null}
         <p className="text-xs text-fg-3">Personal details are filled in for each person, as in the preview. Your address and an unsubscribe link are added at the bottom for you.</p>
         <div className="flex items-center gap-2">
-          <Button type="submit" variant="secondary" size="sm" disabled={pending || locked}>Save step</Button>
-          <Status state={state} />
+          <SubmitButton variant="secondary" size="sm" disabled={locked}>Save step</SubmitButton>
+          <FormMessage state={state} />
         </div>
       </fieldset>
     </form>
@@ -156,30 +155,30 @@ export function StepForm({ slug, step, locked }: { slug: string; step: StepValue
 }
 
 export function EnrollForm({ slug, id, filter, eligible }: { slug: string; id: string; filter: { q: string; consent: string; kind: string }; eligible: number }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(enrollContacts, undefined);
+  const { state, form } = useActionForm<FormState>(enrollContacts);
   return (
-    <form action={action} className="flex flex-wrap items-center gap-2">
+    <form {...form} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="q" value={filter.q} />
       <input type="hidden" name="consent" value={filter.consent} />
       <input type="hidden" name="kind" value={filter.kind} />
-      <Button type="submit" disabled={pending || eligible === 0}>
+      <SubmitButton disabled={eligible === 0}>
         Add {eligible} eligible {eligible === 1 ? "person" : "people"}
-      </Button>
-      <Status state={state} />
+      </SubmitButton>
+      <FormMessage state={state} />
     </form>
   );
 }
 
 export function ActivateForm({ slug, id, label }: { slug: string; id: string; label: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(requestActivation, undefined);
+  const { state, form } = useActionForm<FormState>(requestActivation);
   return (
-    <form action={action} className="flex flex-wrap items-center gap-2">
+    <form {...form} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={id} />
-      <Button type="submit" size="sm" disabled={pending}><IconCheck /> {label}</Button>
-      <Status state={state} />
+      <SubmitButton size="sm" icon={<IconCheck />}>{label}</SubmitButton>
+      <FormMessage state={state} />
     </form>
   );
 }

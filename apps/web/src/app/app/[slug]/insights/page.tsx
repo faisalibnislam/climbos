@@ -4,7 +4,8 @@ import { Suspense, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { analyseFeedback, plainSummary, SEGMENTS, type FeedbackAnalysis, type Segment } from "@climbos/insights";
 import { deleteFeedback } from "@/app/insights-actions";
-import { Button, ButtonLink, Card, Disclosure, EmptyState, Eyebrow, Pill, Tooltip, segmentActiveClass, segmentItemClass, segmentListClass } from "@/components/ui";
+import { ButtonLink, Card, Disclosure, EmptyState, Eyebrow, Pill, Tooltip, segmentActiveClass, segmentItemClass, segmentListClass } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
 import { IconArrowRight, IconChat, IconCoins, IconTrend, IconUsers, IconX } from "@/components/icons";
 import { ANALYSIS_ROWS, isFeedbackSource, monthLabel, percent, sentimentScore, sentimentTone, SOURCE_LABELS, type CustomerSnapshot } from "@/lib/insights";
 import { formatMoney, isCommerceProvider, isoDay, PROVIDER_LABELS } from "@/lib/money";
@@ -237,7 +238,7 @@ async function FeedbackView({ slug, workspaceId, canEdit }: { slug: string; work
                   <form action={deleteFeedback}>
                     <input type="hidden" name="slug" value={slug} />
                     <input type="hidden" name="id" value={r.id} />
-                    <Button type="submit" variant="ghost" size="sm" aria-label="Delete this feedback" title="Delete"><IconX /></Button>
+                    <SubmitButton variant="ghost" size="sm" aria-label="Delete this feedback" title="Delete" icon={<IconX />} />
                   </form>
                 ) : null}
               </div>

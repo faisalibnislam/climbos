@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import {
   COPY_LIMITS,
   COUNTRIES,
@@ -20,7 +20,9 @@ import {
 } from "@climbos/ads";
 import { saveCampaign } from "@/app/ads-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Card, Checkbox, DatePicker, Field, inputClass, NumberInput, Radio, RadioGroup, Select, textareaClass } from "@/components/ui";
+import { FormMessage, useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { Card, Checkbox, DatePicker, Field, inputClass, NumberInput, Radio, RadioGroup, Select, textareaClass } from "@/components/ui";
 import { checkCampaign, PLATFORM_SHORT, type AccountOption, type CampaignInput } from "@/lib/ads";
 
 type Props = {
@@ -28,6 +30,8 @@ type Props = {
   accounts: AccountOption[];
   monthlyCap: { minor: number; currency: string } | null;
   initial?: CampaignInput;
+  /** The saved answers to the special ad category questions, when editing. */
+  specialCategories?: Partial<Record<SpecialKey, "yes" | "no">>;
 };
 
 const lines = (t: string) => t.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -67,8 +71,12 @@ const SPECIAL_CATEGORIES = [
   ["social_issues", "Is it about social issues, elections or politics?"],
 ] as const;
 
-export function CampaignBuilder({ slug, accounts, monthlyCap, initial }: Props) {
-  const [state, action, pending] = useActionState<FormState, FormData>(saveCampaign, undefined);
+type SpecialKey = (typeof SPECIAL_CATEGORIES)[number][0];
+
+export function CampaignBuilder({ slug, accounts, monthlyCap, initial, specialCategories }: Props) {
+  // An edit form: everything is kept in state, so it stays as it is after a save.
+  const { state, form } = useActionForm<FormState>(saveCampaign, { resetOnSuccess: false });
+  const [special, setSpecial] = useState<Partial<Record<SpecialKey, string>>>(() => ({ ...specialCategories }));
   const first = initial?.creatives[0];
   const [accountId, setAccountId] = useState(initial?.adAccountId ?? accounts[0]?.id ?? "");
   const account = accounts.find((a) => a.id === accountId);
@@ -132,7 +140,7 @@ export function CampaignBuilder({ slug, accounts, monthlyCap, initial }: Props) 
   const scheduled = input.dailyBudgetMinor && input.startAt && input.endAt ? scheduledSpendMinor(input.dailyBudgetMinor, new Date(input.startAt), new Date(input.endAt)) : 0;
 
   return (
-    <form action={action} className="grid gap-5 lg:grid-cols-[1fr_320px]">
+    <form {...form} className="grid gap-5 lg:grid-cols-[1fr_320px]">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="payload" value={JSON.stringify(input)} />
       <div className="flex flex-col gap-5">
@@ -172,7 +180,14 @@ export function CampaignBuilder({ slug, accounts, monthlyCap, initial }: Props) 
           {SPECIAL_CATEGORIES.map(([key, question]) => (
             <fieldset key={key} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
               <legend className="mb-1 w-full text-[13px]">{question}</legend>
-              <RadioGroup name={`special_${key}`} required orientation="horizontal" aria-label={question}>
+              <RadioGroup
+                name={`special_${key}`}
+                value={special[key] ?? ""}
+                onValueChange={(v) => setSpecial((a) => ({ ...a, [key]: v }))}
+                required
+                orientation="horizontal"
+                aria-label={question}
+              >
                 <Radio value="no" label="No" />
                 <Radio value="yes" label="Yes" />
               </RadioGroup>
@@ -320,12 +335,10 @@ export function CampaignBuilder({ slug, accounts, monthlyCap, initial }: Props) 
             </ul>
           ) : null}
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" name="intent" value="save" variant="secondary" disabled={pending}>Save draft</Button>
-            <Button type="submit" name="intent" value="request" disabled={pending || check.errors.length > 0}>Ask the owner to approve</Button>
+            <SubmitButton name="intent" value="save" variant="secondary">Save draft</SubmitButton>
+            <SubmitButton name="intent" value="request" disabled={check.errors.length > 0}>Ask the owner to approve</SubmitButton>
           </div>
-          <p className="text-xs text-fg-3">
-            {state?.error ? <span role="alert" className="text-red">{state.error}</span> : state?.ok ? <span className="text-sage">{state.ok}</span> : "Only the workspace owner can approve spend. Changing anything afterwards cancels the approval."}
-          </p>
+          <FormMessage state={state} idle="Only the workspace owner can approve spend. Changing anything afterwards cancels the approval." />
         </Card>
       </aside>
     </form>

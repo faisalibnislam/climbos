@@ -1,26 +1,20 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { AD_CURRENCIES } from "@climbos/ads";
 import { addAdAccount, addConnectedAdAccount, changeBudget, disconnectAdConnection, refreshAdConnection, resumeCampaign, setSpendCap } from "@/app/ads-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Field, inputClass, Select, useConfirmSubmit } from "@/components/ui";
+import { FormMessage, useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { Field, inputClass, Select } from "@/components/ui";
 
 const CURRENCY_OPTIONS = AD_CURRENCIES.map((c) => ({ value: c, label: c }));
 
-function Status({ state, idle }: { state: FormState; idle?: string }) {
-  return (
-    <p className="text-xs text-fg-3">
-      {state?.error ? <span role="alert" className="text-red">{state.error}</span> : state?.ok ? <span className="text-sage">{state.ok}</span> : idle}
-    </p>
-  );
-}
-
 export function AdAccountForm({ slug }: { slug: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(addAdAccount, undefined);
+  const { state, form } = useActionForm<FormState>(addAdAccount);
   const [platform, setPlatform] = useState<"meta" | "google">("meta");
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form {...form} className="flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Platform">
@@ -59,17 +53,17 @@ export function AdAccountForm({ slug }: { slug: string }) {
         )}
       </div>
       <div className="flex items-center gap-3">
-        <Button type="submit" variant="secondary" disabled={pending}>Add ad account</Button>
-        <Status state={state} />
+        <SubmitButton variant="secondary">Add ad account</SubmitButton>
+        <FormMessage state={state} />
       </div>
     </form>
   );
 }
 
 export function SpendCapForm({ slug, cap, isOwner }: { slug: string; cap: { minor: number; currency: string } | null; isOwner: boolean }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(setSpendCap, undefined);
+  const { state, form } = useActionForm<FormState>(setSpendCap);
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form {...form} className="flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Most you'll spend on ads in a month">
@@ -78,17 +72,17 @@ export function SpendCapForm({ slug, cap, isOwner }: { slug: string; cap: { mino
         <Field label="Currency">
           <Select name="currency" className="w-28" defaultValue={cap?.currency ?? "GBP"} options={CURRENCY_OPTIONS} />
         </Field>
-        <Button type="submit" variant="secondary" disabled={pending}>Save cap</Button>
+        <SubmitButton variant="secondary">Save cap</SubmitButton>
       </div>
-      <Status state={state} idle={isOwner ? "climbOS pauses campaigns before this month's spend can pass it." : "Only the owner can set or raise the cap; you can lower it."} />
+      <FormMessage state={state} idle={isOwner ? "climbOS pauses campaigns before this month's spend can pass it." : "Only the owner can set or raise the cap; you can lower it."} />
     </form>
   );
 }
 
 export function BudgetForm({ slug, id, currency, daily, cap }: { slug: string; id: string; currency: string; daily: number; cap: number }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(changeBudget, undefined);
+  const { state, form } = useActionForm<FormState>(changeBudget);
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form {...form} className="flex flex-col gap-2">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="currency" value={currency} />
@@ -99,21 +93,21 @@ export function BudgetForm({ slug, id, currency, daily, cap }: { slug: string; i
         <Field label={`Total cap (${currency})`}>
           <input name="cap" className={`${inputClass} max-w-32`} inputMode="decimal" defaultValue={(cap / 100).toFixed(2)} />
         </Field>
-        <Button type="submit" variant="secondary" disabled={pending}>Change budget</Button>
+        <SubmitButton variant="secondary">Change budget</SubmitButton>
       </div>
-      <Status state={state} idle="Lowering applies at once. Raising either amount needs the owner's approval." />
+      <FormMessage state={state} idle="Lowering applies at once. Raising either amount needs the owner's approval." />
     </form>
   );
 }
 
 export function ResumeForm({ slug, id }: { slug: string; id: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(resumeCampaign, undefined);
+  const { state, form } = useActionForm<FormState>(resumeCampaign);
   return (
-    <form action={action} className="flex items-center gap-3">
+    <form {...form} className="flex items-center gap-3">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={id} />
-      <Button type="submit" variant="secondary" disabled={pending}>Resume</Button>
-      <Status state={state} />
+      <SubmitButton variant="secondary">Resume</SubmitButton>
+      <FormMessage state={state} />
     </form>
   );
 }
@@ -144,9 +138,9 @@ export function ConnectedAccountForm({
   choice: ConnectedChoice;
   pages: { id: string; name: string }[];
 }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(addConnectedAdAccount, undefined);
+  const { state, form } = useActionForm<FormState>(addConnectedAdAccount);
   return (
-    <form action={action} className="flex flex-col gap-2 py-3">
+    <form {...form} className="flex flex-col gap-2 py-3">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="connection_id" value={connectionId} />
       <input type="hidden" name="external_account_id" value={choice.id} />
@@ -190,8 +184,8 @@ export function ConnectedAccountForm({
             </div>
           ) : null}
           <div className="flex items-center gap-3">
-            <Button type="submit" variant="secondary" size="sm" disabled={pending}>{choice.added ? "Update and link" : "Add this account"}</Button>
-            <Status state={state} idle={choice.added ? "Already added; saving links it to this connection." : undefined} />
+            <SubmitButton variant="secondary" size="sm">{choice.added ? "Update and link" : "Add this account"}</SubmitButton>
+            <FormMessage state={state} idle={choice.added ? "Already added; saving links it to this connection." : undefined} />
           </div>
         </>
       )}
@@ -200,34 +194,32 @@ export function ConnectedAccountForm({
 }
 
 export function ConnectionActions({ slug, id, label }: { slug: string; id: string; label: string }) {
-  const [refreshState, refreshAction, refreshing] = useActionState<FormState, FormData>(refreshAdConnection, undefined);
-  const [state, action, pending] = useActionState<FormState, FormData>(disconnectAdConnection, undefined);
-  const confirmDisconnect = useConfirmSubmit(
-    useMemo(
-      () => ({
-        title: `Disconnect ${label}?`,
-        body: "Its ad accounts stay listed, but nothing can launch until you connect again.",
-        confirmLabel: "Disconnect",
-        destructive: true,
-      }),
-      [label],
-    ),
+  const refresh = useActionForm<FormState>(refreshAdConnection);
+  const confirmDisconnect = useMemo(
+    () => ({
+      title: `Disconnect ${label}?`,
+      body: "Its ad accounts stay listed, but nothing can launch until you connect again.",
+      confirmLabel: "Disconnect",
+      destructive: true,
+    }),
+    [label],
   );
+  const { state, form } = useActionForm<FormState>(disconnectAdConnection, { confirm: confirmDisconnect });
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-2">
-        <form action={refreshAction}>
+        <form {...refresh.form}>
           <input type="hidden" name="slug" value={slug} />
           <input type="hidden" name="id" value={id} />
-          <Button type="submit" variant="secondary" size="sm" disabled={refreshing}>Refresh list</Button>
+          <SubmitButton variant="secondary" size="sm">Refresh list</SubmitButton>
         </form>
-        <form action={action} onSubmit={confirmDisconnect}>
+        <form {...form}>
           <input type="hidden" name="slug" value={slug} />
           <input type="hidden" name="id" value={id} />
-          <Button type="submit" variant="secondary" size="sm" disabled={pending}>Disconnect</Button>
+          <SubmitButton variant="secondary" size="sm">Disconnect</SubmitButton>
         </form>
       </div>
-      <Status state={state?.error || state?.ok ? state : refreshState} />
+      <FormMessage state={state?.error || state?.ok ? state : refresh.state} />
     </div>
   );
 }

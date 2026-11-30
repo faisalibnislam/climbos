@@ -1,9 +1,11 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { COMPANY_FIELDS, PEOPLE_FIELDS, guessMapping, parseCsv, type ColumnMapping, type ImportKind } from "@climbos/leads/csv";
 import { importCsv, type ImportState } from "@/app/leads-enrich-actions";
-import { Button, Checkbox, Disclosure, FileDrop, Radio, RadioGroup, Select, segmentActiveClass, segmentItemClass, segmentListClass } from "@/components/ui";
+import { useActionForm, FormMessage } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { Checkbox, Disclosure, FileDrop, Radio, RadioGroup, Select, segmentActiveClass, segmentItemClass, segmentListClass } from "@/components/ui";
 import { IMPORT_ATTESTATION } from "@/lib/lead-import";
 import { ImportJob } from "./import-job";
 
@@ -33,7 +35,7 @@ const FIELD_LABEL: Record<string, string> = {
 };
 
 export function ImportForm({ slug }: { slug: string }) {
-  const [state, action, pending] = useActionState<ImportState, FormData>(importCsv, undefined);
+  const { state, form } = useActionForm<ImportState>(importCsv);
   const [kind, setKind] = useState<ImportKind>("companies");
   const [file, setFile] = useState<{ name: string; text: string; rows: string[][] } | null>(null);
   const [mapping, setMapping] = useState<ColumnMapping>({});
@@ -75,7 +77,7 @@ export function ImportForm({ slug }: { slug: string }) {
   const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
 
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form {...form} className="flex flex-col gap-4">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="csv" value={file?.text ?? ""} />
@@ -189,13 +191,13 @@ export function ImportForm({ slug }: { slug: string }) {
             </>
           ) : null}
           <div className="flex items-center gap-3">
-            <Button type="submit" disabled={pending}>{pending ? "Importing…" : `Import ${kind}`}</Button>
+            <SubmitButton pendingLabel="Importing…">{`Import ${kind}`}</SubmitButton>
             <span className="text-xs text-fg-3">{file.name}</span>
           </div>
         </div>
       ) : null}
 
-      {state?.error ? <p className="text-xs text-red">{state.error}</p> : null}
+      <FormMessage state={{ error: state?.error }} />
       {state?.ok ? (
         <div className="flex flex-col gap-1 rounded-lg border border-line p-3 text-[13px]">
           <p className="text-sage">{state.ok}{kind === "people" && state.withConsent !== undefined ? ` ${state.withConsent} with consent stated in the file; the rest have none.` : ""}</p>

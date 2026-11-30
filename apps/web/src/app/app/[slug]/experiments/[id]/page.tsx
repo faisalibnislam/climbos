@@ -4,7 +4,8 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { analyseExperiment, type Analysis, type VariationCounts } from "@climbos/experiments";
 import { deleteDraftExperiment, requestExperimentStart } from "@/app/experiment-actions";
-import { Button, ButtonLink, Card, InfoTip, Pill } from "@/components/ui";
+import { ButtonLink, Card, InfoTip, Pill } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
 import { IconArrowRight, IconFlask } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -119,7 +120,7 @@ async function ExperimentContent({ params }: { params: Promise<{ slug: string; i
             <form action={deleteDraftExperiment}>
               <input type="hidden" name="slug" value={slug} />
               <input type="hidden" name="id" value={e.id} />
-              <Button variant="ghost" size="sm" type="submit">Delete draft</Button>
+              <SubmitButton variant="ghost" size="sm">Delete draft</SubmitButton>
             </form>
             {approval?.status === "pending" ? (
               <ButtonLink href={`/app/${slug}/approvals`} variant="secondary">Waiting for approval <IconArrowRight /></ButtonLink>
@@ -127,7 +128,7 @@ async function ExperimentContent({ params }: { params: Promise<{ slug: string; i
               <form action={requestExperimentStart}>
                 <input type="hidden" name="slug" value={slug} />
                 <input type="hidden" name="id" value={e.id} />
-                <Button type="submit"><IconFlask /> Ask to start</Button>
+                <SubmitButton icon={<IconFlask />}>Ask to start</SubmitButton>
               </form>
             )}
           </div>

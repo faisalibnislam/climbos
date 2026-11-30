@@ -1,9 +1,11 @@
 "use client";
 
-import { useActionState } from "react";
+import { useState } from "react";
 import type { FormState } from "@/app/actions";
 import { clearLaunchHold } from "@/app/hold-actions";
-import { Button, Card, useConfirmSubmit, type ConfirmOptions } from "@/components/ui";
+import { FormMessage, useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { Card, type ConfirmOptions } from "@/components/ui";
 
 const START_FRESH: ConfirmOptions = {
   title: "Start fresh?",
@@ -12,8 +14,11 @@ const START_FRESH: ConfirmOptions = {
 };
 
 export function LaunchHoldCard({ slug, id, isOwner, canStartFresh }: { slug: string; id: string; isOwner: boolean; canStartFresh: boolean }) {
-  const [state, clear, clearing] = useActionState<FormState, FormData>(clearLaunchHold, undefined);
-  const confirmStartFresh = useConfirmSubmit(START_FRESH);
+  // Both buttons share one result line: whichever finished last.
+  const [state, setState] = useState<FormState>(undefined);
+  const retry = useActionForm<FormState>(clearLaunchHold, { onResult: setState });
+  const fresh = useActionForm<FormState>(clearLaunchHold, { confirm: START_FRESH, onResult: setState });
+  const clearing = retry.pending || fresh.pending;
   return (
     <Card className="flex flex-col gap-3 p-5 text-[13px]">
       <div className="flex flex-col gap-1">
@@ -24,21 +29,20 @@ export function LaunchHoldCard({ slug, id, isOwner, canStartFresh }: { slug: str
       </div>
       {isOwner ? (
         <div className="flex flex-wrap items-center gap-2">
-          <form action={clear}>
+          <form {...retry.form}>
             <input type="hidden" name="slug" value={slug} />
             <input type="hidden" name="id" value={id} />
-            <Button type="submit" disabled={clearing}>{clearing ? "Working…" : "Try the launch again"}</Button>
+            <SubmitButton disabled={clearing}>Try the launch again</SubmitButton>
           </form>
           {canStartFresh ? (
-            <form action={clear} onSubmit={confirmStartFresh}>
+            <form {...fresh.form}>
               <input type="hidden" name="slug" value={slug} />
               <input type="hidden" name="id" value={id} />
               <input type="hidden" name="forget" value="yes" />
-              <Button type="submit" variant="secondary" disabled={clearing}>Start fresh</Button>
+              <SubmitButton variant="secondary" disabled={clearing}>Start fresh</SubmitButton>
             </form>
           ) : null}
-          {state?.ok ? <span className="text-xs text-sage">{state.ok}</span> : null}
-          {state?.error ? <span className="text-xs text-red">{state.error}</span> : null}
+          <FormMessage state={state} />
         </div>
       ) : (
         <p className="text-fg-3">Ask the workspace owner to check the ad account and restart the launch.</p>

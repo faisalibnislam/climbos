@@ -10,7 +10,7 @@ import { isMissingColumn, MAX_BRAND_COLORS, normaliseColor, validTimeZone } from
 import { pathWorkspace } from "@/lib/content-media";
 import { slugify, workspaceBySlug } from "@/lib/workspaces";
 import type { SaveResult } from "@/lib/autosave";
-import type { FormValues } from "@/lib/form-values";
+import { withValues, type FormValues } from "@/lib/form-values";
 
 /**
  * What a form action returns. `values` echoes what was typed when the action
@@ -54,11 +54,11 @@ export async function createWorkspace(_: FormState, fd: FormData): Promise<FormS
   const rawUrl = text(fd, "website", 300);
   const model = text(fd, "business_model", 40);
   const goal = text(fd, "goal", 300);
-  if (!name) return { error: "Give your workspace a name, usually your business name." };
+  if (!name) return withValues(fd, { error: "Give your workspace a name, usually your business name." });
   const website = normaliseUrl(rawUrl);
-  if (rawUrl && !website) return { error: "That website address doesn't look right. Try something like acme.com." };
+  if (rawUrl && !website) return withValues(fd, { error: "That website address doesn't look right. Try something like acme.com." });
   const sender = senderFields(fd);
-  if ("error" in sender) return sender;
+  if ("error" in sender) return withValues(fd, sender);
 
   const supabase = await createClient();
   let slug = slugify(name);
@@ -67,9 +67,9 @@ export async function createWorkspace(_: FormState, fd: FormData): Promise<FormS
     const { data, error } = await supabase.rpc("create_workspace", { ws_name: name, ws_slug: slug });
     if (!error) workspaceId = data as string;
     else if (error.code === "23505") slug = `${slugify(name).slice(0, 34)}-${randomBytes(2).toString("hex")}`;
-    else return { error: "We couldn't create the workspace. Please try again." };
+    else return withValues(fd, { error: "We couldn't create the workspace. Please try again." });
   }
-  if (!workspaceId) return { error: "We couldn't find a free web address for this workspace. Try a different name." };
+  if (!workspaceId) return withValues(fd, { error: "We couldn't find a free web address for this workspace. Try a different name." });
 
   const base = {
     website_url: website,

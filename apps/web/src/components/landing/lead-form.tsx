@@ -1,8 +1,10 @@
 "use client";
 
-import { useActionState, useId } from "react";
+import { useId } from "react";
 import { submitLandingForm } from "@/app/page-actions";
 import type { FormState } from "@/app/actions";
+import { useActionForm } from "@/components/action-form";
+import { valueOf } from "@/lib/form-values";
 import { Section, type Tone } from "./blocks";
 
 export type LeadFormProps = {
@@ -40,7 +42,11 @@ export function LeadForm({
   ...p
 }: LeadFormProps & { id: string; ws?: string; page?: string; consent: string; marketing?: string; preview: boolean }) {
   const privacy = p.privacyUrl && /^https:\/\/[^\s<>"]+$/.test(p.privacyUrl.trim()) ? p.privacyUrl.trim() : null;
-  const [state, action, pending] = useActionState<FormState, FormData>(submitLandingForm, undefined);
+  // Keeps what was typed when sending fails, also without JavaScript (the action echoes it).
+  const { state, pending, values, form } = useActionForm<FormState>(submitLandingForm, {
+    onSubmit: preview ? (e) => e.preventDefault() : undefined,
+  });
+  const echo = (name: string) => valueOf(values, name) ?? "";
   const uid = useId();
   const f = (name: string) => `${uid}-${name}`;
 
@@ -57,8 +63,7 @@ export function LeadForm({
           </p>
         ) : (
           <form
-            action={action}
-            onSubmit={preview ? (e) => e.preventDefault() : undefined}
+            {...form}
             className="relative flex flex-col gap-4 rounded-xl bg-white p-5 text-neutral-900 shadow-sm ring-1 ring-neutral-200 sm:p-6"
           >
             <input type="hidden" name="ws" value={ws ?? ""} />
@@ -74,25 +79,25 @@ export function LeadForm({
             {p.showName ? (
               <div className="flex flex-col gap-1.5">
                 <label htmlFor={f("name")} className="text-sm font-medium">Name</label>
-                <input id={f("name")} name="name" autoComplete="name" maxLength={200} className={field} />
+                <input id={f("name")} name="name" defaultValue={echo("name")} autoComplete="name" maxLength={200} className={field} />
               </div>
             ) : null}
             <div className="flex flex-col gap-1.5">
               <label htmlFor={f("email")} className="text-sm font-medium">Email</label>
-              <input id={f("email")} name="email" type="email" required autoComplete="email" maxLength={254} className={field} />
+              <input id={f("email")} name="email" defaultValue={echo("email")} type="email" required autoComplete="email" maxLength={254} className={field} />
             </div>
             {p.showPhone ? (
               <div className="flex flex-col gap-1.5">
                 <label htmlFor={f("phone")} className="text-sm font-medium">
                   Phone <span className="font-normal text-neutral-500">(optional)</span>
                 </label>
-                <input id={f("phone")} name="phone" type="tel" autoComplete="tel" maxLength={40} className={field} />
+                <input id={f("phone")} name="phone" defaultValue={echo("phone")} type="tel" autoComplete="tel" maxLength={40} className={field} />
               </div>
             ) : null}
             {p.showMessage ? (
               <div className="flex flex-col gap-1.5">
                 <label htmlFor={f("message")} className="text-sm font-medium">Message</label>
-                <textarea id={f("message")} name="message" rows={4} maxLength={5000} className={`${field} py-2.5`} />
+                <textarea id={f("message")} name="message" defaultValue={echo("message")} rows={4} maxLength={5000} className={`${field} py-2.5`} />
               </div>
             ) : null}
             <label className="flex items-start gap-3 text-sm leading-snug text-neutral-700">

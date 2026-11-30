@@ -1,19 +1,15 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import type { FormState } from "@/app/actions";
 import { addFeedback, buildSegments, importFeedback, type SegmentsState } from "@/app/insights-actions";
-import { Button, DatePicker, ErrorText, Field, FileDrop, InfoTip, Select, Tabs, inputClass, textareaClass } from "@/components/ui";
+import { FormMessage, useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { DatePicker, Field, FileDrop, InfoTip, Select, Tabs, inputClass, textareaClass } from "@/components/ui";
 import { FEEDBACK_SOURCES, SOURCE_LABELS } from "@/lib/insights";
 import { useJobForm } from "@/lib/use-job-form";
 import { JobProgressPanel } from "@/components/progress";
 import { JOB_STAGES } from "@/lib/job-stages";
-
-function Status({ state }: { state: FormState }) {
-  if (state?.error) return <ErrorText>{state.error}</ErrorText>;
-  if (state?.ok) return <p className="text-xs text-sage" role="status">{state.ok}</p>;
-  return null;
-}
 
 function SourceSelect({ defaultValue = "review", "aria-label": ariaLabel }: { defaultValue?: string; "aria-label"?: string }) {
   return <Select name="source" defaultValue={defaultValue} aria-label={ariaLabel} options={FEEDBACK_SOURCES.map((s) => ({ value: s, label: SOURCE_LABELS[s] }))} />;
@@ -33,9 +29,9 @@ export function FeedbackInput({ slug, today, timeZone }: { slug: string; today: 
 }
 
 export function AddFeedbackForm({ slug, today, timeZone }: { slug: string; today: string; timeZone?: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(addFeedback, undefined);
+  const { state, form } = useActionForm<FormState>(addFeedback);
   return (
-    <form action={action} className="@container flex flex-col gap-3">
+    <form {...form} className="@container flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
       <Field label="What the customer said" hint="A review, survey answer, support message or something said in person.">
         <textarea name="text" required maxLength={10000} rows={3} placeholder="“Lovely coffee, but delivery took a week.”" className={textareaClass} />
@@ -53,24 +49,23 @@ export function AddFeedbackForm({ slug, today, timeZone }: { slug: string; today
         </Field>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={pending}>{pending ? "Adding…" : "Add feedback"}</Button>
-        <Status state={state} />
+        <SubmitButton>Add feedback</SubmitButton>
+        <FormMessage state={state} />
       </div>
     </form>
   );
 }
 
 export function ImportFeedbackForm({ slug }: { slug: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(importFeedback, undefined);
   // Forget the chosen file once an import goes through.
   const [fileKey, setFileKey] = useState(0);
-  const [seen, setSeen] = useState(state);
-  if (state !== seen) {
-    setSeen(state);
-    if (state?.ok) setFileKey((k) => k + 1);
-  }
+  const { state, form } = useActionForm<FormState>(importFeedback, {
+    onResult: (s) => {
+      if (s?.ok) setFileKey((k) => k + 1);
+    },
+  });
   return (
-    <form action={action} className="@container flex flex-col gap-3">
+    <form {...form} className="@container flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
       <p className="flex items-center gap-1.5 text-xs text-fg-3">
         Paste rows or upload a CSV of reviews, survey answers or tickets. Repeats are skipped.
@@ -93,32 +88,32 @@ export function ImportFeedbackForm({ slug }: { slug: string }) {
         <Field label="Source for rows without one" className="w-full @md:w-56">
           <SourceSelect />
         </Field>
-        <Button type="submit" variant="secondary" disabled={pending}>{pending ? "Importing…" : "Import feedback"}</Button>
-        <Status state={state} />
+        <SubmitButton variant="secondary">Import feedback</SubmitButton>
+        <FormMessage state={state} />
       </div>
     </form>
   );
 }
 
 export function BuildSegmentsForm({ slug, id, rebuild }: { slug: string; id: string; rebuild: boolean }) {
-  const [built, action, submitting] = useActionState<SegmentsState, FormData>(buildSegments, undefined);
+  const { state: built, pending: submitting, form } = useActionForm<SegmentsState>(buildSegments);
   // With the worker on, the action returns a job request; follow it until the segments are saved.
   const job = useJobForm(built);
   const pending = submitting || job.waiting;
   const state: FormState = built ? { ok: job.ok, error: job.error } : undefined;
   return (
-    <form action={action} className="flex flex-wrap items-center gap-3">
+    <form {...form} className="flex flex-wrap items-center gap-3">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={id} />
-      <Button type="submit" variant={rebuild ? "secondary" : "primary"} size="sm" disabled={pending}>
-        {pending ? "Reading orders…" : rebuild ? "Rebuild segments" : "Build segments"}
-      </Button>
+      <SubmitButton variant={rebuild ? "secondary" : "primary"} size="sm" pending={pending} pendingLabel="Reading orders…">
+        {rebuild ? "Rebuild segments" : "Build segments"}
+      </SubmitButton>
       {job.waiting ? (
         <div className="basis-full sm:max-w-md">
           <JobProgressPanel job={job.job} title="Building customer segments" stages={JOB_STAGES.commerce_sync} compact />
         </div>
       ) : (
-        <Status state={state} />
+        <FormMessage state={state} />
       )}
     </form>
   );

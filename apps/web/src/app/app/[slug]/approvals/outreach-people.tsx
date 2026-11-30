@@ -1,8 +1,10 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { editOutreachEmail, removeOutreachPerson } from "@/app/outreach-actions";
 import type { FormState } from "@/app/actions";
+import { useActionForm, FormMessage } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
 import { inputClass, textareaClass } from "@/components/ui";
 
 export type OutreachPerson = { id: string; name: string; email: string; company: string | null; subject: string; body: string; own: boolean; sendAfter: string | null };
@@ -29,8 +31,13 @@ export function OutreachPeople({ slug, people, canEdit }: { slug: string; people
 
 function Person({ slug, p, canEdit }: { slug: string; p: OutreachPerson; canEdit: boolean }) {
   const [editing, setEditing] = useState(false);
-  const [saved, save, saving] = useActionState<FormState, FormData>(editOutreachEmail, undefined);
-  const [removed, remove, removing] = useActionState<FormState, FormData>(removeOutreachPerson, undefined);
+  // The editor closes once the email is saved; after an error it stays open with what was typed.
+  const { state: saved, form: saveForm } = useActionForm<FormState>(editOutreachEmail, {
+    onResult: (s) => {
+      if (!s?.error) setEditing(false);
+    },
+  });
+  const { state: removed, pending: removing, form: removeForm } = useActionForm<FormState>(removeOutreachPerson);
   const error = saved?.error ?? removed?.error;
   return (
     <li className="flex flex-col gap-1.5 rounded-[8px] border border-line bg-surface p-2.5 text-xs">
@@ -43,10 +50,7 @@ function Person({ slug, p, canEdit }: { slug: string; p: OutreachPerson; canEdit
       </div>
       {editing ? (
         <form
-          action={(fd) => {
-            save(fd);
-            setEditing(false);
-          }}
+          {...saveForm}
           noValidate
           className="flex flex-col gap-1.5"
         >
@@ -55,9 +59,7 @@ function Person({ slug, p, canEdit }: { slug: string; p: OutreachPerson; canEdit
           <input name="subject" defaultValue={p.subject} maxLength={200} aria-label="Subject" className={inputClass} />
           <textarea name="body" defaultValue={p.body} maxLength={5000} rows={7} aria-label="Email" className={textareaClass} />
           <div className="flex gap-2">
-            <button type="submit" disabled={saving} className="inline-flex h-7 items-center rounded-[8px] bg-lime px-2.5 font-medium text-lime-ink hover:bg-lime-hover">
-              {saving ? "Saving…" : "Save email"}
-            </button>
+            <SubmitButton size="sm">Save email</SubmitButton>
             <button type="button" onClick={() => setEditing(false)} className="inline-flex h-7 items-center rounded-[8px] border border-line-2 px-2.5 hover:bg-surface-2">
               Cancel
             </button>
@@ -73,7 +75,7 @@ function Person({ slug, p, canEdit }: { slug: string; p: OutreachPerson; canEdit
               <button type="button" onClick={() => setEditing(true)} className="font-medium text-sage hover:text-fg">
                 Edit
               </button>
-              <form action={remove}>
+              <form {...removeForm}>
                 <input type="hidden" name="slug" value={slug} />
                 <input type="hidden" name="item_id" value={p.id} />
                 <button type="submit" disabled={removing} className="text-fg-3 hover:text-red">
@@ -84,7 +86,7 @@ function Person({ slug, p, canEdit }: { slug: string; p: OutreachPerson; canEdit
           ) : null}
         </>
       )}
-      {error ? <p role="alert" className="text-red">{error}</p> : null}
+      <FormMessage state={{ error }} />
       {saved?.ok && !editing ? <p className="text-sage">Saved. The request was renewed with your change.</p> : null}
     </li>
   );

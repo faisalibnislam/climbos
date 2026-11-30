@@ -8,6 +8,7 @@ import { expireLandingPages } from "@/lib/landing-cache";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { createPublicClient } from "@/lib/supabase/public";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { withValues } from "@/lib/form-values";
 import { workspaceBySlug } from "@/lib/workspaces";
 import {
   findBlock,
@@ -191,17 +192,17 @@ export async function submitLandingForm(_: FormState, fd: FormData): Promise<For
   if (s(fd, "company_website", 200)) return { ok: "Thanks, we've got your message." };
 
   const live = await publishedPage(wsSlug, page);
-  if (!live) return { error: "This page isn't taking responses right now." };
+  if (!live) return withValues(fd, { error: "This page isn't taking responses right now." });
   // The form's settings and consent wording come from the approved page, not the browser.
   const block = findBlock(live.data, s(fd, "block", 80), "LeadForm");
-  if (!block) return { error: "This form has changed. Reload the page and try again." };
+  if (!block) return withValues(fd, { error: "This form has changed. Reload the page and try again." });
   const props = block.props as Record<string, unknown>;
 
   const fields: Record<string, string> = { email: s(fd, "email", 254) };
   if (props.showName) fields.name = s(fd, "name", 200);
   if (props.showPhone) fields.phone = s(fd, "phone", 40);
   if (props.showMessage) fields.message = s(fd, "message", 5000);
-  if (!fields.email) return { error: "Enter your email address." };
+  if (!fields.email) return withValues(fd, { error: "Enter your email address." });
   const enquiryConsent = fd.get("consent") === "on";
   const marketingConsent = fd.get("marketing") === "on";
 
@@ -211,7 +212,7 @@ export async function submitLandingForm(_: FormState, fd: FormData): Promise<For
   // Only the server submits forms (service role; anon can't call it). The database reads the
   // consent wording from the published page itself and records what the person agreed to.
   const admin = createAdminClient();
-  if (!admin) return { error: "This page isn't taking responses right now." };
+  if (!admin) return withValues(fd, { error: "This page isn't taking responses right now." });
   const { error } = await admin.rpc("submit_landing_form", {
     ws_slug: wsSlug,
     page_slug: page,
@@ -221,7 +222,7 @@ export async function submitLandingForm(_: FormState, fd: FormData): Promise<For
     marketing_consent: marketingConsent,
     ua_hash: uaHash,
   });
-  if (error) return { error: dbError(error.message, "We couldn't send that. Please try again.") };
+  if (error) return withValues(fd, { error: dbError(error.message, "We couldn't send that. Please try again.") });
   const thanks = typeof props.successMessage === "string" && props.successMessage.trim() ? props.successMessage.trim() : "Thanks, we'll be in touch soon.";
   return { ok: thanks.slice(0, 500) };
 }

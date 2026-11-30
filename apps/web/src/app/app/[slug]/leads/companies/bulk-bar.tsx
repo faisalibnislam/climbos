@@ -1,8 +1,6 @@
 "use client";
 
 import {
-  startTransition,
-  useActionState,
   useEffect,
   useState,
   useSyncExternalStore,
@@ -14,7 +12,9 @@ import {
   enrichSelected,
   type BulkState,
 } from "@/app/leads-enrich-actions";
-import { Button, Checkbox, inputClass } from "@/components/ui";
+import { useActionForm, FormMessage } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { Checkbox, inputClass } from "@/components/ui";
 import { IconSpark } from "@/components/icons";
 import { useJobRequest } from "@/lib/use-job-request";
 import { JobProgressPanel } from "@/components/progress";
@@ -128,6 +128,14 @@ function JobLine({ requestId }: { requestId: string }) {
   return null;
 }
 
+type Bulk = { enrich: BulkState; list: BulkState };
+
+/** Runs the button that was pressed (its name/value "bulk" says which), keeping each one's result. */
+async function runBulk(prev: Bulk, fd: FormData): Promise<Bulk> {
+  if (fd.get("bulk") === "list") return { ...prev, list: await addSelectedToList(prev.list, fd) };
+  return { ...prev, enrich: await enrichSelected(prev.enrich, fd) };
+}
+
 export function BulkBar({
   slug,
   workerOn,
@@ -137,49 +145,45 @@ export function BulkBar({
   workerOn: boolean;
   inlineMax: number;
 }) {
-  const [enrichState, enrich, enriching] = useActionState<BulkState, FormData>(
-    enrichSelected,
-    undefined,
-  );
-  const [listState, addToList, adding] = useActionState<BulkState, FormData>(
-    addSelectedToList,
-    undefined,
-  );
-  useSelection();
-  const count = picked.size;
   // Show the result of whichever button was used last.
   const [last, setLast] = useState<"enrich" | "list">("enrich");
-  const state = last === "list" ? listState : enrichState;
+  // Never reset: a reset would untick every company, and "Add to list" straight after "Enrich selected" would add nothing.
+  const { state: bulk, pending, form } = useActionForm<Bulk>(runBulk, {
+    initial: { enrich: undefined, list: undefined },
+    resetOnSuccess: false,
+    onSubmit: (e: FormEvent<HTMLFormElement>) => {
+      const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+      setLast(submitter?.value === "list" ? "list" : "enrich");
+    },
+  });
+  const enrichState = bulk.enrich;
+  const enriching = pending && last === "enrich";
+  const adding = pending && last === "list";
+  useSelection();
+  const count = picked.size;
+  const state = last === "list" ? bulk.list : enrichState;
   const tooMany = !workerOn && count > inlineMax;
-  // Submitted by hand (not a form action) so React doesn't reset the form afterwards:
-  // a reset would untick every company, and "Add to list" straight after "Enrich selected" would add nothing.
-  const submit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const submitter = (e.nativeEvent as SubmitEvent)
-      .submitter as HTMLButtonElement | null;
-    const fd = new FormData(e.currentTarget, submitter);
-    const kind = submitter?.dataset.kind === "list" ? "list" : "enrich";
-    setLast(kind);
-    startTransition(() => (kind === "list" ? addToList(fd) : enrich(fd)));
-  };
   return (
     <form
       id={BULK_FORM}
-      onSubmit={submit}
+      {...form}
       className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2"
     >
       <input type="hidden" name="slug" value={slug} />
       <span className="tnum text-xs text-fg-2">
         {count ? `${count} selected` : "Tick companies to act on them"}
       </span>
-      <Button
+      <SubmitButton
         size="sm"
-        type="submit"
-        data-kind="enrich"
-        disabled={!count || enriching || tooMany}
+        name="bulk"
+        value="enrich"
+        icon={<IconSpark />}
+        pendingLabel="Enriching…"
+        pending={enriching}
+        disabled={!count || tooMany}
       >
-        <IconSpark /> {enriching ? "Enriching…" : "Enrich selected"}
-      </Button>
+        Enrich selected
+      </SubmitButton>
       {tooMany ? (
         <span className="text-xs text-amber">Up to {inlineMax} at a time.</span>
       ) : null}
@@ -190,20 +194,17 @@ export function BulkBar({
         aria-label="List to add the selected companies to"
         className={`${inputClass} h-8 max-w-40`}
       />
-      <Button
+      <SubmitButton
         size="sm"
         variant="secondary"
-        type="submit"
-        data-kind="list"
-        disabled={!count || adding}
+        name="bulk"
+        value="list"
+        pending={adding}
+        disabled={!count}
       >
         Add to list
-      </Button>
-      {state?.error ? (
-        <span className="text-xs text-red">{state.error}</span>
-      ) : state?.ok ? (
-        <span className="text-xs text-sage">{state.ok}</span>
-      ) : null}
+      </SubmitButton>
+      <FormMessage state={state ?? null} />
       {last === "enrich" && enrichState?.requestId ? (
         <JobLine requestId={enrichState.requestId} />
       ) : null}

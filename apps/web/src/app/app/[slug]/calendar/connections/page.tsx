@@ -4,7 +4,8 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { networkForProvider, RULES, type Network, type OAuthNetwork } from "@climbos/social";
 import { disconnectSocial, makeSocialPrimary } from "@/app/social-actions";
-import { Button, buttonClass, Card, Eyebrow, Pill } from "@/components/ui";
+import { buttonClass, Card, Eyebrow, Pill } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
 import { IconArrowRight } from "@/components/icons";
 import { blueskyConfigured } from "@/lib/bluesky-oauth";
 import { oauthConfigured } from "@/lib/social";
@@ -129,13 +130,13 @@ async function Content({ params, searchParams }: { params: Params; searchParams:
                             <form action={makeSocialPrimary}>
                               <input type="hidden" name="slug" value={slug} />
                               <input type="hidden" name="id" value={c.id} />
-                              <Button type="submit" variant="ghost" size="sm">Post here</Button>
+                              <SubmitButton variant="ghost" size="sm">Post here</SubmitButton>
                             </form>
                           ) : null}
                           <form action={disconnectSocial}>
                             <input type="hidden" name="slug" value={slug} />
                             <input type="hidden" name="id" value={c.id} />
-                            <Button type="submit" variant="danger" size="sm">Disconnect</Button>
+                            <SubmitButton variant="danger" size="sm">Disconnect</SubmitButton>
                           </form>
                         </span>
                       ) : null}

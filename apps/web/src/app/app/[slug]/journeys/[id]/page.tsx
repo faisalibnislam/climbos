@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { addStep, deleteJourney, deleteStep, pauseJourney, stopEnrollment } from "@/app/journey-actions";
 import { Button, Card, EmptyState, Eyebrow, inputClass, Pill, Select } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
 import { IconPlus, IconUsers, IconX } from "@/components/icons";
 import { senderDefaults } from "@/lib/business-profile";
 import { SenderDetailsPrompt } from "@/components/sender-details-prompt";
@@ -121,7 +122,7 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
               <form action={pauseJourney}>
                 <input type="hidden" name="slug" value={slug} />
                 <input type="hidden" name="id" value={id} />
-                <Button type="submit" variant="secondary" size="sm">Pause</Button>
+                <SubmitButton variant="secondary" size="sm">Pause</SubmitButton>
               </form>
             ) : null}
             {canEdit && journey.status !== "active" && !waiting ? (
@@ -178,7 +179,7 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
                     <form action={deleteStep}>
                       <input type="hidden" name="slug" value={slug} />
                       <input type="hidden" name="step_id" value={step.id} />
-                      <Button type="submit" variant="ghost" size="sm" aria-label={`Delete email ${i + 1}`}><IconX /></Button>
+                      <SubmitButton variant="ghost" size="sm" aria-label={`Delete email ${i + 1}`} icon={<IconX />} />
                     </form>
                   ) : null}
                 </div>
@@ -208,7 +209,7 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
             <form action={addStep}>
               <input type="hidden" name="slug" value={slug} />
               <input type="hidden" name="id" value={id} />
-              <Button type="submit" variant="secondary" size="sm"><IconPlus /> Add an email</Button>
+              <SubmitButton variant="secondary" size="sm" icon={<IconPlus />}>Add an email</SubmitButton>
             </form>
           ) : null}
         </section>
@@ -287,7 +288,7 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
                           <form action={stopEnrollment}>
                             <input type="hidden" name="slug" value={slug} />
                             <input type="hidden" name="enrollment_id" value={e.id} />
-                            <Button type="submit" variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100">Remove</Button>
+                            <SubmitButton variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100">Remove</SubmitButton>
                           </form>
                         ) : null}
                       </td>
@@ -338,7 +339,7 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
           <form action={deleteJourney} className="self-start">
             <input type="hidden" name="slug" value={slug} />
             <input type="hidden" name="id" value={id} />
-            <Button type="submit" variant="danger" size="sm">Delete journey</Button>
+            <SubmitButton variant="danger" size="sm">Delete journey</SubmitButton>
           </form>
         ) : null}
       </div>

@@ -1,13 +1,17 @@
 "use client";
 
-import { useActionState } from "react";
 import { requestDemo } from "@/app/demo-actions";
 import type { FormState } from "@/app/actions";
-import { Button, ErrorText, Field, inputClass, textareaClass } from "@/components/ui";
+import { useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { ErrorText, Field, inputClass, textareaClass } from "@/components/ui";
+import { valueOf } from "@/lib/form-values";
 import { IconCheck } from "@/components/icons";
 
 export function DemoForm() {
-  const [state, action, pending] = useActionState<FormState, FormData>(requestDemo, undefined);
+  // Keeps what was typed when sending fails, also without JavaScript (the action echoes it).
+  const { state, values, form } = useActionForm<FormState>(requestDemo);
+  const echo = (name: string) => valueOf(values, name) ?? "";
 
   if (state?.ok) {
     return (
@@ -22,23 +26,23 @@ export function DemoForm() {
   }
 
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form {...form} className="flex flex-col gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Your name">
-          <input name="name" required maxLength={120} autoComplete="name" className={inputClass} />
+          <input name="name" defaultValue={echo("name")} required maxLength={120} autoComplete="name" className={inputClass} />
         </Field>
         <Field label="Work email">
-          <input name="email" type="email" required maxLength={254} autoComplete="email" className={inputClass} />
+          <input name="email" defaultValue={echo("email")} type="email" required maxLength={254} autoComplete="email" className={inputClass} />
         </Field>
         <Field label="Business name">
-          <input name="company" maxLength={160} autoComplete="organization" className={inputClass} />
+          <input name="company" defaultValue={echo("company")} maxLength={160} autoComplete="organization" className={inputClass} />
         </Field>
         <Field label="Website">
-          <input name="website" maxLength={300} inputMode="url" autoComplete="url" placeholder="yourbusiness.com" className={inputClass} />
+          <input name="website" defaultValue={echo("website")} maxLength={300} inputMode="url" autoComplete="url" placeholder="yourbusiness.com" className={inputClass} />
         </Field>
       </div>
       <Field label="What do you want to grow? (optional)">
-        <textarea name="message" maxLength={2000} rows={4} placeholder="More bookings, more leads for our sales team, a better website…" className={textareaClass} />
+        <textarea name="message" defaultValue={echo("message")} maxLength={2000} rows={4} placeholder="More bookings, more leads for our sales team, a better website…" className={textareaClass} />
       </Field>
       {/* Hidden from people; only bots fill it in. */}
       <div aria-hidden="true" className="absolute -left-[9999px] h-0 overflow-hidden">
@@ -49,9 +53,7 @@ export function DemoForm() {
       </div>
       <ErrorText>{state?.error}</ErrorText>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={pending} className="h-10 px-4 text-sm">
-          {pending ? "Sending…" : "Request a demo"}
-        </Button>
+        <SubmitButton className="h-10 px-4 text-sm">Request a demo</SubmitButton>
         <p className="text-xs text-fg-3">
           We only use these details to contact you about climbOS. See our <a href="/privacy" className="underline">privacy policy</a>.
         </p>

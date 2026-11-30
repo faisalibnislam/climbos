@@ -4,7 +4,8 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { OBJECTIVE_LABELS, campaignDimension, formatMoney, type Audience, type Creative, type Objective } from "@climbos/ads";
 import { deleteCampaign, pauseCampaign } from "@/app/ads-actions";
-import { Button, ButtonLink, Card, Pill } from "@/components/ui";
+import { ButtonLink, Card, Pill } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PLATFORM_LABEL, STATUS, type AccountOption, type CampaignInput, type CampaignStatus } from "@/lib/ads";
@@ -40,6 +41,7 @@ type Row = {
   lifetime_cap_minor: number;
   start_at: string;
   end_at: string;
+  special_categories: Record<string, "yes" | "no"> | null;
   status: CampaignStatus;
   approval_id: string | null;
   budget_approval_id: string | null;
@@ -146,7 +148,7 @@ async function CampaignContent({ params, searchParams }: Props) {
                   <form action={pauseCampaign}>
                     <input type="hidden" name="slug" value={slug} />
                     <input type="hidden" name="id" value={c.id} />
-                    <Button type="submit" variant="danger">Pause now</Button>
+                    <SubmitButton variant="danger">Pause now</SubmitButton>
                   </form>
                 ) : null}
                 {c.status === "paused" ? <ResumeForm slug={slug} id={c.id} /> : null}
@@ -197,7 +199,7 @@ async function CampaignContent({ params, searchParams }: Props) {
         ) : null}
 
         {editable && accounts?.length ? (
-          <CampaignBuilder slug={slug} accounts={(accounts as AccountOption[]).filter((a) => a.status === "active" || a.id === c.ad_account_id)} monthlyCap={monthlyCap} initial={initial} />
+          <CampaignBuilder slug={slug} accounts={(accounts as AccountOption[]).filter((a) => a.status === "active" || a.id === c.ad_account_id)} monthlyCap={monthlyCap} initial={initial} specialCategories={c.special_categories ?? undefined} />
         ) : launched ? (
           <Card className="flex flex-col gap-2 p-5 text-[13px]">
             <h2 className="text-[15px]">What was approved</h2>
@@ -213,7 +215,7 @@ async function CampaignContent({ params, searchParams }: Props) {
           <form action={deleteCampaign} className="self-start">
             <input type="hidden" name="slug" value={slug} />
             <input type="hidden" name="id" value={c.id} />
-            <Button type="submit" variant="ghost" size="sm">Delete draft</Button>
+            <SubmitButton variant="ghost" size="sm">Delete draft</SubmitButton>
           </form>
         ) : null}
       </div>

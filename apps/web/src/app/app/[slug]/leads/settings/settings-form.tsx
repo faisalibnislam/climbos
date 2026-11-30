@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState } from "react";
 import { saveLeadSettings } from "@/app/leads-enrich-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Checkbox, Field, NumberInput, inputClass } from "@/components/ui";
+import { useActionForm, FormMessage } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { Checkbox, Field, NumberInput, inputClass } from "@/components/ui";
 
 export type LeadSettingsValues = {
   categories: string;
@@ -16,9 +17,9 @@ export type LeadSettingsValues = {
 };
 
 export function LeadSettingsForm({ slug, values, isOwner, paidSpent }: { slug: string; values: LeadSettingsValues; isOwner: boolean; paidSpent: number }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(saveLeadSettings, undefined);
+  const { state, form } = useActionForm<FormState>(saveLeadSettings);
   return (
-    <form action={action} className="flex max-w-xl flex-col gap-4">
+    <form {...form} className="flex max-w-xl flex-col gap-4">
       <input type="hidden" name="slug" value={slug} />
       <Field label="Categories you sell to" hint="Comma separated, for example: dentist, vet, physiotherapist. Empty uses your business profile.">
         <input name="categories" defaultValue={values.categories} className={inputClass} />
@@ -52,8 +53,8 @@ export function LeadSettingsForm({ slug, values, isOwner, paidSpent }: { slug: s
       </fieldset>
 
       <div className="flex items-center gap-3">
-        <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save and re-score"}</Button>
-        {state?.error ? <span className="text-xs text-red">{state.error}</span> : state?.ok ? <span className="text-xs text-sage">{state.ok}</span> : null}
+        <SubmitButton>Save and re-score</SubmitButton>
+        <FormMessage state={state} />
       </div>
     </form>
   );

@@ -3,12 +3,14 @@
 // "Recently raised money": US companies that filed an SEC Form D, found by the
 // worker's funding_search job (apps/worker/src/tasks/funding-search.ts).
 
-import { useActionState, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { FundedCompany } from "@climbos/leads";
 import { FORM_D_ATTRIBUTION, FORM_D_INDUSTRIES, FORM_D_NOT_SET_UP, FORM_D_WINDOWS, US_STATES, type FormDIndustry } from "@climbos/leads/form-d-options";
 import { addCompanies, searchFunding, type FoundState } from "@/app/leads-actions";
 import type { FormState } from "@/app/actions";
+import { useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
 import { Button, Checkbox, Combobox, EmptyState, ErrorText, Pill, Select, inputClass } from "@/components/ui";
 import { IconArrowUpRight, IconCheck, IconCoins, IconSearch } from "@/components/icons";
 import { useJobRequest, type JobProgress } from "@/lib/use-job-request";
@@ -70,8 +72,13 @@ function people(f: FundedCompany["formD"]): string {
 }
 
 export function FundingSearch({ slug, ready, linked }: { slug: string; ready: boolean; linked: string | null }) {
-  const [state, action, submitting] = useActionState<FoundState, FormData>(searchFunding, undefined);
-  const [addState, add, adding] = useActionState<FormState, FormData>(addCompanies, undefined);
+  const { state, pending: submitting, form } = useActionForm<FoundState>(searchFunding, { onSubmit: () => setPicked(new Set()) });
+  // The ticks are cleared once the companies are added; after an error they stay, to try again.
+  const { state: addState, form: addForm } = useActionForm<FormState>(addCompanies, {
+    onResult: (s) => {
+      if (!s?.error) setPicked(new Set());
+    },
+  });
   const requestId = state ? state.requestId : linked;
   const job = useJobRequest(requestId);
   const waiting = job.state === "waiting";
@@ -101,7 +108,7 @@ export function FundingSearch({ slug, ready, linked }: { slug: string; ready: bo
 
   return (
     <>
-      <form action={(fd) => { setPicked(new Set()); action(fd); }} className="flex flex-wrap items-end gap-2">
+      <form {...form} className="flex flex-wrap items-end gap-2">
         <input type="hidden" name="slug" value={slug} />
         <label className="flex min-w-40 flex-1 flex-col gap-1.5">
           <span className="text-[13px] font-medium">State</span>
@@ -119,9 +126,9 @@ export function FundingSearch({ slug, ready, linked }: { slug: string; ready: bo
           <span className="text-[13px] font-medium">Raised at least</span>
           <input name="min_amount" inputMode="numeric" placeholder="Any amount" aria-describedby="min-amount-hint" className={inputClass} />
         </label>
-        <Button type="submit" disabled={pending}>
-          <IconSearch /> {pending ? "Searching…" : "Find companies"}
-        </Button>
+        <SubmitButton icon={<IconSearch />} pendingLabel="Searching…" pending={pending}>
+          Find companies
+        </SubmitButton>
       </form>
       {waiting ? (
         <div className="mt-3">
@@ -143,7 +150,7 @@ export function FundingSearch({ slug, ready, linked }: { slug: string; ready: bo
 
         {companies.length > 0 ? (
           <div className="overflow-hidden rounded-lg border border-line">
-            <form action={(fd) => { add(fd); setPicked(new Set()); }}>
+            <form {...addForm}>
               <input type="hidden" name="slug" value={slug} />
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
                 <p className="text-[13px]">
@@ -152,7 +159,7 @@ export function FundingSearch({ slug, ready, linked }: { slug: string; ready: bo
                 </p>
                 <div className="flex gap-1.5">
                   <Button type="button" variant="ghost" size="sm" onClick={() => setPicked(new Set(companies.map((_, i) => i)))}>Select all</Button>
-                  <Button type="submit" size="sm" disabled={!picked.size || adding}><IconCheck /> {adding ? "Adding…" : `Add ${picked.size || ""} to leads`}</Button>
+                  <SubmitButton size="sm" icon={<IconCheck />} disabled={!picked.size}>{`Add ${picked.size || ""} to leads`}</SubmitButton>
                 </div>
               </div>
               {addState?.error ? (

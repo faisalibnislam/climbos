@@ -4,7 +4,8 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { campaignDimension, formatMoney, majorToMinor } from "@climbos/ads";
 import { pauseCampaign } from "@/app/ads-actions";
-import { Button, ButtonLink, Card, EmptyState, Pill } from "@/components/ui";
+import { ButtonLink, Card, EmptyState, Pill } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
 import { IconChart, IconPlus, IconTarget } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -163,7 +164,7 @@ async function AdsContent({ params }: { params: Promise<{ slug: string }> }) {
                           <form action={pauseCampaign}>
                             <input type="hidden" name="slug" value={slug} />
                             <input type="hidden" name="id" value={c.id} />
-                            <Button type="submit" variant="secondary" size="sm">Pause</Button>
+                            <SubmitButton variant="secondary" size="sm">Pause</SubmitButton>
                           </form>
                         ) : null}
                       </td>
