@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { Card, EmptyState, buttonClass, inputClass } from "@/components/ui";
+import { Card, Combobox, EmptyState, buttonClass, inputClass } from "@/components/ui";
 import { IconSearch } from "@/components/icons";
 import { directoryStatus, searchDirectory, type DirectoryFilters } from "@/lib/directory";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -66,14 +66,14 @@ async function Content({ params, searchParams }: { params: Promise<{ slug: strin
       <div className="flex flex-col gap-1">
         <h2 className="text-lg">climbOS Directory</h2>
         <p className="text-[13px] text-fg-2">
-          Business people from public sources. Search, then add them to your leads with their full email and phone
-          {left === null ? ": as many as you like." : `: ${left.toLocaleString("en-GB")} more this month.`} They join with no consent, as business contacts
-          from public sources: outreach needs an approved batch that follows the country rules.
+          Business people from public sources. Add them to your leads with full email and phone
+          {left === null ? ", as many as you like." : `: ${left.toLocaleString("en-GB")} more this month.`}
         </p>
+        <p className="text-xs text-fg-3">They join as business contacts without consent, so outreach needs an approved batch that follows the country rules.</p>
       </div>
 
-      <form action={base} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr_auto]" role="search">
-        <div className="relative">
+      <form action={base} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4" role="search">
+        <div className="relative lg:col-span-2">
           <IconSearch className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-3" />
           <input name="q" defaultValue={f.q} placeholder="Name, title or company" className={`${inputClass} pl-8`} aria-label="Search" />
         </div>
@@ -81,13 +81,15 @@ async function Content({ params, searchParams }: { params: Promise<{ slug: strin
         <input name="title" defaultValue={f.title} placeholder="Job title" className={inputClass} aria-label="Job title" />
         <input name="city" defaultValue={f.city} placeholder="City" className={inputClass} aria-label="City" />
         <input name="state" defaultValue={f.state} placeholder="State" className={inputClass} aria-label="State or region" />
-        <select name="country" defaultValue={f.country ?? ""} className={inputClass} aria-label="Country">
-          <option value="">Any country</option>
-          {COUNTRIES.map(([code, label]) => (
-            <option key={code} value={code}>{label}</option>
-          ))}
-        </select>
-        <button type="submit" className={buttonClass("secondary")}>Search</button>
+        <Combobox
+          name="country"
+          defaultValue={f.country ?? ""}
+          aria-label="Country"
+          placeholder="Any country"
+          clearable
+          options={COUNTRIES.map(([code, label]) => ({ value: code, label, keywords: code }))}
+        />
+        <button type="submit" className={buttonClass("secondary", "md", "sm:w-fit")}>Search</button>
       </form>
 
       <Card className="overflow-hidden">

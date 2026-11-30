@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { forecast, MIN_POINTS, type Forecast, type MethodName } from "@climbos/forecast";
-import { ButtonLink, Card, EmptyState, Eyebrow, Pill } from "@/components/ui";
+import { ButtonLink, Card, EmptyState, Eyebrow, Pill, segmentActiveClass, segmentItemClass, segmentListClass } from "@/components/ui";
 import { IconTrend } from "@/components/icons";
 import { ForecastChart } from "@/components/charts";
 import { createClient } from "@/lib/supabase/server";
@@ -126,13 +126,13 @@ async function ForecastContent({ params, searchParams }: Props) {
                   </Link>
                 ))}
               </nav>
-              <nav aria-label="Horizon" className="flex gap-0.5 rounded-md border border-line-2 bg-surface-2 p-0.5">
+              <nav aria-label="Horizon" className={segmentListClass}>
                 {HORIZONS.map((h) => (
                   <Link
                     key={h}
                     href={href(choice.id, h)}
                     aria-current={h === horizon ? "page" : undefined}
-                    className={`flex h-7 items-center rounded-[5px] px-2.5 text-[13px] font-medium ${h === horizon ? "bg-surface text-fg shadow-xs" : "text-fg-2 hover:bg-hover hover:text-fg"}`}
+                    className={`${segmentItemClass} ${h === horizon ? segmentActiveClass : ""}`}
                   >
                     {h} days
                   </Link>

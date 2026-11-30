@@ -43,7 +43,7 @@ async function PagesContent({ params, searchParams }: Props) {
     <>
       <PageHeader
         title="Landing pages"
-        subtitle="Build a page with drag-and-drop blocks and a lead form. Each version goes live only after it's approved."
+        subtitle="Drag-and-drop pages with a lead form. Each version goes live only after it's approved."
       />
       <div className="flex flex-col gap-4 p-6">
         {canEdit ? <CreatePageForm slug={slug} /> : null}

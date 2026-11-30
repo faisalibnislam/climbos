@@ -2,7 +2,8 @@
 
 import { useActionState, useState, type ReactNode } from "react";
 import type { SetupState } from "@/app/admin-setup-actions";
-import { Button, ErrorText, inputClass } from "@/components/ui";
+import { Button, ErrorText, inputClass, type ConfirmOptions } from "@/components/ui";
+import { useFormConfirm } from "./action-form";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "dark";
 
@@ -47,18 +48,18 @@ export function SetupForm({
   pending?: string;
   variant?: Variant;
   size?: "sm" | "md";
-  confirm?: string;
+  /** Ask before submitting: a "Question? What happens." string, or full dialog options. */
+  confirm?: string | ConfirmOptions;
   inline?: boolean;
   className?: string;
 }) {
   const [state, formAction, pending] = useActionState<SetupState, FormData>(action, undefined);
+  const onSubmit = useFormConfirm(confirm, variant, submit);
   return (
     <div className={`flex flex-col gap-2 ${inline ? "items-end" : ""} ${className}`}>
       <form
         action={formAction}
-        onSubmit={(e) => {
-          if (confirm && !window.confirm(confirm)) e.preventDefault();
-        }}
+        onSubmit={onSubmit}
         className={inline ? "flex flex-wrap items-center justify-end gap-2" : "flex flex-col gap-3"}
       >
         {children}

@@ -5,6 +5,7 @@ import {
   useActionState,
   useEffect,
   useState,
+  useSyncExternalStore,
   type FormEvent,
 } from "react";
 import { useRouter } from "next/navigation";
@@ -13,7 +14,7 @@ import {
   enrichSelected,
   type BulkState,
 } from "@/app/leads-enrich-actions";
-import { Button, inputClass } from "@/components/ui";
+import { Button, Checkbox, inputClass } from "@/components/ui";
 import { IconSpark } from "@/components/icons";
 import { useJobRequest } from "@/lib/use-job-request";
 import { JobProgressPanel } from "@/components/progress";
@@ -21,31 +22,69 @@ import { JOB_STAGES } from "@/lib/job-stages";
 
 export const BULK_FORM = "bulk-companies";
 
+/**
+ * Which rows are ticked. The row checkboxes, the select-all box and the bar are
+ * rendered in different places on the (server) page, so they share this store.
+ */
+const rows = new Set<string>();
+const picked = new Set<string>();
+const listeners = new Set<() => void>();
+let version = 0;
+function emit() {
+  version++;
+  for (const l of listeners) l();
+}
+function subscribe(l: () => void) {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+}
+/** Re-renders the caller whenever the selection changes. */
+function useSelection() {
+  useSyncExternalStore(subscribe, () => version, () => 0);
+}
+
 /** Checkbox for one row; it belongs to the bulk form by id, so rows can keep their own forms. */
 export function RowCheck({ id, label }: { id: string; label: string }) {
+  useSelection();
+  useEffect(() => {
+    rows.add(id);
+    emit();
+    return () => {
+      rows.delete(id);
+      picked.delete(id);
+      emit();
+    };
+  }, [id]);
   return (
-    <input
-      type="checkbox"
+    <Checkbox
       name="ids"
       value={id}
       form={BULK_FORM}
       aria-label={`Select ${label}`}
-      className="size-3.5"
+      checked={picked.has(id)}
+      onCheckedChange={(on) => {
+        if (on) picked.add(id);
+        else picked.delete(id);
+        emit();
+      }}
     />
   );
 }
 
 export function SelectAll() {
+  useSelection();
+  const all = rows.size > 0 && picked.size === rows.size;
   return (
-    <input
-      type="checkbox"
+    <Checkbox
       aria-label="Select all companies shown"
-      className="size-3.5"
-      onChange={(e) => {
-        for (const el of document.querySelectorAll<HTMLInputElement>(
-          `input[name="ids"][form="${BULK_FORM}"]`,
-        ))
-          el.checked = e.currentTarget.checked;
+      checked={all}
+      indeterminate={picked.size > 0 && !all}
+      onCheckedChange={(on) => {
+        picked.clear();
+        if (on) for (const id of rows) picked.add(id);
+        emit();
       }}
     />
   );
@@ -106,17 +145,8 @@ export function BulkBar({
     addSelectedToList,
     undefined,
   );
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    const update = () =>
-      setCount(
-        document.querySelectorAll(
-          `input[name="ids"][form="${BULK_FORM}"]:checked`,
-        ).length,
-      );
-    document.addEventListener("change", update);
-    return () => document.removeEventListener("change", update);
-  }, []);
+  useSelection();
+  const count = picked.size;
   // Show the result of whichever button was used last.
   const [last, setLast] = useState<"enrich" | "list">("enrich");
   const state = last === "list" ? listState : enrichState;

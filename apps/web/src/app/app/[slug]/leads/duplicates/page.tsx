@@ -142,7 +142,7 @@ async function DuplicatesContent({ params, searchParams }: { params: Params; sea
     <Link
       href={`/app/${slug}/leads/duplicates${k === "people" ? "?kind=people" : ""}`}
       aria-current={kind === k ? "page" : undefined}
-      className={`rounded-full px-2.5 py-1 text-xs ${kind === k ? "bg-fg text-surface" : "bg-hover text-fg-2 hover:text-fg"}`}
+      className={`rounded-sm px-2.5 py-1 text-xs ${kind === k ? "bg-fg text-surface" : "bg-hover text-fg-2 hover:text-fg"}`}
     >
       {label}
     </Link>

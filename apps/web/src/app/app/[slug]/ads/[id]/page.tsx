@@ -163,7 +163,7 @@ async function CampaignContent({ params, searchParams }: Props) {
           <Card className="flex flex-col gap-1 p-5">
             <h2 className="text-[15px]">Practice launch</h2>
             <p className="text-[13px] text-fg-2">
-              This ad account isn&apos;t connected yet, so climbOS checked the campaign without spending anything. Connect the account in Ad accounts to launch it for real.
+              This ad account isn&apos;t connected, so nothing was spent. Connect it in Ad accounts to launch for real.
             </p>
           </Card>
         ) : null}

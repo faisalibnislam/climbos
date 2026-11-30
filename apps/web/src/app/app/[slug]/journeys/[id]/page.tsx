@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { addStep, deleteJourney, deleteStep, pauseJourney, stopEnrollment } from "@/app/journey-actions";
-import { Button, Card, EmptyState, Eyebrow, inputClass, Pill } from "@/components/ui";
+import { Button, Card, EmptyState, Eyebrow, inputClass, Pill, Select } from "@/components/ui";
 import { IconPlus, IconUsers, IconX } from "@/components/icons";
 import { senderDefaults } from "@/lib/business-profile";
 import { SenderDetailsPrompt } from "@/components/sender-details-prompt";
@@ -217,18 +217,30 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
           <Eyebrow>People</Eyebrow>
           <form className="mt-3 flex flex-wrap items-end gap-2" action={`/app/${slug}/journeys/${id}`}>
             <input name="q" defaultValue={filter.q} placeholder="Search name or email" className={`${inputClass} max-w-56`} aria-label="Search people" />
-            <select name="consent" defaultValue={filter.consent} className={`${inputClass} max-w-48`} aria-label="Permission">
-              <option value="">Any permission</option>
-              <option value="opted_in">Opted in</option>
-              <option value="customer">Customer</option>
-              <option value="legitimate_interest">Business interest</option>
-              <option value="none">No consent yet</option>
-            </select>
-            <select name="kind" defaultValue={filter.kind} className={`${inputClass} max-w-40`} aria-label="Type">
-              <option value="">Businesses and consumers</option>
-              <option value="business">Businesses</option>
-              <option value="consumer">Consumers</option>
-            </select>
+            <Select
+              name="consent"
+              defaultValue={filter.consent}
+              className="w-48 max-w-full"
+              aria-label="Permission"
+              options={[
+                { value: "", label: "Any permission" },
+                { value: "opted_in", label: "Opted in" },
+                { value: "customer", label: "Customer" },
+                { value: "legitimate_interest", label: "Business interest" },
+                { value: "none", label: "No consent yet" },
+              ]}
+            />
+            <Select
+              name="kind"
+              defaultValue={filter.kind}
+              className="w-40 max-w-full"
+              aria-label="Type"
+              options={[
+                { value: "", label: "Businesses and consumers" },
+                { value: "business", label: "Businesses" },
+                { value: "consumer", label: "Consumers" },
+              ]}
+            />
             <Button type="submit" variant="secondary">Filter</Button>
           </form>
           <div className="mt-3 flex flex-col gap-2 text-[13px]">

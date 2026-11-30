@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState, useEffect, useRef, type ReactNode } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { addCompanyNote, addPerson, createDeal, deleteCompany, updateCompany } from "@/app/crm-actions";
 import type { FormState } from "@/app/actions";
-import { Button, ErrorText, Field, inputClass, textareaClass } from "@/components/ui";
+import { Button, Checkbox, Disclosure, ErrorText, Field, Radio, RadioGroup, Select, inputClass, textareaClass, useConfirmSubmit } from "@/components/ui";
 
 export type CompanyValues = {
   id: string;
@@ -36,29 +36,46 @@ function useResetOnOk(state: FormState) {
 
 /** A collapsible panel with a button-like summary. A link to #id opens it. */
 export function Panel({ id, label, children, open = false, tone = "default" }: { id?: string; label: ReactNode; children: ReactNode; open?: boolean; tone?: "default" | "danger" }) {
-  const ref = useRef<HTMLDetailsElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const [isOpen, setOpen] = useState(open);
   useEffect(() => {
     if (!id) return;
+    let raf = 0;
     const check = () => {
-      if (window.location.hash === `#${id}` && ref.current) {
-        ref.current.open = true;
-        ref.current.querySelector<HTMLElement>("input, select, textarea")?.focus();
-      }
+      if (window.location.hash !== `#${id}`) return;
+      setOpen(true);
+      // Focus the first field once the panel has opened.
+      raf = requestAnimationFrame(() => {
+        raf = requestAnimationFrame(() => {
+          ref.current?.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea, [role=combobox]")?.focus();
+        });
+      });
     };
     check();
     window.addEventListener("hashchange", check);
-    return () => window.removeEventListener("hashchange", check);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("hashchange", check);
+    };
   }, [id]);
   return (
-    <details ref={ref} id={id} open={open} className="group scroll-mt-20 rounded-lg border border-line bg-surface [&[open]>summary]:border-b [&[open]>summary]:border-line">
-      <summary
-        className={`flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-4 py-2.5 text-[13px] font-medium hover:bg-hover [&::-webkit-details-marker]:hidden ${tone === "danger" ? "text-red" : "text-fg"}`}
+    <div ref={ref} id={id} className="scroll-mt-20">
+      <Disclosure
+        open={isOpen}
+        onOpenChange={setOpen}
+        chevron={false}
+        className="rounded-lg border border-line bg-surface"
+        summaryClassName={`justify-between gap-2 rounded-lg px-4 py-2.5 text-[13px] font-medium hover:bg-hover group-data-[open]/disclosure:border-b group-data-[open]/disclosure:border-line ${tone === "danger" ? "text-red" : "text-fg"}`}
+        summary={
+          <>
+            {label}
+            <span aria-hidden className="text-fg-3 transition-transform group-data-[open]/disclosure:rotate-45">+</span>
+          </>
+        }
       >
-        {label}
-        <span aria-hidden className="text-fg-3 transition-transform group-open:rotate-45">+</span>
-      </summary>
-      <div className="p-4">{children}</div>
-    </details>
+        <div className="p-4">{children}</div>
+      </Disclosure>
+    </div>
   );
 }
 
@@ -155,6 +172,13 @@ export function CompanyNoteForm({ slug, companyId }: { slug: string; companyId: 
 export function CompanyDealForm({ slug, companyId, companyName, people, symbol }: { slug: string; companyId: string; companyName: string; people: { id: string; name: string }[]; symbol: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(createDeal, undefined);
   const ref = useResetOnOk(state);
+  // form.reset() doesn't reach the person picker, so it's remounted after each new deal.
+  const [seen, setSeen] = useState(state);
+  const [created, setCreated] = useState(0);
+  if (state !== seen) {
+    setSeen(state);
+    if (state?.ok) setCreated((n) => n + 1);
+  }
   return (
     <form ref={ref} action={action} className="flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
@@ -167,10 +191,7 @@ export function CompanyDealForm({ slug, companyId, companyName, people, symbol }
       </Field>
       {people.length ? (
         <Field label="Person">
-          <select name="contact_id" defaultValue="" className={inputClass}>
-            <option value="">No one yet</option>
-            {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          <Select key={created} name="contact_id" defaultValue="" options={[{ value: "", label: "No one yet" }, ...people.map((p) => ({ value: p.id, label: p.name }))]} />
         </Field>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
@@ -183,29 +204,38 @@ export function CompanyDealForm({ slug, companyId, companyName, people, symbol }
 
 export function DeleteCompanyForm({ slug, c, people }: { slug: string; c: CompanyValues; people: number }) {
   const [state, action, pending] = useActionState<FormState, FormData>(deleteCompany, undefined);
+  const onSubmit = useConfirmSubmit(
+    useMemo(
+      () => ({
+        title: `Delete ${c.name}?`,
+        body: "The company, its notes and enrichment history are removed. This can't be undone.",
+        confirmLabel: "Delete company",
+        destructive: true,
+      }),
+      [c.name],
+    ),
+  );
   return (
-    <form
-      action={action}
-      onSubmit={(e) => {
-        if (!window.confirm(`Delete ${c.name}? This can't be undone.`)) e.preventDefault();
-      }}
-      className="flex flex-col gap-3"
-    >
+    <form action={action} onSubmit={onSubmit} className="flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={c.id} />
       <p className="text-xs text-fg-2">Removes the company, its notes and enrichment history. Deals stay, without the company.</p>
       {people ? (
         <fieldset className="flex flex-col gap-1.5 text-[13px]">
           <legend className="mb-1 text-xs font-medium text-fg-2">The {people} {people === 1 ? "person" : "people"} at this company</legend>
-          <label className="flex items-center gap-2"><input type="radio" name="people" value="delete" defaultChecked /> Delete them too</label>
-          <label className="flex items-center gap-2"><input type="radio" name="people" value="keep" /> Keep them, without a company</label>
+          <RadioGroup name="people" defaultValue="delete" className="gap-1.5">
+            <Radio value="delete" label="Delete them too" />
+            <Radio value="keep" label="Keep them, without a company" />
+          </RadioGroup>
         </fieldset>
       ) : null}
       {c.domain ? (
-        <label className="flex items-start gap-2 text-[13px]">
-          <input type="checkbox" name="suppress" defaultChecked className="mt-0.5" />
-          <span>Never contact {c.domain} again <span className="block text-xs text-fg-3">Adds it to your do-not-contact list, so searches and imports skip it.</span></span>
-        </label>
+        <Checkbox
+          name="suppress"
+          defaultChecked
+          label={`Never contact ${c.domain} again`}
+          description="Adds it to your do-not-contact list, so searches and imports skip it."
+        />
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" variant="danger" disabled={pending}>{pending ? "Deleting…" : "Delete company"}</Button>

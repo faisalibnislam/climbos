@@ -95,7 +95,7 @@ export default function Home() {
         <h2 className="text-xl">What climbOS does today</h2>
         <ul className="flex flex-wrap gap-2">
           {areas.map((a) => (
-            <li key={a} className="rounded-full border border-line bg-surface px-3 py-1 text-[13px] text-fg-2 hover:border-line-3 hover:text-fg">{a}</li>
+            <li key={a} className="rounded-sm border border-line bg-surface px-3 py-1 text-[13px] text-fg-2 hover:border-line-3 hover:text-fg">{a}</li>
           ))}
         </ul>
         <ComingSoon title="On the way" body="We're building these next. They'll appear in your workspace when they're ready." items={comingSoon} className="max-w-xl" />
