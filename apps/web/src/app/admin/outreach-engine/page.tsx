@@ -76,7 +76,7 @@ async function Content() {
             <ActionForm
               action={setWarmupSwitch}
               submit={o.warmup_enabled ? "Switch warm-up off" : "Switch warm-up on"}
-              variant={o.warmup_enabled ? "secondary" : "primary"}
+              variant="secondary"
               size="sm"
               inline
               confirm={o.warmup_enabled ? undefined : "Switch warm-up on? Only switch it on after the legal review. Owners can then opt their mailboxes in."}

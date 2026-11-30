@@ -7,8 +7,8 @@ const LAST_UPDATED = "29 November 2026";
 
 export default function Terms() {
   return (
-    <article className="prose-legal mx-auto max-w-2xl px-4 py-14 sm:px-6">
-      <h1 className="text-3xl">Terms of service</h1>
+    <article className="prose-legal mx-auto max-w-2xl px-4 py-14 text-body sm:px-6 lg:py-20">
+      <h1 className="text-site-headline">Terms of service</h1>
       <p>Last updated {LAST_UPDATED}.</p>
 
       <p>

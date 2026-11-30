@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Card, Eyebrow } from "@/components/ui";
+import Link from "next/link";
 import { IconCheck } from "@/components/icons";
 import { DemoForm } from "./demo-form";
 
@@ -16,31 +16,31 @@ const POINTS = [
 
 export default function Demo() {
   return (
-    <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[1fr_1.15fr] lg:gap-14 lg:py-20">
+    <div className="mx-auto grid w-full max-w-6xl items-start gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[1fr_1.15fr] lg:gap-16 lg:py-20">
       <div className="flex flex-col gap-5">
-        <Eyebrow>Request a demo</Eyebrow>
-        <h1 className="text-3xl leading-tight sm:text-4xl">See climbOS on your own business</h1>
-        <p className="text-[16px] leading-relaxed text-fg-2">
-          climbOS is invite-only while we work closely with our first businesses. Tell us a little about yours and
-          we&apos;ll show you around in a short call.
+        <h1 className="text-site-headline">See climbOS on your own business</h1>
+        <p className="max-w-[52ch] text-body text-fg-2">
+          climbOS is invite-only while we work closely with our first businesses. Tell us a little about yours and we&apos;ll show you around in a short call.
         </p>
-        <ul className="flex flex-col gap-2.5">
+        <ul className="flex flex-col gap-3">
           {POINTS.map((p) => (
-            <li key={p} className="flex gap-2.5 text-[14px]">
-              <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-lime-soft text-sage">
-                <IconCheck />
-              </span>
+            <li key={p} className="flex items-start gap-2 text-body">
+              <IconCheck className="mt-1 shrink-0 text-sage" />
               {p}
             </li>
           ))}
         </ul>
-        <p className="text-[13px] text-fg-2">
-          Already invited? <a href="/sign-in" className="text-fg-2 underline">Sign in</a> with the Google account we invited.
+        <p className="text-ui text-fg-2">
+          Already invited?{" "}
+          <Link href="/sign-in" className="font-medium text-fg underline underline-offset-2 hover:text-sage">
+            Sign in
+          </Link>{" "}
+          with the Google account we invited.
         </p>
       </div>
-      <Card className="relative p-5 sm:p-6">
+      <div className="relative rounded-panel border border-line bg-surface p-5 shadow-sm sm:p-6">
         <DemoForm />
-      </Card>
+      </div>
     </div>
   );
 }

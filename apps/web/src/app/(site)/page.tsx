@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
-import { ButtonLink, ComingSoon, Pill } from "@/components/ui";
-import { IconCheck, IconInbox, IconSpark, IconTarget } from "@/components/icons";
+import type { ReactNode } from "react";
+import { ButtonLink, Pill } from "@/components/ui";
+import { IconCheck } from "@/components/icons";
+import { ApprovalHero } from "@/components/site/approval-hero";
 import { PrimaryCta } from "@/components/site/auth-cta";
 
 export const metadata: Metadata = {
@@ -9,98 +11,169 @@ export const metadata: Metadata = {
     "climbOS audits your website, finds leads that fit, and plans the work that grows your business. You approve every email, post and page before it goes live.",
 };
 
-// Only claims that work today. Things still being built are listed as coming soon.
-const steps = [
-  { icon: IconTarget, title: "Paste your website", body: "climbOS checks your site for speed, search basics and the pages that need work, and gives it a score." },
-  { icon: IconSpark, title: "Get a ranked plan", body: "What to do next, ranked by likely impact, with the effort and the evidence behind each step." },
-  { icon: IconInbox, title: "Approve, then measure", body: "Nothing goes live without your yes. Connect your search and analytics accounts to see what changed afterwards." },
+// Only claims that work today. Things still being built are named as on the way.
+const STEPS: { title: string; body: string; crop: ReactNode }[] = [
+  {
+    title: "Add your website",
+    body: "climbOS checks it for speed, search basics and the pages that need work, and gives it a score.",
+    crop: <SiteCheckCrop />,
+  },
+  {
+    title: "Get a ranked plan",
+    body: "What to do next, ranked by likely impact, with the effort and the evidence behind each step.",
+    crop: <PlanCrop />,
+  },
+  {
+    title: "Approve, then measure",
+    body: "Nothing goes live without your yes. Connect search and analytics to see what changed afterwards.",
+    crop: <ApproveCrop />,
+  },
 ];
 
-const areas = [
-  "Finding and enriching leads", "Sales pipeline", "Outreach emails", "Website audit and SEO", "Landing pages and forms",
-  "Email journeys", "Social content calendar", "Creators and affiliates", "Search and site analytics", "Experiments",
-  "Customer feedback",
-];
-
-const comingSoon = ["Store sales and profit", "Ads", "Forecasts from your sales"];
-
-const plan = [
-  { title: "Fix 14 pages missing meta descriptions", impact: "More clicks from search", cost: "Quick win", tone: "good" as const },
-  { title: "Find 40 dental clinics in Leeds that fit", impact: "New leads for your pipeline", cost: "40 credits", tone: "good" as const },
-  { title: "Welcome email for new enquiries", impact: "Follow up every form fill", cost: "Needs approval", tone: "warn" as const },
+const JOBS: { title: string; items: string[] }[] = [
+  {
+    title: "Find customers",
+    items: ["Find and enrich leads that fit", "A sales pipeline", "Outreach from your own mailbox", "Landing pages and forms", "Creators and affiliates"],
+  },
+  { title: "Keep them", items: ["Email journeys", "A social content calendar", "Customer feedback, sorted by theme"] },
+  { title: "See what works", items: ["Website audit and SEO", "Search and site analytics", "Experiments"] },
 ];
 
 export default function Home() {
   return (
     <div className="flex flex-col">
-      <section className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pb-16 pt-12 sm:px-6 sm:pt-16 lg:grid-cols-[1.1fr_1fr] lg:gap-12 lg:pt-24">
+      <section className="mx-auto grid w-full max-w-6xl items-center gap-12 px-4 pb-16 pt-12 sm:px-6 sm:pt-16 lg:grid-cols-[1.05fr_1fr] lg:gap-16 lg:pb-24 lg:pt-24">
         <div className="flex min-w-0 flex-col gap-6">
-          <Pill tone="good">Open source · built for small businesses</Pill>
-          <h1 className="text-[34px] leading-[1.08] tracking-[-0.025em] [overflow-wrap:anywhere] sm:text-[52px] sm:leading-[1.05]">
-            Your growth team, <span className="text-fg-2">with you</span> in charge of what goes live.
-          </h1>
-          <p className="max-w-xl text-[16px] leading-relaxed text-fg-2 sm:text-[17px]">
-            climbOS audits your website, finds leads that fit, and plans the work that grows your business. You approve
-            every email, post and page before it goes live.
+          <h1 className="max-w-[15ch] text-site-display [overflow-wrap:anywhere]">climbOS does the growth work. You approve what goes live.</h1>
+          <p className="max-w-[52ch] text-body text-fg-2 sm:text-title sm:font-normal sm:leading-relaxed">
+            It audits your website, finds leads that fit and drafts the emails, posts and pages. Nothing is sent, published or spent until you say yes.
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <PrimaryCta />
-            <ButtonLink href="/#how" variant="secondary" className="h-10 px-4 text-sm">See how it works</ButtonLink>
+            <ButtonLink href="/#how" variant="secondary" size="lg">
+              See how it works
+            </ButtonLink>
           </div>
+          <p className="text-meta text-fg-2">Invite-only for now. We set up your workspace with you.</p>
         </div>
+        <ApprovalHero />
+      </section>
 
-        <div className="mx-auto w-full min-w-0 max-w-md rounded-xl border border-line bg-shell p-2 shadow-sm lg:max-w-none">
-          <div className="rounded-lg border border-line bg-surface">
-            <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
-              <div className="min-w-0">
-                <p className="text-[13px] font-medium">This week&apos;s plan</p>
-                <p className="truncate text-xs text-fg-2">Acme Dental · ranked by likely impact</p>
-              </div>
-              <span className="flex shrink-0 items-baseline gap-1">
-                <span className="figure text-2xl">72</span>
-                <span className="text-xs text-fg-2">/100</span>
-              </span>
-            </div>
-            <ul>
-              {plan.map((p) => (
-                <li key={p.title} className="group flex items-center gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-hover">
-                  <span className="grid size-5 shrink-0 place-items-center rounded-full border border-line-3 text-transparent group-hover:border-leaf group-hover:text-sage">
-                    <IconCheck width={12} height={12} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="line-clamp-2 text-[13px] font-medium sm:truncate">{p.title}</p>
-                    <p className="truncate text-xs text-fg-2">{p.impact}</p>
-                  </div>
-                  <Pill tone={p.tone}>{p.cost}</Pill>
-                </li>
-              ))}
-            </ul>
-          </div>
+      <section id="how" aria-labelledby="how-title" className="scroll-mt-14 border-y border-line bg-shell">
+        <div className="mx-auto flex max-w-6xl flex-col gap-10 px-4 py-16 sm:px-6 lg:py-20">
+          <h2 id="how-title" className="text-site-headline">
+            How it works
+          </h2>
+          <ol className="grid gap-10 md:grid-cols-3 md:grid-rows-[auto_1fr] md:gap-x-6 md:gap-y-4">
+            {STEPS.map((step, i) => (
+              // A subgrid, so the three crops line up and share one height.
+              <li key={step.title} className="flex flex-col gap-4 md:row-span-2 md:grid md:grid-rows-subgrid">
+                <div className="flex flex-col gap-2">
+                  <span className="figure text-title text-fg-2">{i + 1}</span>
+                  <h3 className="text-title">{step.title}</h3>
+                  <p className="text-body text-fg-2">{step.body}</p>
+                </div>
+                <div aria-hidden="true" className="flex flex-col justify-center rounded-card border border-line bg-surface p-3 shadow-xs">
+                  {step.crop}
+                </div>
+              </li>
+            ))}
+          </ol>
         </div>
       </section>
 
-      <section id="how" className="border-y border-line bg-shell">
-        <div className="mx-auto grid max-w-6xl gap-3 px-4 py-14 sm:grid-cols-3 sm:px-6">
-          {steps.map(({ icon: Icon, title, body }) => (
-            <div key={title} className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-5 hover:-translate-y-px hover:border-line-3 hover:shadow-sm">
-              <span className="grid size-8 place-items-center rounded-md bg-lime-soft text-sage"><Icon /></span>
-              <h2 className="text-[15px]">{title}</h2>
-              <p className="text-[13px] leading-relaxed text-fg-2">{body}</p>
+      <section aria-labelledby="today-title" className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-16 sm:px-6 lg:py-20">
+        <div className="flex flex-col gap-2">
+          <h2 id="today-title" className="text-site-headline">
+            What climbOS does today
+          </h2>
+          <p className="max-w-[60ch] text-body text-fg-2">For local and service businesses, agencies, software companies and online shops in the US, UK, Canada and Australia.</p>
+        </div>
+        <div className="grid gap-8 md:grid-cols-3 md:gap-6">
+          {JOBS.map((job) => (
+            <div key={job.title} className="flex flex-col gap-3">
+              <h3 className="border-b border-line pb-2 text-title">{job.title}</h3>
+              <ul className="flex flex-col gap-2">
+                {job.items.map((item) => (
+                  <li key={item} className="flex items-start gap-2 text-body">
+                    <IconCheck className="mt-1 shrink-0 text-sage" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
             </div>
           ))}
         </div>
+        <p className="text-ui text-fg-2">On the way: store sales and profit, ads, and forecasts from your sales. They appear in your workspace when they&apos;re ready.</p>
       </section>
 
-      <section className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-14 sm:px-6">
-        <h2 className="text-xl">What climbOS does today</h2>
-        <ul className="flex flex-wrap gap-2">
-          {areas.map((a) => (
-            <li key={a} className="rounded-sm border border-line bg-surface px-3 py-1 text-[13px] text-fg-2 hover:border-line-3 hover:text-fg">{a}</li>
-          ))}
-        </ul>
-        <ComingSoon title="On the way" body="We're building these next. They'll appear in your workspace when they're ready." items={comingSoon} className="max-w-xl" />
-        <p className="text-[13px] text-fg-2">For local and service businesses, agencies, SaaS and online shops in the US, UK, Canada and Australia.</p>
+      <section aria-labelledby="demo-title" className="border-t border-line bg-shell">
+        <div className="mx-auto flex max-w-6xl flex-col items-start gap-5 px-4 py-16 sm:px-6 md:flex-row md:items-center md:justify-between">
+          <div className="flex flex-col gap-2">
+            <h2 id="demo-title" className="text-site-headline">
+              See it on your own business
+            </h2>
+            <p className="text-body text-fg-2">A short call: we run climbOS on your website and set up your first plan with you.</p>
+          </div>
+          <PrimaryCta />
+        </div>
       </section>
+    </div>
+  );
+}
+
+/* Product crops for the three steps: small, static pieces of the real screens. */
+
+function SiteCheckCrop() {
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex h-8 items-center rounded-control border border-line-2 px-3 text-ui text-fg">acmedental.co.uk</div>
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-baseline justify-between text-meta text-fg-2">
+          <span>Site score</span>
+          <span>
+            <span className="figure text-title text-fg">72</span> of 100
+          </span>
+        </div>
+        <span className="block h-1.5 overflow-hidden rounded-full bg-hover">
+          <span className="block h-full w-[72%] rounded-full bg-leaf" />
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function PlanCrop() {
+  const rows: { title: string; tag: string; tone: "good" | "neutral" | "info" }[] = [
+    { title: "Fix 14 pages missing descriptions", tag: "Quick win", tone: "good" },
+    { title: "Find 40 dental clinics in Leeds", tag: "40 credits", tone: "neutral" },
+    { title: "Welcome email for new enquiries", tag: "Needs approval", tone: "info" },
+  ];
+  return (
+    <ul className="flex flex-col divide-y divide-line">
+      {rows.map((r) => (
+        <li key={r.title} className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
+          <span className="min-w-0 truncate text-ui">{r.title}</span>
+          <Pill tone={r.tone}>{r.tag}</Pill>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ApproveCrop() {
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="min-w-0 truncate text-ui">Welcome email for new enquiries</span>
+        <Pill tone="good">Approved</Pill>
+      </div>
+      <div className="flex items-end justify-between gap-3 border-t border-line pt-3">
+        <span className="text-meta text-fg-2">Visits from search</span>
+        <svg width="96" height="28" viewBox="0 0 96 28" fill="none" className="text-leaf">
+          <path d="M1 24 13 21 25 22 37 17 49 18 61 12 73 13 85 7 95 4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </div>
     </div>
   );
 }

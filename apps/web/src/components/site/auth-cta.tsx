@@ -18,13 +18,21 @@ async function signedIn(): Promise<boolean> {
   }
 }
 
+/** A quiet text link in the site header. */
+export const siteLinkClass = "inline-flex h-9 items-center rounded-control px-3 text-ui text-fg-2 hover:bg-hover hover:text-fg";
+/** A row in the phone menu (44px tall). */
+export const menuLinkClass = "flex h-11 items-center rounded-control px-3 text-body text-fg hover:bg-hover";
+
 function SignedOutHeader() {
   return (
     <>
-      <Link href="/sign-in" className="rounded-md px-2.5 py-1.5 text-[13px] text-fg-2 hover:bg-hover hover:text-fg">
+      {/* On phones Sign in lives in the menu, so the bar keeps the logo, the one action and the menu button. */}
+      <Link href="/sign-in" className={`${siteLinkClass} max-md:hidden`}>
         Sign in
       </Link>
-      <ButtonLink href="/demo" size="sm">Request a demo</ButtonLink>
+      <ButtonLink href="/demo" size="sm">
+        Request a demo
+      </ButtonLink>
     </>
   );
 }
@@ -46,20 +54,44 @@ export function HeaderAuth() {
   );
 }
 
+const signInRow = (
+  <Link href="/sign-in" className={menuLinkClass}>
+    Sign in
+  </Link>
+);
+
+async function MenuInner() {
+  if (!(await signedIn())) return signInRow;
+  return (
+    <Link href="/app" className={menuLinkClass}>
+      Open climbOS
+    </Link>
+  );
+}
+
+/** The sign-in (or Open climbOS) row of the phone menu. */
+export function MenuAuth() {
+  return (
+    <Suspense fallback={signInRow}>
+      <MenuInner />
+    </Suspense>
+  );
+}
+
 async function CtaInner({ signedOut, className }: { signedOut: ReactNode; className?: string }) {
   if (!(await signedIn())) return <>{signedOut}</>;
   return (
-    <ButtonLink href="/app" className={className}>
+    <ButtonLink href="/app" size="lg" className={className}>
       Open climbOS <IconArrowRight />
     </ButtonLink>
   );
 }
 
 /** The main call to action: "Request a demo" for visitors (climbOS is invite-only), "Open climbOS" once signed in. */
-export function PrimaryCta({ label = "Request a demo", href = "/demo", className = "h-10 px-4 text-sm" }: { label?: string; href?: string; className?: string }) {
+export function PrimaryCta({ label = "Request a demo", href = "/demo", className = "" }: { label?: string; href?: string; className?: string }) {
   const signedOut = (
-    <ButtonLink href={href} className={className}>
-      {label} <IconArrowRight />
+    <ButtonLink href={href} size="lg" className={className}>
+      {label}
     </ButtonLink>
   );
   return (

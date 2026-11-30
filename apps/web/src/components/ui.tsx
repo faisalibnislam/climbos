@@ -5,7 +5,7 @@ import { Spinner } from "./ui/spinner";
 
 export { Logo } from "./logo";
 
-export { buttonClass, inputClass, textareaClass, segmentListClass, segmentItemClass, segmentActiveClass } from "./ui/styles";
+export { buttonClass, inputClass, inputLgClass, textareaClass, segmentListClass, segmentItemClass, segmentActiveClass } from "./ui/styles";
 type Variant = ButtonVariant;
 type Size = ControlSize;
 

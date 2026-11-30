@@ -270,6 +270,14 @@
   --ease-snap: var(--ease);
 }
 
+/* The public site's display sizes step down on phones (DESIGN.md Typography:
+   site-display 36/40 and site-headline 26/31 under 640px). Unlayered, so it
+   wins over the utilities. */
+@media (max-width: 639px) {
+  .text-site-display { font-size: 36px; line-height: 40px; }
+  .text-site-headline { font-size: 26px; line-height: 31px; }
+}
+
 html { background: var(--shell); }
 body {
   background: var(--shell);
@@ -369,3 +377,30 @@ h1, h2, h3 { text-wrap: balance; font-weight: 600; letter-spacing: -0.01em; }
   .progress-indeterminate { animation: none; width: 35% !important; }
   .progress-sheen { animation: none; background-image: none; }
 }
+
+/*
+  The home page's one bold moment: a drafted email waits for a yes, the
+  "Approve and send" button is pressed, and the card settles into "Sent".
+  It plays once, a moment after the page loads, then holds. Only transform
+  and opacity move. With reduced motion the card fades in already sent.
+*/
+
+.hero-card { animation: hero-enter 480ms var(--ease-out-quint) 150ms both; }
+.hero-press { animation: hero-press 160ms var(--ease-out-quint) 1900ms both; }
+.hero-actions { animation: hero-leave 160ms var(--ease) 2150ms both; }
+.hero-done { animation: hero-arrive 260ms var(--ease-out-quint) 2250ms both; }
+.hero-tick { stroke-dasharray: 16; animation: hero-draw 220ms var(--ease-out-quint) 2420ms both; }
+.hero-next { animation: hero-arrive 260ms var(--ease-out-quint) 2600ms both; }
+
+@keyframes hero-enter { from { opacity: 0; transform: translateY(8px); } }
+@keyframes hero-press { 50% { transform: scale(0.97); } }
+@keyframes hero-leave { to { opacity: 0; visibility: hidden; } }
+@keyframes hero-arrive { from { opacity: 0; transform: translateY(4px); } }
+@keyframes hero-draw { from { stroke-dashoffset: 16; } to { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-card, .hero-done, .hero-next { animation: hero-fade 120ms var(--ease) both; }
+  .hero-press, .hero-tick { animation: none; }
+  .hero-actions { animation: none; opacity: 0; visibility: hidden; }
+}
+@keyframes hero-fade { from { opacity: 0; } }
