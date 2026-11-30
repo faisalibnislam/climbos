@@ -17,6 +17,7 @@
 // credits.
 
 import { createHash } from "node:crypto";
+import { Agent, fetch as undiciFetch } from "undici";
 import { domainLabel } from "./company-names";
 import type { SignalDraft } from "./hiring";
 import { safeFetch, type FetchLike } from "./http";
@@ -165,10 +166,18 @@ export function newsSignals(articles: readonly GdeltArticle[], c: RegisterCompan
   return out;
 }
 
+// GDELT's API is slow to finish a TLS handshake (about 10 s, measured with
+// curl and Node alike), longer than Node's default 10 s connect timeout.
+let gdeltAgent: Agent | null = null;
+const gdeltFetch: FetchLike = ((url: string, init?: RequestInit) => {
+  gdeltAgent ??= new Agent({ connect: { timeout: 30_000 } });
+  return undiciFetch(url, { ...(init as object), dispatcher: gdeltAgent } as Parameters<typeof undiciFetch>[1]);
+}) as unknown as FetchLike;
+
 export async function detectNews(c: RegisterCompany & { category?: string | null }, opts: { fetch?: FetchLike; pace?: () => Promise<void> } = {}): Promise<SignalDraft[]> {
   if (filerKey(c.name).length < 3) return [];
   await opts.pace?.();
-  const res = await safeFetch(gdeltUrl(c.name), { fetch: opts.fetch, trustedEndpoint: true, accept: "application/json", timeoutMs: 20_000, maxBytes: 2_000_000 });
+  const res = await safeFetch(gdeltUrl(c.name), { fetch: opts.fetch ?? gdeltFetch, trustedEndpoint: true, accept: "application/json", timeoutMs: 45_000, maxBytes: 2_000_000 });
   if (res.status === 429) throw new Error("GDELT asked us to slow down.");
   if (res.status !== 200) throw new Error(`GDELT answered ${res.status}.`);
   return newsSignals(parseGdelt(res.body), c);
