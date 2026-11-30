@@ -249,12 +249,16 @@ describe("enrichment worker tasks", () => {
     expect((await one<{ n: number }>(viewer, "select public.enrichment_paid_this_month($1) as n", [ws])).n).toBe(3);
   });
 
-  it("fails clearly for a company without a website or from another workspace", async () => {
+  it("enriches a company with no website anywhere as far as it can (website not found), and fails for another workspace's", async () => {
     const bare = (await one<{ id: string }>(owner, "insert into public.companies (workspace_id, name) values ($1, 'No Site') returning id", [ws])).id;
     const task = makeEnrichCompany({ db: workerDb(), paidCostCredits: 0, enrich: async () => outcome() });
     const a = await enqueue("enrich_company", { company_id: bare });
     await task({ request_id: a, workspace_id: ws }, ctx);
-    expect(await jobRow(a)).toMatchObject({ status: "failed", error: expect.stringMatching(/no website/) });
+    expect(await jobRow(a)).toMatchObject({ status: "done", result: { ok: true, summary: { website_found: false }, message: expect.stringMatching(/^Website not found\./) } });
+    const marked = await one<{ enriched: boolean; website: { source: string } }>(viewer, "select enriched_at is not null as enriched, enrichment->'website' as website from public.companies where id = $1", [bare]);
+    expect(marked).toMatchObject({ enriched: true, website: { source: "not_found" } });
+    const why = await one<{ note: string }>(viewer, "select note from public.enrichment_log where company_id = $1 and source = 'website' order by id limit 1", [bare]);
+    expect(why.note).toMatch(/web search isn't set up/);
     const b = await enqueue("enrich_company", { company_id: rivalCompany });
     await task({ request_id: b, workspace_id: ws }, ctx);
     expect(await jobRow(b)).toMatchObject({ status: "failed", error: "Company not found." });
@@ -290,11 +294,12 @@ describe("enrichment worker tasks", () => {
     const log = await one<{ source: string; ok: boolean; fields: string[] }>(viewer, "select source, ok, fields from public.enrichment_log where company_id = $1 order by id limit 1", [found]);
     expect(log).toEqual({ source: "web_search", ok: true, fields: ["website"] });
 
-    // Nothing found, or the site belongs to a company already saved: a clear failure, the search still logged.
+    // Nothing found: enriched without a website (marked "website not found"); the search is still logged.
     const missing = await filer("Nowhere Labs LLC");
     const b = await enqueue("enrich_company", { company_id: missing });
     await task({ request_id: b, workspace_id: ws }, ctx);
-    expect(await jobRow(b)).toMatchObject({ status: "failed", error: expect.stringMatching(/didn't find one/) });
+    expect(await jobRow(b)).toMatchObject({ status: "done", result: { summary: { website_found: false } } });
+    // The site belongs to a company already saved: a clear failure.
     const taken = await filer("Smile Again");
     const c = await enqueue("enrich_company", { company_id: taken });
     await task({ request_id: c, workspace_id: ws }, ctx);

@@ -5,14 +5,36 @@ import { connection } from "next/server";
 import { DataTable, PageBody, PageHeader, PageSkeleton, Pill, Section, Stat, StatGrid, type Column } from "@/components/ui";
 import { listSecrets } from "@/lib/admin";
 import { evaluate, INTEGRATIONS, type CheckResult, type IntegrationCheck } from "@/lib/platform-status";
-import { providerLabel } from "../constants";
+import { PROVIDER_POWERS, providerLabel, providerName } from "../constants";
 import { num } from "../format";
 
 export const metadata: Metadata = { title: "Platform status" };
 
 const TONE = { ok: "good", partial: "warn", missing: "bad" } as const;
 const LABEL = { ok: "Set up", partial: "Partly set", missing: "Not set" } as const;
-const KEY_PROVIDERS = ["anthropic", "openai", "google_ai", "resend", "pagespeed", "dataforseo", "bettercontact"];
+const KEY_PROVIDERS = ["anthropic", "openai", "google_ai", "resend", "pagespeed"];
+
+type DataRow = (typeof PROVIDER_POWERS)[number] & { keys: number; envSet: boolean };
+
+const dataColumns: Column<DataRow>[] = [
+  {
+    key: "what",
+    header: "Provider",
+    cell: (r) => (
+      <span className="flex min-w-0 max-w-[72ch] flex-col gap-0.5 whitespace-normal">
+        <span className="font-medium">{providerName(r.provider)}</span>
+        <span className="text-meta font-normal text-fg-2">{r.powers}</span>
+      </span>
+    ),
+  },
+  {
+    key: "state",
+    header: "Status",
+    width: "w-36",
+    cell: (r) =>
+      r.keys ? <Pill tone="good">{`${r.keys} key on`}</Pill> : r.envSet ? <Pill tone="good">From the environment</Pill> : <Pill tone="neutral">Not set</Pill>,
+  },
+];
 
 type Row = IntegrationCheck & { result: CheckResult };
 
@@ -89,6 +111,16 @@ async function StatusContent() {
             </li>
           ))}
         </ul>
+      </Section>
+
+      <Section title="Data providers" description="Keys under API keys come first; the environment is the fallback. Web search tries Serper, then Brave Search, then DataForSEO.">
+        <DataTable
+          dense
+          caption="Data providers"
+          columns={dataColumns}
+          rows={PROVIDER_POWERS.map((p) => ({ ...p, keys: activeKeys.get(p.provider) ?? 0, envSet: p.env.every((n) => Boolean(process.env[n]?.trim())) }))}
+          rowKey={(r) => r.provider}
+        />
       </Section>
 
       {results.map((g) => (

@@ -7,17 +7,26 @@ import "server-only";
 // Inline runs never use paid lookups: those only run on the worker, where
 // the monthly cap is enforced across the whole job. The free hiring and
 // company-facts steps run here too (Wikidata and GLEIF always; Companies
-// House and SEC EDGAR only when COMPANIES_HOUSE_API_KEY and SEC_USER_AGENT
-// are set for the web app).
+// House with its key, SEC EDGAR when SEC_USER_AGENT is set). Keys come from
+// the admin console like the worker's (lib/platform-keys.ts: Companies House,
+// Reacher, web search), else the environment. Web searches (a missing
+// website, LinkedIn lookups) go through the one search service, cached and on
+// the workspace's monthly meter. A company with no website anywhere is still
+// enriched from registries and marked "website not found".
 
 import {
   enrichCompanyPeople,
+  enrichCompanyWithoutWebsite,
   enrichmentSentence,
+  findCompanyWebsite,
   findHiring,
+  findLinkedInCompany,
+  findLinkedInProfile,
   lookupCompanyFacts,
   nodeMxResolver,
   planEnrichmentWrite,
-  reacherVerify,
+  reacherClient,
+  websiteFromKnownPlaces,
   scoreProfileFrom,
   scoreStoredCompany,
   type ExistingCompany,
@@ -25,6 +34,8 @@ import {
   type ScoreProfile,
   type StoredCompany,
 } from "@climbos/leads";
+import { detectStack } from "@climbos/leads/tools";
+import { companiesHouseKey, reacherConfig, webSearchService } from "@/lib/platform-keys";
 import type { createClient } from "@/lib/supabase/server";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -39,18 +50,14 @@ export async function loadScoreProfile(supabase: Supabase, workspaceId: string):
   return scoreProfileFrom(s, bp as { customers: string | null; locations: string[] } | null);
 }
 
-function reacherFromEnv() {
-  const baseUrl = process.env.REACHER_URL?.trim();
-  if (!baseUrl) return undefined;
-  return (email: string) =>
-    reacherVerify(email, {
-      baseUrl,
-      secret: process.env.REACHER_SECRET?.trim() || undefined,
-      fromEmail: process.env.REACHER_FROM_EMAIL?.trim() || undefined,
-      helloName: process.env.REACHER_HELLO_NAME?.trim() || undefined,
-      timeoutMs: 20_000,
-    });
+/** Reacher from the admin console (else REACHER_*): it sleeps when idle, so the first check may wait while it starts. */
+async function reacher() {
+  const config = await reacherConfig();
+  return config ? reacherClient(config, { timeoutMs: 20_000, wakeTimeoutMs: 45_000, wakeRetries: 2 }) : undefined;
 }
+
+/** Inline enrichment's web searches for one company (a website, LinkedIn): at most this many. */
+const INLINE_SEARCHES = 4;
 
 export type InlineResult = { ok: boolean; error?: string; summary?: { people_found: number; people_added: number; emails_found: number; phones_found: number; verified: number; score: number } };
 
@@ -64,7 +71,7 @@ export async function enrichCompanyInline(
   const [{ data: company }, { data: contacts }, profile] = await Promise.all([
     supabase
       .from("companies")
-      .select("id, name, website, domain, email, phone, address, city, postcode, country, category, enrichment, hiring, facts")
+      .select("id, name, website, domain, email, phone, address, city, postcode, country, category, enrichment, hiring, facts, source")
       .eq("id", companyId)
       .eq("workspace_id", workspaceId)
       .maybeSingle(),
@@ -82,20 +89,69 @@ export async function enrichCompanyInline(
     await supabase.from("enrichment_runs").update({ status: "failed", error: error.slice(0, 1000), finished_at: new Date().toISOString() }).eq("id", run.id);
     return { ok: false, error };
   };
-  if (!company.website) return fail("This company has no website to read.");
-
-  const registry = { companiesHouseKey: process.env.COMPANIES_HOUSE_API_KEY?.trim() || null, secUserAgent: process.env.SEC_USER_AGENT?.trim() || null };
-  const outcome = await enrichCompanyPeople(
-    { name: company.name, website: company.website, domain: company.domain, country: company.country, postcode: company.postcode, city: company.city },
-    {
-      resolveMx: nodeMxResolver,
-      reacher: reacherFromEnv(),
-      allowPaid: false,
-      maxPeople: 12,
-      findHiring: (boards) => findHiring(boards),
-      findFacts: (c) => lookupCompanyFacts(c, registry),
-    },
+  const [search, chKey, verify] = await Promise.all([webSearchService(workspaceId).catch(() => null), companiesHouseKey().catch(() => null), reacher().catch(() => undefined)]);
+  const registry = { companiesHouseKey: chKey, secUserAgent: process.env.SEC_USER_AGENT?.trim() || null };
+  let searchesLeft = search?.available ? INLINE_SEARCHES : 0;
+  const lookups: { source: string; ok: boolean; fields: string[]; note: string; error?: string }[] = [];
+  if (!company.website) {
+    // Places already known first (its email domain, its people's, OpenStreetMap, Wikidata), then one web search.
+    const known = await websiteFromKnownPlaces({
+      name: company.name,
+      email: company.email,
+      contactEmails: (contacts ?? []).map((c) => c.email),
+      source: (company.source ?? null) as { kind?: string; id?: string } | null,
+      wikidataId: (company.facts as { registry_ids?: { value?: { wikidata?: string } } } | null)?.registry_ids?.value?.wikidata ?? null,
+    }).catch(() => null);
+    let found: { website: string; domain: string; source: string; note: string } | null = known ? { ...known, source: "website_lookup" } : null;
+    if (!found && searchesLeft > 0) {
+      searchesLeft--;
+      try {
+        const hit = await findCompanyWebsite({ name: company.name, city: company.city, region: null }, search!.forPurpose("website"));
+        if (hit) found = { website: hit.website, domain: hit.domain, source: "web_search", note: `Found the company's website by web search: ${hit.domain}.` };
+        else lookups.push({ source: "web_search", ok: false, fields: [], note: "No website found by web search." });
+      } catch (e) {
+        lookups.push({ source: "web_search", ok: false, fields: [], note: "", error: e instanceof Error ? e.message.slice(0, 300) : "Search failed" });
+      }
+    }
+    if (found) {
+      const { data: taken } = await supabase.from("companies").select("name").eq("workspace_id", workspaceId).eq("domain", found.domain).neq("id", companyId).limit(1).maybeSingle();
+      if (taken) return fail(`${found.domain} is already saved as ${taken.name} in your leads.`);
+      lookups.push({ source: found.source, ok: true, fields: ["website"], note: found.note });
+      await supabase.from("companies").update({ website: found.website, domain: found.domain }).eq("id", companyId).eq("workspace_id", workspaceId);
+      company.website = found.website;
+      company.domain = found.domain;
+    }
+  }
+  const searchDeps =
+    search?.available && searchesLeft > 0
+      ? {
+          searchBudget: searchesLeft,
+          findProfile: (person: { fullName: string; first: string; last: string | null }, c: { name: string | null; domain: string | null }) => findLinkedInProfile(person, c, search.forPurpose("profile")),
+          findCompanyPage: (c: { name: string | null; domain: string | null }) => findLinkedInCompany(c, search.forPurpose("company_page")),
+        }
+      : {};
+  const outcome = await (company.website
+    ? enrichCompanyPeople(
+        { name: company.name, website: company.website, domain: company.domain, country: company.country, postcode: company.postcode, city: company.city },
+        {
+          resolveMx: nodeMxResolver,
+          reacher: verify,
+          detectStack: (html, headers) => detectStack(html, headers),
+          allowPaid: false,
+          maxPeople: 12,
+          ...searchDeps,
+          findHiring: (boards) => findHiring(boards),
+          findFacts: (c) => lookupCompanyFacts(c, registry),
+        },
+      )
+    : enrichCompanyWithoutWebsite(
+        { name: company.name, email: company.email, country: company.country, postcode: company.postcode, city: company.city },
+        { resolveMx: nodeMxResolver, findFacts: (c) => lookupCompanyFacts(c, registry) },
+      )
   ).catch((e: unknown) => ({ error: e instanceof Error ? e.message : "Enrichment failed." }));
+  if (!("error" in outcome)) {
+    outcome.log.unshift(...lookups.map((l) => ({ source: l.source, ok: l.ok, fields: l.fields, confidence: null, costCredits: 0, ms: 0, note: l.note || undefined, error: l.error })));
+  }
   if ("error" in outcome) return fail(outcome.error);
   const at = new Date().toISOString();
   const plan = planEnrichmentWrite({ company: company as ExistingCompany, outcome, existingContacts: (contacts ?? []) as ExistingContact[], profile, at });
@@ -114,7 +170,7 @@ export async function enrichCompanyInline(
     note: l.note,
     error: l.error,
   });
-  if (!outcome.facts) {
+  if (!outcome.facts && !outcome.websiteNotFound) {
     await supabase.from("enrichment_log").insert(plan.log.map((l) => logRow(l, null)));
     return fail(outcome.log[0]?.error ?? "Couldn't read the website.");
   }

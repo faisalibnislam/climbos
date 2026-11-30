@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { SCORE_BONUS, SCORE_WEIGHTS } from "@climbos/leads";
+import { SCORE_BONUS, SCORE_WEIGHTS, SEARCH_PURPOSES, SEARCH_PURPOSE_LABEL } from "@climbos/leads";
 import { Banner, PageBody, Section } from "@/components/ui";
 import { must } from "@/lib/must";
 import { RescoreButton } from "../companies/enrich-button";
@@ -37,14 +37,23 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const [settingsRes, spentRes] = await Promise.all([
+  const [settingsRes, spentRes, searchRes] = await Promise.all([
     supabase
       .from("lead_settings")
-      .select("target_categories, target_locations, target_tech, min_people, max_people, allow_paid_lookups, monthly_paid_cap_credits")
+      .select("target_categories, target_locations, target_tech, min_people, max_people, allow_paid_lookups, monthly_paid_cap_credits, enrich_phone")
       .eq("workspace_id", ws.id)
       .maybeSingle(),
     supabase.rpc("enrichment_paid_this_month", { ws: ws.id }),
+    supabase.rpc("web_search_usage_month", { ws: ws.id }),
   ]);
+  const usage = (searchRes.data ?? null) as { cap: number; used: number; by_purpose: Record<string, number>; phone_cost_credits?: number } | null;
+  const searches = usage
+    ? {
+        cap: Number(usage.cap),
+        used: Number(usage.used),
+        byPurpose: SEARCH_PURPOSES.filter((p) => usage.by_purpose?.[p]).map((p) => ({ label: SEARCH_PURPOSE_LABEL[p], count: Number(usage.by_purpose[p]) })),
+      }
+    : null;
   const s = must(settingsRes, "lead scoring");
   const spent = must(spentRes, "paid lookups this month", 0);
   const canEdit = ws.role !== "viewer";
@@ -63,6 +72,8 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
               slug={slug}
               isOwner={ws.role === "owner"}
               paidSpent={Number(spent ?? 0)}
+              phoneCost={Number(usage?.phone_cost_credits ?? 10)}
+              searches={searches}
               values={{
                 categories: join(s?.target_categories),
                 locations: join(s?.target_locations),
@@ -71,6 +82,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
                 maxPeople: s?.max_people?.toString() ?? "",
                 allowPaid: !!s?.allow_paid_lookups,
                 cap: String(s?.monthly_paid_cap_credits ?? 0),
+                enrichPhone: !!s?.enrich_phone,
               }}
             />
           ) : (

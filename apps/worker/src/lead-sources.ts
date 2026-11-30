@@ -45,7 +45,7 @@ export type CombinedFindDeps = {
     limit: number,
   ) => Promise<Company[][]>;
   /** Companies found by web search (needs the admin's search key); leave out to skip. */
-  web?: (category: string, place: string, limit: number) => Promise<Company[]>;
+  web?: (category: string, place: string, limit: number, workspaceId?: string | null) => Promise<Company[]>;
   /** US healthcare organisations from the NPI registry; leave out to skip. */
   npi?: RegisterSource;
   /** Recently licensed businesses from city open data; leave out to skip. */
@@ -108,7 +108,7 @@ const withTimeout = <T>(p: Promise<T>, ms: number, what: string) =>
 
 export function makeCombinedFind(deps: CombinedFindDeps) {
   return async (
-    input: { category: string; place: string; limit: number },
+    input: { category: string; place: string; limit: number; workspaceId?: string | null },
     onProgress?: FindProgress,
   ): Promise<FoundBusinesses> => {
     const report: FindProgress = (u) => {
@@ -197,7 +197,7 @@ export function makeCombinedFind(deps: CombinedFindDeps) {
         : Promise.reject(new Error("Overture is off")),
       deps.web
         ? withTimeout(
-            deps.web(input.category, input.place, 20),
+            deps.web(input.category, input.place, 20, input.workspaceId ?? null),
             20_000,
             "Web search",
           )

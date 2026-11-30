@@ -43,7 +43,7 @@ export type LeadSearchResult = Omit<
 export type LeadSearchDeps = {
   db: Database;
   find: (
-    input: { category: string; place: string; limit: number },
+    input: { category: string; place: string; limit: number; workspaceId?: string | null },
     onProgress?: (update: {
       stage: string;
       detail?: string;
@@ -66,11 +66,13 @@ export async function searchCached(
   category: string,
   place: string,
   onProgress?: (update: { stage: string; detail?: string; percent?: number }) => void,
+  /** Whose search this is: a web discovery search counts on this workspace's meter. */
+  workspaceId?: string | null,
 ): Promise<LeadSearchResult> {
   const key = leadSearchCacheKey(category, place);
   const hit = await deps.db.asService((q) => getCache<Omit<LeadSearchResult, "cached">>(q, key));
   if (hit) return { ...hit, cached: true };
-  const found = await deps.find({ category, place, limit: LEAD_SEARCH_LIMIT }, onProgress);
+  const found = await deps.find({ category, place, limit: LEAD_SEARCH_LIMIT, ...(workspaceId ? { workspaceId } : {}) }, onProgress);
   const attributions = found.attributions ?? (deps.attribution ? [deps.attribution] : []);
   const value = {
     companies: found.companies,
@@ -92,7 +94,7 @@ export function makeLeadSearch(deps: LeadSearchDeps) {
     runRequest(deps.db, "lead_search", payload, ctx, async (request, progress): Promise<LeadSearchResult> => {
       const category = stringField(request.payload, "category", 60);
       const place = stringField(request.payload, "place", 120);
-      const result = await searchCached(deps, category, place, progress.report);
+      const result = await searchCached(deps, category, place, progress.report, request.workspaceId);
       if (!result.cached) ctx.log.info("lead search fetched", { companies: result.companies.length, sources: result.sources });
       return result;
     });

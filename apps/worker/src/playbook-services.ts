@@ -135,7 +135,7 @@ export function playbookServices(deps: PlaybookServiceDeps, run: RunIdentity): R
     leads: {
       scoreProfile: () => asUser((q) => loadProfile(q, ws)),
       async search(q, onProgress) {
-        const r = await searchCached({ db, ...deps.leads }, q.category, q.place, (u) => onProgress?.(u.detail ? `${u.stage.toLowerCase()}: ${u.detail}` : u.stage.toLowerCase()));
+        const r = await searchCached({ db, ...deps.leads }, q.category, q.place, (u) => onProgress?.(u.detail ? `${u.stage.toLowerCase()}: ${u.detail}` : u.stage.toLowerCase()), ws);
         return { companies: r.companies.slice(0, q.limit), ...(r.notice ? { notice: r.notice } : {}) };
       },
       async existing(cands) {

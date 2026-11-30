@@ -699,7 +699,7 @@ Plain block-splitting doesn't suit Parquet: compression changes the bytes of the
 | Directory (search, Add, admin upload) | Directory on DuckLake (10.7, 10.15) | Mac + R2 |
 | Buying-intent signals, hiring and change signals, watches (`intent-*`, `watch-signals`) | Same; daily runs on an online Mac | Mac |
 | Outreach: campaigns, people, sequence, schedule, settings, Unibox, mailboxes, deliverability, warm-up (staff switch, off) | Same; Gmail and Outlook through their APIs from the Mac; scheduled sends wait for an online Mac unless the cloud fallback is on (10.1b) | Mac (+ cloud fallback) |
-| Email verification (`apps/reacher`, Reacher on Fly) | Needs a server with port 25, which a Mac on an office connection can't safely provide (10.11). **Open:** keep one small Reacher server, or switch to a paid verifier | Server or paid API |
+| Email verification (`apps/reacher`, Reacher on Fly) | Needs a server with port 25, which a Mac on an office connection can't safely provide (10.11). **Decided 2026-11-30:** one small Reacher machine on Fly that sleeps when idle and wakes on request, reached over HTTPS with a header secret saved in Admin › API keys | Server (Fly, sleeps when idle) |
 | OpenOutreach sync | Same, from the Mac | Mac |
 | Partners (creators, affiliates) | Same | Mac |
 | Journeys (opted-in email journeys) | Same; journey ticks on an online Mac, sends through Resend via the Worker | Mac + Worker |

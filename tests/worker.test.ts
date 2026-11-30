@@ -167,7 +167,7 @@ describe("lead_search task", () => {
       db: workerDb(s.db),
       find: async (input) => {
         calls++;
-        expect(input).toEqual({ category: "dentist", place: "Leeds", limit: 60 });
+        expect(input).toEqual({ category: "dentist", place: "Leeds", limit: 60, workspaceId: expect.any(String) });
         return found;
       },
       attribution: "© OpenStreetMap contributors",

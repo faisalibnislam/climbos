@@ -52,4 +52,13 @@ export type WebsiteFacts = {
   /** The site's own careers and pricing pages, when it links them. */
   careersPage?: string | null;
   pricingPage?: string | null;
+  /** Tools in the signal groups (tools.ts detectStack), when the shared detector read the pages. */
+  tools?: DetectedToolLike[];
+  /** schema.org JobPosting data found on the site (its careers page), with the page it was on. */
+  jobPostings?: { url: string; jobs: { title: string; department: string | null; location: string | null; text?: string | null }[] };
+  /** Pages read through a browser because scripts build them. */
+  rendered?: number;
 };
+
+/** A detected tool (tools.ts DetectedTool), kept structural so the browser-safe types don't import the detector. */
+export type DetectedToolLike = { name: string; group: "crm" | "ecommerce" | "booking" | "analytics" | "ads" | "email" | "chat" | "hosting"; source: "climbos" | "webappanalyzer" };

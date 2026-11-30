@@ -9,13 +9,39 @@
 // robots.txt is checked first and obeyed: SmartRecruiters' API host
 // disallows general crawlers, so its boards are recognised but not read. The
 // summary keeps counts, top departments and locations and a few titles.
+//
+// Added 2026-11-30: Workday (the "cxs" JSON its career sites call), BambooHR
+// (/careers/list), Breezy (/json) and Pinpoint (/postings.json, documented at
+// https://developers.pinpointhq.com/docs/jobs-json-endpoint), each only where
+// the host's robots.txt allows the feed. Rippling, JazzHR and Homerun publish
+// no documented feed, so their hosted board pages are read for schema.org
+// JobPosting data instead, like any company's own careers page ("website").
+// Indeed and LinkedIn Jobs are never read (their terms forbid it); they aren't
+// recognised as boards at all.
 
 import robotsParser from "robots-parser";
 import { BOT_TOKEN, safeFetch, type FetchLike } from "./http";
 import type { SignalKind } from "./intent/kinds";
 import type { TermMatch } from "./intent/terms";
 
-export type AtsProvider = "greenhouse" | "lever" | "ashby" | "workable" | "smartrecruiters" | "recruitee" | "personio" | "teamtailor";
+export type AtsProvider =
+  | "greenhouse"
+  | "lever"
+  | "ashby"
+  | "workable"
+  | "smartrecruiters"
+  | "recruitee"
+  | "personio"
+  | "teamtailor"
+  | "workday"
+  | "bamboohr"
+  | "breezy"
+  | "pinpoint"
+  | "rippling"
+  | "jazzhr"
+  | "homerun"
+  /** schema.org JobPosting data on the company's own careers page. */
+  | "website";
 
 export type AtsBoard = { provider: AtsProvider; token: string; url: string; region?: "eu"; tld?: "de" | "com" };
 
@@ -45,13 +71,21 @@ export const PROVIDER_LABEL: Record<AtsProvider, string> = {
   recruitee: "Recruitee",
   personio: "Personio",
   teamtailor: "Teamtailor",
+  workday: "Workday",
+  bamboohr: "BambooHR",
+  breezy: "Breezy HR",
+  pinpoint: "Pinpoint",
+  rippling: "Rippling",
+  jazzhr: "JazzHR",
+  homerun: "Homerun",
+  website: "their careers page",
 };
 
 const TOKEN = "[A-Za-z0-9][A-Za-z0-9_-]{0,79}";
 const RESERVED = new Set(["embed", "api", "v0", "v1", "j", "jobs", "static", "assets", "careers", "apply", "favicon.ico", "robots.txt", "www", "app", "cdn", "help", "support", "status", "blog", "scripts", "widget"]);
 const SUB = "[a-z0-9][a-z0-9-]{0,62}";
 
-const PATTERNS: { provider: AtsProvider; re: RegExp; region?: "eu"; tld?: "de" | "com" }[] = [
+const PATTERNS: { provider: AtsProvider; re: RegExp; region?: "eu"; tld?: "de" | "com"; token?: (m: RegExpMatchArray) => string | null }[] = [
   // Embedded Greenhouse boards: .../embed/job_board?for=acme or .../embed/job_board/js?for=acme
   { provider: "greenhouse", re: new RegExp(`(?:job-)?boards(?:-api)?\\.greenhouse\\.io/embed/job_board(?:/js)?\\?(?:[^"'\\s<>]*?&)?for=(${TOKEN})`, "gi") },
   { provider: "greenhouse", re: new RegExp(`boards-api\\.greenhouse\\.io/v1/boards/(${TOKEN})`, "gi") },
@@ -65,7 +99,24 @@ const PATTERNS: { provider: AtsProvider; re: RegExp; region?: "eu"; tld?: "de" |
   { provider: "personio", re: new RegExp(`(?<![\\w.-])(${SUB})\\.jobs\\.personio\\.de`, "gi"), tld: "de" },
   { provider: "personio", re: new RegExp(`(?<![\\w.-])(${SUB})\\.jobs\\.personio\\.com`, "gi"), tld: "com" },
   { provider: "teamtailor", re: new RegExp(`(?<![\\w.-])(${SUB})\\.teamtailor\\.com`, "gi") },
+  // Workday: https://acme.wd5.myworkdayjobs.com/en-US/External -> token "acme/wd5/External".
+  {
+    provider: "workday",
+    re: /(?<![\w.-])([a-z0-9][a-z0-9-]{0,62})\.(wd\d{1,3})\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?([A-Za-z0-9][A-Za-z0-9_-]{0,79})/gi,
+    token: (m) => (m[3]!.toLowerCase() === "wday" ? null : `${m[1]!.toLowerCase()}/${m[2]!.toLowerCase()}/${m[3]}`),
+  },
+  { provider: "bamboohr", re: new RegExp(`(?<![\\w.-])(${SUB})\\.bamboohr\\.com`, "gi") },
+  { provider: "breezy", re: new RegExp(`(?<![\\w.-])(${SUB})\\.breezy\\.hr`, "gi") },
+  { provider: "pinpoint", re: new RegExp(`(?<![\\w.-])(${SUB})\\.pinpointhq\\.com`, "gi") },
+  { provider: "rippling", re: new RegExp(`(?<![\\w.-])ats\\.rippling\\.com/(?:[a-z]{2}-[A-Z]{2}/)?(${TOKEN})`, "gi") },
+  { provider: "jazzhr", re: new RegExp(`(?<![\\w.-])(${SUB})\\.applytojob\\.com`, "gi") },
+  { provider: "homerun", re: new RegExp(`(?<![\\w.-])(${SUB})\\.homerun\\.co(?![\\w-])`, "gi") },
 ];
+
+/** Subdomain boards: always lower case. */
+const SUBDOMAIN_PROVIDERS: ReadonlySet<AtsProvider> = new Set(["recruitee", "personio", "teamtailor", "bamboohr", "breezy", "pinpoint", "jazzhr", "homerun"]);
+/** Host names that are the provider's own site, not a company's board. */
+const PROVIDER_HOSTS = new Set(["www", "api", "app", "help", "support", "status", "blog", "jobs", "careers", "docs", "developers", "internal", "marketplace", "partners"]);
 
 const boardUrl = (provider: AtsProvider, token: string, region?: "eu", tld?: "de" | "com"): string => {
   switch (provider) {
@@ -85,6 +136,24 @@ const boardUrl = (provider: AtsProvider, token: string, region?: "eu", tld?: "de
       return `https://${token}.jobs.personio.${tld ?? "de"}/`;
     case "teamtailor":
       return `https://${token}.teamtailor.com/jobs`;
+    case "workday": {
+      const [tenant, wd, site] = token.split("/");
+      return `https://${tenant}.${wd}.myworkdayjobs.com/${site}`;
+    }
+    case "bamboohr":
+      return `https://${token}.bamboohr.com/careers`;
+    case "breezy":
+      return `https://${token}.breezy.hr/`;
+    case "pinpoint":
+      return `https://${token}.pinpointhq.com/`;
+    case "rippling":
+      return `https://ats.rippling.com/${token}/jobs`;
+    case "jazzhr":
+      return `https://${token}.applytojob.com/apply`;
+    case "homerun":
+      return `https://${token}.homerun.co/`;
+    case "website":
+      return token;
   }
 };
 
@@ -98,7 +167,9 @@ export function detectAtsBoards(html: string): AtsBoard[] {
   const seen = new Set<string>();
   for (const p of PATTERNS) {
     for (const m of text.matchAll(p.re)) {
-      let token = m[1]!.replace(/[.%-]+$/, "");
+      const custom = p.token ? p.token(m) : undefined;
+      if (custom === null) continue;
+      let token = custom ?? m[1]!.replace(/[.%-]+$/, "");
       if (p.provider === "ashby") {
         try {
           token = decodeURIComponent(token);
@@ -107,7 +178,10 @@ export function detectAtsBoards(html: string): AtsBoard[] {
         }
       }
       // Subdomain boards are lower case; path tokens keep their case.
-      if (p.provider === "recruitee" || p.provider === "personio" || p.provider === "teamtailor") token = token.toLowerCase();
+      if (SUBDOMAIN_PROVIDERS.has(p.provider)) {
+        token = token.toLowerCase();
+        if (PROVIDER_HOSTS.has(token)) continue;
+      }
       if (!token || RESERVED.has(token.toLowerCase())) continue;
       const key = `${p.provider}:${token.toLowerCase()}`;
       if (seen.has(key)) continue;
@@ -266,6 +340,124 @@ export function parseTeamtailorRss(xml: string): Job[] {
     .filter((j): j is Job => !!j);
 }
 
+/** Workday's cxs search: POST .../wday/cxs/{tenant}/{site}/jobs -> { total, jobPostings[] }. */
+export function parseWorkday(body: unknown): { jobs: Job[]; total: number } {
+  const b = rec(body);
+  const jobs = arr(b.jobPostings)
+    .map((p): Job | null => {
+      const r = rec(p);
+      const title = str(r.title);
+      return title ? { title, department: null, location: str(r.locationsText) } : null;
+    })
+    .filter((j): j is Job => !!j);
+  return { jobs, total: typeof b.total === "number" ? b.total : jobs.length };
+}
+
+/** BambooHR's careers list: GET https://{company}.bamboohr.com/careers/list -> { result[] }. */
+export function parseBambooHr(body: unknown): Job[] {
+  return arr(rec(body).result)
+    .map((p): Job | null => {
+      const r = rec(p);
+      const title = str(r.jobOpeningName) ?? str(r.title);
+      const loc = rec(r.location);
+      const ats = rec(r.atsLocation);
+      const place = [str(loc.city) ?? str(ats.city), str(loc.state) ?? str(ats.state), str(ats.country)].filter(Boolean).join(", ") || (r.isRemote === true ? "Remote" : null);
+      return title ? { title, department: str(r.departmentLabel), location: place } : null;
+    })
+    .filter((j): j is Job => !!j);
+}
+
+/** Breezy HR's public board feed: GET https://{company}.breezy.hr/json -> [ ... ]. */
+export function parseBreezy(body: unknown): Job[] {
+  return arr(body)
+    .map((p): Job | null => {
+      const r = rec(p);
+      const title = str(r.name);
+      const loc = rec(r.location);
+      const place = str(loc.name) ?? ([str(loc.city), str(rec(loc.country).name) ?? str(loc.country)].filter(Boolean).join(", ") || (loc.is_remote === true ? "Remote" : null));
+      const dept = typeof r.department === "string" ? str(r.department) : str(rec(r.department).name);
+      return title ? { title, department: dept, location: place } : null;
+    })
+    .filter((j): j is Job => !!j);
+}
+
+/** Pinpoint's postings feed: GET https://{company}.pinpointhq.com/postings.json -> { data[] }. */
+export function parsePinpoint(body: unknown): Job[] {
+  return arr(rec(body).data)
+    .map((p): Job | null => {
+      const r = rec(p);
+      const title = str(r.title);
+      const dept = str(rec(r.department).name) ?? str(rec(rec(r.job).department).name);
+      return title ? { title, department: dept, location: str(rec(r.location).name), ...withText(plainText(r.description)) } : null;
+    })
+    .filter((j): j is Job => !!j);
+}
+
+const types = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : typeof v === "string" ? [v] : []);
+
+function jsonLdNodes(v: unknown, out: Record<string, unknown>[], depth = 0): void {
+  if (depth > 4 || !v || typeof v !== "object") return;
+  if (Array.isArray(v)) {
+    for (const x of v) jsonLdNodes(x, out, depth + 1);
+    return;
+  }
+  const r = v as Record<string, unknown>;
+  if (types(r["@type"]).includes("JobPosting")) out.push(r);
+  if (r["@graph"]) jsonLdNodes(r["@graph"], out, depth + 1);
+  if (r.itemListElement) jsonLdNodes(arr(r.itemListElement).map((e) => rec(e).item ?? e), out, depth + 1);
+}
+
+function postingPlace(r: Record<string, unknown>): string | null {
+  const places = Array.isArray(r.jobLocation) ? r.jobLocation : r.jobLocation ? [r.jobLocation] : [];
+  for (const pl of places) {
+    const a = rec(rec(pl).address);
+    const country = typeof a.addressCountry === "string" ? a.addressCountry : str(rec(a.addressCountry).name);
+    const place = [str(a.addressLocality), str(a.addressRegion), str(country)].filter(Boolean).join(", ");
+    if (place) return place;
+  }
+  return types(r.jobLocationType).some((t) => /telecommute/i.test(t)) ? "Remote" : null;
+}
+
+/**
+ * Open roles from a page's schema.org JobPosting data (JSON-LD), the way
+ * search engines read careers pages: covers many sites with no applicant
+ * tracking system. Postings whose validThrough has passed are left out. Null
+ * when the page has no JobPosting data at all.
+ */
+export function parseJobPostingsJsonLd(html: string, now: Date = new Date()): Job[] | null {
+  const nodes: Record<string, unknown>[] = [];
+  for (const m of html.matchAll(/<script\b[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi)) {
+    const raw = m[1]!.replace(/^\s*<!--|-->\s*$/g, "").trim();
+    if (!raw) continue;
+    try {
+      jsonLdNodes(JSON.parse(raw), nodes);
+    } catch {
+      // A broken block: skip it, keep the others.
+    }
+  }
+  if (!nodes.length) return null;
+  const jobs: Job[] = [];
+  const seen = new Set<string>();
+  for (const r of nodes) {
+    const title = str(typeof r.title === "string" ? decodeEntities(r.title) : r.title) ?? str(r.name);
+    if (!title) continue;
+    const until = typeof r.validThrough === "string" ? Date.parse(r.validThrough) : NaN;
+    if (Number.isFinite(until) && until < now.getTime()) continue;
+    const location = postingPlace(r);
+    const key = `${title.toLowerCase()}|${location ?? ""}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const department = str(r.department) ?? str(rec(r.hiringOrganization).department) ?? (typeof r.occupationalCategory === "string" ? str(r.occupationalCategory) : null);
+    jobs.push({ title, department, location, ...withText(plainText(r.description)) });
+  }
+  return jobs;
+}
+
+/** A company's own careers page as a board (its JobPosting data). */
+export function websiteBoard(url: string): AtsBoard {
+  return { provider: "website", token: url, url };
+}
+
 function top(values: (string | null)[], n: number): { name: string; count: number }[] {
   const counts = new Map<string, { name: string; count: number }>();
   for (const v of values) {
@@ -277,11 +469,11 @@ function top(values: (string | null)[], n: number): { name: string; count: numbe
   return [...counts.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, n);
 }
 
-export function summariseJobs(jobs: Job[], board: AtsBoard, at: string, more = false): HiringSummary {
+export function summariseJobs(jobs: Job[], board: AtsBoard, at: string, more = false, total?: number): HiringSummary {
   return {
     provider: board.provider,
     board_url: board.url,
-    open_roles: jobs.length,
+    open_roles: Math.max(jobs.length, total ?? 0),
     more,
     departments: top(jobs.map((j) => j.department), 5),
     titles: [...new Set(jobs.map((j) => j.title))].slice(0, 6),
@@ -350,7 +542,24 @@ export function robotsAllowed(url: string, opts: { fetch?: FetchLike; timeoutMs?
 }
 
 /** Providers whose feeds are read only where robots.txt allows (the first four have long been read as documented public APIs). */
-const ROBOTS_CHECKED: ReadonlySet<AtsProvider> = new Set(["smartrecruiters", "recruitee", "personio", "teamtailor"]);
+const ROBOTS_CHECKED: ReadonlySet<AtsProvider> = new Set([
+  "smartrecruiters",
+  "recruitee",
+  "personio",
+  "teamtailor",
+  "workday",
+  "bamboohr",
+  "breezy",
+  "pinpoint",
+  "rippling",
+  "jazzhr",
+  "homerun",
+  "website",
+]);
+/** Boards read from their HTML page's schema.org JobPosting data (no documented feed). */
+const JSONLD_BOARDS: ReadonlySet<AtsProvider> = new Set(["rippling", "jazzhr", "homerun", "website"]);
+/** Most roles read from a Workday board in one request (Workday's own page size). */
+export const WORKDAY_PAGE = 20;
 
 /** The feed URL climbOS reads for a board. */
 export function feedUrl(board: AtsBoard): string {
@@ -372,10 +581,26 @@ export function feedUrl(board: AtsBoard): string {
       return `https://${board.token}.jobs.personio.${board.tld ?? "de"}/xml`;
     case "teamtailor":
       return `https://${board.token}.teamtailor.com/jobs.rss`;
+    case "workday": {
+      const [tenant, wd, site] = board.token.split("/");
+      return `https://${tenant}.${wd}.myworkdayjobs.com/wday/cxs/${tenant}/${encodeURIComponent(site ?? "")}/jobs`;
+    }
+    case "bamboohr":
+      return `https://${board.token}.bamboohr.com/careers/list`;
+    case "breezy":
+      return `https://${board.token}.breezy.hr/json`;
+    case "pinpoint":
+      return `https://${board.token}.pinpointhq.com/postings.json`;
+    case "rippling":
+    case "jazzhr":
+    case "homerun":
+    case "website":
+      return board.url;
   }
 }
 
-export type BoardJobs = { jobs: Job[]; more: boolean };
+/** The roles read, whether the board has more than were read, and its own total when it says. */
+export type BoardJobs = { jobs: Job[]; more: boolean; total?: number };
 
 /** Reads one board's open roles. Null when the board doesn't exist (any more) or its robots.txt says no. */
 export async function fetchJobs(board: AtsBoard, opts: HiringOptions = {}): Promise<BoardJobs | null> {
@@ -434,6 +659,45 @@ export async function fetchJobs(board: AtsBoard, opts: HiringOptions = {}): Prom
       if (!/<rss[\s>]/i.test(r.body)) return null;
       return { jobs: parseTeamtailorRss(r.body), more: false };
     }
+    case "workday": {
+      const res = await safeFetch(url, {
+        fetch: opts.fetch,
+        method: "POST",
+        body: JSON.stringify({ appliedFacets: {}, limit: WORKDAY_PAGE, offset: 0, searchText: "" }),
+        contentType: "application/json",
+        accept: "application/json",
+        trustedEndpoint: true,
+        timeoutMs: opts.timeoutMs ?? 15_000,
+        maxBytes: MAX_API_BYTES,
+      });
+      if (res.status !== 200) return missing(res.status === 422 || res.status === 400 ? 404 : res.status);
+      let body: unknown;
+      try {
+        body = JSON.parse(res.body);
+      } catch {
+        throw new Error("The Workday job board couldn't be read (not JSON).");
+      }
+      const { jobs, total } = parseWorkday(body);
+      return { jobs, more: total > jobs.length, total };
+    }
+    case "bamboohr":
+    case "breezy":
+    case "pinpoint": {
+      const r = await getJson(url, opts);
+      if (r.status !== 200) return missing(r.status);
+      const jobs = board.provider === "bamboohr" ? parseBambooHr(r.body) : board.provider === "breezy" ? parseBreezy(r.body) : parsePinpoint(r.body);
+      return { jobs, more: false };
+    }
+    case "rippling":
+    case "jazzhr":
+    case "homerun":
+    case "website": {
+      const r = await getText(url, opts, "text/html,application/xhtml+xml");
+      if (r.status !== 200) return missing(r.status);
+      const jobs = parseJobPostingsJsonLd(r.body, opts.now?.() ?? new Date());
+      // A page without JobPosting data says nothing about how many roles are open.
+      return jobs === null ? null : { jobs, more: false };
+    }
   }
 }
 
@@ -441,7 +705,7 @@ export async function fetchJobs(board: AtsBoard, opts: HiringOptions = {}): Prom
 export async function fetchHiring(board: AtsBoard, opts: HiringOptions = {}): Promise<HiringSummary | null> {
   const at = (opts.now?.() ?? new Date()).toISOString();
   const r = await fetchJobs(board, opts);
-  return r ? summariseJobs(r.jobs, board, at, r.more) : null;
+  return r ? summariseJobs(r.jobs, board, at, r.more, r.total) : null;
 }
 
 /** The first of a company's boards that answers (at most two are tried), with its roles. */
@@ -449,7 +713,7 @@ export async function findHiringJobs(boards: AtsBoard[], opts: HiringOptions = {
   const at = (opts.now?.() ?? new Date()).toISOString();
   for (const b of boards.slice(0, 2)) {
     const r = await fetchJobs(b, opts);
-    if (r) return { summary: summariseJobs(r.jobs, b, at, r.more), jobs: r.jobs };
+    if (r) return { summary: summariseJobs(r.jobs, b, at, r.more, r.total), jobs: r.jobs };
   }
   return null;
 }

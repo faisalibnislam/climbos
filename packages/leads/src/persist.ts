@@ -93,6 +93,8 @@ export type EnrichmentWrite = {
     score: number;
     open_roles?: number | null;
     signals?: number;
+    /** False when no website could be found (only registries and known people were used). */
+    website_found?: boolean;
   };
 };
 
@@ -153,6 +155,14 @@ export function planEnrichmentWrite(input: {
     if (!company.address && facts.address) {
       patch.address = facts.address;
       enrichment.address = free({ confidence: 0.8 });
+    }
+  }
+  if (outcome.websiteNotFound) {
+    // Enriched as far as it goes without a website: the page says "website not found".
+    patch.enriched_at = at;
+    enrichment.website = { source: "not_found", at, cost_credits: 0 } satisfies Provenance;
+    if (!company.email && outcome.companyEmail && outcome.companyEmail.check.status !== "invalid") {
+      patch.email = outcome.companyEmail.address;
     }
   }
   if (outcome.pattern) {
@@ -300,12 +310,13 @@ export function planEnrichmentWrite(input: {
         !outcome.people.some((p) => p.email?.address.toLowerCase() === outcome.companyEmail!.address.toLowerCase())
           ? 1
           : 0),
-      phones_found: facts?.phones.length ?? 0,
+      phones_found: (facts?.phones.length ?? 0) + outcome.people.filter((p) => p.phone).length,
       verified: outcome.people.filter((p) => p.email?.status === "valid").length,
       pattern: outcome.pattern?.pattern ?? null,
       score: score.score,
       ...(outcome.hiring !== undefined ? { open_roles: outcome.hiring?.open_roles ?? 0 } : {}),
       ...(signals.length ? { signals: Math.min(5, signals.length) } : {}),
+      ...(outcome.websiteNotFound ? { website_found: false } : {}),
     },
   };
 }
@@ -317,5 +328,5 @@ export function enrichmentSentence(s: EnrichmentWrite["summary"]): string {
   const parts = [count(s.people_found, "person", "people"), `${count(s.emails_found, "email", "emails")}${s.verified ? ` (${s.verified} verified)` : ""}`];
   if (s.phones_found) parts.push(count(s.phones_found, "phone", "phones"));
   const list = parts.length > 2 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts.join(" and ");
-  return `Found ${list}.`;
+  return `${s.website_found === false ? "Website not found. " : ""}Found ${list}.`;
 }
