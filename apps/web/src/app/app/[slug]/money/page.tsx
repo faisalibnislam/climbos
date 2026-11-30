@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { compare, compute, ltvWindow, METRIC_PACKS, METRICS, series, type BusinessModel, type Grain } from "@climbos/metrics";
-import { ButtonLink, Card, EmptyState, Eyebrow, Pill, Tooltip } from "@/components/ui";
+import { ButtonLink, Card, EmptyState, Eyebrow, Pill, Tooltip, segmentActiveClass, segmentItemClass, segmentListClass } from "@/components/ui";
 import { IconArrowRight, IconCoins } from "@/components/icons";
 import { LineChart } from "@/components/charts";
 import { createClient } from "@/lib/supabase/server";
@@ -113,13 +113,13 @@ async function MoneyContent({ params, searchParams }: Props) {
         title="Money"
         subtitle="Sales, margins and products from your store or payments, read-only."
         actions={
-          <nav aria-label="Period" className="flex gap-0.5 rounded-md border border-line-2 bg-surface-2 p-0.5">
+          <nav aria-label="Period" className={segmentListClass}>
             {PERIODS.map((p) => (
               <Link
                 key={p}
                 href={`/app/${slug}/money?period=${p}`}
                 aria-current={p === period ? "page" : undefined}
-                className={`flex h-7 items-center rounded-[5px] px-2.5 text-[13px] font-medium ${p === period ? "bg-surface text-fg shadow-xs" : "text-fg-2 hover:bg-hover hover:text-fg"}`}
+                className={`${segmentItemClass} ${p === period ? segmentActiveClass : ""}`}
               >
                 {p === 365 ? "12 months" : `${p} days`}
               </Link>

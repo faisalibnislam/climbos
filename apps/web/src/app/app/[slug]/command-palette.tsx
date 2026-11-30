@@ -219,7 +219,7 @@ export function CommandPalette({ slug, workspaceId, canEdit, workspaces }: { slu
             spellCheck={false}
           />
           {loading ? <span className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-line-3 border-t-sage" aria-label="Searching" /> : null}
-          <kbd className="hidden rounded-[5px] border border-line-2 px-1 font-mono text-[10px] text-fg-3 sm:inline">Esc</kbd>
+          <kbd className="hidden rounded-xs border border-line-2 px-1 font-mono text-[10px] text-fg-3 sm:inline">Esc</kbd>
         </div>
         <div ref={list} id={listId} role="listbox" aria-label="Results" className="min-h-0 flex-1 overflow-y-auto p-1.5">
           {entries.length === 0 ? (

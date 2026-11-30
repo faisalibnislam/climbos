@@ -136,16 +136,16 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
 
       {/* Saved lists */}
       <div className="flex flex-wrap items-center gap-1.5">
-        <Link href={listHref()} className={`rounded-full px-2.5 py-1 text-xs ${!activeList ? "bg-fg text-surface" : "bg-hover text-fg-2 hover:text-fg"}`}>All companies</Link>
+        <Link href={listHref()} className={`rounded-sm px-2.5 py-1 text-xs ${!activeList ? "bg-fg text-surface" : "bg-hover text-fg-2 hover:text-fg"}`}>All companies</Link>
         {(lists ?? []).map((l) => (
-          <span key={l.id} className={`inline-flex items-center gap-1 rounded-full py-1 pl-2.5 pr-1.5 text-xs ${activeList?.id === l.id ? "bg-fg text-surface" : "bg-hover text-fg-2"}`}>
+          <span key={l.id} className={`inline-flex items-center gap-1 rounded-sm py-1 pl-2.5 pr-1.5 text-xs ${activeList?.id === l.id ? "bg-fg text-surface" : "bg-hover text-fg-2"}`}>
             <Link href={listHref(l.id)} className="hover:underline">{l.name}</Link>
             <span className="opacity-60">{l.kind === "filter" ? "updates itself" : "picked"}</span>
             {canEdit ? (
               <form action={deleteList}>
                 <input type="hidden" name="slug" value={slug} />
                 <input type="hidden" name="id" value={l.id} />
-                <button type="submit" aria-label={`Delete list ${l.name}`} className="grid size-4 place-items-center rounded-full opacity-50 hover:opacity-100"><IconX width={10} height={10} /></button>
+                <button type="submit" aria-label={`Delete list ${l.name}`} className="grid size-4 place-items-center rounded-xs opacity-50 hover:opacity-100"><IconX width={10} height={10} /></button>
               </form>
             ) : null}
           </span>

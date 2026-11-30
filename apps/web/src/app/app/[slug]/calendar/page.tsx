@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { createIdeaFromPlanItem } from "@/app/content-actions";
-import { buttonClass, Card, Eyebrow, Pill, Tooltip } from "@/components/ui";
+import { buttonClass, Card, Eyebrow, Pill, Tooltip, segmentActiveClass, segmentItemClass, segmentListClass } from "@/components/ui";
 import { IconArrowRight, IconPlus, IconSpark } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -106,13 +106,13 @@ async function CalendarContent({ params, searchParams }: { params: Params; searc
                 </Link>
                 <h2 className="ml-2 text-[15px]">{rangeLabel(anchor, view)}</h2>
               </div>
-              <div className="flex rounded-md border border-line-2 p-0.5" role="group" aria-label="View">
+              <div className={segmentListClass} role="group" aria-label="View">
                 {(["month", "week"] as const).map((v) => (
                   <Link
                     key={v}
                     href={href(v, anchor)}
                     aria-current={v === view ? "page" : undefined}
-                    className={`rounded-[5px] px-2.5 py-1 text-xs font-medium ${v === view ? "bg-hover text-fg" : "text-fg-2 hover:text-fg"}`}
+                    className={`${segmentItemClass} ${v === view ? segmentActiveClass : ""}`}
                   >
                     {v === "month" ? "Month" : "Week"}
                   </Link>

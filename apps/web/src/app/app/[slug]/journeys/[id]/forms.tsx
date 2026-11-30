@@ -137,7 +137,7 @@ export function StepForm({ slug, step, locked }: { slug: string; step: StepValue
                 <button
                   type="button"
                   onClick={() => insert(`[${d.label}]`)}
-                  className="inline-flex h-6 items-center gap-1 rounded-full border border-line-2 bg-surface-2 px-2 text-xs text-fg-2 hover:border-line-3 hover:bg-hover hover:text-fg"
+                  className="inline-flex h-6 items-center gap-1 rounded-sm border border-line-2 bg-surface-2 px-2 text-xs text-fg-2 hover:border-line-3 hover:bg-hover hover:text-fg"
                 >
                   + {d.label}
                 </button>

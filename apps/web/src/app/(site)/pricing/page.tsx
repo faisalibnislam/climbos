@@ -125,7 +125,7 @@ export default function Pricing() {
         <h2 className="text-[15px]">Credit top-ups</h2>
         <ul className="flex flex-wrap gap-2">
           {TOPUP_PACKS.map((t) => (
-            <li key={t.id} className="rounded-full border border-line px-3 py-1 text-[13px] text-fg-2 hover:border-line-3 hover:text-fg">
+            <li key={t.id} className="rounded-sm border border-line px-3 py-1 text-[13px] text-fg-2 hover:border-line-3 hover:text-fg">
               {t.name} for {formatUsd(t.priceUsd)}
             </li>
           ))}

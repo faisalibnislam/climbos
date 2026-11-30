@@ -263,7 +263,7 @@ function Stat({ label, value, note, tone }: { label: string; value: string; note
 function Legend({ colour, children }: { colour: string; children: ReactNode }) {
   return (
     <span className="flex items-center gap-1.5">
-      <span className="size-2 rounded-[2px]" style={{ background: colour }} />
+      <span className="size-2 rounded-xs" style={{ background: colour }} />
       {children}
     </span>
   );

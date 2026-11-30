@@ -59,7 +59,7 @@ export function LeadForm({
           <form
             action={action}
             onSubmit={preview ? (e) => e.preventDefault() : undefined}
-            className="relative flex flex-col gap-4 rounded-2xl bg-white p-5 text-neutral-900 shadow-sm ring-1 ring-neutral-200 sm:p-6"
+            className="relative flex flex-col gap-4 rounded-xl bg-white p-5 text-neutral-900 shadow-sm ring-1 ring-neutral-200 sm:p-6"
           >
             <input type="hidden" name="ws" value={ws ?? ""} />
             <input type="hidden" name="page" value={page ?? ""} />
