@@ -11,9 +11,9 @@ import { createDatabase, type Queryable } from "../../../worker/src/db";
 import { createLog } from "../../../worker/src/log";
 import { devToolsEndpoint, type BrowserLauncher } from "../../../worker/src/browser-render";
 import { buildWorker } from "../../../worker/src/setup";
-import { directoryEnrichDepsFromEnv } from "../../../worker/src/tasks/directory";
-import { loadSearchConfig } from "../../../worker/src/tasks/enrich-company";
-import { webSearchFor } from "@climbos/leads";
+import { loadReacherConfig } from "../../../worker/src/platform-keys";
+import { searchFor } from "../../../worker/src/search";
+import { reacherVerify } from "@climbos/leads";
 import { openLocalDirectory, type LocalDirectory } from "./directory";
 import { openLocalData, type LocalData } from "./data";
 import { HelperRegistry } from "./helpers";
@@ -292,6 +292,11 @@ function appEnv(keys: LocalKeys): Record<string, string> {
   };
 }
 
+/** The worker's database interface over this computer's PGlite. */
+function workerDatabase() {
+  return createDatabase((fn) => pg!.db.transaction((tx) => fn({ query: (text, params) => tx.query(text, params) } as Queryable)));
+}
+
 /** Runs the worker's task list (apps/worker) on the local database. */
 async function startJobs(keys: LocalKeys): Promise<void> {
   const env = {
@@ -305,7 +310,7 @@ async function startJobs(keys: LocalKeys): Promise<void> {
   };
   const config = readConfig(env);
   const log = createLog({ level: config.logLevel, write: (line) => process.stderr.write(`[jobs] ${line}\n`) });
-  const db = createDatabase((fn) => pg!.db.transaction((tx) => fn({ query: (text, params) => tx.query(text, params) } as Queryable)));
+  const db = workerDatabase();
   // The headless browser is a helper process: it stops when climbOS quits, and a crash's leftover is stopped on next launch.
   const launchBrowser: BrowserLauncher = async (executablePath, args) => {
     const child = helpers.start("headless browser", executablePath, args, { stdio: ["ignore", "ignore", "pipe"] });
@@ -320,7 +325,8 @@ async function startJobs(keys: LocalKeys): Promise<void> {
       },
     };
   };
-  const worker = buildWorker(config, db, log, { launchBrowser });
+  // Enrichment's website lookup asks the Parquet Directory (merged companies) instead of directory_people.
+  const worker = buildWorker(config, db, log, { launchBrowser, ...(directory ? { directoryDomain: (name: string) => directory!.model.companyDomain(name) } : {}) });
   closeWorker = worker.close;
   // Directory jobs work on the Parquet directory on this computer (directory/) instead of Postgres: imports,
   // dataset deletions, enrichment of the merged records, rebuilds after a trust change, adding matching people to leads.
@@ -540,10 +546,13 @@ async function start(): Promise<void> {
     pg,
     storageRoot: join(DATA_DIR, "storage"),
     log: { info: (m, meta) => process.stderr.write(`[directory] ${m} ${JSON.stringify(meta ?? {})}\n`), warn: (m, meta) => process.stderr.write(`[directory] ${m} ${JSON.stringify(meta ?? {})}\n`) },
+    // Keys from Admin › API keys (read when a run starts, with this team's key to open them), the shared search service.
     enrich: {
-      reacher: directoryEnrichDepsFromEnv(process.env).reacher ?? null,
-      loadSearch: async () => (await loadSearchConfig({ query: (text: string, params?: unknown[]) => pg!.db.query(text, params) } as unknown as Queryable, { ...process.env, CONNECTIONS_KEY: team?.connectionsKey ?? localKeys().connectionsKey })) as never,
-      webSearch: (c) => webSearchFor(c.provider, c.apiKey),
+      loadReacher: async () => {
+        const cfg = await loadReacherConfig({ query: (text: string, params?: unknown[]) => pg!.db.query(text, params) } as unknown as Queryable, { ...process.env, ...appEnv(localKeys()) });
+        return cfg ? (email: string) => reacherVerify(email, cfg) : null;
+      },
+      searchService: async () => searchFor(workerDatabase(), { ...process.env, ...appEnv(localKeys()) })(null),
     },
   });
   data = await openLocalData({

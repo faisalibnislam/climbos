@@ -904,6 +904,27 @@ export class DirectoryModel {
 
   // ------------------------------------------------------------------ reading
 
+  /**
+   * The Directory's domain for a company of this name, for enrichment's website
+   * lookup (findKnownWebsite): the merged company with that name, a domain and
+   * the most visible people. Null when there is none.
+   */
+  async companyDomain(name: string): Promise<string | null> {
+    const n = name.trim().toLowerCase();
+    if (!n || !this.companies.manifest.base) return null;
+    const c = await this.connect();
+    try {
+      const [r] = await rows<{ d: string }>(
+        c,
+        `select domain as d from ${this.companies.sql()} where lower(name) = ? and domain is not null and visible_people > 0 order by visible_people desc, domain limit 1`,
+        [n],
+      );
+      return r?.d ?? null;
+    } finally {
+      c.closeSync();
+    }
+  }
+
   /** One merged person with where each field came from and the change history of the record. */
   async person(id: number): Promise<Record<string, unknown> | null> {
     const c = await this.connect();

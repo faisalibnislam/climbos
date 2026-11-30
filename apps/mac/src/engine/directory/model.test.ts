@@ -302,7 +302,8 @@ describe("enrichment on the merged records", () => {
         await new Promise((r) => setTimeout(r, 2));
         return { email, status: email.startsWith("bad") ? "invalid" : "valid", reason: "test", checks: { syntax: true, disposable: false, role: false, mx: true, mxHosts: [] } };
       },
-      reacher: async (email) => ({ status: email.startsWith("rae.finch") ? "valid" : "risky" }) as never,
+      // Read when the run starts, as the engine reads Admin › API keys.
+      loadReacher: async () => async (email: string) => ({ status: email.startsWith("rae.finch") ? "valid" : "risky" }) as never,
     });
     const watch = setInterval(() => void pg.db.query<{ p: Record<string, unknown> }>("select progress as p from public.directory_jobs where id = $1", [job]).then((r) => seen.push(r.rows[0]!.p)), 1);
     await enrich({ directory_job_id: job }, helpers());
@@ -330,6 +331,16 @@ describe("enrichment on the merged records", () => {
     await enrich({ directory_job_id: again }, helpers());
     const p2 = (await pg.db.query<{ progress: { processed: number } }>("select progress from public.directory_jobs where id = $1", [again])).rows[0]!.progress;
     expect(p2.processed).toBe(0);
+  });
+});
+
+describe("the Directory as a website source for enrichment", () => {
+  it("gives a company's domain by its name from the merged companies (findKnownWebsite)", async () => {
+    expect(await model.companyDomain("rules inc")).toBe("rules.com");
+    expect(await model.companyDomain("  Makers ")).toBe("makers-hq.com");
+    // Only companies with people who can be shown: Widgets (a .co.uk domain) has nobody visible.
+    expect(await model.companyDomain("Widgets")).toBeNull();
+    expect(await model.companyDomain("Nobody Ltd")).toBeNull();
   });
 });
 

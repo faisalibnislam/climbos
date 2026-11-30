@@ -9,6 +9,7 @@ import {
   type MxRecord,
   type ReacherVerdict,
   type WebSearch,
+  type WebSearchService,
 } from "@climbos/leads";
 import { rows } from "./duck";
 import { keysSql, type IndexName } from "./keys";
@@ -33,15 +34,15 @@ import { short, left } from "./import";
 
 type MxCache = Map<string, Promise<MxRecord[] | null | false>>;
 
-export type SearchConfig = { provider: "serper" | "brave"; apiKey: string };
-
 export type LocalEnrichDeps = {
   db: PGlite;
   model: DirectoryModel;
   checkEmail?: (email: string, mxCache: MxCache) => Promise<EmailCheck>;
   reacher?: ((email: string) => Promise<ReacherVerdict>) | null;
-  loadSearch?: () => Promise<SearchConfig | null>;
-  webSearch?: (config: SearchConfig) => WebSearch;
+  /** The mailbox checker from Admin › API keys (else REACHER_*), read when a run starts; used when `reacher` isn't given. */
+  loadReacher?: () => Promise<((email: string) => Promise<ReacherVerdict>) | null>;
+  /** The shared web-search service (packages/leads web-search.ts: one cache, one meter), read when a run starts. */
+  searchService?: () => Promise<WebSearchService | null>;
   batchSize?: number;
   concurrency?: number;
   progressEveryMs?: number;
@@ -112,17 +113,6 @@ export class PoliteQueue {
   }
 }
 
-/**
- * ADAPTER: web searches for LinkedIn profiles. The shared, metered search
- * service in packages/leads (counting every Serper/Brave/DataForSEO call
- * against the cap) replaces the provider call here when it lands.
- */
-export function meteredSearch(search: WebSearch, onCall: () => void): WebSearch {
-  return async (q) => {
-    onCall();
-    return search(q);
-  };
-}
 
 export type LocalEnrichProgress = {
   processed: number;
@@ -267,10 +257,11 @@ export function makeLocalDirectoryEnrich(deps: LocalEnrichDeps) {
     try {
       let search: WebSearch | null = null;
       if (budget > 0) {
-        const config = deps.loadSearch ? await deps.loadSearch() : null;
-        if (config && deps.webSearch) search = meteredSearch(deps.webSearch(config), () => {});
-        else if (!config) p.note = "No web search key is set up (Admin › API keys), so LinkedIn lookups were skipped.";
+        const svc = deps.searchService ? await deps.searchService().catch(() => null) : null;
+        if (svc?.available) search = svc.forPurpose("profile");
+        else p.note = "No web search key is set up (Admin › API keys), so LinkedIn lookups were skipped.";
       }
+      const reacher = deps.reacher ?? (deps.loadReacher ? await deps.loadReacher().catch(() => null) : null);
       const mxCache: MxCache = new Map();
       const queue = polite();
       const ds = job.dataset_id && UUID.test(job.dataset_id) ? job.dataset_id : null;
@@ -322,12 +313,12 @@ export function makeLocalDirectoryEnrich(deps: LocalEnrichDeps) {
           let status = toDbStatus(ch.status);
           let source = "email_check";
           let verified = false;
-          if (deps.reacher && (ch.status === "valid" || ch.status === "unknown")) {
+          if (reacher && (ch.status === "valid" || ch.status === "unknown")) {
             stage(2, "Checking mailboxes");
             try {
               // One check at a time per mail server, with a gap (the first MX host, else the domain).
               const host = (ch.checks.mxHosts[0] ?? person.email.split("@")[1] ?? "").toLowerCase();
-              status = toDbStatus((await timed("reacher", () => queue.run(host, () => deps.reacher!(person.email)))).status);
+              status = toDbStatus((await timed("reacher", () => queue.run(host, () => reacher(person.email)))).status);
               source = "reacher";
               verified = status === "valid";
             } catch {

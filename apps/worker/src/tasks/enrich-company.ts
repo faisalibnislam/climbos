@@ -244,7 +244,7 @@ async function directoryDomain(q: Queryable, name: string): Promise<string | nul
  * company's and its people's email domains, the Directory, and (online) the
  * OpenStreetMap tag and Wikidata.
  */
-export function knownWebsite(opts: { db: Database; offline?: boolean }): NonNullable<EnrichDeps["findKnownWebsite"]> {
+export function knownWebsite(opts: { db: Database; offline?: boolean; directoryDomain?: (name: string) => Promise<string | null> }): NonNullable<EnrichDeps["findKnownWebsite"]> {
   return (company, contacts) =>
     websiteFromKnownPlaces(
       {
@@ -254,7 +254,8 @@ export function knownWebsite(opts: { db: Database; offline?: boolean }): NonNull
         source: company.source ?? null,
         wikidataId: company.facts?.registry_ids?.value?.wikidata ?? null,
       },
-      { directoryDomain: (name) => opts.db.asService((q) => directoryDomain(q, name)), offline: opts.offline ?? false },
+      // The Mac app answers from its Parquet Directory (merged companies); elsewhere directory_people in Postgres.
+      { directoryDomain: opts.directoryDomain ?? ((name) => opts.db.asService((q) => directoryDomain(q, name))), offline: opts.offline ?? false },
     );
 }
 
