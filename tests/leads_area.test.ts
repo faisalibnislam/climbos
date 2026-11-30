@@ -168,6 +168,31 @@ describe("select all matching", () => {
   });
 });
 
+describe("saved lists as filters", () => {
+  const total = async (f: Record<string, unknown>) => Number((await one<Row>({ userId: owner }, "select * from public.company_search($1, $2::jsonb)", [ws, JSON.stringify(f)]))?.total ?? 0);
+  const listId = async (name: string) => (await one<{ id: string }>(svc, "select id from public.lead_lists where workspace_id = $1 and name = $2", [ws, name])).id;
+
+  it("applies a saved filter's own filters, with the address's winning", async () => {
+    const leedsDentists = await listId("Leeds dentists");
+    expect(await total({ saved_list: leedsDentists })).toBe(150);
+    // The address says York: York dentists (odd g, g % 5 = 0).
+    expect(await total({ saved_list: leedsDentists, city: "York" })).toBe(150);
+    expect(await total({ saved_list: leedsDentists, min_score: "90" })).toBeLessThan(150);
+  });
+
+  it("reads a saved intent tier through the app's ranges, and a hand-picked list by its members", async () => {
+    const [{ n: hot }] = await q<{ n: number }>(svc, "select count(*)::int as n from public.companies where workspace_id = $1 and intent_score >= 70", [ws]);
+    expect(await total({ saved_list: await listId("Hot ones"), intent_ranges: { hot: [70, 101] } })).toBe(hot);
+    expect(await total({ saved_list: await listId("Three") })).toBe(3);
+  });
+
+  it("matches nothing for a list that isn't there or is another workspace's", async () => {
+    expect(await total({ saved_list: "00000000-0000-4000-8000-000000000000" })).toBe(0);
+    const [{ id: theirs }] = await q<{ id: string }>(svc, "insert into public.lead_lists (workspace_id, name, kind) values ($1, 'Theirs', 'static') returning id", [rivalWs]);
+    expect(await total({ saved_list: theirs })).toBe(0);
+  });
+});
+
 describe("contact_search", () => {
   it("pages through all 1,260 people", async () => {
     const seen: string[] = [];

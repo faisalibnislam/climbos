@@ -3,23 +3,45 @@
 import Link from "next/link";
 import { useOptimistic, useState, useTransition, type DragEvent } from "react";
 import { moveDealStage } from "@/app/crm-actions";
-import { Select } from "@/components/ui";
+import { Select, buttonClass } from "@/components/ui";
 import { STAGES, money, stageLabel } from "./stages";
 
-export type BoardDeal = { id: string; title: string; stage: string; value_cents: number; currency: string; company: string | null; next_step: string | null };
+export type BoardDeal = { id: string; title: string; stage: string; value_cents: number; currency: string; company: string | null; next_step: string | null; created_at: string };
+export type StageTotal = { stage: string; currency: string; deals: number; value_cents: number };
 
-/** Column total, one figure per currency. */
-function total(deals: BoardDeal[]): string {
-  const by = new Map<string, number>();
-  for (const d of deals) if (d.value_cents) by.set(d.currency, (by.get(d.currency) ?? 0) + d.value_cents);
-  return [...by].map(([cur, cents]) => money(cents, cur)).join(" · ");
+/** "3 days", "5 months": how long ago the deal was added. */
+function age(iso: string): string {
+  const days = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86_400_000));
+  if (days < 1) return "Today";
+  if (days < 60) return `${days} ${days === 1 ? "day" : "days"}`;
+  const months = Math.floor(days / 30);
+  return months < 24 ? `${months} months` : `${Math.floor(days / 365)} years`;
 }
 
 /**
  * The pipeline board. Drag a card to another column, or use the "Move to"
- * menu on each card (works with the keyboard and on touch screens).
+ * menu on each card (works with the keyboard and on touch screens). Moves
+ * show at once, counts and values included, and are saved behind the scenes.
+ * Column counts and values come from the database (every deal, not just the
+ * cards shown), adjusted for moves that haven't saved yet.
  */
-export function Board({ slug, deals, canEdit }: { slug: string; deals: BoardDeal[]; canEdit: boolean }) {
+export function Board({
+  slug,
+  deals,
+  totals,
+  canEdit,
+  expanded,
+  moreHref,
+  lessHref,
+}: {
+  slug: string;
+  deals: BoardDeal[];
+  totals: StageTotal[];
+  canEdit: boolean;
+  expanded: string | null;
+  moreHref: (stage: string) => string;
+  lessHref: string;
+}) {
   const [shown, move] = useOptimistic(deals, (all, m: { id: string; stage: string }) => all.map((d) => (d.id === m.id ? { ...d, stage: m.stage } : d)));
   const [, start] = useTransition();
   const [over, setOver] = useState<string | null>(null);
@@ -44,42 +66,98 @@ export function Board({ slug, deals, canEdit }: { slug: string; deals: BoardDeal
     if (id) moveTo(id, stage);
   };
 
+  /** A column's count and value per currency: the database's totals, moved by optimistic changes. */
+  const columnTotals = (stage: string) => {
+    const byCur = new Map<string, number>();
+    let count = 0;
+    for (const t of totals) {
+      if (t.stage !== stage) continue;
+      count += t.deals;
+      byCur.set(t.currency, (byCur.get(t.currency) ?? 0) + t.value_cents);
+    }
+    // Cards that moved here (or away) since the page loaded.
+    for (const d of shown) {
+      const was = deals.find((x) => x.id === d.id)?.stage;
+      if (was === d.stage) continue;
+      if (d.stage === stage) {
+        count++;
+        byCur.set(d.currency, (byCur.get(d.currency) ?? 0) + d.value_cents);
+      } else if (was === stage) {
+        count--;
+        byCur.set(d.currency, (byCur.get(d.currency) ?? 0) - d.value_cents);
+      }
+    }
+    const value = [...byCur].filter(([, cents]) => cents > 0).map(([cur, cents]) => money(cents, cur)).join(", ");
+    return { count, value };
+  };
+
   return (
     <>
-      <p aria-live="polite" className="sr-only">{message}</p>
-      {canEdit ? <p className="hidden text-xs text-fg-2 md:block">Drag a deal to another column to move it.</p> : null}
-      <div className="flex flex-col gap-3 pb-2 md:flex-row md:overflow-x-auto">
+      <p aria-live="polite" className="sr-only">
+        {message}
+      </p>
+      <div className="scroll-fade-x -mx-gutter flex flex-col gap-3 px-gutter pb-2 [--fade-right:24px] md:flex-row md:overflow-x-auto md:[scrollbar-width:thin]">
         {STAGES.map((s) => {
           const col = shown.filter((d) => d.stage === s.key);
+          const { count, value } = columnTotals(s.key);
+          const hidden = Math.max(0, count - col.length);
           return (
             <section
               key={s.key}
-              aria-label={`${s.label}, ${col.length} ${col.length === 1 ? "deal" : "deals"}`}
-              onDragOver={canEdit ? (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (over !== s.key) setOver(s.key); } : undefined}
-              onDragLeave={canEdit ? (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null); } : undefined}
+              aria-label={`${s.label}, ${count} ${count === 1 ? "deal" : "deals"}`}
+              onDragOver={
+                canEdit
+                  ? (e) => {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      if (over !== s.key) setOver(s.key);
+                    }
+                  : undefined
+              }
+              onDragLeave={
+                canEdit
+                  ? (e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null);
+                    }
+                  : undefined
+              }
               onDrop={canEdit ? (e) => onDrop(e, s.key) : undefined}
-              className={`flex min-h-24 min-w-0 flex-col gap-2 rounded-lg p-2 md:min-w-52 md:flex-1 md:basis-0 ${over === s.key ? "bg-lime-soft ring-2 ring-leaf/40" : "bg-surface-2"}`}
+              className={`flex min-w-0 shrink-0 flex-col gap-2 rounded-card border p-2 md:w-60 md:min-w-60 md:flex-1 ${over === s.key ? "border-leaf bg-lime-soft" : "border-line bg-surface-2"}`}
             >
-              <header className="flex items-center justify-between gap-2 px-1.5 py-1">
-                <span className="text-xs font-medium">{s.label} <span className="tnum text-fg-2">{col.length}</span></span>
-                <span className="figure truncate text-xs text-fg-2">{total(col)}</span>
+              <header className="flex items-baseline justify-between gap-2 px-1.5 py-1">
+                <h2 className="text-ui font-medium">
+                  {s.label} <span className="tnum text-meta font-normal text-fg-2">{count.toLocaleString("en-GB")}</span>
+                </h2>
+                <span className="tnum truncate text-meta text-fg-2">{value}</span>
               </header>
               {col.map((d) => (
                 <article
                   key={d.id}
                   draggable={canEdit}
-                  onDragStart={(e) => { e.dataTransfer.setData("text/deal-id", d.id); e.dataTransfer.effectAllowed = "move"; setDragging(d.id); }}
-                  onDragEnd={() => { setDragging(null); setOver(null); }}
-                  className={`group flex flex-col gap-2 rounded-md border border-line bg-surface p-3 hover:-translate-y-px hover:border-line-3 hover:shadow-sm ${canEdit ? "cursor-grab active:cursor-grabbing" : ""} ${dragging === d.id ? "opacity-50" : ""}`}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData("text/deal-id", d.id);
+                    e.dataTransfer.effectAllowed = "move";
+                    setDragging(d.id);
+                  }}
+                  onDragEnd={() => {
+                    setDragging(null);
+                    setOver(null);
+                  }}
+                  className={`group flex flex-col gap-1.5 rounded-control border border-line bg-surface p-3 [@media(hover:hover)]:hover:border-line-3 [@media(hover:hover)]:hover:shadow-sm ${canEdit ? "cursor-grab active:cursor-grabbing" : ""} ${dragging === d.id ? "opacity-50" : ""}`}
                 >
-                  <Link href={`/app/${slug}/leads/pipeline/${d.id}`} className="text-[13px] font-medium hover:underline">{d.title}</Link>
-                  <div className="flex items-center justify-between gap-2 text-xs text-fg-2">
-                    <span className="truncate">{d.company ?? ""}</span>
-                    <span className="figure shrink-0 text-fg-2">{d.value_cents ? money(d.value_cents, d.currency) : ""}</span>
+                  <div className="flex items-start justify-between gap-2">
+                    <Link href={`/app/${slug}/leads/pipeline/${d.id}`} className="min-w-0 text-ui font-medium hover:underline [overflow-wrap:anywhere]">
+                      {d.title}
+                    </Link>
+                    <span className="tnum shrink-0 text-ui">{d.value_cents ? money(d.value_cents, d.currency) : ""}</span>
                   </div>
-                  {d.next_step ? <p className="truncate text-xs text-fg-2">Next: {d.next_step}</p> : null}
+                  <div className="flex items-center justify-between gap-2 text-meta text-fg-2">
+                    <span className="truncate">{d.company ?? "No company"}</span>
+                    <span className="tnum shrink-0">{age(d.created_at)}</span>
+                  </div>
+                  {d.next_step ? <p className="truncate text-meta text-fg-2">Next: {d.next_step}</p> : null}
                   {canEdit ? (
-                    <label className="flex items-center gap-1.5 text-xs text-fg-2 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 md:has-[[data-popup-open]]:opacity-100">
+                    <div className="flex items-center gap-1.5 text-meta text-fg-2 md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:group-focus-within:opacity-100 md:has-[[data-popup-open]]:opacity-100">
                       <span>Move to</span>
                       <Select
                         size="sm"
@@ -89,14 +167,21 @@ export function Board({ slug, deals, canEdit }: { slug: string; deals: BoardDeal
                         options={STAGES.map((o) => ({ value: o.key, label: o.label }))}
                         className="min-w-0 flex-1"
                       />
-                    </label>
+                    </div>
                   ) : null}
                 </article>
               ))}
               {!col.length ? (
-                <p className="px-1.5 py-3 text-center text-xs text-fg-2">
-                  {canEdit ? <><span className="md:hidden">No deals</span><span className="hidden md:inline">Drop a deal here</span></> : "No deals"}
-                </p>
+                <p className="min-h-10 px-1.5 py-2 text-center text-meta text-fg-2">{dragging ? "Drop a deal here" : count ? "" : "No deals"}</p>
+              ) : null}
+              {hidden > 0 ? (
+                <Link href={moreHref(s.key)} scroll={false} className={buttonClass("ghost", "sm", "justify-center")}>
+                  Show all {count.toLocaleString("en-GB")}
+                </Link>
+              ) : expanded === s.key ? (
+                <Link href={lessHref} scroll={false} className={buttonClass("ghost", "sm", "justify-center")}>
+                  Show fewer
+                </Link>
               ) : null}
             </section>
           );

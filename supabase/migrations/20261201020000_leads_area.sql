@@ -32,24 +32,58 @@
 -- ---------------------------------------------------------------------------
 
 -- f: { q, category, city, min_score, has_email: any|verified, enriched: yes|no,
---      intent_lo, intent_hi, signal, list }. Unknown or malformed values are
--- ignored, the way the page ignores them.
+--      intent_lo, intent_hi, signal, list, saved_list, intent_ranges }.
+-- saved_list: a list's id. A hand-picked list keeps its members; a saved
+-- filter's own filters apply under the ones in f (f wins, as on the page),
+-- with its intent tier read through intent_ranges ({ "hot": [lo, hi], ... },
+-- from the app). Unknown or malformed values are ignored, the way the page
+-- ignores them.
 create function public.companies_matching(ws uuid, f jsonb)
 returns setof uuid
 language plpgsql stable security definer set search_path = ''
 as $$
 declare
-  v_q text := nullif(lower(btrim(coalesce(f ->> 'q', ''))), '');
-  v_category text := nullif(lower(btrim(coalesce(f ->> 'category', ''))), '');
-  v_city text := nullif(lower(btrim(coalesce(f ->> 'city', ''))), '');
-  v_min integer := case when coalesce(f ->> 'min_score', '') ~ '^\d{1,3}$' then least((f ->> 'min_score')::integer, 100) end;
-  v_email text := f ->> 'has_email';
-  v_enriched text := f ->> 'enriched';
-  v_lo integer := case when coalesce(f ->> 'intent_lo', '') ~ '^\d{1,3}$' then (f ->> 'intent_lo')::integer end;
-  v_hi integer := case when coalesce(f ->> 'intent_hi', '') ~ '^\d{1,3}$' then (f ->> 'intent_hi')::integer end;
-  v_signal text := nullif(btrim(coalesce(f ->> 'signal', '')), '');
-  v_list uuid := case when coalesce(f ->> 'list', '') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then (f ->> 'list')::uuid end;
+  uuid_re constant text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+  v_f jsonb := case when jsonb_typeof(f) = 'object' then f else '{}'::jsonb end;
+  v_saved uuid;
+  l record;
+  v_tier jsonb;
+  v_q text;
+  v_category text;
+  v_city text;
+  v_min integer;
+  v_email text;
+  v_enriched text;
+  v_lo integer;
+  v_hi integer;
+  v_signal text;
+  v_list uuid;
 begin
+  if coalesce(v_f ->> 'saved_list', '') ~* uuid_re then
+    v_saved := (v_f ->> 'saved_list')::uuid;
+    select x.kind, x.filters into l from public.lead_lists x where x.id = v_saved and x.workspace_id = ws;
+    if not found then
+      -- A list that isn't there (deleted, or another workspace's) matches nothing.
+      return;
+    elsif l.kind = 'static' then
+      v_f := v_f || jsonb_build_object('list', v_saved);
+    else
+      v_tier := v_f -> 'intent_ranges' -> (l.filters ->> 'intent');
+      v_f := (case when jsonb_typeof(l.filters) = 'object' then l.filters else '{}'::jsonb end - 'intent' - 'list' - 'saved_list')
+        || (case when jsonb_typeof(v_tier) = 'array' then jsonb_build_object('intent_lo', v_tier ->> 0, 'intent_hi', v_tier ->> 1) else '{}'::jsonb end)
+        || v_f;
+    end if;
+  end if;
+  v_q := nullif(lower(btrim(coalesce(v_f ->> 'q', ''))), '');
+  v_category := nullif(lower(btrim(coalesce(v_f ->> 'category', ''))), '');
+  v_city := nullif(lower(btrim(coalesce(v_f ->> 'city', ''))), '');
+  v_min := case when coalesce(v_f ->> 'min_score', '') ~ '^\d{1,3}$' then least((v_f ->> 'min_score')::integer, 100) end;
+  v_email := v_f ->> 'has_email';
+  v_enriched := v_f ->> 'enriched';
+  v_lo := case when coalesce(v_f ->> 'intent_lo', '') ~ '^\d{1,3}$' then (v_f ->> 'intent_lo')::integer end;
+  v_hi := case when coalesce(v_f ->> 'intent_hi', '') ~ '^\d{1,3}$' then (v_f ->> 'intent_hi')::integer end;
+  v_signal := nullif(btrim(coalesce(v_f ->> 'signal', '')), '');
+  v_list := case when coalesce(v_f ->> 'list', '') ~* uuid_re then (v_f ->> 'list')::uuid end;
   return query
     select c.id
     from public.companies c
@@ -219,24 +253,14 @@ returns table (list_id uuid, companies bigint)
 language plpgsql stable security definer set search_path = ''
 as $$
 #variable_conflict use_column
-declare
-  l record;
-  v_f jsonb;
 begin
   if ws is null or not public.is_workspace_member(ws) then
     raise exception 'Workspace not found.' using errcode = 'P0002';
   end if;
-  for l in select x.id, x.kind, x.filters from public.lead_lists x where x.workspace_id = ws loop
-    if l.kind = 'static' then
-      return query select l.id, count(*) from public.lead_list_members m where m.list_id = l.id and m.workspace_id = ws;
-    else
-      v_f := coalesce(l.filters, '{}');
-      if jsonb_typeof(ranges -> (v_f ->> 'intent')) = 'array' then
-        v_f := v_f || jsonb_build_object('intent_lo', ranges -> (v_f ->> 'intent') ->> 0, 'intent_hi', ranges -> (v_f ->> 'intent') ->> 1);
-      end if;
-      return query select l.id, count(*) from public.companies_matching(ws, v_f);
-    end if;
-  end loop;
+  return query
+    select x.id, (select count(*) from public.companies_matching(ws, jsonb_build_object('saved_list', x.id, 'intent_ranges', coalesce(ranges, '{}'))))
+    from public.lead_lists x
+    where x.workspace_id = ws;
 end;
 $$;
 

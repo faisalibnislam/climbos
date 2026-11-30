@@ -2,36 +2,47 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { deleteList } from "@/app/leads-enrich-actions";
-import { EnrichButton, RescoreButton } from "./enrich-button";
-import { Button, ButtonLink, Card, EmptyState, NumberInput, Pill, Select, Tooltip, inputClass } from "@/components/ui";
-import { IconTarget, IconX } from "@/components/icons";
+import { DataTable, DataTableToolbar, EmptyState, FilterTag, Field, NumberInput, PageBody, Pill, Select, Tooltip, buttonClass, inputClass, type Column } from "@/components/ui";
+import { IconTarget } from "@/components/icons";
 import { workerEnabled } from "@/lib/jobs";
 import { INLINE_ENRICH_MAX } from "@/lib/leads-enrich";
+import { KIND_LABEL, SIGNAL_KINDS, TIER_LABEL, isSignalKind } from "@/lib/intent";
+import {
+  COMPANY_FILTER_KEYS,
+  PAGE_SIZE,
+  decodeCursor,
+  encodeCursor,
+  param,
+  readCompanyFilters,
+  readCompanySort,
+  sqlCursor,
+  sqlFilter,
+  withParams,
+  type CompanyFilterKey,
+  type CompanySort,
+  type SavedList,
+  type SearchParams,
+} from "@/lib/leads-filters";
+import { must, mustRows } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
-import { AddCompanyForm } from "./add-company-form";
-import { BulkBar, RowCheck, SelectAll } from "./bulk-bar";
-import { SaveListForm } from "./save-list-form";
 import { DuplicatesBanner } from "../duplicates/banner";
-import { scoreTone } from "./score-tone";
 import { IntentBadge } from "../intent/intent-badge";
-import { IntentFilterFields } from "../intent/intent-filters";
-import { intentRange, isIntentFilter, isSignalKind } from "@/lib/intent";
+import { FiltersPopover, LinkMenu, MoreGlyph, UrlSearch } from "../toolbar";
+import { BulkBar, RowCheck, SelectAll } from "./bulk-bar";
+import { AddCompaniesMenu, CompanyRowMenu, SaveListDialog } from "./menus";
+import { scoreTone } from "./score-tone";
 
 export const metadata: Metadata = { title: "Companies" };
 export const maxDuration = 120;
 
 type Params = Promise<{ slug: string }>;
-type Search = Promise<Record<string, string | string[] | undefined>>;
-
-const FILTER_KEYS = ["q", "category", "city", "min_score", "has_email", "enriched", "intent", "signal"] as const;
-type Filters = Partial<Record<(typeof FILTER_KEYS)[number], string>>;
+type Search = Promise<SearchParams>;
 
 export default function Companies({ params, searchParams }: { params: Params; searchParams: Search }) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton tiles={0} />}>
       <CompaniesContent params={params} searchParams={searchParams} />
     </Suspense>
   );
@@ -46,247 +57,331 @@ type CompanyRow = {
   category: string | null;
   email: string | null;
   phone: string | null;
-  tech: unknown;
+  tools: string[] | null;
   enriched_at: string | null;
   fit_score: number | null;
   intent_score: number | null;
   intent_reasons: unknown;
   hiring: { open_roles?: number; more?: boolean } | null;
-  contacts: { count: number }[];
+  people: number;
+  created_at: string;
+  k1: number;
+  k2: number;
+  total: number;
 };
 
-/** Text for PostgREST filters: drop the characters that have meaning there. */
-const safe = (s: string) => s.replace(/[,()*%\\:"']/g, " ").trim().slice(0, 80);
+const SORT_LABEL: Record<CompanySort, string> = { score: "Best score", intent: "Highest intent", priority: "Best fit and intent", new: "Newest" };
+
+/** The words on an active filter's tag. */
+function tagText(k: CompanyFilterKey, v: string): string {
+  switch (k) {
+    case "q":
+      return `"${v}"`;
+    case "category":
+      return `Category: ${v}`;
+    case "city":
+      return `City: ${v}`;
+    case "min_score":
+      return `Score ${v} or more`;
+    case "has_email":
+      return v === "verified" ? "Has a checked person" : "Has a company email";
+    case "enriched":
+      return v === "yes" ? "Enriched" : "Not enriched";
+    case "intent":
+      return v === "any" ? "Has buying signals" : `Intent: ${TIER_LABEL[v as keyof typeof TIER_LABEL] ?? v}`;
+    case "signal":
+      return `Signal: ${isSignalKind(v) ? KIND_LABEL[v] : v}`;
+  }
+}
+
+const n = (x: number) => x.toLocaleString("en-GB");
+
+/** The address's params as pairs, without the page cursor. */
+const pairsOf = (sp: SearchParams, drop: string[] = []) =>
+  Object.entries(sp).flatMap(([k, v]) => (k === "after" || drop.includes(k) || v === undefined ? [] : (Array.isArray(v) ? v : [v]).map((x) => [k, x] as [string, string])));
 
 async function CompaniesContent({ params, searchParams }: { params: Params; searchParams: Search }) {
-  const { slug } = await params;
-  const sp = await searchParams;
+  const [{ slug }, sp] = await Promise.all([params, searchParams]);
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
+  const sort = readCompanySort(sp);
+  const listParam = param(sp, "list");
+  const after = decodeCursor(param(sp, "after", 200));
 
-  type List = { id: string; name: string; kind: string; filters: unknown };
-  const listsQuery = supabase.from("lead_lists").select("id, name, kind, filters").eq("workspace_id", ws.id).order("created_at");
-  const sortParam = one("sort");
-  const sort = sortParam === "new" || sortParam === "intent" || sortParam === "priority" ? sortParam : "score";
-
-  // A saved filter list fills in the filters; anything in the URL wins. "Has a
-  // verified person" and picked lists are inner joins on the embedded rows, so no
-  // list of ids travels in the URL.
-  const companiesFor = (activeList: List | null) => {
-    const filters: Filters = {};
-    for (const k of FILTER_KEYS) {
-      const v = one(k) || (activeList?.kind === "filter" ? String((activeList.filters as Filters)[k] ?? "") : "");
-      if (v) filters[k] = v.slice(0, 100);
-    }
-    const verified = filters.has_email === "verified";
-    const picked = activeList?.kind === "static";
-    const columns = [
-      "id, name, domain, website, city, category, email, phone, tech, enriched_at, fit_score, intent_score, intent_reasons, hiring, contacts(count)",
-      verified ? "verified:contacts!inner(id)" : "",
-      picked ? "lead_list_members!inner(list_id)" : "",
-    ].filter(Boolean).join(", ");
-    let q = supabase.from("companies").select(columns).eq("workspace_id", ws.id);
-    if (filters.q && safe(filters.q)) q = q.or(`name.ilike.*${safe(filters.q)}*,domain.ilike.*${safe(filters.q)}*`);
-    if (filters.category && safe(filters.category)) q = q.ilike("category", `%${safe(filters.category)}%`);
-    if (filters.city && safe(filters.city)) q = q.ilike("city", `%${safe(filters.city)}%`);
-    const min = Number(filters.min_score);
-    if (filters.min_score && Number.isFinite(min)) q = q.gte("fit_score", Math.max(0, Math.min(100, Math.round(min))));
-    if (filters.enriched === "yes") q = q.not("enriched_at", "is", null);
-    if (filters.enriched === "no") q = q.is("enriched_at", null);
-    if (filters.has_email === "any") q = q.not("email", "is", null);
-    if (filters.intent && isIntentFilter(filters.intent)) {
-      const [lo, hi] = intentRange(filters.intent);
-      q = q.gte("intent_score", lo).lt("intent_score", hi);
-    }
-    if (filters.signal && isSignalKind(filters.signal)) q = q.contains("intent_kinds", [filters.signal]);
-    if (verified) q = q.eq("verified.email_status", "valid").limit(1, { referencedTable: "verified" });
-    if (picked) q = q.eq("lead_list_members.list_id", activeList!.id).limit(1, { referencedTable: "lead_list_members" });
-    q =
-      sort === "score"
-        ? q.order("fit_score", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false })
-        : sort === "intent"
-          ? q.order("intent_score", { ascending: false, nullsFirst: false }).order("fit_score", { ascending: false, nullsFirst: false })
-          : sort === "priority"
-            ? q.order("intent_priority", { ascending: false }).order("created_at", { ascending: false })
-            : q.order("created_at", { ascending: false });
-    return { filters, query: q.limit(500) };
-  };
-
-  // Without a list in the URL the lists and the companies load at the same time.
-  const listParam = one("list");
-  let lists: List[] | null;
-  let activeList: List | null;
-  let filters: Filters;
-  let companyRows: unknown[] | null;
-  if (listParam) {
-    ({ data: lists } = await listsQuery);
-    activeList = lists?.find((l) => l.id === listParam) ?? null;
-    const c = companiesFor(activeList);
-    filters = c.filters;
-    ({ data: companyRows } = await c.query);
-  } else {
-    const c = companiesFor(null);
-    filters = c.filters;
-    activeList = null;
-    [{ data: lists }, { data: companyRows }] = await Promise.all([listsQuery, c.query]);
-  }
-  const companies = companyRows as CompanyRow[] | null;
+  // One round: the lists and the page of companies together. The database applies a list in
+  // the address itself (company_search, migration 20261201020000), so nothing waits for the lists.
+  const [listsRes, pageRes] = await Promise.all([
+    supabase.from("lead_lists").select("id, name, kind, filters").eq("workspace_id", ws.id).order("name"),
+    supabase.rpc("company_search", { ws: ws.id, f: sqlFilter(sp), sort, after: sqlCursor(after), lim: PAGE_SIZE }),
+  ]);
+  const lists = mustRows(listsRes, "lists") as SavedList[];
+  const rows = (must(pageRes, "companies", []) as CompanyRow[]).map((r) => ({ ...r, total: Number(r.total), people: Number(r.people) }));
+  const activeList = lists.find((l) => l.id === listParam) ?? null;
+  const filters = readCompanyFilters(sp, activeList);
+  const own = readCompanyFilters(sp);
+  const total = rows[0]?.total ?? 0;
   const canEdit = ws.role !== "viewer";
+  const base = `/app/${slug}/leads/companies`;
+  const query = new URLSearchParams(pairsOf(sp)).toString();
   const filtered = Object.keys(filters).length > 0 || !!activeList;
-  const listHref = (id?: string) => `/app/${slug}/leads/companies${id ? `?list=${id}` : ""}`;
+  const nextHref = rows.length === PAGE_SIZE && total > PAGE_SIZE ? withParams(base, sp, { after: encodeCursor(rows.at(-1)!) }) : null;
+
+  // The params the search and the filters popover keep when they change.
+  const keepForSearch = pairsOf(sp, ["q"]);
+  const keepForFilters: [string, string][] = [
+    ["q", own.q ?? ""],
+    ["sort", param(sp, "sort")],
+    ["list", listParam],
+  ];
+  const filterCount = COMPANY_FILTER_KEYS.filter((k) => k !== "q" && own[k]).length;
+
+  const columns: Column<CompanyRow>[] = [
+    {
+      key: "company",
+      header: "Company",
+      cell: (c) => {
+        const sub = [c.category, c.city].filter(Boolean).join(", ");
+        return (
+          <span className="flex min-w-0 flex-col">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Link href={`${base}/${c.id}`} className="truncate font-medium hover:underline">
+                {c.name}
+              </Link>
+              {c.hiring?.open_roles ? (
+                <Tooltip content={`${c.hiring.open_roles}${c.hiring.more ? "+" : ""} open roles on their job board`}>
+                  <span className="shrink-0">
+                    <Pill tone="good">Hiring</Pill>
+                  </span>
+                </Tooltip>
+              ) : null}
+            </span>
+            {sub ? <span className="truncate text-meta font-normal text-fg-2">{sub}</span> : null}
+          </span>
+        );
+      },
+    },
+    {
+      key: "score",
+      header: "Score",
+      width: "w-24",
+      cell: (c) =>
+        c.fit_score === null ? null : (
+          <Pill tone={scoreTone(c.fit_score)}>
+            <span className="tnum">{c.fit_score}</span>
+          </Pill>
+        ),
+    },
+    { key: "intent", header: "Intent", width: "w-28", cell: (c) => <IntentBadge score={c.intent_score} reasons={c.intent_reasons} /> },
+    {
+      key: "contact",
+      header: "Contact",
+      priority: 2,
+      cell: (c) =>
+        c.email || c.phone || c.domain ? (
+          <span className="flex min-w-0 max-w-56 flex-col">
+            <span className="truncate">{c.email ?? c.phone ?? c.domain}</span>
+            {c.domain && (c.email || c.phone) ? <span className="truncate text-meta text-fg-2">{c.domain}</span> : null}
+          </span>
+        ) : null,
+    },
+    {
+      key: "people",
+      header: "People",
+      align: "right",
+      width: "w-24",
+      priority: 2,
+      cell: (c) => (c.people ? n(c.people) : c.enriched_at ? "0" : <span className="text-meta text-fg-2">Not yet</span>),
+    },
+    {
+      key: "tools",
+      header: "Tools",
+      priority: 3,
+      cell: (c) =>
+        c.tools?.length ? (
+          <span className="flex max-w-56 flex-wrap gap-1">
+            {c.tools.map((t) => (
+              <Pill key={t}>{t}</Pill>
+            ))}
+          </span>
+        ) : null,
+    },
+  ];
+
+  const listItems = [
+    { label: "All companies", href: withParams(base, sp, { list: null }), active: !activeList },
+    ...lists.map((l) => ({ label: l.name, hint: l.kind === "filter" ? "Updates itself" : "Picked", href: withParams(base, sp, { list: l.id }), active: activeList?.id === l.id })),
+  ];
+  const sortItems = (Object.keys(SORT_LABEL) as CompanySort[]).map((s) => ({ label: SORT_LABEL[s], href: withParams(base, sp, { sort: s === "score" ? null : s }), active: s === sort }));
+  const moreItems = [
+    { label: "Export companies", href: `/app/${slug}/leads/export?kind=companies`, download: true },
+    { label: "Export people", href: `/app/${slug}/leads/export?kind=people`, download: true },
+    { label: "", separator: true },
+    { label: "Find duplicates", href: `/app/${slug}/leads/duplicates` },
+    { label: "Scoring and buying signals", href: `/app/${slug}/leads/settings` },
+  ];
+
+  const tags = COMPANY_FILTER_KEYS.filter((k) => filters[k]).map((k) => {
+    // A filter that comes from the saved list (not the address) clears by leaving the list.
+    const fromList = !own[k];
+    return (
+      <FilterTag key={k} clearHref={fromList ? withParams(base, sp, { list: null }) : withParams(base, sp, { [k]: null })} label={`Remove filter: ${tagText(k, filters[k]!)}`}>
+        {tagText(k, filters[k]!)}
+      </FilterTag>
+    );
+  });
 
   return (
-    <div className="flex flex-col gap-4 p-4 sm:p-6">
+    <PageBody>
       <Suspense fallback={null}>
         <DuplicatesBanner slug={slug} workspaceId={ws.id} kind="companies" />
       </Suspense>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        {canEdit ? <AddCompanyForm slug={slug} /> : <span />}
-        <div className="flex flex-wrap items-center gap-2">
-          {canEdit ? <ButtonLink href={`/app/${slug}/leads/import`} variant="secondary" size="sm">Import CSV</ButtonLink> : null}
-          <a href={`/app/${slug}/leads/export?kind=companies`} className="text-xs text-fg-2 hover:text-fg hover:underline">Export companies</a>
-          <a href={`/app/${slug}/leads/export?kind=people`} className="text-xs text-fg-2 hover:text-fg hover:underline">Export people</a>
-          <ButtonLink href={`/app/${slug}/leads/settings`} variant="secondary" size="sm">Scoring</ButtonLink>
-        </div>
+      <div className="flex flex-col gap-3">
+        <DataTableToolbar
+          search={<UrlSearch q={own.q ?? ""} keep={keepForSearch} placeholder="Search companies" label="Search companies by name or website" />}
+          filters={
+            <>
+              <LinkMenu label={activeList?.name ?? "All companies"} items={listItems} />
+              <FiltersPopover count={filterCount} keep={keepForFilters}>
+                <Field label="Intent">
+                  <Select
+                    name="intent"
+                    defaultValue={own.intent ?? ""}
+                    options={[
+                      { value: "", label: "Any intent" },
+                      { value: "hot", label: "Hot" },
+                      { value: "warm", label: "Warm" },
+                      { value: "cold", label: "Cold" },
+                      { value: "any", label: "Has buying signals" },
+                    ]}
+                  />
+                </Field>
+                <Field label="Signal">
+                  <Select name="signal" defaultValue={own.signal ?? ""} options={[{ value: "", label: "Any signal" }, ...SIGNAL_KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))]} />
+                </Field>
+                <Field label="Category">
+                  <input name="category" defaultValue={own.category ?? ""} placeholder="dentist" maxLength={100} className={inputClass} />
+                </Field>
+                <Field label="City">
+                  <input name="city" defaultValue={own.city ?? ""} placeholder="Leeds" maxLength={100} className={inputClass} />
+                </Field>
+                <Field label="Score at least">
+                  <NumberInput name="min_score" min={0} max={100} defaultValue={own.min_score ?? ""} placeholder="Any" />
+                </Field>
+                <Field label="Email">
+                  <Select
+                    name="has_email"
+                    defaultValue={own.has_email ?? ""}
+                    options={[
+                      { value: "", label: "Any" },
+                      { value: "any", label: "Has a company email" },
+                      { value: "verified", label: "Has a checked person" },
+                    ]}
+                  />
+                </Field>
+                <Field label="Enriched" className="sm:col-span-2">
+                  <Select
+                    name="enriched"
+                    defaultValue={own.enriched ?? ""}
+                    options={[
+                      { value: "", label: "Enriched or not" },
+                      { value: "yes", label: "Enriched" },
+                      { value: "no", label: "Not enriched yet" },
+                    ]}
+                  />
+                </Field>
+              </FiltersPopover>
+            </>
+          }
+          sort={<LinkMenu label={SORT_LABEL[sort]} items={sortItems} align="end" />}
+          actions={
+            <>
+              {/* On the first run the empty state carries the one primary button. */}
+              {canEdit ? <AddCompaniesMenu slug={slug} primary={rows.length > 0 || filtered || !!after} /> : null}
+              <LinkMenu label="" ariaLabel="More company actions" icon={<MoreGlyph />} items={moreItems} align="end" />
+            </>
+          }
+        >
+          {tags.length ? (
+            <>
+              {tags}
+              {canEdit && Object.keys(own).length ? <SaveListDialog slug={slug} query={query} /> : null}
+              <Link href={activeList ? withParams(base, {}, { list: activeList.id }) : base} replace scroll={false} className={buttonClass("ghost", "sm")}>
+                Clear all
+              </Link>
+            </>
+          ) : null}
+        </DataTableToolbar>
+
+        <DataTable
+          caption={activeList ? `Companies in ${activeList.name}` : "Companies"}
+          columns={columns}
+          rows={rows}
+          rowKey={(c) => c.id}
+          count={total ? `${n(total)} ${total === 1 ? "company" : "companies"}${activeList ? ` in ${activeList.name}` : ""}` : undefined}
+          selection={canEdit ? { header: <SelectAll />, cell: (c) => <RowCheck id={c.id} label={c.name} /> } : undefined}
+          actions={(c) => <CompanyRowMenu slug={slug} id={c.id} name={c.name} enriched={!!c.enriched_at} canEdit={canEdit} />}
+          empty={
+            after ? (
+              <EmptyState
+                kind="no-results"
+                icon={<IconTarget />}
+                title="That's everyone"
+                body="There are no more companies after this page."
+                action={
+                  <Link href={withParams(base, sp, {})} className={buttonClass("secondary")}>
+                    Back to the first page
+                  </Link>
+                }
+              />
+            ) : filtered ? (
+              <EmptyState
+                kind="no-results"
+                icon={<IconTarget />}
+                title={activeList && !Object.keys(own).length ? `${activeList.name} is empty` : "No companies match these filters"}
+                body={activeList && !Object.keys(own).length ? "Tick companies on All companies and add them to this list." : "Try fewer filters, or part of a name."}
+                action={
+                  <Link href={base} className={buttonClass("secondary")}>
+                    {activeList && !Object.keys(own).length ? "See all companies" : "Clear filters"}
+                  </Link>
+                }
+              />
+            ) : (
+              <EmptyState
+                icon={<IconTarget />}
+                title="No companies yet"
+                body="Find businesses that fit, and climbOS reads each website for people, emails and the tools they use."
+                action={
+                  canEdit ? (
+                    <Link href={`/app/${slug}/leads`} className={buttonClass("primary", "lg")}>
+                      Find businesses
+                    </Link>
+                  ) : null
+                }
+              />
+            )
+          }
+          footer={
+            after || nextHref ? (
+              <>
+                {after ? (
+                  <Link href={withParams(base, sp, {})} className={buttonClass("secondary", "sm")}>
+                    First page
+                  </Link>
+                ) : null}
+                {nextHref ? (
+                  <Link href={nextHref} className={buttonClass("secondary", "sm")}>
+                    Next page
+                  </Link>
+                ) : null}
+              </>
+            ) : null
+          }
+        />
       </div>
-
-      {/* Saved lists */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Link href={listHref()} className={`rounded-sm px-2.5 py-1 text-xs ${!activeList ? "bg-fg text-surface" : "bg-hover text-fg-2 hover:text-fg"}`}>All companies</Link>
-        {(lists ?? []).map((l) => (
-          <span key={l.id} className={`inline-flex items-center gap-1 rounded-sm py-1 pl-2.5 pr-1.5 text-xs ${activeList?.id === l.id ? "bg-fg text-surface" : "bg-hover text-fg-2"}`}>
-            <Link href={listHref(l.id)} className="hover:underline">{l.name}</Link>
-            <span className="opacity-60">{l.kind === "filter" ? "updates itself" : "picked"}</span>
-            {canEdit ? (
-              <form action={deleteList}>
-                <input type="hidden" name="slug" value={slug} />
-                <input type="hidden" name="id" value={l.id} />
-                <button type="submit" aria-label={`Delete list ${l.name}`} className="grid size-4 place-items-center rounded-xs opacity-50 hover:opacity-100"><IconX width={10} height={10} /></button>
-              </form>
-            ) : null}
-          </span>
-        ))}
-      </div>
-
-      {/* Filters: a plain GET form, so the URL can be shared */}
-      <form className="flex flex-wrap items-end gap-2" action={`/app/${slug}/leads/companies`}>
-        {activeList ? <input type="hidden" name="list" value={activeList.id} /> : null}
-        <input name="q" defaultValue={filters.q ?? ""} placeholder="Name or domain" aria-label="Search name or domain" className={`${inputClass} h-8 max-w-44`} />
-        <input name="category" defaultValue={filters.category ?? ""} placeholder="Category" aria-label="Category" className={`${inputClass} h-8 max-w-32`} />
-        <input name="city" defaultValue={filters.city ?? ""} placeholder="City" aria-label="City" className={`${inputClass} h-8 max-w-28`} />
-        <NumberInput name="min_score" min={0} max={100} defaultValue={filters.min_score ?? ""} placeholder="Min score" aria-label="Minimum score" className="w-28" />
-        <Select
-          name="has_email"
-          defaultValue={filters.has_email ?? ""}
-          aria-label="Email"
-          className="w-44"
-          options={[
-            { value: "", label: "Any email" },
-            { value: "any", label: "Has company email" },
-            { value: "verified", label: "Has verified person" },
-          ]}
-        />
-        <Select
-          name="enriched"
-          defaultValue={filters.enriched ?? ""}
-          aria-label="Enriched"
-          className="w-40"
-          options={[
-            { value: "", label: "Enriched or not" },
-            { value: "yes", label: "Enriched" },
-            { value: "no", label: "Not enriched" },
-          ]}
-        />
-        <IntentFilterFields intent={filters.intent} signal={filters.signal} />
-        <Select
-          name="sort"
-          defaultValue={sort}
-          aria-label="Sort"
-          className="w-44"
-          options={[
-            { value: "score", label: "Best score" },
-            { value: "intent", label: "Highest intent" },
-            { value: "priority", label: "Best fit and intent" },
-            { value: "new", label: "Newest" },
-          ]}
-        />
-        <Button size="sm" variant="secondary" type="submit">Filter</Button>
-        {filtered ? <Link href={listHref()} className="text-xs text-fg-3 hover:text-fg">Clear</Link> : null}
-      </form>
-      {canEdit && Object.keys(filters).length ? <SaveListForm slug={slug} filters={filters as Record<string, string>} /> : null}
-
-      {canEdit && companies?.length ? <BulkBar slug={slug} workerOn={workerEnabled()} inlineMax={INLINE_ENRICH_MAX} /> : null}
-
-      {!companies?.length ? (
-        <EmptyState
-          icon={<IconTarget />}
-          title={filtered ? "No companies match" : "No companies yet"}
-          body={filtered ? "Try fewer filters." : "Find businesses on the Find tab, import a list on the Import tab, or add one by hand above."}
-        />
-      ) : (
-        <Card className="overflow-x-auto">
-          <table className="w-full min-w-[820px] text-[13px]">
-            <thead>
-              <tr className="border-b border-line text-left text-xs text-fg-3">
-                {canEdit ? <th className="w-8 py-2 pl-4"><SelectAll /></th> : null}
-                <th className="px-4 py-2 font-medium">Company</th>
-                <th className="px-4 py-2 font-medium">Score</th>
-                <th className="px-4 py-2 font-medium">Intent</th>
-                <th className="px-4 py-2 font-medium">Contact</th>
-                <th className="px-4 py-2 font-medium">People</th>
-                <th className="px-4 py-2 font-medium">Tools</th>
-                <th className="px-4 py-2" />
-              </tr>
-            </thead>
-            <tbody>
-              {companies.map((c) => {
-                const people = (c.contacts as unknown as { count: number }[])?.[0]?.count ?? 0;
-                const tech = (c.tech as { name: string }[] | null) ?? [];
-                const score = c.fit_score as number | null;
-                return (
-                  <tr key={c.id} className="group border-b border-line last:border-0 hover:bg-hover">
-                    {canEdit ? <td className="py-2.5 pl-4"><RowCheck id={c.id} label={c.name} /></td> : null}
-                    <td className="px-4 py-2.5">
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        <Link href={`/app/${slug}/leads/companies/${c.id}`} className="font-medium hover:underline">{c.name}</Link>
-                        {c.hiring?.open_roles ? (
-                          <Tooltip content={`${c.hiring.open_roles}${c.hiring.more ? "+" : ""} open roles on their job board`}>
-                            <span>
-                              <Pill tone="good">Hiring</Pill>
-                            </span>
-                          </Tooltip>
-                        ) : null}
-                      </span>
-                      <p className="text-xs text-fg-2">{[c.category, c.city, c.domain].filter(Boolean).join(" · ")}</p>
-                    </td>
-                    <td className="px-4 py-2.5">{score === null ? <span className="text-xs text-fg-3">–</span> : <Pill tone={scoreTone(score)}><span className="tnum">{score}</span></Pill>}</td>
-                    <td className="px-4 py-2.5"><IntentBadge score={c.intent_score} reasons={c.intent_reasons} /></td>
-                    <td className="px-4 py-2.5 text-xs text-fg-2">{c.email ?? c.phone ?? "–"}</td>
-                    <td className="tnum px-4 py-2.5 text-xs">{people}</td>
-                    <td className="px-4 py-2.5">
-                      <div className="flex flex-wrap gap-1">{tech.slice(0, 3).map((t) => <Pill key={t.name}>{t.name}</Pill>)}</div>
-                    </td>
-                    <td className="px-4 py-2.5 text-right">
-                      {c.enriched_at ? (
-                        <Pill tone="good">Enriched</Pill>
-                      ) : canEdit && c.website ? (
-                        <div className="opacity-70 group-hover:opacity-100">
-                          <EnrichButton slug={slug} id={c.id} label="Enrich" size="sm" compact />
-                        </div>
-                      ) : null}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </Card>
-      )}
-      {canEdit && companies?.length ? (
-        <RescoreButton slug={slug} />
+      {canEdit && rows.length ? (
+        <BulkBar slug={slug} workerOn={workerEnabled()} inlineMax={INLINE_ENRICH_MAX} total={total} query={query} lists={lists.filter((l) => l.kind === "static").map((l) => l.name)} />
       ) : null}
-    </div>
+    </PageBody>
   );
 }

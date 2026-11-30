@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { deleteDeal, updateDeal } from "@/app/crm-actions";
+import { startTransition, useMemo, useOptimistic, useState } from "react";
+import { deleteDeal, moveDealStage, updateDeal } from "@/app/crm-actions";
 import type { FormState } from "@/app/actions";
 import { useActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
-import { Combobox, DatePicker, ErrorText, Field, inputClass } from "@/components/ui";
+import { Combobox, DatePicker, ErrorText, Field, buttonClass, inputClass } from "@/components/ui";
+import { STAGES } from "../stages";
 
 export type DealValues = {
   id: string;
@@ -78,11 +79,12 @@ export function EditDealForm({ slug, d, companies, people, symbol }: { slug: str
   );
 }
 
-export function DeleteDealForm({ slug, id, title }: { slug: string; id: string; title: string }) {
+/** "Delete deal" in the deal's header: asks first, then deletes it and goes back to the board. */
+export function DeleteDealButton({ slug, id, title }: { slug: string; id: string; title: string }) {
   const confirm = useMemo(
     () => ({
       title: `Delete the deal "${title}"?`,
-      body: "Its notes go too. This can't be undone.",
+      body: "Its notes go too. The company and people stay. This can't be undone.",
       confirmLabel: "Delete deal",
       destructive: true,
     }),
@@ -90,14 +92,50 @@ export function DeleteDealForm({ slug, id, title }: { slug: string; id: string; 
   );
   const { state, form } = useActionForm<FormState>(deleteDeal, { confirm });
   return (
-    <form {...form} className="flex flex-col gap-2">
+    <form {...form} className="flex items-center gap-2">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={id} />
-      <p className="text-xs text-fg-2">Removes the deal and its notes. The company and people stay.</p>
-      <div className="flex flex-wrap items-center gap-2">
-        <SubmitButton size="sm" variant="danger">Delete deal</SubmitButton>
-        {state?.error ? <ErrorText>{state.error}</ErrorText> : null}
-      </div>
+      {state?.error ? <ErrorText>{state.error}</ErrorText> : null}
+      <SubmitButton variant="danger">Delete deal</SubmitButton>
     </form>
+  );
+}
+
+/**
+ * The deal's stage as a row of choices. A pick shows at once (optimistic) and
+ * saves behind it; if saving fails, the old stage comes back with the reason.
+ */
+export function StagePicker({ slug, id, stage }: { slug: string; id: string; stage: string }) {
+  const [shown, setShown] = useOptimistic(stage);
+  const [error, setError] = useState<string | null>(null);
+  const pick = (next: string) => {
+    if (next === shown) return;
+    startTransition(async () => {
+      setShown(next);
+      const r = await moveDealStage(slug, id, next);
+      setError(r.error ?? null);
+    });
+  };
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div role="radiogroup" aria-label="Deal stage" className="flex flex-wrap gap-1.5">
+        {STAGES.map((s) => {
+          const on = s.key === shown;
+          return (
+            <button
+              key={s.key}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => pick(s.key)}
+              className={buttonClass("secondary", "md", on ? "border-leaf bg-lime-soft text-fg hover:bg-lime-soft" : "")}
+            >
+              {s.label}
+            </button>
+          );
+        })}
+      </div>
+      {error ? <ErrorText>{error}</ErrorText> : null}
+    </div>
   );
 }

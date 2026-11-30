@@ -9,7 +9,7 @@ import { ErrorText, textareaClass } from "@/components/ui";
 export function DealNoteForm({ slug, id }: { slug: string; id: string }) {
   const { state, form } = useActionForm<FormState>(addDealNote);
   return (
-    <form {...form} className="flex flex-col gap-2 border-b border-line px-4 py-3">
+    <form {...form} className="flex flex-col gap-2 px-4 pb-3">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={id} />
       <label htmlFor={`note-${id}`} className="sr-only">Add a note</label>

@@ -104,28 +104,14 @@ export async function addCompanyNote(_: FormState, fd: FormData): Promise<FormSt
 export async function deleteCompany(_: FormState, fd: FormData): Promise<FormState> {
   const r = await editable(fd);
   if ("error" in r) return { error: r.error };
+  const id = String(fd.get("id") ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: "Company not found." };
   const supabase = await createClient();
-  const { data: company } = await supabase.from("companies").select("id, domain").eq("workspace_id", r.ws.id).eq("id", String(fd.get("id") ?? "")).maybeSingle();
-  if (!company) return { error: "Company not found." };
-  if (fd.get("suppress") === "on" && company.domain) {
-    const user = await currentUser();
-    await supabase.from("suppressions").upsert(
-      { workspace_id: r.ws.id, value: company.domain, reason: "deleted", created_by: user?.id },
-      { onConflict: "workspace_id,value", ignoreDuplicates: true },
-    );
-  }
-  if (fd.get("people") !== "keep") {
-    // erase_contact (migration 20261129320000) also scrubs copies of each person's details
-    // (form answers, message addresses, email events). With do-not-contact ticked, their
-    // addresses stay suppressed as hashes; people who unsubscribed always stay suppressed.
-    const { data: people } = await supabase.from("contacts").select("id").eq("workspace_id", r.ws.id).eq("company_id", company.id);
-    for (const p of people ?? []) {
-      const { error } = await supabase.rpc("erase_contact", { contact: p.id, suppress: fd.get("suppress") === "on" });
-      if (error) return { error: "We couldn't delete everyone at this company. Try again." };
-    }
-  }
-  const { error } = await supabase.from("companies").delete().eq("workspace_id", r.ws.id).eq("id", company.id);
-  if (error) return { error: "We couldn't delete the company." };
+  // One transaction (delete_company, migration 20261201020000): the domain onto the do-not-contact
+  // list, each person erased with erase_contact (which also scrubs their form answers, message
+  // addresses and email events, keeping suppressed addresses as hashes), then the company.
+  const { error } = await supabase.rpc("delete_company", { company: id, erase_people: fd.get("people") !== "keep", suppress: fd.get("suppress") === "on" });
+  if (error) return { error: error.code === "P0002" ? "Company not found." : "We couldn't delete the company. Nothing was changed. Try again." };
   redirect(`/app/${r.ws.slug}/leads/companies`);
 }
 

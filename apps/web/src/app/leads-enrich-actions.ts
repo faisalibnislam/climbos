@@ -12,8 +12,10 @@ import type { FormState } from "./actions";
 import type { JobFormState } from "@/lib/use-job-form";
 import { userMessage } from "@/lib/db-errors";
 import { IMPORT_ATTESTATION, type LeadImportResult } from "@/lib/lead-import";
+import { readCompanyFilters, sqlFilter } from "@/lib/leads-filters";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The worker's bulk_enrich takes this many per job (apps/worker/src/tasks/bulk-enrich.ts). */
 const BULK_MAX = 150;
 /** Server actions accept about 1 MB; the import form checks this first. */
 const MAX_CSV_CHARS = 950_000;
@@ -38,19 +40,55 @@ function domainOf(url: string | null | undefined): string | null {
   }
 }
 
-export type BulkState = { error?: string; ok?: string; requestId?: string } | undefined;
+export type BulkState = { error?: string; ok?: string; requestId?: string; requestIds?: string[] } | undefined;
+
+/** Most companies one "select all matching" action takes. */
+const MATCHING_MAX = 5000;
+
+/**
+ * The companies a bulk action is for: the ticked ids, or (all=1) every company
+ * the Companies filters in `query` match, resolved in the database the same
+ * way the page lists them.
+ */
+async function bulkTargets(fd: FormData): Promise<{ ids: string[] | null; filter: Record<string, unknown> | null }> {
+  if (fd.get("all") !== "1") return { ids: [...new Set(fd.getAll("ids").map(String).filter((v) => UUID.test(v)))], filter: null };
+  return { ids: null, filter: sqlFilter(new URLSearchParams(String(fd.get("query") ?? "").slice(0, 2000))) };
+}
 
 export async function enrichSelected(_: BulkState, fd: FormData): Promise<BulkState> {
   const r = await editable(String(fd.get("slug") ?? ""));
   if ("error" in r) return { error: r.error };
-  const ids = [...new Set(fd.getAll("ids").map(String).filter((v) => UUID.test(v)))];
-  if (!ids.length) return { error: "Tick the companies to enrich first." };
   const supabase = await createClient();
+  const t = await bulkTargets(fd);
+  let ids = t.ids ?? [];
+  if (t.filter) {
+    const { data, error } = await supabase.rpc("company_ids_matching", { ws: r.ws.id, f: t.filter, lim: MATCHING_MAX + 1 });
+    if (error) return { error: "We couldn't find the matching companies. Try again." };
+    ids = (data ?? []) as string[];
+    if (ids.length > MATCHING_MAX) return { error: `Enrich up to ${MATCHING_MAX.toLocaleString("en-GB")} companies at a time. Add a filter to narrow them down.` };
+  }
+  if (!ids.length) return { error: "Tick the companies to enrich first." };
   if (workerEnabled()) {
-    if (ids.length > BULK_MAX) return { error: `Pick at most ${BULK_MAX} companies at a time.` };
-    const { data, error } = await supabase.rpc("enqueue_job", { ws: r.ws.id, kind: "bulk_enrich", payload: { company_ids: ids } });
-    if (error || !data) return { error: userMessage(error, "We couldn't start enrichment.") };
-    return { requestId: String(data), ok: `Enriching ${ids.length} compan${ids.length === 1 ? "y" : "ies"} in the background.` };
+    // The worker takes BULK_MAX per job; more run as a queue of jobs, one after another.
+    const requestIds: string[] = [];
+    for (let i = 0; i < ids.length; i += BULK_MAX) {
+      const { data, error } = await supabase.rpc("enqueue_job", { ws: r.ws.id, kind: "bulk_enrich", payload: { company_ids: ids.slice(i, i + BULK_MAX) } });
+      if (error || !data) {
+        if (!requestIds.length) return { error: userMessage(error, "We couldn't start enrichment.") };
+        break;
+      }
+      requestIds.push(String(data));
+    }
+    const queued = Math.min(ids.length, requestIds.length * BULK_MAX);
+    const noun = `compan${queued === 1 ? "y" : "ies"}`;
+    return {
+      requestId: requestIds[0],
+      requestIds,
+      ok:
+        queued < ids.length
+          ? `Enriching ${queued.toLocaleString("en-GB")} of ${ids.length.toLocaleString("en-GB")} companies. Try the rest in an hour.`
+          : `Enriching ${queued.toLocaleString("en-GB")} ${noun} in the background.`,
+    };
   }
   if (ids.length > INLINE_ENRICH_MAX) {
     return { error: `Enrich up to ${INLINE_ENRICH_MAX} companies at a time.` };
@@ -94,53 +132,67 @@ export async function rescoreAll(_: JobFormState, fd: FormData): Promise<JobForm
 
 // ---------- lists ----------
 
-const FILTER_KEYS = ["q", "category", "city", "min_score", "has_email", "enriched"] as const;
-
 export async function saveFilterList(_: FormState, fd: FormData): Promise<FormState> {
   const r = await editable(String(fd.get("slug") ?? ""));
   if ("error" in r) return { error: r.error };
   const name = String(fd.get("name") ?? "").trim().slice(0, 80);
   if (!name) return { error: "Give the list a name." };
-  const filters: Record<string, string> = {};
-  for (const k of FILTER_KEYS) {
-    const v = String(fd.get(k) ?? "").trim().slice(0, 100);
-    if (v) filters[k] = v;
-  }
+  // The same reading of the filters as the Companies page, so the list keeps exactly what was on screen.
+  const filters = readCompanyFilters(new URLSearchParams(String(fd.get("query") ?? "").slice(0, 2000)));
+  if (!Object.keys(filters).length) return { error: "Pick some filters first. A saved list keeps them." };
   const supabase = await createClient();
-  const { error } = await supabase.from("lead_lists").insert({ workspace_id: r.ws.id, name, kind: "filter", filters });
+  const { data, error } = await supabase.from("lead_lists").insert({ workspace_id: r.ws.id, name, kind: "filter", filters }).select("id").single();
   if (error) return { error: error.code === "23505" ? "A list with that name already exists." : "We couldn't save the list." };
   refresh();
-  return { ok: "Saved" };
+  return { ok: `Saved "${name}"`, link: `/app/${r.ws.slug}/leads/companies?list=${data.id}` };
 }
 
 export async function addSelectedToList(_: BulkState, fd: FormData): Promise<BulkState> {
   const r = await editable(String(fd.get("slug") ?? ""));
   if ("error" in r) return { error: r.error };
-  const ids = [...new Set(fd.getAll("ids").map(String).filter((v) => UUID.test(v)))];
   const name = String(fd.get("list_name") ?? "").trim().slice(0, 80);
-  if (!ids.length) return { error: "Tick the companies to add first." };
   if (!name) return { error: "Name the list to add them to." };
   const supabase = await createClient();
-  let { data: list } = await supabase.from("lead_lists").select("id, kind").eq("workspace_id", r.ws.id).eq("name", name).maybeSingle();
-  if (list && list.kind !== "static") return { error: "That name belongs to a saved filter. Pick another name." };
-  if (!list) {
-    ({ data: list } = await supabase.from("lead_lists").insert({ workspace_id: r.ws.id, name, kind: "static" }).select("id, kind").single());
-  }
-  if (!list) return { error: "We couldn't create the list." };
-  await supabase.from("lead_list_members").upsert(
-    ids.map((company_id) => ({ list_id: list.id, company_id, workspace_id: r.ws.id })),
-    { onConflict: "list_id,company_id", ignoreDuplicates: true },
-  );
+  const t = await bulkTargets(fd);
+  if (t.ids && !t.ids.length) return { error: "Tick the companies to add first." };
+  const { data, error } = await supabase.rpc("add_companies_to_list", { ws: r.ws.id, list_name: name, ids: t.ids, f: t.filter });
+  if (error) return { error: error.code === "23505" ? "That name belongs to a saved filter. Pick another name." : "We couldn't add them to the list. Try again." };
+  const row = ((data ?? []) as { added: number; total: number }[])[0];
+  const added = Number(row?.added ?? 0);
+  const total = Number(row?.total ?? 0);
   refresh();
-  return { ok: `Added ${ids.length} to "${name}".` };
+  if (!total) return { error: "None of those companies are in this workspace any more." };
+  const already = total - added;
+  return { ok: `Added ${added.toLocaleString("en-GB")} to "${name}"${already ? `. ${already.toLocaleString("en-GB")} ${already === 1 ? "was" : "were"} in it already` : ""}.` };
 }
 
-export async function deleteList(fd: FormData): Promise<void> {
+/** Deletes a list. Its companies stay. */
+export async function deleteList(_: FormState, fd: FormData): Promise<FormState> {
   const r = await editable(String(fd.get("slug") ?? ""));
-  if ("error" in r) return;
+  if ("error" in r) return { error: r.error };
+  const id = String(fd.get("id") ?? "");
+  if (!UUID.test(id)) return { error: "List not found." };
   const supabase = await createClient();
-  await supabase.from("lead_lists").delete().eq("id", String(fd.get("id") ?? "")).eq("workspace_id", r.ws.id);
+  const { error } = await supabase.from("lead_lists").delete().eq("id", id).eq("workspace_id", r.ws.id);
+  if (error) return { error: "We couldn't delete the list. Try again." };
   refresh();
+  return { ok: "List deleted. Its companies stay." };
+}
+
+/** Puts one company in a hand-picked list, or takes it out (the company page's list chips). */
+export async function setCompanyInList(slug: string, companyId: string, listId: string, inList: boolean): Promise<{ error?: string }> {
+  const r = await editable(slug);
+  if ("error" in r) return { error: r.error };
+  if (!UUID.test(companyId) || !UUID.test(listId)) return { error: "List not found." };
+  const supabase = await createClient();
+  const { data: list } = await supabase.from("lead_lists").select("id, kind").eq("workspace_id", r.ws.id).eq("id", listId).maybeSingle();
+  if (!list || list.kind !== "static") return { error: "Only hand-picked lists can be changed here." };
+  const { error } = inList
+    ? await supabase.from("lead_list_members").upsert({ list_id: listId, company_id: companyId, workspace_id: r.ws.id }, { onConflict: "list_id,company_id", ignoreDuplicates: true })
+    : await supabase.from("lead_list_members").delete().eq("workspace_id", r.ws.id).eq("list_id", listId).eq("company_id", companyId);
+  if (error) return { error: inList ? "We couldn't add it to the list." : "We couldn't take it out of the list." };
+  refresh();
+  return {};
 }
 
 // ---------- signals ----------
@@ -196,6 +248,8 @@ export async function saveLeadSettings(_: FormState, fd: FormData): Promise<Form
   const supabase = await createClient();
   const { error } = await supabase.from("lead_settings").upsert(row, { onConflict: "workspace_id" });
   if (error) return { error: error.message.includes("Only owners") ? "Only owners can change paid lookups." : "We couldn't save the settings." };
+  // Autosave passes rescore=0: the page offers one "Re-score" once the targets are right, not one per keystroke.
+  if (fd.get("rescore") === "0") return { ok: "Saved" };
   const queued = await rescoreWorkspace(supabase, r.ws.id);
   refresh();
   return { ok: queued ? "Saved. Scores update in the background in a minute or two." : "Saved and re-scored" };

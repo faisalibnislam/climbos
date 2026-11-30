@@ -138,16 +138,20 @@ export async function addCompany(_: FormState, fd: FormData): Promise<FormState>
   if (typed && !website) return { error: "Enter a website like acme.com or https://acme.com." };
   const user = await currentUser();
   const supabase = await createClient();
-  const { error } = await supabase.from("companies").insert({
-    workspace_id: r.ws.id,
-    name,
-    website,
-    domain: domainOf(website),
-    created_by: user?.id,
-  });
+  const { data, error } = await supabase
+    .from("companies")
+    .insert({
+      workspace_id: r.ws.id,
+      name,
+      website,
+      domain: domainOf(website),
+      created_by: user?.id,
+    })
+    .select("id")
+    .single();
   if (error) return { error: error.code === "23505" ? "That company is already in your leads." : "We couldn't add the company." };
   refresh();
-  return { ok: "Added" };
+  return { ok: `Added ${name}`, link: `/app/${r.ws.slug}/leads/companies/${data.id}` };
 }
 
 /**
@@ -191,14 +195,6 @@ export async function addDeal(_: FormState, fd: FormData): Promise<FormState> {
   if (error) return { error: "We couldn't add the deal." };
   refresh();
   return { ok: "Added" };
-}
-
-export async function moveDeal(fd: FormData): Promise<void> {
-  const stage = String(fd.get("stage") ?? "");
-  if (!["lead", "qualified", "booked", "won", "lost"].includes(stage)) return;
-  const supabase = await createClient();
-  await supabase.from("deals").update({ stage }).eq("id", String(fd.get("id") ?? ""));
-  refresh();
 }
 
 export async function suppress(fd: FormData): Promise<void> {
