@@ -3,7 +3,7 @@
 
 import type { Director } from "./companies-house";
 
-export type FactSource = "wikidata" | "companies_house" | "sec_edgar";
+export type FactSource = "wikidata" | "companies_house" | "sec_edgar" | "gleif";
 
 export type FactField = { value: string; source: FactSource; at: string; url?: string; confidence?: number };
 
@@ -15,9 +15,18 @@ export type CompanyFacts = {
   hq?: FactField;
   registered_office?: FactField;
   country?: FactField;
-  /** Companies House status: active, dissolved, liquidation, ... */
+  /** Companies House status (active, dissolved, liquidation, ...) or GLEIF's (active, inactive). */
   status?: FactField;
-  /** Registry ids by source: { wikidata: "Q95", companies_house: "01234567", sec_edgar: "0000320193" }. */
+  /** The registered legal name: "TESCO PLC", "Apple Inc.". */
+  legal_name?: FactField;
+  /** The legal form, by name ("Private Limited Company"), with its ISO 20275 (ELF) code from GLEIF. */
+  legal_form?: FactField & { code?: string };
+  /** The register GLEIF says holds the company (a GLEIF RA code like "RA000585"), with its number there. */
+  registration_authority?: FactField & { number: string | null };
+  /** The parent companies (GLEIF): value is the parent's legal name. */
+  direct_parent?: FactField & { lei: string };
+  ultimate_parent?: FactField & { lei: string };
+  /** Registry ids by source: { wikidata: "Q95", companies_house: "01234567", sec_edgar: "0000320193", gleif: "HWUPKR0MPOU8FGXBT394" }. */
   registry_ids?: { value: Partial<Record<FactSource, string>>; at: string };
 };
 
@@ -41,7 +50,12 @@ export function employeeRange(count: number): { label: string; min: number; max:
   return { label: max === null ? `${min.toLocaleString("en")}+` : `${min}-${max}`, min, max };
 }
 
-export const FACT_PRIORITY: Record<FactSource, number> = { companies_house: 3, sec_edgar: 2, wikidata: 1 };
+// Which source wins a field. The primary registers first: Companies House
+// and SEC EDGAR are where a company files, and are current. GLEIF next: its
+// records are checked against those same registers, but only when the LEI is
+// renewed (yearly, and not at all once it lapses). Wikidata, edited by
+// anyone, last.
+export const FACT_PRIORITY: Record<FactSource, number> = { companies_house: 4, sec_edgar: 3, gleif: 2, wikidata: 1 };
 
 /**
  * Merges facts: for each field the higher-priority source wins, a newer

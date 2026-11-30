@@ -221,10 +221,19 @@ describe("merging facts and the registry lookup", () => {
   });
 
   it("skips Companies House without a key and EDGAR without a user agent, and logs what it asked", async () => {
-    const { fetch, calls } = apiFetch((u) => (u.hostname === "query.wikidata.org" ? { body: { results: { bindings: [] } } } : undefined));
-    const r = await lookupCompanyFacts({ name: "Smile Dental", domain: "smile.co.uk", country: "GB" }, { fetch, wikidataGapMs: 0, now });
-    expect(calls.map((c) => new URL(c.url).hostname)).toEqual(["query.wikidata.org"]);
-    expect(r).toMatchObject({ facts: {}, directors: [], log: [{ source: "wikidata", ok: false, note: "No matching Wikidata item." }] });
+    const { fetch, calls } = apiFetch((u) =>
+      u.hostname === "query.wikidata.org" ? { body: { results: { bindings: [] } } } : u.hostname === "api.gleif.org" ? { body: { data: [] } } : undefined,
+    );
+    const r = await lookupCompanyFacts({ name: "Smile Dental", domain: "smile.co.uk", country: "GB" }, { fetch, wikidataGapMs: 0, gleifGapMs: 0, now });
+    expect(calls.map((c) => new URL(c.url).hostname)).toEqual(["query.wikidata.org", "api.gleif.org"]); // GLEIF needs no key
+    expect(r).toMatchObject({
+      facts: {},
+      directors: [],
+      log: [
+        { source: "wikidata", ok: false, note: "No matching Wikidata item." },
+        { source: "gleif", ok: false, note: "No matching GLEIF record." },
+      ],
+    });
   });
 
   it("merges every source it may ask and never throws", async () => {
@@ -233,9 +242,10 @@ describe("merging facts and the registry lookup", () => {
       if (u.pathname === "/search/companies") return { status: 500, body: {} };
       return undefined;
     });
-    const r = await lookupCompanyFacts({ name: "Smile Dental", domain: "smile.co.uk", postcode: "LS1 4AP" }, { fetch, wikidataGapMs: 0, companiesHouseKey: "k", secUserAgent: "ua", now });
+    const r = await lookupCompanyFacts({ name: "Smile Dental", domain: "smile.co.uk", postcode: "LS1 4AP" }, { fetch, wikidataGapMs: 0, gleifGapMs: 0, companiesHouseKey: "k", secUserAgent: "ua", now });
     expect(r.facts).toMatchObject({ employees: { value: "11-50" }, industry: { value: "dentistry" } });
-    expect(r.log.map((l) => [l.source, l.ok])).toEqual([["wikidata", true], ["companies_house", false]]); // EDGAR skipped: a .co.uk company
+    // EDGAR skipped: a .co.uk company. GLEIF asked in GB (from the domain); its 404 means no match.
+    expect(r.log.map((l) => [l.source, l.ok])).toEqual([["wikidata", true], ["companies_house", false], ["gleif", false]]);
     expect(r.log[1]!.error).toMatch(/answered 500/);
   });
 });

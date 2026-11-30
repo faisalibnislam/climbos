@@ -1,13 +1,16 @@
 // Company facts from open registries: Wikidata (CC0), UK Companies House
-// (free API, key required) and SEC EDGAR (US public companies). Each field
-// keeps where it came from, so the page can say "from Companies House".
+// (free API, key required), SEC EDGAR (US public companies) and GLEIF (legal
+// entity identifiers, CC0, no key). Each field keeps where it came from, so
+// the page can say "from Companies House".
 //
-// Which source wins a field: the official register first (Companies House,
-// then EDGAR), Wikidata after. Employees only come from Wikidata.
+// Which source wins a field: the official registers first (Companies House,
+// then EDGAR), GLEIF next, Wikidata after (FACT_PRIORITY). Employees only
+// come from Wikidata, parent companies only from GLEIF.
 
 import { companiesHouseLookup, isUkCompany, type Director } from "./companies-house";
 import { edgarLookup, mayBeUsCompany, type EdgarTicker } from "./edgar";
 import { FACT_PRIORITY, mergeFacts, type CompanyFacts, type FactSource, type SourceResult } from "./facts";
+import { gleifCountry, gleifLookup } from "./gleif";
 import type { FetchLike } from "./http";
 import type { StepLog } from "./waterfall";
 import { wikidataLookup } from "./wikidata";
@@ -38,6 +41,10 @@ export type RegistryDeps = {
   edgarTickers?: () => Promise<EdgarTicker[]>;
   /** Gap between Wikidata requests (default 1 s). */
   wikidataGapMs?: number;
+  /** Ask GLEIF (default true; free, no key). */
+  gleif?: boolean;
+  /** Gap between GLEIF requests (default 1 s). */
+  gleifGapMs?: number;
   now?: () => Date;
   clock?: () => number;
 };
@@ -81,6 +88,12 @@ export async function lookupCompanyFacts(company: RegistryCompany, deps: Registr
   }
   if (deps.secUserAgent && company.name && mayBeUsCompany(company)) {
     await step("sec_edgar", () => edgarLookup(company, { userAgent: deps.secUserAgent!, fetch: deps.fetch, at, tickers: deps.edgarTickers }), "SEC EDGAR filer");
+  }
+  // Without a country of its own, the company is looked up where an earlier register placed it;
+  // with no country at all, GLEIF isn't asked (a name alone matches too many entities).
+  const countryHint = results.map((x) => x.r?.facts.country?.value).find(Boolean) ?? null;
+  if (deps.gleif !== false && company.name && gleifCountry(company, countryHint)) {
+    await step("gleif", () => gleifLookup(company, { fetch: deps.fetch, at, gapMs: deps.gleifGapMs, countryHint }), "GLEIF record");
   }
 
   // Lowest priority first, so mergeFacts lets the registers win.

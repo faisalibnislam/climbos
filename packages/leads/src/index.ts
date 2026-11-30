@@ -105,5 +105,6 @@ export { lookupCompanyFacts, type RegistryCompany, type RegistryDeps, type Regis
 export { wikidataLookup, parseWikidata, wikidataQuery, websiteVariants } from "./wikidata";
 export { companiesHouseLookup, pickCompaniesHouseMatch, parseDirectors, parseCompaniesHouseProfile, officerDisplayName, sicDescription, isUkCompany, companiesHouseUrl, type Director } from "./companies-house";
 export { edgarLookup, cachedEdgarTickers, matchTicker, parseTickers, parseSubmissions, mayBeUsCompany, secCompanyUrl, type EdgarTicker } from "./edgar";
+export { gleifLookup, pickGleifMatch, parseGleifRecord, legalNameKey, gleifCountry, countryCode, gleifRecordUrl, type GleifRecord, type GleifMatch } from "./gleif";
 export { nameSimilarity, normaliseCompanyName, domainMatchesName } from "./company-names";
 export { discoverCompaniesOnWeb, companyNameFromTitle, WEB_ATTRIBUTION } from "./web-discovery";

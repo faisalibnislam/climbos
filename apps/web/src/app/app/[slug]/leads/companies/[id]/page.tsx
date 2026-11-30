@@ -44,6 +44,7 @@ const SOURCE_LABEL: Record<string, string> = {
   wikidata: "Wikidata",
   companies_house: "Companies House",
   sec_edgar: "SEC EDGAR",
+  gleif: "GLEIF",
   registries: "Open registries",
   csv: "CSV import",
   directory: "climbOS Directory",

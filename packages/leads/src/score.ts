@@ -21,7 +21,7 @@ export const SCORE_WEIGHTS = { category: 25, location: 20, size: 15, tech: 10, e
 /** Bonus points on top of the weights (the score still caps at 100). */
 export const SCORE_BONUS = { hiring: 5 } as const;
 
-const SOURCE_NAME: Record<string, string> = { wikidata: "Wikidata", companies_house: "Companies House", sec_edgar: "SEC EDGAR" };
+const SOURCE_NAME: Record<string, string> = { wikidata: "Wikidata", companies_house: "Companies House", sec_edgar: "SEC EDGAR", gleif: "GLEIF" };
 const PROVIDER_NAME: Record<string, string> = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", workable: "Workable" };
 
 export type ScoreProfile = {

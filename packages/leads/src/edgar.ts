@@ -75,6 +75,7 @@ export function parseSubmissions(body: unknown, domain: string | null, at: strin
   const src = { source: "sec_edgar" as const, at, url: secCompanyUrl(s.cik), confidence };
   const facts: CompanyFacts = { registry_ids: { value: { sec_edgar: s.cik.padStart(10, "0") }, at } };
   if (s.sicDescription?.trim()) facts.industry = { ...src, value: s.sicDescription.trim() };
+  if (s.name?.trim()) facts.legal_name = { ...src, value: s.name.trim() };
   const b = s.addresses?.business;
   const titled = (v: string) => v.toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase());
   const hq = b ? [b.city ? titled(b.city) : null, b.stateOrCountry].filter(Boolean).join(", ") : "";

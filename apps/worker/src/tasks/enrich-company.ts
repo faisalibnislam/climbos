@@ -8,9 +8,10 @@
 // enrichment_runs and enrichment_log. People found get consent 'none'.
 //
 // Two more free steps run alongside: the public job board the website links
-// (hiring) and company facts from open registries (Wikidata; Companies House
-// with a key from the admin console or COMPANIES_HOUSE_API_KEY; SEC EDGAR
-// when SEC_USER_AGENT is set). Hiring and registry changes become signals.
+// (hiring) and company facts from open registries (Wikidata and GLEIF, no
+// key; Companies House with a key from the admin console or
+// COMPANIES_HOUSE_API_KEY; SEC EDGAR when SEC_USER_AGENT is set). Hiring and
+// registry changes become signals.
 
 import {
   betterContactEnrich,
