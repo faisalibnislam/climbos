@@ -40,7 +40,7 @@ export function normaliseNamePart(s: string): string {
     .replace(/[^a-z]/g, "");
 }
 
-export type PatternId = "first.last" | "first" | "flast" | "firstl" | "first_last" | "last.first" | "f.last" | "firstlast" | "last";
+export type PatternId = "first.last" | "first" | "flast" | "firstl" | "first_last" | "last.first" | "f.last" | "firstlast" | "last" | "first-last" | "lastf" | "fl";
 
 export const PATTERNS: { id: PatternId; build: (f: string, l: string) => string; prior: number }[] = [
   { id: "first.last", build: (f, l) => `${f}.${l}`, prior: 10 },
@@ -52,6 +52,10 @@ export const PATTERNS: { id: PatternId; build: (f: string, l: string) => string;
   { id: "first_last", build: (f, l) => `${f}_${l}`, prior: 4 },
   { id: "last.first", build: (f, l) => `${l}.${f}`, prior: 3 },
   { id: "last", build: (_f, l) => l, prior: 2 },
+  // Rarer: tried only when a mail server answers clearly and the common ones are all refused.
+  { id: "first-last", build: (f, l) => `${f}-${l}`, prior: 1.5 },
+  { id: "lastf", build: (f, l) => `${l}${f[0]}`, prior: 1.2 },
+  { id: "fl", build: (f, l) => `${f[0]}${l[0]}`, prior: 1 },
 ];
 
 /**

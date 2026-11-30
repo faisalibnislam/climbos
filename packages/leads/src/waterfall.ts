@@ -6,6 +6,7 @@
 
 import type { BetterContactInput, BetterContactResult } from "./bettercontact";
 import type { PatternId } from "./emails";
+import { PATTERNS } from "./emails";
 import { candidateEmails, type InferredPattern } from "./pattern";
 import type { ReacherVerdict } from "./reacher";
 import { checkEmail, mailDomainFor, type EmailCheck, type MxRecord, type MxResolver } from "./verify";
@@ -113,7 +114,15 @@ export type PersonEmailDeps = {
   paidCostCredits?: number;
   /** How many guessed addresses to try with Reacher. */
   maxGuesses?: number;
+  /**
+   * More patterns to try when the mail server answers clearly (not catch-all)
+   * and refused every first guess. 0 turns this off.
+   */
+  maxExtraGuesses?: number;
 };
+
+/** Extra patterns tried per person by default, when the server answers clearly. */
+export const EXTRA_GUESSES = 9;
 
 type PersonState = {
   input: PersonEmailInput;
@@ -121,6 +130,8 @@ type PersonState = {
   best: EmailFinding | null;
   rejected: string[];
   phone: string | null;
+  /** Extra patterns checked after every first guess was refused. */
+  extraTried: number;
 };
 
 const better = (a: EmailFinding | null, b: EmailFinding): EmailFinding => {
@@ -139,7 +150,7 @@ const better = (a: EmailFinding | null, b: EmailFinding): EmailFinding => {
  * Stops at the first verified ("valid") address.
  */
 export async function findPersonEmail(input: PersonEmailInput, deps: PersonEmailDeps) {
-  const state: PersonState = { input, candidates: [], best: null, rejected: [], phone: null };
+  const state: PersonState = { input, candidates: [], best: null, rejected: [], phone: null, extraTried: 0 };
   const maxGuesses = deps.maxGuesses ?? 3;
   const steps: WaterfallStep<PersonState>[] = [
     {
@@ -207,10 +218,16 @@ export async function findPersonEmail(input: PersonEmailInput, deps: PersonEmail
       run: async (s) => {
         const tried: string[] = [];
         let catchAll = false;
-        for (const c of s.candidates.slice(0, maxGuesses)) {
+        let allRefused = true;
+        const check = async (c: PersonState["candidates"][number]) => {
           const v = await deps.reacher!(c.address);
           tried.push(`${c.address}: ${v.reachable}`);
           if (v.catchAll) catchAll = true;
+          if (v.status !== "invalid") allRefused = false;
+          return v;
+        };
+        for (const c of s.candidates.slice(0, maxGuesses)) {
+          const v = await check(c);
           if (v.status === "invalid") {
             s.rejected.push(c.address);
             if (s.best?.address === c.address) s.best = null;
@@ -226,7 +243,28 @@ export async function findPersonEmail(input: PersonEmailInput, deps: PersonEmail
           };
           s.best = s.best && s.rejected.includes(s.best.address) ? finding : better(s.best, finding);
           // A catch-all server says yes to every guess, so only the first one tells us anything.
-          if (v.status === "valid" || v.catchAll) break;
+          // A server that answers clearly accepted this one: the others are very unlikely to exist too.
+          if (v.status === "valid" || v.catchAll || (v.status === "risky" && v.catchAll === false)) break;
+        }
+        // The server refused every guess clearly (no catch-all, no unknowns): its addresses follow
+        // another pattern, so try the rarer ones too, stopping at the first it accepts.
+        const extra = deps.maxExtraGuesses ?? 0;
+        const guessed = s.candidates.filter((c) => c.source === "pattern");
+        if (extra > 0 && allRefused && !catchAll && guessed.length && s.input.name.last && (!s.best || s.best.status === "unverified" || s.rejected.includes(s.best.address))) {
+          const domain = guessed[0]!.address.slice(guessed[0]!.address.lastIndexOf("@") + 1);
+          const done = new Set([...s.rejected, ...s.candidates.map((c) => c.address)]);
+          const more = candidateEmails(s.input.name, domain, null, PATTERNS.length).filter((g) => !done.has(g.address)).slice(0, extra);
+          for (const g of more) {
+            s.extraTried += 1;
+            const v = await check({ ...g, source: "pattern" });
+            if (v.status === "invalid") {
+              s.rejected.push(g.address);
+              continue;
+            }
+            s.best = { address: g.address, status: v.status === "unknown" ? "unverified" : v.status, source: "reacher", confidence: v.status === "valid" ? 0.95 : 0.6, pattern: g.pattern, catchAll: v.catchAll };
+            break;
+          }
+          if (s.best && s.rejected.includes(s.best.address)) s.best = null;
         }
         return {
           ok: s.best?.status === "valid",
@@ -270,5 +308,5 @@ export async function findPersonEmail(input: PersonEmailInput, deps: PersonEmail
     done: (s) => s.best?.status === "valid",
     budgetCredits: deps.allowPaid ? (deps.budgetCredits ?? 0) : 0,
   });
-  return { email: state.best, phone: state.phone, rejected: state.rejected, log: out.log, costCredits: out.costCredits };
+  return { email: state.best, phone: state.phone, rejected: state.rejected, log: out.log, costCredits: out.costCredits, extraTried: state.extraTried };
 }

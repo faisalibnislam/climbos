@@ -34,7 +34,7 @@ export function nameFromAddress(address: string): string | null {
   return parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" ");
 }
 import { checkEmail, type EmailCheck, type MxRecord, type MxResolver } from "./verify";
-import { findPersonEmail, type EmailFinding, type StepLog } from "./waterfall";
+import { EXTRA_GUESSES, findPersonEmail, type EmailFinding, type StepLog } from "./waterfall";
 import { enrichFromWebsite } from "./website";
 
 export type FoundPerson = {
@@ -89,6 +89,8 @@ export type EnrichCompanyDeps = {
   paidCostCredits?: number;
   /** People to look up emails for (decision makers first). */
   maxPeople?: number;
+  /** Extra address checks for the whole company when its mail server refuses the common patterns (default 24). */
+  maxExtraGuesses?: number;
   /** LinkedIn lookups by web search (see profile-search.ts); off when not given. */
   findProfile?: (person: { fullName: string; first: string; last: string | null }, company: { name: string | null; domain: string | null }) => Promise<ProfileMatch | null>;
   /** The company's LinkedIn page by web search, when its website doesn't link it. */
@@ -255,6 +257,10 @@ export async function enrichCompanyPeople(
   type Candidate = { name: string; role: string | null; foundOn: string; email: string | null; linkedin: string | null; source?: "website" | "companies_house"; appointedOn?: string | null };
   const sorted = ([...facts.people, ...fromAddresses, ...directors] as Candidate[]).sort(bySeniority).slice(0, deps.maxPeople ?? 15);
   progress({ stage: "Working out their email pattern", detail: pattern ? `${pattern.pattern}@${domain}` : `${sorted.length} ${sorted.length === 1 ? "person" : "people"} found`, percent: 40 });
+  // A pattern the mail server accepted for one person (no pattern on the site) is tried first
+  // for the rest; extra checks are capped per company so one server is never hammered.
+  let learned: InferredPattern | null = null;
+  let extraLeft = deps.maxExtraGuesses ?? 24;
   for (const [index, p] of sorted.entries()) {
     const name = splitName(p.name);
     if (!name) continue;
@@ -263,7 +269,8 @@ export async function enrichCompanyPeople(
     const r = await findPersonEmail(
       { name, fullName: name.display, websiteEmail, linkedin: p.linkedin, companyName: company.name, domain },
       {
-        pattern,
+        pattern: pattern ?? learned,
+        maxExtraGuesses: Math.min(EXTRA_GUESSES, extraLeft),
         resolveMx: deps.resolveMx,
         mxCache,
         reacher: deps.reacher,
@@ -275,6 +282,11 @@ export async function enrichCompanyPeople(
     );
     budget -= r.costCredits;
     spent += r.costCredits;
+    extraLeft = Math.max(0, extraLeft - r.extraTried);
+    const accepted = r.email && r.email.source === "reacher" && r.email.pattern && (r.email.status === "valid" || (r.email.status === "risky" && r.email.catchAll === false));
+    if (!pattern && accepted && (!learned || learned.pattern !== r.email!.pattern)) {
+      learned = { pattern: r.email!.pattern!, confidence: r.email!.status === "valid" ? 0.85 : 0.6, examples: [r.email!.address], evidence: 1, conflicts: 0 };
+    }
     people.push({
       name: name.display,
       firstName: name.first,
