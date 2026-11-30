@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import type { FormState } from "@/app/actions";
 import { importResultsCsv, recordResults, stopExperiment } from "@/app/experiment-actions";
-import { Button, Card, ErrorText, Field, inputClass, textareaClass } from "@/components/ui";
+import { Button, Card, DatePicker, ErrorText, Field, inputClass, Select, textareaClass } from "@/components/ui";
 import type { Variation } from "../format";
 
 function Status({ state }: { state: FormState }) {
@@ -24,7 +24,7 @@ export function RecordDayForm({ slug, id, variations, kind, unit, today }: { slu
             <h3 className="text-[13px] font-medium">Record a day</h3>
             <p className="text-xs text-fg-3">New {unit} that day. Saving the same day again replaces it.</p>
           </div>
-          <input type="date" name="day" defaultValue={today} max={today} required className={`${inputClass} w-40`} aria-label="Day" />
+          <DatePicker name="day" defaultValue={today} max={today} required className="w-40" aria-label="Day" />
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-[13px]">
@@ -103,12 +103,17 @@ export function StopForm({ slug, id, running, suggested }: { slug: string; id: s
           <p className="text-xs text-fg-3">The reasoning goes into the learning ledger, and the strategist reads it when planning what to try next.</p>
         </div>
         <Field label="Decision">
-          <select name="decision" defaultValue={suggested ?? "inconclusive"} className={inputClass}>
-            <option value="ship">Ship the change</option>
-            <option value="keep_control">Keep the current version</option>
-            <option value="iterate">Try another version</option>
-            <option value="inconclusive">Inconclusive</option>
-          </select>
+          <Select
+            name="decision"
+            aria-label="Decision"
+            defaultValue={suggested ?? "inconclusive"}
+            options={[
+              { value: "ship", label: "Ship the change" },
+              { value: "keep_control", label: "Keep the current version" },
+              { value: "iterate", label: "Try another version" },
+              { value: "inconclusive", label: "Inconclusive" },
+            ]}
+          />
         </Field>
         <Field label="Why">
           <textarea name="reasoning" required minLength={10} maxLength={4000} placeholder="What the numbers showed, and anything else that mattered." className={textareaClass} />

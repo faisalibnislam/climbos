@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { RULES, type Network } from "@climbos/social";
-import { Button, Field, inputClass, textareaClass } from "@/components/ui";
+import { Button, Field, FileDrop, inputClass, textareaClass } from "@/components/ui";
 import { IconX } from "@/components/icons";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -68,17 +68,18 @@ export function MediaField({
   channels: Network[];
   disabled?: boolean;
 }) {
-  const fileInput = useRef<HTMLInputElement>(null);
+  // Bumped after each upload so the drop zone empties again.
+  const [dropKey, setDropKey] = useState(0);
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const full = items.length >= MAX_MEDIA;
 
-  const upload = async (files: FileList | null) => {
-    if (!files?.length) return;
+  const upload = async (files: File[]) => {
+    if (!files.length) return;
     setError(null);
     const room = MAX_MEDIA - items.length;
-    const picked = [...files].slice(0, room);
+    const picked = files.slice(0, room);
     if (files.length > room) setError(`Only ${MAX_MEDIA} images or videos fit in one post.`);
     const supabase = createClient();
     let next = items;
@@ -107,7 +108,7 @@ export function MediaField({
       onChange(next);
     }
     setBusy(null);
-    if (fileInput.current) fileInput.current.value = "";
+    setDropKey((k) => k + 1);
   };
 
   const addLink = () => {
@@ -195,17 +196,18 @@ export function MediaField({
       })}
 
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          ref={fileInput}
-          type="file"
-          accept={UPLOAD_TYPES.join(",")}
+        <FileDrop
+          key={dropKey}
+          compact
           multiple
-          hidden
-          onChange={(e) => void upload(e.target.files)}
+          accept={UPLOAD_TYPES.join(",")}
+          typeHint="JPEG, PNG, GIF, WebP, MP4 or MOV"
+          label="Drop images or videos here, or"
+          buttonLabel="Upload images or videos"
+          disabled={disabled || full || busy !== null}
+          onFiles={(files) => void upload(files)}
+          className="min-w-0 flex-1"
         />
-        <Button type="button" variant="secondary" size="sm" disabled={disabled || full || busy !== null} onClick={() => fileInput.current?.click()}>
-          Upload images or videos
-        </Button>
         {busy ? <span className="text-xs text-fg-3">{busy}</span> : null}
       </div>
       <Field label="Or add a link" hint="An https:// link to an image or video.">

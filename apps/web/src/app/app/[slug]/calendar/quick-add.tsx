@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { createContent } from "@/app/content-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Card, inputClass } from "@/components/ui";
+import { Button, Card, Checkbox, DatePicker, inputClass, Select, TimePicker } from "@/components/ui";
 import { IconPlus } from "@/components/icons";
 import { CHANNELS, KINDS } from "@/lib/content";
 
@@ -25,13 +25,9 @@ export function QuickAdd({ slug, day }: { slug: string; day?: string }) {
         <input type="hidden" name="slug" value={slug} />
         <div className="flex flex-wrap items-end gap-2">
           <input name="title" required maxLength={200} placeholder="What's it about?" aria-label="Title" className={`${inputClass} min-w-0 flex-1 basis-56`} autoFocus={!!day} />
-          <select name="kind" value={kind} onChange={(e) => setKind(e.target.value)} className={`${inputClass} max-w-40`} aria-label="Kind">
-            {KINDS.map((k) => (
-              <option key={k.value} value={k.value}>{k.label}</option>
-            ))}
-          </select>
-          <input name="day" type="date" defaultValue={day ?? ""} aria-label="Day (leave empty for an idea)" className={`${inputClass} max-w-40`} />
-          <input name="time" type="time" defaultValue="09:00" aria-label="Time" className={`${inputClass} max-w-28`} />
+          <Select name="kind" value={kind} onValueChange={setKind} className="w-40" aria-label="Kind" options={KINDS.map((k) => ({ value: k.value, label: k.label }))} />
+          <DatePicker name="day" defaultValue={day ?? ""} clearable aria-label="Day (leave empty for an idea)" className="w-40" />
+          <TimePicker name="time" defaultValue="09:00" aria-label="Time" className="w-28" />
           <Button type="submit" variant="secondary" disabled={pending}>
             <IconPlus /> Add
           </Button>
@@ -41,7 +37,7 @@ export function QuickAdd({ slug, day }: { slug: string; day?: string }) {
             <legend className="sr-only">Channels</legend>
             {CHANNELS.map((c) => (
               <label key={c.value} className="flex items-center gap-1.5 text-[13px] text-fg-2">
-                <input type="checkbox" name="channels" value={c.value} className="accent-[var(--leaf)]" />
+                <Checkbox name="channels" value={c.value} />
                 {c.label}
               </label>
             ))}

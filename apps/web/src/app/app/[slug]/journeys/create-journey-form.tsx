@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { createJourney } from "@/app/journey-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Card, inputClass } from "@/components/ui";
+import { Button, Card, inputClass, Select } from "@/components/ui";
 import { IconPlus } from "@/components/icons";
 import { TEMPLATE_CHOICES } from "@/lib/journey-templates";
 
@@ -24,11 +24,14 @@ export function CreateJourneyForm({ slug }: { slug: string }) {
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium text-fg-2">Start from</span>
-            <select name="kind" value={kind} onChange={(e) => setKind(e.target.value)} className={`${inputClass} w-48 max-w-full`}>
-              {TEMPLATE_CHOICES.map((t) => (
-                <option key={t.kind} value={t.kind}>{t.label}</option>
-              ))}
-            </select>
+            <Select
+              name="kind"
+              aria-label="Start from"
+              value={kind}
+              onValueChange={setKind}
+              className="w-48 max-w-full"
+              options={TEMPLATE_CHOICES.map((t) => ({ value: t.kind, label: t.label }))}
+            />
           </label>
           <label className="flex min-w-0 flex-1 basis-48 flex-col gap-1 sm:max-w-64">
             <span className="text-xs font-medium text-fg-2">Name <span className="font-normal text-fg-3">(optional)</span></span>

@@ -4,7 +4,7 @@ import { detectableLift, planMean, planProportion, type Plan } from "@climbos/ex
 import { useActionState, useMemo, useState } from "react";
 import type { FormState } from "@/app/actions";
 import { createExperiment } from "@/app/experiment-actions";
-import { Button, Card, ErrorText, Field, InfoTip, inputClass, textareaClass } from "@/components/ui";
+import { Button, Card, ErrorText, Field, InfoTip, inputClass, Select, textareaClass } from "@/components/ui";
 import { IconPlus, IconX } from "@/components/icons";
 
 type Version = { id: number; name: string; weight: string };
@@ -73,21 +73,28 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Where it runs">
-              <select name="channel" className={inputClass} defaultValue="website">
-                <option value="website">Website</option>
-                <option value="email">Email</option>
-                <option value="ad">Ad</option>
-                <option value="social">Social post</option>
-                <option value="offline">In person</option>
-                <option value="other">Other</option>
-              </select>
+              <Select
+                name="channel"
+                aria-label="Where it runs"
+                defaultValue="website"
+                options={[
+                  { value: "website", label: "Website" },
+                  { value: "email", label: "Email" },
+                  { value: "ad", label: "Ad" },
+                  { value: "social", label: "Social post" },
+                  { value: "offline", label: "In person" },
+                  { value: "other", label: "Other" },
+                ]}
+              />
             </Field>
             {planItems.length ? (
               <Field label="From the growth plan" hint="Optional">
-                <select name="plan_item_id" className={inputClass} defaultValue="">
-                  <option value="">None</option>
-                  {planItems.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
-                </select>
+                <Select
+                  name="plan_item_id"
+                  aria-label="From the growth plan"
+                  defaultValue=""
+                  options={[{ value: "", label: "None" }, ...planItems.map((p) => ({ value: p.id, label: p.title }))]}
+                />
               </Field>
             ) : null}
           </div>
@@ -103,16 +110,27 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
               <input name="unit_name" value={unit} onChange={(e) => setUnit(e.target.value)} maxLength={40} className={inputClass} />
             </Field>
             <Field label="Kind of metric">
-              <select name="metric_kind" value={kind} onChange={(e) => setKind(e.target.value as "proportion" | "mean")} className={inputClass}>
-                <option value="proportion">Yes or no (did they convert?)</option>
-                <option value="mean">An amount (order value, revenue)</option>
-              </select>
+              <Select
+                name="metric_kind"
+                aria-label="Kind of metric"
+                value={kind}
+                onValueChange={(v) => setKind(v as "proportion" | "mean")}
+                options={[
+                  { value: "proportion", label: "Yes or no (did they convert?)" },
+                  { value: "mean", label: "An amount (order value, revenue)" },
+                ]}
+              />
             </Field>
             <Field label="Better when it">
-              <select name="direction" className={inputClass} defaultValue="increase">
-                <option value="increase">Goes up</option>
-                <option value="decrease">Goes down (refunds, unsubscribes)</option>
-              </select>
+              <Select
+                name="direction"
+                aria-label="Better when it"
+                defaultValue="increase"
+                options={[
+                  { value: "increase", label: "Goes up" },
+                  { value: "decrease", label: "Goes down (refunds, unsubscribes)" },
+                ]}
+              />
             </Field>
           </div>
         </Card>

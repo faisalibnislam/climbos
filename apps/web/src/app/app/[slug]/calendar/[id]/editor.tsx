@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef, useState, useSyncExternalStore } from "react";
+import { useActionState, useState, useSyncExternalStore } from "react";
 import {
   RULES,
   adaptPost,
@@ -13,7 +13,7 @@ import {
 } from "@climbos/social";
 import { saveContent } from "@/app/content-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Card, Eyebrow, Field, inputClass, textareaClass } from "@/components/ui";
+import { Button, Card, Checkbox, DateTimePicker, Eyebrow, Field, inputClass, Select, textareaClass, Tooltip } from "@/components/ui";
 import { IconCheck, IconX } from "@/components/icons";
 import { CHANNELS, KINDS, cleanChannels, goesOut, textFor, type ContentKind, type ContentStatus } from "@/lib/content";
 import { isStorageRef, toSocialMedia, type MediaItem } from "@/lib/content-media";
@@ -73,7 +73,8 @@ export function ContentEditor({
 }) {
   const [state, dispatch, pending] = useActionState<FormState, FormData>(saveContent, undefined);
   const isClient = useIsClient();
-  const when = useRef<HTMLInputElement>(null);
+  // null until someone changes it; the saved time is read in the viewer's time zone on the client.
+  const [when, setWhen] = useState<string | null>(null);
   const [kind, setKind] = useState<ContentKind>(values.kind);
   const [body, setBody] = useState(values.body);
   const [channels, setChannels] = useState<Network[]>(cleanChannels(values.channels));
@@ -100,10 +101,10 @@ export function ContentEditor({
 
   const suggest = () => {
     const first = channels[0];
-    if (!first || !when.current) return;
+    if (!first || !isClient) return;
     const now = new Date();
     const slot = nextBestSlot(first, businessType, { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate(), hour: now.getHours() });
-    if (slot) when.current.value = `${slot.year}-${p2(slot.month)}-${p2(slot.day)}T${p2(slot.hour)}:00`;
+    if (slot) setWhen(`${slot.year}-${p2(slot.month)}-${p2(slot.day)}T${p2(slot.hour)}:00`);
   };
 
   const action = (fd: FormData) => {
@@ -132,7 +133,7 @@ export function ContentEditor({
               <div className="flex flex-wrap gap-x-3 gap-y-1">
                 {CHANNELS.map((c) => (
                   <label key={c.value} className="flex items-center gap-1.5 text-[13px] text-fg-2">
-                    <input type="checkbox" name="channels" value={c.value} checked={channels.includes(c.value)} onChange={() => toggle(c.value)} className="accent-[var(--leaf)]" />
+                    <Checkbox name="channels" value={c.value} checked={channels.includes(c.value)} onCheckedChange={() => toggle(c.value)} disabled={readOnly} />
                     {c.label}
                   </label>
                 ))}
@@ -180,9 +181,11 @@ export function ContentEditor({
                               )
                             ) : null}
                           </div>
-                          <p className="line-clamp-2 text-[11px] text-fg-3" title={m.alt}>
-                            {altSent ? (m.alt ? `Alt: ${m.alt}` : "No description") : "Description not sent"}
-                          </p>
+                          <Tooltip content={m.alt}>
+                            <p className="line-clamp-2 text-[11px] text-fg-3">
+                              {altSent ? (m.alt ? `Alt: ${m.alt}` : "No description") : "Description not sent"}
+                            </p>
+                          </Tooltip>
                         </li>
                       );
                     })}
@@ -224,17 +227,20 @@ export function ContentEditor({
         <div className="flex flex-col gap-4">
           <Card className="flex flex-col gap-3 p-4">
             <Field label="Kind">
-              <select name="kind" value={kind} onChange={(e) => setKind(e.target.value as ContentKind)} className={inputClass}>
-                {KINDS.map((k) => (
-                  <option key={k.value} value={k.value}>{k.label}</option>
-                ))}
-              </select>
+              <Select
+                name="kind"
+                aria-label="Kind"
+                value={kind}
+                onValueChange={(v) => setKind(v as ContentKind)}
+                disabled={readOnly}
+                options={KINDS.map((k) => ({ value: k.value, label: k.label }))}
+              />
             </Field>
             <Field label="When" hint="In your time zone.">
               {isClient ? (
-                <input ref={when} name="when" type="datetime-local" defaultValue={toLocal(values.scheduledAt)} className={inputClass} />
+                <DateTimePicker name="when" aria-label="When" value={when ?? toLocal(values.scheduledAt)} onValueChange={setWhen} disabled={readOnly} />
               ) : (
-                <div className="h-9 rounded-md border border-line-2 bg-surface" />
+                <div className="h-8 rounded-md border border-line-2 bg-surface" />
               )}
             </Field>
             {times ? (
@@ -256,11 +262,13 @@ export function ContentEditor({
                   <p className="text-[13px] text-fg-2">{values.status === "scheduled" ? "Scheduled (approved)" : "Published"}</p>
                 </>
               ) : (
-                <select name="status" defaultValue={statusOptions.includes(values.status) ? values.status : "draft"} className={inputClass}>
-                  {statusOptions.map((st) => (
-                    <option key={st} value={st}>{st[0]!.toUpperCase() + st.slice(1)}</option>
-                  ))}
-                </select>
+                <Select
+                  name="status"
+                  aria-label="Status"
+                  defaultValue={statusOptions.includes(values.status) ? values.status : "draft"}
+                  disabled={readOnly}
+                  options={statusOptions.map((st) => ({ value: st, label: st[0]!.toUpperCase() + st.slice(1) }))}
+                />
               )}
             </Field>
           </Card>
@@ -277,28 +285,31 @@ export function ContentEditor({
               disabled={readOnly}
             />
             <Field label="Owner">
-              <select name="owner_id" defaultValue={values.ownerId ?? ""} className={inputClass}>
-                <option value="">Nobody</option>
-                {people.map((p) => (
-                  <option key={p.id} value={p.id}>{p.label}</option>
-                ))}
-              </select>
+              <Select
+                name="owner_id"
+                aria-label="Owner"
+                defaultValue={values.ownerId ?? ""}
+                disabled={readOnly}
+                options={[{ value: "", label: "Nobody" }, ...people.map((p) => ({ value: p.id, label: p.label }))]}
+              />
             </Field>
             <Field label="Campaign">
-              <select name="campaign_id" defaultValue={values.campaignId ?? ""} className={inputClass}>
-                <option value="">None</option>
-                {campaigns.map((c) => (
-                  <option key={c.id} value={c.id}>{c.label}</option>
-                ))}
-              </select>
+              <Select
+                name="campaign_id"
+                aria-label="Campaign"
+                defaultValue={values.campaignId ?? ""}
+                disabled={readOnly}
+                options={[{ value: "", label: "None" }, ...campaigns.map((c) => ({ value: c.id, label: c.label }))]}
+              />
             </Field>
             <Field label="Growth plan item">
-              <select name="plan_item_id" defaultValue={values.planItemId ?? ""} className={inputClass}>
-                <option value="">None</option>
-                {planItems.map((p) => (
-                  <option key={p.id} value={p.id}>{p.label}</option>
-                ))}
-              </select>
+              <Select
+                name="plan_item_id"
+                aria-label="Growth plan item"
+                defaultValue={values.planItemId ?? ""}
+                disabled={readOnly}
+                options={[{ value: "", label: "None" }, ...planItems.map((p) => ({ value: p.id, label: p.label }))]}
+              />
             </Field>
           </Card>
 

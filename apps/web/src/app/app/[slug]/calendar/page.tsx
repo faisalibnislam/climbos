@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { createIdeaFromPlanItem } from "@/app/content-actions";
-import { buttonClass, Card, Eyebrow, Pill } from "@/components/ui";
+import { buttonClass, Card, Eyebrow, Pill, Tooltip } from "@/components/ui";
 import { IconArrowRight, IconPlus, IconSpark } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -150,13 +150,17 @@ async function CalendarContent({ params, searchParams }: { params: Params; searc
                 <ul className="mt-2 flex flex-col gap-1">
                   {fromPlan.map((p) => (
                     <li key={p.id} className="flex items-center justify-between gap-2">
-                      <span className="min-w-0 truncate text-[13px]" title={p.title}>{p.title}</span>
+                      <Tooltip content={p.title}>
+                        <span className="min-w-0 truncate text-[13px]">{p.title}</span>
+                      </Tooltip>
                       <form action={createIdeaFromPlanItem}>
                         <input type="hidden" name="slug" value={slug} />
                         <input type="hidden" name="plan_item_id" value={p.id} />
-                        <button type="submit" className={buttonClass("ghost", "sm")} title="Make this an idea">
-                          <IconPlus /> Idea
-                        </button>
+                        <Tooltip content="Make this an idea">
+                          <button type="submit" className={buttonClass("ghost", "sm")}>
+                            <IconPlus /> Idea
+                          </button>
+                        </Tooltip>
                       </form>
                     </li>
                   ))}
