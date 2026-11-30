@@ -10,6 +10,46 @@
 // without a database.
 
 import { splitName } from "./names";
+import {
+  cleanCity,
+  cleanCompanyName,
+  cleanPersonName,
+  cleanPhone,
+  cleanState,
+  cleanTitle,
+  collapse,
+  countryFromPostcode,
+  emailClass,
+  emailNameMatch,
+  formatPostcode,
+  isJunkValue,
+  isPlaceholderName,
+  isTestEmail,
+  isThrowawayDomain,
+  matchKey,
+  parseEmployees,
+  parseRevenue,
+  phoneCountry,
+  pickEmail,
+  CLEAN_RULES as CLEAN_ORDER,
+  REJECT_REASONS,
+  SOCIAL_NETS,
+  socialHandle,
+  socialLink,
+  standardIndustry,
+  stateCode,
+  tidyField,
+  websiteKind,
+  type CleanRule,
+  type Department,
+  type EmailClass,
+  type NameMatch,
+  type PhoneType,
+  type RejectReason,
+  type Seniority,
+  type SocialNet,
+  type WebsiteKind,
+} from "./clean";
 
 // ---------------------------------------------------------------------------
 // Streaming CSV
@@ -142,8 +182,24 @@ export function readHeader(firstBytes: string): string[] {
 export const DIRECTORY_FIELDS = [
   "full_name", "first_name", "last_name", "email", "company", "website", "domain", "title",
   "phone", "linkedin", "city", "state", "country",
+  "postcode", "industry", "employees", "revenue", "company_linkedin", "twitter", "facebook", "instagram", "youtube", "tiktok",
 ] as const;
 export type DirectoryField = (typeof DIRECTORY_FIELDS)[number];
+/**
+ * Fields the directory's stored people don't have columns for yet: their
+ * cleaned values go with the row, and the column is also kept as written in
+ * extra (under its header) so nothing is lost before they get columns.
+ */
+export const DIRECTORY_EXTRA_FIELDS: ReadonlySet<DirectoryField> = new Set([
+  "postcode", "industry", "employees", "revenue", "company_linkedin", "twitter", "facebook", "instagram", "youtube", "tiktok",
+]);
+/**
+ * Name columns keep "NA" and typed placeholders (Na is a surname; "asdf" as a
+ * name marks the row as test data). A country column's "NA" is read as "not
+ * available" rather than Namibia: the directory holds US, Canadian,
+ * Australian, UK and EU people.
+ */
+export const STRICT_FIELDS: ReadonlySet<DirectoryField> = new Set(["full_name", "first_name", "last_name"]);
 /** What happens to a column: a field, kept as-is in extra, or dropped. */
 export type DirectoryTarget = DirectoryField | "extra" | "ignore";
 /** column index (as a string) -> target. Columns not listed are kept in extra. */
@@ -163,6 +219,16 @@ export const DIRECTORY_FIELD_LABELS: Record<DirectoryField, string> = {
   city: "City",
   state: "State or region",
   country: "Country",
+  postcode: "Postcode or ZIP",
+  industry: "Industry",
+  employees: "Company size (employees)",
+  revenue: "Company revenue",
+  company_linkedin: "Company LinkedIn",
+  twitter: "X (Twitter)",
+  facebook: "Facebook",
+  instagram: "Instagram",
+  youtube: "YouTube",
+  tiktok: "TikTok",
 };
 
 const ALIASES: Record<DirectoryField, string[]> = {
@@ -179,6 +245,16 @@ const ALIASES: Record<DirectoryField, string[]> = {
   city: ["city", "town", "locality", "person city"],
   state: ["state", "region", "province", "county", "state province", "person state"],
   country: ["country", "country code", "country name", "person country", "nation"],
+  postcode: ["postcode", "post code", "postal code", "zip", "zip code", "zipcode", "postal", "person postal code"],
+  industry: ["industry", "company industry", "sector", "industries", "vertical"],
+  employees: ["employees", "company size", "employee count", "number of employees", "headcount", "num employees", "staff count", "size", "# employees", "employee range"],
+  revenue: ["revenue", "annual revenue", "company revenue", "turnover", "sales volume", "revenue range"],
+  company_linkedin: ["company linkedin", "company linkedin url", "linkedin company", "company linkedin profile", "organization linkedin url"],
+  twitter: ["twitter", "x", "twitter url", "x url", "twitter handle", "twitter profile"],
+  facebook: ["facebook", "facebook url", "facebook page", "fb", "facebook profile"],
+  instagram: ["instagram", "instagram url", "ig", "instagram handle", "instagram profile"],
+  youtube: ["youtube", "youtube url", "youtube channel"],
+  tiktok: ["tiktok", "tiktok url", "tik tok", "tiktok handle"],
 };
 
 const cleanHeader = (h: string) => h.toLowerCase().replace(/[_\-./]+/g, " ").replace(/\s+/g, " ").trim();
@@ -336,19 +412,6 @@ const COUNTRY_NAMES: Record<string, string> = {
   "puerto rico": "PR", jamaica: "JM", "costa rica": "CR", panama: "PA", ecuador: "EC", uruguay: "UY", venezuela: "VE",
 };
 
-// US states (codes and names) and Canadian provinces, to tell the country from the state column.
-const US_STATES = new Set(
-  ("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT " +
-    "VA WA WV WI WY DC").split(" "),
-);
-const US_STATE_NAMES = new Set([
-  "alabama", "alaska", "arizona", "arkansas", "california", "colorado", "connecticut", "delaware", "florida", "hawaii", "idaho",
-  "illinois", "indiana", "iowa", "kansas", "kentucky", "louisiana", "maine", "maryland", "massachusetts", "michigan", "minnesota",
-  "mississippi", "missouri", "montana", "nebraska", "nevada", "new hampshire", "new jersey", "new mexico", "new york",
-  "north carolina", "north dakota", "ohio", "oklahoma", "oregon", "pennsylvania", "rhode island", "south carolina", "south dakota",
-  "tennessee", "texas", "utah", "vermont", "virginia", "washington", "west virginia", "wisconsin", "wyoming", "district of columbia",
-]);
-
 /**
  * The ISO country code a country column means ("Germany", "DEU", "de", "Berlin, Germany"),
  * "EU" for Europe as a whole, or null. Tries the whole value, then each comma-separated part from the end.
@@ -376,32 +439,14 @@ export function countryCode(raw: string | null | undefined): string | null {
   return null;
 }
 
-/** "US" when the state column is a US state, else null. */
+/** The country a state column names: "US" for a US state, "CA" for a Canadian province, "AU" for an Australian state, else null. */
 export function countryFromState(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  const t = raw.trim();
-  if (/^[A-Za-z]{2}$/.test(t) && US_STATES.has(t.toUpperCase())) return "US";
-  return US_STATE_NAMES.has(fold(t)) ? "US" : null;
+  return stateCode(raw)?.country ?? null;
 }
 
-// Dialling codes to countries, for showing a country when the file has none.
-// +1 is left out: it covers the US, Canada and the Caribbean.
-const DIAL_COUNTRY: [string, string][] = [
-  ["262", "RE"], ["298", "FO"], ["299", "GL"], ["350", "GI"], ["351", "PT"], ["352", "LU"], ["353", "IE"], ["354", "IS"],
-  ["356", "MT"], ["357", "CY"], ["358", "FI"], ["359", "BG"], ["370", "LT"], ["371", "LV"], ["372", "EE"], ["385", "HR"],
-  ["386", "SI"], ["420", "CZ"], ["421", "SK"], ["423", "LI"], ["590", "GP"], ["594", "GF"], ["596", "MQ"],
-  ["971", "AE"], ["972", "IL"], ["966", "SA"], ["974", "QA"], ["234", "NG"], ["254", "KE"], ["880", "BD"], ["852", "HK"], ["886", "TW"],
-  ["30", "GR"], ["31", "NL"], ["32", "BE"], ["33", "FR"], ["34", "ES"], ["36", "HU"], ["39", "IT"], ["40", "RO"], ["41", "CH"],
-  ["43", "AT"], ["44", "GB"], ["45", "DK"], ["46", "SE"], ["47", "NO"], ["48", "PL"], ["49", "DE"],
-  ["27", "ZA"], ["20", "EG"], ["52", "MX"], ["54", "AR"], ["55", "BR"], ["56", "CL"], ["57", "CO"], ["51", "PE"], ["60", "MY"],
-  ["61", "AU"], ["62", "ID"], ["63", "PH"], ["64", "NZ"], ["65", "SG"], ["66", "TH"], ["81", "JP"], ["82", "KR"], ["84", "VN"],
-  ["86", "CN"], ["90", "TR"], ["91", "IN"], ["92", "PK"], ["94", "LK"], ["7", "RU"],
-];
-
+/** The country of a "+..." number from its dialling code (and area code for +1: US, Canada or a Caribbean country). */
 export function countryFromPhone(phone: string | null | undefined): string | null {
-  if (!phone?.startsWith("+")) return null;
-  const d = phone.slice(1);
-  return DIAL_COUNTRY.find(([code]) => d.startsWith(code))?.[1] ?? null;
+  return phoneCountry(phone);
 }
 
 /** The country a domain's own country code names (acme.de -> DE, acme.co.uk -> GB), or null for .com and the like. */
@@ -438,16 +483,52 @@ export type DirectoryRow = {
   linkedin_url: string | null;
   city: string | null;
   state: string | null;
-  /** ISO code: from the country column, else the state, phone, email or website. Never "EU" (that only blocks). */
+  /** ISO code: from the country column, else the state, phone, email, website or postcode. Never "EU" (that only blocks). */
   country: string | null;
   /** Where country came from. */
-  country_source: "column" | "state" | "phone" | "email" | "website" | null;
+  country_source: "column" | "state" | "phone" | "email" | "website" | "postcode" | null;
   /** True when any signal is in a blocked region (the database checks again). */
   region_blocked: boolean;
   extra: Record<string, string>;
+  // What the clean-up rules found (packages/leads/src/clean). The stored
+  // directory doesn't keep these yet; the merged records will.
+  honorific: string | null;
+  suffix: string | null;
+  /** Accent-insensitive key of the full name, for matching. */
+  name_key: string | null;
+  seniority: Seniority | null;
+  department: Department | null;
+  email_class: EmailClass | null;
+  email_name_match: NameMatch | null;
+  /** Company name without legal ending, punctuation or accents, for matching. */
+  company_key: string | null;
+  /** What the website column held when it wasn't the business's own site. */
+  website_flag: WebsiteKind | null;
+  phone_type: PhoneType | null;
+  postcode: string | null;
+  industry: string | null;
+  employees_min: number | null;
+  employees_max: number | null;
+  employees_band: string | null;
+  revenue_min: number | null;
+  revenue_max: number | null;
+  revenue_band: string | null;
+  linkedin_company_url: string | null;
+  x_url: string | null;
+  x_handle: string | null;
+  facebook_url: string | null;
+  facebook_handle: string | null;
+  instagram_url: string | null;
+  instagram_handle: string | null;
+  youtube_url: string | null;
+  youtube_handle: string | null;
+  tiktok_url: string | null;
+  tiktok_handle: string | null;
+  /** The clean-up rules that changed something in this row (the file's row itself is kept as it was). */
+  cleaned: CleanRule[];
 };
 
-export type NormalisedRow = { ok: true; row: DirectoryRow } | { ok: false; reason: string };
+export type NormalisedRow = { ok: true; row: DirectoryRow } | { ok: false; reason: string; code: RejectReason };
 
 const EMAIL_RE = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.(?:[a-z]{2,24}|xn--[a-z0-9-]+)$/;
 const DOMAIN_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,24}$/;
@@ -457,10 +538,12 @@ const cut = (s: string | undefined | null, n: number): string | null => {
   return t ? t.slice(0, n) : null;
 };
 
+/** An email column's first address, typos fixed (pickEmail), when it is a valid address. */
 export function normaliseEmail(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  const first = raw.replace(/^mailto:/i, "").split(/[;,\s]+/).find((p) => p.includes("@"));
-  const e = first?.trim().replace(/^<|>$/g, "").toLowerCase();
+  return validEmail(pickEmail(raw).email);
+}
+
+function validEmail(e: string | null): string | null {
   return e && e.length <= 254 && EMAIL_RE.test(e) && e.split("@")[0]!.length <= 64 ? e : null;
 }
 
@@ -489,26 +572,12 @@ export function normaliseWebsite(raw: string | null | undefined): string | null 
 }
 
 /**
- * Digits with a leading + when the number says its country (+ or 00), or when
- * the country is the US or Canada and the number has 10 digits (or 11 starting with 1).
+ * "+<digits>" when the number says its country (+ or 00) or `country` does
+ * (written the local way: "020 7946 0958" with GB), else digits; null for
+ * fake numbers and ones too short or long for their country (cleanPhone).
  */
 export function normalisePhone(raw: string | null | undefined, country: string | null): string | null {
-  if (!raw) return null;
-  const t = raw.trim().replace(/\s*(?:ext\.?|x|#)\s*\d+$/i, "");
-  let plus = t.startsWith("+");
-  let digits = t.replace(/\D/g, "");
-  if (!plus && digits.startsWith("00")) {
-    plus = true;
-    digits = digits.slice(2);
-  }
-  if (!plus && (country === "US" || country === "CA")) {
-    if (digits.length === 10) {
-      plus = true;
-      digits = `1${digits}`;
-    } else if (digits.length === 11 && digits.startsWith("1")) plus = true;
-  }
-  if (digits.length < 6 || digits.length > 15) return null;
-  return plus ? `+${digits}` : digits;
+  return cleanPhone(raw, country).phone;
 }
 
 /** A personal LinkedIn profile link, normalised to https://www.linkedin.com/in/<slug>. */
@@ -531,61 +600,143 @@ const EXTRA_KEY = 60;
 const EXTRA_VALUE = 500;
 const EXTRA_BYTES = 3000;
 
-/** One CSV row, mapped and cleaned. Rows without an email or a LinkedIn profile are not people we can use. */
+const SOCIAL_FIELD: Record<SocialNet, DirectoryField> = {
+  linkedin_company: "company_linkedin", x: "twitter", facebook: "facebook", instagram: "instagram", youtube: "youtube", tiktok: "tiktok",
+};
+/** Website kinds a business still uses as its site (a storefront, a page on a shared site); the others are set aside. */
+const KEEP_SITE: ReadonlySet<WebsiteKind> = new Set(["marketplace", "hosted_path"]);
+
+const fail = (code: RejectReason): NormalisedRow => ({ ok: false, reason: REJECT_REASONS[code], code });
+
+/**
+ * One CSV row, mapped and cleaned by the clean-up rules (packages/leads/src/clean).
+ * Rows without an email or a LinkedIn profile are not people we can use; rows
+ * with a throwaway inbox or test data are refused with the reason.
+ */
 export function normaliseDirectoryRow(cells: readonly string[], mapping: DirectoryMapping, headers: readonly string[]): NormalisedRow {
   const f: Partial<Record<DirectoryField, string>> = {};
+  const raw: Partial<Record<DirectoryField, string>> = {};
   const extra: Record<string, string> = {};
+  const cleaned = new Set<CleanRule>();
   let extraBytes = 2;
   const width = Math.max(cells.length, headers.length);
+  const keepExtra = (i: number, v: string) => {
+    const key = (headers[i]?.trim() || `column_${i + 1}`).slice(0, EXTRA_KEY);
+    if (key in extra) return;
+    const val = v.slice(0, EXTRA_VALUE);
+    const add = key.length + val.length + 6;
+    if (extraBytes + add > EXTRA_BYTES) return;
+    extra[key] = val;
+    extraBytes += add;
+  };
   for (let i = 0; i < width; i++) {
     const v = cells[i]?.trim();
     if (!v) continue;
     const target = mapping[String(i)] ?? "extra";
     if (target === "ignore") continue;
-    if (target === "extra") {
-      const key = (headers[i]?.trim() || `column_${i + 1}`).slice(0, EXTRA_KEY);
-      if (key in extra) continue;
-      const val = v.slice(0, EXTRA_VALUE);
-      const add = key.length + val.length + 6;
-      if (extraBytes + add > EXTRA_BYTES) continue;
-      extra[key] = val;
-      extraBytes += add;
-    } else if (!(target in f)) f[target] = v;
+    if (target === "extra") keepExtra(i, v);
+    else {
+      if (DIRECTORY_EXTRA_FIELDS.has(target)) keepExtra(i, v);
+      if (target in f || target in raw) continue;
+      const t = tidyField(cells[i], STRICT_FIELDS.has(target));
+      raw[target] = v;
+      if (t) f[target] = t;
+      else if (isJunkValue(cells[i], STRICT_FIELDS.has(target))) cleaned.add("junk");
+    }
   }
 
-  const email = normaliseEmail(f.email);
-  const linkedin_url = normaliseLinkedIn(f.linkedin);
-  if (!email && !linkedin_url) return { ok: false, reason: f.email ? "The email address isn't valid." : "No email address or LinkedIn profile." };
+  // Emails: typos fixed, then throwaway and test addresses refused.
+  const picked = pickEmail(f.email);
+  const email = validEmail(picked.email);
+  if (email && picked.fixed) cleaned.add("email_typo");
   const email_domain = email ? email.slice(email.indexOf("@") + 1) : null;
+  if (email && isThrowawayDomain(email_domain)) return fail("throwaway_email");
+  if (email && isTestEmail(email)) return fail("test_data");
 
-  let first = cut(f.first_name, 80);
-  let last = cut(f.last_name, 80);
-  let full = cut(f.full_name, 160);
+  // Websites that aren't the business's own: social links move to their fields, the rest are set aside.
+  const webDomain = domainFrom(f.website);
+  const webKind = websiteKind(webDomain);
+  const socialWebsite = webKind?.kind === "social" && !webKind.own ? f.website! : null;
+  if (webKind && !webKind.own) cleaned.add("website");
+  const keepSite = !webKind || webKind.own || KEEP_SITE.has(webKind.kind);
+  const website = keepSite ? normaliseWebsite(f.website) : null;
+  const colDomain = domainFrom(f.domain);
+  const colKind = websiteKind(colDomain);
+  if (colKind && !colKind.own) cleaned.add("website");
+  const company_domain = (colDomain && (!colKind || colKind.own) ? colDomain : null) ?? (webDomain && (!webKind || webKind.own) ? webDomain : null);
+
+  const linkedin_url = normaliseLinkedIn(f.linkedin) ?? normaliseLinkedIn(socialWebsite);
+  if (!email && !linkedin_url) return fail(f.email ? "invalid_email" : "no_key");
+
+  // Names.
+  const nameOf = (v: string | undefined, n: number, role: "full" | "first" | "last") => {
+    const c = collapse(v, n);
+    if (!c) return null;
+    const r = cleanPersonName(c, role);
+    if (r.fixes.includes("text")) cleaned.add("text");
+    if (r.fixes.includes("case")) cleaned.add("name_case");
+    if (r.fixes.includes("parts")) cleaned.add("name_parts");
+    return { ...r, value: r.value?.slice(0, n) ?? null };
+  };
+  const fullN = nameOf(f.full_name, 160, "full");
+  const firstN = nameOf(f.first_name, 80, "first");
+  const lastN = nameOf(f.last_name, 80, "last");
+  let first = firstN?.value ?? null;
+  let last = lastN?.value ?? null;
+  let full = fullN?.value ?? null;
   if (full && (!first || !last)) {
     const split = splitName(full);
     if (split) {
-      first ??= split.first.slice(0, 80);
-      last ??= split.last?.slice(0, 80) ?? null;
+      if (!first) (first = split.first.slice(0, 80)), cleaned.add("name_split");
+      if (!last && split.last) (last = split.last.slice(0, 80)), cleaned.add("name_split");
     }
   }
-  if (!full && (first || last)) full = [first, last].filter(Boolean).join(" ").slice(0, 160);
+  if (!full && (first || last)) {
+    full = [first, last].filter(Boolean).join(" ").slice(0, 160);
+    cleaned.add("name_split");
+  }
+  if (isPlaceholderName(full)) return fail("test_data");
 
-  const website = normaliseWebsite(f.website);
-  const company_domain = domainFrom(f.domain) ?? domainFrom(f.website);
-  const city = cut(f.city, 100);
-  const state = cut(f.state, 100);
+  // Job title and company.
+  const titleC = collapse(f.title, 200);
+  const t = titleC ? cleanTitle(titleC) : null;
+  if (t?.fixes.includes("text")) cleaned.add("text");
+  if (t?.fixes.includes("abbr") || t?.fixes.includes("case")) cleaned.add("title");
+  const companyC = collapse(f.company, 200);
+  const co = companyC ? cleanCompanyName(companyC) : null;
+  if (co?.fixes.includes("text")) cleaned.add("text");
+  if (co?.fixes.includes("case")) cleaned.add("company_case");
+
+  // Places.
+  const cityC = collapse(f.city, 100);
+  const cityR = cityC ? cleanCity(cityC) : null;
+  const stateC = collapse(f.state, 100);
+  const stateR = stateC ? cleanState(stateC) : null;
+  for (const r of [cityR, stateR]) {
+    if (r?.fixes.includes("text")) cleaned.add("text");
+    if (r?.fixes.includes("place")) cleaned.add("place");
+  }
   const fromColumn = countryCode(f.country);
-  // A phone without its own country code borrows the column's (for US and Canadian numbers).
-  const phone = normalisePhone(f.phone, fromColumn ?? countryFromState(state));
+  const fromState = stateR?.country ?? null;
+  const fromEmail = countryFromDomain(email_domain);
+  const fromWebsite = countryFromDomain(company_domain);
+  const notEU = (c: string | null) => (c && c !== "EU" ? c : null);
+
+  // A phone written the local way takes its country code from the row's country, state, email or website.
+  const ph = cleanPhone(f.phone, notEU(fromColumn) ?? notEU(fromState) ?? notEU(fromEmail) ?? notEU(fromWebsite));
+  const phone = ph.phone;
+  if (ph.added) cleaned.add("phone_code");
+  if (ph.rejected) cleaned.add("phone_fake");
 
   let country: string | null = null;
   let country_source: DirectoryRow["country_source"] = null;
   const candidates: [string | null, NonNullable<DirectoryRow["country_source"]>][] = [
     [fromColumn, "column"],
-    [countryFromState(state), "state"],
-    [countryFromPhone(phone), "phone"],
-    [countryFromDomain(email_domain), "email"],
-    [countryFromDomain(company_domain), "website"],
+    [fromState, "state"],
+    [phoneCountry(phone), "phone"],
+    [fromEmail, "email"],
+    [fromWebsite, "website"],
+    [countryFromPostcode(f.postcode), "postcode"],
   ];
   for (const [c, src] of candidates) {
     if (c && c !== "EU") {
@@ -594,7 +745,31 @@ export function normaliseDirectoryRow(cells: readonly string[], mapping: Directo
       break;
     }
   }
+  if (country && country_source !== "column") cleaned.add("country");
   const region_blocked = fromColumn === "EU" || isRegionBlocked({ country, phone, email_domain, company_domain });
+
+  const postcode = formatPostcode(f.postcode, country);
+  if (postcode && postcode !== f.postcode) cleaned.add("place");
+
+  // Social profiles: from their own columns, or moved out of the website column.
+  const socials = {} as Record<SocialNet, string | null>;
+  for (const net of SOCIAL_NETS) {
+    const own = f[SOCIAL_FIELD[net]];
+    const link = socialLink(net, own) ?? socialLink(net, socialWebsite);
+    socials[net] = link?.url ?? null;
+    if (own && link?.url !== own) cleaned.add("social");
+  }
+  if (f.linkedin && linkedin_url && linkedin_url !== f.linkedin) cleaned.add("social");
+
+  const company_name = co?.name ?? null;
+  const email_class = emailClass(email, { companyDomain: company_domain, companyName: company_name, firstName: first, lastName: last });
+  if (email_class === "role") cleaned.add("role_email");
+
+  const industry = standardIndustry(f.industry);
+  if (industry && industry.name !== f.industry) cleaned.add("industry");
+  const employees = parseEmployees(f.employees);
+  const revenue = parseRevenue(f.revenue);
+  if (employees || revenue) cleaned.add("size");
 
   return {
     ok: true,
@@ -604,18 +779,48 @@ export function normaliseDirectoryRow(cells: readonly string[], mapping: Directo
       full_name: full,
       first_name: first,
       last_name: last,
-      title: cut(f.title, 200),
-      company_name: cut(f.company, 200),
+      title: t?.title ?? null,
+      company_name,
       company_domain,
       website,
       phone,
       linkedin_url,
-      city,
-      state,
+      city: cityR?.city ?? null,
+      state: stateR?.state ?? null,
       country,
       country_source,
       region_blocked,
       extra,
+      honorific: fullN?.honorific ?? firstN?.honorific ?? lastN?.honorific ?? null,
+      suffix: fullN?.suffix ?? lastN?.suffix ?? firstN?.suffix ?? null,
+      name_key: matchKey(full),
+      seniority: t?.seniority ?? null,
+      department: t?.department ?? null,
+      email_class,
+      email_name_match: emailNameMatch(email, first, last),
+      company_key: co?.key ?? null,
+      website_flag: webKind?.kind ?? colKind?.kind ?? null,
+      phone_type: ph.type,
+      postcode,
+      industry: industry?.name ?? null,
+      employees_min: employees?.min ?? null,
+      employees_max: employees?.max ?? null,
+      employees_band: employees?.band ?? null,
+      revenue_min: revenue?.min ?? null,
+      revenue_max: revenue?.max ?? null,
+      revenue_band: revenue?.band ?? null,
+      linkedin_company_url: socials.linkedin_company,
+      x_url: socials.x,
+      x_handle: socialHandle(socials.x),
+      facebook_url: socials.facebook,
+      facebook_handle: socialHandle(socials.facebook),
+      instagram_url: socials.instagram,
+      instagram_handle: socialHandle(socials.instagram),
+      youtube_url: socials.youtube,
+      youtube_handle: socialHandle(socials.youtube),
+      tiktok_url: socials.tiktok,
+      tiktok_handle: socialHandle(socials.tiktok),
+      cleaned: (Object.keys(CLEAN_ORDER) as CleanRule[]).filter((r) => cleaned.has(r)),
     },
   };
 }
@@ -627,10 +832,11 @@ export const personKey = (r: Pick<DirectoryRow, "email" | "linkedin_url">) => (r
 export function mergeRows(a: DirectoryRow, b: DirectoryRow): DirectoryRow {
   const out = { ...a };
   for (const k of Object.keys(b) as (keyof DirectoryRow)[]) {
-    if (k === "extra" || k === "region_blocked") continue;
+    if (k === "extra" || k === "region_blocked" || k === "cleaned") continue;
     if (out[k] === null && b[k] !== null) (out as Record<string, unknown>)[k] = b[k];
   }
   out.extra = { ...b.extra, ...a.extra };
   out.region_blocked = a.region_blocked || b.region_blocked;
+  out.cleaned = [...new Set([...a.cleaned, ...b.cleaned])];
   return out;
 }

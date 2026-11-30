@@ -4,7 +4,8 @@ import type { PGlite } from "@electric-sql/pglite";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import type { DirectoryMapping } from "@climbos/leads/directory";
 import { lit, rows, runWithProgress } from "./duck";
-import { fillGeo, freeMailFromDefinition, normaliseSql, planColumns, prepareLookups } from "./normalise";
+import { cleanupSummary } from "@climbos/leads/clean";
+import { fillLookups, freeMailFromDefinition, normaliseSql, planColumns, prepareLookups, rejectReasonSql } from "./normalise";
 import { csvChunks, dumpChunks, sqliteChunks, type Chunk, type Encoding, type SourceCursor, type SourceKind } from "./sources";
 import { dirBytes, PEOPLE_COLUMN_LIST, type DirectoryStore } from "./store";
 
@@ -43,7 +44,16 @@ type Checkpoint = {
   rows_before: number;
 };
 
-type Counts = { rows_read: number; inserted: number; merged: number; blocked: number; invalid: number; suppressed: number };
+type Counts = {
+  rows_read: number;
+  inserted: number;
+  merged: number;
+  blocked: number;
+  invalid: number;
+  suppressed: number;
+  /** What the clean-up rules changed, per rule (packages/leads/src/clean CLEAN_RULES), plus throwaway_email and test_data rejects. */
+  cleaned: Record<string, number>;
+};
 
 type JobRow = { id: string; dataset_id: string | null; payload: Record<string, unknown>; progress: Record<string, unknown>; attempts: number };
 type DatasetRow = { id: string; file_path: string | null; file_bytes: number | null; mapping: DirectoryMapping; headers: string[]; keep_blocked: boolean };
@@ -109,6 +119,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
       blocked: n0(prev.blocked),
       invalid: n0(prev.invalid),
       suppressed: n0(prev.suppressed),
+      cleaned: Object.fromEntries(Object.entries((prev.cleaned as Record<string, unknown> | undefined) ?? {}).map(([k, v]) => [k, n0(v)])),
     };
     const history: string[] = Array.isArray(prev.history) ? (prev.history as string[]).slice(-8) : [];
     const p = {
@@ -249,13 +260,21 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
               await load(false);
             }
             await conn.run(`create or replace temp view rawv as select (${cp.rows_before} + rowid)::bigint as ord, * from raw`);
-            await fillGeo(conn, "raw", plan);
+            await fillLookups(conn, "raw", plan);
             await conn.run(`copy (${normaliseSql("rawv", plan)}) to ${lit(join(work, `stage-${pad}.parquet`))} (format parquet, compression zstd)`);
+            const stageFile = lit(join(work, `stage-${pad}.parquet`));
             const [st] = await rows<{ n: number; invalid: number; suppressed: number }>(
               conn,
-              `select count(*) as n, count(*) filter (where reason in ('invalid_email', 'no_key')) as invalid,
-                 count(*) filter (where reason = 'suppressed') as suppressed from read_parquet(${lit(join(work, `stage-${pad}.parquet`))})`,
+              `select count(*) as n, count(*) filter (where reason is not null and reason <> 'suppressed') as invalid,
+                 count(*) filter (where reason = 'suppressed') as suppressed from read_parquet(${stageFile})`,
             );
+            // What the clean-up changed in this chunk, and the rows it refused as throwaway or test data.
+            for (const r of await rows<{ k: string; n: number }>(
+              conn,
+              `select k, count(*) as n from (select unnest(cleaned) as k from read_parquet(${stageFile}) where reason is null
+                 union all select reason from read_parquet(${stageFile}) where reason in ('throwaway_email', 'test_data')) group by k`,
+            ))
+              counts.cleaned[r.k] = (counts.cleaned[r.k] ?? 0) + r.n;
             // Lines DuckDB couldn't read at all (padded short rows are kept and checked like any row).
             const [pr] = await rows<{ n: number }>(
               conn,
@@ -288,6 +307,8 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
         if (counts.rows_read === 0) throw new Permanent(kind === "csv" ? "The file has no rows under its header." : "That table has no rows.");
         p.bytes_read = sourceBytes;
         history.push(`Read ${short(counts.rows_read)} rows (${short(counts.invalid)} unusable, ${short(counts.suppressed)} suppressed)`);
+        const tidy = cleanupSummary(counts.cleaned);
+        if (tidy) history.push(`Clean-up: ${tidy}`);
         cp.phase = "dedupe";
         await save();
       }
@@ -396,8 +417,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
       if (stagedFiles.length || parseFiles.length) {
         const parts: string[] = [];
         if (stagedFiles.length)
-          parts.push(`select ord + 1 as row, case reason when 'invalid_email' then 'The email address isn''t valid.' when 'no_key' then 'No email address or LinkedIn profile.'
-              else 'On the suppression list (nothing kept)' end as reason,
+          parts.push(`select ord + 1 as row, ${rejectReasonSql("reason")} as reason,
               coalesce(raw_email, '') as email, coalesce(raw_linkedin, '') as linkedin, coalesce(full_name, '') as name, coalesce(company_name, '') as company, '' as line
             from read_parquet(${lit(join(work, "stage-*.parquet"))}) where reason is not null`);
         if (parseFiles.length)

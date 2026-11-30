@@ -9,6 +9,7 @@
     "./csv": "./src/csv.ts",
     "./outreach": "./src/outreach.ts",
     "./directory": "./src/directory.ts",
+    "./clean": "./src/clean/index.ts",
     "./form-d-options": "./src/form-d-options.ts",
     "./score": "./src/score.ts",
     "./intent": "./src/intent/index.ts",

@@ -4,17 +4,21 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import { guessDirectoryMapping, normaliseDirectoryRow } from "@climbos/leads/directory";
+import { CLEAN_RULES, isPersonalEmail } from "@climbos/leads/clean";
 import { lit, openDuck, rows, type Duck } from "./duck";
-import { fillGeo, freeMailFromDefinition, normaliseSql, planColumns, prepareLookups } from "./normalise";
+import { fillLookups, freeMailFromDefinition, normaliseSql, planColumns, prepareLookups } from "./normalise";
 
 // The DuckDB port of normaliseDirectoryRow must give the same people as the
 // TypeScript original (plus the database's company-domain fallback).
 
-const HEADERS = ["Name", "First name", "Last name", "Email", "Company", "Website", "Title", "Phone", "LinkedIn", "City", "State", "Country", "Notes", "Source"];
-const ROWS: string[][] = [
+const HEADERS = [
+  "Name", "First name", "Last name", "Email", "Company", "Website", "Title", "Phone", "LinkedIn", "City", "State", "Country", "Notes", "Source",
+  "Zip", "Industry", "Employees", "Revenue", "Company LinkedIn", "Twitter", "Facebook", "Instagram", "YouTube", "TikTok", "Domain",
+];
+const BASE: string[][] = [
   ["Dr Sarah O'Neill, BDS", "", "", "  Sarah@Acme.COM ", "Acme Ltd", "https://www.Acme.co.uk/about", "Dentist", "+44 20 7946 0958", "", "London", "", "United Kingdom", "vip", "list A"],
   ["", "Jane", "Doe", "mailto:jane.doe@example.com; other@example.com", "Example Inc", "example.com", "CEO", "(512) 555-0100 ext 12", "linkedin.com/in/Jane-Doe-123/", "Austin", "TX", "", "", ""],
-  ["Bob J. Smith Jr.", "", "", "bob@gmail.com", "", "", "", "512.555.0199", "", "", "Texas", "USA", "", ""],
+  ["Bob J. Smith Jr.", "", "", "bob@gmail.com", "", "", "", "512.867.5309", "", "", "Texas", "USA", "", ""],
   ["Ana María López", "", "", "not-an-email", "", "", "", "", "", "", "", "Spain", "", ""],
   ["Nobody", "", "", "", "", "", "", "", "", "", "", "", "", ""],
   ["Li Wei", "", "", "", "", "", "", "0086 10 1234 5678", "https://www.linkedin.com/in/li-wei-%E6%9D%8E/", "", "", "", "", ""],
@@ -22,7 +26,22 @@ const ROWS: string[][] = [
   ["  Mary   Ann  ", "", "", "<mary@shop.ca>", "Shop", "shop.ca/path/", "Owner", "604-555-0101", "", "Vancouver", "BC", "Canada", "a", "b"],
   ["Mr. X", "", "", "x@corp.eu", "", "", "", "", "", "", "", "Europe", "", ""],
   ["Tom (Tommy) Lee", "", "", "TOM@lee.io", "", "www2.lee.io", "", "+61 2 9374 4000", "", "Sydney", "NSW", "", "", ""],
+  // The clean-up rules.
+  ["JOHN MCDONALD", "", "", "John.McDonald @ Gmial . con", "ACME HOLDINGS, INC.", "", "SR. MKTG MGR", "(415) 867-5309", "", "NYC", "N.Y.", "US", "", "", "2134", "SaaS", "50-200", "$10M", "linkedin.com/company/Acme-Inc/", "@AcmeHQ", "facebook.com/profile.php?id=100012345678", "@acme.co", "https://m.youtube.com/@AcmeTV", "@acme_tok", ""],
+  ["", "MARY", "VAN DER BERG", "info@vanderberg.com", "IBM", "https://m.facebook.com/vanderbergnl", "VP Eng", "0412 345 678", "", "SYD", "Western Australia", "N/A", "", "", "800", "Information Technology & Services", "10,000+", "1B", "", "", "", "", "", "", ""],
+  ["JosÃ© GarcÃ­a", "", "", "jose.garcia@empresa.mx", "Empresa S.A.", "bit.ly/abc", "Gerente", "55 1234 5678", "", "Ciudad de México", "", "Mexico", "", "", "", "", "", "", "", "", "", "", "", "", "facebook.com"],
+  ["Joe Bloggs", "", "", "joesplumbing@gmail.com", "Joe's Plumbing", "", "Owner", "+1 (212) 555-0150", "", "", "", "", "", "", "", "Plumbing & Heating", "Self-employed", "", "", "", "", "", "", "", ""],
+  ["Jane Smith", "", "", "jane@mailinator.com", "", "", "", "", "", "", "", "", "", ""],
+  ["Jane Smith", "", "", "test@test.com", "", "", "", "", "", "", "", "", "", ""],
+  ["asdf", "", "", "jane@acme.com", "", "", "", "", "", "", "", "", "", ""],
+  ["Test Test", "", "", "", "", "", "", "", "linkedin.com/in/test-test-1", "", "", "", "", ""],
+  ["Mark Wilson", "", "", "j.doe@acme.org", "acme", "acme.wordpress.com", "Software Eng", "020 7946 0958", "", "o'fallon", "mo", "", "", "", "", "Dental office", "1k-5k", "£2.5m", "", "x.com/share", "", "instagram.com/p/xyz", "", "", ""],
+  ["Chloé D'Angelo-Smith 🚀", "", "", "chloe@etsy.com", "", "https://www.etsy.com/shop/chloe", "Head of Customer Success", "07700 900123", "", "", "", "GB", "", "", "sw1a1aa", "", "", "", "", "", "", "", "", "", ""],
+  ["Zoë Ærø", "", "", "zoe@aero.com.au", "", "", "Teacher", "", "", "", "", "", "", "", "K1A0B1", "", "", "", "", "", "", "", "", "", ""],
+  ["Na Kim", "", "", "na.kim@kim.co", "N/A", "-", "null", "000-000-0000", "", "-", "--", "NA", "", "", "", "", "", "", "", "", "", "", "", "", ""],
+  ["\u200BAnn\u00A0Lee\u200D", "", "", "ann.lee@acme.com.", "\u00C3\u00A9cole", "", "Intern", "123-456-7890", "", "Ft. Worth", "Calif.", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
 ];
+const ROWS: string[][] = BASE.map((r) => Array.from({ length: HEADERS.length }, (_, i) => JSON.parse(`"${(r[i] ?? "").replace(/"/g, '\\"')}"`) as string));
 
 let duck: Duck;
 let c: DuckDBConnection;
@@ -45,47 +64,36 @@ describe("normaliseSql", () => {
   it("gives the same people as normaliseDirectoryRow", async () => {
     const mapping = guessDirectoryMapping(HEADERS);
     const plan = planColumns(mapping, HEADERS);
-    await fillGeo(c, "raw", plan);
+    await fillLookups(c, "raw", plan);
     const out = await rows<Record<string, unknown>>(c, `${normaliseSql("raw", plan)} order by ord`);
     expect(out).toHaveLength(ROWS.length);
     ROWS.forEach((cells, n) => {
       const js = normaliseDirectoryRow(cells, mapping, HEADERS);
       const got = out[n]!;
       if (!js.ok) {
-        expect(got.reason, `row ${n}`).toBe(js.reason.includes("isn't valid") ? "invalid_email" : "no_key");
+        expect(got.reason, `row ${n}`).toBe(js.code);
         return;
       }
+      expect(got.reason, `row ${n}`).toBeNull();
+      const { ord, reason, raw_email, raw_linkedin, extra, ...rest } = got;
+      void ord, reason, raw_email, raw_linkedin;
       const r = js.row;
-      const fallback = r.company_domain ?? (r.email_domain && !["gmail.com", "yahoo.com"].includes(r.email_domain) ? r.email_domain : null);
-      expect({ ...got, ord: undefined, reason: undefined, raw_email: undefined, raw_linkedin: undefined, extra: JSON.parse(String(got.extra)) }, `row ${n}`).toEqual({
-        ord: undefined,
-        reason: undefined,
-        email: r.email,
-        email_domain: r.email_domain,
-        full_name: r.full_name,
-        first_name: r.first_name,
-        last_name: r.last_name,
-        title: r.title,
-        company_name: r.company_name,
-        company_domain: fallback,
-        website: r.website,
-        phone: r.phone,
-        linkedin_url: r.linkedin_url,
-        city: r.city,
-        state: r.state,
-        country: r.country,
-        country_source: r.country_source,
-        region_blocked: r.region_blocked,
-        extra: r.extra,
-      });
+      const fallback = r.company_domain ?? (r.email_domain && !isPersonalEmail(`x@${r.email_domain}`) ? r.email_domain : null);
+      expect({ ...rest, extra: JSON.parse(String(extra)) }, `row ${n}: ${cells[0] || cells[1]}`).toEqual({ ...r, company_domain: fallback });
     });
   });
 
+  it("covers every clean-up rule in the fixture", async () => {
+    const plan = planColumns(guessDirectoryMapping(HEADERS), HEADERS);
+    const got = await rows<{ k: string }>(c, `select distinct unnest(cleaned) as k from (${normaliseSql("raw", plan)})`);
+    expect(new Set(got.map((g) => g.k))).toEqual(new Set(Object.keys(CLEAN_RULES)));
+  });
+
   it("marks suppressed rows and keeps none of their data", async () => {
-    await c.run("insert or ignore into supp values ('example.com')");
+    await c.run("insert or ignore into supp values ('firma.de')");
     const plan = planColumns(guessDirectoryMapping(HEADERS), HEADERS);
     const out = await rows<{ ord: number; reason: string | null; email: string | null; full_name: string | null }>(c, `${normaliseSql("raw", plan)} order by ord`);
-    expect(out[1]).toMatchObject({ reason: "suppressed", email: null, full_name: null });
+    expect(out[6]).toMatchObject({ reason: "suppressed", email: null, full_name: null });
     await c.run("delete from supp");
   });
 
