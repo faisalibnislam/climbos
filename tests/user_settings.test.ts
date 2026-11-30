@@ -40,6 +40,22 @@ describe("user_settings", () => {
     expect(await q({ role: "anon" }, "select 1 from public.user_settings").catch((e: Error) => e.message)).toMatch(/permission denied/);
   });
 
+  // Exactly what the app sends (supabase-js upsert with onConflict: "user_id"):
+  // the SET list includes user_id, which needs UPDATE rights even on a first insert.
+  it("saves through the app's upsert, first time and after, and never for someone else", async () => {
+    const upsert = (who: string, row: string, theme: string) =>
+      q(
+        { userId: who },
+        "insert into public.user_settings (user_id, theme) values ($1, $2) on conflict (user_id) do update set user_id = excluded.user_id, theme = excluded.theme",
+        [row, theme],
+      );
+    await upsert(carol, carol, "dark"); // first save: insert
+    await upsert(carol, carol, "light"); // later saves: update
+    expect((await q<{ theme: string }>({ userId: carol }, "select theme from public.user_settings"))[0]!.theme).toBe("light");
+    await expect(upsert(carol, alice, "light")).rejects.toThrow(/row-level security/);
+    expect((await q<{ theme: string }>({ userId: alice }, "select theme from public.user_settings"))[0]!.theme).toBe("dark");
+  });
+
   it("checks theme, time zone and language", async () => {
     await q({ userId: alice }, "update public.user_settings set time_zone = 'Europe/London' where user_id = $1", [alice]);
     await expect(q({ userId: alice }, "update public.user_settings set time_zone = 'Mars/Olympus' where user_id = $1", [alice])).rejects.toThrow(/time zone/);
