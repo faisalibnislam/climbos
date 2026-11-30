@@ -33,7 +33,7 @@ async function NewContent({ params }: Props) {
   if (!accounts?.length) redirect(`/app/${slug}/ads/accounts`);
   return (
     <>
-      <PageHeader title="New ad campaign" subtitle="Build it here; the owner approves the exact budget, cap, dates, audience and ads before anything runs." actions={<ButtonLink href={`/app/${slug}/ads`} variant="secondary">Back to ads</ButtonLink>} />
+      <PageHeader title="New ad campaign" subtitle="Build it here. The owner approves the budget, dates, audience and ads before anything runs." actions={<ButtonLink href={`/app/${slug}/ads`} variant="secondary">Back to ads</ButtonLink>} />
       <div className="p-6">
         <CampaignBuilder slug={slug} accounts={accounts as AccountOption[]} monthlyCap={cap ? { minor: Number(cap.monthly_cap_minor), currency: String(cap.currency) } : null} />
       </div>

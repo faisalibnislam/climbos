@@ -75,7 +75,7 @@ export function SignalsCard({ slug, companyId, signals, hiring, canEdit }: { slu
         </ul>
       ) : (
         <p className="px-4 py-5 text-center text-[13px] text-fg-3">
-          No signals yet. Enrichment reads their public job board, and once they&apos;re on a deal or in a list climbOS checks their website each week for pricing, careers and home page changes.
+          No signals yet. Once they&apos;re on a deal or in a list, climbOS checks their site each week for changes.
         </p>
       )}
     </Card>

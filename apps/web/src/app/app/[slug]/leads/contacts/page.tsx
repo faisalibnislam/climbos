@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { Card, EmptyState, Pill } from "@/components/ui";
+import { Card, EmptyState, Pill, Tooltip } from "@/components/ui";
 import { IconUsers } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -68,7 +68,7 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
                     <td className="px-4 py-2.5">{company && p.company_id ? <Link href={`/app/${slug}/leads/companies/${p.company_id}`} className="hover:underline">{company.name}</Link> : "–"}</td>
                     <td className="px-4 py-2.5">
                       <span className="font-mono text-xs">{p.email ?? "–"}</span>
-                      {p.email ? (() => { const b = emailBadge(p.email_status, p.email_check); return <span className="ml-1.5" title={b.title}><Pill tone={b.tone}>{b.label}</Pill></span>; })() : null}
+                      {p.email ? (() => { const b = emailBadge(p.email_status, p.email_check); return <Tooltip content={b.title}><span className="ml-1.5"><Pill tone={b.tone}>{b.label}</Pill></span></Tooltip>; })() : null}
                     </td>
                     <td className="px-4 py-2.5"><Pill tone={tone}>{label}</Pill></td>
                   </tr>

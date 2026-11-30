@@ -3,10 +3,17 @@
 import { useActionState } from "react";
 import type { FormState } from "@/app/actions";
 import { clearLaunchHold } from "@/app/hold-actions";
-import { Button, Card } from "@/components/ui";
+import { Button, Card, useConfirmSubmit, type ConfirmOptions } from "@/components/ui";
+
+const START_FRESH: ConfirmOptions = {
+  title: "Start fresh?",
+  body: "climbOS will forget the paused campaign on the ad platform and make a new one next time. You can delete the old one there.",
+  confirmLabel: "Start fresh",
+};
 
 export function LaunchHoldCard({ slug, id, isOwner, canStartFresh }: { slug: string; id: string; isOwner: boolean; canStartFresh: boolean }) {
   const [state, clear, clearing] = useActionState<FormState, FormData>(clearLaunchHold, undefined);
+  const confirmStartFresh = useConfirmSubmit(START_FRESH);
   return (
     <Card className="flex flex-col gap-3 p-5 text-[13px]">
       <div className="flex flex-col gap-1">
@@ -23,12 +30,7 @@ export function LaunchHoldCard({ slug, id, isOwner, canStartFresh }: { slug: str
             <Button type="submit" disabled={clearing}>{clearing ? "Working…" : "Try the launch again"}</Button>
           </form>
           {canStartFresh ? (
-            <form
-              action={clear}
-              onSubmit={(e) => {
-                if (!confirm("Start fresh? climbOS will forget the paused campaign on the ad platform and make a new one next time. You can delete the old one there.")) e.preventDefault();
-              }}
-            >
+            <form action={clear} onSubmit={confirmStartFresh}>
               <input type="hidden" name="slug" value={slug} />
               <input type="hidden" name="id" value={id} />
               <input type="hidden" name="forget" value="yes" />

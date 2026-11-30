@@ -22,10 +22,10 @@ export function AddCompanyForm({ slug }: { slug: string }) {
         <input name="name" required maxLength={200} placeholder="e.g. Smile Dental" className={inputClass} />
       </label>
       <label className={label}>
-        Website <span className="sr-only">(optional)</span>
-        <input name="website" placeholder="website.com (optional)" className={inputClass} />
+        <span>Website <span className="font-normal text-fg-3">(optional)</span></span>
+        <input name="website" placeholder="website.com" className={inputClass} />
       </label>
-      <Button type="submit" variant="secondary" disabled={pending} className="h-9"><IconPlus /> {pending ? "Adding…" : "Add company"}</Button>
+      <Button type="submit" variant="secondary" disabled={pending}><IconPlus /> {pending ? "Adding…" : "Add company"}</Button>
       {state?.error ? <span role="alert" className="text-xs text-red">{state.error}</span> : state?.ok ? <span role="status" className="text-xs text-sage">Added.</span> : null}
     </form>
   );

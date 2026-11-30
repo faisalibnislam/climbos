@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { deletePage, requestPublish, savePageSettings, unpublishPage } from "@/app/page-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Field, inputClass, textareaClass } from "@/components/ui";
+import { Button, ColorPicker, Field, inputClass, textareaClass, useConfirmSubmit, type ConfirmOptions } from "@/components/ui";
 import { IconCheck } from "@/components/icons";
 
 function Status({ state }: { state: FormState }) {
@@ -28,15 +28,15 @@ export function SettingsForm({ slug, id, values, readOnly }: { slug: string; id:
           <input name="title" defaultValue={values.title} required maxLength={120} className={inputClass} />
         </Field>
         <Field label="Address" hint={`climbos.app/p/${slug}/…`}>
-          <input name="page_slug" defaultValue={values.slug} required maxLength={60} pattern="[a-z0-9][a-z0-9\-]*" className={inputClass} />
+          <input name="page_slug" defaultValue={values.slug} required maxLength={60} pattern="[a-z0-9][a-z0-9\-]*" data-pattern-message="Use lowercase letters, numbers and dashes, starting with a letter or number." className={inputClass} />
         </Field>
         <Field label="Search title" hint={`${seoTitle.length}/70. Shown in Google and the browser tab.`}>
           <input name="seo_title" value={seoTitle} onChange={(e) => setSeoTitle(e.target.value)} maxLength={70} className={inputClass} />
         </Field>
         <Field label="Theme colour" hint="Buttons, highlights and accent sections.">
           <span className="flex gap-2">
-            <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Pick theme colour" className="h-9 w-12 cursor-pointer rounded-md border border-line-2 bg-surface p-1" />
-            <input name="theme_color" value={color} onChange={(e) => setColor(e.target.value)} pattern="#[0-9a-fA-F]{6}" className={`${inputClass} font-mono`} />
+            <ColorPicker value={/^#[0-9a-fA-F]{6}$/.test(color) ? color : "#000000"} onValueChange={setColor} aria-label="Pick theme colour" />
+            <input name="theme_color" value={color} onChange={(e) => setColor(e.target.value)} pattern="#[0-9a-fA-F]{6}" data-pattern-message="Use a hex colour like #2f3c29." aria-label="Theme colour hex" className={`${inputClass} font-mono`} />
           </span>
         </Field>
         <div className="sm:col-span-2">
@@ -67,16 +67,25 @@ export function PublishForm({ slug, id, label }: { slug: string; id: string; lab
   );
 }
 
+const TAKE_OFFLINE: ConfirmOptions = {
+  title: "Take this page offline?",
+  body: "Visitors will see a not-found page until it's published again.",
+  confirmLabel: "Take offline",
+  destructive: true,
+};
+
+const DELETE_PAGE: ConfirmOptions = {
+  title: "Delete this page and its form responses?",
+  body: "This can't be undone.",
+  confirmLabel: "Delete page",
+  destructive: true,
+};
+
 export function UnpublishForm({ slug, id }: { slug: string; id: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(unpublishPage, undefined);
+  const onSubmit = useConfirmSubmit(TAKE_OFFLINE);
   return (
-    <form
-      action={action}
-      onSubmit={(e) => {
-        if (!confirm("Take this page offline? Visitors will see a not-found page until it's published again.")) e.preventDefault();
-      }}
-      className="flex flex-wrap items-center gap-2"
-    >
+    <form action={action} onSubmit={onSubmit} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={id} />
       <Button type="submit" variant="danger" size="sm" disabled={pending}>Take offline</Button>
@@ -86,13 +95,9 @@ export function UnpublishForm({ slug, id }: { slug: string; id: string }) {
 }
 
 export function DeleteForm({ slug, id }: { slug: string; id: string }) {
+  const onSubmit = useConfirmSubmit(DELETE_PAGE);
   return (
-    <form
-      action={deletePage}
-      onSubmit={(e) => {
-        if (!confirm("Delete this page and its form responses? This can't be undone.")) e.preventDefault();
-      }}
-    >
+    <form action={deletePage} onSubmit={onSubmit}>
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={id} />
       <Button type="submit" variant="danger" size="sm">Delete</Button>

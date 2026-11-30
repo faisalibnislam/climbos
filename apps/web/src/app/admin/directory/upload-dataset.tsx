@@ -12,13 +12,19 @@ import {
   type DirectoryTarget,
 } from "@climbos/leads/directory";
 import { createDatasetUpload, startDatasetImport } from "@/app/admin-directory-actions";
-import { Button, ErrorText, Field, inputClass, textareaClass } from "@/components/ui";
+import { Button, Checkbox, ErrorText, Field, FileDrop, Select, inputClass, textareaClass, type SelectOption } from "@/components/ui";
 import { supabaseEnv } from "@/lib/supabase/env";
 
 const MAX_BYTES = 262_144_000;
 const BUCKET = "directory-imports";
 
 type Picked = { file: File; headers: string[]; sample: string[] };
+
+const TARGET_OPTIONS: SelectOption[] = [
+  ...DIRECTORY_FIELDS.map((f) => ({ value: f, label: DIRECTORY_FIELD_LABELS[f] })),
+  { value: "extra", label: "Keep as extra" },
+  { value: "ignore", label: "Leave out" },
+];
 
 /**
  * Upload a dataset: pick a CSV, check the column guesses (read from the file's
@@ -37,6 +43,8 @@ export function UploadDataset() {
   const [ok, setOk] = useState<string | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  // Bumped after an import starts, to clear the file chooser.
+  const [fileKey, setFileKey] = useState(0);
 
   const choose = async (f: File | undefined) => {
     setError(null);
@@ -100,6 +108,7 @@ export function UploadDataset() {
       setName("");
       setSource("");
       setLicence("");
+      setFileKey((k) => k + 1);
       router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "The upload failed.");
@@ -112,11 +121,21 @@ export function UploadDataset() {
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="CSV file" hint="Up to 250 MB. Save Excel files as CSV (UTF-8) first.">
-          <input type="file" accept=".csv,.tsv,.txt,text/csv" disabled={busy} onChange={(e) => void choose(e.target.files?.[0])} className="text-[13px]" />
-        </Field>
+        <div className="flex min-w-0 flex-col gap-1.5 sm:col-span-2">
+          <p className="text-[13px] font-medium text-fg">CSV file</p>
+          <FileDrop
+            key={fileKey}
+            accept=".csv,.tsv,.txt,text/csv"
+            maxSize={MAX_BYTES}
+            typeHint="CSV"
+            compact
+            disabled={busy}
+            hint="Up to 250 MB. Save Excel files as CSV (UTF-8) first."
+            onFiles={(files) => void choose(files[0])}
+          />
+        </div>
         <Field label="Dataset name">
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} className={inputClass} placeholder="US SaaS founders, Nov 2026" disabled={busy} />
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} className={inputClass} placeholder="e.g. US SaaS founders" disabled={busy} />
         </Field>
         <Field label="Where it came from" hint="Which sites or lists, and how it was collected.">
           <textarea value={source} onChange={(e) => setSource(e.target.value)} maxLength={2000} className={textareaClass} disabled={busy} />
@@ -146,19 +165,14 @@ export function UploadDataset() {
                     <td className="px-3 py-1.5">{h || `Column ${i + 1}`}</td>
                     <td className="max-w-56 truncate px-3 py-1.5 text-fg-3">{picked.sample[i] ?? ""}</td>
                     <td className="px-3 py-1.5">
-                      <select
+                      <Select
                         value={mapping[String(i)] ?? "extra"}
-                        onChange={(e) => setTarget(i, e.target.value as DirectoryTarget)}
-                        className={`${inputClass} h-8`}
+                        onValueChange={(v) => setTarget(i, v as DirectoryTarget)}
+                        options={TARGET_OPTIONS}
                         aria-label={`Use ${h || `column ${i + 1}`} as`}
                         disabled={busy}
-                      >
-                        {DIRECTORY_FIELDS.map((f) => (
-                          <option key={f} value={f}>{DIRECTORY_FIELD_LABELS[f]}</option>
-                        ))}
-                        <option value="extra">Keep as extra</option>
-                        <option value="ignore">Leave out</option>
-                      </select>
+                        className="min-w-40"
+                      />
                     </td>
                   </tr>
                 ))}
@@ -166,7 +180,7 @@ export function UploadDataset() {
             </table>
           </div>
           <label className="flex items-start gap-2 text-[13px] text-fg-2">
-            <input type="checkbox" checked={keepBlocked} onChange={(e) => setKeepBlocked(e.target.checked)} className="mt-0.5" disabled={busy} />
+            <Checkbox checked={keepBlocked} onCheckedChange={setKeepBlocked} className="mt-0.5" disabled={busy} />
             <span>
               Keep people in the EU, EEA, UK or Switzerland, marked as blocked (never shown to customers). Untick to leave them out of the
               database altogether: they are counted, not stored, which saves space.
