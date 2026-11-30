@@ -336,10 +336,33 @@ Status: **proposal, not decided.** Nothing in sections 1–9 changes until the o
 
 | Where | What it does |
 |---|---|
-| **Each team member's Mac** | Full local copy of the workspace in SQLite: instant reads, works offline. Edits apply locally at once and queue for sync. Runs the heavy work: crawls (Crawl4AI, Crawlee), forecasts (StatsForecast, MLForecast, Chronos), AI drafting, the strategy engine. Python tools ship inside the app as a sidecar. Keys for bring-your-own-key providers live in the macOS Keychain. |
-| **Cloudflare Durable Object, one per workspace** | The source of truth. Holds the workspace's ordered change log in its built-in SQLite. Macs connect over a WebSocket; each change is checked (permissions, credits, rules), applied, then broadcast to the rest of the team. A Mac that was offline gets what it missed when it reconnects. |
-| **Cloudflare Workers** | Google sign-in and session tokens; the AI and paid-data proxy that holds our keys and meters credits; webhook inbox (Shopify, Polar, Resend, Meta) that queues events until the workspace's Durable Object processes them; short links, the first-party tracker, landing and booking pages; cron for anything that must happen at a set time. |
-| **Cloudflare R2** | Files (reports, uploaded CSVs, images) and nightly workspace snapshots for backup and fast first sync. |
+| **Each team member's Mac** | Full local copy of the workspace in SQLite: instant reads, works offline. Edits apply locally at once and queue for sync. Does all the work listed in 10.1a. Python tools and headless Chromium ship inside the app as sidecars. Keys for bring-your-own-key providers and the owner's own connections live in the macOS Keychain. |
+| **Cloudflare Durable Object, one per workspace** | The source of truth. Holds the workspace's ordered change log in its built-in SQLite. Macs connect over a WebSocket; each change is checked (permissions, credits, rules), applied, then broadcast to the rest of the team. A Mac that was offline gets what it missed when it reconnects. Hands out jobs (10.2, rule 3). |
+| **Cloudflare Workers** | Only the cloud jobs in 10.1b. They receive, store and forward; they do not compute. |
+| **Cloudflare R2** | Files (reports, uploaded CSVs, images), published landing pages as static files, and nightly workspace snapshots for backup and fast first sync. |
+
+### 10.1a Mac first: what runs on the Mac (owner, 2026-11-30)
+
+Offload as much as possible to the Mac. The test for keeping something in the cloud: it needs **a public URL, a secret we own, a clock that never sleeps, or a check the user can't fake.** Everything else runs locally:
+
+- **Research and data:** crawling and site audits, PageSpeed calls, web search, company and people lookups (OpenStreetMap, Overture via local DuckDB, GLEIF, SEC, NPI, Companies House), enrichment, email verification, duplicate matching and merge, lead scoring, CSV import and export.
+- **Numbers:** the metric layer, daily-fact roll-ups (including roll-ups of raw tracker and webhook events pulled from the cloud), forecasts and backtests, scenario planner, experiment statistics, profit by product, credit estimates before a run.
+- **AI work:** building prompts, choosing models, parsing and checking answers (Fact-ID citations), the strategist, Ask climbOS, drafting posts, emails and replies. Only the model call itself passes through the credit proxy; bring-your-own-key calls go straight from the Mac.
+- **Connections:** pulling from Search Console, GA4, Shopify, WooCommerce, Stripe, ad accounts and Livoform runs on the Mac with OAuth tokens kept in the Keychain. Store syncs, social posting and outreach sending happen from an online Mac.
+- **Content:** landing pages are built and rendered on the Mac and published to R2 as static files; images, video (ffmpeg) and PDFs are made locally; reports are generated locally.
+- **Search inside the app:** full-text search (SQLite FTS) and vector search (sqlite-vec) over the local copy.
+
+### 10.1b What stays in the cloud
+
+| Cloud job | Why it can't be on the Mac | How little it does |
+|---|---|---|
+| Workspace Durable Object | Teammates need one order of changes, and permissions, approvals and credits must be checked where the user can't tamper | Checks and stores changes; leases jobs; no heavy computing |
+| Sign-in | A check the user can't fake | Verifies the Google ID token and issues a short session token |
+| AI and paid-data proxy (included credits) | Our keys must stay secret | Adds our key, meters the call into the ledger, forwards; prompt and parsing stay on the Mac |
+| Webhook inbox (Shopify, Polar, Resend, Meta) | Needs a public URL that answers while Macs sleep | Verifies the signature, stores the raw event, replies 200; a Mac processes it |
+| Short links, tracker, published pages | Opened by strangers on the internet | Redirect, record the hit, serve the static file from R2 |
+| Opted-in email through Resend | Our Resend key and sending reputation | Sends messages the Mac has already composed and the owner approved |
+| Time-bound fallback | A clock that never sleeps | By default scheduled sends and posts wait for an online Mac. A workspace can switch on "send even when every Mac is asleep", which stores the needed connection tokens in the cloud, encrypted; only then does cloud cron send prepared items |
 
 Sync model: the server decides (as in Linear and Replicache), not every device merging on its own. Clients send changes; the Durable Object accepts or rejects them and fixes their order. Collaborative text that two people may edit at once (a post or email draft) uses Yjs inside one field.
 
@@ -348,7 +371,7 @@ Sync model: the server decides (as in Linear and Replicache), not every device m
 1. **The desktop app is untrusted.** Anyone can modify an app on their own Mac. Everything section 3 says deterministic code owns (money, permissions, approvals, external writes, idempotency keys, receipts) runs in the Durable Object or a Worker, never only in the app.
 2. **Included AI goes through the Worker proxy**, which meters each call into the credit ledger. Bring-your-own-key calls may go straight from the Mac and use no credits.
 3. **Jobs are claimed, not just run.** With several teammates online, the Durable Object leases each job (a crawl, a forecast) to one Mac, takes it back if that Mac goes quiet, and syncs the results to everyone. If no Mac is online, jobs wait.
-4. **Anything time-bound runs in the cloud:** scheduled sends and posts, monitors, follow-up reminders. Nobody's Mac may be awake.
+4. **Time-bound work runs on whichever Mac is online**, and the app says so ("3 scheduled posts wait for a Mac to come online"). Only workspaces that turn on the cloud fallback (10.1b) get sends while every Mac sleeps.
 5. **Forced updates instead of old-version support** (owner decision, 2026-11-30). The backend publishes a minimum app version; older apps are refused by the Durable Object and show only "Update climbOS to continue". There is no window where old clients are accepted, so the change format and database schema move together: when a release changes the schema, the Durable Object migrates the workspace and each updated app rebuilds its local copy from a fresh snapshot.
 6. **We are still a data processor.** Cloudflare holds every workspace's data, as Supabase would. No end-to-end encryption (the cloud must read data to run webhooks and scheduled sends); encryption at rest, per-workspace export and deletion, listed in the privacy policy.
 
@@ -367,17 +390,56 @@ Expected cost ?: Workers paid plan $5 a month plus Durable Object requests and s
 
 ### 10.4 App and distribution
 
-- Shell: **Electron or Tauri**, keeping the React UI and TypeScript code; a SwiftUI app would be a full rewrite. Python tools bundled as a sidecar.
+- Shell: **Tauri 2** (recommended), with **Electron as the fallback** if Tauri's sidecar handling becomes a problem. A SwiftUI app would be a full rewrite. Why Tauri: it uses macOS's own WebKit instead of shipping a second copy of Chromium, so the app is smaller and uses less memory, and the UI only has to work in Safari's engine because the app is Mac-only.
+- Processes:
+  - **UI:** the existing React components and design system in Tauri's web view. Next.js server components, server actions and API routes don't run in a desktop app, so the UI moves to plain React (Vite + a client router), and every server call becomes a call to the engine.
+  - **Engine:** one Node process (the TypeScript packages we already have) that owns the local SQLite, the sync client, the job runner and the connectors. The UI talks to it over a local channel.
+  - **Python tools, headless Chromium and DuckDB:** separate helper processes started only when a job needs them (10.4a).
+- The marketing site, pricing and `/demo` stay a website.
+
+### 10.4a Memory and quitting (owner, 2026-11-30)
+
+- **Quit means everything stops.** Quitting climbOS (⌘Q, the menu bar item's Quit, or logging out) stops the engine and every helper process: Python, Chromium, DuckDB, the sync connection and the menu bar item. The engine starts each helper in its own process group and stops the whole group, so nothing is left running and no memory stays in use after quitting. On next launch the app checks for leftover helper processes from a crash and stops them.
+- **Before stopping**, the engine saves pending changes and job checkpoints to SQLite and hands its job leases back to the workspace Durable Object, so a teammate's Mac can carry on at once instead of waiting for the lease to time out.
+- **Helpers start on demand and stop when idle**, even while the app is open: the Python tools after a few minutes with no job, Chromium when its crawl ends. An idle app is just the UI and the engine.
+- **Closing the window is not quitting.** With the last window closed, climbOS keeps running in the menu bar only while jobs are active, then quits on its own. A setting, "Keep climbOS running in the menu bar", keeps it open for teammates' jobs and scheduled sends (10.2, rule 4).
+- Memory targets for the benchmark ?: idle under 250 MB in total; each helper reports its memory in the details panel (10.5) so heavy jobs are visible.
 - **Direct download only** (Developer ID, hardened runtime, notarized DMG, the shell's own auto-updater). The Mac App Store sandbox blocks spawned Python processes and headless Chromium, so there is no App Store build.
 - Mac-only at first. Because the sync protocol is plain WebSocket plus SQLite, a **web app** (SQLite in WebAssembly) for Windows and phone users can follow later from the same React code.
 
-### 10.5 Risks and open questions
+### 10.5 Sync indicator (owner, 2026-11-30)
+
+Always visible: in the sidebar footer, and as a macOS menu bar item while the app runs without a window (10.4a). The status is always written out, never shown by colour alone.
+
+| State | What it says | Actions |
+|---|---|---|
+| Synced | "Synced · 2 min ago" | Open details |
+| Syncing | "Syncing 14 of 52 changes" or "Uploading report.pdf · 3.1 of 8 MB", with a progress bar | Pause |
+| Offline | "Offline · 6 changes saved on this Mac" | Retry now |
+| Retrying | "Can't reach climbOS · retrying in 20 s" (attempt count in details) | Retry now |
+| Needs attention | "1 change wasn't accepted": the item, the reason from the server ("Only owners can approve spend") | Open the item, Edit and retry, Discard |
+| Update required | "Update climbOS to keep syncing" (10.2, rule 5) | Update |
+| Signed out | "Sign in again to sync" | Sign in |
+
+**Details panel** (opens from the indicator): changes to send and to receive, each with a count and progress; file transfers, each with its own bar and retry; jobs on this Mac (for example "Site audit · page 34 of 80", "Forecast · 60%") with cancel; jobs waiting for a Mac; which teammates are online; last successful sync time and the last error in plain words.
+
+Rules:
+- **"Synced" only when the server has acknowledged every local change** and this Mac has everything the server has. Never optimistic.
+- **Retry is automatic** with growing waits (1 s, 2 s, 4 s … capped at 60 s, with jitter), restarts at once when the network or the Mac wakes, and **Retry now** skips the wait. Failed file transfers resume where they stopped and retry on their own.
+- **Nothing pending is ever dropped.** The outgoing queue is stored in local SQLite, survives quitting, crashes and restarts, and carries idempotency keys so a retried change is applied once.
+- A change the server refuses stays visible under "Needs attention" until the user edits or discards it; it is never rolled back silently.
+- Quitting with unsent changes is fine (they send on next launch); the app mentions it in a climbOS dialog only when a teammate is waiting on one of them, such as an approval request.
+- The same states drive a small badge on items in lists: "Saved on this Mac" until the server accepts the change.
+
+### 10.6 Risks and open questions
 
 | Item | Note |
 |---|---|
 | Sync engine is the biggest build | Evaluate **LiveStore** ? (open source, event-sourced SQLite, reported to have a Cloudflare Durable Object sync backend) before writing our own. Zero, PowerSync and ElectricSQL assume a Postgres server, which brings the middleman back. Building our own is several weeks of focused work. |
 | Durable Object size per workspace ? | Check the current storage limit per Durable Object; keep raw tracker events rolled up into daily facts (section 2, point 4) so workspaces stay small. |
-| Jobs stall when every Mac is asleep | Acceptable for crawls and forecasts; anything time-bound is already in the cloud (10.2, rule 4). |
+| Jobs stall when every Mac is asleep | Acceptable for crawls and forecasts; time-bound work waits too unless the workspace turns on the cloud fallback (10.1b). The indicator shows what is waiting. |
+| Connection tokens on Macs | Each workspace's OAuth tokens (Shopify, Google, Gmail) must reach whichever teammate's Mac runs a job. Share them through the workspace Durable Object encrypted to each member's device key ?, or have one "connection owner" Mac per connection. Decide before slice 5. |
+| Rate limits across Macs | Several Macs calling the same provider for one workspace can trip its limits; the job lease carries the workspace's rate budget. |
 | Mac-only shrinks the market | Web client later (10.4). |
 | Migration from the current build | The UI can stay; the data layer (Supabase queries, RLS, Graphile jobs) is replaced. Decide whether to switch before or after slice 2. |
 
