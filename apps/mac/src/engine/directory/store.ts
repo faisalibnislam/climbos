@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { join } from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import { lit, rows, type Duck } from "./duck";
-import { PROV_TYPE } from "./model";
+import { EMAILS_TYPE, PROV_TYPE } from "./model";
 
 // The Directory's people on this computer (docs/Plan.md 10.7, 10.17): Parquet
 // files under <data>/directory/people/v<N>/part=<country>/, one folder per
@@ -46,6 +46,8 @@ export const PEOPLE_COLUMNS = [
   ["other_phones", "varchar[]"],
   // Ids of records merged into this one.
   ["merged_ids", "bigint[]"],
+  // Every address the person has: source, kind (work, personal, role inbox) and verification.
+  ["emails", EMAILS_TYPE],
 ] as const;
 
 /** People per file block (see writeVersion). */

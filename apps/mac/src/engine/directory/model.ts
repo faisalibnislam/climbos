@@ -60,6 +60,9 @@ export const SHARED_CONTACT_FIELDS: readonly (readonly [string, MergeField])[] =
   ["email_status", "email_status"],
 ];
 
+/** Every address a person has (merged.ts keeps them all). */
+export const EMAILS_TYPE = "struct(email varchar, kind varchar, source varchar, status varchar)[]";
+
 export const PROV_TYPE = `struct(${MERGE_FIELDS.map((f) => `${f} varchar`).join(", ")})`;
 
 /** Company fields (companies.ts), with provenance like people. */
@@ -69,6 +72,8 @@ export const COMPANY_PROV_TYPE = `struct(${COMPANY_FIELDS.map((f) => `${f} varch
 
 /** Sources and their default trust (0-999); the owner can change any of them, and any dataset ("ds:<id>"). */
 export const DEFAULT_TRUST: Record<string, number> = {
+  // A company domain worked out from a business email address ("email:<source>"), below any real domain.
+  from_email: 20,
   edit: 90,
   workspace: 80,
   reacher: 75,
@@ -99,6 +104,7 @@ export const datasetSource = (id: string) => `ds:${id}`;
 /** The trust a source gets under `trust` (overrides), else the defaults. */
 export function trustOf(source: string, trust: Record<string, number>): number {
   if (trust[source] !== undefined) return trust[source]!;
+  if (source.startsWith("email:")) return trust.from_email ?? DEFAULT_TRUST.from_email!;
   if (source.startsWith("ds:")) return trust.dataset ?? DEFAULT_TRUST.dataset!;
   return trust[source] ?? DEFAULT_TRUST[source] ?? OTHER_TRUST;
 }
@@ -107,16 +113,23 @@ export function trustOf(source: string, trust: Record<string, number>): number {
  * The SQL macros that rank tokens, with the trust ranking baked in. Macros
  * live in the DuckDB instance's catalog, so every connection sees a change.
  */
-export function rankMacros(trust: Record<string, number>): string {
+export function rankMacros(trust: Record<string, number>, freeMail: readonly string[] = []): string {
   const all = { ...DEFAULT_TRUST, ...trust };
   const cases = Object.entries(all)
-    .filter(([k]) => k !== "dataset")
+    .filter(([k]) => k !== "dataset" && k !== "from_email")
     .map(([k, v]) => `when ${lit(k)} then ${Math.round(v)}`)
     .join(" ");
   return `
+-- What kind of address this is: a role inbox (info@, sales@...), a personal (free mail) one, or a work one.
+-- The one place to swap in the shared clean-up module's classification (packages/leads clean/).
+create or replace macro email_kind(e) as case when e is null then null
+  when regexp_full_match(split_part(e, '@', 1), '(info|sales|contact|contactus|contact-us|hello|hi|admin|administrator|support|office|enquiries|enquiry|inquiries|inquiry|team|marketing|hr|jobs|careers|recruiting|billing|accounts|accounting|finance|noreply|no-reply|donotreply|do-not-reply|help|helpdesk|service|services|customerservice|mail|email|webmaster|press|media|pr|reception|frontdesk|bookings|booking|reservations|orders|order|shop|store|general|newsletter|news|privacy|legal|compliance|security|abuse|postmaster|hostmaster|feedback|partners|partnerships|events|hello[0-9]*)') then 'role'
+  when free_mail_domain(split_part(e, '@', 2)) then 'personal' else 'work' end;
 -- Distinct values of a list, first occurrence first (list_distinct doesn't keep the order).
 create or replace macro list_ordered_distinct(l) as list_filter(l, (x, i) -> x is not null and list_position(l, x) = i);
-create or replace macro trust_of(s) as case s ${cases} else (case when starts_with(s, 'ds:') then ${Math.round(all.dataset ?? 50)} else ${OTHER_TRUST} end) end;
+create or replace macro trust_of(s) as case s ${cases} else (case when starts_with(s, 'email:') then ${Math.round(all.from_email ?? 20)} when starts_with(s, 'ds:') then ${Math.round(all.dataset ?? 50)} else ${OTHER_TRUST} end) end;
+-- Free and consumer mail providers (public.is_free_mail()): their domain is never a company's.
+create or replace macro free_mail_domain(d) as list_contains([${freeMail.length ? freeMail.map(lit).join(", ") : "''"}], d);
 create or replace macro tok_rank(tok, o) as {'v': split_part(tok, '|', 3) = '1', 't': trust_of(split_part(tok, '|', 1)), 'at': try_cast(split_part(tok, '|', 2) as bigint), 'o': o};
 -- The token a stored value had before provenance was kept: the person's first dataset, when they were created.
 create or replace macro legacy_tok(ds, created) as 'ds:' || coalesce(ds[1], 'legacy') || '|' || coalesce(epoch_ms(created), 0) || '|0|1|';
@@ -131,15 +144,15 @@ create or replace macro extra_of(x, pat) as case when x is null or x = '{}' then
 `;
 }
 
-export async function installRankMacros(c: DuckDBConnection, trust: Record<string, number>): Promise<void> {
-  await c.run(rankMacros(trust));
+export async function installRankMacros(c: DuckDBConnection, trust: Record<string, number>, freeMail: readonly string[] = []): Promise<void> {
+  await c.run(rankMacros(trust, freeMail));
 }
 
 /** A struct literal of tokens: `tok` for every field whose value (an expression per field) is present. */
-export function tokStruct(tok: string, present: (f: MergeField) => string | null): string {
+export function tokStruct(tok: string, present: (f: MergeField) => string | null, tokenOf: Partial<Record<MergeField, string>> = {}): string {
   return `{${MERGE_FIELDS.map((f) => {
     const p = present(f);
-    return `'${f}': ${p ? `case when ${p} is not null then ${tok} end` : "null::varchar"}`;
+    return `'${f}': ${p ? `case when ${p} is not null then ${tokenOf[f] ?? tok} end` : "null::varchar"}`;
   }).join(", ")}}::${PROV_TYPE}`;
 }
 
@@ -160,39 +173,77 @@ export function mergeGroupSql(input: string, opts: { extra?: [expr: string, name
   const pick = (f: MergeField) =>
     `arg_max(coalesce(${f}, ''), tok_rank(tk.${f}, -sk)) filter (where tk.${f} is not null) as v_${f},
     arg_max(tk.${f}, tok_rank(tk.${f}, -sk)) filter (where tk.${f} is not null) as p_${f}`;
+  const fields = MERGE_FIELDS.filter((f) => f !== "email" && f !== "email_status" && f !== "company_domain");
   return `
 select g, old_id, first_row,
-  ${MERGE_FIELDS.filter((f) => f !== "email_status").map((f) => `nullif(v_${f}, '') as ${f}`).join(", ")},
-  coalesce(nullif(v_email_status, ''), 'unverified') as email_status,
-  {${MERGE_FIELDS.map((f) => `'${f}': p_${f}`).join(", ")}}::${PROV_TYPE} as prov,
+  best.email as email,
+  ${fields.map((f) => `nullif(v_${f}, '') as ${f}`).join(", ")},
+  -- No company domain from any source (and not cleared): the business email's domain, marked as from the email.
+  coalesce(nullif(v_company_domain, ''), case when v_company_domain is null then email_co_domain end) as company_domain,
+  status_now as email_status,
+  {${MERGE_FIELDS.map((f) =>
+    f === "company_domain"
+      ? `'${f}': coalesce(p_${f}, case when email_co_domain is not null then 'email:' || split_part(coalesce(best.source, p_email), '|', 1) || '|' || split_part(coalesce(best.source, p_email), '|', 2) || '|0|1|' end)`
+      : f === "email"
+        ? `'email': case when best.email is not null then coalesce(best.source, p_email) end`
+        : `'${f}': p_${f}`,
+  ).join(", ")}}::${PROV_TYPE} as prov,
   region_blocked,
   case when strlen(extra_all) <= 4000 then extra_all else coalesce(extras[1], '{}') end as extra,
   coalesce(ds_all[1:100], []::varchar[]) as dataset_ids,
-  nullif(list_filter(emails_all, e -> e <> coalesce(nullif(v_email, ''), '')), []) as other_emails,
+  nullif(list_filter(list_transform(em, e -> e.email), e -> e <> coalesce(best.email, '')), []) as other_emails,
   case when v_phone = '' then null else nullif(list_filter(phones_all, p -> p <> coalesce(v_phone, '')), []) end as other_phones,
   nullif(list_filter(ids_all, i -> i <> old_id), []) as merged_ids,
+  -- Every address seen, with where it came from, what kind it is and whether it was verified.
+  nullif(list_transform(em, e -> {'email': e.email, 'kind': email_kind(e.email), 'source': e.source,
+    'status': case when e.email = best.email then status_now when list_contains(valid_emails, e.email) then 'valid' else 'unverified' end}), [])::${EMAILS_TYPE} as emails,
   created_at, old_updated, changed${extra.map(([, n]) => `, ${n}`).join("")}
 from (
-  select g.*, case when len(extras) is null or len(extras) = 0 then '{}' when len(extras) = 1 then extras[1]
-      else list_reduce(extras, (a, x) -> json_merge_patch(x, a)::varchar) end as extra_all
+  select m.*,
+    case when best.email is not null and (best.email = prev_email or prev_email is null) then coalesce(nullif(v_email_status, ''), 'unverified')
+      when list_contains(valid_emails, best.email) then 'valid' else 'unverified' end as status_now,
+    case when coalesce(best.email, em[1].email) is not null and not free_mail_domain(split_part(coalesce(best.email, em[1].email), '@', 2))
+      then split_part(coalesce(best.email, em[1].email), '@', 2) end as email_co_domain
   from (
-    select g,
-      coalesce(min(id) filter (where src = 'record'), min(id) filter (where src = 'row')) as old_id,
-      min(sk) filter (where src <> 'record') as first_row,
-      ${MERGE_FIELDS.map(pick).join(",\n      ")},
-      bool_or(region_blocked) as region_blocked,
-      list(extra order by sk) filter (where extra is not null and extra <> '{}') as extras,
-      list_ordered_distinct(flatten(list(dataset_ids order by sk) filter (where dataset_ids is not null))) as ds_all,
-      list_distinct(coalesce(flatten(list(other_emails) filter (where other_emails is not null)), []) || coalesce(list(email) filter (where email is not null and src <> 'change'), [])) as emails_all,
-      list_distinct(coalesce(flatten(list(other_phones) filter (where other_phones is not null)), []) || coalesce(list(phone) filter (where starts_with(phone, '+') and src <> 'change'), [])) as phones_all,
-      list_distinct(coalesce(flatten(list(merged_ids) filter (where merged_ids is not null)), []) || coalesce(list(id) filter (where id is not null and src = 'record'), [])) as ids_all,
-      min(created_at) as created_at,
-      max(updated_at) filter (where src = 'record') as old_updated,
-      count(*) filter (where src <> 'record') > 0 or count(*) filter (where src = 'record') > 1 as changed
-      ${extra.map(([e, n]) => `, ${e} as ${n}`).join("")}
-    from ${input}
-    group by g
-  ) g
+    select e.*,
+      -- The best address: verified, then a work address at the company's domain, then other work, then personal; never a role inbox.
+      list_sort(list_transform(list_filter(em, x -> email_kind(x.email) <> 'role'), (x, i) -> {
+        'a': case when list_contains(valid_emails, x.email) then 0 else 1 end,
+        'b': case when email_kind(x.email) = 'work' and split_part(x.email, '@', 2) = nullif(v_company_domain, '') then 0 else 1 end,
+        'c': case when email_kind(x.email) = 'work' then 0 else 1 end,
+        'i': i, 'email': x.email, 'source': x.source}))[1] as best
+    from (
+      select g.*, case when len(extras) is null or len(extras) = 0 then '{}' when len(extras) = 1 then extras[1]
+          else list_reduce(extras, (a, x) -> json_merge_patch(x, a)::varchar) end as extra_all,
+        -- Every address once, the best-sourced first.
+        list_filter(em_sorted, (x, i) -> list_position(list_transform(em_sorted, y -> y.email), x.email) = i) as em
+      from (
+        select g,
+          coalesce(min(id) filter (where src = 'record'), min(id) filter (where src = 'row')) as old_id,
+          min(sk) filter (where src <> 'record') as first_row,
+          ${MERGE_FIELDS.map(pick).join(",\n          ")},
+          bool_or(region_blocked) as region_blocked,
+          list(extra order by sk) filter (where extra is not null and extra <> '{}') as extras,
+          list_ordered_distinct(flatten(list(dataset_ids order by sk) filter (where dataset_ids is not null))) as ds_all,
+          list_sort(
+            coalesce(flatten(list(list_transform(emails, e -> {'r': tok_rank(e.source, 0), 'email': e.email, 'source': e.source})) filter (where emails is not null)), [])
+            || coalesce(list({'r': tok_rank(tk.email, -sk), 'email': email, 'source': tk.email}) filter (where email is not null and tk.email is not null), [])
+            || coalesce(flatten(list(list_transform(other_emails, e -> {'r': tok_rank(null::varchar, 0), 'email': e, 'source': null::varchar})) filter (where other_emails is not null)), []),
+            'DESC', 'NULLS LAST') as em_sorted,
+          list_distinct(coalesce(flatten(list(list_transform(list_filter(emails, e -> e.status = 'valid'), e -> e.email)) filter (where emails is not null)), [])
+            || coalesce(list(email) filter (where src = 'record' and email_status = 'valid' and email is not null), [])) as valid_emails,
+          min(email) filter (where src = 'record') as prev_email,
+          list_distinct(coalesce(flatten(list(other_phones) filter (where other_phones is not null)), []) || coalesce(list(phone) filter (where starts_with(phone, '+') and src <> 'change'), [])) as phones_all,
+          list_distinct(coalesce(flatten(list(merged_ids) filter (where merged_ids is not null)), []) || coalesce(list(id) filter (where id is not null and src <> 'change'), [])) as ids_all,
+          min(created_at) as created_at,
+          max(updated_at) filter (where src = 'record') as old_updated,
+          count(*) filter (where src <> 'record') > 0 or count(*) filter (where src = 'record') > 1 as changed
+          ${extra.map(([e, n]) => `, ${e} as ${n}`).join("")}
+        from ${input}
+        group by g
+      ) g
+    ) e
+  ) m
 )`;
 }
 
@@ -200,7 +251,7 @@ from (
 export function recordCandidates(relation: string, gExpr = "'i:' || id"): string {
   return `(select ${gExpr} as g, 0::bigint as sk, 'record' as src, id, ${MERGE_FIELDS.join(", ")},
     {${MERGE_FIELDS.map((f) => `'${f}': coalesce(prov.${f}, case when ${f} is not null${f === "email_status" ? " and email_status <> 'unverified'" : ""} then legacy_tok(dataset_ids, created_at) end)`).join(", ")}}::${PROV_TYPE} as tk,
-    region_blocked, extra, dataset_ids, other_emails, other_phones, merged_ids, created_at, updated_at
+    region_blocked, extra, dataset_ids, other_emails, other_phones, merged_ids, emails, created_at, updated_at
   from ${relation})`;
 }
 

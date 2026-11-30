@@ -8,7 +8,8 @@ import { lit, rows, runWithProgress, type QueryProgress } from "./duck";
 import { KeyIndexes, KEY_MACROS, keysSql } from "./keys";
 import { allLinkedIds, linkedIds, LINK_SQL, propagate, rewire, type MergedPerson } from "./links";
 import { AUTO_MERGE, companyPairs, MATCH_LIMITS, personPairs } from "./match";
-import { COMPANY_FIELDS, MERGE_FIELDS, mergeGroupSql, MODEL_SQL, PROV_TYPE, rankMacros, recordCandidates, token, type MergeField } from "./model";
+import { COMPANY_FIELDS, EMAILS_TYPE, MERGE_FIELDS, mergeGroupSql, MODEL_SQL, PROV_TYPE, rankMacros, recordCandidates, token, type MergeField } from "./model";
+import { freeMailFromDefinition } from "./normalise";
 import { PEOPLE_COLUMN_LIST, type DirectoryStore } from "./store";
 
 // The Directory's layers on this computer (docs/Plan.md 10.17; see model.ts):
@@ -62,8 +63,9 @@ export type ApplyResult = { applied: number; records: number; merged: number; un
 const BLOCKED = `[${[...BLOCKED_COUNTRIES].map(lit).join(", ")}]`;
 
 /** A person's stable key ('e:<email>' or 'l:<linkedin>'), the same on every Mac. */
-export const personKey = (p: { email: string | null; linkedin_url: string | null }) => (p.email ? `e:${p.email}` : p.linkedin_url ? `l:${p.linkedin_url}` : null);
-export const PERSON_KEY_SQL = "case when email is not null then 'e:' || email when linkedin_url is not null then 'l:' || linkedin_url end";
+export const personKey = (p: { email: string | null; linkedin_url: string | null; other_emails?: string[] | null }) =>
+  p.email ? `e:${p.email}` : p.linkedin_url ? `l:${p.linkedin_url}` : p.other_emails?.[0] ? `e:${p.other_emails[0]}` : null;
+export const PERSON_KEY_SQL = "case when email is not null then 'e:' || email when linkedin_url is not null then 'l:' || linkedin_url when other_emails[1] is not null then 'e:' || other_emails[1] end";
 
 /** Source rows: every imported row as it arrived (normalised), with the person it went to. */
 export const SOURCE_COLUMNS = `person_id, dataset_id, row, imported_at, ${MERGE_FIELDS.join(", ")}, tk, region_blocked, extra`;
@@ -74,7 +76,7 @@ export function mergedPeopleSql(groups: string, newId = "null::bigint", passthro
     full_name, first_name, last_name, title, company_name, company_domain, website, phone, linkedin_url, city, state, country,
     region_blocked or coalesce(list_contains(${BLOCKED}, country), false) as region_blocked, email_status, coalesce(extra, '{}') as extra, dataset_ids,
     coalesce(created_at, now()::timestamp) as created_at, case when changed or old_updated is null then now()::timestamp else old_updated end as updated_at,
-    prov, other_emails, other_phones, merged_ids${passthrough.map((x) => `, ${x}`).join("")}
+    prov, other_emails, other_phones, merged_ids, emails${passthrough.map((x) => `, ${x}`).join("")}
   from (${groups})`;
 }
 
@@ -83,7 +85,7 @@ const changeCandidates = (table: string) => `(select g, 0::bigint as sk, 'change
     ${MERGE_FIELDS.map((f) => `case when field = '${f}' then value end as ${f}`).join(", ")},
     {${MERGE_FIELDS.map((f) => `'${f}': case when field = '${f}' then tok end`).join(", ")}}::${PROV_TYPE} as tk,
     false as region_blocked, null::varchar as extra, null::varchar[] as dataset_ids, null::varchar[] as other_emails,
-    null::varchar[] as other_phones, null::bigint[] as merged_ids, null::timestamp as created_at, null::timestamp as updated_at
+    null::varchar[] as other_phones, null::bigint[] as merged_ids, null::${EMAILS_TYPE} as emails, null::timestamp as created_at, null::timestamp as updated_at
   from ${table})`;
 
 const EMPTY_CHANGES = "(select null::varchar as g, null::varchar as field, null::varchar as value, null::varchar as tok where false)";
@@ -95,6 +97,8 @@ export class DirectoryModel {
   readonly companies: CompanyStore;
   readonly sourceRoot: string;
   trust: Record<string, number> = {};
+  /** Free and consumer mail domains (public.is_free_mail()), never a company's domain. */
+  freeMail: string[] = [];
   private macros = "";
   private timer: ReturnType<typeof setInterval> | null = null;
   private applying: Promise<unknown> | null = null;
@@ -114,6 +118,8 @@ export class DirectoryModel {
     await db.exec(MODEL_SQL);
     await db.exec(LINK_SQL);
     const m = new DirectoryModel(store, db, log);
+    const def = (await db.query<{ d: string }>("select pg_get_functiondef('public.is_free_mail(text)'::regprocedure) as d")).rows[0]?.d ?? "";
+    m.freeMail = freeMailFromDefinition(def);
     await m.loadTrust();
     store.onPurge = (erased) => m.purge(erased);
     store.onDatasetDeleted = (id) => m.datasetDeleted(id);
@@ -124,7 +130,7 @@ export class DirectoryModel {
   async loadTrust(): Promise<Record<string, number>> {
     const r = await this.db.query<{ source: string; trust: number }>("select source, trust from public.directory_source_trust");
     this.trust = Object.fromEntries(r.rows.map((x) => [x.source, x.trust]));
-    const sql = rankMacros(this.trust) + KEY_MACROS;
+    const sql = rankMacros(this.trust, this.freeMail) + KEY_MACROS;
     if (sql !== this.macros) {
       const c = await this.store.duck.connect();
       try {
@@ -676,7 +682,7 @@ export class DirectoryModel {
           c,
           `copy (select *, hash(g) % ${buckets} as bucket from (
               select 'i:' || coalesce(a.root, s.person_id) as g, s.row as sk, 'row' as src, s.person_id as id, ${MERGE_FIELDS.map((f) => `s.${f}`).join(", ")}, s.tk,
-                s.region_blocked, s.extra, [s.dataset_id] as dataset_ids, null::varchar[] as other_emails, null::varchar[] as other_phones, null::bigint[] as merged_ids,
+                s.region_blocked, s.extra, [s.dataset_id] as dataset_ids, null::varchar[] as other_emails, null::varchar[] as other_phones, null::bigint[] as merged_ids, null::${EMAILS_TYPE} as emails,
                 s.imported_at as created_at, s.imported_at as updated_at
               from ${this.sourcesSql()} s left join m_alias a on a.id = s.person_id
               union all by name select * from ${changeCandidates("m_chg")}))
@@ -748,7 +754,7 @@ export class DirectoryModel {
     await this.allFieldChanges(c, am, roots);
     await c.run(`create or replace temp table m_old as select * from ${this.store.visibleSql()} where id in (select id from m_ids)`);
     const src = `(select 'i:' || coalesce(a.root, s.person_id) as g, s.row as sk, 'row' as src, s.person_id as id, ${MERGE_FIELDS.map((f) => `s.${f}`).join(", ")}, s.tk,
-        s.region_blocked, s.extra, [s.dataset_id] as dataset_ids, null::varchar[] as other_emails, null::varchar[] as other_phones, null::bigint[] as merged_ids,
+        s.region_blocked, s.extra, [s.dataset_id] as dataset_ids, null::varchar[] as other_emails, null::varchar[] as other_phones, null::bigint[] as merged_ids, null::${EMAILS_TYPE} as emails,
         s.imported_at as created_at, s.imported_at as updated_at
       from ${this.sourcesSql()} s left join m_alias a on a.id = s.person_id where coalesce(a.root, s.person_id) in (select id from m_ids))`;
     await c.run(`create or replace temp table m_new as ${mergedPeopleSql(mergeGroupSql(`(select * from ${src} union all by name select * from ${changeCandidates("m_chg")})`))}`);

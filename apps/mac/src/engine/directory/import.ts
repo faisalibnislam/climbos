@@ -7,7 +7,8 @@ import { lit, rows, runWithProgress } from "./duck";
 import { fillGeo, freeMailFromDefinition, normaliseSql, planColumns, prepareLookups } from "./normalise";
 import { csvChunks, dumpChunks, sqliteChunks, type Chunk, type Encoding, type SourceCursor, type SourceKind } from "./sources";
 import { dirBytes, PEOPLE_COLUMN_LIST, type DirectoryStore } from "./store";
-import { datasetSource, MERGE_FIELDS, mergeGroupSql, recordCandidates, token as makeToken, tokStruct } from "./model";
+import { datasetSource, EMAILS_TYPE, MERGE_FIELDS, mergeGroupSql, rankMacros, recordCandidates, token as makeToken, tokStruct } from "./model";
+import { KEY_MACROS } from "./keys";
 import { mergedPeopleSql, type DirectoryModel } from "./merged";
 
 // The Mac app's directory_import job (docs/Plan.md 10.14): the same
@@ -182,6 +183,9 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
       const def = (await db.query<{ d: string }>("select pg_get_functiondef('public.is_free_mail(text)'::regprocedure) as d")).rows[0]?.d ?? "";
       const supps = (await db.query<{ value: string }>("select value from public.outreach_platform_suppressions")).rows.map((r) => r.value);
       await prepareLookups(conn, freeMailFromDefinition(def), supps);
+      // The field-rule macros (model.ts), with the owner's trust ranking when the model is there.
+      if (deps.model) await deps.model.loadTrust();
+      else await conn.run(rankMacros({}, freeMailFromDefinition(def)) + KEY_MACROS);
 
       // ---------------------------------------------------------------- 1. read
       if (cp.phase === "read") {
@@ -590,10 +594,11 @@ export function mergeSql(
   const key = "case when email is not null then 'e:' || email else 'l:' || linkedin_url end";
   const tok = lit(opts.token);
   const ex = `(select 'i:' || id as g, * from ${store.peopleSql()} where true ${notErased})`;
-  const nw0 = `(select ${key} as k, email, ${FIELDS.map((f) => `${hide(f)} as ${f}`).join(", ")}, region_blocked, ${hide("extra")} as extra, ord
+  const nw0 = `(select ${key} as k, email, ${FIELDS.map((f) => `${hide(f)} as ${f}`).join(", ")}, coalesce(domain_from_email, false) as domain_from_email, region_blocked, ${hide("extra")} as extra, ord
     from read_parquet(${lit(staged)}) where reason is null)`;
   const nw = `(select coalesce('i:' || m.id, n.k) as g, n.* from ${nw0} n left join read_parquet(${lit(opts.keyMapFile)}) m on m.k = n.k)`;
-  const tk = tokStruct(tok, (f) => (f === "email_status" ? null : f));
+  // A company domain taken from the email address gets its own, lower-ranked source ("email:ds:<id>").
+  const tk = tokStruct(tok, (f) => (f === "email_status" ? null : f), { company_domain: `case when domain_from_email then ${lit(`email:${opts.token}`)} else ${tok} end` });
   const now = "now()::timestamp";
   const copyTo = (sql: string, out: string, extra = "") => `copy (${sql}) to ${lit(out)} (format parquet, compression zstd${extra})`;
   return {
@@ -620,14 +625,19 @@ select g from nk where n > 1 or starts_with(g, 'i:')`,
     singles: (out: string) =>
       copyTo(
         `-- People stored and not in this file: unchanged.
-select id, email, ${FIELDS.join(", ")}, region_blocked, email_status, extra, dataset_ids, created_at, updated_at, prov, other_emails, other_phones, merged_ids,
+select id, email, ${FIELDS.join(", ")}, region_blocked, email_status, extra, dataset_ids, created_at, updated_at, prov, other_emails, other_phones, merged_ids, emails,
   g, true as existed, 0::bigint as new_rows, false as new_blocked, true as keep_row
 from ${ex} e anti join dup_keys d on d.g = e.g
 union all by name
 -- New people listed once.
-select ${next} + ord as id, email, ${FIELDS.join(", ")}, region_blocked, 'unverified' as email_status, coalesce(extra, '{}') as extra,
-  [${ds}] as dataset_ids, ${now} as created_at, ${now} as updated_at, ${tk} as prov,
-  null::varchar[] as other_emails, null::varchar[] as other_phones, null::bigint[] as merged_ids,
+select ${next} + ord as id,
+  -- A role inbox (info@, sales@...) is kept among the addresses but never as the person's own.
+  case when email_kind(email) = 'role' then null else email end as email,
+  ${FIELDS.map((f) => (f === "email_domain" ? "case when email_kind(email) = 'role' then null else email_domain end as email_domain" : f)).join(", ")},
+  region_blocked, 'unverified' as email_status, coalesce(extra, '{}') as extra,
+  [${ds}] as dataset_ids, ${now} as created_at, ${now} as updated_at, struct_update(${tk}, email := case when email_kind(email) = 'role' then null else ${tok} end) as prov,
+  case when email_kind(email) = 'role' then [email] end as other_emails, null::varchar[] as other_phones, null::bigint[] as merged_ids,
+  case when email is not null then [{'email': email, 'kind': email_kind(email), 'source': ${tok}, 'status': 'unverified'}]::${EMAILS_TYPE} end as emails,
   g, false as existed, 1::bigint as new_rows, region_blocked as new_blocked, ${keepBlocked ? "true" : "not region_blocked"} as keep_row
 from ${nw} n anti join dup_keys d on d.g = n.g`,
         out,
