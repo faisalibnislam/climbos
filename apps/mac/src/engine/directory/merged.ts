@@ -520,7 +520,7 @@ export class DirectoryModel {
   async buildCompanies(c: DuckDBConnection): Promise<void> {
     await this.companyAlias(c);
     await this.companyChanges(c, null);
-    await this.companies.build(c, this.store.visibleSql(), "m_cchg", "m_calias");
+    await this.companies.build(c, this.store.visibleSql(), "m_cchg", "m_calias", this.store.manifest.totals.people);
   }
 
   // ------------------------------------------------------------------ after an import
