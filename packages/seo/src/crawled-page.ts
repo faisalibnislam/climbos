@@ -1,6 +1,7 @@
 // Copyright (c) 2026 the climbOS authors. Licensed under AGPL-3.0-or-later.
 
 import type { PageFetchClass } from "./classify-fetch";
+import type { PageContact } from "./contact";
 import type { PageLink } from "./page-analyzer";
 
 /** Everything the issue checks need about one fetched URL. */
@@ -37,6 +38,8 @@ export interface CrawledPage {
   imagesMissingAlt: number;
   links: PageLink[];
   inSitemap: boolean;
+  /** Contact details the page shows (empty for pages that weren't analysed). */
+  contact?: PageContact;
 }
 
 export interface DetectedIssue {

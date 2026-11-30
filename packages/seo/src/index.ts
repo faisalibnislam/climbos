@@ -10,10 +10,21 @@ export type {
   PageSpeed,
   AuditOptions,
   PageSpeedOptions,
+  BrokenLink,
+  PageContact,
 } from "./types";
+export { phoneDigits, phonesInText } from "./contact";
 export { createDnsHostCheck, normaliseSiteUrl } from "./url-policy";
 export { pinnedFetch } from "./pinned-fetch";
 export { auditSite, SiteAuditError, type SiteAuditErrorCode } from "./audit";
 export { pageSpeed } from "./pagespeed";
 export { ISSUES, type IssueCode } from "./issues";
 export { scoreSite, SEVERITY_WEIGHTS } from "./score";
+export {
+  pageSpeedReport,
+  parsePageSpeedReport,
+  type PageSpeedReport,
+  type SpeedCategory,
+  type SpeedFinding,
+  type SpeedItem,
+} from "./pagespeed-report";
