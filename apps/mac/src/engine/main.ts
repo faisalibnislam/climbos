@@ -83,6 +83,19 @@ let directory: LocalDirectory | null = null;
 
 let sync = new SyncController({ transport: null, pendingChanges: () => pending });
 
+// ---------------------------------------------------------------- native dialogs through the shell
+
+const pickRequests = new Map<string, (path: string | null) => void>();
+
+/** Asks the Tauri shell for its native Open panel; resolves with the chosen path, or null when cancelled. */
+function shellPickFile(title: string): Promise<string | null> {
+  const requestId = randomBytes(8).toString("hex");
+  return new Promise((resolve) => {
+    pickRequests.set(requestId, resolve);
+    process.stdout.write(`${JSON.stringify({ event: "pick_file", requestId, title, extensions: ["csv", "tsv", "txt", "sql", "gz", "db", "sqlite", "sqlite3", "xlsx", "json", "ndjson", "jsonl", "parquet"] })}\n`);
+  });
+}
+
 function deviceId(): string {
   if (team) return team.deviceId;
   if (existsSync(DEVICE_FILE)) return (JSON.parse(readFileSync(DEVICE_FILE, "utf8")) as { deviceId: string }).deviceId;
@@ -96,6 +109,16 @@ const rpc = serveRpc(
   process.stdout,
   {
     ping: () => "pong",
+    /** The shell's answer to a pick_file request. */
+    "pick_file.result": (p) => {
+      const { requestId, path } = (p ?? {}) as { requestId?: string; path?: string | null };
+      const resolve = requestId ? pickRequests.get(requestId) : undefined;
+      if (resolve) {
+        pickRequests.delete(requestId!);
+        resolve(path ?? null);
+      }
+      return null;
+    },
     status: () => status(),
     launch: () => launch,
     "sync.state": () => sync.current,
@@ -168,7 +191,8 @@ const rpc = serveRpc(
     /** A one-time address that opens the web app signed in as this computer's user. */
     "launch.url": (p) => {
       if (!server || !user) throw new Error("climbOS isn't ready yet.");
-      const next = String((p as { next?: string } | undefined)?.next ?? "/app");
+      // CLIMBOS_DEV_NEXT (development only) opens another page first.
+      const next = String((p as { next?: string } | undefined)?.next ?? process.env.CLIMBOS_DEV_NEXT ?? "/app");
       return `${server.baseUrl}/__climbos/launch?token=${server.newLaunchToken()}&next=${encodeURIComponent(next)}`;
     },
     shutdown: () => {
@@ -484,6 +508,8 @@ async function start(): Promise<void> {
   const storage = new LocalStorage(join(DATA_DIR, "storage"), keys.storageSecret);
   setLaunch({ step: "opening_workspace", detail: "Opening the directory" });
   directory = await openLocalDirectory({
+    // In the app, the shell shows the system's Open panel; run on its own, the engine falls back to AppleScript.
+    ...(process.env.CLIMBOS_SHELL === "tauri" ? { pickFile: () => shellPickFile("Choose contact data to import") } : {}),
     dataDir: DATA_DIR,
     pg,
     storageRoot: join(DATA_DIR, "storage"),
@@ -518,6 +544,14 @@ async function start(): Promise<void> {
   await cloud.install();
   // CLIMBOS_LAN=off (tests) leaves only the cloud path.
   if (process.env.CLIMBOS_LAN !== "off") await lan.start();
+  // For development and automated tests only: start a team without the first-run screen.
+  if (!team && process.env.CLIMBOS_DEV_TEAM === "start") {
+    const keys0 = localKeys();
+    team = newTeam(deviceId(), keys0.connectionsKey, keys0.unsubscribeSecret, process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY);
+    saveTeam(TEAM_FILE, team);
+    await pg.db.query("insert into climbos_team.devices (device_id, name, is_sender) values ($1, $2, true) on conflict (device_id) do nothing", [team.deviceId, DEVICE_NAME]);
+    lan.setTeam(team);
+  }
   if (!team) {
     setLaunch({ step: "needs_team", detail: "Start a new team, or join your team's" });
     await new Promise<void>((resolve) => (decideTeam = resolve));

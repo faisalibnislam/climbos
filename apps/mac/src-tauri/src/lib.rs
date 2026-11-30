@@ -82,6 +82,8 @@ fn start_engine(app: &AppHandle) -> Result<(), String> {
         .env("CLIMBOS_VERSION", app.package_info().version.to_string())
         // macOS: ~/Library/Application Support/app.climbos.climbOS; Windows: %APPDATA%\app.climbos.climbOS.
         .env("CLIMBOS_DATA_DIR", data_dir)
+        // Tells the engine it can ask this shell for native dialogs (pick_file below).
+        .env("CLIMBOS_SHELL", "tauri")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
@@ -100,6 +102,12 @@ fn start_engine(app: &AppHandle) -> Result<(), String> {
         for line in BufReader::new(stdout).lines() {
             match line {
                 Ok(l) => {
+                    if l.contains("\"pick_file\"") {
+                        if let Some(request) = pick_file_request(&l) {
+                            pick_file(handle.clone(), request);
+                            continue;
+                        }
+                    }
                     let _ = handle.emit("engine", l);
                 }
                 Err(_) => break,
@@ -177,6 +185,42 @@ fn stop_engine(app: &AppHandle) {
     stop_group(pid, true);
 }
 
+/// The engine asks for a native Open panel with `{"event":"pick_file","requestId":…,"title":…,"extensions":[…]}`.
+fn pick_file_request(line: &str) -> Option<(String, String, Vec<String>)> {
+    let v: serde_json::Value = serde_json::from_str(line).ok()?;
+    if v.get("event")?.as_str()? != "pick_file" {
+        return None;
+    }
+    let id = v.get("requestId")?.as_str()?.to_string();
+    let title = v.get("title").and_then(|t| t.as_str()).unwrap_or("Choose a file").to_string();
+    let exts = v
+        .get("extensions")
+        .and_then(|e| e.as_array())
+        .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
+    Some((id, title, exts))
+}
+
+/// Shows the system's Open panel (macOS now, Windows later) and sends the chosen path back to the engine.
+fn pick_file(app: AppHandle, (id, title, exts): (String, String, Vec<String>)) {
+    use tauri_plugin_dialog::DialogExt;
+    thread::spawn(move || {
+        let mut dialog = app.dialog().file().set_title(&title);
+        if !exts.is_empty() {
+            let refs: Vec<&str> = exts.iter().map(String::as_str).collect();
+            dialog = dialog.add_filter("Contact data", &refs);
+        }
+        let path = dialog.blocking_pick_file().and_then(|p| p.into_path().ok()).map(|p| p.display().to_string());
+        let reply = serde_json::json!({ "id": 0, "method": "pick_file.result", "params": { "requestId": id, "path": path } });
+        let state = app.state::<Engine>();
+        let mut guard = state.running.lock().unwrap();
+        if let Some(running) = guard.as_mut() {
+            let _ = writeln!(running.stdin, "{reply}");
+            let _ = running.stdin.flush();
+        }
+    });
+}
+
 #[tauri::command]
 fn engine_send(app: AppHandle, line: String) -> Result<(), String> {
     let state = app.state::<Engine>();
@@ -194,6 +238,7 @@ fn engine_restart(app: AppHandle) -> Result<(), String> {
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(Engine::default())
         .invoke_handler(tauri::generate_handler![engine_send, engine_restart])
         .setup(|app| {
