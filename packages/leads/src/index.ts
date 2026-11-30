@@ -12,6 +12,7 @@ export {
   searchOpenStreetMap,
   type Bbox,
   type FoundBusinesses,
+  type Locality,
   type SearchArea,
 } from "./osm";
 // Overture Maps Places: the SQL and mapping only. The worker runs the SQL with DuckDB.
@@ -25,6 +26,23 @@ export {
   type OvertureRow,
 } from "./overture";
 export { mergeCompanies } from "./merge";
+// Public registers for Find in the US: the NPI registry (healthcare organisations) and city licence data.
+export { buildNpiRequests, NPI_ATTRIBUTION, npiApplies, npiKindFor, parseNpiResponse, searchNpi } from "./npi";
+export {
+  buildLicenceQuery,
+  isLicenceDatasetUrl,
+  LICENCE_CITIES,
+  licenceApplies,
+  licenceCitiesFor,
+  licenceKindKey,
+  licenceMatchFor,
+  licenceTargets,
+  parseLicenceResponse,
+  searchLicences,
+  type LicenceCity,
+  type LicenceResult,
+} from "./licences";
+export { usLocalities, usStateCode, type UsLocality } from "./us-states";
 export { enrichFromWebsite } from "./website";
 export { guessEmails } from "./emails";
 export { detectTech } from "./tech";

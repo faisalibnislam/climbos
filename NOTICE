@@ -26,6 +26,11 @@ Ported:
   effect test, CUPED adjustment and sample ratio mismatch check (statistics.ts, inference.ts);
   from packages/sdk-js/src/util.ts the FNV-1a hashing and bucketing (hashing.ts).
 
+- leadgen, MIT, Copyright (c) 2026 Duke, https://github.com/Dukotah/leadgen
+  (licence text in packages/leads/LICENSE-leadgen). Adapted into packages/leads/src from
+  leadgen/sources.py: the NPI registry source (npi.ts), the Socrata and ArcGIS licence
+  sources and their column mapping (licences.ts), and the US state table (us-states.ts).
+
 Included data:
 - AFINN-165 sentiment lexicon by Finn Årup Nielsen, from the afinn-165 package 2.0.2, MIT,
   Copyright (c) 2016 Titus Wormer, https://github.com/words/afinn-165 (licence text in
@@ -38,6 +43,17 @@ Data read at run time (not stored in this repository):
   (packages/leads/src/overture.ts): CDLA-Permissive-2.0 (Meta, Microsoft, BrightQuery and others),
   Apache-2.0 (Foursquare: Copyright 2024 Foursquare Labs, Inc. All rights reserved.) and CC0-1.0
   (AllThePlaces). Read with DuckDB (MIT, https://duckdb.org) on the worker only.
+- NPPES NPI Registry, Centers for Medicare & Medicaid Services, US government public domain,
+  https://npiregistry.cms.hhs.gov/api-page (packages/leads/src/npi.ts; organisations only).
+- City business licence open data (packages/leads/src/licences.ts), each credited with its own
+  line: Texas Comptroller of Public Accounts, Active Sales Tax Permit Holders (public domain;
+  Austin, Dallas, Houston, San Antonio); City of Chicago, Business Licenses - Current Active
+  (City of Chicago Data Portal Terms of Use, with its required disclaimer); City of Los Angeles,
+  Listing of Active Businesses (CC0 1.0); City and County of San Francisco, Registered Business
+  Locations (ODC PDDL); City of Seattle, Active Business License Tax Certificate (public domain);
+  NYC Department of Consumer and Worker Protection, Issued Licenses (no licence stated on the
+  dataset); City and County of Denver, Active Business Licenses (provided as is under its use
+  constraints).
 
 Planned sources (see docs/Plan.md, section 4.3):
 - Postiz, AGPL-3.0, https://github.com/gitroomhq/postiz-app
