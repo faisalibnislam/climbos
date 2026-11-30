@@ -47,6 +47,9 @@ Owner to do:
 2. Polar is skipped for now. (Serper key added 2026-11-30.)
 3. Legal: fill `[LEGAL ENTITY NAME]` and `[POSTAL ADDRESS]` on the privacy and terms pages; legal review before managed sending.
 
+Owner to decide:
+- The local-first Mac app proposal (`docs/Plan.md` section 10): Mac app with local SQLite and jobs, one Cloudflare Durable Object per workspace for team sync, Workers for auth, AI credits, webhooks, links and cron; replaces Supabase and Fly if approved. Forced updates, no old-version support (owner, 2026-11-30). First step if approved: evaluate LiveStore against building our own sync.
+
 Still to build:
 - Design pass phase 2: work packages WP1–WP5 in `docs/design-audit.md`, following `DESIGN.md`.
 - Google Ads EU political-ads declaration; pruning stale `lead_import_batches`.
@@ -55,6 +58,8 @@ Still to build:
 - Check every `// verify:` mark (Polar, Meta/Google Ads, social networks, Livoform) against live docs before turning each on.
 
 ## Change log
+
+- 2026-11-30 — Plan only: `docs/Plan.md` section 10 proposes turning climbOS into a local-first Mac app on Cloudflare (Durable Object per workspace as source of truth, server-checked changes, job leases across teammates' Macs, Workers for auth, AI proxy, webhooks, links and cron, R2 for files and snapshots, forced app updates). Not decided; sections 1–9 unchanged.
 
 - 2026-12-01 — Merged to main (not deployed): data sources (GLEIF, Form D, NPI, city licences), workspace memory, Settings rework with autosave (and a fix: personal settings never saved because the upsert needed UPDATE on user_id), Make it happen with 31 playbooks (undo keeps contacts a journey emailed; undo totals counted from item states), custom controls and the native-UI lint rule, DESIGN.md and the design and code audits (`docs/design-audit.md`, `docs/code-audit.md`), foundations, the outreach engine (`docs/outreach.md`) and the inbox provider research (`docs/inbox-providers.md`). 1,856 tests pass.
 
