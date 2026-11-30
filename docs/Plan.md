@@ -330,7 +330,23 @@ Every question from the first review is now decided (section 1). What remains ne
 
 ## 10. Proposed: local-first Mac app on Cloudflare (2026-11-30)
 
-Status: **proposal, not decided.** Nothing in sections 1–9 changes until the owner approves it. The idea: climbOS becomes a Mac app that stores, calculates and runs its jobs on the user's own Mac, and Supabase, Fly.io and most of Vercel are replaced by a small Cloudflare backend for the things that must stay online. It is for paying customers, and workspaces have several team members, so sync between Macs is core, not optional.
+Status: **proposal, not decided.** Nothing in sections 1–9 changes until the owner approves it. The idea: climbOS becomes a Mac app that stores, calculates and runs its jobs on the user's own Mac, and Supabase, Fly.io and most of Vercel are replaced by a small Cloudflare backend for the things that must stay online. Workspaces have several team members, so sync between Macs is core, not optional.
+
+### 10.0 Internal use only (owner, 2026-11-30)
+
+The Mac app is **for our own team only, with no external customers.** That overrides earlier parts of section 10 written for paying customers, and removes a lot:
+
+| Drops out | Why |
+|---|---|
+| Credits, plans, Polar, the credit ledger, the AI proxy | We pay our own providers. AI and data keys are shared with the team through the workspace (encrypted, 10.6) and stored in each Mac's Keychain; the Mac calls providers directly. |
+| "The desktop app is untrusted" (10.2, rule 1) | Teammates are trusted. Roles and approvals are still checked in the Durable Object as a safety net, but there's no defence against a modified app. The product rule stays: nothing goes live without an owner's approval. |
+| Our own sign-in code | **Cloudflare Access** (free for up to 50 users ?) sits in front of every Worker; teammates sign in with Google, and the Worker trusts Access's token. |
+| Directory masking, reveal credits and paging caps (10.7) | Teammates may see the whole directory. See 10.7 for the simpler design. |
+| Demo requests, invite-only sign-up, public pricing, the admin console's customer tools | No outside users. The marketing site can stay up or go. |
+| Platform app reviews (Shopify, Meta, Google) | Our own stores and ad accounts: a Shopify custom app in each store, the Meta app in development mode with us as admins, and the Google OAuth app set to **Internal** if all teammates are on our Google Workspace domain ?, which needs no verification. (In Google's "testing" mode, refresh tokens expire after 7 days ?, so Internal is the one to use.) |
+| Multi-tenant hardening | Still one workspace per business (Livoform, Macloving, Folevi, Involets …), each its own Durable Object, but no tenant-isolation release blockers beyond that. |
+
+What stays the same: local-first SQLite on each Mac, the workspace Durable Object for team sync, the sync indicator, Mac-first work, the webhook inbox, links, tracker and published pages on Cloudflare, forced updates, quit behaviour and loading screens. Data-protection law still applies to the contacts we hold and to outreach (10.7), because we are the controller.
 
 ### 10.1 Shape
 
@@ -478,14 +494,16 @@ The owner plans a directory of over 100 million contacts. That can't follow the 
 | Where | Local SQLite on each Mac, synced through the workspace Durable Object (10.1) | Server-side only, never synced to a Mac |
 | How it's used | Read and edited locally | Searched through a Worker; results come back masked (no email or phone); **Add** copies the chosen records into the workspace, spends credits and reveals the fields |
 
-Directory design:
+Directory design (internal use, 10.0):
 - **Master copy: Parquet files on R2**, partitioned by country and region, sorted by industry and company domain, so a filtered search reads only a small part. About 15–30 GB compressed ?; R2 storage is $0.015 per GB-month with no egress fees ?, so under $1 a month to store.
-- **Query engine, recommended: DuckDB in a Cloudflare Container** ? (containers run beside R2 and are reached only through our Worker). Fits the Cloudflare-only setup and DuckDB is what the worker already uses for Overture.
-- **Alternative if search must be faster or busier:** one dedicated server running ClickHouse (Apache-2.0), roughly $50–100 a month ?. It's an exception to the no-servers-to-operate rule, so only if the benchmark needs it.
-- **The Worker in front** checks sign-in and plan, applies rate limits and per-workspace daily caps (so no one can page through the whole directory), masks fields, and logs every reveal.
-- **Text search** (names, titles, company names) uses a precomputed search index built when the directory is loaded, stored on R2 next to the Parquet files ?; structured filters (place, industry, size, title level) cover most searches.
-- **Updates:** each directory load is a new version on R2; records already added to a workspace keep their source and version, and "Refresh" re-checks them against the latest version for credits.
-- **Benchmark before committing** ?: 100M rows, p95 under 2 seconds for a filtered search, 20 searches at once, measured on DuckDB-in-container and ClickHouse.
+- **Searched on the Mac.** Since only teammates use it, there is nothing to hide and no server is needed: the engine runs DuckDB on the Mac and reads the Parquet files straight from R2 (read-only R2 credentials, shared like other team keys). A filtered search fetches only the partitions and columns it needs.
+- **Optional full local copy** for speed: a Mac with the disk space can download the whole directory (about 15–30 GB) and search it from its own SSD; the engine keeps it in step with new versions on R2. The sync indicator shows the download.
+- **Text search** (names, titles, company names) uses a search index built when the directory is loaded and stored on R2 next to the Parquet files ?; structured filters (place, industry, size, title level) cover most searches.
+- **Add** copies chosen records into the workspace, where they sync to the team like any other contact. No masking or credits.
+- **Updates:** each directory load is a new version on R2; records already added keep their source and version, and "Refresh" re-checks them against the latest version.
+- **Loading the data** (cleaning, matching, building Parquet and the index) runs on one Mac with DuckDB and uploads the result to R2.
+- **Benchmark before committing** ?: 100M rows, filtered search under 2 seconds at p95, reading from R2 over a normal office connection and from a local copy. If R2 reads are too slow, the local copy becomes the default.
+- The earlier customer-facing design (DuckDB in a Cloudflare Container or a ClickHouse server behind a Worker with masking and caps) is only needed if outside customers ever return.
 
 Rules for personal data at this scale:
 - A **global suppression list** (opt-outs, erasure requests, bounced and complained addresses) is checked on every search, every Add and every send, and its updates sync to every Mac, which removes or blocks suppressed records already copied into workspaces.
