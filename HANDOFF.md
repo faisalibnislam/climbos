@@ -14,7 +14,7 @@ climbOS is an open-source growth and marketing stack for small businesses, run a
 
 ## Current state
 
-**Live at https://climbos.app** (Vercel project `climbos`, pushes to `main` deploy production) on Supabase **climbos-prod** (`hseicaenjxcsitujchxv`). **climbos-dev** (`ypoutybzrovnotpscrll`) is for local work. Both databases have every migration through `20261201020000_leads_area.sql` (applied with `supabase db push`, `--include-all` when one sorts before an applied one). `pnpm -r typecheck`, `pnpm lint`, `pnpm vitest run` (138 files, 1,401 tests, including RLS and grant tests on PGlite, `tests/db.ts`) and `next build` all pass.
+**Live at https://climbos.app** (Vercel project `climbos`, pushes to `main` deploy production) on Supabase **climbos-prod** (`hseicaenjxcsitujchxv`). **climbos-dev** (`ypoutybzrovnotpscrll`) is for local work. Prod has every migration through `20261201030000_lead_search_cache_v5.sql`; dev also has `20261201040000_lead_search_cache_v6.sql` (web-result names, not yet deployed) (applied with `supabase db push`, `--include-all` when one sorts before an applied one). `pnpm -r typecheck`, `pnpm lint`, `pnpm vitest run` (138 files, 1,401 tests, including RLS and grant tests on PGlite, `tests/db.ts`) and `next build` all pass.
 
 App (`apps/web`, Next.js 16 with cacheComponents): public site and pricing, Google sign-in, onboarding, workspace shell, Overview, growth plan (crawl + PageSpeed), Measure (Search Console and GA4), Money and Forecast (Shopify, WooCommerce, Stripe), Leads (OpenStreetMap search, enrichment, companies, people, lists, CSV import, pipeline board, outreach), Partners, Journeys, Experiments, content calendar and social posting, landing pages (Puck), ads (Meta/Google, owner-approved spend, caps, guard), AI strategist (credits), customer insights, notifications, Connected accounts page, public API + MCP + webhooks, staff admin console (`/admin`).
 
@@ -58,6 +58,10 @@ Still to build:
 - Check every `// verify:` mark (Polar, Meta/Google Ads, social networks, Livoform) against live docs before turning each on.
 
 ## Change log
+
+- 2026-12-01 — Web-search names (committed, not deployed): Find named web results after the first part of the page title, so a Dallas search listed "Dallas, TX", "Dallas" and "Logistics Services in Dallas, TX, and the Surrounding Areas". `companyNameFromTitle` (`packages/leads/src/web-discovery.ts`) now scores each title part (spelled by the domain, short, not only the place, not a tagline or a list of services), drops a trailing place ("Averitt Dallas, TX" to "Averitt"), and falls back to `nameFromDomain` ("aitworldwide.com" to "AIT Worldwide"). Checked on a real Serper search: all six company results named correctly. Search cache bumped to v6 (`20261201040000`, on dev). Deploy needs the prod migration, a push and the worker.
+
+- 2026-12-01 — Find ranking deployed (worker v10, web on Vercel, cache v5 on prod): chain branches (OpenStreetMap brand/operator tags, Overture brand, a name seen 3+ times) and public bodies (.gov/.mil, USPS, "City of…", government tags) rank last with a "Chain" or "Public body" tag and are left out of Make it happen shortlists (`packages/leads/src/prospect-flags.ts`). Live Dallas logistics search: 45 results, the 9 flagged ones at 37–45.
 
 - 2026-11-30 — Plan 10.9–10.13: SQLite on the Mac and DuckDB for the directory (no Redis or Postgres); local AI by Mac memory tier (MLX or llama.cpp, Apple Foundation Models, the big Mac serves the team), with a golden-set quality gate and automatic cloud fallback; enrichment waterfall on the Mac with bulk registry datasets and lazy paid verification; cost rules (shared cache, prompt caching, Batch API, idle plugged-in Macs, cost ledger); scale rules and benchmarks.
 
