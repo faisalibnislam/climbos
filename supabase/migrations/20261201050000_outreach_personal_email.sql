@@ -2,21 +2,26 @@
 --
 -- Until now every address at a free/consumer mail provider (public.is_free_mail)
 -- was left out of outreach everywhere. The owner chose a narrower rule:
---   * US contacts: personal and sole-trader addresses may be added (the app
---     shows a "Personal email" warning).
---   * Everywhere else (UK, EU, Canada, Australia and the rest): only with the
---     contact's recorded consent (consent = 'opted_in'). In the UK and EU sole
---     traders count as individuals under the e-marketing rules, so they need
---     consent too. The pending legal review of outreach should confirm this.
+--   * Small businesses with no domain of their own (sole traders and the like,
+--     whose Gmail/Outlook address is their business address): allowed in every
+--     country (the app shows a "Personal email" warning). Owner decision: many
+--     small business owners have no custom email. In the UK and EU sole traders
+--     count as individuals under the e-marketing rules; the pending legal review
+--     of outreach must confirm this use.
+--   * A personal address of someone at a company that has its own domain:
+--     US contacts only, or anywhere with recorded consent (consent = 'opted_in').
 -- Work addresses are unaffected. Both functions below are the outreach engine's
 -- versions with only that one condition changed.
 
-create or replace function public.outreach_personal_allowed(country text, email text, consent text)
+create or replace function public.outreach_personal_allowed(country text, email text, consent text, company_domain text)
 returns boolean
 language sql immutable set search_path = ''
 as $$
   select not public.is_free_mail(email)
     or coalesce(consent, '') = 'opted_in'
+    -- A business with no domain of its own: its personal-provider address is its business address.
+    or nullif(btrim(coalesce(company_domain, '')), '') is null
+    or public.is_free_mail('x@' || company_domain)
     or upper(btrim(coalesce(country, ''))) in ('US', 'USA', 'UNITED STATES', 'UNITED STATES OF AMERICA')
 $$;
 
@@ -123,7 +128,7 @@ begin
       and c.kind = 'business'
       and c.email is not null
       and c.unsubscribed_at is null
-      and public.outreach_personal_allowed(co.country, c.email, c.consent::text)
+      and public.outreach_personal_allowed(co.country, c.email, c.consent::text, co.domain)
       and coalesce(c.email_status, 'unverified') <> 'invalid'
       and (not verified_only or c.email_status = 'valid')
       and not public.address_suppressed(ob.workspace_id, c.email)
@@ -234,7 +239,8 @@ begin
     or not public.outreach_personal_allowed(
       (select co.country from public.contacts c join public.companies co on co.id = c.company_id where c.id = i.contact_id),
       i.email,
-      (select c.consent::text from public.contacts c where c.id = i.contact_id))
+      (select c.consent::text from public.contacts c where c.id = i.contact_id),
+      (select co.domain from public.contacts c join public.companies co on co.id = c.company_id where c.id = i.contact_id))
     or exists (select 1 from public.contacts c where c.id = i.contact_id and c.unsubscribed_at is not null));
 
   select count(*) into n from public.outreach_items where batch_id = b;
