@@ -1,7 +1,10 @@
 // Directory import benchmark (docs/Plan.md 10.14 and 10.17): writes a
 // synthetic contact CSV, imports it through the Mac app's directory_import
 // job on PGlite and DuckDB, and reports rows/s, MB/s, time per step, peak
-// memory of the whole process and a few search timings.
+// memory of the whole process and a few search timings; then the merged-record
+// layers of Plan 10.17: a full rebuild from source rows, index and company
+// builds, single and 10k-batch key lookups, an incremental batch of edits,
+// Apollo-style searches with facets, and the disk taken by each layer.
 //
 //   node scripts/build-engine.mjs is not needed; bundle and run this file:
 //   npx esbuild src/engine/directory/bench.ts --bundle --platform=node --format=esm \
@@ -10,6 +13,8 @@
 //   ROWS=10000000 MEMORY=3GB node .bench/bench.mjs <work folder>
 
 import { createWriteStream, existsSync, mkdirSync, rmSync, statSync } from "node:fs";
+import { DirectoryModel } from "./merged";
+import { dirBytes } from "./store";
 import { join } from "node:path";
 import { guessDirectoryMapping } from "@climbos/leads/directory";
 import { JOBS_SCHEMA } from "../jobs";
@@ -28,6 +33,7 @@ const MIGRATIONS = process.env.MIGRATIONS ?? join(process.cwd(), "..", "..", "su
 
 const FIRST = ["James", "Mary", "John", "Patricia", "Robert", "Jennifer", "Michael", "Linda", "William", "Elizabeth", "David", "Barbara", "Richard", "Susan", "Joseph", "Jessica", "Thomas", "Sarah", "Ana María", "Seán"];
 const LAST = ["Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "Miller", "Davis", "Rodriguez", "Martinez", "O'Neill", "Lee", "Walker", "Hall", "Allen", "Young", "King", "Wright", "Scott", "Green"];
+const INDUSTRIES = ["Software", "Retail", "Finance", "Healthcare", "Construction", "Education", "Manufacturing"];
 const TITLES = ["CEO", "Founder", "VP Sales", "Head of Marketing", "Software Engineer", "Account Executive", "Operations Manager", "CFO", "Director of Growth", "Office Manager"];
 const PLACES = [
   ["Austin", "TX", "US"], ["Denver", "CO", "US"], ["New York", "NY", "United States"], ["Toronto", "ON", "Canada"], ["Sydney", "NSW", "Australia"],
@@ -37,7 +43,7 @@ const PLACES = [
 async function writeCsv(file: string, n: number): Promise<void> {
   const out = createWriteStream(file, { highWaterMark: 4 * 1024 * 1024 });
   const write = (s: string) => (out.write(s) ? Promise.resolve() : new Promise<void>((r) => out.once("drain", () => r())));
-  await write("First Name,Last Name,Email,Company,Website,Title,Phone,LinkedIn,City,State,Country,Source,Notes\n");
+  await write("First Name,Last Name,Email,Company,Website,Title,Phone,LinkedIn,City,State,Country,Source,Notes,Industry,Employees\n");
   let buf = "";
   for (let i = 0; i < n; i++) {
     // About 5% repeat an earlier person (a second source for them), 2% have no usable email.
@@ -49,7 +55,7 @@ async function writeCsv(file: string, n: number): Promise<void> {
     const email = i % 50 === 49 ? "n/a" : `${f.toLowerCase().replace(/[^a-z]/g, "")}.${l.toLowerCase().replace(/[^a-z]/g, "")}${p}@company${co}.com`;
     // Every 7th row has a quoted note; with MULTILINE (the default) it spans two lines, which makes DuckDB read a chunk on one thread.
     const notes = p % 7 === 0 ? (process.env.MULTILINE === "0" ? `"Met at ""Expo"", follow up in Q3"` : `"Met at ""Expo"", follow up\nin Q3"`) : "";
-    buf += `${f},${l},${email},Company ${co} Inc,https://www.company${co}.com,${TITLES[p % TITLES.length]},(512) 555-${String(p % 10000).padStart(4, "0")},${p % 3 === 0 ? `https://www.linkedin.com/in/${f.toLowerCase().replace(/[^a-z]/g, "")}-${p}` : ""},${city},${state},${country},list-${p % 5},${notes}\n`;
+    buf += `${f},${l},${email},Company ${co} Inc,https://www.company${co}.com,${TITLES[p % TITLES.length]},(512) 555-${String(p % 10000).padStart(4, "0")},${p % 3 === 0 ? `https://www.linkedin.com/in/${f.toLowerCase().replace(/[^a-z]/g, "")}-${p}` : ""},${city},${state},${country},list-${p % 5},${notes},${INDUSTRIES[co % INDUSTRIES.length]},${[8, 40, 150, 400, 900, 3000, 8000, 20000][co % 8]}\n`;
     if (buf.length > 1_000_000) {
       await write(buf);
       buf = "";
@@ -61,7 +67,7 @@ async function writeCsv(file: string, n: number): Promise<void> {
 
 async function main() {
   mkdirSync(work, { recursive: true });
-  const csv = join(work, `people-${ROWS}${process.env.MULTILINE === "0" ? "-oneline" : ""}.csv`);
+  const csv = join(work, `people-v2-${ROWS}${process.env.MULTILINE === "0" ? "-oneline" : ""}.csv`);
   if (!existsSync(csv)) {
     const t = Date.now();
     await writeCsv(csv, ROWS);
@@ -84,13 +90,14 @@ async function main() {
   const ws = (await call("rpc/create_workspace", { ws_name: "Bench", ws_slug: "bench" })) as string;
   const duck = await openDuck({ tempDir: join(work, "directory", "tmp"), memoryLimit: process.env.MEMORY });
   const store = new DirectoryStore(join(work, "directory"), duck);
-  const overrides = directoryRpcOverrides({ pg, store });
+  const model = await DirectoryModel.open(store, pg.db, { info: (m, x) => console.log(`  [model] ${m} ${JSON.stringify(x ?? {})}`), warn: console.warn });
+  const overrides = directoryRpcOverrides({ pg, store, model });
   const baseline = process.memoryUsage().rss;
   peak = baseline;
   console.log(`DuckDB: memory_limit ${duck.memoryLimit}, ${duck.threads} threads; engine RSS before import ${(baseline / 1e6).toFixed(0)} MB`);
 
   const pv = (await call("rpc/climbos_directory_preview", { path: csv }, overrides)) as { headers: string[] };
-  const task = makeLocalDirectoryImport({ db: pg.db, store, storageRoot: join(work, "storage"), log: { info: () => {}, warn: console.warn } });
+  const task = makeLocalDirectoryImport({ db: pg.db, store, storageRoot: join(work, "storage"), log: { info: () => {}, warn: console.warn }, model });
   // TWICE=1 imports the same file again as a second dataset: every row then matches someone stored (the worst case for merging).
   for (let pass = 1; pass <= (process.env.TWICE ? 2 : 1); pass++) {
   console.log(`-- import ${pass}${pass === 2 ? " (same file again: every row matches someone stored)" : ""}`);
@@ -99,11 +106,16 @@ async function main() {
   const stages: { stage: string; at: number }[] = [];
   const t0 = Date.now();
   let lastDetail = "";
+  const finishSteps: { what: string; at: number }[] = [];
   const watch = setInterval(() => {
     void pg.db.query<{ p: { stage: string; detail: string } }>("select progress as p from public.directory_jobs where id = $1", [job_id]).then((r) => {
       const p = r.rows[0]?.p;
       if (!p) return;
       if (stages.at(-1)?.stage !== p.stage) stages.push({ stage: p.stage, at: Date.now() });
+      if (p.stage === "Finishing") {
+        const what = p.detail.replace(/ · .*$/, "").replace(/[\d,]+/g, "N").replace(/\(N of N\)/, "");
+        if (finishSteps.at(-1)?.what !== what) finishSteps.push({ what, at: Date.now() });
+      }
       if (p.detail !== lastDetail && Date.now() % 10 < 2) console.log(`  ${p.stage}: ${p.detail}`);
       lastDetail = p.detail;
     });
@@ -116,6 +128,8 @@ async function main() {
   console.log(`rows ${j.progress.rows_read}, new ${j.progress.inserted}, merged ${j.progress.merged}, blocked ${j.progress.blocked}, unusable ${j.progress.invalid}`);
   console.log(`total ${total.toFixed(1)} s: ${Math.round(j.progress.rows_read! / total).toLocaleString("en-GB")} rows/s, ${(bytes / 1e6 / total).toFixed(0)} MB/s`);
   stages.forEach((s, i) => console.log(`  ${s.stage}: ${(((stages[i + 1]?.at ?? Date.now()) - s.at) / 1000).toFixed(1)} s`));
+  finishSteps.forEach((s, i) => console.log(`    finish step "${s.what}": ${(((finishSteps[i + 1]?.at ?? Date.now()) - s.at) / 1000).toFixed(1)} s`));
+  finishSteps.length = 0;
   console.log(`peak RSS ${(peak / 1e9).toFixed(2)} GB (engine + PGlite + DuckDB), directory on disk ${(store.manifest.bytes / 1e9).toFixed(2)} GB for ${store.manifest.totals.people.toLocaleString("en-GB")} people`);
   }
 
@@ -130,10 +144,76 @@ async function main() {
     const r = (await call("rpc/directory_search", body, overrides)) as unknown[];
     console.log(`${label}: ${r.length} hits in ${Date.now() - t} ms`);
   }
+  const timed = async <T>(label: string, fn: () => Promise<T>): Promise<T> => {
+    const t = Date.now();
+    const r = await fn();
+    console.log(`${label}: ${((Date.now() - t) / 1000).toFixed(2)} s`);
+    return r;
+  };
+  console.log("-- merged-record layers (Plan 10.17)");
+  const c = await model.connect();
+  try {
+    const people = store.manifest.totals.people;
+    await timed(`key indexes, full build (${people.toLocaleString("en-GB")} people, ${KeyIndexesBuckets(people)} buckets)`, () => model.indexes.build(c, store.visibleSql(), people));
+    console.log(`  index rows: ${JSON.stringify(model.indexes.manifest!.rows)}`);
+    await timed("merged companies, full build", () => model.buildCompanies(c));
+    console.log(`  companies: ${model.companies.manifest.companies.toLocaleString("en-GB")}`);
+    const sample = (await c.runAndReadAll(`select email, phone from ${store.visibleSql()} using sample 20000 rows`)).getRowObjectsJS() as { email: string | null; phone: string | null }[];
+    const emails = sample.flatMap((x) => (x.email ? [x.email] : []));
+    const times: number[] = [];
+    for (const e of emails.slice(0, 50)) {
+      const t = performance.now();
+      await model.indexes.lookup(c, "email", [e]);
+      times.push(performance.now() - t);
+    }
+    times.sort((a, b) => a - b);
+    console.log(`single email lookup: median ${times[25]!.toFixed(1)} ms, p95 ${times[47]!.toFixed(1)} ms (50 lookups)`);
+    const batch = [...emails.slice(0, 5000), ...Array.from({ length: 5000 }, (_, i) => `nobody${i}@nowhere${i}.com`)];
+    const hits = await timed("10,000-key email batch lookup (5,000 known)", () => model.indexes.lookup(c, "email", batch));
+    console.log(`  found ${hits.size.toLocaleString("en-GB")}`);
+    const phones = [...new Set(sample.flatMap((x) => (x.phone ? [x.phone] : [])))].slice(0, 10_000);
+    const ph = await timed(`${phones.length.toLocaleString("en-GB")}-key phone batch lookup`, () => model.indexes.lookup(c, "phone", phones));
+    console.log(`  found ${ph.size.toLocaleString("en-GB")} phones`);
+  } finally {
+    c.closeSync();
+  }
+  // An incremental batch: 1,000 edits from the team.
+  const edits = (await (async () => {
+    const cc = await model.connect();
+    try {
+      return (await cc.runAndReadAll(`select email from ${store.visibleSql()} where email is not null using sample 1000 rows`)).getRowObjectsJS() as { email: string }[];
+    } finally {
+      cc.closeSync();
+    }
+  })()).map((x, i) => ({ record_key: `e:${x.email}`, kind: "edit" as const, field: "title", value: `Edited title ${i}`, source: "edit" }));
+  await model.addChanges(edits);
+  const applied = await timed("incremental batch of 1,000 edits (delta, indexes, companies, links)", () => model.applyPending());
+  console.log(`  ${JSON.stringify(applied)}; deltas ${store.manifest.delta?.length}, version unchanged at v${store.manifest.version}`);
+  await timed("full rebuild of merged people from source + change rows (then indexes and companies)", () =>
+    model.rebuild({ onProgress: (st, d) => process.env.VERBOSE && console.log(`  ${st}: ${d}`) }),
+  );
+  for (const [label, body] of [
+    ["apollo search: no filters + 4 facets", { ws, limit: 25, facets: ["country", "seniority", "department", "employees_band"] }],
+    ["apollo search: title include + country + employees band", { ws, limit: 25, person: { titles: { include: ["sales", "growth"] }, countries: ["US"] }, company: { employees: { bands: ["51-200", "201-500"] } } }],
+    ["apollo search: keywords + industry + facets", { ws, limit: 25, keywords: "mary", company: { industries: { include: ["software"] } }, facets: ["industry", "state"] }],
+    ["apollo search: sort by employees, page 1", { ws, limit: 50, sort: { field: "employees", dir: "desc" } }],
+  ] as const) {
+    const t = Date.now();
+    const r = (await call("rpc/climbos_directory_search", body, overrides)) as { total: number; people: unknown[]; tookMs: number };
+    console.log(`${label}: ${r.people.length} of ${r.total.toLocaleString("en-GB")} in ${Date.now() - t} ms`);
+  }
   clearInterval(mem);
   console.log(`peak RSS including searches ${(peak / 1e9).toFixed(2)} GB`);
+  const root = join(work, "directory");
+  for (const d of ["people", "delta", "source", "index", "companies"]) console.log(`disk ${d}: ${(dirBytes(join(root, d)) / 1e9).toFixed(2)} GB`);
   duck.close();
   await pg.close();
+}
+
+function KeyIndexesBuckets(people: number): number {
+  let b = 16;
+  while (b < 4096 && people / b > 60_000) b *= 2;
+  return b;
 }
 
 void main();

@@ -7,7 +7,7 @@ import { CompanyStore, COMPANY_KEY_SQL } from "./companies";
 import { lit, rows, runWithProgress, type QueryProgress } from "./duck";
 import { KeyIndexes, KEY_MACROS, keysSql } from "./keys";
 import { allLinkedIds, linkedIds, LINK_SQL, propagate, rewire, type MergedPerson } from "./links";
-import { AUTO_MERGE, companyPairs, MATCH_LIMITS, personPairs } from "./match";
+import { AUTO_MERGE, companyPairs, MATCH_LIMITS, NEAR_MATCH_MAX_SCOPE, personPairs } from "./match";
 import { COMPANY_FIELDS, EMAILS_TYPE, MERGE_FIELDS, mergeGroupSql, MODEL_SQL, PROV_TYPE, rankMacros, recordCandidates, token, type MergeField } from "./model";
 import { freeMailFromDefinition } from "./normalise";
 import { PEOPLE_COLUMN_LIST, type DirectoryStore } from "./store";
@@ -292,11 +292,17 @@ export class DirectoryModel {
    */
   async resolvePeople(c: DuckDBConnection, keys: readonly string[]): Promise<Map<string, number>> {
     const out = new Map<string, number>();
+    const wanted = new Set(keys);
     const emails = [...new Set(keys.filter((k) => k.startsWith("e:")).map((k) => k.slice(2)))];
     const links = [...new Set(keys.filter((k) => k.startsWith("l:")).map((k) => k.slice(2)))];
     const ids = [...new Set(keys.filter((k) => k.startsWith("i:")).map((k) => Number(k.slice(2))).filter(Number.isSafeInteger))];
     if (!emails.length && !links.length && !ids.length) return out;
     const people = this.store.visibleSql();
+    const fill = async (table: string, type: string, values: readonly (string | number)[]) => {
+      await c.run(`create or replace temp table ${table} (v ${type})`);
+      for (let i = 0; i < values.length; i += 5000)
+        await c.run(`insert into ${table} values ${values.slice(i, i + 5000).map((v) => `(${typeof v === "number" ? v : lit(v)})`).join(",")}`);
+    };
     let where: string;
     if (this.indexes.ready) {
       const cand = new Set<number>(ids);
@@ -304,28 +310,33 @@ export class DirectoryModel {
       const slugs = links.map((l) => `linkedin.com/in/${l.split("/in/")[1] ?? ""}`);
       for (const v of (await this.indexes.lookup(c, "social", slugs)).values()) v.forEach((x) => cand.add(x));
       if (!cand.size) return out;
-      where = `id in (${[...cand].join(", ")})`;
+      await fill("rp_ids", "bigint", [...cand]);
+      where = "id in (select v from rp_ids)";
     } else {
-      const el = emails.length ? emails.map(lit).join(", ") : "null";
-      const ll = links.length ? links.map(lit).join(", ") : "null";
-      where = `email in (${el}) or list_has_any(coalesce(other_emails, []), [${el}]::varchar[]) or linkedin_url in (${ll})${ids.length ? ` or id in (${ids.join(", ")})` : ""}`;
+      await fill("rp_emails", "varchar", emails);
+      await fill("rp_links", "varchar", links);
+      await fill("rp_ids", "bigint", ids);
+      where = `email in (select v from rp_emails) or linkedin_url in (select v from rp_links) or id in (select v from rp_ids)
+        or (other_emails is not null and list_has_any(other_emails, (select coalesce(list(v), []) from rp_emails)))`;
     }
-    const found = await rows<{ id: number; email: string | null; other_emails: string[] | null; linkedin_url: string | null }>(
-      c,
-      `select id, email, other_emails, linkedin_url from ${people} where ${where} order by id`,
-    );
-    const set = (k: string, id: number) => {
-      if (!out.has(k)) out.set(k, id);
-    };
-    for (const p of found) {
-      if (p.email) set(`e:${p.email}`, p.id);
-      for (const e of p.other_emails ?? []) set(`e:${e}`, p.id);
-      if (p.linkedin_url) set(`l:${p.linkedin_url}`, p.id);
-      set(`i:${p.id}`, p.id);
+    try {
+      const found = await rows<{ id: number; email: string | null; other_emails: string[] | null; linkedin_url: string | null }>(
+        c,
+        `select id, email, other_emails, linkedin_url from ${people} where ${where} order by id`,
+      );
+      const set = (k: string, id: number) => {
+        if (wanted.has(k) && !out.has(k)) out.set(k, id);
+      };
+      for (const p of found) {
+        if (p.email) set(`e:${p.email}`, p.id);
+        for (const e of p.other_emails ?? []) set(`e:${e}`, p.id);
+        if (p.linkedin_url) set(`l:${p.linkedin_url}`, p.id);
+        set(`i:${p.id}`, p.id);
+      }
+      return out;
+    } finally {
+      await c.run("drop table if exists rp_ids; drop table if exists rp_emails; drop table if exists rp_links");
     }
-    // Only the keys asked for.
-    for (const k of [...out.keys()]) if (!keys.includes(k)) out.delete(k);
-    return out;
   }
 
   private async applyBatch(limit: number, onProgress?: (detail: string) => void): Promise<ApplyResult> {
@@ -537,7 +548,7 @@ export class DirectoryModel {
         const m = this.indexes.manifest;
         if (!m || m.appends >= 16 || scopeN > total * 0.3) {
           opts.onProgress(`Building key indexes for ${total.toLocaleString("en-GB")} people`, 0);
-          await this.indexes.build(c, people, total, (d, t, ix) => opts.onProgress(`Building key indexes: ${ix.replace("_", " + ")} (${d + 1} of ${t})`, (d / t) * 40));
+          await this.indexes.build(c, people, total, (d, t, ix) => opts.onProgress(`Building key indexes: ${ix.replace("_", " + ")} (${Math.min(d + 1, t)} of ${t})`, (d / t) * 40));
         } else {
           opts.onProgress(`Adding ${scopeN.toLocaleString("en-GB")} people to the key indexes`, 10);
           await this.indexes.append(c, "m_scope");
@@ -551,7 +562,9 @@ export class DirectoryModel {
         }
         // 3. Duplicates under other keys.
         opts.onProgress(`Looking for the same people under other keys (${scopeN.toLocaleString("en-GB")} new or changed)`, 55);
-        const pairs = await personPairs(c, this.indexes, "m_scope", people);
+        const near = scopeN <= NEAR_MATCH_MAX_SCOPE;
+        if (!near) this.log.info("directory: near-match pass skipped for a batch this large", { people: scopeN });
+        const pairs = await personPairs(c, this.indexes, "m_scope", people, { near });
         const sep = await this.separated();
         const keyRows = await rows<{ id: number; key: string | null }>(
           c,
@@ -714,7 +727,7 @@ export class DirectoryModel {
         await this.store.switchTo(c, dir);
         if (this.store.manifest.pending_erase.length || (this.store.manifest.pending_erase_ids ?? []).length) await this.store.purgeErased();
         opts.onProgress("Building indexes", "Key indexes", 82);
-        await this.indexes.build(c, this.store.visibleSql(), this.store.manifest.totals.people, (d, t, ix) => opts.onProgress("Building indexes", `Key indexes: ${ix.replace("_", " + ")} (${d + 1} of ${t})`, 82 + (d / t) * 8));
+        await this.indexes.build(c, this.store.visibleSql(), this.store.manifest.totals.people, (d, t, ix) => opts.onProgress("Building indexes", `Key indexes: ${ix.replace("_", " + ")} (${Math.min(d + 1, t)} of ${t})`, 82 + (d / t) * 8));
         opts.onProgress("Building indexes", "Merged companies", 91);
         await this.buildCompanies(c);
         await this.db.query("insert into climbos_local.directory_applied (change_id, record_key, resolved) select id, record_key, true from public.directory_changes on conflict (change_id) do update set resolved = true");

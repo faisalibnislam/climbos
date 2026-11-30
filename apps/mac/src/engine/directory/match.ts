@@ -18,6 +18,10 @@ const MAX_SHARED = 20;
 /** At most this many candidates per record and per run (the review list is for people to read). */
 const PER_RECORD = 3;
 const MAX_REVIEW = 5000;
+/** Pairs handed back per run (sure ones first); the rest are found by the next run over the same people. */
+const MAX_PAIRS = 200_000;
+/** Near matches compare names within each company; above this many new or changed people that pass waits for a smaller batch. */
+export const NEAR_MATCH_MAX_SCOPE = 2_000_000;
 
 export type Pair = { a: number; b: number; score: number; reasons: string[] };
 
@@ -33,7 +37,7 @@ const RULES: { ix: IndexName; score: number; reason: string; needsName?: boolean
  * and changed records) and everyone, from the indexes. `people` is the
  * current people relation (for names and to skip records that are gone).
  */
-export async function personPairs(c: DuckDBConnection, idx: KeyIndexes, scope: string, people: string): Promise<Pair[]> {
+export async function personPairs(c: DuckDBConnection, idx: KeyIndexes, scope: string, people: string, opts: { near?: boolean } = {}): Promise<Pair[]> {
   await c.run(`create or replace temp table mp_scope as select * from ${scope}`);
   await c.run(`create or replace temp table mp_keys as select * from ${keysSql("mp_scope")} where k is not null`);
   await c.run("create or replace temp table mp_pairs (a bigint, b bigint, score double, reason varchar)");
@@ -51,7 +55,7 @@ export async function personPairs(c: DuckDBConnection, idx: KeyIndexes, scope: s
   }
   // Near matches: people at the same company domain with similar names (not caught above).
   await c.run(`create or replace temp table mp_k as select k, id from mp_keys where ix = 'domain'`);
-  const dom = await idx.relationFor(c, "domain", "mp_k");
+  const dom = opts.near === false ? null : await idx.relationFor(c, "domain", "mp_k");
   if (dom) {
     await c.run(`insert into mp_pairs
       with peers as (select i.k, i.id from ${dom} i semi join mp_k q on q.k = i.k),
@@ -68,15 +72,19 @@ export async function personPairs(c: DuckDBConnection, idx: KeyIndexes, scope: s
     c,
     `with live as (select id, name_key(coalesce(full_name, concat_ws(' ', first_name, last_name))) as nk from ${people}
                    where id in (select a from mp_pairs union select b from mp_pairs)),
+     live2 as (select id, company_domain as cd from ${people} where id in (select a from mp_pairs union select b from mp_pairs) and company_domain is not null),
      scored as (
       select p.a, p.b, p.score, p.reason from mp_pairs p join live la on la.id = p.a join live lb on lb.id = p.b
       where p.reason <> 'Same phone and a similar name' or (la.nk is not null and lb.nk is not null and jaro_winkler_similarity(la.nk, lb.nk) >= 0.9)),
+     -- A shared phone and name at two different companies is likely a switchboard or a namesake: review, not merge.
+     conflict as (select a, b from mp_pairs p join live2 la on la.id = p.a join live2 lb on lb.id = p.b where la.cd <> lb.cd and p.reason <> 'Same social profile'),
      combined as (
-      select a, b, least(0.99, max(score) + 0.03 * (count(distinct reason) - 1)) as score, list(distinct reason order by reason) as reasons
+      select a, b, least(case when (a, b) in (select (a, b) from conflict) then 0.85 else 0.99 end, max(score) + 0.03 * (count(distinct reason) - 1)) as score,
+        list(distinct reason order by reason) as reasons
       from scored group by a, b)
      select * from combined where score >= ${REVIEW}
      qualify row_number() over (partition by a order by score desc, b) <= ${PER_RECORD}
-     order by score desc, a, b`,
+     order by score desc, a, b limit ${MAX_PAIRS}`,
   );
   await c.run("drop table if exists mp_scope; drop table if exists mp_keys; drop table if exists mp_pairs; drop table if exists mp_k");
   return out;

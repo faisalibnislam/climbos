@@ -217,12 +217,13 @@ from (
     select e.*,
       -- The best address (owner, 2026-11-30): verified work, then work (the address that fits the name best, then the
       -- company's own domain), then sole trader, then personal; never a role inbox.
-      list_sort(list_transform(list_filter(em, x -> email_class(x.email, nullif(v_company_domain, ''), nullif(v_company_name, '')) <> 'role'), (x, i) -> {
+      case when len(em) = 1 then (case when email_role(em[1].email) then null else {'a': 0, 'b': 0, 'c': 0.0, 'd': 0, 'i': 1, 'email': em[1].email, 'source': em[1].source} end)
+      else list_sort(list_transform(list_filter(em, x -> email_class(x.email, nullif(v_company_domain, ''), nullif(v_company_name, '')) <> 'role'), (x, i) -> {
         'a': case when email_class(x.email, nullif(v_company_domain, ''), nullif(v_company_name, '')) = 'work' and list_contains(valid_emails, x.email) then 0 else 1 end,
         'b': case email_class(x.email, nullif(v_company_domain, ''), nullif(v_company_name, '')) when 'work' then 0 when 'sole_trader' then 1 else 2 end,
         'c': -email_name_fit(x.email, nullif(v_first_name, ''), coalesce(nullif(v_last_name, ''), nullif(v_full_name, ''))),
         'd': case when split_part(x.email, '@', 2) = nullif(v_company_domain, '') then 0 else 1 end,
-        'i': i, 'email': x.email, 'source': x.source}))[1] as best
+        'i': i, 'email': x.email, 'source': x.source}))[1] end as best
     from (
       select g.*, case when len(extras) is null or len(extras) = 0 then '{}' when len(extras) = 1 then extras[1]
           else list_reduce(extras, (a, x) -> json_merge_patch(x, a)::varchar) end as extra_all,
