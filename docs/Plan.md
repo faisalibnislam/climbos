@@ -328,6 +328,59 @@ Every question from the first review is now decided (section 1). What remains ne
 6. **Trademark policy** for the climbOS name and logo.
 7. **Switch-over** of climbos.app from the earlier prototype, including what its users are told.
 
+## 10. Proposed: local-first Mac app on Cloudflare (2026-11-30)
+
+Status: **proposal, not decided.** Nothing in sections 1–9 changes until the owner approves it. The idea: climbOS becomes a Mac app that stores, calculates and runs its jobs on the user's own Mac, and Supabase, Fly.io and most of Vercel are replaced by a small Cloudflare backend for the things that must stay online. It is for paying customers, and workspaces have several team members, so sync between Macs is core, not optional.
+
+### 10.1 Shape
+
+| Where | What it does |
+|---|---|
+| **Each team member's Mac** | Full local copy of the workspace in SQLite: instant reads, works offline. Edits apply locally at once and queue for sync. Runs the heavy work: crawls (Crawl4AI, Crawlee), forecasts (StatsForecast, MLForecast, Chronos), AI drafting, the strategy engine. Python tools ship inside the app as a sidecar. Keys for bring-your-own-key providers live in the macOS Keychain. |
+| **Cloudflare Durable Object, one per workspace** | The source of truth. Holds the workspace's ordered change log in its built-in SQLite. Macs connect over a WebSocket; each change is checked (permissions, credits, rules), applied, then broadcast to the rest of the team. A Mac that was offline gets what it missed when it reconnects. |
+| **Cloudflare Workers** | Google sign-in and session tokens; the AI and paid-data proxy that holds our keys and meters credits; webhook inbox (Shopify, Polar, Resend, Meta) that queues events until the workspace's Durable Object processes them; short links, the first-party tracker, landing and booking pages; cron for anything that must happen at a set time. |
+| **Cloudflare R2** | Files (reports, uploaded CSVs, images) and nightly workspace snapshots for backup and fast first sync. |
+
+Sync model: the server decides (as in Linear and Replicache), not every device merging on its own. Clients send changes; the Durable Object accepts or rejects them and fixes their order. Collaborative text that two people may edit at once (a post or email draft) uses Yjs inside one field.
+
+### 10.2 Rules this forces
+
+1. **The desktop app is untrusted.** Anyone can modify an app on their own Mac. Everything section 3 says deterministic code owns (money, permissions, approvals, external writes, idempotency keys, receipts) runs in the Durable Object or a Worker, never only in the app.
+2. **Included AI goes through the Worker proxy**, which meters each call into the credit ledger. Bring-your-own-key calls may go straight from the Mac and use no credits.
+3. **Jobs are claimed, not just run.** With several teammates online, the Durable Object leases each job (a crawl, a forecast) to one Mac, takes it back if that Mac goes quiet, and syncs the results to everyone. If no Mac is online, jobs wait.
+4. **Anything time-bound runs in the cloud:** scheduled sends and posts, monitors, follow-up reminders. Nobody's Mac may be awake.
+5. **Forced updates instead of old-version support** (owner decision, 2026-11-30). The backend publishes a minimum app version; older apps are refused by the Durable Object and show only "Update climbOS to continue". There is no window where old clients are accepted, so the change format and database schema move together: when a release changes the schema, the Durable Object migrates the workspace and each updated app rebuilds its local copy from a fresh snapshot.
+6. **We are still a data processor.** Cloudflare holds every workspace's data, as Supabase would. No end-to-end encryption (the cloud must read data to run webhooks and scheduled sends); encryption at rest, per-workspace export and deletion, listed in the privacy policy.
+
+### 10.3 What it replaces
+
+| Today (sections 1 and 4) | Proposed |
+|---|---|
+| Supabase Postgres + RLS | SQLite on each Mac + SQLite inside each workspace's Durable Object. One Durable Object per workspace isolates tenants by design; RLS tests become permission tests on the change handler. |
+| Supabase Auth (Google) | Google sign-in handled by a Worker that issues our own tokens (`jose`), or Better Auth (MIT) on Workers + D1 |
+| Supabase Realtime | The workspace WebSocket |
+| Supabase Storage | R2 |
+| Fly.io worker + Graphile Worker | Jobs run on team members' Macs, leased by the Durable Object; Cloudflare cron for scheduled work |
+| Vercel (app and API) | Mac app; Workers for public pages, links, tracker and webhooks; the marketing site can stay on Vercel or move to Cloudflare |
+
+Expected cost ?: Workers paid plan $5 a month plus Durable Object requests and storage and R2 storage; likely under $15 a month early on, against roughly $30–60 a month for Supabase Pro and Fly today. The larger cost is engineering time, not hosting.
+
+### 10.4 App and distribution
+
+- Shell: **Electron or Tauri**, keeping the React UI and TypeScript code; a SwiftUI app would be a full rewrite. Python tools bundled as a sidecar.
+- **Direct download only** (Developer ID, hardened runtime, notarized DMG, the shell's own auto-updater). The Mac App Store sandbox blocks spawned Python processes and headless Chromium, so there is no App Store build.
+- Mac-only at first. Because the sync protocol is plain WebSocket plus SQLite, a **web app** (SQLite in WebAssembly) for Windows and phone users can follow later from the same React code.
+
+### 10.5 Risks and open questions
+
+| Item | Note |
+|---|---|
+| Sync engine is the biggest build | Evaluate **LiveStore** ? (open source, event-sourced SQLite, reported to have a Cloudflare Durable Object sync backend) before writing our own. Zero, PowerSync and ElectricSQL assume a Postgres server, which brings the middleman back. Building our own is several weeks of focused work. |
+| Durable Object size per workspace ? | Check the current storage limit per Durable Object; keep raw tracker events rolled up into daily facts (section 2, point 4) so workspaces stay small. |
+| Jobs stall when every Mac is asleep | Acceptable for crawls and forecasts; anything time-bound is already in the cloud (10.2, rule 4). |
+| Mac-only shrinks the market | Web client later (10.4). |
+| Migration from the current build | The UI can stay; the data layer (Supabase queries, RLS, Graphile jobs) is replaced. Decide whether to switch before or after slice 2. |
+
 ## Sources checked
 
 - Resend acceptable use policy: https://resend.com/legal/acceptable-use
