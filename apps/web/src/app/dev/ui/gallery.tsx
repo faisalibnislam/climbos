@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { Segmented } from "@/components/ui/segmented";
+import { Patterns } from "./patterns";
 import {
   Button,
   Card,
@@ -48,7 +50,7 @@ const countries = ["United Kingdom", "United States", "Germany", "France", "Spai
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid gap-3 border-b border-line py-4 last:border-0 md:grid-cols-[10rem_1fr] md:items-start">
-      <p className="pt-1.5 text-xs font-medium text-fg-2">{label}</p>
+      <p className="pt-1.5 text-meta font-medium text-fg-2">{label}</p>
       <div className="flex min-w-0 flex-wrap items-start gap-3">{children}</div>
     </div>
   );
@@ -57,10 +59,34 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 export function Gallery() {
   const confirm = useConfirm();
   const [submitted, setSubmitted] = useState<string>("");
+  const [theme, setTheme] = useState("system");
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-8 md:px-6">
-      <h1 className="text-xl">climbOS controls</h1>
-      <p className="mt-1 text-[13px] text-fg-2">Every control in each state. Internal and development-only.</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-page-title">climbOS controls and patterns</h1>
+          <p className="mt-1 text-body text-fg-2">Every control in each state, and the page patterns. Internal and development-only.</p>
+        </div>
+        <Segmented
+          aria-label="Theme"
+          value={theme}
+          onValueChange={(t) => {
+            setTheme(t);
+            if (t === "system") delete document.documentElement.dataset.theme;
+            else document.documentElement.dataset.theme = t;
+          }}
+          options={[
+            { value: "light", label: "Light" },
+            { value: "dark", label: "Dark" },
+            { value: "system", label: "System" },
+          ]}
+        />
+      </div>
+
+      <h2 className="mt-8 text-title">Page patterns</h2>
+      <Patterns />
+
+      <h2 className="mt-8 text-title">Controls</h2>
 
       <Card className="mt-6 px-5">
         <Row label="Buttons and input">
@@ -70,6 +96,7 @@ export function Gallery() {
           <Button variant="danger">Delete…</Button>
           <Button variant="destructive">Delete</Button>
           <Button disabled>Disabled</Button>
+          <Button pending>Pending</Button>
           <input className={`${inputClass} w-48`} placeholder="Text input" />
         </Row>
         <Row label="Select">
@@ -113,8 +140,8 @@ export function Gallery() {
             label="Add feedback"
             className="w-full max-w-md"
             tabs={[
-              { value: "one", label: "Add one", content: <p className="text-[13px] text-fg-2">One piece of feedback at a time.</p> },
-              { value: "many", label: "Import many", content: <p className="text-[13px] text-fg-2">Paste rows or drop a CSV.</p> },
+              { value: "one", label: "Add one", content: <p className="text-ui text-fg-2">One piece of feedback at a time.</p> },
+              { value: "many", label: "Import many", content: <p className="text-ui text-fg-2">Paste rows or drop a CSV.</p> },
             ]}
           />
         </Row>
@@ -156,7 +183,7 @@ export function Gallery() {
             <MenuItem tone="danger">Delete</MenuItem>
           </DropdownMenu>
           <ContextMenu
-            className="grid h-16 w-56 place-items-center rounded-card border border-dashed border-line-3 text-xs text-fg-3"
+            className="grid h-16 w-56 place-items-center rounded-card border border-dashed border-line-3 text-meta text-fg-2"
             menu={
               <>
                 <MenuItem>Open</MenuItem>
@@ -188,7 +215,7 @@ export function Gallery() {
           <Tooltip content="Copies the link to this page">
             <Button variant="ghost">Hover for a tooltip</Button>
           </Tooltip>
-          <span className="inline-flex items-center gap-1.5 text-[13px] text-fg-2">
+          <span className="inline-flex items-center gap-1.5 text-ui text-fg-2">
             Info tip <InfoTip>A short explanation of a term.</InfoTip>
           </span>
           <Pill>Coming soon</Pill>
@@ -196,10 +223,10 @@ export function Gallery() {
           <Pill tone="warn">Medium effort</Pill>
         </Row>
         <Row label="Disclosure">
-          <Disclosure summary={<span className="text-[13px] font-medium">Advanced options</span>} className="w-80" panelClassName="pt-2 text-[13px] text-fg-2">
+          <Disclosure summary={<span className="text-ui font-medium">Advanced options</span>} className="w-80" panelClassName="pt-2 text-ui text-fg-2">
             Hidden until opened. Fields inside still post with the form.
           </Disclosure>
-          <Disclosure defaultOpen summary={<span className="text-[13px] font-medium">Open by default</span>} className="w-80" panelClassName="pt-2 text-[13px] text-fg-2">
+          <Disclosure defaultOpen summary={<span className="text-ui font-medium">Open by default</span>} className="w-80" panelClassName="pt-2 text-ui text-fg-2">
             Shown straight away.
           </Disclosure>
         </Row>
@@ -241,7 +268,7 @@ export function Gallery() {
             </div>
             <div className="flex items-center gap-3 sm:col-span-2">
               <Button type="submit">Submit</Button>
-              <code className="min-w-0 break-all text-xs text-fg-3">{submitted}</code>
+              <code className="min-w-0 break-all text-meta text-fg-2">{submitted}</code>
             </div>
           </form>
         </Row>
