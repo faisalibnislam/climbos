@@ -15,6 +15,8 @@ climbOS is an open-source growth and marketing stack for small businesses, run a
 
 ## Current state
 
+**Web app paused (2026-11-30, owner):** climbos.app serves only the landing site (home, pricing, Request a demo, privacy, terms). App pages, admin, sign-in, API docs and the app's API are off (`apps/web/src/lib/site-mode.ts`, `APP_PAUSED = true`; flip it to bring the app back). Still served because outsiders rely on them: published pages `/p`, tracked links `/l`, tracking `/t`, unsubscribe `/u`, and provider webhooks. All Supabase data is kept for the move into the Mac app. Demo requests still save to Supabase (`request_demo`), but with the admin console off they are only visible in the Supabase dashboard until the Mac app's Admin area exists. The Fly worker and Reacher are scaled to zero. The Mac app is being built in `apps/mac` (`docs/Plan.md` section 10).
+
 **Live at https://climbos.app** (Vercel project `climbos`, pushes to `main` deploy production) on Supabase **climbos-prod** (`hseicaenjxcsitujchxv`). **climbos-dev** (`ypoutybzrovnotpscrll`) is for local work. Both databases have every migration through `20261201040000_lead_search_cache_v6.sql` (applied with `supabase db push`, `--include-all` when one sorts before an applied one). `pnpm -r typecheck`, `pnpm lint`, `pnpm vitest run` (138 files, 1,401 tests, including RLS and grant tests on PGlite, `tests/db.ts`) and `next build` all pass.
 
 App (`apps/web`, Next.js 16 with cacheComponents): public site and pricing, Google sign-in, onboarding, workspace shell, Overview, growth plan (crawl + PageSpeed), Measure (Search Console and GA4), Money and Forecast (Shopify, WooCommerce, Stripe), Leads (OpenStreetMap search, enrichment, companies, people, lists, CSV import, pipeline board, outreach), Partners, Journeys, Experiments, content calendar and social posting, landing pages (Puck), ads (Meta/Google, owner-approved spend, caps, guard), AI strategist (credits), customer insights, notifications, Connected accounts page, public API + MCP + webhooks, staff admin console (`/admin`).
@@ -60,6 +62,8 @@ Still to build:
 - Check every `// verify:` mark (Polar, Meta/Google Ads, social networks, Livoform) against live docs before turning each on.
 
 ## Change log
+
+- 2026-11-30 — Paused the web app: landing site only (`site-mode.ts`, proxy redirects app pages to `/` and answers 404 on the app's API; header and menu drop Sign in). Tests: `site-mode.test.ts`, `proxy.test.ts`.
 
 - 2026-11-30 — Plan 10.18: Cloudflare cost estimate from the current pricing pages: about $7–22 a month (typically about $10) for 2–5 people and 300M contacts; Workers Paid $5 base, R2 storage the main variable.
 

@@ -5,11 +5,13 @@ import { IconArrowRight } from "@/components/icons";
 import { ButtonLink } from "@/components/ui";
 import { currentUser } from "@/lib/supabase/server";
 import { supabaseConfigured } from "@/lib/supabase/env";
+import { APP_PAUSED } from "@/lib/site-mode";
 
 // The public pages are static; only these small holes check who is signed in,
 // so a returning customer sees "Open climbOS" instead of "Sign in" and "Request a demo".
 async function signedIn(): Promise<boolean> {
-  if (!supabaseConfigured()) return false;
+  // Nobody can be signed in while the web app is paused.
+  if (APP_PAUSED || !supabaseConfigured()) return false;
   try {
     return Boolean(await currentUser());
   } catch (e) {
@@ -27,9 +29,11 @@ function SignedOutHeader() {
   return (
     <>
       {/* On phones Sign in lives in the menu, so the bar keeps the logo, the one action and the menu button. */}
-      <Link href="/sign-in" className={`${siteLinkClass} max-md:hidden`}>
-        Sign in
-      </Link>
+      {!APP_PAUSED && (
+        <Link href="/sign-in" className={`${siteLinkClass} max-md:hidden`}>
+          Sign in
+        </Link>
+      )}
       <ButtonLink href="/demo" size="sm">
         Request a demo
       </ButtonLink>
@@ -73,6 +77,7 @@ async function MenuInner() {
 
 /** The sign-in (or Open climbOS) row of the phone menu. */
 export function MenuAuth() {
+  if (APP_PAUSED) return null;
   return (
     <Suspense fallback={signInRow}>
       <MenuInner />
