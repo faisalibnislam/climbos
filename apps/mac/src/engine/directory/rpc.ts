@@ -13,6 +13,7 @@ import { countryCode, domainFrom, normaliseEmail, normaliseLinkedIn, normalisePh
 import { INDEXES, normaliseKeySql, type IndexName } from "./keys";
 import { stampKeys } from "./links";
 import { MERGE_FIELDS, COMPANY_FIELDS, DEFAULT_TRUST } from "./model";
+import { searchOverrides, type AddMatchingTask } from "./search";
 import { personKey, type DirectoryModel } from "./merged";
 
 // The Directory's RPCs in the Mac app (supabase/migrations/20261130140000_directory.sql),
@@ -67,6 +68,11 @@ type Person = {
 const maskEmail = (e: string | null) => (!e || e.indexOf("@") < 1 ? null : `${e[0]}•••@${e.split("@")[1]}`);
 
 export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOverride> {
+  return directoryRpc(deps).rpc;
+}
+
+/** The overrides, plus the add-matching job they queue (run by the engine's job queue). */
+export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOverride>; addMatchingTask: AddMatchingTask } {
   const { pg, store } = deps;
 
   const asCaller = <T>(caller: RpcCaller, fn: (tx: Tx) => Promise<T>) => pg.as(caller.role, caller.claims, fn);
@@ -580,7 +586,18 @@ export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOv
     return { ...row, fields: COMPANY_FIELDS, history };
   };
 
-  return new Map<string, RpcOverride>([
+  const searching = searchOverrides({
+    pg,
+    store,
+    model,
+    requireMember,
+    canEdit: async (caller, w) => !!(await asChecker(caller, async (tx) => (await tx.query<{ ok: boolean }>("select public.can_edit_workspace($1::uuid) as ok", [w])).rows[0]?.ok)),
+    suppressed,
+    addToLeads,
+  });
+
+  const rpcs = new Map<string, RpcOverride>([
+    ...searching.rpc,
     ["climbos_directory_person", person],
     ["climbos_directory_edit", edit],
     ["climbos_directory_lookup", lookup],
@@ -600,6 +617,7 @@ export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOv
     ["climbos_directory_import_local", importLocal],
     ["climbos_directory_jobs", jobs],
   ]);
+  return { rpc: rpcs, addMatchingTask: searching.addMatchingTask };
 }
 
 /** The Mac's file chooser (AppleScript), from the engine; null when the person cancels. */

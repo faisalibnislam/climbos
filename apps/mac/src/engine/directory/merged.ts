@@ -11,6 +11,8 @@ import { AUTO_MERGE, companyPairs, MATCH_LIMITS, personPairs } from "./match";
 import { COMPANY_FIELDS, EMAILS_TYPE, MERGE_FIELDS, mergeGroupSql, MODEL_SQL, PROV_TYPE, rankMacros, recordCandidates, token, type MergeField } from "./model";
 import { freeMailFromDefinition } from "./normalise";
 import { PEOPLE_COLUMN_LIST, type DirectoryStore } from "./store";
+import { SEARCH_SQL } from "./search";
+import { TAXONOMY_MACROS } from "./taxonomy";
 
 // The Directory's layers on this computer (docs/Plan.md 10.17; see model.ts):
 // source rows, change rows, merged people and companies, key indexes, and the
@@ -117,6 +119,7 @@ export class DirectoryModel {
   static async open(store: DirectoryStore, db: PGlite, log: ModelLog = { info: () => {}, warn: () => {} }): Promise<DirectoryModel> {
     await db.exec(MODEL_SQL);
     await db.exec(LINK_SQL);
+    await db.exec(SEARCH_SQL);
     const m = new DirectoryModel(store, db, log);
     const def = (await db.query<{ d: string }>("select pg_get_functiondef('public.is_free_mail(text)'::regprocedure) as d")).rows[0]?.d ?? "";
     m.freeMail = freeMailFromDefinition(def);
@@ -130,7 +133,7 @@ export class DirectoryModel {
   async loadTrust(): Promise<Record<string, number>> {
     const r = await this.db.query<{ source: string; trust: number }>("select source, trust from public.directory_source_trust");
     this.trust = Object.fromEntries(r.rows.map((x) => [x.source, x.trust]));
-    const sql = rankMacros(this.trust, this.freeMail) + KEY_MACROS;
+    const sql = rankMacros(this.trust, this.freeMail) + KEY_MACROS + TAXONOMY_MACROS;
     if (sql !== this.macros) {
       const c = await this.store.duck.connect();
       try {

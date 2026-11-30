@@ -127,7 +127,7 @@ create or replace macro email_role(e) as regexp_full_match(split_part(e, '@', 1)
 create or replace macro email_class(e, co_domain, co_name) as case when e is null then null
   when email_role(e) then 'role'
   when not free_mail_domain(split_part(e, '@', 2)) then 'work'
-  when co_domain is null and nullif(co_name, '') is not null then 'sole_trader'
+  when (co_domain is null or free_mail_domain(co_domain)) and nullif(co_name, '') is not null then 'sole_trader'
   else 'personal' end;
 create or replace macro email_kind(e) as email_class(e, null, null);
 create or replace macro email_name_fit(e, first, last) as

@@ -10,6 +10,9 @@ import { CRONTAB, QUEUES } from "../../../worker/src/crontab";
 import { createDatabase, type Queryable } from "../../../worker/src/db";
 import { createLog } from "../../../worker/src/log";
 import { buildWorker } from "../../../worker/src/setup";
+import { directoryEnrichDepsFromEnv } from "../../../worker/src/tasks/directory";
+import { loadSearchConfig } from "../../../worker/src/tasks/enrich-company";
+import { webSearchFor } from "@climbos/leads";
 import { openLocalDirectory, type LocalDirectory } from "./directory";
 import { HelperRegistry } from "./helpers";
 import { JobRunner } from "./jobs";
@@ -276,8 +279,9 @@ async function startJobs(keys: LocalKeys): Promise<void> {
   const db = createDatabase((fn) => pg!.db.transaction((tx) => fn({ query: (text, params) => tx.query(text, params) } as Queryable)));
   const worker = buildWorker(config, db, log);
   closeWorker = worker.close;
-  // Directory imports read files on this computer into the Parquet directory (directory/import.ts) instead of Postgres.
-  if (directory) (worker.taskList as Record<string, unknown>).directory_import = directory.importTask;
+  // Directory jobs work on the Parquet directory on this computer (directory/) instead of Postgres:
+  // imports, enrichment of the merged records, rebuilds after a trust change, adding matching people to leads.
+  if (directory) Object.assign(worker.taskList as Record<string, unknown>, directory.tasks);
   jobs = new JobRunner(pg!.db, worker.taskList as never, log, { crontab: CRONTAB, concurrency: config.concurrency, cronEnabled: async () => {
     await leaseTick();
     return holdsLease;
@@ -488,6 +492,11 @@ async function start(): Promise<void> {
     pg,
     storageRoot: join(DATA_DIR, "storage"),
     log: { info: (m, meta) => process.stderr.write(`[directory] ${m} ${JSON.stringify(meta ?? {})}\n`), warn: (m, meta) => process.stderr.write(`[directory] ${m} ${JSON.stringify(meta ?? {})}\n`) },
+    enrich: {
+      reacher: directoryEnrichDepsFromEnv(process.env).reacher ?? null,
+      loadSearch: async () => (await loadSearchConfig({ query: (text: string, params?: unknown[]) => pg!.db.query(text, params) } as unknown as Queryable, { ...process.env, CONNECTIONS_KEY: team?.connectionsKey ?? localKeys().connectionsKey })) as never,
+      webSearch: (c) => webSearchFor(c.provider, c.apiKey),
+    },
   });
   const saved = (await pg.db.query<{ value: string }>("select value from climbos_local.settings where key = 'local_user'")).rows[0];
   user = saved ? (JSON.parse(saved.value) as LocalUser) : null;
