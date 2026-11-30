@@ -397,6 +397,22 @@ Expected cost ?: Workers paid plan $5 a month plus Durable Object requests and s
   - **Python tools, headless Chromium and DuckDB:** separate helper processes started only when a job needs them (10.4a).
 - The marketing site, pricing and `/demo` stay a website.
 
+### 10.4b What runs while the app is open
+
+Memory figures are estimates to check in the benchmark ?.
+
+| Process | When it runs | Estimated memory |
+|---|---|---|
+| climbOS app (Tauri shell) | Always while open | 20–40 MB |
+| WebKit processes for the UI (macOS starts these for the web view) | While a window is open | 80–150 MB |
+| Engine (Node): SQLite with full-text and vector search, sync connection, job runner, connectors, scheduler | Always while open | 60–120 MB |
+| Python helper: Crawl4AI, StatsForecast, MLForecast, Chronos, Obsei | Only during crawl, forecast or text-analysis jobs; stops after a few idle minutes | 150 MB; about 1 GB while Chronos is loaded |
+| Headless Chromium | Only while crawling JavaScript-heavy sites or taking screenshots | 200–500 MB |
+| DuckDB (Overture place search) | Only during that search, as a short-lived child process | Capped at about 200 MB |
+| ffmpeg | Only while a video or audio job runs | Varies by the file |
+
+SQLite, full-text and vector search are libraries inside the engine, not separate servers. Nothing else runs: no Postgres, Redis or Docker, and no web server on an open local port, because the UI talks to the engine over a private channel.
+
 ### 10.4a Memory and quitting (owner, 2026-11-30)
 
 - **Quit means everything stops.** Quitting climbOS (⌘Q, the menu bar item's Quit, or logging out) stops the engine and every helper process: Python, Chromium, DuckDB, the sync connection and the menu bar item. The engine starts each helper in its own process group and stops the whole group, so nothing is left running and no memory stays in use after quitting. On next launch the app checks for leftover helper processes from a crash and stops them.
