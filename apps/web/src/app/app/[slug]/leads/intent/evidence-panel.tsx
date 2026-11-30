@@ -5,7 +5,7 @@
 import type { HiringSummary } from "@climbos/leads";
 import { PROVIDER_LABEL, type AtsProvider } from "@climbos/leads";
 import { markSignalsSeen } from "@/app/leads-enrich-actions";
-import { Card, Pill } from "@/components/ui";
+import { Pill } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 import { KIND_LABEL, formatReasons, isSignalKind, likelyNeed, parseReasons, sourceLabel } from "@/lib/intent";
 import { IntentBadge } from "./intent-badge";
@@ -71,32 +71,32 @@ export function EvidencePanel({
   const cited = new Set(likely?.signal_ids ?? []);
   const unseen = signals.filter((s) => !s.seen_at).length;
   return (
-    <Card className="overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
+    <section aria-label={title} className="overflow-hidden rounded-card border border-line bg-surface">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
-          <p className="text-xs font-medium text-fg-2">{title}</p>
+          <h2 className="text-section-title">{title}</h2>
           <IntentBadge score={score} />
-          {unseen ? <span className="tnum text-xs text-sage">{unseen} new</span> : null}
+          {unseen ? <span className="tnum text-meta text-sage">{unseen} new</span> : null}
         </div>
         {canEdit && unseen && companyId ? (
           <form action={markSignalsSeen}>
             <input type="hidden" name="slug" value={slug} />
             <input type="hidden" name="id" value={companyId} />
-            <button type="submit" className="text-xs text-fg-2 hover:text-fg hover:underline">Mark all seen</button>
+            <button type="submit" className="text-meta text-fg-2 hover:text-fg hover:underline">Mark all seen</button>
           </form>
         ) : null}
       </div>
-      {why ? <p className="border-b border-line px-4 py-2.5 text-[13px]">{why}</p> : null}
+      {why ? <p className="border-b border-line px-4 py-2.5 text-ui">{why}</p> : null}
       {likely ? (
         <div className="flex flex-col gap-0.5 border-b border-line bg-lime-soft px-4 py-2.5">
-          <p className="text-[13px]">
+          <p className="text-ui">
             <span className="font-medium">Likely need: {likely.offering}</span>, because {likely.because.replace(/^[A-Z]/, (ch) => ch.toLowerCase()).replace(/\.$/, "")}.
           </p>
-          <p className="text-xs text-fg-2">Suggested by AI from the signals marked below{likely.at ? `, ${formatDate(likely.at)}` : ""}.</p>
+          <p className="text-meta text-fg-2">Suggested by AI from the signals marked below{likely.at ? `, ${formatDate(likely.at)}` : ""}.</p>
         </div>
       ) : null}
       {hiring ? (
-        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 text-xs text-fg-2">
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 text-meta text-fg-2">
           <Pill tone={hiring.open_roles ? "good" : "neutral"}>{hiring.open_roles ? `${hiring.open_roles}${hiring.more ? "+" : ""} open roles` : "No open roles"}</Pill>
           {safeHref(hiring.board_url) ? (
             <a href={safeHref(hiring.board_url)!} target="_blank" rel="noreferrer" className="hover:text-fg hover:underline">
@@ -119,14 +119,14 @@ export function EvidencePanel({
             const zero = s.strength === 0;
             return (
               <li key={s.id} className="flex flex-col gap-1 border-b border-line px-4 py-2.5 last:border-0">
-                <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                <div className="flex flex-wrap items-center gap-2 text-ui">
                   {!s.seen_at ? <span className="size-1.5 shrink-0 rounded-full bg-sage" aria-label="New" /> : null}
                   <Pill tone={zero ? "neutral" : (KIND_TONE[s.kind] ?? "neutral")}>{kind}</Pill>
                   <span className="min-w-0 flex-1">{s.reason ?? s.title}</span>
                   {cited.has(s.id) ? <Pill tone="good">Cited</Pill> : null}
-                  <span className="tnum text-xs text-fg-2">{formatDate(s.event_at ?? s.detected_at)}</span>
+                  <span className="tnum text-meta text-fg-2">{formatDate(s.event_at ?? s.detected_at)}</span>
                 </div>
-                <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-2">
+                <p className="flex flex-wrap items-center gap-x-2 text-meta text-fg-2">
                   {s.reason && s.title !== s.reason ? <span className="min-w-0 truncate">{s.title}</span> : null}
                   {href ? (
                     <a href={href} target="_blank" rel="noreferrer" className="hover:text-fg hover:underline">
@@ -138,9 +138,9 @@ export function EvidencePanel({
                   {zero ? <span>Doesn&apos;t add to the score</span> : null}
                 </p>
                 {before || after ? (
-                  <div className="grid gap-1 text-xs sm:grid-cols-2">
-                    <p className="rounded-md bg-red-soft px-2 py-1 text-fg-2"><span className="text-red">Before </span>{before ?? "–"}</p>
-                    <p className="rounded-md bg-lime-soft px-2 py-1 text-fg-2"><span className="text-sage">After </span>{after ?? "–"}</p>
+                  <div className="grid gap-1 text-meta sm:grid-cols-2">
+                    <p className="rounded-chip bg-red-soft px-2 py-1 text-fg-2"><span className="text-red">Before </span>{before ?? "–"}</p>
+                    <p className="rounded-chip bg-lime-soft px-2 py-1 text-fg-2"><span className="text-sage">After </span>{after ?? "–"}</p>
                   </div>
                 ) : null}
               </li>
@@ -148,8 +148,8 @@ export function EvidencePanel({
           })}
         </ul>
       ) : (
-        <p className="px-4 py-6 text-center text-[13px] text-fg-2">No buying signals yet. climbOS checks companies on a deal or in a list every week.</p>
+        <p className="px-4 py-3 text-ui text-fg-2">No buying signals yet. climbOS checks companies on a deal or in a list every week.</p>
       )}
-    </Card>
+    </section>
   );
 }

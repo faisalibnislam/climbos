@@ -72,8 +72,8 @@ export function EditDealForm({ slug, d, companies, people, symbol }: { slug: str
         </>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
-        <SubmitButton size="sm">Save deal</SubmitButton>
-        {state?.error ? <ErrorText>{state.error}</ErrorText> : state?.ok ? <span role="status" className="text-xs text-sage">{state.ok}</span> : null}
+        <SubmitButton>Save deal</SubmitButton>
+        {state?.error ? <ErrorText>{state.error}</ErrorText> : state?.ok ? <span role="status" className="text-meta text-sage">{state.ok}</span> : null}
       </div>
     </form>
   );

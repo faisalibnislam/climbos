@@ -105,19 +105,24 @@ type Done = { done?: number; failed?: number; skipped?: number; people_added?: n
 function JobLine({ requestIds }: { requestIds: string[] }) {
   const [at, setAt] = useState(0);
   const [sum, setSum] = useState({ done: 0, failed: 0, skipped: 0, people: 0 });
-  const job = useJobRequest(requestIds[at] ?? null);
+  const [counted, setCounted] = useState<string | null>(null);
+  const id = requestIds[at] ?? null;
+  const job = useJobRequest(id);
   const router = useRouter();
   const last = at >= requestIds.length - 1;
-  useEffect(() => {
-    if (job.state !== "done" && job.state !== "failed") return;
+  const ended = job.state === "done" || job.state === "failed";
+  // A job ended: add up its result and move on to the next one (during render, not in an effect).
+  if (ended && counted !== id) {
+    setCounted(id);
     if (job.state === "done") {
       const r = job.result as Done;
       setSum((s) => ({ done: s.done + (r?.done ?? 0), failed: s.failed + (r?.failed ?? 0), skipped: s.skipped + (r?.skipped ?? 0), people: s.people + (r?.people_added ?? 0) }));
     }
-    if (last) router.refresh();
-    else setAt((i) => i + 1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [job.state]);
+    if (!last) setAt(at + 1);
+  }
+  useEffect(() => {
+    if (last && ended) router.refresh();
+  }, [last, ended, router]);
   if (job.state === "waiting" || (!last && job.state !== "failed")) {
     return (
       <JobProgressPanel

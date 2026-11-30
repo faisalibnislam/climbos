@@ -2,14 +2,14 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { usePathname, useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import type { Company } from "@climbos/leads";
 import { addCompanies, searchBusinesses, type FoundState } from "@/app/leads-actions";
 import type { FormState } from "@/app/actions";
 import { useActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
-import { Button, Card, Checkbox, EmptyState, ErrorText, inputClass, segmentActiveClass, segmentItemClass, segmentListClass } from "@/components/ui";
-import { IconArrowRight, IconCheck, IconCoins, IconGlobe, IconInbox, IconPlus, IconSearch, IconTarget } from "@/components/icons";
+import { Banner, Button, Checkbox, EmptyState, ErrorText, Field, Section, buttonClass, inputClass } from "@/components/ui";
+import { IconCheck, IconCoins, IconGlobe, IconInbox, IconSearch, IconTarget, IconUsers } from "@/components/icons";
 import { useJobRequest, type JobProgress } from "@/lib/use-job-request";
 import { JobProgressPanel, PendingProgress } from "@/components/progress";
 import { JOB_STAGES } from "@/lib/job-stages";
@@ -48,65 +48,43 @@ function shown(state: FoundState, job: JobProgress): FoundState {
 /** Business models that mostly sell to other businesses online, not to people nearby. */
 const ONLINE_B2B = new Set(["saas", "b2b", "agency"]);
 
-function B2bOptions({ slug }: { slug: string }) {
+/**
+ * The ways to find leads, as choice tiles: two searches here (kept in the
+ * address, ?find=funding, so a notification can link to either), the
+ * climbOS Directory and a CSV import.
+ */
+function SourceTiles({ slug, funding, directory, b2b }: { slug: string; funding: boolean; directory: boolean; b2b: boolean }) {
   const base = `/app/${slug}/leads`;
-  const options = [
-    { href: `${base}/import`, icon: <IconInbox />, title: "Import a list of companies", body: "A spreadsheet of company websites is enough. Then climbOS finds people and emails on each site." },
-    { href: `${base}/companies`, icon: <IconPlus />, title: "Add companies you know", body: "Type a name and website, for example from a conference list or your competitors' customers." },
-    { href: `${base}#search`, icon: <IconSearch />, title: "Search by industry and area", body: "Look up businesses listed on public maps, such as software companies or agencies in a city." },
-    { href: `${base}?find=funding#search`, icon: <IconCoins />, title: "Companies that just raised money", body: "US companies that filed a Form D with the SEC recently. A fresh raise often means they're hiring and buying." },
+  const tiles = [
+    { href: base, on: !funding, icon: <IconSearch />, title: "Map listings", body: b2b ? "Businesses on public maps, by industry and city." : "Businesses on public maps, by kind and place." },
+    { href: `${base}?find=funding`, on: funding, icon: <IconCoins />, title: "Raised money", body: "US companies that just filed a Form D." },
+    ...(directory ? [{ href: `${base}/directory`, on: false, icon: <IconUsers />, title: "Directory", body: "Business people from public sources." }] : []),
+    { href: `${base}/import`, on: false, icon: <IconInbox />, title: "Import a CSV", body: "A spreadsheet of companies or people." },
   ];
   return (
-    <Card className="flex flex-col gap-3 p-4">
-      <div>
-        <h2 className="text-[15px]">Find businesses to sell to</h2>
-        <p className="text-[13px] text-fg-2">You sell to other businesses, so the best leads often come from a list you already have or can build. Pick a way to start.</p>
-      </div>
-      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        {options.map((o) => (
-          <li key={o.title}>
-            <Link href={o.href} className="group flex h-full flex-col gap-1.5 rounded-lg border border-line bg-surface-2 p-3 hover:-translate-y-px hover:border-line-3 hover:bg-surface hover:shadow-sm">
-              <span className="flex items-center gap-2 text-[13px] font-medium">
-                <span className="text-fg-2 group-hover:text-fg">{o.icon}</span>
-                {o.title}
-                <IconArrowRight className="ml-auto text-fg-3 opacity-0 transition-opacity group-hover:opacity-100" />
-              </span>
-              <span className="text-xs text-fg-2">{o.body}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </Card>
-  );
-}
-
-/** The two ways to search, kept in the address (?find=funding) so a notification can link to either. */
-function ModeSwitch({ funding }: { funding: boolean }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const modes = [
-    { funding: false, label: "Public map listings" },
-    { funding: true, label: "Recently raised money" },
-  ];
-  return (
-    <div className={`mb-3 flex-wrap ${segmentListClass}`} role="radiogroup" aria-label="How to search">
-      {modes.map((m) => (
-        <button
-          key={m.label}
-          type="button"
-          role="radio"
-          aria-checked={funding === m.funding}
-          onClick={() => router.replace(m.funding ? `${pathname}?find=funding` : pathname, { scroll: false })}
-          className={`${segmentItemClass} ${funding === m.funding ? segmentActiveClass : ""}`}
+    <nav aria-label="Ways to find leads" className={`grid gap-3 sm:grid-cols-2 ${tiles.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+      {tiles.map((t) => (
+        <Link
+          key={t.title}
+          href={t.href}
+          replace={t.href.startsWith(`${base}?`) || t.href === base}
+          scroll={false}
+          aria-current={t.on ? "page" : undefined}
+          className={`relative flex min-w-0 flex-col gap-1 rounded-card border p-3 active:scale-[0.97] transition-[scale,border-color] duration-(--dur-press) ${t.on ? "border-leaf bg-lime-soft" : "border-line bg-surface [@media(hover:hover)]:hover:border-line-3 [@media(hover:hover)]:hover:shadow-sm"}`}
         >
-          {m.label}
-        </button>
+          <span className="flex items-center gap-2 text-ui font-medium">
+            <span className="text-fg-2 [&_svg]:size-4">{t.icon}</span>
+            {t.title}
+            {t.on ? <IconCheck className="ml-auto size-4 text-sage" /> : null}
+          </span>
+          <span className="text-meta text-fg-2">{t.body}</span>
+        </Link>
       ))}
-    </div>
+    </nav>
   );
 }
 
-export function FindForm({ model, fundingReady = false }: { params: Promise<{ slug: string }>; model?: string | null; fundingReady?: boolean }) {
+export function FindForm({ model, fundingReady = false, directory = false }: { model?: string | null; fundingReady?: boolean; directory?: boolean }) {
   const { slug } = useParams<{ slug: string }>();
   const b2b = ONLINE_B2B.has(model ?? "");
   const query = useSearchParams();
@@ -141,74 +119,58 @@ export function FindForm({ model, fundingReady = false }: { params: Promise<{ sl
   if (funding) {
     return (
       <>
-        {b2b ? <B2bOptions slug={slug} /> : null}
-        <div id="search" className="-mb-4 scroll-mt-20" />
-        <Card className="p-4">
-          <ModeSwitch funding />
-          <FundingSearch key={request ?? "new"} slug={slug} ready={fundingReady} linked={request} />
-        </Card>
+        <SourceTiles slug={slug} funding directory={directory} b2b={b2b} />
+        <FundingSearch key={request ?? "new"} slug={slug} ready={fundingReady} linked={request} />
       </>
     );
   }
 
   return (
     <>
-      {b2b ? <B2bOptions slug={slug} /> : null}
-      <div id="search" className="-mb-4 scroll-mt-20" />
-      <Card className="p-4">
-        <ModeSwitch funding={false} />
-        <form {...form} className="flex flex-wrap items-end gap-2">
+      <SourceTiles slug={slug} funding={false} directory={directory} b2b={b2b} />
+      <Section title="Search public map listings" description="Free listings from OpenStreetMap, Overture Maps and public registers. climbOS keeps business details only.">
+        <form {...form} className="grid gap-3 sm:grid-cols-[minmax(160px,1fr)_minmax(160px,1fr)_auto] sm:items-end">
           <input type="hidden" name="slug" value={slug} />
-          <label className="flex min-w-48 flex-1 flex-col gap-1.5">
-            <span className="text-[13px] font-medium">Kind of business</span>
-            <input name="category" required placeholder={b2b ? "software company, agency, accountant…" : "dentist, plumber, gym, accountant…"} className={inputClass} />
-          </label>
-          <label className="flex min-w-48 flex-1 flex-col gap-1.5">
-            <span className="text-[13px] font-medium">Where</span>
+          <Field label="Kind of business">
+            <input name="category" required placeholder={b2b ? "software company, agency, accountant" : "dentist, plumber, gym, accountant"} className={inputClass} />
+          </Field>
+          <Field label="Where">
             <input name="place" required placeholder={b2b ? "Manchester, UK" : "Leeds, UK"} className={inputClass} />
-          </label>
+          </Field>
           <SubmitButton icon={<IconSearch />} pendingLabel="Searching…" pending={pending}>
             Find businesses
           </SubmitButton>
         </form>
         {waiting ? (
-          <div className="mt-3">
-            <JobProgressPanel job={job} title="Finding businesses" stages={JOB_STAGES.lead_search} />
-          </div>
+          <JobProgressPanel job={job} title="Finding businesses" stages={JOB_STAGES.lead_search} />
         ) : submitting ? (
-          <div className="mt-3">
-            <PendingProgress pending stages={JOB_STAGES.lead_search} expectedMs={20_000} title="Finding businesses" />
-          </div>
-        ) : (
-          <p className="mt-2 text-xs text-fg-2">
-            {b2b
-              ? "Works best for businesses with an office people can visit. climbOS only collects business details, never personal ones."
-              : "Free search of public map data from OpenStreetMap and Overture Maps. climbOS only collects business details, never personal ones."}
-          </p>
-        )}
-      </Card>
+          <PendingProgress pending stages={JOB_STAGES.lead_search} expectedMs={20_000} title="Finding businesses" />
+        ) : b2b ? (
+          <p className="text-meta text-fg-2">Works best for businesses with an office people can visit. Selling online? Import a list of company websites instead.</p>
+        ) : null}
+      </Section>
 
       <ErrorText>{view?.error}</ErrorText>
-      {companies.length > 0 && view?.notice ? <p className="rounded-md bg-hover px-3 py-2 text-[13px] text-fg-2">{view.notice}</p> : null}
+      {companies.length > 0 && view?.notice ? <Banner>{view.notice}</Banner> : null}
 
       {companies.length > 0 ? (
-        <Card className="overflow-hidden">
+        <div className="overflow-hidden rounded-card border border-line bg-surface">
           <form {...addForm}>
             <input type="hidden" name="slug" value={slug} />
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
-              <p className="text-[13px]">
-                <span className="font-medium">{companies.length}</span> in {view?.areas?.length ? listOf(view.areas) : shortPlace(view?.place)}
-                <span className="text-fg-2"> · {withSite} with a website</span>
+              <p className="text-ui">
+                <span className="tnum font-medium">{companies.length}</span> in {view?.areas?.length ? listOf(view.areas) : shortPlace(view?.place)}
+                <span className="text-fg-2">, {withSite} with a website</span>
               </p>
               <div className="flex gap-1.5">
                 <Button type="button" variant="ghost" size="sm" onClick={() => setPicked(new Set(companies.map((_, i) => i)))}>Select all</Button>
-                <SubmitButton size="sm" icon={<IconCheck />} disabled={!picked.size}>{`Add ${picked.size || ""} to leads`}</SubmitButton>
+                {picked.size ? <SubmitButton size="sm" icon={<IconCheck />}>{`Add ${picked.size} to leads`}</SubmitButton> : null}
               </div>
             </div>
             {addState?.error ? (
-              <p role="alert" className="border-b border-line bg-red-soft px-4 py-2 text-[13px] text-red">{addState.error}</p>
+              <p role="alert" className="border-b border-line bg-red-soft px-4 py-2 text-ui text-red">{addState.error}</p>
             ) : addState?.ok ? (
-              <p role="status" className="flex flex-wrap items-center gap-2 border-b border-line bg-lime-soft px-4 py-2 text-[13px] text-sage">
+              <p role="status" className="flex flex-wrap items-center gap-2 border-b border-line bg-lime-soft px-4 py-2 text-ui text-sage">
                 {addState.ok}
                 <Link href={`/app/${slug}/leads/companies`} className="font-medium underline-offset-2 hover:underline">See companies</Link>
               </p>
@@ -217,15 +179,15 @@ export function FindForm({ model, fundingReady = false }: { params: Promise<{ sl
               {companies.map((c, i) => (
                 <li key={`${c.source.kind}-${i}`}>
                   <label className={`flex cursor-pointer items-center gap-3 border-b border-line px-4 py-2.5 hover:bg-hover ${picked.has(i) ? "bg-lime-soft/60" : ""}`}>
-                    <Checkbox name="company" value={JSON.stringify(c)} checked={picked.has(i)} onCheckedChange={() => toggle(i)} />
+                    <Checkbox name="company" value={JSON.stringify(c)} checked={picked.has(i)} onCheckedChange={() => toggle(i)} aria-label={`Select ${c.name}`} />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-medium">{c.name}</p>
-                      <p className="truncate text-xs text-fg-2">{[c.category, c.address ?? c.city, licensedOn(c)].filter(Boolean).join(" · ")}</p>
+                      <p className="truncate text-ui font-medium">{c.name}</p>
+                      <p className="truncate text-meta text-fg-2">{[c.category, c.address ?? c.city, licensedOn(c)].filter(Boolean).join(" · ")}</p>
                     </div>
                     {c.website ? (
-                      <span className="hidden items-center gap-1 text-xs text-fg-2 sm:flex"><IconGlobe width={12} height={12} /> {c.domain ?? "website"}</span>
+                      <span className="hidden items-center gap-1 text-meta text-fg-2 sm:flex"><IconGlobe width={12} height={12} /> {c.domain ?? "website"}</span>
                     ) : (
-                      <span className="hidden text-xs text-fg-2 sm:inline">No website</span>
+                      <span className="hidden text-meta text-fg-2 sm:inline">No website</span>
                     )}
                   </label>
                 </li>
@@ -233,12 +195,13 @@ export function FindForm({ model, fundingReady = false }: { params: Promise<{ sl
             </ul>
           </form>
           {view?.attributions?.length ? (
-            <div className="flex flex-col gap-0.5 px-4 py-2 text-[11px] text-fg-2">
+            <div className="flex flex-col gap-0.5 border-t border-line px-4 py-2 text-meta text-fg-2">
               {view.attributions.map((a) => <p key={a}>{a}</p>)}
             </div>
           ) : null}
-        </Card>
+        </div>
       ) : view && !view.error && !pending ? (
+        <div className="rounded-card border border-line">
         <EmptyState
           icon={<IconTarget />}
           title={view.notice ? "The map can't find these" : "No businesses found"}
@@ -248,19 +211,19 @@ export function FindForm({ model, fundingReady = false }: { params: Promise<{ sl
               ? `Nothing matched in ${listOf(view.areas)}. Try another word for the kind of business, like "accountant" or "IT company".`
               : `Nothing matched around ${shortPlace(view.place) || "that place"}. Try another word for the kind of business, or a nearby big city.`)
           }
-          action={view.notice ? <Link href={`/app/${slug}/leads/import`} className="text-[13px] font-medium text-sage underline-offset-2 hover:underline">Import a list instead</Link> : undefined}
+          kind="no-results"
+          action={view.notice ? <Link href={`/app/${slug}/leads/import`} className={buttonClass("secondary")}>Import a list instead</Link> : undefined}
         />
-      ) : (
-        <EmptyState
-          icon={<IconTarget />}
-          title="Find businesses that fit"
-          body={
-            b2b
-              ? "Search by industry and city, or import a list of company websites. Add the ones you want, then climbOS reads each website for contact details, the team and the tools they use."
-              : "Search by kind of business and place. Add the ones you want, then climbOS reads each website for contact details, the team and the tools they use."
-          }
-        />
-      )}
+        </div>
+      ) : !pending ? (
+        <div className="rounded-card border border-dashed border-line-2">
+          <EmptyState
+            icon={<IconTarget />}
+            title="Find businesses that fit"
+            body="Add the ones you want, and climbOS reads each website for contact details, the team and the tools they use."
+          />
+        </div>
+      ) : null}
     </>
   );
 }

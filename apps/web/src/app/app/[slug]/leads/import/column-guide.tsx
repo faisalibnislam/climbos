@@ -1,5 +1,7 @@
 // The sample files and the column guide on the Import page.
 
+import { Disclosure, buttonClass } from "@/components/ui";
+
 const COMPANY_COLUMNS: [string, string, boolean][] = [
   ["Company name or Website", "One of the two. Without a name, the website stands in for it.", true],
   ["Website", "Their website, e.g. smiledental.co.uk. Needed to find people and emails.", false],
@@ -32,12 +34,12 @@ const csvHref = (csv: string) => `data:text/csv;charset=utf-8,${encodeURICompone
 function Columns({ title, rows }: { title: string; rows: [string, string, boolean][] }) {
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <p className="text-xs font-medium text-fg-2">{title}</p>
+      <h3 className="text-ui font-medium">{title}</h3>
       <ul className="flex flex-col gap-1.5">
         {rows.map(([col, what, required]) => (
-          <li key={col} className="text-xs">
+          <li key={col} className="text-meta">
             <span className="font-medium text-fg">{col}</span>
-            {required ? <span className="text-amber"> · needed</span> : null}
+            {required ? <span className="text-fg-2"> (needed)</span> : null}
             <span className="block text-fg-2">{what}</span>
           </li>
         ))}
@@ -46,28 +48,30 @@ function Columns({ title, rows }: { title: string; rows: [string, string, boolea
   );
 }
 
+/** "What columns can I use?": the guide and the sample files, folded away until asked for. */
 export function ColumnGuide() {
   return (
-    <section className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-[14px]">Columns climbOS reads</h3>
-          <p className="text-xs text-fg-2">Column names don&apos;t have to match exactly; you can match them after choosing the file. The first row must be the column names.</p>
+    <Disclosure
+      className="rounded-card border border-line bg-surface"
+      summaryClassName="px-4 py-3 text-ui font-medium"
+      summary="What columns can I use?"
+    >
+      <div className="flex flex-col gap-4 border-t border-line p-4">
+        <p className="text-meta text-fg-2">Names don&apos;t have to match exactly: you match them after choosing the file. The first row must be the column names.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Columns title="Companies" rows={COMPANY_COLUMNS} />
+          <Columns title="People" rows={PEOPLE_COLUMNS} />
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          <a href={csvHref(SAMPLE_COMPANIES)} download="climbos-companies-sample.csv" className="inline-flex h-7 items-center rounded-md border border-line-2 bg-surface px-2.5 text-[13px] font-medium hover:border-line-3 hover:bg-surface-2">
+        <p className="text-meta text-fg-2">Selling to businesses? One Website column is enough. Then use Find people and emails on Companies.</p>
+        <div className="flex flex-wrap gap-2">
+          <a href={csvHref(SAMPLE_COMPANIES)} download="climbos-companies-sample.csv" className={buttonClass("secondary", "sm")}>
             Sample companies CSV
           </a>
-          <a href={csvHref(SAMPLE_PEOPLE)} download="climbos-people-sample.csv" className="inline-flex h-7 items-center rounded-md border border-line-2 bg-surface px-2.5 text-[13px] font-medium hover:border-line-3 hover:bg-surface-2">
+          <a href={csvHref(SAMPLE_PEOPLE)} download="climbos-people-sample.csv" className={buttonClass("secondary", "sm")}>
             Sample people CSV
           </a>
         </div>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Columns title="Companies" rows={COMPANY_COLUMNS} />
-        <Columns title="People" rows={PEOPLE_COLUMNS} />
-      </div>
-      <p className="text-xs text-fg-2">Selling to businesses? One Website column is enough. Then use Enrich selected to find people and emails.</p>
-    </section>
+    </Disclosure>
   );
 }

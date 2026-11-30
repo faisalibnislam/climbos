@@ -1,10 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { saveLeadSettings } from "@/app/leads-enrich-actions";
-import type { FormState } from "@/app/actions";
-import { useActionForm, FormMessage } from "@/components/action-form";
-import { SubmitButton } from "@/components/submit-button";
-import { Checkbox, Field, NumberInput, inputClass } from "@/components/ui";
+import { SaveStatus, useAutosave } from "@/components/autosave";
+import { Banner, Field, NumberInput, Switch, inputClass } from "@/components/ui";
 
 export type LeadSettingsValues = {
   categories: string;
@@ -16,46 +15,101 @@ export type LeadSettingsValues = {
   cap: string;
 };
 
+/** Whole numbers 0 to 100,000, or empty. */
+const count = (v: string) => !v.trim() || (/^\d{1,6}$/.test(v.trim()) && Number(v) <= 100000);
+
+/**
+ * Lead scoring targets. Every field saves itself (after a pause in typing, or
+ * at once for the switch); there is no Save button. Scores don't change on
+ * every keystroke: once the targets are right, "Re-score companies" updates
+ * them all.
+ */
 export function LeadSettingsForm({ slug, values, isOwner, paidSpent }: { slug: string; values: LeadSettingsValues; isOwner: boolean; paidSpent: number }) {
-  const { state, form } = useActionForm<FormState>(saveLeadSettings);
+  const [v, setV] = useState(values);
+  const [changed, setChanged] = useState(false);
+  const auto = useAutosave<string>({
+    initial: JSON.stringify(values),
+    delay: 600,
+    validate: (json) => {
+      const x = JSON.parse(json) as LeadSettingsValues;
+      if (!count(x.minPeople) || !count(x.maxPeople)) return "Team sizes must be whole numbers.";
+      if (x.minPeople && x.maxPeople && Number(x.minPeople) > Number(x.maxPeople)) return "The smallest team is bigger than the biggest.";
+      if (!count(x.cap)) return "The monthly cap must be a whole number.";
+      return null;
+    },
+    save: async (json) => {
+      const x = JSON.parse(json) as LeadSettingsValues;
+      const fd = new FormData();
+      fd.set("slug", slug);
+      fd.set("categories", x.categories);
+      fd.set("locations", x.locations);
+      fd.set("tech", x.tech);
+      fd.set("min_people", x.minPeople);
+      fd.set("max_people", x.maxPeople);
+      if (x.allowPaid) fd.set("allow_paid_lookups", "on");
+      fd.set("monthly_paid_cap_credits", x.cap);
+      fd.set("rescore", "0");
+      const r = await saveLeadSettings(undefined, fd);
+      if (r?.error) return { error: r.error };
+      setChanged(true);
+      return { ok: true };
+    },
+  });
+  const set = <K extends keyof LeadSettingsValues>(k: K, val: LeadSettingsValues[K], now = false) => {
+    const next = { ...v, [k]: val };
+    setV(next);
+    if (now) void auto.commit(JSON.stringify(next));
+    else auto.change(JSON.stringify(next));
+  };
+  const blur = () => void auto.flush();
+  const invalid = auto.state.status === "invalid" ? auto.state.message : null;
+
   return (
-    <form {...form} className="flex max-w-xl flex-col gap-4">
-      <input type="hidden" name="slug" value={slug} />
-      <Field label="Categories you sell to" hint="Comma separated, for example: dentist, vet, physiotherapist. Empty uses your business profile.">
-        <input name="categories" defaultValue={values.categories} className={inputClass} />
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-ui font-medium">Your targets</h3>
+        <SaveStatus state={auto.state} onRetry={() => void auto.retry()} />
+      </div>
+      <Field label="Categories you sell to" hint="Comma separated, like dentist, vet, physiotherapist. Empty uses your business profile.">
+        <input value={v.categories} onChange={(e) => set("categories", e.target.value)} onBlur={blur} className={inputClass} />
       </Field>
       <Field label="Locations" hint="Cities, regions or countries.">
-        <input name="locations" defaultValue={values.locations} className={inputClass} />
+        <input value={v.locations} onChange={(e) => set("locations", e.target.value)} onBlur={blur} className={inputClass} />
       </Field>
-      <Field label="Tools they use" hint="Website tools you look for, for example: WordPress, Shopify.">
-        <input name="tech" defaultValue={values.tech} className={inputClass} />
+      <Field label="Tools they use" hint="Website tools you look for, like WordPress or Shopify.">
+        <input value={v.tech} onChange={(e) => set("tech", e.target.value)} onBlur={blur} className={inputClass} />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Smallest team" hint="People listed on their site.">
-          <NumberInput name="min_people" min={0} defaultValue={values.minPeople} />
+          <NumberInput min={0} value={v.minPeople} onValueChange={(n) => set("minPeople", n === null ? "" : String(n))} />
         </Field>
         <Field label="Biggest team">
-          <NumberInput name="max_people" min={0} defaultValue={values.maxPeople} />
+          <NumberInput min={0} value={v.maxPeople} onValueChange={(n) => set("maxPeople", n === null ? "" : String(n))} />
         </Field>
       </div>
-
-      <fieldset className="flex flex-col gap-3 rounded-lg border border-line p-4" disabled={!isOwner}>
-        <legend className="px-1 text-[13px] font-medium">Paid email lookups</legend>
-        <p className="text-xs text-fg-2">
-          Free sources run first. A paid lookup is tried only when they find no checked email, within your monthly cap. {isOwner ? "" : "Only owners can change this."}
+      {invalid ? (
+        <p role="alert" className="text-meta text-red">
+          {invalid}
         </p>
-        <label className="flex items-center gap-2 text-[13px]">
-          <Checkbox name="allow_paid_lookups" defaultChecked={values.allowPaid} disabled={!isOwner} /> Allow paid lookups
-        </label>
-        <Field label="Monthly cap (credits)" hint={`Used this month: ${paidSpent}.`}>
-          <NumberInput name="monthly_paid_cap_credits" min={0} max={100000} defaultValue={values.cap} disabled={!isOwner} className="w-32" />
-        </Field>
-      </fieldset>
+      ) : null}
 
-      <div className="flex items-center gap-3">
-        <SubmitButton>Save and re-score</SubmitButton>
-        <FormMessage state={state} />
+      <div className="flex flex-col gap-3 border-t border-line pt-4">
+        <h3 className="text-ui font-medium">Paid email lookups</h3>
+        <Switch
+          checked={v.allowPaid}
+          onCheckedChange={(on) => set("allowPaid", on, true)}
+          disabled={!isOwner}
+          label="Allow paid lookups"
+          description={`Tried only when the free sources find no checked email, within your monthly cap.${isOwner ? "" : " Only owners can change this."}`}
+        />
+        <Field label="Monthly cap (credits)" hint={`Used this month: ${paidSpent.toLocaleString("en-GB")}.`}>
+          <NumberInput min={0} max={100000} value={v.cap} onValueChange={(n) => set("cap", n === null ? "0" : String(n))} disabled={!isOwner} className="w-40" />
+        </Field>
       </div>
-    </form>
+
+      {changed ? (
+        <Banner tone="info">Scores still use your old targets. Press Re-score companies when you&apos;re done.</Banner>
+      ) : null}
+    </div>
   );
 }

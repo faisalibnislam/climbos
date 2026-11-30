@@ -31,7 +31,7 @@ export function ErasePersonForm({ slug, people, pick = false }: { slug: string; 
   return (
     <form {...form} className="flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
-      <p className="text-xs text-fg-2">
+      <p className="text-meta text-fg-2">
         For when someone asks you to delete their data. Removes their details, form answers, email history and outreach records. This
         can&apos;t be undone.
       </p>
@@ -56,8 +56,8 @@ export function ErasePersonForm({ slug, people, pick = false }: { slug: string; 
         description={<>Adds them to your do-not-contact list, so imports and outreach skip them. Their email itself isn&apos;t kept.</>}
       />
       {state?.error ? <ErrorText>{state.error}</ErrorText> : null}
-      <div>
-        <SubmitButton size="sm" variant="danger" disabled={!chosen}>Erase this person</SubmitButton>
+      <div className="flex justify-end">
+        <SubmitButton variant="destructive" disabled={!chosen}>Erase person</SubmitButton>
       </div>
     </form>
   );

@@ -11,7 +11,7 @@ import { addCompanies, searchFunding, type FoundState } from "@/app/leads-action
 import type { FormState } from "@/app/actions";
 import { useActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
-import { Button, Checkbox, Combobox, EmptyState, ErrorText, Pill, Select, inputClass } from "@/components/ui";
+import { Banner, Button, Checkbox, Combobox, EmptyState, ErrorText, Field, Pill, Section, Select, buttonClass, inputClass } from "@/components/ui";
 import { IconArrowUpRight, IconCheck, IconCoins, IconSearch } from "@/components/icons";
 import { useJobRequest, type JobProgress } from "@/lib/use-job-request";
 import { JobProgressPanel, PendingProgress } from "@/components/progress";
@@ -101,71 +101,62 @@ export function FundingSearch({ slug, ready, linked }: { slug: string; ready: bo
         icon={<IconCoins />}
         title="Not set up yet"
         body={`${FORM_D_NOT_SET_UP} Until then, search public map listings or import a list.`}
-        action={<Link href={`/app/${slug}/leads/import`} className="text-[13px] font-medium text-sage underline-offset-2 hover:underline">Import a list</Link>}
+        className="rounded-card border border-line"
+        action={<Link href={`/app/${slug}/leads/import`} className={buttonClass("secondary")}>Import a list</Link>}
       />
     );
   }
 
   return (
     <>
-      <form {...form} className="flex flex-wrap items-end gap-2">
-        <input type="hidden" name="slug" value={slug} />
-        <label className="flex min-w-40 flex-1 flex-col gap-1.5">
-          <span className="text-[13px] font-medium">State</span>
-          <Combobox name="state" defaultValue="all" required options={STATE_OPTIONS} />
-        </label>
-        <label className="flex min-w-40 flex-1 flex-col gap-1.5">
-          <span className="text-[13px] font-medium">Industry</span>
-          <Select name="industry" defaultValue="technology" options={INDUSTRY_OPTIONS} />
-        </label>
-        <label className="flex min-w-32 flex-col gap-1.5">
-          <span className="text-[13px] font-medium">Filed in the last</span>
-          <Select name="days" defaultValue="30" options={DAYS_OPTIONS} />
-        </label>
-        <label className="flex min-w-32 flex-col gap-1.5">
-          <span className="text-[13px] font-medium">Raised at least</span>
-          <input name="min_amount" inputMode="numeric" placeholder="Any amount" aria-describedby="min-amount-hint" className={inputClass} />
-        </label>
-        <SubmitButton icon={<IconSearch />} pendingLabel="Searching…" pending={pending}>
-          Find companies
-        </SubmitButton>
-      </form>
-      {waiting ? (
-        <div className="mt-3">
+      <Section title="Companies that just raised money" description="US companies file a Form D with the SEC when they raise private money. Investment funds are left out.">
+        <form {...form} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(160px,1fr)_minmax(160px,1fr)_minmax(140px,auto)_minmax(140px,auto)_auto] lg:items-end">
+          <input type="hidden" name="slug" value={slug} />
+          <Field label="State">
+            <Combobox name="state" defaultValue="all" required options={STATE_OPTIONS} />
+          </Field>
+          <Field label="Industry">
+            <Select name="industry" defaultValue="technology" options={INDUSTRY_OPTIONS} />
+          </Field>
+          <Field label="Filed in the last">
+            <Select name="days" defaultValue="30" options={DAYS_OPTIONS} />
+          </Field>
+          <Field label="Raised at least ($)">
+            <input name="min_amount" inputMode="numeric" placeholder="Any, or 500000, 2m" className={inputClass} />
+          </Field>
+          <SubmitButton icon={<IconSearch />} pendingLabel="Searching…" pending={pending}>
+            Find companies
+          </SubmitButton>
+        </form>
+        {waiting ? (
           <JobProgressPanel job={job} title="Reading SEC filings" stages={JOB_STAGES.funding_search} />
-        </div>
-      ) : submitting ? (
-        <div className="mt-3">
+        ) : submitting ? (
           <PendingProgress pending stages={JOB_STAGES.funding_search} expectedMs={20_000} title="Reading SEC filings" />
-        </div>
-      ) : (
-        <p id="min-amount-hint" className="mt-2 text-xs text-fg-2">
-          US companies file a Form D with the SEC when they raise private money. Amounts are in dollars, like 500000 or 2m. Investment funds are left out.
-        </p>
-      )}
+        ) : null}
+      </Section>
 
-      <div className="mt-3 flex flex-col gap-3">
+      <div className="flex flex-col gap-3">
         <ErrorText>{view?.error}</ErrorText>
-        {companies.length > 0 && view?.notice ? <p className="rounded-md bg-hover px-3 py-2 text-[13px] text-fg-2">{view.notice}</p> : null}
+        {companies.length > 0 && view?.notice ? <Banner>{view.notice}</Banner> : null}
 
         {companies.length > 0 ? (
-          <div className="overflow-hidden rounded-lg border border-line">
+          <div className="overflow-hidden rounded-card border border-line bg-surface">
             <form {...addForm}>
               <input type="hidden" name="slug" value={slug} />
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
-                <p className="text-[13px]">
+                <p className="text-ui">
                   <span className="font-medium">{companies.length}</span> {companies.length === 1 ? "company" : "companies"}
                   {view?.label ? <span className="text-fg-2"> · {view.label}</span> : null}
                 </p>
                 <div className="flex gap-1.5">
                   <Button type="button" variant="ghost" size="sm" onClick={() => setPicked(new Set(companies.map((_, i) => i)))}>Select all</Button>
-                  <SubmitButton size="sm" icon={<IconCheck />} disabled={!picked.size}>{`Add ${picked.size || ""} to leads`}</SubmitButton>
+                  {picked.size ? <SubmitButton size="sm" icon={<IconCheck />}>{`Add ${picked.size} to leads`}</SubmitButton> : null}
                 </div>
               </div>
               {addState?.error ? (
-                <p role="alert" className="border-b border-line bg-red-soft px-4 py-2 text-[13px] text-red">{addState.error}</p>
+                <p role="alert" className="border-b border-line bg-red-soft px-4 py-2 text-ui text-red">{addState.error}</p>
               ) : addState?.ok ? (
-                <p role="status" className="flex flex-wrap items-center gap-2 border-b border-line bg-lime-soft px-4 py-2 text-[13px] text-sage">
+                <p role="status" className="flex flex-wrap items-center gap-2 border-b border-line bg-lime-soft px-4 py-2 text-ui text-sage">
                   {addState.ok} Enrichment looks up each one&apos;s website by web search.
                   <Link href={`/app/${slug}/leads/companies`} className="font-medium underline-offset-2 hover:underline">See companies</Link>
                 </p>
@@ -178,24 +169,16 @@ export function FundingSearch({ slug, ready, linked }: { slug: string; ready: bo
                       <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
                         <Checkbox name="company" value={JSON.stringify({ ...c, formD: undefined }) /* the filing details are shown here only; the lead keeps the filing as its source */} checked={picked.has(i)} onCheckedChange={() => toggle(i)} className="mt-0.5" />
                         <div className="min-w-0 flex-1">
-                          <p className="flex flex-wrap items-center gap-1.5 text-[13px] font-medium">
+                          <p className="flex flex-wrap items-center gap-1.5 text-ui font-medium">
                             <span className="truncate">{c.name}</span>
                             <Pill tone={f.amendment ? "neutral" : "good"}>{f.amendment ? "Amendment" : "New filing"}</Pill>
                           </p>
-                          <p className="text-xs text-fg-2">
-                            {[
-                              [c.city, f.state].filter(Boolean).join(", "),
-                              industryText(f),
-                              `Filed ${day(f.filedOn)}`,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </p>
-                          <p className="text-xs text-fg-2">{raised(f)}</p>
-                          {f.relatedPersons.length ? <p className="text-xs text-fg-2">{people(f)}</p> : null}
+                          <p className="text-meta text-fg-2">{industryText(f)}{[c.city, f.state].filter(Boolean).length ? `, ${[c.city, f.state].filter(Boolean).join(", ")}` : ""}</p>
+                          <p className="text-meta text-fg-2">Filed {day(f.filedOn)}. {raised(f)}</p>
+                          {f.relatedPersons.length ? <p className="text-meta text-fg-2">{people(f)}</p> : null}
                         </div>
                       </label>
-                      <a href={f.url} target="_blank" rel="noopener noreferrer" className="flex shrink-0 items-center gap-1 text-xs text-fg-2 underline-offset-2 hover:text-fg hover:underline">
+                      <a href={f.url} target="_blank" rel="noopener noreferrer" className="flex shrink-0 items-center gap-1 text-meta text-fg-2 underline-offset-2 hover:text-fg hover:underline">
                         Filing <IconArrowUpRight width={12} height={12} />
                       </a>
                     </li>
@@ -203,19 +186,22 @@ export function FundingSearch({ slug, ready, linked }: { slug: string; ready: bo
                 })}
               </ul>
             </form>
-            <div className="flex flex-col gap-0.5 px-4 py-2 text-[11px] text-fg-2">
+            <div className="flex flex-col gap-0.5 border-t border-line px-4 py-2 text-meta text-fg-2">
               {(view?.attributions ?? [FORM_D_ATTRIBUTION]).map((a) => <p key={a}>{a}</p>)}
               <p>People are shown by name and role exactly as filed. Form D has no website: enrichment looks for one by web search.</p>
             </div>
           </div>
         ) : view && !view.error && !pending ? (
           <EmptyState
+            kind="no-results"
+            className="rounded-card border border-line"
             icon={<IconCoins />}
             title="No filings matched"
             body={`Nothing matched${view.label ? `: ${view.label}` : ""}. Try all industries, a longer time or a lower amount.`}
           />
         ) : !view && !pending ? (
           <EmptyState
+            className="rounded-card border border-dashed border-line-2"
             icon={<IconCoins />}
             title="Find companies that just raised money"
             body="A company that just raised money is often hiring and buying. Pick a state and an industry to see who filed a Form D recently."

@@ -5,7 +5,7 @@ import { COMPANY_FIELDS, PEOPLE_FIELDS, guessMapping, parseCsv, type ColumnMappi
 import { importCsv, type ImportState } from "@/app/leads-enrich-actions";
 import { useActionForm, FormMessage } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
-import { Checkbox, Disclosure, FileDrop, Radio, RadioGroup, Select, segmentActiveClass, segmentItemClass, segmentListClass } from "@/components/ui";
+import { Checkbox, Disclosure, FileDrop, Radio, RadioGroup, Segmented, Select } from "@/components/ui";
 import { IMPORT_ATTESTATION } from "@/lib/lead-import";
 import { ImportJob } from "./import-job";
 
@@ -85,23 +85,19 @@ export function ImportForm({ slug }: { slug: string }) {
       <input type="hidden" name="mapping" value={JSON.stringify(mapping)} />
 
       <div className="flex flex-wrap items-center gap-3">
-        <div className={segmentListClass} role="radiogroup" aria-label="What the file holds">
-          {(["companies", "people"] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              role="radio"
-              aria-checked={kind === k}
-              onClick={() => {
-                setKind(k);
-                if (file) setMapping(guessMapping(file.rows[0]!, k));
-              }}
-              className={`${segmentItemClass} ${kind === k ? segmentActiveClass : ""}`}
-            >
-              {k === "companies" ? "Companies" : "People"}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          aria-label="What the file holds"
+          value={kind}
+          onValueChange={(v) => {
+            const k = v as ImportKind;
+            setKind(k);
+            if (file) setMapping(guessMapping(file.rows[0]!, k));
+          }}
+          options={[
+            { value: "companies", label: "Companies" },
+            { value: "people", label: "People" },
+          ]}
+        />
         <FileDrop
           key={dropKey}
           compact
@@ -112,15 +108,15 @@ export function ImportForm({ slug }: { slug: string }) {
           className="min-w-64 flex-1"
         />
       </div>
-      {error ? <p className="text-xs text-red">{error}</p> : null}
+      {error ? <p className="text-meta text-red">{error}</p> : null}
 
       {file ? (
         <div className="flex flex-col gap-3">
-          <p className="text-xs text-fg-2">Match each column to a field. Columns left on &quot;Skip&quot; aren&apos;t imported.</p>
-          <div className="overflow-x-auto rounded-lg border border-line">
-            <table className="w-full min-w-[560px] text-[13px]">
+          <p className="text-meta text-fg-2">Match each column to a field. Columns left on &quot;Skip&quot; aren&apos;t imported.</p>
+          <div className="overflow-x-auto rounded-card border border-line">
+            <table className="w-full min-w-[560px] text-ui">
               <thead>
-                <tr className="border-b border-line text-left text-xs text-fg-3">
+                <tr className="border-b border-line text-left text-meta text-fg-2">
                   <th className="px-3 py-2 font-medium">Column</th>
                   <th className="px-3 py-2 font-medium">Field</th>
                   <th className="px-3 py-2 font-medium">First rows</th>
@@ -145,7 +141,7 @@ export function ImportForm({ slug }: { slug: string }) {
                         options={[{ value: "", label: "Skip" }, ...fields.map((f) => ({ value: f, label: FIELD_LABEL[f] ?? f }))]}
                       />
                     </td>
-                    <td className="max-w-64 truncate px-3 py-2 text-xs text-fg-2">{file.rows.slice(1, 4).map((r) => r[i]).filter(Boolean).join(" · ")}</td>
+                    <td className="max-w-64 truncate px-3 py-2 text-meta text-fg-2">{file.rows.slice(1, 4).map((r) => r[i]).filter(Boolean).join(" · ")}</td>
                   </tr>
                 ))}
               </tbody>
@@ -154,7 +150,7 @@ export function ImportForm({ slug }: { slug: string }) {
           {kind === "people" ? (
             <>
               <fieldset className="flex flex-col gap-1.5">
-                <legend className="mb-1 text-xs font-medium text-fg-2">Who are these people?</legend>
+                <legend className="mb-1 text-meta font-medium text-fg-2">Who are these people?</legend>
                 <RadioGroup
                   name="contact_kind"
                   value={contactKind}
@@ -168,19 +164,19 @@ export function ImportForm({ slug }: { slug: string }) {
                     <Radio key={value} value={value} label={label} description={hint} />
                   ))}
                 </RadioGroup>
-                <p className="text-xs text-fg-2">Anyone with a personal email address (like Gmail or Outlook) is saved as a consumer.</p>
+                <p className="text-meta text-fg-2">Anyone with a personal email address (like Gmail or Outlook) is saved as a consumer.</p>
               </fieldset>
-              <p className={`rounded-md px-3 py-2 text-xs ${consentMapped ? "bg-blue-soft text-blue" : "bg-amber-soft text-amber"}`}>
+              <p className={`rounded-chip px-3 py-2 text-meta ${consentMapped ? "bg-blue-soft text-blue" : "bg-amber-soft text-amber"}`}>
                 {consentMapped
                   ? "Consent is taken from your Consent column only where it clearly says opted in, legitimate interest or customer, and only if you tick the box below. Anything else is recorded as no consent."
                   : "No consent column: everyone imported is recorded with no consent. They can't join email journeys until they opt in."}
               </p>
               {askAttestation ? (
-                <label className="flex items-start gap-2 rounded-md border border-line p-3 text-[13px]">
+                <label className="flex items-start gap-2 rounded-chip border border-line p-3 text-ui">
                   <Checkbox name="attested" checked={attested} onCheckedChange={setAttested} className="mt-0.5" />
                   <span>
                     {IMPORT_ATTESTATION}
-                    <span className="block text-xs text-fg-2">
+                    <span className="block text-meta text-fg-2">
                       {contactKind === "consumer"
                         ? "Needed to import consumers. We keep a record of this with the import."
                         : "If you don't tick this, people are imported with no consent and can't get marketing emails until they opt in. We keep a record of this with the import."}
@@ -192,27 +188,27 @@ export function ImportForm({ slug }: { slug: string }) {
           ) : null}
           <div className="flex items-center gap-3">
             <SubmitButton pendingLabel="Importing…">{`Import ${kind}`}</SubmitButton>
-            <span className="text-xs text-fg-2">{file.name}</span>
+            <span className="text-meta text-fg-2">{file.name}</span>
           </div>
         </div>
       ) : null}
 
       <FormMessage state={{ error: state?.error }} />
       {state?.ok ? (
-        <div className="flex flex-col gap-1 rounded-lg border border-line p-3 text-[13px]">
+        <div className="flex flex-col gap-1 rounded-card border border-line p-3 text-ui">
           <p className="text-sage">{state.ok}{kind === "people" && state.withConsent !== undefined ? ` ${state.withConsent} with consent stated in the file; the rest have none.` : ""}</p>
           {state.consentDropped ? (
-            <p className="text-xs text-amber">
+            <p className="text-meta text-amber">
               {plural(state.consentDropped, "person was", "people were")} imported without consent, because the box confirming you have permission to contact them wasn&apos;t ticked.
             </p>
           ) : null}
           {state.freeMailConsumers ? (
-            <p className="text-xs text-fg-2">{plural(state.freeMailConsumers, "person has", "people have")} a personal email address, so they were saved as consumers.</p>
+            <p className="text-meta text-fg-2">{plural(state.freeMailConsumers, "person has", "people have")} a personal email address, so they were saved as consumers.</p>
           ) : null}
           {state.requestId ? <ImportJob key={state.requestId} requestId={state.requestId} /> : null}
           {state.skipped?.length ? (
-            <Disclosure summary={`${state.skipped.length} ${state.skipped.length === 1 ? "row" : "rows"} skipped`} summaryClassName="text-xs text-fg-3">
-              <ul className="mt-1 flex flex-col gap-0.5 text-xs text-fg-3">
+            <Disclosure summary={`${state.skipped.length} ${state.skipped.length === 1 ? "row" : "rows"} skipped`} summaryClassName="text-meta text-fg-2">
+              <ul className="mt-1 flex flex-col gap-0.5 text-meta text-fg-2">
                 {state.skipped.map((s, i) => (
                   <li key={i}>{s.line ? `Line ${s.line}: ` : ""}{s.reason}</li>
                 ))}

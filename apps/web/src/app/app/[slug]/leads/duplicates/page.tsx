@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { EmptyState, ErrorText } from "@/components/ui";
+import { EmptyState, InfoTip, PageBody, SegmentedLinks } from "@/components/ui";
+import { must, mustRows } from "@/lib/must";
 import { IconCheck } from "@/components/icons";
 import { formatDate } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
@@ -112,64 +112,71 @@ async function DuplicatesContent({ params, searchParams }: { params: Params; sea
   if (!ws) notFound();
   const kind = sp.kind === "people" ? "people" : "companies";
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc(kind === "companies" ? "duplicate_companies" : "duplicate_contacts", { ws: ws.id, max_groups: 50 });
-  const groups = (data ?? []) as Group[];
+  const groups = must(await supabase.rpc(kind === "companies" ? "duplicate_companies" : "duplicate_contacts", { ws: ws.id, max_groups: 50 }), "duplicates", []) as Group[];
   const ids = [...new Set(groups.flatMap((g) => g.members))];
 
   const byId = new Map<string, DuplicateRecord & { created_at: string }>();
   if (ids.length) {
     if (kind === "companies") {
-      const { data: rows } = await supabase
-        .from("companies")
-        .select("id, name, domain, website, phone, email, address, city, postcode, category, fit_score, enriched_at, created_at, contacts(count)")
-        .eq("workspace_id", ws.id)
-        .in("id", ids);
-      for (const c of (rows ?? []) as unknown as CompanyRow[]) byId.set(c.id, companyRecord(slug, c));
+      const rows = mustRows(
+        await supabase
+          .from("companies")
+          .select("id, name, domain, website, phone, email, address, city, postcode, category, fit_score, enriched_at, created_at, contacts(count)")
+          .eq("workspace_id", ws.id)
+          .in("id", ids),
+        "the duplicate companies",
+      );
+      for (const c of rows as unknown as CompanyRow[]) byId.set(c.id, companyRecord(slug, c));
     } else {
-      const { data: rows } = await supabase
-        .from("contacts")
-        .select("id, full_name, email, email_status, phone, role, linkedin_url, consent, unsubscribed_at, company_id, companies(name), created_at")
-        .eq("workspace_id", ws.id)
-        .in("id", ids);
-      for (const p of (rows ?? []) as unknown as PersonRow[]) byId.set(p.id, personRecord(slug, p));
+      const rows = mustRows(
+        await supabase
+          .from("contacts")
+          .select("id, full_name, email, email_status, phone, role, linkedin_url, consent, unsubscribed_at, company_id, companies(name), created_at")
+          .eq("workspace_id", ws.id)
+          .in("id", ids),
+        "the duplicate people",
+      );
+      for (const p of rows as unknown as PersonRow[]) byId.set(p.id, personRecord(slug, p));
     }
   }
   const shown = groups
     .map((g) => ({ ...g, records: g.members.flatMap((m) => byId.get(m) ?? []).sort((a, b) => a.created_at.localeCompare(b.created_at)) }))
     .filter((g) => g.records.length > 1);
   const canEdit = ws.role !== "viewer";
-  const tab = (k: "companies" | "people", label: string) => (
-    <Link
-      href={`/app/${slug}/leads/duplicates${k === "people" ? "?kind=people" : ""}`}
-      aria-current={kind === k ? "page" : undefined}
-      className={`rounded-sm px-2.5 py-1 text-xs ${kind === k ? "bg-fg text-surface" : "bg-hover text-fg-2 hover:text-fg"}`}
-    >
-      {label}
-    </Link>
-  );
+  const base = `/app/${slug}/leads/duplicates`;
 
   return (
-    <div className="flex flex-col gap-4 p-4 sm:p-6">
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {tab("companies", "Companies")}
-          {tab("people", "People")}
+    <PageBody>
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h2 className="text-section-title">Duplicates</h2>
+            <p className="text-meta text-fg-2">
+              {kind === "companies" ? "Companies with the same website or phone, or a very similar name in one place." : "People with the same email or LinkedIn profile, or the same name at one company."}
+            </p>
+          </div>
+          <SegmentedLinks
+            aria-label="Duplicate companies or people"
+            items={[
+              { href: base, label: "Companies", active: kind === "companies" },
+              { href: `${base}?kind=people`, label: "People", active: kind === "people" },
+            ]}
+          />
         </div>
-        <p className="max-w-2xl text-[13px] text-fg-2">
-          {kind === "companies"
-            ? "Companies with the same website or phone number, or a very similar name in the same place."
-            : "People with the same email address or LinkedIn profile, or the same name at the same company."}{" "}
-          Merging keeps one record, fills its empty fields from the others and moves everything linked to them. Nothing already in the kept
-          record is overwritten, and permission to email is never raised.
+        <p className="flex items-center gap-1 text-meta text-fg-2">
+          Merging keeps one record and fills its gaps from the others.
+          <InfoTip label="What merging does">Everything linked to the others moves to the one you keep. Nothing already in it is overwritten, and permission to email is never raised.</InfoTip>
         </p>
       </div>
-      {error ? <ErrorText>We couldn&apos;t look for duplicates right now. Try again in a minute.</ErrorText> : null}
-      {!error && !shown.length ? (
-        <EmptyState
-          icon={<IconCheck />}
-          title={kind === "companies" ? "No duplicate companies" : "No duplicate people"}
-          body="Nothing here looks like the same record twice. New duplicates show up here as you find, import and enrich leads."
-        />
+      {!shown.length ? (
+        <div className="rounded-card border border-line">
+          <EmptyState
+            kind="all-done"
+            icon={<IconCheck />}
+            title={kind === "companies" ? "No duplicate companies" : "No duplicate people"}
+            body="Nothing here looks like the same record twice. New ones show up as you find, import and enrich leads."
+          />
+        </div>
       ) : null}
       {shown.map((g) => (
         <DuplicateGroup
@@ -184,6 +191,6 @@ async function DuplicatesContent({ params, searchParams }: { params: Params; sea
           canEdit={canEdit}
         />
       ))}
-    </div>
+    </PageBody>
   );
 }

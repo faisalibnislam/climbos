@@ -3,7 +3,7 @@
 // learned from your deals.
 
 import { DEFAULT_STRENGTH, SIGNAL_KINDS, WATCHABLE_KINDS, cleanWeights, intentTerms, offeringsFrom, type SignalKind } from "@climbos/leads/intent";
-import { Card, Pill, Section } from "@/components/ui";
+import { Pill, Section } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { IntentSettingsForm, type IntentSettingsValues } from "./intent-settings-form";
@@ -36,31 +36,29 @@ export async function IntentSettingsSection({ slug, workspaceId, canEdit }: { sl
 
   return (
     <Section title="Buying signals" description="What shows a company is ready to buy, and how much each sign counts.">
-      <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+      <div className="grid gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
         <IntentSettingsForm slug={slug} canEdit={canEdit} values={{ weights, origin, watch: watching, keywords: keywords.join(", "), aiMatch: s?.ai_match ?? true }} />
-        <div className="flex flex-col gap-4">
-          <Card className="flex flex-col gap-2 p-4">
-            <p className="text-xs font-medium text-fg-2">What climbOS looks for</p>
+        <div className="flex flex-col gap-3">
+          <Section title="What climbOS looks for" card>
             {terms.length ? (
               <div className="flex flex-wrap gap-1">{terms.map((t) => <Pill key={t.phrase}>{t.phrase}</Pill>)}</div>
             ) : (
-              <p className="text-xs text-fg-2">Nothing yet. Add your offerings to your business profile, or words above.</p>
+              <p className="text-meta text-fg-2">Nothing yet. Add your offerings to your business profile, or words above.</p>
             )}
-            <p className="text-xs text-fg-2">
+            <p className="text-meta text-fg-2">
               {offerings.length ? `From your ${offerings.length} offering${offerings.length === 1 ? "" : "s"}` : "No offerings in your business profile"}
               {keywords.length ? ` and ${keywords.length} word${keywords.length === 1 ? "" : "s"} of your own` : ""}. Job posts that mention these, and AI&apos;s likely need, use them.
             </p>
-          </Card>
-          <Card className="flex flex-col gap-2 p-4">
-            <p className="text-xs font-medium text-fg-2">Learned from your deals</p>
+          </Section>
+          <Section title="Learned from your deals" card>
             {learnedOk ? (
-              <p className="text-xs text-fg-2">
+              <p className="text-meta text-fg-2">
                 From {learned?.deals} won and lost deals ({learned?.won} won), updated {learned?.at ? formatDate(learned.at) : "recently"}. Signals that came before your wins count more; ones that came before losses count less. Your own settings always win.
               </p>
             ) : (
-              <p className="text-xs text-fg-2">{learned?.reason ?? "Once you have 20 won or lost deals, climbOS adjusts these weights to what worked for you."}</p>
+              <p className="text-meta text-fg-2">{learned?.reason ?? "Once you have 20 won or lost deals, climbOS adjusts these weights to what worked for you."}</p>
             )}
-          </Card>
+          </Section>
         </div>
       </div>
     </Section>

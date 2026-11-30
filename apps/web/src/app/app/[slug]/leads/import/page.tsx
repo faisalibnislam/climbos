@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { Banner, PageBody, Section } from "@/components/ui";
+import { mustRows } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
@@ -15,7 +17,7 @@ export const maxDuration = 60;
 
 export default function ImportLeads({ params }: { params: Promise<{ slug: string }> }) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton tiles={0} rows={3} />}>
       <Content params={params} />
     </Suspense>
   );
@@ -28,36 +30,40 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const { data: past } = await supabase
+  const pastRes = await supabase
     .from("lead_imports")
     .select("id, kind, filename, rows_total, rows_added, rows_skipped, rows_with_consent, rows_consent_dropped, attested, created_at")
     .eq("workspace_id", ws.id)
     .order("created_at", { ascending: false })
     .limit(10);
+  const past = mustRows(pastRes, "earlier imports");
 
   return (
-    <div className="flex max-w-3xl flex-col gap-6 p-4 sm:p-6">
-      <div>
-        <h2 className="text-lg">Import a CSV</h2>
-        <p className="text-[13px] text-fg-2">Companies or people, up to about 5,000 rows. Duplicates (same website or email) are skipped.</p>
-      </div>
-      {ws.role === "viewer" ? <p className="text-[13px] text-fg-2">Viewers can&apos;t import. Ask an owner or editor.</p> : <ImportForm slug={slug} />}
+    <PageBody width="form">
+      <Section title="Import a CSV" description="Companies or people, up to about 5,000 rows. Rows already in your leads are skipped.">
+        {ws.role === "viewer" ? <Banner>Viewers can&apos;t import. Ask an owner or editor.</Banner> : <ImportForm slug={slug} />}
+      </Section>
       <ColumnGuide />
-      {past?.length ? (
-        <div className="flex flex-col gap-2">
-          <p className="text-xs font-medium text-fg-2">Earlier imports</p>
-          <ul className="flex flex-col gap-1 text-xs text-fg-3">
+      {past.length ? (
+        <Section title="Earlier imports">
+          <ul className="flex flex-col overflow-hidden rounded-card border border-line">
             {past.map((p) => (
-              <li key={p.id}>
-                {when(p.created_at)} · {p.filename ?? "CSV"} · {p.kind}: {p.rows_added} added, {p.rows_skipped} skipped
-                {p.kind === "people" ? `, ${p.rows_with_consent} with stated consent` : ""}
-                {p.kind === "people" && p.rows_consent_dropped ? `, ${p.rows_consent_dropped} without consent (permission not confirmed)` : ""}
-                {p.kind === "people" && p.attested ? " · permission confirmed" : ""}
+              <li key={p.id} className="flex flex-col gap-0.5 border-b border-line px-4 py-2.5 last:border-0">
+                <span className="flex flex-wrap items-baseline justify-between gap-2 text-ui">
+                  <span className="min-w-0 truncate font-medium">{p.filename ?? "CSV file"}</span>
+                  <span className="shrink-0 text-meta text-fg-2">{when(p.created_at)}</span>
+                </span>
+                <span className="text-meta text-fg-2">
+                  {p.kind === "people" ? "People" : "Companies"}: {p.rows_added.toLocaleString("en-GB")} added, {p.rows_skipped.toLocaleString("en-GB")} skipped
+                  {p.kind === "people" ? `, ${p.rows_with_consent} with stated consent` : ""}
+                  {p.kind === "people" && p.rows_consent_dropped ? `, ${p.rows_consent_dropped} without consent (permission not confirmed)` : ""}
+                  {p.kind === "people" && p.attested ? ". Permission confirmed" : ""}
+                </span>
               </li>
             ))}
           </ul>
-        </div>
+        </Section>
       ) : null}
-    </div>
+    </PageBody>
   );
 }

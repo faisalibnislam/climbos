@@ -64,36 +64,23 @@ export function EnrichButton({
   );
 }
 
-/** "Re-score all": follows the background job, then refreshes the scores. */
-export function RescoreButton({ slug }: { slug: string }) {
+/** "Re-score companies": a button that follows the background job, then refreshes the scores. */
+export function RescoreButton({ slug, variant = "secondary" }: { slug: string; variant?: "primary" | "secondary" }) {
   const { state, pending, form } = useActionForm<JobFormState>(rescoreAll);
   const { waiting, ok, error, job } = useJobForm(state);
   const busy = pending || waiting;
   return (
     <div className="flex flex-col gap-2">
-      <form
-        {...form}
-        className="flex flex-wrap items-center gap-2 text-xs text-fg-3"
-      >
+      <form {...form} className="flex flex-wrap items-center gap-2">
         <input type="hidden" name="slug" value={slug} />
-        Scores use your targets on the Scoring page.
-        <button
-          type="submit"
-          disabled={busy}
-          className="underline hover:text-fg disabled:no-underline disabled:opacity-60"
-        >
-          {busy ? "Re-scoring…" : "Re-score all"}
-        </button>
+        <SubmitButton size="sm" variant={variant} pendingLabel="Re-scoring…" pending={busy}>
+          Re-score companies
+        </SubmitButton>
         <FormMessage state={{ error, ok: busy ? undefined : ok }} />
       </form>
       {waiting ? (
-        <div className="max-w-md">
-          <JobProgressPanel
-            job={job}
-            title="Re-scoring companies"
-            stages={JOB_STAGES.rescore_companies}
-            compact
-          />
+        <div className="w-full sm:w-96">
+          <JobProgressPanel job={job} title="Re-scoring companies" stages={JOB_STAGES.rescore_companies} compact />
         </div>
       ) : null}
     </div>

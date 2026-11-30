@@ -6,7 +6,7 @@ import { TIER_LABEL, TIER_TONE, formatReasons, parseReasons, tierOf } from "@/li
 
 export function IntentBadge({ score, reasons, via }: { score: number | null | undefined; reasons?: unknown; via?: string }) {
   const tier = tierOf(score ?? null);
-  if (!tier || score === null || score === undefined) return <span className="text-xs text-fg-3">–</span>;
+  if (!tier || score === null || score === undefined) return <span className="text-meta text-fg-3">–</span>;
   const why = formatReasons(parseReasons(reasons), new Date());
   const pill = (
     <Pill tone={TIER_TONE[tier]}>

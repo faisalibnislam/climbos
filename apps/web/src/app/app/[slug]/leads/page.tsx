@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { PageBody, Skeleton } from "@/components/ui";
 import { loadProfile } from "@/lib/business-profile";
+import { directoryEnabled } from "@/lib/directory";
 import { fundingSearchReady } from "@/lib/jobs";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -11,18 +13,29 @@ export const maxDuration = 60;
 
 export default function FindLeads({ params }: { params: Promise<{ slug: string }> }) {
   return (
-    <div className="flex flex-col gap-4 p-4 sm:p-6">
-      <Suspense fallback={<div className="h-24 skeleton motion-loop rounded-lg bg-hover" />}>
+    <PageBody>
+      <Suspense
+        fallback={
+          <div className="flex flex-col gap-section">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {[0, 1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-16 rounded-card" />
+              ))}
+            </div>
+            <Skeleton className="h-28 rounded-card" />
+          </div>
+        }
+      >
         <FindSection params={params} />
       </Suspense>
-    </div>
+    </PageBody>
   );
 }
 
-/** Reads the business model so businesses that sell online to other businesses get options that fit them. */
+/** Reads the business model (so businesses selling online to businesses get options that fit) and whether the Directory is on. */
 async function FindSection({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const ws = await workspaceBySlug(slug);
-  const profile = ws ? await loadProfile(await createClient(), ws.id) : null;
-  return <FindForm params={params} model={profile?.business_model ?? null} fundingReady={fundingSearchReady()} />;
+  const [profile, directory] = await Promise.all([ws ? loadProfile(await createClient(), ws.id) : null, directoryEnabled()]);
+  return <FindForm model={profile?.business_model ?? null} fundingReady={fundingSearchReady()} directory={directory} />;
 }

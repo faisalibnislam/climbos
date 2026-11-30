@@ -1,11 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useState } from "react";
 import { addCompanyNote, addPerson, createDeal, deleteCompany, updateCompany } from "@/app/crm-actions";
 import type { FormState } from "@/app/actions";
 import { useActionForm, FormMessage } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
-import { Checkbox, Disclosure, Field, Radio, RadioGroup, Select, inputClass, textareaClass } from "@/components/ui";
+import { Checkbox, Field, Radio, RadioGroup, Select, inputClass, textareaClass, toast } from "@/components/ui";
+
+/** Closes the dialog a form sits in, with a toast, once it saved. */
+const done = (onDone?: () => void) => (s: FormState) => {
+  if (s?.error) return;
+  if (s?.ok) toast(s.ok, { tone: "success" });
+  onDone?.();
+};
 
 export type CompanyValues = {
   id: string;
@@ -21,53 +28,8 @@ export type CompanyValues = {
   domain: string | null;
 };
 
-/** A collapsible panel with a button-like summary. A link to #id opens it. */
-export function Panel({ id, label, children, open = false, tone = "default" }: { id?: string; label: ReactNode; children: ReactNode; open?: boolean; tone?: "default" | "danger" }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [isOpen, setOpen] = useState(open);
-  useEffect(() => {
-    if (!id) return;
-    let raf = 0;
-    const check = () => {
-      if (window.location.hash !== `#${id}`) return;
-      setOpen(true);
-      // Focus the first field once the panel has opened.
-      raf = requestAnimationFrame(() => {
-        raf = requestAnimationFrame(() => {
-          ref.current?.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea, [role=combobox]")?.focus();
-        });
-      });
-    };
-    check();
-    window.addEventListener("hashchange", check);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("hashchange", check);
-    };
-  }, [id]);
-  return (
-    <div ref={ref} id={id} className="scroll-mt-20">
-      <Disclosure
-        open={isOpen}
-        onOpenChange={setOpen}
-        chevron={false}
-        className="rounded-lg border border-line bg-surface"
-        summaryClassName={`justify-between gap-2 rounded-lg px-4 py-2.5 text-[13px] font-medium hover:bg-hover group-data-[open]/disclosure:border-b group-data-[open]/disclosure:border-line ${tone === "danger" ? "text-red" : "text-fg"}`}
-        summary={
-          <>
-            {label}
-            <span aria-hidden className="text-fg-3 transition-transform group-data-[open]/disclosure:rotate-45">+</span>
-          </>
-        }
-      >
-        <div className="p-4">{children}</div>
-      </Disclosure>
-    </div>
-  );
-}
-
-export function EditCompanyForm({ slug, c }: { slug: string; c: CompanyValues }) {
-  const { state, form } = useActionForm<FormState>(updateCompany);
+export function EditCompanyForm({ slug, c, onDone }: { slug: string; c: CompanyValues; onDone?: () => void }) {
+  const { state, form } = useActionForm<FormState>(updateCompany, { resetOnSuccess: false, onResult: done(onDone) });
   return (
     <form {...form} className="flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
@@ -103,16 +65,16 @@ export function EditCompanyForm({ slug, c }: { slug: string; c: CompanyValues })
       <Field label="About them">
         <textarea name="notes" maxLength={2000} defaultValue={c.notes ?? ""} className={textareaClass} />
       </Field>
-      <div className="flex flex-wrap items-center gap-2">
-        <SubmitButton size="sm">Save details</SubmitButton>
-        <FormMessage state={state} />
+      <FormMessage state={state?.error ? state : null} />
+      <div className="flex flex-wrap justify-end gap-2">
+        <SubmitButton>Save details</SubmitButton>
       </div>
     </form>
   );
 }
 
-export function AddPersonForm({ slug, companyId }: { slug: string; companyId: string }) {
-  const { state, form } = useActionForm<FormState>(addPerson);
+export function AddPersonForm({ slug, companyId, onDone }: { slug: string; companyId: string; onDone?: () => void }) {
+  const { state, form } = useActionForm<FormState>(addPerson, { onResult: done(onDone) });
   return (
     <form {...form} className="grid gap-3 sm:grid-cols-2">
       <input type="hidden" name="slug" value={slug} />
@@ -129,10 +91,10 @@ export function AddPersonForm({ slug, companyId }: { slug: string; companyId: st
       <Field label="LinkedIn (optional)">
         <input name="linkedin_url" type="url" placeholder="https://www.linkedin.com/in/…" className={inputClass} />
       </Field>
-      <p className="text-xs text-fg-2 sm:col-span-2">Added as a business contact who hasn&apos;t agreed to marketing emails yet.</p>
-      <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-        <SubmitButton size="sm" variant="secondary">Add person</SubmitButton>
-        <FormMessage state={state} />
+      <p className="text-meta text-fg-2 sm:col-span-2">Added as a business contact who hasn&apos;t agreed to marketing emails yet.</p>
+      <FormMessage state={state?.error ? state : null} className="sm:col-span-2" />
+      <div className="flex flex-wrap justify-end gap-2 sm:col-span-2">
+        <SubmitButton>Add person</SubmitButton>
       </div>
     </form>
   );
@@ -141,11 +103,11 @@ export function AddPersonForm({ slug, companyId }: { slug: string; companyId: st
 export function CompanyNoteForm({ slug, companyId }: { slug: string; companyId: string }) {
   const { state, form } = useActionForm<FormState>(addCompanyNote);
   return (
-    <form {...form} className="flex flex-col gap-2 border-b border-line px-4 py-3">
+    <form {...form} className="flex flex-col gap-2 px-4 pb-3">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="company_id" value={companyId} />
-      <label htmlFor={`company-note-${companyId}`} className="text-xs font-medium text-fg-2">Add a note</label>
-      <textarea id={`company-note-${companyId}`} name="note" required maxLength={2000} placeholder="e.g. Spoke to reception, the owner is back on Monday" className={textareaClass} />
+      <label htmlFor={`company-note-${companyId}`} className="sr-only">Add a note</label>
+      <textarea id={`company-note-${companyId}`} name="note" required maxLength={2000} placeholder="Add a note, e.g. Spoke to reception, the owner is back on Monday" className={textareaClass} />
       <div className="flex items-center gap-2">
         <SubmitButton size="sm" variant="secondary">Add note</SubmitButton>
         <FormMessage state={state} />
@@ -154,8 +116,8 @@ export function CompanyNoteForm({ slug, companyId }: { slug: string; companyId: 
   );
 }
 
-export function CompanyDealForm({ slug, companyId, companyName, people, symbol }: { slug: string; companyId: string; companyName: string; people: { id: string; name: string }[]; symbol: string }) {
-  const { state, form } = useActionForm<FormState>(createDeal);
+export function CompanyDealForm({ slug, companyId, companyName, people, symbol, onDone }: { slug: string; companyId: string; companyName: string; people: { id: string; name: string }[]; symbol: string; onDone?: () => void }) {
+  const { state, form } = useActionForm<FormState>(createDeal, { onResult: done(onDone) });
   // form.reset() doesn't reach the person picker, so it's remounted after each new deal.
   const [seen, setSeen] = useState(state);
   const [created, setCreated] = useState(0);
@@ -178,33 +140,25 @@ export function CompanyDealForm({ slug, companyId, companyName, people, symbol }
           <Select key={created} name="contact_id" defaultValue="" options={[{ value: "", label: "No one yet" }, ...people.map((p) => ({ value: p.id, label: p.name }))]} />
         </Field>
       ) : null}
-      <div className="flex flex-wrap items-center gap-2">
-        <SubmitButton size="sm">Create deal</SubmitButton>
-        <FormMessage state={state} />
+      <FormMessage state={state?.error ? state : null} />
+      <div className="flex flex-wrap justify-end gap-2">
+        <SubmitButton>Create deal</SubmitButton>
       </div>
     </form>
   );
 }
 
 export function DeleteCompanyForm({ slug, c, people }: { slug: string; c: CompanyValues; people: number }) {
-  const confirm = useMemo(
-    () => ({
-      title: `Delete ${c.name}?`,
-      body: "The company, its notes and enrichment history are removed. This can't be undone.",
-      confirmLabel: "Delete company",
-      destructive: true,
-    }),
-    [c.name],
-  );
-  const { state, form } = useActionForm<FormState>(deleteCompany, { confirm });
+  // The dialog it sits in is the confirmation, so it doesn't ask twice.
+  const { state, form } = useActionForm<FormState>(deleteCompany);
   return (
     <form {...form} className="flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={c.id} />
-      <p className="text-xs text-fg-2">Removes the company, its notes and enrichment history. Deals stay, without the company.</p>
+      <p className="text-meta text-fg-2">Removes the company, its notes and enrichment history. Deals stay, without the company. This can&apos;t be undone.</p>
       {people ? (
-        <fieldset className="flex flex-col gap-1.5 text-[13px]">
-          <legend className="mb-1 text-xs font-medium text-fg-2">The {people} {people === 1 ? "person" : "people"} at this company</legend>
+        <fieldset className="flex flex-col gap-1.5 text-ui">
+          <legend className="mb-1 text-meta font-medium text-fg-2">The {people} {people === 1 ? "person" : "people"} at this company</legend>
           <RadioGroup name="people" defaultValue="delete" className="gap-1.5">
             <Radio value="delete" label="Delete them too" />
             <Radio value="keep" label="Keep them, without a company" />
@@ -219,9 +173,9 @@ export function DeleteCompanyForm({ slug, c, people }: { slug: string; c: Compan
           description="Adds it to your do-not-contact list, so searches and imports skip it."
         />
       ) : null}
-      <div className="flex flex-wrap items-center gap-2">
-        <SubmitButton size="sm" variant="danger">Delete company</SubmitButton>
-        <FormMessage state={state} />
+      <FormMessage state={state?.error ? state : null} />
+      <div className="flex flex-wrap justify-end gap-2">
+        <SubmitButton variant="destructive">Delete company</SubmitButton>
       </div>
     </form>
   );

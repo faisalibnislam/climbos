@@ -54,7 +54,7 @@ export function DirectoryResults({ slug, people, canAdd, showCompany = true }: {
     <div className="flex flex-col">
       {canAdd && open.length ? (
         <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2">
-          <label className="flex items-center gap-2 text-xs text-fg-2">
+          <label className="flex items-center gap-2 text-meta text-fg-2">
             <Checkbox
               checked={allOn}
               onCheckedChange={() => setSelected(allOn ? new Set() : new Set(open.slice(0, MAX).map((p) => p.person_id)))}
@@ -67,8 +67,8 @@ export function DirectoryResults({ slug, people, canAdd, showCompany = true }: {
           </Button>
         </div>
       ) : null}
-      {msg?.error ? <p role="alert" className="border-b border-line bg-red-soft px-4 py-2 text-xs text-red">{msg.error}</p> : null}
-      {msg?.ok ? <p role="status" className="border-b border-line bg-sage-soft px-4 py-2 text-xs text-sage">{msg.ok}</p> : null}
+      {msg?.error ? <p role="alert" className="border-b border-line bg-red-soft px-4 py-2 text-meta text-red">{msg.error}</p> : null}
+      {msg?.ok ? <p role="status" className="border-b border-line bg-sage-soft px-4 py-2 text-meta text-sage">{msg.ok}</p> : null}
       <ul>
         {people.map((p) => {
           const contact = contactOf(p);
@@ -84,14 +84,14 @@ export function DirectoryResults({ slug, people, canAdd, showCompany = true }: {
                 />
               ) : null}
               <div className="min-w-0 flex-1 basis-56">
-                <p className="truncate text-[13px] font-medium">{p.full_name ?? "Name unknown"}</p>
-                <p className="truncate text-xs text-fg-2">
-                  {[p.job_title, showCompany ? p.company_name : null].filter(Boolean).join(" · ") || "Role unknown"}
-                  {place ? ` · ${place}` : ""}
+                <p className="truncate text-ui font-medium">{p.full_name ?? "Name unknown"}</p>
+                <p className="truncate text-meta text-fg-2">
+                  {[p.job_title, showCompany ? p.company_name : null].filter(Boolean).join(" at ") || "Role unknown"}
+                  {place ? `, ${place}` : ""}
                 </p>
               </div>
               <div className="flex flex-col items-end gap-0.5">
-                <span className="font-mono text-xs">{p.email_masked ?? "No email"}</span>
+                <span className="text-ui">{p.email_masked ?? "No email"}</span>
                 <span className="flex gap-1">
                   {p.email_status === "valid" ? <Pill tone="good">Email checked</Pill> : p.email_status === "risky" ? <Pill tone="warn">Email risky</Pill> : null}
                   {p.has_phone ? <Pill>Phone available</Pill> : null}
@@ -100,7 +100,7 @@ export function DirectoryResults({ slug, people, canAdd, showCompany = true }: {
               </div>
               <div className="w-28 shrink-0 text-right">
                 {contact ? (
-                  <Link href={`/app/${slug}/leads/contacts/${contact}`} className="text-xs font-medium text-sage hover:underline">
+                  <Link href={`/app/${slug}/leads/contacts/${contact}`} className="text-meta font-medium text-sage hover:underline">
                     In your leads
                   </Link>
                 ) : canAdd ? (
