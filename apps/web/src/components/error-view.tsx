@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useTransition } from "react";
-import { Button } from "./ui";
+import { buttonClass } from "./ui/styles";
+import { Spinner } from "./ui/spinner";
 
 /**
  * What an error boundary shows when a page fails to load (a timeout, the
@@ -41,9 +42,13 @@ export function ErrorView({
       <h1 className="text-title">This page didn&apos;t load</h1>
       <p className="max-w-[48ch] text-body text-fg-2">Nothing is lost. climbOS couldn&apos;t reach your data just now. Try again in a moment.</p>
       <div className="mt-2 flex flex-wrap justify-center gap-2">
-        <Button
+        {/* A plain button (not the ui barrel): error boundaries are in every route's first load. */}
+        <button
           type="button"
-          pending={pending}
+          disabled={pending}
+          aria-busy={pending || undefined}
+          data-pending={pending || undefined}
+          className={buttonClass("primary")}
           onClick={() =>
             start(() => {
               router.refresh();
@@ -51,8 +56,9 @@ export function ErrorView({
             })
           }
         >
+          {pending ? <Spinner /> : null}
           Try again
-        </Button>
+        </button>
         {home ? (
           <Link href={home} className="inline-flex h-8 items-center rounded-control px-3 text-ui font-medium text-fg-2 hover:bg-hover hover:text-fg">
             {homeLabel}

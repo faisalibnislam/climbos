@@ -1,4 +1,2 @@
-// Every other workspace page: the slot's layout above holds the sidebar parts.
-export default function SidebarDefault() {
-  return null;
-}
+// Same as the slot's root default: the workspace comes from the path.
+export { default } from "../default";

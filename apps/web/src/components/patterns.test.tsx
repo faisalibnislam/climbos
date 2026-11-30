@@ -177,6 +177,9 @@ describe("Run screen controls", () => {
       </ConfirmProvider>,
     );
     const form = screen.getByTestId("f") as HTMLFormElement;
+    // The controls load as their own chunk (controls.tsx): wait for them.
+    await screen.findByRole("checkbox", { name: "I have permission" });
+    await screen.findByRole("radio", { name: "Short" });
     let fd = formData(form);
     expect(fd.get("in:tone")).toBe("warm");
     expect(fd.get("row:pick:a")).toBe("skip");

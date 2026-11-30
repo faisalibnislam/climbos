@@ -11,6 +11,7 @@ import { AccountMenu } from "./account-menu";
 import { CommandPalette } from "./command-palette";
 import { IconBellLine } from "./nav-icons";
 import { NotificationBell } from "./notification-bell";
+import { SidebarSlugGuard } from "./sidebar-guard";
 import { ThemeSync } from "./theme-sync";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 
@@ -49,7 +50,7 @@ export async function SidebarData({ slug }: { slug: string }) {
   const cookieTheme = jar.get(THEME_COOKIE)?.value ?? "system";
 
   return (
-    <>
+    <SidebarSlugGuard slug={slug}>
       {user ? (
         <div className="hidden self-center md:block [grid-area:bell]">
           <NotificationBell key={current.id} slug={slug} userId={user.id} workspaceId={current.id} initial={notes.items} initialUnread={notes.unread} />
@@ -82,7 +83,7 @@ export async function SidebarData({ slug }: { slug: string }) {
         workspaces={withLogos.map((w) => ({ name: w.name, slug: w.slug, logo: w.logo }))}
       />
       {cookieTheme !== theme && shell.me ? <ThemeSync theme={theme} /> : null}
-    </>
+    </SidebarSlugGuard>
   );
 }
 
