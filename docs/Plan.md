@@ -638,6 +638,32 @@ Dump files are parsed, never executed, so a dump can't run commands or change an
 
 **Rules:** every imported record keeps its source file or database, import date and licence; the legal-basis and licence review (10.7) applies before use, and UK and EU people stay blocked until it clears them.
 
+### 10.15 Block-based file sync (owner, 2026-11-30)
+
+Large files never sync whole after the first time. Like Dropbox, the app splits files into blocks and sends only blocks that are new. Two layers, because table data and ordinary files change in different ways:
+
+**1. Tables (the directory and imported datasets): DuckLake** ?, an open table format from the DuckDB project (MIT). Data stays in Parquet files on R2; a small catalog records which files make up each version.
+- An import or update **adds new Parquet files** for the new rows and records deletions separately; existing files are never rewritten, so a 50,000-row update to a 100M-row directory uploads megabytes, not GB.
+- Every version is a snapshot: teammates fetch only files they don't have, and older versions can be read or rolled back.
+- Background **compaction** merges small files when the Mac is idle and plugged in; only the merged files are new.
+- The catalog is a SQLite file, synced like workspace data.
+- Alternative if DuckLake isn't ready: **Apache Iceberg** (Apache-2.0), which DuckDB can also read and write ?.
+
+Plain block-splitting doesn't suit Parquet: compression changes the bytes of the whole file even when few rows change, so table changes are handled by adding files, not by diffing them.
+
+**2. Everything else** (uploaded CSVs and SQL dumps kept as originals, reports, images, video, workspace snapshots): a **content-addressed block store**, the method used by restic, Borg and Kopia.
+- Files are split with **content-defined chunking (FastCDC)** into blocks averaging about 1–4 MB ?; block borders follow the content, so inserting data in the middle of a file changes only the blocks around it.
+- Each block is named by its **BLAKE3** hash. A file version is a small manifest listing its blocks in order. Before uploading, the Mac asks which hashes R2 already has and sends only the missing ones. The same block is stored once, however many files or versions use it.
+- Small blocks are packed into larger pack files to keep R2 request counts low ?.
+- Blocks upload and download **in parallel and resume block by block**; a failed block is retried on its own (10.5).
+- On the same network, Macs fetch blocks **from each other first** (10.8) and from R2 only when no teammate has them.
+- Workspace snapshots (for a new Mac's first sync) go through the same store, so each nightly snapshot uploads only the SQLite pages that changed.
+- **Garbage collection** deletes blocks no manifest has referenced for 30 days ?.
+
+**Code and libraries:** chunking, hashing and transfer run in Rust inside the Tauri shell, using the `fastcdc` and `blake3` crates ?. Restic (BSD-2-Clause) and Kopia (Apache-2.0) are the design references for the manifest, pack and garbage-collection formats; rclone (MIT) covers R2 transfers during development and testing. Credited in NOTICE.
+
+**Sync indicator:** shows blocks and bytes still to send or fetch, for example "Uploading leads-2026.csv · 1.2 of 20 GB · 214 of 5,120 blocks", and how much was skipped because teammates or R2 already had it ("18.4 GB already synced").
+
 ## Sources checked
 
 - Resend acceptable use policy: https://resend.com/legal/acceptable-use

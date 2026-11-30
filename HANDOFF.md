@@ -59,6 +59,8 @@ Still to build:
 
 ## Change log
 
+- 2026-11-30 — Plan 10.15: block-based file sync. Tables use DuckLake (Iceberg as fallback), so updates add Parquet files instead of re-uploading; other files use content-defined chunking (FastCDC) with BLAKE3-named blocks, manifests, pack files, block-level resume, peer-first fetch and garbage collection, modelled on restic and Kopia.
+
 - 2026-11-30 — Plan 10.14: large imports on the Mac (20 GB CSV target) and SQL sources (SQLite files, live Postgres and MySQL read-only, pg_dump and mysqldump files parsed without executing), streamed through DuckDB into the directory with mapping, normalisation, dedupe, suppression, rejects file, progress and resume.
 
 - 2026-12-01 — More address patterns on clear-answer mail servers deployed; GreenGen enriched again on prod: Bradford Dockser saved as bd@greengen.com (risky). When Reacher gets clear answers (not catch-all) and refuses all 3 first guesses, `findPersonEmail` tries the rarer patterns too (new: first-last, lastf, initials `fl`), stopping at the first accepted; an accepted pattern is tried first for the rest of the company; at most 24 extra checks per company (`maxExtraGuesses`). Live dry run on GreenGen through our Reacher: finds bd@greengen.com for the CEO only (69 checks); the other 14 have no name-based mailbox. Mailmeteor's amirm@umd.edu for Amir Mortazavi is a University of Maryland address from his LinkedIn (Researcher), not GreenGen; climbOS doesn't read LinkedIn profiles.
