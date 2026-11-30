@@ -120,11 +120,20 @@ export function rankMacros(trust: Record<string, number>, freeMail: readonly str
     .map(([k, v]) => `when ${lit(k)} then ${Math.round(v)}`)
     .join(" ");
   return `
--- What kind of address this is: a role inbox (info@, sales@...), a personal (free mail) one, or a work one.
--- The one place to swap in the shared clean-up module's classification (packages/leads clean/).
-create or replace macro email_kind(e) as case when e is null then null
-  when regexp_full_match(split_part(e, '@', 1), '(info|sales|contact|contactus|contact-us|hello|hi|admin|administrator|support|office|enquiries|enquiry|inquiries|inquiry|team|marketing|hr|jobs|careers|recruiting|billing|accounts|accounting|finance|noreply|no-reply|donotreply|do-not-reply|help|helpdesk|service|services|customerservice|mail|email|webmaster|press|media|pr|reception|frontdesk|bookings|booking|reservations|orders|order|shop|store|general|newsletter|news|privacy|legal|compliance|security|abuse|postmaster|hostmaster|feedback|partners|partnerships|events|hello[0-9]*)') then 'role'
-  when free_mail_domain(split_part(e, '@', 2)) then 'personal' else 'work' end;
+-- The email class (owner, 2026-11-30): 'role' (team inbox: info@, sales@...), 'work', 'sole_trader' (a personal
+-- provider used by a business with no domain of its own) or 'personal'; and how well the address fits the name.
+-- ADAPTER: the one place to swap in the shared clean-up module's labels (packages/leads clean/, branch mac/dir-clean).
+create or replace macro email_role(e) as regexp_full_match(split_part(e, '@', 1), '(info|sales|contact|contactus|contact-us|hello|hi|admin|administrator|support|office|enquiries|enquiry|inquiries|inquiry|team|marketing|hr|jobs|careers|recruiting|billing|accounts|accounting|finance|noreply|no-reply|donotreply|do-not-reply|help|helpdesk|service|services|customerservice|mail|email|webmaster|press|media|pr|reception|frontdesk|bookings|booking|reservations|orders|order|shop|store|general|newsletter|news|privacy|legal|compliance|security|abuse|postmaster|hostmaster|feedback|partners|partnerships|events)[0-9]*');
+create or replace macro email_class(e, co_domain, co_name) as case when e is null then null
+  when email_role(e) then 'role'
+  when not free_mail_domain(split_part(e, '@', 2)) then 'work'
+  when co_domain is null and nullif(co_name, '') is not null then 'sole_trader'
+  else 'personal' end;
+create or replace macro email_kind(e) as email_class(e, null, null);
+create or replace macro email_name_fit(e, first, last) as
+  (case when name_part(coalesce(last, '')) <> '' and contains(regexp_replace(split_part(e, '@', 1), '[^a-z]', '', 'g'), name_part(last)) then 0.6 else 0 end)
+  + (case when name_part(coalesce(first, '')) <> '' and contains(regexp_replace(split_part(e, '@', 1), '[^a-z]', '', 'g'), name_part(first)) then 0.4
+          when name_part(coalesce(first, '')) <> '' and starts_with(split_part(e, '@', 1), left(name_part(first), 1)) then 0.1 else 0 end);
 -- Distinct values of a list, first occurrence first (list_distinct doesn't keep the order).
 create or replace macro list_ordered_distinct(l) as list_filter(l, (x, i) -> x is not null and list_position(l, x) = i);
 create or replace macro trust_of(s) as case s ${cases} else (case when starts_with(s, 'email:') then ${Math.round(all.from_email ?? 20)} when starts_with(s, 'ds:') then ${Math.round(all.dataset ?? 50)} else ${OTHER_TRUST} end) end;
@@ -195,7 +204,7 @@ select g, old_id, first_row,
   case when v_phone = '' then null else nullif(list_filter(phones_all, p -> p <> coalesce(v_phone, '')), []) end as other_phones,
   nullif(list_filter(ids_all, i -> i <> old_id), []) as merged_ids,
   -- Every address seen, with where it came from, what kind it is and whether it was verified.
-  nullif(list_transform(em, e -> {'email': e.email, 'kind': email_kind(e.email), 'source': e.source,
+  nullif(list_transform(em, e -> {'email': e.email, 'kind': email_class(e.email, coalesce(nullif(v_company_domain, ''), email_co_domain), nullif(v_company_name, '')), 'source': e.source,
     'status': case when e.email = best.email then status_now when list_contains(valid_emails, e.email) then 'valid' else 'unverified' end}), [])::${EMAILS_TYPE} as emails,
   created_at, old_updated, changed${extra.map(([, n]) => `, ${n}`).join("")}
 from (
@@ -206,11 +215,13 @@ from (
       then split_part(coalesce(best.email, em[1].email), '@', 2) end as email_co_domain
   from (
     select e.*,
-      -- The best address: verified, then a work address at the company's domain, then other work, then personal; never a role inbox.
-      list_sort(list_transform(list_filter(em, x -> email_kind(x.email) <> 'role'), (x, i) -> {
-        'a': case when list_contains(valid_emails, x.email) then 0 else 1 end,
-        'b': case when email_kind(x.email) = 'work' and split_part(x.email, '@', 2) = nullif(v_company_domain, '') then 0 else 1 end,
-        'c': case when email_kind(x.email) = 'work' then 0 else 1 end,
+      -- The best address (owner, 2026-11-30): verified work, then work (the address that fits the name best, then the
+      -- company's own domain), then sole trader, then personal; never a role inbox.
+      list_sort(list_transform(list_filter(em, x -> email_class(x.email, nullif(v_company_domain, ''), nullif(v_company_name, '')) <> 'role'), (x, i) -> {
+        'a': case when email_class(x.email, nullif(v_company_domain, ''), nullif(v_company_name, '')) = 'work' and list_contains(valid_emails, x.email) then 0 else 1 end,
+        'b': case email_class(x.email, nullif(v_company_domain, ''), nullif(v_company_name, '')) when 'work' then 0 when 'sole_trader' then 1 else 2 end,
+        'c': -email_name_fit(x.email, nullif(v_first_name, ''), coalesce(nullif(v_last_name, ''), nullif(v_full_name, ''))),
+        'd': case when split_part(x.email, '@', 2) = nullif(v_company_domain, '') then 0 else 1 end,
         'i': i, 'email': x.email, 'source': x.source}))[1] as best
     from (
       select g.*, case when len(extras) is null or len(extras) = 0 then '{}' when len(extras) = 1 then extras[1]

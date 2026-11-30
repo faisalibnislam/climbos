@@ -154,7 +154,9 @@ export async function stampKeys(db: PGlite, ws: string, people: readonly { id: n
   await db.transaction(async (tx) => {
     await tx.query("select set_config('climbos.directory_propagating', '1', true)");
     await tx.query(
-      `update public.contacts c set source = c.source || jsonb_build_object('record_key', p.key)
+      // The shared fields it got from the directory are marked as such, so later fixes keep flowing in.
+      `update public.contacts c set source = c.source || jsonb_build_object('record_key', p.key),
+         enrichment = ${SHARED_CONTACT_FIELDS.map(([col]) => `case when c.${col} is not null then jsonb_build_object('${col}', jsonb_build_object('source', 'directory', 'at', now())) else '{}'::jsonb end`).join(" || ")} || coalesce(c.enrichment, '{}')
        from jsonb_to_recordset($2::jsonb) as p(id text, key text)
        where c.workspace_id = $1 and c.source ->> 'kind' = 'directory' and c.source ->> 'person_id' = p.id and (c.source ->> 'record_key') is distinct from p.key`,
       [ws, JSON.stringify(people.map((p) => ({ id: String(p.id), key: p.key })))],

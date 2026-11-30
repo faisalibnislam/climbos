@@ -6,7 +6,7 @@ import { basename, join } from "node:path";
 import type { DuckDBValue } from "@duckdb/node-api";
 import type { LocalPg, Tx } from "../local-supabase/pg";
 import { RestError, type RpcCaller, type RpcOverride } from "../local-supabase/rest";
-import { rows } from "./duck";
+import { lit, rows } from "./duck";
 import { previewSource } from "./sources";
 import type { DirectoryStore } from "./store";
 import { countryCode, domainFrom, normaliseEmail, normaliseLinkedIn, normalisePhone, normaliseWebsite } from "@climbos/leads/directory";
@@ -464,7 +464,7 @@ export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOv
         const raw = Array.isArray(q[ix]) ? (q[ix] as unknown[]).map(String).slice(0, 10_000) : [];
         if (!raw.length) continue;
         // Normalised exactly as the index keys are.
-        const norm = await rows<{ raw: string; k: string | null }>(c, `select raw, ${normaliseKeySql(ix as IndexName, "raw")} as k from (select unnest(?::varchar[]) as raw)`, [raw as never]);
+        const norm = await rows<{ raw: string; k: string | null }>(c, `select raw, ${normaliseKeySql(ix as IndexName, "raw")} as k from (select unnest([${raw.map(lit).join(", ")}]::varchar[]) as raw)`);
         const hits = await m.indexes.lookup(c, ix as IndexName, norm.flatMap((n) => (n.k ? [n.k] : [])));
         out[ix] = Object.fromEntries(norm.map((n) => [n.raw, (n.k && hits.get(n.k)) || []]));
       }
