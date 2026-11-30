@@ -8,6 +8,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { IconArrowRight, IconFlask } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { must } from "@/lib/supabase/must";
+import { experimentTotals } from "../totals";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { channelLabel, count, day, daysBetween, decisionLabel, pct, requestTime, signedPct, statusLabel, statusTone, verdictTone, type ExperimentStatus, type Variation } from "../format";
 import { EffectBar } from "./effect-bar";
@@ -62,8 +63,6 @@ const EXPERIMENT_COLUMNS =
 /** Days shown in the daily table; the verdict always uses every day (experiment_totals). */
 const LOG_DAYS = 60;
 
-type Totals = { variation_key: string; units: number | string; conversions: number | string; sum: number | string; sum_squares: number | string };
-
 async function ExperimentContent({ params }: { params: Promise<{ slug: string; id: string }> }) {
   const { slug, id } = await params;
   const ws = await workspaceBySlug(slug);
@@ -80,7 +79,7 @@ async function ExperimentContent({ params }: { params: Promise<{ slug: string; i
       .eq("id", id)
       .eq("workspace_id", ws.id)
       .maybeSingle<Experiment & { approval: { status: keyof typeof approvalNote } | null; plan_item: { title: string } | null }>(),
-    supabase.rpc("experiment_totals", { exp: id }),
+    experimentTotals(supabase, id),
     supabase
       .from("experiment_results")
       .select("day, variation_key, units, conversions, sum, sum_squares, source")
@@ -97,7 +96,7 @@ async function ExperimentContent({ params }: { params: Promise<{ slug: string; i
   const totals = new Map<string, VariationCounts>(
     e.variations.map((v) => [v.key, { key: v.key, name: v.name, weight: v.weight, units: 0, conversions: 0, sum: 0, sumSquares: 0 }]),
   );
-  for (const r of (must(totalsRes, "experiment totals") ?? []) as Totals[]) {
+  for (const r of totalsRes) {
     const t = totals.get(r.variation_key);
     if (!t) continue;
     t.units = Number(r.units);

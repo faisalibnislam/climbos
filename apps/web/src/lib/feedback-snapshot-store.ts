@@ -1,5 +1,6 @@
 import "server-only";
 import { fingerprint } from "@/lib/ai";
+import { isMissingDbObject } from "@/lib/missing-db-object";
 import { ANALYSIS_ROWS } from "@/lib/insights";
 import { selectAll } from "@/lib/supabase/paginate";
 import type { createClient } from "@/lib/supabase/server";
@@ -31,6 +32,8 @@ export async function readFeedbackSnapshot(supabase: Supabase, workspaceId: stri
     .select("computed_at, stale, stale_since, rows, fingerprint, data")
     .eq("workspace_id", workspaceId)
     .maybeSingle<FeedbackSnapshotRow>();
+  // Before migration 20261201011000 is applied, the page analyses inline as it used to.
+  if (error && isMissingDbObject(error)) return null;
   if (error) throw new Error(`feedback snapshot: ${error.message}`);
   return data;
 }

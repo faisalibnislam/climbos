@@ -6,6 +6,7 @@ import { ButtonLink, Card, EmptyState, PageBody, PageHeader, PageSkeleton, Pill,
 import { IconFlask, IconPlus } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { must } from "@/lib/supabase/must";
+import { experimentUnitTotals } from "./totals";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { channelLabel, count, day, decisionLabel, statusLabel, statusTone, type ExperimentStatus, type Variation } from "./format";
 
@@ -46,12 +47,12 @@ async function ExperimentsContent({ params }: { params: Promise<{ slug: string }
       .eq("workspace_id", ws.id)
       .order("created_at", { ascending: false }),
     // Summed in SQL: a row download stopped at 1,000 rows and under-counted long tests.
-    supabase.rpc("experiment_unit_totals", { ws: ws.id }),
+    experimentUnitTotals(supabase, ws.id),
   ]);
   const rows = (must(list, "experiments") ?? []) as Row[];
   // Units per experiment and version, for progress towards the planned sample.
   const units = new Map<string, Map<string, number>>();
-  for (const r of (must(totals, "experiment totals") ?? []) as { experiment_id: string; variation_key: string; units: number | string }[]) {
+  for (const r of totals) {
     const m = units.get(r.experiment_id) ?? new Map<string, number>();
     m.set(r.variation_key, Number(r.units));
     units.set(r.experiment_id, m);
