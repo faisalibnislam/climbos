@@ -168,7 +168,13 @@ create or replace macro list_ordered_distinct(l) as list_filter(l, (x, i) -> x i
 create or replace macro trust_of(s) as case s ${cases} else (case when starts_with(s, 'email:') then ${Math.round(all.from_email ?? 20)} when starts_with(s, 'ds:') then ${Math.round(all.dataset ?? 50)} else ${OTHER_TRUST} end) end;
 -- Free and consumer mail providers (public.is_free_mail()): their domain is never a company's.
 create or replace macro free_mail_domain(d) as list_contains([${freeMail.length ? freeMail.map(lit).join(", ") : "''"}], d);
-create or replace macro tok_rank(tok, o) as {'v': split_part(tok, '|', 3) = '1', 't': trust_of(split_part(tok, '|', 1)), 'at': try_cast(split_part(tok, '|', 2) as bigint), 'o': o};
+-- A token's rank as one HUGEINT (verified, then trust, then time, then the earlier row): arg_max with a plain
+-- number keeps small fixed-size state per group, where a struct key costs a heap allocation per field and group.
+create or replace macro tok_rank(tok, o) as (((case when split_part(tok, '|', 3) = '1' then 1024 else 0 end + trust_of(split_part(tok, '|', 1)))::hugeint * 4398046511104::hugeint
+  + least(greatest(coalesce(try_cast(split_part(tok, '|', 2) as bigint), 0), 0), 4398046511103)::hugeint) * 2251799813685248::hugeint
+  + (2251799813685247 + greatest(o, -2251799813685247))::hugeint);
+-- A field's token from sparse provenance: its own, else the record's common one (src_tok) when it has a value.
+create or replace macro eff_tok(t, s, v) as coalesce(t, case when v is not null then s end);
 -- The token a stored value had before provenance was kept: the person's first dataset, when they were created.
 create or replace macro legacy_tok(ds, created) as 'ds:' || coalesce(ds[1], 'legacy') || '|' || coalesce(epoch_ms(created), 0) || '|0|1|';
 -- Name and company keys for matching (lower-case letters only, words in order).
@@ -185,6 +191,9 @@ create or replace macro extra_of(x, pat) as case when x is null or x = '{}' then
 export async function installRankMacros(c: DuckDBConnection, trust: Record<string, number>, freeMail: readonly string[] = []): Promise<void> {
   await c.run(rankMacros(trust, freeMail));
 }
+
+/** Source rows' tokens, expanded: a row's own token per field (tk, sparse) else its common one (tok). */
+export const sourceTkSql = (a: string) => `{${MERGE_FIELDS.map((f) => `'${f}': eff_tok(${a}.tk.${f}, ${a}.tok, ${a}.${f})`).join(", ")}}::${PROV_TYPE}`;
 
 /** A struct literal of tokens: `tok` for every field whose value (an expression per field) is present. */
 export function tokStruct(tok: string, present: (f: MergeField) => string | null, tokenOf: Partial<Record<MergeField, string>> = {}): string {
@@ -212,7 +221,13 @@ export function mergeGroupSql(input: string, opts: { extra?: [expr: string, name
     `arg_max(coalesce(${f}, ''), tok_rank(tk.${f}, -sk)) filter (where tk.${f} is not null) as v_${f},
     arg_max(tk.${f}, tok_rank(tk.${f}, -sk)) filter (where tk.${f} is not null) as p_${f}`;
   const fields = MERGE_FIELDS.filter((f) => f !== "email" && f !== "email_status" && f !== "company_domain");
+  // Sparse provenance: one token for the record (src_tok, the source of its email, else LinkedIn, else name) and a
+  // field's own token only where it differs or the field was cleared. Most people have one source, so prov is
+  // nearly all nulls, which costs almost nothing to read or write.
+  const sparse = `{${MERGE_FIELDS.map((f) => `'${f}': case when fp.${f} is not null and (fp.${f} is distinct from src_tok or ${f === "email_status" ? "email_status = 'unverified'" : `${f} is null`}) then fp.${f} end`).join(", ")}}::${PROV_TYPE}`;
   return `
+select * exclude (fp), ${sparse} as prov from (
+select *, coalesce(case when email is not null then fp.email end, case when linkedin_url is not null then fp.linkedin_url end, case when full_name is not null then fp.full_name end) as src_tok from (
 select g, old_id, first_row,
   best.email as email,
   ${fields.map((f) => `nullif(v_${f}, '') as ${f}`).join(", ")},
@@ -225,16 +240,17 @@ select g, old_id, first_row,
       : f === "email"
         ? `'email': case when best.email is not null then coalesce(best.source, p_email) end`
         : `'${f}': p_${f}`,
-  ).join(", ")}}::${PROV_TYPE} as prov,
+  ).join(", ")}}::${PROV_TYPE} as fp,
   region_blocked,
   case when strlen(extra_all) <= 4000 then extra_all else coalesce(extras[1], '{}') end as extra,
   coalesce(ds_all[1:100], []::varchar[]) as dataset_ids,
   nullif(list_filter(list_transform(em, e -> e.email), e -> e <> coalesce(best.email, '')), []) as other_emails,
   case when v_phone = '' then null else nullif(list_filter(phones_all, p -> p <> coalesce(v_phone, '')), []) end as other_phones,
   nullif(list_filter(ids_all, i -> i <> old_id), []) as merged_ids,
-  -- Every address seen, with where it came from, what kind it is and whether it was verified.
-  nullif(list_transform(em, e -> {'email': e.email, 'kind': email_class_named(e.email, coalesce(nullif(v_company_domain, ''), email_co_domain), nullif(v_company_name, ''), nullif(v_first_name, ''), nullif(v_last_name, '')), 'source': e.source,
-    'status': case when e.email = best.email then status_now when list_contains(valid_emails, e.email) then 'valid' else 'unverified' end}), [])::${EMAILS_TYPE} as emails,
+  -- Every address seen, kept as a list only when there is more than the person's own (one address is just email + prov).
+  case when len(em) > 1 or best.email is null then
+    nullif(list_transform(em, e -> {'email': e.email, 'kind': email_class_named(e.email, coalesce(nullif(v_company_domain, ''), email_co_domain), nullif(v_company_name, ''), nullif(v_first_name, ''), nullif(v_last_name, '')), 'source': e.source,
+      'status': case when e.email = best.email then status_now when list_contains(valid_emails, e.email) then 'valid' else 'unverified' end}), [])::${EMAILS_TYPE} end as emails,
   created_at, old_updated, changed${extra.map(([, n]) => `, ${n}`).join("")}
 from (
   select m.*,
@@ -285,13 +301,13 @@ from (
       ) g
     ) e
   ) m
-)`;
+)))`;
 }
 
 /** The record columns of a stored person as candidate rows (src 'record'), with stored tokens (or legacy ones for files written before provenance). */
 export function recordCandidates(relation: string, gExpr = "'i:' || id"): string {
   return `(select ${gExpr} as g, 0::bigint as sk, 'record' as src, id, ${MERGE_FIELDS.join(", ")},
-    {${MERGE_FIELDS.map((f) => `'${f}': coalesce(prov.${f}, case when ${f} is not null${f === "email_status" ? " and email_status <> 'unverified'" : ""} then legacy_tok(dataset_ids, created_at) end)`).join(", ")}}::${PROV_TYPE} as tk,
+    {${MERGE_FIELDS.map((f) => `'${f}': coalesce(prov.${f}, case when ${f} is not null${f === "email_status" ? " and email_status <> 'unverified'" : ""} then coalesce(src_tok, legacy_tok(dataset_ids, created_at)) end)`).join(", ")}}::${PROV_TYPE} as tk,
     region_blocked, extra, dataset_ids, other_emails, other_phones, merged_ids, emails, created_at, updated_at
   from ${relation})`;
 }

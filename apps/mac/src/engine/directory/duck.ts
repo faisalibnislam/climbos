@@ -1,5 +1,7 @@
 import { cpus, totalmem } from "node:os";
 import { mkdirSync } from "node:fs";
+import { fork, type ChildProcess } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { DuckDBInstance, type DuckDBConnection, type DuckDBValue } from "@duckdb/node-api";
 
 // DuckDB for the Directory (docs/Plan.md 10.7, 10.14, 10.17): one in-process
@@ -8,37 +10,256 @@ import { DuckDBInstance, type DuckDBConnection, type DuckDBValue } from "@duckdb
 // metadata (datasets, jobs, reveals); the people live in Parquet files.
 
 export type Duck = {
-  instance: DuckDBInstance;
+  /** The in-process instance (absent when DuckDB runs in its own process). */
+  instance?: DuckDBInstance;
   /** A new connection (one per concurrent query: imports and searches each use their own). */
   connect(): Promise<DuckDBConnection>;
   close(): void;
   memoryLimit: string;
   threads: number;
+  /** Runs `sql` now and again whenever DuckDB restarts (macros), replacing what was defined under `key`. */
+  define(key: string, sql: string): Promise<void>;
+  /** After a heavy job: restarts DuckDB's process once no connection is open, giving its memory back. No-op in process. */
+  recycle(): void;
+  /** Memory used by DuckDB's own process (0 in process). */
+  rss(): Promise<number>;
+  /** DuckDB's own process id (null in process or before it starts). */
+  pid(): number | null;
 };
 
-/** About a fifth of this computer's memory, between 1 and 8 GB (3 GB on a 16 GB Mac, as 10.14 plans). */
+/**
+ * About an eighth of this computer's memory, between 1 and 8 GB: 2 GB on a
+ * 16 GB Mac. DuckDB's process peaks at about its cap plus 1.5 GB (Parquet
+ * buffers per thread aren't counted), so with the engine's ~2 GB the whole
+ * app stays under 6 GB there (Plan 10.14, 10.17).
+ */
 export function defaultMemoryLimit(total = totalmem()): string {
-  const gb = Math.min(8, Math.max(1, Math.floor((total / 1024 ** 3) * 0.2)));
+  const gb = Math.min(8, Math.max(1, Math.floor((total / 1024 ** 3) * 0.125)));
   return `${gb}GB`;
 }
 
-export async function openDuck(opts: { tempDir: string; memoryLimit?: string; threads?: number }): Promise<Duck> {
+export async function openDuck(opts: { tempDir: string; memoryLimit?: string; threads?: number; child?: boolean }): Promise<Duck> {
   mkdirSync(opts.tempDir, { recursive: true });
   const memoryLimit = opts.memoryLimit || defaultMemoryLimit();
   // Leave a core or two for the interface and the rest of the engine.
-  const threads = opts.threads ?? Math.max(1, cpus().length - 2);
-  const instance = await DuckDBInstance.create(":memory:", {
+  // At most 8: each thread keeps its own Parquet read and write buffers, which DuckDB's memory cap doesn't count.
+  const threads = opts.threads ?? Math.min(8, Math.max(1, cpus().length - 2));
+  const config = {
     memory_limit: memoryLimit,
     threads: String(threads),
     temp_directory: opts.tempDir,
+    // A partitioned write (people by country and block, search rows by country, merge batches) keeps up to this many
+    // rows per thread and partition before writing them out; the default (524,288) grows with the data, outside the cap.
+    partitioned_write_flush_threshold: "50000",
     // Never fetch extensions from the internet behind the user's back.
     autoinstall_known_extensions: "false",
     autoload_known_extensions: "true",
-  });
+  };
+  if (opts.child) return openChildDuck(config, memoryLimit, threads);
+  const instance = await DuckDBInstance.create(":memory:", config);
   const setup = await instance.connect();
   await setup.run(MACROS);
   setup.closeSync();
-  return { instance, connect: () => instance.connect(), close: () => instance.closeSync(), memoryLimit, threads };
+  return {
+    instance,
+    connect: () => instance.connect(),
+    close: () => instance.closeSync(),
+    memoryLimit,
+    threads,
+    define: async (_key, sql) => {
+      const c = await instance.connect();
+      try {
+        await c.run(sql);
+      } finally {
+        c.closeSync();
+      }
+    },
+    recycle: () => {},
+    rss: async () => 0,
+    pid: () => null,
+  };
+}
+
+type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
+
+/**
+ * DuckDB in its own process (duck-child.mjs): connections are proxies that
+ * send SQL over IPC. Started on first use; after recycle() it stops once no
+ * connection is open and starts again with the next one, replaying define()d
+ * setup (macros live in the instance).
+ */
+async function openChildDuck(config: Record<string, string>, memoryLimit: string, threads: number): Promise<Duck> {
+  const script = fileURLToPath(new URL("./duck-child.mjs", import.meta.url));
+  const defs = new Map<string, string>([["macros", MACROS]]);
+  let proc: ChildProcess | null = null;
+  let starting: Promise<ChildProcess> | null = null;
+  let seq = 0;
+  let open = 0;
+  let recycleWanted = false;
+  // Calls waiting for an answer, per process (an old process stopping fails only its own calls).
+  const waiting = new WeakMap<ChildProcess, Map<number, Pending>>();
+
+  const call = (p: ChildProcess, msg: Record<string, unknown>): Promise<unknown> =>
+    new Promise((resolve, reject) => {
+      const id = ++seq;
+      const pending = waiting.get(p)!;
+      pending.set(id, { resolve, reject });
+      p.send({ ...msg, id }, (err) => {
+        if (err) {
+          pending.delete(id);
+          reject(err);
+        }
+      });
+    });
+
+  const start = (): Promise<ChildProcess> => {
+    if (proc) return Promise.resolve(proc);
+    if (starting) return starting;
+    starting = (async () => {
+      const p = fork(script, [], { serialization: "advanced", stdio: ["ignore", "inherit", "inherit", "ipc"] });
+      const pending = new Map<number, Pending>();
+      waiting.set(p, pending);
+      p.on("message", (m: { id: number; ok: boolean; value: unknown }) => {
+        const w = pending.get(m.id);
+        if (!w) return;
+        pending.delete(m.id);
+        if (m.ok) w.resolve(m.value);
+        else w.reject(new Error(String(m.value)));
+      });
+      p.on("exit", () => {
+        if (proc === p) proc = null;
+        for (const [id, w] of pending) {
+          pending.delete(id);
+          w.reject(new Error("DuckDB's process stopped."));
+        }
+      });
+      await call(p, { op: "open", config });
+      const c = `setup-${++seq}`;
+      await call(p, { op: "connect", conn: c });
+      for (const sql of defs.values()) await call(p, { op: "run", conn: c, sql });
+      await call(p, { op: "close", conn: c });
+      proc = p;
+      return p;
+    })();
+    try {
+      return starting;
+    } finally {
+      void starting.finally(() => (starting = null));
+    }
+  };
+
+  const maybeStop = () => {
+    if (!recycleWanted || open > 0 || !proc) return;
+    recycleWanted = false;
+    const p = proc;
+    proc = null;
+    void call(p, { op: "exit" }).catch(() => {});
+  };
+
+  const connect = async (): Promise<DuckDBConnection> => {
+    // Counted from the start, so a recycle can't stop the process while this connection is being opened.
+    open++;
+    let p: ChildProcess;
+    const conn = `c${++seq}`;
+    try {
+      p = await start();
+      await call(p, { op: "connect", conn });
+    } catch (e) {
+      open--;
+      throw e;
+    }
+    let progress = { percentage: -1, rows_processed: 0n, total_rows_to_process: 0n };
+    let closed = false;
+    // Statements on one connection run in order (an appender's rows land before the next statement).
+    let queue: Promise<unknown> = Promise.resolve();
+    const inTurn = <T>(fn: () => Promise<T>): Promise<T> => {
+      const next = queue.then(fn, fn);
+      queue = next.catch(() => {});
+      return next;
+    };
+    const proxy = {
+      run: async (sql: string, params?: DuckDBValue[]) => {
+        await inTurn(() => call(p, { op: "run", conn, sql, params: params ?? null }));
+      },
+      runAndReadAll: async (sql: string, params?: DuckDBValue[]) => {
+        const got = (await inTurn(() => call(p, { op: "read", conn, sql, params: params ?? null }))) as { rows: Record<string, unknown>[]; names: string[]; types: unknown[] };
+        return {
+          getRowObjectsJS: () => got.rows,
+          columnNames: () => got.names,
+          columnTypes: () => got.types,
+          getColumnsJS: () => got.names.map((n) => got.rows.map((r) => r[n])),
+        };
+      },
+      /** Rows kept here with their cell types and sent in one go on closeSync (the next statement waits for them). */
+      createAppender: async (table: string) => {
+        const cells: [kind: string, value: unknown][][] = [];
+        let row: [string, unknown][] = [];
+        const add = (kind: string) => (v?: unknown) => void row.push([kind, v ?? null]);
+        return {
+          appendNull: add("null"),
+          appendBoolean: add("boolean"),
+          appendInteger: add("integer"),
+          appendDouble: add("double"),
+          appendVarchar: add("varchar"),
+          appendBigInt: add("bigint"),
+          endRow: () => {
+            cells.push(row);
+            row = [];
+          },
+          closeSync: () => void inTurn(() => call(p, { op: "append", conn, table, rows: cells })).catch(() => {}),
+          flushSync: () => {},
+        };
+      },
+      /** DuckDB's estimate, refreshed in the background (a read returns the last one). */
+      get progress() {
+        void call(p, { op: "progress", conn })
+          .then((v) => {
+            const x = v as { percentage: number; rows_processed: number; total_rows_to_process: number } | null;
+            if (x) progress = { percentage: x.percentage, rows_processed: BigInt(x.rows_processed), total_rows_to_process: BigInt(x.total_rows_to_process) };
+          })
+          .catch(() => {});
+        return progress;
+      },
+      interrupt: () => void call(p, { op: "interrupt", conn }).catch(() => {}),
+      closeSync: () => {
+        if (closed) return;
+        closed = true;
+        open--;
+        void call(p, { op: "close", conn })
+          .catch(() => {})
+          .finally(maybeStop);
+      },
+    };
+    return proxy as unknown as DuckDBConnection;
+  };
+
+  await start();
+  return {
+    connect,
+    close: () => {
+      const p = proc;
+      proc = null;
+      if (p) void call(p, { op: "exit" }).catch(() => {});
+    },
+    memoryLimit,
+    threads,
+    define: async (key, sql) => {
+      defs.set(key, sql);
+      if (!proc) return;
+      const c = await connect();
+      try {
+        await c.run(sql);
+      } finally {
+        c.closeSync();
+      }
+    },
+    recycle: () => {
+      recycleWanted = true;
+      maybeStop();
+    },
+    rss: async () => (proc ? ((await call(proc, { op: "rss" }).catch(() => 0)) as number) : 0),
+    pid: () => proc?.pid ?? null,
+  };
 }
 
 /** A SQL string literal. */

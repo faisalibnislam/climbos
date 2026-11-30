@@ -7,7 +7,7 @@ import { JOBS_SCHEMA } from "../jobs";
 import { openLocalPg, type LocalPg } from "../local-supabase/pg";
 import { handleRest, type RestRequest } from "../local-supabase/rest";
 import { loadSchema, type SchemaCache } from "../local-supabase/schema";
-import { openDuck, type Duck } from "./duck";
+import { openDuck, rows, type Duck } from "./duck";
 import { makeLocalDirectoryImport } from "./import";
 import { LOCAL_DIRECTORY_SQL } from "./index";
 import { DirectoryModel } from "./merged";
@@ -70,7 +70,7 @@ beforeAll(async () => {
   await pg.db.exec(LOCAL_DIRECTORY_SQL);
   admin = (await pg.db.query<{ id: string }>("insert into auth.users (email, raw_user_meta_data) values ('owner@example.com', '{}') returning id")).rows[0]!.id;
   await pg.db.query("insert into public.platform_admins (user_id, role, added_by) values ($1, 'owner', $1)", [admin]);
-  duck = await openDuck({ tempDir: join(tmp, "duck-tmp"), threads: 2, memoryLimit: "1GB" });
+  duck = await openDuck({ tempDir: join(tmp, "duck-tmp"), threads: 2, memoryLimit: "1GB", child: process.env.DUCK_CHILD === "1" });
   store = new DirectoryStore(join(tmp, "directory"), duck);
   model = await DirectoryModel.open(store, pg.db);
   schema = await loadSchema(pg.db);
@@ -191,6 +191,32 @@ describe("climbos_directory_search", () => {
   });
 });
 
+describe("the search table", () => {
+  it("is built by the import, follows edits through a delta, and loses erased people from its files", async () => {
+    expect(model.search.ready).toBe(true);
+    expect(model.search.manifest.rows).toBe(11);
+    const r1 = await search({ limit: 5 });
+    expect(r1).toMatchObject({ facetsAreEstimates: false });
+    // A team edit changes the title: searches see it at once.
+    const amy = (await search({ keywords: "amy" })).people[0]!;
+    await rpc("climbos_directory_edit", { id: amy.id, field: "title", value: "Chief Growth Officer" });
+    expect(model.search.manifest.delta.length).toBeGreaterThan(0);
+    expect(names(await search({ person: { titles: { include: ["growth officer"] } } }))).toEqual(["Amy Ash"]);
+    // Erasure removes the row from every search file, the sample included.
+    const ivy = (await search({ keywords: "ivy" })).people[0]!;
+    await rpc("admin_directory_erase", { email_in: "ivy@delta.com.au" });
+    await store.settled();
+    expect(names(await search({ keywords: "ivy" }))).toEqual([]);
+    const c = await model.connect();
+    try {
+      const [left] = await rows<{ n: number }>(c, `select count(*) as n from read_parquet([${model.search.files().map((f) => `'${f}'`).join(", ")}], union_by_name = true) where id = ${ivy.id}`);
+      expect(left!.n).toBe(0);
+    } finally {
+      c.closeSync();
+    }
+  });
+});
+
 describe("climbos_directory_add_matching", () => {
   it("adds every matching person to leads in the background, and their companies to a list", async () => {
     const list = (await pg.db.query<{ id: string }>("insert into public.lead_lists (workspace_id, name, kind) values ($1, 'Directory adds', 'static') returning id", [ws])).rows[0]!.id;
@@ -251,5 +277,26 @@ describe("the Leads › Directory search UI's client against these RPCs", () => 
     expect(banded.people.every((p) => p.company && p.company.employees! >= 11 && p.company.employees! <= 50)).toBe(true);
     const { job_request_id } = await client.addMatching({ ws, max: 2, person: { countries: ["CA"] } });
     expect(job_request_id).toMatch(/^[0-9a-f-]{36}$/);
+  });
+});
+
+describe("DuckDB in its own process", () => {
+  it("runs the same SQL through the child process, replays macros after a restart, and reports its memory", async () => {
+    const child = await openDuck({ tempDir: join(tmp, "child-tmp"), threads: 2, memoryLimit: "512MB", child: true });
+    try {
+      const c = await child.connect();
+      expect(await rows(c, "select norm_email('  Jane@ACME.com ') as e, 40::bigint + 2 as n")).toEqual([{ e: "jane@acme.com", n: 42 }]);
+      await expect(c.run("select * from no_such_table")).rejects.toThrow(/no_such_table/);
+      c.closeSync();
+      await child.define("test", "create or replace macro twice(x) as x * 2");
+      expect(await child.rss()).toBeGreaterThan(10_000_000);
+      child.recycle();
+      await new Promise((r) => setTimeout(r, 200));
+      const c2 = await child.connect();
+      expect(await rows(c2, "select twice(21) as n, jtrim('  a ') as t")).toEqual([{ n: 42, t: "a" }]);
+      c2.closeSync();
+    } finally {
+      child.close();
+    }
   });
 });

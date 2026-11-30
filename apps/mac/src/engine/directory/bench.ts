@@ -13,6 +13,7 @@
 //   ROWS=10000000 MEMORY=3GB node .bench/bench.mjs <work folder>
 
 import { createWriteStream, existsSync, mkdirSync, rmSync, statSync } from "node:fs";
+import { execFile } from "node:child_process";
 import { DirectoryModel } from "./merged";
 import { dirBytes } from "./store";
 import { join } from "node:path";
@@ -79,10 +80,37 @@ async function main() {
   let peak = 0;
   let phase = "start";
   const phasePeak = new Map<string, number>();
+  const phaseMain = new Map<string, number>();
+  const phaseChild = new Map<string, number>();
+  // macOS's physical footprint (what Activity Monitor shows and memory pressure counts; RSS also counts freed pages
+  // the system can take back at any time), sampled once a second for the engine and DuckDB's process.
+  const footprint = (pid: number) =>
+    new Promise<number>((resolve) =>
+      execFile("footprint", ["-p", String(pid)], (err, out) => {
+        const m = /Footprint:\s*([\d.]+)\s*(KB|MB|GB)/.exec(String(out));
+        resolve(err || !m ? 0 : Number(m[1]) * ({ KB: 1e3, MB: 1e6, GB: 1e9 } as Record<string, number>)[m[2]!]!);
+      }),
+    );
+  const phaseFoot = new Map<string, number>();
+  let peakFoot = 0;
+  const foot = setInterval(() => {
+    const at = phase;
+    const cpid = (duckForRss as { pid?: () => number | null } | null)?.pid?.() ?? null;
+    void Promise.all([footprint(process.pid), cpid ? footprint(cpid) : Promise.resolve(0)]).then(([a, b]) => {
+      peakFoot = Math.max(peakFoot, a + b);
+      phaseFoot.set(at, Math.max(phaseFoot.get(at) ?? 0, a + b));
+    });
+  }, 1000);
+  // The engine's memory plus DuckDB's process (sampled together).
+  let childRss = 0;
+  let duckForRss: { rss(): Promise<number> } | null = null;
+  const memChild = setInterval(() => void duckForRss?.rss().then((r) => (childRss = r)), 100);
   const mem = setInterval(() => {
-    const rss = process.memoryUsage().rss;
+    const rss = process.memoryUsage().rss + childRss;
     peak = Math.max(peak, rss);
     phasePeak.set(phase, Math.max(phasePeak.get(phase) ?? 0, rss));
+    phaseMain.set(phase, Math.max(phaseMain.get(phase) ?? 0, process.memoryUsage().rss));
+    phaseChild.set(phase, Math.max(phaseChild.get(phase) ?? 0, childRss));
   }, 100);
   const pg = await openLocalPg(null, MIGRATIONS);
   await pg.db.exec(JOBS_SCHEMA);
@@ -94,10 +122,12 @@ async function main() {
   const call = async (path: string, body: unknown, overrides?: ReturnType<typeof directoryRpcOverrides>) =>
     (await handleRest(pg, () => schema, { method: "POST", path, query: new URLSearchParams(), headers: {}, body, ...caller }, overrides)).body;
   const ws = (await call("rpc/create_workspace", { ws_name: "Bench", ws_slug: "bench" })) as string;
-  const duck = await openDuck({ tempDir: join(work, "directory", "tmp"), memoryLimit: process.env.MEMORY, threads: process.env.THREADS ? Number(process.env.THREADS) : undefined });
+  // As the app runs it: DuckDB in its own process (CHILD=0 keeps it in this one).
+  const duck = await openDuck({ tempDir: join(work, "directory", "tmp"), memoryLimit: process.env.MEMORY, threads: process.env.THREADS ? Number(process.env.THREADS) : undefined, child: process.env.CHILD !== "0" });
   const store = new DirectoryStore(join(work, "directory"), duck);
   const model = await DirectoryModel.open(store, pg.db, { info: (m, x) => console.log(`  [model] ${m} ${JSON.stringify(x ?? {})}`), warn: console.warn });
   const overrides = directoryRpcOverrides({ pg, store, model });
+  duckForRss = duck as unknown as { rss(): Promise<number> };
   const baseline = process.memoryUsage().rss;
   peak = baseline;
   console.log(`DuckDB: memory_limit ${duck.memoryLimit}, ${duck.threads} threads; engine RSS before import ${(baseline / 1e6).toFixed(0)} MB`);
@@ -123,11 +153,12 @@ async function main() {
         const what = p.detail.replace(/ · .*$/, "").replace(/[\d,]+/g, "N").replace(/\(N of N\)/, "");
         if (finishSteps.at(-1)?.what !== what) finishSteps.push({ what, at: Date.now() });
       }
-      if (p.detail !== lastDetail && Date.now() % 10 < 2) console.log(`  ${p.stage}: ${p.detail}`);
+      if (p.detail !== lastDetail && (Date.now() % 10 < 2 || process.env.VERBOSE)) console.log(`  ${p.stage}: ${p.detail}`);
       lastDetail = p.detail;
     });
   }, 500);
   await task({ directory_job_id: job_id }, { job: { attempts: 1, max_attempts: 3 } });
+  duck.recycle();
   clearInterval(watch);
   const total = (Date.now() - t0) / 1000;
   const j = (await pg.db.query<{ status: string; progress: Record<string, number>; error: string }>("select status, progress, error from public.directory_jobs where id = $1", [job_id])).rows[0]!;
@@ -137,6 +168,8 @@ async function main() {
   stages.forEach((s, i) => console.log(`  ${s.stage}: ${(((stages[i + 1]?.at ?? Date.now()) - s.at) / 1000).toFixed(1)} s`));
   finishSteps.forEach((s, i) => console.log(`    finish step "${s.what}": ${(((finishSteps[i + 1]?.at ?? Date.now()) - s.at) / 1000).toFixed(1)} s`));
   finishSteps.length = 0;
+  for (const [k, v] of phasePeak)
+    console.log(`  import peak RSS in "${k.slice(0, 90)}": ${(v / 1e9).toFixed(2)} GB (engine ${((phaseMain.get(k) ?? 0) / 1e9).toFixed(2)}, DuckDB ${((phaseChild.get(k) ?? 0) / 1e9).toFixed(2)}); footprint ${((phaseFoot.get(k) ?? 0) / 1e9).toFixed(2)} GB`);
   console.log(`peak RSS ${(peak / 1e9).toFixed(2)} GB (engine + PGlite + DuckDB), directory on disk ${(store.manifest.bytes / 1e9).toFixed(2)} GB for ${store.manifest.totals.people.toLocaleString("en-GB")} people`);
   }
 
@@ -150,6 +183,16 @@ async function main() {
     const t = Date.now();
     const r = (await call("rpc/directory_search", body, overrides)) as unknown[];
     console.log(`${label}: ${r.length} hits in ${Date.now() - t} ms`);
+  }
+  if (process.env.IMPORT_ONLY) {
+    clearInterval(mem);
+    clearInterval(memChild);
+    clearInterval(foot);
+    console.log(`peak physical footprint (engine + DuckDB) ${(peakFoot / 1e9).toFixed(2)} GB`);
+    for (const [k, v] of phasePeak) console.log(`  peak RSS in "${k.slice(0, 90)}": ${(v / 1e9).toFixed(2)} GB; footprint ${((phaseFoot.get(k) ?? 0) / 1e9).toFixed(2)} GB`);
+    duck.close();
+    await pg.close();
+    return;
   }
   const timed = async <T>(label: string, fn: () => Promise<T>): Promise<T> => {
     phase = label;
@@ -200,6 +243,7 @@ async function main() {
   await timed("full rebuild of merged people from source + change rows (then indexes and companies)", () =>
     model.rebuild({ onProgress: (st, d) => process.env.VERBOSE && console.log(`  ${st}: ${d}`) }),
   );
+  duck.recycle();
   phase = "apollo searches";
   for (const [label, body] of [
     ["apollo search: no filters + 4 facets", { ws, limit: 25, facets: ["country", "seniority", "department", "employees_band"] }],
@@ -212,8 +256,12 @@ async function main() {
     console.log(`${label}: ${r.people.length} of ${r.total.toLocaleString("en-GB")} in ${Date.now() - t} ms`);
   }
   clearInterval(mem);
+  clearInterval(memChild);
+  clearInterval(foot);
+  console.log(`peak physical footprint (engine + DuckDB) ${(peakFoot / 1e9).toFixed(2)} GB`);
   console.log(`peak RSS including searches ${(peak / 1e9).toFixed(2)} GB`);
-  for (const [k, v] of phasePeak) console.log(`  peak RSS in "${k.slice(0, 90)}": ${(v / 1e9).toFixed(2)} GB`);
+  for (const [k, v] of phasePeak)
+    console.log(`  peak RSS in "${k.slice(0, 90)}": ${(v / 1e9).toFixed(2)} GB (engine ${((phaseMain.get(k) ?? 0) / 1e9).toFixed(2)}, DuckDB ${((phaseChild.get(k) ?? 0) / 1e9).toFixed(2)}); footprint ${((phaseFoot.get(k) ?? 0) / 1e9).toFixed(2)} GB`);
   const root = join(work, "directory");
   for (const d of ["people", "delta", "source", "index", "companies"]) console.log(`disk ${d}: ${(dirBytes(join(root, d)) / 1e9).toFixed(2)} GB`);
   duck.close();

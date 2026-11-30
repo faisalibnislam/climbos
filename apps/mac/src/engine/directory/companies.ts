@@ -74,7 +74,7 @@ export class CompanyStore {
         extra_of(extra, '((annual|company)[ _-]?)?revenue') as revenue,
         extra_of(extra, '(founded|founded[ _-]?year|year[ _-]?founded|established)') as founded,
         norm_social('linkedin.com/company', extra_of(extra, 'company[ _-]?linkedin([ _-]?(url|page))?')) as linkedin_url,
-        coalesce(prov.company_name, prov.company_domain, prov.email, legacy_tok(dataset_ids, created_at)) as t
+        coalesce(prov.company_name, src_tok, prov.company_domain, prov.email, legacy_tok(dataset_ids, created_at)) as t
       from (select ${COMPANY_KEY_SQL} as k0, * from ${people}) p left join ${alias} a on a.key = p.k0
       where k0 is not null`;
     return `

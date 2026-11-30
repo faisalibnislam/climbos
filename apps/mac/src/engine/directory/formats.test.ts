@@ -92,7 +92,7 @@ export const JSON_ARRAY = `\ufeff[
 
 let duck: Duck;
 beforeAll(async () => {
-  duck = await openDuck({ tempDir: join(dir(), "tmp"), threads: 2, memoryLimit: "1GB" });
+  duck = await openDuck({ tempDir: join(dir(), "tmp"), threads: 2, memoryLimit: "1GB", child: process.env.DUCK_CHILD === "1" });
 });
 afterAll(() => duck?.close());
 

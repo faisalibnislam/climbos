@@ -28,13 +28,15 @@ import type { Log } from "./log";
 import { makeOvertureQuery } from "./overture";
 import { makeBrowserRenderer, type BrowserLauncher } from "./browser-render";
 import { searchFor } from "./search";
-import { enrichDepsFromEnv } from "./tasks/enrich-company";
+import { enrichDepsFromEnv, knownWebsite } from "./tasks/enrich-company";
 import { storageFiles } from "./tasks/directory";
 import { buildTaskList } from "./tasks/index";
 
 export type BuildWorkerOptions = {
   /** Starts the browser used for pages scripts build (the Mac app registers it as a helper so it stops on quit). */
   launchBrowser?: BrowserLauncher;
+  /** The Directory's most common domain for a company name (the Mac app's Parquet Directory); default directory_people. */
+  directoryDomain?: (name: string) => Promise<string | null>;
 };
 
 export function buildWorker(config: Config, db: Database, log: Log, options: BuildWorkerOptions = {}): { taskList: TaskList; close: () => void } {
@@ -136,7 +138,10 @@ const taskList = buildTaskList({
   },
   // Directory imports stream uploads from Storage with the same service key.
   directory: { files: config.social.storage ? storageFiles(config.social.storage) : null },
-  enrich: enrichDepsFromEnv(process.env, { render: render?.render ?? null }),
+  enrich: {
+    ...enrichDepsFromEnv(process.env, { render: render?.render ?? null }),
+    ...(options.directoryDomain ? { findKnownWebsite: knownWebsite({ db, offline: false, directoryDomain: options.directoryDomain }) } : {}),
+  },
   watch: { render: render?.render ?? null },
 });
   return {

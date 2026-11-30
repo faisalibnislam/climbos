@@ -14,11 +14,15 @@ import { LOCAL_DIRECTORY_SQL } from "./index";
 import { directoryRpcOverrides } from "./rpc";
 import { DirectoryModel } from "./merged";
 import { DirectoryStore } from "./store";
+import { MERGE_FIELDS } from "./model";
 
 // The Mac app's Directory end to end on PGlite (all migrations) and DuckDB:
 // importing CSV, SQL dump and SQLite files through the directory_import job,
 // progress, rejects, de-duplication, resuming after an interruption, and the
 // RPC overrides answering exactly like the SQL functions.
+
+/** Each field's provenance token, expanded from the sparse form (prov + src_tok). */
+const EFF = `{${MERGE_FIELDS.map((f) => `'${f}': eff_tok(prov.${f}, src_tok, ${f === "email_status" ? "nullif(email_status, 'unverified')" : f})`).join(", ")}} as prov`;
 
 const MIGRATIONS = join(__dirname, "..", "..", "..", "..", "..", "supabase", "migrations");
 
@@ -91,7 +95,7 @@ beforeAll(async () => {
   await pg.db.query("insert into public.platform_admins (user_id, role, added_by) values ($1, 'owner', $1)", [admin]);
   ws = (await viaSql("rpc/create_workspace", { ws_name: "Formkit", ws_slug: "formkit" })).body as string;
   await pg.db.query("insert into public.outreach_platform_suppressions (value, reason, source) values ('sup@spam.com', 'test', 'admin')");
-  duck = await openDuck({ tempDir: join(tmp, "duck-tmp"), threads: 2, memoryLimit: "1GB" });
+  duck = await openDuck({ tempDir: join(tmp, "duck-tmp"), threads: 2, memoryLimit: "1GB", child: process.env.DUCK_CHILD === "1" });
   store = new DirectoryStore(join(tmp, "directory"), duck);
   model = await DirectoryModel.open(store, pg.db);
   overrides = directoryRpcOverrides({ pg, store, model });
@@ -158,7 +162,7 @@ describe("importing a CSV on this computer", () => {
     expect((await job(job_id)).progress).toMatchObject({ inserted: 1, merged: 1 });
     // Field rules (Plan 10.17): same trust, so the newer dataset's values win; what it doesn't have stays, and every field says where it came from.
     const [jane] = await parquet<{ title: string; full_name: string; phone: string; dataset_ids: string[]; id: number; prov: Record<string, string> }>(
-      `select title, full_name, phone, dataset_ids, id, prov from $people where email = 'jane@acme.com'`,
+      `select title, full_name, phone, dataset_ids, id, ${EFF} from $people where email = 'jane@acme.com'`,
     );
     expect(jane).toMatchObject({ title: "Chief Technology Officer", full_name: "Jane Other", phone: "+15128675309", dataset_ids: [ds1, dataset_id] });
     expect(jane!.prov.title).toMatch(new RegExp(`^ds:${dataset_id}\\|\\d+\\|0\\|1\\|$`));

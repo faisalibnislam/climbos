@@ -35,6 +35,8 @@ function pkgDir(fromFile, name) {
 }
 
 function copyExternals() {
+  // DuckDB's own process (src/engine/directory/duck.ts) runs this file from beside the bundle.
+  cpSync(join("src", "engine", "directory", "duck-child.mjs"), join("dist-engine", "duck-child.mjs"));
   const here = join(process.cwd(), "package.json");
   const worker = join(process.cwd(), "..", "worker", "package.json");
   const duckApi = pkgDir(worker, "@duckdb/node-api");

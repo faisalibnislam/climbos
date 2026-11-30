@@ -9,6 +9,7 @@ import {
   type MxRecord,
   type ReacherVerdict,
   type WebSearch,
+  type WebSearchService,
 } from "@climbos/leads";
 import { rows } from "./duck";
 import { keysSql, type IndexName } from "./keys";
@@ -33,15 +34,15 @@ import { short, left } from "./import";
 
 type MxCache = Map<string, Promise<MxRecord[] | null | false>>;
 
-export type SearchConfig = { provider: "serper" | "brave"; apiKey: string };
-
 export type LocalEnrichDeps = {
   db: PGlite;
   model: DirectoryModel;
   checkEmail?: (email: string, mxCache: MxCache) => Promise<EmailCheck>;
   reacher?: ((email: string) => Promise<ReacherVerdict>) | null;
-  loadSearch?: () => Promise<SearchConfig | null>;
-  webSearch?: (config: SearchConfig) => WebSearch;
+  /** The mailbox checker from Admin › API keys (else REACHER_*), read when a run starts; used when `reacher` isn't given. */
+  loadReacher?: () => Promise<((email: string) => Promise<ReacherVerdict>) | null>;
+  /** The shared web-search service (packages/leads web-search.ts: one cache, one meter), read when a run starts. */
+  searchService?: () => Promise<WebSearchService | null>;
   batchSize?: number;
   concurrency?: number;
   progressEveryMs?: number;
@@ -112,17 +113,6 @@ export class PoliteQueue {
   }
 }
 
-/**
- * ADAPTER: web searches for LinkedIn profiles. The shared, metered search
- * service in packages/leads (counting every Serper/Brave/DataForSEO call
- * against the cap) replaces the provider call here when it lands.
- */
-export function meteredSearch(search: WebSearch, onCall: () => void): WebSearch {
-  return async (q) => {
-    onCall();
-    return search(q);
-  };
-}
 
 export type LocalEnrichProgress = {
   processed: number;
@@ -267,10 +257,11 @@ export function makeLocalDirectoryEnrich(deps: LocalEnrichDeps) {
     try {
       let search: WebSearch | null = null;
       if (budget > 0) {
-        const config = deps.loadSearch ? await deps.loadSearch() : null;
-        if (config && deps.webSearch) search = meteredSearch(deps.webSearch(config), () => {});
-        else if (!config) p.note = "No web search key is set up (Admin › API keys), so LinkedIn lookups were skipped.";
+        const svc = deps.searchService ? await deps.searchService().catch(() => null) : null;
+        if (svc?.available) search = svc.forPurpose("profile");
+        else p.note = "No web search key is set up (Admin › API keys), so LinkedIn lookups were skipped.";
       }
+      const reacher = deps.reacher ?? (deps.loadReacher ? await deps.loadReacher().catch(() => null) : null);
       const mxCache: MxCache = new Map();
       const queue = polite();
       const ds = job.dataset_id && UUID.test(job.dataset_id) ? job.dataset_id : null;
@@ -292,7 +283,7 @@ export function makeLocalDirectoryEnrich(deps: LocalEnrichDeps) {
             `create or replace temp table e_batch as select * from ${model.store.visibleSql()}
              where id > ${p.last_id} and email is not null and not region_blocked and email_status <> 'invalid'
                ${ds ? `and list_contains(dataset_ids, '${ds}')` : ""}
-               ${recheck ? "" : "and coalesce(split_part(prov.email_status, '|', 1), '') not in ('email_check', 'reacher')"}
+               ${recheck ? "" : "and coalesce(split_part(coalesce(prov.email_status, case when email_status <> 'unverified' then src_tok end), '|', 1), '') not in ('email_check', 'reacher')"}
              order by id limit ${limit}`,
           );
           people = await rows<Person>(c, "select * from e_batch order by id");
@@ -322,12 +313,12 @@ export function makeLocalDirectoryEnrich(deps: LocalEnrichDeps) {
           let status = toDbStatus(ch.status);
           let source = "email_check";
           let verified = false;
-          if (deps.reacher && (ch.status === "valid" || ch.status === "unknown")) {
+          if (reacher && (ch.status === "valid" || ch.status === "unknown")) {
             stage(2, "Checking mailboxes");
             try {
               // One check at a time per mail server, with a gap (the first MX host, else the domain).
               const host = (ch.checks.mxHosts[0] ?? person.email.split("@")[1] ?? "").toLowerCase();
-              status = toDbStatus((await timed("reacher", () => queue.run(host, () => deps.reacher!(person.email)))).status);
+              status = toDbStatus((await timed("reacher", () => queue.run(host, () => reacher(person.email)))).status);
               source = "reacher";
               verified = status === "valid";
             } catch {
@@ -446,7 +437,7 @@ async function directoryFindings(c: import("@duckdb/node-api").DuckDBConnection,
     `with o as (select * from ${model.store.visibleSql()} where id in (select other from e_hits)),
      conf as (select id, other, ix, case ix ${Object.entries(KEY_CONFIDENCE).map(([k, v]) => `when '${k}' then ${v}`).join(" ")} end as confidence from e_hits),
      cand as (
-       ${FILLABLE.map((f) => `select b.id, '${f}' as field, o.${f} as value, c.confidence, o.id as "from", c.ix from conf c join e_batch b on b.id = c.id join o on o.id = c.other where b.${f} is null and o.${f} is not null${f === "company_domain" ? " and not starts_with(coalesce(o.prov.company_domain, ''), 'email:')" : ""}`).join("\n       union all ")})
+       ${FILLABLE.map((f) => `select b.id, '${f}' as field, o.${f} as value, c.confidence, o.id as "from", c.ix from conf c join e_batch b on b.id = c.id join o on o.id = c.other where b.${f} is null and o.${f} is not null${f === "company_domain" ? " and not starts_with(coalesce(o.prov.company_domain, o.src_tok, ''), 'email:')" : ""}`).join("\n       union all ")})
      select id, field, value, confidence, "from", ix from cand qualify row_number() over (partition by id, field order by confidence desc, "from") = 1`,
   );
   await c.run("drop table if exists e_keys; drop table if exists e_hits; drop table if exists e_k");

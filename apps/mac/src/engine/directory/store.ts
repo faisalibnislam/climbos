@@ -41,6 +41,8 @@ export const PEOPLE_COLUMNS = [
   ["updated_at", "timestamp"],
   // Where each field's value came from (model.ts).
   ["prov", PROV_TYPE],
+  // The token most fields share (prov holds only the fields whose source differs).
+  ["src_tok", "varchar"],
   // Other identifiers of the same person, from merged duplicates and other sources.
   ["other_emails", "varchar[]"],
   ["other_phones", "varchar[]"],
@@ -252,7 +254,7 @@ export class DirectoryStore {
     // Split by country, then into blocks of 4M ids (a few hundred MB a file), so erasing one person rewrites one file.
     // No ORDER BY here: a sorted, partitioned write holds every partition's rows in memory at once.
     await run(`copy (select ${PEOPLE_COLUMN_LIST}, coalesce(country, 'none') as part, id // ${BLOCK_IDS} as block from ${relation})
-      to ${lit(full)} (format parquet, compression zstd, partition_by (part, block), row_group_size 100000)`);
+      to ${lit(full)} (format parquet, compression zstd, partition_by (part, block), row_group_size 50000)`);
     // Then each block is sorted by id on its own (at most 4M rows, so memory stays small), which lets
     // a search skip whole row groups when it pages through ids.
     const leaves: string[] = [];

@@ -12,7 +12,7 @@ import { makeLocalDirectoryEnrich, makeLocalDirectoryRebuild, PoliteQueue } from
 import { makeLocalDirectoryImport, type ImportTask } from "./import";
 import { LOCAL_DIRECTORY_SQL } from "./index";
 import { DirectoryModel } from "./merged";
-import { parseToken } from "./model";
+import { MERGE_FIELDS, parseToken } from "./model";
 import { directoryRpcOverrides } from "./rpc";
 import { DirectoryStore } from "./store";
 
@@ -20,6 +20,9 @@ import { DirectoryStore } from "./store";
 // field rules and provenance, incremental rebuilds, key indexes, fuzzy
 // matching, enrichment write-back, erasure from every layer, and workspace
 // links in both directions.
+
+/** Each field's provenance token, expanded from the sparse form (prov + src_tok). */
+const EFF = `{${MERGE_FIELDS.map((f) => `'${f}': eff_tok(prov.${f}, src_tok, ${f === "email_status" ? "nullif(email_status, 'unverified')" : f})`).join(", ")}} as prov`;
 
 const MIGRATIONS = join(__dirname, "..", "..", "..", "..", "..", "supabase", "migrations");
 
@@ -77,7 +80,7 @@ beforeAll(async () => {
   await pg.db.exec(LOCAL_DIRECTORY_SQL);
   admin = (await pg.db.query<{ id: string }>("insert into auth.users (email, raw_user_meta_data) values ('owner@example.com', '{}') returning id")).rows[0]!.id;
   await pg.db.query("insert into public.platform_admins (user_id, role, added_by) values ($1, 'owner', $1)", [admin]);
-  duck = await openDuck({ tempDir: join(tmp, "duck-tmp"), threads: 2, memoryLimit: "1GB" });
+  duck = await openDuck({ tempDir: join(tmp, "duck-tmp"), threads: 2, memoryLimit: "1GB", child: process.env.DUCK_CHILD === "1" });
   store = new DirectoryStore(join(tmp, "directory"), duck);
   model = await DirectoryModel.open(store, pg.db);
   schema = await loadSchema(pg.db);
@@ -100,7 +103,7 @@ describe("field rules", () => {
   it("newer wins at equal trust; a more trusted source beats a newer one; verified beats both; every field says where it came from", async () => {
     dsA = await importCsv(["Email,Name,Title,Company,Website,Phone,Country", "max@rules.com,Max Rule,CEO,Rules Inc,rules.com,(512) 867-5309,US"], "Rules A");
     dsB = await importCsv(["Email,Name,Title,Country", "max@rules.com,Max Rule,CTO,US"], "Rules B");
-    let max = await one<{ id: number; title: string; phone: string; prov: Record<string, string> }>("select * from $people where email = 'max@rules.com'");
+    let max = await one<{ id: number; title: string; phone: string; prov: Record<string, string> }>(`select * replace (${EFF}) from $people where email = 'max@rules.com'`);
     expect(max.title).toBe("Chief Technology Officer");
     expect(parseToken(max.prov.title)).toMatchObject({ source: `ds:${dsB}`, verified: false, confidence: 1 });
     expect(parseToken(max.prov.phone)!.source).toBe(`ds:${dsA}`);
@@ -108,19 +111,19 @@ describe("field rules", () => {
     // A less trusted source (web search, 40 < dataset 50) doesn't replace it even though it's newer.
     await model.addChanges([{ record_key: "e:max@rules.com", kind: "finding", field: "title", value: "Founder", source: "web_search", confidence: 0.6 }]);
     await model.applyPending();
-    max = await one("select * from $people where email = 'max@rules.com'");
+    max = await one(`select * replace (${EFF}) from $people where email = 'max@rules.com'`);
     expect(max.title).toBe("Chief Technology Officer");
 
     // Verified beats any trust.
     await model.addChanges([{ record_key: "e:max@rules.com", kind: "finding", field: "title", value: "Chair", source: "web_search", confidence: 0.9, verified: true }]);
     await model.applyPending();
-    max = await one("select * from $people where email = 'max@rules.com'");
+    max = await one(`select * replace (${EFF}) from $people where email = 'max@rules.com'`);
     expect(max.title).toBe("Chair");
     expect(parseToken(max.prov.title)).toMatchObject({ source: "web_search", verified: true, confidence: 0.9 });
 
     // A team edit (trust 90) still loses to the verified value, but wins over unverified ones; clearing works.
     await rpc("climbos_directory_edit", { id: max.id, field: "phone", value: "" });
-    max = await one("select * from $people where email = 'max@rules.com'");
+    max = await one(`select * replace (${EFF}) from $people where email = 'max@rules.com'`);
     expect(max.phone).toBeNull();
     expect(parseToken(max.prov.phone)!.source).toBe("edit");
     const p = await rpc<{ sources: Record<string, { label: string; source: string } | null>; history: { field: string; source: string }[] }>("climbos_directory_person", { id: max.id });
@@ -167,13 +170,13 @@ describe("incremental rebuilds", () => {
 describe("company domain from the email address", () => {
   it("takes it from a business address, never a free mail one, marks it as from the email, and lets a real domain outrank it", async () => {
     const ds = await importCsv(["Email,Name,Company,Website", "sam@widgets.co.uk,Sam Smith,Widgets,", "pat@gmail.com,Pat Free,Pat's Plumbing,", "lee@makers.io,Lee Maker,Makers,makers-hq.com"], "Email domains");
-    const sam = await one<{ company_domain: string; prov: Record<string, string> }>("select company_domain, prov from $people where email = 'sam@widgets.co.uk'");
+    const sam = await one<{ company_domain: string; prov: Record<string, string> }>(`select company_domain, ${EFF} from $people where email = 'sam@widgets.co.uk'`);
     expect(sam.company_domain).toBe("widgets.co.uk");
     expect(parseToken(sam.prov.company_domain)!.source).toBe(`email:ds:${ds}`);
     expect(await one("select company_domain from $people where email = 'pat@gmail.com'")).toEqual({ company_domain: null });
     // A newer dataset without a website: the older real domain still wins over one taken from the email.
     await importCsv(["Email,Name", "lee@makers.io,Lee Maker"], "Email domains 2");
-    const lee = await one<{ company_domain: string; prov: Record<string, string> }>("select company_domain, prov from $people where email = 'lee@makers.io'");
+    const lee = await one<{ company_domain: string; prov: Record<string, string> }>(`select company_domain, ${EFF} from $people where email = 'lee@makers.io'`);
     expect(lee.company_domain).toBe("makers-hq.com");
     expect(parseToken(lee.prov.company_domain)!.source).toBe(`ds:${ds}`);
     // The domain index and the company record use it too.
@@ -308,7 +311,8 @@ describe("enrichment on the merged records", () => {
         await new Promise((r) => setTimeout(r, 2));
         return { email, status: email.startsWith("bad") ? "invalid" : "valid", reason: "test", checks: { syntax: true, disposable: false, role: false, mx: true, mxHosts: [] } };
       },
-      reacher: async (email) => ({ status: email.startsWith("rae.finch") ? "valid" : "risky" }) as never,
+      // Read when the run starts, as the engine reads Admin › API keys.
+      loadReacher: async () => async (email: string) => ({ status: email.startsWith("rae.finch") ? "valid" : "risky" }) as never,
     });
     const watch = setInterval(() => void pg.db.query<{ p: Record<string, unknown> }>("select progress as p from public.directory_jobs where id = $1", [job]).then((r) => seen.push(r.rows[0]!.p)), 1);
     await enrich({ directory_job_id: job }, helpers());
@@ -319,12 +323,12 @@ describe("enrichment on the merged records", () => {
     expect(j.progress.invalid).toBeGreaterThanOrEqual(1);
     expect(seen.some((p) => typeof p.detail === "string" && / of .* people/.test(p.detail as string))).toBe(true);
     // Step 1: the other Rae record (same name at the same company) had the phone.
-    const rae = await one<{ id: number; phone: string; email_status: string; prov: Record<string, string> }>("select id, phone, email_status, prov from $people where email = 'rae@enrich.com'");
+    const rae = await one<{ id: number; phone: string; email_status: string; prov: Record<string, string> }>(`select id, phone, email_status, ${EFF} from $people where email = 'rae@enrich.com'`);
     expect(rae.phone).toBe("+13038670142");
     expect(parseToken(rae.prov.phone)).toMatchObject({ source: "directory", confidence: 0.85 });
     // Steps 2 and 3: free check said valid, Reacher said risky; Reacher's answer is the newer finding.
     expect(rae.email_status).toBe("risky");
-    const finch = await one<{ email_status: string; prov: Record<string, string> }>("select email_status, prov from $people where email = 'rae.finch@enrich.com'");
+    const finch = await one<{ email_status: string; prov: Record<string, string> }>(`select email_status, ${EFF} from $people where email = 'rae.finch@enrich.com'`);
     expect(finch.email_status).toBe("valid");
     expect(parseToken(finch.prov.email_status)).toMatchObject({ source: "reacher", verified: true });
     expect(await one("select email_status from $people where email = 'bad@enrich.com'")).toEqual({ email_status: "invalid" });
@@ -336,6 +340,16 @@ describe("enrichment on the merged records", () => {
     await enrich({ directory_job_id: again }, helpers());
     const p2 = (await pg.db.query<{ progress: { processed: number } }>("select progress from public.directory_jobs where id = $1", [again])).rows[0]!.progress;
     expect(p2.processed).toBe(0);
+  });
+});
+
+describe("the Directory as a website source for enrichment", () => {
+  it("gives a company's domain by its name from the merged companies (findKnownWebsite)", async () => {
+    expect(await model.companyDomain("rules inc")).toBe("rules.com");
+    expect(await model.companyDomain("  Makers ")).toBe("makers-hq.com");
+    // Only companies with people who can be shown: Widgets (a .co.uk domain) has nobody visible.
+    expect(await model.companyDomain("Widgets")).toBeNull();
+    expect(await model.companyDomain("Nobody Ltd")).toBeNull();
   });
 });
 
