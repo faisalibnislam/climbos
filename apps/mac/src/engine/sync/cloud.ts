@@ -1,7 +1,7 @@
-import { hkdfSync } from "node:crypto";
+import { createHash, hkdfSync } from "node:crypto";
 import type { PGlite } from "@electric-sql/pglite";
 import { applyChanges, myVector, type Change } from "./store";
-import { open, seal, syncKey, teamTag, type Team } from "./team";
+import { normaliseCode, open, pairingKey, seal, syncKey, teamTag, type Team } from "./team";
 
 // The cloud path for team sync (always on, owner rule): every round this Mac
 // pushes changes the relay doesn't have yet and pulls ones it doesn't have,
@@ -79,4 +79,29 @@ export class CloudRelay {
       throw e;
     }
   }
+}
+
+// ---------------------------------------------------------------- pairing across networks
+
+const offerHash = (code: string) => createHash("sha256").update(`climbos-pair-relay:${normaliseCode(code)}`).digest("hex");
+const OFFER_SALT = "climbos-relay-offer";
+
+/** Leaves the team's shared settings on the relay, sealed with a key only `code` opens, for a Mac on another network. */
+export async function offerPairing(relayUrl: string, code: string, expiresAt: number, shared: Omit<Team, "deviceId">, fetchImpl: typeof fetch = fetch): Promise<void> {
+  const res = await fetchImpl(`${relayUrl.replace(/\/$/, "")}/v1/pair/${offerHash(code)}/offer`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ blob: seal(pairingKey(code, OFFER_SALT), shared), expiresAt }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`climbOS cloud answered ${res.status}`);
+}
+
+/** Takes (once) the team settings an owner's Mac left on the relay for `code`. */
+export async function takePairing(relayUrl: string, code: string, fetchImpl: typeof fetch = fetch): Promise<Omit<Team, "deviceId">> {
+  const res = await fetchImpl(`${relayUrl.replace(/\/$/, "")}/v1/pair/${offerHash(code)}/take`, { method: "POST", body: "{}", signal: AbortSignal.timeout(10_000) });
+  if (res.status === 404) throw new Error("That code didn't work. Check it, or ask for a new one.");
+  if (!res.ok) throw new Error(`climbOS cloud answered ${res.status}`);
+  const { blob } = (await res.json()) as { blob: string };
+  return open<Omit<Team, "deviceId">>(pairingKey(code, OFFER_SALT), blob);
 }

@@ -12,7 +12,7 @@ import { createLog } from "../../../worker/src/log";
 import { buildWorker } from "../../../worker/src/setup";
 import { HelperRegistry } from "./helpers";
 import { JobRunner } from "./jobs";
-import { CloudRelay, DEFAULT_RELAY } from "./sync/cloud";
+import { CloudRelay, DEFAULT_RELAY, offerPairing, takePairing } from "./sync/cloud";
 import { LanSync } from "./sync/lan";
 import { installSync, pendingCount } from "./sync/store";
 import { loadTeam, newDeviceId, newTeam, PairingCodes, saveTeam, type Team } from "./sync/team";
@@ -113,23 +113,31 @@ const rpc = serveRpc(
       const code = String((p as { code?: string } | undefined)?.code ?? "");
       setLaunch({ step: "joining_team", detail: "Looking for your team's Mac on this network" });
       const id = deviceId();
-      const shared = await lan!.pair(code, id).catch((e: unknown) => {
-        setLaunch({ step: "needs_team" });
-        throw e;
-      });
+      // The local network first; then the climbOS cloud, for a Mac on another network.
+      const shared = await lan!
+        .pair(code, id, 4000)
+        .catch(async () => {
+          setLaunch({ step: "joining_team", detail: "Looking for your team through the climbOS cloud" });
+          return takePairing(process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY, code);
+        })
+        .catch((e: unknown) => {
+          setLaunch({ step: "needs_team" });
+          throw e;
+        });
       team = { ...shared, deviceId: id };
       // This Mac's own starting rows mustn't overwrite the team's: forget them and take the team's.
       await pg!.db.exec("delete from climbos_sync.changes; delete from climbos_sync.versions; update climbos_sync.state set baseline_done = true");
       saveTeam(TEAM_FILE, team);
       lan!.setTeam(team);
-      setLaunch({ step: "joining_team", detail: "Waiting for your team's Mac" });
+      setLaunch({ step: "joining_team", detail: "Copying your team's data" });
       const t0 = Date.now();
-      while (lan!.teammates().length === 0 && Date.now() - t0 < 15_000) await new Promise((r) => setTimeout(r, 250));
+      while (lan!.teammates().length === 0 && Date.now() - t0 < 3000) await new Promise((r) => setTimeout(r, 250));
       let copied = 0;
       for (;;) {
         const before = copied;
         const r = await lan!.pullAll();
         copied += r.applied;
+        copied += (await cloud!.round().catch(() => ({ applied: 0 }))).applied;
         setLaunch({ step: "joining_team", detail: `Copying your team's data · ${copied.toLocaleString("en-US")} changes` });
         if (copied === before) break;
       }
@@ -359,7 +367,15 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
   }
   if (method === "POST" && path === "/__climbos/devices/pair-code") {
     if (!(await isOwner())) return { status: 403, body: { message: "Only owners and admins can add a Mac." } };
-    return { status: 200, body: codes.create() };
+    const made = codes.create();
+    // Also through the cloud, so a Mac on another network can join (owner rule: always a cloud path).
+    if (team) {
+      const { deviceId: _me, ...shared } = team;
+      await offerPairing(relayUrl(), made.code, made.expiresAt, { ...shared, relayUrl: relayUrl() }).catch((e: unknown) =>
+        process.stderr.write(`[sync] couldn't leave the pairing code on the cloud: ${e instanceof Error ? e.message : String(e)}\n`),
+      );
+    }
+    return { status: 200, body: made };
   }
   if (method === "POST" && path === "/__climbos/devices/sender") {
     if (!(await isOwner())) return { status: 403, body: { message: "Only owners and admins can choose the sending Mac." } };

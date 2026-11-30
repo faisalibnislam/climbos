@@ -29,6 +29,12 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === "/health") return json(200, { ok: true });
+    // Pairing across networks: an owner's Mac leaves a sealed offer under a hash of the code; the joining Mac takes it once.
+    const pair = /^\/v1\/pair\/([a-f0-9]{64})\/(offer|take)$/.exec(url.pathname);
+    if (pair && req.method === "POST") {
+      const stub = env.TEAMS.get(env.TEAMS.idFromName(`pair:${pair[1]}`));
+      return stub.pairing(pair[2] as "offer" | "take", await req.text());
+    }
     const m = /^\/v1\/teams\/([a-f0-9]{12,64})\/(push|pull|status)$/.exec(url.pathname);
     if (!m || req.method !== "POST") return json(404, { error: "Not found" });
     const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -96,6 +102,27 @@ export class TeamLog extends DurableObject<Env> {
     }
 
     return json(200, { changes: sql.exec<{ n: number }>("select count(*) as n from changes").toArray()[0]!.n, vector: this.vector() });
+  }
+
+  /** One pairing offer: sealed with a key only the code opens, taken once, gone after its expiry. */
+  async pairing(action: "offer" | "take", body: string): Promise<Response> {
+    const store = this.ctx.storage;
+    if (action === "offer") {
+      const { blob, expiresAt } = JSON.parse(body || "{}") as { blob?: string; expiresAt?: number };
+      if (typeof blob !== "string" || blob.length > 64 * 1024 || !Number.isFinite(expiresAt)) return json(400, { error: "Bad offer" });
+      const until = Math.min(Number(expiresAt), Date.now() + 15 * 60_000);
+      await store.put("offer", { blob, until, tries: 0 });
+      await store.setAlarm(until);
+      return json(200, { ok: true });
+    }
+    const offer = await store.get<{ blob: string; until: number; tries: number }>("offer");
+    if (!offer || offer.until < Date.now()) return json(404, { error: "No such code" });
+    await store.delete("offer");
+    return json(200, { blob: offer.blob });
+  }
+
+  async alarm(): Promise<void> {
+    await this.ctx.storage.delete("offer");
   }
 
   private vector(): Record<string, string> {
