@@ -25,9 +25,9 @@ export function QuickAdd({ slug, day }: { slug: string; day?: string }) {
         <input type="hidden" name="slug" value={slug} />
         <div className="flex flex-wrap items-end gap-2">
           <input name="title" required maxLength={200} placeholder="What's it about?" aria-label="Title" className={`${inputClass} min-w-0 flex-1 basis-56`} autoFocus={!!day} />
-          <Select name="kind" value={kind} onValueChange={setKind} className="w-40" aria-label="Kind" options={KINDS.map((k) => ({ value: k.value, label: k.label }))} />
-          <DatePicker name="day" defaultValue={day ?? ""} clearable aria-label="Day (leave empty for an idea)" className="w-40" />
-          <TimePicker name="time" defaultValue="09:00" aria-label="Time" className="w-28" />
+          <Select name="kind" value={kind} onValueChange={setKind} className="min-w-0 flex-1 basis-32 sm:w-40 sm:flex-none" aria-label="Kind" options={KINDS.map((k) => ({ value: k.value, label: k.label }))} />
+          <DatePicker name="day" defaultValue={day ?? ""} clearable aria-label="Day (leave empty for an idea)" className="min-w-0 flex-1 basis-32 sm:w-40 sm:flex-none" />
+          <TimePicker name="time" defaultValue="09:00" aria-label="Time" className="w-28 flex-none" />
           <Button type="submit" variant="secondary" disabled={pending}>
             <IconPlus /> Add
           </Button>
