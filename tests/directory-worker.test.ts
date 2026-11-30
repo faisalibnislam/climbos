@@ -46,7 +46,7 @@ function makeCsv(n: number, tag = "a"): { text: string; expected: { rows: number
     }
     lines.push(
       [`Zoë${k}`, `Müller-${k}`, email, `"Company ${k % 500}, Inc"`, `https://${tag}company${k % 500}.com`, dup ? "Director" : "Manager",
-        de ? "+49 30 1234567" : "(415) 555-0100", "Austin", "TX", de ? "Deutschland" : "United States", "11-50"].join(","),
+        de ? "+49 30 1234567" : "(415) 867-0100", "Austin", "TX", de ? "Deutschland" : "United States", "11-50"].join(","),
     );
   }
   return { text: `${lines.join("\r\n")}\r\n`, expected: { rows: n, dupes, blocked, invalid } };
@@ -120,7 +120,7 @@ describe("directory_import", () => {
     // Accents survive being cut between pieces; repeats only filled gaps.
     const [p11] = await svc("select first_name, last_name, title, phone, country, company_name, company_domain, extra from public.directory_people where email = 'person11@acompany11.com'");
     expect(p11).toEqual({
-      first_name: "Zoë11", last_name: "Müller-11", title: "Manager", phone: "+14155550100", country: "US",
+      first_name: "Zoë11", last_name: "Müller-11", title: "Manager", phone: "+14158670100", country: "US",
       company_name: "Company 11, Inc", company_domain: "acompany11.com", extra: { Employees: "11-50" },
     });
     const [p14] = await svc("select country, region_blocked from public.directory_people where email = 'person14@acompany14.com'");

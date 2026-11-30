@@ -4,7 +4,7 @@ import type { DuckDBConnection } from "@duckdb/node-api";
 import { lit, rows } from "../directory/duck";
 import { left, oneAhead, short, type ImportTask } from "../directory/import";
 import type { DirectoryModel } from "../directory/merged";
-import { fillGeo, normaliseSql, type ColumnPlan } from "../directory/normalise";
+import { normaliseChunk, rejectReasonSql, type ColumnPlan } from "../directory/normalise";
 import { openSource, type Chunk, type SourceCursor, type SourceKind, type SourcePayload } from "../directory/sources";
 import type { DbConnections } from "../directory/databases";
 import type { DirectoryStore } from "../directory/store";
@@ -148,8 +148,8 @@ export async function readSource(
       await loadChunk(conn, chunk, { kind, delimiter: typeof o.payload.delimiter === "string" ? o.payload.delimiter : ",", encoding: o.payload.encoding ?? "utf-8", width: o.width });
       await conn.run(`create or replace temp view rawv as select (${cp.rows_before} + rowid)::bigint as ord, * from raw`);
       await conn.run(`copy (select ord, ${colList(o.width)} from rawv) to ${lit(join(o.work, `src-${pad}.parquet`))} (format parquet, compression zstd)`);
-      await fillGeo(conn, "raw", o.plan);
-      await conn.run(`copy (${normaliseSql("rawv", o.plan)}) to ${lit(join(o.work, `stage-${pad}.parquet`))} (format parquet, compression zstd)`);
+      const people = await normaliseChunk(conn, "rawv", o.plan);
+      await conn.run(`copy (${people}) to ${lit(join(o.work, `stage-${pad}.parquet`))} (format parquet, compression zstd)`);
       const [st] = await rows<{ n: number }>(conn, "select count(*) as n from raw");
       const header = chunk.header && kind === "csv";
       const [pr] = await rows<{ n: number }>(conn, "select count(*) as n from rej where error_type not in ('MISSING COLUMNS', 'TOO MANY COLUMNS')");
@@ -238,7 +238,7 @@ export async function applyDataset(
     );
     const [nc] = await rows<{ invalid: number; suppressed: number; blocked: number }>(
       conn,
-      `select count(*) filter (where reason in ('invalid_email', 'no_key')) as invalid, count(*) filter (where reason = 'suppressed') as suppressed,
+      `select count(*) filter (where reason is not null and reason <> 'suppressed') as invalid, count(*) filter (where reason = 'suppressed') as suppressed,
          count(*) filter (where reason is null and region_blocked) as blocked from read_parquet(${lit(stageGlob)})`,
     );
     cp.counts = {
@@ -365,8 +365,7 @@ export async function writeRejects(conn: DuckDBConnection, work: string, out: st
   if (!staged && !parse) return 0;
   const parts: string[] = [];
   if (staged)
-    parts.push(`select ord + 1 as row, case reason when 'invalid_email' then 'The email address isn''t valid.' when 'no_key' then 'No email address or LinkedIn profile.'
-        else 'On the suppression list (nothing kept)' end as reason,
+    parts.push(`select ord + 1 as row, ${rejectReasonSql("reason")} as reason,
         coalesce(raw_email, '') as email, coalesce(raw_linkedin, '') as linkedin, coalesce(full_name, '') as name, coalesce(company_name, '') as company, '' as line
       from read_parquet(${lit(join(work, "stage-*.parquet"))}) where reason is not null`);
   if (parse) parts.push(`select row, reason, '' as email, '' as linkedin, '' as name, '' as company, line from read_parquet(${lit(join(work, "prej-*.parquet"))})`);

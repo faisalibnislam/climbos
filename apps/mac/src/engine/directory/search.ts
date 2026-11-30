@@ -4,6 +4,7 @@ import { RestError, type RpcCaller, type RpcOverride } from "../local-supabase/r
 import { lit, rows } from "./duck";
 import type { DirectoryModel } from "./merged";
 import type { DirectoryStore } from "./store";
+import { nameVariants, TITLE_ABBREVIATIONS } from "@climbos/leads/clean";
 import { EMPLOYEE_BANDS, REVENUE_BANDS } from "./taxonomy";
 
 // Apollo-style search over the merged directory (Mac app only):
@@ -76,13 +77,23 @@ export function compileFilters(b: SearchBody): { conds: Cond[]; words: string[];
     .split(/[\s\p{P}\p{S}]+/u)
     .filter(Boolean)
     .slice(0, 8);
-  for (const w of words) add("other", `list_has_any(kw, []) or len(list_filter(kw, t -> starts_with(t, ${lit(w)}))) > 0`);
+  for (const w of words) {
+    // A first name also finds its nicknames and the names it's short for ("bob" finds Robert), as whole words.
+    const alts = /^\p{L}{2,}$/u.test(w) ? nameVariants(w).filter((v) => v !== w) : [];
+    const also = alts.length ? ` or list_contains(${list(alts)}, t)` : "";
+    add("other", `list_has_any(kw, []) or len(list_filter(kw, t -> starts_with(t, ${lit(w)})${also})) > 0`);
+  }
   const p = b.person ?? {};
   const c = b.company ?? {};
   const incl = (col: string, l: StrList | undefined, group: Cond["group"], company = false, exact = false) => {
     const inc = strs(l?.include).map((x) => x.toLowerCase());
     const exc = strs(l?.exclude).map((x) => x.toLowerCase());
-    const one = (x: string) => (exact ? `lower(${col}) = ${lit(x)}` : `contains(lower(${col}), ${lit(x)})`);
+    // Imported titles have their abbreviations written out (packages/leads clean-up), so "vp" also finds "vice president".
+    const one = (x: string) => {
+      if (exact) return `lower(${col}) = ${lit(x)}`;
+      const long = TITLE_ABBREVIATIONS[x.replace(/\./g, "")];
+      return long ? `(contains(lower(${col}), ${lit(x)}) or contains(lower(${col}), ${lit(long.toLowerCase())}))` : `contains(lower(${col}), ${lit(x)})`;
+    };
     if (inc.length) add(group, `(${inc.map(one).join(" or ")})`, company);
     if (exc.length) add(group, `(${col} is null or not (${exc.map(one).join(" or ")}))`, company);
   };

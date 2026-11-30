@@ -105,7 +105,7 @@ describe("climbos_directory_search", () => {
     expect(r.totalIsEstimate).toBe(true);
     const amy = r.people.find((p) => p.full_name === "Amy Ash")!;
     expect(amy).toMatchObject({ seniority: "c_suite", department: "executive", email_masked: "a•••@alpha.io", email_class: "work", linkedin_url: null, in_workspace: false, contact_id: null });
-    expect(amy.company).toMatchObject({ name: "Alpha", industry: "software", employees: 51, revenue: 12_000_000 });
+    expect(amy.company).toMatchObject({ name: "Alpha", industry: "Software Development", employees: 101, revenue: 12_000_000 });
     expect(r.people.find((p) => p.full_name === "Gus Gum")!.email_class).toBe("sole_trader");
     expect(typeof r.tookMs).toBe("number");
   });
@@ -122,9 +122,10 @@ describe("climbos_directory_search", () => {
     expect(names(await search({ person: { hasPhone: true } }))).toEqual(["Amy Ash"]);
     expect(names(await search({ person: { hasWorkEmail: false } }))).toEqual(["Gus Gum"]);
     expect(names(await search({ person: { personalEmailOnly: true } }))).toEqual(["Gus Gum"]);
-    expect(names(await search({ company: { industries: { include: ["finance"] } } }))).toEqual(["Hal Hazel", "Ivy Ivy"]);
+    expect(names(await search({ company: { industries: { include: ["financial services"] } } }))).toEqual(["Hal Hazel", "Ivy Ivy"]);
     expect(names(await search({ company: { industries: { exclude: ["software", "retail"] } } }))).toEqual(["Gus Gum", "Hal Hazel", "Ivy Ivy"]);
-    expect(names(await search({ company: { employees: { min: 50, max: 300 } } }))).toEqual(["Amy Ash", "Ben Birch", "Cal Cedar", "Kit Kale"]);
+    // A range counts by its middle: "51-200" is about 101, "201-500" about 317.
+    expect(names(await search({ company: { employees: { min: 50, max: 300 } } }))).toEqual(["Amy Ash", "Ben Birch", "Cal Cedar"]);
     expect(names(await search({ company: { employees: { bands: ["11-50", "1-10"] } } }))).toEqual(["Dee Dale", "Eve Elm", "Fay Fir"]);
     expect(names(await search({ company: { revenue: { bands: ["0-1M", "1B+"] } } }))).toEqual(["Dee Dale", "Eve Elm", "Hal Hazel", "Ivy Ivy"]);
     expect(names(await search({ company: { technologies: ["shopify", "salesforce"] } }))).toEqual(["Dee Dale", "Eve Elm", "Hal Hazel", "Ivy Ivy"]);
@@ -140,7 +141,7 @@ describe("climbos_directory_search", () => {
     expect(Object.fromEntries(r.facets.department!.map((x) => [x.value, x.count]))).toMatchObject({ marketing: 2, sales: 2, executive: 1, engineering: 1, finance: 1 });
     expect(r.facets.employees_band).toEqual([{ value: "11-50", count: 2 }]);
     expect(r.facets.revenue_band).toEqual([{ value: "0-1M", count: 2 }]);
-    expect(r.facets.industry).toEqual([{ value: "retail", count: 2 }]);
+    expect(r.facets.industry).toEqual([{ value: "Retail", count: 2 }]);
   });
 
   it("sorts, and pages with a cursor without repeats or gaps", async () => {
@@ -149,7 +150,7 @@ describe("climbos_directory_search", () => {
     const desc = await search({ sort: { field: "name", dir: "desc" }, limit: 100 });
     expect(desc.people.map((p) => p.full_name)).toEqual([...names(desc)].reverse());
     const byEmp = await search({ sort: { field: "employees" }, limit: 3 });
-    expect(byEmp.people.map((p) => p.company.employees)).toEqual([5000, 5000, 201]);
+    expect(byEmp.people.map((p) => p.company.employees)).toEqual([5000, 5000, 317]);
     for (const sort of [{ field: "name", dir: "asc" }, { field: "employees", dir: "desc" }, { field: "relevance" }, { field: "updated" }]) {
       const seen: number[] = [];
       let cursor: string | null = null;
@@ -162,6 +163,9 @@ describe("climbos_directory_search", () => {
       expect(seen.length, JSON.stringify(sort)).toBe(10);
       expect(new Set(seen).size, JSON.stringify(sort)).toBe(10);
     }
+    // A first name finds its nicknames and the names it's short for, as whole words: "kitty" finds Kit, "benjamin" finds Ben.
+    expect(names(await search({ keywords: "benjamin" }))).toEqual(["Ben Birch"]);
+    expect(names(await search({ keywords: "ben" }))).toEqual(["Ben Birch"]);
     // Keywords rank name matches first.
     const kw = await search({ keywords: "alpha", sort: { field: "relevance" } });
     expect(names(kw)).toEqual(["Amy Ash", "Ben Birch", "Cal Cedar"]);
@@ -176,7 +180,7 @@ describe("climbos_directory_search", () => {
         { value: "shopify", count: 2 },
       ]),
     );
-    expect(await rpc("climbos_directory_suggest", { ws, field: "industry", prefix: "fin" })).toEqual([{ value: "finance", count: 2 }]);
+    expect(await rpc("climbos_directory_suggest", { ws, field: "industry", prefix: "fin" })).toEqual([{ value: "Financial Services", count: 2 }]);
   });
 
   it("saves searches per workspace", async () => {

@@ -72,6 +72,15 @@ Included data:
   Copyright (c) 2016 Titus Wormer, https://github.com/words/afinn-165 (licence text in
   packages/insights/LICENSE-AFINN-165). Copied unchanged into packages/insights/src/afinn-165.ts.
 
+- First-name nicknames from carltonnorthern/nicknames (names.csv), Apache-2.0, https://github.com/carltonnorthern/nicknames,
+  commit ed160b3af2d17e1af8ebd570f10a10e4dade4ff4 (licence text in packages/leads/data/nicknames/LICENSE). Converted by
+  scripts/nicknames.py into packages/leads/src/clean/nicknames-data.ts (lowercased, letters-only rows); used only to match
+  names (packages/leads/src/clean/nicknames.ts drops a few links and adds Kate/Katie for Catherine).
+
+- Throwaway (disposable) email domains: a hand-picked subset of the disposable-email-domains list, CC0-1.0,
+  https://github.com/disposable-email-domains/disposable-email-domains, in packages/leads/src/disposable-domains.ts
+  and packages/leads/src/clean/emails.ts (THROWAWAY_DOMAINS). The directory import refuses rows with these addresses.
+
 - webappanalyzer technology fingerprints, GPL-3.0-only, https://github.com/enthec/webappanalyzer (the continuation
   of Wappalyzer's open rules), commit 7dba7bf3e8b4f25c6a5b4b2c9f5e7a0e73e6a1bf. The technologies in the categories
   CRM, Ecommerce, Appointment scheduling, Reservations & delivery, Ticket booking, Analytics, Advertising,

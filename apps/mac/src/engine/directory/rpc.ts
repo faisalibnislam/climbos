@@ -10,7 +10,7 @@ import { checkReadQuery, ENGINE_LABEL, connectionLabel, listTables, validateConn
 import { lit, rows } from "./duck";
 import { previewDatabase, previewSource, SourceError, type Preview, type SourcePayload } from "./sources";
 import type { DirectoryStore } from "./store";
-import { countryCode, domainFrom, normaliseEmail, normaliseLinkedIn, normalisePhone, normaliseWebsite } from "@climbos/leads/directory";
+import { countryCode, DIRECTORY_FIELDS, domainFrom, normaliseEmail, normaliseLinkedIn, normalisePhone, normaliseWebsite } from "@climbos/leads/directory";
 import { INDEXES, normaliseKeySql, type IndexName } from "./keys";
 import { stampKeys } from "./links";
 import { MERGE_FIELDS, COMPANY_FIELDS, DEFAULT_TRUST } from "./model";
@@ -46,7 +46,7 @@ export type DirectoryRpcDeps = {
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TARGETS = new Set(["full_name", "first_name", "last_name", "email", "company", "website", "domain", "title", "phone", "linkedin", "city", "state", "country", "extra", "ignore"]);
+const TARGETS = new Set<string>([...DIRECTORY_FIELDS, "extra", "ignore"]);
 
 const str = (v: unknown, max = 200): string | null => {
   if (v === null || v === undefined) return null;
