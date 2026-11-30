@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
 let owner: string;
+// One team (20261201060000): a Member and an Admin besides the Owner.
 let editor: string;
 let viewer: string;
 let outsider: string;
@@ -23,13 +24,9 @@ beforeAll(async () => {
     ]);
     return rows[0].id;
   });
-  // Membership changes in tests are set up by the server role, as the invite flow would.
-  await as(db, { role: "service_role" }, (tx) =>
-    tx.query(
-      "insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'editor'), ($1, $3, 'viewer')",
-      [ws, editor, viewer],
-    ),
-  );
+  // "editor" is a Member; "viewer" (no read-only role any more) is an Admin here.
+  await joinTeam(db, editor, "member");
+  await joinTeam(db, viewer, "admin");
 });
 
 describe("every table is protected", () => {
@@ -80,9 +77,9 @@ describe("workspaces", () => {
     expect(changed).toBe(0);
   });
 
-  it("lets editors but not viewers edit the business profile", async () => {
+  it("lets everyone on the team edit the business profile", async () => {
     const byViewer = await as(db, { userId: viewer }, async (tx) => {
-      const r = await tx.query("update public.business_profiles set goal = 'viewer goal' where workspace_id = $1", [ws]);
+      const r = await tx.query("update public.business_profiles set goal = 'admin goal' where workspace_id = $1", [ws]);
       return r.affectedRows;
     });
     const byEditor = await as(db, { userId: editor }, async (tx) => {
@@ -92,19 +89,24 @@ describe("workspaces", () => {
       );
       return r.affectedRows;
     });
-    expect(byViewer).toBe(0);
+    expect(byViewer).toBe(1);
     expect(byEditor).toBe(1);
   });
 
-  it("only lets owners rename a workspace", async () => {
+  it("only lets Owners and Admins rename a workspace", async () => {
     const byEditor = await as(db, { userId: editor }, async (tx) => {
       const r = await tx.query("update public.workspaces set name = 'Renamed' where id = $1", [ws]);
       return r.affectedRows;
     });
     expect(byEditor).toBe(0);
+    const byAdmin = await as(db, { userId: viewer }, async (tx) => {
+      const r = await tx.query("update public.workspaces set name = 'Acme Skincare' where id = $1", [ws]);
+      return r.affectedRows;
+    });
+    expect(byAdmin).toBe(1);
   });
 
-  it("keeps at least one owner", async () => {
+  it("derives workspace membership from the team, so nobody edits it directly", async () => {
     await expect(
       as(db, { userId: owner }, (tx) =>
         tx.query("update public.workspace_members set role = 'editor' where workspace_id = $1 and user_id = $2", [
@@ -112,22 +114,24 @@ describe("workspaces", () => {
           owner,
         ]),
       ),
-    ).rejects.toThrow(/at least one owner/);
+    ).rejects.toThrow(/permission denied/);
+    const rows = await as(db, { userId: editor }, async (tx) =>
+      (await tx.query<{ user_id: string; role: string }>("select user_id, role::text from public.workspace_members where workspace_id = $1", [ws])).rows,
+    );
+    expect(new Map(rows.map((r) => [r.user_id, r.role]))).toEqual(new Map([[owner, "owner"], [editor, "editor"], [viewer, "owner"]]));
   });
 });
 
 describe("invites", () => {
-  it("only lets owners invite, and never as owner", async () => {
+  it("only lets Owners and Admins invite, always as a Member", async () => {
     await expect(
       as(db, { userId: editor }, (tx) =>
         tx.query("select public.create_invite($1, 'x@example.com', 'viewer', 'hash-e')", [ws]),
       ),
-    ).rejects.toThrow(/Only owners/);
+    ).rejects.toThrow(/Only an Owner or Admin/);
     await expect(
-      as(db, { userId: owner }, (tx) =>
-        tx.query("select public.create_invite($1, 'x@example.com', 'owner', 'hash-o')", [ws]),
-      ),
-    ).rejects.toThrow(/editors or viewers/);
+      as(db, { userId: viewer }, (tx) => tx.query("select public.create_invite($1, 'boss@example.com', 'owner', 'hash-o')", [ws])),
+    ).rejects.toThrow(/as Members/);
   });
 
   it("lets only the invited email address join, once", async () => {
@@ -146,6 +150,8 @@ describe("invites", () => {
       return rows[0].r;
     });
     expect(role).toBe("editor");
+    const teamRole = await as(db, { userId: newbie }, async (tx) => (await tx.query<{ r: string }>("select public.team_role() as r")).rows[0].r);
+    expect(teamRole).toBe("member");
 
     await expect(
       as(db, { userId: newbie }, (tx) => tx.query("select public.accept_invite('hash-1')")),
@@ -166,10 +172,13 @@ describe("approvals", () => {
     });
   });
 
-  it("does not let viewers decide", async () => {
+  it("does not let Members approve or reject someone else's request", async () => {
     await expect(
-      as(db, { userId: viewer }, (tx) => tx.query("select public.decide_approval($1, true)", [approval])),
-    ).rejects.toThrow(/Only owners and editors/);
+      as(db, { userId: editor }, (tx) => tx.query("select public.decide_approval($1, true)", [approval])),
+    ).rejects.toThrow(/Only an Owner or Admin can approve/);
+    await expect(
+      as(db, { userId: editor }, (tx) => tx.query("select public.decide_approval($1, false)", [approval])),
+    ).rejects.toThrow(/Only an Owner or Admin can approve/);
   });
 
   it("does not let outsiders see or decide", async () => {
@@ -178,8 +187,8 @@ describe("approvals", () => {
     ).rejects.toThrow(/not found/);
   });
 
-  it("lets an editor approve once, and records it in the audit log", async () => {
-    await as(db, { userId: editor }, (tx) => tx.query("select public.decide_approval($1, true, 'Looks good')", [approval]));
+  it("lets an Admin approve once, and records it in the audit log", async () => {
+    await as(db, { userId: viewer }, (tx) => tx.query("select public.decide_approval($1, true, 'Looks good')", [approval]));
     await expect(
       as(db, { userId: owner }, (tx) => tx.query("select public.decide_approval($1, false)", [approval])),
     ).rejects.toThrow(/already decided/);
@@ -191,7 +200,7 @@ describe("approvals", () => {
       );
       return rows;
     });
-    expect(ownerSees).toEqual([{ action: "approval.approved", actor_id: editor }]);
+    expect(ownerSees).toEqual([{ action: "approval.approved", actor_id: viewer }]);
 
     const editorSees = await as(db, { userId: editor }, async (tx) => {
       const { rows } = await tx.query("select * from public.audit_log where workspace_id = $1", [ws]);

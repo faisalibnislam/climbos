@@ -191,7 +191,7 @@ export async function saveContent(_: FormState, fd: FormData): Promise<FormState
   const { error } = await supabase.rpc("request_content_publish", { item: saved.id });
   if (error) return { error: dbError(error.message, "Saved, but we couldn't send the request.") };
   refresh();
-  return { ok: "Saved and sent for approval. It's scheduled once an owner or editor approves it in Approvals. Posting to your accounts is coming soon, so nothing goes out yet." };
+  return { ok: "Saved and sent for approval. It's scheduled once an Owner or Admin approves it in Approvals. Posting to your accounts is coming soon, so nothing goes out yet." };
 }
 
 /** Quick status changes from the item page: unschedule, cancel, restore. */

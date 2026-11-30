@@ -5,11 +5,11 @@ import { createHash } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { BLOCKED_COUNTRIES, BLOCKED_DIAL_CODES, BLOCKED_TLDS, normaliseDirectoryRow, type DirectoryRow } from "../packages/leads/src/directory";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
-let staff: string; // platform owner
-let support: string; // platform support
+let staff: string; // the team's Owner
+let support: string; // an Admin
 let owner: string;
 let editor: string;
 let viewer: string;
@@ -50,10 +50,13 @@ beforeAll(async () => {
   viewer = await createUser(db, "viewer@shop.example");
   outsider = await createUser(db, "outsider@else.example");
   await q({ userId: staff }, "select public.claim_first_admin()");
-  await q({ userId: staff }, "select public.admin_add_admin('support@example.com', 'support')");
-  ws = (await one<{ id: string }>({ userId: owner }, "select public.create_workspace('Shop', 'shop') as id")).id;
-  other = (await one<{ id: string }>({ userId: outsider }, "select public.create_workspace('Else', 'else') as id")).id;
-  await q(svc, "insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'editor'), ($1, $3, 'viewer')", [ws, editor, viewer]);
+  // Team roles (20261201060000): staff is the Owner, support an Admin; the
+  // shop's people are Members who work in every workspace; the outsider isn't
+  // on the team. Owners and Admins create workspaces.
+  await joinTeam(db, support, "admin");
+  for (const m of [owner, editor, viewer]) await joinTeam(db, m, "member");
+  ws = (await one<{ id: string }>({ userId: staff }, "select public.create_workspace('Shop', 'shop') as id")).id;
+  other = (await one<{ id: string }>({ userId: staff }, "select public.create_workspace('Else', 'else') as id")).id;
 
   dsA = (await dataset("Dataset A")).id;
   dsB = (await dataset("Dataset B")).id;
@@ -205,9 +208,9 @@ describe("search", () => {
     await q(svc, "insert into public.suppressions (workspace_id, value, reason) values ($1, $2, 'erased')", [ws, hash]);
     expect((await search(owner, { company: "acme" })).map((h) => h.full_name)).toEqual(["Cat Cole"]);
     // Only in this workspace.
-    expect((await search(outsider, { company: "acme" }, other)).map((h) => h.full_name)).toEqual(["Ann Archer", "Bob Baker", "Cat Cole"]);
+    expect((await search(owner, { company: "acme" }, other)).map((h) => h.full_name)).toEqual(["Ann Archer", "Bob Baker", "Cat Cole"]);
     await q({ userId: staff }, "select public.admin_add_platform_suppression('bolt.io')");
-    expect((await search(outsider, { q: "dan" }, other))).toEqual([]);
+    expect((await search(owner, { q: "dan" }, other))).toEqual([]);
     await q({ userId: staff }, "select public.admin_remove_platform_suppression('bolt.io')");
     await q(svc, "delete from public.suppressions where workspace_id = $1", [ws]);
   });
@@ -282,9 +285,8 @@ describe("adding to leads", () => {
     });
   });
 
-  it("is refused for viewers and outsiders, and for more than 100 people", async () => {
+  it("is refused for people off the team, and for more than 100 people", async () => {
     const id = await personId("kim@kite.com");
-    await expect(q({ userId: viewer }, "select public.directory_add_to_leads($1, array[$2]::bigint[])", [ws, id])).rejects.toThrow(/Viewers can't add/);
     await expect(q({ userId: outsider }, "select public.directory_add_to_leads($1, array[$2]::bigint[])", [ws, id])).rejects.toThrow(/Viewers can't add/);
     await expect(q({ userId: owner }, "select public.directory_add_to_leads($1, (select array_agg(g)::bigint[] from generate_series(1, 101) g))", [ws])).rejects.toThrow(/at most 100/);
     expect(await q(svc, "select 1 from public.contacts where email = 'kim@kite.com'")).toEqual([]);
@@ -300,7 +302,7 @@ describe("adding to leads", () => {
     expect((await one<{ s: Record<string, unknown> }>({ userId: viewer }, "select public.directory_status($1) as s", [ws])).s).toEqual({
       enabled: true, monthly_cap: used + 1, used_this_month: used + 1,
     });
-    await expect(q({ userId: support }, "select public.admin_directory_save_settings(true, null)")).rejects.toThrow(/Only platform owners/);
+    await expect(q({ userId: editor }, "select public.admin_directory_save_settings(true, null)")).rejects.toThrow(/Only an Owner or Admin/);
     await q({ userId: staff }, "select public.admin_directory_save_settings(true, null)");
     expect(await one(svc, "select value from public.platform_settings where key = 'directory_monthly_reveal_cap'")).toEqual({ value: null });
     expect((await one<{ s: { monthly_cap: number | null } }>({ userId: owner }, "select public.directory_status($1) as s", [ws])).s.monthly_cap).toBeNull();
@@ -320,7 +322,7 @@ describe("adding to leads", () => {
 });
 
 describe("staff", () => {
-  it("only staff manage datasets", async () => {
+  it("only Owners and Admins manage datasets", async () => {
     for (const sql of [
       "select public.admin_directory_overview()",
       "select public.admin_directory_create_dataset('x', null, null, 'x.csv', 10)",
@@ -330,9 +332,8 @@ describe("staff", () => {
       `select public.admin_directory_delete_dataset('${dsA}')`,
       "select public.admin_directory_erase('ann@acme.com')",
     ]) {
-      await expect(q({ userId: owner }, sql), sql).rejects.toThrow(/Only Climbos staff|Only platform owners/);
+      await expect(q({ userId: owner }, sql), sql).rejects.toThrow(/Only an Owner or Admin/);
     }
-    await expect(q({ userId: support }, `select public.admin_directory_delete_dataset('${dsA}')`)).rejects.toThrow(/Only platform owners/);
   });
 
   it("checks uploads: CSV only, at most 250 MB, and the import waits for the file", async () => {

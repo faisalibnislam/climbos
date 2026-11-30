@@ -243,7 +243,7 @@ export async function requestActivation(_: FormState, fd: FormData): Promise<For
   const { error } = await supabase.rpc("request_journey_activation", { j: j.id });
   if (error) return { error: dbError(error.message, "We couldn't send the request.") };
   refresh();
-  return { ok: "Sent for approval. It goes live once an owner or editor approves it in Approvals." };
+  return { ok: "Sent for approval. It goes live once an Owner or Admin approves it in Approvals." };
 }
 
 export async function pauseJourney(fd: FormData): Promise<void> {

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { decideApproval } from "@/app/actions";
+import { decideApproval, remindApprovers } from "@/app/actions";
 import { IconArrowRight, IconCheck } from "@/components/icons";
 import { ApprovalCard, type ApprovalCardData } from "@/components/ui/approval-card";
 import { EmptyState, Pill } from "@/components/ui";
@@ -57,7 +57,7 @@ export function WaitingForYou({ slug, cards, total, canDecide }: { slug: string;
         <ul className="flex flex-col gap-3">
           {cards.map((c) => (
             <li key={c.id}>
-              <ApprovalCard data={c} canDecide={canDecide} decide={decideApproval} variant="compact" />
+              <ApprovalCard data={c} canDecide={canDecide} decide={decideApproval} remind={remindApprovers} variant="compact" />
             </li>
           ))}
         </ul>

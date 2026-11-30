@@ -1,9 +1,8 @@
 "use server";
 
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
-import { appOrigin } from "@/lib/app-url";
 import { expireLandingPages } from "@/lib/landing-cache";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { isMissingColumn, MAX_BRAND_COLORS, normaliseColor, validTimeZone } from "@/lib/business-profile";
@@ -226,8 +225,8 @@ export async function saveSenderDetails(_: FormState, fd: FormData): Promise<For
 }
 
 /**
- * Approve or reject one approval (owners and editors; decide_approval checks
- * the role). Returns the error in plain words, so the approval card can roll
+ * Approve or reject one approval (the Owner and Admins; whoever asked may
+ * also withdraw their own request; decide_approval checks the role). Returns the error in plain words, so the approval card can roll
  * its optimistic state back and say why.
  */
 export async function decideApproval(_: FormState, fd: FormData): Promise<FormState> {
@@ -247,30 +246,13 @@ export async function decideApproval(_: FormState, fd: FormData): Promise<FormSt
   return { ok: approve ? "Approved." : "Rejected." };
 }
 
-export async function inviteMember(_: FormState, fd: FormData): Promise<FormState> {
-  const ws = await workspaceBySlug(text(fd, "slug", 60));
-  if (!ws) return { error: "Workspace not found." };
-  if (ws.role !== "owner") return { error: "Only owners can invite people." };
-  const email = text(fd, "email", 200).toLowerCase();
-  const role = text(fd, "role", 10) === "viewer" ? "viewer" : "editor";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter a valid email address." };
-
-  const token = randomBytes(24).toString("base64url");
-  const tokenHash = createHash("sha256").update(token).digest("hex");
+/** A Member's nudge: tells the Owner and Admins an approval is waiting (at most once an hour). */
+export async function remindApprovers(_: FormState, fd: FormData): Promise<FormState> {
+  const id = text(fd, "id", 60);
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: "That approval doesn't exist any more." };
   const supabase = await createClient();
-  const { error } = await supabase.rpc("create_invite", {
-    ws: ws.id,
-    invite_email: email,
-    invite_role: role,
-    token_hash_in: tokenHash,
-  });
-  if (error) return { error: "We couldn't create the invite. Please try again." };
-
-  // From APP_URL, not the Host header, so a forged Host can't put another site in the link.
-  const origin = appOrigin();
-  refresh();
-  return {
-    ok: `Invite ready for ${email}. Copy the link and send it to them. It works once and expires in 7 days.`,
-    link: `${origin}/invite/${token}`,
-  };
+  const { data, error } = await supabase.rpc("remind_approvers", { approval_id: id });
+  if (error) return { error: userMessage(error, "We couldn't send the reminder. Try again.") };
+  return { ok: Number(data) > 0 ? "Reminder sent." : "They were reminded in the last hour." };
 }
+

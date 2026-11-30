@@ -152,7 +152,7 @@ describe("approval", () => {
 
     // Approved once, the sequence can't change: no follow-up can be added or edited.
     const appr2 = (await one<{ id: string }>({ userId: editor }, "select public.request_outreach_approval($1) as id", [id])).id;
-    await expect(run({ userId: editor }, "select public.decide_approval($1, true)", [appr2])).rejects.toThrow(/Only the workspace owner/);
+    await expect(run({ userId: editor }, "select public.decide_approval($1, true)", [appr2])).rejects.toThrow(/Only an Owner or Admin can approve/);
     await run({ userId: owner }, "select public.decide_approval($1, true)", [appr2]);
     expect(await one<{ ok: boolean }>(svc, "select public.outreach_approval_matches($1) as ok", [id])).toEqual({ ok: true });
     await expect(
@@ -226,7 +226,9 @@ describe("stops", () => {
     const id = await approved();
     await emailAll(id);
     const [a, b] = await items(id);
-    await expect(run({ userId: viewer }, "select public.stop_outreach_item($1)", [a!.id])).rejects.toThrow(/Only owners and editors/);
+    // No viewers any more: someone off the team can't stop it.
+    const outsider = await createUser(db, "outsider@example.com");
+    await expect(run({ userId: outsider }, "select public.stop_outreach_item($1)", [a!.id])).rejects.toThrow(/Only owners and editors|not found/i);
     await run({ userId: editor }, "select public.stop_outreach_item($1)", [a!.id]);
     expect(await item(a!.id)).toMatchObject({ status: "stopped", outcome: "stopped_manually", next_send_at: null });
     // Stopping again changes nothing; the others carry on.

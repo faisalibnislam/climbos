@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { MockLanguageModelV4 } from "../packages/runs/src/testing-model";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 import { createDatabase, type Database, type Queryable } from "../apps/worker/src/db";
 import { createLog } from "../apps/worker/src/log";
 import { seal } from "../apps/worker/src/secrets";
@@ -82,7 +82,7 @@ beforeAll(async () => {
   owner = await createUser(db, "owner@salon.example");
   editor = await createUser(db, "editor@salon.example");
   ws = (await one<{ id: string }>({ userId: owner }, "select public.create_workspace('Cut Above', 'cut') as id")).id;
-  await q(svc, "insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'editor')", [ws, editor]);
+  await joinTeam(db, editor, "member");
   await q(svc, "insert into public.credit_ledger (workspace_id, delta, reason, reference) values ($1, 100, 'test', 'start')", [ws]);
   await q(svc, "update public.business_profiles set sender_name = 'Cut Above', postal_address = '1 High St, Leeds', website_url = 'https://cutabove.example', time_zone = 'Europe/London' where workspace_id = $1", [ws]);
   await q(svc, "insert into public.platform_secrets (provider, label, ciphertext, last4, active) values ('anthropic', 'Test', $1, 'test', true)", [seal("sk-ant-test-key-that-is-long", KEY)]);
@@ -227,11 +227,13 @@ describe("journey audiences in the database", () => {
     expect(again.r).toMatchObject({ added: 0, already: 1050 });
   });
 
-  it("only owners and editors enroll, only members count, and runs must be the workspace's own", async () => {
+  it("only people on the team enroll or count, and runs must be the workspace's own", async () => {
     const stranger = await createUser(db, "stranger@else.example");
     const j = (await one<{ id: string }>(svc, "select id from public.journeys where workspace_id = $1 and name = 'Bulk'", [ws])).id;
     await expect(q({ userId: stranger }, "select public.journey_audience_count($1, '{}'::jsonb)", [ws])).rejects.toThrow(/Workspace not found/);
     await expect(q({ userId: stranger }, "select public.enroll_journey_audience($1, '{}'::jsonb)", [j])).rejects.toThrow(/Journey not found/);
+    // Once on the team (as an Admin) they can make a workspace of their own; its runs stay its own.
+    await joinTeam(db, stranger, "admin");
     const other = (await one<{ id: string }>({ userId: stranger }, "select public.create_workspace('Else', 'else') as id")).id;
     const otherRun = (await one<{ id: string }>({ userId: stranger }, "select public.create_playbook_run($1, null, 'welcome-new-customers', 'Welcome', '{}'::jsonb, '[]', '{}'::jsonb) as id", [other])).id;
     await expect(q({ userId: editor }, "select public.enroll_journey_audience($1, '{}'::jsonb, $2)", [j, otherRun])).rejects.toThrow(/another workspace/);

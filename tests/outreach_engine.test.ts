@@ -6,7 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 import { createDatabase, type Database, type Queryable } from "../apps/worker/src/db";
 import { seal } from "../apps/worker/src/secrets";
 import { clearTokenCache, type EngineDeps } from "../apps/worker/src/outreach/deps";
@@ -210,7 +210,8 @@ describe("mailboxes", () => {
     ]);
     expect(await run({ userId: stranger }, "select * from public.outreach_mailboxes")).toEqual([]);
     await expect(run({ userId: viewer }, "update public.outreach_mailboxes set daily_limit = 1")).rejects.toThrow(/permission denied/);
-    await expect(run({ userId: viewer }, "select public.update_outreach_mailbox($1, '{\"daily_limit\": 20}')", [a])).rejects.toThrow(/Only owners and editors/);
+    // No viewers any more: someone off the team can't change it.
+    await expect(run({ userId: stranger }, "select public.update_outreach_mailbox($1, '{\"daily_limit\": 20}')", [a])).rejects.toThrow(/Only owners and editors|not found/i);
     await expect(run({ userId: editor }, "select public.update_outreach_mailbox($1, '{\"daily_limit\": 51}')", [a])).rejects.toThrow(/1 to 50 cold emails/);
     await run({ userId: editor }, "select public.update_outreach_mailbox($1, $2::jsonb)", [a, JSON.stringify({ daily_limit: 45, tags: ["warm", "uk"], sender_name: "Ann Smith", signature: "Ann Smith\nAcme", status: "paused" })]);
     expect(await one({ userId: viewer }, "select daily_limit, tags, sender_name, status, status_reason from public.outreach_mailboxes where id = $1", [a])).toEqual({ daily_limit: 45, tags: ["uk", "warm"], sender_name: "Ann Smith", status: "paused", status_reason: "Paused by you." });
@@ -251,7 +252,7 @@ describe("campaigns and approval", () => {
     const c2 = await campaign("Second");
     expect(await one<{ r: { added: number } }>({ userId: editor }, "select public.add_outreach_people($1, $2::jsonb, false) as r", [c2, JSON.stringify({ company_ids: [company] })])).toMatchObject({ r: { added: 0 } });
     await expect(run({ userId: editor }, "update public.outreach_batches set settings = '{\"daily_limit\": 0}' where id = $1", [c1])).rejects.toThrow(/daily limit/);
-    await expect(run({ userId: viewer }, "select public.add_outreach_people($1, '{}'::jsonb)", [c1])).rejects.toThrow(/Only owners and editors/);
+    await expect(run({ userId: stranger }, "select public.add_outreach_people($1, '{}'::jsonb)", [c1])).rejects.toThrow(/Only owners and editors|not found/i);
 
     await run({ userId: editor }, "select public.update_outreach_mailbox($1, $2::jsonb)", [a, JSON.stringify({ signature: "Ann Smith\nAcme" })]);
     const appr = (await one<{ id: string }>({ userId: editor }, "select public.request_outreach_approval($1) as id", [c1])).id;
@@ -259,7 +260,7 @@ describe("campaigns and approval", () => {
     expect(ap.payload).toMatchObject({ engine: "v2", mailboxes: ["ann@acme-mail.co.uk", "ann@acme.co.uk"] });
     expect(ap.payload.senders[a]?.signature).toBe("Ann Smith\nAcme");
     expect(ap.summary).toMatch(/^Email 3 business contacts from ann@acme-mail\.co\.uk, ann@acme\.co\.uk: 2 emails each at most \(1 other version tested\)/);
-    await expect(run({ userId: editor }, "select public.decide_approval($1, true)", [appr])).rejects.toThrow(/Only the workspace owner/);
+    await expect(run({ userId: editor }, "select public.decide_approval($1, true)", [appr])).rejects.toThrow(/Only an Owner or Admin can approve/);
     await run({ userId: owner }, "select public.decide_approval($1, true)", [appr]);
     const pinned = await one<{ status: string; mailbox_ids: string[] }>(svc, "select status::text, mailbox_ids from public.outreach_batches where id = $1", [c1]);
     expect({ ...pinned, mailbox_ids: [...pinned.mailbox_ids].sort() }).toEqual({ status: "approved", mailbox_ids: [b, a].sort() });
@@ -460,9 +461,11 @@ describe("replies, the Unibox and opt-outs", () => {
 
     // The owner edits climbOS's draft and sends it: once, from the same mailbox, in the thread.
     const key = "6a1f7a4e-5b52-4c58-9a2f-0d6e1b3c9f00";
-    await expect(run({ userId: viewer }, "select public.send_outreach_reply($1, 'x', $2)", [t.id, key])).rejects.toThrow(/Only owners and editors/);
-    const m1 = (await one<{ id: string }>({ userId: editor }, "select public.send_outreach_reply($1, $2, $3) as id", [t.id, "Hi Ann, Tuesday at 10?", key])).id;
-    const m2 = (await one<{ id: string }>({ userId: editor }, "select public.send_outreach_reply($1, $2, $3) as id", [t.id, "Hi Ann, Tuesday at 10?", key])).id;
+    // Team roles: sending a reply leaves climbOS, so Members (editor, "viewer") save drafts and an Owner or Admin sends.
+    await expect(run({ userId: viewer }, "select public.send_outreach_reply($1, 'x', $2)", [t.id, key])).rejects.toThrow(/Only an Owner or Admin can send replies/);
+    await expect(run({ userId: editor }, "select public.send_outreach_reply($1, 'x', $2)", [t.id, key])).rejects.toThrow(/Only an Owner or Admin can send replies/);
+    const m1 = (await one<{ id: string }>({ userId: owner }, "select public.send_outreach_reply($1, $2, $3) as id", [t.id, "Hi Ann, Tuesday at 10?", key])).id;
+    const m2 = (await one<{ id: string }>({ userId: owner }, "select public.send_outreach_reply($1, $2, $3) as id", [t.id, "Hi Ann, Tuesday at 10?", key])).id;
     expect(m2).toBe(m1);
     expect(await sendNext(deps(), a)).toMatchObject({ kind: "sent", what: "reply" });
     const reply = world.sent.at(-1)!;
@@ -499,7 +502,7 @@ describe("replies, the Unibox and opt-outs", () => {
     expect(await one(svc, "select value from public.suppressions where workspace_id = $1", [ws])).toEqual({ value: "ann@smile.co.uk" });
     expect((await one<{ u: string | null }>(svc, "select unsubscribed_at as u from public.contacts where email = 'ann@smile.co.uk'")).u).not.toBeNull();
     const t = await one<{ id: string }>(svc, "select id from public.outreach_threads");
-    await expect(run({ userId: editor }, "select public.send_outreach_reply($1, 'Sorry!', gen_random_uuid())", [t.id])).rejects.toThrow(/asked not to be emailed/);
+    await expect(run({ userId: owner }, "select public.send_outreach_reply($1, 'Sorry!', gen_random_uuid())", [t.id])).rejects.toThrow(/asked not to be emailed/);
     expect((await run<{ event_type: string }>(svc, "select event_type from public.webhook_deliveries")).length).toBe(0);
   });
 
@@ -566,6 +569,7 @@ describe("replies, the Unibox and opt-outs", () => {
 describe("warm-up", () => {
   async function secondWorkspace() {
     const o2 = await createUser(db, "o2@example.com");
+    await joinTeam(db, o2, "admin");
     const w2 = (await one<{ id: string }>({ userId: o2 }, "select public.create_workspace('Beta', 'beta') as id")).id;
     return { o2, w2 };
   }
@@ -576,7 +580,8 @@ describe("warm-up", () => {
     expect(await runWarmupTick(deps())).toMatchObject({ off: true });
     const staff = await createUser(db, "staff@climbos.app");
     await run(svc, "insert into public.platform_admins (user_id, role) values ($1, 'owner')", [staff]);
-    await expect(run({ userId: owner }, "select public.admin_set_outreach_warmup(true)")).rejects.toThrow(/Only Climbos staff/);
+    // The workspace's creator is the team's Owner here; a Member has no Admin area.
+    await expect(run({ userId: editor }, "select public.admin_set_outreach_warmup(true)")).rejects.toThrow(/Only an Owner or Admin/);
     await run({ userId: staff }, "select public.admin_set_outreach_warmup(true)");
     await expect(run({ userId: editor }, "select public.set_outreach_warmup($1, true, $2)", [a, "x".repeat(60)])).rejects.toThrow(/Only the workspace owner/);
     await expect(run({ userId: owner }, "select public.set_outreach_warmup($1, true, 'ok')", [a])).rejects.toThrow(/agree to how warm-up works/);
@@ -611,7 +616,8 @@ describe("warm-up", () => {
     // The stats a member sees: their own mailbox only.
     const st = await one<{ s: Record<string, number> }>({ userId: viewer }, "select public.outreach_warmup_stats($1) as s", [a]);
     expect(st.s).toMatchObject({ sent_14d: 1, spam_14d: 1, saved_14d: w.rescued ? 1 : 0 });
-    await expect(run({ userId: viewer }, "select public.outreach_warmup_stats($1)", [b])).rejects.toThrow(/not found/);
+    // Team roles: everyone on the team sees every workspace's mailboxes; someone off the team sees none.
+    await expect(run({ userId: stranger }, "select public.outreach_warmup_stats($1)", [b])).rejects.toThrow(/not found/);
     await expect(run({ userId: viewer }, "select * from public.outreach_warmup_sends")).rejects.toThrow(/permission denied/);
     // A reply goes back in the thread when due.
     await run(svc, "update public.outreach_warmup_sends set reply_due_at = now() - interval '1 minute' where sender_id = $1", [a]);

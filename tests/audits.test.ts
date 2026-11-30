@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
 let owner: string;
@@ -41,9 +41,8 @@ beforeAll(async () => {
     const { rows } = await tx.query<{ id: string }>("select public.create_workspace('Acme', 'acme') as id");
     return rows[0].id;
   });
-  await as(db, { role: "service_role" }, (tx) =>
-    tx.query("insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'viewer')", [ws, viewer]),
-  );
+  // "viewer" is a team Member now (there's no read-only role).
+  await joinTeam(db, viewer, "member");
 });
 
 async function start(userId: string, url = "https://acme.example") {
@@ -54,9 +53,10 @@ async function start(userId: string, url = "https://acme.example") {
 }
 
 describe("site audits", () => {
-  it("only lets owners and editors start one, with a real web address", async () => {
-    await expect(start(viewer)).rejects.toThrow(/Only owners and editors/);
+  it("lets people on the team start one, with a real web address", async () => {
     await expect(start(outsider)).rejects.toThrow(/Only owners and editors/);
+    const byMember = await start(viewer);
+    await as(db, { userId: owner }, (tx) => tx.query("select public.fail_site_audit($1, 'stopped by the test')", [byMember]));
     await expect(start(owner, "javascript:alert(1)")).rejects.toThrow(/does not look right/);
   });
 
@@ -101,15 +101,15 @@ describe("site audits", () => {
     await as(db, { userId: owner }, (tx) => tx.query("select public.fail_site_audit($1, 'gave up')", [id]));
   });
 
-  it("lets editors accept or dismiss plan items, not viewers", async () => {
+  it("lets Members accept or dismiss plan items, not outsiders", async () => {
     const itemId = await as(db, { userId: owner }, async (tx) => {
       const { rows } = await tx.query<{ id: string }>("select id from public.plan_items where key = 'titles'");
       return rows[0].id;
     });
     await expect(
-      as(db, { userId: viewer }, (tx) => tx.query("select public.set_plan_item_status($1, 'accepted')", [itemId])),
+      as(db, { userId: outsider }, (tx) => tx.query("select public.set_plan_item_status($1, 'accepted')", [itemId])),
     ).rejects.toThrow(/not found/);
-    await as(db, { userId: owner }, (tx) => tx.query("select public.set_plan_item_status($1, 'accepted')", [itemId]));
+    await as(db, { userId: viewer }, (tx) => tx.query("select public.set_plan_item_status($1, 'accepted')", [itemId]));
     const status = await as(db, { userId: viewer }, async (tx) => {
       const { rows } = await tx.query<{ status: string }>("select status from public.plan_items where id = $1", [itemId]);
       return rows[0].status;

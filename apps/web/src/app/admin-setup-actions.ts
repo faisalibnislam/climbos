@@ -45,7 +45,7 @@ async function rpc(fn: string, args: Record<string, unknown>): Promise<Rpc | { e
  */
 async function ownerOnly(): Promise<SetupState | null> {
   if (!(await currentUser())) return { error: "Sign in first." };
-  return (await adminRole()) === "owner" ? null : { error: "Only platform owners can do this." };
+  return (await adminRole()) ? null : { error: "Only an Owner or Admin can do this." };
 }
 
 function failed(error: { code?: string; message: string }, fallback = "That didn't work. Please try again."): SetupState {

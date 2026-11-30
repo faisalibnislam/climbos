@@ -137,7 +137,7 @@ export async function requestPublish(_: FormState, fd: FormData): Promise<FormSt
   const { error } = await supabase.rpc("request_page_publish", { page: id });
   if (error) return { error: dbError(error.message, "We couldn't send the request.") };
   refresh();
-  return { ok: "Sent to Approvals. The page goes live once an owner or editor approves this exact version." };
+  return { ok: "Sent to Approvals. The page goes live once an Owner or Admin approves this exact version." };
 }
 
 export async function unpublishPage(_: FormState, fd: FormData): Promise<FormState> {

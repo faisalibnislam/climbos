@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 // supabase/migrations/20261129340000_ux.sql: business profile logo and brand
 // colours, and the brand-assets bucket.
@@ -21,8 +21,9 @@ beforeAll(async () => {
   viewer = await createUser(db, "viewer@acme.example");
   stranger = await createUser(db, "someone@else.example");
   ws = (await q<{ id: string }>({ userId: owner }, "select public.create_workspace('Acme', 'acme') as id"))[0]!.id;
-  other = (await q<{ id: string }>({ userId: stranger }, "select public.create_workspace('Other', 'other') as id"))[0]!.id;
-  await db.query("insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'viewer')", [ws, viewer]);
+  // The owner is the team's Owner and makes both workspaces; the viewer joins as a Member; the stranger is on no team.
+  other = (await q<{ id: string }>({ userId: owner }, "select public.create_workspace('Other', 'other') as id"))[0]!.id;
+  await joinTeam(db, viewer, "member");
 });
 
 describe("business profile branding", () => {
@@ -42,11 +43,11 @@ describe("business profile branding", () => {
     await q({ userId: owner }, "update public.business_profiles set brand_colors = '{}' where workspace_id = $1", [ws]);
   });
 
-  it("is a public bucket only editors of the workspace write to", async () => {
+  it("is a public bucket only the team writes to", async () => {
     const [bucket] = await q<{ public: boolean }>({ role: "service_role" }, "select public from storage.buckets where id = 'brand-assets'");
     expect(bucket?.public).toBe(true);
     await q({ userId: owner }, "insert into storage.objects (bucket_id, name) values ('brand-assets', $1)", [`ws/${ws}/a.png`]);
-    await expect(q({ userId: viewer }, "insert into storage.objects (bucket_id, name) values ('brand-assets', $1)", [`ws/${ws}/b.png`])).rejects.toThrow(/row-level security/);
+    await q({ userId: viewer }, "insert into storage.objects (bucket_id, name) values ('brand-assets', $1)", [`ws/${ws}/b.png`]);
     await expect(q({ userId: stranger }, "insert into storage.objects (bucket_id, name) values ('brand-assets', $1)", [`ws/${ws}/c.png`])).rejects.toThrow(/row-level security/);
   });
 });
