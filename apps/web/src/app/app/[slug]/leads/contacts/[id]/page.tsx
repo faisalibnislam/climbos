@@ -8,6 +8,8 @@ import { workspaceBySlug } from "@/lib/workspaces";
 import { CONSENT_LABEL, emailBadge } from "../../companies/score-tone";
 import { PageSkeleton } from "../../../page-header";
 import { ErasePersonForm } from "../erase-person-form";
+import { EVIDENCE_COLUMNS, EvidencePanel, type EvidenceSignal } from "../../intent/evidence-panel";
+import { IntentBadge } from "../../intent/intent-badge";
 
 export const metadata: Metadata = { title: "Person" };
 
@@ -25,12 +27,15 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const { data: p } = await supabase
-    .from("contacts")
-    .select("id, full_name, role, email, email_status, email_check, phone, linkedin_url, enrichment, consent, company_id, companies(name)")
-    .eq("workspace_id", ws.id)
-    .eq("id", id)
-    .maybeSingle();
+  const [{ data: p }, { data: signals }] = await Promise.all([
+    supabase
+      .from("contacts")
+      .select("id, full_name, role, email, email_status, email_check, phone, linkedin_url, enrichment, consent, company_id, intent_score, intent_reasons, companies(name)")
+      .eq("workspace_id", ws.id)
+      .eq("id", id)
+      .maybeSingle(),
+    supabase.from("company_signals").select(EVIDENCE_COLUMNS).eq("workspace_id", ws.id).eq("contact_id", id).order("detected_at", { ascending: false }).limit(30),
+  ]);
   if (!p) notFound();
   const company = p.companies as unknown as { name: string } | null;
   const badge = p.email ? emailBadge(p.email_status, p.email_check) : null;
@@ -43,7 +48,7 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
       <div className="flex min-w-0 flex-col gap-4">
         <div>
           <Link href={`/app/${slug}/leads/contacts`} className="text-xs text-fg-3 hover:text-fg">People /</Link>
-          <h2 className="text-lg">{name}</h2>
+          <h2 className="flex flex-wrap items-center gap-2 text-lg">{name} <IntentBadge score={p.intent_score} reasons={p.intent_reasons} /></h2>
           {p.role ? <p className="text-[13px] text-fg-2">{p.role}</p> : null}
         </div>
         <Card className="flex flex-col gap-3 p-4">
@@ -82,6 +87,7 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
             <span className="text-[13px]">{CONSENT_LABEL[p.consent] ?? p.consent}</span>
           </div>
         </Card>
+        <EvidencePanel slug={slug} title="Engagement" score={p.intent_score} reasons={p.intent_reasons} signals={(signals ?? []) as EvidenceSignal[]} canEdit={false} />
       </div>
       {canErase ? (
         <div className="flex flex-col gap-4">

@@ -16,6 +16,9 @@ import { BulkBar, RowCheck, SelectAll } from "./bulk-bar";
 import { SaveListForm } from "./save-list-form";
 import { DuplicatesBanner } from "../duplicates/banner";
 import { scoreTone } from "./score-tone";
+import { IntentBadge } from "../intent/intent-badge";
+import { IntentFilterFields } from "../intent/intent-filters";
+import { intentRange, isIntentFilter, isSignalKind } from "@/lib/intent";
 
 export const metadata: Metadata = { title: "Companies" };
 export const maxDuration = 120;
@@ -23,7 +26,7 @@ export const maxDuration = 120;
 type Params = Promise<{ slug: string }>;
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
-const FILTER_KEYS = ["q", "category", "city", "min_score", "has_email", "enriched"] as const;
+const FILTER_KEYS = ["q", "category", "city", "min_score", "has_email", "enriched", "intent", "signal"] as const;
 type Filters = Partial<Record<(typeof FILTER_KEYS)[number], string>>;
 
 export default function Companies({ params, searchParams }: { params: Params; searchParams: Search }) {
@@ -46,6 +49,8 @@ type CompanyRow = {
   tech: unknown;
   enriched_at: string | null;
   fit_score: number | null;
+  intent_score: number | null;
+  intent_reasons: unknown;
   hiring: { open_roles?: number; more?: boolean } | null;
   contacts: { count: number }[];
 };
@@ -63,7 +68,8 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
 
   type List = { id: string; name: string; kind: string; filters: unknown };
   const listsQuery = supabase.from("lead_lists").select("id, name, kind, filters").eq("workspace_id", ws.id).order("created_at");
-  const sort = one("sort") === "new" ? "new" : "score";
+  const sortParam = one("sort");
+  const sort = sortParam === "new" || sortParam === "intent" || sortParam === "priority" ? sortParam : "score";
 
   // A saved filter list fills in the filters; anything in the URL wins. "Has a
   // verified person" and picked lists are inner joins on the embedded rows, so no
@@ -77,7 +83,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
     const verified = filters.has_email === "verified";
     const picked = activeList?.kind === "static";
     const columns = [
-      "id, name, domain, website, city, category, email, phone, tech, enriched_at, fit_score, hiring, contacts(count)",
+      "id, name, domain, website, city, category, email, phone, tech, enriched_at, fit_score, intent_score, intent_reasons, hiring, contacts(count)",
       verified ? "verified:contacts!inner(id)" : "",
       picked ? "lead_list_members!inner(list_id)" : "",
     ].filter(Boolean).join(", ");
@@ -90,9 +96,21 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
     if (filters.enriched === "yes") q = q.not("enriched_at", "is", null);
     if (filters.enriched === "no") q = q.is("enriched_at", null);
     if (filters.has_email === "any") q = q.not("email", "is", null);
+    if (filters.intent && isIntentFilter(filters.intent)) {
+      const [lo, hi] = intentRange(filters.intent);
+      q = q.gte("intent_score", lo).lt("intent_score", hi);
+    }
+    if (filters.signal && isSignalKind(filters.signal)) q = q.contains("intent_kinds", [filters.signal]);
     if (verified) q = q.eq("verified.email_status", "valid").limit(1, { referencedTable: "verified" });
     if (picked) q = q.eq("lead_list_members.list_id", activeList!.id).limit(1, { referencedTable: "lead_list_members" });
-    q = sort === "score" ? q.order("fit_score", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false }) : q.order("created_at", { ascending: false });
+    q =
+      sort === "score"
+        ? q.order("fit_score", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false })
+        : sort === "intent"
+          ? q.order("intent_score", { ascending: false, nullsFirst: false }).order("fit_score", { ascending: false, nullsFirst: false })
+          : sort === "priority"
+            ? q.order("intent_priority", { ascending: false }).order("created_at", { ascending: false })
+            : q.order("created_at", { ascending: false });
     return { filters, query: q.limit(500) };
   };
 
@@ -181,13 +199,16 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
             { value: "no", label: "Not enriched" },
           ]}
         />
+        <IntentFilterFields intent={filters.intent} signal={filters.signal} />
         <Select
           name="sort"
           defaultValue={sort}
           aria-label="Sort"
-          className="w-36"
+          className="w-44"
           options={[
             { value: "score", label: "Best score" },
+            { value: "intent", label: "Highest intent" },
+            { value: "priority", label: "Best fit and intent" },
             { value: "new", label: "Newest" },
           ]}
         />
@@ -212,6 +233,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
                 {canEdit ? <th className="w-8 py-2 pl-4"><SelectAll /></th> : null}
                 <th className="px-4 py-2 font-medium">Company</th>
                 <th className="px-4 py-2 font-medium">Score</th>
+                <th className="px-4 py-2 font-medium">Intent</th>
                 <th className="px-4 py-2 font-medium">Contact</th>
                 <th className="px-4 py-2 font-medium">People</th>
                 <th className="px-4 py-2 font-medium">Tools</th>
@@ -240,6 +262,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
                       <p className="text-xs text-fg-2">{[c.category, c.city, c.domain].filter(Boolean).join(" · ")}</p>
                     </td>
                     <td className="px-4 py-2.5">{score === null ? <span className="text-xs text-fg-3">–</span> : <Pill tone={scoreTone(score)}><span className="tnum">{score}</span></Pill>}</td>
+                    <td className="px-4 py-2.5"><IntentBadge score={c.intent_score} reasons={c.intent_reasons} /></td>
                     <td className="px-4 py-2.5 text-xs text-fg-2">{c.email ?? c.phone ?? "–"}</td>
                     <td className="tnum px-4 py-2.5 text-xs">{people}</td>
                     <td className="px-4 py-2.5">

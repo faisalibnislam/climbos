@@ -1,86 +1,9 @@
-// The Signals and Company facts cards on a company's page.
+// The Company facts card on a company's page (the buying signals moved to ../../intent/evidence-panel.tsx).
 
-import { companiesHouseUrl, gleifRecordUrl, PROVIDER_LABEL, secCompanyUrl, type AtsProvider, type CompanyFacts, type HiringSummary } from "@climbos/leads";
-import { markSignalsSeen } from "@/app/leads-enrich-actions";
-import { Card, Pill } from "@/components/ui";
+import { companiesHouseUrl, gleifRecordUrl, secCompanyUrl, type CompanyFacts } from "@climbos/leads";
+import { Card } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 
-export type SignalRow = { id: string; kind: "hiring" | "website_change" | "registry"; title: string; detail: Record<string, unknown> | null; detected_at: string; seen_at: string | null };
-
-const KIND: Record<SignalRow["kind"], { label: string; tone: "good" | "info" | "warn" }> = {
-  hiring: { label: "Hiring", tone: "good" },
-  website_change: { label: "Website", tone: "info" },
-  registry: { label: "Registry", tone: "warn" },
-};
-
-const text = (v: unknown) => (typeof v === "string" && v.trim() ? v : null);
-const safeHref = (v: unknown) => (typeof v === "string" && /^https:\/\//i.test(v) ? v : null);
-
-export function SignalsCard({ slug, companyId, signals, hiring, canEdit }: { slug: string; companyId: string; signals: SignalRow[]; hiring: HiringSummary | null; canEdit: boolean }) {
-  const unseen = signals.filter((s) => !s.seen_at).length;
-  return (
-    <Card className="overflow-hidden">
-      <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-        <p className="text-xs font-medium text-fg-2">
-          Signals {unseen ? <span className="tnum text-sage">{unseen} new</span> : null}
-        </p>
-        {canEdit && unseen ? (
-          <form action={markSignalsSeen}>
-            <input type="hidden" name="slug" value={slug} />
-            <input type="hidden" name="id" value={companyId} />
-            <button type="submit" className="text-xs text-fg-3 hover:text-fg hover:underline">Mark all seen</button>
-          </form>
-        ) : null}
-      </div>
-      {hiring ? (
-        <div className="flex flex-col gap-1 border-b border-line px-4 py-2.5 text-[13px]">
-          <p className="flex flex-wrap items-center gap-2">
-            <Pill tone={hiring.open_roles ? "good" : "neutral"}>{hiring.open_roles ? `Hiring: ${hiring.open_roles}${hiring.more ? "+" : ""} open` : "No open roles"}</Pill>
-            {safeHref(hiring.board_url) ? (
-              <a href={safeHref(hiring.board_url)!} target="_blank" rel="noreferrer" className="text-xs text-fg-3 hover:text-fg hover:underline">
-                {PROVIDER_LABEL[hiring.provider as AtsProvider] ?? hiring.provider} job board
-              </a>
-            ) : null}
-            <span className="text-xs text-fg-2">· checked {formatDate(hiring.checked_at)}</span>
-          </p>
-          {hiring.departments.length ? <p className="text-xs text-fg-2">{hiring.departments.map((d) => `${d.name} (${d.count})`).join(", ")}</p> : null}
-          {hiring.titles.length ? <p className="truncate text-xs text-fg-2">{hiring.titles.slice(0, 4).join(" · ")}</p> : null}
-          {hiring.locations.length ? <p className="truncate text-xs text-fg-2">{hiring.locations.slice(0, 3).map((l) => l.name).join(" · ")}</p> : null}
-        </div>
-      ) : null}
-      {signals.length ? (
-        <ul>
-          {signals.map((s) => {
-            const d = s.detail ?? {};
-            const before = text(d.before);
-            const after = text(d.after);
-            const href = safeHref(d.url) ?? safeHref(d.board_url);
-            return (
-              <li key={s.id} className="flex flex-col gap-1 border-b border-line px-4 py-2.5 last:border-0">
-                <div className="flex flex-wrap items-center gap-2 text-[13px]">
-                  {!s.seen_at ? <span className="size-1.5 shrink-0 rounded-full bg-sage" aria-label="New" /> : null}
-                  <Pill tone={KIND[s.kind]?.tone ?? "neutral"}>{KIND[s.kind]?.label ?? s.kind}</Pill>
-                  <span className="min-w-0 flex-1">{href ? <a href={href} target="_blank" rel="noreferrer" className="hover:underline">{s.title}</a> : s.title}</span>
-                  <span className="text-xs text-fg-2">{formatDate(s.detected_at)}</span>
-                </div>
-                {before || after ? (
-                  <div className="grid gap-1 text-xs sm:grid-cols-2">
-                    <p className="rounded-md bg-red-soft px-2 py-1 text-fg-2"><span className="text-red">Before </span>{before ?? "–"}</p>
-                    <p className="rounded-md bg-lime-soft px-2 py-1 text-fg-2"><span className="text-sage">After </span>{after ?? "–"}</p>
-                  </div>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="px-4 py-5 text-center text-[13px] text-fg-2">
-          No signals yet. Once they&apos;re on a deal or in a list, climbOS checks their site each week for changes.
-        </p>
-      )}
-    </Card>
-  );
-}
 
 const SOURCE: Record<string, string> = { wikidata: "Wikidata", companies_house: "Companies House", sec_edgar: "SEC EDGAR", gleif: "GLEIF" };
 

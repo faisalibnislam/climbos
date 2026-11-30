@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { BUSINESS_MODELS, workspaceBySlug } from "@/lib/workspaces";
 import { PageHeader, PageSkeleton } from "./page-header";
 import { ThisWeek } from "./this-week";
+import { HotThisWeek } from "./leads/intent/hot-this-week";
 
 // The weekly brief's AI action runs from this page.
 export const maxDuration = 60;
@@ -118,6 +119,7 @@ async function OverviewContent({ params }: { params: Promise<{ slug: string }> }
         <Suspense fallback={<Skeleton className="h-48 rounded-card" />}>
           <ThisWeek slug={slug} workspaceId={ws.id} canEdit={canEdit} />
         </Suspense>
+        <Suspense fallback={null}><HotThisWeek slug={slug} workspaceId={ws.id} /></Suspense>
       </PageBody>
     </>
   );

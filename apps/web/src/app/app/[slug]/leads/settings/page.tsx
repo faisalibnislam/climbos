@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
 import { LeadSettingsForm } from "./settings-form";
+import { IntentSettingsSection } from "../intent/intent-settings";
 
 export const metadata: Metadata = { title: "Lead scoring" };
 export const maxDuration = 60;
@@ -42,7 +43,8 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
   const join = (v: string[] | null | undefined) => (v ?? []).join(", ");
 
   return (
-    <div className="grid gap-6 p-6 lg:grid-cols-[1fr_340px]">
+    <div className="flex flex-col gap-8 p-6">
+    <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
       <div className="flex flex-col gap-4">
         <div>
           <Link href={`/app/${slug}/leads/companies`} className="text-xs text-fg-3 hover:text-fg">Companies /</Link>
@@ -84,6 +86,10 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
         </ul>
         <p className="text-xs text-fg-2">Factors without targets give everyone half their points, so they don&apos;t change the order.</p>
       </Card>
+    </div>
+    <Suspense fallback={null}>
+      <IntentSettingsSection slug={slug} workspaceId={ws.id} canEdit={ws.role !== "viewer"} />
+    </Suspense>
     </div>
   );
 }

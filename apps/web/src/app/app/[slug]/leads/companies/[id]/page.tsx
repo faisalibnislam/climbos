@@ -16,7 +16,9 @@ import { ScrollToHash } from "../../../scroll-to-hash";
 import { CONSENT_LABEL, emailBadge, scoreTone } from "../score-tone";
 import { currencySymbol, workspaceCurrency } from "../../currency";
 import { ErasePersonForm } from "../../contacts/erase-person-form";
-import { FactsCard, SignalsCard, type SignalRow } from "./signal-cards";
+import { FactsCard } from "./signal-cards";
+import { EVIDENCE_COLUMNS, EvidencePanel, type EvidenceSignal } from "../../intent/evidence-panel";
+import { IntentBadge } from "../../intent/intent-badge";
 import { AddPersonForm, CompanyDealForm, CompanyNoteForm, DeleteCompanyForm, EditCompanyForm, Panel, type CompanyValues } from "./company-forms";
 
 export const metadata: Metadata = { title: "Company" };
@@ -73,7 +75,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
     supabase.from("activities").select("id, title, kind, created_at").eq("company_id", id).eq("workspace_id", ws.id).order("created_at", { ascending: false }).limit(30),
     supabase.from("enrichment_runs").select("id, trigger, status, cost_credits, summary, error, started_at").eq("company_id", id).eq("workspace_id", ws.id).order("started_at", { ascending: false }).limit(10),
     supabase.from("enrichment_log").select("id, run_id, contact_id, source, ok, fields, confidence, cost_credits, paid, note, error").eq("company_id", id).eq("workspace_id", ws.id).order("id").limit(500),
-    supabase.from("company_signals").select("id, kind, title, detail, detected_at, seen_at").eq("company_id", id).eq("workspace_id", ws.id).order("detected_at", { ascending: false }).limit(20),
+    supabase.from("company_signals").select(EVIDENCE_COLUMNS).eq("company_id", id).eq("workspace_id", ws.id).order("detected_at", { ascending: false }).limit(30),
     workspaceCurrency(supabase, ws.id),
   ]);
   if (!c) notFound();
@@ -106,7 +108,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <Link href={`/app/${slug}/leads/companies`} className="text-xs text-fg-3 hover:text-fg">Companies /</Link>
-            <h2 className="text-lg">{c.name}</h2>
+            <h2 className="flex flex-wrap items-center gap-2 text-lg">{c.name} <IntentBadge score={c.intent_score} reasons={c.intent_reasons} /></h2>
           </div>
           {canEdit && c.website ? (
             <EnrichButton slug={slug} id={c.id} label={c.enriched_at ? "Enrich again" : "Find people and emails"} variant={c.enriched_at ? "secondary" : "primary"} />
@@ -115,7 +117,16 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
           ) : null}
         </div>
 
-        <SignalsCard slug={slug} companyId={c.id} signals={(signals ?? []) as SignalRow[]} hiring={(c.hiring as HiringSummary | null) ?? null} canEdit={canEdit} />
+        <EvidencePanel
+          slug={slug}
+          companyId={c.id}
+          score={c.intent_score}
+          reasons={c.intent_reasons}
+          need={c.intent_need}
+          signals={(signals ?? []) as EvidenceSignal[]}
+          hiring={(c.hiring as HiringSummary | null) ?? null}
+          canEdit={canEdit}
+        />
 
         <Card className="overflow-hidden">
           <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
