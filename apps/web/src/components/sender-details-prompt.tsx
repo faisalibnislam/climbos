@@ -1,4 +1,5 @@
-import { senderDefaults, timeZoneOptions } from "@/lib/business-profile";
+import { timeZoneOptions } from "@/lib/business-profile";
+import { senderDefaults } from "@/lib/sender-defaults";
 import { SenderDetailsForm } from "./sender-details-form";
 
 /**

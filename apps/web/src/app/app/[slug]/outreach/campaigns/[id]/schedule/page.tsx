@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { senderDefaults, timeZoneOptions } from "@/lib/business-profile";
+import { timeZoneOptions } from "@/lib/business-profile";
+import { senderDefaults } from "@/lib/sender-defaults";
 import { createClient } from "@/lib/supabase/server";
 import { editable, loadCampaign } from "../../campaign-data";
 import { ScheduleForm } from "./schedule-form";

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { OutreachVars, PersonalMessage } from "@climbos/leads/outreach";
-import { senderDefaults } from "@/lib/business-profile";
+import { senderDefaults } from "@/lib/sender-defaults";
 import { createClient } from "@/lib/supabase/server";
 import { editable, loadCampaign } from "../../campaign-data";
 import { SequenceEditor, type PreviewPerson, type VariantResults } from "./sequence-editor";

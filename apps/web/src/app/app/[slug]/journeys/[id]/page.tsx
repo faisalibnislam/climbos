@@ -7,7 +7,7 @@ import { addStep, deleteJourney, deleteStep, pauseJourney, stopEnrollment } from
 import { Banner, DataTable, EmptyState, FilterTag, PageBody, Pill, Section, Select, Skeleton, inputClass, type Column } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { IconPlus, IconSearch, IconUsers, IconX } from "@/components/icons";
-import { senderDefaults } from "@/lib/business-profile";
+import { senderDefaults } from "@/lib/sender-defaults";
 import { SenderDetailsPrompt } from "@/components/sender-details-prompt";
 import { formatDateTime } from "@/lib/format";
 import { must, mustCount, mustRows } from "@/lib/must";

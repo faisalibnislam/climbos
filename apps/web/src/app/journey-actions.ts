@@ -3,7 +3,8 @@
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { JOURNEY_TEMPLATES } from "@climbos/messaging";
-import { senderDefaults, validTimeZone } from "@/lib/business-profile";
+import { validTimeZone } from "@/lib/business-profile";
+import { senderDefaults } from "@/lib/sender-defaults";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { audienceJson } from "@climbos/runs";
