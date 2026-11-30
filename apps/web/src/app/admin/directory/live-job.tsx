@@ -37,7 +37,13 @@ function subscribe(fn: (rows: LiveRow[]) => void): () => void {
   };
 }
 
-export function LiveDirectoryJob({ id, title, initial }: { id: string; title: string; initial: Record<string, unknown> }) {
+const STAGES: Record<string, string[]> = {
+  directory_import: ["Reading rows", "Removing duplicates", "Writing Parquet", "Finishing"],
+  directory_enrich: ["Looking up the directory", "Checking emails", "Paid lookups", "Saving findings"],
+  directory_rebuild: ["Reading source rows", "Merging records", "Writing Parquet", "Building indexes", "Updating linked contacts"],
+};
+
+export function LiveDirectoryJob({ id, title, initial, kind = "directory_import" }: { id: string; title: string; initial: Record<string, unknown>; kind?: string }) {
   const router = useRouter();
   const [row, setRow] = useState<LiveRow | null>(null);
   const ended = useRef(false);
@@ -61,7 +67,7 @@ export function LiveDirectoryJob({ id, title, initial }: { id: string; title: st
       <JobProgressPanel
         compact
         title={title}
-        stages={["Reading rows", "Removing duplicates", "Writing Parquet", "Finishing"]}
+        stages={STAGES[kind] ?? STAGES.directory_import!}
         job={{ state: "waiting", status, retrying: false, progress: progress.stage ? progress : null, startedAt: row?.started_at ? Date.parse(row.started_at) : undefined }}
       />
     </div>

@@ -112,7 +112,7 @@ export type AdminDataset = {
 
 export type AdminDirectoryJob = {
   id: string;
-  kind: "directory_import" | "directory_enrich";
+  kind: "directory_import" | "directory_enrich" | "directory_rebuild";
   dataset_id: string | null;
   dataset_name: string | null;
   payload: { max_people?: number; linkedin_budget?: number; recheck?: boolean };
