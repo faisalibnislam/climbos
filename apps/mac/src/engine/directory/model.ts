@@ -1,5 +1,5 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { ROLE_LOCALS } from "@climbos/leads/clean";
+import { nameVariants, NICKNAME_LINKS, ROLE_LOCALS } from "@climbos/leads/clean";
 import { lit } from "./duck";
 
 // The Directory's data model at 300 million people (docs/Plan.md 10.17):
@@ -114,6 +114,11 @@ export function trustOf(source: string, trust: Record<string, number>): number {
  * The SQL macros that rank tokens, with the trust ranking baked in. Macros
  * live in the DuckDB instance's catalog, so every connection sees a change.
  */
+// First names with nicknames, as two parallel SQL lists (nameVariants()).
+const NICK_NAMES = [...NICKNAME_LINKS.keys()].sort();
+const nickKeys = `[${NICK_NAMES.map(lit).join(", ")}]`;
+const nickValues = `[${NICK_NAMES.map((n) => `[${nameVariants(n).map(lit).join(", ")}]`).join(", ")}]`;
+
 export function rankMacros(trust: Record<string, number>, freeMail: readonly string[] = []): string {
   const all = { ...DEFAULT_TRUST, ...trust };
   const cases = Object.entries(all)
@@ -125,20 +130,24 @@ export function rankMacros(trust: Record<string, number>, freeMail: readonly str
 -- sales@...), 'work', 'personal', or 'sole_trader' (a personal provider used by a business with no domain of its own,
 -- unless the address spells only the person's name); and how well the address fits the name (emailNameMatch()).
 create or replace macro email_role(e) as list_contains([${[...ROLE_LOCALS].map(lit).join(", ")}], split_part(split_part(e, '@', 1), '+', 1));
+-- nameVariants(): a first name and its nicknames (only worked out where the email class needs it: free mail on a business without a domain).
+create or replace macro first_variants(f) as case when f is null or f = '' then []::varchar[]
+  else coalesce(${nickValues}[list_position(${nickKeys}, f)], [f]) end;
 create or replace macro email_name_match(e, first, last) as case when e is null or email_role(e) then null else list_transform([{
     'base': split_part(split_part(e, '@', 1), '+', 1),
     'loc': regexp_replace(split_part(split_part(e, '@', 1), '+', 1), '[^a-z]', '', 'g'),
     'f': name_part(split_part(coalesce(first, ''), ' ', 1)), 'l': name_part(regexp_extract(coalesce(last, ''), '([^ ]*)$', 1))}], z ->
+  list_transform([first_variants(z.f)], fs ->
   case when z.f = '' and z.l = '' then null
     when z.loc = '' then 'none'
-    when z.f <> '' and z.l <> '' and z.loc in (z.f || z.l, z.l || z.f, left(z.f, 1) || z.l, z.f || left(z.l, 1), z.l || left(z.f, 1)) then 'high'
-    when (z.f <> '' and z.loc = z.f) or (z.l <> '' and z.loc = z.l) then 'medium'
-    when z.f <> '' and z.l <> '' and length(z.loc) > 2 and (z.loc = left(z.f, 1) || left(z.l, 1) || z.l or z.loc = z.f || left(z.l, 2)) then 'medium'
-    when (length(z.f) >= 3 and contains(z.loc, z.f)) or (length(z.l) >= 3 and contains(z.loc, z.l)) then 'low'
+    when z.l <> '' and len(list_filter(fs, v -> z.loc in (v || z.l, z.l || v, left(v, 1) || z.l, v || left(z.l, 1), z.l || left(v, 1)))) > 0 then 'high'
+    when list_contains(fs, z.loc) or (z.l <> '' and z.loc = z.l) then 'medium'
+    when z.l <> '' and length(z.loc) > 2 and len(list_filter(fs, v -> z.loc = left(v, 1) || left(z.l, 1) || z.l or z.loc = v || left(z.l, 2))) > 0 then 'medium'
+    when len(list_filter(fs, v -> length(v) >= 3 and contains(z.loc, v))) > 0 or (length(z.l) >= 3 and contains(z.loc, z.l)) then 'low'
     when z.f <> '' and z.l <> '' and list_transform([regexp_extract(regexp_replace(z.base, '\\d+$', ''), '^([a-z]+)[._-]([a-z]{2,})$', ['a', 'b'])], p ->
-        p.a <> '' and not (p.a in (z.f, z.l, left(z.f, 1), left(z.l, 1)) or starts_with(z.f, p.a) or starts_with(z.l, p.a) or starts_with(p.a, z.f) or starts_with(p.a, z.l))
-        and not (p.b in (z.f, z.l, left(z.f, 1), left(z.l, 1)) or starts_with(z.f, p.b) or starts_with(z.l, p.b) or starts_with(p.b, z.f) or starts_with(p.b, z.l)))[1] then 'other'
-    else 'none' end)[1] end;
+        p.a <> '' and not (p.a in (z.l, left(z.l, 1)) or starts_with(z.l, p.a) or starts_with(p.a, z.l) or len(list_filter(fs, v -> p.a = v or p.a = left(v, 1) or starts_with(v, p.a) or starts_with(p.a, v))) > 0)
+        and not (p.b in (z.l, left(z.l, 1)) or starts_with(z.l, p.b) or starts_with(p.b, z.l) or len(list_filter(fs, v -> p.b = v or p.b = left(v, 1) or starts_with(v, p.b) or starts_with(p.b, v))) > 0))[1] then 'other'
+    else 'none' end)[1])[1] end;
 -- The address spells a word (3+ letters) of the business's name: joesplumbing@ for "Joe's Plumbing".
 create or replace macro email_names_business(e, co_name) as coalesce(list_transform([regexp_replace(split_part(split_part(e, '@', 1), '+', 1), '[^a-z]', '', 'g')], loc ->
   len(list_filter(string_split(coalesce(co_key(replace(replace(co_name, '''', ''), '’', '')), ''), ' '), w -> length(w) >= 3 and w <> 'and' and (contains(loc, w) or (length(loc) >= 3 and starts_with(w, loc))))) > 0)[1], false);

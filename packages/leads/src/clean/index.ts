@@ -15,6 +15,7 @@ export * from "./phones";
 export * from "./places";
 export * from "./industries";
 export * from "./sizes";
+export * from "./nicknames";
 
 /** What a cleaned row's `cleaned` list can hold, with how the import summary says it ("fixed 12,431 email typos"). */
 export const CLEAN_RULES = {

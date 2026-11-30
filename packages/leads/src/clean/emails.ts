@@ -7,6 +7,7 @@
 import { DISPOSABLE_DOMAINS } from "../disposable-domains";
 import { normaliseNamePart } from "../emails";
 import { companyKey } from "./companies";
+import { nameVariants } from "./nicknames";
 
 /**
  * The free-mail domains, exactly as public.is_free_mail() lists them
@@ -256,16 +257,17 @@ export function emailNameMatch(email: string | null | undefined, first: string |
   if (!f && !l) return null;
   const loc = local.replace(/[^a-z]/g, "");
   if (!loc) return "none";
-  const fi = f.slice(0, 1);
+  // The first name or any of its nicknames: bob.smith@ is Robert Smith.
+  const fs = f ? [f, ...nameVariants(f).slice(1)] : [];
   const li = l.slice(0, 1);
-  if (f && l && [f + l, l + f, fi + l, f + li, l + fi].includes(loc)) return "high";
-  if ((f && loc === f) || (l && loc === l)) return "medium";
-  if (f && l && loc.length > 2 && (loc === fi + li + l || loc === f + l.slice(0, 2))) return "medium";
-  if ((f.length >= 3 && loc.includes(f)) || (l.length >= 3 && loc.includes(l))) return "low";
+  if (l && fs.some((v) => [v + l, l + v, v[0] + l, v + li, l + v[0]].includes(loc))) return "high";
+  if (fs.includes(loc) || (l && loc === l)) return "medium";
+  if (l && loc.length > 2 && fs.some((v) => loc === v[0] + li + l || loc === v + l.slice(0, 2))) return "medium";
+  if (fs.some((v) => v.length >= 3 && loc.includes(v)) || (l.length >= 3 && loc.includes(l))) return "low";
   // first.last or f.last written for someone else: two name-like parts, neither the person's names or initials.
   const m = /^([a-z]+)[._-]([a-z]{2,})$/.exec(local.replace(/\d+$/, ""));
   if (m && f && l) {
-    const known = (p: string) => p === f || p === l || p === fi || p === li || f.startsWith(p) || l.startsWith(p) || p.startsWith(f) || p.startsWith(l);
+    const known = (p: string) => p === l || p === li || l.startsWith(p) || p.startsWith(l) || fs.some((v) => p === v || p === v[0] || v.startsWith(p) || p.startsWith(v));
     if (!known(m[1]!) && !known(m[2]!)) return "other";
   }
   return "none";

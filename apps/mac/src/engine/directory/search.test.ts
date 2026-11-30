@@ -163,6 +163,9 @@ describe("climbos_directory_search", () => {
       expect(seen.length, JSON.stringify(sort)).toBe(10);
       expect(new Set(seen).size, JSON.stringify(sort)).toBe(10);
     }
+    // A first name finds its nicknames and the names it's short for, as whole words: "kitty" finds Kit, "benjamin" finds Ben.
+    expect(names(await search({ keywords: "benjamin" }))).toEqual(["Ben Birch"]);
+    expect(names(await search({ keywords: "ben" }))).toEqual(["Ben Birch"]);
     // Keywords rank name matches first.
     const kw = await search({ keywords: "alpha", sort: { field: "relevance" } });
     expect(names(kw)).toEqual(["Amy Ash", "Ben Birch", "Cal Cedar"]);

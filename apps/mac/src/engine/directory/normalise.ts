@@ -31,6 +31,8 @@ import {
   MASH_PREFIXES,
   MASH_SQL,
   nameNeedsWorkSql,
+  nameVariants,
+  NICKNAME_LINKS,
   parseEmployees,
   parseRevenue,
   phonePrefixInfo,
@@ -170,6 +172,7 @@ export const LOOKUPS_SQL = `
   create table if not exists test_domain (domain varchar primary key);
   create table if not exists placeholder_local (local varchar primary key);
   create table if not exists web_kind (domain varchar primary key, kind varchar);
+  create table if not exists nick_vars (name varchar primary key, vars varchar[]);
   create table if not exists throwaway (domain varchar primary key);
   create table if not exists lk_name (raw varchar, role varchar, value varchar, honorific varchar, suffix varchar, f_text boolean, f_case boolean, f_parts boolean, primary key (raw, role));
   create table if not exists lk_title (raw varchar primary key, title varchar, seniority varchar, department varchar, f_text boolean, f_title boolean);
@@ -224,6 +227,9 @@ export async function prepareLookups(c: DuckDBConnection, freeMail: readonly str
     await append(c, "placeholder_local", [...PLACEHOLDER_LOCALS].map((x) => [x]));
     await append(c, "throwaway", [...THROWAWAY_DOMAINS].map((x) => [x]));
     await append(c, "web_kind", [...WEBSITE_KINDS]);
+    // Each first name with its nicknames (nameVariants), for emailNameMatch.
+    const nicks = [...NICKNAME_LINKS.keys()].map((n) => `(${lit(n)}, [${nameVariants(n).map(lit).join(", ")}])`);
+    for (let i = 0; i < nicks.length; i += 2000) await c.run(`insert or ignore into nick_vars values ${nicks.slice(i, i + 2000).join(", ")}`);
   }
   // The TypeScript list is public.is_free_mail()'s (a test checks); the definition's own copy is added for safety.
   await insertMany(c, "free_mail", [...new Set([...FREE_MAIL_DOMAINS, ...freeMail])]);
@@ -665,25 +671,28 @@ r2 as (
     case when strlen(nm_l0) = length(nm_l0) then regexp_replace(lower(nm_l0), '[^a-z]', '', 'g') else coalesce(name_part(nm_l0), '') end as nm_l
   from r
 ),
+r3 as (select r2.*, case when nm_f = '' then []::varchar[] else coalesce(nv.vars, [nm_f]) end as nm_fs from r2 left join nick_vars nv on nv.name = nm_f),
 s as (
-  select r2.*,
+  select r3.*,
     ${SOCIAL_NETS.map((n) => {
       const own = f[SOCIAL_FIELD[n]] !== undefined ? socialSql(n, `f_${SOCIAL_FIELD[n]}`, `up_${n}`) : "null::varchar";
       return `coalesce(${own}, ${socialSql(n, "social_site", "up_site")}) as ${SOCIAL_COL[n]}`;
     }).join(",\n    ")},
     postcode_fmt(pc, country) as postcode,
-    -- emailNameMatch: how the address's local part spells the person's name.
+    -- emailNameMatch: how the address's local part spells the person's name (the first name or any of its nicknames, nm_fs).
     case when email is null or is_role or (nm_f = '' and nm_l = '') then null
       when nm_loc = '' then 'none'
-      when nm_f <> '' and nm_l <> '' and nm_loc in (nm_f || nm_l, nm_l || nm_f, left(nm_f, 1) || nm_l, nm_f || left(nm_l, 1), nm_l || left(nm_f, 1)) then 'high'
-      when (nm_f <> '' and nm_loc = nm_f) or (nm_l <> '' and nm_loc = nm_l) then 'medium'
-      when nm_f <> '' and nm_l <> '' and length(nm_loc) > 2 and (nm_loc = left(nm_f, 1) || left(nm_l, 1) || nm_l or nm_loc = nm_f || left(nm_l, 2)) then 'medium'
-      when (length(nm_f) >= 3 and contains(nm_loc, nm_f)) or (length(nm_l) >= 3 and contains(nm_loc, nm_l)) then 'low'
+      when nm_l <> '' and len(list_filter(nm_fs, v -> nm_loc in (v || nm_l, nm_l || v, left(v, 1) || nm_l, v || left(nm_l, 1), nm_l || left(v, 1)))) > 0 then 'high'
+      when list_contains(nm_fs, nm_loc) or (nm_l <> '' and nm_loc = nm_l) then 'medium'
+      when nm_l <> '' and length(nm_loc) > 2 and len(list_filter(nm_fs, v -> nm_loc = left(v, 1) || left(nm_l, 1) || nm_l or nm_loc = v || left(nm_l, 2))) > 0 then 'medium'
+      when len(list_filter(nm_fs, v -> length(v) >= 3 and contains(nm_loc, v))) > 0 or (length(nm_l) >= 3 and contains(nm_loc, nm_l)) then 'low'
       when nm_ab.a <> '' and nm_f <> '' and nm_l <> ''
-        and not (nm_ab.a in (nm_f, nm_l, left(nm_f, 1), left(nm_l, 1)) or starts_with(nm_f, nm_ab.a) or starts_with(nm_l, nm_ab.a) or starts_with(nm_ab.a, nm_f) or starts_with(nm_ab.a, nm_l))
-        and not (nm_ab.b in (nm_f, nm_l, left(nm_f, 1), left(nm_l, 1)) or starts_with(nm_f, nm_ab.b) or starts_with(nm_l, nm_ab.b) or starts_with(nm_ab.b, nm_f) or starts_with(nm_ab.b, nm_l)) then 'other'
+        and not (nm_ab.a in (nm_l, left(nm_l, 1)) or starts_with(nm_l, nm_ab.a) or starts_with(nm_ab.a, nm_l)
+          or len(list_filter(nm_fs, v -> nm_ab.a = v or nm_ab.a = left(v, 1) or starts_with(v, nm_ab.a) or starts_with(nm_ab.a, v))) > 0)
+        and not (nm_ab.b in (nm_l, left(nm_l, 1)) or starts_with(nm_l, nm_ab.b) or starts_with(nm_ab.b, nm_l)
+          or len(list_filter(nm_fs, v -> nm_ab.b = v or nm_ab.b = left(v, 1) or starts_with(v, nm_ab.b) or starts_with(nm_ab.b, v))) > 0) then 'other'
       else 'none' end as email_name_match
-  from r2
+  from r3
 ),
 -- emailClass: a free-mail address on a business without a domain of its own is the sole trader's, unless it spells only the person's name.
 s2 as (

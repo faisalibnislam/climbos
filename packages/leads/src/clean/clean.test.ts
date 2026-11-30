@@ -36,6 +36,8 @@ import {
   stateCode,
   tidyField,
   websiteKind,
+  nameVariants,
+  sameFirstName,
   WEBSITE_KINDS,
   THROWAWAY_DOMAINS,
   TEST_DOMAINS,
@@ -525,6 +527,41 @@ describe("places", () => {
     expect(countryFromPostcode("K1A 0B1")).toBe("CA");
     expect(countryFromPostcode("SW1A 1AA")).toBe("GB");
     expect(countryFromPostcode("90210")).toBeNull();
+  });
+});
+
+describe("nicknames", () => {
+  it("knows a name's nicknames and the names a nickname is short for", () => {
+    for (const [a, b] of [["Bob", "Robert"], ["Liz", "Elizabeth"], ["Bill", "William"], ["Peggy", "Margaret"], ["Jim", "James"], ["Kate", "Katherine"], ["Kate", "Catherine"], ["Dick", "Richard"], ["Ted", "Edward"], ["Jack", "John"], ["Polly", "Mary"], ["Hank", "Henry"], ["Chuck", "Charles"], ["Sally", "Sarah"]]) {
+      expect(sameFirstName(a, b), `${a} ${b}`).toBe(true);
+      expect(sameFirstName(b, a), `${b} ${a}`).toBe(true);
+    }
+    expect(sameFirstName("José", "jose")).toBe(true);
+    expect(sameFirstName("Robert", "Robert Jr")).toBe(true);
+    expect(nameVariants("Bob")).toEqual(expect.arrayContaining(["bob", "robert", "rob"]));
+    expect(nameVariants("Bob")[0]).toBe("bob");
+    expect(nameVariants("Zebulonx")).toEqual(["zebulonx"]);
+    expect(nameVariants("")).toEqual([]);
+  });
+
+  it("never joins two nicknames of the same name, or names that only share an old link", () => {
+    expect(sameFirstName("Ron", "Erin")).toBe(false); // both on Aaron's list
+    expect(sameFirstName("Aaron", "Erin")).toBe(false);
+    expect(sameFirstName("Bill", "Robert")).toBe(false);
+    expect(sameFirstName("Bill", "Fred")).toBe(false);
+    expect(sameFirstName("Rob", "Bill")).toBe(false);
+    expect(sameFirstName("Liz", "Beth")).toBe(false); // both short for Elizabeth
+    expect(sameFirstName("Jane", "John")).toBe(false);
+    expect(sameFirstName("", "John")).toBe(false);
+  });
+
+  it("matches addresses and email classes through nicknames", () => {
+    expect(emailNameMatch("bob.smith@acme.com", "Robert", "Smith")).toBe("high");
+    expect(emailNameMatch("bsmith@acme.com", "Robert", "Smith")).toBe("high");
+    expect(emailNameMatch("liz@acme.com", "Elizabeth", "Ward")).toBe("medium");
+    expect(emailNameMatch("peggy.stone@acme.com", "Margaret", "Hale")).toBe("low"); // her nickname, another surname
+    expect(emailClass("bob.smith@gmail.com", { companyName: "Acme Holdings", firstName: "Robert", lastName: "Smith" })).toBe("personal");
+    expect(emailClass("liz@gmail.com", { companyName: "Ward Bakery", firstName: "Elizabeth", lastName: "Ward" })).toBe("personal");
   });
 });
 

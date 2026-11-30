@@ -252,6 +252,9 @@ describe("fuzzy matching", () => {
         "jonathan.rayner@fuzz.com,Jonathan Rayner,Fuzz,fuzz.com,Austin,US",
         "kim@acmewidgets.com,Kim Ode,Acme Widgets,acmewidgets.com,Austin,US",
         "lou@gmail.com,Lou Ode,Acme Widgets Inc,,Austin,US",
+        "bob.ware@nick.com,Bob Ware,Nick,nick.com,Austin,US",
+        "rware@nick.com,Robert Ware,Nick,nick.com,Austin,US",
+        "ron.ware@nick.com,Ron Ware,Nick,nick.com,Austin,US",
       ],
       "Fuzzy",
     );
@@ -265,6 +268,12 @@ describe("fuzzy matching", () => {
     expect(await q("select count(*) as n from $people where email in ('jo.ray@fuzz.com', 'jray@fuzz.com')")).toEqual([{ n: 2 }]);
     // Different people at the same company aren't listed.
     expect(list.candidates.some((x) => x.a?.full_name === "Jonathan Rayner")).toBe(false);
+    // Nicknames: Bob and Robert Ware at the same company are listed for review, never merged; Ron isn't Robert's nickname.
+    const bob = list.candidates.filter((x) => x.record_type === "person" && x.reasons.includes("Same surname at the same company, first names a nickname apart"));
+    expect(bob).toHaveLength(1);
+    expect(bob[0]!.score).toBeLessThan(0.95);
+    expect(["Bob Ware", "Robert Ware"]).toContain(bob[0]!.a?.full_name);
+    expect(await q("select count(*) as n from $people where email in ('bob.ware@nick.com', 'rware@nick.com')")).toEqual([{ n: 2 }]);
     // The company without a domain, same name in the same place: merged into the one with the domain.
     expect(await q(`select key from ${model.companies.sql()} where key like 'n:acme widgets%'`)).toEqual([]);
     expect(await one<{ merged_keys: string[]; people: number }>(`select merged_keys, people from ${model.companies.sql()} where key = 'd:acmewidgets.com'`)).toEqual({
