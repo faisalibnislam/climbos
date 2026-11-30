@@ -1,8 +1,10 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { openPortal, startCheckout, type BillingState } from "@/app/billing-actions";
-import { Button, ErrorText } from "@/components/ui";
+import { useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { ErrorText } from "@/components/ui";
 
 type Variant = "primary" | "secondary";
 
@@ -22,15 +24,15 @@ export function CheckoutButton({
   variant?: Variant;
   disabled?: boolean;
 }) {
-  const [state, action, pending] = useActionState<BillingState, FormData>(startCheckout, undefined);
+  const { state, form } = useActionForm<BillingState>(startCheckout);
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form {...form} className="flex flex-col gap-2">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="item" value={item} />
-      <Button type="submit" variant={variant} disabled={disabled || pending} className="w-full">
-        {pending ? "Opening checkout…" : children}
-      </Button>
+      <SubmitButton variant={variant} disabled={disabled} className="w-full">
+        {children}
+      </SubmitButton>
       <ErrorText>{state?.error}</ErrorText>
     </form>
   );
@@ -38,13 +40,13 @@ export function CheckoutButton({
 
 /** Opens Polar's customer portal. */
 export function PortalButton({ slug, disabled = false }: { slug: string; disabled?: boolean }) {
-  const [state, action, pending] = useActionState<BillingState, FormData>(openPortal, undefined);
+  const { state, form } = useActionForm<BillingState>(openPortal);
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form {...form} className="flex flex-col gap-2">
       <input type="hidden" name="slug" value={slug} />
-      <Button type="submit" variant="secondary" disabled={disabled || pending}>
-        {pending ? "Opening…" : "Manage subscription"}
-      </Button>
+      <SubmitButton variant="secondary" disabled={disabled}>
+        Manage subscription
+      </SubmitButton>
       <ErrorText>{state?.error}</ErrorText>
     </form>
   );

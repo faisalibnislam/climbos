@@ -76,7 +76,7 @@ function NavSkeleton() {
   return (
     <div className="flex flex-col gap-1" aria-hidden="true">
       {[0, 1, 2, 3, 4, 5, 6].map((i) => (
-        <div key={i} className="h-8 animate-pulse rounded-md bg-hover" />
+        <div key={i} className="h-8 skeleton motion-loop rounded-md bg-hover" />
       ))}
     </div>
   );

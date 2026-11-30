@@ -52,8 +52,8 @@ async function Header({ params }: { params: Promise<{ id: string }> }) {
 function HeaderSkeleton() {
   return (
     <div className="flex flex-col gap-3 border-b border-line px-6 pb-4 pt-6" aria-hidden="true">
-      <div className="h-6 w-48 animate-pulse rounded-md bg-hover" />
-      <div className="h-4 w-32 animate-pulse rounded-md bg-hover" />
+      <div className="h-6 w-48 skeleton motion-loop rounded-md bg-hover" />
+      <div className="h-4 w-32 skeleton motion-loop rounded-md bg-hover" />
     </div>
   );
 }

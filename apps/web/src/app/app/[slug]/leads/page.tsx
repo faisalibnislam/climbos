@@ -12,7 +12,7 @@ export const maxDuration = 60;
 export default function FindLeads({ params }: { params: Promise<{ slug: string }> }) {
   return (
     <div className="flex flex-col gap-4 p-4 sm:p-6">
-      <Suspense fallback={<div className="h-24 animate-pulse rounded-lg bg-hover" />}>
+      <Suspense fallback={<div className="h-24 skeleton motion-loop rounded-lg bg-hover" />}>
         <FindSection params={params} />
       </Suspense>
     </div>

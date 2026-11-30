@@ -114,7 +114,7 @@ export function SidebarSkeleton() {
       {/* Collapsed or not comes from the cookie, set on <html> before paint (app/layout.tsx), so this never jumps. */}
       <aside className="hidden w-60 shrink-0 flex-col gap-3 px-3 py-4 md:flex [[data-sidebar=c]_&]:w-14 [[data-sidebar=c]_&]:px-2" aria-hidden="true">
         {[28, 36, 32, 28, 28, 28, 28].map((h, i) => (
-          <div key={i} className="animate-pulse rounded-[6px] bg-hover" style={{ height: h }} />
+          <div key={i} className="skeleton motion-loop rounded-[6px] bg-hover" style={{ height: h }} />
         ))}
       </aside>
     </>

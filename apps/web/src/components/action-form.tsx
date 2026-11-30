@@ -6,9 +6,11 @@ import {
   useActionState,
   useCallback,
   useContext,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type ComponentProps,
   type FormEvent,
   type ReactNode,
@@ -92,7 +94,7 @@ export function useActionForm<S>(action: FormAction<S>, options: Options<S> = {}
   const { initial, resetOnSuccess = true, confirm = null, onSubmit: before, onResult } = options;
   const [state, dispatch, pending] = useActionState<S, FormData>(action as (state: Awaited<S>, fd: FormData) => Promise<S>, initial as Awaited<S>);
   const formRef = useRef<HTMLFormElement | null>(null);
-  const captured = useRef<FormValues | undefined>(undefined);
+  const [captured, setCaptured] = useState<FormValues | undefined>(undefined);
   const inFlight = useRef(false);
   const ask = useConfirmSubmit(confirm);
 
@@ -105,7 +107,7 @@ export function useActionForm<S>(action: FormAction<S>, options: Options<S> = {}
       e.preventDefault();
       if (inFlight.current) return;
       const fd = dataOf(e.currentTarget, submitterOf(e));
-      captured.current = formValues(fd);
+      setCaptured(formValues(fd));
       inFlight.current = true;
       // Starting the transition inside the submit event keeps useFormStatus() pending.
       startTransition(() => dispatch(fd));
@@ -114,18 +116,19 @@ export function useActionForm<S>(action: FormAction<S>, options: Options<S> = {}
   );
 
   // A submit finished: clear the form after a success, keep everything after an error.
-  const resultRef = useRef(onResult);
-  resultRef.current = onResult;
+  const finished = useEffectEvent((s: S) => {
+    if (!field(s, "error") && resetOnSuccess) formRef.current?.reset();
+    onResult?.(s);
+  });
   useLayoutEffect(() => {
     if (pending || !inFlight.current) return;
     inFlight.current = false;
-    if (!field(state, "error") && resetOnSuccess) formRef.current?.reset();
-    resultRef.current?.(state);
-  }, [pending, state, resetOnSuccess]);
+    finished(state);
+  }, [pending, state]);
 
   const error = field<string>(state, "error") || undefined;
   const echoed = field<FormValues>(state, "values");
-  const values = echoed ?? (error ? captured.current : undefined);
+  const values = echoed ?? (error ? captured : undefined);
   const ref = useCallback((el: HTMLFormElement | null) => {
     formRef.current = el;
   }, []);

@@ -51,7 +51,7 @@ export function ColorPicker({
         <Popover.Trigger
           aria-label={ariaLabel}
           data-ui-trigger=""
-          className={`grid w-11 place-items-center rounded-control border border-line-2 bg-surface p-1 outline-none hover:border-line-3 focus-visible:border-leaf focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-sage data-[popup-open]:border-leaf ${controlHeight[size]}`}
+          className={`grid w-11 place-items-center rounded-control border border-line-2 bg-surface p-1 outline-none hover:border-line-3 focus-visible:border-sage focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-sage data-[popup-open]:border-sage ${controlHeight[size]}`}
         >
           <span className="size-full rounded-chip ring-1 ring-inset ring-black/10" style={{ background: HEX.test(current) ? current : "transparent" }} />
         </Popover.Trigger>
@@ -66,12 +66,12 @@ export function ColorPicker({
                     aria-label={c}
                     aria-pressed={c.toLowerCase() === current.toLowerCase()}
                     onClick={() => set(c)}
-                    className="aspect-square rounded-tiny ring-1 ring-inset ring-black/10 outline-none hover:scale-110 focus-visible:ring-2 focus-visible:ring-leaf aria-pressed:ring-2 aria-pressed:ring-fg aria-pressed:ring-offset-1 aria-pressed:ring-offset-surface"
+                    className="aspect-square rounded-tiny ring-1 ring-inset ring-black/10 outline-none hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-solid focus-visible:outline-sage aria-pressed:ring-2 aria-pressed:ring-fg aria-pressed:ring-offset-1 aria-pressed:ring-offset-surface"
                     style={{ background: c }}
                   />
                 ))}
               </div>
-              <label className="mt-3 flex items-center gap-2 text-xs text-fg-3">
+              <label className="mt-3 flex items-center gap-2 text-meta text-fg-2">
                 Hex
                 <input
                   value={draft}

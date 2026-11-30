@@ -59,7 +59,7 @@ export function ProgressBar({
     >
       {known || tone !== "working" ? (
         <div
-          className={`h-full rounded-full ${fill} ${tone === "working" ? "progress-sheen" : ""} transition-[width] duration-700 ease-out`}
+          className={`h-full rounded-full ${fill} ${tone === "working" ? "progress-sheen" : ""} transition-[width] duration-(--dur-progress) ease-out`}
           style={{
             width: `${tone === "done" ? 100 : clamp(known ? percent : 100)}%`,
           }}
@@ -84,7 +84,7 @@ function StepLine({
 }) {
   return (
     <li
-      className={`flex items-start gap-2 text-[13px] leading-snug ${state === "next" ? "text-fg-3" : state === "done" ? "text-fg-2" : "font-medium text-fg"}`}
+      className={`flex items-start gap-2 text-ui leading-snug ${state === "next" ? "text-fg-2" : state === "done" ? "text-fg-2" : "font-medium text-fg"}`}
     >
       <span
         aria-hidden="true"
@@ -96,8 +96,8 @@ function StepLine({
           </span>
         ) : state === "now" ? (
           <span className="relative grid size-4 place-items-center">
-            <span className="absolute size-3 animate-ping rounded-full bg-leaf/40" />
-            <span className="size-2 rounded-full bg-leaf" />
+            {/* A slow opacity breath, not a ping; still with reduced motion. */}
+            <span className="breathe size-2 rounded-full bg-leaf" />
           </span>
         ) : (
           <span className="size-2 rounded-full border border-line-3" />
@@ -137,7 +137,7 @@ export function JobProgressPanel({
         className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-3"
       >
         <ProgressBar tone="failed" label={`${title}: failed`} />
-        <p className="text-[13px] text-red">{job.error}</p>
+        <p className="text-ui text-red">{job.error}</p>
       </div>
     );
   }
@@ -172,12 +172,12 @@ export function JobProgressPanel({
 
   return (
     <div
-      className={`flex flex-col gap-2.5 rounded-lg border border-line bg-surface ${compact ? "p-2.5" : "p-3.5"}`}
-      aria-live="polite"
+      className={`flex flex-col gap-2.5 rounded-card border border-line bg-surface ${compact ? "p-3" : "p-4"}`}
     >
       <div className="flex items-baseline justify-between gap-3">
-        <p className="min-w-0 truncate text-[13px] font-medium">{title}</p>
-        <span className="tnum shrink-0 text-xs text-fg-3">
+        <p className="min-w-0 truncate text-section-title">{title}</p>
+        {/* The clock ticks every second: kept out of the live region. */}
+        <span aria-hidden="true" className="tnum shrink-0 text-meta text-fg-2">
           {typeof percent === "number" && typeof info?.percent === "number"
             ? `${Math.round(percent)}% · `
             : ""}
@@ -186,14 +186,14 @@ export function JobProgressPanel({
       </div>
       <ProgressBar percent={percent} label={title} />
       {compact ? (
-        <p className="truncate text-xs text-fg-2">
+        <p aria-live="polite" className="truncate text-meta text-fg-2">
           {current}
           {info?.detail ? (
-            <span className="text-fg-3"> · {info.detail}</span>
+            <span> · {info.detail}</span>
           ) : null}
         </p>
       ) : (
-        <ol className="flex flex-col gap-1.5">
+        <ol aria-live="polite" className="flex flex-col gap-1.5">
           {history.slice(-3).map((h, i) => (
             <StepLine key={`${h}-${i}`} state="done">
               {h}
@@ -202,7 +202,7 @@ export function JobProgressPanel({
           <StepLine state="now">
             {current}
             {info?.detail ? (
-              <span className="font-normal text-fg-3"> · {info.detail}</span>
+              <span className="font-normal text-fg-2"> · {info.detail}</span>
             ) : null}
           </StepLine>
           {upcoming.slice(0, 3).map((u) => (
@@ -213,7 +213,7 @@ export function JobProgressPanel({
         </ol>
       )}
       {!compact && elapsed > leaveNoteAfterMs ? (
-        <p className="text-xs text-fg-3">
+        <p className="text-meta text-fg-2">
           You can leave this page. We&apos;ll notify you when it&apos;s done.
         </p>
       ) : null}
@@ -254,11 +254,11 @@ export function PendingProgress({
       Math.min(stages.length - 1, Math.floor((t / expectedMs) * stages.length))
     ] ?? "Working";
   return (
-    <div className="flex flex-col gap-1.5" aria-live="polite">
+    <div className="flex flex-col gap-1.5">
       <ProgressBar percent={percent} label={title ?? stage} />
-      <p className="flex justify-between gap-3 text-xs text-fg-2">
-        <span className="truncate">{stage}</span>
-        <span className="tnum shrink-0 text-fg-3">{clock(t)}</span>
+      <p className="flex justify-between gap-3 text-meta text-fg-2">
+        <span aria-live="polite" className="truncate">{stage}</span>
+        <span aria-hidden="true" className="tnum shrink-0">{clock(t)}</span>
       </p>
     </div>
   );

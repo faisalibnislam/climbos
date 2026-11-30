@@ -4,12 +4,11 @@ import { useId, useRef, useState } from "react";
 import { removeMyAvatar, restoreGooglePhoto, saveMyName, saveMyTheme, saveMyTimeZone, setMyAvatar } from "@/app/user-settings-actions";
 import { AutoFieldFrame, AutoText, SaveStatus, useAutosave } from "@/components/autosave";
 import { Avatar } from "@/components/avatar";
-import { Segmented } from "@/components/settings-controls";
+import { Segmented } from "@/components/ui/segmented";
 import { TimeZonePicker } from "@/components/time-zone-picker";
-import { Button, Card } from "@/components/ui";
+import { Button, Card, FileDrop } from "@/components/ui";
 import type { AutosaveState, SaveResult } from "@/lib/autosave";
 import type { TimeZoneOption } from "@/lib/business-profile";
-import { createClient } from "@/lib/supabase/client";
 import { AVATAR_BUCKET, AVATAR_TYPES, avatarPath, MAX_AVATAR_BYTES, THEMES, type Theme } from "@/lib/user-settings";
 import type { MyProfile } from "@/lib/me";
 
@@ -37,9 +36,9 @@ export function ProfileSettings({ me, theme, timeZone, timeZones }: { me: MyProf
         <ThemeField initial={theme} />
         <TimeZoneField initial={timeZone} options={timeZones} />
         <div className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-medium">Language</span>
-          <p className="text-[13px] text-fg-2">English</p>
-          <span className="text-xs text-fg-3">More languages are coming.</span>
+          <span className="text-ui font-medium">Language</span>
+          <p className="text-ui text-fg">English</p>
+          <span className="text-meta text-fg-2">More languages are coming.</span>
         </div>
       </Card>
     </div>
@@ -51,7 +50,6 @@ function PhotoField({ me }: { me: MyProfile }) {
   const [busy, setBusy] = useState(false);
   const [state, setState] = useState<AutosaveState>({ status: "idle" });
   const retryRef = useRef<(() => void) | null>(null);
-  const file = useRef<HTMLInputElement>(null);
 
   // Uploads and removals save at once; the status says how it went, with Retry on failure.
   const act = async (fn: () => Promise<SaveResult>, next: MyProfile) => {
@@ -75,7 +73,6 @@ function PhotoField({ me }: { me: MyProfile }) {
 
   const [error, setError] = useState<string | null>(null);
   const upload = async (f: File | undefined) => {
-    if (file.current) file.current.value = "";
     if (!f) return;
     setError(null);
     if (!(AVATAR_TYPES as readonly string[]).includes(f.type)) return setError("Upload a PNG, JPEG or WebP image.");
@@ -83,6 +80,8 @@ function PhotoField({ me }: { me: MyProfile }) {
     const path = avatarPath(me.id, f.type, crypto.randomUUID());
     if (!path) return setError("Upload a PNG, JPEG or WebP image.");
     setBusy(true);
+    // The browser storage client loads only when someone uploads (it is about 66 KB).
+    const { createClient } = await import("@/lib/supabase/client");
     const { error: upError } = await createClient().storage.from(AVATAR_BUCKET).upload(path, f, { contentType: f.type, upsert: false, cacheControl: "31536000" });
     setBusy(false);
     if (upError) return setError("Your photo didn't upload. Try again.");
@@ -93,28 +92,26 @@ function PhotoField({ me }: { me: MyProfile }) {
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[13px] font-medium" id="photo-label">
+        <span className="text-ui font-medium" id="photo-label">
           Photo
         </span>
         <SaveStatus state={state} onRetry={() => retryRef.current?.()} />
       </div>
       <div className="flex items-center gap-4">
         <Avatar person={person} size={56} />
-        <div className="flex flex-wrap gap-2">
-          {/* TODO(ui-controls): swap to <FileDrop>. The native input stays hidden; the button opens it. */}
-          <input
-            ref={file}
-            type="file"
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          <FileDrop
+            compact
             accept={AVATAR_TYPES.join(",")}
-            aria-labelledby="photo-label"
-            className="sr-only"
-            tabIndex={-1}
+            typeHint="PNG, JPEG or WebP"
+            maxSize={MAX_AVATAR_BYTES}
             disabled={busy}
-            onChange={(e) => void upload(e.target.files?.[0])}
+            aria-describedby="photo-label"
+            label="Drop a photo, or"
+            buttonLabel={busy ? "Saving…" : hasPhoto ? "Change photo" : "Upload photo"}
+            onFiles={(files) => void upload(files[0])}
+            className="min-w-0 flex-1"
           />
-          <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => file.current?.click()}>
-            {busy ? "Saving…" : hasPhoto ? "Change photo" : "Upload photo"}
-          </Button>
           {hasPhoto ? (
             <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void act(removeMyAvatar, { ...person, avatar_path: null, avatar_url: null })}>
               Remove
@@ -128,11 +125,11 @@ function PhotoField({ me }: { me: MyProfile }) {
         </div>
       </div>
       {error ? (
-        <span role="alert" className="text-xs text-red">
+        <span role="alert" className="text-meta text-red">
           {error}
         </span>
       ) : (
-        <span className="text-xs text-fg-3">PNG, JPEG or WebP, up to 1 MB. A square photo works best.</span>
+        <span className="text-meta text-fg-2">PNG, JPEG or WebP, up to 1 MB. A square photo works best.</span>
       )}
     </div>
   );
@@ -144,10 +141,11 @@ function ThemeField({ initial }: { initial: Theme }) {
   return (
     <AutoFieldFrame label="Theme" hint="System follows your device's light or dark setting." state={auto.state} onRetry={() => void auto.retry()}>
       <Segmented
-        label="Theme"
+        aria-label="Theme"
         value={theme}
         options={THEMES}
-        onChange={(t) => {
+        onValueChange={(v) => {
+          const t = v as Theme;
           setTheme(t);
           applyTheme(t);
           void auto.commit(t);

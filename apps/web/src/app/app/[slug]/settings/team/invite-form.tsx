@@ -1,12 +1,14 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { inviteMember, type FormState } from "@/app/actions";
-import { Segmented } from "@/components/settings-controls";
+import { useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
 import { Button, Card, ErrorText, Field, inputClass } from "@/components/ui";
+import { Segmented } from "@/components/ui/segmented";
 
 export function InviteForm({ slug }: { slug: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(inviteMember, undefined);
+  const { state, form } = useActionForm<FormState>(inviteMember);
   const [copied, setCopied] = useState(false);
   const [role, setRole] = useState<"editor" | "viewer">("editor");
 
@@ -23,30 +25,30 @@ export function InviteForm({ slug }: { slug: string }) {
   return (
     <Card className="flex h-fit flex-col gap-4 p-4">
       <div>
-        <p className="text-[13px] font-medium">Invite someone</p>
-        <p className="text-xs text-fg-3">They sign in with Google using this email address.</p>
+        <h2 className="text-section-title">Invite someone</h2>
+        <p className="text-meta text-fg-2">They sign in with Google using this email address.</p>
       </div>
-      <form action={action} noValidate className="flex flex-col gap-3">
+      <form {...form} noValidate className="flex flex-col gap-3">
         <input type="hidden" name="slug" value={slug} />
         <Field label="Email">
           <input name="email" type="email" autoComplete="off" placeholder="sam@acmedental.co.uk" className={inputClass} />
         </Field>
         <div className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-medium">Role</span>
-          <input type="hidden" name="role" value={role} />
+          <span className="text-ui font-medium">Role</span>
           <Segmented
-            label="Role"
+            name="role"
+            aria-label="Role"
             value={role}
-            onChange={setRole}
+            onValueChange={(v) => setRole(v as "editor" | "viewer")}
             options={[
               { value: "editor", label: "Editor" },
               { value: "viewer", label: "Viewer" },
             ]}
           />
-          <span className="text-xs text-fg-3">{role === "editor" ? "Can approve work." : "Can look, not change."}</span>
+          <span className="text-meta text-fg-2">{role === "editor" ? "Can approve work." : "Can look, not change."}</span>
         </div>
         <ErrorText>{state?.error}</ErrorText>
-        <Button type="submit" disabled={pending}>{pending ? "Creating invite…" : "Create invite"}</Button>
+        <SubmitButton>Create invite</SubmitButton>
       </form>
       {state?.link ? (
         <div className="flex flex-col gap-2 rounded-md bg-lime-soft p-3">

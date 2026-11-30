@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { setNotificationPref } from "@/app/user-settings-actions";
 import { SaveStatus, useAutosave } from "@/components/autosave";
-import { Switch } from "@/components/settings-controls";
+import { Switch } from "@/components/ui";
 import { Card } from "@/components/ui";
 import { Tag } from "../section";
 import { NOTIFICATION_CATEGORIES, prefFor, type NotificationCategory, type NotificationChannel, type NotificationPrefs } from "@/lib/user-settings";
@@ -42,8 +42,8 @@ function PrefSwitch({ category, channel, label, initial }: { category: Notificat
     <div className="relative flex w-12 flex-col items-center">
       <Switch
         checked={on}
-        label={label}
-        onChange={(v) => {
+        aria-label={label}
+        onCheckedChange={(v) => {
           setOn(v);
           void auto.commit(v);
         }}

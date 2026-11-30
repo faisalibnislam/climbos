@@ -120,7 +120,7 @@ function ListSkeleton() {
   return (
     <div className="grid gap-2 sm:grid-cols-2" aria-hidden="true">
       {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="h-32 animate-pulse rounded-lg bg-hover" />
+        <div key={i} className="h-32 skeleton motion-loop rounded-lg bg-hover" />
       ))}
     </div>
   );

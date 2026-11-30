@@ -3,8 +3,7 @@
 import { useId, useState } from "react";
 import { saveBusinessField, type BusinessField } from "@/app/actions";
 import { AutoFieldFrame, AutoText, useAutosave } from "@/components/autosave";
-import { Select } from "@/components/settings-controls";
-import { Card, inputClass } from "@/components/ui";
+import { Card, Select, inputClass } from "@/components/ui";
 import { TimeZonePicker } from "@/components/time-zone-picker";
 import type { SaveResult } from "@/lib/autosave";
 import type { TimeZoneOption } from "@/lib/business-profile";
@@ -138,7 +137,7 @@ function ModelField({ initial, save, disabled }: { initial: string; save: Save; 
         value={value}
         disabled={disabled}
         options={MODELS}
-        onChange={(v) => {
+        onValueChange={(v) => {
           setValue(v);
           void auto.commit(v);
         }}
