@@ -4,28 +4,31 @@
 // shows "Something went wrong" with a retry, and real empty data still renders
 // its empty state.
 
-type Result<T> = { data: T; error: { message?: string; code?: string } | null; count?: number | null };
+type DbError = { message?: string; code?: string } | null;
 
 export class PageDataError extends Error {
-  constructor(what: string, cause?: { message?: string; code?: string } | null) {
+  constructor(what: string, cause?: DbError) {
     super(`Couldn't load ${what}.`, { cause });
     this.name = "PageDataError";
   }
 }
 
-/** The rows of a Supabase result, or a thrown error for the error boundary. Null data becomes `fallback`. */
-export function must<T, F = T>(res: Result<T | null>, what: string, fallback?: F): T | F {
+/** The data of a Supabase result, or a thrown error for the error boundary. With `fallback`, null data becomes it. */
+export function must<T>(res: { data: T; error: DbError }, what: string): T;
+export function must<T, F>(res: { data: T; error: DbError }, what: string, fallback: F): NonNullable<T> | F;
+export function must<T, F>(res: { data: T; error: DbError }, what: string, fallback?: F): T | F {
   if (res.error) throw new PageDataError(what, res.error);
-  return (res.data ?? fallback) as T | F;
+  return res.data ?? (fallback as F);
 }
 
 /** Like `must`, for a list: null data becomes []. */
-export function mustRows<T>(res: Result<T[] | null>, what: string): T[] {
-  return must(res, what, [] as T[]);
+export function mustRows<T>(res: { data: T[] | null; error: DbError }, what: string): T[] {
+  if (res.error) throw new PageDataError(what, res.error);
+  return res.data ?? [];
 }
 
 /** The exact count of a `{ count: "exact", head: true }` query, or a thrown error. */
-export function mustCount(res: { error: { message?: string; code?: string } | null; count: number | null }, what: string): number {
+export function mustCount(res: { error: DbError; count: number | null }, what: string): number {
   if (res.error) throw new PageDataError(what, res.error);
   return res.count ?? 0;
 }

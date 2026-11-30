@@ -1,4 +1,4 @@
-// Totals the Grow pages read in one call (supabase/migrations/20261130270000_grow_totals.sql):
+// Totals the Grow pages read in one call (supabase/migrations/20261201010000_grow_totals.sql):
 // partner money and clicks, and ad campaign results, summed in the database so
 // they stay right past PostgREST's 1,000-row cap (docs/code-audit.md A11, A23).
 import { beforeAll, describe, expect, it } from "vitest";
