@@ -2,14 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { poolMailboxCap, WARMUP_STAGE_CAPS } from "@climbos/leads/outreach";
-import { Card, Checkbox, Disclosure, EmptyState, Field, NumberInput, Pill, Select, inputClass } from "@/components/ui";
+import { Card, Checkbox, Disclosure, EmptyState, Field, NumberInput, PageHeader, PageSkeleton, Pill, Select, Stat, StatGrid, inputClass } from "@/components/ui";
 import { IconMail } from "@/components/icons";
 import { mailboxOptions } from "@/lib/outreach-mailbox";
 import { createClient } from "@/lib/supabase/server";
 import { ActionForm } from "../action-form";
 import { num, when } from "../format";
 import { isOwner } from "../gate";
-import { LoadError, PageHeader, PageSkeleton, Stat } from "../shell";
 import { addPlatformSuppression, checkOutreachNow, removePlatformSuppression, saveOutreachService, savePoolMailbox } from "./actions";
 
 export const metadata: Metadata = { title: "Managed sending" };
@@ -57,9 +56,12 @@ type Overview = {
 
 export default function AdminOutreach() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
-      <OutreachContent />
-    </Suspense>
+    <>
+      <PageHeader title="Managed sending" description="The shared sending service, its mailbox pool and the suppression list. It stays off until the legal review." />
+      <Suspense fallback={<PageSkeleton tiles={4} rows={4} />}>
+        <OutreachContent />
+      </Suspense>
+    </>
   );
 }
 
@@ -69,7 +71,8 @@ const STATUS_TONE = { active: "good", paused: "warn", retired: "neutral" } as co
 async function OutreachContent() {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("admin_outreach_overview");
-  if (error || !data) return <LoadError message={error?.message ?? "Couldn't load outreach."} />;
+  // A failure throws to admin/error.tsx.
+  if (error || !data) throw new Error(error?.message ?? "Couldn't load managed sending.");
   const o = data as Overview;
   const owner = await isOwner();
   const options = mailboxOptions();
@@ -82,28 +85,28 @@ async function OutreachContent() {
 
   return (
     <>
-      <PageHeader
-        title="Managed sending"
-        subtitle="The shared sending service (the OpenOutreach bridge), its mailbox pool and the suppression list."
-      />
-      <div className="flex flex-col gap-6 p-6">
-        <p className="text-xs text-fg-2">Customers only see “climbOS managed sending” or their own Gmail or Outlook.</p>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Stat label="Pool capacity today" value={num(capacity)} note={`${o.mailboxes.filter((m) => m.status === "active").length} active mailboxes`} />
-          <Stat label="Sent today (managed)" value={num(o.usage.managed_sent_today)} note={`${num(o.usage.managed_waiting)} waiting for a first email`} />
-          <Stat label="Workspaces" value={num(o.usage.workspaces_managed)} note={`managed · ${num(o.usage.workspaces_own)} on their own mailbox${o.usage.own_needing_reconnect ? ` (${o.usage.own_needing_reconnect} need reconnecting)` : ""}`} />
+      <div className="flex flex-col gap-section p-gutter">
+        <StatGrid count={4}>
+          <Stat label="Pool capacity today" value={num(capacity)} delta={{ label: `${o.mailboxes.filter((m) => m.status === "active").length} active mailboxes`, tone: "neutral" }} />
+          <Stat label="Sent today (managed)" value={num(o.usage.managed_sent_today)} delta={{ label: `${num(o.usage.managed_waiting)} waiting`, tone: "neutral" }} />
+          <Stat
+            label="Workspaces on managed sending"
+            value={num(o.usage.workspaces_managed)}
+            delta={{ label: `${num(o.usage.workspaces_own)} on their own mailbox`, tone: o.usage.own_needing_reconnect ? "bad" : "neutral" }}
+          />
           <Stat label="Platform suppressions" value={num(o.usage.platform_suppressions)} />
-        </div>
+        </StatGrid>
+        {o.usage.own_needing_reconnect ? <p className="text-meta text-red">{num(o.usage.own_needing_reconnect)} own mailboxes need reconnecting.</p> : null}
 
-        <div className="grid items-start gap-6 lg:grid-cols-[1fr_360px]">
+        <div className="grid items-start gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
           <Card className="flex flex-col gap-3 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="flex items-center gap-2 text-[13px] font-medium">
+              <h2 className="flex items-center gap-2 text-section-title">
                 Managed service <Pill tone={serviceTone}>{serviceLabel}</Pill>
-              </p>
+              </h2>
               <ActionForm action={checkOutreachNow} inline size="sm" variant="secondary" submit="Check now" pending="Asking…" />
             </div>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-meta">
               <dt className="text-fg-2">Bridge</dt>
               <dd className="font-mono">{o.service.bridge_label ?? "none saved"}</dd>
               <dt className="text-fg-2">Checked</dt>
@@ -114,20 +117,20 @@ async function OutreachContent() {
                 <>
                   <dt className="text-fg-2">Versions</dt>
                   <dd className="font-mono">
-                    openoutsend {h.versions.openoutsend || "?"} · bridge {h.versions.bridge || "?"}
+                    openoutsend {h.versions.openoutsend || "?"}, bridge {h.versions.bridge || "?"}
                   </dd>
                 </>
               ) : null}
             </dl>
-            {o.service.last_error ? <p className="text-xs text-red">{o.service.last_error}</p> : null}
-            {h.message && !o.service.last_error ? <p className="text-xs text-fg-2">{h.message}</p> : null}
-            {brokenPatch.length ? <p className="text-xs text-red">The bridge isn&apos;t applying: {brokenPatch.join(", ")}. Check the OpenOutSend version before sending.</p> : null}
+            {o.service.last_error ? <p className="text-meta text-red">{o.service.last_error}</p> : null}
+            {h.message && !o.service.last_error ? <p className="text-meta text-fg-2">{h.message}</p> : null}
+            {brokenPatch.length ? <p className="text-meta text-red">The bridge isn&apos;t applying: {brokenPatch.join(", ")}. Check the OpenOutSend version before sending.</p> : null}
             {owner ? (
               <Disclosure
-                className="text-[13px]"
+                className="text-ui"
                 defaultOpen={!o.service.configured}
                 summary={o.service.configured ? "Change the bridge or switch sending" : "Connect the bridge"}
-                summaryClassName="text-xs text-fg-2"
+                summaryClassName="text-meta text-fg-2"
               >
                 <ActionForm action={saveOutreachService} submit="Save" pending="Saving…" className="mt-3">
                   <Field label="Bridge URL" hint="The bridge's private Fly address, for example http://climbos-outreach.internal:8080. Leave empty to keep the saved one.">
@@ -136,11 +139,11 @@ async function OutreachContent() {
                   <Field label="Bridge token" hint="The BRIDGE_TOKEN set on the Fly app. Encrypted before it's stored; it never shows again.">
                     <input name="token" type="password" autoComplete="off" className={`${inputClass} font-mono`} />
                   </Field>
-                  <label className="flex items-center gap-2 text-[13px]">
+                  <label className="flex items-center gap-2 text-ui">
                     <Checkbox name="enabled" defaultChecked={o.service.enabled} /> Send through it (workspaces without their own mailbox)
                   </label>
                   {o.service.configured ? (
-                    <label className="flex items-center gap-2 text-xs text-red">
+                    <label className="flex items-center gap-2 text-meta text-red">
                       <Checkbox name="clear" /> Remove the saved bridge (switches managed sending off)
                     </label>
                   ) : null}
@@ -150,24 +153,24 @@ async function OutreachContent() {
           </Card>
 
           <Card className="flex flex-col gap-3 p-4">
-            <p className="text-[13px] font-medium">Daily limits</p>
-            <p className="text-xs text-fg-2">New people a day per workspace. Owners pick their own number up to the maximum; this applies to managed sending and own mailboxes alike.</p>
-            <p className="text-[13px]">
-              Starting limit {o.limits.default} · maximum {o.limits.max} new people a day
+            <h2 className="text-section-title">Daily limits</h2>
+            <p className="text-meta text-fg-2">New people a day per workspace. Owners pick their own number up to the maximum; this applies to managed sending and own mailboxes alike.</p>
+            <p className="text-ui">
+              Starting limit {o.limits.default}, maximum {o.limits.max} new people a day
             </p>
-            <Link href="/admin/settings#sending-limits" className="w-fit text-xs text-sage hover:underline">
-              Change in Settings → Sending limits
+            <Link href="/admin/settings#sending-limits" className="w-fit text-meta text-sage hover:underline">
+              Change them in Settings
             </Link>
-            <p className="text-xs text-fg-2">
-              Own mailbox options shown to customers: Gmail {options.gmail ? "on" : "off (GOOGLE_CLIENT_ID/SECRET)"} · Outlook {options.outlook ? "on" : "off (MICROSOFT_CLIENT_ID/SECRET)"}.
+            <p className="text-meta text-fg-2">
+              Own mailbox options shown to customers: Gmail {options.gmail ? "on" : "off (GOOGLE_CLIENT_ID/SECRET)"}, Outlook {options.outlook ? "on" : "off (MICROSOFT_CLIENT_ID/SECRET)"}.
             </p>
           </Card>
         </div>
 
         <Card className="overflow-hidden">
           <div className="border-b border-line px-4 py-3">
-            <p className="text-[13px] font-medium">Mailbox pool</p>
-            <p className="text-xs text-fg-2">
+            <h2 className="text-section-title">Mailbox pool</h2>
+            <p className="text-meta text-fg-2">
               Each mailbox starts at warm-up stage 1 ({WARMUP_STAGE_CAPS.join(", ")} new people a day for stages 1 to 5) and moves up after a clean week. One with 8% bounces or 5% opt-outs in a week is paused. The bridge also keeps OpenOutSend&apos;s own measured ramp, so the smaller number wins.
             </p>
           </div>
@@ -178,23 +181,23 @@ async function OutreachContent() {
               {o.mailboxes.map((m) => (
                 <li key={m.id} className="flex flex-col gap-2 border-b border-line px-4 py-3 last:border-0 hover:bg-hover">
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                    <p className="flex min-w-0 flex-1 basis-60 items-center gap-2 text-[13px] font-medium">
+                    <p className="flex min-w-0 flex-1 basis-60 items-center gap-2 text-ui font-medium">
                       <span className="truncate font-mono">{m.address}</span>
                       <Pill tone={STATUS_TONE[m.status]}>{m.status}</Pill>
                       {m.status !== "retired" ? m.connected ? <Pill tone="good">Connected</Pill> : <Pill tone="warn">Not connected yet</Pill> : null}
                     </p>
-                    <p className="tnum text-xs text-fg-2">
-                      Stage {m.warmup_stage} · cap {poolMailboxCap(m)}/day{m.health.measured_limit !== undefined ? ` · measured ${m.health.measured_limit}` : ""} · today {m.health.sent_today ?? m.sent_today}
+                    <p className="tnum text-meta text-fg-2">
+                      Stage {m.warmup_stage}, cap {poolMailboxCap(m)}/day{m.health.measured_limit !== undefined ? `, measured ${m.health.measured_limit}` : ""}, today {m.health.sent_today ?? m.sent_today}
                     </p>
-                    <p className="tnum text-xs text-fg-2">
-                      7 days: {m.sent_7d} sent · {pct(m.bounced_7d, m.sent_7d)} bounced · {pct(m.opted_out_7d, m.sent_7d)} opted out · {m.replied_7d} replies
+                    <p className="tnum text-meta text-fg-2">
+                      7 days: {m.sent_7d} sent, {pct(m.bounced_7d, m.sent_7d)} bounced, {pct(m.opted_out_7d, m.sent_7d)} opted out, {m.replied_7d} replies
                     </p>
                   </div>
-                  {m.status_reason ? <p className="text-xs text-fg-2">{m.status_reason}</p> : null}
-                  {m.last_error ? <p className="text-xs text-red">{m.last_error}</p> : null}
-                  {m.health.paused_by_provider ? <p className="text-xs text-red">The provider is refusing mail from this box today.</p> : null}
+                  {m.status_reason ? <p className="text-meta text-fg-2">{m.status_reason}</p> : null}
+                  {m.last_error ? <p className="text-meta text-red">{m.last_error}</p> : null}
+                  {m.health.paused_by_provider ? <p className="text-meta text-red">The provider is refusing mail from this box today.</p> : null}
                   {owner ? (
-                    <Disclosure summary="Edit" summaryClassName="w-fit! rounded-md px-1.5 py-0.5 text-xs text-fg-3 hover:bg-surface hover:text-fg">
+                    <Disclosure summary="Edit" summaryClassName="w-fit! rounded-control px-1.5 py-0.5 text-meta text-fg-2 hover:bg-hover hover:text-fg">
                       <MailboxForm m={m} />
                     </Disclosure>
                   ) : null}
@@ -204,11 +207,11 @@ async function OutreachContent() {
           )}
         </Card>
 
-        <div className="grid items-start gap-6 lg:grid-cols-2">
+        <div className="grid items-start gap-section lg:grid-cols-2">
           {owner ? (
             <Card className="p-4">
-              <p className="mb-1 text-[13px] font-medium">Add a sending mailbox</p>
-              <p className="mb-3 text-xs text-fg-2">
+              <h2 className="mb-1 text-section-title">Add a sending mailbox</h2>
+              <p className="mb-3 text-meta text-fg-2">
                 Use a mailbox on a dedicated sending domain (not climbos.app itself), with SPF, DKIM and DMARC set up, and an app password. The bridge checks it with an SMTP login.
               </p>
               <MailboxForm />
@@ -216,20 +219,20 @@ async function OutreachContent() {
           ) : null}
 
           <Card className="flex flex-col gap-3 p-4">
-            <p className="text-[13px] font-medium">Platform suppression list</p>
-            <p className="text-xs text-fg-2">
+            <h2 className="text-section-title">Platform suppression list</h2>
+            <p className="text-meta text-fg-2">
               No climbOS outreach emails these addresses or domains, from any workspace or mailbox. Opt-outs and bounces from managed sending land here automatically.
             </p>
             <ActionForm action={addPlatformSuppression} inline size="sm" variant="secondary" submit="Add" pending="Adding…" className="justify-start">
-              <input name="value" required placeholder="person@example.com or example.com" aria-label="Email or domain" className={`${inputClass} h-7 min-w-56 flex-[2_1_14rem] text-xs`} />
-              <input name="reason" placeholder="Reason (optional)" aria-label="Reason" className={`${inputClass} h-7 min-w-36 flex-[1_1_9rem] text-xs`} />
+              <input name="value" required placeholder="person@example.com or example.com" aria-label="Email or domain" className={`${inputClass} h-7 min-w-56 flex-[2_1_14rem] text-meta`} />
+              <input name="reason" placeholder="Reason (optional)" aria-label="Reason" className={`${inputClass} h-7 min-w-36 flex-[1_1_9rem] text-meta`} />
             </ActionForm>
             {o.suppressions.length ? (
-              <ul className="flex flex-col text-xs">
+              <ul className="flex flex-col text-meta">
                 {o.suppressions.map((s) => (
                   <li key={s.value} className="flex items-center justify-between gap-2 border-b border-line py-1.5 last:border-0">
                     <span className="min-w-0 truncate">
-                      <span className="font-mono">{s.value}</span> <span className="text-fg-2">· {s.source.replace("_", " ")}{s.reason ? ` · ${s.reason}` : ""}</span>
+                      <span className="font-mono">{s.value}</span> <span className="text-fg-2">{s.source.replace("_", " ")}{s.reason ? `, ${s.reason}` : ""}</span>
                     </span>
                     {owner ? (
                       <ActionForm action={removePlatformSuppression} inline size="sm" variant="ghost" submit="Remove" pending="…" confirm={`Let climbOS outreach email ${s.value} again?`}>
@@ -240,7 +243,7 @@ async function OutreachContent() {
                 ))}
               </ul>
             ) : (
-              <p className="text-xs text-fg-2">Nothing on it yet.</p>
+              <p className="text-meta text-fg-2">Nothing on it yet.</p>
             )}
           </Card>
         </div>
@@ -287,7 +290,7 @@ function MailboxForm({ m }: { m?: Mailbox }) {
           />
         </Field>
       </div>
-      <Disclosure className="text-xs" summary="Not Google Workspace? Server settings" summaryClassName="text-fg-3">
+      <Disclosure className="text-meta" summary="Not Google Workspace? Server settings" summaryClassName="text-fg-2">
         <div className="mt-2 grid gap-3 sm:grid-cols-4">
           <Field label="SMTP host">
             <input name="smtp_host" defaultValue={m?.smtp_host ?? ""} placeholder="smtp.gmail.com" className={inputClass} />

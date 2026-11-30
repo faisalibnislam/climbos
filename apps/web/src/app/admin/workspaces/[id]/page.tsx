@@ -1,150 +1,150 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Card, DatePicker, Field, Pill, Select, inputClass } from "@/components/ui";
-import { getWorkspace } from "@/lib/admin";
+import { DataTable, DatePicker, DetailsList, EmptyState, Field, PageSkeleton, Pill, Section, Select, Stat, StatGrid, inputClass, type Column } from "@/components/ui";
+import { IconCoins, IconUsers } from "@/components/icons";
+import { getWorkspace, type WorkspaceDetail } from "@/lib/admin";
 import { adjustCredits, setPlan, setWorkspaceSuspended } from "@/app/admin-actions";
 import { ActionForm } from "../../action-form";
 import { PLANS } from "../../constants";
 import { cap, day, num, when } from "../../format";
-import { Avatar, LoadError, PageSkeleton, Stat } from "../../shell";
+import { Avatar, Primary, orNotFound, workspaceId } from "../../shell";
 
 export const metadata: Metadata = { title: "Workspace" };
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const roleTone = { owner: "good", editor: "info", viewer: "neutral" } as const;
+type Member = WorkspaceDetail["members"][number];
+type Entry = WorkspaceDetail["ledger"][number];
 
 export default function AdminWorkspace({ params }: { params: Promise<{ id: string }> }) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton tiles={2} rows={4} />}>
       <WorkspaceContent params={params} />
     </Suspense>
   );
 }
 
+const memberColumns: Column<Member>[] = [
+  {
+    key: "who",
+    header: "Member",
+    cell: (m) => (
+      <Primary
+        lead={<Avatar name={m.full_name ?? m.email ?? "?"} />}
+        sub={
+          m.email ? (
+            <Link href={`/admin/users?q=${encodeURIComponent(m.email)}`} className="hover:text-fg hover:underline">
+              {m.email}
+            </Link>
+          ) : undefined
+        }
+        tags={m.suspended_at ? <Pill tone="bad">Suspended</Pill> : null}
+      >
+        {m.full_name ?? m.email}
+      </Primary>
+    ),
+  },
+  { key: "role", header: "Role", cell: (m) => <Pill tone={roleTone[(m.role in roleTone ? m.role : "viewer") as keyof typeof roleTone]}>{cap(m.role)}</Pill> },
+  { key: "joined", header: "Joined", priority: 2, cell: (m) => day(m.joined_at) },
+];
+
+const ledgerColumns: Column<Entry>[] = [
+  { key: "delta", header: "Credits", align: "right", width: "w-28", cell: (l) => <span className={l.delta > 0 ? "text-sage" : "text-red"}>{l.delta > 0 ? "+" : ""}{num(l.delta)}</span> },
+  { key: "reason", header: "Reason", cell: (l) => <span className="block max-w-[48ch] truncate font-mono text-code text-fg-2">{l.reason}</span> },
+  { key: "when", header: "When", priority: 2, cell: (l) => when(l.created_at) },
+];
+
 async function WorkspaceContent({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  if (!UUID.test(id)) return <LoadError message="Workspace not found." />;
-  let w;
-  try {
-    w = await getWorkspace(id);
-  } catch (e) {
-    return <LoadError message={(e as Error).message} />;
-  }
+  const id = workspaceId((await params).id);
+  const w = await orNotFound(getWorkspace(id));
   const freeUntil = w.plan_free_until ? w.plan_free_until.slice(0, 10) : "";
 
   return (
-    <>
-      <div className="grid items-start gap-6 p-6 lg:grid-cols-[1fr_340px]">
-        <div className="flex min-w-0 flex-col gap-6">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Stat label="Plan" value={cap(w.plan)} note={w.plan_free_until ? `Free until ${day(w.plan_free_until)}` : (w.plan_note ?? "Paid or default")} />
-            <Stat label="Credit balance" value={num(w.credit_balance)} />
-            <Stat label="Members" value={num(w.members.length)} />
-          </div>
+    <div className="grid items-start gap-section p-gutter lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="flex min-w-0 flex-col gap-section">
+        <StatGrid count={2}>
+          <Stat icon={<IconCoins />} label="Credit balance" value={num(w.credit_balance)} />
+          <Stat icon={<IconUsers />} label="Members" value={num(w.members.length)} />
+        </StatGrid>
 
-          <Card className="overflow-hidden">
-            <p className="border-b border-line px-4 py-3 text-[13px] font-medium">Members</p>
-            <ul>
-              {w.members.map((m) => {
-                const role = (m.role in roleTone ? m.role : "viewer") as keyof typeof roleTone;
-                return (
-                  <li key={m.user_id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-hover">
-                    <Avatar name={m.full_name ?? m.email ?? "?"} />
-                    <div className="min-w-0 flex-1">
-                      <p className="flex items-center gap-2 truncate text-[13px] font-medium">
-                        {m.full_name ?? m.email}
-                        {m.suspended_at ? <Pill tone="bad">Suspended</Pill> : null}
-                      </p>
-                      <p className="truncate text-xs text-fg-2">
-                        <Link href={`/admin/users?q=${encodeURIComponent(m.email ?? "")}`} className="hover:text-fg hover:underline">{m.email}</Link> · Joined {day(m.joined_at)}
-                      </p>
-                    </div>
-                    <Pill tone={roleTone[role]}>{cap(m.role)}</Pill>
-                  </li>
-                );
-              })}
-            </ul>
-          </Card>
+        <Section title="Account" card>
+          <DetailsList
+            items={[
+              { label: "Plan", value: cap(w.plan) },
+              { label: "Free until", value: w.plan_free_until ? day(w.plan_free_until) : null },
+              { label: "Plan note", value: w.plan_note },
+              { label: "Created", value: day(w.created_at) },
+              { label: "Status", value: w.suspended_at ? `Suspended ${day(w.suspended_at)}` : "Active" },
+            ]}
+          />
+        </Section>
 
-          <Card className="overflow-hidden">
-            <div className="flex items-center justify-between border-b border-line px-4 py-3">
-              <p className="text-[13px] font-medium">Recent credit entries</p>
-              <Link href={`/admin/audit?workspace=${w.slug}`} className="text-xs text-fg-3 hover:text-fg hover:underline">Audit log for this workspace</Link>
-            </div>
-            {w.ledger.length === 0 ? (
-              <p className="px-4 py-6 text-center text-[13px] text-fg-2">No credit entries yet.</p>
-            ) : (
-              <ul>
-                {w.ledger.map((l) => (
-                  <li key={l.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 text-[13px] last:border-0 hover:bg-hover">
-                    <span className={`w-20 tabular-nums ${l.delta > 0 ? "text-sage" : "text-red"}`}>{l.delta > 0 ? "+" : ""}{num(l.delta)}</span>
-                    <span className="min-w-0 flex-1 truncate font-mono text-xs text-fg-2">{l.reason}</span>
-                    <span className="text-xs text-fg-2">{when(l.created_at)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-        </div>
+        <Section title="Members">
+          <DataTable dense caption="Members" columns={memberColumns} rows={w.members} rowKey={(m) => m.user_id} empty={<EmptyState icon={<IconUsers />} title="No members" />} />
+        </Section>
 
-        <div className="flex flex-col gap-4">
-          <Card className="p-4">
-            <p className="mb-1 text-[13px] font-medium">Change plan</p>
-            <p className="mb-3 text-xs text-fg-2">Set a free-until date to give a free upgrade. Leave it empty for a normal plan change.</p>
-            <ActionForm action={setPlan} submit="Change plan" pending="Changing…">
-              <input type="hidden" name="id" value={w.id} />
-              <Field label="Plan">
-                <Select name="plan" defaultValue={w.plan} options={PLANS.map((p) => ({ value: p, label: cap(p) }))} />
-              </Field>
-              <Field label="Free until" hint="Optional. The plan is free through the end of this day (UTC).">
-                <DatePicker name="free_until" defaultValue={freeUntil} timeZone="UTC" clearable />
-              </Field>
-              <Field label="Note" hint="Optional, for example: free upgrade for beta feedback.">
-                <input name="note" defaultValue={w.plan_note ?? ""} maxLength={300} className={inputClass} />
-              </Field>
-            </ActionForm>
-          </Card>
-
-          <Card className="p-4">
-            <p className="mb-1 text-[13px] font-medium">Grant or remove credits</p>
-            <p className="mb-3 text-xs text-fg-2">Use a minus sign to remove credits. The balance can&apos;t go below zero.</p>
-            <ActionForm action={adjustCredits} submit="Apply" pending="Applying…">
-              <input type="hidden" name="id" value={w.id} />
-              <Field label="Credits">
-                <input name="amount" inputMode="numeric" required placeholder="500 or -200" className={inputClass} />
-              </Field>
-              <Field label="Note" hint="Shown in the audit log.">
-                <input name="note" maxLength={300} placeholder="Make-good for a failed audit" className={inputClass} />
-              </Field>
-            </ActionForm>
-          </Card>
-
-          <Card className="p-4">
-            <p className="mb-1 text-[13px] font-medium">{w.suspended_at ? "Restore workspace" : "Suspend workspace"}</p>
-            <p className="mb-3 text-xs text-fg-2">
-              {w.suspended_at
-                ? "Members can edit again once you restore it."
-                : "Members can still look, but nobody can change anything until you restore it."}
-            </p>
-            <ActionForm
-              action={setWorkspaceSuspended}
-              variant={w.suspended_at ? "secondary" : "danger"}
-              submit={w.suspended_at ? "Restore workspace" : "Suspend workspace"}
-              pending={w.suspended_at ? "Restoring…" : "Suspending…"}
-              confirm={w.suspended_at ? undefined : `Suspend ${w.name}? It becomes read-only for all its members.`}
-            >
-              <input type="hidden" name="id" value={w.id} />
-              <input type="hidden" name="suspend" value={w.suspended_at ? "false" : "true"} />
-              {w.suspended_at ? null : (
-                <Field label="Reason" hint="Optional. Shown in the audit log.">
-                  <input name="reason" maxLength={300} className={inputClass} />
-                </Field>
-              )}
-            </ActionForm>
-          </Card>
-        </div>
+        <Section
+          title="Recent credit entries"
+          actions={
+            <Link href={`/admin/audit?workspace=${w.slug}`} className="text-meta text-sage hover:underline">
+              Audit log for this workspace
+            </Link>
+          }
+        >
+          <DataTable dense caption="Credit entries" columns={ledgerColumns} rows={w.ledger} rowKey={(l) => String(l.id)} empty={<EmptyState icon={<IconCoins />} title="No credit entries yet" />} />
+        </Section>
       </div>
-    </>
+
+      <div className="flex flex-col gap-3">
+        <Section title="Change plan" description="A free-until date gives a free upgrade." card>
+          <ActionForm action={setPlan} submit="Change plan" pending="Changing…" variant="secondary">
+            <input type="hidden" name="id" value={w.id} />
+            <Field label="Plan">
+              <Select name="plan" defaultValue={w.plan} options={PLANS.map((p) => ({ value: p, label: cap(p) }))} />
+            </Field>
+            <Field label="Free until (optional)" hint="Free through the end of this day (UTC).">
+              <DatePicker name="free_until" defaultValue={freeUntil} timeZone="UTC" clearable />
+            </Field>
+            <Field label="Note (optional)">
+              <input name="note" defaultValue={w.plan_note ?? ""} maxLength={300} placeholder="Free upgrade for beta feedback" className={inputClass} />
+            </Field>
+          </ActionForm>
+        </Section>
+
+        <Section title="Grant or remove credits" description="A minus sign removes credits. The balance can't go below zero." card>
+          <ActionForm action={adjustCredits} submit="Apply" pending="Applying…" variant="secondary">
+            <input type="hidden" name="id" value={w.id} />
+            <Field label="Credits">
+              <input name="amount" inputMode="numeric" required placeholder="500 or -200" className={inputClass} />
+            </Field>
+            <Field label="Note" hint="Shown in the audit log.">
+              <input name="note" maxLength={300} placeholder="Make-good for a failed audit" className={inputClass} />
+            </Field>
+          </ActionForm>
+        </Section>
+
+        <Section
+          title={w.suspended_at ? "Restore workspace" : "Suspend workspace"}
+          description={w.suspended_at ? "Members can edit again once you restore it." : "Members can still look, but nobody can change anything."}
+          card
+        >
+          <ActionForm
+            action={setWorkspaceSuspended}
+            variant={w.suspended_at ? "secondary" : "danger"}
+            submit={w.suspended_at ? "Restore workspace" : "Suspend workspace"}
+            pending={w.suspended_at ? "Restoring…" : "Suspending…"}
+            confirm={w.suspended_at ? undefined : `Suspend ${w.name}? It becomes read-only for all its members.`}
+          >
+            <input type="hidden" name="id" value={w.id} />
+            <input type="hidden" name="suspend" value={w.suspended_at ? "false" : "true"} />
+            {w.suspended_at ? null : (
+              <Field label="Reason (optional)" hint="Shown in the audit log.">
+                <input name="reason" maxLength={300} className={inputClass} />
+              </Field>
+            )}
+          </ActionForm>
+        </Section>
+      </div>
+    </div>
   );
 }

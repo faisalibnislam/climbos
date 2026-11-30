@@ -1,13 +1,11 @@
-import Link from "next/link";
 import { Suspense } from "react";
-import { Pill } from "@/components/ui";
+import { PageHeader, Pill, Skeleton } from "@/components/ui";
 import { getWorkspace } from "@/lib/admin";
 import { day } from "../../format";
-import { IconChevronLeft } from "../../icons";
-import { PageHeader } from "../../shell";
+import { orNotFound, workspaceId } from "../../shell";
 import { WorkspaceTabs } from "./tabs";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CRUMB = [{ label: "Workspaces", href: "/admin/workspaces" }];
 
 // One workspace in the staff console: a header, then tabs for the account
 // (overview) and everything technical staff set up on the customer's behalf.
@@ -23,37 +21,26 @@ export default function AdminWorkspaceLayout({ children, params }: { children: R
 }
 
 async function Header({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const back = (
-    <Link href="/admin/workspaces" className="inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-[13px] text-fg-2 hover:bg-hover hover:text-fg">
-      <IconChevronLeft /> All workspaces
-    </Link>
-  );
-  if (!UUID.test(id)) return <PageHeader title="Workspace" actions={back} />;
-  const w = await getWorkspace(id).catch(() => null);
-  if (!w) return <PageHeader title="Workspace" actions={back} />;
+  const id = workspaceId((await params).id);
+  // Missing (or not visible): the not-found page. A real failure goes to admin/error.tsx.
+  const w = await orNotFound(getWorkspace(id));
   return (
-    <>
-      <PageHeader
-        title={w.name}
-        subtitle={`/${w.slug} · Created ${day(w.created_at)}`}
-        actions={
-          <div className="flex items-center gap-2">
-            {w.suspended_at ? <Pill tone="bad">Suspended {day(w.suspended_at)}</Pill> : <Pill tone="good">Active</Pill>}
-            {back}
-          </div>
-        }
-      />
-      <WorkspaceTabs id={id} />
-    </>
+    <PageHeader
+      breadcrumb={CRUMB}
+      title={w.name}
+      tags={w.suspended_at ? <Pill tone="bad">Suspended {day(w.suspended_at)}</Pill> : <Pill tone="good">Active</Pill>}
+      description={`climbos.app/app/${w.slug}, created ${day(w.created_at)}`}
+      tabs={<WorkspaceTabs id={id} />}
+    />
   );
 }
 
 function HeaderSkeleton() {
   return (
-    <div className="flex flex-col gap-3 border-b border-line px-6 pb-4 pt-6" aria-hidden="true">
-      <div className="h-6 w-48 skeleton motion-loop rounded-md bg-hover" />
-      <div className="h-4 w-32 skeleton motion-loop rounded-md bg-hover" />
+    <div className="flex flex-col gap-2 border-b border-line px-gutter pb-4 pt-6" aria-hidden="true">
+      <Skeleton className="h-4 w-24" />
+      <Skeleton className="h-7 w-56" />
+      <Skeleton className="h-4 w-48" />
     </div>
   );
 }
