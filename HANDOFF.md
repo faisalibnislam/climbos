@@ -93,7 +93,8 @@ Plan and handoff updates may be pushed without asking; ask before pushing code (
 
 Owner to do:
 - Reacher on Fly (sleeps when idle, wakes on request): run the commands in `apps/reacher/README.md` (`fly secrets set RCH__HEADER_SECRET=… --stage`, `fly deploy --config apps/reacher/fly.toml --ha=false`, public IPs, `fly scale count 1`), then add Admin › API keys › Reacher: `https://climbos-reacher.fly.dev <secret>`. Ask Fly to allow outbound port 25 if every check comes back unknown.
-- Admin › API keys: BetterContact key, DataForSEO `login:password` (optional third search provider), and keep Serper/Brave there rather than in the environment.
+- Admin › API keys (2026-12-01): Reacher and Serper added in the Mac app. Owner skipped BetterContact (paid lookups and phone options are hidden in lead settings until a BetterContact key exists) and DataForSEO (optional third search provider).
+- Done 2026-12-01: climbos.app DNS moved from Vercel to Cloudflare (zone `2495936c9e9d04d559b638f428ea27b7`, nameservers carol/doug, all records DNS only and matching Vercel's: site A records, Resend MX/SPF/DKIM/DMARC, `rsend`); R2 bucket `climbos-updates` with custom domain `updates.climbos.app` (SSL was pending at the time; serves 404 until the first release); `wrangler login` done; OrbStack installed (open it once to finish setup). Leftover scanned records (3 CAA, `_domainconnect`) are harmless; delete them in Cloudflare if wanted.
 - Apply migration `20261201080000_enrichment_fixes.sql` (Supabase `db push`; the Mac app applies it itself).
 - Connect your own Gmail in Outreach › Mailboxes and try one real campaign; add a Microsoft app (`MICROSOFT_CLIENT_ID`/`SECRET`) so Outlook mailboxes can connect.
 - Outreach: Google restricted-scope verification and CASA before public Gmail use (`gmail.modify`); register `/api/admin/seed-mailbox/{gmail,outlook}/callback`; decide on a Spamhaus DQS subscription; legal review before warm-up or managed sending.
@@ -133,6 +134,7 @@ Still to build:
 
 ## Change log
 
+- 2026-12-01 — Owner setup: Sparkle key generated and in Info.plist; climbos.app DNS on Cloudflare; R2 `climbos-updates` with `updates.climbos.app`; OrbStack installed; Reacher and Serper keys added; BetterContact skipped, so lead settings hide paid lookups and phone numbers without its key.
 - 2026-12-01 — Pushed main (71 commits, 60e90a8..13f82c6: team roles, Admin › Data, directory model, enrichment fixes, nicknames, own Sparkle updates, Apple Development signing). Vercel deployed it to climbos.app; prod migrations not applied (see Next steps).
 - 2026-11-30 — Mac Directory memory, throughput and search table (branch `mac/dir-model`). At 10M people, peak footprint went from 6.9 GB to 3.5 GB: DuckDB runs in its own process, recycled after each job, with a 2 GB cap on 16 GB Macs; provenance is sparse; ranks are packed; every big step runs in bounded batches. Imports read and normalise two chunks at once. A pre-built search table cut unfiltered and keyword searches from 1.4–1.7 s to 0.16–0.2 s at 10M, with sampled facets above 5M people. Enrichment uses the shared search service and admin keys, and the website lookup reads the Parquet Directory.
 
