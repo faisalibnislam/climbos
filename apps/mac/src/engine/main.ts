@@ -14,6 +14,7 @@ import { directoryEnrichDepsFromEnv } from "../../../worker/src/tasks/directory"
 import { loadSearchConfig } from "../../../worker/src/tasks/enrich-company";
 import { webSearchFor } from "@climbos/leads";
 import { openLocalDirectory, type LocalDirectory } from "./directory";
+import { openLocalData, type LocalData } from "./data";
 import { HelperRegistry } from "./helpers";
 import { JobRunner } from "./jobs";
 import { CloudRelay, DEFAULT_RELAY, offerPairing, takePairing } from "./sync/cloud";
@@ -84,6 +85,8 @@ const codes = new PairingCodes();
 let decideTeam: (() => void) | null = null;
 let closeWorker: (() => void) | null = null;
 let directory: LocalDirectory | null = null;
+/** Admin › Data (data/): its RPCs, jobs and hourly housekeeping. */
+let data: LocalData | null = null;
 
 let sync = new SyncController({ transport: null, pendingChanges: () => pending });
 
@@ -305,7 +308,9 @@ async function startJobs(keys: LocalKeys): Promise<void> {
   // Directory jobs work on the Parquet directory on this computer (directory/) instead of Postgres: imports,
   // dataset deletions, enrichment of the merged records, rebuilds after a trust change, adding matching people to leads.
   if (directory) Object.assign(worker.taskList as Record<string, unknown>, directory.tasks);
-  jobs = new JobRunner(pg!.db, worker.taskList as never, log, { crontab: CRONTAB, concurrency: config.concurrency, cronEnabled: async () => {
+  // Admin › Data's jobs (data/) and its hourly housekeeping.
+  if (data) Object.assign(worker.taskList as Record<string, unknown>, data.tasks);
+  jobs = new JobRunner(pg!.db, worker.taskList as never, log, { crontab: [...CRONTAB, ...(data?.crontab ?? [])], concurrency: config.concurrency, cronEnabled: async () => {
     await leaseTick();
     return holdsLease;
   } });
@@ -524,6 +529,14 @@ async function start(): Promise<void> {
       webSearch: (c) => webSearchFor(c.provider, c.apiKey),
     },
   });
+  data = await openLocalData({
+    pg,
+    directory,
+    dataDir: DATA_DIR,
+    pgDir: join(DATA_DIR, "pg"),
+    deviceName: () => DEVICE_NAME,
+    log: { info: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`), warn: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`) },
+  });
   const saved = (await pg.db.query<{ value: string }>("select value from climbos_local.settings where key = 'local_user'")).rows[0];
   user = saved ? (JSON.parse(saved.value) as LocalUser) : null;
 
@@ -538,7 +551,8 @@ async function start(): Promise<void> {
     currentUser: () => user,
     startupStatus: () => launch.detail ?? "Starting",
     localApi,
-    rpcOverrides: directory.rpc,
+    // Admin › Data's calls, and its wrapper round the Directory's erase (an erasure reaches every layer and is logged).
+    rpcOverrides: new Map([...directory.rpc, ...data.rpc]),
   });
 
   // Team sync: capture changes, find teammates on this network, and on first launch start or join a team.
@@ -597,6 +611,7 @@ async function shutdown(code: number): Promise<void> {
   await lan?.stop().catch(() => {});
   await jobs?.stop().catch(() => {});
   closeWorker?.();
+  data?.close();
   await directory?.close().catch(() => {});
   await helpers.stopAll();
   try {
