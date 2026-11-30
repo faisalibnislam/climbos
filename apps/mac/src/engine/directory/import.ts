@@ -102,7 +102,8 @@ export function left(ms: number): string {
 const STAGES = { read: "Reading rows", dedupe: "Removing duplicates", write: "Writing Parquet", finish: "Finishing" } as const;
 
 export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
-  const chunkBytes = deps.chunkBytes ?? 128 * 1024 * 1024;
+  // 64 MB: two chunks are in flight at once (one read, one normalised), so this keeps the memory of one 128 MB chunk.
+  const chunkBytes = deps.chunkBytes ?? 64 * 1024 * 1024;
   const every = deps.progressEveryMs ?? 500;
 
   return async (payload, helpers) => {
