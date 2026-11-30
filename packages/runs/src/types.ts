@@ -1,0 +1,431 @@
+// "Make it happen": the shared types of the run engine.
+//
+// A playbook (packages/plan/src/advisor/playbooks.ts) maps to a recipe: an
+// ordered list of typed actions from the action catalog (./actions). Recipes
+// and actions are code written by the climbOS team; the model only fills a
+// recipe's parameters (kinds of business, places, names, an email angle), and
+// those are validated and clamped by the recipe's own zod schema.
+//
+// Everything a run does to the workspace goes through RunServices, so the
+// worker implements it against the database and tests inject fakes.
+
+import type { z } from "zod";
+import type { Company } from "@climbos/leads";
+import type { ScoreProfile } from "@climbos/leads/score";
+
+// ---------------------------------------------------------------------------
+// Runs
+// ---------------------------------------------------------------------------
+
+/**
+ * draft: planned, waiting for the owner to check it and press Start.
+ * queued / running: on the worker. needs_input: paused for the owner mid-run.
+ * done / failed / cancelled: finished (credits settled). undone: "Undo this run".
+ */
+export type RunStatus = "draft" | "queued" | "running" | "needs_input" | "done" | "failed" | "cancelled" | "undone";
+
+export const RUN_STATUSES: readonly RunStatus[] = ["draft", "queued", "running", "needs_input", "done", "failed", "cancelled", "undone"];
+
+/** What the run screen and plan items show. */
+export type RunDisplayState = "planning" | "needs_input" | "running" | "waiting_approval" | "done" | "failed" | "cancelled" | "undone";
+
+// ---------------------------------------------------------------------------
+// Inputs the owner gives (rendered generically by the run screen)
+// ---------------------------------------------------------------------------
+
+export type InputKind =
+  /** One of `options` (radio). Value: string. */
+  | "choice"
+  /** Any of `options`, plus "+ add" when allowAdd. Value: string[]. */
+  | "multi"
+  /** Short text. Value: string. */
+  | "text"
+  /** Longer text. Value: string. */
+  | "longtext"
+  /** A whole number between min and max. Value: number. */
+  | "number"
+  /** Money the owner sets (ads, later playbooks). Value: whole minor units (cents). */
+  | "budget"
+  /** A CSV upload through the import flow. Value: FileInputValue. */
+  | "file"
+  /** A one-click connection (Gmail/Outlook, Shopify, Search Console…). Not stored in params. */
+  | "connection"
+  /** A date (YYYY-MM-DD). Value: string. */
+  | "date"
+  /** One decision per row (a deal, a client, a prospect). Value: Record<rowId, string>. */
+  | "rows";
+
+export type InputOption = { value: string; label: string; detail?: string };
+
+export type ConnectionProvider = "gmail" | "outlook" | "shopify" | "search_console";
+
+export type InputRow = { id: string; label: string; detail?: string };
+
+export type InputSpec = {
+  /** The top-level params key this input fills (connections use their own key). */
+  key: string;
+  kind: InputKind;
+  label: string;
+  help?: string;
+  required?: boolean;
+  /** The planner guessed this from the business profile or website: ask the owner to confirm. */
+  guessed?: boolean;
+  options?: InputOption[];
+  /** multi: the owner may add their own values. */
+  allowAdd?: boolean;
+  /** number and budget bounds; multi: most values. */
+  min?: number;
+  max?: number;
+  unit?: string;
+  /** budget: ISO currency. */
+  currency?: string;
+  /** file: what to upload. */
+  accept?: "csv";
+  /** connection: any one of these satisfies it. */
+  providers?: ConnectionProvider[];
+  /** rows: one line per thing, each with a choice of rowOptions, or a date when rowKind is "date". */
+  rows?: InputRow[];
+  rowOptions?: InputOption[];
+  rowKind?: "choice" | "date";
+  /** "plan" (before Start, the default) or "run" (the run pauses and asks). */
+  phase?: "plan" | "run";
+  /** Run-phase questions: the preselected answer. */
+  value?: unknown;
+};
+
+/** A CSV the owner uploaded for a run: held as a lead_import_batches row until the run imports it. */
+export type FileInputValue = {
+  batchId: string;
+  filename: string;
+  rows: number;
+  /** Header names, for picking a column. */
+  columns: string[];
+};
+
+// ---------------------------------------------------------------------------
+// Planning
+// ---------------------------------------------------------------------------
+
+export type PlanFacts = {
+  workspace: { id: string; name: string; slug: string };
+  profile: {
+    website: string | null;
+    businessModel: string | null;
+    offerings: string | null;
+    customers: string | null;
+    locations: string[];
+    goal: string | null;
+  };
+  /** Lead targets from Leads settings. */
+  leadTargets: { categories: string[]; locations: string[] };
+  /** Connected providers. */
+  connections: Partial<Record<ConnectionProvider, "connected" | "error">>;
+  /** The workspace uses its own AI key, so AI costs no credits. */
+  ownAiKey: boolean;
+  /** The recommendation the run comes from, when there is one. */
+  recommendation: { title: string; why: string; steps: string[]; question: string | null } | null;
+  /** The latest website audit's top fixes. */
+  auditItems: { title: string; why: string }[];
+  counts: { companies: number; contactsWithEmail: number; openDeals: number };
+};
+
+export type DealSummary = {
+  id: string;
+  title: string;
+  stage: "lead" | "qualified" | "booked" | "won" | "lost";
+  companyId: string | null;
+  companyName: string | null;
+  contactId: string | null;
+  contactName: string | null;
+  email: string | null;
+  idleDays: number;
+  /** expected_close_on, YYYY-MM-DD. */
+  closeOn: string | null;
+};
+
+export type ProspectSummary = {
+  companyId: string;
+  name: string;
+  website: string | null;
+  fitScore: number | null;
+  stage: DealSummary["stage"] | null;
+  enriched: boolean;
+  /** People with a usable work email. */
+  contactsWithEmail: number;
+};
+
+/** Read-only lookups a recipe may make while planning (the web implements them with the member's own session). */
+export interface PlanData {
+  /** Open deals with no change for at least idleDays, oldest first. */
+  stalledDeals(idleDays: number, limit: number): Promise<DealSummary[]>;
+  /** Companies by fit score, with their pipeline stage. */
+  prospects(limit: number): Promise<ProspectSummary[]>;
+  /** Won deals: current clients. */
+  clients(limit: number): Promise<DealSummary[]>;
+}
+
+export type PlanContext = { facts: PlanFacts; data: PlanData; now: Date };
+
+/** What the planner's model may fill for a recipe; the recipe merges and clamps it. */
+export type PlannerSpec<P> = {
+  schema: z.ZodType;
+  /** What to fill, in plain words, for the model. */
+  instructions: string;
+  /** Merges the model's (already checked) answer into the defaults. Returns the params and the keys it guessed. */
+  apply(answer: unknown, defaults: P): { params: P; guessed: string[] };
+};
+
+// ---------------------------------------------------------------------------
+// Steps and actions
+// ---------------------------------------------------------------------------
+
+export type StepSpec = {
+  /** Unique within the recipe; later steps read this step's output by it. */
+  id: string;
+  /** An action key from the catalog, e.g. "leads.find". */
+  action: string;
+  params: unknown;
+};
+
+export type Estimate = {
+  /** All credits the step may use. */
+  credits: number;
+  /** The part of `credits` that is AI (free on the workspace's own key). */
+  aiCredits: number;
+  seconds: number;
+  /** One plain line for the preview: what this step will do, with real numbers. */
+  text: string;
+  /** True when the step prepares messages or spending that wait in Approvals. */
+  approval?: boolean;
+  counts?: Record<string, number>;
+};
+
+export type EstimateContext = { facts: PlanFacts };
+
+/** Kinds of things a run makes, recorded as they are made so the run can be undone. */
+export type ItemKind =
+  | "list"
+  | "list_member"
+  | "company"
+  | "contact"
+  | "deal"
+  | "deal_stage"
+  | "outreach_batch"
+  | "partner"
+  | "referral_link"
+  | "merge"
+  | "fix_brief"
+  | "note";
+
+export type NewItem = {
+  kind: ItemKind;
+  /** The row id (or "list:company" for list_member). */
+  ref: string;
+  label: string;
+  /** Path under /app/<slug>, e.g. "leads/lists". */
+  link?: string;
+  /** What undo needs (e.g. the stage a deal was in). */
+  undo?: Record<string, unknown>;
+  /** False for things that can't be undone (merges, sent emails). Default true. */
+  reversible?: boolean;
+};
+
+/**
+ * A "fix brief": exact instructions for a change on a site the owner controls
+ * but climbOS can't edit (what, where, why, code), ready to email to their web
+ * person in one click. Later playbooks (pages, speed, search) produce these.
+ */
+export type FixBrief = {
+  title: string;
+  /** One sentence: why this matters. */
+  summary: string;
+  items: { what: string; where: string; why: string; snippet?: string; language?: string }[];
+};
+
+export type ActionResult<O> = {
+  output: O;
+  /** One plain line for the result: what was done, with real numbers. */
+  summary: string;
+  briefs?: FixBrief[];
+};
+
+/** Thrown by ctx.ask(): the run pauses for the owner, then this step runs again with the answer. */
+export class NeedInput extends Error {
+  override name = "NeedInput";
+  constructor(readonly spec: InputSpec) {
+    super(`Waiting for the owner: ${spec.label}`);
+  }
+}
+
+export type RunInfo = {
+  id: string;
+  workspaceId: string;
+  slug: string;
+  startedBy: string;
+  recommendationId: string | null;
+  /** A weekly repeat of an earlier run. */
+  scheduled: boolean;
+};
+
+export type ActionContext = {
+  run: RunInfo;
+  services: RunServices;
+  /** Earlier steps' outputs, by step id. */
+  outputs: Record<string, unknown>;
+  /** Answers the owner gave to mid-run questions, by input key. */
+  answers: Record<string, unknown>;
+  /** Records something the run made, at once (for undo and the result page). */
+  record(item: NewItem): Promise<void>;
+  /** Reports progress within this step (percent is of the step). */
+  progress(detail: string, percent?: number): void;
+  /** Pauses the run for the owner (throws NeedInput) unless `spec.key` was already answered; returns the answer. */
+  ask<T = unknown>(spec: InputSpec): T;
+  now(): Date;
+  signal?: AbortSignal;
+};
+
+export type ActionDef<P = unknown, O = unknown> = {
+  key: string;
+  /** What the action does, for the catalog docs. */
+  title: string;
+  /** Validates and clamps the step's params. */
+  params: z.ZodType<P>;
+  estimate(params: P, ctx: EstimateContext): Estimate;
+  run(params: P, ctx: ActionContext): Promise<ActionResult<O>>;
+};
+
+export type Recipe<P = Record<string, unknown>> = {
+  /** The playbook key, e.g. "build-nearby-business-list". */
+  key: string;
+  title: string;
+  /** Validates and clamps everything (owner edits, model answers, stored params). */
+  params: z.ZodType<P>;
+  /** Parameters without AI: from the profile, lead targets and the workspace's data. */
+  defaults(ctx: PlanContext): Promise<P>;
+  /** Re-reads the workspace after the owner changed something (e.g. a new idle threshold), keeping their choices. */
+  refresh?(params: P, ctx: PlanContext): Promise<P>;
+  planner?: PlannerSpec<P>;
+  /** What the run screen asks for and lets the owner change. */
+  inputs(params: P, facts: PlanFacts, guessed: readonly string[]): InputSpec[];
+  steps(params: P): StepSpec[];
+  /** Offer "Do this every week" on the result. */
+  repeatable?: boolean;
+  /** The params a weekly repeat runs with (e.g. only companies not already in leads). */
+  weekly?(params: P): P;
+  /** A guided checklist the owner ticks (no worker run): the fallback for playbooks without a recipe yet. */
+  checklist?: boolean;
+};
+
+// ---------------------------------------------------------------------------
+// Services: everything a run does to the workspace
+// ---------------------------------------------------------------------------
+
+export type CompanySummary = {
+  id: string;
+  name: string;
+  website: string | null;
+  domain: string | null;
+  category: string | null;
+  city: string | null;
+  fitScore: number | null;
+  enriched: boolean;
+  /** Has a phone, an email or a website (enrichment adds the rest). */
+  hasDetails: boolean;
+  contactsWithEmail: number;
+};
+
+export type BatchItem = { itemId: string; contactId: string; companyId: string | null; email: string; name: string | null; firstName: string | null; role: string | null };
+
+export type CompanyFacts = {
+  companyId: string;
+  name: string;
+  website: string | null;
+  category: string | null;
+  city: string | null;
+  /** Short, factual things climbOS knows: site title, tools they use, open roles, recent changes. */
+  facts: string[];
+};
+
+export type DraftInput = {
+  kind: "prospect" | "follow_up" | "check_in" | "partner_intro";
+  /** Who writes: the business. */
+  sender: { business: string; offerings: string | null; customers: string | null; website: string | null };
+  recipient: { firstName: string | null; role: string | null; company: CompanyFacts };
+  /** The owner's angle, in their words. */
+  angle: string;
+  /** Extra context: the deal's title, the renewal date, the referral link. */
+  extra?: Record<string, string>;
+};
+
+export type Draft = { subject: string; body: string; ai: boolean };
+
+export type DraftOutcome = { ok: true; draft: Draft } | { ok: false; reason: string; credits?: boolean };
+
+export interface LeadsService {
+  scoreProfile(): Promise<ScoreProfile>;
+  /** One map/web search (cached by the worker for 7 days). */
+  search(q: { category: string; place: string; limit: number }, onProgress?: (detail: string) => void): Promise<{ companies: Company[]; notice?: string }>;
+  /** Whether each candidate is already in the workspace's leads (same domain, or same name). */
+  existing(candidates: { domain: string | null; name: string }[]): Promise<boolean[]>;
+  /** Saves companies (skipping ones already there) and returns each row's company id and whether it was new. */
+  addCompanies(rows: Company[]): Promise<{ id: string; created: boolean }[]>;
+  /** A static list with that name (reused when it exists). */
+  list(name: string): Promise<{ id: string; created: boolean }>;
+  /** Adds companies to a list; returns the ones newly added. */
+  addToList(listId: string, companyIds: string[]): Promise<string[]>;
+  enrich(companyIds: string[], onProgress?: (done: number, total: number) => void): Promise<{ done: number; failed: number; skipped: number }>;
+  /** Re-scores companies from what is stored. */
+  rescore(companyIds: string[]): Promise<void>;
+  companies(ids: string[]): Promise<CompanySummary[]>;
+  /** Imports an uploaded CSV (lead_import_batches) as the run's owner. */
+  importBatch(batchId: string): Promise<{ importId: string; added: number; skipped: number; companyIds: string[]; contacts: { id: string; email: string | null; companyId: string | null }[] }>;
+  /** Merges sure duplicates (same domain, same email) that involve the given companies or contacts into the older row. */
+  mergeDuplicates(scope: { companyIds: string[]; contactIds: string[] }): Promise<{ keep: string; merged: string[]; kind: "company" | "contact"; label: string }[]>;
+}
+
+export interface PipelineService {
+  /** Companies (of those given) with an open deal (not won or lost). */
+  openDeals(companyIds: string[]): Promise<Set<string>>;
+  createDeals(rows: { companyId: string; contactId?: string | null; title: string }[]): Promise<{ id: string; companyId: string; title: string }[]>;
+  deals(ids: string[]): Promise<DealSummary[]>;
+  /** Moves a deal; returns the stage it was in, or null when it's gone. */
+  setStage(dealId: string, stage: DealSummary["stage"]): Promise<{ previous: DealSummary["stage"] } | null>;
+}
+
+export interface OutreachService {
+  /** The connected Gmail or Outlook mailbox, if any. */
+  mailbox(): Promise<{ provider: "gmail" | "outlook"; status: string; address: string | null } | null>;
+  /**
+   * A draft batch for these companies (one person each: the given contact, or
+   * the best one there), through create_outreach_batch so every safeguard
+   * applies. Null when nobody can be emailed.
+   */
+  createBatch(input: { name: string; companies: { companyId: string; contactId?: string | null }[] }): Promise<{ batchId: string; listId: string; items: BatchItem[] } | null>;
+  setSteps(batchId: string, steps: { subject: string; body: string }[]): Promise<void>;
+  /** A person's own first email; sendAfter holds it until then. */
+  setMessage(itemId: string, message: { subject: string; body: string }, sendAfter?: string | null): Promise<void>;
+  /** One approval for the whole batch. */
+  requestApproval(batchId: string): Promise<{ approvalId: string }>;
+  companyFacts(companyIds: string[]): Promise<CompanyFacts[]>;
+}
+
+export interface PartnersService {
+  createPartner(input: { name: string; email: string | null; website: string | null; niche: string | null; location: string | null }): Promise<{ id: string }>;
+  /** A tracked referral link for a partner; returns its code and public URL. */
+  createReferralLink(input: { partnerId: string; destination: string; label: string; prefix: string }): Promise<{ id: string; code: string; url: string }>;
+}
+
+export interface DraftService {
+  /** Writes one personal email with AI (paid from the run's reserved credits). */
+  draft(input: DraftInput): Promise<DraftOutcome>;
+}
+
+export type RunServices = {
+  leads: LeadsService;
+  pipeline: PipelineService;
+  outreach: OutreachService;
+  partners: PartnersService;
+  drafts: DraftService;
+  /** Who the business is (for emails). */
+  sender(): Promise<DraftInput["sender"]>;
+};

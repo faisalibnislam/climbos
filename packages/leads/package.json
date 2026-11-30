@@ -9,7 +9,8 @@
     "./csv": "./src/csv.ts",
     "./outreach": "./src/outreach.ts",
     "./directory": "./src/directory.ts",
-    "./form-d-options": "./src/form-d-options.ts"
+    "./form-d-options": "./src/form-d-options.ts",
+    "./score": "./src/score.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

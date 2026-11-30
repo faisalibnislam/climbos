@@ -1,0 +1,29 @@
+// The action catalog. Each module keeps its actions in its own file and adds
+// its list here; keys are "<module>.<verb>" and never change once used (runs
+// store them).
+
+import type { ActionDef } from "../types";
+import { commonActions } from "./common";
+import { leadsActions } from "./leads";
+import { outreachActions } from "./outreach";
+import { partnerActions } from "./partners";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyAction = ActionDef<any, any>;
+
+const ALL: readonly AnyAction[] = [...leadsActions, ...outreachActions, ...partnerActions, ...commonActions];
+
+export const ACTIONS: ReadonlyMap<string, AnyAction> = (() => {
+  const m = new Map<string, AnyAction>();
+  for (const a of ALL) {
+    if (m.has(a.key)) throw new Error(`Two actions use the key ${a.key}.`);
+    m.set(a.key, a);
+  }
+  return m;
+})();
+
+export function actionFor(key: string): AnyAction {
+  const a = ACTIONS.get(key);
+  if (!a) throw new Error(`Unknown action: ${key}.`);
+  return a;
+}
