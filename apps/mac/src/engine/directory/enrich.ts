@@ -46,7 +46,83 @@ export type LocalEnrichDeps = {
   concurrency?: number;
   progressEveryMs?: number;
   timeBudgetMs?: number;
+  /** Mailbox checks at once, across all domains (the verifier's own limit). */
+  verifierConcurrency?: number;
+  /** At least this long between two mailbox checks on the same mail domain (default 5 s). */
+  domainGapMs?: number;
 };
+
+/**
+ * Polite mailbox checks, like bulk_enrich: one at a time per mail domain with
+ * a gap between them, a global limit, and backing off when a server says
+ * "too many" (429, or a temporary 4xx SMTP refusal): the wait doubles for
+ * that domain each time, up to three tries.
+ */
+export class PoliteQueue {
+  private chains = new Map<string, Promise<unknown>>();
+  private last = new Map<string, number>();
+  private gapFor = new Map<string, number>();
+  private running = 0;
+  private waiting: (() => void)[] = [];
+  waitedMs = 0;
+
+  constructor(
+    private gapMs: number,
+    private concurrency: number,
+    private sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+  ) {}
+
+  private async slot(): Promise<() => void> {
+    if (this.running >= this.concurrency) await new Promise<void>((r) => this.waiting.push(r));
+    this.running++;
+    return () => {
+      this.running--;
+      this.waiting.shift()?.();
+    };
+  }
+
+  run<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.chains.get(key) ?? Promise.resolve();
+    const next = prev.then(async () => {
+      for (let attempt = 1; ; attempt++) {
+        const gap = this.gapFor.get(key) ?? this.gapMs;
+        const wait = Math.max(0, (this.last.get(key) ?? 0) + gap - Date.now());
+        if (wait > 0) {
+          this.waitedMs += wait;
+          await this.sleep(wait);
+        }
+        const release = await this.slot();
+        try {
+          return await fn();
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          if (attempt < 3 && /\b(429|421|450|451|452)\b|too many|rate limit|try again later|temporar/i.test(msg)) {
+            this.gapFor.set(key, Math.max(gap, this.gapMs, 1000) * 2);
+            continue;
+          }
+          throw e;
+        } finally {
+          this.last.set(key, Date.now());
+          release();
+        }
+      }
+    });
+    this.chains.set(key, next.catch(() => {}));
+    return next as Promise<T>;
+  }
+}
+
+/**
+ * ADAPTER: web searches for LinkedIn profiles. The shared, metered search
+ * service in packages/leads (counting every Serper/Brave/DataForSEO call
+ * against the cap) replaces the provider call here when it lands.
+ */
+export function meteredSearch(search: WebSearch, onCall: () => void): WebSearch {
+  return async (q) => {
+    onCall();
+    return search(q);
+  };
+}
 
 export type LocalEnrichProgress = {
   processed: number;
@@ -113,6 +189,7 @@ export function makeLocalDirectoryEnrich(deps: LocalEnrichDeps) {
   const batchSize = Math.min(Math.max(deps.batchSize ?? 500, 1), 5000);
   const concurrency = Math.min(Math.max(deps.concurrency ?? 16, 1), 64);
   const every = deps.progressEveryMs ?? 500;
+  const polite = () => new PoliteQueue(deps.domainGapMs ?? 5000, Math.min(Math.max(deps.verifierConcurrency ?? 4, 1), 32));
   const budgetMs = deps.timeBudgetMs ?? 6 * 3600_000;
   const db = deps.db;
   const model = deps.model;
@@ -191,10 +268,11 @@ export function makeLocalDirectoryEnrich(deps: LocalEnrichDeps) {
       let search: WebSearch | null = null;
       if (budget > 0) {
         const config = deps.loadSearch ? await deps.loadSearch() : null;
-        if (config && deps.webSearch) search = deps.webSearch(config);
+        if (config && deps.webSearch) search = meteredSearch(deps.webSearch(config), () => {});
         else if (!config) p.note = "No web search key is set up (Admin › API keys), so LinkedIn lookups were skipped.";
       }
       const mxCache: MxCache = new Map();
+      const queue = polite();
       const ds = job.dataset_id && UUID.test(job.dataset_id) ? job.dataset_id : null;
       while (p.processed < maxPeople) {
         if (stopped) return;
@@ -247,7 +325,9 @@ export function makeLocalDirectoryEnrich(deps: LocalEnrichDeps) {
           if (deps.reacher && (ch.status === "valid" || ch.status === "unknown")) {
             stage(2, "Checking mailboxes");
             try {
-              status = toDbStatus((await timed("reacher", () => deps.reacher!(person.email))).status);
+              // One check at a time per mail server, with a gap (the first MX host, else the domain).
+              const host = (ch.checks.mxHosts[0] ?? person.email.split("@")[1] ?? "").toLowerCase();
+              status = toDbStatus((await timed("reacher", () => queue.run(host, () => deps.reacher!(person.email)))).status);
               source = "reacher";
               verified = status === "valid";
             } catch {

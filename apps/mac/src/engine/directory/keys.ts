@@ -127,7 +127,6 @@ export class KeyIndexes {
     // The keys once, then one partitioned write per index (sorted by bucket so each bucket's file is written in one go).
     const tmp = join(this.root, `keys-${version}.parquet`);
     await c.run(`copy (select ix, k, id from ${keysSql(people)} where k is not null and length(k) <= 400) to ${lit(tmp)} (format parquet, compression zstd)`);
-    await c.run("set partitioned_write_max_open_files = 4096");
     const counts: Record<string, number> = {};
     let i = 0;
     for (const ix of INDEXES) {
@@ -160,8 +159,7 @@ export class KeyIndexes {
     const [n] = await rows<{ n: number }>(c, `select count(*) as n from read_parquet(${lit(tmp)})`);
     const counts = { ...m.rows };
     if (n!.n) {
-      await c.run("set partitioned_write_max_open_files = 4096");
-      for (const ix of INDEXES) {
+        for (const ix of INDEXES) {
         const [k] = await rows<{ n: number }>(c, `select count(*) as n from read_parquet(${lit(tmp)}) where ix = ${lit(ix)}`);
         if (!k!.n) continue;
         // A file name of its own in each bucket, next to the bucket's other files.

@@ -8,7 +8,7 @@ import { openLocalPg, type LocalPg } from "../local-supabase/pg";
 import { handleRest, type RestRequest } from "../local-supabase/rest";
 import { loadSchema, type SchemaCache } from "../local-supabase/schema";
 import { openDuck, rows, type Duck } from "./duck";
-import { makeLocalDirectoryEnrich, makeLocalDirectoryRebuild } from "./enrich";
+import { makeLocalDirectoryEnrich, makeLocalDirectoryRebuild, PoliteQueue } from "./enrich";
 import { makeLocalDirectoryImport, type ImportTask } from "./import";
 import { LOCAL_DIRECTORY_SQL } from "./index";
 import { DirectoryModel } from "./merged";
@@ -294,6 +294,7 @@ describe("enrichment on the merged records", () => {
       db: pg.db,
       model,
       progressEveryMs: 2,
+      domainGapMs: 0,
       checkEmail: async (email) => {
         await new Promise((r) => setTimeout(r, 2));
         return { email, status: email.startsWith("bad") ? "invalid" : "valid", reason: "test", checks: { syntax: true, disposable: false, role: false, mx: true, mxHosts: [] } };
@@ -384,5 +385,29 @@ describe("erasure", () => {
     expect((await pg.db.query("select 1 from public.directory_match_candidates where a_key = 'e:gone@erase.com' or b_key = 'e:gone@erase.com'")).rows).toEqual([]);
     // The other person stays.
     expect(await q("select count(*) as n from $people where email = 'gone2@erase.com'")).toEqual([{ n: 1 }]);
+  });
+});
+
+describe("polite mailbox checks", () => {
+  it("waits between checks on the same mail server, runs other servers alongside, and backs off when told to slow down", async () => {
+    const slept: number[] = [];
+    const q = new PoliteQueue(5000, 4, async (ms) => void slept.push(ms));
+    const order: string[] = [];
+    let tries = 0;
+    await Promise.all([
+      q.run("mx.acme.com", async () => order.push("acme 1")),
+      q.run("mx.acme.com", async () => order.push("acme 2")),
+      q.run("mx.other.com", async () => order.push("other 1")),
+      q.run("mx.busy.com", async () => {
+        if (++tries === 1) throw new Error("421 Too many connections, try again later");
+        order.push("busy");
+      }),
+    ]);
+    expect(order).toEqual(expect.arrayContaining(["acme 1", "acme 2", "other 1", "busy"]));
+    expect(order.indexOf("acme 1")).toBeLessThan(order.indexOf("acme 2"));
+    // The second acme check waited about 5 s; the busy server's retry waited longer (backed off).
+    expect(slept.some((ms) => ms > 4000 && ms <= 5000)).toBe(true);
+    expect(slept.some((ms) => ms > 5000)).toBe(true);
+    expect(tries).toBe(2);
   });
 });

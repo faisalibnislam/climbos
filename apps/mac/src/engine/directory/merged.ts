@@ -692,7 +692,8 @@ export class DirectoryModel {
         for (let i = 0; i < alias.length; i += 5000) await c.run(`insert into m_alias values ${alias.slice(i, i + 5000).map((a) => `(${a.id}, ${a.root})`).join(", ")}`);
         await this.allFieldChanges(c, new Map(alias.map((a) => [a.id, a.root])));
         const [{ n: srcRows }] = (await rows<{ n: number }>(c, `select count(*) as n from ${this.sourcesSql()}`)) as [{ n: number }];
-        const buckets = Math.max(1, Math.ceil(srcRows / 2_000_000));
+        // About 300k rows a batch, as the import's merge: the per-field aggregates hold text and don't spill well.
+        const buckets = Math.max(1, Math.ceil(srcRows / 300_000));
         mkdirSync(work, { recursive: true });
         const halt = () => !!opts.shouldStop?.();
         opts.onProgress("Reading source rows", `Sorting ${srcRows.toLocaleString("en-GB")} source rows into ${buckets} batches`, 5);
