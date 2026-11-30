@@ -76,7 +76,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
           ) : (
             <Banner>Viewers can see scoring but not change it.</Banner>
           )}
-          <Section title="How the score adds up" card>
+          <Section title="How the score adds up" card className="self-start">
             <ul className="flex flex-col gap-1.5">
               {(Object.keys(SCORE_WEIGHTS) as (keyof typeof SCORE_WEIGHTS)[]).map((k) => (
                 <li key={k} className="flex gap-2 text-meta">

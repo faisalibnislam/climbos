@@ -148,7 +148,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
                 <span className="tnum">Score {c.fit_score}</span>
               </Pill>
             ) : null}
-            <IntentBadge score={c.intent_score} reasons={c.intent_reasons} />
+            {c.intent_score !== null ? <IntentBadge score={c.intent_score} reasons={c.intent_reasons} /> : null}
           </>
         }
         actions={

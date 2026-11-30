@@ -31,16 +31,15 @@ export function Board({
   totals,
   canEdit,
   expanded,
-  moreHref,
-  lessHref,
+  base,
 }: {
   slug: string;
   deals: BoardDeal[];
   totals: StageTotal[];
   canEdit: boolean;
   expanded: string | null;
-  moreHref: (stage: string) => string;
-  lessHref: string;
+  /** The board's address: "Show all" adds ?stage=, "Show fewer" goes back to it. */
+  base: string;
 }) {
   const [shown, move] = useOptimistic(deals, (all, m: { id: string; stage: string }) => all.map((d) => (d.id === m.id ? { ...d, stage: m.stage } : d)));
   const [, start] = useTransition();
@@ -175,11 +174,11 @@ export function Board({
                 <p className="min-h-10 px-1.5 py-2 text-center text-meta text-fg-2">{dragging ? "Drop a deal here" : count ? "" : "No deals"}</p>
               ) : null}
               {hidden > 0 ? (
-                <Link href={moreHref(s.key)} scroll={false} className={buttonClass("ghost", "sm", "justify-center")}>
+                <Link href={`${base}?stage=${s.key}`} scroll={false} className={buttonClass("ghost", "sm", "justify-center")}>
                   Show all {count.toLocaleString("en-GB")}
                 </Link>
               ) : expanded === s.key ? (
-                <Link href={lessHref} scroll={false} className={buttonClass("ghost", "sm", "justify-center")}>
+                <Link href={base} scroll={false} className={buttonClass("ghost", "sm", "justify-center")}>
                   Show fewer
                 </Link>
               ) : null}

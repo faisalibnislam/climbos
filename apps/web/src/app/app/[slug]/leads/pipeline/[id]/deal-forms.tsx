@@ -128,7 +128,7 @@ export function StagePicker({ slug, id, stage }: { slug: string; id: string; sta
               role="radio"
               aria-checked={on}
               onClick={() => pick(s.key)}
-              className={buttonClass("secondary", "md", on ? "border-leaf bg-lime-soft text-fg hover:bg-lime-soft" : "")}
+              className={on ? buttonClass("ghost", "md", "border border-leaf bg-lime-soft text-fg hover:bg-lime-soft") : buttonClass("secondary")}
             >
               {s.label}
             </button>

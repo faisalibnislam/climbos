@@ -56,7 +56,7 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
           { label: "People", href: `${base}/contacts` },
         ]}
         title={name}
-        tags={<IntentBadge score={p.intent_score} reasons={p.intent_reasons} />}
+        tags={p.intent_score !== null ? <IntentBadge score={p.intent_score} reasons={p.intent_reasons} /> : null}
         description={p.role ?? undefined}
         actions={canErase ? <ErasePersonButton slug={slug} id={p.id} name={name} /> : null}
       />

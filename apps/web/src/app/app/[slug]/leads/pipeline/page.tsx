@@ -77,8 +77,7 @@ async function PipelineContent({ params, searchParams }: { params: Promise<{ slu
             totals={totals}
             canEdit={canEdit}
             expanded={expand}
-            moreHref={(stage) => `${base}?stage=${stage}`}
-            lessHref={base}
+            base={base}
           />
         </>
       ) : (
