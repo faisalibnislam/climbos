@@ -5,7 +5,7 @@ import { DayPicker, type Matcher } from "react-day-picker";
 import { addMonths, startOfMonth, todayIn } from "./dates";
 import { ChevronDown, ChevronLeft, ChevronRight } from "./glyphs";
 
-const MONTHS = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat("en-GB", { month: "short" }).format(new Date(2026, i, 1)));
+const MONTHS = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat("en-GB", { month: "long" }).format(new Date(2026, i, 1)).slice(0, 3));
 const quietButton =
   "inline-flex h-7 items-center rounded-chip px-2 text-[13px] text-fg-2 outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-leaf/40 disabled:pointer-events-none disabled:opacity-40";
 const navButton =
