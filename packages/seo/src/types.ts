@@ -90,4 +90,9 @@ export type PageSpeedOptions = {
   strategy?: "mobile" | "desktop";
   apiKey?: string;
   fetch?: typeof fetch;
+  /**
+   * Give up after this long (default 90 s, fine on the worker). Inline audits
+   * in a 60 s web function pass about 15 s so they finish in time.
+   */
+  timeoutMs?: number;
 };

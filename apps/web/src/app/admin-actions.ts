@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { expireAfterAdminWrite } from "@/lib/platform-cache";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { seal } from "@/lib/secrets";
 import type { FormState } from "@/app/actions";
@@ -31,6 +32,8 @@ async function run(fn: string, args: Record<string, unknown>, ok: string): Promi
   if (error) {
     return { error: error.code && READABLE.has(error.code) ? error.message : "That didn't work. Please try again." };
   }
+  // Settings and platform keys are cached for customer pages (lib/platform-cache.ts): expire them now.
+  expireAfterAdminWrite(fn);
   refresh();
   return { ok };
 }
@@ -194,6 +197,7 @@ export async function saveAllSendingLimits(_: FormState, fd: FormData): Promise<
   for (const [fn, args] of steps) {
     const { error } = await supabase.rpc(fn, args);
     if (error) return { error: error.code && READABLE.has(error.code) ? error.message : "That didn't work. Please try again." };
+    expireAfterAdminWrite(fn);
   }
   refresh();
   return { ok: "Limits saved. They apply to every workspace." };

@@ -9,9 +9,9 @@ import { IconLock } from "./icons";
 
 /** Shows children only to platform staff; everyone else sees the no-access page. */
 export async function AdminGate({ children }: { children: ReactNode }) {
-  const user = await currentUser();
+  // Both at once: the user is checked locally, and the role is cached for the request.
+  const [user, role] = await Promise.all([currentUser(), adminRole()]);
   if (!user) redirect("/sign-in?next=/admin");
-  const role = await adminRole();
   if (role) return <>{children}</>;
   const canClaim = await canClaimAdmin();
   return (

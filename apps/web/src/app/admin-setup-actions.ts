@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { expireAfterAdminWrite } from "@/lib/platform-cache";
 import { checkWebhookUrl } from "@climbos/webhooks";
 import { API_SCOPES, WEBHOOK_EVENTS } from "@/lib/api/spec";
 import { isOwnKeyProvider, last4, OWN_KEY_PROVIDERS, verifyAiKey } from "@/lib/ai-features";
@@ -277,6 +278,7 @@ export async function saveSendingLimits(_: SetupState, fd: FormData): Promise<Se
   ] as const) {
     const { error } = await rpc("admin_set_setting", { key_in: key, value_in: value });
     if (error) return failed(error);
+    expireAfterAdminWrite("admin_set_setting");
   }
   refresh();
   return { ok: "Limits saved. They apply to every workspace." };

@@ -15,7 +15,7 @@ import "server-only";
 // Polar's OpenAPI spec (https://api.polar.sh/openapi.json) and webhook docs
 // (https://polar.sh/docs/integrate/webhooks/delivery).
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { createAdminClient } from "./supabase/admin";
+import { platformSettings } from "./platform-cache";
 import { PLANS, TOPUP_PACKS, type PaidPlanId, type TopupPack } from "./plans";
 
 // ---------------------------------------------------------------------------
@@ -66,15 +66,9 @@ export function buildProductMap(env: Record<string, string | undefined>, setting
   return map;
 }
 
-/** The product map for this server. Reads platform_settings with the service-role client when it can. */
+/** The product map for this server. The `polar_products` setting comes through the platform cache. */
 export async function productMap(): Promise<ProductMap> {
-  let setting: unknown;
-  const admin = createAdminClient();
-  if (admin) {
-    const { data } = await admin.from("platform_settings").select("value").eq("key", "polar_products").maybeSingle();
-    setting = data?.value;
-  }
-  return buildProductMap(process.env, setting);
+  return buildProductMap(process.env, (await platformSettings()).polar_products);
 }
 
 export function planForProduct(map: ProductMap, productId: string | null | undefined): PaidPlanId | undefined {

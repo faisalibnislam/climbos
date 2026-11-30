@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { JOURNEY_TEMPLATES } from "@climbos/messaging";
 import { senderDefaults, validTimeZone } from "@/lib/business-profile";
+import { platformSettings } from "@/lib/platform-cache";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { audienceJson } from "@climbos/runs";
@@ -34,10 +35,9 @@ function dbError(message: string | undefined, fallback: string): string {
   return fallback;
 }
 
-/** The platform's default quiet hours (platform_settings), or 21:00 to 08:00. */
-async function defaultQuietHours(supabase: Awaited<ReturnType<typeof createClient>>): Promise<{ start: number; end: number }> {
-  const { data } = await supabase.rpc("platform_defaults");
-  const q = (data as { quiet_hours_default?: { start?: unknown; end?: unknown } } | null)?.quiet_hours_default;
+/** The platform's default quiet hours (platform_settings, through the platform cache), or 21:00 to 08:00. */
+async function defaultQuietHours(): Promise<{ start: number; end: number }> {
+  const q = (await platformSettings()).quiet_hours_default as { start?: unknown; end?: unknown } | null | undefined;
   const hour = (v: unknown, d: number) => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 23 ? v : d);
   return { start: hour(q?.start, 21), end: hour(q?.end, 8) };
 }
@@ -52,7 +52,7 @@ export async function createJourney(_: FormState, fd: FormData): Promise<FormSta
   const user = await currentUser();
   const supabase = await createClient();
   // New journeys start from the business profile's sender details and the platform's default quiet hours.
-  const [profile, quiet] = await Promise.all([senderDefaults(supabase, ws.id), defaultQuietHours(supabase)]);
+  const [profile, quiet] = await Promise.all([senderDefaults(supabase, ws.id), defaultQuietHours()]);
   const browserTz = s(fd, "timezone", 64);
   const timezone = profile.time_zone || (validTimeZone(browserTz) ? browserTz : "Europe/London");
   const { data: j, error } = await supabase

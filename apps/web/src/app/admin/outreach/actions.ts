@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { expireAfterAdminWrite } from "@/lib/platform-cache";
 import { bridgeTokenProblem, bridgeUrlProblem } from "@climbos/leads/outreach";
 import type { FormState } from "@/app/actions";
 import { seal } from "@/lib/secrets";
@@ -37,6 +38,8 @@ async function run(fn: string, args: Record<string, unknown>, ok: string): Promi
   const supabase = await createClient();
   const { error } = await supabase.rpc(fn, args);
   if (error) return { error: error.code && READABLE.has(error.code) ? error.message : "That didn't work. Please try again." };
+  // Limits are cached for customer pages (lib/platform-cache.ts): expire them now.
+  expireAfterAdminWrite(fn);
   refresh();
   return { ok };
 }

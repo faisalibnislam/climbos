@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { runAiWith, type AiRunOutcome, type AiRunResult, type LanguageModel, type ModelTier, type Provider } from "@climbos/plan/ai";
 import { AI_FEATURES, DEFAULT_DAILY_CAP, OWN_KEY_PROVIDERS, failureMessage, pickOwnKey, type AiFeature, type OwnKeyProvider } from "@/lib/ai-features";
 import { open } from "@/lib/secrets";
+import { activePlatformProviders } from "@/lib/platform-cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -28,25 +29,25 @@ const PLATFORM_PROVIDERS = ["anthropic", "openai"] as const;
 
 /** Which key a run would use, without decrypting anything. */
 export async function aiAccess(supabase: Supabase, workspaceId: string): Promise<AiAccess> {
-  const { data: owned } = await supabase
-    .from("connections")
-    .select("id, provider, settings, status")
-    .eq("workspace_id", workspaceId)
-    .in("provider", Object.keys(OWN_KEY_PROVIDERS))
-    .eq("status", "connected");
+  // The workspace's own keys and the (cached, platform-wide) active providers, together.
+  const [{ data: owned }, active] = await Promise.all([
+    supabase
+      .from("connections")
+      .select("id, provider, settings, status")
+      .eq("workspace_id", workspaceId)
+      .in("provider", Object.keys(OWN_KEY_PROVIDERS))
+      .eq("status", "connected"),
+    activePlatformProviders(),
+  ]);
   // A workspace normally has one own key; if it has both, Anthropic's is used, every time.
   const own = pickOwnKey(owned ?? []);
   if (own) {
     const p = own.provider as OwnKeyProvider;
     return { kind: "own", provider: OWN_KEY_PROVIDERS[p].provider, connectionId: own.id, last4: (own.settings as { last4?: string } | null)?.last4 ?? null, label: OWN_KEY_PROVIDERS[p].label };
   }
-  const admin = createAdminClient();
-  if (admin) {
-    const { data } = await admin.from("platform_secrets").select("provider").eq("active", true).in("provider", [...PLATFORM_PROVIDERS]);
-    const have = new Set((data ?? []).map((r) => r.provider as string));
-    const p = PLATFORM_PROVIDERS.find((x) => have.has(x));
-    if (p) return { kind: "included", provider: p };
-  }
+  // Which providers have an active platform key comes from lib/platform-cache (no read per request).
+  const p = PLATFORM_PROVIDERS.find((x) => active.includes(x));
+  if (p) return { kind: "included", provider: p };
   if (process.env.AI_GATEWAY_API_KEY?.trim()) return { kind: "included", provider: "gateway" };
   return { kind: "off" };
 }

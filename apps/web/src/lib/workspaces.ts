@@ -14,12 +14,14 @@ export const myWorkspaces = cache(async (): Promise<(Workspace & { role: Role })
   const user = await currentUser();
   if (!user) return [];
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("workspace_members")
     // The logo rides along (business_profiles is one row per workspace) so the switcher needs no extra query.
     .select("role, created_at, workspaces(id, name, slug, plan, business_profiles(logo_path))")
     .eq("user_id", user.id)
     .order("created_at");
+  // A failed read must not look like "no workspaces" (that sends people to onboarding): the error view catches it.
+  if (error) throw new Error(`Couldn't load your workspaces (${error.code ?? "unknown"}).`);
   return (data ?? []).flatMap((row) => {
     const ws = row.workspaces as unknown as (Omit<Workspace, "logo_path"> & { business_profiles?: { logo_path: string | null } | { logo_path: string | null }[] | null }) | null;
     if (!ws) return [];

@@ -10,7 +10,7 @@ import { isCrawlableUrl } from "./url-policy";
 export const PAGESPEED_ENDPOINT =
   "https://www.googleapis.com/pagespeedonline/v5/runPagespeed";
 /** PSI runs a full Lighthouse pass; a minute is normal for slow sites. */
-const PAGESPEED_TIMEOUT_MS = 90_000;
+export const PAGESPEED_TIMEOUT_MS = 90_000;
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object"
@@ -85,7 +85,7 @@ export async function pageSpeed(
   const fetchImpl = opts.fetch ?? globalThis.fetch.bind(globalThis);
   const response = await fetchImpl(`${PAGESPEED_ENDPOINT}?${query}`, {
     headers: { accept: "application/json" },
-    signal: AbortSignal.timeout(PAGESPEED_TIMEOUT_MS),
+    signal: AbortSignal.timeout(opts.timeoutMs ?? PAGESPEED_TIMEOUT_MS),
   });
   let body: unknown = null;
   try {

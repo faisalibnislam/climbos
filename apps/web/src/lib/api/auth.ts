@@ -8,8 +8,9 @@ import { API_SCOPES, type Scope } from "./spec";
 // Authenticates public API and MCP requests by workspace API key.
 //
 // The key from "Authorization: Bearer cos_..." is hashed (SHA-256) and looked
-// up with resolve_api_key(); the database compares hashes through a unique
-// index, so the raw key is never compared byte by byte and never stored.
+// up with authenticate_api_key(), which also counts the request. The database
+// compares hashes through a unique index, so the raw key is never compared
+// byte by byte and never stored.
 // Every query afterwards uses the service-role client and is filtered to the
 // key's workspace by the caller (lib/api/service.ts). Workspace ids sent by
 // the client are never used.
@@ -43,6 +44,32 @@ export function requireScope(ctx: Pick<ApiContext, "scopes">, scope: Scope): voi
 
 type Resolved = { key_id: string; workspace_id: string; workspace_slug: string; scopes: string[]; rate_limit: number };
 type Hit = { allowed: boolean; hits: number; max: number; reset_at: string };
+type Authenticated = Resolved & { allowed: boolean; hits: number; max_hits: number; reset_at: string };
+
+const MISSING_FUNCTION = new Set(["PGRST202", "42883"]);
+
+/**
+ * The key and this request's rate-limit hit, in one round trip
+ * (authenticate_api_key, migration 20261130272000). Before that migration is
+ * applied it falls back to resolve_api_key plus api_rate_limit_hit.
+ */
+async function resolveAndCount(db: SupabaseClient, hash: string): Promise<{ row: Resolved; hit: Hit | undefined } | null> {
+  const one = await db.rpc("authenticate_api_key", { hash });
+  if (!one.error) {
+    const r = (one.data as Authenticated[] | null)?.[0];
+    if (!r) return null;
+    return { row: r, hit: { allowed: r.allowed, hits: r.hits, max: r.max_hits, reset_at: r.reset_at } };
+  }
+  if (!MISSING_FUNCTION.has(one.error.code ?? "")) throw new ApiError(503, "unavailable", "Couldn't check the API key. Try again shortly.");
+
+  const { data, error } = await db.rpc("resolve_api_key", { hash });
+  if (error) throw new ApiError(503, "unavailable", "Couldn't check the API key. Try again shortly.");
+  const row = (data as Resolved[] | null)?.[0];
+  if (!row) return null;
+  const { data: hitRows, error: hitError } = await db.rpc("api_rate_limit_hit", { key: row.key_id });
+  if (hitError) throw new ApiError(503, "unavailable", "Couldn't check the rate limit. Try again shortly.");
+  return { row, hit: (hitRows as Hit[] | null)?.[0] };
+}
 
 /** Resolves the request's key and counts the request. Throws ApiError (401, 429, 503). */
 export async function authenticate(request: Request): Promise<ApiContext> {
@@ -54,14 +81,9 @@ export async function authenticate(request: Request): Promise<ApiContext> {
   const db = createAdminClient();
   if (!db) throw new ApiError(503, "unavailable", "The API isn't configured on this server.");
 
-  const { data, error } = await db.rpc("resolve_api_key", { hash: hashApiKey(key) });
-  if (error) throw new ApiError(503, "unavailable", "Couldn't check the API key. Try again shortly.");
-  const row = (data as Resolved[] | null)?.[0];
-  if (!row) throw new ApiError(401, "unauthorized", "That API key isn't valid, was revoked or has expired.");
-
-  const { data: hitRows, error: hitError } = await db.rpc("api_rate_limit_hit", { key: row.key_id });
-  if (hitError) throw new ApiError(503, "unavailable", "Couldn't check the rate limit. Try again shortly.");
-  const hit = (hitRows as Hit[] | null)?.[0];
+  const found = await resolveAndCount(db, hashApiKey(key));
+  if (!found) throw new ApiError(401, "unauthorized", "That API key isn't valid, was revoked or has expired.");
+  const { row, hit } = found;
   const reset = hit ? Math.ceil(new Date(hit.reset_at).getTime() / 1000) : Math.ceil(Date.now() / 1000) + 60;
   const rate = { limit: hit?.max ?? row.rate_limit, remaining: Math.max(0, (hit?.max ?? 0) - (hit?.hits ?? 0)), reset };
   if (!hit?.allowed) {
