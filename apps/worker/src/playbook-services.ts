@@ -11,18 +11,21 @@ import { randomBytes } from "node:crypto";
 import type { Company } from "@climbos/leads";
 import { hostOf, politeMap, scoreStoredCompany, type StoredCompany } from "@climbos/leads";
 import { looksLikeInjection } from "@climbos/plan/ai";
-import type { BatchItem, CompanyFacts, CompanySummary, DealSummary, DraftService, RunServices } from "@climbos/runs";
+import type { BatchItem, CompanyFacts, CompanySummary, CopyService, DealSummary, DraftService, RunServices } from "@climbos/runs";
 import type { Database, Queryable } from "./db";
 import { enrichOneCompany, loadPaidBudget, type EnrichDeps } from "./tasks/enrich-company";
 import { searchCached, type LeadSearchDeps } from "./tasks/lead-search";
 import { loadProfile } from "./tasks/rescore";
 import { BULK_CONCURRENCY, BULK_DOMAIN_GAP_MS } from "./tasks/bulk-enrich";
+import { contentServices } from "./playbook-services-content";
 
 export type PlaybookServiceDeps = {
   db: Database;
   leads: Omit<LeadSearchDeps, "db">;
   enrich: Omit<EnrichDeps, "db">;
   drafts: DraftService;
+  /** AI copy for the content, ads, experiments and insights playbooks (posts, replies, offers). */
+  copy?: CopyService;
   /** The app's public address, for referral links (APP_URL). */
   appUrl: string;
   /** Enrichment politeness (tests set these to zero). */
@@ -397,6 +400,7 @@ export function playbookServices(deps: PlaybookServiceDeps, run: RunIdentity): R
     },
 
     drafts: deps.drafts,
+    ...contentServices({ db, ...(deps.copy ? { copy: deps.copy } : {}) }, run),
 
     async sender() {
       const r = (

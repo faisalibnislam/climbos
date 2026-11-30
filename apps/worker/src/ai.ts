@@ -7,8 +7,8 @@
 // Keys are opened only when a run starts and never logged.
 
 import { createModel, runAiWith, type AiKeyChoice, type AiRunPorts, type CreateModelOptions, type LanguageModel, type ModelTier } from "@climbos/plan/ai";
-import { draftEmail } from "@climbos/runs/ai";
-import type { DraftInput, DraftOutcome, DraftService } from "@climbos/runs";
+import { draftEmail, writeCopy } from "@climbos/runs/ai";
+import type { CopyInput, CopyOutcome, CopyService, DraftInput, DraftOutcome, DraftService } from "@climbos/runs";
 import type { Database } from "./db";
 import { open, parseKey } from "./secrets";
 
@@ -140,6 +140,41 @@ export function makeRunDrafter(opts: WorkerAiOptions & { runId: string; workspac
         },
       );
       if (result.ok) return { ok: true, draft: result.output };
+      if (refusedForCredits) creditsGone = true;
+      return { ok: false, reason: result.error, ...(refusedForCredits ? { credits: true } : {}) };
+    },
+  };
+}
+
+/** Writes posts, story intros, review replies and offer headlines for a run: one AI run (one credit, playbook_draft) per piece, paid from the reservation. */
+export function makeRunWriter(opts: WorkerAiOptions & { runId: string; workspaceId: string; tier?: ModelTier }): CopyService {
+  const ports = playbookAiPorts(opts);
+  let creditsGone = false;
+  return {
+    async write(input: CopyInput): Promise<CopyOutcome> {
+      if (creditsGone) return { ok: false, reason: "The credits reserved for this run are used up.", credits: true };
+      let refusedForCredits = false;
+      const result = await runAiWith(
+        {
+          ...ports,
+          start: async (run) => {
+            const r = await ports.start(run);
+            if ("error" in r && /reserved for this run are used up|Not enough credits/i.test(r.error)) refusedForCredits = true;
+            return r;
+          },
+        },
+        {
+          feature: "playbook_draft",
+          target: `${input.kind}:${input.topic}`.slice(0, 200),
+          tier: opts.tier ?? "analysis",
+          messages: { ...MESSAGES, off: "AI isn't set up for this workspace, so this was written from a template.", failure: () => "The AI copy didn't pass climbOS's checks." },
+          call: async (model) => {
+            const c = await writeCopy(input, model);
+            return c.ok ? { ok: true, output: c.copy, usage: c.usage } : { ok: false, reason: c.reason, usage: c.usage, failure: c.failure };
+          },
+        },
+      );
+      if (result.ok) return { ok: true, copy: result.output };
       if (refusedForCredits) creditsGone = true;
       return { ok: false, reason: result.error, ...(refusedForCredits ? { credits: true } : {}) };
     },
