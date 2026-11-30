@@ -36,6 +36,12 @@ Ported:
   (licence text in packages/leads/LICENSE-leadgen). Adapted into packages/leads/src from
   leadgen/sources.py: the NPI registry source (npi.ts), the Socrata and ArcGIS licence
   sources and their column mapping (licences.ts), and the US state table (us-states.ts).
+- Signal Prospector, MIT, Copyright (c) 2026 thomasproject-stack, https://github.com/thomasproject-stack/signal-prospector
+  (licence text in packages/leads/LICENSE-signal-prospector). Adapted into packages/leads/src/intent: from
+  prospector/icp.py the explainable scorer (strength x step recency decay, best + 0.35 second + 0.12 third,
+  100 x (0.55 signal + 0.45 fit), missing evidence neutral) in score.ts and its SQL mirror in
+  supabase/migrations/20261130260000_intent.sql; from prospector/signals/base.py the detector contract and
+  the per-kind default strengths (kinds.ts); from tests/test_scoring.py the scoring test cases.
 
 Included data:
 - AFINN-165 sentiment lexicon by Finn Årup Nielsen, from the afinn-165 package 2.0.2, MIT,
