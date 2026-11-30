@@ -63,7 +63,8 @@ export function contentSecurityPolicy(env: Env, opts: { frameAncestors?: string 
     `form-action ${forms.join(" ")}`,
     `frame-ancestors ${opts.frameAncestors ?? "'none'"}`,
   ];
-  if (!dev) directives.push("upgrade-insecure-requests");
+  // The Mac app serves this over plain http on 127.0.0.1; WebKit would upgrade its own files to https and fail.
+  if (!dev && env.NEXT_PUBLIC_CLIMBOS_LOCAL !== "1") directives.push("upgrade-insecure-requests");
   return directives.join("; ");
 }
 
@@ -77,8 +78,8 @@ export function securityHeaders(env: Env, opts: { frameAncestors?: string } = {}
     { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" },
     { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   ];
-  // Two years, all subdomains. Not sent in development (plain http).
-  if (env.NODE_ENV !== "development") {
+  // Two years, all subdomains. Not sent in development or the Mac app (plain http on this computer).
+  if (env.NODE_ENV !== "development" && env.NEXT_PUBLIC_CLIMBOS_LOCAL !== "1") {
     headers.push({ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" });
   }
   return headers;

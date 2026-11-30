@@ -1,0 +1,86 @@
+import { PGlite } from "@electric-sql/pglite";
+import { afterEach, describe, expect, it } from "vitest";
+import { cronMatches, JobRunner, parseCrontab } from "./jobs";
+
+const quiet = { info: () => {}, warn: () => {}, error: () => {} };
+let runner: JobRunner | null = null;
+afterEach(async () => {
+  await runner?.stop(500);
+  runner = null;
+});
+
+const until = async (check: () => Promise<boolean> | boolean, ms = 5000) => {
+  const t0 = Date.now();
+  while (!(await check())) {
+    if (Date.now() - t0 > ms) throw new Error("timed out");
+    await new Promise((r) => setTimeout(r, 20));
+  }
+};
+
+describe("crontab", () => {
+  it("reads Graphile Worker lines and matches minutes", () => {
+    const [every5, nightly] = parseCrontab(["*/5 * * * * sweep_job_requests ?max=1&queue=maintenance&jobKey=cron_sweep&jobKeyMode=preserve_run_at", "17 3 * * * worker_cleanup ?queue=maintenance"]);
+    expect(every5).toMatchObject({ task: "sweep_job_requests", queue: "maintenance", jobKey: "cron_sweep", max: 1, preserve: true });
+    expect(cronMatches(every5!, new Date(2026, 10, 30, 14, 35))).toBe(true);
+    expect(cronMatches(every5!, new Date(2026, 10, 30, 14, 36))).toBe(false);
+    expect(cronMatches(nightly!, new Date(2026, 10, 30, 3, 17))).toBe(true);
+    expect(cronMatches(nightly!, new Date(2026, 10, 30, 4, 17))).toBe(false);
+  });
+});
+
+describe("job runner", () => {
+  it("runs jobs queued through graphile_worker.add_job, retries failures, and runs a queue one at a time", async () => {
+    const db = await PGlite.create();
+    const seen: string[] = [];
+    let concurrentInQueue = 0;
+    let maxConcurrent = 0;
+    let flakyTries = 0;
+    runner = new JobRunner(
+      db,
+      {
+        hello: (p) => {
+          seen.push(`hello:${(p as { n: number }).n}`);
+        },
+        slow: async () => {
+          concurrentInQueue++;
+          maxConcurrent = Math.max(maxConcurrent, concurrentInQueue);
+          await new Promise((r) => setTimeout(r, 50));
+          concurrentInQueue--;
+          seen.push("slow");
+        },
+        flaky: () => {
+          flakyTries++;
+          if (flakyTries === 1) throw new Error("first try fails");
+          seen.push("flaky ok");
+        },
+      },
+      quiet,
+    );
+    await runner.start();
+    await db.query("select graphile_worker.add_job(identifier => 'hello', payload => '{\"n\": 1}'::json)");
+    for (let i = 0; i < 3; i++) await db.query("select graphile_worker.add_job(identifier => 'slow', queue_name => 'one_at_a_time')");
+    await db.query("select graphile_worker.add_job(identifier => 'flaky', max_attempts => 3)");
+    await until(() => seen.includes("hello:1") && seen.filter((s) => s === "slow").length === 3);
+    expect(maxConcurrent).toBe(1);
+
+    // The failed job waits e^1 ≈ 3 s; make it due now instead of waiting.
+    await until(async () => (await db.query<{ n: number }>("select count(*)::int as n from graphile_worker.local_jobs where last_error = 'first try fails'")).rows[0]!.n === 1);
+    await db.query("update graphile_worker.local_jobs set run_at = now() where task_identifier = 'flaky'");
+    await runner.add("hello", { n: 2 });
+    await until(() => seen.includes("flaky ok") && seen.includes("hello:2"));
+    expect(flakyTries).toBe(2);
+    const left = await db.query<{ n: number }>("select count(*)::int as n from graphile_worker.local_jobs");
+    expect(left.rows[0]!.n).toBe(0);
+  });
+
+  it("keeps one job per job key and preserves its time when asked", async () => {
+    const db = await PGlite.create();
+    runner = new JobRunner(db, {}, quiet);
+    await runner.start();
+    await runner.stop(100);
+    await db.query("select graphile_worker.add_job(identifier => 'x', job_key => 'k', run_at => now() + interval '1 hour')");
+    await db.query("select graphile_worker.add_job(identifier => 'x', job_key => 'k', run_at => now() + interval '2 hours', job_key_mode => 'preserve_run_at')");
+    const r = await db.query<{ n: number; later: boolean }>("select count(*)::int as n, bool_and(run_at < now() + interval '90 minutes') as later from graphile_worker.local_jobs");
+    expect(r.rows[0]).toEqual({ n: 1, later: true });
+  });
+});

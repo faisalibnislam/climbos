@@ -1,4 +1,5 @@
 import { NextResponse, connection } from "next/server";
+import { supabaseUrl } from "@/lib/supabase/env";
 
 // GET /api/health for Uptime Kuma and Vercel checks: 200 when the app runs
 // and Supabase answers, 503 otherwise. It returns no versions, keys or error
@@ -13,7 +14,7 @@ const TIMEOUT_MS = 3_000;
 let last: { at: number; ok: boolean } | null = null;
 
 async function databaseAnswers(): Promise<boolean> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = supabaseUrl();
   const secret = process.env.SUPABASE_SECRET_KEY;
   const publishable = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !(secret || publishable)) return false;

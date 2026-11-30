@@ -1,3 +1,4 @@
+import { publicStorageBase } from "@/lib/supabase/env";
 // Personal settings shared by server and browser code
 // (supabase/migrations/20261130190000_user_settings.sql).
 
@@ -55,9 +56,9 @@ export type Person = { full_name?: string | null; email?: string | null; avatar_
 /** A photo to show: an uploaded one (public bucket), else the Google one, else none. */
 export function avatarSrc(p: Person | null | undefined): string | null {
   if (!p) return null;
-  const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (p.avatar_path && base) {
-    return `${base.replace(/\/$/, "")}/storage/v1/object/public/${AVATAR_BUCKET}/${p.avatar_path.split("/").map(encodeURIComponent).join("/")}`;
+  const base = publicStorageBase();
+  if (p.avatar_path && base !== undefined) {
+    return `${base}/storage/v1/object/public/${AVATAR_BUCKET}/${p.avatar_path.split("/").map(encodeURIComponent).join("/")}`;
   }
   return p.avatar_url && /^https:\/\//.test(p.avatar_url) ? p.avatar_url : null;
 }

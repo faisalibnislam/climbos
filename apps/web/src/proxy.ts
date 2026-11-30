@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { PATH_HEADER } from "@/lib/request-path";
 import { APP_PAUSED, isPausedPath } from "@/lib/site-mode";
+import { supabaseUrl } from "@/lib/supabase/env";
 
 // Keeps the Supabase session fresh on every request and sends signed-out
 // visitors from the app to the sign-in page. This is an optimistic check only:
@@ -22,7 +23,7 @@ export async function proxy(request: NextRequest) {
     home.search = "";
     return NextResponse.redirect(home);
   }
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = supabaseUrl();
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) return NextResponse.next({ request });
 

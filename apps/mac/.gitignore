@@ -2,3 +2,5 @@ dist/
 dist-engine/
 src-tauri/target/
 src-tauri/gen/
+dist-web/
+migrations/

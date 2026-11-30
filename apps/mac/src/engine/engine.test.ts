@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { MAX_RETRY_MS, retryDelayMs } from "./backoff";
-import { LATEST_SCHEMA_VERSION, openWorkspaceDb } from "./db";
 import { HelperRegistry } from "./helpers";
 import type { SyncState } from "./protocol";
 import { serveRpc } from "./rpc";
@@ -20,25 +19,6 @@ describe("retry waits", () => {
     expect(retryDelayMs(1, 0)).toBe(800);
     expect(retryDelayMs(1, 0.999999)).toBe(1200);
     expect(retryDelayMs(10, 0.999999)).toBe(MAX_RETRY_MS);
-  });
-});
-
-describe("workspace database", () => {
-  it("migrates, stores meta and counts pending and refused changes", () => {
-    const ws = openWorkspaceDb(":memory:");
-    const v = ws.db.prepare("select max(version) as v from schema_version").get() as { v: number };
-    expect(v.v).toBe(LATEST_SCHEMA_VERSION);
-    ws.setMeta("device", "mac-1");
-    ws.setMeta("device", "mac-2");
-    expect(ws.getMeta("device")).toBe("mac-2");
-    const add = ws.db.prepare("insert into outbox (idempotency_key, kind, payload, created_at, rejected_reason) values (?, 'note', '{}', 0, ?)");
-    add.run("a", null);
-    add.run("b", null);
-    add.run("c", "Only owners can approve spend");
-    expect(ws.pendingChanges()).toBe(2);
-    expect(ws.rejectedChanges()).toBe(1);
-    expect(() => add.run("a", null)).toThrow();
-    ws.close();
   });
 });
 

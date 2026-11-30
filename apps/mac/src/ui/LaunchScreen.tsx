@@ -1,37 +1,57 @@
 import { useEffect, useState } from "react";
-import type { LaunchStep } from "../engine/protocol";
+import type { LaunchProgress } from "../engine/protocol";
 
-// Shown only when the engine isn't ready within about 400 ms; after 10 s it
-// says what it's waiting on and offers Retry (docs/Plan.md 10.4c).
+// Shown while climbOS starts (only when that takes longer than 400 ms): a
+// progress bar and, always, what's happening and what's slow. After 10 s it
+// offers Retry (docs/Plan.md 10.4c; owner rule: every wait over 0.5 s shows
+// a bar with details).
 
-const STEPS: { step: LaunchStep; text: string }[] = [
-  { step: "starting", text: "Starting climbOS" },
-  { step: "opening_workspace", text: "Opening your workspace" },
-  { step: "ready", text: "Ready" },
-];
+const TITLES: Record<LaunchProgress["step"], string> = {
+  starting: "Starting climbOS",
+  opening_workspace: "Opening your workspace",
+  updating_database: "Updating your database",
+  starting_web: "Starting climbOS",
+  needs_user: "Welcome to climbOS",
+  ready: "Opening climbOS",
+};
 
-export function LaunchScreen({ step, stopped, onRetry }: { step: LaunchStep; stopped: boolean; onRetry: () => void }) {
+export function LaunchScreen({ progress, error, onRetry }: { progress: LaunchProgress; error: string | null; onRetry: () => void }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     setSlow(false);
     const t = setTimeout(() => setSlow(true), 10_000);
     return () => clearTimeout(t);
-  }, [step]);
+  }, [progress.step]);
 
-  const index = STEPS.findIndex((s) => s.step === step);
-  const percent = Math.round(((index + 1) / STEPS.length) * 100);
-  const text = stopped ? "climbOS's engine stopped" : (STEPS[index]?.text ?? "Starting climbOS");
+  const determinate = progress.total !== undefined && progress.total > 0;
+  const percent = determinate ? Math.round(((progress.done ?? 0) / progress.total!) * 100) : null;
+  const title = error ? "climbOS ran into a problem" : TITLES[progress.step];
 
   return (
     <div className="flex h-full flex-col items-center justify-center bg-shell">
-      <div className="w-72">
-        <p className="text-title text-fg">{text}</p>
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-line-2" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={text}>
-          <div className="h-full rounded-full bg-pine transition-[width] duration-300" style={{ width: `${stopped ? 100 : percent}%` }} />
+      <div className="w-80">
+        <p className="text-title text-fg">{title}</p>
+        <div
+          className="mt-3 h-1.5 overflow-hidden rounded-full bg-line-2"
+          role="progressbar"
+          aria-label={title}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent ?? undefined}
+        >
+          {percent !== null ? (
+            <div className="h-full rounded-full bg-pine transition-[width] duration-300" style={{ width: `${Math.max(4, percent)}%` }} />
+          ) : (
+            <div className="h-full w-2/5 animate-[launch-slide_1.2s_ease-in-out_infinite] rounded-full bg-pine" />
+          )}
         </div>
-        {(slow || stopped) && (
+        <p className="mt-2 text-meta text-fg-2">
+          {error ?? progress.detail ?? "Starting"}
+          {determinate && !error ? ` · ${progress.done} of ${progress.total}` : ""}
+        </p>
+        {(slow || error) && (
           <div className="mt-4">
-            <p className="text-meta text-fg-2">{stopped ? "Your changes are saved on this Mac." : "This is taking longer than usual. Still waiting on the engine."}</p>
+            {!error && <p className="text-meta text-fg-2">This is taking longer than usual.</p>}
             <button type="button" onClick={onRetry} className="mt-3 inline-flex h-8 items-center rounded-control bg-lime px-3 text-ui font-medium text-lime-ink hover:bg-lime-hover">
               Retry
             </button>

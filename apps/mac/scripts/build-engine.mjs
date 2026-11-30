@@ -1,5 +1,10 @@
-// Bundles the engine (src/engine/main.ts and the packages it imports) into one
-// file that the Tauri shell runs with Node. `--watch` rebuilds on change.
+// Bundles the engine (src/engine/main.ts, plus the worker and packages it
+// imports) into dist-engine/main.mjs, which the Tauri shell runs with Node.
+// Packages that load files from beside themselves (PGlite's WebAssembly,
+// DuckDB's native binary) aren't bundled; they're copied into
+// dist-engine/node_modules. `--watch` rebuilds on change.
+import { cpSync, existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { context, build } from "esbuild";
 
 const options = {
@@ -13,11 +18,45 @@ const options = {
   // Lets bundled CommonJS dependencies call require().
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   logLevel: "info",
+  external: ["@electric-sql/pglite", "@electric-sql/pglite/*", "@duckdb/*"],
 };
 
+/** The package folder for `name`, found the way code in `fromFile`'s folder would find it (exports may hide package.json). */
+function pkgDir(fromFile, name) {
+  let dir = dirname(realpathSync(fromFile));
+  for (;;) {
+    const candidate = join(dir, "node_modules", name);
+    if (existsSync(join(candidate, "package.json")) && JSON.parse(readFileSync(join(candidate, "package.json"), "utf8")).name === name) return realpathSync(candidate);
+    const up = dirname(dir);
+    if (up === dir) throw new Error(`Couldn't find ${name} from ${fromFile}`);
+    dir = up;
+  }
+}
+
+function copyExternals() {
+  const here = join(process.cwd(), "package.json");
+  const worker = join(process.cwd(), "..", "worker", "package.json");
+  const duckApi = pkgDir(worker, "@duckdb/node-api");
+  const duckBindings = pkgDir(join(duckApi, "package.json"), "@duckdb/node-bindings");
+  const platform = `@duckdb/node-bindings-${process.platform}-${process.arch}`;
+  const copies = [
+    ["@electric-sql/pglite", pkgDir(here, "@electric-sql/pglite")],
+    ["@duckdb/node-api", duckApi],
+    ["@duckdb/node-bindings", duckBindings],
+    [platform, pkgDir(join(duckBindings, "package.json"), platform)],
+  ];
+  for (const [name, src] of copies) {
+    const dest = join("dist-engine", "node_modules", name);
+    rmSync(dest, { recursive: true, force: true });
+    cpSync(src, dest, { recursive: true, dereference: true });
+  }
+}
+
 if (process.argv.includes("--watch")) {
+  copyExternals();
   const ctx = await context(options);
   await ctx.watch();
 } else {
   await build(options);
+  copyExternals();
 }

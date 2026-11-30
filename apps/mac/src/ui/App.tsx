@@ -1,47 +1,49 @@
-import { useCallback, useEffect, useState } from "react";
-import type { EngineStatus, LaunchStep, SyncState } from "../engine/protocol";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { LaunchProgress } from "../engine/protocol";
 import { onEngineEvent, onEngineExit, request, restartEngine, startEngineClient } from "./engine-client";
 import { LaunchScreen } from "./LaunchScreen";
-import { SyncIndicator } from "./SyncIndicator";
+
+// The window's first page: it follows the engine's start-up, asks once who's
+// using this computer, then opens the web app (served by the engine on
+// 127.0.0.1) already signed in. From then on the window shows the web app.
 
 const LAUNCH_SCREEN_AFTER_MS = 400;
 
-function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 ** 2) return `${(n / 1024).toFixed(0)} KB`;
-  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`;
-  return `${(n / 1024 ** 3).toFixed(2)} GB`;
-}
-
 export function App() {
-  const [step, setStep] = useState<LaunchStep>("starting");
-  const [status, setStatus] = useState<EngineStatus | null>(null);
-  const [sync, setSync] = useState<SyncState>({ kind: "not_set_up", pending: 0 });
-  const [stopped, setStopped] = useState(false);
+  const [progress, setProgress] = useState<LaunchProgress>({ step: "starting", detail: "Starting the engine" });
+  const [error, setError] = useState<string | null>(null);
   const [showLaunch, setShowLaunch] = useState(false);
+  const opening = useRef(false);
 
-  const refresh = useCallback(() => {
-    request<EngineStatus>("status").then(setStatus, () => {});
+  const open = useCallback(async () => {
+    if (opening.current) return;
+    opening.current = true;
+    try {
+      const url = await request<string>("launch.url");
+      window.location.replace(url);
+    } catch (e) {
+      opening.current = false;
+      setError(e instanceof Error ? e.message : String(e));
+    }
   }, []);
 
   useEffect(() => {
     startEngineClient();
     const offEvent = onEngineEvent((e) => {
-      if (e.event === "launch") setStep(e.step);
-      if (e.event === "ready") {
-        setStep("ready");
-        setStatus(e.status);
-        setStopped(false);
+      if (e.event === "launch") {
+        const { event: _e, ...p } = e;
+        setProgress(p);
+        if (p.step === "ready") void open();
       }
-      if (e.event === "sync") setSync(e.state);
+      if (e.event === "ready") void open();
+      if (e.event === "error") setError(e.message);
     });
-    const offExit = onEngineExit(() => setStopped(true));
-    // The engine may have become ready before this page loaded.
-    request<EngineStatus>("status").then(
-      (s) => {
-        setStatus(s);
-        setStep("ready");
-        request<SyncState>("sync.state").then(setSync, () => {});
+    const offExit = onEngineExit(() => setError("climbOS's engine stopped. Your work is saved on this computer."));
+    // The engine may already be further along than this page.
+    request<LaunchProgress>("launch").then(
+      (p) => {
+        setProgress(p);
+        if (p.step === "ready") void open();
       },
       () => {},
     );
@@ -51,65 +53,62 @@ export function App() {
       offExit();
       clearTimeout(t);
     };
-  }, []);
+  }, [open]);
 
-  const retryLaunch = () => {
-    setStopped(false);
-    setStep("starting");
+  const retry = () => {
+    setError(null);
+    opening.current = false;
+    setProgress({ step: "starting", detail: "Restarting the engine" });
     void restartEngine();
   };
 
-  if (step !== "ready" || stopped) {
-    return showLaunch || stopped ? <LaunchScreen step={step} stopped={stopped} onRetry={retryLaunch} /> : <div className="h-full bg-shell" />;
-  }
+  if (progress.step === "needs_user" && !error) return <WhoIsThis />;
+  if (!showLaunch && !error) return <div className="h-full bg-shell" />;
+  return <LaunchScreen progress={progress} error={error} onRetry={retry} />;
+}
 
+function WhoIsThis() {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setProblem(null);
+    try {
+      await request("user.set", { name, email });
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  };
+
+  const input = "h-10 w-full rounded-control border border-line-2 bg-surface px-3 text-body text-fg outline-none focus:border-pine";
   return (
-    <div className="flex h-full bg-shell">
-      <aside className="flex w-60 shrink-0 flex-col bg-sidebar">
-        <div className="px-4 pt-4 pb-3 text-title text-fg">climbOS</div>
-        <nav aria-label="Main" className="flex flex-col gap-0.5 px-2">
-          <a aria-current="page" className="flex h-8 items-center rounded-control bg-hover px-2 text-ui text-fg">
-            Overview
-          </a>
-        </nav>
-        <div className="mt-auto border-t border-line p-2">
-          <SyncIndicator
-            state={sync}
-            status={status}
-            onRetry={() => {
-              request<SyncState>("sync.retry").then(setSync, () => {});
-            }}
-          />
-        </div>
-      </aside>
-      <main className="m-2 ml-0 flex-1 overflow-auto rounded-panel border border-line bg-surface">
-        <div className="mx-auto max-w-3xl px-8 py-8">
-          <h1 className="text-page-title text-fg">Overview</h1>
-          <p className="mt-1 text-body text-fg-2">climbOS for Mac is being built; areas appear here as they're ported.</p>
-          <section className="mt-6 rounded-card border border-line bg-surface-2 p-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-section-title text-fg">This Mac</h2>
-              <button type="button" onClick={refresh} className="h-7 rounded-control px-2 text-meta text-fg-2 hover:bg-hover hover:text-fg">
-                Refresh
-              </button>
-            </div>
-            {status && (
-              <dl className="mt-3 grid grid-cols-[10rem_1fr] gap-y-2 text-ui">
-                <dt className="text-fg-2">Version</dt>
-                <dd className="text-fg">{status.version}</dd>
-                <dt className="text-fg-2">Data folder</dt>
-                <dd className="truncate font-mono text-code text-fg">{status.dataDir}</dd>
-                <dt className="text-fg-2">Database</dt>
-                <dd className="text-fg tabular-nums">{formatBytes(status.databaseBytes)}</dd>
-                <dt className="text-fg-2">Changes waiting</dt>
-                <dd className="text-fg tabular-nums">{status.pendingChanges.toLocaleString("en-US")}</dd>
-                <dt className="text-fg-2">Helpers running</dt>
-                <dd className="text-fg tabular-nums">{status.helpers.length}</dd>
-              </dl>
-            )}
-          </section>
-        </div>
-      </main>
+    <div className="flex h-full items-center justify-center bg-shell">
+      <form onSubmit={submit} className="w-80 rounded-panel border border-line bg-surface p-6 shadow-sm">
+        <p className="text-title text-fg">Welcome to climbOS</p>
+        <p className="mt-1 text-meta text-fg-2">Who's using this computer? Your team sees this name on your work.</p>
+        <label className="mt-4 block text-ui text-fg">
+          Name
+          <input className={`${input} mt-1`} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" autoFocus />
+        </label>
+        <label className="mt-3 block text-ui text-fg">
+          Work email
+          <input className={`${input} mt-1`} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" inputMode="email" />
+        </label>
+        {problem && <p className="mt-3 text-meta text-red">{problem}</p>}
+        <button type="submit" disabled={busy} className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-control bg-lime text-ui font-medium text-lime-ink hover:bg-lime-hover disabled:opacity-60">
+          {busy ? "Opening climbOS…" : "Continue"}
+        </button>
+        {busy && (
+          <div className="mt-3 h-1 overflow-hidden rounded-full bg-line-2" role="progressbar" aria-label="Opening climbOS">
+            <div className="h-full w-2/5 animate-[launch-slide_1.2s_ease-in-out_infinite] rounded-full bg-pine" />
+          </div>
+        )}
+      </form>
     </div>
   );
 }

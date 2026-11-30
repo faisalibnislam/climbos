@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { supabaseUrl } from "./env";
 
 /**
  * A service-role Supabase client for server jobs (the journey send runner,
@@ -8,7 +9,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
  * Returns null when SUPABASE_SECRET_KEY isn't set.
  */
 export function createAdminClient(): SupabaseClient | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = supabaseUrl();
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!url || !key) return null;
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });

@@ -34,3 +34,17 @@ describe("security headers", () => {
     expect(editor.headers.find((h) => h.key === "Content-Security-Policy")?.value).toContain("frame-ancestors 'self'");
   });
 });
+
+describe("security headers in the Mac app build", () => {
+  const local = { NODE_ENV: "production", NEXT_PUBLIC_CLIMBOS_LOCAL: "1" };
+
+  it("doesn't upgrade requests to https or send HSTS (the app serves plain http on 127.0.0.1)", () => {
+    expect(contentSecurityPolicy(local)).not.toContain("upgrade-insecure-requests");
+    expect(securityHeaders(local).map((h) => h.key)).not.toContain("Strict-Transport-Security");
+  });
+
+  it("still does on the website", () => {
+    expect(contentSecurityPolicy({ NODE_ENV: "production" })).toContain("upgrade-insecure-requests");
+    expect(securityHeaders({ NODE_ENV: "production" }).map((h) => h.key)).toContain("Strict-Transport-Security");
+  });
+});

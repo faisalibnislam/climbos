@@ -1,3 +1,4 @@
+import { publicStorageBase } from "@/lib/supabase/env";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // The business profile's sender defaults (supabase/migrations/
@@ -50,9 +51,9 @@ export async function loadProfile(supabase: SupabaseClient, workspaceId: string)
 
 /** The public address of an uploaded logo (brand-assets is a public bucket). */
 export function logoUrl(path: string | null | undefined): string | null {
-  const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (!path || !base) return null;
-  return `${base.replace(/\/$/, "")}/storage/v1/object/public/${BRAND_BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`;
+  const base = publicStorageBase();
+  if (!path || base === undefined) return null;
+  return `${base}/storage/v1/object/public/${BRAND_BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`;
 }
 
 /** "#AABBCC" or "abc" → "#aabbcc"; anything else → null. */

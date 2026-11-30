@@ -14,7 +14,12 @@ export type SyncState =
   | { kind: "update_required"; minimum: string }
   | { kind: "signed_out" };
 
-export type LaunchStep = "starting" | "opening_workspace" | "ready";
+export type LaunchStep = "starting" | "opening_workspace" | "updating_database" | "starting_web" | "needs_user" | "ready";
+
+/** What launch is doing right now, for the launch screen's bar and details (owner rule: always say what's slow). */
+export type LaunchProgress = { step: LaunchStep; detail?: string; done?: number; total?: number };
+
+export type LocalUser = { id: string; email: string; name: string };
 
 export type EngineStatus = {
   version: string;
@@ -24,10 +29,12 @@ export type EngineStatus = {
   pendingChanges: number;
   startedAt: number;
   helpers: { name: string; pid: number; startedAt: number }[];
+  baseUrl: string | null;
+  user: LocalUser | null;
 };
 
 export type EngineEvent =
-  | { event: "launch"; step: LaunchStep }
+  | ({ event: "launch" } & LaunchProgress)
   | { event: "ready"; status: EngineStatus }
   | { event: "sync"; state: SyncState }
   | { event: "error"; message: string };

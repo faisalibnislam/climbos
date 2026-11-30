@@ -41,15 +41,16 @@ fn node_path() -> PathBuf {
     "node".into()
 }
 
+/// The engine inside the app's resources; development runs without bundled
+/// resources fall back to the source tree.
 fn engine_script(app: &AppHandle) -> PathBuf {
-    if cfg!(debug_assertions) {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../dist-engine/main.mjs")
-    } else {
-        app.path()
-            .resource_dir()
-            .expect("the app's resource folder")
-            .join("dist-engine/main.mjs")
-    }
+    let bundled = app
+        .path()
+        .resource_dir()
+        .map(|d| d.join("dist-engine/main.mjs"))
+        .ok()
+        .filter(|p| p.exists());
+    bundled.unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../dist-engine/main.mjs"))
 }
 
 fn start_engine(app: &AppHandle) -> Result<(), String> {

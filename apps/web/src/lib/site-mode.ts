@@ -7,7 +7,8 @@
 // (/t), unsubscribe links (/u, which must keep working after a send), and
 // provider webhooks (/api/webhooks, so bounces and complaints still reach the
 // suppression list). Set to false to bring the app back.
-export const APP_PAUSED = true;
+// The Mac app's build (NEXT_PUBLIC_CLIMBOS_LOCAL=1) is the full app.
+export const APP_PAUSED = process.env.NEXT_PUBLIC_CLIMBOS_LOCAL !== "1";
 
 const PAUSED_PREFIXES = ["/app", "/admin", "/onboarding", "/invite", "/workspaces", "/sign-in", "/auth", "/docs", "/api/v1", "/api/mcp", "/api/search", "/api/connections", "/api/admin"];
 
