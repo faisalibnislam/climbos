@@ -1,0 +1,28 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+/* The same design tokens as the web app (DESIGN.md); moves to a shared package when screens are ported. */
+@import "../../../web/src/app/globals.css";
+@source "../";
+
+:root {
+  --font-inter: "Inter Variable";
+  --font-mono-face: "JetBrains Mono Variable";
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+
+/* Text people may want to copy (paths, versions, errors). */
+.selectable {
+  -webkit-user-select: text;
+  user-select: text;
+}

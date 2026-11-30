@@ -63,6 +63,8 @@ Still to build:
 
 ## Change log
 
+- 2026-11-30 — Mac app foundation in `apps/mac` (Tauri 2.12 shell, Node engine over stdio, SQLite via `node:sqlite`, sync state machine with 1–60 s retry and Retry now, sync indicator with details panel, launch screen after 400 ms with Retry after 10 s, helper process groups stopped on quit and crash leftovers stopped on next launch). Checked in a debug `.app`: window renders, details panel opens, Quit leaves no app or engine process. 12 tests in `apps/mac/src`. Not done: bundled Node, Sparkle, signing and notarization, Cloudflare sync, ported areas.
+
 - 2026-11-30 — Paused the web app: landing site only (`site-mode.ts`, proxy redirects app pages to `/` and answers 404 on the app's API; header and menu drop Sign in). Tests: `site-mode.test.ts`, `proxy.test.ts`.
 
 - 2026-11-30 — Plan 10.18: Cloudflare cost estimate from the current pricing pages: about $7–22 a month (typically about $10) for 2–5 people and 300M contacts; Workers Paid $5 base, R2 storage the main variable.

@@ -1,0 +1,43 @@
+// Messages between the app (Tauri shell and UI) and the engine process.
+// One JSON object per line on the engine's stdin and stdout; no local port is
+// opened (docs/Plan.md 10.4b). Shared by the engine and the UI (types only).
+
+/** What the sync indicator shows (docs/Plan.md 10.5). */
+export type SyncState =
+  /** No sync service configured yet: everything is saved on this Mac. */
+  | { kind: "not_set_up"; pending: number }
+  | { kind: "synced"; at: number }
+  | { kind: "syncing"; done: number; total: number; label: string }
+  | { kind: "offline"; pending: number }
+  | { kind: "retrying"; pending: number; attempt: number; nextAt: number; lastError: string }
+  | { kind: "attention"; rejected: number; reason: string }
+  | { kind: "update_required"; minimum: string }
+  | { kind: "signed_out" };
+
+export type LaunchStep = "starting" | "opening_workspace" | "ready";
+
+export type EngineStatus = {
+  version: string;
+  dataDir: string;
+  databasePath: string;
+  databaseBytes: number;
+  pendingChanges: number;
+  startedAt: number;
+  helpers: { name: string; pid: number; startedAt: number }[];
+};
+
+export type EngineEvent =
+  | { event: "launch"; step: LaunchStep }
+  | { event: "ready"; status: EngineStatus }
+  | { event: "sync"; state: SyncState }
+  | { event: "error"; message: string };
+
+export type EngineRequest = { id: number; method: string; params?: unknown };
+export type EngineResponse = { id: number; result?: unknown; error?: string };
+
+/** Anything the engine writes to stdout. */
+export type EngineMessage = EngineEvent | EngineResponse;
+
+export function isResponse(m: EngineMessage): m is EngineResponse {
+  return "id" in m;
+}
