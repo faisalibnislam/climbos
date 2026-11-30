@@ -57,7 +57,7 @@ export type InputKind =
 
 export type InputOption = { value: string; label: string; detail?: string };
 
-export type ConnectionProvider = "gmail" | "outlook" | "shopify" | "search_console";
+export type ConnectionProvider = "gmail" | "outlook" | "shopify" | "search_console" | "woocommerce" | "stripe";
 
 export type InputRow = { id: string; label: string; detail?: string };
 
@@ -162,6 +162,10 @@ export interface PlanData {
   prospects(limit: number): Promise<ProspectSummary[]>;
   /** Won deals: current clients. */
   clients(limit: number): Promise<DealSummary[]>;
+  /** Landing pages, the website audit and feedback quotes (pages recipes). Optional: absent means none. */
+  pages?: PagesPlanData;
+  /** The connected store's synced numbers (money recipes). */
+  money?: MoneyPlanData;
 }
 
 export type PlanContext = { facts: PlanFacts; data: PlanData; now: Date };
@@ -215,7 +219,9 @@ export type ItemKind =
   | "referral_link"
   | "merge"
   | "fix_brief"
-  | "note";
+  | "note"
+  /** A new draft of a climbOS landing page (ref: the playbook_page_drafts id that keeps the old draft). */
+  | "page_draft";
 
 export type NewItem = {
   kind: ItemKind;
@@ -426,6 +432,115 @@ export type RunServices = {
   outreach: OutreachService;
   partners: PartnersService;
   drafts: DraftService;
+  /** climbOS landing pages and the owner's own website (pages recipes). */
+  pages: PagesService;
+  /** The connected store, read-only (money recipes). */
+  commerce: CommerceService;
   /** Who the business is (for emails). */
   sender(): Promise<DraftInput["sender"]>;
 };
+
+// ---------------------------------------------------------------------------
+// Pages and Money (src/actions/pages.ts, src/actions/money.ts)
+// ---------------------------------------------------------------------------
+
+/** One Puck block: { type, props } with props.id unique in the page. */
+export type PuckBlock = { type: string; props: Record<string, unknown> };
+/** A Puck document as landing_pages.data stores it. */
+export type PuckData = { root: { props?: Record<string, unknown> } & Record<string, unknown>; content: PuckBlock[]; zones?: Record<string, PuckBlock[]> };
+
+export type LandingPage = {
+  id: string;
+  title: string;
+  slug: string;
+  status: "draft" | "published";
+  /** The draft being edited (what a run changes). */
+  data: PuckData;
+  /** Visits in the last 30 days. */
+  views30: number;
+};
+
+/** A page of the owner's own website, from the latest audit. */
+export type SitePage = { url: string; title: string | null; h1: string | null; words: number };
+export type SiteAuditSummary = { url: string; at: string; pages: SitePage[] };
+
+/** A customer's words from Customer insights (feedback). */
+export type FeedbackQuote = { id: string; text: string; author: string | null; rating: number | null; source: string; at: string };
+
+/** What climbOS read on one page of the owner's site (read-only fetch). */
+export type SitePageElements = {
+  url: string;
+  ok: boolean;
+  /** Why it couldn't be read, when !ok. */
+  problem?: string;
+  title: string | null;
+  h1: string | null;
+  forms: { fields: { name: string; label: string; type: string; required: boolean }[]; submit: string | null }[];
+  /** Buttons and links that ask the visitor to act ("Book now"), in page order. */
+  actions: { text: string; href: string | null }[];
+  /** Prices written on the page ("$250", "from £40"). */
+  prices: string[];
+  /** Quotes or reviews shown on the page. */
+  quotes: number;
+};
+
+export interface PagesPlanData {
+  /** climbOS landing pages, most visited first, with their draft content. */
+  landing(limit: number): Promise<LandingPage[]>;
+  /** The latest finished website audit, or null. */
+  audit(): Promise<SiteAuditSummary | null>;
+  /** Good feedback (4 stars or more, or unrated) short enough to quote, newest first. */
+  quotes(limit: number): Promise<FeedbackQuote[]>;
+}
+
+export interface PagesService {
+  landing(ids: string[]): Promise<LandingPage[]>;
+  /** Saves a new draft of the page; the live page doesn't change. The old draft is kept for undo (the returned id). */
+  saveDraft(pageId: string, data: PuckData): Promise<{ draftId: string }>;
+  /** request_page_publish: one approval per page. */
+  requestPublish(pageId: string): Promise<{ ok: true; approvalId: string } | { ok: false; reason: string }>;
+  /** Reads pages of the owner's website (read-only, public addresses only). */
+  inspect(urls: string[]): Promise<SitePageElements[]>;
+  quotes(ids: string[]): Promise<FeedbackQuote[]>;
+}
+
+export type StoreProvider = "shopify" | "woocommerce" | "stripe";
+
+/** The connected store's synced numbers (connection settings and daily facts). */
+export type StoreSummary = {
+  provider: StoreProvider;
+  label: string;
+  currency: string | null;
+  syncedAt: string | null;
+  /** Last 90 days of daily facts. */
+  orders90: number;
+  revenue90: number;
+  discounts90: number;
+  shipping90: number;
+  /** Average order value from the last sync (gross, before tax). */
+  aov: number | null;
+  pairs: { a: string; b: string; titleA: string; titleB: string; orders: number; lift: number }[];
+};
+
+export interface MoneyPlanData {
+  store(): Promise<StoreSummary | null>;
+}
+
+/** One sale, without personal data (customer is an opaque key). */
+export type OrderLite = {
+  createdAt: string;
+  currency: string;
+  subtotal: number;
+  discounts: number;
+  shipping: number;
+  tax: number;
+  total: number;
+  customer: string | null;
+  lines: { productId: string; title: string; quantity: number; unitPrice: number }[];
+};
+
+export interface CommerceService {
+  store(): Promise<StoreSummary | null>;
+  /** The store's sales of the last `days` days, read live and read-only. */
+  orders(days: number): Promise<{ ok: true; orders: OrderLite[]; partial: boolean } | { ok: false; reason: string }>;
+}
