@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { createClient, currentUser } from "@/lib/supabase/server";
+import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 import type { FormState } from "@/app/actions";
 
 // Staff: climbOS Directory datasets, imports, enrichment and erasure. The
@@ -81,7 +82,12 @@ export async function deleteDataset(_: FormState, fd: FormData): Promise<FormSta
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("admin_directory_delete_dataset", { dataset_in: id });
   if (error) return { error: readable(error) };
-  const r = data as { file_path: string | null; people_removed: number; people_kept: number };
+  const r = data as { file_path: string | null; people_removed: number; people_kept: number; job_id?: string };
+  // The Mac app deletes in the background (a job with its own progress bar).
+  if (CLIMBOS_LOCAL && r.job_id) {
+    refresh();
+    return { ok: "Deleting in the background. Its progress shows under Recent jobs." };
+  }
   if (r.file_path) await supabase.storage.from(BUCKET).remove([r.file_path]);
   refresh();
   return { ok: `Deleted. ${r.people_removed.toLocaleString("en-GB")} people removed; ${r.people_kept.toLocaleString("en-GB")} also in other datasets kept.` };

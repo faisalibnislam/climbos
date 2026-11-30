@@ -335,5 +335,5 @@ create table if not exists climbos_local.directory_applied (change_id uuid prima
 create index if not exists directory_applied_key_idx on climbos_local.directory_applied (record_key);
 
 alter table public.directory_jobs drop constraint if exists directory_jobs_kind_check;
-alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_rebuild'));
+alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete', 'directory_rebuild'));
 `;

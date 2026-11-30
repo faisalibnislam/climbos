@@ -113,7 +113,8 @@ describe("climbos_directory_search", () => {
   it("include means any of, exclude means none of; ranges and bands narrow by company", async () => {
     expect(names(await search({ person: { titles: { include: ["chief", "vp"] } } }))).toEqual(["Amy Ash", "Ben Birch", "Kit Kale"]);
     expect(names(await search({ person: { titles: { include: ["chief", "vp"], exclude: ["financial"] } } }))).toEqual(["Amy Ash", "Ben Birch"]);
-    expect(names(await search({ person: { seniority: ["owner"] } }))).toEqual(["Fay Fir"]);
+    expect(names(await search({ person: { seniority: ["founder"] } }))).toEqual(["Fay Fir"]);
+    expect(names(await search({ person: { seniority: ["head", "vp"] } }))).toEqual(["Ben Birch", "Dee Dale"]);
     expect(names(await search({ person: { department: ["marketing"] } }))).toEqual(["Dee Dale", "Eve Elm"]);
     expect(names(await search({ person: { countries: ["ca"] } }))).toEqual(["Fay Fir", "Gus Gum"]);
     expect(names(await search({ person: { states: ["US:CO"] } }))).toEqual(["Dee Dale", "Eve Elm"]);
@@ -207,5 +208,44 @@ describe("climbos_directory_add_matching", () => {
     expect(amy.in_workspace).toBe(true);
     expect(amy.contact_id).toMatch(/^[0-9a-f-]{36}$/);
     expect(amy.linkedin_url).toBe("https://www.linkedin.com/in/amy-ash");
+  });
+});
+
+describe("the Leads › Directory search UI's client against these RPCs", () => {
+  it("searches, pages, filters by band and starts the add-matching job through createDirectoryClient", async () => {
+    // The web app's own client (apps/web/src/lib/directory-search.ts), with a Supabase stand-in that sends RPCs to the engine.
+    const lib = (await import("../../../../web/src/lib/directory-search" as string)) as {
+      createDirectoryClient: (s: unknown) => {
+        search(req: Record<string, unknown>): Promise<{ total: number; people: { id: number; full_name: string; company: { employees: number | null } | null }[]; facets: Record<string, { value: string; count: number }[]>; nextCursor: string | null }>;
+        addMatching(req: Record<string, unknown>): Promise<{ job_request_id: string }>;
+      };
+      EMPLOYEE_BANDS: { value: string }[];
+      SENIORITIES: { value: string }[];
+      DEPARTMENTS: { value: string }[];
+    };
+    const supabase = {
+      rpc(name: string, args: unknown) {
+        const p = rpc(name, args).then(
+          (data) => ({ data, error: null }),
+          (e: Error) => ({ data: null, error: { message: e.message, code: "P0001" } }),
+        );
+        return Object.assign(p, { abortSignal: () => p });
+      },
+    };
+    const client = lib.createDirectoryClient(supabase);
+    const first = await client.search({ ws, limit: 4, sort: { field: "name", dir: "asc" }, facets: ["seniority", "department", "employees_band"] });
+    expect(first.total).toBeGreaterThan(4);
+    expect(first.people).toHaveLength(4);
+    const second = await client.search({ ws, limit: 4, sort: { field: "name", dir: "asc" }, cursor: first.nextCursor });
+    expect(second.people.map((p) => p.id)).not.toContain(first.people[0]!.id);
+    // Every facet value the engine returns is one the UI knows.
+    const known = (xs: { value: string }[]) => new Set(xs.map((x) => x.value));
+    for (const f of first.facets.seniority ?? []) expect(known(lib.SENIORITIES).has(f.value), f.value).toBe(true);
+    for (const f of first.facets.department ?? []) expect(known(lib.DEPARTMENTS).has(f.value), f.value).toBe(true);
+    for (const f of first.facets.employees_band ?? []) expect(known(lib.EMPLOYEE_BANDS).has(f.value), f.value).toBe(true);
+    const banded = await client.search({ ws, limit: 50, company: { employees: { min: 11, max: 50 } } });
+    expect(banded.people.every((p) => p.company && p.company.employees! >= 11 && p.company.employees! <= 50)).toBe(true);
+    const { job_request_id } = await client.addMatching({ ws, max: 2, person: { countries: ["CA"] } });
+    expect(job_request_id).toMatch(/^[0-9a-f-]{36}$/);
   });
 });

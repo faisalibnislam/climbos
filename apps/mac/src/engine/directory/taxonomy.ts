@@ -10,39 +10,46 @@
 
 const rx = (words: string[]) => `'(^|[^a-z])(${words.join("|")})([^a-z]|$)'`;
 
-export const SENIORITY = ["owner", "c_suite", "vp", "director", "manager", "senior", "entry", "individual"] as const;
+// The values the Leads › Directory filters use (apps/web/src/lib/directory-search.ts SENIORITIES and DEPARTMENTS).
+export const SENIORITY = ["owner", "founder", "c_suite", "partner", "vp", "head", "director", "manager", "senior", "entry", "intern"] as const;
 export const DEPARTMENTS = [
-  "executive", "engineering", "sales", "marketing", "finance", "operations", "hr", "customer_success", "legal", "product", "design", "medical", "education", "other",
+  "executive", "sales", "marketing", "engineering", "product", "design", "operations", "finance", "human_resources", "information_technology",
+  "customer_success", "legal", "education", "medical",
 ] as const;
 export const EMPLOYEE_BANDS = ["1-10", "11-50", "51-200", "201-500", "501-1000", "1001-5000", "5001-10000", "10001+"] as const;
 export const REVENUE_BANDS = ["0-1M", "1M-10M", "10M-50M", "50M-100M", "100M-500M", "500M-1B", "1B+"] as const;
 
 export const TAXONOMY_MACROS = `
 create or replace macro seniority_of(t) as case when t is null or trim(t) = '' then null
-  when regexp_matches(lower(t), ${rx(["owner", "founder", "co-founder", "cofounder", "proprietor", "principal owner"])}) then 'owner'
+  when regexp_matches(lower(t), ${rx(["founder", "co-founder", "cofounder"])}) then 'founder'
+  when regexp_matches(lower(t), ${rx(["owner", "proprietor"])}) then 'owner'
   when regexp_matches(lower(t), ${rx(["ceo", "cfo", "cto", "coo", "cmo", "cio", "cro", "cpo", "chief", "president", "managing director", "md"])}) then 'c_suite'
+  when regexp_matches(lower(t), ${rx(["partner", "managing partner"])}) then 'partner'
   when regexp_matches(lower(t), ${rx(["vp", "svp", "evp", "vice president", "v\\.p\\."])}) then 'vp'
-  when regexp_matches(lower(t), ${rx(["director", "head of", "head"])}) then 'director'
+  when regexp_matches(lower(t), ${rx(["head of", "head"])}) then 'head'
+  when regexp_matches(lower(t), ${rx(["director"])}) then 'director'
   when regexp_matches(lower(t), ${rx(["manager", "lead", "supervisor", "team lead", "mgr"])}) then 'manager'
+  when regexp_matches(lower(t), ${rx(["intern", "internship", "apprentice", "trainee"])}) then 'intern'
   when regexp_matches(lower(t), ${rx(["senior", "sr", "principal", "staff"])}) then 'senior'
-  when regexp_matches(lower(t), ${rx(["intern", "assistant", "junior", "jr", "trainee", "apprentice", "graduate"])}) then 'entry'
-  else 'individual' end;
+  when regexp_matches(lower(t), ${rx(["assistant", "junior", "jr", "graduate", "associate", "coordinator"])}) then 'entry'
+  end;
 
 create or replace macro department_of(t) as case when t is null or trim(t) = '' then null
   when regexp_matches(lower(t), ${rx(["ceo", "founder", "co-founder", "owner", "president", "chief executive", "managing director", "general manager"])}) then 'executive'
-  when regexp_matches(lower(t), ${rx(["engineer", "engineering", "developer", "software", "it", "cto", "devops", "data", "technology", "technical", "programmer", "architect"])}) then 'engineering'
+  when regexp_matches(lower(t), ${rx(["it", "information technology", "cio", "sysadmin", "system administrator", "systems administrator", "network", "helpdesk", "help desk", "infrastructure"])}) then 'information_technology'
+  when regexp_matches(lower(t), ${rx(["engineer", "engineering", "developer", "software", "cto", "devops", "data", "technology", "technical", "programmer", "architect"])}) then 'engineering'
   when regexp_matches(lower(t), ${rx(["sales", "account executive", "business development", "bdr", "sdr", "account manager", "cro"])}) then 'sales'
   when regexp_matches(lower(t), ${rx(["marketing", "growth", "brand", "content", "seo", "cmo", "communications", "social media"])}) then 'marketing'
   when regexp_matches(lower(t), ${rx(["finance", "financial", "cfo", "accountant", "accounting", "controller", "bookkeeper", "treasurer"])}) then 'finance'
   when regexp_matches(lower(t), ${rx(["operations", "coo", "ops", "logistics", "supply chain", "procurement", "office manager"])}) then 'operations'
-  when regexp_matches(lower(t), ${rx(["hr", "human resources", "people", "talent", "recruiter", "recruiting"])}) then 'hr'
+  when regexp_matches(lower(t), ${rx(["hr", "human resources", "people", "talent", "recruiter", "recruiting"])}) then 'human_resources'
   when regexp_matches(lower(t), ${rx(["customer", "support", "success", "service"])}) then 'customer_success'
   when regexp_matches(lower(t), ${rx(["legal", "counsel", "attorney", "lawyer", "compliance", "paralegal"])}) then 'legal'
   when regexp_matches(lower(t), ${rx(["product"])}) then 'product'
   when regexp_matches(lower(t), ${rx(["design", "designer", "ux", "ui", "creative", "art director"])}) then 'design'
   when regexp_matches(lower(t), ${rx(["doctor", "physician", "nurse", "dentist", "clinical", "medical", "therapist", "pharmacist"])}) then 'medical'
   when regexp_matches(lower(t), ${rx(["teacher", "professor", "lecturer", "education", "principal"])}) then 'education'
-  else 'other' end;
+  end;
 
 create or replace macro industry_std(s) as nullif(trim(regexp_replace(lower(s), '[^a-z0-9&]+', ' ', 'g')), '');
 

@@ -5,9 +5,11 @@ import { notFound } from "next/navigation";
 import { Combobox, EmptyState, Field, InfoTip, PageBody, Section, buttonClass, inputClass } from "@/components/ui";
 import { IconSearch } from "@/components/icons";
 import { directoryStatus, searchDirectory, type DirectoryFilters } from "@/lib/directory";
+import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
 import { DirectoryResults } from "./directory-results";
+import { LocalDirectory } from "./search/local-directory";
 
 export const metadata: Metadata = { title: "Directory" };
 
@@ -26,7 +28,8 @@ const FIELDS = ["q", "company", "title", "city", "state", "country"] as const;
 export default function DirectoryPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: SP }) {
   return (
     <Suspense fallback={<PageSkeleton tiles={0} rows={4} />}>
-      <Content params={params} searchParams={searchParams} />
+      {/* The Mac app gets the Apollo-style people search; the website keeps this page. */}
+      {CLIMBOS_LOCAL ? <LocalDirectory params={params} /> : <Content params={params} searchParams={searchParams} />}
     </Suspense>
   );
 }

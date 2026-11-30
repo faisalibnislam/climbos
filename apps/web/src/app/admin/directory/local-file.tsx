@@ -1,18 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { Button, ErrorText, Select, inputClass } from "@/components/ui";
+import { Button, ErrorText, Segmented, Select, inputClass } from "@/components/ui";
 import { PendingProgress } from "@/components/progress";
 import { createClient } from "@/lib/supabase/client";
+import { LocalDatabasePicker } from "./local-database";
 
 // The Mac app only (NEXT_PUBLIC_CLIMBOS_LOCAL): import a file straight from
-// this computer, whatever its size, instead of uploading it. The engine
-// answers these calls itself (apps/mac/src/engine/directory/rpc.ts): it opens
-// the system's file chooser, reads the file's first rows and its tables, and
-// later streams the whole file through DuckDB.
+// this computer, whatever its size, instead of uploading it, or a live
+// database (local-database.tsx). The engine answers these calls itself
+// (apps/mac/src/engine/directory/rpc.ts): it opens the system's file chooser,
+// reads the file's first rows and its tables or sheets, and later streams the
+// whole file through DuckDB.
 
 export type LocalPreview = {
-  kind: "csv" | "sql" | "sqlite";
+  kind: "csv" | "sql" | "sqlite" | "xlsx" | "json" | "parquet" | "pgdump" | "postgres" | "mysql";
   path: string;
   filename: string;
   bytes: number;
@@ -20,9 +22,22 @@ export type LocalPreview = {
   sample: string[][];
   tables?: { name: string; columns: string[]; rows?: number | null }[];
   table?: string | null;
+  rows?: number | null;
+  connection_id?: string;
+  query?: string | null;
 };
 
-const KIND: Record<LocalPreview["kind"], string> = { csv: "CSV", sql: "SQL dump", sqlite: "SQLite database" };
+const KIND: Record<LocalPreview["kind"], string> = {
+  csv: "CSV",
+  sql: "SQL dump",
+  sqlite: "SQLite database",
+  xlsx: "Excel workbook",
+  json: "JSON",
+  parquet: "Parquet",
+  pgdump: "pg_dump archive",
+  postgres: "Postgres",
+  mysql: "MySQL",
+};
 
 export const sizeLabel = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${(b / 1e6).toFixed(1)} MB`);
 
@@ -30,6 +45,29 @@ export async function localRpc<T>(name: string, args: Record<string, unknown> = 
   const { data, error } = await createClient().rpc(name, args);
   if (error) throw new Error(error.message);
   return data as T;
+}
+
+/** A file on this Mac, or a live database. */
+export function LocalSourcePicker({ disabled, picked, onPicked }: { disabled: boolean; picked: LocalPreview | null; onPicked: (p: LocalPreview | null) => void }) {
+  const [from, setFrom] = useState<"file" | "database">("file");
+  return (
+    <div className="flex min-w-0 flex-col gap-3 sm:col-span-2">
+      <Segmented
+        value={from}
+        onValueChange={(v) => {
+          setFrom(v as "file" | "database");
+          onPicked(null);
+        }}
+        options={[
+          { value: "file", label: "File on this Mac" },
+          { value: "database", label: "Database" },
+        ]}
+        disabled={disabled}
+        aria-label="Import from"
+      />
+      {from === "file" ? <LocalFilePicker disabled={disabled} picked={picked} onPicked={onPicked} /> : <LocalDatabasePicker disabled={disabled} picked={picked} onPicked={onPicked} />}
+    </div>
+  );
 }
 
 export function LocalFilePicker({ disabled, picked, onPicked }: { disabled: boolean; picked: LocalPreview | null; onPicked: (p: LocalPreview | null) => void }) {
@@ -88,20 +126,25 @@ export function LocalFilePicker({ disabled, picked, onPicked }: { disabled: bool
           Read file
         </Button>
       </div>
-      <p className="text-meta text-fg-2">CSV or TSV of any size, a SQL dump (pg_dump or mysqldump, read but never run) or a SQLite file. It&apos;s read where it is, not copied.</p>
+      <p className="text-meta text-fg-2">
+        CSV or TSV of any size, Excel (.xlsx), JSON or NDJSON, Parquet, a SQL dump (pg_dump in any format, or mysqldump; read but never run) or a SQLite file.
+        It&apos;s read where it is, not copied.
+      </p>
       <PendingProgress pending={busy} stages={["Opening the file", "Finding its columns and tables", "Reading sample rows"]} expectedMs={2500} />
       <ErrorText>{error}</ErrorText>
       {picked ? (
         <div className="flex flex-wrap items-center gap-3 text-meta text-fg-2">
           <span>
-            {picked.filename} · {KIND[picked.kind]} · {sizeLabel(picked.bytes)}
+            {picked.filename} · {KIND[picked.kind]}
+            {picked.bytes ? ` · ${sizeLabel(picked.bytes)}` : ""}
+            {picked.rows && !picked.tables?.length ? ` · about ${picked.rows.toLocaleString("en-GB")} rows` : ""}
           </span>
           {picked.tables?.length ? (
             <Select
               value={picked.table ?? ""}
               onValueChange={(t) => void preview(picked.path, t)}
               options={picked.tables.map((t) => ({ value: t.name, label: `${t.name} (${t.columns.length} columns${t.rows ? `, about ${t.rows.toLocaleString("en-GB")} rows` : ""})` }))}
-              aria-label="Table to import"
+              aria-label={picked.kind === "xlsx" ? "Sheet to import" : "Table to import"}
               disabled={disabled || busy}
               className="min-w-56"
             />
