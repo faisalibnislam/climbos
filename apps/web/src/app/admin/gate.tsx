@@ -16,16 +16,16 @@ export async function AdminGate({ children }: { children: ReactNode }) {
   const canClaim = await canClaimAdmin();
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-20 text-center">
-      <div className="mb-1 grid size-10 place-items-center rounded-lg border border-line bg-surface-2 text-fg-3">
+      <div className="mb-1 grid size-10 place-items-center rounded-card border border-line bg-surface-2 text-fg-3">
         <IconLock />
       </div>
-      <h1 className="text-xl tracking-tight">You don&apos;t have access</h1>
-      <p className="max-w-sm text-[13px] text-fg-2">
+      <h1 className="text-page-title">You don&apos;t have access</h1>
+      <p className="max-w-[48ch] text-body text-fg-2">
         This area is for climbOS staff. You&apos;re signed in as {user.email ?? "an account without an email"}. Ask a platform owner to add you.
       </p>
       {canClaim ? (
         <div className="mt-2 flex flex-col items-center gap-2">
-          <p className="max-w-sm text-xs text-fg-2">No admins exist yet, and your email is on the bootstrap list. Claim the first owner seat to set up the console.</p>
+          <p className="max-w-sm text-meta text-fg-2">No admins exist yet, and your email is on the bootstrap list. Claim the first owner seat to set up the console.</p>
           <ActionForm action={claimFirstAdmin} submit="Claim admin" pending="Claiming…" />
         </div>
       ) : (

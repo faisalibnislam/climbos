@@ -67,16 +67,16 @@ export function ActionForm({
   return (
     <form
       {...form}
-      className={inline ? `flex flex-wrap items-center justify-end gap-2 ${className}` : `flex flex-col gap-3 ${className}`}
+      className={inline ? `flex flex-wrap items-center justify-end gap-2 ${className}` : `flex flex-col gap-4 ${className}`}
     >
       {children}
       {inline ? null : <ErrorText>{state?.error}</ErrorText>}
-      <SubmitButton variant={variant} size={size} pendingLabel={pendingLabel}>
+      <SubmitButton variant={variant} size={size} pendingLabel={pendingLabel} className={inline ? "" : "self-start"}>
         {submit}
       </SubmitButton>
-      {inline && state?.error ? <span role="alert" className="basis-full text-right text-xs text-red">{state.error}</span> : null}
+      {inline && state?.error ? <span role="alert" className="basis-full text-right text-meta text-red">{state.error}</span> : null}
       {state?.ok && !state.error ? (
-        <span role="status" className={inline ? "basis-full text-right text-xs text-sage" : "text-xs text-sage"}>
+        <span role="status" className={inline ? "basis-full text-right text-meta text-sage" : "text-meta text-sage"}>
           {state.ok}
         </span>
       ) : null}

@@ -23,7 +23,7 @@ export function CopyField({ value, label }: { value: string; label: string }) {
   }
   return (
     <div className="flex gap-2">
-      <input readOnly aria-label={label} value={value} className={`${inputClass} font-mono text-xs`} onFocus={(e) => e.currentTarget.select()} />
+      <input readOnly aria-label={label} value={value} className={`${inputClass} font-mono text-meta`} onFocus={(e) => e.currentTarget.select()} />
       <Button type="button" variant="secondary" onClick={copy}>{copied ? "Copied" : "Copy"}</Button>
     </div>
   );
@@ -62,7 +62,7 @@ export function SetupForm({
     <div className={`flex flex-col gap-2 ${inline ? "items-end" : ""} ${className}`}>
       <form
         {...form}
-        className={inline ? "flex flex-wrap items-center justify-end gap-2" : "flex flex-col gap-3"}
+        className={inline ? "flex flex-wrap items-center justify-end gap-2" : "flex flex-col gap-4"}
       >
         {children}
         {inline ? null : <ErrorText>{state?.error}</ErrorText>}
@@ -70,11 +70,11 @@ export function SetupForm({
           {submit}
         </SubmitButton>
       </form>
-      {inline && state?.error ? <span role="alert" className="text-right text-xs text-red">{state.error}</span> : null}
-      {state?.ok && !state.error && !state.secret ? <span role="status" className="text-xs text-sage">{state.ok}</span> : null}
+      {inline && state?.error ? <span role="alert" className="text-right text-meta text-red">{state.error}</span> : null}
+      {state?.ok && !state.error && !state.secret ? <span role="status" className="text-meta text-sage">{state.ok}</span> : null}
       {state?.secret ? (
-        <div className="flex w-full flex-col gap-2 rounded-md bg-lime-soft p-3">
-          {state.ok ? <p className="text-xs text-sage">{state.ok}</p> : null}
+        <div className="flex w-full flex-col gap-2 rounded-control bg-lime-soft p-3">
+          {state.ok ? <p className="text-meta text-sage">{state.ok}</p> : null}
           <CopyField value={state.secret} label="Secret" />
         </div>
       ) : null}
