@@ -216,7 +216,8 @@ export function emailClass(
   const at = e.lastIndexOf("@");
   if (isRoleLocal(e.slice(0, at))) return "role";
   if (!FREE_MAIL_DOMAINS.has(e.slice(at + 1))) return "work";
-  if (opts.companyDomain || !opts.companyName?.trim()) return "personal";
+  // A company domain that is itself a free-mail domain isn't one of its own.
+  if ((opts.companyDomain && !FREE_MAIL_DOMAINS.has(opts.companyDomain.toLowerCase())) || !opts.companyName?.trim()) return "personal";
   const match = emailNameMatch(e, opts.firstName, opts.lastName);
   if ((match === "high" || match === "medium") && !namesBusiness(e.slice(0, at), opts.companyName)) return "personal";
   return "sole_trader";

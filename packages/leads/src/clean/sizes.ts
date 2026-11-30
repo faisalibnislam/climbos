@@ -1,6 +1,8 @@
 // Company size and revenue as files write them ("50-200", "51 to 200",
 // "1k–5k", "10,000+", "$10M", "£2.5m", "1B", "10 million") turned into
-// numbers and standard bands. The search filters use the same bands.
+// numbers and standard bands. The Directory search uses the same bands and
+// builds the same parsing as SQL from the patterns here
+// (apps/mac/src/engine/directory/taxonomy.ts).
 
 export const EMPLOYEE_BANDS = [
   { id: "1-10", label: "1–10", min: 1, max: 10 },
@@ -14,85 +16,93 @@ export const EMPLOYEE_BANDS = [
 ] as const;
 export type EmployeeBand = (typeof EMPLOYEE_BANDS)[number]["id"];
 
+/** Revenue bands (as the Directory search filters them): each includes its lower end. */
 export const REVENUE_BANDS = [
   { id: "0-1M", label: "Under $1M", min: 0, max: 1e6 },
   { id: "1M-10M", label: "$1M–10M", min: 1e6, max: 1e7 },
   { id: "10M-50M", label: "$10M–50M", min: 1e7, max: 5e7 },
   { id: "50M-100M", label: "$50M–100M", min: 5e7, max: 1e8 },
-  { id: "100M-250M", label: "$100M–250M", min: 1e8, max: 2.5e8 },
-  { id: "250M-500M", label: "$250M–500M", min: 2.5e8, max: 5e8 },
+  { id: "100M-500M", label: "$100M–500M", min: 1e8, max: 5e8 },
   { id: "500M-1B", label: "$500M–1B", min: 5e8, max: 1e9 },
-  { id: "1B-10B", label: "$1B–10B", min: 1e9, max: 1e10 },
-  { id: "10B+", label: "$10B+", min: 1e10, max: null },
+  { id: "1B+", label: "Over $1B", min: 1e9, max: null },
 ] as const;
 export type RevenueBand = (typeof REVENUE_BANDS)[number]["id"];
 
 export type Range = { min: number | null; max: number | null };
 
-const MULT: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, mm: 1e6, mn: 1e6, mil: 1e6, million: 1e6, millions: 1e6, b: 1e9, bn: 1e9, billion: 1e9, billions: 1e9, t: 1e12, trillion: 1e12 };
+// The patterns, RE2-compatible, applied to the lowercased value.
+export const SIZE_CURRENCY = String.raw`[$£€¥]|usd|gbp|eur|cad|aud`;
+export const SIZE_UNITS: Readonly<Record<string, number>> = {
+  thousand: 1e3, k: 1e3, million: 1e6, millions: 1e6, m: 1e6, mm: 1e6, mn: 1e6, mil: 1e6, billion: 1e9, billions: 1e9, b: 1e9, bn: 1e9, trillion: 1e12, t: 1e12,
+};
+const UNIT_ALT = "thousand|millions?|billions?|trillion|mm|mn|mil|bn|k|m|b|t";
+/** A number with an optional unit: "10,000", "2.5m", "1 billion". Group 1 the number, group 2 the unit. */
+export const SIZE_NUMBER = String.raw`(\d{1,3}(?:[,.\s]\d{3})+|\d+(?:[.,]\d+)?)\s*(${UNIT_ALT})?\b`;
+/** Thousands written with separators: "10,000", "10.000", "10 000". */
+export const SIZE_THOUSANDS = String.raw`\d{1,3}(?:[,.\s]\d{3})+`;
+/** Numbers that carry a unit (to tell "1-5k" from "1k-5k"). */
+export const SIZE_UNIT_AFTER = String.raw`\d\s*(${UNIT_ALT})\b`;
+/** "1-5k": a range whose unit is only written once, after the second number. */
+export const SIZE_SHARED_UNIT = String.raw`^\D*\d+(?:[.,]\d+)?\s*(?:-|–|—|to)\s*`;
+export const SIZE_PLUS = String.raw`\+|plus|or more|and (above|over|up)|over|more than|above|at least|>`;
+export const SIZE_UNDER = String.raw`under|less than|below|fewer than|up to|<`;
+export const SIZE_SELF_EMPLOYED = String.raw`(^|[^a-z])(self[- ]?employed|sole (trader|proprietor)|just me|myself only|freelance)([^a-z]|$)`;
 
-/** Numbers in a value with their multipliers: "1.5k" -> 1500, "$10 million" -> 1e7, "10,000" -> 10000, "2,5m" (European comma) -> 2.5e6. */
-function numbers(raw: string): { values: number[]; plus: boolean; under: boolean } {
-  const s = raw.toLowerCase().replace(/[$£€¥]|usd|gbp|eur|cad|aud|us\$|a\$|c\$/g, " ");
-  const values: number[] = [];
-  const re = /(\d{1,3}(?:[,.\s]\d{3})+|\d+(?:[.,]\d+)?)\s*(thousand|millions?|billions?|trillion|mm|mn|mil|bn|k|m|b|t)?\b/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(s))) {
-    let n = m[1]!;
-    // 10,000 / 10.000 / 10 000 are thousands; 2,5 and 2.5 are decimals.
-    if (/^\d{1,3}(?:[,.\s]\d{3})+$/.test(n)) n = n.replace(/[,.\s]/g, "");
-    else n = n.replace(",", ".");
-    const v = Number(n) * (m[2] ? MULT[m[2]]! : 1);
-    if (Number.isFinite(v)) values.push(v);
-  }
-  // "1-5k": the multiplier on the second number counts for the first too.
-  const units = [...s.matchAll(/\d\s*(thousand|millions?|billions?|trillion|mm|mn|mil|bn|k|m|b|t)\b/g)];
-  if (values.length === 2 && units.length === 1 && /^\D*\d+(?:[.,]\d+)?\s*(?:-|–|—|to)\s*/.test(s) && values[0]! < values[1]! / 100) {
-    values[0] = values[0]! * MULT[units[0]![1]!]!;
-  }
-  return { values, plus: /\+|plus|or more|and (above|over|up)|over|more than|above|at least|>/.test(s), under: /under|less than|below|fewer than|up to|</.test(s) };
+const re = (p: string, f = "") => new RegExp(p, f);
+
+/** A matched number's value: separators out of thousands, a decimal comma read as a point, times its unit. */
+function valueOf(num: string, unit: string | undefined): number {
+  const n = re(`^${SIZE_THOUSANDS}$`).test(num) ? num.replace(/[,.\s]/g, "") : num.replace(",", ".");
+  return Number(n) * (unit ? SIZE_UNITS[unit]! : 1);
 }
 
 function toRange(raw: string | null | undefined): Range | null {
   if (!raw?.trim()) return null;
-  const { values, plus, under } = numbers(raw);
+  const s = raw.toLowerCase().replace(re(SIZE_CURRENCY, "g"), " ");
+  const values = [...s.matchAll(re(SIZE_NUMBER, "g"))].map((m) => valueOf(m[1]!, m[2])).filter(Number.isFinite);
+  const units = [...s.matchAll(re(SIZE_UNIT_AFTER, "g"))];
+  if (values.length === 2 && units.length === 1 && re(SIZE_SHARED_UNIT).test(s) && values[0]! < values[1]! / 100) values[0] = values[0]! * SIZE_UNITS[units[0]![1]!]!;
   if (!values.length) return null;
-  if (values.length >= 2) {
-    const [a, b] = [values[0]!, values[1]!];
-    return { min: Math.min(a, b), max: Math.max(a, b) };
-  }
+  if (values.length >= 2) return { min: Math.min(values[0]!, values[1]!), max: Math.max(values[0]!, values[1]!) };
   const v = values[0]!;
-  if (plus) return { min: v, max: null };
-  if (under) return { min: 0, max: v };
+  if (re(SIZE_PLUS).test(s)) return { min: v, max: null };
+  if (re(SIZE_UNDER).test(s)) return { min: 0, max: v };
   return { min: v, max: v };
 }
 
-function bandOf<B extends { id: string; min: number; max: number | null }>(bands: readonly B[], r: Range, open: boolean): B["id"] | null {
+/**
+ * One number that stands for a range, for bands and search filters: the value
+ * itself, the middle (geometric, for ranges a factor apart) of a range, and
+ * just past the start of an open one ("10,000+" is over 10,000), rounded.
+ */
+export function sizePoint(r: Range, open: boolean): number | null {
   if (r.min === null) return null;
-  // An open range ("10,000+") starting on a band's top is the next band.
-  let point: number;
-  if (r.max === null) point = open ? r.min + 1 : r.min;
-  else if (r.max === r.min) point = r.min;
-  // A range across bands ("50-200") counts by its middle (geometric, for ranges a factor apart).
-  else point = r.min > 0 ? Math.sqrt(r.min * r.max) : r.max / 2;
-  const b = bands.find((x) => point >= x.min && (x.max === null || point <= x.max));
-  return b?.id ?? null;
+  let p: number;
+  if (r.max === null) p = open ? r.min + 1 : r.min;
+  else if (r.max === r.min) p = r.min;
+  else p = r.min > 0 ? Math.sqrt(r.min * r.max) : r.max / 2;
+  return Math.round(p);
 }
 
-export type Employees = Range & { band: EmployeeBand | null };
-/** "51 to 200" -> { min: 51, max: 200, band: "51-200" }; "Self-employed" -> 1. Null when it isn't a size. */
+export const employeeBandOf = (point: number | null): EmployeeBand | null =>
+  point === null ? null : (EMPLOYEE_BANDS.find((b) => b.max === null || point <= b.max)?.id ?? null);
+export const revenueBandOf = (point: number | null): RevenueBand | null =>
+  point === null ? null : (REVENUE_BANDS.find((b) => b.max === null || point < b.max)?.id ?? null);
+
+export type Employees = Range & { point: number | null; band: EmployeeBand | null };
+/** "51 to 200" -> { min: 51, max: 200, point: 101, band: "51-200" }; "Self-employed" -> 1. Null when it isn't a size. */
 export function parseEmployees(raw: string | null | undefined): Employees | null {
   if (!raw) return null;
-  if (/\b(self[- ]?employed|sole (trader|proprietor)|just me|myself only|freelance)\b/i.test(raw)) return { min: 1, max: 1, band: "1-10" };
+  if (re(SIZE_SELF_EMPLOYED).test(raw.toLowerCase())) return { min: 1, max: 1, point: 1, band: "1-10" };
   const r = toRange(raw);
   if (!r || r.min === null || r.min < 0 || r.min > 5e6 || (r.max !== null && r.max > 5e6)) return null;
   const min = Math.round(r.min);
   const max = r.max === null ? null : Math.round(r.max);
-  const band = bandOf(EMPLOYEE_BANDS, { min, max }, true) as EmployeeBand | null;
-  return { min, max, band };
+  const point = sizePoint({ min, max }, true);
+  return { min, max, point, band: employeeBandOf(point) };
 }
 
-export type Revenue = Range & { band: RevenueBand | null };
+export type Revenue = Range & { point: number | null; band: RevenueBand | null };
 /**
  * "$10M" -> { min: 1e7, max: 1e7, band: "10M-50M" }; "$1M-$10M" -> 1e6..1e7. Amounts are as
  * written: a pound, euro or dollar figure is taken at face value (no exchange rate).
@@ -100,8 +110,6 @@ export type Revenue = Range & { band: RevenueBand | null };
 export function parseRevenue(raw: string | null | undefined): Revenue | null {
   const r = toRange(raw);
   if (!r || r.min === null || r.min < 0 || r.min > 1e13) return null;
-  // Bands exclude their top ("$1M-$10M" is the 1M-10M band, "$10M" the 10M-50M band).
-  const point = r.max === null ? r.min : r.max === r.min ? r.min : r.min > 0 ? Math.sqrt(r.min * r.max) : r.max / 2;
-  const band = REVENUE_BANDS.find((x) => point >= x.min && (x.max === null || point < x.max))?.id ?? null;
-  return { min: r.min, max: r.max, band };
+  const point = sizePoint(r, false);
+  return { min: r.min, max: r.max, point, band: revenueBandOf(point) };
 }

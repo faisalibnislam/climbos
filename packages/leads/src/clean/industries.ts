@@ -179,6 +179,10 @@ const TABLE: [string, string, string[]][] = [
 ];
 
 export type Industry = { name: string; group: string };
+/** The words left out when matching an industry ("Software industry" = "Software"), RE2-compatible. */
+export const INDUSTRY_FILLER = String.raw`\b(industry|industries|sector|services? industry|company|companies|business|businesses)\b`;
+/** Plural to singular for matching ("Restaurants" = "Restaurant"), RE2-compatible (the replacement is group 1). */
+export const INDUSTRY_SINGULAR = String.raw`\b(\w{4,}?)s\b`;
 const norm = (s: string) =>
   s
     .normalize("NFKD")
@@ -186,14 +190,16 @@ const norm = (s: string) =>
     .toLowerCase()
     .replace(/&/g, " and ")
     .replace(/[^a-z0-9]+/g, " ")
-    .replace(/\b(industry|industries|sector|services? industry|company|companies|business|businesses)\b/g, " ")
+    .replace(new RegExp(INDUSTRY_FILLER, "g"), " ")
     .replace(/\s+/g, " ")
     .trim();
-const singular = (s: string) => s.replace(/\b(\w{4,}?)s\b/g, "$1");
+const singular = (s: string) => s.replace(new RegExp(INDUSTRY_SINGULAR, "g"), "$1");
 
 /** Every standard industry, in list order. */
 export const INDUSTRIES: readonly Industry[] = TABLE.map(([name, group]) => ({ name, group }));
-const BY_KEY = new Map<string, string>();
+/** Normalised spelling -> standard industry name (every name and synonym, and their singular forms). */
+export const INDUSTRY_KEYS = new Map<string, string>();
+const BY_KEY = INDUSTRY_KEYS;
 for (const [name, , syns] of TABLE) {
   const n = name.trim();
   for (const s of [n, ...syns]) {
@@ -202,7 +208,7 @@ for (const [name, , syns] of TABLE) {
 }
 
 // Words found anywhere in a longer description, in order.
-const KEYWORDS: [RegExp, string][] = [
+export const INDUSTRY_KEYWORDS: [RegExp, string][] = [
   [/\bsaas\b|\bsoftware\b|\bapp(s)? development\b/, "Software Development"],
   [/\bcyber ?security\b|\binfosec\b/, "Computer and Network Security"],
   [/\bit (services|consulting|support|solutions)\b|\bmanaged (it|services)\b/, "IT Services and IT Consulting"],
@@ -286,7 +292,7 @@ export function standardIndustry(raw: string | null | undefined): Industry | nul
   const k = norm(raw);
   if (!k) return null;
   const hit = BY_KEY.get(k) ?? BY_KEY.get(singular(k));
-  const name = hit ?? KEYWORDS.find(([re]) => re.test(k))?.[1];
+  const name = hit ?? INDUSTRY_KEYWORDS.find(([re]) => re.test(k))?.[1];
   if (!name) return null;
   return INDUSTRIES.find((i) => i.name === name) ?? null;
 }

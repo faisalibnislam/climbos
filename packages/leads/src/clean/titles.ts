@@ -4,25 +4,31 @@
 
 import { isSingleCase, repairText } from "./text";
 
-export const SENIORITIES = ["owner", "c_level", "vp", "director", "manager", "senior", "staff", "entry"] as const;
+// The values match the Directory search filters (apps/web/src/lib/directory-search.ts).
+export const SENIORITIES = ["owner", "founder", "c_suite", "partner", "vp", "head", "director", "manager", "senior", "staff", "entry", "intern"] as const;
 export type Seniority = (typeof SENIORITIES)[number];
 export const SENIORITY_LABELS: Record<Seniority, string> = {
-  owner: "Owner or founder",
-  c_level: "C-level",
+  owner: "Owner",
+  founder: "Founder",
+  c_suite: "C-suite",
+  partner: "Partner",
   vp: "Vice president",
-  director: "Head or director",
+  head: "Head",
+  director: "Director",
   manager: "Manager",
-  senior: "Senior individual contributor",
+  senior: "Senior",
   staff: "Individual contributor",
-  entry: "Entry level or intern",
+  entry: "Entry level",
+  intern: "Intern",
 };
 
 export const DEPARTMENTS = [
-  "sales", "marketing", "engineering", "product", "design", "operations", "finance", "hr", "legal", "it", "customer_success",
-  "education", "medical", "other",
+  "executive", "sales", "marketing", "engineering", "product", "design", "operations", "finance", "human_resources",
+  "information_technology", "customer_success", "legal", "education", "medical", "other",
 ] as const;
 export type Department = (typeof DEPARTMENTS)[number];
 export const DEPARTMENT_LABELS: Record<Department, string> = {
+  executive: "Executive",
   sales: "Sales",
   marketing: "Marketing",
   engineering: "Engineering",
@@ -30,10 +36,10 @@ export const DEPARTMENT_LABELS: Record<Department, string> = {
   design: "Design",
   operations: "Operations",
   finance: "Finance",
-  hr: "HR and people",
+  human_resources: "People and HR",
+  information_technology: "IT",
+  customer_success: "Customer success",
   legal: "Legal",
-  it: "IT",
-  customer_success: "Customer success and support",
   education: "Education",
   medical: "Medical and health",
   other: "Other",
@@ -122,51 +128,152 @@ export function cleanTitle(raw: string): CleanTitle {
   return { title, seniority: title ? seniorityOfTitle(title) : null, department: title ? departmentOfTitle(title) : null, fixes: [...fixes] };
 }
 
-// Seniority, checked in order on the written-out title.
-const SENIORITY_RULES: [RegExp, Seniority][] = [
-  [/\b(intern|internship|trainee|apprentice|graduate|grad|student|entry[- ]level|junior|jr|working student|co-?op)\b/i, "entry"],
-  [/\b(owner|co-?owner|founder|co-?founder|cofounder|proprietor|sole trader|self[- ]employed|managing partner|founding partner|principal owner)\b|(?<!\b(business|channel|hr|people|strategic|technology|alliance|implementation|solutions?) )\bpartner\b(?! (manager|marketing|success|development|sales|program|relations|engineer|operations|account|enablement|specialist|coordinator|executive|director|lead))/i, "owner"],
-  [/\b(chief [a-z ]*officer|chief executive|chief of staff|c-level|ceo|cfo|cto|coo|cmo|cio|president|managing director|executive director|chairman|chairwoman|chairperson|chair of the board|board member|general partner)\b/i, "c_level"],
-  [/\b(vice president|vp|vice-president|svp|evp|avp)\b/i, "vp"],
-  [/\b(head|director|dir|general manager|gm|chief|dean|superintendent)\b/i, "director"],
-  [/\b(manager|mgr|management|supervisor|team lead|team leader|foreman|forewoman|officer in charge|captain)\b/i, "manager"],
-  [/\b(senior|sr|principal|staff engineer|lead(?! gen)|expert|architect|distinguished|fellow|iii|iv)\b/i, "senior"],
+/**
+ * A rule matches a lowercased title when any of `any` appears as a whole word
+ * or phrase and none of `none` does. The words are RE2-compatible regular
+ * expression fragments, so the Mac app's search builds the same rules as SQL
+ * (apps/mac/src/engine/directory/taxonomy.ts, from TITLE_RULE_SQL()).
+ */
+export type TitleRule<T extends string> = { value: T; any: string[]; none?: string[] };
+const wordsRe = (words: readonly string[]) => `(^|[^a-z])(${words.join("|")})([^a-z]|$)`;
+
+/** Titles of people who work for a partner, not partners of the firm. */
+const NOT_A_PARTNER = [
+  "partner (manager|marketing|success|development|sales|programs?|relations|engineer|operations|accounts?|enablement|specialist|coordinator|executive|director|lead|ecosystem|network)",
+  "(business|channel|hr|people|strategic|technology|alliances?|implementation|solutions?|talent|acquisition|recruiting|delivery|integration|success|training) partner",
 ];
+
+/** Seniority, checked in order on the title; "staff" (an individual contributor) when none matches. */
+export const SENIORITY_RULES: TitleRule<Seniority>[] = [
+  { value: "entry", any: ["executive assistant", "personal assistant", "(assistant|secretary|ea|pa) to"] },
+  { value: "intern", any: ["intern", "internship", "apprentice", "apprenticeship", "trainee", "working student", "co-?op"] },
+  { value: "founder", any: ["founder", "co-?founder", "co founder", "founding partner"] },
+  { value: "owner", any: ["owner", "co-?owner", "proprietor", "sole trader", "self[- ]employed", "principal owner"], none: ["(product|process|account|data|business process) owner"] },
+  { value: "vp", any: ["vice[- ]president", "vp", "svp", "evp", "avp", "v\\.p\\."] },
+  {
+    value: "c_suite",
+    any: ["chief", "ceo", "cfo", "cto", "coo", "cmo", "cio", "cro", "cpo", "ciso", "chro", "cdo", "c-level", "president", "managing director",
+      "executive director", "chairman", "chairwoman", "chairperson", "chair of the board", "board member", "general partner"],
+  },
+  { value: "partner", any: ["partner", "managing partner"], none: NOT_A_PARTNER },
+  { value: "head", any: ["head of", "head"] },
+  { value: "director", any: ["director", "dir", "general manager", "gm", "dean", "superintendent"] },
+  { value: "manager", any: ["manager", "mgr", "management", "supervisor", "team lead", "team leader", "foreman", "forewoman", "captain"] },
+  { value: "senior", any: ["senior", "sr", "principal", "staff engineer", "lead", "expert", "architect", "distinguished", "fellow", "iii", "iv"], none: ["lead gen", "lead generation"] },
+  { value: "entry", any: ["assistant", "junior", "jr", "graduate", "grad", "student", "entry[- ]level", "associate", "coordinator"] },
+];
+
+/** Departments, checked in order: the first match wins; "other" for a title with no area. */
+export const DEPARTMENT_RULES: TitleRule<Department>[] = [
+  {
+    value: "executive",
+    any: ["ceo", "chief executive", "founder", "co-?founder", "co founder", "owner", "co-?owner", "proprietor", "president", "managing director", "md",
+      "general manager", "gm", "chief of staff", "managing partner", "founding partner", "partner", "principal owner", "chairman", "chairwoman",
+      "chairperson", "chair of the board", "board member", "executive director", "sole trader", "self[- ]employed"],
+    none: ["vice[- ]president", "vp", "svp", "evp", "avp", "(product|process|account|data) owner", "physician", "doctor", "dentist", "surgeon", "nurse", ...NOT_A_PARTNER],
+  },
+  {
+    value: "customer_success",
+    any: ["customer success", "client success", "customer support", "customer service", "customer care", "customer experience", "cx", "technical support",
+      "tech support", "help ?desk", "service desk", "support (engineer|specialist|agent|representative|manager|lead)", "account management", "client services",
+      "client relations", "onboarding"],
+  },
+  {
+    value: "legal",
+    any: ["legal", "lawyer", "attorney", "counsel", "paralegal", "solicitor", "barrister", "compliance", "general counsel", "litigation", "contracts manager",
+      "privacy officer", "notary"],
+  },
+  {
+    value: "finance",
+    any: ["chief financial", "finance", "financial", "accounting", "accountant", "accounts (payable|receivable)", "bookkeep(er|ing)", "controller", "comptroller",
+      "treasur(er|y)", "tax", "audit(or)?", "payroll", "fp&a", "billing", "credit analyst", "actuar(y|ial)", "investment", "investor relations", "cfo", "bursar"],
+  },
+  {
+    value: "human_resources",
+    any: ["human resources", "hr", "people (operations|partner|team|officer)", "chief people", "talent", "recruit(er|ing|ment)", "hiring", "staffing",
+      "learning and development", "l&d", "compensation", "benefits", "hrbp", "workforce", "employee experience", "chro"],
+  },
+  {
+    value: "medical",
+    any: ["physician", "doctor", "nurse", "nursing", "medical", "clinical", "clinician", "surgeon", "dentist", "dental", "hygienist", "pharmacist", "pharmacy",
+      "therapist", "therapy", "physio[a-z]*", "chiropractor", "optometrist", "veterinar(y|ian)", "psychologist", "psychiatrist", "counsell?or", "paramedic", "emt",
+      "radiolog[a-z]*", "patient", "health ?care", "caregiver", "midwife", "rn", "lpn", "np", "dds", "anesthesi[a-z]*", "cardiolog[a-z]*", "oncolog[a-z]*",
+      "pediatric[a-z]*", "orthodont[a-z]*"],
+  },
+  {
+    value: "education",
+    any: ["teacher", "teaching", "professor", "lecturer", "instructor", "tutor", "educator", "education", "school", "principal of", "dean", "faculty", "academic",
+      "curriculum", "librarian", "superintendent of schools", "student services", "admissions"],
+  },
+  {
+    value: "design",
+    any: ["design(er)?", "ux", "ui", "user experience", "user interface", "creative director", "art director", "graphic", "illustrator", "visual", "brand designer",
+      "interior design", "animator", "photographer", "videographer"],
+  },
+  {
+    value: "marketing",
+    any: ["marketing", "cmo", "brand", "growth", "demand gen(eration)?", "content", "seo", "sem", "ppc", "social media", "communications", "comms",
+      "public relations", "pr", "copywriter", "digital marketing", "advertising", "campaign", "community manager", "events?", "media buyer", "product marketing",
+      "influencer"],
+  },
+  {
+    value: "sales",
+    any: ["sales", "cro", "chief revenue", "revenue", "account executive", "business development", "bdr", "sdr", "account manager", "key account", "inside sales",
+      "outside sales", "territory", "channel", "partnerships?", "alliances", "pre-?sales", "sales engineer", "solutions consultant", "commercial", "retail associate",
+      "merchandis(er|ing)", "realtor", "real estate agent", "broker", "loan officer", "insurance agent", "agent"],
+  },
+  {
+    value: "product",
+    any: ["product (manager|owner|management|lead|director|head|analyst)", "head of product", "vp product", "chief product", "cpo", "product"],
+  },
+  {
+    value: "information_technology",
+    any: ["information technology", "it", "cio", "ciso", "chief information", "systems? admin(istrator)?", "sysadmin", "network", "infrastructure", "helpdesk",
+      "security analyst", "cyber ?security", "information security", "infosec", "database admin(istrator)?", "dba", "technology manager", "desktop support",
+      "it support"],
+  },
+  {
+    value: "engineering",
+    any: ["engineer(ing)?", "developer", "development", "software", "programmer", "cto", "chief technology", "devops", "sre", "data scientist", "data engineer",
+      "machine learning", "ml", "ai", "architect", "qa", "quality assurance", "tester", "firmware", "hardware", "mechanical", "electrical", "civil",
+      "technical lead", "tech lead", "r&d", "research and development", "scientist", "researcher", "analyst programmer"],
+  },
+  {
+    value: "operations",
+    any: ["operations", "ops", "coo", "chief operating", "logistics", "supply chain", "procurement", "purchasing", "buyer", "warehouse", "fulfill?ment",
+      "facilities", "manufacturing", "production", "plant", "quality", "safety", "ehs", "hse", "project manager", "program manager", "pmo", "office manager",
+      "administrator", "administrative", "admin", "receptionist", "assistant", "dispatcher", "driver", "fleet", "inventory", "maintenance",
+      "technician", "construction", "foreman", "superintendent", "scheduler", "planner", "operator", "chef", "cook", "restaurant", "store manager"],
+  },
+];
+
+const compiled = new Map<readonly string[], RegExp>();
+const test = (words: readonly string[], t: string) => {
+  let re = compiled.get(words);
+  if (!re) compiled.set(words, (re = new RegExp(wordsRe(words))));
+  return re.test(t);
+};
+function firstRule<T extends string>(rules: TitleRule<T>[], title: string): T | null {
+  const t = title.toLowerCase();
+  for (const r of rules) if (test(r.any, t) && !(r.none && test(r.none, t))) return r.value;
+  return null;
+}
 
 /** The seniority a title means; "staff" (an individual contributor) when it names a job without rank. */
 export function seniorityOfTitle(title: string | null | undefined): Seniority | null {
   if (!title?.trim()) return null;
-  // "Assistant to the CEO" and "Executive Assistant" aren't C-level.
-  const t = title.replace(/\b(assistant|secretary|ea|pa) to (the )?.*$/i, "assistant").replace(/\bexecutive assistant\b/i, "assistant");
-  // Vice president of something before "president".
-  if (/\b(vice president|vp|vice-president|svp|evp|avp)\b/i.test(t) && !/\b(senior vice president|executive vice president)\b.*\bchief\b/i.test(t)) {
-    if (/\b(intern)\b/i.test(t)) return "entry";
-    return "vp";
-  }
-  for (const [re, level] of SENIORITY_RULES) if (re.test(t)) return level;
-  return "staff";
+  return firstRule(SENIORITY_RULES, title) ?? "staff";
 }
 
-// Departments, checked in order: the first match wins.
-const DEPARTMENT_RULES: [RegExp, Department][] = [
-  [/\b(customer success|client success|customer support|customer service|customer care|customer experience|cx|technical support|tech support|help ?desk|service desk|support (engineer|specialist|agent|representative|manager|lead)|account management|client services|client relations|onboarding)\b/i, "customer_success"],
-  [/\b(legal|lawyer|attorney|counsel|paralegal|solicitor|barrister|compliance|general counsel|litigation|contracts manager|privacy officer|notary)\b/i, "legal"],
-  [/\b(chief financial|finance|financial|accounting|accountant|accounts (payable|receivable)|bookkeep(er|ing)|controller|comptroller|treasur(er|y)|tax|audit(or)?|payroll|fp&a|billing|credit analyst|actuar(y|ial)|investment|investor relations|cfo|bursar)\b/i, "finance"],
-  [/\b(human resources|hr|people (operations|partner|team|officer)|chief people|talent|recruit(er|ing|ment)|hiring|staffing|learning and development|l&d|compensation|benefits|hrbp|workforce|employee experience|chro)\b/i, "hr"],
-  [/\b(physician|doctor|nurse|nursing|medical|clinical|clinician|surgeon|dentist|dental|hygienist|pharmacist|pharmacy|therapist|therapy|physio|chiropractor|optometrist|veterinar(y|ian)|psychologist|psychiatrist|counsel(l)?or|paramedic|emt|radiolog|patient|health ?care|healthcare|caregiver|midwife|rn|lpn|np|dds|anesthesi|cardiolog|oncolog|pediatric|orthodont)\b/i, "medical"],
-  [/\b(teacher|teaching|professor|lecturer|instructor|tutor|educator|education|school|principal of|dean|faculty|academic|curriculum|librarian|superintendent of schools|student services|admissions)\b/i, "education"],
-  [/\b(design(er)?|ux|ui|user experience|user interface|creative director|art director|graphic|illustrator|visual|brand designer|interior design|architect(ure)? designer|animator|photographer|videographer)\b/i, "design"],
-  [/\b(marketing|cmo|brand|growth|demand gen(eration)?|content|seo|sem|ppc|social media|communications|comms|public relations|pr|copywriter|digital marketing|advertising|campaign|community manager|events?|media buyer|product marketing|influencer)\b/i, "marketing"],
-  [/\b(sales|cro|chief revenue|revenue|account executive|business development|bdr|sdr|account manager|key account|inside sales|outside sales|territory|channel|partnerships?|alliances|pre-?sales|sales engineer|solutions consultant|commercial|retail associate|merchandis(er|ing)|realtor|real estate agent|broker|loan officer|insurance agent|agent)\b/i, "sales"],
-  [/\b(product (manager|owner|management|lead|director|head|analyst)|head of product|vp product|chief product|cpo|product)\b/i, "product"],
-  [/\b(information technology|it|cio|ciso|chief information|system(s)? admin(istrator)?|sysadmin|network|infrastructure|helpdesk|security analyst|cyber ?security|information security|infosec|database admin(istrator)?|dba|technology manager|desktop support|it support)\b/i, "it"],
-  [/\b(engineer(ing)?|developer|development|software|programmer|cto|chief technology|devops|sre|data scientist|data engineer|machine learning|ml|ai|architect|qa|quality assurance|tester|firmware|hardware|mechanical|electrical|civil|technical lead|tech lead|r&d|research and development|scientist|researcher|analyst programmer)\b/i, "engineering"],
-  [/\b(operations|ops|coo|chief operating|logistics|supply chain|procurement|purchasing|buyer|warehouse|fulfil(l)?ment|facilities|manufacturing|production|plant|quality|safety|ehs|hse|project manager|program manager|pmo|office manager|administrator|administrative|admin|receptionist|executive assistant|assistant|dispatcher|driver|fleet|inventory|maintenance|technician|construction|foreman|superintendent|scheduler|planner|operator|chef|cook|restaurant|store manager|general manager)\b/i, "operations"],
-];
-
-/** The department a title belongs to; "other" for general management (CEO, founder, owner) and titles with no area. */
+/** The department a title belongs to; "executive" for general management (CEO, founder, owner, president, MD), "other" for a title with no area. */
 export function departmentOfTitle(title: string | null | undefined): Department | null {
   if (!title?.trim()) return null;
-  for (const [re, d] of DEPARTMENT_RULES) if (re.test(title)) return d;
-  return "other";
+  return firstRule(DEPARTMENT_RULES, title) ?? "other";
+}
+
+/** A rule list as a SQL CASE on `col` (lowercased inside), for DuckDB; `fallback` when nothing matches. */
+export function titleRuleSql<T extends string>(rules: TitleRule<T>[], col: string, fallback: T): string {
+  const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
+  const arms = rules.map((r) => `when regexp_matches(lower(${col}), ${q(wordsRe(r.any))})${r.none ? ` and not regexp_matches(lower(${col}), ${q(wordsRe(r.none))})` : ""} then ${q(r.value)}`);
+  return `case when ${col} is null or trim(${col}) = '' then null ${arms.join(" ")} else ${q(fallback)} end`;
 }
