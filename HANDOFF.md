@@ -9,7 +9,8 @@ Last updated: 2026-11-30
 climbOS is an open-source growth and marketing stack for small businesses, run as a hosted service at climbos.app. The full plan, decisions and build order are in [docs/Plan.md](docs/Plan.md).
 
 - Repository: https://github.com/faisalibnislam/climbos (public, AGPL-3.0-or-later)
-- Stack: Next.js on Vercel, Supabase (Postgres, auth, storage), a Fly.io worker for background jobs and open-source tools, Google sign-in, Resend, AI through one provider layer
+- Stack: Next.js on Vercel, Supabase (Postgres, auth, storage), a Fly.io worker for background jobs and open-source tools, Google sign-in, Resend, AI through one provider layer (the current web app)
+- **Direction (owner, 2026-11-30): climbOS goes fully local.** A Mac app for our own team replaces the web app once it reaches feature parity (`docs/Plan.md` 10.16). The web app is **frozen to bug and security fixes**; in-progress branches finish, but no new web features start. New feature logic goes into `packages/` so it carries over. After the switch climbos.app is only a landing page with Request a demo.
 - This repository is public. Never commit secrets, customer data or private notes.
 
 ## Current state
@@ -47,8 +48,9 @@ Owner to do:
 2. Polar is skipped for now. (Serper key added 2026-11-30.)
 3. Legal: fill `[LEGAL ENTITY NAME]` and `[POSTAL ADDRESS]` on the privacy and terms pages; legal review before managed sending.
 
-Owner to decide:
-- The local-first Mac app proposal (`docs/Plan.md` section 10), for our own team only: Mac app with local SQLite and jobs, one Cloudflare Durable Object per workspace for team sync, Workers for auth, AI credits, webhooks, links and cron; replaces Supabase and Fly if approved. Forced updates, no old-version support (owner, 2026-11-30). First step if approved: evaluate LiveStore against building our own sync.
+Mac app (decided 2026-11-30, `docs/Plan.md` section 10):
+- First steps: pick the sync approach (cr-sqlite, Automerge or our own merge rules); benchmark DuckDB and DuckLake on the 100M directory; build a small Tauri 2 shell with the Node engine to measure memory and launch time; then port `packages/` and screens area by area using the parity checklist in 10.16.
+- Owner to decide: keep a small Reacher server for email verification or switch to a paid verifier; whether the pricing page stays on the landing site.
 
 Still to build:
 - Design pass phase 2: work packages WP1–WP5 in `docs/design-audit.md`, following `DESIGN.md`.
@@ -58,6 +60,8 @@ Still to build:
 - Check every `// verify:` mark (Polar, Meta/Google Ads, social networks, Livoform) against live docs before turning each on.
 
 ## Change log
+
+- 2026-11-30 — Decided: climbOS goes fully local. Plan 10.16 adds the feature-parity checklist (every web page, API route and worker task mapped to the Mac app), freezes the web app to fixes, sends new features to the Mac app only, and turns climbos.app into a landing page with Request a demo after the switch-over.
 
 - 2026-11-30 — Plan 10.15: block-based file sync. Tables use DuckLake (Iceberg as fallback), so updates add Parquet files instead of re-uploading; other files use content-defined chunking (FastCDC) with BLAKE3-named blocks, manifests, pack files, block-level resume, peer-first fetch and garbage collection, modelled on restic and Kopia.
 

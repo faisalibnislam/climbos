@@ -1,6 +1,6 @@
 # climbOS plan
 
-Status: plan only, nothing built. Written 2026-11-29. This is a fresh start: no code comes from the earlier closed prototype. Facts marked ✔ were checked on 2026-11-29 (npm or the provider's own pages); facts marked ? still need checking with the provider.
+Status: written 2026-11-29; sections 1–9 describe the web app now live at climbos.app. **Since 2026-11-30 the direction is section 10: a local Mac app replaces it.** This is a fresh start: no code comes from the earlier closed prototype. Facts marked ✔ were checked on 2026-11-29 (npm or the provider's own pages); facts marked ? still need checking with the provider.
 
 ## 1. Decisions so far (owner)
 
@@ -330,7 +330,7 @@ Every question from the first review is now decided (section 1). What remains ne
 
 ## 10. Proposed: local-first Mac app on Cloudflare (2026-11-30)
 
-Status: **proposal, not decided.** Nothing in sections 1–9 changes until the owner approves it. The idea: climbOS becomes a Mac app that stores, calculates and runs its jobs on the user's own Mac, and Supabase, Fly.io and most of Vercel are replaced by a small Cloudflare backend for the things that must stay online. Workspaces have several team members, so sync between Macs is core, not optional.
+Status: **decided (owner, 2026-11-30): climbOS goes fully local.** The Mac app becomes the product and reaches feature parity with the web app (10.16); after that, new features and updates go only into the Mac app, and climbos.app becomes a landing page with Request a demo. Sections 1–9 describe the web app as it stands, which is frozen to fixes only. The idea: climbOS becomes a Mac app that stores, calculates and runs its jobs on the user's own Mac, and Supabase, Fly.io and most of Vercel are replaced by a small Cloudflare backend for the things that must stay online. Workspaces have several team members, so sync between Macs is core, not optional.
 
 ### 10.0 Internal use only (owner, 2026-11-30)
 
@@ -663,6 +663,59 @@ Plain block-splitting doesn't suit Parquet: compression changes the bytes of the
 **Code and libraries:** chunking, hashing and transfer run in Rust inside the Tauri shell, using the `fastcdc` and `blake3` crates ?. Restic (BSD-2-Clause) and Kopia (Apache-2.0) are the design references for the manifest, pack and garbage-collection formats; rclone (MIT) covers R2 transfers during development and testing. Credited in NOTICE.
 
 **Sync indicator:** shows blocks and bytes still to send or fetch, for example "Uploading leads-2026.csv · 1.2 of 20 GB · 214 of 5,120 blocks", and how much was skipped because teammates or R2 already had it ("18.4 GB already synced").
+
+### 10.16 Feature parity with the web app, then Mac only (owner, 2026-11-30)
+
+**Rules**
+- The Mac app must do everything the web app does before the switch. Nothing is dropped; where something works differently on the Mac, the table below says how.
+- **The web app is frozen** from now on: bug and security fixes only. Branches already in progress (`feat/intent`, the area passes) finish and merge so the parity list is complete, but no new web features start.
+- **New features and updates go only into the Mac app.** Until its shell exists, new feature logic is written in the shared packages (below) so it carries over unchanged.
+- **After the switch, climbos.app is a landing page with Request a demo** (plus privacy and terms). Sign-in, the app, the admin console, the public API and connection callbacks are removed from the website.
+
+**What carries over as is.** The 15 packages in `packages/` (ads, commerce, experiments, forecast, insights, journeys, leads, messaging, metrics, outreach, plan, runs, seo, social, webhooks) are plain TypeScript; only 7 of their files touch the database (in journeys, leads and runs). They move into the engine nearly unchanged. The work is in three places: the web UI (Next.js server components and actions become React screens calling the engine), the worker tasks (Graphile jobs become engine jobs), and the 76 Supabase migrations (tables become SQLite; SQL functions, triggers and RLS become engine code and Durable Object checks).
+
+**Parity checklist** (from the web app's pages, API routes and worker tasks on 2026-11-30)
+
+| Web app area | Mac app | Runs where |
+|---|---|---|
+| Sign-in, workspaces, onboarding, business profile | Cloudflare Access sign-in (10.0); onboarding and business profile screens | Mac; Access |
+| Overview, growth plan and plan items, site audit (crawl, PageSpeed) | Same screens; audits run locally | Mac |
+| Ask climbOS, AI strategist | Same; AI routing per 10.10 | Mac + cloud models |
+| Make it happen: 31 playbooks, run screen, approvals, undo, weekly repeats (`packages/runs`) | Same; approvals and exactly-once steps claimed through the Durable Object (10.8) | Mac + DO |
+| Approvals inbox, notifications, notification emails | Same; macOS notifications replace web push; emails through Resend | Mac + Worker |
+| Measure: Search Console, GA4 | Same; pulls run on the Mac, tokens in the Keychain | Mac |
+| Money and Forecast: Shopify, WooCommerce, Stripe, forecasts | Same; store syncs and forecasts on the Mac; store webhooks land in the Worker inbox | Mac + Worker |
+| Leads: Find (OpenStreetMap, Overture, web search, registries: GLEIF, SEC Form D, NPI, city licences, Companies House), enrichment and bulk enrichment, companies, contacts, lists, duplicates and merge, pipeline, lead settings, re-score | Same; registries become local bulk datasets (10.11); enrichment waterfall | Mac |
+| Leads import (CSV) | Any size and SQL sources (10.14) | Mac |
+| Directory (search, Add, admin upload) | Directory on DuckLake (10.7, 10.15) | Mac + R2 |
+| Buying-intent signals, hiring and change signals, watches (`intent-*`, `watch-signals`) | Same; daily runs on an online Mac | Mac |
+| Outreach: campaigns, people, sequence, schedule, settings, Unibox, mailboxes, deliverability, warm-up (staff switch, off) | Same; Gmail and Outlook through their APIs from the Mac; scheduled sends wait for an online Mac unless the cloud fallback is on (10.1b) | Mac (+ cloud fallback) |
+| Email verification (`apps/reacher`, Reacher on Fly) | Needs a server with port 25, which a Mac on an office connection can't safely provide (10.11). **Open:** keep one small Reacher server, or switch to a paid verifier | Server or paid API |
+| OpenOutreach sync | Same, from the Mac | Mac |
+| Partners (creators, affiliates) | Same | Mac |
+| Journeys (opted-in email journeys) | Same; journey ticks on an online Mac, sends through Resend via the Worker | Mac + Worker |
+| Experiments | Same; statistics local | Mac |
+| Content calendar, social posting and connections | Same; posting from an online Mac, or the cloud fallback for scheduled posts | Mac (+ fallback) |
+| Landing pages (Puck editor), submissions, public pages `/p/…` | Editor on the Mac; pages published as static files to R2 and served by a Worker; form submissions land in the Worker and sync in | Mac + Worker + R2 |
+| Ads: accounts, campaigns, spend caps, guard (Meta, Google) | Same; spend changes claimed through the Durable Object | Mac + DO |
+| Customer insights | Same; text analysis local | Mac |
+| Settings: profile, business, team, connections, notifications, security, danger zone | Same; billing settings removed (10.0) | Mac |
+| Connection sign-ins (Google, Google Ads, Meta, Shopify, Stripe, WooCommerce, Livoform, Bluesky, mailboxes, social networks) | Desktop OAuth with a loopback or `climbos://` redirect where the provider allows it; otherwise a Worker callback that hands the code to the app ? | Mac (+ Worker) |
+| Webhooks in (Shopify, Stripe, Resend, Polar) | Worker inbox (10.1b); Polar removed with billing | Worker |
+| Webhooks out (`deliver-webhooks`) | Same, from the engine | Mac |
+| Public API (`/api/v1`) and MCP (`/api/mcp`) | **Local MCP server** in the engine, so Claude on the same Mac can use climbOS; the HTTP API is kept for internal scripts only if still needed ? | Mac |
+| Search (`/api/search`) | Local full-text and vector search (10.9) | Mac |
+| Staff admin console: users, admins, workspaces, keys, settings, status, audit, outreach engine, directory | One **Admin** area in the Mac app for owners: team members, shared keys, platform switches, audit log, directory loads. Billing, plans and credits are removed (10.0) | Mac |
+| Demo requests | Request a demo stays on climbos.app; a Worker stores each request and emails the team; requests appear in the Mac app's Admin area | Worker + Mac |
+| Maintenance, cleanup, retention pruning | Engine jobs; rolled-up raw events (10.13) | Mac |
+| Dev pages (`/dev/ui`, `/dev/intent`) | A developer screen in debug builds | Mac |
+
+**Switch-over**
+1. Build the shell, engine, sync and Admin area; port packages, then screens area by area in sidebar order, ticking off this checklist.
+2. Export each production workspace from Supabase into its SQLite file and Durable Object; files from Supabase Storage go into the block store (10.15). Run the old and new side by side for a week and compare counts.
+3. Switch: climbos.app becomes the landing page; shut down the Fly worker (and Reacher, unless kept), downgrade or delete the Supabase projects after a final backup kept in R2.
+
+**Open:** whether the public pricing page stays (prices are already hidden), and the email-verification server above.
 
 ## Sources checked
 
