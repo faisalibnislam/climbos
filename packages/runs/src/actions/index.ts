@@ -10,6 +10,8 @@ import { partnerActions } from "./partners";
 import { pageActions } from "./pages";
 import { moneyActions } from "./money";
 import { journeyActions } from "./journeys";
+import { siteActions } from "./site";
+import { measureActions } from "./measure";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyAction = ActionDef<any, any>;
@@ -22,6 +24,8 @@ const ALL: readonly AnyAction[] = [
   ...commonActions,
   ...pageActions,
   ...moneyActions,
+  ...siteActions,
+  ...measureActions,
 ];
 
 export const ACTIONS: ReadonlyMap<string, AnyAction> = (() => {

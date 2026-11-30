@@ -18,6 +18,7 @@ import { searchCached, type LeadSearchDeps } from "./tasks/lead-search";
 import { loadProfile } from "./tasks/rescore";
 import { BULK_CONCURRENCY, BULK_DOMAIN_GAP_MS } from "./tasks/bulk-enrich";
 import { pagesServices, type PagesServiceDeps } from "./playbook-services-pages";
+import { siteServices, type SiteServiceDeps } from "./playbook-site";
 
 export type PlaybookServiceDeps = {
   db: Database;
@@ -30,6 +31,8 @@ export type PlaybookServiceDeps = {
   enrichGapMs?: number;
   /** Landing pages, the owner's website and the store (pages and money playbooks). */
   pages?: PagesServiceDeps;
+  /** The website, PageSpeed, landing pages, AI titles and Search Console (playbook-site.ts). */
+  site?: SiteServiceDeps;
 };
 
 export type RunIdentity = { workspaceId: string; userId: string; runId: string; requestId: string | null };
@@ -402,8 +405,9 @@ export function playbookServices(deps: PlaybookServiceDeps, run: RunIdentity): R
     journeys: journeysService(asUser, asService, run),
 
     drafts: deps.drafts,
+    ...siteServices(db, deps.site ?? {}, { ...run, appUrl: deps.appUrl }),
 
-    ...pagesServices(db, deps.pages ?? {}, run),
+    ...pagesServices(db, deps.pages ?? {}, { ...run, appUrl: deps.appUrl }),
 
     async sender() {
       const r = (

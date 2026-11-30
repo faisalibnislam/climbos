@@ -75,7 +75,7 @@ export function fakePages(seed: Partial<FakePagesWorld> = {}) {
   };
 
   const planPages: PagesPlanData = {
-    landing: async (limit) => [...w.landing.values()].sort((a, b) => b.views30 - a.views30).slice(0, limit).map((p) => structuredClone(p)),
+    landing: async (limit) => [...w.landing.values()].sort((a, b) => (b.views30 ?? 0) - (a.views30 ?? 0)).slice(0, limit).map((p) => structuredClone(p)),
     audit: async () => w.audit,
     quotes: async (limit) => w.quotes.slice(0, limit),
   };

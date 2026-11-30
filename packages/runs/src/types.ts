@@ -119,7 +119,13 @@ export type PlanFacts = {
     customers: string | null;
     locations: string[];
     goal: string | null;
+    /** The business's name for customers (sender name in Business profile). Optional: older callers leave it out. */
+    name?: string | null;
+    /** The postal address in Business profile. */
+    address?: string | null;
   };
+  /** The latest finished website audit, in numbers (null when there is none). Optional: older callers leave it out. */
+  audit?: PlanAudit | null;
   /** Lead targets from Leads settings. */
   leadTargets: { categories: string[]; locations: string[] };
   /** Connected providers. */
@@ -131,6 +137,18 @@ export type PlanFacts = {
   /** The latest website audit's top fixes. */
   auditItems: { title: string; why: string }[];
   counts: { companies: number; contactsWithEmail: number; openDeals: number };
+};
+
+/** The latest site audit as the planner sees it: counts only. */
+export type PlanAudit = {
+  url: string;
+  /** ISO time it finished. */
+  finishedAt: string;
+  pagesCrawled: number;
+  /** Issue codes with how often each was found and on how many pages. */
+  issues: { code: string; count: number; pages: number }[];
+  /** The home page's PageSpeed on phones, when it was measured. */
+  mobile: { performance: number | null; lcpMs: number | null } | null;
 };
 
 export type DealSummary = {
@@ -231,7 +249,9 @@ export type ItemKind =
   /** The people a run added to a journey; ref is the journey id. */
   | "journey_enrollments"
   /** A new draft of a climbOS landing page (ref: the playbook_page_drafts id that keeps the old draft). */
-  | "page_draft";
+  | "page_draft"
+  /** A climbOS landing page the run changed (links, title): undo puts the old values back while the page is unchanged since. */
+  | "page_edit";
 
 export type NewItem = {
   kind: ItemKind;
@@ -252,6 +272,8 @@ export type NewItem = {
  * person in one click. Later playbooks (pages, speed, search) produce these.
  */
 export type FixBrief = {
+  /** "fix" (the default): changes for the web person. "report": what climbOS found, to read and share. */
+  kind?: "fix" | "report";
   title: string;
   /** One sentence: why this matters. */
   summary: string;
@@ -520,6 +542,10 @@ export type RunServices = {
   commerce: CommerceService;
   /** Who the business is (for emails). */
   sender(): Promise<DraftInput["sender"]>;
+  /** The owner's website: audits, PageSpeed, link checks, climbOS landing pages, AI page titles. */
+  site: SiteService;
+  /** Google Search Console, read-only, through the workspace's Google connection. */
+  searchConsole: SearchConsoleService;
 };
 
 // ---------------------------------------------------------------------------
@@ -531,20 +557,37 @@ export type PuckBlock = { type: string; props: Record<string, unknown> };
 /** A Puck document as landing_pages.data stores it. */
 export type PuckData = { root: { props?: Record<string, unknown> } & Record<string, unknown>; content: PuckBlock[]; zones?: Record<string, PuckBlock[]> };
 
+/**
+ * A climbOS landing page, as the pages and site playbooks read it (plan time on
+ * the web, run time on the worker). Every loader fills the required fields;
+ * views30 is optional because only the pages playbooks rank by visits.
+ */
 export type LandingPage = {
   id: string;
   title: string;
   slug: string;
   status: "draft" | "published";
-  /** The draft being edited (what a run changes). */
+  /** The draft being edited (what a run changes), as landing_pages.data stores it. */
   data: PuckData;
-  /** Visits in the last 30 days. */
-  views30: number;
+  /** Search title and description; null means the page title is used. */
+  seoTitle: string | null;
+  seoDescription: string | null;
+  /** ISO; an edit made by the run is undone only while this is unchanged. */
+  updatedAt: string;
+  /** Where visitors see it (APP_URL/p/<workspace>/<slug>). */
+  publicUrl: string;
+  /** Visits in the last 30 days. Loaded by the pages playbooks; the site service leaves it out. */
+  views30?: number;
 };
 
-/** A page of the owner's own website, from the latest audit. */
-export type SitePage = { url: string; title: string | null; h1: string | null; words: number };
-export type SiteAuditSummary = { url: string; at: string; pages: SitePage[] };
+/**
+ * A page of the owner's own website from the latest audit, trimmed for plan-time
+ * choices in the pages playbooks. The site playbooks read the full audit at run
+ * time instead (SiteAudit and SitePage below).
+ */
+export type AuditPageSummary = { url: string; title: string | null; h1: string | null; words: number };
+/** The latest finished audit, trimmed for planning: only pages that answered and can be indexed. */
+export type SiteAuditSummary = { url: string; at: string; pages: AuditPageSummary[] };
 
 /** A customer's words from Customer insights (feedback). */
 export type FeedbackQuote = { id: string; text: string; author: string | null; rating: number | null; source: string; at: string };
@@ -625,4 +668,121 @@ export interface CommerceService {
   store(): Promise<StoreSummary | null>;
   /** The store's sales of the last `days` days, read live and read-only. */
   orders(days: number): Promise<{ ok: true; orders: OrderLite[]; partial: boolean } | { ok: false; reason: string }>;
+}
+
+// ---------------------------------------------------------------------------
+// Site and Search Console (growth plan and Measure playbooks)
+// ---------------------------------------------------------------------------
+
+/** Contact details one page shows (from the crawl). */
+export type SiteContact = { phones: string[]; emails: string[]; addresses: string[]; names: string[]; schemaTypes: string[] };
+
+export type SitePage = {
+  url: string;
+  /** Final HTTP status; 0 when the request failed. */
+  status: number;
+  finalUrl: string;
+  title: string | null;
+  metaDescription: string | null;
+  h1: string[];
+  wordCount: number;
+  noindex: boolean;
+  responseMs: number;
+  inSitemap?: boolean;
+  contact?: SiteContact;
+};
+
+export type BrokenLink = { from: string; to: string; text: string | null; status: number };
+
+export type SiteIssue = { code: string; severity: string; title: string; pages: string[]; count: number; links?: BrokenLink[] };
+
+/** A finished site audit, as stored. */
+export type SiteAudit = {
+  id: string;
+  url: string;
+  finishedAt: string;
+  pages: SitePage[];
+  issues: SiteIssue[];
+  /** The home page on phones. */
+  mobile: { performance: number | null; lcpMs: number | null } | null;
+  stoppedBecause: string | null;
+};
+
+export type SpeedCategory = "images" | "render-blocking" | "fonts" | "third-party" | "javascript" | "css" | "server" | "caching" | "compression" | "layout-shift";
+
+export type SpeedReport = {
+  url: string;
+  performance: number | null;
+  lcpMs: number | null;
+  fcpMs: number | null;
+  cls: number | null;
+  totalBytes: number | null;
+  serverMs: number | null;
+  lcpElement: string | null;
+  findings: { id: string; category: SpeedCategory; savingsMs: number | null; savingsBytes: number | null; items: { url: string; totalBytes: number | null; wastedBytes: number | null; wastedMs: number | null }[] }[];
+};
+
+/** Who the business is, for structured data and contact checks. */
+export type BusinessDetails = {
+  name: string;
+  website: string | null;
+  address: string | null;
+  locations: string[];
+  offerings: string | null;
+  customers: string | null;
+  businessModel: string | null;
+};
+
+export type LandingPageChange = { data?: PuckData; seoTitle?: string | null; seoDescription?: string | null };
+
+export type TitleInput = {
+  url: string;
+  current: { title: string | null; description: string | null; h1: string | null };
+  /** Real searches that showed this page (Search Console), most impressions first. */
+  queries: { query: string; clicks: number; impressions: number; position: number }[];
+  business: BusinessDetails;
+};
+
+export type TitleOutcome = { ok: true; title: string; description: string } | { ok: false; reason: string; credits?: boolean };
+
+export type RunHistory = { runId: string; finishedAt: string; outputs: Record<string, unknown> };
+
+export interface SiteService {
+  business(): Promise<BusinessDetails>;
+  /** The newest finished audit, or null. */
+  latestAudit(): Promise<SiteAudit | null>;
+  /** Runs a fresh audit through the site_audit job (as the run's owner) and waits for it. */
+  runAudit(onProgress?: (detail: string, percent?: number) => void): Promise<SiteAudit>;
+  /** PageSpeed Insights on phones for one page, with the files behind the score. */
+  pageSpeed(url: string): Promise<SpeedReport>;
+  /** HTTP status of each public URL (0 when it didn't answer or isn't public). */
+  checkLinks(urls: string[]): Promise<Record<string, number>>;
+  landingPages(): Promise<LandingPage[]>;
+  /** Changes a landing page's draft. Fails when it changed since `expectUpdatedAt`. Returns the new updatedAt. */
+  updateLandingPage(id: string, change: LandingPageChange, expectUpdatedAt: string): Promise<{ updatedAt: string }>;
+  /** Asks to publish the draft (request_page_publish): it goes live only once approved. */
+  requestPublish(pageId: string): Promise<{ approvalId: string }>;
+  /** Writes a title and description with AI (one credit, paid from the run's reservation). */
+  writeTitles(input: TitleInput): Promise<TitleOutcome>;
+  /** The newest earlier finished run of this playbook in the workspace (for weekly comparisons). */
+  lastRun(playbookKey: string): Promise<RunHistory | null>;
+}
+
+export type SearchRow = { keys: string[]; clicks: number; impressions: number; ctr: number; position: number };
+
+export type SearchQuery = {
+  /** YYYY-MM-DD, inclusive. */
+  start: string;
+  end: string;
+  dimensions: ("page" | "query")[];
+  /** Only rows for this page (exact URL). */
+  page?: string;
+  /** Most rows to read (pages through the API, 25,000 at a time). */
+  max?: number;
+};
+
+export interface SearchConsoleService {
+  /** The Search Console property the run reads, or why it can't. */
+  status(): Promise<{ ok: true; site: string } | { ok: false; reason: string }>;
+  query(q: SearchQuery): Promise<SearchRow[]>;
 }

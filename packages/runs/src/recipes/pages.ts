@@ -12,7 +12,7 @@ import { z } from "zod";
 import { PAGE_LIMITS, urlList } from "../actions/pages";
 import { applyChange, asPuck, mainHref, pageButtons, parsePrices, parseTiers, type PageChange } from "../actions/pages-puck";
 import { cleanText, ids, line, oneOf, phrases } from "../schemas";
-import type { FeedbackQuote, InputSpec, LandingPage, PlanContext, PlanFacts, Recipe, SitePage, StepSpec } from "../types";
+import type { FeedbackQuote, InputSpec, LandingPage, PlanContext, PlanFacts, Recipe, AuditPageSummary, StepSpec } from "../types";
 import { aiText, applyStrings, defineRecipe } from "./define";
 
 // ---------------------------------------------------------------------------
@@ -55,7 +55,7 @@ type Base = { landing: Option[]; pageIds: string[]; site: Option[]; siteUrls: st
 const landingOption = (p: LandingPage, ws: string): Option => ({
   id: p.id,
   label: p.title,
-  detail: [`/p/${ws}/${p.slug}`, p.status === "published" ? "live" : "draft", `${p.views30.toLocaleString("en-US")} ${p.views30 === 1 ? "visit" : "visits"} in 30 days`].join(" · "),
+  detail: [`/p/${ws}/${p.slug}`, p.status === "published" ? "live" : "draft", `${(p.views30 ?? 0).toLocaleString("en-US")} ${p.views30 === 1 ? "visit" : "visits"} in 30 days`].join(" · "),
 });
 
 const sitePath = (u: string) => {
@@ -67,10 +67,10 @@ const sitePath = (u: string) => {
   }
 };
 
-const siteOption = (p: SitePage): Option => ({ id: p.url, label: p.title || sitePath(p.url), detail: sitePath(p.url) });
+const siteOption = (p: AuditPageSummary): Option => ({ id: p.url, label: p.title || sitePath(p.url), detail: sitePath(p.url) });
 
 /** The owner's pages worth changing for this playbook: matching URLs or titles first, then the home page. */
-export function pickSitePages(pages: SitePage[], match: RegExp, max = 3): string[] {
+export function pickSitePages(pages: AuditPageSummary[], match: RegExp, max = 3): string[] {
   const home = pages.find((p) => {
     try {
       return new URL(p.url).pathname === "/";
@@ -82,7 +82,7 @@ export function pickSitePages(pages: SitePage[], match: RegExp, max = 3): string
   return [...new Set([...hits.map((p) => p.url), ...(home ? [home.url] : [])])].slice(0, max);
 }
 
-type Read = { landing: LandingPage[]; site: SitePage[]; quotes: FeedbackQuote[] };
+type Read = { landing: LandingPage[]; site: AuditPageSummary[]; quotes: FeedbackQuote[] };
 
 async function read(ctx: PlanContext, quotes = false): Promise<Read> {
   const d = ctx.data.pages;

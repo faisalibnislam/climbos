@@ -44,7 +44,7 @@ export function orderLite(o: Order): OrderLite {
   };
 }
 
-export function pagesServices(db: Database, deps: PagesServiceDeps, run: RunIdentity): { pages: PagesService; commerce: CommerceService } {
+export function pagesServices(db: Database, deps: PagesServiceDeps, run: RunIdentity & { appUrl: string }): { pages: PagesService; commerce: CommerceService } {
   const ws = run.workspaceId;
   const asUser = <T>(fn: (q: Queryable) => Promise<T>) => db.asUser(run.userId, fn);
   const asService = <T>(fn: (q: Queryable) => Promise<T>) => db.asService(fn);
@@ -67,18 +67,34 @@ export function pagesServices(db: Database, deps: PagesServiceDeps, run: RunIden
       if (!ids.length) return [];
       const rows = (
         await asService((q) =>
-          q.query<{ id: string; title: string; slug: string; status: "draft" | "published"; data: PuckData; views: number }>(
-            `select p.id, p.title, p.slug, p.status::text as status, p.data,
+          q.query<{ id: string; title: string; slug: string; status: "draft" | "published"; data: PuckData; seo_title: string | null; seo_description: string | null; updated_at: Date | string; ws_slug: string; views: number }>(
+            `select p.id, p.title, p.slug, p.status::text as status, p.data, p.seo_title, p.seo_description, p.updated_at, w.slug as ws_slug,
                coalesce((select sum(v.views) from public.page_views v where v.page_id = p.id and v.day > current_date - 30), 0)::integer as views
-             from public.landing_pages p where p.workspace_id = $1 and p.id = any($2::uuid[])`,
+             from public.landing_pages p join public.workspaces w on w.id = p.workspace_id where p.workspace_id = $1 and p.id = any($2::uuid[])`,
             [ws, ids],
           ),
         )
       ).rows;
       const by = new Map(rows.map((r) => [r.id, r]));
+      const base = run.appUrl.replace(/\/+$/, "");
       return ids.flatMap((id): LandingPage[] => {
         const r = by.get(id);
-        return r ? [{ id: r.id, title: r.title, slug: r.slug, status: r.status, data: r.data, views30: r.views }] : [];
+        return r
+          ? [
+              {
+                id: r.id,
+                title: r.title,
+                slug: r.slug,
+                status: r.status,
+                data: r.data,
+                seoTitle: r.seo_title,
+                seoDescription: r.seo_description,
+                updatedAt: new Date(r.updated_at).toISOString(),
+                publicUrl: `${base}/p/${r.ws_slug}/${r.slug}`,
+                views30: r.views,
+              },
+            ]
+          : [];
       });
     },
     saveDraft: (pageId, data) =>

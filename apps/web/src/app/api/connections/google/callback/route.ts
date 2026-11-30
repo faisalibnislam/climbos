@@ -11,9 +11,11 @@ export async function GET(request: NextRequest) {
   const saved = jar.get("g_oauth")?.value;
   jar.delete("g_oauth");
   let slug = "";
+  let next: string | null = null;
   try {
-    const { state, slug: s } = JSON.parse(saved ?? "{}") as { state?: string; slug?: string };
+    const { state, slug: s, next: n } = JSON.parse(saved ?? "{}") as { state?: string; slug?: string; next?: string };
     slug = s ?? "";
+    next = typeof n === "string" && n.startsWith(`/app/${slug}/`) && /^\/app\/[a-z0-9-]+\/[a-zA-Z0-9/_-]{1,200}$/.test(n) ? n : null;
     if (!state || state !== request.nextUrl.searchParams.get("state")) throw new Error("state");
   } catch {
     return NextResponse.redirect(new URL(slug ? `/app/${slug}/measure?error=expired` : "/app", origin));
@@ -43,7 +45,7 @@ export async function GET(request: NextRequest) {
       settings_in: { searchConsoleSites: sites, analyticsProperties: properties },
     });
     if (error) throw new Error(error.message);
-    return back("connected=google");
+    return next ? NextResponse.redirect(new URL(`${next}?connected=google`, origin)) : back("connected=google");
   } catch {
     return back("error=google");
   }

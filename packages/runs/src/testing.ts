@@ -7,6 +7,7 @@ import type { RunState } from "./state";
 import type { AudienceCount, AudienceSpec, BatchItem, CompanySummary, DealSummary, DraftInput, JourneyDraftInput, JourneyKind, JourneyStepDraft, NewItem, PlanData, PlanFacts, RunInfo, RunServices } from "./types";
 import type { RunStore } from "./engine";
 import { fakePages } from "./testing-pages";
+import { fakeSiteServices, fakeSiteWorld, type FakeSiteWorld } from "./testing-site";
 
 let counter = 0;
 export const fakeId = () => `00000000-0000-4000-8000-${(++counter).toString(16).padStart(12, "0")}`;
@@ -69,6 +70,8 @@ export type FakeWorld = {
   drafts: DraftInput[];
   enriched: string[];
   log: string[];
+  /** The website, landing pages and Search Console (./testing-site.ts). */
+  site: FakeSiteWorld;
 };
 
 export function company(name: string, over: Partial<Company> = {}): Company {
@@ -114,6 +117,7 @@ export function fakeWorld(seed: Partial<FakeWorld> = {}) {
     drafts: [],
     enriched: [],
     log: [],
+    site: fakeSiteWorld(),
     ...seed,
   };
 
@@ -386,6 +390,7 @@ export function fakeWorld(seed: Partial<FakeWorld> = {}) {
     pages: pm.pages,
     commerce: pm.commerce,
     sender: async () => ({ business: "Bright Smile Agency", offerings: "patient booking websites", customers: "dental clinics", website: "https://brightsmile.example" }),
+    ...fakeSiteServices(w.site),
   };
 
   const items: NewItem[] = [];

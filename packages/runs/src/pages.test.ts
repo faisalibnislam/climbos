@@ -22,7 +22,7 @@ const PAGE_2 = "00000000-0000-4000-8000-0000000000a2";
 const QUOTE_1 = "00000000-0000-4000-8000-0000000000b1";
 const QUOTE_2 = "00000000-0000-4000-8000-0000000000b2";
 
-const page = (id: string, title: string, blocks: { type: string; props: Record<string, unknown> }[], views30 = 100): LandingPage => ({ id, title, slug: title.toLowerCase().replace(/\W+/g, "-"), status: "published", data: puck(blocks), views30 });
+const page = (id: string, title: string, blocks: { type: string; props: Record<string, unknown> }[], views30 = 100): LandingPage => ({ id, title, slug: title.toLowerCase().replace(/\W+/g, "-"), status: "published", data: puck(blocks), seoTitle: null, seoDescription: null, updatedAt: "2026-11-20T10:00:00.000Z", publicUrl: `https://climbos.app/p/clinic/${id}`, views30 });
 
 const home: SitePageElements = {
   url: "https://brightsmile.example/",

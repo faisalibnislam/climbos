@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { executeRun } from "./engine";
 import { planRun, replanRun } from "./plan";
+import { PLAYBOOKS } from "@climbos/plan/advisor";
 import { RECIPES, hasRecipe, recipeFor } from "./recipes";
 import { stepLink } from "./recipes/fallback";
 import { suggestDeal } from "./recipes/leads";
@@ -14,13 +15,15 @@ const ctxOf = (data: PlanContext["data"], over = {}): PlanContext => ({ facts: p
 const deal = (over: Partial<DealSummary>): DealSummary => ({ id: fakeId(), title: "Website rebuild", stage: "qualified", companyId: null, companyName: null, contactId: null, contactName: null, email: null, idleDays: 40, closeOn: null, ...over });
 
 describe("registry", () => {
+  // Playbooks without a recipe of their own yet (other modules add theirs over time).
+  const withoutRecipe = PLAYBOOKS.filter((p) => !hasRecipe(p.key));
+
   it("has the six leads and partners recipes and a checklist for the rest", () => {
     // Other modules' recipes (journeys.test.ts and so on) are checked in their own files.
     expect([...RECIPES.keys()]).toEqual(
       expect.arrayContaining(["build-nearby-business-list", "check-in-before-renewal", "clear-stalled-deals", "import-existing-contacts", "partner-referrals", "personal-outreach-to-best-fit"]),
     );
-    expect(hasRecipe("fix-slowest-mobile-page")).toBe(false);
-    expect(recipeFor("fix-slowest-mobile-page")?.checklist).toBe(true);
+    for (const p of withoutRecipe) expect(recipeFor(p.key)?.checklist).toBe(true);
     expect(recipeFor("no-such-playbook")).toBeNull();
   });
 
@@ -29,10 +32,12 @@ describe("registry", () => {
     expect(stepLink("Open Business profile and confirm your name", "plan")).toBe("settings");
     expect(stepLink("Send it from your own Gmail", "leads")).toBe("leads");
     const { data } = fakeWorld();
-    const plan = await planRun(recipeFor("find-pages-losing-search-clicks")!, ctxOf(data));
+    const playbook = withoutRecipe[0];
+    if (!playbook) return;
+    const plan = await planRun(recipeFor(playbook.key)!, ctxOf(data));
     expect(plan.estimate.credits).toBe(0);
     expect(plan.estimate.steps[0]!.text).toMatch(/^Work through \d steps/);
-    expect(plan.params.steps[0].href).toBe("measure");
+    expect(plan.params.steps.length).toBe(Math.min(8, playbook.steps.length));
   });
 });
 

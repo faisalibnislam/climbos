@@ -214,7 +214,9 @@ async function Draft({ slug, run, rec, recipe, ws, canEdit }: { slug: string; ru
           ? { label: "Connect Stripe", href: `/api/connections/stripe/start?ws=${encodeURIComponent(slug)}` }
           : p === "shopify" || p === "woocommerce"
             ? { label: `Connect ${p === "shopify" ? "Shopify" : "WooCommerce"}`, href: `/app/${slug}/money` }
-            : { label: "Open Connected accounts", href: `/app/${slug}/settings/connections` },
+            : p === "search_console"
+              ? { label: "Connect Google", href: `/api/connections/google/start?ws=${encodeURIComponent(slug)}&next=${encodeURIComponent(next)}` }
+              : { label: "Open Connected accounts", href: `/app/${slug}/settings/connections` },
     );
   const file = inputs.find((s) => s.kind === "file");
   const connections = inputs.filter((s) => s.kind === "connection");
@@ -391,7 +393,7 @@ function Brief({ brief }: { brief: FixBrief }) {
     <section className={`${card} flex flex-col gap-3 p-4`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="text-xs font-medium text-fg-3">Fix brief for your web person</p>
+          <p className="text-xs font-medium text-fg-3">{brief.kind === "report" ? "Report" : "Fix brief for your web person"}</p>
           <h2 className="text-[15px]">{brief.title}</h2>
           {brief.summary ? <p className="text-[13px] text-fg-2">{brief.summary}</p> : null}
         </div>
