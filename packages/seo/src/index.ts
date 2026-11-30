@@ -17,3 +17,4 @@ export { auditSite, SiteAuditError, type SiteAuditErrorCode } from "./audit";
 export { pageSpeed } from "./pagespeed";
 export { ISSUES, type IssueCode } from "./issues";
 export { scoreSite, SEVERITY_WEIGHTS } from "./score";
+export { extractPageElements, readPageElements, type PageElements, type PageForm, type FormField, type ReadPageOptions } from "./page-elements";
