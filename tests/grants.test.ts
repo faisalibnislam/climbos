@@ -47,7 +47,7 @@ const AUTHENTICATED = [
   "set_ad_spend_cap", "set_advisor_status", "set_my_notification_pref", "set_connection_settings", "set_contact_consent", "set_feedback_analysis",
   "set_plan_item_status", "shell_context", "start_site_audit", "stop_experiment", "stop_outreach_item", "suppression_is_durable",
   "touch_last_seen", "unpublish_page", "upsert_facts", "valid_api_scopes", "valid_experiment_variations",
-  "valid_webhook_events", "workspace_is_active", "workspace_member_profiles", "workspace_rate_hit",
+  "valid_webhook_events", "web_search_usage_month", "workspace_is_active", "workspace_member_profiles", "workspace_rate_hit",
   "workspace_role_of",
   // Make it happen (20261130180000).
   "answer_playbook_run", "cancel_playbook_run", "create_playbook_run", "remove_outreach_item", "schedule_playbook_run",

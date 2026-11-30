@@ -23,6 +23,9 @@
 import {
   detectAtsBoards,
   findHiringJobs,
+  summariseJobs,
+  websiteBoard,
+  type PageRenderer,
   hiringSignal,
   newCitySignals,
   problemMatchSignals,
@@ -37,7 +40,7 @@ import {
   type SiteSnapshot,
 } from "@climbos/leads";
 import { matchJobs } from "@climbos/leads/intent";
-import { detectTools, diffTools, toolSignals, type DetectedTool, type StoredTool } from "@climbos/leads/tools";
+import { detectTools, diffTools, stackTech, toolSignals, type DetectedTool, type StoredTool } from "@climbos/leads/tools";
 import type { Database, Queryable } from "../db";
 import { insertSignals, loadIntentContext, markChecked, type IntentContext } from "../intent";
 import { stopping, type JobContext } from "./context";
@@ -59,6 +62,8 @@ export type WatchDeps = {
   hiring?: (boards: AtsBoard[]) => Promise<HiringRead>;
   /** Tool detection on the home page (default: climbOS's rules plus webappanalyzer's). */
   tools?: (html: string, headers: Record<string, string>) => DetectedTool[];
+  /** A browser for pages scripts build (the Mac app's installed Chrome); null reads plain pages only. */
+  render?: PageRenderer | null;
   perWorkspace?: number;
   perRun?: number;
   concurrency?: number;
@@ -138,12 +143,25 @@ export async function recordTools(q: Queryable, t: Target, tools: readonly Detec
       [t.company_id, t.workspace_id, r.name.slice(0, 120), r.grp, r.first_seen, r.last_seen, r.missing, r.removed_at],
     );
   }
+  // companies.tech agrees with company_tools: tools seen now are listed, tools now gone aren't.
+  await q.query(
+    `update public.companies c set tech = (
+        select coalesce(jsonb_agg(e order by i), '[]'::jsonb) from jsonb_array_elements(c.tech) with ordinality as t0(e, i)
+        where not exists (select 1 from public.company_tools t where t.company_id = c.id and lower(t.name) = lower(e ->> 'name') and t.removed_at is not null)
+      ) || coalesce((
+        select jsonb_agg(jsonb_build_object('name', x.name, 'category', x.category)) from jsonb_to_recordset($3::jsonb) as x(name text, category text)
+        where not exists (select 1 from jsonb_array_elements(c.tech) e2 where lower(e2 ->> 'name') = lower(x.name))
+      ), '[]'::jsonb)
+     where c.id = $1 and c.workspace_id = $2 and jsonb_typeof(c.tech) = 'array'`,
+    [t.company_id, t.workspace_id, JSON.stringify(stackTech([], tools))],
+  );
   await markChecked(q, { workspaceId: t.workspace_id, companyId: t.company_id }, "tools", { tools: tools.length });
   return toolSignals(change, { at, url });
 }
 
 export function makeWatchSignals(deps: WatchDeps) {
-  const snapshot = deps.snapshot ?? ((website: string, opts: { onHome: (html: string, headers: Record<string, string>) => void }) => snapshotSite(website, { onHome: opts.onHome }));
+  const snapshot =
+    deps.snapshot ?? ((website: string, opts: { onHome: (html: string, headers: Record<string, string>) => void }) => snapshotSite(website, { onHome: opts.onHome, render: deps.render ?? null }));
   const readHiring = deps.hiring ?? ((boards: AtsBoard[]) => findHiringJobs(boards));
   const readTools = deps.tools ?? detectTools;
   const now = deps.now ?? Date.now;
@@ -197,6 +215,11 @@ export function makeWatchSignals(deps: WatchDeps) {
               hiring = read.summary;
               jobs = read.jobs;
             } else hiring = read;
+            // No job board, but JobPosting data on their careers page: that's their board.
+            if (!hiring && snap.jobPostings) {
+              hiring = summariseJobs(snap.jobPostings.jobs, websiteBoard(snap.jobPostings.url), new Date(now()).toISOString());
+              jobs = snap.jobPostings.jobs;
+            }
           } catch {
             hiring = undefined; // the board failed this time: keep last week's summary
           }

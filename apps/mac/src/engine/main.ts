@@ -9,6 +9,7 @@ import { readConfig } from "../../../worker/src/config";
 import { CRONTAB, QUEUES } from "../../../worker/src/crontab";
 import { createDatabase, type Queryable } from "../../../worker/src/db";
 import { createLog } from "../../../worker/src/log";
+import { devToolsEndpoint, type BrowserLauncher } from "../../../worker/src/browser-render";
 import { buildWorker } from "../../../worker/src/setup";
 import { directoryEnrichDepsFromEnv } from "../../../worker/src/tasks/directory";
 import { loadSearchConfig } from "../../../worker/src/tasks/enrich-company";
@@ -299,11 +300,27 @@ async function startJobs(keys: LocalKeys): Promise<void> {
     // Required by the worker's settings check; the Mac app doesn't use a network database.
     DATABASE_URL: "postgres://localhost/climbos-local",
     WORKER_CONCURRENCY: "4",
+    // Pages that scripts build are read through the Mac's own Chrome, Edge, Brave or Chromium (skipped when none is installed).
+    CLIMBOS_RENDER: process.env.CLIMBOS_RENDER ?? "auto",
   };
   const config = readConfig(env);
   const log = createLog({ level: config.logLevel, write: (line) => process.stderr.write(`[jobs] ${line}\n`) });
   const db = createDatabase((fn) => pg!.db.transaction((tx) => fn({ query: (text, params) => tx.query(text, params) } as Queryable)));
-  const worker = buildWorker(config, db, log);
+  // The headless browser is a helper process: it stops when climbOS quits, and a crash's leftover is stopped on next launch.
+  const launchBrowser: BrowserLauncher = async (executablePath, args) => {
+    const child = helpers.start("headless browser", executablePath, args, { stdio: ["ignore", "ignore", "pipe"] });
+    const wsEndpoint = await devToolsEndpoint(child).catch((e: unknown) => {
+      child.kill("SIGKILL");
+      throw e;
+    });
+    return {
+      wsEndpoint,
+      close: async () => {
+        child.kill("SIGTERM");
+      },
+    };
+  };
+  const worker = buildWorker(config, db, log, { launchBrowser });
   closeWorker = worker.close;
   // Directory jobs work on the Parquet directory on this computer (directory/) instead of Postgres: imports,
   // dataset deletions, enrichment of the merged records, rebuilds after a trust change, adding matching people to leads.

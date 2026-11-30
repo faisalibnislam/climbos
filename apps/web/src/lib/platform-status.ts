@@ -47,7 +47,7 @@ export const INTEGRATIONS: IntegrationGroup[] = [
     checks: [
       { id: "resend", label: "Resend sending", powers: "Journey emails, invites, sending domains", env: ["RESEND_API_KEY", "JOURNEYS_FROM_EMAIL"], whenMissing: "Journeys say sending is coming soon and record messages as skipped." },
       { id: "resend_webhook", label: "Resend events", powers: "Bounces, complaints and opens", env: ["RESEND_WEBHOOK_SECRET"], whenMissing: "Bounce and complaint rates aren't tracked." },
-      { id: "reacher", label: "Email checks", powers: "Verifying lead email addresses", env: ["REACHER_URL"], optional: ["REACHER_SECRET", "REACHER_FROM_EMAIL", "REACHER_HELLO_NAME"], whenMissing: "Lead emails stay unverified." },
+      { id: "reacher", label: "Email checks", powers: "Verifying lead email addresses (or the Reacher key under API keys)", env: ["REACHER_URL"], optional: ["REACHER_SECRET", "REACHER_FROM_EMAIL", "REACHER_HELLO_NAME"], whenMissing: "Lead emails stay unverified unless the Reacher key is saved under API keys." },
     ],
   },
   {

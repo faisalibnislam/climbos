@@ -2,58 +2,89 @@
 // Payload (on the job request): { company_id, trigger? }.
 //
 // Free sources run first (the company's own site, its email pattern, our
-// checks, a self-hosted Reacher). BetterContact (paid) runs only when the
-// workspace's owner turned paid lookups on, the monthly cap has room and
-// BETTERCONTACT_API_KEY is set. Every run and source is recorded in
-// enrichment_runs and enrichment_log. People found get consent 'none'.
+// checks, Reacher on Fly). BetterContact (paid) runs only when the
+// workspace's owner turned paid lookups on, the monthly cap has room and a
+// BetterContact key is set up; everyone who still needs an email (or a phone,
+// when the workspace turned phone lookups on) is looked up in one request.
+// Every run and source is recorded in enrichment_runs and enrichment_log.
+// People found get consent 'none'.
+//
+// Keys come from the admin console (Admin › API keys: reacher, bettercontact,
+// serper / brave_search / dataforseo, companies_house), else the environment
+// (REACHER_URL, BETTERCONTACT_API_KEY, SERPER_API_KEY, ...), so the Mac app
+// works with keys entered once in the console.
 //
 // Two more free steps run alongside: the public job board the website links
 // (hiring) and company facts from open registries (Wikidata and GLEIF, no
-// key; Companies House with a key from the admin console or
-// COMPANIES_HOUSE_API_KEY; SEC EDGAR when SEC_USER_AGENT is set). Hiring and
-// registry changes become signals.
+// key; Companies House with a key; SEC EDGAR when SEC_USER_AGENT is set).
+// Hiring and registry changes become signals.
 //
-// A company saved without a website (an SEC Form D filer, a map listing with
-// none) gets one web search for its own site first, within the workspace's
-// monthly web searches; the site found is saved on the company.
+// A company saved without a website gets one from places already known first
+// (its email domain, its people's, the OpenStreetMap tag, the Directory,
+// Wikidata), then one web search within the workspace's monthly searches.
+// With none found it is still enriched from registries and known people, and
+// marked "website not found" instead of failing.
 
 import {
-  betterContactEnrich,
+  betterContactBatch,
   enrichCompanyPeople,
+  enrichCompanyWithoutWebsite,
   nodeMxResolver,
   planEnrichmentWrite,
   enrichmentSentence,
   profileFromBusiness,
-  reacherVerify,
+  reacherClient,
   findLinkedInCompany,
   findLinkedInProfile,
   findCompanyWebsite,
   findHiring,
   lookupCompanyFacts,
   webSearchFor,
+  websiteFromKnownPlaces,
   type CompanyEnrichment,
   type FoundWebsite,
+  type PageRenderer,
+  type PaidLookupCache,
+  type ReacherConfig,
   type SearchProvider,
   type EnrichmentWrite,
   type ExistingCompany,
   type ExistingContact,
   type ScoreProfile,
+  type WebSearchService,
+  type WebsiteCandidate,
 } from "@climbos/leads";
+import { detectStack } from "@climbos/leads/tools";
 import { isUuid, type Database, type Queryable } from "../db";
-import { open, parseKey } from "../secrets";
+import { loadBetterContactKey, loadReacherConfig, numberSetting, platformSecret } from "../platform-keys";
+import { DEFAULT_WEB_SEARCH_MONTHLY_CAP, searchFor, searchesLeft } from "../search";
 import { PermanentError, runRequest, type JobContext, type ProgressUpdate } from "./context";
 
+export { DEFAULT_WEB_SEARCH_MONTHLY_CAP, searchesLeft };
+
+/** A single search key (older callers and tests); the service (WebSearchService) is what production uses. */
 export type SearchConfig = { provider: SearchProvider; apiKey: string };
 
 export type EnrichOptions = {
   allowPaid: boolean;
   budgetCredits: number;
-  /** LinkedIn lookups by web search; null when no search key is set up. */
+  /** LinkedIn lookups by web search: the shared service (metered, cached). */
+  webSearch?: WebSearchService | null;
+  /** A single search key, for callers without the service (tests). */
   search?: SearchConfig | null;
   /** Web searches this company may use (within the workspace's monthly allowance). */
   searchBudget?: number;
   /** UK Companies House API key, when one is set up. */
   companiesHouseKey?: string;
+  /** Reacher (on Fly, sleeps when idle), when set up. */
+  reacher?: ReacherConfig | null;
+  /** BetterContact's key, when set up. */
+  betterContactKey?: string | null;
+  /** Earlier paid answers for this workspace, so nothing is paid for twice. */
+  paidCache?: PaidLookupCache | null;
+  /** Phone lookups (the workspace's opt-in) and what one costs. */
+  enrichPhone?: boolean;
+  phoneCostCredits?: number;
   /** Live progress for the page (see context.ts progressReporter). */
   onProgress?: (update: ProgressUpdate) => void;
 };
@@ -64,103 +95,101 @@ export type EnrichDeps = {
     company: { name: string; website: string; domain: string | null; country?: string | null; postcode?: string | null; city?: string | null },
     opts: EnrichOptions,
   ) => Promise<CompanyEnrichment>;
-  /** Credits one paid lookup costs; 0 means paid lookups aren't set up. */
+  /** Enrichment for a company with no website anywhere (registries, known people). */
+  enrichWithoutWebsite?: (company: { name: string; email: string | null; country: string | null; postcode: string | null; city: string | null }, opts: EnrichOptions) => Promise<CompanyEnrichment>;
+  /** Credits one paid email lookup costs; 0 means paid lookups aren't set up. */
   paidCostCredits: number;
-  /** The web search key: the newest active one in the admin console, else the environment. */
+  /** The shared web-search service for a workspace (keys from the admin console, the shared cache, the workspace's meter). */
+  search?: (db: Database, workspaceId: string) => Promise<WebSearchService>;
+  /** A single search key (tests and older callers); used when `search` isn't given. */
   loadSearch?: (q: Queryable) => Promise<SearchConfig | null>;
   /** The Companies House key: the newest active one in the admin console, else the environment. */
   loadCompaniesHouseKey?: (q: Queryable) => Promise<string | null>;
-  /** Finds a company's website by one web search (default: findCompanyWebsite through the search key). */
-  findWebsite?: (company: { name: string; city: string | null; region: string | null }, search: SearchConfig) => Promise<FoundWebsite | null>;
+  /** Reacher's address and secret: the admin console's, else the environment. */
+  loadReacher?: (q: Queryable) => Promise<ReacherConfig | null>;
+  /** BetterContact's key: the admin console's, else the environment. Without it paid lookups are off. */
+  loadBetterContactKey?: (q: Queryable) => Promise<string | null>;
+  /** Finds a company's website by one web search (default: findCompanyWebsite through the service). */
+  findWebsite?: (company: { name: string; city: string | null; region: string | null }, search: SearchConfig | WebSearchService) => Promise<FoundWebsite | null>;
+  /** A website from places already known (email domains, OSM, Directory, Wikidata); default: email domains and the Directory only. */
+  findKnownWebsite?: (company: CompanyRow, contacts: ExistingContact[], q: Queryable | null) => Promise<WebsiteCandidate | null>;
+  /** Also ask OpenStreetMap and Wikidata (network) for a website (the default deps do). */
+  knownWebsiteOnline?: boolean;
   now?: () => Date;
 };
 
-/** Reads REACHER_* and BETTERCONTACT_* from the environment. Secrets are never logged. */
-export function enrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env): Omit<EnrichDeps, "db"> {
-  const reacherUrl = env.REACHER_URL?.trim();
-  const reacherSecret = env.REACHER_SECRET?.trim() || undefined;
-  const bcKey = env.BETTERCONTACT_API_KEY?.trim();
+export type EnrichEnvOptions = {
+  /** A browser for pages scripts build (the Mac app's installed Chrome); null skips rendering. */
+  render?: PageRenderer | null;
+};
+
+/** Enrichment from the admin console's keys, else REACHER_*, BETTERCONTACT_* and the search keys in the environment. Secrets are never logged. */
+export function enrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env, extra: EnrichEnvOptions = {}): Omit<EnrichDeps, "db"> {
   const cost = Number(env.BETTERCONTACT_COST_CREDITS ?? "1");
-  const paidCostCredits = bcKey ? (Number.isInteger(cost) && cost > 0 ? cost : 1) : 0;
+  const paidCostCredits = Number.isInteger(cost) && cost > 0 ? cost : 1;
   const secUserAgent = env.SEC_USER_AGENT?.trim() || null;
+  const registry = (opts: EnrichOptions) => (c: Parameters<typeof lookupCompanyFacts>[0]) => lookupCompanyFacts(c, { companiesHouseKey: opts.companiesHouseKey ?? null, secUserAgent });
   return {
     paidCostCredits,
     enrich: (company, opts) =>
       enrichCompanyPeople(company, {
         resolveMx: nodeMxResolver,
-        reacher: reacherUrl
-          ? (email) =>
-              reacherVerify(email, {
-                baseUrl: reacherUrl,
-                secret: reacherSecret,
-                fromEmail: env.REACHER_FROM_EMAIL?.trim() || undefined,
-                helloName: env.REACHER_HELLO_NAME?.trim() || undefined,
-              })
+        reacher: opts.reacher
+          ? reacherClient(opts.reacher, {
+              // Reacher sleeps when idle: the first check of a run may wait while it starts.
+              onWaking: () => opts.onProgress?.({ stage: "Finding each person's email", detail: "Waking the email checker" }),
+            })
           : undefined,
-        betterContact: bcKey ? (input) => betterContactEnrich(input, { apiKey: bcKey }) : undefined,
+        betterContactBatch: opts.betterContactKey ? (requests) => betterContactBatch(requests, { apiKey: opts.betterContactKey!, cache: opts.paidCache ?? null }) : undefined,
+        enrichPhone: opts.enrichPhone ?? false,
+        phoneCostCredits: opts.phoneCostCredits ?? 10,
+        render: extra.render ?? null,
+        detectStack: (html, headers) => detectStack(html, headers),
         allowPaid: opts.allowPaid,
         ...(opts.onProgress ? { onProgress: opts.onProgress } : {}),
         budgetCredits: opts.budgetCredits,
         paidCostCredits,
         ...searchDeps(opts),
         findHiring: (boards) => findHiring(boards),
-        findFacts: (c) => lookupCompanyFacts(c, { companiesHouseKey: opts.companiesHouseKey ?? null, secUserAgent }),
+        findFacts: registry(opts),
       }),
-    loadSearch: (q) => loadSearchConfig(q, env),
+    enrichWithoutWebsite: (company, opts) => enrichCompanyWithoutWebsite(company, { resolveMx: nodeMxResolver, findFacts: registry(opts) }),
+    search: (db, ws) => searchFor(db, env)(ws),
+    knownWebsiteOnline: true,
     loadCompaniesHouseKey: (q) => loadCompaniesHouseKey(q, env),
+    loadReacher: (q) => loadReacherConfig(q, env),
+    loadBetterContactKey: (q) => loadBetterContactKey(q, env),
   };
 }
 
 /** The newest active Companies House key from the admin console, else COMPANIES_HOUSE_API_KEY; null skips Companies House. */
 export async function loadCompaniesHouseKey(q: Queryable, env: NodeJS.ProcessEnv = process.env): Promise<string | null> {
-  const row = (
-    await q.query<{ ciphertext: string }>(
-      "select ciphertext from public.platform_secrets where active and provider = 'companies_house' order by coalesce(rotated_at, created_at) desc limit 1",
-    )
-  ).rows[0];
-  const rawKey = env.CONNECTIONS_KEY?.trim();
-  if (row && rawKey) {
-    try {
-      return open(row.ciphertext, parseKey(rawKey));
-    } catch {
-      // A key sealed with another CONNECTIONS_KEY: fall back to the environment.
-    }
-  }
-  return env.COMPANIES_HOUSE_API_KEY?.trim() || null;
+  return (await platformSecret(q, "companies_house", env)) ?? (env.COMPANIES_HOUSE_API_KEY?.trim() || null);
 }
 
 function searchDeps(opts: EnrichOptions) {
-  if (!opts.search || !opts.searchBudget) return {};
-  const search = webSearchFor(opts.search.provider, opts.search.apiKey);
+  if (!opts.searchBudget) return {};
+  const profile = opts.webSearch?.available ? opts.webSearch.forPurpose("profile") : opts.search ? webSearchFor(opts.search.provider, opts.search.apiKey) : null;
+  const page = opts.webSearch?.available ? opts.webSearch.forPurpose("company_page") : profile;
+  if (!profile || !page) return {};
   return {
     searchBudget: opts.searchBudget,
     findProfile: (person: { fullName: string; first: string; last: string | null }, company: { name: string | null; domain: string | null }) =>
-      findLinkedInProfile(person, company, search),
-    findCompanyPage: (company: { name: string | null; domain: string | null }) => findLinkedInCompany(company, search),
+      findLinkedInProfile(person, company, profile),
+    findCompanyPage: (company: { name: string | null; domain: string | null }) => findLinkedInCompany(company, page),
   };
 }
 
-/** Web searches a workspace may run each month unless the admin console says otherwise. */
-export const DEFAULT_WEB_SEARCH_MONTHLY_CAP = 300;
 /** Most web searches one company may use (its page plus decision makers first). */
 export const WEB_SEARCHES_PER_COMPANY = 8;
 
 const SEARCH_PROVIDERS: Record<string, SearchProvider> = { serper: "serper", brave_search: "brave" };
 
-/** The newest active search key from the admin console (Serper first), else SERPER_API_KEY / BRAVE_SEARCH_API_KEY. */
+/** The newest active Serper or Brave key (older callers); the service reads every provider through platform-keys.ts. */
 export async function loadSearchConfig(q: Queryable, env: NodeJS.ProcessEnv = process.env): Promise<SearchConfig | null> {
-  const row = (
-    await q.query<{ provider: string; ciphertext: string }>(
-      "select provider, ciphertext from public.platform_secrets where active and provider in ('serper', 'brave_search') order by (provider = 'serper') desc, coalesce(rotated_at, created_at) desc limit 1",
-    )
-  ).rows[0];
-  const rawKey = env.CONNECTIONS_KEY?.trim();
-  if (row && rawKey) {
-    try {
-      return { provider: SEARCH_PROVIDERS[row.provider]!, apiKey: open(row.ciphertext, parseKey(rawKey)) };
-    } catch {
-      // A key sealed with another CONNECTIONS_KEY: fall back to the environment.
-    }
+  for (const provider of ["serper", "brave_search"]) {
+    const key = await platformSecret(q, provider, env);
+    if (key) return { provider: SEARCH_PROVIDERS[provider]!, apiKey: key };
   }
   const serper = env.SERPER_API_KEY?.trim();
   if (serper) return { provider: "serper", apiKey: serper };
@@ -168,64 +197,147 @@ export async function loadSearchConfig(q: Queryable, env: NodeJS.ProcessEnv = pr
   return brave ? { provider: "brave", apiKey: brave } : null;
 }
 
-/** Searches left this month for the workspace (the admin console's web_search_monthly_cap, default 300). */
-export async function searchesLeft(q: Queryable, ws: string): Promise<number> {
-  const r = (
-    await q.query<{ cap: number; used: number }>(
-      `select coalesce((select (s.value #>> '{}')::integer from public.platform_settings s
-                        where s.key = 'web_search_monthly_cap' and jsonb_typeof(s.value) = 'number'), $2) as cap,
-              (select count(*)::integer from public.enrichment_log l
-                where l.workspace_id = $1 and l.source = 'web_search' and l.created_at >= date_trunc('month', now())) as used`,
-      [ws, DEFAULT_WEB_SEARCH_MONTHLY_CAP],
-    )
-  ).rows[0];
-  return Math.max(0, (r?.cap ?? DEFAULT_WEB_SEARCH_MONTHLY_CAP) - (r?.used ?? 0));
+/** Earlier paid answers for one workspace (public.paid_lookup_cache). */
+export function dbPaidCache(db: Database, ws: string): PaidLookupCache {
+  return {
+    get: (key) => db.asService(async (q) => (await q.query<{ value: unknown }>("select value from public.paid_lookup_cache where workspace_id = $1 and key = $2 and expires_at > now()", [ws, key])).rows[0]?.value ?? null),
+    set: async (key, value, ttlSeconds) => {
+      await db.asService((q) =>
+        q.query(
+          `insert into public.paid_lookup_cache (workspace_id, key, value, expires_at) values ($1, left($2, 600), $3::jsonb, now() + make_interval(secs => $4))
+           on conflict (workspace_id, key) do update set value = excluded.value, created_at = now(), expires_at = excluded.expires_at`,
+          [ws, key, JSON.stringify(value), ttlSeconds],
+        ),
+      );
+    },
+  };
 }
 
-type CompanyRow = ExistingCompany & { id: string };
+type CompanyRow = ExistingCompany & { id: string; source?: { kind?: string; id?: string } | null };
 
 /** "..., Austin, TX 78701" -> "TX": the state in a US address, for the website search. */
 const usStateOf = (address: string | null) => /,\s*([A-Z]{2})(?:\s+\d{5}(?:-\d{4})?)?\s*$/.exec(address ?? "")?.[1] ?? null;
 
-/**
- * One web search for the website of a company saved without one. Saves the
- * site on the company and logs the search (it counts against the month's web
- * searches). An error says why there is still no website to read.
- */
-async function findMissingWebsite(deps: EnrichDeps, ws: string, company: CompanyRow, runId: string): Promise<{ website: string; domain: string } | { error: string }> {
-  const none = "This company has no website to read";
-  const setup = deps.loadSearch
-    ? await deps.db.asService(async (q) => {
-        const config = await deps.loadSearch!(q);
-        return config ? { config, left: await searchesLeft(q, ws) } : null;
-      })
-    : null;
-  if (!setup) return { error: `${none}, and web search isn't set up to look for one.` };
-  if (setup.left < 1) return { error: `${none}, and this month's web searches are used up.` };
-  const find = deps.findWebsite ?? ((c, s) => findCompanyWebsite(c, webSearchFor(s.provider, s.apiKey)));
-  const t0 = Date.now();
-  let found: FoundWebsite | null = null;
-  let error: string | null = null;
+/** The Directory's most common domain for people at a company of this name (null when the Directory has none). */
+async function directoryDomain(q: Queryable, name: string): Promise<string | null> {
   try {
-    found = await find({ name: company.name, city: company.city, region: usStateOf(company.address) }, setup.config);
-  } catch (e) {
-    error = e instanceof Error ? e.message.slice(0, 300) : "Search failed";
+    await q.query("savepoint directory_domain");
+    const r = (
+      await q.query<{ d: string }>(
+        `select company_domain as d from public.directory_people
+          where lower(company_name) = lower($1) and company_domain is not null and not region_blocked
+          group by company_domain order by count(*) desc limit 1`,
+        [name.trim()],
+      )
+    ).rows[0];
+    await q.query("release savepoint directory_domain");
+    return r?.d ?? null;
+  } catch {
+    // No Directory table here (or another layout): skip it.
+    await q.query("rollback to savepoint directory_domain").catch(() => undefined);
+    return null;
   }
-  return deps.db.asService(async (q) => {
-    const taken = found
-      ? (await q.query<{ name: string }>("select name from public.companies where workspace_id = $1 and domain = $2 and id <> $3 limit 1", [ws, found.domain, company.id])).rows[0]
-      : undefined;
-    const note = found ? (taken ? `Found ${found.domain}, already saved as ${taken.name}.` : `Found the company's website by web search: ${found.domain}.`) : error ? null : "No website found by web search.";
-    await q.query(
-      `insert into public.enrichment_log (workspace_id, run_id, company_id, source, ok, fields, confidence, cost_credits, paid, ms, note, error)
-       values ($1, $2, $3, 'web_search', $4, $5, $6, 0, false, $7, $8, $9)`,
-      [ws, runId, company.id, !!found && !taken, found && !taken ? ["website"] : [], found?.confidence ?? null, Date.now() - t0, note, error],
+}
+
+/**
+ * A website from the places climbOS already knows (websiteFromKnownPlaces): the
+ * company's and its people's email domains, the Directory, and (online) the
+ * OpenStreetMap tag and Wikidata.
+ */
+export function knownWebsite(opts: { db: Database; offline?: boolean }): NonNullable<EnrichDeps["findKnownWebsite"]> {
+  return (company, contacts) =>
+    websiteFromKnownPlaces(
+      {
+        name: company.name,
+        email: company.email,
+        contactEmails: contacts.map((c) => c.email),
+        source: company.source ?? null,
+        wikidataId: company.facts?.registry_ids?.value?.wikidata ?? null,
+      },
+      { directoryDomain: (name) => opts.db.asService((q) => directoryDomain(q, name)), offline: opts.offline ?? false },
     );
-    if (error) return { error: `${none}, and the web search failed. Try again later.` };
-    if (!found) return { error: `${none}, and a web search didn't find one. Add it on the company to enrich it.` };
-    if (taken) return { error: `A web search found ${found.domain}, which is already saved as ${taken.name} in your leads.` };
-    await q.query("update public.companies set website = $3, domain = $4, updated_at = now() where id = $1 and workspace_id = $2", [company.id, ws, found.website, found.domain]);
-    return { website: found.website, domain: found.domain };
+}
+
+type WebsiteOutcome = { website: string; domain: string } | { error: string } | { none: string };
+
+/**
+ * A website for a company saved without one: from places already known (its
+ * email domain, its people's, OpenStreetMap, the Directory, Wikidata), else
+ * one web search within the month's searches. Saves the site on the company
+ * and logs where it came from. `none` says why there is still no website (the
+ * run then enriches what it can without one); `error` is a real failure (the
+ * site belongs to a company already saved).
+ */
+async function findMissingWebsite(deps: EnrichDeps, ws: string, company: CompanyRow, contacts: ExistingContact[], runId: string): Promise<WebsiteOutcome> {
+  const t0 = Date.now();
+  const known = await (deps.findKnownWebsite ?? knownWebsite({ db: deps.db, offline: !deps.knownWebsiteOnline }))(company, contacts, null).catch(() => null);
+  let found: { website: string; domain: string; source: string; confidence: number | null; note: string } | null = known
+    ? { website: known.website, domain: known.domain, source: "website_lookup", confidence: 0.8, note: known.note }
+    : null;
+  let searchNote = "";
+  let searchError: string | null = null;
+  if (!found) {
+    // One web search: the shared service (metered and cached), or a single key from older callers.
+    const setup = deps.search
+      ? await deps.search(deps.db, ws).then((s) => (s.available ? { service: s, config: null as SearchConfig | null } : null))
+      : deps.loadSearch
+        ? await deps.db.asService(async (q) => {
+            const config = await deps.loadSearch!(q);
+            return config ? { service: null as WebSearchService | null, config } : null;
+          })
+        : null;
+    const left = setup ? await deps.db.asService((q) => searchesLeft(q, ws)) : 0;
+    if (!setup) searchNote = "web search isn't set up to look for one";
+    else if (left < 1) searchNote = "this month's web searches are used up";
+    else {
+      const where = { name: company.name, city: company.city, region: usStateOf(company.address) };
+      let hit: FoundWebsite | null = null;
+      try {
+        if (deps.findWebsite) {
+          hit = await deps.findWebsite(where, setup.service ?? setup.config!);
+          // A custom finder bypasses the service: count its search on the meter here.
+          await deps.db.asService((q) => q.query("insert into public.web_search_usage (workspace_id, purpose, provider) values ($1, 'website', $2)", [ws, setup.config?.provider ?? "serper"]));
+        } else {
+          const search = setup.service ? setup.service.forPurpose("website") : webSearchFor(setup.config!.provider, setup.config!.apiKey);
+          hit = await findCompanyWebsite(where, search);
+        }
+      } catch (e) {
+        searchError = e instanceof Error ? e.message.slice(0, 300) : "Search failed";
+      }
+      if (hit) found = { website: hit.website, domain: hit.domain, source: "web_search", confidence: hit.confidence, note: `Found the company's website by web search: ${hit.domain}.` };
+      else searchNote = searchError ? "the web search failed" : "a web search didn't find one";
+    }
+    if (setup && left >= 1) {
+      // The search is logged even when it found nothing (the enrichment log shows each search).
+      await deps.db.asService((q) =>
+        q.query(
+          `insert into public.enrichment_log (workspace_id, run_id, company_id, source, ok, fields, confidence, cost_credits, paid, ms, note, error)
+           values ($1, $2, $3, 'web_search', false, '{}', null, 0, false, $4, $5, $6)`,
+          [ws, runId, company.id, Date.now() - t0, found ? null : searchError ? null : "No website found by web search.", searchError],
+        ),
+      );
+    }
+  }
+  if (!found) return { none: `No website found: ${searchNote || "none of the usual places lists one"}.` };
+  return deps.db.asService(async (q) => {
+    const taken = (await q.query<{ name: string }>("select name from public.companies where workspace_id = $1 and domain = $2 and id <> $3 limit 1", [ws, found!.domain, company.id])).rows[0];
+    const note = taken ? `Found ${found!.domain}, already saved as ${taken.name}.` : found!.note;
+    if (found!.source === "web_search") {
+      await q.query(
+        `update public.enrichment_log set ok = $3, fields = $4, confidence = $5, note = $6
+          where id = (select max(id) from public.enrichment_log where run_id = $1 and workspace_id = $2 and source = 'web_search')`,
+        [runId, ws, !taken, taken ? [] : ["website"], found!.confidence, note],
+      );
+    } else {
+      await q.query(
+        `insert into public.enrichment_log (workspace_id, run_id, company_id, source, ok, fields, confidence, cost_credits, paid, ms, note)
+         values ($1, $2, $3, $4, $5, $6, $7, 0, false, $8, $9)`,
+        [ws, runId, company.id, found!.source, !taken, taken ? [] : ["website"], found!.confidence, Date.now() - t0, note],
+      );
+    }
+    if (taken) return { error: `${found!.source === "web_search" ? "A web search" : "Its email domain"} found ${found!.domain}, which is already saved as ${taken.name} in your leads.` };
+    await q.query("update public.companies set website = $3, domain = $4, updated_at = now() where id = $1 and workspace_id = $2", [company.id, ws, found!.website, found!.domain]);
+    return { website: found!.website, domain: found!.domain };
   });
 }
 
@@ -388,7 +500,7 @@ export async function enrichOneCompany(
   const loaded = await deps.db.asService(async (q) => {
     const company = (
       await q.query<CompanyRow>(
-        "select id, name, website, domain, email, phone, address, city, postcode, country, category, enrichment, hiring, facts from public.companies where id = $1 and workspace_id = $2",
+        "select id, name, website, domain, email, phone, address, city, postcode, country, category, enrichment, hiring, facts, source from public.companies where id = $1 and workspace_id = $2",
         [companyId, ws],
       )
     ).rows[0];
@@ -411,16 +523,32 @@ export async function enrichOneCompany(
     );
     return { company_id: companyId, run_id: runId, ok: false, error, cost_credits: 0 };
   };
+  let noWebsite: string | null = null;
   if (!company.website) {
     opts.onProgress?.({ stage: "Looking for their website", percent: 2 });
-    const site = await findMissingWebsite(deps, ws, company, runId);
+    const site = await findMissingWebsite(deps, ws, company, contacts, runId);
     if ("error" in site) return fail(site.error);
-    company.website = site.website;
-    company.domain = site.domain;
+    if ("none" in site) noWebsite = site.none;
+    else {
+      company.website = site.website;
+      company.domain = site.domain;
+    }
   }
 
+  // Keys and settings for this run: the admin console's first, else the environment.
+  const setup = await deps.db.asService(async (q) => ({
+    chKey: deps.loadCompaniesHouseKey ? await deps.loadCompaniesHouseKey(q) : null,
+    reacher: deps.loadReacher ? await deps.loadReacher(q) : null,
+    bcKey: deps.loadBetterContactKey ? await deps.loadBetterContactKey(q) : undefined,
+    enrichPhone: (await q.query<{ enrich_phone: boolean }>("select enrich_phone from public.lead_settings where workspace_id = $1", [ws])).rows[0]?.enrich_phone ?? false,
+    phoneCost: await numberSetting(q, "bettercontact_phone_cost_credits", 10),
+  }));
+  // Without a BetterContact key (when keys are looked up at all) there are no paid lookups to reserve for.
+  const paidOn = opts.allowPaid && setup.bcKey !== null && !noWebsite;
+  const perPerson = deps.paidCostCredits + (setup.enrichPhone && setup.bcKey ? setup.phoneCost : 0);
+
   // Reserve the most this company could spend (in the database, under a lock), then hand back what wasn't used.
-  const wanted = opts.allowPaid ? Math.min(opts.budget.remaining, deps.paidCostCredits * (opts.maxPeople ?? 15)) : 0;
+  const wanted = paidOn ? Math.min(opts.budget.remaining, perPerson * (opts.maxPeople ?? 15)) : 0;
   const reservation = wanted > 0 ? await deps.db.asService((q) => reservePaidCredits(q, ws, wanted)) : null;
   const reserve = reservation?.credits ?? 0;
   opts.budget.remaining -= reserve;
@@ -428,23 +556,36 @@ export async function enrichOneCompany(
   let outcome: CompanyEnrichment;
   let planned: ReturnType<typeof planEnrichmentWrite>;
   try {
-    const searching = deps.loadSearch
-      ? await deps.db.asService(async (q) => {
-          const config = await deps.loadSearch!(q);
-          return config ? { config, budget: Math.min(WEB_SEARCHES_PER_COMPANY, await searchesLeft(q, ws)) } : null;
-        })
-      : null;
-    const chKey = deps.loadCompaniesHouseKey ? await deps.db.asService((q) => deps.loadCompaniesHouseKey!(q)) : null;
-    outcome = await deps.enrich(
-      { name: company.name, website: company.website, domain: company.domain, country: company.country, postcode: company.postcode ?? null, city: company.city },
-      {
-        allowPaid: opts.allowPaid && reserve > 0,
-        budgetCredits: reserve,
-        ...(opts.onProgress ? { onProgress: opts.onProgress } : {}),
-        ...(searching && searching.budget > 0 ? { search: searching.config, searchBudget: searching.budget } : {}),
-        ...(chKey ? { companiesHouseKey: chKey } : {}),
-      },
-    );
+    const service = !noWebsite && deps.search ? await deps.search(deps.db, ws) : null;
+    const legacy = !noWebsite && !service && deps.loadSearch ? await deps.db.asService((q) => deps.loadSearch!(q)) : null;
+    const searchBudget = service?.available || legacy ? Math.min(WEB_SEARCHES_PER_COMPANY, await deps.db.asService((q) => searchesLeft(q, ws))) : 0;
+    const enrichOpts: EnrichOptions = {
+      allowPaid: paidOn && reserve > 0,
+      budgetCredits: reserve,
+      ...(opts.onProgress ? { onProgress: opts.onProgress } : {}),
+      ...(searchBudget > 0 ? { searchBudget, ...(service?.available ? { webSearch: service } : { search: legacy }) } : {}),
+      ...(setup.chKey ? { companiesHouseKey: setup.chKey } : {}),
+      reacher: setup.reacher,
+      betterContactKey: setup.bcKey ?? null,
+      paidCache: dbPaidCache(deps.db, ws),
+      enrichPhone: setup.enrichPhone,
+      phoneCostCredits: setup.phoneCost,
+    };
+    if (noWebsite) {
+      opts.onProgress?.({ stage: "Enriching without a website", detail: "registries and what's already known", percent: 40 });
+      outcome = deps.enrichWithoutWebsite
+        ? await deps.enrichWithoutWebsite({ name: company.name, email: company.email, country: company.country, postcode: company.postcode ?? null, city: company.city }, enrichOpts)
+        : { facts: null, pattern: null, companyEmail: null, people: [], log: [], costCredits: 0, websiteNotFound: true };
+      const first = outcome.log.find((l) => l.source === "website");
+      if (first) first.note = `${noWebsite} Enriched from registries and what's already known.`;
+      else outcome.log.unshift({ source: "website", ok: false, fields: [], confidence: null, costCredits: 0, ms: 0, note: noWebsite });
+      outcome.websiteNotFound = true;
+    } else {
+      outcome = await deps.enrich(
+        { name: company.name, website: company.website!, domain: company.domain, country: company.country, postcode: company.postcode ?? null, city: company.city },
+        enrichOpts,
+      );
+    }
     planned = planEnrichmentWrite({ company, outcome, existingContacts: contacts, profile, at: (deps.now?.() ?? new Date()).toISOString() });
   } catch (e) {
     opts.budget.remaining += reserve;
@@ -456,7 +597,7 @@ export async function enrichOneCompany(
   // Any failed write below still closes the run as failed, so it never stays "running".
   // (The reservation stays until it expires, so unlogged paid spend still counts.)
   const writeFailed = (e: unknown) => fail(`Couldn't save the results: ${e instanceof Error ? e.message.slice(0, 200) : "database error"}`);
-  if (!outcome.facts) {
+  if (!outcome.facts && !outcome.websiteNotFound) {
     // Keep the log of what was tried (with anything paid, so it counts), then mark the run failed.
     try {
       await deps.db.asService(async (q) => {

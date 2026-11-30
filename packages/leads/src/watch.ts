@@ -12,7 +12,8 @@ import { createHash } from "node:crypto";
 import { parseDocument } from "htmlparser2";
 import type { AnyNode } from "domhandler";
 import { extractPage } from "./extract";
-import { detectAtsBoards, type AtsBoard, type SignalDraft } from "./hiring";
+import { detectAtsBoards, parseJobPostingsJsonLd, type AtsBoard, type Job, type SignalDraft } from "./hiring";
+import { looksClientRendered, type PageRenderer } from "./render";
 import { BlockedUrlError, assertPublicUrl, safeFetch, type FetchLike } from "./http";
 import { isHtml, loadRobots, normaliseStart, sameSite, watchPagesFromLinks } from "./website";
 
@@ -20,7 +21,13 @@ export type WatchedPageKind = "home" | "pricing" | "careers";
 
 export type PageSnapshot = { kind: WatchedPageKind; url: string; hash: string; content: string };
 
-export type SiteSnapshot = { url: string; pages: PageSnapshot[]; boards: AtsBoard[] };
+export type SiteSnapshot = {
+  url: string;
+  pages: PageSnapshot[];
+  boards: AtsBoard[];
+  /** schema.org JobPosting data on the pages read (a careers page with no job board). */
+  jobPostings?: { url: string; jobs: Job[] };
+};
 
 /** Longest normalised text kept per page (the hash covers all of it). */
 export const SNAPSHOT_CHARS = 20_000;
@@ -119,6 +126,8 @@ export type SnapshotOptions = {
   /** Least gap between two requests to the site (default 1 s; robots.txt may ask for more, up to 2 s). */
   minDelayMs?: number;
   timeoutMs?: number;
+  /** A browser for pages built by scripts (render.ts). Without one such a page isn't snapshotted, so its near-empty text never reads as a change. */
+  render?: PageRenderer | null;
 };
 
 const MAX_PAGE_BYTES = 1_500_000;
@@ -156,15 +165,34 @@ export async function snapshotSite(url: string, opts: SnapshotOptions = {}): Pro
   const addBoards = (html: string) => {
     for (const b of detectAtsBoards(html)) if (!boards.has(`${b.provider}:${b.token.toLowerCase()}`)) boards.set(`${b.provider}:${b.token.toLowerCase()}`, b);
   };
-  const snap = (kind: WatchedPageKind, pageUrl: string, html: string) => {
+  // A page scripts build: the browser's view, or no snapshot at all (never the empty shell).
+  const readable = async (pageUrl: string, html: string): Promise<string | null> => {
+    if (!looksClientRendered(html).clientRendered) return html;
+    if (!opts.render) return null;
+    try {
+      const r = await opts.render(pageUrl);
+      return r?.html && sameSite(new URL(r.url), new URL(pageUrl)) ? r.html : null;
+    } catch {
+      return null;
+    }
+  };
+  const postings = (pageUrl: string, html: string) => {
+    if (out.jobPostings) return;
+    const jobs = parseJobPostingsJsonLd(html);
+    if (jobs) out.jobPostings = { url: pageUrl, jobs };
+  };
+  const snap = (kind: WatchedPageKind, pageUrl: string, html: string | null) => {
+    if (html === null) return;
     const text = normalisePageText(html);
     out.pages.push({ kind, url: pageUrl, hash: hashText(hashBasis(kind, text)), content: text.slice(0, SNAPSHOT_CHARS) });
   };
-  snap("home", homeUrl.href, home.body);
-  addBoards(home.body);
-  opts.onHome?.(home.body, home.headers);
+  const homeHtml = await readable(homeUrl.href, home.body);
+  snap("home", homeUrl.href, homeHtml);
+  addBoards(homeHtml ?? home.body);
+  postings(homeUrl.href, homeHtml ?? home.body);
+  opts.onHome?.(homeHtml ?? home.body, home.headers);
 
-  const links = extractPage(home.body, homeUrl.href, null).links;
+  const links = extractPage(homeHtml ?? home.body, homeUrl.href, null).links;
   const watch = watchPagesFromLinks(links, homeUrl);
   for (const [kind, pageUrl] of [["pricing", watch.pricing], ["careers", watch.careers]] as const) {
     if (!pageUrl || !robots.isAllowed(pageUrl)) continue;
@@ -173,8 +201,10 @@ export async function snapshotSite(url: string, opts: SnapshotOptions = {}): Pro
       const res = await safeFetch(pageUrl, { fetch: opts.fetch, timeoutMs, maxBytes: MAX_PAGE_BYTES });
       const finalUrl = new URL(res.url);
       if (res.status >= 400 || !sameSite(finalUrl, homeUrl) || !isHtml(res.headers, res.body) || !robots.isAllowed(finalUrl.href)) continue;
-      snap(kind, finalUrl.href, res.body);
-      addBoards(res.body);
+      const html = await readable(finalUrl.href, res.body);
+      snap(kind, finalUrl.href, html);
+      addBoards(html ?? res.body);
+      postings(finalUrl.href, html ?? res.body);
     } catch {
       // blocked redirect, timeout or network error: skip this page
     }

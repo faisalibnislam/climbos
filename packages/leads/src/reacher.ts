@@ -42,6 +42,12 @@ export type ReacherVerdict = {
 
 export class ReacherError extends Error {
   override name = "ReacherError";
+  /** True for answers a sleeping or starting server gives (no connection, timeout, 502-504): worth retrying. */
+  readonly retryable: boolean;
+  constructor(message: string, retryable = false) {
+    super(message);
+    this.retryable = retryable;
+  }
 }
 
 const bool = (v: unknown): boolean | null => (typeof v === "boolean" ? v : null);
@@ -61,18 +67,20 @@ export async function reacherVerify(email: string, opts: ReacherOptions): Promis
   try {
     res = await doFetch(`${base}/v1/check_email`, { method: "POST", headers, body: JSON.stringify(body), signal: controller.signal });
   } catch (e) {
-    throw new ReacherError(controller.signal.aborted ? "Reacher took too long to answer." : `Couldn't reach Reacher: ${(e as Error).message}`);
+    throw new ReacherError(controller.signal.aborted ? "Reacher took too long to answer." : `Couldn't reach Reacher: ${(e as Error).message}`, true);
   } finally {
     clearTimeout(timer);
   }
-  if (res.status === 401 || res.status === 403) throw new ReacherError("Reacher refused the request; check REACHER_SECRET.");
+  if (res.status === 401 || res.status === 403) throw new ReacherError("Reacher refused the request; check its secret (Admin › API keys, Reacher, or REACHER_SECRET).");
   if (res.status === 400) {
     // warp answers 400 'Missing/Invalid request header "x-reacher-secret"' for a bad secret.
     const text = await res.text().catch(() => "");
-    if (/x-reacher-secret/i.test(text)) throw new ReacherError("Reacher refused the request; check REACHER_SECRET.");
+    if (/x-reacher-secret/i.test(text)) throw new ReacherError("Reacher refused the request; check its secret (Admin › API keys, Reacher, or REACHER_SECRET).");
     throw new ReacherError("Reacher answered 400.");
   }
   if (res.status === 429) throw new ReacherError("Reacher is over its throttle; try again later.");
+  // Fly's proxy answers 502/503 while it starts a stopped machine, or when the start fails.
+  if (res.status === 502 || res.status === 503 || res.status === 504) throw new ReacherError(`Reacher answered ${res.status}.`, true);
   if (!res.ok) throw new ReacherError(`Reacher answered ${res.status}.`);
   let json: Record<string, unknown>;
   try {
@@ -95,5 +103,94 @@ export async function reacherVerify(email: string, opts: ReacherOptions): Promis
     role: bool(misc.is_role_account),
     deliverable: bool(smtp.is_deliverable),
     mxAcceptsMail: bool(mx.accepts_mail),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Settings and a client that wakes a sleeping server
+// ---------------------------------------------------------------------------
+
+export type ReacherConfig = { baseUrl: string; secret?: string; fromEmail?: string; helloName?: string };
+
+/**
+ * Reacher's address and header secret as saved in the admin console
+ * (provider "reacher"): JSON {"url": "...", "secret": "..."}, or the address
+ * and the secret separated by a space or "|". The address alone is accepted
+ * for a server without a secret.
+ */
+export function parseReacherKey(raw: string | null | undefined): { baseUrl: string; secret?: string } | null {
+  const s = raw?.trim();
+  if (!s) return null;
+  let url = "";
+  let secret = "";
+  if (s.startsWith("{")) {
+    try {
+      const j = JSON.parse(s) as Record<string, unknown>;
+      url = typeof j.url === "string" ? j.url.trim() : "";
+      secret = typeof j.secret === "string" ? j.secret.trim() : "";
+    } catch {
+      return null;
+    }
+  } else {
+    const [a, ...rest] = s.split(/\s*\|\s*|\s+/);
+    url = a ?? "";
+    secret = rest.join("").trim();
+  }
+  if (!/^https?:\/\/[^\s/]+/i.test(url)) return null;
+  return { baseUrl: url.replace(/\/+$/, ""), ...(secret ? { secret } : {}) };
+}
+
+export type ReacherClientOptions = {
+  fetch?: typeof fetch;
+  sleep?: (ms: number) => Promise<void>;
+  /** Told once when the server seems to be asleep and is being woken ("Waking the email checker"). */
+  onWaking?: () => void;
+  /** Normal time limit for one check once the server is awake (default 60 s). */
+  timeoutMs?: number;
+  /** Time limit while the server may still be starting (default 90 s). */
+  wakeTimeoutMs?: number;
+  /** Retries for a server that's starting (default 3, after 2, 5 and 10 s). */
+  wakeRetries?: number;
+  /** How long the first answer may take before it counts as waking up (default 3 s). */
+  slowAfterMs?: number;
+};
+
+/**
+ * A Reacher client for a server that sleeps when idle (Fly's auto-stop): the
+ * first check may take seconds while the machine starts, so it gets a longer
+ * time limit and is retried when the proxy can't reach the machine yet. The
+ * waiting is reported once through onWaking. Later checks use the normal limit.
+ */
+export function reacherClient(config: ReacherConfig, opts: ReacherClientOptions = {}): (email: string) => Promise<ReacherVerdict> {
+  let warm = false;
+  let told = false;
+  const tell = () => {
+    if (told) return;
+    told = true;
+    try {
+      opts.onWaking?.();
+    } catch {
+      // Progress never breaks a check.
+    }
+  };
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const backoff = [2_000, 5_000, 10_000, 15_000];
+  return async (email) => {
+    const retries = warm ? 1 : (opts.wakeRetries ?? 3);
+    for (let attempt = 0; ; attempt++) {
+      const slow = warm ? null : setTimeout(tell, opts.slowAfterMs ?? 3_000);
+      try {
+        const v = await reacherVerify(email, { ...config, fetch: opts.fetch, timeoutMs: warm ? (opts.timeoutMs ?? 60_000) : (opts.wakeTimeoutMs ?? 90_000) });
+        warm = true;
+        return v;
+      } catch (e) {
+        if (!(e instanceof ReacherError) || !e.retryable || attempt >= retries) throw e;
+        warm = false;
+        tell();
+        await sleep(backoff[Math.min(attempt, backoff.length - 1)]!);
+      } finally {
+        if (slow) clearTimeout(slow);
+      }
+    }
   };
 }

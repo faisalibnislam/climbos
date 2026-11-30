@@ -64,7 +64,7 @@ export const KIND_HELP: Record<SignalKind, string> = {
   advertising: "Ad tags (Google Ads, Meta, LinkedIn, TikTok) appearing on their site.",
   tool_change: "Tools they started or stopped using on their site.",
   engagement: "Replies, clicks, visits, forms and survey answers from their people.",
-  news: "Headlines about them in the news (GDELT).",
+  news: "Headlines about them in the news (a news search when one is set up, else GDELT).",
   website_change: "Changes to their home, pricing or careers page.",
   registry: "Changes in their public registry record.",
 };
