@@ -253,7 +253,7 @@ export const createJourney = defineAction({
         if (out.ok) email = out.draft;
         else if (out.credits) noCredits = true;
       }
-      const candidate: JourneyStepDraft = email ? { ...template, subject: cleanText(email.subject, 200), body: emailText(email.body, 4000) } : template;
+      const candidate: JourneyStepDraft = email ? { ...template, subject: emailText(email.subject, 200).replace(/\s+/g, " "), body: emailText(email.body, 4000) } : template;
       if (email && candidate.subject && renders(candidate, sender.business, postal, p.linkUrl)) {
         written.push(candidate);
         ai++;

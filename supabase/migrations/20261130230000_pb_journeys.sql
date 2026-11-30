@@ -163,12 +163,12 @@ language plpgsql security definer set search_path = ''
 as $$
 declare
   jr public.journeys;
-  added integer;
-  total integer;
-  already integer;
-  excluded integer;
-  blocked integer;
-  reasons jsonb;
+  v_added integer;
+  v_total integer;
+  v_already integer;
+  v_excluded integer;
+  v_blocked integer;
+  v_reasons jsonb;
 begin
   select * into jr from public.journeys where id = j;
   if jr.id is null or not public.is_workspace_member(jr.workspace_id) then
@@ -208,15 +208,15 @@ begin
     (select count(*) from a where not already and excluded is null and blocked is not null)::integer,
     coalesce((select jsonb_agg(jsonb_build_object('reason', b.blocked, 'count', b.n) order by b.n desc, b.blocked)
               from (select a.blocked, count(*)::integer as n from a where not a.already and a.excluded is null and a.blocked is not null group by a.blocked) b), '[]'::jsonb)
-    into added, total, already, excluded, blocked, reasons;
+    into v_added, v_total, v_already, v_excluded, v_blocked, v_reasons;
 
-  if added > 0 then
+  if v_added > 0 then
     perform public.write_audit(jr.workspace_id, 'journey.enrolled', 'journey', j::text,
-      jsonb_build_object('added', added, 'playbook_run_id', run));
+      jsonb_build_object('added', v_added, 'playbook_run_id', run));
   end if;
   -- Skipped by the enrollment guard (unsubscribed or suppressed in the meantime) count as blocked.
-  return jsonb_build_object('matched', total, 'added', added, 'already', already, 'excluded', excluded,
-    'blocked', blocked + greatest(0, (total - already - excluded - blocked) - added), 'reasons', reasons);
+  return jsonb_build_object('matched', v_total, 'added', v_added, 'already', v_already, 'excluded', v_excluded,
+    'blocked', v_blocked + greatest(0, (v_total - v_already - v_excluded - v_blocked) - v_added), 'reasons', v_reasons);
 end;
 $$;
 
