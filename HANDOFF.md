@@ -134,6 +134,7 @@ Still to build:
 
 ## Change log
 
+- 2026-12-01 — Mac app fix: the bundled Next.js server wrote its page cache into the app bundle (`.next-local/server/route-cache`), breaking the code signature while running; the Mac build now sets `experimental.isrFlushToDisk: false` (apps/web/next.config.ts). Verified: signature stays valid after a minute of use.
 - 2026-12-01 — Owner setup: Sparkle key generated and in Info.plist; climbos.app DNS on Cloudflare; R2 `climbos-updates` with `updates.climbos.app`; OrbStack installed; Reacher and Serper keys added; BetterContact skipped, so lead settings hide paid lookups and phone numbers without its key.
 - 2026-12-01 — Pushed main (71 commits, 60e90a8..13f82c6: team roles, Admin › Data, directory model, enrichment fixes, nicknames, own Sparkle updates, Apple Development signing). Vercel deployed it to climbos.app; prod migrations not applied (see Next steps).
 - 2026-11-30 — Mac Directory memory, throughput and search table (branch `mac/dir-model`). At 10M people, peak footprint went from 6.9 GB to 3.5 GB: DuckDB runs in its own process, recycled after each job, with a 2 GB cap on 16 GB Macs; provenance is sparse; ranks are packed; every big step runs in bounded batches. Imports read and normalise two chunks at once. A pre-built search table cut unfiltered and keyword searches from 1.4–1.7 s to 0.16–0.2 s at 10M, with sampled facets above 5M people. Enrichment uses the shared search service and admin keys, and the website lookup reads the Parquet Directory.
