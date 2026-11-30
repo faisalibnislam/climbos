@@ -34,7 +34,7 @@ export default async function People({ params, searchParams }: Props) {
   const { ws, campaign: c } = loaded;
   if (c.engine === "legacy") return null;
   const supabase = await createClient();
-  const [{ data: rows, count }, { data: lists }, { data: boxes }] = await Promise.all([
+  const results = await Promise.all([
     supabase
       .from("outreach_items")
       .select("id, contact_id, email, vars, status, outcome, steps_sent, mailbox_id, send_token", { count: "exact" })
@@ -45,6 +45,9 @@ export default async function People({ params, searchParams }: Props) {
     supabase.from("lead_lists").select("id, name").eq("workspace_id", ws.id).order("name").limit(200),
     supabase.from("outreach_mailboxes").select("id, address").eq("workspace_id", ws.id),
   ]);
+  // A failed read goes to the error page, never to an empty state.
+  for (const r of results) if (r && typeof r === "object" && "error" in r && r.error) throw new Error("Couldn't load this page. Try again.");
+  const [{ data: rows, count }, { data: lists }, { data: boxes }] = results;
   const items = (rows ?? []) as Item[];
   const mailbox = new Map(((boxes ?? []) as { id: string; address: string }[]).map((b) => [b.id, b.address]));
   const canEdit = editable(c.status, ws.role);

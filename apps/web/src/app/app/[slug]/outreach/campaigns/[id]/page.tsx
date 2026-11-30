@@ -35,7 +35,8 @@ export default async function Overview({ params }: { params: Promise<{ slug: str
   if (!loaded) notFound();
   if (loaded.campaign.engine === "legacy") return null;
   const supabase = await createClient();
-  const { data } = await supabase.rpc("outreach_campaign_analytics", { b: id });
+  const { data, error } = await supabase.rpc("outreach_campaign_analytics", { b: id });
+  if (error) throw new Error("Couldn't load this campaign's results. Try again.");
   const a = data as Analytics | null;
   const t = a?.totals;
 

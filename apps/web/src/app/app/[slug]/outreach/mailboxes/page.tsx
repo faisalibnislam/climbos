@@ -33,6 +33,8 @@ async function Content({ params, searchParams }: Props) {
     supabase.rpc("outreach_overview", { ws: ws.id }),
     supabase.rpc("outreach_mailbox_daily_max"),
   ]);
+  // A failed read goes to the error page, never to an empty state.
+  for (const r of [boxes, overview, max]) if (r && typeof r === "object" && "error" in r && (r as { error: unknown }).error) throw new Error("Couldn't load this page. Try again.");
   const rows = (boxes.data ?? []) as unknown as MailboxRow[];
   const sentToday = new Map<string, number>(
     (((overview.data as { mailboxes?: { id: string; sent_today: number }[] } | null)?.mailboxes) ?? []).map((m) => [m.id, Number(m.sent_today ?? 0)]),
@@ -50,7 +52,7 @@ async function Content({ params, searchParams }: Props) {
       result={sp.mailbox ?? null}
       openId={sp.open ?? null}
       timeZones={timeZoneOptions().map((z) => ({ value: z.value, label: z.label, hint: z.offset, keywords: z.region }))}
-      error={boxes.error ? "We couldn't load your mailboxes. Refresh to try again." : null}
+      error={null}
     />
   );
 }

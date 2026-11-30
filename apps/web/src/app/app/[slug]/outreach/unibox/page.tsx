@@ -70,6 +70,8 @@ async function Content({ params, searchParams }: Props) {
           .limit(200)
       : Promise.resolve({ data: [] }),
   ]);
+  // A failed read goes to the error page, never to an empty state.
+  for (const r of [threads, counts, labels, campaigns, mailboxes, selected, messages]) if (r && typeof r === "object" && "error" in r && (r as { error: unknown }).error) throw new Error("Couldn't load this page. Try again.");
 
   return (
     <Unibox
@@ -83,7 +85,7 @@ async function Content({ params, searchParams }: Props) {
       filters={{ label, campaign, mailbox }}
       selected={(selected.data ?? null) as unknown as Thread | null}
       messages={(messages.data ?? []) as Message[]}
-      error={(threads as { error: unknown }).error ? "We couldn't load your conversations. Refresh to try again." : null}
+      error={null}
     />
   );
 }

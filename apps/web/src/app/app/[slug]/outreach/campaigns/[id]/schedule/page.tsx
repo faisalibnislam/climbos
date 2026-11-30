@@ -14,10 +14,13 @@ export default async function Schedule({ params }: { params: Promise<{ slug: str
   const { ws, campaign: c } = loaded;
   if (c.engine === "legacy") return null;
   const supabase = await createClient();
-  const [{ data: boxes }, sender] = await Promise.all([
+  const results = await Promise.all([
     supabase.from("outreach_mailboxes").select("id, address, provider, status, daily_limit, capabilities").eq("workspace_id", ws.id).order("address"),
     senderDefaults(supabase, ws.id),
   ]);
+  // A failed read goes to the error page, never to an empty state.
+  for (const r of results) if (r && typeof r === "object" && "error" in r && r.error) throw new Error("Couldn't load this page. Try again.");
+  const [{ data: boxes }, sender] = results;
   const zones = timeZoneOptions().map((z) => ({ value: z.value, label: z.label, keywords: z.region }));
   return (
     <div className="w-full max-w-[720px] p-4 sm:p-6">

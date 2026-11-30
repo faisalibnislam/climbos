@@ -604,13 +604,13 @@ describe("warm-up", () => {
     await syncMailbox(deps(), b);
     const w = await one<{ placement: string; rescued: boolean; reply_due_at: string | null }>(svc, "select placement, rescued, reply_due_at from public.outreach_warmup_sends where sender_id = $1", [a]);
     expect(w.placement).toBe("spam");
-    expect(w.rescued).toBe(true);
-    expect(world.modified.some((x) => x.address === "bea@beta.example" && x.change.toInbox)).toBe(true);
+    // Rescued from spam about 85% of the time (stable per email): whatever was decided was done.
+    expect(world.modified.some((x) => x.address === "bea@beta.example" && x.change.toInbox)).toBe(w.rescued);
     expect(await run(svc, "select 1 from public.outreach_messages")).toEqual([]);
     expect(await run(svc, "select 1 from public.outreach_threads")).toEqual([]);
     // The stats a member sees: their own mailbox only.
     const st = await one<{ s: Record<string, number> }>({ userId: viewer }, "select public.outreach_warmup_stats($1) as s", [a]);
-    expect(st.s).toMatchObject({ sent_14d: 1, spam_14d: 1, saved_14d: 1 });
+    expect(st.s).toMatchObject({ sent_14d: 1, spam_14d: 1, saved_14d: w.rescued ? 1 : 0 });
     await expect(run({ userId: viewer }, "select public.outreach_warmup_stats($1)", [b])).rejects.toThrow(/not found/);
     await expect(run({ userId: viewer }, "select * from public.outreach_warmup_sends")).rejects.toThrow(/permission denied/);
     // A reply goes back in the thread when due.

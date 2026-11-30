@@ -16,11 +16,14 @@ export default async function Sequence({ params }: { params: Promise<{ slug: str
   if (c.engine === "legacy") return null;
   const supabase = await createClient();
   const sending = c.status === "approved" || c.status === "sending" || c.status === "done";
-  const [{ data: people }, sender, analytics] = await Promise.all([
+  const reads = await Promise.all([
     supabase.from("outreach_items").select("id, email, vars, message").eq("batch_id", id).eq("workspace_id", ws.id).order("created_at").limit(25),
     senderDefaults(supabase, ws.id),
     sending ? supabase.rpc("outreach_campaign_analytics", { b: id }) : Promise.resolve({ data: null }),
   ]);
+  // A failed read goes to the error page, never to an empty state.
+  for (const r of reads) if (r && typeof r === "object" && "error" in r && r.error) throw new Error("Couldn't load this page. Try again.");
+  const [{ data: people }, sender, analytics] = reads;
   const preview: PreviewPerson[] = ((people ?? []) as { id: string; email: string; vars: OutreachVars; message: PersonalMessage | null }[]).map((p) => ({
     id: p.id,
     label: p.vars?.full_name || p.email,

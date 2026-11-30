@@ -276,7 +276,7 @@ function PlacementBar({ byProvider }: { byProvider: Record<string, { inbox: numb
 
 /** A 32px sparkline of bars. */
 function Bars({ values }: { values: number[] }) {
-  if (!values.length || values.every((v) => v === 0)) return null;
+  if (values.length < 3 || values.every((v) => v === 0)) return null;
   const max = Math.max(...values, 1);
   return (
     <svg viewBox={`0 0 ${values.length * 4} 32`} preserveAspectRatio="none" className="h-8 w-full" aria-hidden>

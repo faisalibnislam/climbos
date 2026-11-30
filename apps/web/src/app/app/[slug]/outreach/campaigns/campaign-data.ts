@@ -28,12 +28,13 @@ export const loadCampaign = cache(async (slug: string, id: string) => {
   const ws = await workspaceBySlug(slug);
   if (!ws) return null;
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("outreach_batches")
     .select("id, name, status, engine, steps, settings, mailbox_ids, paused_at, last_error, variant_state, approval_id, approved_at, created_at")
     .eq("id", id)
     .eq("workspace_id", ws.id)
     .maybeSingle();
+  if (error) throw new Error("Couldn't load this campaign. Try again.");
   if (!data) return null;
   const c = data as unknown as CampaignRow;
   return { ws, campaign: { ...c, steps: Array.isArray(c.steps) ? c.steps : [], settings: c.settings ?? {}, variant_state: c.variant_state ?? {} } };

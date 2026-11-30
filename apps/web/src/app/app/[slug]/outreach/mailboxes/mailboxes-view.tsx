@@ -209,35 +209,35 @@ function MailboxTable({ mailboxes, slug, role, onOpen }: { mailboxes: MailboxRow
         <span>{mailboxes.length === 1 ? "1 mailbox" : `${mailboxes.length} mailboxes`}</span>
       </div>
       {/* Desktop table; stacked row cards below 768px. */}
-      <table className="hidden w-full text-[13px] md:table">
+      <table className="hidden w-full table-fixed text-[13px] md:table">
         <thead className="bg-surface-2 text-left text-xs font-medium text-fg-2">
           <tr className="border-b border-line">
-            <th scope="col" className="px-4 py-2 font-medium">Mailbox</th>
-            <th scope="col" className="px-4 py-2 font-medium">Status</th>
-            <th scope="col" className="px-4 py-2 font-medium">Health</th>
-            <th scope="col" className="px-4 py-2 text-right font-medium">Today</th>
-            <th scope="col" className="hidden px-4 py-2 font-medium xl:table-cell">Warm-up</th>
+            <th scope="col" className="w-[26%] px-4 py-2 font-medium">Mailbox</th>
+            <th scope="col" className="w-[18%] px-4 py-2 font-medium">Status</th>
+            <th scope="col" className="w-[11%] px-4 py-2 font-medium">Health</th>
+            <th scope="col" className="w-[12%] px-4 py-2 text-right font-medium">Today</th>
+            <th scope="col" className="hidden w-[10%] px-4 py-2 font-medium xl:table-cell">Warm-up</th>
             <th scope="col" className="hidden px-4 py-2 font-medium xl:table-cell">Last issue</th>
-            <th scope="col" className="px-4 py-2 text-right font-medium">Sending</th>
+            <th scope="col" className="w-20 px-4 py-2 text-right font-medium">Sending</th>
           </tr>
         </thead>
         <tbody>
           {mailboxes.map((m) => (
             <tr key={m.id} className="cursor-pointer border-b border-line last:border-0 hover:bg-hover" onClick={() => onOpen(m.id)}>
-              <td className="max-w-0 px-4 py-2.5">
+              <td className="px-4 py-2.5">
                 <MailboxCell m={m} onOpen={() => onOpen(m.id)} />
               </td>
-              <td className="px-4 py-2.5">
+              <td className="whitespace-nowrap px-4 py-2.5">
                 <StatusCell m={m} slug={slug} />
               </td>
               <td className="px-4 py-2.5">
                 <HealthCell score={m.health_score} />
               </td>
-              <td className="px-4 py-2.5 text-right">
+              <td className="whitespace-nowrap px-4 py-2.5 text-right">
                 <UsageCell sent={m.sent_today} limit={m.daily_limit} />
               </td>
-              <td className="hidden px-4 py-2.5 text-fg-2 xl:table-cell">{warmupLabel(m, now)}</td>
-              <td className="hidden max-w-56 truncate px-4 py-2.5 text-xs text-fg-2 xl:table-cell">{issue(m) ?? <span className="text-fg-3">–</span>}</td>
+              <td className="hidden whitespace-nowrap px-4 py-2.5 text-fg-2 xl:table-cell">{warmupLabel(m, now)}</td>
+              <td className="hidden truncate px-4 py-2.5 text-xs text-fg-2 xl:table-cell">{issue(m) ?? <span className="text-fg-3">–</span>}</td>
               <td className="px-4 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
                 <PauseSwitch m={m} slug={slug} disabled={role === "viewer"} />
               </td>
@@ -287,9 +287,9 @@ function ProviderTile({ provider }: { provider: "gmail" | "outlook" }) {
 
 function MailboxCell({ m, onOpen }: { m: MailboxRow; onOpen: () => void }) {
   return (
-    <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(); }} className="flex min-w-0 items-center gap-2.5 text-left">
+    <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(); }} className="flex w-full min-w-0 items-center gap-2.5 overflow-hidden text-left">
       <ProviderTile provider={m.provider} />
-      <span className="min-w-0">
+      <span className="min-w-0 flex-1">
         <span className="block truncate font-medium text-fg">{m.address}</span>
         <span className="block truncate text-xs text-fg-2">
           {PROVIDER[m.provider]}
@@ -304,7 +304,7 @@ function MailboxCell({ m, onOpen }: { m: MailboxRow; onOpen: () => void }) {
 function StatusCell({ m, slug }: { m: MailboxRow; slug: string }) {
   const s = mailboxState(m);
   return (
-    <span className="flex flex-wrap items-center gap-2">
+    <span className="flex items-center gap-2">
       <Pill tone={s.tone}>{s.label}</Pill>
       {m.status === "error" ? (
         <ButtonLink href={`/api/connections/mailbox/${m.provider}/start?ws=${encodeURIComponent(slug)}`} variant="secondary" size="sm">

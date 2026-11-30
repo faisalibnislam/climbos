@@ -180,7 +180,7 @@ export function Unibox({
   );
 
   return (
-    <div className="grid min-h-0 grid-cols-1 lg:h-[calc(100dvh-9.5rem)] lg:grid-cols-[minmax(300px,360px)_1fr] xl:grid-cols-[220px_360px_1fr]">
+    <div className="grid min-h-0 grid-cols-1 lg:h-[calc(100dvh-9.5rem)] lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)] xl:grid-cols-[220px_360px_minmax(0,1fr)]">
       <aside className="hidden min-h-0 overflow-y-auto border-r border-line xl:block">{rail}</aside>
 
       <section aria-label="Conversations" className={`min-h-0 flex-col border-r border-line lg:flex ${selected ? "hidden" : "flex"}`}>

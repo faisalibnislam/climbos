@@ -30,12 +30,15 @@ async function Content({ params }: Props) {
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const [{ data: rows }, { data: overview }, { count: mailboxes }, { data: settings }] = await Promise.all([
+  const results = await Promise.all([
     supabase.from("outreach_batches").select("id, name, status, engine, paused_at, created_at").eq("workspace_id", ws.id).order("created_at", { ascending: false }).limit(200),
     supabase.rpc("outreach_overview", { ws: ws.id }),
     supabase.from("outreach_mailboxes").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id),
     supabase.from("outreach_settings").select("paused").eq("workspace_id", ws.id).maybeSingle(),
   ]);
+  // A failed read goes to the error page, never to an empty state.
+  for (const r of results) if (r && typeof r === "object" && "error" in r && r.error) throw new Error("Couldn't load this page. Try again.");
+  const [{ data: rows }, { data: overview }, { count: mailboxes }, { data: settings }] = results;
   const campaigns = (rows ?? []) as Row[];
   const numbers = new Map((((overview as { campaigns?: Numbers[] } | null)?.campaigns ?? []) as Numbers[]).map((n) => [n.id, n]));
   const canEdit = ws.role !== "viewer";
