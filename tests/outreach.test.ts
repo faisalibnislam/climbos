@@ -99,6 +99,8 @@ async function readyToRequest(channel: "managed" | "gmail" = "managed") {
 
 async function draftBatch(verified = true, workspace = ws, lst = list, who = editor) {
   const id = (await one<{ id: string }>({ userId: who }, "select public.create_outreach_batch($1, 'Leeds dentists', $2, $3) as id", [workspace, lst, verified])).id;
+  // These tests cover the legacy engine (batches made before 20261130220000_outreach_engine.sql, and managed sending).
+  await db.query("update public.outreach_batches set engine = 'legacy' where id = $1", [id]);
   await run({ userId: who }, "update public.outreach_batches set steps = $2::jsonb where id = $1", [id, STEPS]);
   return id;
 }
@@ -184,6 +186,8 @@ describe("approval", () => {
 
   it("needs steps, a postal address in the business profile and a way to send", async () => {
     const id = (await one<{ id: string }>({ userId: editor }, "select public.create_outreach_batch($1, 'B', $2) as id", [ws, list])).id;
+    // These tests cover the legacy engine (batches made before 20261130220000_outreach_engine.sql, and managed sending).
+    await db.query("update public.outreach_batches set engine = 'legacy' where id = $1", [id]);
     await expect(one({ userId: editor }, "select public.request_outreach_approval($1)", [id])).rejects.toThrow(/Write the first email/);
     await run({ userId: editor }, "update public.outreach_batches set steps = $2::jsonb where id = $1", [id, STEPS]);
     await expect(one({ userId: editor }, "select public.request_outreach_approval($1)", [id])).rejects.toThrow(/postal address in Business profile/);
@@ -286,6 +290,8 @@ describe("approval", () => {
     await person("cy@bright.co.uk", {}, ws, co2);
     await run(svc, "update public.outreach_items set status = 'skipped' where batch_id = $1", [id]);
     const b2 = (await one<{ id: string }>({ userId: editor }, "select public.create_outreach_batch($1, 'More', $2) as id", [ws, other])).id;
+    // These tests cover the legacy engine (batches made before 20261130220000_outreach_engine.sql, and managed sending).
+    await db.query("update public.outreach_batches set engine = 'legacy' where id = $1", [b2]);
     await run({ userId: editor }, "update public.outreach_batches set steps = $2::jsonb where id = $1", [b2, STEPS]);
     await one({ userId: editor }, "select public.request_outreach_approval($1)", [b2]);
     expect((await items(b2)).map((i) => i.email)).toEqual(["cy@bright.co.uk"]);
@@ -543,6 +549,8 @@ describe("managed sending", () => {
     await enableManaged(2);
     await run(svc, "update public.outreach_pool_mailboxes set stage_changed_at = now() - interval '8 days'");
     const id = (await one<{ id: string }>({ userId: editor }, "select public.create_outreach_batch($1, 'x', $2) as id", [ws, list])).id;
+    // These tests cover the legacy engine (batches made before 20261130220000_outreach_engine.sql, and managed sending).
+    await db.query("update public.outreach_batches set engine = 'legacy' where id = $1", [id]);
     const item = (await items(id))[0]!;
     // Fake a week of history on each box: 40 clean sends on box1, 30 with 3 bounces on box2.
     for (const [box, sent, bounced] of [["box1@send.climbos.app", 40, 0], ["box2@send.climbos.app", 30, 3]] as const) {

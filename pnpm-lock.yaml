@@ -340,6 +340,25 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  packages/outreach:
+    dependencies:
+      '@climbos/experiments':
+        specifier: workspace:*
+        version: link:../experiments
+      '@climbos/leads':
+        specifier: workspace:*
+        version: link:../leads
+      email-reply-parser:
+        specifier: 3.0.0
+        version: 3.0.0
+    devDependencies:
+      '@types/node':
+        specifier: 20.19.43
+        version: 20.19.43
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
   packages/plan:
     dependencies:
       '@ai-sdk/anthropic':
@@ -3414,6 +3433,10 @@ packages:
 
   electron-to-chromium@1.5.495:
     resolution: {integrity: sha512-dZcmtNbDI5oeT9uP9Z+D7h/H5C1mvBewDTLgZgo9WgyPmqOXSt2cmoCK99evPygUOn9lyXZ4w0Eb8APrkBjqBA==}
+
+  email-reply-parser@3.0.0:
+    resolution: {integrity: sha512-6IM3HCu5PaxhYMW6e2eVdBtoavxTBGtcZjljcpJD1KqatSAu2icqtlPJdHwU8XysEPS4I7JBNPA0LppJMkxu9A==}
+    engines: {node: '>= 22.0.0'}
 
   emoji-regex@8.0.0:
     resolution: {integrity: sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A==}
@@ -9057,6 +9080,8 @@ snapshots:
   ee-first@1.1.1: {}
 
   electron-to-chromium@1.5.495: {}
+
+  email-reply-parser@3.0.0: {}
 
   emoji-regex@8.0.0: {}
 

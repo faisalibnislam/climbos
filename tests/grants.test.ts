@@ -53,6 +53,9 @@ const AUTHENTICATED = [
   "answer_playbook_run", "cancel_playbook_run", "create_playbook_run", "remove_outreach_item", "schedule_playbook_run",
   "set_outreach_item_message", "set_playbook_schedule", "start_playbook_run", "tick_playbook_step", "undo_playbook_run",
   "update_playbook_run",
+  // Outreach engine (20261130220000 onwards).
+  "add_outreach_people", "create_outreach_campaign", "outreach_mailbox_daily_max", "outreach_settings_problem",
+  "remove_outreach_mailbox", "set_outreach_campaign_paused", "update_outreach_mailbox",
 ];
 
 const ANON = ["follow_link", "get_published_page", "get_published_page_footer", "record_page_view", "request_demo"];
