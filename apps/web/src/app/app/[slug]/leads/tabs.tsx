@@ -10,7 +10,6 @@ const tabs = [
   { href: "/lists", label: "Lists" },
   { href: "/contacts", label: "People" },
   { href: "/pipeline", label: "Pipeline" },
-  { href: "/outreach", label: "Outreach" },
   { href: "/import", label: "Import" },
 ];
 const DIRECTORY = { href: "/directory", label: "Directory" };

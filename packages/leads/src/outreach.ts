@@ -5,7 +5,8 @@
 // climbOS outreach item. Pure functions, shared by the web app (preview,
 // checks, admin console) and the worker (what is actually sent).
 
-export const OUTREACH_VARIABLES = ["first_name", "last_name", "full_name", "company", "title", "website", "city"] as const;
+// first_line: a personal opening line climbOS wrote for the person (outreach_personalise), shown in Approvals.
+export const OUTREACH_VARIABLES = ["first_name", "last_name", "full_name", "company", "title", "website", "city", "first_line"] as const;
 export type OutreachVariable = (typeof OUTREACH_VARIABLES)[number];
 export type OutreachVars = Partial<Record<OutreachVariable, string>>;
 

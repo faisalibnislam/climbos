@@ -217,6 +217,8 @@ export async function refreshAccessToken(
   refreshToken: string,
   client: OAuthClient,
   fetchImpl: FetchLike,
+  /** Microsoft: the scopes the connection was granted (connections.scopes); the old fixed set otherwise. */
+  grantedScopes?: readonly string[],
 ): Promise<{ accessToken: string; refreshToken?: string }> {
   if (provider === "gmail") {
     const t = await tokenCall(fetchImpl, "https://oauth2.googleapis.com/token", {
@@ -232,7 +234,7 @@ export async function refreshAccessToken(
     refresh_token: refreshToken,
     client_id: client.clientId,
     client_secret: client.clientSecret,
-    scope: OUTLOOK_SCOPES.join(" "),
+    scope: (grantedScopes?.some((x) => /graph\.microsoft\.com\//i.test(x)) ? grantedScopes : OUTLOOK_SCOPES).join(" "),
   });
   return { accessToken: t.access_token, refreshToken: t.refresh_token && t.refresh_token !== refreshToken ? t.refresh_token : undefined };
 }

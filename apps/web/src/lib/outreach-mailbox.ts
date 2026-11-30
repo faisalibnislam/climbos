@@ -1,34 +1,40 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 
-// One-click "Connect Gmail" / "Connect Outlook" for outreach from the owner's
-// own mailbox. Each option only shows when its OAuth client is configured on
-// the server; customers never see client ids, secrets or tokens.
+// One-click "Connect Gmail" / "Connect Outlook" for outreach from the
+// customer's own mailboxes (as many as they like per workspace). Each option
+// only shows when its OAuth client is configured on the server; customers
+// never see client ids, secrets or tokens.
 //
-// Scopes, and why (checked 2026-11-29):
-// - Gmail: gmail.send to send, plus gmail.metadata to see replies and bounces
-//   (headers only: From, Subject, Date; never bodies). gmail.send alone is a
-//   "sensitive" scope; gmail.metadata is "restricted", which needs Google's
-//   restricted-scope verification and a yearly security assessment before the
-//   app can leave testing. Without it climbOS couldn't stop follow-ups when
-//   someone replies, which we won't do. gmail.readonly would also read bodies;
-//   metadata is the narrower choice.
+// Scopes, and why (checked 2026-11-30). The narrowest set that covers
+// sending, reading replies for the Unibox, threading, bounce reports and
+// warm-up (marking warm-up mail important, moving it out of spam):
+// - Gmail: gmail.modify only. It allows users.messages.send, reading messages
+//   and history (replies, bounce reports), and changing labels (INBOX, SPAM,
+//   IMPORTANT, UNREAD), but never deleting mail for good. gmail.send alone
+//   can't read replies; gmail.metadata can't read bodies or use history with
+//   message bodies; gmail.readonly can't move mail out of spam. gmail.modify
+//   is a Google "restricted" scope: it works for test users now, and needs
+//   Google's restricted-scope verification plus a yearly CASA security
+//   assessment before the app can leave testing. See docs/outreach.md.
 //   https://developers.google.com/workspace/gmail/api/auth/scopes
-// - Outlook: Mail.Send to send, Mail.ReadBasic to see replies and bounces
-//   (everything except body, preview and attachments), offline_access for a
-//   refresh token. None needs admin consent. Mail.Read would also read bodies.
+// - Outlook: Mail.ReadWrite (read replies, move warm-up mail out of Junk, mark
+//   read and flagged), Mail.Send, and offline_access for a refresh token.
+//   Delegated, no admin consent needed in most tenants.
 //   https://learn.microsoft.com/en-us/graph/permissions-reference
 //   https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow
+// Mailboxes connected before 2026-11-30 (gmail.send + gmail.metadata,
+// Mail.Send + Mail.ReadBasic) keep sending; the Unibox asks them to sign in again.
 
 export type MailboxProvider = "gmail" | "outlook";
 
-export const GMAIL_SCOPES = ["openid", "email", "https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.metadata"];
-/** Must match apps/worker/src/tasks/own-mailbox.ts. */
-export const OUTLOOK_SCOPES = ["openid", "email", "offline_access", "https://graph.microsoft.com/Mail.Send", "https://graph.microsoft.com/Mail.ReadBasic"];
+export const GMAIL_SCOPES = ["openid", "email", "https://www.googleapis.com/auth/gmail.modify"];
+/** Must match apps/worker/src/outreach/providers.ts. */
+export const OUTLOOK_SCOPES = ["openid", "email", "offline_access", "https://graph.microsoft.com/Mail.ReadWrite", "https://graph.microsoft.com/Mail.Send"];
 
 const REQUIRED: Record<MailboxProvider, string[]> = {
-  gmail: ["https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.metadata"],
-  outlook: ["mail.send", "mail.readbasic"],
+  gmail: ["https://www.googleapis.com/auth/gmail.modify"],
+  outlook: ["mail.send", "mail.readwrite"],
 };
 
 function client(provider: MailboxProvider): { id: string; secret: string } | null {
