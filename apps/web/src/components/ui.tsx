@@ -19,7 +19,7 @@ export function Logo({ href = "/", size = 20 }: { href?: string; size?: number }
   );
 }
 
-export { buttonClass, inputClass, textareaClass } from "./ui/styles";
+export { buttonClass, inputClass, textareaClass, segmentListClass, segmentItemClass, segmentActiveClass } from "./ui/styles";
 type Variant = ButtonVariant;
 type Size = ControlSize;
 
@@ -151,6 +151,7 @@ export { ConfirmDialog, ConfirmProvider, useConfirm, useConfirmSubmit, type Conf
 export { toast, ToastProvider } from "./ui/toast";
 export { Tooltip, TooltipProvider } from "./ui/tooltip";
 export { Disclosure } from "./ui/disclosure";
+export { Tabs } from "./ui/tabs";
 export { FileDrop } from "./ui/file-drop";
 export { NumberInput } from "./ui/number-input";
 export { FieldError } from "./ui/form-validation";

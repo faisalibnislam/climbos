@@ -79,3 +79,10 @@ const buttonVariants: Record<ButtonVariant, string> = {
 export function buttonClass(variant: ButtonVariant = "primary", size: ControlSize = "md", extra = "") {
   return `${buttonBase} ${buttonSizes[size]} ${buttonVariants[variant]} ${extra}`;
 }
+
+/** Segmented control: the track and its items (Month / Week, What they say / What they do). */
+export const segmentListClass = "inline-flex w-fit gap-0.5 rounded-control border border-line bg-hover p-0.5";
+export const segmentItemClass =
+  "flex h-7 items-center rounded-chip px-2.5 text-[13px] font-medium text-fg-2 outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-leaf/40";
+/** Classes for the active item when the segmented control is made of links. */
+export const segmentActiveClass = "bg-surface text-fg shadow-xs ring-1 ring-line-2 hover:bg-surface";
