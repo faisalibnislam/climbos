@@ -277,10 +277,30 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
         readDetail();
         const progressTimer = setInterval(readDetail, every);
         try {
+          // Two chunks at a time on two connections: while one connection normalises chunk k, the other reads
+          // chunk k+1 (a chunk alone keeps only part of DuckDB's threads busy; a multi-line CSV is read on one).
+          // Chunk k+1's place in the file needs only chunk k's row count, known as soon as chunk k is read; the
+          // counts and the checkpoint still move in file order, once a chunk's results are on disk.
+          const second = await store.duck.connect();
+          // (preserve_insertion_order is a global setting, set above: rows keep their place in the file.)
+          const lanes: DuckDBConnection[] = [conn, second];
+          const busy: Promise<unknown>[] = [Promise.resolve(), Promise.resolve()];
+          let geoLock: Promise<unknown> = Promise.resolve();
+          let rowsBefore: Promise<number> = Promise.resolve(cp.rows_before);
+          let inOrder: Promise<void> = Promise.resolve();
+          let failed: unknown = null;
+          let nextIndex = cp.chunk;
+          try {
           for await (const chunk of oneAhead(chunks)) {
             check();
-            const k = cp.chunk;
-            const pad = String(k).padStart(6, "0");
+            if (failed) throw failed;
+            const index = nextIndex++;
+            const lane = index % 2;
+            const lc = lanes[lane]!;
+            // That connection's previous chunk must be finished first (at most two chunks in flight).
+            await busy[lane]!.catch(() => {});
+            if (failed) throw failed;
+            const pad = String(index).padStart(6, "0");
             const header = chunk.header && kind === "csv";
             const opts = (parallel: boolean) =>
               [
@@ -304,54 +324,80 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
               if (chunk.format === "parquet") {
                 // JSON and Parquet chunks: the columns already split out; unreadable JSON lines are rejects.
                 const cols = Array.from({ length: width }, (_, i) => `c${i}`).join(", ");
-                await conn.run(`create or replace temp table raw as select ${cols} from read_parquet(${lit(chunk.file)}) where ok`);
-                await conn.run(
+                await lc.run(`create or replace temp table raw as select ${cols} from read_parquet(${lit(chunk.file)}) where ok`);
+                await lc.run(
                   `create or replace temp table rej as select (file_row_number + 1)::bigint as line, 'UNREADABLE' as error_type,
                      'not valid JSON' as error_message, line as csv_line from read_parquet(${lit(chunk.file)}, file_row_number = true) where not ok`,
                 );
                 return;
               }
-              await conn.run(`create or replace temp table raw as select * from read_csv(${lit(chunk.file)}, ${opts(parallel)})`);
+              await lc.run(`create or replace temp table raw as select * from read_csv(${lit(chunk.file)}, ${opts(parallel)})`);
             };
-            await conn.run("drop table if exists rej; drop table if exists rej_scan");
-            try {
-              await load(chunk.parallel);
-            } catch (e) {
-              if (!chunk.parallel || !/parallel/i.test(String((e as Error).message))) throw e;
-              await load(false);
-            }
-            await conn.run(`create or replace temp view rawv as select (${cp.rows_before} + rowid)::bigint as ord, * from raw`);
-            await fillGeo(conn, "raw", plan);
-            await conn.run(`copy (${normaliseSql("rawv", plan)}) to ${lit(join(work, `stage-${pad}.parquet`))} (format parquet, compression zstd)`);
-            const [st] = await rows<{ n: number; invalid: number; suppressed: number }>(
-              conn,
-              `select count(*) as n, count(*) filter (where reason in ('invalid_email', 'no_key')) as invalid,
-                 count(*) filter (where reason = 'suppressed') as suppressed from read_parquet(${lit(join(work, `stage-${pad}.parquet`))})`,
-            );
-            // Lines DuckDB couldn't read at all (padded short rows are kept and checked like any row).
-            const [pr] = await rows<{ n: number }>(
-              conn,
-              `select count(*) as n from rej where error_type not in ('MISSING COLUMNS', 'TOO MANY COLUMNS')`,
-            );
-            if (pr!.n) {
-              await conn.run(
-                `copy (select ${cp.rows_before} + line - ${header ? 1 : 0} as row, 'Couldn''t read this row: ' || error_message as reason, left(csv_line, 500) as line
-                   from rej where error_type not in ('MISSING COLUMNS', 'TOO MANY COLUMNS')) to ${lit(join(work, `prej-${pad}.parquet`))} (format parquet)`,
+            const before = rowsBefore;
+            // 1. Read the chunk; its row count gives the next chunk its place in the file.
+            const loaded = (async () => {
+              await lc.run("drop table if exists rej; drop table if exists rej_scan");
+              try {
+                await load(chunk.parallel);
+              } catch (e) {
+                if (!chunk.parallel || !/parallel/i.test(String((e as Error).message))) throw e;
+                await load(false);
+              }
+              const [cnt] = await rows<{ n: number; bad: number }>(
+                lc,
+                `select (select count(*) from raw) as n, (select count(*) from rej where error_type not in ('MISSING COLUMNS', 'TOO MANY COLUMNS')) as bad`,
               );
-            }
-            rmSync(chunk.file, { force: true });
-            counts.rows_read += st!.n + pr!.n;
-            counts.invalid += st!.invalid + pr!.n;
-            counts.suppressed += st!.suppressed;
-            if (unit === "bytes") p.bytes_read = chunk.bytesDone;
-            cp.chunk = k + 1;
-            cp.cursor = chunk.next;
-            cp.rows_before += st!.n + pr!.n;
-            readDetail();
-            // The checkpoint only moves once the chunk's results are on disk.
-            lastWrite = lastWrite.then(() => save()).catch(() => {});
-            await lastWrite;
-            check();
+              return { n: cnt!.n, bad: cnt!.bad, before: await before };
+            })();
+            rowsBefore = loaded.then((x) => x.before + x.n + x.bad);
+            // 2. Normalise it into its staging file.
+            const done = loaded.then(async ({ before: rb, bad }) => {
+              await lc.run(`create or replace temp view rawv as select (${rb} + rowid)::bigint as ord, * from raw`);
+              // The lookups are shared by both connections: one writer at a time.
+              const g = geoLock.then(() => fillGeo(lc, "raw", plan));
+              geoLock = g.catch(() => {});
+              await g;
+              await lc.run(`copy (${normaliseSql("rawv", plan)}) to ${lit(join(work, `stage-${pad}.parquet`))} (format parquet, compression zstd)`);
+              const [st] = await rows<{ n: number; invalid: number; suppressed: number }>(
+                lc,
+                `select count(*) as n, count(*) filter (where reason in ('invalid_email', 'no_key')) as invalid,
+                   count(*) filter (where reason = 'suppressed') as suppressed from read_parquet(${lit(join(work, `stage-${pad}.parquet`))})`,
+              );
+              // Lines DuckDB couldn't read at all (padded short rows are kept and checked like any row).
+              if (bad) {
+                await lc.run(
+                  `copy (select ${rb} + line - ${header ? 1 : 0} as row, 'Couldn''t read this row: ' || error_message as reason, left(csv_line, 500) as line
+                     from rej where error_type not in ('MISSING COLUMNS', 'TOO MANY COLUMNS')) to ${lit(join(work, `prej-${pad}.parquet`))} (format parquet)`,
+                );
+              }
+              await lc.run("drop view if exists rawv; drop table if exists raw");
+              rmSync(chunk.file, { force: true });
+              return { st: st!, bad };
+            });
+            // 3. In file order: counts, checkpoint, progress.
+            const prev = inOrder;
+            inOrder = done.then(async ({ st, bad }) => {
+              await prev;
+              counts.rows_read += st.n + bad;
+              counts.invalid += st.invalid + bad;
+              counts.suppressed += st.suppressed;
+              if (unit === "bytes") p.bytes_read = chunk.bytesDone;
+              cp.chunk = index + 1;
+              cp.cursor = chunk.next;
+              cp.rows_before += st.n + bad;
+              readDetail();
+              // The checkpoint only moves once the chunk's results are on disk.
+              lastWrite = lastWrite.then(() => save()).catch(() => {});
+              await lastWrite;
+            });
+            inOrder.catch((e: unknown) => (failed ??= e));
+            busy[lane] = inOrder;
+          }
+          await inOrder;
+          check();
+          } finally {
+            await Promise.allSettled(busy);
+            second.closeSync();
           }
         } finally {
           clearInterval(progressTimer);

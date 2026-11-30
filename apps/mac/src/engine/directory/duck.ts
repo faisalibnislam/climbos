@@ -48,6 +48,9 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; th
     memory_limit: memoryLimit,
     threads: String(threads),
     temp_directory: opts.tempDir,
+    // A partitioned write (people by country and block, search rows by country, merge batches) keeps up to this many
+    // rows per thread and partition before writing them out; the default (524,288) grows with the data, outside the cap.
+    partitioned_write_flush_threshold: "50000",
     // Never fetch extensions from the internet behind the user's back.
     autoinstall_known_extensions: "false",
     autoload_known_extensions: "true",
