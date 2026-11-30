@@ -801,6 +801,20 @@ For comparison, the current web stack is Supabase Pro ($25 a month per organisat
   - Updates: Sparkle on macOS; on Windows the Tauri updater or WinSparkle, signed, from the same `updates.climbos.app`.
   - Wording that says "this Mac" becomes "this computer" where both apply.
 
+### 10.20 Data management for Owners and Admins (owner, 2026-11-30)
+
+One **Data** area in Admin (Owner and Admin; Members search but don't manage). Every action over 0.5 s shows a progress bar with details; long actions are resumable jobs.
+
+1. **Overview**: totals (people, companies, imports, disk), last import / sync / backup, data health (work email %, verified %, stale 24+ months, duplicates to review, rejected, suppressed), running data jobs.
+2. **Imports**: one row per import (type, file name and path, size, fingerprint, who, when, duration; read / added / updated / duplicate / rejected / blocked / suppressed; clean-up rule counts; source and licence notes). Actions: re-import (same or newer file, applying only what changed), re-clean with current rules, download rejects, rename and notes, delete with an impact preview ("12,431 only here will go; 3,002 stay because other imports have them") as a job into a **30-day trash** with restore. Database connections: test, refresh now, scheduled refresh, last run.
+3. **Browse and edit**: spreadsheet view with the Apollo filters over merged records, original rows per import, rejects and suppressed; inline edits saved as change rows (history, synced); field history with provenance and one-click revert; bulk set field / delete / suppress / export / merge; split a wrong merge.
+4. **Clean-up**: rules on/off with counts and a preview before re-running on existing data; review lists (possible duplicates, suspected fake, team inboxes, stale, bounced, conflicts where sources disagree → pick the winner); mapping editors (titles, industries, cities), find-and-replace, source trust ranking.
+5. **Privacy and compliance**: suppression list (add, import, export), erasure-request log with proof across all layers, licence per source with an end date (reminder or automatic removal), retention rules, region blocking settings, audit log of data actions.
+6. **Backup, export, restore**: nightly snapshots (R2 once the relay is live; local until then), restore one import or the whole directory to an earlier version, filtered exports to CSV or Parquet (logged).
+7. **Storage**: disk per layer, which Macs keep the full directory offline and their last sync, compaction and index rebuild jobs.
+
+Permissions: Owner and Admin can do all of it except wiping the whole directory and emptying the trash early (Owner only). Build order: 1 + most of 5–7 first (on what's merged), then 2–4 on the merged-records layer, then R2 backups when the relay is live.
+
 ## Sources checked
 
 - Cloudflare pricing (checked 2026-11-30): https://developers.cloudflare.com/r2/pricing/ , https://developers.cloudflare.com/durable-objects/platform/pricing/ , https://developers.cloudflare.com/durable-objects/platform/limits/ , https://developers.cloudflare.com/workers/platform/pricing/ , https://developers.cloudflare.com/d1/platform/pricing/ , https://developers.cloudflare.com/containers/pricing/
