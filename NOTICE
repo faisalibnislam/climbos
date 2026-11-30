@@ -9,6 +9,11 @@ changedetection.io (Apache-2.0), OpenOutreach, OpenOutFind, OpenOutSend (Apache-
 Sim (Apache-2.0; its commercially licensed apps/sim/ee folder is not used),
 GlitchTip (MIT), OpenObserve (AGPL-3.0), Svix (MIT).
 
+Bundled unmodified in the Mac app (apps/mac/vendor/, licence text alongside):
+- Sparkle 2.10.0 (framework and its bin/ tools), MIT, Copyright (c) 2006-2013 Andy Matuschak and the Sparkle
+  contributors, https://github.com/sparkle-project/Sparkle (apps/mac/vendor/Sparkle/LICENSE).
+- The Mac app's release builds also ship the Node.js runtime (MIT, https://nodejs.org) as Contents/MacOS/node.
+
 Files ported from other open-source projects keep their original copyright
 notice at the top of the file and are listed here with their licence.
 

@@ -16,6 +16,8 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, RunEvent};
 
+mod updates;
+
 struct Running {
     child: Child,
     stdin: ChildStdin,
@@ -26,9 +28,16 @@ struct Engine {
     running: Mutex<Option<Running>>,
 }
 
-/// Node to run the engine with. Release builds will ship their own (to do);
-/// until then a Homebrew Node is used, or `CLIMBOS_NODE` if set.
+/// Node to run the engine with: the app's own (the `node` sidecar beside the
+/// app binary, Contents/MacOS/node, from scripts/prepare-node.mjs), then
+/// `CLIMBOS_NODE`, then a Homebrew Node or the one on PATH (development).
 fn node_path() -> PathBuf {
+    let sidecar = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join(if cfg!(windows) { "node.exe" } else { "node" })));
+    if let Some(p) = sidecar.filter(|p| p.is_file()) {
+        return p;
+    }
     if let Ok(p) = std::env::var("CLIMBOS_NODE") {
         return p.into();
     }
@@ -60,10 +69,14 @@ fn start_engine(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     }
 
-    let data_dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("No data folder: {e}"))?;
+    // CLIMBOS_DATA_DIR, when set, wins (release launch checks run on a scratch folder).
+    let data_dir = match std::env::var_os("CLIMBOS_DATA_DIR") {
+        Some(dir) if !dir.is_empty() => PathBuf::from(dir),
+        _ => app
+            .path()
+            .app_data_dir()
+            .map_err(|e| format!("No data folder: {e}"))?,
+    };
     let mut cmd = Command::new(node_path());
     cmd.arg(engine_script(app))
         .env("CLIMBOS_VERSION", app.package_info().version.to_string())
@@ -184,6 +197,9 @@ pub fn run() {
         .manage(Engine::default())
         .invoke_handler(tauri::generate_handler![engine_send, engine_restart])
         .setup(|app| {
+            if let Err(e) = updates::install(app.handle()) {
+                eprintln!("Updates: {e}");
+            }
             if let Err(e) = start_engine(app.handle()) {
                 eprintln!("{e}");
             }

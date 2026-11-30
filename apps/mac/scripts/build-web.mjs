@@ -18,6 +18,9 @@ const r = spawnSync("npx", ["next", "build"], {
   env: {
     ...process.env,
     NEXT_PUBLIC_CLIMBOS_LOCAL: "1",
+    // The engine's local server key (src/engine/main.ts PUBLISHABLE_KEY). Set here so the build never takes
+    // apps/web/.env.local's key, and builds from a clean checkout.
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_climbos_local",
     // Only so prerendering has an address; the engine passes the real one at run time.
     CLIMBOS_LOCAL_SUPABASE_URL: "http://127.0.0.1:9",
     NEXT_TELEMETRY_DISABLED: "1",
