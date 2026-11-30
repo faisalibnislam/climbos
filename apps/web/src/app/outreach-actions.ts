@@ -200,3 +200,35 @@ export async function stopRecipient(_: FormState, fd: FormData): Promise<FormSta
   refresh();
   return { ok: "Stopped." };
 }
+
+// ---------- one person's email (Approvals and the batch page) ----------
+
+/** Edits one person's own first email. A waiting request is renewed with the change (set_outreach_item_message). */
+export async function editOutreachEmail(_: FormState, fd: FormData): Promise<FormState> {
+  const r = await member(str(fd, "slug", 100), "editor");
+  if ("error" in r) return { error: r.error };
+  const id = str(fd, "item_id", 40);
+  if (!UUID.test(id)) return { error: "Email not found." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_outreach_item_message", {
+    item: id,
+    subject_in: str(fd, "subject", 200).trim(),
+    body_in: str(fd, "body", 5000).replace(/\r\n/g, "\n").trim(),
+  });
+  if (error) return { error: userMessage(error, "We couldn't save the email.") };
+  refresh();
+  return { ok: "Saved." };
+}
+
+/** Takes one person out of a batch; a waiting request is renewed for the rest. */
+export async function removeOutreachPerson(_: FormState, fd: FormData): Promise<FormState> {
+  const r = await member(str(fd, "slug", 100), "editor");
+  if ("error" in r) return { error: r.error };
+  const id = str(fd, "item_id", 40);
+  if (!UUID.test(id)) return { error: "Email not found." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("remove_outreach_item", { item: id });
+  if (error) return { error: userMessage(error, "We couldn't remove them.") };
+  refresh();
+  return { ok: "Removed." };
+}

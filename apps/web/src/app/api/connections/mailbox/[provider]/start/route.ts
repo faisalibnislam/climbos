@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { authorizeUrl, isMailboxProvider, mailboxOptions, newPkce } from "@/lib/outreach-mailbox";
+import { safeNext } from "@/lib/safe-next";
 import { workspaceBySlug } from "@/lib/workspaces";
 
 // "Connect Gmail" / "Connect Outlook" on the Outreach page: the owner signs in
@@ -12,14 +13,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const origin = request.nextUrl.origin;
   const ws = await workspaceBySlug(slug);
   if (!ws) return NextResponse.redirect(new URL("/app", origin));
-  const back = new URL(`/app/${ws.slug}/leads/outreach`, origin);
+  // Where to come back to (a run waiting for the mailbox), only within this workspace.
+  const wanted = safeNext(request.nextUrl.searchParams.get("next"), "");
+  const next = wanted.startsWith(`/app/${ws.slug}/`) ? wanted : `/app/${ws.slug}/leads/outreach`;
+  const back = new URL(next, origin);
   if (!isMailboxProvider(provider) || !mailboxOptions()[provider]) return NextResponse.redirect(back);
   if (ws.role !== "owner") {
     back.searchParams.set("mailbox", "permission");
     return NextResponse.redirect(back);
   }
   const { state, verifier, challenge } = newPkce();
-  (await cookies()).set("mb_oauth", JSON.stringify({ state, verifier, slug: ws.slug, provider }), {
+  (await cookies()).set("mb_oauth", JSON.stringify({ state, verifier, slug: ws.slug, provider, next }), {
     httpOnly: true,
     sameSite: "lax",
     secure: origin.startsWith("https"),

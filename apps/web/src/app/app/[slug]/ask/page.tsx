@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { MODULE_PATHS, STAGE_LABELS, type AdvisorModule, type FunnelStage } from "@climbos/plan/advisor";
 import { setAdviceStatus } from "@/app/advisor-actions";
-import { Card, EmptyState, Pill } from "@/components/ui";
+import { Card, EmptyState } from "@/components/ui";
 import { IconArrowRight, IconCheck, IconSpark } from "@/components/icons";
 import { aiStatus } from "@/lib/ai";
 import { AI_FEATURES } from "@/lib/ai-features";
@@ -13,6 +13,9 @@ import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageHeader, PageSkeleton } from "../page-header";
 import { AskForm, RefineForm } from "./ask-forms";
+import { runDisplay, type RunStatus } from "@climbos/runs/display";
+import { MakeItHappenButton } from "../runs/make-it-happen";
+import { StatusTag } from "../runs/status-tag";
 
 export const metadata: Metadata = { title: "Ask climbOS" };
 export const maxDuration = 60;
@@ -33,6 +36,7 @@ type Rec = {
   evidence: { label: string; detail: string }[];
   needs_approval: boolean;
   status: "new" | "planned" | "done" | "dismissed";
+  replaced_by: string | null;
 };
 
 type Question = { id: string; question: string; stage: FunnelStage | null; follow_ups: string[]; answers: string[]; parent_id: string | null; created_at: string };
@@ -61,9 +65,14 @@ async function AskContent({ params, searchParams }: { params: Promise<{ slug: st
   const questions = (history ?? []) as Question[];
   const current = (sp.q && questions.find((q) => q.id === sp.q)) || questions[0] || null;
   const { data: recRows } = current
-    ? await supabase.from("advisor_recommendations").select("id, question_id, position, title, why, steps, impact, effort, module, playbook_key, evidence, needs_approval, status").eq("question_id", current.id).order("position")
+    ? await supabase.from("advisor_recommendations").select("id, question_id, position, title, why, steps, impact, effort, module, playbook_key, evidence, needs_approval, status, replaced_by").eq("question_id", current.id).order("position")
     : { data: [] };
   const recs = (recRows ?? []) as Rec[];
+  const { data: runRows } = recs.length
+    ? await supabase.from("playbook_runs").select("id, recommendation_id, status").in("recommendation_id", recs.map((r) => r.id)).order("created_at", { ascending: false })
+    : { data: [] };
+  const runOf = new Map<string, { id: string; status: RunStatus }>();
+  for (const r of (runRows ?? []) as { id: string; recommendation_id: string; status: RunStatus }[]) if (!runOf.has(r.recommendation_id)) runOf.set(r.recommendation_id, r);
   const refined = current ? questions.some((q) => q.parent_id === current.id) : false;
 
   const own = ai.access.kind === "own";
@@ -113,14 +122,14 @@ async function AskContent({ params, searchParams }: { params: Promise<{ slug: st
                             <span className={done ? "line-through decoration-fg-3" : ""}>{r.title}</span>
                           </h3>
                           <span className="flex flex-wrap gap-1.5">
-                            <Pill tone={IMPACT_TONE[r.impact]}>{r.impact === "high" ? "High impact" : r.impact === "medium" ? "Medium impact" : "Lower impact"}</Pill>
-                            <Pill>{EFFORT_LABEL[r.effort]}</Pill>
-                            {r.status === "planned" ? <Pill tone="good">In your plan</Pill> : done ? <Pill tone="good">Done</Pill> : null}
+                            <StatusTag tone={IMPACT_TONE[r.impact]}>{r.impact === "high" ? "High impact" : r.impact === "medium" ? "Medium impact" : "Lower impact"}</StatusTag>
+                            <StatusTag>{EFFORT_LABEL[r.effort]}</StatusTag>
+                            {r.status === "planned" ? <StatusTag tone="good">In your plan</StatusTag> : done ? <StatusTag tone="good">Done</StatusTag> : r.replaced_by ? <StatusTag>Replaced by a newer answer</StatusTag> : null}
                           </span>
                         </div>
                         <p className="text-[13px] leading-relaxed text-fg-2">{r.why}</p>
                         {r.evidence.length ? (
-                          <div className="flex flex-col gap-1 rounded-md bg-surface-2 px-3 py-2">
+                          <div className="flex flex-col gap-1 rounded-[8px] bg-surface-2 px-3 py-2">
                             <p className="text-xs font-medium text-fg-3">Based on your data</p>
                             <ul className="flex flex-col gap-0.5">
                               {r.evidence.map((e, i) => (
@@ -137,8 +146,21 @@ async function AskContent({ params, searchParams }: { params: Promise<{ slug: st
                           ))}
                         </ol>
                         <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                          {(() => {
+                            const run = runOf.get(r.id);
+                            const live = run && run.status !== "undone" && run.status !== "cancelled" ? run : null;
+                            if (live) {
+                              const d = runDisplay({ status: live.status });
+                              return (
+                                <Link href={`${base}/runs/${live.id}`} className="inline-flex h-7 items-center gap-1.5 rounded-[8px] bg-lime px-2.5 text-[13px] font-medium text-lime-ink hover:bg-lime-hover">
+                                  {d.label} <IconArrowRight />
+                                </Link>
+                              );
+                            }
+                            return canEdit && !dismissed && !done ? <MakeItHappenButton slug={slug} rec={r.id} size="sm" /> : null;
+                          })()}
                           {canEdit && r.status === "new" ? (
-                            <StatusButton slug={slug} rec={r.id} status="planned" primary>
+                            <StatusButton slug={slug} rec={r.id} status="planned">
                               Add to my plan
                             </StatusButton>
                           ) : null}
@@ -201,7 +223,7 @@ async function AskContent({ params, searchParams }: { params: Promise<{ slug: st
                 <li key={q.id}>
                   <Link
                     href={`${base}/ask?q=${q.id}`}
-                    className={`flex flex-col gap-0.5 rounded-md px-2.5 py-2 text-[13px] hover:bg-hover ${q.id === current?.id ? "bg-hover" : ""}`}
+                    className={`flex flex-col gap-0.5 rounded-[8px] px-2.5 py-2 text-[13px] hover:bg-hover ${q.id === current?.id ? "bg-hover" : ""}`}
                   >
                     <span className="line-clamp-2">{q.parent_id ? "↳ " : ""}{q.question}</span>
                     <span className="text-xs text-fg-3">{formatDateTime(q.created_at)}</span>
@@ -226,7 +248,7 @@ function StatusButton({ slug, rec, status, primary, children }: { slug: string; 
       <input type="hidden" name="status" value={status} />
       <button
         type="submit"
-        className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium ${primary ? "bg-lime text-lime-ink hover:bg-lime-hover" : "border border-line-2 bg-surface text-fg hover:bg-surface-2"}`}
+        className={`inline-flex h-7 items-center gap-1.5 rounded-[8px] px-2.5 text-[13px] font-medium ${primary ? "bg-lime text-lime-ink hover:bg-lime-hover" : "border border-line-2 bg-surface text-fg hover:bg-surface-2"}`}
       >
         {children}
       </button>

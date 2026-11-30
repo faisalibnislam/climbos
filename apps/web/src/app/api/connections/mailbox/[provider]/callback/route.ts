@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { exchangeMailboxCode, isMailboxProvider, MailboxConnectError } from "@/lib/outreach-mailbox";
 import { seal } from "@/lib/secrets";
 import { createClient } from "@/lib/supabase/server";
+import { safeNext } from "@/lib/safe-next";
 import { workspaceBySlug } from "@/lib/workspaces";
 
 // Google or Microsoft sends the owner back here. The refresh token is sealed
@@ -16,15 +17,22 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   jar.delete({ name: "mb_oauth", path: "/api/connections/mailbox" });
   let slug = "";
   let verifier = "";
+  let next = "";
   try {
-    const s = JSON.parse(saved ?? "{}") as { state?: string; verifier?: string; slug?: string; provider?: string };
+    const s = JSON.parse(saved ?? "{}") as { state?: string; verifier?: string; slug?: string; provider?: string; next?: string };
     slug = s.slug ?? "";
+    next = safeNext(s.next, "");
     verifier = s.verifier ?? "";
     if (!s.state || s.state !== request.nextUrl.searchParams.get("state") || s.provider !== provider || !verifier) throw new Error("state");
   } catch {
     return NextResponse.redirect(new URL(slug ? `/app/${slug}/leads/outreach?mailbox=expired` : "/app", origin));
   }
-  const back = (result: string) => NextResponse.redirect(new URL(`/app/${slug}/leads/outreach?mailbox=${result}`, origin));
+  const backTo = next.startsWith(`/app/${slug}/`) ? next : `/app/${slug}/leads/outreach`;
+  const back = (result: string) => {
+    const url = new URL(backTo, origin);
+    url.searchParams.set("mailbox", result);
+    return NextResponse.redirect(url);
+  };
   if (!isMailboxProvider(provider)) return back("failed");
   const code = request.nextUrl.searchParams.get("code");
   if (!code) return back("cancelled");

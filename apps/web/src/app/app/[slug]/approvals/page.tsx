@@ -7,7 +7,8 @@ import { Button, EmptyState, Pill } from "@/components/ui";
 import { IconArrowRight, IconCheck, IconInbox, IconX } from "@/components/icons";
 import { formatDateTime } from "@/lib/format";
 import { toFriendly } from "../journeys/[id]/personal-details";
-import { replySubject, waitLabel, type OutreachStep } from "@climbos/leads/outreach";
+import { composeEmails, itemSteps, replySubject, waitLabel, type OutreachStep, type OutreachVars, type PersonalMessage } from "@climbos/leads/outreach";
+import { OutreachPeople, type OutreachPerson } from "./outreach-people";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageHeader, PageSkeleton } from "../page-header";
@@ -46,7 +47,7 @@ const KIND_LABELS: Record<string, string> = {
 };
 const kindLabel = (k: string) => KIND_LABELS[k] ?? "Change";
 
-type Preview = { href: string | null; label: string; lines: string[] };
+type Preview = { href: string | null; label: string; lines: string[]; people?: OutreachPerson[] };
 
 const str = (v: unknown) => (typeof v === "string" ? v : null);
 const excerpt = (t: string | null | undefined, n = 220) => {
@@ -94,7 +95,7 @@ async function ApprovalsContent({ params }: { params: Promise<{ slug: string }> 
         <div className="flex flex-col">
           <Section title="Waiting" count={pending.length}>
             {pending.map((a) => (
-              <Row key={a.id} a={a} preview={previews.get(a.id)}>
+              <Row key={a.id} a={a} preview={previews.get(a.id)} extra={previews.get(a.id)?.people?.length ? <OutreachPeople slug={slug} people={previews.get(a.id)!.people!} canEdit={canDecide} /> : null}>
                 {canDecide ? (
                   <div className="flex gap-1.5 opacity-80 group-hover:opacity-100">
                     <form action={decideApproval}>
@@ -140,7 +141,7 @@ function Section({ title, count, children }: { title: string; count: number; chi
   );
 }
 
-function Row({ a, preview, children }: { a: Approval; preview?: Preview | null; children: React.ReactNode }) {
+function Row({ a, preview, extra, children }: { a: Approval; preview?: Preview | null; extra?: React.ReactNode; children: React.ReactNode }) {
   return (
     <li className="group flex flex-wrap items-start gap-3 border-b border-line px-4 py-3 hover:bg-hover sm:px-6">
       <div className="min-w-0 flex-1 basis-64">
@@ -159,12 +160,13 @@ function Row({ a, preview, children }: { a: Approval; preview?: Preview | null; 
         </p>
         {a.summary ? <p className="mt-1 text-xs text-fg-2">{plainSummary(a.summary)}</p> : null}
         {preview?.lines.length ? (
-          <div className="mt-2 flex max-h-96 flex-col gap-1 overflow-y-auto rounded-md border border-line bg-surface p-2.5 text-xs text-fg-2">
+          <div className="mt-2 flex max-h-96 flex-col gap-1 overflow-y-auto rounded-[8px] border border-line bg-surface p-2.5 text-xs text-fg-2">
             {preview.lines.map((l, i) => (
               <p key={i} className={i === 0 || /^Step \d+ · /.test(l) ? "font-medium text-fg" : "whitespace-pre-wrap"}>{l}</p>
             ))}
           </div>
         ) : null}
+        {extra}
         {preview?.href ? (
           <Link href={preview.href} className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-sage hover:text-fg">
             {preview.label} <IconArrowRight />
@@ -209,12 +211,17 @@ async function loadPreviews(supabase: Supabase, workspaceId: string, slug: strin
   const batchIds = ids("outreach.email", "batch_id");
   const pageIds = ids("page.publish", "page_id");
   const none = Promise.resolve({ data: [] as never[] });
-  const [content, steps, batches, pages] = await Promise.all([
+  const [content, steps, batches, pages, people] = await Promise.all([
     contentIds.length ? supabase.from("content_items").select("id, body").eq("workspace_id", workspaceId).in("id", contentIds) : none,
     journeyIds.length ? supabase.from("journey_steps").select("journey_id, position, subject, body").in("journey_id", journeyIds).order("position") : none,
     batchIds.length ? supabase.from("outreach_batches").select("id, steps").eq("workspace_id", workspaceId).in("id", batchIds) : none,
     pageIds.length ? supabase.from("landing_pages").select("id, title, slug").eq("workspace_id", workspaceId).in("id", pageIds) : none,
+    batchIds.length ? supabase.from("outreach_items").select("id, batch_id, email, vars, message, send_after").eq("workspace_id", workspaceId).in("batch_id", batchIds).order("created_at").limit(600) : none,
   ]);
+  const peopleBy = new Map<string, { id: string; email: string; vars: OutreachVars; message: PersonalMessage | null; send_after: string | null }[]>();
+  for (const p of (people.data ?? []) as { id: string; batch_id: string; email: string; vars: OutreachVars; message: PersonalMessage | null; send_after: string | null }[]) {
+    peopleBy.set(p.batch_id, [...(peopleBy.get(p.batch_id) ?? []), p]);
+  }
   const body = new Map(((content.data ?? []) as { id: string; body: string }[]).map((c) => [c.id, c.body]));
   const stepsBy = new Map<string, { subject: string | null; body: string }[]>();
   for (const s of (steps.data ?? []) as { journey_id: string; subject: string | null; body: string }[]) stepsBy.set(s.journey_id, [...(stepsBy.get(s.journey_id) ?? []), s]);
@@ -249,6 +256,24 @@ async function loadPreviews(supabase: Supabase, workspaceId: string, slug: strin
           lines.push(`Step ${i + 2} · ${waitLabel(f)} later, only if there's no reply · ${subject}`, toFriendly(f.body ?? ""));
         });
         if (list.length > 1) lines.push("Each person stops getting follow-ups as soon as they reply, bounce, unsubscribe or go on your do-not-contact list.");
+      }
+      // Every person's first email, exactly as it goes (their own when climbOS wrote one), to read, edit or remove.
+      const footer = { senderName: str(p.sender_name) ?? "", postalAddress: str(p.postal_address) ?? "" };
+      const who = peopleBy.get(str(p.batch_id) ?? "") ?? [];
+      const outPeople: OutreachPerson[] = who.map((i) => {
+        const own = !!i.message;
+        const mail = composeEmails(itemSteps(list, i.message), i.vars ?? {}, footer);
+        const subject = "missing" in mail ? (i.message?.subject ?? first?.subject ?? "") : mail.subject;
+        const body = own ? (i.message?.body ?? "") : "missing" in mail ? (first?.body ?? "") : (mail.bodies[0] ?? "").split("\n\n--\n")[0]!;
+        return { id: i.id, name: i.vars?.full_name ?? i.email, email: i.email, company: i.vars?.company ?? null, subject, body, own, sendAfter: i.send_after };
+      });
+      if (outPeople.some((x) => x.own)) {
+        out.set(a.id, { ...link, lines: lines.slice(0, 0), people: outPeople });
+        continue;
+      }
+      if (outPeople.length) {
+        out.set(a.id, { ...link, lines, people: outPeople });
+        continue;
       }
     } else if (a.kind === "page.publish") {
       const pg = pageBy.get(str(p.page_id) ?? "");

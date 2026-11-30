@@ -5,6 +5,8 @@ import { notFound } from "next/navigation";
 import {
   CHANNEL_LABEL,
   composeEmails,
+  itemSteps,
+  type PersonalMessage,
   ITEM_STATUS_LABEL,
   itemProgress,
   managedFromName,
@@ -45,6 +47,7 @@ type Item = {
   email: string;
   linkedin_url: string | null;
   vars: OutreachVars;
+  message: PersonalMessage | null;
   status: OutreachItemStatus;
   outcome: string | null;
   send_token: string | null;
@@ -69,7 +72,7 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
     supabase.from("outreach_batches").select("id, name, status, steps, list_id, approval_id, last_error, approved_at, started_at, finished_at, channel, sender_address, lead_lists(name)").eq("id", id).eq("workspace_id", ws.id).maybeSingle(),
     supabase
       .from("outreach_items")
-      .select("id, contact_id, email, linkedin_url, vars, status, outcome, send_token, reply_excerpt, emailed_at, replied_at, steps_sent, next_send_at")
+      .select("id, contact_id, email, linkedin_url, vars, message, status, outcome, send_token, reply_excerpt, emailed_at, replied_at, steps_sent, next_send_at")
       .eq("batch_id", id)
       .eq("workspace_id", ws.id)
       .order("created_at")
@@ -87,7 +90,7 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
 
   const footer = { senderName: sending.sender_name || "Your sender name", postalAddress: sending.postal_address || "Your postal address (add it in Business profile)" };
   const sample = items[0];
-  const preview = steps.length && sample ? composeEmails(steps, sample.vars ?? {}, footer, { unsubscribeUrl: "https://climbos.app/u/preview" }) : null;
+  const preview = steps.length && sample ? composeEmails(itemSteps(steps, sample.message), sample.vars ?? {}, footer, { unsubscribeUrl: "https://climbos.app/u/preview" }) : null;
   // Decided batches go out the way they were approved; drafts the way the workspace sends now.
   // Managed sending only counts for drafts while the platform has it switched on.
   const managedOn = sending.mode === "managed" && (await managedOutreachEnabled());
@@ -149,6 +152,11 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
 
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
         <div className="flex flex-col gap-4">
+          {editable && items.some((i) => i.message) ? (
+            <p className="rounded-[8px] bg-surface-2 px-3 py-2 text-xs text-fg-2">
+              climbOS wrote a personal first email for each person. Read, edit or remove them in Approvals; the follow-ups below go to everyone.
+            </p>
+          ) : null}
           {editable ? (
             <Card className="p-4">
               <StepsForm

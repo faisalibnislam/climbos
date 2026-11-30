@@ -3,6 +3,8 @@
 
 import type { RunDisplayState, RunStatus } from "./types";
 
+export type { RunStatus };
+
 export type Tone = "neutral" | "good" | "warn" | "bad" | "info";
 
 export type RunDisplay = { state: RunDisplayState; label: string; tone: Tone };
