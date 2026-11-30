@@ -30,12 +30,18 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
           </div>
         </div>
       </header>
+      {/* Plain links: each loads a page, which closes the sheet. How it works is on the home page itself. */}
       <MobileMenu>
-        {nav.map((n) => (
-          <Link key={n.href} href={n.href} className={menuLinkClass}>
-            {n.label}
-          </Link>
-        ))}
+        {nav
+          .filter((n) => n.href !== "/#how")
+          .map((n) => (
+            <a key={n.href} href={n.href} className={menuLinkClass}>
+              {n.label}
+            </a>
+          ))}
+        <a href="/demo" className={menuLinkClass}>
+          Request a demo
+        </a>
         <div className="my-1 h-px bg-line" />
         <MenuAuth />
       </MobileMenu>
@@ -48,6 +54,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
           </div>
           <nav aria-label="Footer" className="-mx-3 flex flex-wrap">
             {[
+              ["/#how", "How it works"],
               ["/pricing", "Pricing"],
               ["/demo", "Request a demo"],
               ["/privacy", "Privacy"],

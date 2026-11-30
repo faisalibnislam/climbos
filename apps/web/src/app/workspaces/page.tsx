@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { ButtonLink, Logo, Pill, Skeleton, Stat, StatGrid } from "@/components/ui";
+import { ButtonLink, Logo, Pill } from "@/components/ui";
+import type { ReactNode } from "react";
 import { IconArrowRight, IconInbox, IconPlus, IconTarget, IconTrend } from "@/components/icons";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { myWorkspaces, type Role } from "@/lib/workspaces";
@@ -68,12 +69,10 @@ async function WorkspaceList() {
   return (
     <>
       {workspaces.length > 1 ? (
-        <section aria-label="Totals">
-          <StatGrid count={3}>
-            <Stat icon={<IconTrend />} label="Visits" value={n(totals.visits)} />
-            <Stat icon={<IconTarget />} label="New leads" value={n(totals.leads)} />
-            <Stat icon={<IconInbox />} label="Waiting for approval" value={n(totals.pending)} />
-          </StatGrid>
+        <section aria-label="Totals" className="grid grid-cols-2 gap-3 sm:grid-cols-3 [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1">
+          <Total icon={<IconTrend />} label="Visits" value={n(totals.visits)} />
+          <Total icon={<IconTarget />} label="New leads" value={n(totals.leads)} />
+          <Total icon={<IconInbox />} label="Waiting for approval" value={n(totals.pending)} />
         </section>
       ) : null}
       <ul className="grid gap-3 md:grid-cols-2">
@@ -112,6 +111,23 @@ async function WorkspaceList() {
   );
 }
 
+/*
+  The shared Stat and Skeleton look, drawn here: importing them from
+  components/ui/page also pulls its Tooltip (and a second copy of next/link)
+  into this page's first load, about 5 KB.
+*/
+function Total({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2 rounded-card border border-line bg-surface p-4">
+      <span className="flex items-center gap-1.5 text-meta text-fg-2 [&_svg]:size-3.5 [&_svg]:text-fg-3">
+        {icon}
+        {label}
+      </span>
+      <span className="figure text-figure">{value}</span>
+    </div>
+  );
+}
+
 function Figure({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
@@ -125,7 +141,7 @@ function ListSkeleton() {
   return (
     <div className="grid gap-3 md:grid-cols-2" aria-hidden="true">
       {[0, 1, 2, 3].map((i) => (
-        <Skeleton key={i} className="h-32 rounded-card" />
+        <div key={i} className="skeleton motion-loop h-32 rounded-card" />
       ))}
     </div>
   );

@@ -3,7 +3,8 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { IconSearch } from "@/components/icons";
-import { Spinner, inputClass } from "@/components/ui";
+import { Spinner } from "@/components/ui/spinner";
+import { inputClass } from "@/components/ui/styles";
 
 /**
  * Search as you type: the list updates 250ms after the last key, through

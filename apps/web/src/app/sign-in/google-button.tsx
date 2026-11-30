@@ -1,6 +1,6 @@
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { safeNext } from "@/lib/safe-next";
-import { Banner, ButtonLink, ErrorText } from "@/components/ui";
+import { ButtonLink, ErrorText } from "@/components/ui";
 import { signInWithGoogle } from "./actions";
 import { GoogleButtonClient } from "./google-button-client";
 import { signInError } from "./messages";
@@ -15,7 +15,10 @@ export async function GoogleButton({ searchParams }: { searchParams: Promise<{ n
   if (error?.kind === "invite-only") {
     return (
       <div className="flex flex-col gap-3">
-        <Banner tone="info">{error.message}</Banner>
+        {/* The info Banner's look, drawn here so the sign-in page doesn't load the Tooltip with components/ui/page. */}
+        <p role="note" className="rounded-card bg-blue-soft px-4 py-3 text-ui text-blue">
+          {error.message}
+        </p>
         <ButtonLink href="/demo" size="lg" className="w-full">
           Request a demo
         </ButtonLink>

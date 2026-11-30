@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ComponentType, SVGProps } from "react";
 import { IconArrowUpRight, IconChart, IconHome, IconMail, IconSettings, IconUsers } from "@/components/icons";
-import { LinkTabs } from "@/components/ui";
+import { LinkTabs } from "@/components/ui/link-tabs";
 import { IconBuilding, IconDatabase, IconInbox, IconKey, IconList, IconShield } from "./icons";
 
 type NavItem = { href: string; label: string; icon: ComponentType<SVGProps<SVGSVGElement>> };

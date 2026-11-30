@@ -54,18 +54,20 @@ export function HeaderAuth() {
   );
 }
 
+// Plain links in the phone menu (see components/site/mobile-menu.tsx).
 const signInRow = (
-  <Link href="/sign-in" className={menuLinkClass}>
+  <a href="/sign-in" className={menuLinkClass}>
     Sign in
-  </Link>
+  </a>
 );
 
 async function MenuInner() {
   if (!(await signedIn())) return signInRow;
   return (
-    <Link href="/app" className={menuLinkClass}>
+    // eslint-disable-next-line @next/next/no-html-link-for-pages -- a full page load closes the phone menu
+    <a href="/app" className={menuLinkClass}>
       Open climbOS
-    </Link>
+    </a>
   );
 }
 

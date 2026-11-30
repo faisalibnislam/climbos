@@ -1,6 +1,7 @@
 "use client";
 
-import { Field, NumberInput } from "@/components/ui";
+import { Field } from "@/components/ui";
+import { NumberInput } from "@/components/ui/number-input";
 import { saveAllSendingLimits } from "@/app/admin-actions";
 import { ActionForm } from "../action-form";
 

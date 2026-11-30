@@ -1,8 +1,8 @@
 "use client";
 
 import { Tabs as Base } from "@base-ui/react/tabs";
-import Link from "next/link";
 import { useState, type ReactNode } from "react";
+import { tabClass, tabListClass } from "./link-tabs";
 
 /*
   The one tab style (DESIGN.md Tabs): navigation between sections of a page
@@ -10,12 +10,6 @@ import { useState, type ReactNode } from "react";
   sits flush on the divider below. Under 768px the row scrolls sideways with
   a fade at the edge. For switching a view of the same data, use Segmented.
 */
-
-export const tabListClass =
-  "scroll-fade-x relative flex min-w-0 items-stretch gap-4 overflow-x-auto border-b border-line [--fade-right:24px] [scrollbar-width:none] md:[--fade-right:0px] [&::-webkit-scrollbar]:hidden";
-export const tabClass =
-  "relative -mb-px inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent text-ui text-fg-2 hover:text-fg focus-visible:outline-offset-[-2px] focus-visible:rounded-tiny";
-export const tabActiveClass = "border-fg text-fg";
 
 /**
  * Tabs that switch panels on the page. Arrow keys move between tabs; the
@@ -78,27 +72,6 @@ export function Tabs({
   );
 }
 
-/**
- * Tabs where each tab is a page (Leads › Companies). The active one is
- * marked aria-current. Put it flush under the page header.
- */
-export function LinkTabs({
-  items,
-  className = "",
-  "aria-label": ariaLabel,
-}: {
-  items: { href: string; label: ReactNode; active: boolean; count?: number }[];
-  className?: string;
-  "aria-label": string;
-}) {
-  return (
-    <nav aria-label={ariaLabel} className={`${tabListClass} px-gutter ${className}`}>
-      {items.map((it) => (
-        <Link key={it.href} href={it.href} aria-current={it.active ? "page" : undefined} className={`${tabClass} ${it.active ? tabActiveClass : ""}`}>
-          {it.label}
-          {it.count ? <span className="tnum grid h-4 min-w-4 place-items-center rounded-full bg-hover px-1 text-caption text-fg-2">{it.count}</span> : null}
-        </Link>
-      ))}
-    </nav>
-  );
-}
+// LinkTabs has no client state, so it lives in its own module: pages that only
+// use it don't load the Base UI tabs.
+export { LinkTabs, tabListClass, tabClass, tabActiveClass } from "./link-tabs";

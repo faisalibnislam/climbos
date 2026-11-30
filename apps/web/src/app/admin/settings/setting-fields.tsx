@@ -3,7 +3,12 @@
 import { useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
 import type { FormState } from "@/app/actions";
 import { saveSetting } from "@/app/admin-actions";
-import { Button, NumberInput, Switch, inputClass, useConfirm, type ConfirmOptions } from "@/components/ui";
+// Direct imports, not the @/components/ui barrel: a client component that imports the barrel loads far more than it uses.
+import { Button } from "@/components/ui";
+import { Switch } from "@/components/ui/choices";
+import { useConfirm, type ConfirmOptions } from "@/components/ui/confirm";
+import { NumberInput } from "@/components/ui/number-input";
+import { inputClass } from "@/components/ui/styles";
 import { ActionForm } from "../action-form";
 
 // Typed editors for the platform settings staff change most (design audit

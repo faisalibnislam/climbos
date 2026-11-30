@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Logo, Skeleton } from "@/components/ui";
+import { Logo } from "@/components/ui";
 import { GoogleButton } from "./google-button";
 import { SignedInRedirect } from "./signed-in-redirect";
 
@@ -22,7 +22,7 @@ export default function SignIn({ searchParams }: { searchParams: Promise<{ next?
           <h1 className="text-page-title">Sign in to climbOS</h1>
           <p className="text-ui text-fg-2">Use your Google account. We only ask for your name and email address.</p>
         </div>
-        <Suspense fallback={<Skeleton className="h-10 rounded-control" />}>
+        <Suspense fallback={<div aria-hidden="true" className="skeleton motion-loop h-10 rounded-control" />}>
           <GoogleButton searchParams={searchParams} />
         </Suspense>
         <p className="text-meta text-fg-2 [text-wrap:pretty]">

@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { LinkTabs } from "@/components/ui";
+import { LinkTabs } from "@/components/ui/link-tabs";
 
 const TABS = [
   { href: "", label: "Overview" },
