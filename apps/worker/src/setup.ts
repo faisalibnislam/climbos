@@ -15,7 +15,6 @@ import {
   searchNpi,
   searchOverture,
   discoverCompaniesOnWeb,
-  webSearchFor,
   WEB_ATTRIBUTION,
 } from "@climbos/leads";
 import { auditSite, pageSpeed } from "@climbos/seo";
@@ -27,11 +26,28 @@ import { makeRunDue } from "./journeys";
 import { makeCombinedFind, OVERTURE_TIMEOUT_MS } from "./lead-sources";
 import type { Log } from "./log";
 import { makeOvertureQuery } from "./overture";
-import { loadSearchConfig } from "./tasks/enrich-company";
+import { makeBrowserRenderer, type BrowserLauncher } from "./browser-render";
+import { searchFor } from "./search";
+import { enrichDepsFromEnv } from "./tasks/enrich-company";
 import { storageFiles } from "./tasks/directory";
 import { buildTaskList } from "./tasks/index";
 
-export function buildWorker(config: Config, db: Database, log: Log): { taskList: TaskList; close: () => void } {
+export type BuildWorkerOptions = {
+  /** Starts the browser used for pages scripts build (the Mac app registers it as a helper so it stops on quit). */
+  launchBrowser?: BrowserLauncher;
+};
+
+export function buildWorker(config: Config, db: Database, log: Log, options: BuildWorkerOptions = {}): { taskList: TaskList; close: () => void } {
+  const searches = searchFor(db);
+  // Pages that build themselves in the browser are read through an installed Chrome/Edge/Brave/Chromium,
+  // on the Mac by default and on a server only when CLIMBOS_RENDER says so (config.render).
+  const render = config.render.enabled
+    ? makeBrowserRenderer({
+        executablePath: config.render.executablePath,
+        ...(options.launchBrowser ? { launch: options.launchBrowser } : {}),
+        onError: (error) => log.warn("page rendering unavailable", { error }),
+      })
+    : null;
   const overtureQuery = config.overture.enabled
   ? makeOvertureQuery({
       memoryLimit: `${config.overture.memoryLimitMb}MB`,
@@ -53,16 +69,12 @@ const findBusinesses = makeCombinedFind({
           ).companies,
       }
     : {}),
-  // Web search with the admin's search key (Serper or Brave), when one is set up.
-  web: async (category, place, limit) => {
-    const search = await db.asService((q) => loadSearchConfig(q));
-    return search
-      ? discoverCompaniesOnWeb(
-          category,
-          place,
-          webSearchFor(search.provider, search.apiKey),
-          limit,
-        )
+  // Web search through the one search service (Serper, Brave or DataForSEO from the admin console),
+  // counted on the searching workspace's meter.
+  web: async (category, place, limit, workspaceId) => {
+    const search = await searches(workspaceId ?? null);
+    return search.available
+      ? discoverCompaniesOnWeb(category, place, search.forPurpose("discovery"), limit)
       : [];
   },
   // US public registers, asked only when they cover the search.
@@ -124,6 +136,14 @@ const taskList = buildTaskList({
   },
   // Directory imports stream uploads from Storage with the same service key.
   directory: { files: config.social.storage ? storageFiles(config.social.storage) : null },
+  enrich: enrichDepsFromEnv(process.env, { render: render?.render ?? null }),
+  watch: { render: render?.render ?? null },
 });
-  return { taskList, close: () => overtureQuery?.close() };
+  return {
+    taskList,
+    close: () => {
+      overtureQuery?.close();
+      void render?.close();
+    },
+  };
 }

@@ -141,8 +141,8 @@ async function DirectoryContent() {
             )}
           </Card>
           <p className="text-meta text-fg-2">
-            Jobs run on the background worker one at a time. The worker needs SUPABASE_URL and SUPABASE_SECRET_KEY to read uploads, a Serper or Brave Search
-            key (API keys) for LinkedIn lookups, and REACHER_URL for mailbox checks.
+            Jobs run on the background worker one at a time. The worker needs SUPABASE_URL and SUPABASE_SECRET_KEY to read uploads, a web search key (API keys:
+            Serper, Brave Search or DataForSEO) for LinkedIn lookups, and the Reacher key (API keys) for mailbox checks.
           </p>
         </section>
       </div>

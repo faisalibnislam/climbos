@@ -8,8 +8,11 @@
 //                    Companies House number; needs the Companies House key)
 //   npi              new healthcare locations registered under the name (US)
 //   news             headlines that are clearly about the company: a news
-//                    search through the admin's search key (Serper or Brave)
-//                    when one is set, else GDELT
+//                    search through the one search service (Serper, Brave or
+//                    DataForSEO, cached a day, on the workspace's meter) when
+//                    a key is set and the workspace has searches left, else
+//                    GDELT. With DataForSEO as the provider the week's news
+//                    searches are queued first in its cheaper Standard queue.
 //
 // Each detector looks at a company at most once a week
 // (company_intent_checks), at most INTENT_PER_WORKSPACE companies per
@@ -26,10 +29,15 @@ import {
   detectNpiExpansion,
   detectSecSignals,
   GDELT_GAP_MS,
+  createWebSearch,
   mayBeUsCompany,
   NEWS_SEARCH_GAP_MS,
-  newsSearchFor,
+  newsQueryName,
   npiKindFor,
+  type NewsSearch,
+  type NewsSource,
+  type SearchKeys,
+  type WebSearchService,
   validSecUserAgent,
   type RegisterCompany,
   type SignalDraft,
@@ -37,7 +45,9 @@ import {
 import type { Database } from "../db";
 import { insertSignals, loadIntentContext, markChecked, type IntentContext } from "../intent";
 import { stopping, type JobContext } from "./context";
-import { loadCompaniesHouseKey, loadSearchConfig, type SearchConfig } from "./enrich-company";
+import { loadSearchKeys } from "../platform-keys";
+import { dbSearchCache, dbSearchMeter, searchesLeft } from "../search";
+import { loadCompaniesHouseKey } from "./enrich-company";
 
 export const INTENT_PER_WORKSPACE = 100;
 export const INTENT_PER_RUN = 400;
@@ -69,8 +79,12 @@ export type IntentWatchDeps = {
   secUserAgent?: string | null;
   /** The Companies House key (default: the admin console's, else COMPANIES_HOUSE_API_KEY). */
   companiesHouseKey?: () => Promise<string | null>;
-  /** The search key for news (default: the admin console's, else the environment's); GDELT without one. */
-  searchConfig?: () => Promise<SearchConfig | null>;
+  /** The search keys for news (default: the admin console's, else the environment's); GDELT without any. */
+  searchKeys?: () => Promise<SearchKeys>;
+  /** The search service for a workspace (default: the shared cache and the workspace's meter). */
+  searchService?: (keys: SearchKeys, workspaceId: string) => WebSearchService;
+  /** How long the queued (DataForSEO Standard) news searches may take before the run reads them (default 10 minutes). */
+  queueWaitMs?: number;
   /** Detector overrides for tests. */
   detect?: Partial<Record<IntentDetector, (t: IntentTarget, ctx: { pace: () => Promise<void> }) => Promise<{ signals: SignalDraft[]; state?: Record<string, unknown> }>>>;
   perWorkspace?: number;
@@ -130,9 +144,20 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
     const deadline = now() + (deps.timeBudgetMs ?? INTENT_TIME_BUDGET_MS);
     const ua = deps.secUserAgent && validSecUserAgent(deps.secUserAgent) ? deps.secUserAgent : null;
     const chKey = deps.companiesHouseKey ? await deps.companiesHouseKey() : await deps.db.asService((q) => loadCompaniesHouseKey(q));
-    const search = deps.searchConfig ? await deps.searchConfig() : await deps.db.asService((q) => loadSearchConfig(q));
-    const news = search ? newsSearchFor(search.provider, search.apiKey) : null;
-    const gaps: Record<IntentDetector, number> = { ...GAPS, news: news ? NEWS_SEARCH_GAP_MS : GDELT_GAP_MS, ...deps.gaps };
+    const keys = deps.searchKeys ? await deps.searchKeys() : await deps.db.asService((q) => loadSearchKeys(q));
+    const searchOn = !!(keys.serper || keys.brave || keys.dataforseo);
+    const cache = dbSearchCache(deps.db);
+    const services = new Map<string, WebSearchService>();
+    const serviceOf = (ws: string) => {
+      if (!services.has(ws)) services.set(ws, deps.searchService ? deps.searchService(keys, ws) : createWebSearch({ keys, cache, meter: dbSearchMeter(deps.db, ws) }));
+      return services.get(ws)!;
+    };
+    // News through the search service while the workspace has searches left this month; GDELT (free) after that.
+    const newsFor = async (ws: string): Promise<{ search: NewsSearch; source: NewsSource } | null> => {
+      if (!searchOn) return null;
+      return (await deps.db.asService((q) => searchesLeft(q, ws))) > 0 ? serviceOf(ws).newsSearch() : null;
+    };
+    const gaps: Record<IntentDetector, number> = { ...GAPS, news: searchOn ? NEWS_SEARCH_GAP_MS : GDELT_GAP_MS, ...deps.gaps };
     const contexts = new Map<string, Promise<IntentContext>>();
     const intentOf = (ws: string) => {
       if (!contexts.has(ws)) contexts.set(ws, deps.db.asService((q) => loadIntentContext(q, ws)));
@@ -151,7 +176,7 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
         deps.detect?.companies_house ??
         (chKey ? async (t) => ({ signals: await detectDirectorChanges(t.facts!.registry_ids!.value!.companies_house!, { apiKey: chKey }) }) : null),
       npi: deps.detect?.npi ?? (async (t) => ({ signals: await detectNpiExpansion(companyOf(t), t.known_cities, {}) })),
-      news: deps.detect?.news ?? (async (t, c) => ({ signals: await detectNews({ ...companyOf(t), category: t.category }, { news, pace: c.pace, sleep }) })),
+      news: deps.detect?.news ?? (async (t, c) => ({ signals: await detectNews({ ...companyOf(t), category: t.category }, { news: await newsFor(t.workspace_id), pace: c.pace, sleep }) })),
     };
     const totals: Record<string, { companies: number; signals: number; failed: number }> = {};
     for (const detector of DETECTORS) {
@@ -171,6 +196,21 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
           ])
         ).rows,
       );
+      if (detector === "news" && searchOn && !deps.detect?.news) {
+        // DataForSEO answers news from its Standard queue for a fraction of a live search: queue the
+        // week's searches per workspace, wait for them, then each check below reads the cache.
+        const byWs = new Map<string, string[]>();
+        for (const t of targets) if (applies("news", t)) byWs.set(t.workspace_id, [...(byWs.get(t.workspace_id) ?? []), `"${newsQueryName(t.name)}"`]);
+        for (const [ws, queries] of byWs) {
+          if (stopping(ctx) || now() > deadline) break;
+          try {
+            const r = await serviceOf(ws).prefetch("news", queries, { purpose: "news", waitMs: Math.min(deps.queueWaitMs ?? 10 * 60_000, Math.max(0, deadline - now() - 60_000)) });
+            if (r.queued) ctx.log.info("intent watch: news queued", { queued: r.queued, ready: r.ready });
+          } catch (e) {
+            ctx.log.warn("intent watch: queued news failed, searching live", { error: e instanceof Error ? e.message.slice(0, 200) : "error" });
+          }
+        }
+      }
       const pace = pacer(gaps[detector], sleep);
       const tally = { companies: 0, signals: 0, failed: 0 };
       for (const t of targets) {
@@ -202,6 +242,6 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
       }
       totals[detector] = tally;
     }
-    ctx.log.info("intent watch done", { ...totals, news_source: news?.source ?? "gdelt" });
+    ctx.log.info("intent watch done", { ...totals, news_source: searchOn ? "search" : "gdelt" });
   };
 }

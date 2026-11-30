@@ -1,13 +1,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite, Transaction } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
 let founder: string; // the seeded bootstrap email
-let stranger: string; // signed up, not staff
-let support: string;
-let wsOwner: string;
-let wsEditor: string;
+let stranger: string; // signed up, not on the team
+let support: string; // an Admin (support staff became Admins, 20261201060000)
+let wsOwner: string; // an Admin (workspace owners became Admins)
+let wsEditor: string; // a Member
 let ws: string;
 
 const one = async <T>(tx: Transaction, sql: string, params: unknown[] = []) => (await tx.query<T>(sql, params)).rows[0];
@@ -19,13 +19,25 @@ beforeAll(async () => {
   support = await createUser(db, "support@example.com", "Sam Support");
   wsOwner = await createUser(db, "owner@acme.example", "Olive Owner");
   wsEditor = await createUser(db, "editor@acme.example");
+  // The founder claims the Owner seat on the empty team; the claim itself is tested on its own database below.
+  await as(db, { userId: founder }, (tx) => tx.query("select public.claim_first_admin()"));
+  await joinTeam(db, support, "admin");
+  await joinTeam(db, wsOwner, "admin");
+  await joinTeam(db, wsEditor, "member");
   ws = await as(db, { userId: wsOwner }, async (tx) => (await one<{ id: string }>(tx, "select public.create_workspace('Acme', 'acme') as id")).id);
-  await as(db, { role: "service_role" }, (tx) =>
-    tx.query("insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'editor')", [ws, wsEditor]),
-  );
 });
 
 describe("bootstrap", () => {
+  // Its own empty database: the claim only works while the team is empty.
+  let db: PGlite;
+  let founder: string;
+  let stranger: string;
+  beforeAll(async () => {
+    db = await freshDatabase();
+    stranger = await createUser(db, "stranger@example.com");
+    founder = await createUser(db, "FaisalIbnIslam@gmail.com", "Faisal");
+  });
+
   it("only offers the claim to the seeded email", async () => {
     const strangerCan = await as(db, { userId: stranger }, async (tx) => (await one<{ c: boolean }>(tx, "select public.can_claim_first_admin() as c")).c);
     const founderCan = await as(db, { userId: founder }, async (tx) => (await one<{ c: boolean }>(tx, "select public.can_claim_first_admin() as c")).c);
@@ -42,6 +54,8 @@ describe("bootstrap", () => {
     expect(can).toBe(false);
     const isAdmin = await as(db, { userId: founder }, async (tx) => (await one<{ a: boolean }>(tx, "select public.is_platform_admin() as a")).a);
     expect(isAdmin).toBe(true);
+    const teamRole = await as(db, { userId: founder }, async (tx) => (await one<{ r: string }>(tx, "select public.team_role() as r")).r);
+    expect(teamRole).toBe("owner");
     const audited = await db.query("select 1 from public.audit_log where action = 'admin.claimed' and platform and workspace_id is null");
     expect(audited.rows).toHaveLength(1);
   });
@@ -63,15 +77,17 @@ describe("non-admins", () => {
     ["select * from public.admin_get_settings()", []],
     ["select public.admin_set_setting('signups_open', 'false')", []],
     ["select * from public.admin_audit_log()", []],
-    ["select * from public.admin_list_admins()", []],
-    ["select public.admin_add_admin('stranger@example.com', 'owner')", []],
-    ["select public.admin_remove_admin($1)", ["founder"]],
+    ["select public.team_add('stranger@example.com', 'admin')", []],
+    ["select public.team_set_role($1, 'member')", ["support"]],
+    ["select public.team_remove($1)", ["support"]],
   ];
 
-  it("can't call any admin function", async () => {
-    for (const [sql, params] of calls) {
-      const p = params.map((x) => (x === "ws" ? ws : x === "editor" ? wsEditor : x === "founder" ? founder : x));
-      await expect(as(db, { userId: stranger }, (tx) => tx.query(sql, p)), sql).rejects.toThrow(/Climbos staff/);
+  it("can't call any admin function, whether off the team or a Member", async () => {
+    for (const who of [stranger, wsEditor]) {
+      for (const [sql, params] of calls) {
+        const p = params.map((x) => (x === "ws" ? ws : x === "editor" ? wsEditor : x === "support" ? support : x));
+        await expect(as(db, { userId: who }, (tx) => tx.query(sql, p)), sql).rejects.toThrow(/Only an Owner or Admin/);
+      }
     }
   });
 
@@ -95,26 +111,25 @@ describe("non-admins", () => {
   });
 });
 
-describe("admins", () => {
-  it("adds a support admin by email, only for people who signed up", async () => {
-    await expect(as(db, { userId: founder }, (tx) => tx.query("select public.admin_add_admin('nobody@example.com', 'support')"))).rejects.toThrow(/signed up/);
-    await as(db, { userId: founder }, (tx) => tx.query("select public.admin_add_admin('SUPPORT@example.com', 'support')"));
-    const rows = await as(db, { userId: support }, async (tx) => (await tx.query<{ email: string; role: string }>("select email, role from public.admin_list_admins()")).rows);
-    expect(rows.map((r) => [r.email.toLowerCase(), r.role]).sort()).toEqual([
-      ["faisalibnislam@gmail.com", "owner"],
-      ["support@example.com", "support"],
-    ]);
+describe("the team's Owner and Admins", () => {
+  it("lists the Owner and Admins under the old platform_admins name", async () => {
+    const rows = await db.query<{ user_id: string; role: string }>("select user_id, role from public.platform_admins");
+    expect(new Map(rows.rows.map((r) => [r.user_id, r.role]))).toEqual(new Map([[founder, "owner"], [support, "admin"], [wsOwner, "admin"]]));
+    const role = await as(db, { userId: support }, async (tx) => (await one<{ r: string }>(tx, "select public.platform_admin_role() as r")).r);
+    expect(role).toBe("admin");
+    const memberRole = await as(db, { userId: wsEditor }, async (tx) => (await one<{ r: string | null }>(tx, "select public.platform_admin_role() as r")).r);
+    expect(memberRole).toBeNull();
   });
 
-  it("keeps owner-only actions from support", async () => {
-    await expect(as(db, { userId: support }, (tx) => tx.query("select public.admin_add_admin('stranger@example.com', 'owner')"))).rejects.toThrow(/platform owners/);
-    await expect(as(db, { userId: support }, (tx) => tx.query("select public.admin_set_setting('signups_open', 'false')"))).rejects.toThrow(/platform owners/);
-    await expect(as(db, { userId: support }, (tx) => tx.query("select public.admin_add_secret('openai', 'Main', 'v1.a.b.c', 'abcd')"))).rejects.toThrow(/platform owners/);
+  it("lets Admins do what used to be platform-owner only", async () => {
+    await as(db, { userId: support }, (tx) => tx.query("select public.admin_set_setting('signups_open', 'false')"));
+    const rows = await as(db, { userId: support }, async (tx) => (await tx.query<{ key: string; value: unknown }>("select key, value from public.admin_get_settings()")).rows);
+    expect(rows.find((r) => r.key === "signups_open")?.value).toBe(false);
   });
 
-  it("won't remove or demote the last owner", async () => {
-    await expect(as(db, { userId: founder }, (tx) => tx.query("select public.admin_remove_admin($1)", [founder]))).rejects.toThrow(/at least one platform owner/);
-    await expect(as(db, { userId: founder }, (tx) => tx.query("select public.admin_add_admin('faisalibnislam@gmail.com', 'support')"))).rejects.toThrow(/at least one platform owner/);
+  it("won't let an Admin remove or demote the Owner", async () => {
+    await expect(as(db, { userId: support }, (tx) => tx.query("select public.team_remove($1)", [founder]))).rejects.toThrow(/Owner can't be removed/);
+    await expect(as(db, { userId: support }, (tx) => tx.query("select public.team_set_role($1, 'member')", [founder]))).rejects.toThrow(/Owner's role can't be changed/);
     const owners = await db.query("select 1 from public.platform_admins where role = 'owner'");
     expect(owners.rows).toHaveLength(1);
   });
@@ -128,6 +143,7 @@ describe("users", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].email).toBe("owner@acme.example");
     expect(rows[0].workspaces).toEqual([expect.objectContaining({ slug: "acme", role: "owner" })]);
+    expect((rows[0] as unknown as { admin_role: string }).admin_role).toBe("admin");
     expect(Number(rows[0].total)).toBe(1);
   });
 
@@ -139,15 +155,15 @@ describe("users", () => {
     expect(await visible()).toBe(0);
     const canEdit = await as(db, { userId: wsEditor }, async (tx) => (await one<{ e: boolean }>(tx, "select public.can_edit_workspace($1) as e", [ws])).e);
     expect(canEdit).toBe(false);
-    await expect(as(db, { userId: wsEditor }, (tx) => tx.query("select public.create_workspace('Spam', 'spam')"))).rejects.toThrow(/suspended/);
+    await expect(as(db, { userId: wsEditor }, (tx) => tx.query("select public.create_workspace('Spam', 'spam')"))).rejects.toThrow(/Only an Owner or Admin/);
     await as(db, { userId: support }, (tx) => tx.query("select public.admin_set_user_suspended($1, false)", [wsEditor]));
     expect(await visible()).toBe(1);
     const log = await db.query<{ action: string }>("select action from public.audit_log where target_id = $1 and platform order by id", [wsEditor]);
     expect(log.rows.map((r) => r.action)).toEqual(["admin.user_suspended", "admin.user_unsuspended"]);
   });
 
-  it("won't let support suspend an owner admin or anyone suspend themselves", async () => {
-    await expect(as(db, { userId: support }, (tx) => tx.query("select public.admin_set_user_suspended($1, true)", [founder]))).rejects.toThrow(/platform owners/);
+  it("won't let anyone suspend the Owner, or themselves", async () => {
+    await expect(as(db, { userId: support }, (tx) => tx.query("select public.admin_set_user_suspended($1, true)", [founder]))).rejects.toThrow(/Owner can't be suspended/);
     await expect(as(db, { userId: founder }, (tx) => tx.query("select public.admin_set_user_suspended($1, true)", [founder]))).rejects.toThrow(/yourself/);
   });
 });
@@ -155,8 +171,8 @@ describe("users", () => {
 describe("workspaces", () => {
   it("changes the plan with a free-until date and audits it", async () => {
     const until = new Date(Date.now() + 30 * 864e5).toISOString();
-    // Plans and credits are money: platform owners only (migration 20261129320000).
-    await expect(as(db, { userId: support }, (tx) => tx.query("select public.admin_set_plan($1, 'growth', $2, 'free upgrade')", [ws, until]))).rejects.toThrow(/platform owners/);
+    // Plans and credits are money: Owners and Admins only, never Members.
+    await expect(as(db, { userId: wsEditor }, (tx) => tx.query("select public.admin_set_plan($1, 'growth', $2, 'free upgrade')", [ws, until]))).rejects.toThrow(/Only an Owner or Admin/);
     await as(db, { userId: founder }, (tx) => tx.query("select public.admin_set_plan($1, 'growth', $2, 'free upgrade')", [ws, until]));
     const w = await db.query<{ plan: string; plan_note: string; plan_free_until: Date }>("select plan, plan_note, plan_free_until from public.workspaces where id = $1", [ws]);
     expect(w.rows[0].plan).toBe("growth");
@@ -168,7 +184,7 @@ describe("workspaces", () => {
   });
 
   it("grants and removes credits through the ledger and audits them", async () => {
-    await expect(as(db, { userId: support }, (tx) => tx.query("select public.admin_adjust_credits($1, 500, 'welcome')", [ws]))).rejects.toThrow(/platform owners/);
+    await expect(as(db, { userId: wsEditor }, (tx) => tx.query("select public.admin_adjust_credits($1, 500, 'welcome')", [ws]))).rejects.toThrow(/Only an Owner or Admin/);
     await expect(as(db, { userId: founder }, (tx) => tx.query("select public.admin_adjust_credits($1, 500)", [ws]))).rejects.toThrow(/note/);
     const bal = await as(db, { userId: founder }, async (tx) => (await one<{ b: number }>(tx, "select public.admin_adjust_credits($1, 500, 'welcome') as b", [ws])).b);
     expect(Number(bal)).toBe(500);
@@ -186,7 +202,7 @@ describe("workspaces", () => {
 
   it("makes a suspended workspace read-only", async () => {
     await as(db, { userId: support }, (tx) => tx.query("select public.admin_set_workspace_suspended($1, true, 'chargeback')", [ws]));
-    const result = await as(db, { userId: wsOwner }, async (tx) => {
+    const result = await as(db, { userId: wsEditor }, async (tx) => {
       const read = (await tx.query("select workspace_id from public.business_profiles where workspace_id = $1", [ws])).rows.length;
       const edit = (await one<{ e: boolean }>(tx, "select public.can_edit_workspace($1) as e", [ws])).e;
       const wrote = (await tx.query("update public.business_profiles set goal = 'x' where workspace_id = $1", [ws])).affectedRows;
@@ -208,7 +224,8 @@ describe("workspaces", () => {
     );
     expect(d.plan).toBe("growth");
     expect(Number(d.credit_balance)).toBe(300);
-    expect(d.members.map((m) => m.email).sort()).toEqual(["editor@acme.example", "owner@acme.example"]);
+    // Everyone on the team is in every workspace.
+    expect(d.members.map((m) => m.email.toLowerCase()).sort()).toEqual(["editor@acme.example", "faisalibnislam@gmail.com", "owner@acme.example", "support@example.com"]);
   });
 });
 
@@ -238,7 +255,7 @@ describe("platform API keys", () => {
 });
 
 describe("settings and audit log", () => {
-  it("lets owners change settings and records the old value", async () => {
+  it("lets Owners and Admins change settings and records the old value", async () => {
     await as(db, { userId: founder }, (tx) => tx.query("select public.admin_set_setting('signups_open', 'false')"));
     const rows = await as(db, { userId: support }, async (tx) => (await tx.query<{ key: string; value: unknown }>("select key, value from public.admin_get_settings()")).rows);
     expect(rows.find((r) => r.key === "signups_open")?.value).toBe(false);

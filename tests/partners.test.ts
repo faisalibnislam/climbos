@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
 let owner: string;
 let rival: string;
+let outsider: string;
 let ws: string;
 let rivalWs: string;
 let partner: string;
@@ -13,7 +14,10 @@ beforeAll(async () => {
   db = await freshDatabase();
   owner = await createUser(db, "o@example.com");
   rival = await createUser(db, "r@example.com");
+  outsider = await createUser(db, "x@example.com");
   ws = await as(db, { userId: owner }, async (tx) => (await tx.query<{ id: string }>("select public.create_workspace('Acme','acme') as id")).rows[0].id);
+  // The owner's first workspace made them the team's Owner; the rival is an Admin on the same team, the outsider on none.
+  await joinTeam(db, rival, "admin");
   rivalWs = await as(db, { userId: rival }, async (tx) => (await tx.query<{ id: string }>("select public.create_workspace('Rival','rival') as id")).rows[0].id);
   partner = await as(db, { userId: owner }, async (tx) =>
     (await tx.query<{ id: string }>("insert into public.partners (workspace_id, name, kind) values ($1, 'Jo Creates', 'creator') returning id", [ws])).rows[0].id,
@@ -43,7 +47,7 @@ describe("partners", () => {
     await expect(
       as(db, { userId: owner }, (tx) => tx.query("insert into public.commissions (workspace_id, partner_id, amount_cents, kind, reference) values ($1,$2,5000,'sale','order-1')", [ws, partner])),
     ).rejects.toThrow(/duplicate key/);
-    const forRival = await as(db, { userId: rival }, async (tx) => (await tx.query<{ b: string | null }>("select public.partner_balance($1) as b", [partner])).rows[0].b);
+    const forRival = await as(db, { userId: outsider }, async (tx) => (await tx.query<{ b: string | null }>("select public.partner_balance($1) as b", [partner])).rows[0].b);
     expect(forRival).toBeNull();
   });
 

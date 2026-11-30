@@ -9,11 +9,13 @@ import { readConfig } from "../../../worker/src/config";
 import { CRONTAB, QUEUES } from "../../../worker/src/crontab";
 import { createDatabase, type Queryable } from "../../../worker/src/db";
 import { createLog } from "../../../worker/src/log";
+import { devToolsEndpoint, type BrowserLauncher } from "../../../worker/src/browser-render";
 import { buildWorker } from "../../../worker/src/setup";
 import { directoryEnrichDepsFromEnv } from "../../../worker/src/tasks/directory";
 import { loadSearchConfig } from "../../../worker/src/tasks/enrich-company";
 import { webSearchFor } from "@climbos/leads";
 import { openLocalDirectory, type LocalDirectory } from "./directory";
+import { openLocalData, type LocalData } from "./data";
 import { HelperRegistry } from "./helpers";
 import { JobRunner } from "./jobs";
 import { CloudRelay, DEFAULT_RELAY, offerPairing, takePairing } from "./sync/cloud";
@@ -25,6 +27,7 @@ import { openLocalPg, type LocalPg } from "./local-supabase/pg";
 import { loadSchema, type SchemaCache } from "./local-supabase/schema";
 import { startLocalServer, type LocalServer } from "./local-supabase/server";
 import { LocalStorage } from "./local-supabase/storage";
+import { admitToTeam, IS_TEAM_ADMIN_SQL } from "./team-roles";
 import type { EngineStatus, LaunchProgress, LocalUser } from "./protocol";
 import { serveRpc } from "./rpc";
 import { SyncController } from "./sync";
@@ -83,6 +86,8 @@ const codes = new PairingCodes();
 let decideTeam: (() => void) | null = null;
 let closeWorker: (() => void) | null = null;
 let directory: LocalDirectory | null = null;
+/** Admin › Data (data/): its RPCs, jobs and hourly housekeeping. */
+let data: LocalData | null = null;
 
 let sync = new SyncController({ transport: null, pendingChanges: () => pending });
 
@@ -242,18 +247,16 @@ function status(): EngineStatus {
 }
 
 /**
- * Makes `u` this computer's user. On a brand-new database the first person
- * becomes the platform owner (the Admin area's top role), because the Mac app
- * is only used by our own team (docs/Plan.md 10.0); later people are added by
- * an owner in Admin.
+ * Makes `u` this computer's user and puts them on the team (one role for the
+ * whole team, migration 20261201060000): on a brand-new database the first
+ * person becomes the Owner, because the Mac app is only used by our own team
+ * (docs/Plan.md 10.0); later people become Members (or the role an Owner or
+ * Admin added their email with) until an Owner or Admin changes it in
+ * Settings › Team.
  */
 async function adopt(u: LocalUser): Promise<LocalUser> {
   await setSetting("local_user", JSON.stringify(u));
-  await pg!.db.query(
-    `insert into public.platform_admins (user_id, role, added_by)
-     select $1::uuid, 'owner', $1::uuid where not exists (select 1 from public.platform_admins)`,
-    [u.id],
-  );
+  await admitToTeam(pg!.db, u.id);
   return u;
 }
 
@@ -297,16 +300,34 @@ async function startJobs(keys: LocalKeys): Promise<void> {
     // Required by the worker's settings check; the Mac app doesn't use a network database.
     DATABASE_URL: "postgres://localhost/climbos-local",
     WORKER_CONCURRENCY: "4",
+    // Pages that scripts build are read through the Mac's own Chrome, Edge, Brave or Chromium (skipped when none is installed).
+    CLIMBOS_RENDER: process.env.CLIMBOS_RENDER ?? "auto",
   };
   const config = readConfig(env);
   const log = createLog({ level: config.logLevel, write: (line) => process.stderr.write(`[jobs] ${line}\n`) });
   const db = createDatabase((fn) => pg!.db.transaction((tx) => fn({ query: (text, params) => tx.query(text, params) } as Queryable)));
-  const worker = buildWorker(config, db, log);
+  // The headless browser is a helper process: it stops when climbOS quits, and a crash's leftover is stopped on next launch.
+  const launchBrowser: BrowserLauncher = async (executablePath, args) => {
+    const child = helpers.start("headless browser", executablePath, args, { stdio: ["ignore", "ignore", "pipe"] });
+    const wsEndpoint = await devToolsEndpoint(child).catch((e: unknown) => {
+      child.kill("SIGKILL");
+      throw e;
+    });
+    return {
+      wsEndpoint,
+      close: async () => {
+        child.kill("SIGTERM");
+      },
+    };
+  };
+  const worker = buildWorker(config, db, log, { launchBrowser });
   closeWorker = worker.close;
   // Directory jobs work on the Parquet directory on this computer (directory/) instead of Postgres: imports,
   // dataset deletions, enrichment of the merged records, rebuilds after a trust change, adding matching people to leads.
   if (directory) Object.assign(worker.taskList as Record<string, unknown>, directory.tasks);
-  jobs = new JobRunner(pg!.db, worker.taskList as never, log, { crontab: CRONTAB, concurrency: config.concurrency, cronEnabled: async () => {
+  // Admin › Data's jobs (data/) and its hourly housekeeping.
+  if (data) Object.assign(worker.taskList as Record<string, unknown>, data.tasks);
+  jobs = new JobRunner(pg!.db, worker.taskList as never, log, { crontab: [...CRONTAB, ...(data?.crontab ?? [])], concurrency: config.concurrency, cronEnabled: async () => {
     await leaseTick();
     return holdsLease;
   } });
@@ -390,9 +411,10 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
       body: { state: sync.current, pending, teammates: size.rows[0]!.n, teammatesOnline: online.size, isSender, sendingHere: holdsLease, leaseHolder, cloud: { ok: cloud?.lastError === null && cloud?.lastOk !== null, lastOk: cloud?.lastOk ?? null, error: cloud?.lastError ?? null } },
     };
   }
+  // Owner or Admin (one team role, migration 20261201060000).
   const isOwner = async () => {
-    const r = await pg!.as("authenticated", caller.claims as Record<string, unknown>, (tx) => tx.query<{ role: string | null }>("select public.platform_admin_role() as role"));
-    return r.rows[0]?.role === "owner" || r.rows[0]?.role === "admin";
+    const r = await pg!.as("authenticated", caller.claims as Record<string, unknown>, (tx) => tx.query<{ ok: boolean }>(IS_TEAM_ADMIN_SQL));
+    return r.rows[0]?.ok === true;
   };
   if (method === "GET" && path === "/__climbos/devices") {
     const r = await pg!.db.query<{ device_id: string; name: string; is_sender: boolean; added_at: string; last_seen: string | null }>(
@@ -524,6 +546,14 @@ async function start(): Promise<void> {
       webSearch: (c) => webSearchFor(c.provider, c.apiKey),
     },
   });
+  data = await openLocalData({
+    pg,
+    directory,
+    dataDir: DATA_DIR,
+    pgDir: join(DATA_DIR, "pg"),
+    deviceName: () => DEVICE_NAME,
+    log: { info: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`), warn: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`) },
+  });
   const saved = (await pg.db.query<{ value: string }>("select value from climbos_local.settings where key = 'local_user'")).rows[0];
   user = saved ? (JSON.parse(saved.value) as LocalUser) : null;
 
@@ -538,7 +568,8 @@ async function start(): Promise<void> {
     currentUser: () => user,
     startupStatus: () => launch.detail ?? "Starting",
     localApi,
-    rpcOverrides: directory.rpc,
+    // Admin › Data's calls, and its wrapper round the Directory's erase (an erasure reaches every layer and is logged).
+    rpcOverrides: new Map([...directory.rpc, ...data.rpc]),
   });
 
   // Team sync: capture changes, find teammates on this network, and on first launch start or join a team.
@@ -597,6 +628,7 @@ async function shutdown(code: number): Promise<void> {
   await lan?.stop().catch(() => {});
   await jobs?.stop().catch(() => {});
   closeWorker?.();
+  data?.close();
   await directory?.close().catch(() => {});
   await helpers.stopAll();
   try {

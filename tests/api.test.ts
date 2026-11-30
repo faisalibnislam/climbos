@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 import { createDatabase, type Database, type Queryable } from "../apps/worker/src/db";
 import { createLog } from "../apps/worker/src/log";
 import { makeDeliverWebhooks } from "../apps/worker/src/tasks/deliver-webhooks";
@@ -14,6 +14,7 @@ let db: PGlite;
 let owner: string;
 let editor: string;
 let outsider: string;
+let otherAdmin: string;
 let ws: string;
 let otherWs: string;
 
@@ -27,10 +28,12 @@ beforeAll(async () => {
   editor = await createUser(db, "e@example.com");
   outsider = await createUser(db, "x@example.com");
   ws = await as(db, { userId: owner }, async (tx) => (await tx.query<{ id: string }>("select public.create_workspace('Acme', 'acme') as id")).rows[0].id);
-  otherWs = await as(db, { userId: outsider }, async (tx) => (await tx.query<{ id: string }>("select public.create_workspace('Other', 'other') as id")).rows[0].id);
-  await as(db, { role: "service_role" }, (tx) =>
-    tx.query("insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'editor')", [ws, editor]),
-  );
+  // One team: an Admin with a second workspace, and the editor as a Member.
+  // The outsider isn't on the team.
+  otherAdmin = await createUser(db, "a@example.com");
+  await joinTeam(db, otherAdmin, "admin");
+  await joinTeam(db, editor, "member");
+  otherWs = await as(db, { userId: otherAdmin }, async (tx) => (await tx.query<{ id: string }>("select public.create_workspace('Other', 'other') as id")).rows[0].id);
 });
 
 const createKey = (userId: string, scopes: string[] = ["read"], name = "Zapier", days: number | null = null) =>
@@ -180,7 +183,7 @@ describe("webhooks", () => {
     await as(db, { userId: editor }, (tx) => tx.query("update public.deals set title = 'Whitening plus' where id = $1", [dealId]));
     await as(db, { userId: editor }, (tx) => tx.query("update public.deals set stage = 'won' where id = $1", [dealId]));
     // Another workspace's contact makes no delivery here.
-    await as(db, { userId: outsider }, (tx) => tx.query("insert into public.contacts (workspace_id, full_name) values ($1, 'Nobody')", [otherWs]));
+    await as(db, { userId: otherAdmin }, (tx) => tx.query("insert into public.contacts (workspace_id, full_name) values ($1, 'Nobody')", [otherWs]));
 
     const rows = await as(db, { userId: owner }, async (tx) =>
       (await tx.query<{ event_type: string; payload: { type: string; data: Record<string, unknown> } }>(

@@ -80,7 +80,7 @@ export type GdeltArticle = { url: string; title: string; seendate: string; domai
 /** A news article from any source: GDELT's fields, plus a snippet and an ISO date when the source has them. */
 export type NewsArticle = GdeltArticle & { snippet?: string; publisher?: string; at?: string | null };
 /** Where a news signal came from (company_signals.source). */
-export type NewsSource = "gdelt" | "serper_news" | "brave_news";
+export type NewsSource = "gdelt" | "serper_news" | "brave_news" | "dataforseo_news";
 
 export function parseGdelt(body: string): GdeltArticle[] {
   // GDELT answers plain text (not JSON) for a bad query.

@@ -2,13 +2,14 @@
 // facts window and the new job kinds (supabase/migrations/20261129330000_performance.sql).
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
 let owner: string;
 let editor: string;
-let viewer: string;
+let viewer: string; // A Member now (viewers became Members, 20261201060000).
 let rival: string;
+let outsider: string;
 let ws: string;
 let rivalWs: string;
 
@@ -54,7 +55,10 @@ beforeAll(async () => {
   editor = await createUser(db, "e@example.com");
   viewer = await createUser(db, "v@example.com");
   rival = await createUser(db, "r@example.com");
+  // Not on the team: sees and changes nothing.
+  outsider = await createUser(db, "x@example.com");
   ws = await newWorkspace(owner, "acme");
+  await joinTeam(db, rival, "admin");
   rivalWs = await newWorkspace(rival, "rival");
   await svc("insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'editor'), ($1, $3, 'viewer')", [ws, editor, viewer]);
 });
@@ -131,8 +135,8 @@ describe("import_leads", () => {
     const ok = await importLeads(editor, "people", [{ full_name: "Zed", email: "zed@home.net", consent: "opted_in" }], { contactKind: "consumer", attested: true });
     expect(ok.added).toBe(1);
     expect((await one<{ kind: string }>({ userId: owner }, "select kind from public.contacts where email = 'zed@home.net'")).kind).toBe("consumer");
-    await expect(importLeads(viewer, "companies", [{ name: "Nope" }])).rejects.toThrow(/Viewers can't change leads/);
-    await expect(importLeads(owner, "companies", [{ name: "Theirs" }], { workspace: rivalWs })).rejects.toThrow(/Viewers can't change leads/);
+    await expect(importLeads(outsider, "companies", [{ name: "Nope" }])).rejects.toThrow(/Viewers can't change leads/);
+    await expect(importLeads(outsider, "companies", [{ name: "Theirs" }], { workspace: rivalWs })).rejects.toThrow(/Viewers can't change leads/);
     await expect(importLeads(owner, "companies", Array.from({ length: 5001 }, (_, i) => ({ name: `C${i}` })))).rejects.toThrow(/at most 5,000/);
     // Ticked without the wording doesn't count.
     await expect(
@@ -246,7 +250,7 @@ describe("import_leads", () => {
     expect(r.r.added).toBe(1);
     await expect(one({ userId: editor }, "select public.import_lead_batch($1, $2)", [ws, batch])).rejects.toThrow(/already run/);
     await expect(
-      one({ userId: viewer }, "insert into public.lead_import_batches (workspace_id, kind, data) values ($1, 'companies', '[]') returning id", [ws]),
+      one({ userId: outsider }, "insert into public.lead_import_batches (workspace_id, kind, data) values ($1, 'companies', '[]') returning id", [ws]),
     ).rejects.toThrow(/row-level security/);
   });
 });
@@ -266,7 +270,7 @@ describe("apply_fit_scores", () => {
       { name: "B", fit_score: 100, score_reasons: [], scored: true },
       { name: "T", fit_score: null, score_reasons: [], scored: false },
     ]);
-    expect((await one<{ n: number }>({ userId: viewer }, "select public.apply_fit_scores($1, $2::jsonb) as n", [ws, JSON.stringify([{ id: a!.id, score: 1 }])])).n).toBe(0);
+    expect((await one<{ n: number }>({ userId: outsider }, "select public.apply_fit_scores($1, $2::jsonb) as n", [ws, JSON.stringify([{ id: a!.id, score: 1 }])])).n).toBe(0);
   });
 });
 
@@ -288,7 +292,7 @@ describe("shell_context", () => {
     expect(ctx.can_claim_admin).toBe(false);
     expect(ctx.notifications.map((n) => n.title)).toEqual(["New", "Old read"]);
     expect(ctx.unread).toBe(1);
-    const theirs = (await one<{ c: { notifications: unknown[]; unread: number } }>({ userId: rival }, "select public.shell_context('acme') as c")).c;
+    const theirs = (await one<{ c: { notifications: unknown[]; unread: number } }>({ userId: outsider }, "select public.shell_context('acme') as c")).c;
     expect(theirs).toMatchObject({ notifications: [], unread: 0 });
   });
 });
@@ -302,7 +306,7 @@ describe("grouped counts", () => {
       [ws, j!.id, contacts.map((c) => c.id), ["active", "active", "completed"]],
     );
     expect(await all({ userId: viewer }, "select * from public.journey_enrollment_counts($1)", [ws])).toEqual([{ journey_id: j!.id, active: 2, total: 3 }]);
-    expect(await all({ userId: rival }, "select * from public.journey_enrollment_counts($1)", [ws])).toEqual([]);
+    expect(await all({ userId: outsider }, "select * from public.journey_enrollment_counts($1)", [ws])).toEqual([]);
   });
 
   it("counts people, emailed and replied for the newest outreach batches", async () => {
@@ -322,7 +326,7 @@ describe("grouped counts", () => {
       { batch_id: recent!.id, people: 4, emailed: 2, replied: 1 },
     ]);
     expect(await all({ userId: viewer }, "select * from public.outreach_batch_counts($1, 1)", [ws])).toHaveLength(1);
-    expect(await all({ userId: rival }, "select * from public.outreach_batch_counts($1)", [ws])).toEqual([]);
+    expect(await all({ userId: outsider }, "select * from public.outreach_batch_counts($1)", [ws])).toEqual([]);
   });
 
   it("lists landing pages with has_changes, views and responses without the documents", async () => {
@@ -348,7 +352,7 @@ describe("grouped counts", () => {
     ]);
     await svc("update public.landing_pages set data = jsonb_set(data, '{root,props}', '{\"title\":\"New\"}') where id = $1", [live!.id]);
     expect((await one<{ has_changes: boolean }>({ userId: viewer }, "select has_changes from public.landing_pages_overview($1, current_date) where id = $2", [ws, live!.id])).has_changes).toBe(true);
-    expect(await all({ userId: rival }, "select * from public.landing_pages_overview($1, current_date)", [ws])).toEqual([]);
+    expect(await all({ userId: outsider }, "select * from public.landing_pages_overview($1, current_date)", [ws])).toEqual([]);
   });
 });
 
@@ -382,7 +386,7 @@ describe("fact_totals", () => {
     ]);
     const dims = (await one<{ f: unknown[] }>({ userId: viewer }, "select public.fact_totals($1, '2026-11-01', '2026-11-01', null, null, true) as f", [ws])).f;
     expect(dims).toHaveLength(2);
-    expect((await one<{ f: unknown[] }>({ userId: rival }, "select public.fact_totals($1, '2026-01-01') as f", [ws])).f).toEqual([]);
+    expect((await one<{ f: unknown[] }>({ userId: outsider }, "select public.fact_totals($1, '2026-01-01') as f", [ws])).f).toEqual([]);
   });
 });
 
@@ -390,7 +394,7 @@ describe("helpers", () => {
   it("finds contacts by email whatever the case", async () => {
     const m = (await one<{ m: Record<string, string> }>({ userId: viewer }, "select public.contacts_by_email($1, array['KNOWN@example.com', 'nobody@x.com']) as m", [ws])).m;
     expect(Object.keys(m)).toEqual(["known@example.com"]);
-    expect((await one<{ m: Record<string, string> }>({ userId: rival }, "select public.contacts_by_email($1, array['known@example.com']) as m", [ws])).m).toEqual({});
+    expect((await one<{ m: Record<string, string> }>({ userId: outsider }, "select public.contacts_by_email($1, array['known@example.com']) as m", [ws])).m).toEqual({});
   });
 
   it("adds picked companies in one statement, skipping saved domains and bad values", async () => {
@@ -407,13 +411,13 @@ describe("helpers", () => {
     expect(n.n).toBe(2);
     const row = await one<{ lat: number; source: { kind: string } }>({ userId: viewer }, "select lat, source from public.companies where domain = 'mapshop.example'");
     expect(row).toEqual({ lat: 53.8, source: { kind: "osm", id: "n1" } });
-    await expect(one({ userId: viewer }, "select public.add_companies($1, '[{\"name\":\"x\"}]'::jsonb)", [ws])).rejects.toThrow(/row-level security/);
+    await expect(one({ userId: outsider }, "select public.add_companies($1, '[{\"name\":\"x\"}]'::jsonb)", [ws])).rejects.toThrow(/row-level security/);
   });
 
-  it("lists a workspace's members with their profiles", async () => {
+  it("lists the team (everyone works in every workspace) with their profiles", async () => {
     const people = await all<{ email: string }>({ userId: viewer }, "select email from public.workspace_member_profiles($1)", [ws]);
-    expect(people.map((p) => p.email)).toEqual(["e@example.com", "o@example.com", "v@example.com"]);
-    expect(await all({ userId: rival }, "select * from public.workspace_member_profiles($1)", [ws])).toEqual([]);
+    expect(people.map((p) => p.email)).toEqual(["e@example.com", "o@example.com", "r@example.com", "v@example.com"]);
+    expect(await all({ userId: outsider }, "select * from public.workspace_member_profiles($1)", [ws])).toEqual([]);
   });
 });
 

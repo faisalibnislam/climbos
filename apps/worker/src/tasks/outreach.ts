@@ -23,7 +23,7 @@ export type OutreachTaskDeps = Omit<DeliverabilityDeps, "db">;
 
 /** Reacher, DNS and the shared AI runner from the environment. */
 export function outreachDepsFromEnv(db: Database, env: NodeJS.ProcessEnv = process.env): OutreachTaskDeps {
-  return { ...engineDepsFromEnv(env), ai: makeOutreachAi({ db, env }) };
+  return { ...engineDepsFromEnv(env, db), ai: makeOutreachAi({ db, env }) };
 }
 
 const mailboxOf = (payload: unknown) => {

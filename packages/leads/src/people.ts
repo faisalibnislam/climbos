@@ -6,8 +6,9 @@
 // Only business facts the company publishes are used. People found this way
 // have no consent to be emailed; whoever stores them sets consent 'none'.
 
-import type { BetterContactInput, BetterContactResult } from "./bettercontact";
-import { describeHiring, type AtsBoard, type HiringSummary } from "./hiring";
+import type { BetterContactBatchOutcome, BetterContactInput, BetterContactRequest, BetterContactResult } from "./bettercontact";
+import { describeHiring, summariseJobs, websiteBoard, type AtsBoard, type HiringSummary } from "./hiring";
+import type { PageRenderer } from "./render";
 import type { RegistryCompany, RegistryOutcome } from "./registry";
 import { classifyEmail } from "./emails";
 import { bySeniority, seniorityOf, splitName, type Seniority } from "./names";
@@ -34,8 +35,8 @@ export function nameFromAddress(address: string): string | null {
   return parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" ");
 }
 import { checkEmail, type EmailCheck, type MxRecord, type MxResolver } from "./verify";
-import { EXTRA_GUESSES, findPersonEmail, type EmailFinding, type StepLog } from "./waterfall";
-import { enrichFromWebsite } from "./website";
+import { EXTRA_GUESSES, betterFinding, findPersonEmail, type EmailFinding, type StepLog } from "./waterfall";
+import { enrichFromWebsite, type StackDetector } from "./website";
 
 export type FoundPerson = {
   name: string;
@@ -74,6 +75,8 @@ export type CompanyEnrichment = {
   hiring?: HiringSummary | null;
   /** Facts from open registries (Wikidata, Companies House, SEC EDGAR); undefined when not looked up. */
   registry?: RegistryOutcome;
+  /** No website could be found: only what needs none (registries, known people) was enriched. */
+  websiteNotFound?: boolean;
 };
 
 export type EnrichCompanyDeps = {
@@ -83,6 +86,20 @@ export type EnrichCompanyDeps = {
   resolveMx?: MxResolver;
   reacher?: (email: string) => Promise<ReacherVerdict>;
   betterContact?: (input: BetterContactInput) => Promise<BetterContactResult>;
+  /**
+   * Paid lookups for many people at once (preferred over betterContact): every
+   * person who still needs an email (or a phone, when enrichPhone) is
+   * submitted together after the free steps, and polled together.
+   */
+  betterContactBatch?: (requests: BetterContactRequest[]) => Promise<BetterContactBatchOutcome>;
+  /** Also look up phone numbers (paid, opt-in per workspace). */
+  enrichPhone?: boolean;
+  /** Credits one phone number found costs (default 10). */
+  phoneCostCredits?: number;
+  /** A browser for pages scripts build (see render.ts). */
+  render?: PageRenderer | null;
+  /** The shared technology detector (tools.ts detectStack). */
+  detectStack?: StackDetector;
   allowPaid?: boolean;
   /** Paid credits this run may spend in total. */
   budgetCredits?: number;
@@ -146,6 +163,8 @@ export async function enrichCompanyPeople(
     ((url: string) =>
       enrichFromWebsite(url, {
         fetch: deps.fetch,
+        render: deps.render ?? null,
+        ...(deps.detectStack ? { detectStack: deps.detectStack } : {}),
         onPage: ({ url: page, pages, maxPages }) =>
           progress({ stage: "Reading their website", detail: `page ${pages} of up to ${maxPages}: ${page.replace(/^https?:\/\/(www\.)?/i, "")}`.slice(0, 150), percent: 3 + (pages / maxPages) * 32 }),
       }));
@@ -196,12 +215,23 @@ export async function enrichCompanyPeople(
   const hiringStep = async (): Promise<HiringSummary | null | undefined> => {
     const boards = facts!.atsBoards ?? [];
     const t1 = now();
+    // schema.org JobPosting data on their own careers page: a board without an applicant tracking system.
+    const posted = facts!.jobPostings;
+    const fromPage = posted ? summariseJobs(posted.jobs, websiteBoard(posted.url), new Date(now()).toISOString()) : null;
     if (!boards.length) {
-      log.push({ source: "hiring", ok: false, fields: [], confidence: null, costCredits: 0, ms: 0, note: "No public job board linked from their website." });
-      return null;
+      log.push({
+        source: "hiring",
+        ok: !!fromPage,
+        fields: fromPage ? ["hiring"] : [],
+        confidence: fromPage ? 0.9 : null,
+        costCredits: 0,
+        ms: 0,
+        note: fromPage ? `${describeHiring(fromPage)} (job postings on their careers page)` : "No public job board linked from their website.",
+      });
+      return fromPage;
     }
     try {
-      const h = await deps.findHiring!(boards);
+      const h = (await deps.findHiring!(boards)) ?? fromPage;
       log.push({
         source: "hiring",
         ok: !!h,
@@ -274,7 +304,8 @@ export async function enrichCompanyPeople(
         resolveMx: deps.resolveMx,
         mxCache,
         reacher: deps.reacher,
-        betterContact: deps.betterContact,
+        // With the batch lookup, paid lookups wait until every person's free steps are done.
+        betterContact: deps.betterContactBatch ? undefined : deps.betterContact,
         allowPaid: deps.allowPaid && budget > 0,
         budgetCredits: budget,
         paidCostCredits: deps.paidCostCredits,
@@ -353,6 +384,11 @@ export async function enrichCompanyPeople(
       }
     }
   }
+  if (deps.betterContactBatch && deps.allowPaid && budget > 0) {
+    const paid = await paidLookups(people, { companyName: company.name, domain }, budget, deps, progress, now);
+    spent += paid;
+    budget -= paid;
+  }
   return {
     facts,
     pattern,
@@ -364,4 +400,126 @@ export async function enrichCompanyPeople(
     ...(hiring !== undefined ? { hiring } : {}),
     ...(registry ? { registry } : {}),
   };
+}
+
+/**
+ * Paid lookups for everyone who still needs them, in one go: people without a
+ * verified email (and, with enrichPhone, without a phone), as many as the
+ * budget covers at the worst case, submitted together and polled together.
+ * Credits are charged only for what came back: an email found, a phone found.
+ * A lookup that times out costs nothing now (its answer is read next time),
+ * and an answer an earlier run paid for costs nothing again.
+ */
+async function paidLookups(
+  people: FoundPerson[],
+  company: { companyName: string | null; domain: string },
+  budget: number,
+  deps: EnrichCompanyDeps,
+  progress: (u: { stage: string; detail?: string; percent?: number }) => void,
+  now: () => number,
+): Promise<number> {
+  const emailCost = deps.paidCostCredits ?? 1;
+  const phoneCost = deps.enrichPhone ? (deps.phoneCostCredits ?? 10) : 0;
+  const requests: BetterContactRequest[] = [];
+  const byKey = new Map<string, FoundPerson>();
+  let held = 0;
+  for (const [i, p] of people.entries()) {
+    if (!p.lastName || (!company.domain && !company.companyName)) continue;
+    const email = p.email?.status !== "valid";
+    const phone = !!deps.enrichPhone && !p.phone;
+    if (!email && !phone) continue;
+    const worst = (email ? emailCost : 0) + (phone ? phoneCost : 0);
+    if (held + worst > budget) {
+      p.log.push({ source: "bettercontact", ok: false, fields: [], confidence: null, costCredits: 0, ms: 0, note: "Skipped: no paid credits left for lookups." });
+      continue;
+    }
+    held += worst;
+    const key = String(i);
+    byKey.set(key, p);
+    requests.push({ key, email, phone, input: { firstName: p.firstName, lastName: p.lastName, companyName: company.companyName, companyDomain: company.domain, linkedinUrl: p.linkedin } });
+  }
+  if (!requests.length) return 0;
+  progress({ stage: "Paid lookups", detail: `${requests.length} ${requests.length === 1 ? "person" : "people"} at once with BetterContact`, percent: 95 });
+  const t0 = now();
+  let outcome: BetterContactBatchOutcome;
+  try {
+    outcome = await deps.betterContactBatch!(requests);
+  } catch (e) {
+    // Refused (no credits, a bad key): nothing came back, so nothing is charged.
+    for (const r of requests) {
+      byKey.get(r.key)!.log.push({ source: "bettercontact", ok: false, fields: [], confidence: null, costCredits: 0, ms: now() - t0, error: e instanceof Error ? e.message.slice(0, 300) : "BetterContact failed" });
+    }
+    return 0;
+  }
+  let spent = 0;
+  const timedOut = new Set(outcome.timedOut);
+  for (const r of requests) {
+    const p = byKey.get(r.key)!;
+    const ms = now() - t0;
+    if (timedOut.has(r.key)) {
+      p.log.push({ source: "bettercontact", ok: false, fields: [], confidence: null, costCredits: 0, ms, note: "BetterContact didn't finish in time. Nothing was charged; the next enrichment reads its answer." });
+      continue;
+    }
+    const res = outcome.results.get(r.key);
+    if (!res) continue;
+    const gotEmail = r.email && !!res.email && !!res.emailStatus && res.emailStatus !== "invalid";
+    const gotPhone = r.phone && !!res.phone;
+    if (gotEmail) p.email = betterFinding(p.email, { address: res.email!, status: res.emailStatus as "valid" | "risky", source: "bettercontact", confidence: res.emailStatus === "valid" ? 0.9 : 0.6 });
+    if (gotPhone) p.phone = res.phone;
+    // Charged only for data that came back, and never twice for an answer an earlier run paid for.
+    const charged = res.cached ? 0 : (gotEmail ? emailCost : 0) + (gotPhone ? phoneCost : 0);
+    p.costCredits += charged;
+    spent += charged;
+    p.log.push({
+      source: "bettercontact",
+      ok: gotEmail || gotPhone,
+      fields: [...(gotEmail ? ["email", "email_status"] : []), ...(gotPhone ? ["phone"] : [])],
+      confidence: gotEmail ? (res.emailStatus === "valid" ? 0.9 : 0.6) : null,
+      costCredits: charged,
+      ms,
+      note: res.cached ? "From an earlier BetterContact answer (already paid for)." : gotEmail || gotPhone ? `Found via ${res.provider ?? "BetterContact"}.` : "Nothing found.",
+    });
+  }
+  return spent;
+}
+
+/**
+ * Enrichment for a company with no website anywhere: open registries (by
+ * name and place) and the directors they list, plus a check of the company's
+ * own address. Marked websiteNotFound, so the run succeeds with what it could.
+ */
+export async function enrichCompanyWithoutWebsite(
+  company: { name: string | null; email?: string | null; country?: string | null; postcode?: string | null; city?: string | null },
+  deps: Pick<EnrichCompanyDeps, "findFacts" | "resolveMx" | "now">,
+): Promise<CompanyEnrichment> {
+  const now = deps.now ?? Date.now;
+  const log: StepLog[] = [{ source: "website", ok: false, fields: [], confidence: null, costCredits: 0, ms: 0, note: "Website not found: enriched from registries and what's already known." }];
+  const registry = deps.findFacts
+    ? await deps.findFacts({ name: company.name, domain: null, website: null, country: company.country ?? null, postcode: company.postcode ?? null, city: company.city ?? null }).catch(() => undefined)
+    : undefined;
+  if (registry) log.push(...registry.log);
+  const people: FoundPerson[] = [];
+  for (const d of registry?.directors ?? []) {
+    const name = splitName(d.name);
+    if (!name) continue;
+    people.push({
+      name: name.display,
+      firstName: name.first,
+      lastName: name.last,
+      role: d.role,
+      seniority: seniorityOf(d.role),
+      linkedin: null,
+      foundOn: d.url,
+      source: "companies_house",
+      appointedOn: d.appointedOn,
+      email: null,
+      phone: null,
+      log: [],
+      costCredits: 0,
+    });
+  }
+  const t0 = now();
+  const companyEmail = company.email ? { address: company.email.toLowerCase(), check: await checkEmail(company.email, { resolveMx: deps.resolveMx }) } : null;
+  if (companyEmail) log.push({ source: "checks", ok: companyEmail.check.status !== "invalid", fields: ["email_status"], confidence: null, costCredits: 0, ms: now() - t0, note: companyEmail.check.reason });
+  return { facts: null, pattern: null, companyEmail, people, log, costCredits: 0, ...(registry ? { registry } : {}), websiteNotFound: true };
 }

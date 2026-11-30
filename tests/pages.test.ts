@@ -1,12 +1,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
 let owner: string;
 let editor: string;
 let viewer: string;
 let rival: string;
+let outsider: string;
 let ws: string;
 let rivalWs: string;
 let page: string;
@@ -63,9 +64,13 @@ beforeAll(async () => {
   editor = await createUser(db, "e@example.com");
   viewer = await createUser(db, "v@example.com");
   rival = await createUser(db, "r@example.com");
+  // Not on the team: sees and changes nothing.
+  outsider = await createUser(db, "x@example.com");
   ws = await newWorkspace(owner, "acme");
+  await joinTeam(db, rival, "admin");
   rivalWs = await newWorkspace(rival, "rival");
   await as(db, { role: "service_role" }, (tx) =>
+    // Editors and viewers became Members (20261201060000).
     tx.query("insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'editor'), ($1, $3, 'viewer')", [ws, editor, viewer]),
   );
   page = (
@@ -78,31 +83,32 @@ beforeAll(async () => {
 });
 
 describe("landing pages", () => {
-  it("keeps other workspaces and visitors out", async () => {
-    expect(await all({ userId: rival }, "select id from public.landing_pages")).toHaveLength(0);
+  it("keeps people outside the team and visitors out", async () => {
+    expect(await all({ userId: outsider }, "select id from public.landing_pages")).toHaveLength(0);
     await expect(
-      as(db, { userId: rival }, (tx) => tx.query("select public.request_page_publish($1)", [page])),
+      as(db, { userId: outsider }, (tx) => tx.query("select public.request_page_publish($1)", [page])),
     ).rejects.toThrow(/not found/);
-    const moved = await all({ userId: rival }, "update public.landing_pages set title = 'x' where id = $1 returning id", [page]);
+    const moved = await all({ userId: outsider }, "update public.landing_pages set title = 'x' where id = $1 returning id", [page]);
     expect(moved).toHaveLength(0);
     for (const table of ["landing_pages", "page_submissions", "page_views"]) {
       await expect(as(db, { role: "anon" }, (tx) => tx.query(`select * from public.${table}`))).rejects.toThrow(/permission denied/);
     }
     await expect(
-      as(db, { userId: rival }, (tx) =>
+      as(db, { userId: outsider }, (tx) =>
         tx.query("insert into public.landing_pages (workspace_id, slug, title) values ($1, 'x', 'X')", [ws]),
       ),
     ).rejects.toThrow(/row-level security/);
     expect(rivalWs).toBeTruthy();
   });
 
-  it("lets viewers read but not edit or publish", async () => {
+  it("lets every Member read it, and people outside the team neither edit nor publish", async () => {
     expect(await all({ userId: viewer }, "select id from public.landing_pages")).toHaveLength(1);
-    const changed = await all({ userId: viewer }, "update public.landing_pages set title = 'Hacked' returning id");
+    expect(await all({ userId: rival }, "select id from public.landing_pages")).toHaveLength(1);
+    const changed = await all({ userId: outsider }, "update public.landing_pages set title = 'Hacked' returning id");
     expect(changed).toHaveLength(0);
     await expect(
-      as(db, { userId: viewer }, (tx) => tx.query("select public.request_page_publish($1)", [page])),
-    ).rejects.toThrow(/owners and editors/);
+      as(db, { userId: outsider }, (tx) => tx.query("select public.request_page_publish($1)", [page])),
+    ).rejects.toThrow(/not found/);
   });
 
   it("can't be published or snapshotted directly", async () => {
@@ -135,6 +141,8 @@ describe("landing pages", () => {
     );
     expect(a.kind).toBe("page.publish");
     expect(a.status).toBe("pending");
+    // A Member asked; a Member can't approve.
+    await expect(as(db, { userId: editor }, (tx) => tx.query("select public.decide_approval($1, true)", [appr]))).rejects.toThrow(/Only an Owner or Admin can approve/);
     expect(a.payload_hash).toMatch(/^[0-9a-f]{64}$/);
     expect((await pageRow()).status).toBe("draft");
 
@@ -230,7 +238,7 @@ describe("landing pages", () => {
     expect(c3.consent).toBe("none");
 
     // Rivals see none of it.
-    expect(await all({ userId: rival }, "select id from public.page_submissions")).toHaveLength(0);
+    expect(await all({ userId: outsider }, "select id from public.page_submissions")).toHaveLength(0);
   });
 
   it("checks and caps what visitors send", async () => {
@@ -261,11 +269,11 @@ describe("landing pages", () => {
     });
     const views = await all<{ views: number }>({ userId: viewer }, "select views from public.page_views where page_id = $1", [page]);
     expect(views).toEqual([{ views: 2 }]);
-    expect(await all({ userId: rival }, "select * from public.page_views")).toHaveLength(0);
+    expect(await all({ userId: outsider }, "select * from public.page_views")).toHaveLength(0);
   });
 
-  it("can be taken down without an approval, by editors only", async () => {
-    await expect(as(db, { userId: viewer }, (tx) => tx.query("select public.unpublish_page($1)", [page]))).rejects.toThrow(/owners and editors/);
+  it("can be taken down without an approval, by anyone on the team", async () => {
+    await expect(as(db, { userId: outsider }, (tx) => tx.query("select public.unpublish_page($1)", [page]))).rejects.toThrow(/not found/);
     await as(db, { userId: editor }, (tx) => tx.query("select public.unpublish_page($1)", [page]));
     expect((await pageRow()).status).toBe("draft");
     expect(await all({ role: "anon" }, "select * from public.get_published_page('acme', 'spring')")).toHaveLength(0);

@@ -12,7 +12,8 @@ import { Avatar, Primary, orNotFound, workspaceId } from "../../shell";
 
 export const metadata: Metadata = { title: "Workspace" };
 
-const roleTone = { owner: "good", editor: "info", viewer: "neutral" } as const;
+// Team roles (migration 20261201060000): everyone on the team is in every workspace.
+const roleTone = { owner: "good", admin: "info", member: "neutral" } as const;
 type Member = WorkspaceDetail["members"][number];
 type Entry = WorkspaceDetail["ledger"][number];
 
@@ -44,7 +45,7 @@ const memberColumns: Column<Member>[] = [
       </Primary>
     ),
   },
-  { key: "role", header: "Role", cell: (m) => <Pill tone={roleTone[(m.role in roleTone ? m.role : "viewer") as keyof typeof roleTone]}>{cap(m.role)}</Pill> },
+  { key: "role", header: "Role", cell: (m) => <Pill tone={roleTone[(m.role in roleTone ? m.role : "member") as keyof typeof roleTone]}>{cap(m.role)}</Pill> },
   { key: "joined", header: "Joined", priority: 2, cell: (m) => day(m.joined_at) },
 ];
 

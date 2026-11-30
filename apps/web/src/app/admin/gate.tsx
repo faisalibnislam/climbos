@@ -7,7 +7,7 @@ import { claimFirstAdmin } from "@/app/admin-actions";
 import { ActionForm } from "./action-form";
 import { IconLock } from "./icons";
 
-/** Shows children only to platform staff; everyone else sees the no-access page. */
+/** Shows children only to the team's Owner and Admins; Members and everyone else see the no-access page. */
 export async function AdminGate({ children }: { children: ReactNode }) {
   // Both at once: the user is checked locally, and the role is cached for the request.
   const [user, role] = await Promise.all([currentUser(), adminRole()]);
@@ -19,13 +19,13 @@ export async function AdminGate({ children }: { children: ReactNode }) {
       <div className="mb-1 grid size-10 place-items-center rounded-card border border-line bg-surface-2 text-fg-3">
         <IconLock />
       </div>
-      <h1 className="text-page-title">You don&apos;t have access</h1>
+      <h1 className="text-page-title">Admin is for Owners and Admins</h1>
       <p className="max-w-[48ch] text-body text-fg-2">
-        This area is for climbOS staff. You&apos;re signed in as {user.email ?? "an account without an email"}. Ask a platform owner to add you.
+        You&apos;re signed in as {user.email ?? "an account without an email"}. Everything else in climbOS is yours to use. If you need something changed here, ask an Owner or Admin.
       </p>
       {canClaim ? (
         <div className="mt-2 flex flex-col items-center gap-2">
-          <p className="max-w-sm text-meta text-fg-2">No admins exist yet, and your email is on the bootstrap list. Claim the first owner seat to set up the console.</p>
+          <p className="max-w-sm text-meta text-fg-2">Nobody is on the team yet, and your email is on the bootstrap list. Claim the Owner seat to set up the console.</p>
           <ActionForm action={claimFirstAdmin} submit="Claim admin" pending="Claiming…" />
         </div>
       ) : (
@@ -35,7 +35,11 @@ export async function AdminGate({ children }: { children: ReactNode }) {
   );
 }
 
-/** For pages that only owners may change: true when the viewer is an owner. */
+/**
+ * For Admin pages that change things: true for the Owner and Admins. (Admins
+ * may do everything in the Admin area since the one-team roles; the name is
+ * kept for the pages that call it.)
+ */
 export async function isOwner(): Promise<boolean> {
-  return (await adminRole()) === "owner";
+  return (await adminRole()) !== null;
 }

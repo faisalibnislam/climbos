@@ -4,12 +4,13 @@
 // atomic company delete and the cheap duplicates check.
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
 let owner: string;
 let viewer: string;
 let rival: string;
+let outsider: string;
 let ws: string;
 let rivalWs: string;
 
@@ -39,9 +40,12 @@ beforeAll(async () => {
   owner = await createUser(db, "o@example.com");
   viewer = await createUser(db, "v@example.com");
   rival = await createUser(db, "r@example.com");
+  outsider = await createUser(db, "x@example.com");
   const newWorkspace = (userId: string, slug: string) =>
     as(db, { userId }, async (tx) => (await tx.query<{ id: string }>("select public.create_workspace($1, $1) as id", [slug])).rows[0]!.id);
   ws = await newWorkspace(owner, "acme");
+  // The owner is the team's Owner; the rival an Admin on the same team, the viewer a Member, the outsider on none.
+  await joinTeam(db, rival, "admin");
   rivalWs = await newWorkspace(rival, "rival");
   await q(svc, "insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'viewer')", [ws, viewer]);
 
@@ -116,7 +120,7 @@ describe("company_search", () => {
   });
 
   it("is members only", async () => {
-    await expect(q({ userId: rival }, "select * from public.company_search($1, '{}'::jsonb)", [ws])).rejects.toThrow(/not found/i);
+    await expect(q({ userId: outsider }, "select * from public.company_search($1, '{}'::jsonb)", [ws])).rejects.toThrow(/not found/i);
     await expect(q({}, "select * from public.company_search($1, '{}'::jsonb)", [ws])).rejects.toThrow();
   });
 });
@@ -139,11 +143,11 @@ describe("select all matching", () => {
     expect((await allPages({ list: r.list_id }, "score")).length).toBe(1500);
   });
 
-  it("adds ticked ids only, and refuses viewers and saved-filter names", async () => {
+  it("adds ticked ids only, and refuses outsiders and saved-filter names", async () => {
     const ids = (await q<{ id: string }>(svc, "select id from public.companies where workspace_id = $1 order by name limit 3", [ws])).map((r) => r.id);
     const r = await one<{ added: string }>({ userId: owner }, "select * from public.add_companies_to_list($1, 'Three', $2::uuid[])", [ws, ids]);
     expect(Number(r.added)).toBe(3);
-    await expect(q({ userId: viewer }, "select * from public.add_companies_to_list($1, 'Nope', $2::uuid[])", [ws, ids])).rejects.toThrow(/Viewers/);
+    await expect(q({ userId: outsider }, "select * from public.add_companies_to_list($1, 'Nope', $2::uuid[])", [ws, ids])).rejects.toThrow(/not found|Viewers/i);
     await q(svc, "insert into public.lead_lists (workspace_id, name, kind, filters) values ($1, 'Leeds dentists', 'filter', '{\"city\":\"Leeds\",\"category\":\"dentist\"}')", [ws]);
     await expect(q({ userId: owner }, "select * from public.add_companies_to_list($1, 'Leeds dentists', $2::uuid[])", [ws, ids])).rejects.toThrow(/saved filter/);
     // Another workspace's company can't be slipped in.
@@ -245,7 +249,7 @@ describe("pipeline", () => {
     expect(cards.some((c) => c.title.startsWith("Old win"))).toBe(false);
     const all = await q<{ stage: string }>({ userId: owner }, "select * from public.pipeline_board($1, 50, 90, 'lead')", [ws]);
     expect(all.filter((c) => c.stage === "lead")).toHaveLength(1500);
-    await expect(q({ userId: rival }, "select * from public.pipeline_board($1)", [ws])).rejects.toThrow(/not found/i);
+    await expect(q({ userId: outsider }, "select * from public.pipeline_board($1)", [ws])).rejects.toThrow(/not found/i);
   });
 });
 
@@ -271,11 +275,10 @@ describe("delete_company", () => {
     expect((await one<{ company_id: string | null }>(svc, "select company_id from public.contacts where full_name = 'Kept Person'")).company_id).toBeNull();
   });
 
-  it("is all or nothing, and refuses viewers and other workspaces", async () => {
+  it("is all or nothing, and refuses people who aren't on the team", async () => {
     const [{ id: co }] = await q<{ id: string }>(svc, "insert into public.companies (workspace_id, name) values ($1, 'Stays Ltd') returning id", [ws]);
     await q(svc, "insert into public.contacts (workspace_id, company_id, full_name) select $1, $2, 'Stays ' || g from generate_series(1, 3) g", [ws, co]);
-    await expect(q({ userId: viewer }, "select public.delete_company($1)", [co])).rejects.toThrow(/owners and editors/);
-    await expect(q({ userId: rival }, "select public.delete_company($1)", [co])).rejects.toThrow(/not found/i);
+    await expect(q({ userId: outsider }, "select public.delete_company($1)", [co])).rejects.toThrow(/not found/i);
     expect(await q(svc, "select 1 from public.contacts where company_id = $1", [co])).toHaveLength(3);
     // A failure part-way (here a trigger refusing the company delete) rolls the erasures back.
     await db.exec(`create function public.test_refuse() returns trigger language plpgsql as $$ begin raise exception 'refused'; end; $$;
@@ -291,6 +294,7 @@ describe("has_duplicates", () => {
   let me: string;
   beforeAll(async () => {
     me = await createUser(db, "d@example.com");
+    await joinTeam(db, me, "admin");
     dupWs = await as(db, { userId: me }, async (tx) => (await tx.query<{ id: string }>("select public.create_workspace('Dups', 'dups') as id")).rows[0]!.id);
   });
 
@@ -317,6 +321,6 @@ describe("has_duplicates", () => {
     expect(await has()).toBe(false);
     await q(svc, "insert into public.contacts (workspace_id, company_id, full_name, email) values ($1, $2, 'ana lee', 'a.lee@beta.example')", [dupWs, co]);
     expect(await has()).toBe(true);
-    await expect(q({ userId: rival }, "select public.has_duplicates($1, 'people')", [dupWs])).rejects.toThrow(/not found/i);
+    await expect(q({ userId: outsider }, "select public.has_duplicates($1, 'people')", [dupWs])).rejects.toThrow(/not found/i);
   });
 });

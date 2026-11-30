@@ -9,7 +9,7 @@ import { randomBytes } from "node:crypto";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 import { seal } from "../apps/worker/src/secrets";
 import { DRAFT_CREDITS, PLAN_CREDITS, TRANSITIONS } from "../packages/runs/src";
 
@@ -18,8 +18,8 @@ const svc: Who = { role: "service_role" };
 let db: PGlite;
 let owner: string;
 let editor: string;
-let viewer: string;
-let stranger: string;
+let viewer: string; // A Member (viewers became Members, 20261201060000).
+let stranger: string; // Not on the team.
 let ws: string;
 let otherWs: string;
 
@@ -66,8 +66,9 @@ beforeAll(async () => {
   viewer = await createUser(db, "viewer@clinic.example");
   stranger = await createUser(db, "stranger@other.example");
   ws = (await one<{ id: string }>({ userId: owner }, "select public.create_workspace('Clinic', 'clinic') as id")).id;
-  otherWs = (await one<{ id: string }>({ userId: stranger }, "select public.create_workspace('Other', 'other') as id")).id;
-  await q(svc, "insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'editor'), ($1, $3, 'viewer')", [ws, editor, viewer]);
+  otherWs = (await one<{ id: string }>({ userId: owner }, "select public.create_workspace('Other', 'other') as id")).id;
+  await joinTeam(db, editor, "member");
+  await joinTeam(db, viewer, "member");
   await grant(1000, "start");
 });
 
@@ -102,10 +103,9 @@ describe("row-level security and who may do what", () => {
     await expect(q({ userId: owner }, "insert into public.playbook_schedules (workspace_id, playbook_key, title, params, next_run_at) values ($1, 'x', 'Something', '{}', now())", [ws])).rejects.toThrow(/permission denied/);
   });
 
-  it("viewers and strangers can't plan, start or undo", async () => {
-    await expect(create(viewer, null)).rejects.toThrow(/Only owners and editors/);
+  it("strangers can't plan, start or undo; every Member can plan", async () => {
+    expect(await create(viewer, null)).toMatch(/[0-9a-f-]{36}/);
     const id = await create(editor, null);
-    await expect(q({ userId: viewer }, "select public.start_playbook_run($1)", [id])).rejects.toThrow(/Only owners and editors/);
     await expect(q({ userId: stranger }, "select public.start_playbook_run($1)", [id])).rejects.toThrow(/Run not found/);
     await expect(q({ userId: stranger }, "select public.undo_playbook_run($1)", [id])).rejects.toThrow(/Run not found/);
     await expect(q({ userId: stranger }, "select public.create_playbook_run($1, null, 'x', 'Something', '{}', '[]', '{}')", [ws])).rejects.toThrow(/Only owners and editors/);
@@ -155,6 +155,7 @@ describe("planning and starting", () => {
 
   it("reserves no AI credits on the workspace's own key", async () => {
     const other = await createUser(db, "own@key.example");
+    await joinTeam(db, other, "admin");
     const w = (await one<{ id: string }>({ userId: other }, "select public.create_workspace('Own key', 'own-key') as id")).id;
     await q(svc, "insert into public.connections (workspace_id, provider, status, secret_ciphertext) values ($1, 'ai_anthropic', 'connected', 'v1.x.y.z')", [w]);
     const id = (await one<{ id: string }>({ userId: other }, "select public.create_playbook_run($1, null, 'build-nearby-business-list', 'Own key run', '{}', '[]', $2::jsonb) as id", [w, JSON.stringify({ credits: 6, ai_credits: 4 })])).id;
@@ -219,14 +220,14 @@ describe("credits during and after a run", () => {
     expect((await runRow(id)).used_credits).toBe(0);
   });
 
-  it("AI calls need a running run started by someone who can still edit", async () => {
+  it("AI calls need a running run started by someone still on the team", async () => {
     const id = await running();
     await q(svc, "update public.playbook_runs set status = 'needs_input' where id = $1", [id]);
     await expect(startAi(id)).rejects.toThrow(/isn't running/);
     await q(svc, "update public.playbook_runs set status = 'running' where id = $1", [id]);
-    await q(svc, "update public.workspace_members set role = 'viewer' where workspace_id = $1 and user_id = $2", [ws, editor]);
-    await expect(startAi(id)).rejects.toThrow(/Only owners and editors/);
-    await q(svc, "update public.workspace_members set role = 'editor' where workspace_id = $1 and user_id = $2", [ws, editor]);
+    await q(svc, "delete from public.team_members where user_id = $1", [editor]);
+    await expect(startAi(id)).rejects.toThrow(/Only people on the team can use AI/);
+    await joinTeam(db, editor, "member");
   });
 });
 
@@ -286,7 +287,7 @@ describe("checklists", () => {
     expect((await runRow(id)).status).toBe("running");
     expect((await one<{ status: string }>(svc, "select status from public.advisor_recommendations where id = $1", [rec])).status).toBe("planned");
     await expect(q({ userId: editor }, "select public.tick_playbook_step($1, 5, true)", [id])).rejects.toThrow(/No such step/);
-    await expect(q({ userId: viewer }, "select public.tick_playbook_step($1, 0, true)", [id])).rejects.toThrow(/Only owners and editors/);
+    await expect(q({ userId: stranger }, "select public.tick_playbook_step($1, 0, true)", [id])).rejects.toThrow(/Run not found/);
   });
 });
 
@@ -354,7 +355,7 @@ describe("undo", () => {
       await made(id, kind, ref, extra);
     }
     await q(svc, "select public.finish_playbook_run($1, 'done', '{}'::jsonb)", [id]);
-    await expect(q({ userId: viewer }, "select public.undo_playbook_run($1)", [id])).rejects.toThrow(/Only owners and editors/);
+    await expect(q({ userId: stranger }, "select public.undo_playbook_run($1)", [id])).rejects.toThrow(/Run not found/);
 
     const r = await one<{ r: { undone: number; kept: number } }>({ userId: editor }, "select public.undo_playbook_run($1) as r", [id]);
     expect(r.r).toEqual({ undone: 9, kept: 5 });
@@ -431,12 +432,12 @@ describe("weekly repeats", () => {
     expect(Number((await one<{ n: number }>(svc, "select public.start_scheduled_playbook_runs(10) as n")).n)).toBe(0);
     await q({ userId: owner }, "select public.set_playbook_schedule($1, 'active')", [s]);
     expect(Date.parse((await one<{ t: string }>(svc, "select next_run_at as t from public.playbook_schedules where id = $1", [s])).t)).toBeGreaterThan(Date.now());
-    await expect(q({ userId: viewer }, "select public.set_playbook_schedule($1, 'paused')", [s])).rejects.toThrow(/Only owners and editors/);
+    await expect(q({ userId: stranger }, "select public.set_playbook_schedule($1, 'paused')", [s])).rejects.toThrow(/Schedule not found/);
     await q({ userId: editor }, "select public.set_playbook_schedule($1, 'stopped')", [s]);
     await expect(q({ userId: editor }, "select public.set_playbook_schedule($1, 'active')", [s])).rejects.toThrow(/was stopped/);
   });
 
-  it("skips a week without enough credits and pauses when its creator can't edit any more", async () => {
+  it("skips a week without enough credits and pauses when its creator has left the team", async () => {
     const id = await doneRun();
     const s = (await one<{ s: string }>({ userId: editor }, "select public.schedule_playbook_run($1, '{}') as s", [id])).s;
     await q(svc, "update public.playbook_schedules set next_run_at = now() - interval '1 minute', estimate = '{\"credits\": 999999, \"ai_credits\": 999999}' where id = $1", [s]);
@@ -444,10 +445,10 @@ describe("weekly repeats", () => {
     expect((await one<{ e: string }>(svc, "select last_error as e from public.playbook_schedules where id = $1", [s])).e).toMatch(/^Skipped this week: Not enough credits/);
     expect(await q(svc, "select 1 from public.playbook_runs where schedule_id = $1 and id <> $2", [s, id])).toHaveLength(0);
     await q(svc, "update public.playbook_schedules set next_run_at = now() - interval '1 minute' where id = $1", [s]);
-    await q(svc, "update public.workspace_members set role = 'viewer' where workspace_id = $1 and user_id = $2", [ws, editor]);
+    await q(svc, "delete from public.team_members where user_id = $1", [editor]);
     await q(svc, "select public.start_scheduled_playbook_runs(10)");
-    expect((await one<{ status: string }>(svc, "select status from public.playbook_schedules where id = $1", [s])).status).toBe("paused");
-    await q(svc, "update public.workspace_members set role = 'editor' where workspace_id = $1 and user_id = $2", [ws, editor]);
+    expect((await one<{ status: string; e: string }>(svc, "select status, last_error as e from public.playbook_schedules where id = $1", [s]))).toEqual({ status: "paused", e: "Paused: the person who set it up is no longer on the team." });
+    await joinTeam(db, editor, "member");
   });
 
   it("undoing the run that set up a repeat stops it", async () => {
@@ -548,6 +549,8 @@ describe("per-person emails in Approvals", () => {
     expect(third.id).not.toBe(second.id);
     expect((await one<{ people: number }>(svc, "select (payload ->> 'people')::integer as people from public.approvals where id = $1", [third.id])).people).toBe(1);
 
+    // A Member prepares the emails; only an Owner or Admin sends them out.
+    await expect(q({ userId: editor }, "select public.decide_approval($1, true)", [third.id])).rejects.toThrow(/Only an Owner or Admin can approve/);
     await q({ userId: owner }, "select public.decide_approval($1, true)", [third.id]);
     expect((await one<{ ok: boolean }>(svc, "select public.outreach_approval_matches($1) as ok", [batch])).ok).toBe(true);
     await expect(q({ userId: owner }, "select public.set_outreach_item_message($1, 'Late', 'Too late')", [items[0]])).rejects.toThrow(/was approved/);
@@ -556,7 +559,6 @@ describe("per-person emails in Approvals", () => {
   });
 
   it("checks the email and who's asking", async () => {
-    await expect(q({ userId: viewer }, "select public.set_outreach_item_message($1, 'S', 'B')", [items[0]])).rejects.toThrow(/Only owners and editors/);
     await expect(q({ userId: stranger }, "select public.set_outreach_item_message($1, 'S', 'B')", [items[0]])).rejects.toThrow(/Email not found/);
     await expect(q({ userId: editor }, "select public.set_outreach_item_message($1, '', 'B')", [items[0]])).rejects.toThrow(/Write a subject/);
     await expect(q({ userId: editor }, "select public.set_outreach_item_message($1, 'S', $2)", [items[0], "x".repeat(5001)])).rejects.toThrow(/Write the email/);

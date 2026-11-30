@@ -38,7 +38,8 @@ beforeAll(async () => {
     const { rows } = await tx.query<{ id: string }>("select public.create_workspace('Acme', 'acme') as id");
     return rows[0].id;
   });
-  other = await as(db, { userId: outsider }, async (tx) => {
+  // The owner is the team's Owner (and owns both workspaces); the editor and viewer join as Members; the outsider is on no team.
+  other = await as(db, { userId: owner }, async (tx) => {
     const { rows } = await tx.query<{ id: string }>("select public.create_workspace('Other', 'other') as id");
     return rows[0].id;
   });
@@ -58,7 +59,7 @@ describe("notify()", () => {
     );
   });
 
-  it("writes one row per person in the audience, members only", async () => {
+  it("writes one row per person in the audience, people on the team only", async () => {
     await clear();
     const count = (audience: string, target: string | null = null, skip: string | null = null) =>
       service(async (tx) => {
@@ -68,15 +69,16 @@ describe("notify()", () => {
         );
         return rows[0].n;
       });
+    // members and editors are the whole team (no viewers any more); owners are the Owner and Admins.
     expect(await count("members")).toBe(3);
-    expect(await count("editors")).toBe(2);
+    expect(await count("editors")).toBe(3);
     expect(await count("owners")).toBe(1);
     expect(await count("user", viewer)).toBe(1);
     expect(await count("user", outsider)).toBe(0);
-    expect(await count("editors", null, owner)).toBe(1);
+    expect(await count("editors", null, owner)).toBe(2);
     await expect(count("everyone")).rejects.toThrow(/Unknown notification audience/);
     expect((await mine(owner)).length).toBe(3);
-    expect((await mine(viewer)).length).toBe(2);
+    expect((await mine(viewer)).length).toBe(4);
     expect(await mine(outsider)).toEqual([]);
   });
 
@@ -135,7 +137,7 @@ describe("reading and marking read", () => {
 });
 
 describe("triggers", () => {
-  it("tells owners and editors when an approval is requested, and the requester when it is decided", async () => {
+  it("tells the Owner and Admins when an approval is requested, and the requester when it is decided", async () => {
     await clear();
     const approval = await service(async (tx) => {
       const { rows } = await tx.query<{ id: string }>(
@@ -224,7 +226,7 @@ describe("triggers", () => {
 });
 
 describe("inbound messages", () => {
-  it("tells owners and editors about a new landing page form response, if that table exists", async () => {
+  it("tells the whole team about a new landing page form response, if that table exists", async () => {
     const exists = await service(async (tx) => (await tx.query<{ t: string | null }>("select to_regclass('public.page_submissions')::text as t")).rows[0].t);
     if (!exists) return; // the landing pages migration isn't here yet
     await clear();
@@ -246,7 +248,8 @@ describe("inbound messages", () => {
       { title: "New form response", body: "lead@example.com", link: `/app/acme/pages/${page}` },
     ]);
     expect((await mine(editor, "page.submission")).length).toBe(1);
-    expect(await mine(viewer, "page.submission")).toEqual([]);
+    expect((await mine(viewer, "page.submission")).length).toBe(1);
+    expect(await mine(outsider, "page.submission")).toEqual([]);
   });
 });
 
@@ -292,11 +295,12 @@ describe("web push subscriptions", () => {
   });
 });
 
-describe("workspaces stay separate", () => {
-  it("doesn't notify members of other workspaces", async () => {
+describe("one team", () => {
+  it("notifies everyone on the team about any workspace, and nobody outside it", async () => {
     await clear();
     await service((tx) => tx.query("select public.notify($1, 'test', 'Other only', null, null, 'members')", [other]));
-    expect(await mine(owner)).toEqual([]);
-    expect((await mine(outsider)).map((r) => r.title)).toEqual(["Other only"]);
+    expect((await mine(owner)).map((r) => r.title)).toEqual(["Other only"]);
+    expect((await mine(viewer)).map((r) => r.title)).toEqual(["Other only"]);
+    expect(await mine(outsider)).toEqual([]);
   });
 });

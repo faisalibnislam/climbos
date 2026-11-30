@@ -20,6 +20,12 @@ export type Config = {
   social: SocialConfig;
   /** Overture Maps Places as a second map source (DuckDB over public S3). On unless OVERTURE_ENABLED=false. */
   overture: { enabled: boolean; maxBoxes: number; memoryLimitMb: number; threads: number };
+  /**
+   * Reading pages that scripts build through a headless browser already
+   * installed (CLIMBOS_RENDER: "auto" finds Chrome, Edge, Brave or Chromium;
+   * "on" needs CLIMBOS_RENDER_BROWSER; off by default, so servers don't).
+   */
+  render: { enabled: boolean; executablePath: string | null };
 };
 
 export type SocialConfig = {
@@ -80,6 +86,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
       memoryLimitMb: int(env, "OVERTURE_MEMORY_MB", 192, 64, 2048, bad),
       threads: int(env, "OVERTURE_THREADS", 2, 1, 8, bad),
     },
+    render: readRender(env, bad),
   };
   if (bad.length) throw new ConfigError(`Worker settings are not valid: ${bad.join("; ")}.`);
   return config;
@@ -129,4 +136,12 @@ function readSocial(env: NodeJS.ProcessEnv, bad: string[]): SocialConfig {
     ...(storage ? { storage } : {}),
     ...(bluesky ? { bluesky } : {}),
   };
+}
+
+function readRender(env: NodeJS.ProcessEnv, bad: string[]): Config["render"] {
+  const mode = (env.CLIMBOS_RENDER?.trim() || "off").toLowerCase();
+  const path = env.CLIMBOS_RENDER_BROWSER?.trim() || null;
+  if (!["auto", "on", "off"].includes(mode)) bad.push("CLIMBOS_RENDER must be auto, on or off");
+  if (mode === "on" && !path) bad.push("CLIMBOS_RENDER=on needs CLIMBOS_RENDER_BROWSER (the path to Chrome, Edge, Brave or Chromium)");
+  return { enabled: mode === "auto" || (mode === "on" && !!path), executablePath: path };
 }

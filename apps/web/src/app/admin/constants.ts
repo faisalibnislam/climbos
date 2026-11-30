@@ -7,17 +7,34 @@ export const PROVIDERS = [
   { value: "anthropic", label: "Anthropic" },
   { value: "openai", label: "OpenAI" },
   { value: "google_ai", label: "Google AI" },
-  { value: "dataforseo", label: "DataForSEO" },
-  { value: "bettercontact", label: "BetterContact" },
+  { value: "dataforseo", label: "DataForSEO (web and news search; paste login:password)" },
+  { value: "bettercontact", label: "BetterContact (paid email and phone lookups)" },
+  { value: "reacher", label: "Reacher (email checks; paste its address and secret)" },
   { value: "resend", label: "Resend" },
   { value: "pagespeed", label: "PageSpeed Insights" },
-  { value: "serper", label: "Serper (web search for LinkedIn profiles)" },
-  { value: "brave_search", label: "Brave Search (web search for LinkedIn profiles)" },
+  { value: "serper", label: "Serper (web and news search)" },
+  { value: "brave_search", label: "Brave Search (web and news search)" },
   { value: "companies_house", label: "Companies House (UK company facts and directors)" },
   { value: "spamhaus_dqs", label: "Spamhaus Data Query Service (outreach blocklist checks)" },
 ] as const;
 export type Provider = (typeof PROVIDERS)[number]["value"];
 
 export const providerLabel = (p: string) => PROVIDERS.find((x) => x.value === p)?.label ?? p;
+
+/** The provider's name alone ("DataForSEO"), for places that list several. */
+export const providerName = (p: string) => providerLabel(p).replace(/\s*\(.*$/, "");
+
+/**
+ * What each data provider key powers, for Platform status and the keys page.
+ * Web search keys are tried in this order: Serper, Brave Search, DataForSEO.
+ */
+export const PROVIDER_POWERS: { provider: Provider; powers: string; env: string[] }[] = [
+  { provider: "serper", powers: "Web search, tried first: finding company websites, LinkedIn profiles and company pages, news for buying signals, businesses on the web in Find, Directory LinkedIn lookups", env: ["SERPER_API_KEY"] },
+  { provider: "brave_search", powers: "Web search, second choice: the same uses as Serper", env: ["BRAVE_SEARCH_API_KEY"] },
+  { provider: "dataforseo", powers: "Web search, third choice: Google results and Google News, with the cheaper queued mode for the weekly news watch", env: ["DATAFORSEO_LOGIN", "DATAFORSEO_PASSWORD"] },
+  { provider: "reacher", powers: "Email checks: whether a mailbox exists (Reacher on Fly, wakes on request)", env: ["REACHER_URL"] },
+  { provider: "bettercontact", powers: "Paid email and phone lookups, only for workspaces that turn paid lookups on", env: ["BETTERCONTACT_API_KEY"] },
+  { provider: "companies_house", powers: "UK company facts, directors and director changes", env: ["COMPANIES_HOUSE_API_KEY"] },
+];
 
 export const PAGE_SIZE = 50;

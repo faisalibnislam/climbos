@@ -10,14 +10,14 @@ let db: PGlite;
 
 const AUTHENTICATED = [
   "accept_invite", "account_deletion_blockers", "ad_campaign_hash_at", "ad_currency_ok",
-  "ad_special_categories_valid", "add_companies", "admin_add_admin", "admin_add_platform_suppression",
+  "ad_special_categories_valid", "add_companies", "admin_add_platform_suppression",
   "admin_add_secret", "admin_add_sending_domain", "admin_adjust_credits", "admin_allow_signup", "admin_audit_log",
   "admin_create_api_key", "admin_create_webhook_endpoint", "admin_delete_webhook_endpoint",
   "admin_directory_create_dataset", "admin_directory_delete_dataset", "admin_directory_erase", "admin_directory_overview",
   "admin_directory_save_settings", "admin_directory_start_enrich", "admin_directory_start_import", "admin_directory_stop_job",
-  "admin_get_settings", "admin_handle_demo_request", "admin_list_admins", "admin_list_allowed_signups", "admin_list_demo_requests", "admin_list_secrets", "admin_list_users",
+  "admin_get_settings", "admin_handle_demo_request", "admin_list_allowed_signups", "admin_list_demo_requests", "admin_list_secrets", "admin_list_users",
   "admin_list_workspaces", "admin_outreach_check_now", "admin_outreach_overview", "admin_overview",
-  "admin_record_sending_domain", "admin_remove_admin", "admin_remove_ai_key", "admin_remove_allowed_signup",
+  "admin_record_sending_domain", "admin_remove_ai_key", "admin_remove_allowed_signup",
   "admin_remove_platform_suppression", "admin_remove_sending_domain", "admin_revoke_api_key",
   "admin_rotate_secret", "admin_save_ai_key", "admin_save_pool_mailbox", "admin_secret_ciphertext",
   "admin_send_test_webhook", "admin_set_ai_daily_cap", "admin_set_outreach_limits",
@@ -47,7 +47,7 @@ const AUTHENTICATED = [
   "set_ad_spend_cap", "set_advisor_status", "set_my_notification_pref", "set_connection_settings", "set_contact_consent", "set_feedback_analysis",
   "set_plan_item_status", "shell_context", "start_site_audit", "stop_experiment", "stop_outreach_item", "suppression_is_durable",
   "touch_last_seen", "unpublish_page", "upsert_facts", "valid_api_scopes", "valid_experiment_variations",
-  "valid_webhook_events", "workspace_is_active", "workspace_member_profiles", "workspace_rate_hit",
+  "valid_webhook_events", "web_search_usage_month", "workspace_is_active", "workspace_member_profiles", "workspace_rate_hit",
   "workspace_role_of",
   // Make it happen (20261130180000).
   "answer_playbook_run", "cancel_playbook_run", "create_playbook_run", "remove_outreach_item", "schedule_playbook_run",
@@ -72,6 +72,9 @@ const AUTHENTICATED = [
   "update_outreach_thread", "outreach_unibox_counts",
   "outreach_warmup_stats", "set_outreach_warmup",
   "outreach_campaign_analytics", "outreach_overview", "run_outreach_domain_check", "start_outreach_placement_test",
+  // One team, three roles (20261201060000).
+  "is_team_admin", "is_team_owner", "remind_approvers", "team_add", "team_cancel_invite", "team_list", "team_remove",
+  "team_role", "team_set_role", "team_transfer_ownership",
   // Staff only (each checks require_platform_admin).
   "admin_outreach_engine_overview", "admin_remove_seed_mailbox", "admin_save_seed_mailbox", "admin_set_outreach_blocklists",
   "admin_set_outreach_warmup", "admin_set_seed_mailbox",

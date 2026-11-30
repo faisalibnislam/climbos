@@ -1,7 +1,8 @@
 // What the outreach engine needs from the outside world. Every part can be
 // replaced in tests (fake Gmail and Graph clients, a fixed clock, no network).
 
-import { reacherVerify } from "@climbos/leads";
+import { reacherClient, type ReacherConfig, type ReacherVerdict } from "@climbos/leads";
+import { loadReacherConfig } from "../platform-keys";
 import { promises as dns } from "node:dns";
 import type { Database, Queryable } from "../db";
 import type { Log } from "../log";
@@ -75,12 +76,29 @@ function oauthOf(d: EngineDeps, provider: "gmail" | "outlook"): OAuthClient | nu
   return c.clientId && c.clientSecret ? c : null;
 }
 
-/** Reacher and DNS from the environment (REACHER_URL, REACHER_SECRET). */
-export function engineDepsFromEnv(env: NodeJS.ProcessEnv = process.env): Pick<EngineDeps, "verify" | "mx"> {
+/**
+ * Reacher (the admin console's "reacher" key, else REACHER_URL / REACHER_SECRET)
+ * and DNS. With a database the key is read from the console and re-read every
+ * five minutes; Reacher on Fly sleeps when idle, so the client waits for it to wake.
+ */
+export function engineDepsFromEnv(env: NodeJS.ProcessEnv = process.env, db?: Database): Pick<EngineDeps, "verify" | "mx"> {
   const url = env.REACHER_URL?.trim();
   const secret = env.REACHER_SECRET?.trim() || undefined;
+  let cached: { at: number; client: ((email: string) => Promise<ReacherVerdict>) | null } | null = null;
+  const fromEnv: ReacherConfig | null = url ? { baseUrl: url, ...(secret ? { secret } : {}) } : null;
+  const client = async () => {
+    if (cached && Date.now() - cached.at < 5 * 60_000) return cached.client;
+    const config = db ? await db.asService((q) => loadReacherConfig(q, env)).catch(() => fromEnv) : fromEnv;
+    cached = { at: Date.now(), client: config ? reacherClient(config) : null };
+    return cached.client;
+  };
   return {
-    verify: url ? async (email) => (await reacherVerify(email, { baseUrl: url, secret })).status : null,
+    verify: db || url ? async (email) => {
+      const verify = await client();
+      // Not set up: the address stays unchecked, so the item is skipped as not verified.
+      if (!verify) return "unknown";
+      return (await verify(email)).status;
+    } : null,
     mx: async (domain) => (await dns.resolveMx(domain).catch(() => [])).map((m) => m.exchange),
   };
 }

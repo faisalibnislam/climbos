@@ -18,6 +18,7 @@
 
 import { readFileSync } from "node:fs";
 import { detectTech } from "./tech";
+import type { Tech } from "./types";
 
 export const TOOL_GROUPS = ["crm", "ecommerce", "booking", "analytics", "ads", "email", "chat", "hosting"] as const;
 export type ToolGroup = (typeof TOOL_GROUPS)[number];
@@ -123,7 +124,18 @@ export function buildRules(data: { technologies: Record<string, RawTech> }): Rul
 
 export function webappanalyzerRules(): Rule[] {
   if (!loaded) {
-    const raw = readFileSync(new URL("../data/webappanalyzer/technologies.json", import.meta.url), "utf8");
+    // Beside the package (src/../data), or beside a bundle that copied it (the Mac engine's dist-engine/data).
+    const candidates = [new URL("../data/webappanalyzer/technologies.json", import.meta.url), new URL("./data/webappanalyzer/technologies.json", import.meta.url)];
+    let raw: string | null = null;
+    for (const c of candidates) {
+      try {
+        raw = readFileSync(c, "utf8");
+        break;
+      } catch {
+        // try the next place
+      }
+    }
+    if (raw === null) throw new Error("webappanalyzer data file not found (packages/leads/data/webappanalyzer/technologies.json)");
     loaded = buildRules(JSON.parse(raw) as { technologies: Record<string, RawTech> });
   }
   return loaded;
@@ -164,19 +176,71 @@ function matchesRule(r: Rule, p: ReturnType<typeof pageParts>): boolean {
  * under one canonical name), climbOS's own rules first.
  */
 export function detectTools(html: string, headers: Record<string, string> = {}, rules: Rule[] = webappanalyzerRules()): DetectedTool[] {
+  return detectStack(html, headers, rules).tools;
+}
+
+/** A signal group in climbOS's own category words (companies.tech). */
+const GROUP_CATEGORY: Record<ToolGroup, string> = {
+  crm: "CRM",
+  ecommerce: "Ecommerce",
+  booking: "Scheduling",
+  analytics: "Analytics",
+  ads: "Advertising",
+  email: "Email marketing",
+  chat: "Live chat",
+  hosting: "Hosting",
+};
+
+export type SiteStack = {
+  /** Tools in the signal groups (company_tools, the weekly watch). */
+  tools: DetectedTool[];
+  /** Everything detected, as companies.tech stores it: the tools above plus the rest of climbOS's rules (CMS, frameworks). */
+  tech: Tech[];
+};
+
+/**
+ * The one detector for a page's technology, used by enrichment and the
+ * weekly watch alike: climbOS's rules plus the webappanalyzer subset, in one
+ * pass. companies.tech and company_tools are both written from its answer,
+ * so they always agree.
+ */
+export function detectStack(html: string, headers: Record<string, string> = {}, rules: Rule[] = webappanalyzerRules()): SiteStack {
+  const own = detectTech(html, headers);
   const found = new Map<string, DetectedTool>();
   const add = (name: string, group: ToolGroup, source: DetectedTool["source"]) => {
     const canonical = canonicalTool(name);
     const key = canonical.toLowerCase();
     if (!found.has(key)) found.set(key, { name: canonical, group: AD_TAGS[name.toLowerCase()] ? "ads" : group, source });
   };
-  for (const t of detectTech(html, headers)) {
+  for (const t of own) {
     const g = OWN_GROUP[t.category];
     if (g) add(t.name, g, "climbos");
   }
   const parts = pageParts(html, headers);
   for (const r of rules) if (matchesRule(r, parts)) add(r.name, r.group, "webappanalyzer");
-  return [...found.values()].sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name));
+  const tools = [...found.values()].sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name));
+  return { tools, tech: stackTech(own, tools) };
+}
+
+/** companies.tech from the detector's answer: climbOS's own entries, then each tool not already named. */
+export function stackTech(own: readonly Tech[], tools: readonly DetectedTool[]): Tech[] {
+  const tech = new Map<string, Tech>();
+  for (const t of own) tech.set(canonicalTool(t.name).toLowerCase(), { name: canonicalTool(t.name), category: t.category });
+  for (const t of tools) if (!tech.has(t.name.toLowerCase())) tech.set(t.name.toLowerCase(), { name: t.name, category: GROUP_CATEGORY[t.group] });
+  return [...tech.values()];
+}
+
+/** The signal-group tools in a stored companies.tech list (for deriving company_tools from older rows). */
+export function toolsFromTech(tech: readonly Tech[]): DetectedTool[] {
+  const out = new Map<string, DetectedTool>();
+  const byCategory = Object.fromEntries(Object.entries(GROUP_CATEGORY).map(([g, c]) => [c, g as ToolGroup]));
+  for (const t of tech) {
+    const group = AD_TAGS[t.name.toLowerCase()] ? "ads" : (OWN_GROUP[t.category] ?? byCategory[t.category]);
+    if (!group) continue;
+    const name = canonicalTool(t.name);
+    if (!out.has(name.toLowerCase())) out.set(name.toLowerCase(), { name, group, source: "climbos" });
+  }
+  return [...out.values()];
 }
 
 // ---------------------------------------------------------------------------

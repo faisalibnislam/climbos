@@ -43,7 +43,50 @@ export {
   type LicenceResult,
 } from "./licences";
 export { usLocalities, usStateCode, type UsLocality } from "./us-states";
-export { enrichFromWebsite } from "./website";
+export { enrichFromWebsite, MAX_RENDERS_PER_SITE, type StackDetector } from "./website";
+export { looksClientRendered, visibleTextLength, type PageRenderer, type RenderVerdict } from "./render";
+export {
+  createWebSearch,
+  memorySearchCache,
+  searchCacheKey,
+  parseDataForSeoKey,
+  dataForSeoLive,
+  dataForSeoPost,
+  dataForSeoGet,
+  parseDataForSeoOrganic,
+  parseDataForSeoNews,
+  SearchBudgetError,
+  SearchUnavailableError,
+  DataForSeoError,
+  SEARCH_PURPOSES,
+  SEARCH_PURPOSE_LABEL,
+  SEARCH_PROVIDER_LABEL,
+  SEARCH_TTL_DAYS,
+  DATAFORSEO_API,
+  type WebSearchService,
+  type WebSearchOptions,
+  type SearchCache,
+  type SearchMeter,
+  type SearchKeys,
+  type SearchKind,
+  type SearchPurpose,
+  type SearchProviderId,
+  type CachedSearch,
+  type DataForSeoLogin,
+} from "./web-search";
+export {
+  websiteFromKnownPlaces,
+  companyDomainFromEmail,
+  domainFromEmails,
+  websiteFromValue,
+  osmWebsite,
+  wikidataWebsite,
+  wikidataWebsiteQuery,
+  type WebsiteCandidate,
+  type WebsiteSource,
+  type WebsiteFallbackDeps,
+  type WebsiteFallbackInput,
+} from "./website-fallback";
 export { guessEmails } from "./emails";
 export { detectTech } from "./tech";
 
@@ -68,17 +111,24 @@ export {
   type MxRecord,
 } from "./verify";
 export { DISPOSABLE_DOMAINS, DISPOSABLE_DOMAINS_SOURCE } from "./disposable-domains";
-export { reacherVerify, ReacherError, type ReacherOptions, type ReacherVerdict } from "./reacher";
+export { reacherVerify, reacherClient, parseReacherKey, ReacherError, type ReacherOptions, type ReacherVerdict, type ReacherConfig, type ReacherClientOptions } from "./reacher";
 export {
   betterContactEnrich,
   BetterContactError,
   BETTERCONTACT_UNVERIFIED,
+  BETTERCONTACT_BATCH,
+  betterContactBatch,
+  betterContactCacheKey,
+  type BetterContactBatchOutcome,
+  type BetterContactFound,
+  type BetterContactRequest,
+  type PaidLookupCache,
   type BetterContactInput,
   type BetterContactOptions,
   type BetterContactResult,
 } from "./bettercontact";
 export { runWaterfall, findPersonEmail, type StepLog, type WaterfallStep, type EmailFinding, type PersonEmailInput, type PersonEmailDeps } from "./waterfall";
-export { enrichCompanyPeople, matchEmailToPerson, type CompanyEnrichment, type EnrichCompanyDeps, type FoundPerson } from "./people";
+export { enrichCompanyPeople, enrichCompanyWithoutWebsite, matchEmailToPerson, type CompanyEnrichment, type EnrichCompanyDeps, type FoundPerson } from "./people";
 export { scoreLead, profileFromBusiness, scoreProfileFrom, scoreStoredCompany, SCORE_WEIGHTS, SCORE_BONUS, type ScoreFactor, type ScoreInput, type ScoreProfile, type LeadScore, type ScoreReason, type StoredCompany } from "./score";
 export {
   parseCsv,
@@ -113,6 +163,12 @@ export {
   parseRecruitee,
   parsePersonioXml,
   parseTeamtailorRss,
+  parseWorkday,
+  parseBambooHr,
+  parseBreezy,
+  parsePinpoint,
+  parseJobPostingsJsonLd,
+  websiteBoard,
   fetchJobs,
   findHiringJobs,
   feedUrl,
@@ -194,3 +250,4 @@ export {
 } from "./form-d";
 
 export { flagProspects, publicFlag, flagFromOsmTags, flagFromOverture, isLikelyProspect, CHAIN_REPEAT } from "./prospect-flags";
+export { BOT_USER_AGENT, assertPublicUrl } from "./http";

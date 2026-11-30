@@ -13,9 +13,16 @@ import robotsParser from "robots-parser";
 import { detectTech } from "./tech";
 import { classifyEmail } from "./emails";
 import { countryFromHost, extractPage, type PageLink } from "./extract";
-import { detectAtsBoards, type AtsBoard } from "./hiring";
+import { detectAtsBoards, parseJobPostingsJsonLd, type AtsBoard, type Job } from "./hiring";
+import { looksClientRendered, type PageRenderer } from "./render";
 import { BOT_TOKEN, BlockedUrlError, assertPublicUrl, safeFetch, type FetchLike } from "./http";
-import type { Tech, WebsiteFacts } from "./types";
+import type { DetectedToolLike, Tech, WebsiteFacts } from "./types";
+
+/** Detects a page's technology: the shared detector (tools.ts detectStack) in the worker and the web app. */
+export type StackDetector = (html: string, headers: Record<string, string>) => { tech: Tech[]; tools?: DetectedToolLike[] };
+
+/** Most pages one crawl renders in a browser. */
+export const MAX_RENDERS_PER_SITE = 3;
 
 const LIKELY_PATHS = ["/contact", "/about", "/team", "/our-team", "/people", "/staff", "/impressum"];
 // A page is "likely" when one of its path segments IS one of these words (or starts
@@ -149,7 +156,16 @@ export function isHtml(headers: Record<string, string>, body: string): boolean {
 
 export async function enrichFromWebsite(
   url: string,
-  opts: { fetch?: typeof fetch; maxPages?: number; timeBudgetMs?: number; onPage?: (info: { url: string; pages: number; maxPages: number }) => void } = {},
+  opts: {
+    fetch?: typeof fetch;
+    maxPages?: number;
+    timeBudgetMs?: number;
+    onPage?: (info: { url: string; pages: number; maxPages: number }) => void;
+    /** A browser for pages built by scripts (see render.ts); without one the plain page is read. */
+    render?: PageRenderer | null;
+    /** The technology detector (default: climbOS's own rules only; the worker passes detectStack). */
+    detectStack?: StackDetector;
+  } = {},
 ): Promise<WebsiteFacts> {
   const start = await assertPublicUrl(normaliseStart(url), false); // DNS is checked inside safeFetch
   const maxPages = Math.max(1, Math.min(20, Math.floor(opts.maxPages ?? 8)));
@@ -185,7 +201,23 @@ export async function enrichFromWebsite(
   const people = new Map<string, WebsiteFacts["people"][number]>();
   const tech = new Map<string, Tech>();
   const boards = new Map<string, AtsBoard>();
+  const tools = new Map<string, DetectedToolLike>();
+  let jobPostings: { url: string; jobs: Job[] } | null = null;
   let pageCountry: string | null = null;
+  let renders = 0;
+  // A page that builds itself in the browser: read it as a browser shows it, within the caps.
+  const rendered = async (pageUrl: string, html: string): Promise<string> => {
+    if (!opts.render || renders >= MAX_RENDERS_PER_SITE || remaining() < 3000) return html;
+    if (!looksClientRendered(html).clientRendered) return html;
+    renders++;
+    try {
+      const r = await opts.render(pageUrl);
+      if (r?.html && sameSite(new URL(r.url), new URL(pageUrl))) return r.html;
+    } catch {
+      // No browser, a timeout or a crash: the plain page it is.
+    }
+    return html;
+  };
 
   const absorb = (pageUrl: string, html: string, headers: Record<string, string>) => {
     const page = extractPage(html, pageUrl, pageCountry ?? country);
@@ -208,12 +240,18 @@ export async function enrichFromWebsite(
           : { name: p.name, role: p.role, foundOn: pageUrl, email: p.email, linkedin: p.linkedin },
       );
     }
-    for (const t of detectTech(html, headers)) if (!tech.has(t.name)) tech.set(t.name, t);
+    const stack = opts.detectStack ? opts.detectStack(html, headers) : { tech: detectTech(html, headers) };
+    for (const t of stack.tech) if (!tech.has(t.name)) tech.set(t.name, t);
+    for (const t of stack.tools ?? []) if (!tools.has(t.name.toLowerCase())) tools.set(t.name.toLowerCase(), t);
+    if (!jobPostings) {
+      const jobs = parseJobPostingsJsonLd(html);
+      if (jobs) jobPostings = { url: pageUrl, jobs };
+    }
     for (const b of detectAtsBoards(html)) if (!boards.has(`${b.provider}:${b.token.toLowerCase()}`)) boards.set(`${b.provider}:${b.token.toLowerCase()}`, b);
     return page.links;
   };
 
-  const homeLinks = absorb(homeUrl.href, home.body, home.headers);
+  const homeLinks = absorb(homeUrl.href, await rendered(homeUrl.href, home.body), home.headers);
 
   // Pick the next pages: linked likely pages first, then the standard guesses.
   const visited = new Set<string>([pageKey(homeUrl)]);
@@ -285,7 +323,7 @@ export async function enrichFromWebsite(
       visited.add(pageKey(finalUrl));
     }
     if (!facts.contactPage && CONTACT_LINK.test(finalUrl.pathname)) facts.contactPage = `${finalUrl.origin}${finalUrl.pathname}`;
-    const links = absorb(finalUrl.href, res.body, res.headers);
+    const links = absorb(finalUrl.href, await rendered(finalUrl.href, res.body), res.headers);
     for (const l of sameSiteLinks(links)) {
       if (segments(l.url.pathname).some((s) => /^(team|our-team|the-team|meet-the-team|people|our-people|staff|leadership|founders?)$/i.test(s))) {
         enqueue(new URL(`${homeUrl.origin}${l.url.pathname}`));
@@ -299,5 +337,8 @@ export async function enrichFromWebsite(
   facts.people = [...people.values()];
   facts.tech = [...tech.values()];
   facts.atsBoards = [...boards.values()];
+  if (opts.detectStack) facts.tools = [...tools.values()];
+  if (jobPostings) facts.jobPostings = jobPostings;
+  if (renders) facts.rendered = renders;
   return facts;
 }

@@ -244,6 +244,8 @@ export async function saveLeadSettings(_: FormState, fd: FormData): Promise<Form
     if (Number.isNaN(cap)) return { error: "The monthly cap must be a whole number." };
     row.allow_paid_lookups = fd.get("allow_paid_lookups") === "on";
     row.monthly_paid_cap_credits = cap ?? 0;
+    // Phone lookups are paid too, so they need paid lookups on.
+    row.enrich_phone = row.allow_paid_lookups === true && fd.get("enrich_phone") === "on";
   }
   const supabase = await createClient();
   const { error } = await supabase.from("lead_settings").upsert(row, { onConflict: "workspace_id" });

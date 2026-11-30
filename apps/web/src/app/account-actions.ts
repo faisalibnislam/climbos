@@ -2,9 +2,9 @@
 
 // Deleting a workspace (Settings › Danger zone) or a whole account (Settings › Sign-in & security).
 //
-// Account deletion path: the person first deletes or hands over every
-// workspace where they are the only owner (account_deletion_blockers lists
-// them; the database also refuses through keep_an_owner). Then the server
+// Account deletion path: the team's Owner first hands ownership over when
+// others are on the team (account_deletion_blockers says so; the database
+// also refuses to leave the team without exactly one Owner). Then the server
 // deletes the sign-in with the service role. Their profile, memberships,
 // notifications and push subscriptions go with it; rows they created stay in
 // their workspaces without their name (migration 20261129320000).
@@ -29,7 +29,7 @@ export async function deleteWorkspace(_: FormState, fd: FormData): Promise<FormS
   redirect("/app");
 }
 
-/** Deletes the signed-in person's account once no workspace depends on them as its only owner. */
+/** Deletes the signed-in person's account, unless they're the team's Owner and others are on the team. */
 export async function deleteMyAccount(_: FormState, fd: FormData): Promise<FormState> {
   const user = await currentUser();
   if (!user) return { error: "Sign in first." };
@@ -39,9 +39,9 @@ export async function deleteMyAccount(_: FormState, fd: FormData): Promise<FormS
   const supabase = await createClient();
   const { data: blockers, error } = await supabase.rpc("account_deletion_blockers");
   if (error) return { error: "We couldn't check your workspaces. Try again." };
-  const names = ((blockers ?? []) as { name: string }[]).map((b) => b.name);
-  if (names.length) {
-    return { error: `You're the only owner of ${names.join(", ")}. Delete ${names.length === 1 ? "it" : "them"} or make someone else owner first.` };
+  // The team's Owner can't leave while others are on the team (migration 20261201060000).
+  if (((blockers ?? []) as unknown[]).length) {
+    return { error: "You're the team's Owner. Hand ownership to someone else in Settings › Team first." };
   }
   const admin = createAdminClient();
   if (!admin) return { error: "Account deletion isn't available right now." };

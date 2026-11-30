@@ -86,9 +86,22 @@ describe("approval card", () => {
     expect(fd.get("note")).toBe("Wrong tone");
   });
 
-  it("tells viewers who approves instead of showing the buttons", () => {
+  it("tells Members who approves instead of showing the buttons", () => {
     render(<ApprovalCard data={card()} canDecide={false} decide={async () => undefined} />);
     expect(screen.queryByRole("button", { name: "Approve and turn on" })).toBeNull();
-    expect(screen.getByText("An owner or editor approves this.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Reject/ })).toBeNull();
+    expect(screen.getByText("Ask an Owner or Admin to approve this.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remind them" })).toBeNull();
+  });
+
+  it("lets a Member remind the Owner and Admins", async () => {
+    const user = userEvent.setup();
+    const remind = vi.fn(async () => ({ ok: "Reminder sent." }));
+    render(<ApprovalCard data={card()} canDecide={false} decide={async () => undefined} remind={remind} />);
+    await user.click(screen.getByRole("button", { name: "Remind them" }));
+    expect(await screen.findByText("Reminder sent.")).toBeTruthy();
+    const fd = (remind.mock.calls[0] as unknown as [unknown, FormData])[1];
+    expect(fd.get("id")).toBe(card().id);
+    expect(screen.getByRole("button", { name: "Remind them" }).hasAttribute("disabled")).toBe(true);
   });
 });

@@ -8,7 +8,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { fenceData as insightsFence, looksLikeInjection as insightsLooks } from "../packages/insights/src/fence";
 import { fenceData as planFence, looksLikeInjection as planLooks } from "../packages/plan/src/ai/data";
 import { AI_FEATURES, DAILY_FAILED_RUN_CAP, failureMessage, pickOwnKey, providerFailed, rejectedCharge } from "../apps/web/src/lib/ai-features";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 const MIGRATION = "20261129310000_ai_safety.sql";
 
@@ -37,7 +37,8 @@ beforeAll(async () => {
   editor = await createUser(db, "e@example.com");
   viewer = await createUser(db, "v@example.com");
   ws = (await q<{ id: string }>(owner, "select public.create_workspace('Acme','acme') as id"))[0]!.id;
-  await svc("insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'editor'), ($1, $3, 'viewer')", [ws, editor, viewer]);
+  // The editor is a team Member; "viewer" now stands for someone off the team.
+  await joinTeam(db, editor, "member");
   await svc("insert into public.credit_ledger (workspace_id, delta, reason, reference) values ($1, 1000, 'grant', 'g1')", [ws]);
   await svc("insert into public.workspace_ai_settings (workspace_id, daily_credit_cap) values ($1, 100000)", [ws]);
 });
@@ -52,11 +53,11 @@ describe("who may record runs", () => {
     await finish(run, true, 10, null);
   });
 
-  it("checks the actor the server names is an owner or editor", async () => {
-    await expect(start(viewer, "plan_explain")).rejects.toThrow(/Only owners and editors/);
-    await expect(start(null, "plan_explain")).rejects.toThrow(/Only owners and editors/);
+  it("checks the actor the server names is on the team", async () => {
+    await expect(start(viewer, "plan_explain")).rejects.toThrow(/Only people on the team can use AI/);
+    await expect(start(null, "plan_explain")).rejects.toThrow(/Only people on the team can use AI/);
     const run = await start(editor, "insights_themes");
-    const [row] = await q<{ created_by: string }>(viewer, "select created_by from public.ai_runs where id = $1", [run]);
+    const [row] = await q<{ created_by: string }>(owner, "select created_by from public.ai_runs where id = $1", [run]);
     expect(row!.created_by).toBe(editor);
     await finish(run, true, 10, null);
   });

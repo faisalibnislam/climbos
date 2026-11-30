@@ -6,7 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 import { createDatabase, type Database, type Queryable } from "../apps/worker/src/db";
 import { createLog } from "../apps/worker/src/log";
 import { seal } from "../apps/worker/src/secrets";
@@ -134,7 +134,11 @@ beforeEach(async () => {
   stranger = await createUser(db, "stranger@example.com");
   staffOwner = await createUser(db, "staff@climbos.app");
   staffSupport = await createUser(db, "support@climbos.app");
-  await run(svc, "insert into public.platform_admins (user_id, role) values ($1, 'owner'), ($2, 'support')", [staffOwner, staffSupport]);
+  // Team roles (20261201060000): staff are the team's Owner and an Admin, the
+  // workspace owner an Admin, the editor and "viewer" Members.
+  await joinTeam(db, staffOwner, "owner");
+  await joinTeam(db, staffSupport, "admin");
+  await joinTeam(db, owner, "admin");
   ws = (await one<{ id: string }>({ userId: owner }, "select public.create_workspace('Acme', 'acme') as id")).id;
   await run(svc, "insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'editor'), ($1, $3, 'viewer')", [ws, editor, viewer]);
   company = (await one<{ id: string }>({ userId: editor }, "insert into public.companies (workspace_id, name, website, city) values ($1, 'Smile Dental', 'https://smile.co.uk', 'Leeds') returning id", [ws])).id;
@@ -162,7 +166,8 @@ describe("building a batch", () => {
 
   it("keeps batches and people to members, and their status to functions", async () => {
     await person("ann@smile.co.uk");
-    await expect(one({ userId: viewer }, "select public.create_outreach_batch($1, 'x', $2)", [ws, list])).rejects.toThrow(/Only owners and editors/);
+    // No viewers any more (team roles): someone off the team can't build one; every Member can.
+    await expect(one({ userId: stranger }, "select public.create_outreach_batch($1, 'x', $2)", [ws, list])).rejects.toThrow(/Only owners and editors|not found/i);
     const id = await draftBatch();
     expect(await run({ userId: viewer }, "select id from public.outreach_items where batch_id = $1", [id])).toHaveLength(1);
     expect(await run({ userId: stranger }, "select id from public.outreach_batches")).toHaveLength(0);
@@ -209,7 +214,7 @@ describe("approval", () => {
     expect((await batch(id)).channel).toBe("managed");
   });
 
-  it("pins the list, templates and channel, and only the owner can approve", async () => {
+  it("pins the list, templates and channel, and only an Owner or Admin can approve", async () => {
     await readyToRequest();
     const id = await draftBatch();
     const appr = (await one<{ id: string }>({ userId: editor }, "select public.request_outreach_approval($1) as id", [id])).id;
@@ -220,7 +225,7 @@ describe("approval", () => {
     expect(a.summary).toMatch(/Ann at Acme via climbOS/);
     expect(a.payload_hash).toBe((await one<{ h: string }>(svc, "select public.outreach_batch_hash($1) as h", [id])).h);
 
-    await expect(run({ userId: editor }, "select public.decide_approval($1, true)", [appr])).rejects.toThrow(/Only the workspace owner can approve outreach/);
+    await expect(run({ userId: editor }, "select public.decide_approval($1, true)", [appr])).rejects.toThrow(/Only an Owner or Admin can approve/);
     await run({ userId: owner }, "select public.decide_approval($1, true)", [appr]);
     expect((await batch(id)).status).toBe("approved");
     expect((await one<{ ok: boolean }>(svc, "select public.outreach_approval_matches($1) as ok", [id])).ok).toBe(true);
@@ -308,14 +313,17 @@ describe("approval", () => {
 });
 
 describe("admin console", () => {
-  it("is for staff only; support can look and suppress, owners configure", async () => {
-    for (const fn of ["select public.admin_outreach_overview()", "select public.admin_add_platform_suppression('spam.example')", "select public.admin_outreach_check_now()"]) {
-      await expect(run({ userId: owner }, fn)).rejects.toThrow(/Only climbOS staff|Only Climbos staff/i);
+  it("is for Owners and Admins only; Members can't look or configure", async () => {
+    // Team roles: Members (the editor here) have no Admin area; Admins configure everything.
+    for (const fn of [
+      "select public.admin_outreach_overview()",
+      "select public.admin_add_platform_suppression('spam.example')",
+      "select public.admin_outreach_check_now()",
+      "select public.admin_set_outreach_service(true, 'sealed', 'host')",
+      "select public.admin_save_pool_mailbox(null, 'a@b.co', null, 'sealed', null, null, null, null, 20, 1, 'active')",
+    ]) {
+      await expect(run({ userId: editor }, fn)).rejects.toThrow(/Only an Owner or Admin/);
     }
-    await expect(run({ userId: staffSupport }, "select public.admin_set_outreach_service(true, 'sealed', 'host')")).rejects.toThrow(/Only platform owners/);
-    await expect(
-      run({ userId: staffSupport }, "select public.admin_save_pool_mailbox(null, 'a@b.co', null, 'sealed', null, null, null, null, 20, 1, 'active')"),
-    ).rejects.toThrow(/Only platform owners/);
     await run({ userId: staffSupport }, "select public.admin_add_platform_suppression('Spam.Example', 'complaint')");
     await expect(run({ userId: staffSupport }, "select public.admin_add_platform_suppression('not a value')")).rejects.toThrow(/email address or a domain/);
     // Nothing checks the queue without Graphile's schema here.
@@ -355,8 +363,9 @@ describe("admin console", () => {
     expect(m.credentials_version).toBe(2);
     await expect(run({ userId: staffOwner }, "select public.admin_set_outreach_limits(50, 20)")).rejects.toThrow(/default can't be above/);
 
-    await expect(run({ userId: staffSupport }, "select public.admin_remove_platform_suppression('spam.example')")).rejects.toThrow(/Only platform owners/);
-    await run({ userId: staffOwner }, "select public.admin_remove_platform_suppression('spam.example')");
+    await expect(run({ userId: editor }, "select public.admin_remove_platform_suppression('spam.example')")).rejects.toThrow(/Only an Owner or Admin/);
+    // An Admin may remove it too (Admins do everything in the Admin area but change the Owner).
+    await run({ userId: staffSupport }, "select public.admin_remove_platform_suppression('spam.example')");
     const audit = await run<{ action: string }>(svc, "select action from public.audit_log where platform and action like 'admin.%outreach%' or action like 'admin.pool%' or action like 'admin.platform_supp%' order by created_at");
     expect(audit.map((a) => a.action)).toEqual(
       expect.arrayContaining(["admin.outreach_service_changed", "admin.pool_mailbox_added", "admin.pool_mailbox_changed", "admin.platform_suppression_added", "admin.platform_suppression_removed"]),
@@ -462,7 +471,7 @@ describe("managed sending", () => {
     expect(JSON.stringify(s)).not.toMatch(/t{40}/);
   });
 
-  it("records results per workspace: replies notify editors, opt-outs and bounces go on the platform list", async () => {
+  it("records results per workspace: replies notify the team, opt-outs and bounces go on the platform list", async () => {
     const id = await approvedBatch();
     await managed(fakeBridge().bridge);
     const [a, b] = (await items(id)).filter((i) => i.status === "pushed");
@@ -477,7 +486,8 @@ describe("managed sending", () => {
     expect(byId[a!.id]).toMatchObject({ status: "replied", sent_from: "box1@send.climbos.app" });
     expect(byId[b!.id]).toMatchObject({ status: "bounced", outcome: "undeliverable" });
     const notes = await run<{ user_id: string; kind: string; title: string; link: string }>(svc, "select user_id, kind, title, link from public.notifications where kind = 'outreach.replied'");
-    expect(notes.map((n) => n.user_id).sort()).toEqual([owner, editor].sort());
+    // Replies notify the whole team (team roles: everyone works in every workspace).
+    expect(notes.map((n) => n.user_id).sort()).toEqual([staffOwner, staffSupport, owner, editor, viewer].sort());
     expect(notes[0]!.link).toBe(`/app/acme/outreach/campaigns/${id}`);
     expect(await run(svc, "select value, source from public.outreach_platform_suppressions")).toEqual([{ value: b!.email, source: "bounce" }]);
   });
@@ -512,6 +522,7 @@ describe("managed sending", () => {
     expect((await batch(id)).last_error).toMatch(/no longer matches/);
 
     // Another workspace pushed ann@ through managed sending last week: she is skipped here.
+    await joinTeam(db, stranger, "admin");
     const ws2 = (await one<{ id: string }>({ userId: stranger }, "select public.create_workspace('Other', 'other') as id")).id;
     const co2 = (await one<{ id: string }>(svc, "insert into public.companies (workspace_id, name) values ($1, 'Smile') returning id", [ws2])).id;
     const list2 = (await one<{ id: string }>(svc, "insert into public.lead_lists (workspace_id, name, kind) values ($1, 'L', 'static') returning id", [ws2])).id;
@@ -690,7 +701,10 @@ describe("own mailbox", () => {
     const r = await own(mb, { refresh: async () => Promise.reject(new ReconnectError("invalid_grant")) });
     expect(r).toMatchObject({ kind: "reconnect" });
     expect(await one(svc, "select status, last_error from public.connections where workspace_id = $1", [ws])).toMatchObject({ status: "error", last_error: expect.stringMatching(/Reconnect/) });
-    expect(await run(svc, "select user_id from public.notifications where kind = 'outreach.reconnect'")).toEqual([{ user_id: owner }]);
+    // 'owners' notifications reach the team's Owner and Admins.
+    expect((await run<{ user_id: string }>(svc, "select user_id from public.notifications where kind = 'outreach.reconnect'")).map((r) => r.user_id).sort()).toEqual(
+      [staffOwner, staffSupport, owner].sort(),
+    );
     expect((await batch(id)).last_error).toMatch(/Reconnect/);
     expect(await one({ userId: owner }, "select public.outreach_sending($1) as s", [ws])).toMatchObject({ s: { mode: "own", needs_reconnect: true } });
 
@@ -746,7 +760,7 @@ describe("outreach safety", () => {
     expect(mb.sent.length).toBeGreaterThan(0);
 
     // Only editors and owners settle it; "not sent" lets it go again, with the same Message-ID for that step.
-    await expect(run({ userId: viewer }, "select public.resolve_outreach_send($1, false)", [stuck.id])).rejects.toThrow(/Only owners and editors/);
+    await expect(run({ userId: stranger }, "select public.resolve_outreach_send($1, false)", [stuck.id])).rejects.toThrow(/Only owners and editors|not found/i);
     await run({ userId: editor }, "select public.resolve_outreach_send($1, false)", [stuck.id]);
     await own(mb);
     const again = mb.sent.find((s) => s.mail.to === stuck.email)!;
