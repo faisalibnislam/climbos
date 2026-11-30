@@ -294,7 +294,7 @@ describe("webhooks", () => {
   });
 });
 
-// One round trip per API request (migration 20261130272000).
+// One round trip per API request (migration 20261201012000).
 describe("authenticate_api_key", () => {
   const auth = (key: string) =>
     as(db, { role: "service_role" }, async (tx) =>

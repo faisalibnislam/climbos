@@ -50,7 +50,7 @@ const MISSING_FUNCTION = new Set(["PGRST202", "42883"]);
 
 /**
  * The key and this request's rate-limit hit, in one round trip
- * (authenticate_api_key, migration 20261130272000). Before that migration is
+ * (authenticate_api_key, migration 20261201012000). Before that migration is
  * applied it falls back to resolve_api_key plus api_rate_limit_hit.
  */
 async function resolveAndCount(db: SupabaseClient, hash: string): Promise<{ row: Resolved; hit: Hit | undefined } | null> {
