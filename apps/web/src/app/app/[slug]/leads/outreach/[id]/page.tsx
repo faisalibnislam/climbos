@@ -175,7 +175,7 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
               <p className="text-[13px] font-medium">Approved sequence</p>
               {steps.map((s, n) => (
                 <div key={n} className="flex flex-col gap-1">
-                  <p className="text-xs text-fg-3">
+                  <p className="text-xs text-fg-2">
                     {n === 0
                       ? `Step 1 · First email · ${s.subject}`
                       : `Step ${n + 1} · ${waitLabel(s)} later, if no reply · ${s.subject?.trim() ? `${s.subject} (new thread)` : `${replySubject(steps[0]?.subject ?? "")} (same thread)`}`}
@@ -197,14 +197,14 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
                 <>
                   {preview.bodies.map((b, n) => (
                     <p key={n} className="whitespace-pre-wrap border-t border-line pt-2 text-[13px]">
-                      <span className="block text-xs text-fg-3">
+                      <span className="block text-xs text-fg-2">
                         Step {n + 1}
                         {n > 0 ? ` · ${waitLabel(steps[n] ?? {})} later` : ""} · Subject: {preview.subjects[n] ?? preview.subject}
                         {n > 0 ? (preview.threaded[n] ? " (same thread)" : " (new thread)") : ""}
                       </span>
                       {b}
                       {"\n\n"}
-                      {channel === "managed" ? <span className="text-fg-3">+ a “reply stop” line and “Sent with OpenOutreach”, added by the sending service.</span> : null}
+                      {channel === "managed" ? <span className="text-fg-2">+ a “reply stop” line and “Sent with OpenOutreach”, added by the sending service.</span> : null}
                     </p>
                   ))}
                 </>
@@ -266,7 +266,7 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
                       ))}
                     </tbody>
                   </table>
-                  <p className="mt-2 text-xs text-fg-3">Replied, bounced and opted out count the step they came after.</p>
+                  <p className="mt-2 text-xs text-fg-2">Replied, bounced and opted out count the step they came after.</p>
                 </Card>
               ) : null}
             </>
@@ -293,7 +293,7 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
                   <Link href={`/app/${slug}/leads/contacts/${i.contact_id}`} className="font-medium hover:underline">
                     {i.vars?.full_name ?? i.email}
                   </Link>
-                  <p className="text-xs text-fg-3">
+                  <p className="text-xs text-fg-2">
                     {i.email}
                     {i.linkedin_url ? (
                       <>
@@ -307,14 +307,14 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
                 </td>
                 <td className="px-4 py-2.5">
                   {i.vars?.company ?? "–"}
-                  {i.vars?.title ? <p className="text-xs text-fg-3">{i.vars.title}</p> : null}
+                  {i.vars?.title ? <p className="text-xs text-fg-2">{i.vars.title}</p> : null}
                 </td>
                 <td className="px-4 py-2.5">
                   <Pill tone={ITEM_TONE[i.status] ?? "neutral"}>{ITEM_STATUS_LABEL[i.status] ?? i.status}</Pill>
                   {i.send_token && i.outcome === "check_sent_folder" ? (
                     <SendCheck slug={slug} itemId={i.id} canEdit={ws.role !== "viewer"} />
                   ) : (
-                    <p className="text-xs text-fg-3">{day(i.replied_at) ?? day(i.emailed_at) ?? outcomeLabel(i.outcome) ?? ""}</p>
+                    <p className="text-xs text-fg-2">{day(i.replied_at) ?? day(i.emailed_at) ?? outcomeLabel(i.outcome) ?? ""}</p>
                   )}
                 </td>
                 {ownChannel ? (
@@ -325,7 +325,7 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
                         <>
                           <p>{p.label}</p>
                           {p.detail || p.next ? (
-                            <p className="text-fg-3">
+                            <p className="text-fg-2">
                               {p.detail}
                               {p.next ? ` on ${day(p.next)}` : ""}
                             </p>

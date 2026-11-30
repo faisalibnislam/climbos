@@ -93,7 +93,7 @@ export function ProfileForm({
       <Card className="grid gap-4 p-5 sm:grid-cols-2">
         <div className="flex flex-col gap-0.5 sm:col-span-2">
           <h2 className="text-[13px] font-medium">Emails you send</h2>
-          <p className="text-xs text-fg-3">Every marketing email needs a sender and a postal address. Journeys, outreach and pages use these.</p>
+          <p className="text-xs text-fg-2">Every marketing email needs a sender and a postal address. Journeys, outreach and pages use these.</p>
         </div>
         {text("sender_name", "Sender name", { hint: `Leave empty to use ${defaultSenderName}.`, maxLength: 120, placeholder: defaultSenderName })}
         <TimeZoneField initial={initial.time_zone} options={timeZones} save={save("time_zone")} disabled={readOnly} />
@@ -108,7 +108,7 @@ export function ProfileForm({
           })}
         </div>
       </Card>
-      {readOnly ? <p className="text-[13px] text-fg-3">You have view access. Ask an owner or editor to make changes.</p> : null}
+      {readOnly ? <p className="text-[13px] text-fg-2">You have view access. Ask an owner or editor to make changes.</p> : null}
     </div>
   );
 }
@@ -121,7 +121,7 @@ function ReadOnlyName({ name }: { name: string }) {
         Business name
       </label>
       <input id={id} defaultValue={name} readOnly aria-readonly="true" className={`${inputClass} bg-surface-2 text-fg-2`} />
-      <span className="text-xs text-fg-3">Only the workspace owner can change the name.</span>
+      <span className="text-xs text-fg-2">Only the workspace owner can change the name.</span>
     </div>
   );
 }

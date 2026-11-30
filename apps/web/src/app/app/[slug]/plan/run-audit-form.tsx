@@ -31,7 +31,7 @@ export function RunAuditForm({ slug, defaultUrl }: { slug: string; defaultUrl: s
         </SubmitButton>
       </div>
       {pending ? (
-        <p className="text-xs text-fg-3">
+        <p className="text-xs text-fg-2">
           Checking pages and speed. This takes about a minute
           {job.state === "waiting" ? "; you can leave this page and we'll notify you." : "."}
         </p>

@@ -139,7 +139,7 @@ function Option({ value, label, description, disabled, textValue }: SelectOption
     <Base.Item value={value} disabled={disabled} label={textValue ?? (typeof label === "string" ? label : undefined)} className={`${itemClass} pr-8`}>
       <span className="flex min-w-0 flex-col gap-0.5">
         <Base.ItemText className="truncate">{label}</Base.ItemText>
-        {description ? <span className="text-xs text-fg-3">{description}</span> : null}
+        {description ? <span className="text-xs text-fg-2">{description}</span> : null}
       </span>
       <Base.ItemIndicator className="absolute right-2 top-1/2 flex -translate-y-1/2 text-sage">
         <Check />

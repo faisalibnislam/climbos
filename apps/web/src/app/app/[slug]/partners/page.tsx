@@ -71,7 +71,7 @@ async function PartnersContent({ params }: { params: Promise<{ slug: string }> }
                     <tr key={p.id} className="group border-b border-line last:border-0 hover:bg-hover">
                       <td className="px-4 py-2.5">
                         <Link href={`/app/${slug}/partners/${p.id}`} className="font-medium hover:underline">{p.name}</Link>
-                        <p className="text-xs text-fg-3">{[label(KIND_LABEL, p.kind), ch ? `${label(NETWORK_LABEL, ch.network)} ${ch.handle}`.trim() : null, p.niche].filter(Boolean).join(" · ")}</p>
+                        <p className="text-xs text-fg-2">{[label(KIND_LABEL, p.kind), ch ? `${label(NETWORK_LABEL, ch.network)} ${ch.handle}`.trim() : null, p.niche].filter(Boolean).join(" · ")}</p>
                       </td>
                       <td className="px-4 py-2.5">
                         {canEdit ? (

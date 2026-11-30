@@ -32,9 +32,9 @@ export function PageSkeleton() {
 export function Stat({ label, value, note, href }: { label: string; value: ReactNode; note?: ReactNode; href?: string }) {
   const body = (
     <>
-      <p className="text-xs font-medium text-fg-3">{label}</p>
+      <p className="text-xs font-medium text-fg-2">{label}</p>
       <p className="text-2xl font-semibold tabular-nums tracking-tight">{value}</p>
-      {note ? <p className="text-xs text-fg-3">{note}</p> : null}
+      {note ? <p className="text-xs text-fg-2">{note}</p> : null}
     </>
   );
   const cls = "flex flex-col gap-1 rounded-lg border border-line bg-surface p-4";

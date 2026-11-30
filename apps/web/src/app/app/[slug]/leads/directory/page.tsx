@@ -69,7 +69,7 @@ async function Content({ params, searchParams }: { params: Promise<{ slug: strin
           Business people from public sources. Add them to your leads with full email and phone
           {left === null ? ", as many as you like." : `: ${left.toLocaleString("en-GB")} more this month.`}
         </p>
-        <p className="text-xs text-fg-3">They join as business contacts without consent, so outreach needs an approved batch that follows the country rules.</p>
+        <p className="text-xs text-fg-2">They join as business contacts without consent, so outreach needs an approved batch that follows the country rules.</p>
       </div>
 
       <form action={base} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4" role="search">
@@ -103,7 +103,7 @@ async function Content({ params, searchParams }: { params: Promise<{ slug: strin
           <DirectoryResults slug={slug} people={result.hits} canAdd={canAdd} />
         )}
       </Card>
-      {!canAdd ? <p className="text-xs text-fg-3">Viewers can search. Ask an owner or editor to add people to the leads.</p> : null}
+      {!canAdd ? <p className="text-xs text-fg-2">Viewers can search. Ask an owner or editor to add people to the leads.</p> : null}
 
       {firstHref || nextHref ? (
         <div className="flex justify-end gap-2">

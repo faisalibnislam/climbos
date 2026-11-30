@@ -128,7 +128,7 @@ async function AccountsContent({ params, searchParams }: Props) {
                 <li key={a.id} className="flex flex-wrap items-center gap-3 py-2.5 text-[13px]">
                   <span className="min-w-0 flex-1">
                     <span className="font-medium">{a.name}</span>
-                    <span className="text-fg-3"> · {PLATFORM_LABEL[a.platform as "meta" | "google"]} · {a.currency}</span>
+                    <span className="text-fg-2"> · {PLATFORM_LABEL[a.platform as "meta" | "google"]} · {a.currency}</span>
                   </span>
                   <Pill tone={a.connection_id ? "good" : "neutral"}>{a.connection_id ? `Connected${connLabel.get(a.connection_id) ? ` as ${connLabel.get(a.connection_id)}` : ""}` : "Not connected"}</Pill>
                   {a.status !== "active" ? <Pill tone="warn">Switched off</Pill> : null}
@@ -136,7 +136,7 @@ async function AccountsContent({ params, searchParams }: Props) {
               ))}
             </ul>
           ) : (
-            <p className="text-[13px] text-fg-3">{meta || google ? "None yet. Connect an account above to add it here." : "None yet."}</p>
+            <p className="text-[13px] text-fg-2">{meta || google ? "None yet. Connect an account above to add it here." : "None yet."}</p>
           )}
         </Card>
       </div>
@@ -193,7 +193,7 @@ function ConnectionCard({ slug, conn, canEdit, added }: { slug: string; conn: Co
           <h2 className="text-[15px]">
             {isMeta ? "Meta" : "Google Ads"} · {label}
           </h2>
-          <p className="text-xs text-fg-3">
+          <p className="text-xs text-fg-2">
             {conn.status === "connected" ? "Connected" : "Needs reconnecting"}
             {expires ? ` · connect again before ${formatDate(expires)} to stay connected` : ""}
           </p>
@@ -208,13 +208,13 @@ function ConnectionCard({ slug, conn, canEdit, added }: { slug: string; conn: Co
               <ConnectedAccountForm key={c.id} slug={slug} connectionId={conn.id} platform={platform} choice={c} pages={pages} />
             ) : (
               <p key={c.id} className="py-2 text-[13px]">
-                {c.name} <span className="text-fg-3">· {c.currency}</span>
+                {c.name} <span className="text-fg-2">· {c.currency}</span>
               </p>
             ),
           )}
         </div>
       ) : !note ? (
-        <p className="text-[13px] text-fg-3">
+        <p className="text-[13px] text-fg-2">
           {isMeta ? "This sign-in can't manage any ad accounts. Connect again and share an ad account." : "This Google account can't reach any Google Ads accounts that can hold campaigns."}
         </p>
       ) : null}
@@ -229,7 +229,7 @@ function ConnectTile({ title, ready, body, href, cta }: { title: string; ready: 
         <p className="text-[13px] font-medium">{title}</p>
         {ready ? null : <Pill>Coming soon</Pill>}
       </div>
-      <p className="text-xs text-fg-3">{ready ? body : "Coming soon."}</p>
+      <p className="text-xs text-fg-2">{ready ? body : "Coming soon."}</p>
       {href ? (
         <a href={href} className={buttonClass("primary", "sm", "w-fit")}>
           {cta}

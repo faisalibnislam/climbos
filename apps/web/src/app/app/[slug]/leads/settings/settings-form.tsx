@@ -41,7 +41,7 @@ export function LeadSettingsForm({ slug, values, isOwner, paidSpent }: { slug: s
 
       <fieldset className="flex flex-col gap-3 rounded-lg border border-line p-4" disabled={!isOwner}>
         <legend className="px-1 text-[13px] font-medium">Paid email lookups</legend>
-        <p className="text-xs text-fg-3">
+        <p className="text-xs text-fg-2">
           Free sources run first. A paid lookup is tried only when they find no checked email, within your monthly cap. {isOwner ? "" : "Only owners can change this."}
         </p>
         <label className="flex items-center gap-2 text-[13px]">

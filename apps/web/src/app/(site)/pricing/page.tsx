@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ButtonLink, Card, Disclosure, Eyebrow, Pill } from "@/components/ui";
 import { IconCheck } from "@/components/icons";
 import { PrimaryCta } from "@/components/site/auth-cta";
-import { PLANS, PRICES_ARE_PLACEHOLDERS, TOPUP_PACKS, formatCredits, formatUsd, type PlanId } from "@/lib/plans";
+import { PLANS, TOPUP_PACKS, formatCredits, type PlanId } from "@/lib/plans";
 
 export const metadata: Metadata = { title: "Pricing", description: "Monthly climbOS plans with credits included. Request a demo to get started." };
 
@@ -15,7 +15,7 @@ const ROWS: { label: string; values: (planId: PlanId, credits: number) => string
   { label: "Leads, pipeline and outreach", values: () => true },
   { label: "Email journeys, landing pages and social calendar", values: () => true },
   { label: "Creators, affiliates and experiments", values: () => true },
-  { label: "AI writing and the weekly strategist", values: (_, c) => (c ? "Included with credits" : "With top-up credits") },
+  { label: "AI writing and the weekly brief", values: (_, c) => (c ? "Included with credits" : "With top-up credits") },
   { label: "Verified emails and paid data", values: (_, c) => (c ? "Included with credits" : "With top-up credits") },
   { label: "Credit top-ups", values: () => true },
   { label: "Team members and approvals", values: () => true },
@@ -40,10 +40,10 @@ export default function Pricing() {
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-14 sm:px-6">
       <div className="flex max-w-3xl flex-col gap-4">
         <Eyebrow>Pricing</Eyebrow>
-        <h1 className="text-3xl">Monthly plans with credits included</h1>
-        <p className="text-lg text-fg-2">
+        <h1 className="text-site-headline">Monthly plans with credits included</h1>
+        <p className="text-body text-fg-2 sm:text-lg">
           Every plan includes the full set of tools. Credits pay for AI work and paid data, such as verified email
-          addresses. Top up whenever you need more.
+          addresses. Top up whenever you need more. We go through prices with you on your demo call.
         </p>
       </div>
 
@@ -53,15 +53,11 @@ export default function Pricing() {
           return (
             <Card key={p.id} className={`flex flex-col gap-3 p-4 ${popular ? "border-leaf shadow-sm" : ""}`}>
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[15px] font-medium">{p.name}</p>
+                <p className="text-title">{p.name}</p>
                 {popular ? <Pill tone="good">Popular</Pill> : null}
               </div>
-              <p className="text-2xl tabular-nums">
-                {formatUsd(p.priceUsd)}
-                <span className="text-xs text-fg-3"> a month</span>
-              </p>
-              <p className="text-[13px] text-fg-2">{p.blurb}</p>
-              <ul className="flex flex-col gap-1 text-[13px]">
+              <p className="text-ui text-fg-2">{p.blurb}</p>
+              <ul className="flex flex-col gap-1 text-ui">
                 <li className="font-medium">{p.monthlyCredits ? `${formatCredits(p.monthlyCredits)} credits a month` : "No credits included"}</li>
                 {p.features.map((f) => (
                   <li key={f} className="text-fg-2">{f}</li>
@@ -82,16 +78,15 @@ export default function Pricing() {
       </div>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-xl">Compare plans</h2>
-        <div className="relative overflow-x-auto rounded-lg border border-line">
-          <table className="w-full min-w-[640px] text-left text-[13px]">
+        <h2 className="text-title">Compare plans</h2>
+        <div className="relative overflow-x-auto rounded-card border border-line">
+          <table className="w-full min-w-[640px] text-left text-ui">
             <thead className="bg-surface-2 text-fg-2">
               <tr>
                 <th scope="col" className="px-4 py-2.5 font-medium">Feature</th>
                 {PLANS.map((p) => (
                   <th key={p.id} scope="col" className="px-3 py-2.5 text-center font-medium">
                     {p.name}
-                    <span className="block text-xs font-normal text-fg-3 tabular-nums">{formatUsd(p.priceUsd)}/mo</span>
                   </th>
                 ))}
               </tr>
@@ -107,7 +102,7 @@ export default function Pricing() {
                         {v === true ? (
                           <span className="inline-flex text-sage"><IconCheck /><span className="sr-only">Included</span></span>
                         ) : v === false ? (
-                          <span className="text-fg-3">—</span>
+                          <span className="text-fg-3">-</span>
                         ) : (
                           v
                         )}
@@ -122,25 +117,25 @@ export default function Pricing() {
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-[15px]">Credit top-ups</h2>
+        <h2 className="text-title">Credit top-ups</h2>
         <ul className="flex flex-wrap gap-2">
           {TOPUP_PACKS.map((t) => (
-            <li key={t.id} className="rounded-sm border border-line px-3 py-1 text-[13px] text-fg-2 hover:border-line-3 hover:text-fg">
-              {t.name} for {formatUsd(t.priceUsd)}
+            <li key={t.id} className="rounded-chip border border-line px-3 py-1 text-ui text-fg-2">
+              {t.name}
             </li>
           ))}
         </ul>
       </section>
 
       <section className="flex max-w-3xl flex-col gap-3">
-        <h2 className="text-xl">Questions</h2>
-        <div className="flex flex-col divide-y divide-line rounded-lg border border-line">
+        <h2 className="text-title">Questions</h2>
+        <div className="flex flex-col divide-y divide-line rounded-card border border-line">
           {FAQ.map((f) => (
             <Disclosure
               key={f.q}
               className="px-4 py-3 hover:bg-hover"
               chevron={false}
-              summaryClassName="justify-between gap-3 text-[14px] font-medium"
+              summaryClassName="justify-between gap-3 text-body font-medium"
               summary={
                 <>
                   {f.q}
@@ -148,7 +143,7 @@ export default function Pricing() {
                 </>
               }
             >
-              <p className="mt-2 text-[13px] leading-relaxed text-fg-2">{f.a}</p>
+              <p className="mt-2 text-ui leading-relaxed text-fg-2">{f.a}</p>
             </Disclosure>
           ))}
         </div>
@@ -156,15 +151,8 @@ export default function Pricing() {
 
       <div className="flex flex-wrap items-center gap-3">
         <PrimaryCta />
-        <p className="text-[13px] text-fg-3">We&apos;ll show you climbOS on your own website.</p>
+        <p className="text-ui text-fg-2">We&apos;ll show you climbOS on your own website.</p>
       </div>
-
-      <p className="text-xs text-fg-3">
-        {PRICES_ARE_PLACEHOLDERS
-          ? "Prices and credit amounts are placeholders while we finalise them with early customers, and will change before launch. "
-          : ""}
-        Prices are in US dollars. Any sales tax or VAT is added to your invoice.
-      </p>
     </div>
   );
 }

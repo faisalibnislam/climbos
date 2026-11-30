@@ -54,7 +54,7 @@ export function HowTo({ slug, item, howTo, mode, canEdit }: { slug: string; item
       <div className="flex flex-col gap-1.5 rounded-md border border-line bg-surface-2 p-3">
         <p className="text-xs font-medium">How to do it</p>
         <ol className="list-decimal pl-4 text-[13px] text-fg-2">{howTo.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
-        <p className="text-[11px] text-fg-3">Written by AI from this item and its evidence only. Check before acting.</p>
+        <p className="text-[11px] text-fg-2">Written by AI from this item and its evidence only. Check before acting.</p>
       </div>
     );
   }

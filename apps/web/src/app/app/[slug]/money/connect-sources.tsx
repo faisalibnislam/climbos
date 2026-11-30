@@ -7,7 +7,7 @@ import { STORE_COMING_SOON_TITLE } from "@/components/store-coming-soon";
 // page; nobody pastes a key. Providers this server can't offer aren't shown.
 export function ConnectSources({ slug, available }: { slug: string; available: CommerceAvailability }) {
   if (!available.shopify && !available.woocommerce && !available.stripe) {
-    return <p className="text-xs text-fg-3">{STORE_COMING_SOON_TITLE}.</p>;
+    return <p className="text-xs text-fg-2">{STORE_COMING_SOON_TITLE}.</p>;
   }
   return (
     <div className="flex flex-col gap-4">
@@ -21,7 +21,7 @@ export function ConnectSources({ slug, available }: { slug: string; available: C
               <input name="shop" required placeholder="yourstore.myshopify.com" autoComplete="off" spellCheck={false} className={inputClass} />
             </label>
             <button type="submit" className={buttonClass("primary", "sm", "w-fit")}>Connect Shopify</button>
-            <p className="text-xs text-fg-3">You approve climbOS in your Shopify admin.</p>
+            <p className="text-xs text-fg-2">You approve climbOS in your Shopify admin.</p>
           </LinkForm>
         ) : null}
         {available.woocommerce ? (
@@ -33,7 +33,7 @@ export function ConnectSources({ slug, available }: { slug: string; available: C
               <input name="site" required placeholder="yourstore.com" autoComplete="off" spellCheck={false} className={inputClass} />
             </label>
             <button type="submit" className={buttonClass("primary", "sm", "w-fit")}>Connect WooCommerce</button>
-            <p className="text-xs text-fg-3">You sign in to WordPress and click Approve.</p>
+            <p className="text-xs text-fg-2">You sign in to WordPress and click Approve.</p>
           </LinkForm>
         ) : null}
         {available.stripe ? (
@@ -43,11 +43,11 @@ export function ConnectSources({ slug, available }: { slug: string; available: C
             <a href={`/api/connections/stripe/start?ws=${encodeURIComponent(slug)}`} className={buttonClass("primary", "sm", "mt-auto w-fit")}>
               Connect Stripe
             </a>
-            <p className="text-xs text-fg-3">You install the climbOS app in your Stripe dashboard.</p>
+            <p className="text-xs text-fg-2">You install the climbOS app in your Stripe dashboard.</p>
           </div>
         ) : null}
       </div>
-      <p className="text-xs text-fg-3">Read-only. climbOS never changes anything in your store, and you can disconnect at any time.</p>
+      <p className="text-xs text-fg-2">Read-only. climbOS never changes anything in your store, and you can disconnect at any time.</p>
     </div>
   );
 }

@@ -94,7 +94,7 @@ async function ExperimentsContent({ params }: { params: Promise<{ slug: string }
                           <Link href={`/app/${slug}/experiments/${r.id}`} className="flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-hover">
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-[13px] font-medium">{r.name}</p>
-                              <p className="truncate text-xs text-fg-3">
+                              <p className="truncate text-xs text-fg-2">
                                 {channelLabel[r.channel] ?? r.channel} · {r.metric_name} · {r.variations.length} versions
                                 {r.started_at ? ` · started ${day(r.started_at)}` : ` · created ${day(r.created_at)}`}
                               </p>
@@ -105,7 +105,7 @@ async function ExperimentsContent({ params }: { params: Promise<{ slug: string }
                                   <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-hover">
                                     <div className="h-full rounded-full bg-leaf" style={{ width: `${Math.round(progress * 100)}%` }} />
                                   </div>
-                                  <span className="tnum w-9 text-right text-xs text-fg-3">{Math.round(progress * 100)}%</span>
+                                  <span className="tnum w-9 text-right text-xs text-fg-2">{Math.round(progress * 100)}%</span>
                                 </div>
                               </Tooltip>
                             ) : null}

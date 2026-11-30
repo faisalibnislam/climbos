@@ -100,7 +100,7 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
             {explained?.output.summary ? (
               <div className="flex flex-col gap-1">
                 <p className="text-[13px] text-fg-2">{explained.output.summary}</p>
-                <p className="text-[11px] text-fg-3">Reworded by AI from the audit. Numbers and evidence are unchanged.</p>
+                <p className="text-[11px] text-fg-2">Reworded by AI from the audit. Numbers and evidence are unchanged.</p>
               </div>
             ) : audit.plan_summary ? <p className="text-[13px] text-fg-2">{audit.plan_summary}</p> : null}
             {canEdit && planItems.length ? (
@@ -111,10 +111,10 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
                 {planItems.map((it) => (
                   <li key={it.id} className={`group border-b border-line last:border-0 ${it.status === "dismissed" ? "opacity-50" : ""}`}>
                     <Disclosure chevron={false} summaryClassName="flex items-center gap-3 px-4 py-3 hover:bg-hover" summary={<>
-                        <span className="tnum w-5 text-xs text-fg-3">{it.rank}</span>
+                        <span className="tnum w-5 text-xs text-fg-2">{it.rank}</span>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[13px] font-medium">{it.title}</p>
-                          <p className="truncate text-xs text-fg-3">
+                          <p className="truncate text-xs text-fg-2">
                             {impactText(it)} · {effortLabel[it.effort]} · {it.confidence} confidence
                           </p>
                         </div>
@@ -145,12 +145,12 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
           <div className="flex flex-col gap-4">
             <Card className="flex flex-col gap-3 p-4">
               <div className="flex items-baseline justify-between">
-                <p className="text-xs text-fg-3">Site health</p>
-                <p className="text-xs text-fg-3">{(audit.stats as { pagesCrawled?: number })?.pagesCrawled ?? 0} pages checked</p>
+                <p className="text-xs text-fg-2">Site health</p>
+                <p className="text-xs text-fg-2">{(audit.stats as { pagesCrawled?: number })?.pagesCrawled ?? 0} pages checked</p>
               </div>
               <div className="flex items-end gap-2">
                 <span className="figure text-[40px] leading-none">{audit.score ?? 0}</span>
-                <span className="pb-1 text-xs text-fg-3">/ 100</span>
+                <span className="pb-1 text-xs text-fg-2">/ 100</span>
               </div>
               <div className="h-1.5 overflow-hidden rounded-full bg-hover">
                 <div className="h-full rounded-full bg-leaf" style={{ width: `${audit.score ?? 0}%` }} />
@@ -188,7 +188,7 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
                         <span className={`mt-1.5 size-2 shrink-0 rounded-full ${sevDot[i.severity]}`} aria-hidden="true" />
                         <span className="min-w-0 flex-1">
                           <span className="block text-[13px]">{i.title}</span>
-                          <span className="text-xs text-fg-3">
+                          <span className="text-xs text-fg-2">
                             {sevLabel[i.severity]} · {i.count === 1 ? "on 1 page" : `on ${i.count} pages`}
                           </span>
                         </span>
@@ -210,7 +210,7 @@ function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-0.5">
       <span className="figure text-[15px]">{value}</span>
-      <span className="text-[11px] text-fg-3">{label}</span>
+      <span className="text-[11px] text-fg-2">{label}</span>
     </div>
   );
 }

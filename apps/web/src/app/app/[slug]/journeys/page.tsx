@@ -58,7 +58,7 @@ async function JourneysContent({ params }: { params: Promise<{ slug: string }> }
         subtitle="Follow-up emails and review requests to people who agreed to hear from you."
       />
       <div className="flex flex-col gap-4 p-6">
-        {journeySendingOn() ? <p className="text-xs text-fg-3">{SENDING_RULE}</p> : <SendingStatus on={false} />}
+        {journeySendingOn() ? <p className="text-xs text-fg-2">{SENDING_RULE}</p> : <SendingStatus on={false} />}
         {canEdit ? (
           <div id="new-journey" className="scroll-mt-4">
             <CreateJourneyForm slug={slug} />
@@ -90,7 +90,7 @@ async function JourneysContent({ params }: { params: Promise<{ slug: string }> }
                     <tr key={j.id} className="border-b border-line last:border-0 hover:bg-hover">
                       <td className="px-4 py-2.5">
                         <Link href={`/app/${slug}/journeys/${j.id}`} className="font-medium hover:underline">{j.name}</Link>
-                        <p className="text-xs text-fg-3">{kindLabel[j.kind] ?? j.kind}</p>
+                        <p className="text-xs text-fg-2">{kindLabel[j.kind] ?? j.kind}</p>
                       </td>
                       <td className="px-4 py-2.5">
                         <div className="flex gap-1">

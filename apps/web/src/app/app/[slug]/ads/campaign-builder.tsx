@@ -174,7 +174,7 @@ export function CampaignBuilder({ slug, accounts, monthlyCap, initial, specialCa
 
         <Card className="flex flex-col gap-3 p-5">
           <h2 className="text-[15px]">Special ad categories</h2>
-          <p className="text-xs text-fg-3">
+          <p className="text-xs text-fg-2">
             Ads platforms have extra rules for these. climbOS can&apos;t run them yet, so answer each one before saving.
           </p>
           {SPECIAL_CATEGORIES.map(([key, question]) => (

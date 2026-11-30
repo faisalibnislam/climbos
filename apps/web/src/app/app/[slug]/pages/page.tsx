@@ -74,7 +74,7 @@ async function PagesContent({ params, searchParams }: Props) {
                           <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ background: p.theme_color }} />
                           <Link href={`/app/${slug}/pages/${p.id}`} className="font-medium hover:underline">{p.title}</Link>
                         </span>
-                        <p className="pl-4.5 text-xs text-fg-3">/p/{slug}/{p.slug}</p>
+                        <p className="pl-4.5 text-xs text-fg-2">/p/{slug}/{p.slug}</p>
                       </td>
                       <td className="px-4 py-2.5">
                         <div className="flex flex-wrap gap-1">

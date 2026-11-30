@@ -46,7 +46,7 @@ async function StatusContent() {
       <div className="flex flex-col gap-6 p-6">
         <Card className="flex flex-col gap-2 p-4">
           <p className="text-[13px] font-medium">Platform API keys</p>
-          <p className="text-xs text-fg-3">
+          <p className="text-xs text-fg-2">
             Saved under <Link href="/admin/keys" className="underline underline-offset-2 hover:text-fg">API keys</Link>, encrypted. Included AI is{" "}
             {aiIncluded ? "on" : "off: customers see that AI is coming soon"}.
           </p>
@@ -68,13 +68,13 @@ async function StatusContent() {
                   <li key={c.id} className="flex flex-col gap-1 border-b border-line px-4 py-3 last:border-0 hover:bg-hover sm:flex-row sm:items-start sm:gap-4">
                     <div className="min-w-0 flex-1">
                       <p className="text-[13px] font-medium">{c.label}</p>
-                      <p className="text-xs text-fg-3">{c.powers}</p>
+                      <p className="text-xs text-fg-2">{c.powers}</p>
                       {c.result.state !== "ok" ? (
                         <p className="mt-1 text-xs text-fg-2">
                           Missing: <span className="font-mono">{c.result.missing.join(", ")}</span>. Customers: {c.whenMissing}
                         </p>
                       ) : null}
-                      {c.result.optionalSet.length ? <p className="mt-1 text-xs text-fg-3">Also set: <span className="font-mono">{c.result.optionalSet.join(", ")}</span></p> : null}
+                      {c.result.optionalSet.length ? <p className="mt-1 text-xs text-fg-2">Also set: <span className="font-mono">{c.result.optionalSet.join(", ")}</span></p> : null}
                     </div>
                     <div className="shrink-0">
                       <Pill tone={TONE[c.result.state]}>{LABEL[c.result.state]}</Pill>

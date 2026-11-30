@@ -53,7 +53,7 @@ async function EmailContent({ params }: { params: Promise<{ id: string }> }) {
         </div>
         {domains.length === 0 ? (
           <Card>
-            <p className="px-4 py-6 text-center text-[13px] text-fg-3">No sending domain yet.</p>
+            <p className="px-4 py-6 text-center text-[13px] text-fg-2">No sending domain yet.</p>
           </Card>
         ) : (
           domains.map((d) => {
@@ -67,7 +67,7 @@ async function EmailContent({ params }: { params: Promise<{ id: string }> }) {
                   </p>
                   <Pill tone={st.tone}>{st.label}</Pill>
                 </div>
-                <p className="text-xs text-fg-3">
+                <p className="text-xs text-fg-2">
                   {d.provider_id ? `Resend id ${d.provider_id}` : "Not registered with Resend yet"}
                   {d.last_checked_at ? ` · Checked ${when(d.last_checked_at)}` : ""}
                 </p>
@@ -112,7 +112,7 @@ async function EmailContent({ params }: { params: Promise<{ id: string }> }) {
       <Card className="flex flex-col gap-3 p-4">
         <div>
           <p className="text-[13px] font-medium">Add a sending domain</p>
-          <p className="text-xs text-fg-3">The customer&apos;s own domain, such as the one their website uses.</p>
+          <p className="text-xs text-fg-2">The customer&apos;s own domain, such as the one their website uses.</p>
         </div>
         <SetupForm action={addWorkspaceDomain} submit="Add domain" pending="Adding…">
           <input type="hidden" name="ws" value={id} />
@@ -120,7 +120,7 @@ async function EmailContent({ params }: { params: Promise<{ id: string }> }) {
             <span className="text-[13px] font-medium">From address</span>
             <div className="flex min-w-0 items-center gap-1">
               <input name="from_local" defaultValue="hello" aria-label="Address before the @" className={`${inputClass.replace("w-full", "w-24")} shrink-0`} autoComplete="off" />
-              <span className="text-fg-3">@</span>
+              <span className="text-fg-2">@</span>
               <input name="domain" placeholder="theirbusiness.com" aria-label="Domain" required className={`${inputClass.replace("w-full", "w-0 flex-1")} min-w-0`} autoComplete="off" inputMode="url" />
             </div>
           </div>

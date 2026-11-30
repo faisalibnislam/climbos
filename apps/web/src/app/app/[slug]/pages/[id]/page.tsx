@@ -120,7 +120,7 @@ async function DetailContent({ params }: { params: Params }) {
             <Card className="flex flex-wrap items-center justify-between gap-2 p-4">
               <div>
                 <p className="text-[13px] font-medium">Delete page</p>
-                <p className="text-xs text-fg-3">Removes the page, its views and its form responses. Contacts it created stay.</p>
+                <p className="text-xs text-fg-2">Removes the page, its views and its form responses. Contacts it created stay.</p>
               </div>
               <DeleteForm slug={slug} id={id} />
             </Card>
@@ -137,7 +137,7 @@ async function DetailContent({ params }: { params: Params }) {
               <Eyebrow>Responses</Eyebrow>
               <p className="figure text-2xl">{(responses ?? 0).toLocaleString("en-GB")}</p>
             </div>
-            <p className="col-span-2 text-xs text-fg-3">
+            <p className="col-span-2 text-xs text-fg-2">
               Views are counted once per visit. No cookies and no IP addresses are kept.
             </p>
           </Card>
@@ -156,13 +156,13 @@ async function DetailContent({ params }: { params: Params }) {
                         <span className="truncate font-medium">{f.name || f.email || f.phone}</span>
                         {r.consent ? <Pill tone="good">Opted in</Pill> : <Pill>No consent</Pill>}
                       </span>
-                      <span className="truncate text-xs text-fg-3">{f.email} · {when(r.created_at)}</span>
+                      <span className="truncate text-xs text-fg-2">{f.email} · {when(r.created_at)}</span>
                     </li>
                   );
                 })}
               </ul>
             ) : (
-              <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-[13px] text-fg-3">
+              <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-[13px] text-fg-2">
                 <IconInbox />
                 No responses yet.
               </div>

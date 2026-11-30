@@ -129,7 +129,7 @@ export function AddPersonForm({ slug, companyId }: { slug: string; companyId: st
       <Field label="LinkedIn (optional)">
         <input name="linkedin_url" type="url" placeholder="https://www.linkedin.com/in/…" className={inputClass} />
       </Field>
-      <p className="text-xs text-fg-3 sm:col-span-2">Added as a business contact who hasn&apos;t agreed to marketing emails yet.</p>
+      <p className="text-xs text-fg-2 sm:col-span-2">Added as a business contact who hasn&apos;t agreed to marketing emails yet.</p>
       <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
         <SubmitButton size="sm" variant="secondary">Add person</SubmitButton>
         <FormMessage state={state} />

@@ -17,7 +17,7 @@ export function RecordDayForm({ slug, id, variations, kind, unit, today }: { slu
         <div className="flex items-end justify-between gap-3">
           <div>
             <h3 className="text-[13px] font-medium">Record a day</h3>
-            <p className="text-xs text-fg-3">New {unit} that day. Saving the same day again replaces it.</p>
+            <p className="text-xs text-fg-2">New {unit} that day. Saving the same day again replaces it.</p>
           </div>
           <DatePicker name="day" defaultValue={today} max={today} required className="w-40" aria-label="Day" />
         </div>
@@ -74,7 +74,7 @@ export function CsvForm({ slug, id, kind }: { slug: string; id: string; kind: "p
         <input type="hidden" name="id" value={id} />
         <div>
           <h3 className="text-[13px] font-medium">Paste from a spreadsheet</h3>
-          <p className="text-xs text-fg-3">One row per day and version: date, version (name or key), units, conversions{kind === "mean" ? ", sum, sum of squares" : ""}. Commas or tabs.</p>
+          <p className="text-xs text-fg-2">One row per day and version: date, version (name or key), units, conversions{kind === "mean" ? ", sum, sum of squares" : ""}. Commas or tabs.</p>
         </div>
         <textarea name="csv" required placeholder={example} className={`${textareaClass} font-mono text-xs`} rows={5} />
         <div className="flex items-center gap-3">
@@ -95,7 +95,7 @@ export function StopForm({ slug, id, running, suggested }: { slug: string; id: s
         <input type="hidden" name="id" value={id} />
         <div>
           <h3 className="text-[13px] font-medium">{running ? "Stop and decide" : "Revise the decision"}</h3>
-          <p className="text-xs text-fg-3">The reasoning goes into the learning ledger, and the strategist reads it when planning what to try next.</p>
+          <p className="text-xs text-fg-2">The reasoning goes into the learning ledger, and the strategist reads it when planning what to try next.</p>
         </div>
         <Field label="Decision">
           <Select

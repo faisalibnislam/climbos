@@ -47,7 +47,7 @@ export function Checkbox({ label, description, className = "", value, ...props }
       {box}
       <span className="min-w-0">
         {label}
-        {description ? <span className="block text-xs text-fg-3">{description}</span> : null}
+        {description ? <span className="block text-xs text-fg-2">{description}</span> : null}
       </span>
     </label>
   );
@@ -129,7 +129,7 @@ export function Radio({
       {dot}
       <span className="min-w-0">
         {label}
-        {description ? <span className="block text-xs text-fg-3">{description}</span> : null}
+        {description ? <span className="block text-xs text-fg-2">{description}</span> : null}
       </span>
     </label>
   );
@@ -179,7 +179,7 @@ export function Switch({
       {sw}
       <span className="min-w-0">
         {label}
-        {description ? <span className="block text-xs text-fg-3">{description}</span> : null}
+        {description ? <span className="block text-xs text-fg-2">{description}</span> : null}
       </span>
     </label>
   );

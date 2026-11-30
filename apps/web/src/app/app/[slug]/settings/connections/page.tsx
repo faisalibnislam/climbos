@@ -114,11 +114,11 @@ async function Content({ params }: { params: Params }) {
                         <span className="text-[13px] font-medium">{r.name}</span>
                         <Tag tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Tag>
                       </span>
-                      <span className="truncate text-xs text-fg-3">
+                      <span className="truncate text-xs text-fg-2">
                         {[r.account, r.does, r.since ? `since ${formatDate(r.since)}` : null].filter(Boolean).join(" · ")}
                       </span>
                     </span>
-                    <span className="flex items-center gap-1 text-xs text-fg-3 group-hover:text-fg">
+                    <span className="flex items-center gap-1 text-xs text-fg-2 group-hover:text-fg">
                       Manage <IconArrowRight />
                     </span>
                   </Link>

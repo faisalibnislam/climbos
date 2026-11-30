@@ -67,7 +67,7 @@ export function ImportFeedbackForm({ slug }: { slug: string }) {
   return (
     <form {...form} className="@container flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
-      <p className="flex items-center gap-1.5 text-xs text-fg-3">
+      <p className="flex items-center gap-1.5 text-xs text-fg-2">
         Paste rows or upload a CSV of reviews, survey answers or tickets. Repeats are skipped.
         <InfoTip label="Which columns?">A header row helps: text (or comment, review), rating, date, source, name, email.</InfoTip>
       </p>

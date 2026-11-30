@@ -59,7 +59,7 @@ async function PlanItemContent({ params }: { params: Promise<{ slug: string; ite
 
         <Card className="flex flex-col gap-3 p-4">
           <p className="text-[13px] text-fg-2">{why}</p>
-          {explained?.output.items[it.key] ? <p className="text-[11px] text-fg-3">Reworded by AI from the audit. Numbers and evidence are unchanged.</p> : null}
+          {explained?.output.items[it.key] ? <p className="text-[11px] text-fg-2">Reworded by AI from the audit. Numbers and evidence are unchanged.</p> : null}
           {it.steps.length ? (
             <div className="flex flex-col gap-1">
               <p className="text-xs font-medium">What to do</p>
@@ -71,7 +71,7 @@ async function PlanItemContent({ params }: { params: Promise<{ slug: string; ite
         </Card>
 
         <Card className="overflow-hidden">
-          <p className="border-b border-line px-4 py-2.5 text-xs font-medium text-fg-2">Evidence <span className="tnum text-fg-3">{it.evidence.length}</span></p>
+          <p className="border-b border-line px-4 py-2.5 text-xs font-medium text-fg-2">Evidence <span className="tnum text-fg-2">{it.evidence.length}</span></p>
           <ul>
             {it.evidence.map((e, i) => (
               <li key={i} className="flex flex-col gap-1.5 border-b border-line px-4 py-3 last:border-0">
@@ -82,11 +82,11 @@ async function PlanItemContent({ params }: { params: Promise<{ slug: string; ite
                 {e.pages?.length ? (
                   <ul className="flex flex-col gap-0.5 pl-1">
                     {e.pages.slice(0, 25).map((p) => (
-                      <li key={p} className="truncate font-mono text-xs text-fg-3">
+                      <li key={p} className="truncate font-mono text-xs text-fg-2">
                         <a href={p} target="_blank" rel="noreferrer" className="hover:text-fg hover:underline">{p}</a>
                       </li>
                     ))}
-                    {e.pages.length > 25 ? <li className="text-xs text-fg-3">and {e.pages.length - 25} more</li> : null}
+                    {e.pages.length > 25 ? <li className="text-xs text-fg-2">and {e.pages.length - 25} more</li> : null}
                   </ul>
                 ) : null}
               </li>
@@ -114,7 +114,7 @@ async function PlanItemContent({ params }: { params: Promise<{ slug: string; ite
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-[11px] text-fg-3">{label}</span>
+      <span className="text-[11px] text-fg-2">{label}</span>
       <span className="break-words text-[13px]">{value}</span>
     </div>
   );

@@ -34,7 +34,7 @@ export default function Demo() {
             </li>
           ))}
         </ul>
-        <p className="text-[13px] text-fg-3">
+        <p className="text-[13px] text-fg-2">
           Already invited? <a href="/sign-in" className="text-fg-2 underline">Sign in</a> with the Google account we invited.
         </p>
       </div>

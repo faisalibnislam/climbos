@@ -115,7 +115,7 @@ export function AccountMenu({ slug, me, credits, showAdmin }: { slug: string; me
             <>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13px] font-medium text-fg">{name}</span>
-                <span className="block truncate text-[11px] text-fg-3">{me.email}</span>
+                <span className="block truncate text-[11px] text-fg-2">{me.email}</span>
               </span>
               <svg width="12" height="12" viewBox="0 0 12 12" className="shrink-0 text-fg-3" aria-hidden="true">
                 <path d="m3.5 4.5 2.5-2 2.5 2M3.5 7.5l2.5 2 2.5-2" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
@@ -139,7 +139,7 @@ export function AccountMenu({ slug, me, credits, showAdmin }: { slug: string; me
             <Avatar person={me} size={32} />
             <div className="min-w-0">
               <p className="truncate text-[13px] font-medium">{name}</p>
-              <p className="truncate text-xs text-fg-3">{me.email}</p>
+              <p className="truncate text-xs text-fg-2">{me.email}</p>
             </div>
           </div>
           <div className="my-1 h-px bg-line" role="separator" />
@@ -149,7 +149,7 @@ export function AccountMenu({ slug, me, credits, showAdmin }: { slug: string; me
             settingsHref(slug, "billing"),
             "Billing",
             <IconCard />,
-            credits === null ? null : <span className="tnum text-xs text-fg-3">{credits.toLocaleString("en-GB")} credits</span>,
+            credits === null ? null : <span className="tnum text-xs text-fg-2">{credits.toLocaleString("en-GB")} credits</span>,
           )}
           {link(settingsHref(slug, "team"), "Team", <IconUsers />)}
           {showAdmin ? link("/admin", "Admin console", <IconShield />) : null}

@@ -48,7 +48,7 @@ const countries = ["United Kingdom", "United States", "Germany", "France", "Spai
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid gap-3 border-b border-line py-4 last:border-0 md:grid-cols-[10rem_1fr] md:items-start">
-      <p className="pt-1.5 text-xs font-medium text-fg-3">{label}</p>
+      <p className="pt-1.5 text-xs font-medium text-fg-2">{label}</p>
       <div className="flex min-w-0 flex-wrap items-start gap-3">{children}</div>
     </div>
   );

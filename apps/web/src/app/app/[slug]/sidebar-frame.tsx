@@ -54,7 +54,7 @@ export function SearchButton() {
       aria-haspopup="dialog"
       className="flex h-8 w-full shrink-0 items-center gap-2 rounded-control border border-line-2 bg-surface px-2.5 text-ui text-fg-2 shadow-xs hover:border-line-3 hover:text-fg"
     >
-      <IconSearch className="text-fg-3" /> <span className="flex-1 text-left">Search</span> <Kbd>⌘K</Kbd>
+      <IconSearch className="text-fg-2" /> <span className="flex-1 text-left">Search</span> <Kbd>⌘K</Kbd>
     </button>
   );
 }

@@ -43,7 +43,7 @@ export function WorkspaceSwitcher({ current, workspaces }: { current: W; workspa
             <>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13px] font-medium">{current.name}</span>
-                <span className="block text-[11px] capitalize text-fg-3">{current.role}</span>
+                <span className="block text-[11px] capitalize text-fg-2">{current.role}</span>
               </span>
               <svg width="12" height="12" viewBox="0 0 12 12" className="text-fg-3" aria-hidden="true">
                 <path d="m3.5 4.5 2.5-2 2.5 2M3.5 7.5l2.5 2 2.5-2" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />

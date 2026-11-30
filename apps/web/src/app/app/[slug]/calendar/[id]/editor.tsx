@@ -152,7 +152,7 @@ export function ContentEditor({
               <Card key={c} className="flex flex-col gap-2 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-[14px]">{r.label}</h3>
-                  <span className={`tnum text-xs ${over ? "font-medium text-red" : "text-fg-3"}`}>
+                  <span className={`tnum text-xs ${over ? "font-medium text-red" : "text-fg-2"}`}>
                     {length.toLocaleString("en")} / {r.maxLength.toLocaleString("en")}
                   </span>
                 </div>
@@ -186,7 +186,7 @@ export function ContentEditor({
                             ) : null}
                           </div>
                           <Tooltip content={m.alt} className="block min-w-0">
-                            <p className="line-clamp-2 text-[11px] text-fg-3">
+                            <p className="line-clamp-2 text-[11px] text-fg-2">
                               {altSent ? (m.alt ? `Alt: ${m.alt}` : "No description") : "Description not sent"}
                             </p>
                           </Tooltip>
@@ -222,7 +222,7 @@ export function ContentEditor({
                     </Button>
                   ) : null}
                 </div>
-                <p className="text-xs text-fg-3">{r.linkNote}</p>
+                <p className="text-xs text-fg-2">{r.linkNote}</p>
               </Card>
             );
           })}
@@ -255,7 +255,7 @@ export function ContentEditor({
                     {w.days.map((d) => DAY_NAMES[d]).join(", ")} at {w.hours.map((h) => `${p2(h)}:00`).join(", ")}
                   </p>
                 ))}
-                <p className="text-xs text-fg-3">{times.note}</p>
+                <p className="text-xs text-fg-2">{times.note}</p>
                 <Button type="button" variant="ghost" size="sm" className="self-start" onClick={suggest}>Use the next one</Button>
               </div>
             ) : null}
@@ -327,7 +327,7 @@ export function ContentEditor({
                   </SubmitButton>
                 ) : null}
               </div>
-              {canRequest && blocked ? <p className="text-xs text-fg-3">Fix the problems in red first.</p> : null}
+              {canRequest && blocked ? <p className="text-xs text-fg-2">Fix the problems in red first.</p> : null}
               <FormMessage state={state} />
             </Card>
           ) : null}

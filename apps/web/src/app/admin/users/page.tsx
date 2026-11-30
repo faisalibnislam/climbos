@@ -57,12 +57,12 @@ async function UsersContent({ searchParams }: { searchParams: SP }) {
                       {u.admin_role ? <Pill tone="info">Staff · {cap(u.admin_role)}</Pill> : null}
                       {u.suspended_at ? <Pill tone="bad">Suspended</Pill> : null}
                     </p>
-                    <p className="truncate text-xs text-fg-3">
+                    <p className="truncate text-xs text-fg-2">
                       {u.email} · Joined {day(u.created_at)} · {u.last_seen_at ? `Last seen ${day(u.last_seen_at)}` : "Not seen yet"}
                     </p>
                   </div>
                   <div className="flex min-w-0 basis-64 flex-wrap gap-1">
-                    {u.workspaces.length === 0 ? <span className="text-xs text-fg-3">No workspaces</span> : null}
+                    {u.workspaces.length === 0 ? <span className="text-xs text-fg-2">No workspaces</span> : null}
                     {u.workspaces.map((w) => (
                       <Link
                         key={w.id}
@@ -70,12 +70,12 @@ async function UsersContent({ searchParams }: { searchParams: SP }) {
                         className="inline-flex h-6 items-center gap-1 rounded-md border border-line px-2 text-xs text-fg-2 hover:border-line-3 hover:bg-surface hover:text-fg"
                         title={`${w.name} (${w.role})`}
                       >
-                        {w.slug} <span className="text-fg-3">· {w.role}</span>
+                        {w.slug} <span className="text-fg-2">· {w.role}</span>
                       </Link>
                     ))}
                   </div>
                   {u.id === meId && !u.suspended_at ? (
-                    <span className="text-xs text-fg-3">This is you</span>
+                    <span className="text-xs text-fg-2">This is you</span>
                   ) : (
                   <ActionForm
                     action={setUserSuspended}

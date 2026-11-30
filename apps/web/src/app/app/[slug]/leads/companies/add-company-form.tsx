@@ -19,7 +19,7 @@ export function AddCompanyForm({ slug }: { slug: string }) {
         <input name="name" required maxLength={200} placeholder="e.g. Smile Dental" className={inputClass} />
       </label>
       <label className={label}>
-        <span>Website <span className="font-normal text-fg-3">(optional)</span></span>
+        <span>Website <span className="font-normal text-fg-2">(optional)</span></span>
         <input name="website" placeholder="website.com" className={inputClass} />
       </label>
       <SubmitButton variant="secondary" icon={<IconPlus />}>Add company</SubmitButton>

@@ -112,7 +112,7 @@ async function Content({ params, searchParams }: { params: Params; searchParams:
               </div>
 
               {network === "instagram" && configured && !conns.length ? (
-                <p className="text-xs text-fg-3">Instagram connects through Facebook: press Connect Facebook above and your linked Instagram accounts appear here.</p>
+                <p className="text-xs text-fg-2">Instagram connects through Facebook: press Connect Facebook above and your linked Instagram accounts appear here.</p>
               ) : null}
 
               {conns.length ? (
@@ -160,7 +160,7 @@ async function Content({ params, searchParams }: { params: Params; searchParams:
           </p>
         </Card>
         ) : (
-          <p className="text-xs text-fg-3">Until these open, you can still plan and approve posts in Content and copy them out by hand.</p>
+          <p className="text-xs text-fg-2">Until these open, you can still plan and approve posts in Content and copy them out by hand.</p>
         )}
       </div>
     </>

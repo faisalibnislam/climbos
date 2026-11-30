@@ -73,7 +73,7 @@ export function DatePicker({
     <div className={`relative min-w-0 ${className}`} data-ui-control="">
       <Popover.Root open={open} onOpenChange={setOpen}>
         <Popover.Trigger ref={trigger} id={id} disabled={disabled} className={triggerClass(size)} data-ui-trigger="" {...aria}>
-          <span className={`min-w-0 flex-1 truncate ${selected ? "tnum" : "text-fg-3"}`}>{selected ? formatDate(selected, locale) : placeholder}</span>
+          <span className={`min-w-0 flex-1 truncate ${selected ? "tnum" : "text-fg-2"}`}>{selected ? formatDate(selected, locale) : placeholder}</span>
           <CalendarGlyph className={triggerIconClass} />
         </Popover.Trigger>
         <Popover.Portal>

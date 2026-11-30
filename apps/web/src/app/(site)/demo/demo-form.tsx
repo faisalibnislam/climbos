@@ -54,7 +54,7 @@ export function DemoForm() {
       <ErrorText>{state?.error}</ErrorText>
       <div className="flex flex-wrap items-center gap-3">
         <SubmitButton className="h-10 px-4 text-sm">Request a demo</SubmitButton>
-        <p className="text-xs text-fg-3">
+        <p className="text-xs text-fg-2">
           We only use these details to contact you about climbOS. See our <a href="/privacy" className="underline">privacy policy</a>.
         </p>
       </div>

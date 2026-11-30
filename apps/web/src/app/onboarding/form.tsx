@@ -55,7 +55,7 @@ export function OnboardingForm({ timeZones }: { timeZones: string[] }) {
                 }`}
               >
                 <span className="text-[13px] font-medium">{m.label}</span>
-                {m.hint ? <span className="text-xs text-fg-3">{m.hint}</span> : null}
+                {m.hint ? <span className="text-xs text-fg-2">{m.hint}</span> : null}
               </button>
             );
           })}

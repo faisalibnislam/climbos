@@ -67,7 +67,7 @@ function B2bOptions({ slug }: { slug: string }) {
           <li key={o.title}>
             <Link href={o.href} className="group flex h-full flex-col gap-1.5 rounded-lg border border-line bg-surface-2 p-3 hover:-translate-y-px hover:border-line-3 hover:bg-surface hover:shadow-sm">
               <span className="flex items-center gap-2 text-[13px] font-medium">
-                <span className="text-fg-3 group-hover:text-fg">{o.icon}</span>
+                <span className="text-fg-2 group-hover:text-fg">{o.icon}</span>
                 {o.title}
                 <IconArrowRight className="ml-auto text-fg-3 opacity-0 transition-opacity group-hover:opacity-100" />
               </span>
@@ -180,7 +180,7 @@ export function FindForm({ model, fundingReady = false }: { params: Promise<{ sl
             <PendingProgress pending stages={JOB_STAGES.lead_search} expectedMs={20_000} title="Finding businesses" />
           </div>
         ) : (
-          <p className="mt-2 text-xs text-fg-3">
+          <p className="mt-2 text-xs text-fg-2">
             {b2b
               ? "Works best for businesses with an office people can visit. climbOS only collects business details, never personal ones."
               : "Free search of public map data from OpenStreetMap and Overture Maps. climbOS only collects business details, never personal ones."}
@@ -198,7 +198,7 @@ export function FindForm({ model, fundingReady = false }: { params: Promise<{ sl
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
               <p className="text-[13px]">
                 <span className="font-medium">{companies.length}</span> in {view?.areas?.length ? listOf(view.areas) : shortPlace(view?.place)}
-                <span className="text-fg-3"> · {withSite} with a website</span>
+                <span className="text-fg-2"> · {withSite} with a website</span>
               </p>
               <div className="flex gap-1.5">
                 <Button type="button" variant="ghost" size="sm" onClick={() => setPicked(new Set(companies.map((_, i) => i)))}>Select all</Button>
@@ -220,12 +220,12 @@ export function FindForm({ model, fundingReady = false }: { params: Promise<{ sl
                     <Checkbox name="company" value={JSON.stringify(c)} checked={picked.has(i)} onCheckedChange={() => toggle(i)} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[13px] font-medium">{c.name}</p>
-                      <p className="truncate text-xs text-fg-3">{[c.category, c.address ?? c.city, licensedOn(c)].filter(Boolean).join(" · ")}</p>
+                      <p className="truncate text-xs text-fg-2">{[c.category, c.address ?? c.city, licensedOn(c)].filter(Boolean).join(" · ")}</p>
                     </div>
                     {c.website ? (
                       <span className="hidden items-center gap-1 text-xs text-fg-2 sm:flex"><IconGlobe width={12} height={12} /> {c.domain ?? "website"}</span>
                     ) : (
-                      <span className="hidden text-xs text-fg-3 sm:inline">No website</span>
+                      <span className="hidden text-xs text-fg-2 sm:inline">No website</span>
                     )}
                   </label>
                 </li>
@@ -233,7 +233,7 @@ export function FindForm({ model, fundingReady = false }: { params: Promise<{ sl
             </ul>
           </form>
           {view?.attributions?.length ? (
-            <div className="flex flex-col gap-0.5 px-4 py-2 text-[11px] text-fg-3">
+            <div className="flex flex-col gap-0.5 px-4 py-2 text-[11px] text-fg-2">
               {view.attributions.map((a) => <p key={a}>{a}</p>)}
             </div>
           ) : null}

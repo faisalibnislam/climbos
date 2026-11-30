@@ -36,13 +36,13 @@ export function CreateJourneyForm({ slug }: { slug: string }) {
             />
           </label>
           <label className="flex min-w-0 flex-1 basis-48 flex-col gap-1 sm:max-w-64">
-            <span className="text-xs font-medium text-fg-2">Name <span className="font-normal text-fg-3">(optional)</span></span>
+            <span className="text-xs font-medium text-fg-2">Name <span className="font-normal text-fg-2">(optional)</span></span>
             <input name="name" placeholder="e.g. New customer welcome" className={inputClass} />
           </label>
           <SubmitButton variant="secondary" icon={<IconPlus />}>New journey</SubmitButton>
           <FormMessage state={state} />
         </div>
-        {hint ? <p className="text-xs text-fg-3">{hint}</p> : null}
+        {hint ? <p className="text-xs text-fg-2">{hint}</p> : null}
       </form>
     </Card>
   );

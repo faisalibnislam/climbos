@@ -44,9 +44,9 @@ function Person({ slug, p, canEdit }: { slug: string; p: OutreachPerson; canEdit
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="min-w-0 text-fg">
           <span className="font-medium">{p.name}</span>
-          <span className="text-fg-3"> · {p.email}{p.company ? ` · ${p.company}` : ""}</span>
+          <span className="text-fg-2"> · {p.email}{p.company ? ` · ${p.company}` : ""}</span>
         </p>
-        {p.sendAfter ? <span className="text-fg-3">Goes on {new Date(p.sendAfter).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })}</span> : null}
+        {p.sendAfter ? <span className="text-fg-2">Goes on {new Date(p.sendAfter).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })}</span> : null}
       </div>
       {editing ? (
         <form
@@ -69,7 +69,7 @@ function Person({ slug, p, canEdit }: { slug: string; p: OutreachPerson; canEdit
         <>
           <p className="font-medium text-fg">{p.subject}</p>
           <p className="whitespace-pre-wrap text-fg-2">{p.body}</p>
-          {!p.own ? <p className="text-fg-3">From the batch template.</p> : null}
+          {!p.own ? <p className="text-fg-2">From the batch template.</p> : null}
           {canEdit ? (
             <div className="flex gap-3 pt-0.5">
               <button type="button" onClick={() => setEditing(true)} className="font-medium text-sage hover:text-fg">

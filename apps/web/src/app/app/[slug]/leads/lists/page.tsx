@@ -99,7 +99,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
                       <Link href={`${base}/companies?list=${l.id}`} className="truncate text-[13px] font-medium hover:underline">{l.name}</Link>
                       <Pill tone={picked ? "neutral" : "info"}>{picked ? "Picked by hand" : "Updates itself"}</Pill>
                     </div>
-                    <p className="truncate text-xs text-fg-3">
+                    <p className="truncate text-xs text-fg-2">
                       {picked ? `${n} ${n === 1 ? "company" : "companies"}` : describe((l.filters ?? {}) as Record<string, unknown>)} · made {formatDate(l.created_at)}
                     </p>
                   </div>
@@ -120,7 +120,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
           </ul>
         </Card>
       )}
-      <p className="text-xs text-fg-3">Deleting a list keeps its companies.</p>
+      <p className="text-xs text-fg-2">Deleting a list keeps its companies.</p>
     </div>
   );
 }

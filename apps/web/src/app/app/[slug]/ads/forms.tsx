@@ -146,14 +146,14 @@ export function ConnectedAccountForm({
       <input type="hidden" name="external_account_id" value={choice.id} />
       <p className="text-[13px]">
         <span className="font-medium">{choice.name}</span>
-        <span className="text-fg-3">
+        <span className="text-fg-2">
           {" "}
           · {choice.id} · {choice.currency || "unknown currency"}
           {choice.via ? ` · through manager ${choice.via}` : ""}
         </span>
       </p>
       {choice.blocked ? (
-        <p className="text-xs text-fg-3">{choice.blocked}</p>
+        <p className="text-xs text-fg-2">{choice.blocked}</p>
       ) : (
         <>
           {platform === "meta" ? (

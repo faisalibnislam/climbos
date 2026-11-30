@@ -29,7 +29,7 @@ export function AddPartnerForm({ slug }: { slug: string }) {
           <Select name="network" defaultValue="instagram" options={Object.entries(NETWORK_LABEL).map(([value, label]) => ({ value, label }))} />
         </label>
         <label className="flex w-[calc(50%-4px)] flex-col gap-1 sm:w-40">
-          <span className={labelText}>Handle <span className="font-normal text-fg-3">(optional)</span></span>
+          <span className={labelText}>Handle <span className="font-normal text-fg-2">(optional)</span></span>
           <input name="handle" placeholder="@handle" className={inputClass} />
         </label>
         <label className="flex w-[calc(50%-4px)] flex-col gap-1 sm:w-32">

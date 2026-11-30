@@ -133,7 +133,7 @@ async function CampaignContent({ params, searchParams }: Props) {
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex flex-col gap-1">
                 <h2 className="text-[15px]">Spend</h2>
-                <p className="text-xs text-fg-3">
+                <p className="text-xs text-fg-2">
                   {formatMoney(c.daily_budget_minor, c.currency)} a day
                   {c.platform_budget_minor != null && c.platform_budget_minor !== c.daily_budget_minor ? ` (platform still at ${formatMoney(c.platform_budget_minor, c.currency)}, updating)` : ""}
                   {c.spend_synced_at ? ` · synced ${new Date(c.spend_synced_at).toLocaleString("en-GB")}` : ""}
@@ -207,7 +207,7 @@ async function CampaignContent({ params, searchParams }: Props) {
             {c.creatives.map((cr, i) => (
               <p key={i} className="text-fg-2">Ad {i + 1}: {cr.headlines.join(" · ")}</p>
             ))}
-            <p className="text-fg-3">A launched campaign can&apos;t be edited. Pause it and build a new one to change the ads or audience.</p>
+            <p className="text-fg-2">A launched campaign can&apos;t be edited. Pause it and build a new one to change the ads or audience.</p>
           </Card>
         ) : null}
 

@@ -59,7 +59,7 @@ async function SettingsContent({ params }: { params: Promise<{ slug: string }> }
         />
         <Card className="mt-6 flex max-w-2xl flex-col gap-1 p-4">
           <h2 className="text-[13px] font-medium">AI</h2>
-          <p className="text-xs text-fg-3">
+          <p className="text-xs text-fg-2">
             {ai.access.kind === "own"
               ? `AI runs on your own ${ai.access.label} key, so it uses no credits.`
               : ai.access.kind === "included"

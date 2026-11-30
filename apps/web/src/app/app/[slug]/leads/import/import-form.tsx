@@ -116,7 +116,7 @@ export function ImportForm({ slug }: { slug: string }) {
 
       {file ? (
         <div className="flex flex-col gap-3">
-          <p className="text-xs text-fg-3">Match each column to a field. Columns left on &quot;Skip&quot; aren&apos;t imported.</p>
+          <p className="text-xs text-fg-2">Match each column to a field. Columns left on &quot;Skip&quot; aren&apos;t imported.</p>
           <div className="overflow-x-auto rounded-lg border border-line">
             <table className="w-full min-w-[560px] text-[13px]">
               <thead>
@@ -145,7 +145,7 @@ export function ImportForm({ slug }: { slug: string }) {
                         options={[{ value: "", label: "Skip" }, ...fields.map((f) => ({ value: f, label: FIELD_LABEL[f] ?? f }))]}
                       />
                     </td>
-                    <td className="max-w-64 truncate px-3 py-2 text-xs text-fg-3">{file.rows.slice(1, 4).map((r) => r[i]).filter(Boolean).join(" · ")}</td>
+                    <td className="max-w-64 truncate px-3 py-2 text-xs text-fg-2">{file.rows.slice(1, 4).map((r) => r[i]).filter(Boolean).join(" · ")}</td>
                   </tr>
                 ))}
               </tbody>
@@ -168,7 +168,7 @@ export function ImportForm({ slug }: { slug: string }) {
                     <Radio key={value} value={value} label={label} description={hint} />
                   ))}
                 </RadioGroup>
-                <p className="text-xs text-fg-3">Anyone with a personal email address (like Gmail or Outlook) is saved as a consumer.</p>
+                <p className="text-xs text-fg-2">Anyone with a personal email address (like Gmail or Outlook) is saved as a consumer.</p>
               </fieldset>
               <p className={`rounded-md px-3 py-2 text-xs ${consentMapped ? "bg-blue-soft text-blue" : "bg-amber-soft text-amber"}`}>
                 {consentMapped
@@ -180,7 +180,7 @@ export function ImportForm({ slug }: { slug: string }) {
                   <Checkbox name="attested" checked={attested} onCheckedChange={setAttested} className="mt-0.5" />
                   <span>
                     {IMPORT_ATTESTATION}
-                    <span className="block text-xs text-fg-3">
+                    <span className="block text-xs text-fg-2">
                       {contactKind === "consumer"
                         ? "Needed to import consumers. We keep a record of this with the import."
                         : "If you don't tick this, people are imported with no consent and can't get marketing emails until they opt in. We keep a record of this with the import."}
@@ -192,7 +192,7 @@ export function ImportForm({ slug }: { slug: string }) {
           ) : null}
           <div className="flex items-center gap-3">
             <SubmitButton pendingLabel="Importing…">{`Import ${kind}`}</SubmitButton>
-            <span className="text-xs text-fg-3">{file.name}</span>
+            <span className="text-xs text-fg-2">{file.name}</span>
           </div>
         </div>
       ) : null}
@@ -207,7 +207,7 @@ export function ImportForm({ slug }: { slug: string }) {
             </p>
           ) : null}
           {state.freeMailConsumers ? (
-            <p className="text-xs text-fg-3">{plural(state.freeMailConsumers, "person has", "people have")} a personal email address, so they were saved as consumers.</p>
+            <p className="text-xs text-fg-2">{plural(state.freeMailConsumers, "person has", "people have")} a personal email address, so they were saved as consumers.</p>
           ) : null}
           {state.requestId ? <ImportJob key={state.requestId} requestId={state.requestId} /> : null}
           {state.skipped?.length ? (

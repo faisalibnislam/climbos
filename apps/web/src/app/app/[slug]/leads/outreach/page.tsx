@@ -195,10 +195,10 @@ async function Content({ params, searchParams }: Props) {
               ) : null}
             </div>
           ) : sending.mode === "managed" && connectLinks.length ? (
-            <p className="text-xs text-fg-3">The workspace owner can connect their own mailbox instead.</p>
+            <p className="text-xs text-fg-2">The workspace owner can connect their own mailbox instead.</p>
           ) : null}
           {sending.mode === "own" && connectLinks.length ? (
-            <p className="text-xs text-fg-3">Batches only go out the way they were approved. Switching mailboxes holds the ones approved for this one.</p>
+            <p className="text-xs text-fg-2">Batches only go out the way they were approved. Switching mailboxes holds the ones approved for this one.</p>
           ) : null}
         </Card>
 

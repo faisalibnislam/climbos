@@ -124,7 +124,7 @@ async function DirectoryContent() {
           <h2 className="text-[15px]">Recent jobs</h2>
           <Card className="overflow-hidden">
             {o.jobs.length === 0 ? (
-              <p className="px-4 py-6 text-center text-[13px] text-fg-3">Imports and enrichment runs show here.</p>
+              <p className="px-4 py-6 text-center text-[13px] text-fg-2">Imports and enrichment runs show here.</p>
             ) : (
               <ul>
                 {o.jobs.map((j) => (
@@ -133,7 +133,7 @@ async function DirectoryContent() {
               </ul>
             )}
           </Card>
-          <p className="text-xs text-fg-3">
+          <p className="text-xs text-fg-2">
             Jobs run on the background worker one at a time. The worker needs SUPABASE_URL and SUPABASE_SECRET_KEY to read uploads, a Serper or Brave Search
             key (API keys) for LinkedIn lookups, and REACHER_URL for mailbox checks.
           </p>
@@ -154,7 +154,7 @@ function DatasetRow({ d, owner, job }: { d: AdminDataset; owner: boolean; job?: 
           <Pill tone={s.tone}>{s.label}{pct !== null && d.status === "importing" ? ` · ${pct}%` : ""}</Pill>
           {!d.keep_blocked ? <Pill>Blocked people not stored</Pill> : null}
         </p>
-        <p className="text-xs text-fg-3">
+        <p className="text-xs text-fg-2">
           {d.filename ?? "CSV"} · {mb(d.file_bytes)} · added {day(d.created_at)}
           {d.created_by_email ? ` by ${d.created_by_email}` : ""}
           {d.imported_at ? ` · imported ${when(d.imported_at)}` : ""}
@@ -163,8 +163,8 @@ function DatasetRow({ d, owner, job }: { d: AdminDataset; owner: boolean; job?: 
           {num(d.rows_read)} rows read · {num(d.rows_imported)} new people · {num(d.rows_merged)} duplicates merged · {num(d.rows_blocked)} region-blocked ·{" "}
           {num(d.rows_invalid)} invalid{d.rows_suppressed ? ` · ${num(d.rows_suppressed)} suppressed` : ""}
         </p>
-        {d.source ? <p className="mt-1 whitespace-pre-line text-xs text-fg-2"><span className="text-fg-3">Source:</span> {d.source}</p> : null}
-        {d.licence ? <p className="whitespace-pre-line text-xs text-fg-2"><span className="text-fg-3">Licence:</span> {d.licence}</p> : null}
+        {d.source ? <p className="mt-1 whitespace-pre-line text-xs text-fg-2"><span className="text-fg-2">Source:</span> {d.source}</p> : null}
+        {d.licence ? <p className="whitespace-pre-line text-xs text-fg-2"><span className="text-fg-2">Licence:</span> {d.licence}</p> : null}
         {d.error ? <p className="mt-1 text-xs text-red">{d.error}</p> : null}
       </div>
       <div className="flex shrink-0 flex-wrap items-start gap-2">
@@ -233,7 +233,7 @@ function JobRow({ j }: { j: AdminDirectoryJob }) {
           <span className="text-fg-2">{j.dataset_name ?? (j.kind === "directory_enrich" ? "Whole directory" : "Deleted dataset")}</span>
         </p>
         <p className="text-xs tabular-nums text-fg-2">{summary}</p>
-        <p className="text-xs text-fg-3">
+        <p className="text-xs text-fg-2">
           {when(j.created_at)}
           {j.requested_by_email ? ` · ${j.requested_by_email}` : ""}
           {j.attempts > 1 ? ` · attempt ${j.attempts}` : ""}

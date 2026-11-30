@@ -59,7 +59,7 @@ async function Account() {
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-[13px] text-fg-2">{user.email}</span>
-        {role ? <span className="text-[11px] text-fg-3">{cap(role)}</span> : null}
+        {role ? <span className="text-[11px] text-fg-2">{cap(role)}</span> : null}
       </span>
       <form action="/auth/sign-out" method="post">
         <Tooltip content="Sign out">

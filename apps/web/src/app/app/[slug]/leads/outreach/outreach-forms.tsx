@@ -48,7 +48,7 @@ export function OutreachSettingsForm({ slug, values, isOwner }: { slug: string; 
           <Checkbox name="paused" defaultChecked={values.paused} disabled={!isOwner} className="mt-0.5" />
           <span>
             Pause outreach
-            <span className="block text-xs text-fg-3">
+            <span className="block text-xs text-fg-2">
               {values.managed
                 ? "No one new is emailed. People already started still get their follow-ups unless you cancel the batch."
                 : "Nothing is sent from your mailbox until you switch this off."}
@@ -62,7 +62,7 @@ export function OutreachSettingsForm({ slug, values, isOwner }: { slug: string; 
           <Status state={state} />
         </div>
       ) : (
-        <p className="text-xs text-fg-3">Only the workspace owner can change these.</p>
+        <p className="text-xs text-fg-2">Only the workspace owner can change these.</p>
       )}
     </form>
   );
@@ -99,7 +99,7 @@ export function NewBatchForm({ slug, lists }: { slug: string; lists: { id: strin
       <label className="flex items-center gap-2 text-[13px]">
         <Checkbox name="include_unverified" /> Include people whose email isn&apos;t verified yet (more bounces, which hurt deliverability)
       </label>
-      <p className="text-xs text-fg-3">
+      <p className="text-xs text-fg-2">
         Up to 500 business contacts from the list. Skips unsubscribed, do-not-contact and recently emailed people.
       </p>
       <div className="flex items-center gap-3">
@@ -169,7 +169,7 @@ export function StepsForm({ slug, batchId, values }: { slug: string; batchId: st
           Add a follow-up
         </Button>
       ) : null}
-      <p className="text-xs text-fg-3">
+      <p className="text-xs text-fg-2">
         Variables, in subjects and messages: {OUTREACH_VARIABLES.map((v) => `{{${v}}}`).join(", ")}. Add a fallback for people without one: {"{{first_name|there}}"}. Each
         person stops getting follow-ups as soon as they reply, bounce, unsubscribe or go on your do-not-contact list. Follow-ups go out on weekdays, 08:00 to 18:00 where your
         business is.
@@ -185,7 +185,7 @@ export function StepsForm({ slug, batchId, values }: { slug: string; batchId: st
 /** Stops one person's follow-ups (approved batches). */
 export function StopRecipientButton({ slug, itemId }: { slug: string; itemId: string }) {
   const { state, pending, form } = useActionForm<FormState>(stopRecipient);
-  if (state?.ok) return <span className="text-xs text-fg-3">{state.ok}</span>;
+  if (state?.ok) return <span className="text-xs text-fg-2">{state.ok}</span>;
   return (
     <form {...form} className="flex flex-col items-end gap-1">
       <input type="hidden" name="slug" value={slug} />

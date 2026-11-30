@@ -24,7 +24,7 @@ export function NotificationPrefsTable({ initial }: { initial: NotificationPrefs
               <p className="flex flex-wrap items-center gap-2 text-[13px] font-medium">
                 {c.label} {c.soon ? <Tag>Coming soon</Tag> : null}
               </p>
-              <p className="text-xs text-fg-3">{c.hint}</p>
+              <p className="text-xs text-fg-2">{c.hint}</p>
             </div>
             <PrefSwitch category={c.id} channel="email" label={`${c.label} by email`} initial={prefFor(initial, c.id, "email")} />
             <PrefSwitch category={c.id} channel="push" label={`${c.label} by push`} initial={prefFor(initial, c.id, "push")} />

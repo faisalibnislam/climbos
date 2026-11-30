@@ -237,7 +237,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
                           </Tooltip>
                         ) : null}
                       </span>
-                      <p className="text-xs text-fg-3">{[c.category, c.city, c.domain].filter(Boolean).join(" · ")}</p>
+                      <p className="text-xs text-fg-2">{[c.category, c.city, c.domain].filter(Boolean).join(" · ")}</p>
                     </td>
                     <td className="px-4 py-2.5">{score === null ? <span className="text-xs text-fg-3">–</span> : <Pill tone={scoreTone(score)}><span className="tnum">{score}</span></Pill>}</td>
                     <td className="px-4 py-2.5 text-xs text-fg-2">{c.email ?? c.phone ?? "–"}</td>

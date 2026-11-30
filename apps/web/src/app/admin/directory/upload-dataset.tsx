@@ -163,7 +163,7 @@ export function UploadDataset() {
                 {picked.headers.map((h, i) => (
                   <tr key={i} className="border-t border-line">
                     <td className="px-3 py-1.5">{h || `Column ${i + 1}`}</td>
-                    <td className="max-w-56 truncate px-3 py-1.5 text-fg-3">{picked.sample[i] ?? ""}</td>
+                    <td className="max-w-56 truncate px-3 py-1.5 text-fg-2">{picked.sample[i] ?? ""}</td>
                     <td className="px-3 py-1.5">
                       <Select
                         value={mapping[String(i)] ?? "extra"}

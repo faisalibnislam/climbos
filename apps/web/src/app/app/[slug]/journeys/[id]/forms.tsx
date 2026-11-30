@@ -93,7 +93,7 @@ export function StepForm({ slug, step, locked }: { slug: string; step: StepValue
       <input type="hidden" name="step_id" value={step.id} />
       <fieldset disabled={locked} className="contents">
         <div className="flex flex-wrap items-end gap-2">
-          <label className="flex flex-col gap-1 text-xs text-fg-3">
+          <label className="flex flex-col gap-1 text-xs text-fg-2">
             Wait
             <div className="flex gap-1">
               <NumberInput name="wait" min={0} step="any" defaultValue={inDays ? step.wait_hours / 24 : step.wait_hours} disabled={locked} className="w-20" aria-label="Wait" />
@@ -110,7 +110,7 @@ export function StepForm({ slug, step, locked }: { slug: string; step: StepValue
               />
             </div>
           </label>
-          <label className="flex flex-col gap-1 text-xs text-fg-3">
+          <label className="flex flex-col gap-1 text-xs text-fg-2">
             Send
             <Select
               name="condition"
@@ -130,7 +130,7 @@ export function StepForm({ slug, step, locked }: { slug: string; step: StepValue
         <textarea ref={body} name="body" defaultValue={toFriendly(step.body)} rows={7} maxLength={10000} className={`${textareaClass} text-[13px]`} aria-label="Message" />
         {!locked ? (
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Add a personal detail">
-            <span className="text-xs text-fg-3">Add:</span>
+            <span className="text-xs text-fg-2">Add:</span>
             {PERSONAL_DETAILS.map((d) => (
               <Tooltip key={d.token} content={`Adds ${d.label.toLowerCase()} where your cursor is`}>
                 <button
@@ -144,7 +144,7 @@ export function StepForm({ slug, step, locked }: { slug: string; step: StepValue
             ))}
           </div>
         ) : null}
-        <p className="text-xs text-fg-3">Personal details are filled in for each person, as in the preview. Your address and an unsubscribe link are added at the bottom for you.</p>
+        <p className="text-xs text-fg-2">Personal details are filled in for each person, as in the preview. Your address and an unsubscribe link are added at the bottom for you.</p>
         <div className="flex items-center gap-2">
           <SubmitButton variant="secondary" size="sm" disabled={locked}>Save step</SubmitButton>
           <FormMessage state={state} />

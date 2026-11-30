@@ -137,7 +137,7 @@ export function MediaField({
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[13px] font-medium">Images and videos</span>
-        <span className="tnum text-xs text-fg-3">{items.length} / {MAX_MEDIA}</span>
+        <span className="tnum text-xs text-fg-2">{items.length} / {MAX_MEDIA}</span>
       </div>
 
       {items.map((m, i) => {
@@ -160,7 +160,7 @@ export function MediaField({
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <p className="truncate text-xs text-fg-2">{isStorageRef(m.ref) ? "Uploaded file" : m.ref}</p>
-                <p className="text-xs text-fg-3">{describe(m)}</p>
+                <p className="text-xs text-fg-2">{describe(m)}</p>
               </div>
               <div className="flex shrink-0 gap-0.5">
                 <Button type="button" variant="ghost" size="sm" disabled={disabled || i === 0} onClick={() => move(i, -1)} aria-label="Move up">↑</Button>
@@ -174,7 +174,7 @@ export function MediaField({
               <span className="flex items-center justify-between text-xs text-fg-2">
                 Description (alt text)
                 {limit ? (
-                  <span className={`tnum ${over ? "font-medium text-red" : "text-fg-3"}`}>
+                  <span className={`tnum ${over ? "font-medium text-red" : "text-fg-2"}`}>
                     {m.alt.length.toLocaleString("en")} / {limit.limit.toLocaleString("en")} ({RULES[limit.network].label})
                   </span>
                 ) : null}
@@ -189,7 +189,7 @@ export function MediaField({
               />
             </label>
             {skipped.length ? (
-              <p className="text-xs text-fg-3">{skipped.map((c) => RULES[c].label).join(", ")} {skipped.length === 1 ? "doesn't" : "don't"} take descriptions for videos.</p>
+              <p className="text-xs text-fg-2">{skipped.map((c) => RULES[c].label).join(", ")} {skipped.length === 1 ? "doesn't" : "don't"} take descriptions for videos.</p>
             ) : null}
           </div>
         );
@@ -208,7 +208,7 @@ export function MediaField({
           onFiles={(files) => void upload(files)}
           className="min-w-0 flex-1"
         />
-        {busy ? <span className="text-xs text-fg-3">{busy}</span> : null}
+        {busy ? <span className="text-xs text-fg-2">{busy}</span> : null}
       </div>
       <Field label="Or add a link" hint="An https:// link to an image or video.">
         <div className="flex gap-2">

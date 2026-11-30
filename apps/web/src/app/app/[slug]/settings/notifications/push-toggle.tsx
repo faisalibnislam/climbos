@@ -98,7 +98,7 @@ export function PushToggle({ slug, publicKey }: { slug: string; publicKey: strin
         ) : status === "off" ? (
           <Button size="sm" disabled={busy} onClick={turnOn}>Turn on browser notifications</Button>
         ) : null}
-        <span className="text-xs text-fg-3">
+        <span className="text-xs text-fg-2">
           {status === "checking"
             ? "Checking this browser…"
             : status === "unsupported"

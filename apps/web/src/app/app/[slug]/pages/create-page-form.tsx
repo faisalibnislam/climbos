@@ -33,7 +33,7 @@ export function CreatePageForm({ slug }: { slug: string }) {
                 <span aria-hidden="true" className="size-3 rounded-full ring-1 ring-black/10" style={{ background: t.theme }} />
                 {t.label}
               </span>
-              <span className="text-xs text-fg-3">{t.hint}</span>
+              <span className="text-xs text-fg-2">{t.hint}</span>
             </label>
           ))}
           </div>

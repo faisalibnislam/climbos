@@ -66,7 +66,7 @@ export async function PublishStatus({ slug, itemId, workspaceId, channels, publi
                   <Pill tone="bad">Failed</Pill>
                 )}
               </span>
-              <span className="flex items-center gap-3 text-xs text-fg-3">
+              <span className="flex items-center gap-3 text-xs text-fg-2">
                 {a ? <span>{when(a.attempted_at, tz)}{a.attempt_count > 1 ? ` · ${a.attempt_count} tries` : ""}</span> : null}
                 {a?.platform_url ? (
                   <a href={a.platform_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-0.5 text-fg-2 hover:text-fg">

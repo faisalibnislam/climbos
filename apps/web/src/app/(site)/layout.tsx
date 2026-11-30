@@ -26,7 +26,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
       </header>
       <main className="flex-1">{children}</main>
       <footer className="border-t border-line">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-[13px] text-fg-3 sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-[13px] text-fg-2 sm:px-6">
           <p>Open source under AGPL-3.0. Hosted at climbos.app.</p>
           <div className="flex gap-1">
             {[["/privacy", "Privacy"], ["/terms", "Terms"], ["https://github.com/faisalibnislam/climbos", "Source code"]].map(([href, label]) => (

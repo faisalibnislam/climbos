@@ -141,7 +141,7 @@ async function MoneyContent({ params, searchParams }: Props) {
                   <span className="grid size-9 place-items-center rounded-md border border-line bg-surface-2"><IconCoins /></span>
                   <div className="min-w-0 flex-1">
                     <p className="text-[13px] font-medium">{PROVIDER_LABELS[c.provider as keyof typeof PROVIDER_LABELS]} · {c.account_label}</p>
-                    <p className="text-xs text-fg-3">
+                    <p className="text-xs text-fg-2">
                       {s.sync
                         ? `Synced ${formatDateTime(s.sync.at)} · ${s.sync.orders.toLocaleString("en-GB")} orders, ${s.sync.products.toLocaleString("en-GB")} products, ${s.sync.customers.toLocaleString("en-GB")} customers${s.currency ? ` · ${s.currency}` : ""}`
                         : "Not synced yet"}
@@ -157,7 +157,7 @@ async function MoneyContent({ params, searchParams }: Props) {
               {canEdit ? (
                 <ConnectSources slug={slug} available={available} />
               ) : (
-                <p className="text-xs text-fg-3">{commerce.length ? "Only owners and editors can connect or sync sources." : "No store or Stripe account is connected yet. Ask an owner or editor to connect one."}</p>
+                <p className="text-xs text-fg-2">{commerce.length ? "Only owners and editors can connect or sync sources." : "No store or Stripe account is connected yet. Ask an owner or editor to connect one."}</p>
               )}
             </div>
           </Card>
@@ -184,17 +184,17 @@ async function MoneyContent({ params, searchParams }: Props) {
                     <Card key={id} interactive className="flex flex-col gap-2 p-4">
                       <div className="flex items-center justify-between gap-2">
                         <Tooltip content={def.description}>
-                          <span className="text-xs text-fg-3">{def.label}</span>
+                          <span className="text-xs text-fg-2">{def.label}</span>
                         </Tooltip>
                         {cmp.change !== null ? <Pill tone={cmp.better === null ? "neutral" : cmp.better ? "good" : "bad"}>{formatChange(cmp.change)}</Pill> : null}
                       </div>
-                      <span className={`figure text-[26px] leading-none ${res.value === null ? "text-fg-3" : ""}`}>{formatValue(res.value, def.unit, currency, true)}</span>
+                      <span className={`figure text-[26px] leading-none ${res.value === null ? "text-fg-2" : ""}`}>{formatValue(res.value, def.unit, currency, true)}</span>
                       {res.value === null ? (
-                        <p className="text-xs text-fg-3">{needsText(res.missing)}</p>
+                        <p className="text-xs text-fg-2">{needsText(res.missing)}</p>
                       ) : firstNote(res.notes) ? (
-                        <p className="text-xs text-fg-3">{firstNote(res.notes)}</p>
+                        <p className="text-xs text-fg-2">{firstNote(res.notes)}</p>
                       ) : cmp.previous !== null ? (
-                        <p className="text-xs text-fg-3">Was {formatValue(cmp.previous, def.unit, currency, true)}</p>
+                        <p className="text-xs text-fg-2">Was {formatValue(cmp.previous, def.unit, currency, true)}</p>
                       ) : null}
                     </Card>
                   );
@@ -219,7 +219,7 @@ async function MoneyContent({ params, searchParams }: Props) {
             <Card interactive className="flex items-center justify-between gap-3 p-4">
               <div>
                 <p className="text-[13px] font-medium">Where is this heading?</p>
-                <p className="text-xs text-fg-3">Forecast revenue, orders or visits, and try what-if scenarios.</p>
+                <p className="text-xs text-fg-2">Forecast revenue, orders or visits, and try what-if scenarios.</p>
               </div>
               <ButtonLink href={`/app/${slug}/forecast`} variant="secondary">Forecast <IconArrowRight /></ButtonLink>
             </Card>
@@ -268,7 +268,7 @@ function RevenueChart({ facts, current, previous, grain, format }: { facts: Para
     <Card className="flex flex-col gap-3 p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-[13px] font-medium">Revenue by {grain}</h2>
-        <span className="flex items-center gap-3 text-xs text-fg-3">
+        <span className="flex items-center gap-3 text-xs text-fg-2">
           <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded bg-leaf" />This period{total !== null ? ` · ${format(total)}` : ""}</span>
           <span className="flex items-center gap-1.5"><span className="w-4 border-t border-dashed border-fg-3" />Period before</span>
         </span>
@@ -302,7 +302,7 @@ function Table({ title, empty, head, rows }: { title: string; empty: string; hea
           </tbody>
         </table>
       ) : (
-        <p className="text-xs text-fg-3">{empty}</p>
+        <p className="text-xs text-fg-2">{empty}</p>
       )}
     </Card>
   );
@@ -317,7 +317,7 @@ function Insights({ name, s }: { name: string; s: CommerceSettings }) {
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <Eyebrow>{name} products · last {days} days, as of the last sync</Eyebrow>
-        <span className="flex gap-3 text-xs text-fg-3">
+        <span className="flex gap-3 text-xs text-fg-2">
           <span>Average order <span className="figure text-fg">{i.aov === null ? "—" : formatMoney(i.aov, cur)}</span></span>
           <span>Repeat buyers <span className="figure text-fg">{pct(i.repeatRate)}</span></span>
           {s.sync?.repeatCustomers != null ? <span>Customers with 2+ orders <span className="figure text-fg">{pct(s.sync.repeatCustomers)}</span></span> : null}
@@ -358,7 +358,7 @@ function Insights({ name, s }: { name: string; s: CommerceSettings }) {
           <Card className="flex flex-col gap-2 p-4">
             <h3 className="text-[13px] font-medium">Notes</h3>
             <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-fg-2">{i.notes.map((n) => <li key={n}>{n}</li>)}</ul>
-            <p className="text-xs text-fg-3">Lift shows how much more often two products sell together than chance would suggest. Refunds are per order, so a refund counts against every product in it.</p>
+            <p className="text-xs text-fg-2">Lift shows how much more often two products sell together than chance would suggest. Refunds are per order, so a refund counts against every product in it.</p>
           </Card>
         ) : null}
       </div>

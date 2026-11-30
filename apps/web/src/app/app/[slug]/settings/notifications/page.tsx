@@ -30,7 +30,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
           {publicKey && pushConfigured() ? (
             <PushToggle slug={slug} publicKey={publicKey} />
           ) : (
-            <p className="text-xs text-fg-3">Browser notifications are coming soon.</p>
+            <p className="text-xs text-fg-2">Browser notifications are coming soon.</p>
           )}
         </Card>
         <NotificationPrefsTable initial={settings.notification_prefs} />

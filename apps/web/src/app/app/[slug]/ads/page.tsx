@@ -97,7 +97,7 @@ async function AdsContent({ params }: { params: Promise<{ slug: string }> }) {
       <div className="flex flex-col gap-6 p-6">
         <Card className="flex flex-wrap items-center gap-6 p-4">
           <div className="flex flex-col gap-0.5">
-            <p className="text-xs font-medium text-fg-3">This month</p>
+            <p className="text-xs font-medium text-fg-2">This month</p>
             <p className="text-[13px]">{monthlyCap ? "Ad spend against your monthly cap" : "No monthly cap yet. Nothing can launch until the owner sets one."}</p>
           </div>
           {monthlyCap ? <SpendBar spent={monthSpent} cap={monthlyCap.minor} currency={monthlyCap.currency} label="This month's ad spend against the monthly cap" /> : (
@@ -136,14 +136,14 @@ async function AdsContent({ params }: { params: Promise<{ slug: string }> }) {
                     <tr key={c.id} className="border-b border-line last:border-0 hover:bg-hover/50">
                       <td className="px-4 py-3">
                         <Link href={`/app/${slug}/ads/${c.id}`} className="font-medium hover:underline">{c.name}</Link>
-                        <p className="text-xs text-fg-3">
+                        <p className="text-xs text-fg-2">
                           {c.ad_accounts ? `${PLATFORM_SHORT[c.ad_accounts.platform]} · ${c.ad_accounts.name}` : ""} · {formatMoney(c.daily_budget_minor, c.currency)}/day
                         </p>
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-col gap-1">
                           <Pill tone={st.tone}>{c.pause_requested_at ? "Pausing…" : st.label}</Pill>
-                          {c.last_error ? <span className="text-xs text-red">{c.last_error.slice(0, 80)}</span> : c.status === "paused" && c.pause_reason ? <span className="text-xs text-fg-3">{c.pause_reason.slice(0, 80)}</span> : null}
+                          {c.last_error ? <span className="text-xs text-red">{c.last_error.slice(0, 80)}</span> : c.status === "paused" && c.pause_reason ? <span className="text-xs text-fg-2">{c.pause_reason.slice(0, 80)}</span> : null}
                         </div>
                       </td>
                       <td className="px-4 py-3">
@@ -156,7 +156,7 @@ async function AdsContent({ params }: { params: Promise<{ slug: string }> }) {
                             {roas != null ? ` · ${roas.toFixed(1)}× return` : ""}
                           </>
                         ) : (
-                          <span className="text-fg-3">No results yet</span>
+                          <span className="text-fg-2">No results yet</span>
                         )}
                       </td>
                       <td className="px-4 py-3 text-right">

@@ -25,7 +25,7 @@ export async function AdminGate({ children }: { children: ReactNode }) {
       </p>
       {canClaim ? (
         <div className="mt-2 flex flex-col items-center gap-2">
-          <p className="max-w-sm text-xs text-fg-3">No admins exist yet, and your email is on the bootstrap list. Claim the first owner seat to set up the console.</p>
+          <p className="max-w-sm text-xs text-fg-2">No admins exist yet, and your email is on the bootstrap list. Claim the first owner seat to set up the console.</p>
           <ActionForm action={claimFirstAdmin} submit="Claim admin" pending="Claiming…" />
         </div>
       ) : (

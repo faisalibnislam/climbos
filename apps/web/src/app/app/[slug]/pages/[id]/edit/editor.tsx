@@ -42,11 +42,11 @@ function HeaderActions() {
           <span role="status" className="max-w-64 truncate text-xs text-sage">Sent to Approvals</span>
         </Tooltip>
       ) : s.canEdit ? (
-        <span className="hidden text-xs text-fg-3 sm:inline" aria-live="polite">
+        <span className="hidden text-xs text-fg-2 sm:inline" aria-live="polite">
           {s.dirty ? "Unsaved changes" : s.savedAt ? `Saved ${new Date(s.savedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "Draft"}
         </span>
       ) : (
-        <span className="text-xs text-fg-3">View only</span>
+        <span className="text-xs text-fg-2">View only</span>
       )}
       {s.liveHref ? (
         <a href={s.liveHref} target="_blank" rel="noreferrer" className={buttonClass("ghost", "sm")}>
@@ -215,7 +215,7 @@ export function PageEditor({
           ) : null}
         </SaveContext.Provider>
       ) : (
-        <p className="m-auto text-[13px] text-fg-3">Opening the editor…</p>
+        <p className="m-auto text-[13px] text-fg-2">Opening the editor…</p>
       )}
     </div>
   );

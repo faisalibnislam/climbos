@@ -66,7 +66,7 @@ export function AiButton({
       <SubmitButton size="sm" variant={variant} icon={<IconSpark />} pendingLabel={pendingLabel}>
         {text}
       </SubmitButton>
-      <span className="text-xs text-fg-3">{costLabel(feature, mode)}</span>
+      <span className="text-xs text-fg-2">{costLabel(feature, mode)}</span>
       {pending ? (
         <div className="basis-full sm:max-w-sm">
           <PendingProgress pending stages={AI_STAGES[feature].stages} expectedMs={AI_STAGES[feature].ms} title={text} />
@@ -79,7 +79,7 @@ export function AiButton({
 
 export function AiComingSoon() {
   return (
-    <p className="inline-flex items-center gap-1.5 text-xs text-fg-3">
+    <p className="inline-flex items-center gap-1.5 text-xs text-fg-2">
       <IconSpark /> AI help is coming soon.
     </p>
   );

@@ -25,7 +25,7 @@ export async function SenderDetailsPrompt({ slug, workspaceId, businessName, can
           initial={{ sender_name: sender.sender_name ?? "", postal_address: sender.postal_address ?? "", time_zone: sender.time_zone ?? "" }}
         />
       ) : (
-        <p className="mt-2 text-xs text-fg-3">Ask an owner or editor to add them in the business profile.</p>
+        <p className="mt-2 text-xs text-fg-2">Ask an owner or editor to add them in the business profile.</p>
       )}
     </section>
   );

@@ -94,7 +94,7 @@ async function RunContent({ params }: { params: Promise<{ slug: string; id: stri
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
       <header className="flex flex-col gap-1.5">
-        <p className="text-xs text-fg-3">
+        <p className="text-xs text-fg-2">
           <Link href={`${base}/plan`} className="hover:text-fg">
             Growth plan
           </Link>{" "}
@@ -139,7 +139,7 @@ async function RunContent({ params }: { params: Promise<{ slug: string; id: stri
               <section className={`${card} flex flex-col gap-2 border-red p-4`}>
                 <h2 className="text-[15px]">This run didn&apos;t finish</h2>
                 <p className="text-[13px] text-red">{run.error ?? "Something went wrong."}</p>
-                <p className="text-xs text-fg-3">What it made so far is listed below. Credits it didn&apos;t use came back.</p>
+                <p className="text-xs text-fg-2">What it made so far is listed below. Credits it didn&apos;t use came back.</p>
                 {canEdit ? <StartForm slug={slug} runId={run.id} disabled={false} label="Try again from where it stopped" stages={stageTexts} title={run.title} /> : null}
               </section>
             ) : null}
@@ -166,14 +166,14 @@ async function RunContent({ params }: { params: Promise<{ slug: string; id: stri
                   <span className="tnum">{run.refunded_credits}</span>
                 </p>
               ) : null}
-              {run.finished_at ? <p className="text-xs text-fg-3">Finished {formatDateTime(run.finished_at)}</p> : null}
+              {run.finished_at ? <p className="text-xs text-fg-2">Finished {formatDateTime(run.finished_at)}</p> : null}
             </section>
             {canEdit && (run.status === "done" || run.status === "failed" || run.status === "cancelled") ? (
               <section className={`${card} flex flex-col gap-3 p-4`}>
                 {run.status === "done" && recipe.repeatable && !schedule ? (
                   <div className="flex flex-col gap-1.5">
                     <RepeatForm slug={slug} runId={run.id} />
-                    <p className="text-xs text-fg-3">{recipe.weeklyNote ?? "The same plan runs again every week."} Pause or stop it any time.</p>
+                    <p className="text-xs text-fg-2">{recipe.weeklyNote ?? "The same plan runs again every week."} Pause or stop it any time.</p>
                   </div>
                 ) : null}
                 {schedule ? <ScheduleControls slug={slug} schedule={schedule as { id: string; status: string; next_run_at: string; last_error: string | null }} /> : null}
@@ -234,10 +234,10 @@ async function Draft({ slug, run, rec, recipe, ws, canEdit }: { slug: string; ru
           <ol className="flex flex-col gap-2">
             {estimate.steps.map((s, i) => (
               <li key={s.id} className="flex gap-3 text-[13px]">
-                <span className="tnum grid size-5 shrink-0 place-items-center rounded-[6px] bg-surface-2 text-xs text-fg-3">{i + 1}</span>
+                <span className="tnum grid size-5 shrink-0 place-items-center rounded-[6px] bg-surface-2 text-xs text-fg-2">{i + 1}</span>
                 <span className="min-w-0 pt-px">
                   {s.text}
-                  {s.approval ? <span className="ml-1.5 text-xs text-fg-3">Nothing is sent until you approve it.</span> : null}
+                  {s.approval ? <span className="ml-1.5 text-xs text-fg-2">Nothing is sent until you approve it.</span> : null}
                 </span>
               </li>
             ))}
@@ -247,7 +247,7 @@ async function Draft({ slug, run, rec, recipe, ws, canEdit }: { slug: string; ru
           <section className={`${card} flex flex-col gap-5 p-4`}>
             <div>
               <h2 className="text-[15px]">Check the details</h2>
-              <p className="text-xs text-fg-3">{run.guessed.length ? "climbOS filled these from your business profile and website. Change anything that's off." : "Change anything you like, then update the plan."}</p>
+              <p className="text-xs text-fg-2">{run.guessed.length ? "climbOS filled these from your business profile and website. Change anything that's off." : "Change anything you like, then update the plan."}</p>
             </div>
             {canEdit && file ? <FileInput slug={slug} runId={run.id} spec={file} current={fileValue ?? null} /> : null}
             {connections.map((s) => (
@@ -260,15 +260,15 @@ async function Draft({ slug, run, rec, recipe, ws, canEdit }: { slug: string; ru
       <aside className="flex flex-col gap-3 lg:sticky lg:top-4">
         <section className={`${card} flex flex-col gap-3 p-4`}>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px]">
-            <dt className="text-fg-3">Credits</dt>
+            <dt className="text-fg-2">Credits</dt>
             <dd className="text-right">{creditsText(estimate.credits, facts.ownAiKey, estimate.aiCredits)}</dd>
-            <dt className="text-fg-3">Time</dt>
+            <dt className="text-fg-2">Time</dt>
             <dd className="text-right">{durationText(estimate.seconds)}</dd>
-            <dt className="text-fg-3">Balance</dt>
+            <dt className="text-fg-2">Balance</dt>
             <dd className="tnum text-right">{facts.ownAiKey ? "Own AI key" : ai.balance.toLocaleString("en-US")}</dd>
           </dl>
-          {estimate.approval ? <p className="text-xs text-fg-3">{approvalNote(estimate.steps.filter((x) => x.approval).map((x) => x.action))}</p> : null}
-          {reserve > 0 ? <p className="text-xs text-fg-3">The credits are set aside when you start; whatever isn&apos;t used comes back.</p> : null}
+          {estimate.approval ? <p className="text-xs text-fg-2">{approvalNote(estimate.steps.filter((x) => x.approval).map((x) => x.action))}</p> : null}
+          {reserve > 0 ? <p className="text-xs text-fg-2">The credits are set aside when you start; whatever isn&apos;t used comes back.</p> : null}
           {missing.length ? (
             <div className="rounded-[8px] bg-amber-soft px-3 py-2 text-xs text-amber">
               <p className="font-medium">Before you start</p>
@@ -280,7 +280,7 @@ async function Draft({ slug, run, rec, recipe, ws, canEdit }: { slug: string; ru
             </div>
           ) : null}
           {short ? <p className="text-xs text-red">Not enough credits for this plan. Make it smaller, or ask the climbOS team for more.</p> : null}
-          {canEdit ? <StartForm slug={slug} runId={run.id} disabled={missing.length > 0 || short} label="Start" stages={estimate.steps.map((s) => s.text)} title={run.title} /> : <p className="text-xs text-fg-3">An owner or editor can start this.</p>}
+          {canEdit ? <StartForm slug={slug} runId={run.id} disabled={missing.length > 0 || short} label="Start" stages={estimate.steps.map((s) => s.text)} title={run.title} /> : <p className="text-xs text-fg-2">An owner or editor can start this.</p>}
           {canEdit ? (
             <form action={cancelRun}>
               <input type="hidden" name="slug" value={slug} />
@@ -315,7 +315,7 @@ function Steps({ run }: { run: Run }) {
               {s.status === "done" ? <IconCheck className="size-3" /> : i + 1}
             </span>
             <span className="min-w-0 pt-px">
-              <span className={s.status === "pending" ? "text-fg-3" : ""}>{"summary" in s && s.summary ? String(s.summary) : texts.get(s.id)}</span>
+              <span className={s.status === "pending" ? "text-fg-2" : ""}>{"summary" in s && s.summary ? String(s.summary) : texts.get(s.id)}</span>
               {"error" in s && s.error ? <span className="block text-xs text-red">{String(s.error)}</span> : null}
             </span>
           </li>
@@ -351,7 +351,7 @@ function Made({ slug, items, pendingBatches }: { slug: string; items: Item[]; pe
           <h2 className="text-[15px]">What climbOS made</h2>
           {[...groups.entries()].map(([kind, list]) => (
             <div key={kind} className="flex flex-col gap-1">
-              <p className="text-xs font-medium text-fg-3">
+              <p className="text-xs font-medium text-fg-2">
                 {list.length} {list.length === 1 ? ITEM_LABELS[kind]?.one : ITEM_LABELS[kind]?.many}
               </p>
               <ul className="flex flex-wrap gap-1.5">
@@ -368,7 +368,7 @@ function Made({ slug, items, pendingBatches }: { slug: string; items: Item[]; pe
                     </li>
                   ),
                 )}
-                {list.length > 30 ? <li className="px-1 text-xs text-fg-3">and {list.length - 30} more</li> : null}
+                {list.length > 30 ? <li className="px-1 text-xs text-fg-2">and {list.length - 30} more</li> : null}
               </ul>
             </div>
           ))}
@@ -381,13 +381,13 @@ function Made({ slug, items, pendingBatches }: { slug: string; items: Item[]; pe
             {kept.map((i) => (
               <li key={i.id} className="text-xs text-fg-2">
                 {i.label}
-                {i.note ? <span className="text-fg-3"> · {i.note}</span> : null}
+                {i.note ? <span className="text-fg-2"> · {i.note}</span> : null}
               </li>
             ))}
           </ul>
         </div>
       ) : null}
-      {undone ? <p className="text-xs text-fg-3">{undone} {undone === 1 ? "thing was" : "things were"} removed when this run was undone.</p> : null}
+      {undone ? <p className="text-xs text-fg-2">{undone} {undone === 1 ? "thing was" : "things were"} removed when this run was undone.</p> : null}
     </section>
   );
 }
@@ -400,7 +400,7 @@ function Brief({ slug, brief }: { slug: string; brief: FixBrief }) {
     <section className={`${card} flex flex-col gap-3 p-4`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="text-xs font-medium text-fg-3">{BRIEF_HEADINGS[kind]}</p>
+          <p className="text-xs font-medium text-fg-2">{BRIEF_HEADINGS[kind]}</p>
           <h2 className="text-[15px]">{brief.title}</h2>
           {brief.summary ? <p className="text-[13px] text-fg-2">{brief.summary}</p> : null}
         </div>
@@ -481,7 +481,7 @@ function Checklist({ slug, run, canEdit }: { slug: string; run: Run; canEdit: bo
     <section className={`${card} flex max-w-3xl flex-col gap-3 p-4`}>
       <div>
         <h2 className="text-[15px]">Work through these steps</h2>
-        <p className="text-xs text-fg-3">
+        <p className="text-xs text-fg-2">
           climbOS can&apos;t do this one for you yet. Each step links to where it&apos;s done. {done} of {steps.length} done.
         </p>
       </div>
@@ -499,9 +499,9 @@ function Checklist({ slug, run, canEdit }: { slug: string; run: Run; canEdit: bo
                 </button>
               </form>
             ) : (
-              <span className="tnum mt-0.5 grid size-5 place-items-center text-xs text-fg-3">{i + 1}</span>
+              <span className="tnum mt-0.5 grid size-5 place-items-center text-xs text-fg-2">{i + 1}</span>
             )}
-            <span className={`min-w-0 flex-1 text-[13px] ${checked[i] ? "text-fg-3 line-through" : ""}`}>{s.text}</span>
+            <span className={`min-w-0 flex-1 text-[13px] ${checked[i] ? "text-fg-2 line-through" : ""}`}>{s.text}</span>
             {s.href ? (
               <Link href={`/app/${slug}/${s.href}`} className="inline-flex shrink-0 items-center gap-1 text-xs text-sage hover:underline">
                 Open <IconArrowRight />

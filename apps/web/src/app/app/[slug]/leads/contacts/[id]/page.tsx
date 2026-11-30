@@ -44,11 +44,11 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
         <div>
           <Link href={`/app/${slug}/leads/contacts`} className="text-xs text-fg-3 hover:text-fg">People /</Link>
           <h2 className="text-lg">{name}</h2>
-          {p.role ? <p className="text-[13px] text-fg-3">{p.role}</p> : null}
+          {p.role ? <p className="text-[13px] text-fg-2">{p.role}</p> : null}
         </div>
         <Card className="flex flex-col gap-3 p-4">
           <div className="flex flex-col gap-0.5">
-            <span className="text-[11px] text-fg-3">Company</span>
+            <span className="text-[11px] text-fg-2">Company</span>
             {company && p.company_id ? (
               <Link href={`/app/${slug}/leads/companies/${p.company_id}`} className="text-[13px] text-sage hover:underline">{company.name}</Link>
             ) : (
@@ -56,14 +56,14 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
             )}
           </div>
           <div className="flex flex-col gap-0.5">
-            <span className="text-[11px] text-fg-3">Email</span>
+            <span className="text-[11px] text-fg-2">Email</span>
             <span className="flex items-center gap-1.5 text-[13px]">
               <span className="font-mono text-xs">{p.email ?? "–"}</span>
               {badge ? <Tooltip content={badge.title}><span><Pill tone={badge.tone}>{badge.label}</Pill></span></Tooltip> : null}
             </span>
           </div>
           <div className="flex flex-col gap-0.5">
-            <span className="text-[11px] text-fg-3">Phone</span>
+            <span className="text-[11px] text-fg-2">Phone</span>
             <span className="text-[13px]">{p.phone ?? "–"}</span>
           </div>
           {p.linkedin_url ? (
@@ -71,14 +71,14 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
               <span className="flex flex-wrap items-center gap-1.5 text-[13px]">
                 <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="text-blue hover:underline">LinkedIn</a>
                 <Pill tone="warn">Likely</Pill>
-                <span className="text-xs text-fg-3">Found by web search. Check it&apos;s them before you rely on it.</span>
+                <span className="text-xs text-fg-2">Found by web search. Check it&apos;s them before you rely on it.</span>
               </span>
             ) : (
               <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="text-[13px] text-blue hover:underline">LinkedIn</a>
             )
           ) : null}
           <div className="flex flex-col gap-0.5">
-            <span className="text-[11px] text-fg-3">Permission to email</span>
+            <span className="text-[11px] text-fg-2">Permission to email</span>
             <span className="text-[13px]">{CONSENT_LABEL[p.consent] ?? p.consent}</span>
           </div>
         </Card>

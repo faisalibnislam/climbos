@@ -167,12 +167,12 @@ function Row({ a, view, preview, extra, children }: { a: Approval; view: View; p
             a.title
           )}
         </p>
-        <p className="text-xs text-fg-3">
+        <p className="text-xs text-fg-2">
           {kindLabel(a.kind)} · {formatDateTime(a.status === "pending" ? a.created_at : (a.decided_at ?? a.created_at), { timeZone: view.tz })}
           {a.estimated_cost_cents > 0 ? ` · up to ${(a.estimated_cost_cents / 100).toFixed(2)} spend` : ""}
         </p>
         {person ? (
-          <p className="mt-1 flex items-center gap-1.5 text-xs text-fg-3">
+          <p className="mt-1 flex items-center gap-1.5 text-xs text-fg-2">
             <Avatar person={person} size={16} />
             {a.status === "pending" ? "Asked by" : a.status === "approved" ? "Approved by" : a.status === "rejected" ? "Turned down by" : "Decided by"} {personName(person)}
           </p>

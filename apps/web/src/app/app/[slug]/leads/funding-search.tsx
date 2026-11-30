@@ -139,7 +139,7 @@ export function FundingSearch({ slug, ready, linked }: { slug: string; ready: bo
           <PendingProgress pending stages={JOB_STAGES.funding_search} expectedMs={20_000} title="Reading SEC filings" />
         </div>
       ) : (
-        <p id="min-amount-hint" className="mt-2 text-xs text-fg-3">
+        <p id="min-amount-hint" className="mt-2 text-xs text-fg-2">
           US companies file a Form D with the SEC when they raise private money. Amounts are in dollars, like 500000 or 2m. Investment funds are left out.
         </p>
       )}
@@ -155,7 +155,7 @@ export function FundingSearch({ slug, ready, linked }: { slug: string; ready: bo
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
                 <p className="text-[13px]">
                   <span className="font-medium">{companies.length}</span> {companies.length === 1 ? "company" : "companies"}
-                  {view?.label ? <span className="text-fg-3"> · {view.label}</span> : null}
+                  {view?.label ? <span className="text-fg-2"> · {view.label}</span> : null}
                 </p>
                 <div className="flex gap-1.5">
                   <Button type="button" variant="ghost" size="sm" onClick={() => setPicked(new Set(companies.map((_, i) => i)))}>Select all</Button>
@@ -192,7 +192,7 @@ export function FundingSearch({ slug, ready, linked }: { slug: string; ready: bo
                               .join(" · ")}
                           </p>
                           <p className="text-xs text-fg-2">{raised(f)}</p>
-                          {f.relatedPersons.length ? <p className="text-xs text-fg-3">{people(f)}</p> : null}
+                          {f.relatedPersons.length ? <p className="text-xs text-fg-2">{people(f)}</p> : null}
                         </div>
                       </label>
                       <a href={f.url} target="_blank" rel="noopener noreferrer" className="flex shrink-0 items-center gap-1 text-xs text-fg-2 underline-offset-2 hover:text-fg hover:underline">
@@ -203,7 +203,7 @@ export function FundingSearch({ slug, ready, linked }: { slug: string; ready: bo
                 })}
               </ul>
             </form>
-            <div className="flex flex-col gap-0.5 px-4 py-2 text-[11px] text-fg-3">
+            <div className="flex flex-col gap-0.5 px-4 py-2 text-[11px] text-fg-2">
               {(view?.attributions ?? [FORM_D_ATTRIBUTION]).map((a) => <p key={a}>{a}</p>)}
               <p>People are shown by name and role exactly as filed. Form D has no website: enrichment looks for one by web search.</p>
             </div>
