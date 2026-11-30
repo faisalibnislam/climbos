@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { scenario, type ScenarioOutcome } from "@climbos/forecast";
-import { Card, Eyebrow, inputClass } from "@/components/ui";
+import { Card, Eyebrow, NumberInput, Slider } from "@/components/ui";
 import { formatMoney } from "@/lib/money";
 
 /** Totals over the base window; null where no source reports the number. */
@@ -17,16 +17,16 @@ export type ScenarioInputs = {
 
 const DEFAULT_MARGIN = 50;
 
-function Slider({ label, value, onChange, min, max, step, suffix, hint }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number; step: number; suffix: string; hint?: string }) {
+function LeverSlider({ label, value, onChange, min, max, step, suffix, hint }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number; step: number; suffix: string; hint?: string }) {
   return (
-    <label className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1.5">
       <span className="flex items-center justify-between text-[13px] font-medium">
         {label}
         <span className="figure text-fg-2">{value > 0 && suffix === "%" ? "+" : ""}{value}{suffix === "%" ? "%" : ""}</span>
       </span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="accent-[var(--leaf)]" />
+      <Slider min={min} max={max} step={step} value={value} onValueChange={onChange} aria-label={label} />
       {hint ? <span className="text-xs text-fg-3">{hint}</span> : null}
-    </label>
+    </div>
   );
 }
 
@@ -78,17 +78,17 @@ export function ScenarioPanel({ base, currency, storeReady = true }: { base: Sce
         </p>
       </div>
       <div className="grid gap-5 sm:grid-cols-2">
-        <Slider label={hasVisitors ? "Visitors" : "Orders"} value={visitorsPct} onChange={setVisitors} min={-50} max={100} step={5} suffix="%" hint={hasVisitors ? undefined : "No visitor numbers yet (connect Analytics on Measure), so this changes orders directly."} />
-        {hasVisitors ? <Slider label="Conversion rate" value={conversionRatePct} onChange={setConversion} min={-50} max={100} step={5} suffix="%" hint={`Now ${((base.orders / visitors) * 100).toFixed(2)}% of visits order. Relative change.`} /> : null}
-        <Slider label="Average order value" value={aovPct} onChange={setAov} min={-50} max={100} step={5} suffix="%" hint={`Now ${money(base.revenue / base.orders)}.`} />
+        <LeverSlider label={hasVisitors ? "Visitors" : "Orders"} value={visitorsPct} onChange={setVisitors} min={-50} max={100} step={5} suffix="%" hint={hasVisitors ? undefined : "No visitor numbers yet (connect Analytics on Measure), so this changes orders directly."} />
+        {hasVisitors ? <LeverSlider label="Conversion rate" value={conversionRatePct} onChange={setConversion} min={-50} max={100} step={5} suffix="%" hint={`Now ${((base.orders / visitors) * 100).toFixed(2)}% of visits order. Relative change.`} /> : null}
+        <LeverSlider label="Average order value" value={aovPct} onChange={setAov} min={-50} max={100} step={5} suffix="%" hint={`Now ${money(base.revenue / base.orders)}.`} />
         <label className="flex flex-col gap-1.5">
           <span className="text-[13px] font-medium">Extra ad spend over {base.days} days</span>
-          <input type="number" min={-ads} step={50} value={extraAds} onChange={(e) => setExtraAds(Math.max(-ads, Number(e.target.value) || 0))} className={inputClass} />
+          <NumberInput min={-ads} step={50} value={extraAds} onValueChange={(v) => setExtraAds(Math.max(-ads, v ?? 0))} aria-label={`Extra ad spend over ${base.days} days`} />
           <span className="text-xs text-fg-3">Counted as a cost only. Pair it with the visitor change you expect it to buy.</span>
         </label>
         <label className="flex flex-col gap-1.5">
           <span className="text-[13px] font-medium">Gross margin %</span>
-          <input type="number" min={-100} max={100} step={1} value={margin} onChange={(e) => setMargin(Math.min(100, Math.max(-100, Number(e.target.value) || 0)))} className={inputClass} />
+          <NumberInput min={-100} max={100} step={1} value={margin} onValueChange={(v) => setMargin(Math.min(100, Math.max(-100, v ?? 0)))} aria-label="Gross margin %" />
           <span className="text-xs text-fg-3">{knownMargin !== null ? "From your product costs (some may be estimated)." : `No product costs yet, so ${DEFAULT_MARGIN}% is a guess. Change it to yours.`}</span>
         </label>
       </div>

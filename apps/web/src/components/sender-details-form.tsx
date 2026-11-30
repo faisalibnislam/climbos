@@ -2,8 +2,7 @@
 
 import { useActionState } from "react";
 import { saveSenderDetails, type FormState } from "@/app/actions";
-import { Button, ErrorText, Field, inputClass, textareaClass } from "@/components/ui";
-import { TimeZonePicker } from "@/components/time-zone-picker";
+import { Button, ErrorText, Field, TimeZoneCombobox, inputClass, textareaClass } from "@/components/ui";
 import type { TimeZoneOption } from "@/lib/business-profile";
 
 export function SenderDetailsForm({
@@ -26,7 +25,7 @@ export function SenderDetailsForm({
         <input name="sender_name" maxLength={120} defaultValue={initial.sender_name} placeholder={businessName} className={inputClass} />
       </Field>
       <Field label="Time zone" hint="Quiet hours and send times follow it.">
-        <TimeZonePicker name="time_zone" options={timeZones} defaultValue={initial.time_zone} />
+        <TimeZoneCombobox name="time_zone" options={timeZones} defaultValue={initial.time_zone} />
       </Field>
       <div className="sm:col-span-2">
         <Field label="Postal address" hint="Your business address, shown in the email footer.">

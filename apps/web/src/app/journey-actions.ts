@@ -6,7 +6,8 @@ import { JOURNEY_TEMPLATES } from "@climbos/messaging";
 import { senderDefaults, validTimeZone } from "@/lib/business-profile";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
-import { audience, filterPeople, needsLink, TEMPLATE_CHOICES, type ContactRow, type JourneyKind } from "@/lib/journeys";
+import { audienceJson } from "@climbos/runs";
+import { needsLink, TEMPLATE_CHOICES, type JourneyKind } from "@/lib/journeys";
 import type { FormState } from "./actions";
 
 const s = (fd: FormData, k: string, max = 300) => String(fd.get(k) ?? "").trim().slice(0, max);
@@ -204,39 +205,20 @@ export async function enrollContacts(_: FormState, fd: FormData): Promise<FormSt
   if (!ws) return { error: "Only owners and editors can add people to journeys." };
   const j = await journeyIn(ws.id, s(fd, "id", 60));
   if (!j) return { error: "Journey not found." };
-  const user = await currentUser();
+  if (j.channel !== "email") return { error: "Only email journeys can take people from this list." };
   const supabase = await createClient();
-  const [{ data: contacts }, { data: sup }, { data: existing }] = await Promise.all([
-    supabase
-      .from("contacts")
-      .select("id, full_name, email, phone, consent, kind, unsubscribed_at, marketing_channels, companies(country)")
-      .eq("workspace_id", ws.id)
-      .limit(5000),
-    supabase.from("suppressions").select("value").eq("workspace_id", ws.id),
-    supabase.from("journey_enrollments").select("contact_id").eq("journey_id", j.id),
-  ]);
-  const people = filterPeople((contacts ?? []) as unknown as ContactRow[], {
-    q: s(fd, "q", 100),
-    consent: s(fd, "consent", 30),
-    kind: s(fd, "kind", 20),
+  // In the database, with the same eligibility rules as the page, and no row limit (enroll_journey_audience).
+  const { data, error } = await supabase.rpc("enroll_journey_audience", {
+    j: j.id,
+    spec: audienceJson({ sources: ["all"], q: s(fd, "q", 100), consent: s(fd, "consent", 30), kind: s(fd, "kind", 20) }),
   });
-  const { eligible, blocked } = audience(
-    people,
-    j.channel as "email",
-    new Set((sup ?? []).map((r) => r.value)),
-    new Set((existing ?? []).map((r) => r.contact_id)),
-  );
-  if (!eligible.length) {
-    return { error: blocked.length ? `No one in this filter can be added: ${blocked[0].reason}` : "Everyone in this filter is already in the journey." };
-  }
-  const rows = eligible.map((contact_id) => ({ workspace_id: ws.id, journey_id: j.id, contact_id, created_by: user?.id }));
-  for (let i = 0; i < rows.length; i += 500) {
-    const { error } = await supabase.from("journey_enrollments").upsert(rows.slice(i, i + 500), { onConflict: "journey_id,contact_id", ignoreDuplicates: true });
-    if (error) return { error: "We couldn't add everyone. Try again." };
+  if (error || !data) return { error: dbError(error?.message, "We couldn't add everyone. Try again.") };
+  const r = data as { added: number; blocked: number; reasons: { reason: string; count: number }[] };
+  if (!r.added) {
+    return { error: r.reasons?.[0] ? `No one in this filter can be added: ${r.reasons[0].reason}` : "Everyone in this filter is already in the journey." };
   }
   refresh();
-  const skipped = blocked.reduce((n, b) => n + b.count, 0);
-  return { ok: `Added ${eligible.length} ${eligible.length === 1 ? "person" : "people"}${skipped ? `; ${skipped} can't be emailed` : ""}.` };
+  return { ok: `Added ${r.added} ${r.added === 1 ? "person" : "people"}${r.blocked ? `; ${r.blocked} can't be emailed` : ""}.` };
 }
 
 export async function stopEnrollment(fd: FormData): Promise<void> {

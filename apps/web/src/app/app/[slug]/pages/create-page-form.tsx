@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { createPage } from "@/app/page-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Card, inputClass } from "@/components/ui";
+import { Button, Card, Radio, RadioGroup, inputClass } from "@/components/ui";
 import { IconPlus } from "@/components/icons";
 import { PAGE_TEMPLATES } from "@/lib/landing-templates";
 
@@ -15,8 +15,10 @@ export function CreatePageForm({ slug }: { slug: string }) {
       <form action={action} className="flex flex-col gap-3">
         <input type="hidden" name="slug" value={slug} />
         <input type="hidden" name="template" value={template} />
-        <fieldset className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <fieldset>
           <legend className="mb-2 text-[13px] font-medium">Start from</legend>
+          <RadioGroup name="template_choice" value={template} onValueChange={setTemplate}>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {PAGE_TEMPLATES.map((t) => (
             <label
               key={t.key}
@@ -25,13 +27,15 @@ export function CreatePageForm({ slug }: { slug: string }) {
               }`}
             >
               <span className="flex items-center gap-2 text-[13px] font-medium">
-                <input type="radio" name="template_choice" value={t.key} checked={template === t.key} onChange={() => setTemplate(t.key)} className="sr-only" />
+                <Radio value={t.key} className="sr-only" />
                 <span aria-hidden="true" className="size-3 rounded-full ring-1 ring-black/10" style={{ background: t.theme }} />
                 {t.label}
               </span>
               <span className="text-xs text-fg-3">{t.hint}</span>
             </label>
           ))}
+          </div>
+          </RadioGroup>
         </fieldset>
         <div className="flex flex-wrap items-center gap-2">
           <input name="title" placeholder="Page name" maxLength={120} className={`${inputClass} max-w-64`} aria-label="Page name" />

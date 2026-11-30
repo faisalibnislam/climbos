@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Card, Field, Pill, inputClass } from "@/components/ui";
+import { Card, DatePicker, Field, Pill, Select, inputClass } from "@/components/ui";
 import { getWorkspace } from "@/lib/admin";
 import { adjustCredits, setPlan, setWorkspaceSuspended } from "@/app/admin-actions";
 import { ActionForm } from "../../action-form";
@@ -95,12 +95,10 @@ async function WorkspaceContent({ params }: { params: Promise<{ id: string }> })
             <ActionForm action={setPlan} submit="Change plan" pending="Changing…">
               <input type="hidden" name="id" value={w.id} />
               <Field label="Plan">
-                <select name="plan" defaultValue={w.plan} className={inputClass}>
-                  {PLANS.map((p) => <option key={p} value={p}>{cap(p)}</option>)}
-                </select>
+                <Select name="plan" defaultValue={w.plan} options={PLANS.map((p) => ({ value: p, label: cap(p) }))} />
               </Field>
               <Field label="Free until" hint="Optional. The plan is free through the end of this day (UTC).">
-                <input type="date" name="free_until" defaultValue={freeUntil} className={inputClass} />
+                <DatePicker name="free_until" defaultValue={freeUntil} timeZone="UTC" clearable />
               </Field>
               <Field label="Note" hint="Optional, for example: free upgrade for beta feedback.">
                 <input name="note" defaultValue={w.plan_note ?? ""} maxLength={300} className={inputClass} />

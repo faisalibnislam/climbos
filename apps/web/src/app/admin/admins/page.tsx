@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Card, Field, Pill, inputClass } from "@/components/ui";
+import { Card, Field, Pill, Select, Tooltip, inputClass } from "@/components/ui";
 import { currentUser } from "@/lib/supabase/server";
 import { listAdmins } from "@/lib/admin";
 import { addAdmin, removeAdmin } from "@/app/admin-actions";
@@ -31,7 +31,7 @@ async function AdminsContent() {
 
   return (
     <>
-      <PageHeader title="Admins" subtitle="Owners can do everything here. Support can look after users and workspaces but can't change keys, settings or admins." />
+      <PageHeader title="Admins" subtitle="Owners can do everything. Support handles users and workspaces, not keys, settings or admins." />
       <div className="grid items-start gap-6 p-6 lg:grid-cols-[1fr_340px]">
         <Card className="overflow-hidden">
           <ul>
@@ -64,7 +64,7 @@ async function AdminsContent() {
                       <input type="hidden" name="id" value={a.user_id} />
                     </ActionForm>
                   ) : lastOwner ? (
-                    <span className="text-xs text-fg-3" title="climbOS needs at least one platform owner.">Last owner</span>
+                    <Tooltip content="climbOS needs at least one platform owner."><span className="text-xs text-fg-3">Last owner</span></Tooltip>
                   ) : null}
                 </li>
               );
@@ -80,10 +80,14 @@ async function AdminsContent() {
                 <input name="email" type="email" required placeholder="sam@climbos.app" className={inputClass} />
               </Field>
               <Field label="Role">
-                <select name="role" defaultValue="support" className={inputClass}>
-                  <option value="support">Support: users and workspaces</option>
-                  <option value="owner">Owner: everything</option>
-                </select>
+                <Select
+                  name="role"
+                  defaultValue="support"
+                  options={[
+                    { value: "support", label: "Support: users and workspaces" },
+                    { value: "owner", label: "Owner: everything" },
+                  ]}
+                />
               </Field>
             </ActionForm>
           </Card>

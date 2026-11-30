@@ -3,10 +3,17 @@
 import { useActionState } from "react";
 import { disconnectCommerce, syncCommerce, type SyncState } from "@/app/money-actions";
 import type { FormState } from "@/app/actions";
-import { Button } from "@/components/ui";
+import { Button, useConfirmSubmit, type ConfirmOptions } from "@/components/ui";
 import { useJobForm } from "@/lib/use-job-form";
 import { JobProgressPanel } from "@/components/progress";
 import { JOB_STAGES } from "@/lib/job-stages";
+
+const DISCONNECT: ConfirmOptions = {
+  title: "Disconnect this source?",
+  body: "climbOS forgets its access. Numbers already synced stay.",
+  confirmLabel: "Disconnect",
+  destructive: true,
+};
 
 export function SyncControls({ slug, id, canSync = true }: { slug: string; id: string; canSync?: boolean }) {
   const [state, sync, submitting] = useActionState<SyncState, FormData>(syncCommerce, undefined);
@@ -14,6 +21,7 @@ export function SyncControls({ slug, id, canSync = true }: { slug: string; id: s
   // With the worker on, the action returns a job request; follow it until the sync finishes.
   const synced = useJobForm(state);
   const syncing = submitting || synced.waiting;
+  const confirmDisconnect = useConfirmSubmit(DISCONNECT);
   return (
     <div className="flex flex-wrap items-center gap-2">
       {canSync ? (
@@ -23,12 +31,7 @@ export function SyncControls({ slug, id, canSync = true }: { slug: string; id: s
           <Button type="submit" disabled={syncing}>{syncing ? "Syncing…" : "Sync last 12 months"}</Button>
         </form>
       ) : null}
-      <form
-        action={remove}
-        onSubmit={(e) => {
-          if (!confirm("Disconnect this source? climbOS forgets its access. Numbers already synced stay.")) e.preventDefault();
-        }}
-      >
+      <form action={remove} onSubmit={confirmDisconnect}>
         <input type="hidden" name="slug" value={slug} />
         <input type="hidden" name="id" value={id} />
         <Button type="submit" variant="ghost" disabled={removing || syncing}>Disconnect</Button>

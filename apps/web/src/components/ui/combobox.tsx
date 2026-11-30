@@ -1,0 +1,142 @@
+"use client";
+
+import { Combobox as Base } from "@base-ui/react/combobox";
+import { useMemo, useState, type ReactNode } from "react";
+import { Check, ChevronDown, Close } from "./glyphs";
+import { controlHeight, itemClass, layerClass, popupClass, type ControlSize } from "./styles";
+
+export type ComboboxOption = {
+  value: string;
+  label: string;
+  /** Muted text on the right of the row, e.g. an offset or a code. */
+  hint?: string;
+  /** Extra words that should match a search but aren't shown (region, aliases). */
+  keywords?: string;
+  disabled?: boolean;
+};
+
+/** Lower-cases, folds accents and collapses spaces, so "sao paulo" finds "São Paulo". */
+export function normalizeSearch(s: string) {
+  return s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[_\s]+/g, " ")
+    .trim();
+}
+
+/** True when every word of the query appears in the option's label, value, hint or keywords. */
+export function matchesOption(o: ComboboxOption, query: string) {
+  const q = normalizeSearch(query);
+  if (!q) return true;
+  const hay = normalizeSearch(`${o.label} ${o.value} ${o.hint ?? ""} ${o.keywords ?? ""}`);
+  return q.split(" ").every((word) => hay.includes(word));
+}
+
+export type ComboboxProps = {
+  name?: string;
+  options: ComboboxOption[];
+  value?: string;
+  defaultValue?: string;
+  onValueChange?: (value: string) => void;
+  placeholder?: string;
+  emptyText?: ReactNode;
+  required?: boolean;
+  disabled?: boolean;
+  /** Shows a small button that clears the choice. */
+  clearable?: boolean;
+  size?: ControlSize;
+  id?: string;
+  form?: string;
+  "aria-label"?: string;
+  "aria-describedby"?: string;
+  className?: string;
+};
+
+/**
+ * A searchable single choice for long lists (time zones, countries, states).
+ * Typing filters the list by every word; arrows move, Enter picks, Escape
+ * closes and restores the chosen label. The value posts through a hidden input.
+ */
+export function Combobox({
+  name,
+  options,
+  value: controlled,
+  defaultValue,
+  onValueChange,
+  placeholder = "Search…",
+  emptyText = "Nothing matches.",
+  required,
+  disabled,
+  clearable,
+  size = "md",
+  id,
+  form,
+  className = "",
+  ...aria
+}: ComboboxProps) {
+  const byValue = useMemo(() => new Map(options.map((o) => [o.value, o])), [options]);
+  const [inner, setInner] = useState<ComboboxOption | null>(() => (defaultValue ? (byValue.get(defaultValue) ?? null) : null));
+  const current = controlled !== undefined ? (byValue.get(controlled) ?? null) : inner;
+
+  return (
+    <div className={`min-w-0 ${className}`} data-ui-control="">
+      <Base.Root
+        items={options}
+        name={name}
+        form={form}
+        value={current}
+        onValueChange={(v) => {
+          const next = (v as ComboboxOption | null) ?? null;
+          if (controlled === undefined) setInner(next);
+          onValueChange?.(next?.value ?? "");
+        }}
+        itemToStringLabel={(o: ComboboxOption) => o.label}
+        itemToStringValue={(o: ComboboxOption) => o.value}
+        isItemEqualToValue={(a: ComboboxOption, b: ComboboxOption) => a.value === b.value}
+        filter={(o: ComboboxOption, q: string) => matchesOption(o, q)}
+        required={required}
+        disabled={disabled}
+        autoHighlight
+      >
+        <Base.InputGroup
+          className={`group/trigger relative flex w-full items-center rounded-control border border-line-2 bg-surface hover:border-line-3 focus-within:border-leaf focus-within:ring-2 focus-within:ring-leaf/25 data-[disabled]:opacity-55 ${controlHeight[size]}`}
+        >
+          <Base.Input
+            id={id}
+            placeholder={placeholder}
+            data-ui-trigger=""
+            className={`h-full min-w-0 flex-1 rounded-control bg-transparent text-fg placeholder:text-fg-3 focus:outline-none ${size === "sm" ? "pl-2.5" : "pl-3"}`}
+            {...aria}
+          />
+          {clearable && current ? (
+            <Base.Clear aria-label="Clear" className="grid size-6 shrink-0 place-items-center rounded-chip text-fg-3 hover:bg-hover hover:text-fg">
+              <Close className="size-3.5" />
+            </Base.Clear>
+          ) : null}
+          <Base.Trigger aria-label="Show options" className="mr-1 grid size-6 shrink-0 place-items-center rounded-chip text-fg-3 hover:text-fg-2">
+            <ChevronDown className="size-4" />
+          </Base.Trigger>
+        </Base.InputGroup>
+        <Base.Portal>
+          <Base.Positioner className={layerClass} sideOffset={4} collisionPadding={8}>
+            <Base.Popup className={`${popupClass} w-[var(--anchor-width)] min-w-56 max-w-[var(--available-width)]`}>
+              <Base.Empty className="px-3 py-6 text-center text-[13px] text-fg-3 empty:hidden">{emptyText}</Base.Empty>
+              <Base.List className="max-h-[min(18rem,var(--available-height))] overflow-y-auto p-1 outline-none empty:p-0">
+                {(o: ComboboxOption) => (
+                  <Base.Item key={o.value} value={o} disabled={o.disabled} className={`${itemClass} pr-7`}>
+                    <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                    {o.hint ? <span className="shrink-0 text-xs text-fg-3 tnum">{o.hint}</span> : null}
+                    <Base.ItemIndicator className="absolute right-2 top-1/2 flex -translate-y-1/2 text-sage">
+                      <Check />
+                    </Base.ItemIndicator>
+                  </Base.Item>
+                )}
+              </Base.List>
+            </Base.Popup>
+          </Base.Positioner>
+        </Base.Portal>
+      </Base.Root>
+    </div>
+  );
+}

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { compare, compute, ltvWindow, METRIC_PACKS, METRICS, series, type BusinessModel, type Grain } from "@climbos/metrics";
-import { ButtonLink, Card, EmptyState, Eyebrow, Pill } from "@/components/ui";
+import { ButtonLink, Card, EmptyState, Eyebrow, Pill, Tooltip, segmentActiveClass, segmentItemClass, segmentListClass } from "@/components/ui";
 import { IconArrowRight, IconCoins } from "@/components/icons";
 import { LineChart } from "@/components/charts";
 import { createClient } from "@/lib/supabase/server";
@@ -113,13 +113,13 @@ async function MoneyContent({ params, searchParams }: Props) {
         title="Money"
         subtitle="Sales, margins and products from your store or payments, read-only."
         actions={
-          <nav aria-label="Period" className="flex gap-0.5 rounded-md border border-line-2 bg-surface-2 p-0.5">
+          <nav aria-label="Period" className={segmentListClass}>
             {PERIODS.map((p) => (
               <Link
                 key={p}
                 href={`/app/${slug}/money?period=${p}`}
                 aria-current={p === period ? "page" : undefined}
-                className={`flex h-7 items-center rounded-[5px] px-2.5 text-[13px] font-medium ${p === period ? "bg-surface text-fg shadow-xs" : "text-fg-2 hover:bg-hover hover:text-fg"}`}
+                className={`${segmentItemClass} ${p === period ? segmentActiveClass : ""}`}
               >
                 {p === 365 ? "12 months" : `${p} days`}
               </Link>
@@ -183,7 +183,9 @@ async function MoneyContent({ params, searchParams }: Props) {
                   return (
                     <Card key={id} interactive className="flex flex-col gap-2 p-4">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs text-fg-3" title={def.description}>{def.label}</span>
+                        <Tooltip content={def.description}>
+                          <span className="text-xs text-fg-3">{def.label}</span>
+                        </Tooltip>
                         {cmp.change !== null ? <Pill tone={cmp.better === null ? "neutral" : cmp.better ? "good" : "bad"}>{formatChange(cmp.change)}</Pill> : null}
                       </div>
                       <span className={`figure text-[26px] leading-none ${res.value === null ? "text-fg-3" : ""}`}>{formatValue(res.value, def.unit, currency, true)}</span>

@@ -3,7 +3,7 @@
 import { useActionState, useRef } from "react";
 import { enrollContacts, requestActivation, saveJourneySettings, saveStep } from "@/app/journey-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Field, inputClass, textareaClass } from "@/components/ui";
+import { Button, Checkbox, Field, inputClass, NumberInput, Select, textareaClass, Tooltip } from "@/components/ui";
 import { IconCheck } from "@/components/icons";
 import { PERSONAL_DETAILS, toFriendly, toTokens } from "./personal-details";
 
@@ -50,12 +50,12 @@ export function SettingsForm({ slug, id, values, locked }: { slug: string; id: s
           </Field>
         </div>
         <div className="flex flex-wrap items-end gap-2 sm:col-span-2">
-          <label className="flex h-9 items-center gap-2 text-[13px]">
-            <input type="checkbox" name="quiet" defaultChecked={quietOn} /> Quiet hours from
+          <label className="flex h-8 items-center gap-2 text-[13px]">
+            <Checkbox name="quiet" defaultChecked={quietOn} disabled={locked} /> Quiet hours from
           </label>
-          <input name="quiet_start" type="number" min={0} max={23} defaultValue={values.quiet_start ?? 21} className={`${inputClass} w-20`} aria-label="Quiet hours start" />
-          <span className="h-9 content-center text-[13px]">to</span>
-          <input name="quiet_end" type="number" min={0} max={23} defaultValue={values.quiet_end ?? 8} className={`${inputClass} w-20`} aria-label="Quiet hours end" />
+          <NumberInput name="quiet_start" min={0} max={23} defaultValue={values.quiet_start ?? 21} disabled={locked} className="w-20" aria-label="Quiet hours start" />
+          <span className="h-8 content-center text-[13px]">to</span>
+          <NumberInput name="quiet_end" min={0} max={23} defaultValue={values.quiet_end ?? 8} disabled={locked} className="w-20" aria-label="Quiet hours end" />
           <input name="timezone" defaultValue={values.timezone} className={`${inputClass} max-w-52`} aria-label="Time zone" />
         </div>
         <div className="flex items-center gap-2 sm:col-span-2">
@@ -97,20 +97,34 @@ export function StepForm({ slug, step, locked }: { slug: string; step: StepValue
           <label className="flex flex-col gap-1 text-xs text-fg-3">
             Wait
             <div className="flex gap-1">
-              <input name="wait" type="number" min={0} step="any" defaultValue={inDays ? step.wait_hours / 24 : step.wait_hours} className={`${inputClass} w-20`} />
-              <select name="unit" defaultValue={inDays ? "days" : "hours"} className={`${inputClass} w-24`}>
-                <option value="hours">hours</option>
-                <option value="days">days</option>
-              </select>
+              <NumberInput name="wait" min={0} step="any" defaultValue={inDays ? step.wait_hours / 24 : step.wait_hours} disabled={locked} className="w-20" aria-label="Wait" />
+              <Select
+                name="unit"
+                aria-label="Wait unit"
+                defaultValue={inDays ? "days" : "hours"}
+                disabled={locked}
+                className="w-24"
+                options={[
+                  { value: "hours", label: "hours" },
+                  { value: "days", label: "days" },
+                ]}
+              />
             </div>
           </label>
           <label className="flex flex-col gap-1 text-xs text-fg-3">
             Send
-            <select name="condition" defaultValue={step.condition} className={`${inputClass} w-56`}>
-              <option value="always">Always</option>
-              <option value="not_purchased">Only if they haven&apos;t bought</option>
-              <option value="not_opened">Only if they didn&apos;t open the last one</option>
-            </select>
+            <Select
+              name="condition"
+              aria-label="Send"
+              defaultValue={step.condition}
+              disabled={locked}
+              className="w-56"
+              options={[
+                { value: "always", label: "Always" },
+                { value: "not_purchased", label: "Only if they haven't bought" },
+                { value: "not_opened", label: "Only if they didn't open the last one" },
+              ]}
+            />
           </label>
         </div>
         <input name="subject" defaultValue={toFriendly(step.subject ?? "")} placeholder="Subject" maxLength={200} className={inputClass} aria-label="Subject" />
@@ -119,15 +133,15 @@ export function StepForm({ slug, step, locked }: { slug: string; step: StepValue
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Add a personal detail">
             <span className="text-xs text-fg-3">Add:</span>
             {PERSONAL_DETAILS.map((d) => (
-              <button
-                key={d.token}
-                type="button"
-                onClick={() => insert(`[${d.label}]`)}
-                title={`Adds ${d.label.toLowerCase()} where your cursor is`}
-                className="inline-flex h-6 items-center gap-1 rounded-full border border-line-2 bg-surface-2 px-2 text-xs text-fg-2 hover:border-line-3 hover:bg-hover hover:text-fg"
-              >
-                + {d.label}
-              </button>
+              <Tooltip key={d.token} content={`Adds ${d.label.toLowerCase()} where your cursor is`}>
+                <button
+                  type="button"
+                  onClick={() => insert(`[${d.label}]`)}
+                  className="inline-flex h-6 items-center gap-1 rounded-sm border border-line-2 bg-surface-2 px-2 text-xs text-fg-2 hover:border-line-3 hover:bg-hover hover:text-fg"
+                >
+                  + {d.label}
+                </button>
+              </Tooltip>
             ))}
           </div>
         ) : null}

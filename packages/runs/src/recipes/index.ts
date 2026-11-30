@@ -7,6 +7,7 @@ import type { Recipe } from "../types";
 import { checklistRecipe } from "./fallback";
 import { leadsRecipes } from "./leads";
 import { partnerRecipes } from "./partners";
+import { journeyRecipes } from "./journeys";
 import { siteRecipes } from "./site";
 import { measureRecipes } from "./measure";
 
@@ -16,6 +17,7 @@ type AnyRecipe = Recipe<any>;
 const REGISTERED: readonly AnyRecipe[] = [
   ...leadsRecipes,
   ...partnerRecipes,
+  ...journeyRecipes,
   ...siteRecipes,
   ...measureRecipes,
   // journeys, calendar/content, ads, pages, experiments, insights, measure, money and plan recipes go here.

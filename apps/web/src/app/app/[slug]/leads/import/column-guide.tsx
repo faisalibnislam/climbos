@@ -67,7 +67,7 @@ export function ColumnGuide() {
         <Columns title="Companies" rows={COMPANY_COLUMNS} />
         <Columns title="People" rows={PEOPLE_COLUMNS} />
       </div>
-      <p className="text-xs text-fg-3">Selling to other businesses? A list of company websites is enough: one column called Website. Then tick the companies and press Enrich selected to find people and emails.</p>
+      <p className="text-xs text-fg-3">Selling to businesses? One Website column is enough. Then use Enrich selected to find people and emails.</p>
     </section>
   );
 }

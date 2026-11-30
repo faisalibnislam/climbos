@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useOptimistic, useState, useTransition, type DragEvent } from "react";
 import { moveDealStage } from "@/app/crm-actions";
+import { Select } from "@/components/ui";
 import { STAGES, money, stageLabel } from "./stages";
 
 export type BoardDeal = { id: string; title: string; stage: string; value_cents: number; currency: string; company: string | null; next_step: string | null };
@@ -78,16 +79,16 @@ export function Board({ slug, deals, canEdit }: { slug: string; deals: BoardDeal
                   </div>
                   {d.next_step ? <p className="truncate text-xs text-fg-2">Next: {d.next_step}</p> : null}
                   {canEdit ? (
-                    <label className="flex items-center gap-1.5 text-xs text-fg-3 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+                    <label className="flex items-center gap-1.5 text-xs text-fg-3 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 md:has-[[data-popup-open]]:opacity-100">
                       <span>Move to</span>
-                      <select
+                      <Select
+                        size="sm"
                         value={d.stage}
                         aria-label={`Move ${d.title} to a stage`}
-                        onChange={(e) => moveTo(d.id, e.currentTarget.value)}
-                        className="h-7 min-w-0 flex-1 rounded-md border border-line-2 bg-surface px-1.5 text-xs text-fg hover:border-line-3"
-                      >
-                        {STAGES.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
-                      </select>
+                        onValueChange={(v) => moveTo(d.id, v)}
+                        options={STAGES.map((o) => ({ value: o.key, label: o.label }))}
+                        className="min-w-0 flex-1"
+                      />
                     </label>
                   ) : null}
                 </article>

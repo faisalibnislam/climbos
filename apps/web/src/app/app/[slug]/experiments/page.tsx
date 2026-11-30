@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { ButtonLink, Card, EmptyState, Pill } from "@/components/ui";
+import { ButtonLink, Card, EmptyState, Pill, Tooltip } from "@/components/ui";
 import { IconFlask, IconPlus } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -63,7 +63,7 @@ async function ExperimentsContent({ params }: { params: Promise<{ slug: string }
     <>
       <PageHeader
         title="Experiments"
-        subtitle="Write the hypothesis and the decision rule before you start, then let the numbers decide. Every result, including the ones that didn't work, stays here."
+        subtitle="Set the hypothesis and the rule first, then let the numbers decide. Every result is kept."
         actions={canEdit ? <ButtonLink href={`/app/${slug}/experiments/new`}><IconPlus /> New experiment</ButtonLink> : null}
       />
       {rows.length === 0 ? (
@@ -100,12 +100,14 @@ async function ExperimentsContent({ params }: { params: Promise<{ slug: string }
                               </p>
                             </div>
                             {status === "running" && progress !== null ? (
-                              <div className="flex w-36 items-center gap-2" title={`${count(min)} of ${count(r.planned_units_per_variation!)} per version`}>
-                                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-hover">
-                                  <div className="h-full rounded-full bg-leaf" style={{ width: `${Math.round(progress * 100)}%` }} />
+                              <Tooltip content={`${count(min)} of ${count(r.planned_units_per_variation!)} per version`}>
+                                <div className="flex w-36 items-center gap-2">
+                                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-hover">
+                                    <div className="h-full rounded-full bg-leaf" style={{ width: `${Math.round(progress * 100)}%` }} />
+                                  </div>
+                                  <span className="tnum w-9 text-right text-xs text-fg-3">{Math.round(progress * 100)}%</span>
                                 </div>
-                                <span className="tnum w-9 text-right text-xs text-fg-3">{Math.round(progress * 100)}%</span>
-                              </div>
+                              </Tooltip>
                             ) : null}
                             {r.decision ? <Pill tone="neutral">{decisionLabel[r.decision]}</Pill> : <Pill tone={statusTone[r.status]}>{statusLabel[r.status]}</Pill>}
                           </Link>

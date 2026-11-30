@@ -7,8 +7,8 @@
 // Keys are opened only when a run starts and never logged.
 
 import { createModel, runAiWith, type AiKeyChoice, type AiRunPorts, type CreateModelOptions, type LanguageModel, type ModelTier } from "@climbos/plan/ai";
-import { draftEmail, writePageTitles } from "@climbos/runs/ai";
-import type { DraftInput, DraftOutcome, DraftService, TitleInput, TitleOutcome } from "@climbos/runs";
+import { draftEmail, draftJourneyEmail, writePageTitles, type DraftResult } from "@climbos/runs/ai";
+import type { DraftInput, DraftOutcome, DraftService, JourneyDraftInput, TitleInput, TitleOutcome } from "@climbos/runs";
 import type { Database } from "./db";
 import { open, parseKey } from "./secrets";
 
@@ -115,34 +115,37 @@ export function playbookAiPorts(opts: WorkerAiOptions & { runId: string; workspa
 export function makeRunDrafter(opts: WorkerAiOptions & { runId: string; workspaceId: string; tier?: ModelTier }): DraftService {
   const ports = playbookAiPorts(opts);
   let creditsGone = false;
+  /** One AI run (one playbook_draft credit) for one email; stops asking once the reservation is used up. */
+  const once = async (target: string | null, call: (model: LanguageModel) => Promise<DraftResult>): Promise<DraftOutcome> => {
+    if (creditsGone) return { ok: false, reason: "The credits reserved for this run are used up.", credits: true };
+    let refusedForCredits = false;
+    const result = await runAiWith(
+      {
+        ...ports,
+        start: async (run) => {
+          const r = await ports.start(run);
+          if ("error" in r && /reserved for this run are used up|Not enough credits/i.test(r.error)) refusedForCredits = true;
+          return r;
+        },
+      },
+      {
+        feature: "playbook_draft",
+        target,
+        tier: opts.tier ?? "analysis",
+        messages: MESSAGES,
+        call: async (model) => {
+          const d = await call(model);
+          return d.ok ? { ok: true, output: d.draft, usage: d.usage } : { ok: false, reason: d.reason, usage: d.usage, failure: d.failure };
+        },
+      },
+    );
+    if (result.ok) return { ok: true, draft: result.output };
+    if (refusedForCredits) creditsGone = true;
+    return { ok: false, reason: result.error, ...(refusedForCredits ? { credits: true } : {}) };
+  };
   return {
-    async draft(input: DraftInput): Promise<DraftOutcome> {
-      if (creditsGone) return { ok: false, reason: "The credits reserved for this run are used up.", credits: true };
-      let refusedForCredits = false;
-      const result = await runAiWith(
-        {
-          ...ports,
-          start: async (run) => {
-            const r = await ports.start(run);
-            if ("error" in r && /reserved for this run are used up|Not enough credits/i.test(r.error)) refusedForCredits = true;
-            return r;
-          },
-        },
-        {
-          feature: "playbook_draft",
-          target: input.recipient.company.companyId.slice(0, 200) || null,
-          tier: opts.tier ?? "analysis",
-          messages: MESSAGES,
-          call: async (model) => {
-            const d = await draftEmail(input, model);
-            return d.ok ? { ok: true, output: d.draft, usage: d.usage } : { ok: false, reason: d.reason, usage: d.usage, failure: d.failure };
-          },
-        },
-      );
-      if (result.ok) return { ok: true, draft: result.output };
-      if (refusedForCredits) creditsGone = true;
-      return { ok: false, reason: result.error, ...(refusedForCredits ? { credits: true } : {}) };
-    },
+    draft: (input: DraftInput) => once(input.recipient.company.companyId.slice(0, 200) || null, (model) => draftEmail(input, model)),
+    journeyEmail: (input: JourneyDraftInput) => once(`journey:${input.kind}:${input.step.index + 1}`, (model) => draftJourneyEmail(input, model)),
   };
 }
 

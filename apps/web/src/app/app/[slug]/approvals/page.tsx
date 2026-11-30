@@ -93,7 +93,7 @@ async function ApprovalsContent({ params }: { params: Promise<{ slug: string }> 
     <>
       <PageHeader
         title="Approvals"
-        subtitle="Everything climbOS wants to send or change waits here. Nothing goes live until an owner or editor approves it."
+        subtitle="Everything climbOS wants to send or change waits here until an owner or editor approves it."
       />
       {rows.length === 0 ? (
         <EmptyState

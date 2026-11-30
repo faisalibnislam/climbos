@@ -76,10 +76,14 @@ async function RunContent({ params }: { params: Promise<{ slug: string; id: stri
   const schedule = schedules?.[0] ?? null;
   const batchIds = items.filter((i) => i.kind === "outreach_batch" && i.state === "made").map((i) => i.ref);
   const { data: batches } = batchIds.length ? await supabase.from("outreach_batches").select("id, name, status").in("id", batchIds) : { data: [] };
+  const journeyIds = items.filter((i) => i.kind === "journey" && i.state === "made").map((i) => i.ref);
+  const { data: journeys } = journeyIds.length ? await supabase.from("journeys").select("activation_approval_id").in("id", journeyIds) : { data: [] };
+  const approvalIds = (journeys ?? []).map((j) => j.activation_approval_id as string | null).filter((x): x is string => !!x);
+  const { data: pendingJourneys } = approvalIds.length ? await supabase.from("approvals").select("id").in("id", approvalIds).eq("status", "pending") : { data: [] };
   const pending = (batches ?? []).filter((b) => b.status === "pending");
   const recipe = recipeForRec({ playbook_key: run.playbook_key === "custom" ? null : run.playbook_key, title: run.title, steps: (rec?.steps as string[] | undefined) ?? [], module: (rec?.module as string | undefined) ?? "plan" }).recipe;
   const stageTexts = (run.estimate.steps ?? []).map((s) => s.text);
-  const display = runDisplay({ status: run.status, pendingApprovals: pending.length });
+  const display = runDisplay({ status: run.status, pendingApprovals: pending.length + (pendingJourneys ?? []).length });
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">

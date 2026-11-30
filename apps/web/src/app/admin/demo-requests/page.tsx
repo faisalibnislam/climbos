@@ -52,9 +52,10 @@ async function DemoContent({ searchParams }: { searchParams: SP }) {
     <>
       <PageHeader
         title="Demo requests"
-        subtitle="climbOS is invite-only. People ask for a demo on climbos.app/demo; approving one lets that email sign in with Google. Email them yourself to set up a time."
+        subtitle="Approving a request from climbos.app/demo lets that email sign in with Google."
       />
       <div className="flex flex-col gap-6 p-6">
+        <p className="-mb-3 text-xs text-fg-3">climbOS is invite-only. Email people yourself to set up a time.</p>
         <nav className="flex flex-wrap gap-1" aria-label="Filter requests">
           {FILTERS.map((f) => (
             <Link
