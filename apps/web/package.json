@@ -23,6 +23,7 @@
     "@climbos/messaging": "workspace:*",
     "@climbos/metrics": "workspace:*",
     "@climbos/plan": "workspace:*",
+    "@climbos/outreach": "workspace:*",
     "@climbos/runs": "workspace:*",
     "@climbos/seo": "workspace:*",
     "@climbos/social": "workspace:*",

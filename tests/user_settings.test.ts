@@ -224,7 +224,7 @@ describe("outreach reply notification", () => {
     await q(svc, "update public.outreach_items set reply_excerpt = 'Edited' where id = $1", [item!.id]);
     const notes = await q<{ user_id: string; kind: string; title: string; body: string; link: string }>(svc, "select user_id, kind, title, body, link from public.notifications");
     expect(notes).toEqual([
-      { user_id: bob, kind: "outreach.reply", title: "Reply from Dana Dee", body: "Yes please, call me", link: `/app/acme/leads/outreach/${batch!.id}` },
+      { user_id: bob, kind: "outreach.reply", title: "Reply from Dana Dee", body: "Yes please, call me", link: `/app/acme/outreach/campaigns/${batch!.id}` },
     ]);
   });
 });

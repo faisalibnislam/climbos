@@ -21,6 +21,7 @@ import { makeLeadSearch, type LeadSearchDeps } from "./lead-search";
 import { makeLeadsImport } from "./leads-import";
 import { livoformDepsFromEnv, makeLivoformImport, type LivoformImportDeps } from "./livoform-import";
 import { makeOpenOutreachSync, type OpenOutreachDeps } from "./openoutreach-sync";
+import { makeOutreachTasks, outreachDepsFromEnv, type OutreachTaskDeps } from "./outreach";
 import { makePlaybookRun, makePlaybookSchedules, type PlaybookRunDeps } from "./playbook-run";
 import { makePublishDuePosts, type PublishPostsDeps } from "./publish-posts";
 import { makeRescoreCompanies } from "./rescore";
@@ -56,6 +57,8 @@ export type TaskDeps = {
   directory?: { files?: DirectoryFiles | null; enrich?: Omit<DirectoryEnrichDeps, "db"> };
   /** Make it happen runs; default to the database-backed services, the lead search above and APP_URL. */
   playbooks?: Omit<PlaybookRunDeps, "db">;
+  /** The outreach engine (mailboxes, campaigns, Unibox, warm-up, deliverability); defaults to REACHER_*, DNS and the shared AI runner. */
+  outreach?: OutreachTaskDeps;
   /** Notification emails; default to RESEND_API_KEY, NOTIFICATIONS_FROM_EMAIL and APP_URL (off without them). */
   notificationEmails?: Omit<NotificationEmailDeps, "db">;
 };
@@ -103,6 +106,7 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
     }),
     playbook_schedules: makePlaybookSchedules({ db }),
     directory_enrich: makeDirectoryEnrich({ db, ...(deps.directory?.enrich ?? directoryEnrichDepsFromEnv()) }),
+    ...makeOutreachTasks(db, deps.outreach ?? outreachDepsFromEnv(db)),
   };
 }
 

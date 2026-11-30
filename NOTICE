@@ -43,6 +43,25 @@ Ported:
   supabase/migrations/20261201000000_intent_signals.sql; from prospector/signals/base.py the detector contract and
   the per-kind default strengths (kinds.ts); from tests/test_scoring.py the scoring test cases.
 
+- Warmbly, Apache-2.0, https://github.com/warmbly/warmbly (Go; logic ported to TypeScript and
+  changed, no files copied). Adapted into packages/outreach/src: the sending engine's spacing and
+  slot jitter (time.ts, from internal/scheduler/send_plan.go and helpers.go), mailbox stickiness,
+  ESP matching and caps (rotation.ts, from campaign_sender.go and send_plan.go), the warm-up ramp,
+  partner pick, engagement rates and slot spreading (warmup.ts, from internal/app/warmupramp,
+  internal/scheduler/warmup_scheduler.go and internal/app/consumer/warmup_*.go), the hard/soft
+  bounce rule (dsn.ts, from internal/app/bounceclass/classify.go), health bands and automatic
+  pause thresholds (health.ts, from internal/app/guardrail/guardrail.go), automatic-reply header
+  rules (replies.ts, from internal/app/replyclassify/headers.go) and trigger terms (checks.ts,
+  from internal/pkg/warmlint/lint.go). Each file says what changed.
+- Sellbird, AGPL-3.0, Copyright Voyage Studios LLC (dba Sellbird), https://github.com/ethanplusai/sellbird
+  (Python; logic ported to TypeScript and changed). Adapted into packages/outreach/src: reply
+  labels, opt-out and escalation patterns, the label prompt and answer parsing, and the drafted
+  answer rules and word caps (replies.ts, from sellbird/agents/handler.py and prompts/handler.md),
+  and the pre-send checks and banned phrases (checks.ts, from sellbird/gate.py and email_style.py).
+
+Libraries used by the outreach engine (npm, unmodified): nodemailer (MIT-0), mailparser (MIT),
+email-reply-parser (MIT), imapflow (MIT).
+
 Included data:
 - AFINN-165 sentiment lexicon by Finn Årup Nielsen, from the afinn-165 package 2.0.2, MIT,
   Copyright (c) 2016 Titus Wormer, https://github.com/words/afinn-165 (licence text in
