@@ -40,7 +40,7 @@ const AUTHENTICATED = [
   "landing_pages_overview", "mark_company_signals_seen", "mark_notifications_read", "merge_companies", "merge_contacts", "my_access_allowed", "my_editable_workspace_ids", "my_workspace_ids",
   "my_workspace_summaries", "normalize_domain", "outreach_batch_counts", "outreach_sending", "outreach_step_stats", "partner_balance", "pause_journey",
   "platform_admin_role", "platform_defaults", "record_company_signals", "record_connection_error", "record_page_view",
-  "remove_suppression", "request_ad_budget_change", "request_ad_campaign_launch", "request_ad_pause",
+  "remember_workspace", "remove_suppression", "request_ad_budget_change", "request_ad_campaign_launch", "request_ad_pause",
   "request_ad_resume", "request_content_publish", "request_demo", "request_experiment_start", "request_journey_activation",
   "request_outreach_approval", "request_page_publish", "resolve_outreach_send", "safe_destination", "save_advisor_answer",
   "save_connection", "save_outreach_mailbox", "save_push_subscription", "search_workspace",

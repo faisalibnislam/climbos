@@ -21,8 +21,9 @@ export async function Sidebar({ params }: { params: Promise<{ slug: string }> })
   // Records "last seen" for the staff console after the response is sent; the database limits it to once an hour.
   // The client is made here, during the request: connection() and cookies() aren't allowed inside after().
   const supabase = await createClient();
+  // Also remembers this workspace, so /app (sign-in, a new browser) opens it again.
   after(async () => {
-    await supabase.rpc("touch_last_seen");
+    await Promise.all([supabase.rpc("touch_last_seen"), supabase.rpc("remember_workspace", { ws_slug: slug })]);
   });
   const current = workspaces.find((w) => w.slug === slug);
   if (!current) notFound();
@@ -31,7 +32,7 @@ export async function Sidebar({ params }: { params: Promise<{ slug: string }> })
 
   return (
     <SidebarFrame
-      brand={<Logo href="/app" />}
+      brand={<Logo href={`/app/${slug}`} />}
       bell={
         user ? <NotificationBell key={current.id} slug={slug} userId={user.id} workspaceId={current.id} initial={notes.items} initialUnread={notes.unread} /> : null
       }
