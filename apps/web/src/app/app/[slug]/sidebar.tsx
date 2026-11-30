@@ -1,6 +1,5 @@
 import { cookies } from "next/headers";
 import { after } from "next/server";
-import Link from "next/link";
 import { logoUrl } from "@/lib/business-profile";
 import { myProfile } from "@/lib/me";
 import { createClient, currentUser } from "@/lib/supabase/server";
@@ -9,9 +8,8 @@ import { myWorkspaces } from "@/lib/workspaces";
 import type { NotificationItem } from "@/lib/notifications";
 import { AccountMenu } from "./account-menu";
 import { CommandPalette } from "./command-palette";
-import { IconBellLine } from "./nav-icons";
 import { NotificationBell } from "./notification-bell";
-import { SidebarSlugGuard } from "./sidebar-guard";
+import { MobileUnreadBadge, SidebarSlugGuard } from "./sidebar-guard";
 import { ThemeSync } from "./theme-sync";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 
@@ -56,19 +54,8 @@ export async function SidebarData({ slug }: { slug: string }) {
           <NotificationBell key={current.id} slug={slug} userId={user.id} workspaceId={current.id} initial={notes.items} initialUnread={notes.unread} />
         </div>
       ) : null}
-      {/* Phones: pinned at the right end of the top bar. */}
-      <Link
-        href={`/app/${slug}/notifications`}
-        aria-label={notes.unread ? `Notifications, ${notes.unread} unread` : "Notifications"}
-        className="fixed right-1 top-0.5 z-[35] grid size-11 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg active:bg-press md:hidden"
-      >
-        <IconBellLine />
-        {notes.unread ? (
-          <span className="tnum absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-lime px-1 text-caption font-semibold text-lime-ink">
-            {notes.unread > 99 ? "99+" : notes.unread}
-          </span>
-        ) : null}
-      </Link>
+      {/* Phones: the unread count on the top bar's bell. */}
+      <MobileUnreadBadge unread={notes.unread} />
       <div className="w-full min-w-0 [grid-area:switch] [[data-compact]_&]:w-auto">
         <WorkspaceSwitcher current={withLogos.find((w) => w.slug === slug)!} workspaces={withLogos} />
       </div>

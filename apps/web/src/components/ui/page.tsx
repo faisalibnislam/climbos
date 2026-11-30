@@ -183,10 +183,19 @@ export function Stat({
 
 /**
  * A grid of stat tiles that follows the No Orphan Rule: 4 tiles go 4 or 2
- * across, 3 go 3 across, never 3 plus 1. Two across on phones.
+ * across, 3 go 3 across, never 3 plus 1. Two across on phones, where a third
+ * tile takes the full row.
  */
 export function StatGrid({ children, count }: { children: ReactNode; count: number }) {
-  const cols = count >= 4 ? "grid-cols-2 lg:grid-cols-4" : count === 3 ? "grid-cols-1 sm:grid-cols-3" : count === 2 ? "grid-cols-2" : "grid-cols-1";
+  // Phones: 2 up; an odd last tile spans the row instead of sitting alone.
+  const cols =
+    count >= 4
+      ? "grid-cols-2 lg:grid-cols-4"
+      : count === 3
+        ? "grid-cols-2 sm:grid-cols-3 [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1"
+        : count === 2
+          ? "grid-cols-2"
+          : "grid-cols-1";
   return <div className={`grid gap-3 ${cols}`}>{children}</div>;
 }
 

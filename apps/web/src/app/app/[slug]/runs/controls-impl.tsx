@@ -36,7 +36,9 @@ export function MultiChips({ name, options, value, allowAdd, max, label }: { nam
   const [picked, setPicked] = useState<string[]>(value);
   const [extra, setExtra] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
-  const all: { value: string; label: string; detail?: string }[] = [...options, ...extra.map((e) => ({ value: e, label: e }))];
+  // Added values that the server now lists as options (after "Update the plan") show once.
+  const known = new Set(options.map((o) => o.value.toLowerCase()));
+  const all: { value: string; label: string; detail?: string }[] = [...options, ...extra.filter((e) => !known.has(e.toLowerCase())).map((e) => ({ value: e, label: e }))];
   const full = max !== undefined && picked.length >= max;
   const add = () => {
     const v = draft.trim().slice(0, 80);

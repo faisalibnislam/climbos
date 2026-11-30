@@ -4,7 +4,9 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, us
 import { IconSearch, IconX } from "@/components/icons";
 import { Kbd } from "@/components/ui";
 import { saveSidebar, type SidebarState } from "@/lib/sidebar-state";
-import { IconMenu, IconSidebar } from "./nav-icons";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { IconBellLine, IconMenu, IconSidebar } from "./nav-icons";
 import { SideTip } from "./sidebar-tooltip";
 
 export const PALETTE_EVENT = "climbos:open-palette";
@@ -215,8 +217,8 @@ export function SidebarFrame({
 
   return (
     <SidebarContext.Provider value={{ compact, folded: state.folded, toggleGroup }}>
-      {/* Phones: a top bar. The data slot pins the notifications link at its right end. */}
-      <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-1 border-b border-line bg-shell/90 py-0 pl-2 pr-12 backdrop-blur md:hidden">
+      {/* Phones: a top bar with the menu, search and notifications (the slot adds the unread count). */}
+      <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-1 border-b border-line bg-shell/90 px-2 backdrop-blur md:hidden">
         <button
           ref={menuButton}
           type="button"
@@ -238,6 +240,7 @@ export function SidebarFrame({
         >
           <IconSearch />
         </button>
+        <MobileBellLink />
       </header>
 
       {/* The sheet's scrim fades; the sheet slides by its own width on the drawer curve. */}
@@ -274,5 +277,23 @@ export function SidebarFrame({
         {data}
       </aside>
     </SidebarContext.Provider>
+  );
+}
+
+/** Where the sidebar slot puts the unread count on phones (see MobileUnreadBadge). */
+export const MOBILE_BADGE_ID = "mobile-notification-badge";
+
+function MobileBellLink() {
+  const params = useParams<{ slug?: string }>();
+  if (typeof params?.slug !== "string") return null;
+  return (
+    <Link
+      href={`/app/${params.slug}/notifications`}
+      aria-label="Notifications"
+      className="relative grid size-11 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg active:bg-press"
+    >
+      <IconBellLine />
+      <span id={MOBILE_BADGE_ID} className="contents" />
+    </Link>
   );
 }

@@ -66,7 +66,7 @@ export function BrandFields({
           <span className="text-ui font-medium" id="logo-label">Logo</span>
           <SaveStatus state={logoSave.state} onRetry={() => void logoSave.retry()} />
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-control border border-line bg-surface-2 p-1 text-meta text-fg-2">
             {preview ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -75,7 +75,7 @@ export function BrandFields({
               "None"
             )}
           </div>
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          <div className="flex min-w-[200px] flex-1 flex-wrap items-center gap-2">
             <FileDrop
               compact
               accept={LOGO_TYPES.join(",")}
@@ -84,9 +84,9 @@ export function BrandFields({
               disabled={disabled || busy}
               aria-describedby="logo-label"
               buttonLabel={busy ? "Uploading…" : preview ? "Change logo" : "Upload logo"}
-              label="Drop an image, or"
+              label="Drop here, or"
               onFiles={(files) => void upload(files[0])}
-              className="min-w-0 flex-1"
+              className="min-w-[200px] flex-1"
             />
             {preview && !disabled ? (
               <Button

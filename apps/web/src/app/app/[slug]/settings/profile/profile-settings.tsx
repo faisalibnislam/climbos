@@ -97,9 +97,9 @@ function PhotoField({ me }: { me: MyProfile }) {
         </span>
         <SaveStatus state={state} onRetry={() => retryRef.current?.()} />
       </div>
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         <Avatar person={person} size={56} />
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+        <div className="flex min-w-[200px] flex-1 flex-wrap items-center gap-2">
           <FileDrop
             compact
             accept={AVATAR_TYPES.join(",")}
@@ -107,10 +107,10 @@ function PhotoField({ me }: { me: MyProfile }) {
             maxSize={MAX_AVATAR_BYTES}
             disabled={busy}
             aria-describedby="photo-label"
-            label="Drop a photo, or"
+            label="Drop here, or"
             buttonLabel={busy ? "Saving…" : hasPhoto ? "Change photo" : "Upload photo"}
             onFiles={(files) => void upload(files[0])}
-            className="min-w-0 flex-1"
+            className="min-w-[200px] flex-1"
           />
           {hasPhoto ? (
             <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void act(removeMyAvatar, { ...person, avatar_path: null, avatar_url: null })}>
