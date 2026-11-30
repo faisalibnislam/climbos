@@ -444,7 +444,8 @@ SQLite, full-text and vector search are libraries inside the engine, not separat
 - **Helpers start on demand and stop when idle**, even while the app is open: the Python tools after a few minutes with no job, Chromium when its crawl ends. An idle app is just the UI and the engine.
 - **Closing the window is not quitting.** With the last window closed, climbOS keeps running in the menu bar only while jobs are active, then quits on its own. A setting, "Keep climbOS running in the menu bar", keeps it open for teammates' jobs and scheduled sends (10.2, rule 4).
 - Memory targets for the benchmark ?: idle under 250 MB in total; each helper reports its memory in the details panel (10.5) so heavy jobs are visible.
-- **Direct download only** (Developer ID, hardened runtime, notarized DMG, the shell's own auto-updater). The Mac App Store sandbox blocks spawned Python processes and headless Chromium, so there is no App Store build.
+- **Direct download only, updated with Sparkle** (owner, 2026-11-30), like our other Mac apps: Developer ID Application signing (team 7K32QQ2FX8), hardened runtime, notarized and stapled DMG (`notarytool` profile `airly-notary`), and an EdDSA-signed Sparkle appcast. The appcast and DMGs are hosted on **R2 at `updates.climbos.app`**. Sparkle is wired into the Tauri app through a small native bridge or a Tauri Sparkle plugin ? instead of Tauri's own updater. Forced updates (10.2, rule 5) use Sparkle's critical updates and minimum autoupdate version, and the engine also refuses to sync below the minimum version. Bundle ID follows the house rule `app.climbos.<AppName>` ?.
+- No Mac App Store build: the app is internal only (10.0), and the App Store sandbox blocks spawned Python processes and headless Chromium. The Developer ID certificate expires 2027-02-01 and must be renewed in January 2027.
 - Mac-only at first. Because the sync protocol is plain WebSocket plus SQLite, a **web app** (SQLite in WebAssembly) for Windows and phone users can follow later from the same React code.
 
 ### 10.5 Sync indicator (owner, 2026-11-30)
@@ -484,6 +485,8 @@ Rules:
 | Migration from the current build | The UI can stay; the data layer (Supabase queries, RLS, Graphile jobs) is replaced. Decide whether to switch before or after slice 2. |
 
 ### 10.7 The contact directory at 100 million records (owner, 2026-11-30)
+
+*Updated by 10.17: the database is now planned at 300 million contacts, with merged records, shared edits and lookup indexes.*
 
 The owner plans a directory of over 100 million contacts. That can't follow the local-first design: it would be about 50–100 GB with indexes, too big to copy to every Mac, too big for one Durable Object (storage limit per object about 10 GB ?) or one D1 database (10 GB ?), and copying it to customers' Macs would hand them the whole dataset, including emails they haven't paid to reveal. So climbOS keeps **two kinds of data**:
 
@@ -716,6 +719,43 @@ Plain block-splitting doesn't suit Parquet: compression changes the bytes of the
 3. Switch: climbos.app becomes the landing page; shut down the Fly worker (and Reacher, unless kept), downgrade or delete the Supabase projects after a final backup kept in R2.
 
 **Open:** whether the public pricing page stays (prices are already hidden), and the email-verification server above.
+
+### 10.17 The contact database at 300 million (owner, 2026-11-30)
+
+**What it holds:** about 300 million contacts with email, company, address, website, phone, notes, position, and extras: company facts (industry, employee count, revenue, founded year), social profiles (LinkedIn, X, Facebook, Instagram) and person details (seniority, department, location, other emails and phones). Contacts are from the **US, Canada, Australia, and the UK and EU**. It grows through a few big loads plus occasional imports (10.14), and through enrichment write-back (below). The team is 2–5 people with **two or more Macs** that can hold a full copy.
+
+**Owner decisions (2026-11-30)**
+
+| Question | Decision |
+|---|---|
+| Where it lives | Full copy on the big Macs and on R2. Every Mac has a setting, **"Keep everything on this Mac"**, which downloads the full copy for offline use and keeps it in sync. Other Macs query a big Mac over the local network, or R2 when away. |
+| Edits | **Shared edits.** Notes and fixes on a record sync to the whole team; originals are never rewritten. |
+| Duplicates | **One merged record** per person and per company, built from every source row, showing the best value for each field and where it came from. |
+| Workspace contacts | **Stay linked** to the merged record: fixes and enrichment flow both ways; workspace-only data (pipeline stage, outreach history, consent for that workspace) stays in the workspace. |
+| Enrichment findings | **Saved automatically** to the shared record with source, date and confidence; earlier values kept in history. |
+| Match keys | Email, website and domain, company name + address, phone, person name + company, LinkedIn and other social profiles, and any other identifier found (normalised and indexed as it's added). |
+| Search speed | **A few seconds** is fine for searches across all 300M; enrichment lookups must be fast in bulk. |
+
+**Layers (all DuckLake tables on R2, 10.15)**
+1. **Source rows:** every imported row as it arrived, with file, row number, import date and licence. Never changed.
+2. **Change rows:** every shared edit, note and enrichment finding, appended with who or what made it, source, date and confidence. Never changed; this is the history.
+3. **Merged people and companies:** one record each, rebuilt from 1 and 2 by field rules: a verified value beats an unverified one, then the more trusted source (a per-source ranking the owner can adjust), then the newer value. Each field shows its source. Rebuilt incrementally: an import or a batch of changes recomputes only the records it touches.
+4. **Key indexes:** one table per match key (email, domain, phone in E.164, normalised social profile URLs, name + company, name + postcode), each sorted by key and split into about 4,000 buckets by a hash of the key ?. A lookup reads one small bucket file, and bulk enrichment joins thousands of keys at once. Small Macs fetch only the buckets they need from a big Mac or R2, and cache them.
+5. **Fuzzy matching** for company name + address and person name + company: candidate records come from blocking keys (postcode or city plus name tokens), then are scored with rules and, on big Macs, local embeddings (10.10). Matches below a confidence threshold are not merged automatically; they go to the existing Duplicates review.
+
+**Size and machines (estimates ?):** source rows about 40–80 GB compressed, merged records and indexes about 30–60 GB more, so a full copy needs roughly **150–200 GB free disk** with working space. Big Macs serve lookups and searches to teammates over the local network (10.8); the engine on each big Mac caps memory for this as for any job (10.4a).
+
+**How it is used**
+- **Lead generation (Find):** search results from maps, web and registries are matched against the database first; known people and companies show their merged data at once and new ones are added as source rows.
+- **Enrichment:** the waterfall (10.11) starts with a lookup on every key the record has. Only fields still missing go on to free sources and then paid ones, and everything found is written back (above), so the team never pays twice for the same person.
+- **Searches across the whole database** filter on the merged tables, partitioned by country and region, in a few seconds on a big Mac, longer over the network or R2.
+
+**Personal data at this scale**
+- Contacts from four legal regimes means the legal review (10.7) must cover UK GDPR and the EU GDPR (lawful basis and the duty to tell people when their data was obtained from someone else), Canada's CASL and PIPEDA, Australia's Spam Act and Privacy Act, and US CAN-SPAM and state privacy laws. **UK and EU records stay blocked for outreach until it clears them**, and the same applies to any country the review flags.
+- The global suppression list (10.7) applies to the merged records and every linked workspace contact; an erasure request removes the person from source rows, merged records, indexes and every workspace (DuckLake deletes plus compaction, so the data is physically removed, not only hidden ?).
+- Every field keeps its source and licence, so data can be removed by source if a licence ends.
+
+**Benchmarks before building on it ?:** lookups of 10,000 mixed keys in one batch on a big Mac, a small Mac over the local network and from R2; a merged-record rebuild after a 10M-row import; a filtered search over all 300M; a full first download to a new big Mac.
 
 ## Sources checked
 

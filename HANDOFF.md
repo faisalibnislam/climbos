@@ -61,6 +61,8 @@ Still to build:
 
 ## Change log
 
+- 2026-11-30 — Plan 10.17: contact database planned at 300M (US, Canada, Australia, UK and EU) with source rows, change rows, merged people and companies, bucketed key indexes for every match key including social profiles, automatic enrichment write-back, linked workspace contacts, shared edits, full copies on the big Macs and R2 plus a "Keep everything on this Mac" setting. Plan 10.4: updates through Sparkle with the appcast and DMGs on R2 at updates.climbos.app; no App Store build.
+
 - 2026-11-30 — Decided: climbOS goes fully local. Plan 10.16 adds the feature-parity checklist (every web page, API route and worker task mapped to the Mac app), freezes the web app to fixes, sends new features to the Mac app only, and turns climbos.app into a landing page with Request a demo after the switch-over.
 
 - 2026-11-30 — Plan 10.15: block-based file sync. Tables use DuckLake (Iceberg as fallback), so updates add Parquet files instead of re-uploading; other files use content-defined chunking (FastCDC) with BLAKE3-named blocks, manifests, pack files, block-level resume, peer-first fetch and garbage collection, modelled on restic and Kopia.
