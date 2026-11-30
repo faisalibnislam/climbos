@@ -9,7 +9,7 @@
 // whole kind up or down (its own weights, or weights learned from its deals).
 //
 // Keep DEFAULT_STRENGTH in step with public.intent_default_strength() in
-// supabase/migrations/20261130260000_intent.sql (tests/intent.test.ts checks).
+// supabase/migrations/20261201000000_intent_signals.sql (tests/intent.test.ts checks).
 
 export const SIGNAL_KINDS = [
   "funding",

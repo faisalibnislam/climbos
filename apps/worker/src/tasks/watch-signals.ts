@@ -11,21 +11,35 @@
 // Polite like the website reader: robots.txt and its crawl delay (at least a
 // second between pages on one site), one company per site at a time, a time
 // budget, and the job stops early when the worker shuts down.
+//
+// Buying intent (20261201000000_intent_signals.sql): each signal now carries its
+// strength, date, source and a dedupe key, so an event is recorded once. The
+// home page's tools are compared with last week's (company_tools): a tool
+// started or stopped, and an ad tag appearing (started advertising). The job
+// board's roles are matched against the workspace's offerings and keywords
+// (roles that mention the problem it solves), and new cities in its job
+// posts are an expansion signal. Kinds a workspace turned off aren't written.
 
 import {
   detectAtsBoards,
-  findHiring,
+  findHiringJobs,
   hiringSignal,
+  newCitySignals,
+  problemMatchSignals,
   hostOf,
   pageChangeSignal,
   politeMap,
   snapshotSite,
   type AtsBoard,
   type HiringSummary,
+  type Job,
   type SignalDraft,
   type SiteSnapshot,
 } from "@climbos/leads";
+import { matchJobs } from "@climbos/leads/intent";
+import { detectTools, diffTools, toolSignals, type DetectedTool, type StoredTool } from "@climbos/leads/tools";
 import type { Database, Queryable } from "../db";
+import { insertSignals, loadIntentContext, markChecked, type IntentContext } from "../intent";
 import { stopping, type JobContext } from "./context";
 
 export const WATCH_PER_WORKSPACE = 200;
@@ -35,10 +49,16 @@ export const WATCH_CONCURRENCY = 3;
 export const WATCH_STALE = "6 days";
 export const WATCH_TIME_BUDGET_MS = 45 * 60_000;
 
+/** A hiring read: the summary, or the summary with the roles (for matching against the workspace's offer). */
+export type HiringRead = HiringSummary | { summary: HiringSummary; jobs: Job[] } | null;
+
 export type WatchDeps = {
   db: Database;
-  snapshot?: (website: string) => Promise<SiteSnapshot>;
-  hiring?: (boards: AtsBoard[]) => Promise<HiringSummary | null>;
+  /** Reads the site; `onHome` gets the home page's HTML and headers (tool detection). */
+  snapshot?: (website: string, opts: { onHome: (html: string, headers: Record<string, string>) => void }) => Promise<SiteSnapshot & { tools?: DetectedTool[] }>;
+  hiring?: (boards: AtsBoard[]) => Promise<HiringRead>;
+  /** Tool detection on the home page (default: climbOS's rules plus webappanalyzer's). */
+  tools?: (html: string, headers: Record<string, string>) => DetectedTool[];
   perWorkspace?: number;
   perRun?: number;
   concurrency?: number;
@@ -49,8 +69,16 @@ export type WatchDeps = {
 type Target = { workspace_id: string; company_id: string; website: string; domain: string | null; hiring?: HiringSummary | null };
 type Prev = { kind: string; hash: string; content: string };
 
-/** Writes one company's snapshots, hiring and signals in one transaction. Returns the signals added. */
-export async function recordWatch(q: Queryable, t: Target, snap: SiteSnapshot | null, hiring: HiringSummary | null | undefined): Promise<SignalDraft[]> {
+export type WatchExtra = {
+  /** The board's roles, when read (matched against the workspace's offer, never stored). */
+  jobs?: Job[];
+  /** The home page's tools; undefined when the home page wasn't read. */
+  tools?: DetectedTool[];
+  intent?: IntentContext;
+};
+
+/** Writes one company's snapshots, hiring, tools and signals in one transaction. Returns the signals added. */
+export async function recordWatch(q: Queryable, t: Target, snap: SiteSnapshot | null, hiring: HiringSummary | null | undefined, extra: WatchExtra = {}): Promise<SignalDraft[]> {
   const prev = (
     await q.query<Prev>("select kind, hash, content from public.company_page_snapshots where company_id = $1 and workspace_id = $2", [t.company_id, t.workspace_id])
   ).rows;
@@ -72,15 +100,12 @@ export async function recordWatch(q: Queryable, t: Target, snap: SiteSnapshot | 
   }
   const hired = hiring !== undefined ? hiringSignal(company.hiring, hiring) : null;
   if (hired) signals.push(hired);
-  for (const s of signals) {
-    await q.query("insert into public.company_signals (workspace_id, company_id, kind, title, detail) values ($1, $2, $3, $4, $5::jsonb)", [
-      t.workspace_id,
-      t.company_id,
-      s.kind,
-      s.title.slice(0, 300),
-      JSON.stringify(s.detail),
-    ]);
+  if (hiring) {
+    signals.push(...newCitySignals(company.hiring, hiring));
+    if (extra.jobs?.length && extra.intent?.terms.length) signals.push(...problemMatchSignals(matchJobs(extra.jobs, extra.intent.terms), hiring));
   }
+  if (extra.tools !== undefined) signals.push(...(await recordTools(q, t, extra.tools, snap?.url ?? t.website)));
+  const added = await insertSignals(q, { workspaceId: t.workspace_id, companyId: t.company_id }, signals, extra.intent?.off);
   if (hiring !== undefined) {
     await q.query("update public.companies set hiring = $3::jsonb, signals_checked_at = now() where id = $1 and workspace_id = $2", [
       t.company_id,
@@ -90,12 +115,37 @@ export async function recordWatch(q: Queryable, t: Target, snap: SiteSnapshot | 
   } else {
     await q.query("update public.companies set signals_checked_at = now() where id = $1 and workspace_id = $2", [t.company_id, t.workspace_id]);
   }
-  return signals;
+  return added;
+}
+
+/** Compares the home page's tools with the stored ones, saves the new state and returns the signals for what changed. */
+export async function recordTools(q: Queryable, t: Target, tools: readonly DetectedTool[], url: string | null): Promise<SignalDraft[]> {
+  const stored = (
+    await q.query<StoredTool>(
+      "select name, grp, first_seen::text, last_seen::text, missing, removed_at::text from public.company_tools where company_id = $1 and workspace_id = $2",
+      [t.company_id, t.workspace_id],
+    )
+  ).rows;
+  const checked = (await q.query("select 1 from public.company_intent_checks where company_id = $1 and detector = 'tools'", [t.company_id])).rows.length > 0;
+  const at = new Date().toISOString();
+  const change = diffTools(stored, tools, { at, firstCheck: !checked });
+  for (const r of change.rows) {
+    await q.query(
+      `insert into public.company_tools (company_id, workspace_id, name, grp, first_seen, last_seen, missing, removed_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)
+       on conflict (company_id, name) do update set grp = excluded.grp, first_seen = excluded.first_seen, last_seen = excluded.last_seen,
+         missing = excluded.missing, removed_at = excluded.removed_at`,
+      [t.company_id, t.workspace_id, r.name.slice(0, 120), r.grp, r.first_seen, r.last_seen, r.missing, r.removed_at],
+    );
+  }
+  await markChecked(q, { workspaceId: t.workspace_id, companyId: t.company_id }, "tools", { tools: tools.length });
+  return toolSignals(change, { at, url });
 }
 
 export function makeWatchSignals(deps: WatchDeps) {
-  const snapshot = deps.snapshot ?? ((website: string) => snapshotSite(website));
-  const readHiring = deps.hiring ?? ((boards: AtsBoard[]) => findHiring(boards));
+  const snapshot = deps.snapshot ?? ((website: string, opts: { onHome: (html: string, headers: Record<string, string>) => void }) => snapshotSite(website, { onHome: opts.onHome }));
+  const readHiring = deps.hiring ?? ((boards: AtsBoard[]) => findHiringJobs(boards));
+  const readTools = deps.tools ?? detectTools;
   const now = deps.now ?? Date.now;
   return async (_payload: unknown, ctx: JobContext) => {
     const targets = await deps.db.asService(async (q) =>
@@ -109,27 +159,50 @@ export function makeWatchSignals(deps: WatchDeps) {
     );
     if (!targets.length) return;
     const deadline = now() + (deps.timeBudgetMs ?? WATCH_TIME_BUDGET_MS);
+    const contexts = new Map<string, Promise<IntentContext>>();
+    const intentOf = (ws: string) => {
+      if (!contexts.has(ws)) contexts.set(ws, deps.db.asService((q) => loadIntentContext(q, ws)));
+      return contexts.get(ws)!;
+    };
     const results = await politeMap(
       targets,
       async (t) => {
-        let snap: SiteSnapshot | null = null;
+        const intent = await intentOf(t.workspace_id);
+        let snap: (SiteSnapshot & { tools?: DetectedTool[] }) | null = null;
+        let tools: DetectedTool[] | undefined;
+        const wantTools = !(intent.off.has("tool_change") && intent.off.has("advertising"));
         try {
-          snap = await snapshot(t.website);
+          snap = await snapshot(t.website, {
+            onHome: (html, headers) => {
+              if (!wantTools) return;
+              try {
+                tools = readTools(html, headers);
+              } catch {
+                tools = undefined; // a fingerprint failed: no tool changes this week
+              }
+            },
+          });
+          if (wantTools && snap?.tools) tools = snap.tools;
         } catch (e) {
           ctx.log.warn("signal watch: site not read", { company_id: t.company_id, error: e instanceof Error ? e.message.slice(0, 200) : "error" });
         }
         let hiring: HiringSummary | null | undefined;
+        let jobs: Job[] | undefined;
         // Only a site we could read says anything about its job board.
         if (snap?.pages.length) {
           const boards = snap.boards.length ? snap.boards : t.hiring?.board_url ? detectAtsBoards(t.hiring.board_url) : [];
           try {
-            hiring = boards.length ? await readHiring(boards) : null;
+            const read = boards.length ? await readHiring(boards) : null;
+            if (read && "summary" in read) {
+              hiring = read.summary;
+              jobs = read.jobs;
+            } else hiring = read;
           } catch {
             hiring = undefined; // the board failed this time: keep last week's summary
           }
         }
         // Without a snapshot the company is still marked checked, so a broken site isn't retried every run.
-        return (await deps.db.asService((q) => recordWatch(q, t, snap, hiring))).length;
+        return (await deps.db.asService((q) => recordWatch(q, t, snap, hiring, { jobs, tools: snap?.pages.length ? tools : undefined, intent }))).length;
       },
       {
         concurrency: deps.concurrency ?? WATCH_CONCURRENCY,

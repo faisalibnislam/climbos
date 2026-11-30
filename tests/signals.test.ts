@@ -171,7 +171,7 @@ describe("watch_signals task", () => {
     roles = 9;
     await task({}, ctx);
     const all = await signals();
-    expect(all.map((s) => s.title).sort()).toEqual(["Hiring more: 9 open roles, up from 2", "Hiring: 2 open roles on Lever", "Pricing page changed"]);
+    expect(all.map((s) => s.title).sort()).toEqual(["Hiring surge: 9 open roles, up from 2", "Hiring: 2 open roles on Lever", "Pricing page changed"]);
     expect(all.find((s) => s.title === "Pricing page changed")!.detail).toMatchObject({ page: "pricing", before: expect.stringContaining("£3"), after: expect.stringContaining("£4") });
     expect((await svc<{ changed: boolean }>("select changed_at is not null as changed from public.company_page_snapshots where company_id = $1 and kind = 'pricing'", [bake]))[0]!.changed).toBe(true);
     // Members see the signals.
@@ -201,7 +201,7 @@ describe("watch_signals task", () => {
     });
     await task({}, ctx);
     expect(asked).toContain("lever:bake");
-    expect((await svc<{ title: string }>("select title from public.company_signals where company_id = $1", [shop])).map((s) => s.title)).toEqual(["Hiring more: 6 open roles, up from 1"]);
+    expect((await svc<{ title: string }>("select title from public.company_signals where company_id = $1", [shop])).map((s) => s.title)).toEqual(["Hiring surge: 6 open roles, up from 1"]);
   });
 });
 

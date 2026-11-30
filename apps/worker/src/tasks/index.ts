@@ -27,6 +27,7 @@ import { makeRescoreCompanies } from "./rescore";
 import { makeCleanup, makeSweepJobRequests } from "./maintenance";
 import { makeSiteAudit, type SiteAuditDeps } from "./site-audit";
 import { makeWatchSignals, type WatchDeps } from "./watch-signals";
+import { intentWatchDepsFromEnv, makeIntentWatch, type IntentWatchDeps } from "./intent-watch";
 
 export type TaskDeps = {
   db: Database;
@@ -49,6 +50,8 @@ export type TaskDeps = {
   livoform?: Omit<LivoformImportDeps, "db">;
   /** The weekly signal watch; defaults to reading the live sites and job boards. */
   watch?: Omit<WatchDeps, "db">;
+  /** The weekly register and news watch for buying intent; defaults to SEC_USER_AGENT and the Companies House key. */
+  intentWatch?: Omit<IntentWatchDeps, "db">;
   /** climbOS Directory: the uploads bucket (needs SUPABASE_URL and SUPABASE_SECRET_KEY), and enrichment (REACHER_* by default). */
   directory?: { files?: DirectoryFiles | null; enrich?: Omit<DirectoryEnrichDeps, "db"> };
   /** Make it happen runs; default to the database-backed services, the lead search above and APP_URL. */
@@ -86,6 +89,7 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
     ads_sync: makeAdsSync({ db, ...deps.ads }),
     ads_guard: makeAdsGuard({ db, ...deps.ads }),
     watch_signals: makeWatchSignals({ db, ...deps.watch }),
+    intent_watch: makeIntentWatch({ db, ...(deps.intentWatch ?? intentWatchDepsFromEnv()) }),
     directory_import: makeDirectoryImport({ db, files: deps.directory?.files ?? null }),
     playbook_run: makePlaybookRun({
       db,

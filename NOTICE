@@ -40,13 +40,22 @@ Ported:
   (licence text in packages/leads/LICENSE-signal-prospector). Adapted into packages/leads/src/intent: from
   prospector/icp.py the explainable scorer (strength x step recency decay, best + 0.35 second + 0.12 third,
   100 x (0.55 signal + 0.45 fit), missing evidence neutral) in score.ts and its SQL mirror in
-  supabase/migrations/20261130260000_intent.sql; from prospector/signals/base.py the detector contract and
+  supabase/migrations/20261201000000_intent_signals.sql; from prospector/signals/base.py the detector contract and
   the per-kind default strengths (kinds.ts); from tests/test_scoring.py the scoring test cases.
 
 Included data:
 - AFINN-165 sentiment lexicon by Finn Årup Nielsen, from the afinn-165 package 2.0.2, MIT,
   Copyright (c) 2016 Titus Wormer, https://github.com/words/afinn-165 (licence text in
   packages/insights/LICENSE-AFINN-165). Copied unchanged into packages/insights/src/afinn-165.ts.
+
+- webappanalyzer technology fingerprints, GPL-3.0-only, https://github.com/enthec/webappanalyzer (the continuation
+  of Wappalyzer's open rules), commit 7dba7bf3e8b4f25c6a5b4b2c9f5e7a0e73e6a1bf. The technologies in the categories
+  CRM, Ecommerce, Appointment scheduling, Reservations & delivery, Ticket booking, Analytics, Advertising,
+  Retargeting, Marketing automation, Email, Live chat, PaaS, IaaS and Hosting, with their html, scriptSrc, scripts,
+  meta, headers and cookies patterns, copied unchanged into their own data file
+  packages/leads/data/webappanalyzer/technologies.json (licence text in packages/leads/data/webappanalyzer/LICENSE;
+  made by scripts/webappanalyzer-subset.py). Read by packages/leads/src/tools.ts. GPL-3.0 data combined with
+  AGPL-3.0 code, as section 13 of both licences allows.
 
 Data read at run time (not stored in this repository):
 - OpenStreetMap, (c) OpenStreetMap contributors, ODbL, https://www.openstreetmap.org/copyright
@@ -61,6 +70,15 @@ Data read at run time (not stored in this repository):
   (efts.sec.gov full-text search and each filing's primary_doc.xml; packages/leads/src/form-d.ts).
   Credited under the results as "Source: SEC EDGAR Form D filings." The fixtures in
   packages/leads/src/fixtures/form-d are real filings with related persons' street addresses removed.
+- SEC EDGAR full-text search, U.S. Securities and Exchange Commission, public domain: each company's own Form D,
+  S-1 and 8-K (Item 5.02) filings, for buying-intent signals (packages/leads/src/signals-registers.ts).
+- UK Companies House officers API (Open Government Licence v3.0): only the date and number of new director
+  appointments are kept, never names (packages/leads/src/signals-registers.ts).
+- The GDELT Project DOC 2.0 API, https://www.gdeltproject.org, free and open with attribution ("Source: The GDELT
+  Project"): news headlines about a company (packages/leads/src/signals-news.ts).
+- Public job-board feeds meant for careers pages: Greenhouse, Lever, Ashby and Workable job board APIs, the
+  SmartRecruiters Posting API, the Recruitee Careers Site API, Personio's XML job feed and Teamtailor's jobs RSS
+  feed (packages/leads/src/hiring.ts). The last four are read only where the feed host's robots.txt allows it.
 - NPPES NPI Registry, Centers for Medicare & Medicaid Services, US government public domain,
   https://npiregistry.cms.hhs.gov/api-page (packages/leads/src/npi.ts; organisations only).
 - City business licence open data (packages/leads/src/licences.ts), each credited with its own

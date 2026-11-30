@@ -14,7 +14,7 @@
 //     0.5), and nothing is invented: every reason is a stored signal.
 //
 // The database computes the same numbers in SQL (public.intent_recompute_company
-// in supabase/migrations/20261130260000_intent.sql), so lists can sort by them;
+// in supabase/migrations/20261201000000_intent_signals.sql), so lists can sort by them;
 // tests/intent.test.ts checks the two agree. Safe in the browser.
 
 import { DEFAULT_STRENGTH, clamp01, weightFor, type IntentWeights, type SignalKind } from "./kinds";

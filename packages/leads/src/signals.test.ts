@@ -97,6 +97,7 @@ describe("job board parsers", () => {
       departments: [{ name: "Engineering", count: 2 }, { name: "Sales", count: 1 }],
       titles: ["Engineer", "AE"],
       locations: [{ name: "London", count: 2 }, { name: "Remote", count: 1 }],
+      cities: ["London", "Remote"],
       checked_at: AT,
     });
     expect(describeHiring(s)).toBe("3 open roles on Lever (Engineering, Sales).");
@@ -106,7 +107,7 @@ describe("job board parsers", () => {
 describe("fetchHiring", () => {
   it("calls each provider's public API (trusted, fixed hosts) and treats 404 as no board", async () => {
     const { fetch, calls } = fakeFetch({
-      "https://boards-api.greenhouse.io/v1/boards/acme/jobs": json({ jobs: [{ id: 1, title: "Engineer", location: { name: "Leeds" } }] }),
+      "https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true": json({ jobs: [{ id: 1, title: "Engineer", location: { name: "Leeds" } }] }),
       "https://boards-api.greenhouse.io/v1/boards/acme/departments": json({ departments: [{ name: "Engineering", jobs: [{ id: 1 }] }] }),
       [`https://api.eu.lever.co/v0/postings/eu?mode=json&limit=${LEVER_PAGE}`]: json(Array.from({ length: LEVER_PAGE }, (_, i) => ({ text: `Role ${i}` }))),
       "https://api.ashbyhq.com/posting-api/job-board/Ashby%20Co": json({ jobs: [] }),

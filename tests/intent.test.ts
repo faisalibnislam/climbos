@@ -1,4 +1,4 @@
-// Buying intent in the database (supabase/migrations/20261130260000_intent.sql):
+// Buying intent in the database (supabase/migrations/20261201000000_intent_signals.sql):
 // the extended signal kinds and columns, de-duplication, who reads and
 // writes intent, the SQL scorer matching packages/leads/src/intent/score.ts,
 // settings, and the daily pass.

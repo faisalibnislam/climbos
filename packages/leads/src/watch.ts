@@ -85,6 +85,9 @@ export function changeSnippet(before: string, after: string, opts: { context?: n
 }
 
 const PAGE_TITLE: Record<WatchedPageKind, string> = { home: "Home page changed", pricing: "Pricing page changed", careers: "Careers page changed" };
+const PAGE_REASON: Record<WatchedPageKind, string> = { home: "Changed their home page", pricing: "Changed their pricing page", careers: "Changed their careers page" };
+/** A pricing change says more about buying than a home-page edit. */
+const PAGE_STRENGTH: Record<WatchedPageKind, number> = { home: 0.3, pricing: 0.5, careers: 0.45 };
 /** Smallest change worth a signal: home pages shift a little all the time. */
 const MIN_CHANGE: Record<WatchedPageKind, number> = { home: 40, pricing: 12, careers: 20 };
 
@@ -96,12 +99,23 @@ export function pageChangeSignal(prev: { hash: string; content: string } | null 
   if (!prev || prev.hash === next.hash) return null;
   const snippet = changeSnippet(prev.content, next.content, { minChars: MIN_CHANGE[next.kind] });
   if (!snippet && prev.content.length < SNAPSHOT_CHARS && next.content.length < SNAPSHOT_CHARS) return null;
-  return { kind: "website_change", title: PAGE_TITLE[next.kind], detail: { page: next.kind, url: next.url, ...(snippet ?? {}) } };
+  return {
+    kind: "website_change",
+    title: PAGE_TITLE[next.kind],
+    detail: { page: next.kind, url: next.url, ...(snippet ?? {}) },
+    reason: PAGE_REASON[next.kind],
+    strength: PAGE_STRENGTH[next.kind],
+    source: "website",
+    sourceUrl: /^https?:\/\//.test(next.url) ? next.url : null,
+    dedupeKey: `page:${next.kind}:${next.hash.slice(0, 16)}`,
+  };
 }
 
 export type SnapshotOptions = {
   fetch?: FetchLike;
   sleep?: (ms: number) => Promise<void>;
+  /** Called with the home page's HTML and headers once it is read (tool detection). */
+  onHome?: (html: string, headers: Record<string, string>) => void;
   /** Least gap between two requests to the site (default 1 s; robots.txt may ask for more, up to 2 s). */
   minDelayMs?: number;
   timeoutMs?: number;
@@ -148,6 +162,7 @@ export async function snapshotSite(url: string, opts: SnapshotOptions = {}): Pro
   };
   snap("home", homeUrl.href, home.body);
   addBoards(home.body);
+  opts.onHome?.(home.body, home.headers);
 
   const links = extractPage(home.body, homeUrl.href, null).links;
   const watch = watchPagesFromLinks(links, homeUrl);

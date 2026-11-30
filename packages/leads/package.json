@@ -11,7 +11,8 @@
     "./directory": "./src/directory.ts",
     "./form-d-options": "./src/form-d-options.ts",
     "./score": "./src/score.ts",
-    "./intent": "./src/intent/index.ts"
+    "./intent": "./src/intent/index.ts",
+    "./tools": "./src/tools.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

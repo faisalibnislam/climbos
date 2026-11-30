@@ -1,0 +1,198 @@
+// intent_watch (weekly cron, on the signals queue after watch_signals):
+// buying signals from public registers and the news for the companies people
+// are working on (on an open deal, in a list, or already warm):
+//
+//   sec              Form D raises, S-1 filings and 8-K Item 5.02 leadership
+//                    changes (US; needs SEC_USER_AGENT)
+//   companies_house  new directors, company-level only (UK companies with a
+//                    Companies House number; needs the Companies House key)
+//   npi              new healthcare locations registered under the name (US)
+//   news             GDELT headlines that are clearly about the company
+//
+// Each detector looks at a company at most once a week
+// (company_intent_checks), at most INTENT_PER_WORKSPACE companies per
+// workspace and INTENT_PER_RUN per detector per run, the least recently
+// checked first, so a run cut short by its time budget or a shutdown carries
+// on next time. Requests are paced per source (SEC 150 ms, Companies House
+// 600 ms, NPI 1 s, GDELT 5.5 s) and every answer is cached by the check
+// itself (a company isn't asked about again for a week). Kinds a workspace
+// turned off are skipped.
+
+import {
+  detectDirectorChanges,
+  detectNews,
+  detectNpiExpansion,
+  detectSecSignals,
+  GDELT_GAP_MS,
+  mayBeUsCompany,
+  npiKindFor,
+  validSecUserAgent,
+  type RegisterCompany,
+  type SignalDraft,
+} from "@climbos/leads";
+import type { Database } from "../db";
+import { insertSignals, loadIntentContext, markChecked, type IntentContext } from "../intent";
+import { stopping, type JobContext } from "./context";
+import { loadCompaniesHouseKey } from "./enrich-company";
+
+export const INTENT_PER_WORKSPACE = 100;
+export const INTENT_PER_RUN = 400;
+export const INTENT_STALE = "6 days";
+export const INTENT_TIME_BUDGET_MS = 40 * 60_000;
+
+export type IntentDetector = "sec" | "companies_house" | "npi" | "news";
+export const DETECTORS: readonly IntentDetector[] = ["sec", "companies_house", "npi", "news"];
+
+export type IntentTarget = {
+  workspace_id: string;
+  company_id: string;
+  name: string;
+  domain: string | null;
+  website: string | null;
+  city: string | null;
+  address: string | null;
+  postcode: string | null;
+  country: string | null;
+  category: string | null;
+  facts: { registry_ids?: { value?: Record<string, string> }; country?: { value?: string } } | null;
+  state: Record<string, unknown>;
+  known_cities: string[];
+};
+
+export type IntentWatchDeps = {
+  db: Database;
+  /** SEC_USER_AGENT; the SEC detector is skipped without a valid one. */
+  secUserAgent?: string | null;
+  /** The Companies House key (default: the admin console's, else COMPANIES_HOUSE_API_KEY). */
+  companiesHouseKey?: () => Promise<string | null>;
+  /** Detector overrides for tests. */
+  detect?: Partial<Record<IntentDetector, (t: IntentTarget, ctx: { pace: () => Promise<void> }) => Promise<{ signals: SignalDraft[]; state?: Record<string, unknown> }>>>;
+  perWorkspace?: number;
+  perRun?: number;
+  timeBudgetMs?: number;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+  /** Gaps between requests per detector (tests set 0). */
+  gaps?: Partial<Record<IntentDetector, number>>;
+};
+
+const GAPS: Record<IntentDetector, number> = { sec: 150, companies_house: 600, npi: 1_000, news: GDELT_GAP_MS };
+
+function pacer(gapMs: number, sleep: (ms: number) => Promise<void>) {
+  let next = 0;
+  return async () => {
+    const t = Date.now();
+    const wait = Math.max(0, next - t);
+    next = Math.max(t, next) + gapMs;
+    if (wait) await sleep(wait);
+  };
+}
+
+const companyOf = (t: IntentTarget): RegisterCompany => ({
+  name: t.name,
+  domain: t.domain,
+  city: t.city,
+  address: t.address,
+  postcode: t.postcode,
+  country: t.country ?? t.facts?.country?.value ?? null,
+  cik: (typeof t.state.cik === "string" ? t.state.cik : null) ?? t.facts?.registry_ids?.value?.sec_edgar ?? null,
+});
+
+/** Whether a detector applies to a company at all (else it is marked checked and skipped). */
+export function applies(detector: IntentDetector, t: IntentTarget): boolean {
+  const c = companyOf(t);
+  switch (detector) {
+    case "sec":
+      return mayBeUsCompany(c);
+    case "companies_house":
+      return !!t.facts?.registry_ids?.value?.companies_house;
+    case "npi":
+      return mayBeUsCompany(c) && !!t.category && npiKindFor(t.category) !== null;
+    case "news":
+      return t.name.trim().length >= 3;
+  }
+}
+
+export function intentWatchDepsFromEnv(env: NodeJS.ProcessEnv = process.env): Omit<IntentWatchDeps, "db"> {
+  return { secUserAgent: env.SEC_USER_AGENT?.trim() || null };
+}
+
+export function makeIntentWatch(deps: IntentWatchDeps) {
+  const now = deps.now ?? Date.now;
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  return async (_payload: unknown, ctx: JobContext) => {
+    const deadline = now() + (deps.timeBudgetMs ?? INTENT_TIME_BUDGET_MS);
+    const ua = deps.secUserAgent && validSecUserAgent(deps.secUserAgent) ? deps.secUserAgent : null;
+    const chKey = deps.companiesHouseKey ? await deps.companiesHouseKey() : await deps.db.asService((q) => loadCompaniesHouseKey(q));
+    const contexts = new Map<string, Promise<IntentContext>>();
+    const intentOf = (ws: string) => {
+      if (!contexts.has(ws)) contexts.set(ws, deps.db.asService((q) => loadIntentContext(q, ws)));
+      return contexts.get(ws)!;
+    };
+    const run: Record<IntentDetector, ((t: IntentTarget, c: { pace: () => Promise<void> }) => Promise<{ signals: SignalDraft[]; state?: Record<string, unknown> }>) | null> = {
+      sec:
+        deps.detect?.sec ??
+        (ua
+          ? async (t, c) => {
+              const r = await detectSecSignals(companyOf(t), { userAgent: ua, pace: c.pace });
+              return { signals: r.signals, state: r.cik ? { cik: r.cik } : {} };
+            }
+          : null),
+      companies_house:
+        deps.detect?.companies_house ??
+        (chKey ? async (t) => ({ signals: await detectDirectorChanges(t.facts!.registry_ids!.value!.companies_house!, { apiKey: chKey }) }) : null),
+      npi: deps.detect?.npi ?? (async (t) => ({ signals: await detectNpiExpansion(companyOf(t), t.known_cities, {}) })),
+      news: deps.detect?.news ?? (async (t, c) => ({ signals: await detectNews({ ...companyOf(t), category: t.category }, { pace: c.pace }) })),
+    };
+    const totals: Record<string, { companies: number; signals: number; failed: number }> = {};
+    for (const detector of DETECTORS) {
+      const fn = run[detector];
+      if (!fn) {
+        ctx.log.info("intent watch: detector not set up", { detector });
+        continue;
+      }
+      if (stopping(ctx) || now() > deadline) break;
+      const targets = await deps.db.asService(async (q) =>
+        (
+          await q.query<IntentTarget>("select * from public.intent_watch_targets($1, $2, $3, $4::interval)", [
+            detector,
+            deps.perWorkspace ?? INTENT_PER_WORKSPACE,
+            deps.perRun ?? INTENT_PER_RUN,
+            INTENT_STALE,
+          ])
+        ).rows,
+      );
+      const pace = pacer(deps.gaps?.[detector] ?? GAPS[detector], sleep);
+      const tally = { companies: 0, signals: 0, failed: 0 };
+      for (const t of targets) {
+        if (stopping(ctx) || now() > deadline) break;
+        const where = { workspaceId: t.workspace_id, companyId: t.company_id };
+        if (!applies(detector, t)) {
+          await deps.db.asService((q) => markChecked(q, where, detector, t.state));
+          continue;
+        }
+        tally.companies += 1;
+        try {
+          const intent = await intentOf(t.workspace_id);
+          const r = await fn(t, { pace });
+          await deps.db.asService(async (q) => {
+            tally.signals += (await insertSignals(q, { workspaceId: t.workspace_id, companyId: t.company_id }, r.signals, intent.off)).length;
+            await markChecked(q, where, detector, { ...t.state, ...(r.state ?? {}) });
+          });
+        } catch (e) {
+          tally.failed += 1;
+          const message = e instanceof Error ? e.message : "failed";
+          // A failed check is still a check: the company is tried again next week, not in a loop.
+          await deps.db.asService((q) => markChecked(q, where, detector, t.state, message));
+          // The source refusing us (a bad key, rate limit) stops this detector for the run.
+          if (/refused|slow down/i.test(message)) {
+            ctx.log.warn("intent watch: source refused, stopping this detector", { detector, error: message.slice(0, 200) });
+            break;
+          }
+        }
+      }
+      totals[detector] = tally;
+    }
+    ctx.log.info("intent watch done", totals);
+  };
+}

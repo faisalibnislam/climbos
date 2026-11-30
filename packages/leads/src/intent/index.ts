@@ -4,3 +4,4 @@
 export * from "./kinds";
 export * from "./score";
 export * from "./learn";
+export * from "./terms";
