@@ -107,4 +107,34 @@ export { companiesHouseLookup, pickCompaniesHouseMatch, parseDirectors, parseCom
 export { edgarLookup, cachedEdgarTickers, matchTicker, parseTickers, parseSubmissions, mayBeUsCompany, secCompanyUrl, type EdgarTicker } from "./edgar";
 export { gleifLookup, pickGleifMatch, parseGleifRecord, legalNameKey, gleifCountry, countryCode, gleifRecordUrl, type GleifRecord, type GleifMatch } from "./gleif";
 export { nameSimilarity, normaliseCompanyName, domainMatchesName } from "./company-names";
-export { discoverCompaniesOnWeb, companyNameFromTitle, WEB_ATTRIBUTION } from "./web-discovery";
+export { discoverCompaniesOnWeb, companyNameFromTitle, findCompanyWebsite, WEB_ATTRIBUTION, type FoundWebsite } from "./web-discovery";
+// Recently funded US companies from SEC EDGAR Form D filings.
+export {
+  filterFunded,
+  findRecentlyFunded,
+  formDFilingUrl,
+  formDSearchUrl,
+  formDTextQuery,
+  formDXmlUrl,
+  industryGroupOf,
+  latestPerIssuer,
+  parseFormDSearch,
+  parseFormDXml,
+  validSecUserAgent,
+  windowDates,
+  FORM_D_ATTRIBUTION,
+  FORM_D_INDUSTRIES,
+  FORM_D_NOT_SET_UP,
+  FORM_D_WINDOWS,
+  SecRefusedError,
+  US_STATES,
+  type FormDDetails,
+  type FormDFiling,
+  type FormDHit,
+  type FormDIndustry,
+  type FormDPerson,
+  type FormDQuery,
+  type FormDSearchResult,
+  type FormDWindow,
+  type FundedCompany,
+} from "./form-d";

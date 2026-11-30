@@ -47,6 +47,24 @@ describe("cleanPickedCompanies", () => {
   });
 });
 
+describe("SEC Form D sources", () => {
+  const good = { kind: "sec_form_d", id: "0002159786-26-000004", cik: "0002159786", filed: "2026-11-10", url: "https://www.sec.gov/Archives/edgar/data/2159786/000215978626000004/0002159786-26-000004-index.htm" };
+
+  it("keeps the filing and rebuilds its link on sec.gov", () => {
+    const [c] = cleanPickedCompanies([company({ website: null, source: good })]);
+    expect(c!.source).toEqual(good);
+    expect(c!.domain).toBeNull();
+    // A link from the browser is never kept: it is rebuilt from the accession number.
+    expect(cleanPickedCompanies([company({ source: { ...good, url: "https://evil.example/" } })])[0]!.source).toEqual(good);
+  });
+
+  it("refuses bad accession numbers, CIKs and dates", () => {
+    for (const bad of [{ id: "../x" }, { cik: "12" }, { cik: "abcdefghij" }, { filed: "yesterday" }]) {
+      expect(cleanPickedCompanies([company({ source: { ...good, ...bad } })])[0]!.source).toEqual({ kind: "manual" });
+    }
+  });
+});
+
 describe("httpUrl", () => {
   it("accepts only http and https", () => {
     expect(httpUrl("http://acme.example")).toBe("http://acme.example/");
