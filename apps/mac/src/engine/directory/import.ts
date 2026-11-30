@@ -5,7 +5,8 @@ import type { DuckDBConnection } from "@duckdb/node-api";
 import type { DirectoryMapping } from "@climbos/leads/directory";
 import { lit, rows, runWithProgress } from "./duck";
 import { fillGeo, freeMailFromDefinition, normaliseSql, planColumns, prepareLookups } from "./normalise";
-import { csvChunks, dumpChunks, sqliteChunks, type Chunk, type Encoding, type SourceCursor, type SourceKind } from "./sources";
+import type { DbConnections } from "./databases";
+import { openSource, SourceError, type Chunk, type OpenedSource, type SourceCursor, type SourceKind, type SourcePayload } from "./sources";
 import { dirBytes, PEOPLE_COLUMN_LIST, type DirectoryStore } from "./store";
 
 // The Mac app's directory_import job (docs/Plan.md 10.14): the same
@@ -33,6 +34,8 @@ export type ImportDeps = {
   progressEveryMs?: number;
   /** Free bytes on the data disk (tests). */
   freeBytes?: () => number;
+  /** Saved live-database connections (passwords in the Keychain). */
+  connections?: DbConnections;
 };
 
 type Checkpoint = {
@@ -154,17 +157,20 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
     };
 
     let c: DuckDBConnection | null = null;
+    let opened: OpenedSource | null = null;
     try {
       if (!dsRow) throw new Permanent("This dataset was deleted.");
-      const local = typeof job.payload?.local_path === "string" ? (job.payload.local_path as string) : null;
-      const source = local ?? (dsRow.file_path ? join(deps.storageRoot, "directory-imports", dsRow.file_path) : null);
-      if (!source || !existsSync(source)) throw new Permanent(local ? `The file isn't there any more: ${local}` : "The dataset has no file to import. Upload it again.");
-      const kind = ((job.payload?.format as SourceKind | undefined) ?? "csv") as SourceKind;
-      const table = typeof job.payload?.table === "string" ? (job.payload.table as string) : null;
-      const encoding = (job.payload?.encoding as Encoding | undefined) ?? "utf-8";
-      const delimiter = typeof job.payload?.delimiter === "string" ? (job.payload.delimiter as string) : ",";
-      const sourceBytes = statSync(source).size;
-      p.bytes_total = sourceBytes;
+      const payload = (job.payload ?? {}) as SourcePayload;
+      const local = typeof payload.local_path === "string" ? payload.local_path : null;
+      const kind = (payload.format ?? "csv") as SourceKind;
+      const fromDb = kind === "postgres" || kind === "mysql";
+      const source = fromDb ? null : (local ?? (dsRow.file_path ? join(deps.storageRoot, "directory-imports", dsRow.file_path) : null));
+      if (!fromDb && (!source || !existsSync(source))) throw new Permanent(local ? `The file isn't there any more: ${local}` : "The dataset has no file to import. Upload it again.");
+      const encoding = payload.encoding ?? "utf-8";
+      const delimiter = typeof payload.delimiter === "string" ? payload.delimiter : ",";
+      // A database's size is its estimated rows (about 300 bytes each for the disk check).
+      const sourceBytes = source ? (statSync(source).isDirectory() ? dirBytes(source) : statSync(source).size) : Math.max(0, Number(payload.rows_estimate ?? 0)) * 300;
+      p.bytes_total = fromDb ? null : sourceBytes;
 
       c = await store.duck.connect();
       const conn = c;
@@ -188,30 +194,71 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
         const plan = planColumns(dsRow.mapping ?? {}, headers);
         const width = Math.max(headers.length, 1);
         const colsDef = `{${Array.from({ length: width }, (_, i) => `'c${i}': 'VARCHAR'`).join(", ")}}`;
-        const chunks: AsyncGenerator<Chunk & { columns?: string[] }> =
-          kind === "csv"
-            ? csvChunks(source, work, { offset: cp.cursor.offset ?? 0, chunkBytes, firstIndex: cp.chunk, signal: helpers.abortSignal })
-            : kind === "sql"
-              ? dumpChunks(source, work, { table: table ?? "", skipRows: cp.cursor.rows ?? 0, chunkBytes, firstIndex: cp.chunk, signal: helpers.abortSignal })
-              : sqliteChunks(source, work, { table: table ?? "", afterRowid: cp.cursor.rowid ?? 0, chunkBytes, firstIndex: cp.chunk, signal: helpers.abortSignal });
+        // Between chunks, how far the source reader has got (bytes, a note on what's slow, rows when it counts them).
+        const live = { bytes: 0, note: "", rows: 0 };
+        if (fromDb) stage("read", `Connecting to the database`, 0);
+        opened = await openSource(source, payload, { duck: store.duck, connections: deps.connections }, {
+          work,
+          cursor: cp.cursor,
+          width,
+          chunkBytes,
+          firstIndex: cp.chunk,
+          signal: helpers.abortSignal,
+          onBytes: (n, note, rowsTaken) => {
+            live.bytes = n;
+            live.note = note ?? "";
+            if (rowsTaken !== undefined) live.rows = rowsTaken;
+          },
+        });
+        const chunks: AsyncGenerator<Chunk & { columns?: string[] }> = opened.chunks;
+        const unit = opened.unit;
+        const total = opened.total;
         const t0 = Date.now();
         const startBytes = p.bytes_read;
         const startRows = counts.rows_read;
         const readDetail = () => {
           const secs = Math.max(0.001, (Date.now() - t0) / 1000);
-          const rate = (p.bytes_read - startBytes) / secs;
+          const rowsRate = counts.rows_read > startRows ? (counts.rows_read - startRows) / secs : 0;
+          if (unit === "rows") {
+            // A live database: progress in rows, against its own estimate when it has one.
+            const parts = [
+              `${short(counts.rows_read)}${total ? ` of ~${short(total)}` : ""} rows`,
+              rowsRate ? `${short(Math.round(rowsRate))} rows/s` : "",
+              total && rowsRate ? left(((total - counts.rows_read) / rowsRate) * 1000) : "",
+              secs > 5 && rowsRate < 5000 ? "the database is sending rows slowly" : !total ? "the database doesn't say how many rows there are" : "",
+            ].filter(Boolean);
+            const frac = total ? Math.min(0.99, counts.rows_read / total) : 1 - Math.exp(-counts.rows_read / 1e6);
+            stage("read", parts.join(" · "), frac * 70);
+            return;
+          }
+          const doneBytes = Math.max(p.bytes_read, live.bytes);
+          const rate = (doneBytes - startBytes) / secs;
+          if (total === null) {
+            // pg_restore's plain SQL: its size isn't known ahead, so the bar estimates about 4x the archive.
+            const parts = [
+              `${short(counts.rows_read)} rows`,
+              `${size(doneBytes)} of SQL from pg_restore`,
+              rate > 0 ? `${size(rate)}/s` : "",
+              rowsRate ? `${short(Math.round(rowsRate))} rows/s` : "",
+              "pg_restore doesn't say how much is left",
+            ].filter(Boolean);
+            stage("read", parts.join(" · "), Math.min(0.99, 1 - Math.exp(-doneBytes / Math.max(1, sourceBytes * 4))) * 70);
+            return;
+          }
+          // The file's own count when it has one (Excel's used range, Parquet, a JSON or SQLite estimate), else rows per byte so far.
           const rowsPerByte = p.bytes_read > 0 ? counts.rows_read / p.bytes_read : 0;
-          const est = rowsPerByte ? Math.round(rowsPerByte * sourceBytes) : 0;
-          const remaining = rate > 0 ? ((sourceBytes - p.bytes_read) / rate) * 1000 : NaN;
+          const est = Number(payload.rows_estimate) > 0 ? Number(payload.rows_estimate) : rowsPerByte ? Math.round(rowsPerByte * sourceBytes) : 0;
+          const remaining = rate > 0 ? ((sourceBytes - doneBytes) / rate) * 1000 : NaN;
           const parts = [
-            `${short(counts.rows_read)}${est ? ` of ~${short(est)}` : ""} rows`,
-            `${size(p.bytes_read)} of ${size(sourceBytes)}`,
+            `${short(Math.max(counts.rows_read, live.rows))}${est ? ` of ~${short(est)}` : ""} rows`,
+            `${size(doneBytes)} of ${size(sourceBytes)}`,
             rate > 0 ? `${size(rate)}/s` : "",
-            counts.rows_read > startRows ? `${short(Math.round((counts.rows_read - startRows) / secs))} rows/s` : "",
+            rowsRate ? `${short(Math.round(rowsRate))} rows/s` : "",
             left(remaining),
-            rate > 0 && rate < 20e6 && secs > 5 ? "reading the file is the slow part" : "",
+            live.note,
+            rate > 0 && rate < 20e6 && secs > 5 && !live.note ? "reading the file is the slow part" : "",
           ].filter(Boolean);
-          stage("read", parts.join(" · "), (p.bytes_read / Math.max(1, sourceBytes)) * 70);
+          stage("read", parts.join(" · "), (doneBytes / Math.max(1, sourceBytes)) * 70);
         };
         readDetail();
         const progressTimer = setInterval(readDetail, every);
@@ -239,8 +286,19 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
                 `parallel = ${parallel}`,
                 `encoding = ${lit(kind === "csv" ? encoding : "utf-8")}`,
               ].join(", ");
-            const load = (parallel: boolean) =>
-              conn.run(`create or replace temp table raw as select * from read_csv(${lit(chunk.file)}, ${opts(parallel)})`);
+            const load = async (parallel: boolean) => {
+              if (chunk.format === "parquet") {
+                // JSON and Parquet chunks: the columns already split out; unreadable JSON lines are rejects.
+                const cols = Array.from({ length: width }, (_, i) => `c${i}`).join(", ");
+                await conn.run(`create or replace temp table raw as select ${cols} from read_parquet(${lit(chunk.file)}) where ok`);
+                await conn.run(
+                  `create or replace temp table rej as select (file_row_number + 1)::bigint as line, 'UNREADABLE' as error_type,
+                     'not valid JSON' as error_message, line as csv_line from read_parquet(${lit(chunk.file)}, file_row_number = true) where not ok`,
+                );
+                return;
+              }
+              await conn.run(`create or replace temp table raw as select * from read_csv(${lit(chunk.file)}, ${opts(parallel)})`);
+            };
             await conn.run("drop table if exists rej; drop table if exists rej_scan");
             try {
               await load(chunk.parallel);
@@ -271,7 +329,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
             counts.rows_read += st!.n + pr!.n;
             counts.invalid += st!.invalid + pr!.n;
             counts.suppressed += st!.suppressed;
-            p.bytes_read = chunk.bytesDone;
+            if (unit === "bytes") p.bytes_read = chunk.bytesDone;
             cp.chunk = k + 1;
             cp.cursor = chunk.next;
             cp.rows_before += st!.n + pr!.n;
@@ -285,8 +343,8 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
           clearInterval(progressTimer);
         }
         check();
-        if (counts.rows_read === 0) throw new Permanent(kind === "csv" ? "The file has no rows under its header." : "That table has no rows.");
-        p.bytes_read = sourceBytes;
+        if (counts.rows_read === 0) throw new Permanent(EMPTY[kind] ?? "That table has no rows.");
+        if (!fromDb) p.bytes_read = sourceBytes;
         history.push(`Read ${short(counts.rows_read)} rows (${short(counts.invalid)} unusable, ${short(counts.suppressed)} suppressed)`);
         cp.phase = "dedupe";
         await save();
@@ -415,7 +473,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
         [dsRow.id, counts.rows_read, counts.inserted, counts.merged, counts.blocked, counts.invalid, counts.suppressed],
       );
       // An upload's copy only takes space now; a file chosen on this computer stays where it is.
-      if (!local && dsRow.file_path) rmSync(source, { force: true }), rmSync(`${source}.__meta`, { force: true });
+      if (!local && dsRow.file_path && source) rmSync(source, { force: true }), rmSync(`${source}.__meta`, { force: true });
       clearInterval(tick);
       await lastWrite;
       if (!history.includes(STAGES.finish)) history.push(STAGES.finish);
@@ -448,7 +506,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
         ]);
         throw new Error("Paused while climbOS closes; it carries on at the next launch.");
       }
-      const final = e instanceof Permanent || helpers.job.attempts >= helpers.job.max_attempts;
+      const final = e instanceof Permanent || (e instanceof SourceError && e.permanent) || helpers.job.attempts >= helpers.job.max_attempts;
       deps.log.warn("directory import failed", { job: job.id, final, error: message });
       await db.query(
         `update public.directory_jobs set status = $2, error = left($3, 1000), progress = $4::jsonb,
@@ -466,10 +524,20 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
       throw e;
     } finally {
       clearInterval(tick);
+      await opened?.close();
       c?.closeSync();
     }
   };
 }
+
+const EMPTY: Partial<Record<SourceKind, string>> = {
+  csv: "The file has no rows under its header.",
+  xlsx: "That sheet has no rows under its header row.",
+  json: "This JSON file has no records.",
+  parquet: "This Parquet file has no rows.",
+  postgres: "That table or query returned no rows.",
+  mysql: "That table or query returned no rows.",
+};
 
 /** Reads the next chunk from the source while DuckDB works on this one. */
 export async function* oneAhead<T>(gen: AsyncGenerator<T>): AsyncGenerator<T> {

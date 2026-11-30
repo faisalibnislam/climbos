@@ -15,7 +15,7 @@ import { createDatasetUpload, startDatasetImport } from "@/app/admin-directory-a
 import { Button, Checkbox, ErrorText, Field, FileDrop, Select, inputClass, textareaClass, type SelectOption } from "@/components/ui";
 import { PendingProgress } from "@/components/progress";
 import { CLIMBOS_LOCAL, supabaseEnv } from "@/lib/supabase/env";
-import { LocalFilePicker, localRpc, sizeLabel, type LocalPreview } from "./local-file";
+import { LocalSourcePicker, localRpc, sizeLabel, type LocalPreview } from "./local-file";
 
 const MAX_BYTES = 262_144_000;
 const BUCKET = "directory-imports";
@@ -100,7 +100,8 @@ export function UploadDataset() {
     if (!p.headers.length) return setError(p.kind === "csv" ? "The file needs a header row." : "That table has no columns.");
     setPicked({ name: p.filename, bytes: p.bytes, headers: p.headers, sample: p.sample[0] ?? [], local: p });
     setMapping(guessDirectoryMapping(p.headers));
-    if (!name) setName(p.filename.replace(/\.(csv|tsv|txt|sql|sqlite|sqlite3|db)$/i, "").slice(0, 120));
+    const fromDb = !!p.connection_id;
+    if (!name) setName((fromDb ? (p.query ? "Query" : (p.table ?? "")) : p.filename.replace(/\.(csv|tsv|txt|sql|sqlite|sqlite3|db|xlsx|xlsm|json|ndjson|jsonl|parquet|dump|backup)$/i, "")).slice(0, 120));
   };
 
   const submit = async () => {
@@ -117,6 +118,8 @@ export function UploadDataset() {
           licence,
           path: picked.local.path,
           table: picked.local.table ?? null,
+          connection_id: picked.local.connection_id ?? null,
+          query: picked.local.query ?? null,
           mapping,
           headers: picked.headers,
           keep_blocked: keepBlocked,
@@ -162,7 +165,7 @@ export function UploadDataset() {
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2">
         {CLIMBOS_LOCAL ? (
-          <LocalFilePicker key={fileKey} disabled={busy} picked={picked?.local ?? null} onPicked={chooseLocal} />
+          <LocalSourcePicker key={fileKey} disabled={busy} picked={picked?.local ?? null} onPicked={chooseLocal} />
         ) : (
         <div className="flex min-w-0 flex-col gap-1.5 sm:col-span-2">
           <p className="text-ui font-medium text-fg">CSV file</p>
@@ -192,7 +195,8 @@ export function UploadDataset() {
       {picked ? (
         <div className="flex flex-col gap-2">
           <p className="text-meta font-medium text-fg-2">
-            Columns in {picked.local?.table ?? picked.name} ({picked.local ? sizeLabel(picked.bytes) : `${(picked.bytes / 1_000_000).toFixed(1)} MB`}). Columns left as &quot;Keep as extra&quot; are stored with each person.
+            Columns in {picked.local?.query ? "the query" : (picked.local?.table ?? picked.name)}
+            {picked.local ? (picked.bytes ? ` (${sizeLabel(picked.bytes)})` : "") : ` (${(picked.bytes / 1_000_000).toFixed(1)} MB)`}. Columns left as &quot;Keep as extra&quot; are stored with each person.
           </p>
           <div className="overflow-x-auto rounded-control border border-line">
             <table className="w-full text-ui">

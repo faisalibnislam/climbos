@@ -619,12 +619,12 @@ Imports of any size work on every Mac, including the 16 GB M1 Pro, because nothi
 | Source | How it's read |
 |---|---|
 | CSV and TSV of any size (tested target: 20 GB) | DuckDB's streaming, parallel CSV reader |
-| Excel, JSON, NDJSON, Parquet | DuckDB readers (Excel through its extension ?) |
+| Excel (.xlsx), JSON, NDJSON, Parquet | Excel through climbOS's own streaming .xlsx reader (DuckDB's Excel extension downloads at run time); JSON, NDJSON and Parquet through DuckDB's built-in readers |
 | SQLite database files (`.db`, `.sqlite`) | DuckDB attaches the file read-only and reads tables directly |
-| Live SQL databases: Postgres, MySQL, MariaDB | DuckDB's Postgres and MySQL extensions ?, read-only, with credentials kept in the Keychain; tables or a custom query |
+| Live SQL databases: Postgres, MySQL, MariaDB | The `pg` and `mysql2` drivers (DuckDB's scanners are run-time downloads), read-only sessions and transactions, passwords in the Keychain; tables (by primary key, resumable) or one custom SELECT |
 | SQL Server and others | Through an ODBC driver ?, or an export to CSV or Parquet |
 | SQL dump files: `pg_dump` plain format (`COPY` and `INSERT`), MySQL and MariaDB `mysqldump` | A streaming parser in the engine turns `CREATE TABLE`, `COPY` blocks and `INSERT` rows into records without running the SQL; the user picks which tables to import |
-| `pg_dump` custom or directory format | A bundled `pg_restore` ? converts it to plain format as a stream, or the user exports plain format |
+| `pg_dump` custom, directory or tar format | `pg_restore`, when it's on the Mac (not bundled), converts it to plain format as a stream; otherwise the user is asked to install PostgreSQL's tools or export plain format |
 
 Dump files are parsed, never executed, so a dump can't run commands or change anything on the Mac.
 
