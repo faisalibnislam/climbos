@@ -96,10 +96,13 @@ export async function runAudit(_: AuditState, fd: FormData): Promise<AuditState>
   }
 }
 
-export async function setPlanItemStatus(fd: FormData): Promise<void> {
-  const supabase = await createClient();
+/** Add to my list, Mark done, Not now and Restore on a plan item. The page shows the change at once (useOptimistic) and rolls back on an error. */
+export async function setPlanItemStatus(_: FormState, fd: FormData): Promise<FormState> {
   const status = String(fd.get("status") ?? "");
-  if (!["suggested", "accepted", "dismissed", "done"].includes(status)) return;
-  await supabase.rpc("set_plan_item_status", { item_id: String(fd.get("id") ?? ""), new_status: status });
+  if (!["suggested", "accepted", "dismissed", "done"].includes(status)) return { error: "That isn't a plan status." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_plan_item_status", { item_id: String(fd.get("id") ?? ""), new_status: status });
+  if (error) return { error: userMessage(error, "We couldn't change this item. Try again.") };
   refresh();
+  return { ok: "Saved." };
 }

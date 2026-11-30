@@ -55,10 +55,11 @@ export function AskForm({ slug, cost, disabled }: { slug: string; cost: string; 
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <SubmitButton disabled={Boolean(disabled)} icon={<IconSpark />}>
+        {/* Unavailable: a quiet secondary button, never a pale lime one that looks clickable. */}
+        <SubmitButton disabled={Boolean(disabled)} variant={disabled ? "secondary" : "primary"} icon={<IconSpark />}>
           Get recommendations
         </SubmitButton>
-        <span className="text-meta text-fg-2">{disabled ?? cost}</span>
+        {disabled || cost ? <span className="text-meta text-fg-2">{disabled ?? cost}</span> : null}
       </div>
       {pending ? <PendingProgress pending stages={ASK_STAGES} expectedMs={25_000} title="Working on your answer" /> : null}
       <ErrorText>{state?.error}</ErrorText>
@@ -66,7 +67,7 @@ export function AskForm({ slug, cost, disabled }: { slug: string; cost: string; 
   );
 }
 
-export function RefineForm({ slug, parent, questions, cost }: { slug: string; parent: string; questions: string[]; cost: string }) {
+export function RefineForm({ slug, parent, questions, cost, disabled }: { slug: string; parent: string; questions: string[]; cost: string; disabled?: string | null }) {
   const { state, pending, form } = useActionForm<FormState>(refineAction);
   return (
     <form {...form} className="flex flex-col gap-3">
@@ -74,15 +75,15 @@ export function RefineForm({ slug, parent, questions, cost }: { slug: string; pa
       <input type="hidden" name="parent" value={parent} />
       {questions.map((q, i) => (
         <label key={q} className="flex flex-col gap-1.5">
-          <span className="text-ui">{q}</span>
+          <span className="text-ui font-medium">{q}</span>
           <input name={`answer_${i}`} maxLength={500} className={inputClass} />
         </label>
       ))}
       <div className="flex flex-wrap items-center gap-3">
-        <SubmitButton variant="secondary" size="sm">
+        <SubmitButton variant="secondary" size="sm" disabled={Boolean(disabled)}>
           Refine the answer
         </SubmitButton>
-        <span className="text-meta text-fg-2">{cost}</span>
+        {disabled || cost ? <span className="text-meta text-fg-2">{disabled ?? cost}</span> : null}
       </div>
       {pending ? <PendingProgress pending stages={ASK_STAGES} expectedMs={20_000} title="Refining your answer" /> : null}
       <ErrorText>{state?.error}</ErrorText>
