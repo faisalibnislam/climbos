@@ -55,10 +55,10 @@ async function JourneysContent({ params }: { params: Promise<{ slug: string }> }
     <>
       <PageHeader
         title="Journeys"
-        subtitle={`Follow-up emails and review requests to people who agreed to hear from you. ${SENDING_RULE}`}
+        subtitle="Follow-up emails and review requests to people who agreed to hear from you."
       />
       <div className="flex flex-col gap-4 p-6">
-        <SendingStatus on={journeySendingOn()} />
+        {journeySendingOn() ? <p className="text-xs text-fg-3">{SENDING_RULE}</p> : <SendingStatus on={false} />}
         {canEdit ? (
           <div id="new-journey" className="scroll-mt-4">
             <CreateJourneyForm slug={slug} />

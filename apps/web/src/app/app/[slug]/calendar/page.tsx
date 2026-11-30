@@ -84,7 +84,7 @@ async function CalendarContent({ params, searchParams }: { params: Params; searc
     <>
       <PageHeader
         title="Content calendar"
-        subtitle="Plan posts, blogs, emails and videos in one place. Social posts are scheduled only after they're approved, then go out to your connected accounts."
+        subtitle="Plan posts, blogs, emails and videos. Social posts go out only after they're approved."
         actions={
           <Link href={`/app/${slug}/calendar/connections`} className={buttonClass("secondary", "sm")}>
             Connect social accounts
@@ -172,7 +172,7 @@ async function CalendarContent({ params, searchParams }: { params: Params; searc
               <div className="flex items-start gap-2">
                 <IconSpark className="mt-0.5 shrink-0 text-fg-3" />
                 <p className="text-xs text-fg-2">
-                  Asking to schedule a social post creates an approval with the exact text, channels and time. Change any of them and it needs approving again.
+                  Scheduling a social post asks for approval of its text, channels and time. Any change needs approving again.
                 </p>
               </div>
             </Card>

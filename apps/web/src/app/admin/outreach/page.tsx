@@ -84,9 +84,10 @@ async function OutreachContent() {
     <>
       <PageHeader
         title="Managed sending"
-        subtitle="The shared outreach sending service (the OpenOutreach bridge), its mailbox pool, and the platform suppression list. Customers only see “climbOS managed sending” or their own Gmail or Outlook."
+        subtitle="The shared sending service (the OpenOutreach bridge), its mailbox pool and the suppression list."
       />
       <div className="flex flex-col gap-6 p-6">
+        <p className="text-xs text-fg-3">Customers only see “climbOS managed sending” or their own Gmail or Outlook.</p>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Stat label="Pool capacity today" value={num(capacity)} note={`${o.mailboxes.filter((m) => m.status === "active").length} active mailboxes`} />
           <Stat label="Sent today (managed)" value={num(o.usage.managed_sent_today)} note={`${num(o.usage.managed_waiting)} waiting for a first email`} />

@@ -42,7 +42,7 @@ async function StrategistContent({ params }: { params: Promise<{ slug: string }>
     <>
       <PageHeader
         title="Strategist"
-        subtitle={`Your weekly brief for the week of ${weekLabel(brief.weekOf)}: what changed, and what to do next.`}
+        subtitle={`Your brief for the week of ${weekLabel(brief.weekOf)}: what changed and what to do next.`}
       />
       <div className="grid gap-6 p-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex flex-col gap-6">

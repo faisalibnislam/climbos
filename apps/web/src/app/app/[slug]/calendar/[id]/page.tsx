@@ -92,7 +92,7 @@ async function ContentPageContent({ params }: { params: Params }) {
     <>
       <PageHeader
         title={item.title}
-        subtitle={outgoing ? "Social post. It's scheduled only after an owner or editor approves this exact text, channels and time." : "Planning record. Move it through the stages yourself."}
+        subtitle={outgoing ? "Social post. It goes out only after an owner or editor approves the text, channels and time." : "Planning record. Move it through the stages yourself."}
         actions={
           <div className="flex items-center gap-2">
             <Pill tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</Pill>

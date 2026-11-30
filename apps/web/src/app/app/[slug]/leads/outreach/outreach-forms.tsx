@@ -102,7 +102,7 @@ export function NewBatchForm({ slug, lists }: { slug: string; lists: { id: strin
         <Checkbox name="include_unverified" /> Include people whose email isn&apos;t verified yet (more bounces, which hurt deliverability)
       </label>
       <p className="text-xs text-fg-3">
-        Takes up to 500 business contacts with an email from the companies on the list. Leaves out consumers, anyone unsubscribed or on your do-not-contact list, and anyone in another batch in the last 90 days.
+        Up to 500 business contacts from the list. Skips unsubscribed, do-not-contact and recently emailed people.
       </p>
       <div className="flex items-center gap-3">
         <Button type="submit" size="sm" disabled={pending}>

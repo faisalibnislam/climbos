@@ -23,7 +23,7 @@ export default function Workspaces() {
         </div>
         <div className="flex flex-col gap-1">
           <h1 className="text-xl tracking-tight">All workspaces</h1>
-          <p className="text-[13px] text-fg-2">Visits and new leads over the last 30 days, and what&apos;s waiting for approval, for every business you work on.</p>
+          <p className="text-[13px] text-fg-2">Visits, new leads and waiting approvals over the last 30 days, for every business you work on.</p>
         </div>
         <Suspense fallback={<ListSkeleton />}>
           <WorkspaceList />

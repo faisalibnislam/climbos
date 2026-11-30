@@ -31,7 +31,7 @@ async function AdminsContent() {
 
   return (
     <>
-      <PageHeader title="Admins" subtitle="Owners can do everything here. Support can look after users and workspaces but can't change keys, settings or admins." />
+      <PageHeader title="Admins" subtitle="Owners can do everything. Support handles users and workspaces, not keys, settings or admins." />
       <div className="grid items-start gap-6 p-6 lg:grid-cols-[1fr_340px]">
         <Card className="overflow-hidden">
           <ul>

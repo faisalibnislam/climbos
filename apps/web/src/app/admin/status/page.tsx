@@ -41,7 +41,7 @@ async function StatusContent() {
     <>
       <PageHeader
         title="Platform status"
-        subtitle={`${ok} of ${all.length} integrations configured on this deployment. Only whether each setting is present is checked; values are never shown.`}
+        subtitle={`${ok} of ${all.length} integrations set up here. Only presence is checked; values are never shown.`}
       />
       <div className="flex flex-col gap-6 p-6">
         <Card className="flex flex-col gap-2 p-4">

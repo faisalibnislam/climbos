@@ -45,7 +45,7 @@ async function DirectoryContent() {
       <AutoRefresh active={active} />
       <PageHeader
         title="climbOS Directory"
-        subtitle="People from public sources that customers search and add to their leads, free and without limit. People in the EU, EEA, UK or Switzerland are never shown."
+        subtitle="Public-source people customers can add for free. Nobody in the EU, EEA, UK or Switzerland is shown."
       />
       <div className="flex flex-col gap-6 p-6">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

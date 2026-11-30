@@ -13,8 +13,7 @@ export default function Onboarding() {
         <div className="flex flex-col gap-1.5">
           <h1 className="text-2xl tracking-tight">Tell us about your business</h1>
           <p className="text-[13px] text-fg-2">
-            A few answers are enough to start. climbOS uses them to pick what matters for your kind of business. You can
-            change everything later.
+            A few answers are enough to start. You can change everything later.
           </p>
         </div>
         <OnboardingForm timeZones={TIME_ZONES} />

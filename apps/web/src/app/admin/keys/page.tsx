@@ -33,7 +33,7 @@ async function KeysContent() {
     <>
       <PageHeader
         title="API keys"
-        subtitle="Keys climbOS uses for AI and data providers. They're encrypted before they reach the database, and only the last four characters show here."
+        subtitle="AI and data provider keys. They're stored encrypted and only the last four characters show."
       />
       <div className="grid items-start gap-6 p-6 lg:grid-cols-[1fr_340px]">
         <Card className="overflow-hidden">

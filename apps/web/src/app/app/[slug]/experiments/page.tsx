@@ -63,7 +63,7 @@ async function ExperimentsContent({ params }: { params: Promise<{ slug: string }
     <>
       <PageHeader
         title="Experiments"
-        subtitle="Write the hypothesis and the decision rule before you start, then let the numbers decide. Every result, including the ones that didn't work, stays here."
+        subtitle="Set the hypothesis and the rule first, then let the numbers decide. Every result is kept."
         actions={canEdit ? <ButtonLink href={`/app/${slug}/experiments/new`}><IconPlus /> New experiment</ButtonLink> : null}
       />
       {rows.length === 0 ? (
