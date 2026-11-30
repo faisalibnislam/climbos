@@ -13,5 +13,12 @@
 <dict>
   <key>SUPublicEDKey</key>
   <string>REPLACE_WITH_CLIMBOS_SPARKLE_PUBLIC_KEY</string>
+  <!-- Team sync finds teammates' Macs on the local network with Bonjour (docs/Plan.md 10.8). -->
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>climbOS finds your teammates' Macs on this network to keep your shared work in sync.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_climbos._tcp</string>
+  </array>
 </dict>
 </plist>
