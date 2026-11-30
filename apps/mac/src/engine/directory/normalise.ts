@@ -191,6 +191,8 @@ select ord, reason,
   -- As the database stores it: a business address's own domain stands in for a missing company domain.
   case when reason is distinct from 'suppressed' then coalesce(company_domain,
     case when email_domain is not null and not free then email_domain end) end as company_domain,
+  -- The company domain was taken from a business email address (its provenance says so, and a real domain outranks it).
+  reason is distinct from 'suppressed' and company_domain is null and email_domain is not null and not free as domain_from_email,
   case when reason is distinct from 'suppressed' and regexp_full_match(website0, '(?i)https?://\\S+') then website0 end as website,
   case when reason is distinct from 'suppressed' then phone end as phone,
   case when reason is distinct from 'suppressed' then linkedin_url end as linkedin_url,

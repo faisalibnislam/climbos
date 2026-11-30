@@ -7,9 +7,15 @@ import type { DuckDBValue } from "@duckdb/node-api";
 import type { LocalPg, Tx } from "../local-supabase/pg";
 import { RestError, type RpcCaller, type RpcOverride } from "../local-supabase/rest";
 import { checkReadQuery, ENGINE_LABEL, connectionLabel, listTables, validateConnection, type DbConnections } from "./databases";
-import { rows } from "./duck";
+import { lit, rows } from "./duck";
 import { previewDatabase, previewSource, SourceError, type Preview, type SourcePayload } from "./sources";
 import type { DirectoryStore } from "./store";
+import { countryCode, domainFrom, normaliseEmail, normaliseLinkedIn, normalisePhone, normaliseWebsite } from "@climbos/leads/directory";
+import { INDEXES, normaliseKeySql, type IndexName } from "./keys";
+import { stampKeys } from "./links";
+import { MERGE_FIELDS, COMPANY_FIELDS, DEFAULT_TRUST } from "./model";
+import { searchOverrides, type AddMatchingTask } from "./search";
+import { personKey, type DirectoryModel } from "./merged";
 
 // The Directory's RPCs in the Mac app (supabase/migrations/20261130140000_directory.sql),
 // answered from the Parquet files with the same JSON as the SQL functions so
@@ -31,6 +37,8 @@ import type { DirectoryStore } from "./store";
 export type DirectoryRpcDeps = {
   pg: LocalPg;
   store: DirectoryStore;
+  /** The merged-record layers (Plan 10.17); without it only the people files are used. */
+  model?: DirectoryModel | null;
   /** Opens the system's file chooser; null when cancelled. */
   pickFile?: () => Promise<string | null>;
   /** Saved live-database connections (passwords in the Keychain). */
@@ -66,6 +74,11 @@ type Person = {
 const maskEmail = (e: string | null) => (!e || e.indexOf("@") < 1 ? null : `${e[0]}•••@${e.split("@")[1]}`);
 
 export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOverride> {
+  return directoryRpc(deps).rpc;
+}
+
+/** The overrides, plus the add-matching job they queue (run by the engine's job queue). */
+export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOverride>; addMatchingTask: AddMatchingTask } {
   const { pg, store } = deps;
 
   const asCaller = <T>(caller: RpcCaller, fn: (tx: Tx) => Promise<T>) => pg.as(caller.role, caller.claims, fn);
@@ -270,7 +283,16 @@ export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOv
         }
       });
     }
-    return asCaller(caller, async (tx) => (await tx.query<{ v: unknown }>("select public.directory_add_to_leads($1::uuid, $2::bigint[]) as v", [ws, `{${ids.join(",")}}`])).rows[0]!.v);
+    const out = await asCaller(caller, async (tx) => (await tx.query<{ v: unknown }>("select public.directory_add_to_leads($1::uuid, $2::bigint[]) as v", [ws, `{${ids.join(",")}}`])).rows[0]!.v);
+    // The contacts stay linked to the merged record by its stable key too (links.ts).
+    if (canEdit && ids.length && ids.length <= 100) {
+      const people = await duckRows<{ id: number; email: string | null; linkedin_url: string | null }>(
+        `select id, email, linkedin_url from ${store.visibleSql()} where id in (${ids.map(() => "?").join(", ")})`,
+        ids,
+      );
+      await stampKeys(pg.db, ws as string, people.flatMap((p) => (personKey(p) ? [{ id: p.id, key: personKey(p)! }] : [])));
+    }
+    return out;
   };
 
   // ------------------------------------------------------------ staff
@@ -472,7 +494,212 @@ export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOv
     ).rows;
   };
 
-  return new Map<string, RpcOverride>([
+  // ------------------------------------------------------------ merged records (Plan 10.17), staff only
+  const model = deps.model ?? null;
+  const needModel = () => {
+    if (!model) throw new RestError(400, "P0001", "Merged records aren't available here.");
+    return model;
+  };
+
+  const person: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    const id = Number(a.id);
+    if (!Number.isSafeInteger(id) || id < 1) throw new RestError(400, "22023", "Choose a person.");
+    const p = await needModel().person(id);
+    if (!p) throw new RestError(404, "P0002", "That person isn't in the directory.");
+    return p;
+  };
+
+  /** A value for a field, normalised like an import's; null when it isn't valid. */
+  const cleanValue = (field: string, raw: string, country: string | null): string | null => {
+    const t = raw.trim();
+    if (t === "") return "";
+    switch (field) {
+      case "email":
+        return normaliseEmail(t);
+      case "phone":
+        return normalisePhone(t, country);
+      case "linkedin_url":
+        return normaliseLinkedIn(t);
+      case "website":
+        return normaliseWebsite(t);
+      case "company_domain":
+        return domainFrom(t);
+      case "country":
+        return countryCode(t);
+      case "email_status":
+        return ["unverified", "valid", "risky", "invalid"].includes(t) ? t : null;
+      default:
+        return t.slice(0, 300);
+    }
+  };
+
+  const edit: RpcOverride = async (a, caller) => {
+    const me = await requireAdmin(caller);
+    const m = needModel();
+    const id = Number(a.id);
+    const kind = a.kind === "note" ? "note" : "edit";
+    const p = Number.isSafeInteger(id) ? await m.person(id) : null;
+    if (!p) throw new RestError(404, "P0002", "That person isn't in the directory.");
+    const field = kind === "note" ? null : String(a.field ?? "");
+    if (kind === "edit" && !(MERGE_FIELDS as readonly string[]).includes(field!)) throw new RestError(400, "22023", "That field can't be edited.");
+    const value = kind === "note" ? str(a.value, 4000) : cleanValue(field!, String(a.value ?? ""), (p.country as string | null) ?? null);
+    if (value === null) throw new RestError(400, "22023", kind === "note" ? "Write a note." : "That value isn't valid for this field.");
+    if (field === "email" && value === "") throw new RestError(400, "22023", "A person keeps an email address; erase them instead.");
+    const [change] = await m.addChanges([
+      { record_key: p.key as string, person_id: id, kind, field, value, source: "edit", verified: a.verified === true, made_by: me, confidence: 1 },
+    ]);
+    if (kind === "edit") await m.applyPending();
+    return { change_id: change, person: await m.person(id) };
+  };
+
+  const lookup: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    const m = needModel();
+    const q = (a.keys ?? {}) as Record<string, unknown>;
+    const out: Record<string, Record<string, number[]>> = {};
+    const c = await m.connect();
+    try {
+      for (const ix of INDEXES) {
+        const raw = Array.isArray(q[ix]) ? (q[ix] as unknown[]).map(String).slice(0, 10_000) : [];
+        if (!raw.length) continue;
+        // Normalised exactly as the index keys are.
+        const norm = await rows<{ raw: string; k: string | null }>(c, `select raw, ${normaliseKeySql(ix as IndexName, "raw")} as k from (select unnest([${raw.map(lit).join(", ")}]::varchar[]) as raw)`);
+        const hits = await m.indexes.lookup(c, ix as IndexName, norm.flatMap((n) => (n.k ? [n.k] : [])));
+        out[ix] = Object.fromEntries(norm.map((n) => [n.raw, (n.k && hits.get(n.k)) || []]));
+      }
+    } finally {
+      c.closeSync();
+    }
+    return { ready: m.indexes.ready, results: out };
+  };
+
+  const candidates: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    const m = needModel();
+    const lim = Math.min(Math.max(Number(a.lim ?? 50) || 50, 1), 200);
+    const list = (
+      await pg.db.query<{ id: string; record_type: string; a_key: string; b_key: string; a_id: string | null; b_id: string | null; score: number; reasons: string[]; created_at: string }>(
+        `select id, record_type, a_key, b_key, a_id::text, b_id::text, score, reasons, created_at from public.directory_match_candidates
+          where status = 'open' order by score desc, created_at limit $1`,
+        [lim],
+      )
+    ).rows;
+    const total = (await pg.db.query<{ n: number }>("select count(*)::int as n from public.directory_match_candidates where status = 'open'")).rows[0]!.n;
+    const ids = [...new Set(list.flatMap((r) => [r.a_id, r.b_id]).filter((x): x is string => !!x).map(Number))];
+    const people = ids.length
+      ? await duckRows<Record<string, unknown>>(
+          `select id, full_name, title, company_name, company_domain, city, state, country, email, phone, linkedin_url from ${store.visibleSql()} where id in (${ids.join(", ")})`,
+        )
+      : [];
+    const byId = new Map(people.map((p) => [Number(p.id), p]));
+    const companyKeys = list.filter((r) => r.record_type === "company").flatMap((r) => [r.a_key, r.b_key]);
+    const companies = companyKeys.length
+      ? await duckRows<Record<string, unknown>>(`select key, name, domain, website, city, state, country, people from ${m.companies.sql()} where key in (${companyKeys.map(() => "?").join(", ")})`, companyKeys)
+      : [];
+    const byKey = new Map(companies.map((x) => [String(x.key), x]));
+    return {
+      total,
+      candidates: list.map((r) => ({
+        ...r,
+        a: r.record_type === "person" ? (byId.get(Number(r.a_id)) ?? null) : (byKey.get(r.a_key) ?? null),
+        b: r.record_type === "person" ? (byId.get(Number(r.b_id)) ?? null) : (byKey.get(r.b_key) ?? null),
+      })),
+    };
+  };
+
+  const decide: RpcOverride = async (a, caller) => {
+    const me = await requireAdmin(caller);
+    const m = needModel();
+    const id = typeof a.id === "string" && UUID.test(a.id) ? a.id : null;
+    const decision = a.decision === "merge" ? "merge" : a.decision === "separate" ? "separate" : null;
+    if (!id || !decision) throw new RestError(400, "22023", "Choose Merge or Not the same.");
+    const r = (
+      await pg.db.query<{ record_type: "person" | "company"; a_key: string; b_key: string; b_id: string | null }>(
+        "update public.directory_match_candidates set status = $2, decided_by = $3, decided_at = now() where id = $1 and status = 'open' returning record_type, a_key, b_key, b_id::text",
+        [id, decision === "merge" ? "merged" : "separate", me],
+      )
+    ).rows[0];
+    if (!r) throw new RestError(404, "P0002", "That pair was already decided.");
+    await m.addChanges([{ record_type: r.record_type, record_key: r.b_key, person_id: r.b_id ? Number(r.b_id) : null, kind: decision, value: r.a_key, source: "edit", made_by: me }]);
+    if (decision === "merge") await m.applyPending();
+    return { decided: decision };
+  };
+
+  const trust: RpcOverride = async (_a, caller) => {
+    await requireAdmin(caller);
+    const m = needModel();
+    const saved = await m.loadTrust();
+    const datasets = (await pg.db.query<{ id: string; name: string }>("select id::text, name from public.directory_datasets where status = 'ready' order by created_at")).rows;
+    return {
+      defaults: DEFAULT_TRUST,
+      saved,
+      sources: [
+        ...Object.entries(DEFAULT_TRUST).map(([source, t]) => ({ source, label: source, trust: saved[source] ?? t })),
+        ...datasets.map((d) => ({ source: `ds:${d.id}`, label: d.name, trust: saved[`ds:${d.id}`] ?? saved.dataset ?? DEFAULT_TRUST.dataset! })),
+      ],
+    };
+  };
+
+  const saveTrust: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller, true);
+    needModel();
+    const t = (a.trust ?? {}) as Record<string, unknown>;
+    const entries = Object.entries(t).filter(([k, v]) => /^(ds:[0-9a-f-]{36}|[a-z_]{2,40})$/.test(k) && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 999);
+    if (!entries.length) throw new RestError(400, "22023", "Give each source a trust from 0 to 999.");
+    return asChecker(caller, async (tx) => {
+      const me = (await tx.query<{ me: string }>("select public.require_platform_admin(true) as me")).rows[0]!.me;
+      for (const [k, v] of entries)
+        await tx.query(
+          "insert into public.directory_source_trust (source, trust, updated_by) values ($1, $2, $3) on conflict (source) do update set trust = excluded.trust, updated_by = excluded.updated_by, updated_at = now()",
+          [k, Number(v), me],
+        );
+      // Every merged record is rebuilt under the new ranking, as a job with a bar.
+      const running = await tx.query("select 1 from public.directory_jobs where kind = 'directory_rebuild' and status in ('queued', 'running')");
+      if (running.rows.length) return { job_id: null, note: "A rebuild is already waiting; it uses the new ranking." };
+      const job = (
+        await tx.query<{ id: string }>(
+          "insert into public.directory_jobs (kind, requested_by, payload, progress) values ('directory_rebuild', $1, '{}'::jsonb, $2::jsonb) returning id",
+          [me, JSON.stringify({ stage: "Waiting to start", detail: "Rebuilding merged records with the new trust ranking" })],
+        )
+      ).rows[0]!.id;
+      await tx.query("select public.write_platform_audit(null, 'admin.directory_trust_changed', 'directory_job', $1, $2::jsonb)", [job, JSON.stringify(Object.fromEntries(entries))]);
+      await tx.query("select public.dispatch_directory_job($1::uuid)", [job]);
+      return { job_id: job };
+    });
+  };
+
+  const company: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    const m = needModel();
+    const key = str(a.key, 400);
+    if (!key) throw new RestError(400, "22023", "Choose a company.");
+    const [row] = await duckRows<Record<string, unknown>>(`select * from ${m.companies.sql()} where key = ?`, [key]);
+    if (!row) throw new RestError(404, "P0002", "That company isn't in the directory.");
+    const history = (await pg.db.query("select id, kind, field, value, source, confidence, verified, made_at from public.directory_changes where record_type = 'company' and record_key = $1 order by made_at desc limit 100", [key])).rows;
+    return { ...row, fields: COMPANY_FIELDS, history };
+  };
+
+  const searching = searchOverrides({
+    pg,
+    store,
+    model,
+    requireMember,
+    canEdit: async (caller, w) => !!(await asChecker(caller, async (tx) => (await tx.query<{ ok: boolean }>("select public.can_edit_workspace($1::uuid) as ok", [w])).rows[0]?.ok)),
+    suppressed,
+    addToLeads,
+  });
+
+  const rpcs = new Map<string, RpcOverride>([
+    ...searching.rpc,
+    ["climbos_directory_person", person],
+    ["climbos_directory_edit", edit],
+    ["climbos_directory_lookup", lookup],
+    ["climbos_directory_candidates", candidates],
+    ["climbos_directory_decide", decide],
+    ["climbos_directory_trust", trust],
+    ["climbos_directory_save_trust", saveTrust],
+    ["climbos_directory_company", company],
     ["directory_search", directorySearch],
     ["directory_company_matches", companyMatches],
     ["directory_add_to_leads", addToLeads],
@@ -487,6 +714,7 @@ export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOv
     ["climbos_directory_db_connect", dbConnect],
     ["climbos_directory_db_forget", dbForget],
   ]);
+  return { rpc: rpcs, addMatchingTask: searching.addMatchingTask };
 }
 
 /** The Mac's file chooser (AppleScript), from the engine; null when the person cancels. */

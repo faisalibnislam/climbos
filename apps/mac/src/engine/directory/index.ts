@@ -5,7 +5,9 @@ import { DbConnections } from "./databases";
 import { makeLocalDirectoryDelete } from "./delete-job";
 import { openDuck, type Duck } from "./duck";
 import { makeLocalDirectoryImport, type ImportLog, type ImportTask } from "./import";
-import { directoryRpcOverrides, macFilePicker } from "./rpc";
+import { makeLocalDirectoryEnrich, makeLocalDirectoryRebuild, type LocalEnrichDeps } from "./enrich";
+import { DirectoryModel } from "./merged";
+import { directoryRpc, macFilePicker } from "./rpc";
 import { platformSecrets, type SecretStore } from "./secrets";
 import { DirectoryStore } from "./store";
 
@@ -24,7 +26,7 @@ export const LOCAL_DIRECTORY_SQL = `
   alter table public.directory_datasets drop constraint if exists directory_datasets_file_bytes_check;
   alter table public.directory_datasets add constraint directory_datasets_file_bytes_check check (file_bytes >= 0);
   alter table public.directory_jobs drop constraint if exists directory_jobs_kind_check;
-  alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete'));
+  alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete', 'directory_rebuild'));
   alter table public.directory_jobs drop constraint if exists directory_jobs_payload_check;
   alter table public.directory_jobs add constraint directory_jobs_payload_check check (jsonb_typeof(payload) = 'object' and octet_length(payload::text) <= 64000);
   create unique index if not exists directory_jobs_one_delete on public.directory_jobs (dataset_id)
@@ -34,11 +36,14 @@ export const LOCAL_DIRECTORY_SQL = `
 export type LocalDirectory = {
   duck: Duck;
   store: DirectoryStore;
+  model: DirectoryModel;
   rpc: Map<string, RpcOverride>;
   importTask: ImportTask;
   /** The directory_delete job (deleting a dataset in the background). */
   deleteTask: ImportTask;
   connections: DbConnections;
+  /** The jobs the engine runs for the Directory instead of the web worker's (by task name). */
+  tasks: Record<string, ImportTask>;
   close(): Promise<void>;
 };
 
@@ -51,21 +56,38 @@ export async function openLocalDirectory(opts: {
   threads?: number;
   pickFile?: () => Promise<string | null>;
   secrets?: SecretStore;
+  /** Mailbox checks and web search for enrichment (from the worker's settings). */
+  enrich?: Omit<LocalEnrichDeps, "db" | "model">;
 }): Promise<LocalDirectory> {
   await opts.pg.db.exec(LOCAL_DIRECTORY_SQL);
   const root = join(opts.dataDir, "directory");
   const duck = await openDuck({ tempDir: join(root, "tmp"), memoryLimit: opts.memoryLimit, threads: opts.threads });
   const store = new DirectoryStore(root, duck);
+  const model = await DirectoryModel.open(store, opts.pg.db, opts.log);
+  // Change rows made here or received from teammates are folded in as they arrive.
+  model.startAutoApply();
   // Saved database connections: details in a file, passwords in the Keychain.
   const connections = new DbConnections(join(root, "connections.json"), opts.secrets ?? platformSecrets());
+  const rpcs = directoryRpc({ pg: opts.pg, store, model, pickFile: opts.pickFile ?? macFilePicker, connections });
+  const importTask = makeLocalDirectoryImport({ db: opts.pg.db, store, storageRoot: opts.storageRoot, log: opts.log, connections, model });
+  const deleteTask = makeLocalDirectoryDelete({ pg: opts.pg, store, log: opts.log });
   return {
     duck,
     store,
+    model,
     connections,
-    rpc: directoryRpcOverrides({ pg: opts.pg, store, pickFile: opts.pickFile ?? macFilePicker, connections }),
-    importTask: makeLocalDirectoryImport({ db: opts.pg.db, store, storageRoot: opts.storageRoot, log: opts.log, connections }),
-    deleteTask: makeLocalDirectoryDelete({ pg: opts.pg, store, log: opts.log }),
+    rpc: rpcs.rpc,
+    importTask,
+    deleteTask,
+    tasks: {
+      directory_import: importTask,
+      directory_delete: deleteTask,
+      directory_enrich: makeLocalDirectoryEnrich({ ...opts.enrich, db: opts.pg.db, model }),
+      directory_rebuild: makeLocalDirectoryRebuild({ db: opts.pg.db, model }),
+      directory_add_matching: rpcs.addMatchingTask,
+    },
     close: async () => {
+      await model.stop().catch(() => {});
       await store.settled().catch(() => {});
       duck.close();
     },

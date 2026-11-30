@@ -68,6 +68,7 @@ describe("normaliseSql", () => {
         title: r.title,
         company_name: r.company_name,
         company_domain: fallback,
+        domain_from_email: !r.company_domain && !!fallback,
         website: r.website,
         phone: r.phone,
         linkedin_url: r.linkedin_url,

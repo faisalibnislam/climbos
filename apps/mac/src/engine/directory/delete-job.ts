@@ -57,7 +57,11 @@ export function makeLocalDirectoryDelete(deps: { pg: LocalPg; store: DirectorySt
     const datasetId = job.payload.dataset_id ?? job.dataset_id ?? "";
     const name = job.payload.dataset_name ?? "the dataset";
     const prev = job.progress ?? {};
-    const cp = { phase: ((prev.checkpoint as { phase?: Phase } | undefined)?.phase ?? "count") as Phase };
+    const cp = {
+      phase: ((prev.checkpoint as { phase?: Phase } | undefined)?.phase ?? "count") as Phase,
+      /** The merged records that had values from the dataset were recomputed from their other sources (Plan 10.17). */
+      recomputed: (prev.checkpoint as { recomputed?: boolean } | undefined)?.recomputed === true,
+    };
     const counts = { people_removed: n0(prev.people_removed), people_kept: n0(prev.people_kept) };
     const history: string[] = Array.isArray(prev.history) ? (prev.history as string[]).slice(-8) : [];
     const STAGE: Record<Phase, string> = { count: DELETE_STAGES[0]!, write: DELETE_STAGES[1]!, finish: DELETE_STAGES[2]! };
@@ -171,6 +175,13 @@ export function makeLocalDirectoryDelete(deps: { pg: LocalPg; store: DirectorySt
       }
 
       // ---------------------------------------------------------------- 3. finish
+      if (store.onDatasetDeleted && !cp.recomputed) {
+        // Merged people who had a value from this dataset get it again from their other sources (merged.ts).
+        stage("finish", store.locked ? "Waiting for another change to the directory to finish" : "Recomputing merged records that had values from this dataset", 93);
+        await store.withLock(() => store.onDatasetDeleted!(datasetId));
+        cp.recomputed = true;
+        await save();
+      }
       stage("finish", "Removing the dataset", 96);
       await deps.pg.as("service_role", { sub: job.requested_by ?? undefined }, async (tx) => {
         // The job keeps its row (and its result) when the dataset goes.
