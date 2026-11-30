@@ -949,7 +949,7 @@ async function markReconnect(deps: OpenOutreachDeps, ws: string, conn: OwnConn, 
       [conn.id, ws, message],
     );
     if (rows.length) {
-      await q.query("select public.notify($1, 'outreach.reconnect', $2, $3, public.workspace_path($1, 'leads/outreach'), 'owners')", [
+      await q.query("select public.notify($1, 'outreach.reconnect', $2, $3, public.workspace_path($1, 'outreach/mailboxes'), 'owners')", [
         ws,
         `Reconnect your ${conn.provider === "gmail" ? "Gmail" : "Outlook"} mailbox`,
         "Outreach from your mailbox is on hold until you connect it again.",
@@ -1407,7 +1407,7 @@ async function recordStatusChange(q: Queryable, ws: string, itemId: string, stat
       ws,
       `${who} replied to your outreach`.slice(0, 200),
       excerpt ? excerpt.slice(0, 300) : `Reply to ${it.email} from your inbox.`,
-      `leads/outreach/${it.batch_id}`,
+      `outreach/campaigns/${it.batch_id}`,
     ]);
   }
   if (status === "opted_out") {

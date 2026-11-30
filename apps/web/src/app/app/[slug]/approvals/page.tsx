@@ -211,7 +211,7 @@ function linkOnly(slug: string, a: Approval): Preview | null {
     case "ads.budget":
       return id("campaign_id") ? { href: `${base}/ads/${id("campaign_id")}`, label: "Open campaign", lines: [] } : null;
     case "outreach.email":
-      return id("batch_id") ? { href: `${base}/leads/outreach/${id("batch_id")}`, label: "Open outreach batch", lines: [] } : null;
+      return id("batch_id") ? { href: `${base}/outreach/campaigns/${id("batch_id")}`, label: "Open campaign", lines: [] } : null;
     case "experiment.start":
       return id("experiment_id") ? { href: `${base}/experiments/${id("experiment_id")}`, label: "Open experiment", lines: [] } : null;
     default:

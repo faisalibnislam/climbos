@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { IconCalendar, IconChart, IconChat, IconLayout, IconCoins, IconFlask, IconHome, IconInbox, IconMail, IconSpark, IconTarget, IconTrend, IconUsers } from "@/components/icons";
 import { FOLDABLE_GROUPS } from "@/lib/sidebar-state";
-import { IconAsk, IconBellLine, IconChevron, IconCompass, IconMegaphone } from "./nav-icons";
+import { IconAsk, IconBellLine, IconChevron, IconCompass, IconMegaphone, IconSend } from "./nav-icons";
 import { useSidebar } from "./sidebar-frame";
 import { SideTip } from "./sidebar-tooltip";
 
@@ -26,6 +26,7 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { href: "/plan", label: "Growth plan", icon: IconSpark, keywords: "audit seo site" },
       { href: "/leads", label: "Leads", icon: IconTarget, keywords: "companies contacts people pipeline crm prospects" },
+      { href: "/outreach", label: "Outreach", icon: IconSend, keywords: "cold email campaigns sequences unibox replies mailboxes warm-up deliverability" },
       { href: "/partners", label: "Partners", icon: IconUsers, keywords: "creators affiliates influencers" },
       { href: "/ads", label: "Ads", icon: IconMegaphone, keywords: "meta google campaigns spend" },
     ],

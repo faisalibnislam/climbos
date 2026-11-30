@@ -478,7 +478,7 @@ describe("managed sending", () => {
     expect(byId[b!.id]).toMatchObject({ status: "bounced", outcome: "undeliverable" });
     const notes = await run<{ user_id: string; kind: string; title: string; link: string }>(svc, "select user_id, kind, title, link from public.notifications where kind = 'outreach.replied'");
     expect(notes.map((n) => n.user_id).sort()).toEqual([owner, editor].sort());
-    expect(notes[0]!.link).toBe(`/app/acme/leads/outreach/${id}`);
+    expect(notes[0]!.link).toBe(`/app/acme/outreach/campaigns/${id}`);
     expect(await run(svc, "select value, source from public.outreach_platform_suppressions")).toEqual([{ value: b!.email, source: "bounce" }]);
   });
 

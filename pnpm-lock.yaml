@@ -95,6 +95,9 @@ importers:
       '@climbos/metrics':
         specifier: workspace:*
         version: link:../../packages/metrics
+      '@climbos/outreach':
+        specifier: workspace:*
+        version: link:../../packages/outreach
       '@climbos/plan':
         specifier: workspace:*
         version: link:../../packages/plan
