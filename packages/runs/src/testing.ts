@@ -5,6 +5,7 @@ import type { Company } from "@climbos/leads";
 import type { RunState } from "./state";
 import type { BatchItem, CompanySummary, DealSummary, DraftInput, NewItem, PlanData, PlanFacts, RunInfo, RunServices } from "./types";
 import type { RunStore } from "./engine";
+import type { AdAccountSummary, ContentDraft, CopyInput, FeedbackItem, FeedbackQuery, LandingPageDoc, NewExperiment, SocialNetwork } from "./content-types";
 
 let counter = 0;
 export const fakeId = () => `00000000-0000-4000-8000-${(++counter).toString(16).padStart(12, "0")}`;
@@ -29,6 +30,21 @@ export type FakeWorld = {
   drafts: DraftInput[];
   enriched: string[];
   log: string[];
+  // Content, ads, experiments and insights playbooks.
+  feedback: Map<string, FeedbackItem>;
+  posts: Map<string, ContentDraft & { status: "draft" | "pending"; approvalId: string | null }>;
+  social: SocialNetwork[];
+  timeZone: string | null;
+  adAccounts: AdAccountSummary[];
+  adCap: { minor: number; currency: string } | null;
+  /** The person running is the workspace owner (only owners set or raise the cap). */
+  isOwner: boolean;
+  adAlerts: { email: boolean; push: boolean };
+  pages: Map<string, LandingPageDoc & { approvalId: string | null }>;
+  experiments: Map<string, NewExperiment & { approvalId: string | null }>;
+  /** ok: AI copy; fail: it fails the checks; credits: the reservation ran out. */
+  copying: "ok" | "fail" | "credits";
+  copies: CopyInput[];
 };
 
 export function company(name: string, over: Partial<Company> = {}): Company {
@@ -67,8 +83,31 @@ export function fakeWorld(seed: Partial<FakeWorld> = {}) {
     drafts: [],
     enriched: [],
     log: [],
+    feedback: new Map(),
+    posts: new Map(),
+    social: ["linkedin", "facebook"],
+    timeZone: "America/Chicago",
+    adAccounts: [],
+    adCap: null,
+    isOwner: true,
+    adAlerts: { email: false, push: true },
+    pages: new Map(),
+    experiments: new Map(),
+    copying: "ok",
+    copies: [],
     ...seed,
   };
+
+  const positive = (f: FeedbackItem) => (f.rating !== null ? f.rating >= 4 : (f.sentiment ?? 0) >= 0.05);
+  const negative = (f: FeedbackItem) => (f.rating !== null ? f.rating <= 2 : (f.sentiment ?? 0) <= -0.05);
+  const feedbackOf = (q: FeedbackQuery) =>
+    [...w.feedback.values()]
+      .filter((f) => !q.ids || q.ids.includes(f.id))
+      .filter((f) => !q.days || Date.parse(f.createdAt) >= Date.parse("2026-11-30T12:00:00Z") - q.days * 86_400_000)
+      .filter((f) => (q.kind === "positive" ? positive(f) : q.kind === "negative" ? negative(f) : q.kind === "reviews" ? f.source === "review" : true))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, q.limit);
+  const adsOverview = async () => ({ accounts: w.adAccounts, cap: w.adCap, live: { count: 0, dailyMinor: {} }, spendUnknown: null });
 
   const summary = (c: FakeCompany): CompanySummary => ({
     id: c.id,
@@ -242,6 +281,98 @@ export function fakeWorld(seed: Partial<FakeWorld> = {}) {
         return { ok: true, draft: { subject: `About ${input.recipient.company.name}`, body: `Hi ${input.recipient.firstName ?? "there"}, I saw ${input.recipient.company.facts[0]}.`, ai: true } };
       },
     },
+    content: {
+      channels: async () => w.social.map((network) => ({ network, status: "connected" as const })),
+      timeZone: async () => w.timeZone,
+      taken: async (from, to) => [...w.posts.values()].map((x) => x.scheduledAt).filter((t): t is string => !!t && t >= from && t < to),
+      create: async (post) => {
+        const id = fakeId();
+        w.posts.set(id, { ...post, status: "draft", approvalId: null });
+        return { id };
+      },
+      requestPublish: async (id) => {
+        const post = w.posts.get(id);
+        if (!post) throw new Error("Post not found.");
+        if (!post.channels.length) throw new Error("Pick at least one channel first.");
+        const approvalId = fakeId();
+        post.status = "pending";
+        post.approvalId = approvalId;
+        return { approvalId };
+      },
+    },
+    insights: {
+      stats: async () => {
+        const all = [...w.feedback.values()];
+        return { total: all.length, reviews: all.filter((f) => f.source === "review").length, positive: all.filter(positive).length, negative: all.filter(negative).length, latest: all.map((f) => f.createdAt).sort().pop() ?? null };
+      },
+      feedback: async (q) => feedbackOf(q),
+      // Themes: words of five or more letters that two or more complaints share.
+      analyse: async (days) => {
+        const all = feedbackOf({ kind: "all", limit: 5000 });
+        const recent = feedbackOf({ kind: "all", limit: 5000, days });
+        const words = new Map<string, FeedbackItem[]>();
+        for (const f of recent) for (const word of new Set(f.text.toLowerCase().match(/[a-z]{5,}/g) ?? [])) words.set(word, [...(words.get(word) ?? []), f]);
+        const themes = [...words.entries()]
+          .filter(([, fs]) => fs.filter(negative).length >= 2)
+          .map(([key, fs]) => ({ key, label: key, count: fs.length, negative: fs.filter(negative).length, share: fs.length / Math.max(1, recent.length), sentiment: -0.5, quotes: fs.filter(negative).map((f) => ({ id: f.id, text: f.text.slice(0, 120) })) }))
+          .sort((a, b) => b.negative - a.negative || a.key.localeCompare(b.key));
+        return { analysed: all.length, negative: recent.filter(negative).length, themes, questions: [] };
+      },
+    },
+    ads: {
+      overview: adsOverview,
+      setCap: async (minor, currency) => {
+        const previous = w.adCap;
+        if (!w.isOwner && (!previous || currency !== previous.currency || minor > previous.minor)) throw new Error("Only the workspace owner can set or raise the monthly ad cap.");
+        w.adCap = { minor, currency };
+        return { previous };
+      },
+      alerts: async () => ({ ...w.adAlerts }),
+      setAlerts: async (on) => {
+        w.adAlerts = { ...on };
+      },
+    },
+    experiments: {
+      pages: async () => [...w.pages.values()].map(({ id, slug, title, status, views, responses, offer }) => ({ id, slug, title, status, views, responses, offer })),
+      page: async (id) => w.pages.get(id) ?? null,
+      pagePrefix: async () => "/p/clinic",
+      createPage: async (input) => {
+        let slug = input.slug;
+        for (let n = 2; [...w.pages.values()].some((x) => x.slug === slug); n++) slug = `${input.slug}-${n}`;
+        const id = fakeId();
+        w.pages.set(id, { id, slug, title: input.title, status: "draft", views: 0, responses: 0, offer: null, data: input.data, seoTitle: input.seoTitle, seoDescription: input.seoDescription, themeColor: input.themeColor, approvalId: null });
+        return { id, slug };
+      },
+      requestPagePublish: async (id) => {
+        const approvalId = fakeId();
+        w.pages.get(id)!.approvalId = approvalId;
+        return { approvalId };
+      },
+      createExperiment: async (input) => {
+        const id = fakeId();
+        w.experiments.set(id, { ...input, approvalId: null });
+        return { id };
+      },
+      requestStart: async (id) => {
+        const approvalId = fakeId();
+        w.experiments.get(id)!.approvalId = approvalId;
+        return { approvalId };
+      },
+    },
+    copy: {
+      write: async (input) => {
+        w.copies.push(input);
+        if (w.copying === "credits") return { ok: false, reason: "Not enough credits reserved.", credits: true };
+        if (w.copying === "fail") return { ok: false, reason: "invented 50%" };
+        const body =
+          input.kind === "story"
+            ? "One of our customers told us what it was like to work with us."
+            : input.kind === "review_reply"
+              ? `Thank you for your review. We read every word about ${input.topic.toLowerCase()}.`
+              : `Here is a plain answer about ${input.topic.replace(/\?$/, "")}, from the team at ${input.sender.business}.`;
+        return { ok: true, copy: { title: input.kind === "offer_headline" ? `Now: ${input.topic}` : `About ${input.topic}`.slice(0, 80), body, ai: true } };
+      },
+    },
     sender: async () => ({ business: "Bright Smile Agency", offerings: "patient booking websites", customers: "dental clinics", website: "https://brightsmile.example" }),
   };
 
@@ -271,6 +402,9 @@ export function fakeWorld(seed: Partial<FakeWorld> = {}) {
         contactsWithEmail: [...w.contacts.values()].filter((p) => p.companyId === c.id && p.email).length,
       })),
     clients: async (limit) => [...w.deals.values()].filter((d) => d.stage === "won").slice(0, limit),
+    insights: { stats: () => services.insights.stats(), feedback: (q) => services.insights.feedback(q) },
+    ads: { overview: adsOverview },
+    experiments: { pages: () => services.experiments.pages() },
   };
 
   return { world: w, services, store, data };

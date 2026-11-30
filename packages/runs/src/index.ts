@@ -17,3 +17,4 @@ export { TRANSITIONS, ACTIVE, FINISHED, canMove, move, initialState, readState, 
 export { LIMITS, DRAFT_CREDITS, PLAN_CREDITS } from "./limits";
 export { runDisplay, durationText, creditsText, ITEM_LABELS, type RunDisplay } from "./display";
 export * from "./content-types";
+export { currentOffer, withOffer, experimentPlan } from "./actions/experiments";
