@@ -9,6 +9,7 @@ import { createClient, currentUser } from "@/lib/supabase/server";
 import { isMissingColumn, MAX_BRAND_COLORS, normaliseColor, validTimeZone } from "@/lib/business-profile";
 import { pathWorkspace } from "@/lib/content-media";
 import { slugify, workspaceBySlug } from "@/lib/workspaces";
+import type { SaveResult } from "@/lib/autosave";
 
 export type FormState = { error?: string; ok?: string; link?: string } | undefined;
 
@@ -81,67 +82,120 @@ export async function createWorkspace(_: FormState, fd: FormData): Promise<FormS
   redirect(`/app/${slug}`);
 }
 
-export async function saveBusinessProfile(_: FormState, fd: FormData): Promise<FormState> {
-  const ws = await workspaceBySlug(text(fd, "slug", 60));
-  if (!ws) return { error: "Workspace not found." };
-  if (ws.role === "viewer") return { error: "Viewers can't change the business profile. Ask an owner or editor." };
+export type BusinessField =
+  | "business_name"
+  | "website"
+  | "business_model"
+  | "offerings"
+  | "customers"
+  | "locations"
+  | "channels"
+  | "goal"
+  | "sender_name"
+  | "postal_address"
+  | "time_zone"
+  | "logo_path"
+  | "brand_colors";
 
-  const rawUrl = text(fd, "website", 300);
-  const website = normaliseUrl(rawUrl);
-  if (rawUrl && !website) return { error: "That website address doesn't look right. Try something like acme.com." };
-  const model = text(fd, "business_model", 40);
-  const sender = senderFields(fd);
-  if ("error" in sender) return sender;
-  const list = (key: string) =>
-    text(fd, key, 600)
+// What live landing pages and email footers show.
+const SHOWN_ON_PAGES = new Set<BusinessField>(["business_name", "sender_name", "postal_address", "logo_path", "brand_colors"]);
+
+/**
+ * Saves one business profile field (Settings › Business profile saves as you
+ * type). Only that column is written, so two people editing different fields
+ * don't overwrite each other.
+ */
+export async function saveBusinessField(slug: string, field: BusinessField, value: string | string[]): Promise<SaveResult> {
+  const ws = await workspaceBySlug(String(slug).slice(0, 60));
+  if (!ws) return { error: "Workspace not found." };
+  if (ws.role === "viewer") return { error: "Viewers can't change the business profile." };
+  const str = (max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+  const list = () =>
+    str(600)
       .split(",")
-      .map((s) => s.trim())
+      .map((x) => x.trim())
       .filter(Boolean)
       .slice(0, 20);
-
   const supabase = await createClient();
-  const base = {
-    website_url: website,
-    business_model: MODELS.has(model) ? model : null,
-    offerings: text(fd, "offerings", 1000) || null,
-    customers: text(fd, "customers", 1000) || null,
-    locations: list("locations"),
-    channels: list("channels"),
-    goal: text(fd, "goal", 300) || null,
-    updated_at: new Date().toISOString(),
-  };
-  const brand = brandFields(fd, ws.id);
-  if ("error" in brand) return brand;
-  // Newest columns first; a database without them yet still saves the rest.
-  let error = null as { code?: string } | null;
-  for (const row of [{ ...base, ...sender, ...brand }, { ...base, ...sender }, base]) {
-    ({ error } = await supabase.from("business_profiles").update(row).eq("workspace_id", ws.id));
-    if (!isMissingColumn(error)) break;
-  }
-  if (error) return { error: "We couldn't save the profile. Please try again." };
 
-  // The business name is the workspace's name, which only owners change.
-  const name = text(fd, "business_name", 80);
-  if (fd.has("business_name") && ws.role === "owner" && name && name !== ws.name) {
-    const { error: nameError } = await supabase.from("workspaces").update({ name }).eq("id", ws.id);
-    if (nameError) return { error: "We saved the profile but couldn't change the business name. Please try again." };
+  if (field === "business_name") {
+    if (ws.role !== "owner") return { error: "Only the workspace owner can change the name." };
+    const name = str(80);
+    if (!name) return { error: "Give your business a name." };
+    const { error } = await supabase.from("workspaces").update({ name }).eq("id", ws.id);
+    if (error) return { error: "Couldn't save" };
+    expireLandingPages(ws.slug);
+    refresh();
+    return { ok: true };
   }
-  // Live landing pages show the business name, sender name and postal address.
-  expireLandingPages(ws.slug);
-  refresh();
-  return { ok: "Saved" };
-}
 
-/** Logo and brand colours from the business profile form. */
-function brandFields(fd: FormData, workspaceId: string): { error: string } | { logo_path: string | null; brand_colors: string[] } {
-  const logo = text(fd, "logo_path", 260);
-  if (logo && pathWorkspace(logo) !== workspaceId.toLowerCase()) return { error: "That logo didn't upload properly. Please upload it again." };
-  const colors: string[] = [];
-  for (const raw of fd.getAll("brand_colors")) {
-    const c = normaliseColor(String(raw));
-    if (c && !colors.includes(c)) colors.push(c);
+  let column: Record<string, unknown>;
+  switch (field) {
+    case "website": {
+      const raw = str(300);
+      const website = normaliseUrl(raw);
+      if (raw && !website) return { error: "That website address doesn't look right. Try something like acme.com." };
+      column = { website_url: website };
+      break;
+    }
+    case "business_model": {
+      const model = str(40);
+      column = { business_model: MODELS.has(model) ? model : null };
+      break;
+    }
+    case "offerings":
+    case "customers":
+      column = { [field]: str(1000) || null };
+      break;
+    case "locations":
+    case "channels":
+      column = { [field]: list() };
+      break;
+    case "goal":
+      column = { goal: str(300) || null };
+      break;
+    case "sender_name":
+      column = { sender_name: str(120) || null };
+      break;
+    case "postal_address": {
+      const postal = str(500);
+      if (postal && postal.length < 5) return { error: "Enter the full postal address, as it should appear in email footers." };
+      column = { postal_address: postal || null };
+      break;
+    }
+    case "time_zone": {
+      const tz = str(64);
+      if (tz && !validTimeZone(tz)) return { error: "Choose your time zone from the list." };
+      column = { time_zone: tz || null };
+      break;
+    }
+    case "logo_path": {
+      const logo = str(260);
+      if (logo && pathWorkspace(logo) !== ws.id.toLowerCase()) return { error: "That logo didn't upload properly. Please upload it again." };
+      column = { logo_path: logo || null };
+      break;
+    }
+    case "brand_colors": {
+      const colors: string[] = [];
+      for (const raw of Array.isArray(value) ? value : []) {
+        const c = normaliseColor(String(raw));
+        if (c && !colors.includes(c)) colors.push(c);
+      }
+      column = { brand_colors: colors.slice(0, MAX_BRAND_COLORS) };
+      break;
+    }
+    default:
+      return { error: "Unknown field." };
   }
-  return { logo_path: logo || null, brand_colors: colors.slice(0, MAX_BRAND_COLORS) };
+  const { error } = await supabase
+    .from("business_profiles")
+    .update({ ...column, updated_at: new Date().toISOString() })
+    .eq("workspace_id", ws.id);
+  if (error) return { error: isMissingColumn(error) ? "This setting isn't available yet." : "Couldn't save" };
+  if (SHOWN_ON_PAGES.has(field)) expireLandingPages(ws.slug);
+  // The logo shows in the workspace switcher.
+  if (field === "logo_path") refresh();
+  return { ok: true };
 }
 
 /** Just the sender details, from the prompt shown before the first email goes out. */

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { isNetwork, RULES } from "@climbos/social";
 import { Card, Eyebrow, Pill } from "@/components/ui";
 import { IconArrowUpRight } from "@/components/icons";
+import { myTimeZone } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 
 type Attempt = {
@@ -20,11 +21,13 @@ const STATE_NOTE: Record<string, { tone: "good" | "warn" | "bad" | "info"; text:
   dry_run: { tone: "info", text: "Nothing was sent: no account is connected for these channels." },
 };
 
-const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC";
+/** In the viewer's time zone when they've set one (Settings › Your profile), else UTC, said so. */
+const when = (iso: string, tz: string | undefined) =>
+  new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: tz ?? "UTC" }) + (tz ? "" : " UTC");
 
 /** Per-network publishing status and links for a social post. */
 export async function PublishStatus({ slug, itemId, workspaceId, channels, publishState }: { slug: string; itemId: string; workspaceId: string; channels: string[]; publishState: string | null }) {
-  const supabase = await createClient();
+  const [supabase, tz] = await Promise.all([createClient(), myTimeZone()]);
   const { data } = await supabase
     .from("post_attempts")
     .select("network, status, platform_url, error, attempt_count, attempted_at")
@@ -64,7 +67,7 @@ export async function PublishStatus({ slug, itemId, workspaceId, channels, publi
                 )}
               </span>
               <span className="flex items-center gap-3 text-xs text-fg-3">
-                {a ? <span>{when(a.attempted_at)}{a.attempt_count > 1 ? ` · ${a.attempt_count} tries` : ""}</span> : null}
+                {a ? <span>{when(a.attempted_at, tz)}{a.attempt_count > 1 ? ` · ${a.attempt_count} tries` : ""}</span> : null}
                 {a?.platform_url ? (
                   <a href={a.platform_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-0.5 text-fg-2 hover:text-fg">
                     View post <IconArrowUpRight />

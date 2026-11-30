@@ -170,7 +170,7 @@ async function Content({ params, searchParams }: Props) {
           {!sending.has_postal_address ? (
             <p className="text-xs text-red">
               Add your postal address in{" "}
-              <Link href={`/app/${slug}/settings`} className="underline">
+              <Link href={`/app/${slug}/settings/business`} className="underline">
                 Business profile
               </Link>{" "}
               before sending. The law needs it in every outreach email.

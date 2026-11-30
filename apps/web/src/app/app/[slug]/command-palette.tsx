@@ -3,14 +3,16 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType, type SVGProps } from "react";
 import { IconCalendar, IconChat, IconFlask, IconLayout, IconMail, IconPlus, IconSearch, IconSpark, IconTarget, IconUsers } from "@/components/icons";
+import { SETTINGS_GROUPS, settingsHref } from "@/lib/settings-routes";
 import { NAV_SECTIONS } from "./nav-links";
-import { IconBolt, IconBuilding, IconDeal, IconGrid, IconUser } from "./nav-icons";
+import { IconBuilding, IconDeal, IconGrid, IconSettings2, IconShield, IconUser } from "./nav-icons";
+import { WorkspaceTile } from "@/components/workspace-tile";
 import { PALETTE_EVENT } from "./sidebar-frame";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 type Entry = { id: string; group: string; label: string; hint?: string; href: string; icon: Icon; keywords?: string };
 type Hit = { kind: string; id: string; title: string; subtitle: string | null; parent_id: string | null };
-type W = { name: string; slug: string };
+type W = { name: string; slug: string; logo?: string | null };
 
 const KIND: Record<string, { label: string; icon: Icon; href: (h: Hit) => string }> = {
   company: { label: "Company", icon: IconBuilding, href: (h) => `/leads/companies/${h.id}` },
@@ -24,6 +26,20 @@ const KIND: Record<string, { label: string; icon: Icon; href: (h: Hit) => string
   experiment: { label: "Experiment", icon: IconFlask, href: (h) => `/experiments/${h.id}` },
   plan_item: { label: "Plan item", icon: IconSpark, href: (h) => `/plan/${h.id}` },
 };
+
+/** A workspace's logo (or initial) in the 16px icon slot. */
+const tileIcons = new Map<string, Icon>();
+function tileIcon(w: W): Icon {
+  const key = `${w.name}|${w.logo ?? ""}`;
+  let icon = tileIcons.get(key);
+  if (!icon) {
+    const Tile = () => <WorkspaceTile name={w.name} logo={w.logo} size={16} />;
+    Tile.displayName = "WorkspaceIcon";
+    icon = Tile as unknown as Icon;
+    tileIcons.set(key, icon);
+  }
+  return icon;
+}
 
 /** Matches when every word typed appears in the label or keywords. */
 function matches(e: Entry, q: string) {
@@ -40,7 +56,19 @@ function matches(e: Entry, q: string) {
  * find a company, person, deal, partner, journey, post, page, experiment or
  * plan item by name.
  */
-export function CommandPalette({ slug, workspaceId, canEdit, workspaces }: { slug: string; workspaceId: string; canEdit: boolean; workspaces: W[] }) {
+export function CommandPalette({
+  slug,
+  workspaceId,
+  canEdit,
+  showAdmin = false,
+  workspaces,
+}: {
+  slug: string;
+  workspaceId: string;
+  canEdit: boolean;
+  showAdmin?: boolean;
+  workspaces: W[];
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -131,13 +159,26 @@ export function CommandPalette({ slug, workspaceId, canEdit, workspaces }: { slu
     const nav: Entry[] = NAV_SECTIONS.flatMap((s) =>
       s.items.map((i) => ({ id: `n-${i.href || "home"}`, group: "Go to", label: i.label, hint: s.label ?? undefined, href: base + i.href, icon: i.icon, keywords: i.keywords })),
     );
+    const settings: Entry[] = [
+      ...SETTINGS_GROUPS.flatMap((g) =>
+        g.tabs.map((t) => ({ id: `s-${t.id}`, group: "Settings", label: t.label, hint: g.label, href: settingsHref(slug, t.id), icon: IconSettings2, keywords: `settings ${t.keywords}` })),
+      ),
+      ...(showAdmin ? [{ id: "s-admin", group: "Settings", label: "Admin console", hint: "Staff", href: "/admin", icon: IconShield, keywords: "staff admin" }] : []),
+    ];
     const spaces: Entry[] = [
       { id: "w-all", group: "Workspaces", label: "All workspaces", hint: "Numbers for every workspace", href: "/workspaces", icon: IconGrid, keywords: "agency clients switch" },
       ...workspaces
         .filter((w) => w.slug !== slug)
-        .map((w) => ({ id: `w-${w.slug}`, group: "Workspaces", label: `Switch to ${w.name}`, href: `/app/${w.slug}`, icon: IconBolt, keywords: "workspace client" })),
+        .map((w) => ({
+          id: `w-${w.slug}`,
+          group: "Workspaces",
+          label: `Switch to ${w.name}`,
+          href: `/app/${w.slug}`,
+          icon: tileIcon(w),
+          keywords: "workspace client",
+        })),
     ];
-    const local = [...actions, ...nav, ...spaces].filter((e) => matches(e, term));
+    const local = [...actions, ...nav, ...settings, ...spaces].filter((e) => matches(e, term));
     const records: Entry[] =
       term.length >= 2 && hits.q === term
         ? hits.rows.map((h) => {
@@ -147,7 +188,7 @@ export function CommandPalette({ slug, workspaceId, canEdit, workspaces }: { slu
         : [];
     // With a query, matching records come first; otherwise actions lead.
     return term ? [...records, ...local] : local;
-  }, [base, canEdit, workspaces, slug, term, hits]);
+  }, [base, canEdit, showAdmin, workspaces, slug, term, hits]);
 
   const current = Math.min(active, Math.max(entries.length - 1, 0));
 
@@ -195,7 +236,7 @@ export function CommandPalette({ slug, workspaceId, canEdit, workspaces }: { slu
         role="dialog"
         aria-modal="true"
         aria-label="Search and commands"
-        className="relative flex max-h-[min(560px,76vh)] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-lg animate-[pop_140ms_var(--ease)]"
+        className="relative flex max-h-[min(560px,76vh)] w-full max-w-xl flex-col overflow-hidden rounded-[12px] border border-line bg-surface shadow-lg animate-[pop_140ms_var(--ease)]"
       >
         <div className="flex items-center gap-2 border-b border-line px-3.5">
           <IconSearch className="shrink-0 text-fg-3" />
@@ -242,7 +283,7 @@ export function CommandPalette({ slug, workspaceId, canEdit, workspaces }: { slu
                     data-index={i}
                     onMouseMove={() => i !== current && setActive(i)}
                     onClick={() => go(e)}
-                    className={`flex h-9 cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-[13px] ${selected ? "bg-hover text-fg" : "text-fg-2"}`}
+                    className={`flex h-9 cursor-pointer items-center gap-2.5 rounded-[6px] px-2.5 text-[13px] ${selected ? "bg-hover text-fg" : "text-fg-2"}`}
                   >
                     <Icon className={`shrink-0 ${selected ? "text-sage" : "text-fg-3"}`} />
                     <span className="truncate">{e.label}</span>

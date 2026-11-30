@@ -1,21 +1,19 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Card } from "@/components/ui";
-import { IconArrowRight } from "@/components/icons";
 import { aiStatus } from "@/lib/ai";
 import { loadProfile, logoUrl, timeZoneOptions } from "@/lib/business-profile";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
-import { PageHeader, PageSkeleton } from "../page-header";
+import { SettingsHeader, SettingsSkeleton } from "../section";
 import { ProfileForm } from "./profile-form";
 
 export const metadata: Metadata = { title: "Business profile" };
 
 export default function Settings({ params }: { params: Promise<{ slug: string }> }) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<SettingsSkeleton />}>
       <SettingsContent params={params} />
     </Suspense>
   );
@@ -31,14 +29,9 @@ async function SettingsContent({ params }: { params: Promise<{ slug: string }> }
 
   return (
     <>
-      <PageHeader
+      <SettingsHeader
         title="Business profile"
         subtitle="The first thing climbOS reads. The more specific, the better the plan."
-        actions={
-          <Link href={`/app/${slug}/connections`} className="flex items-center gap-1 text-[13px] text-fg-2 hover:text-fg">
-            Connected accounts <IconArrowRight />
-          </Link>
-        }
       />
       <div className="p-6">
         <ProfileForm

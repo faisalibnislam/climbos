@@ -3,12 +3,12 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { networkForProvider, RULES } from "@climbos/social";
-import { Card, EmptyState, Pill } from "@/components/ui";
+import { Card, EmptyState } from "@/components/ui";
 import { IconArrowRight, IconGlobe } from "@/components/icons";
 import { formatDate } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
-import { PageHeader, PageSkeleton } from "../page-header";
+import { SettingsHeader, SettingsSkeleton, Tag } from "../section";
 
 export const metadata: Metadata = { title: "Connected accounts" };
 
@@ -16,7 +16,7 @@ type Params = Promise<{ slug: string }>;
 
 export default function Connections({ params }: { params: Params }) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<SettingsSkeleton />}>
       <Content params={params} />
     </Suspense>
   );
@@ -78,14 +78,9 @@ async function Content({ params }: { params: Params }) {
 
   return (
     <>
-      <PageHeader
+      <SettingsHeader
         title="Connected accounts"
-        subtitle="Every account your workspace is connected to, in one place. Open one to change or disconnect it."
-        actions={
-          <Link href={`/app/${slug}/settings`} className="flex items-center gap-1 text-[13px] text-fg-2 hover:text-fg">
-            Business profile <IconArrowRight />
-          </Link>
-        }
+        subtitle="Every account this workspace is connected to. Open one to change or disconnect it."
       />
       <div className="flex max-w-3xl flex-col gap-5 p-6">
         {needsAttention ? (
@@ -117,7 +112,7 @@ async function Content({ params }: { params: Params }) {
                     <span className="flex min-w-0 flex-col">
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="text-[13px] font-medium">{r.name}</span>
-                        <Pill tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Pill>
+                        <Tag tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Tag>
                       </span>
                       <span className="truncate text-xs text-fg-3">
                         {[r.account, r.does, r.since ? `since ${formatDate(r.since)}` : null].filter(Boolean).join(" · ")}
@@ -155,7 +150,7 @@ function ConnectLinks({ slug, center = false }: { slug: string; center?: boolean
   return (
     <div className={`flex flex-wrap gap-1.5 ${center ? "justify-center" : ""}`}>
       {links.map(([label, path]) => (
-        <Link key={path} href={`/app/${slug}${path}`} className="rounded-full border border-line-2 px-2.5 py-1 text-xs text-fg-2 hover:border-line-3 hover:bg-hover hover:text-fg">
+        <Link key={path} href={`/app/${slug}${path}`} className="rounded-[6px] border border-line-2 px-2.5 py-1 text-xs text-fg-2 hover:border-line-3 hover:bg-hover hover:text-fg">
           {label}
         </Link>
       ))}

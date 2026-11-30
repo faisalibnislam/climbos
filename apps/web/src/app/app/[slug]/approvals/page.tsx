@@ -9,7 +9,10 @@ import { formatDateTime } from "@/lib/format";
 import { toFriendly } from "../journeys/[id]/personal-details";
 import { composeEmails, itemSteps, replySubject, waitLabel, type OutreachStep, type OutreachVars, type PersonalMessage } from "@climbos/leads/outreach";
 import { OutreachPeople, type OutreachPerson } from "./outreach-people";
+import { Avatar } from "@/components/avatar";
+import { myTimeZone } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
+import { personName, type Person } from "@/lib/user-settings";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageHeader, PageSkeleton } from "../page-header";
 
@@ -32,8 +35,13 @@ type Approval = {
   status: "pending" | "approved" | "rejected" | "expired";
   created_at: string;
   decided_at: string | null;
+  requested_by: string | null;
+  decided_by: string | null;
   payload: Record<string, unknown> | null;
 };
+
+/** Times in the viewer's own time zone (Settings › Your profile), and teammates by id. */
+type View = { tz: string | undefined; people: Map<string, Person> };
 
 /** Plain names for what each approval does; never the internal key. */
 const KIND_LABELS: Record<string, string> = {
@@ -55,10 +63,10 @@ const excerpt = (t: string | null | undefined, n = 220) => {
   return s.length > n ? `${s.slice(0, n - 1)}…` : s;
 };
 /** Approval summaries are written by the database; keep them free of vendor and time-zone jargon. */
-const plainSummary = (s: string) =>
+const plainSummary = (s: string, tz: string | undefined) =>
   s
     .replace(/ from your own mailbox through OpenOutreach/g, " from your own mailbox")
-    .replace(/(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) UTC/g, (_, d: string, t: string) => formatDateTime(`${d}T${t}:00Z`));
+    .replace(/(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) UTC/g, (_, d: string, t: string) => formatDateTime(`${d}T${t}:00Z`, { timeZone: tz }));
 
 const statusTone = { pending: "warn", approved: "good", rejected: "bad", expired: "neutral" } as const;
 
@@ -69,11 +77,13 @@ async function ApprovalsContent({ params }: { params: Promise<{ slug: string }> 
   const supabase = await createClient();
   const { data } = await supabase
     .from("approvals")
-    .select("id, kind, title, summary, estimated_cost_cents, status, created_at, decided_at, payload")
+    .select("id, kind, title, summary, estimated_cost_cents, status, created_at, decided_at, requested_by, decided_by, payload")
     .eq("workspace_id", ws.id)
     .order("created_at", { ascending: false })
     .limit(100);
   const rows = (data ?? []) as Approval[];
+  const [tz, { data: members }] = await Promise.all([myTimeZone(), supabase.rpc("workspace_member_profiles", { ws: ws.id })]);
+  const view: View = { tz, people: new Map(((members ?? []) as (Person & { id: string })[]).map((m) => [m.id, m])) };
   const pending = rows.filter((r) => r.status === "pending");
   const done = rows.filter((r) => r.status !== "pending");
   const canDecide = ws.role !== "viewer";
@@ -95,7 +105,7 @@ async function ApprovalsContent({ params }: { params: Promise<{ slug: string }> 
         <div className="flex flex-col">
           <Section title="Waiting" count={pending.length}>
             {pending.map((a) => (
-              <Row key={a.id} a={a} preview={previews.get(a.id)} extra={previews.get(a.id)?.people?.length ? <OutreachPeople slug={slug} people={previews.get(a.id)!.people!} canEdit={canDecide} /> : null}>
+              <Row key={a.id} a={a} view={view} preview={previews.get(a.id)} extra={previews.get(a.id)?.people?.length ? <OutreachPeople slug={slug} people={previews.get(a.id)!.people!} canEdit={canDecide} /> : null}>
                 {canDecide ? (
                   <div className="flex gap-1.5 opacity-80 group-hover:opacity-100">
                     <form action={decideApproval}>
@@ -118,7 +128,7 @@ async function ApprovalsContent({ params }: { params: Promise<{ slug: string }> 
           {done.length > 0 ? (
             <Section title="Decided" count={done.length}>
               {done.map((a) => (
-                <Row key={a.id} a={a} preview={linkOnly(slug, a)}>
+                <Row key={a.id} a={a} view={view} preview={linkOnly(slug, a)}>
                   <Pill tone={statusTone[a.status]}>{a.status[0].toUpperCase() + a.status.slice(1)}</Pill>
                 </Row>
               ))}
@@ -141,7 +151,9 @@ function Section({ title, count, children }: { title: string; count: number; chi
   );
 }
 
-function Row({ a, preview, extra, children }: { a: Approval; preview?: Preview | null; extra?: React.ReactNode; children: React.ReactNode }) {
+function Row({ a, view, preview, extra, children }: { a: Approval; view: View; preview?: Preview | null; extra?: React.ReactNode; children: React.ReactNode }) {
+  const who = a.status === "pending" ? a.requested_by : a.decided_by;
+  const person = who ? view.people.get(who) : undefined;
   return (
     <li className="group flex flex-wrap items-start gap-3 border-b border-line px-4 py-3 hover:bg-hover sm:px-6">
       <div className="min-w-0 flex-1 basis-64">
@@ -155,10 +167,16 @@ function Row({ a, preview, extra, children }: { a: Approval; preview?: Preview |
           )}
         </p>
         <p className="text-xs text-fg-3">
-          {kindLabel(a.kind)} · {formatDateTime(a.created_at)}
+          {kindLabel(a.kind)} · {formatDateTime(a.status === "pending" ? a.created_at : (a.decided_at ?? a.created_at), { timeZone: view.tz })}
           {a.estimated_cost_cents > 0 ? ` · up to ${(a.estimated_cost_cents / 100).toFixed(2)} spend` : ""}
         </p>
-        {a.summary ? <p className="mt-1 text-xs text-fg-2">{plainSummary(a.summary)}</p> : null}
+        {person ? (
+          <p className="mt-1 flex items-center gap-1.5 text-xs text-fg-3">
+            <Avatar person={person} size={16} />
+            {a.status === "pending" ? "Asked by" : a.status === "approved" ? "Approved by" : a.status === "rejected" ? "Turned down by" : "Decided by"} {personName(person)}
+          </p>
+        ) : null}
+        {a.summary ? <p className="mt-1 text-xs text-fg-2">{plainSummary(a.summary, view.tz)}</p> : null}
         {preview?.lines.length ? (
           <div className="mt-2 flex max-h-96 flex-col gap-1 overflow-y-auto rounded-[8px] border border-line bg-surface p-2.5 text-xs text-fg-2">
             {preview.lines.map((l, i) => (

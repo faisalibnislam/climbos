@@ -22,6 +22,7 @@ export const QUEUES = {
   publish: "publish",
   outreach: "outreach",
   webhooks: "webhooks",
+  notifications: "notifications",
   journeys: "journeys",
   maintenance: "maintenance",
   /** The weekly signal watch (website changes, job boards): long and polite, so on its own queue. */
@@ -42,6 +43,7 @@ export const CRONTAB = [
   line("* * * * *", "publish_due_posts", QUEUES.publish),
   line("*/5 * * * *", "sweep_job_requests", QUEUES.maintenance),
   line("* * * * *", "deliver_webhooks", QUEUES.webhooks),
+  line("* * * * *", "deliver_notification_emails", QUEUES.notifications),
   line("17 3 * * *", "worker_cleanup", QUEUES.maintenance),
   line("*/5 * * * *", "expire_stuck_ai_runs", QUEUES.maintenance),
   line("47 3 * * *", "prune_old_rows", QUEUES.maintenance),

@@ -201,7 +201,7 @@ async function Draft({ slug, run, rec, recipe, ws, canEdit }: { slug: string; ru
     (s.providers ?? []).map((p) =>
       p === "gmail" || p === "outlook"
         ? { label: `Connect ${p === "gmail" ? "Gmail" : "Outlook"}`, href: `/api/connections/mailbox/${p}/start?ws=${encodeURIComponent(slug)}&next=${encodeURIComponent(next)}` }
-        : { label: "Open Connected accounts", href: `/app/${slug}/connections` },
+        : { label: "Open Connected accounts", href: `/app/${slug}/settings/connections` },
     );
   const file = inputs.find((s) => s.kind === "file");
   const connections = inputs.filter((s) => s.kind === "connection");

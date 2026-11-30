@@ -2,11 +2,13 @@
 
 import { useActionState, useState } from "react";
 import { inviteMember, type FormState } from "@/app/actions";
+import { Segmented } from "@/components/settings-controls";
 import { Button, Card, ErrorText, Field, inputClass } from "@/components/ui";
 
 export function InviteForm({ slug }: { slug: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(inviteMember, undefined);
   const [copied, setCopied] = useState(false);
+  const [role, setRole] = useState<"editor" | "viewer">("editor");
 
   async function copy(link: string) {
     try {
@@ -24,17 +26,25 @@ export function InviteForm({ slug }: { slug: string }) {
         <p className="text-[13px] font-medium">Invite someone</p>
         <p className="text-xs text-fg-3">They sign in with Google using this email address.</p>
       </div>
-      <form action={action} className="flex flex-col gap-3">
+      <form action={action} noValidate className="flex flex-col gap-3">
         <input type="hidden" name="slug" value={slug} />
         <Field label="Email">
-          <input name="email" type="email" required placeholder="sam@acmedental.co.uk" className={inputClass} />
+          <input name="email" type="email" autoComplete="off" placeholder="sam@acmedental.co.uk" className={inputClass} />
         </Field>
-        <Field label="Role">
-          <select name="role" className={inputClass} defaultValue="editor">
-            <option value="editor">Editor: can approve work</option>
-            <option value="viewer">Viewer: can look</option>
-          </select>
-        </Field>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[13px] font-medium">Role</span>
+          <input type="hidden" name="role" value={role} />
+          <Segmented
+            label="Role"
+            value={role}
+            onChange={setRole}
+            options={[
+              { value: "editor", label: "Editor" },
+              { value: "viewer", label: "Viewer" },
+            ]}
+          />
+          <span className="text-xs text-fg-3">{role === "editor" ? "Can approve work." : "Can look, not change."}</span>
+        </div>
         <ErrorText>{state?.error}</ErrorText>
         <Button type="submit" disabled={pending}>{pending ? "Creating invite…" : "Create invite"}</Button>
       </form>

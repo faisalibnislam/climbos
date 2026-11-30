@@ -142,8 +142,7 @@ export function NotificationBell({
         aria-label={label}
         aria-expanded={open}
         aria-haspopup="dialog"
-        title={label}
-        className="relative grid size-8 place-items-center rounded-md text-fg-2 hover:bg-hover hover:text-fg"
+        className="relative grid size-8 place-items-center rounded-[8px] text-fg-2 hover:bg-hover hover:text-fg"
       >
         <IconBell />
         {unread ? (
@@ -153,7 +152,7 @@ export function NotificationBell({
         ) : null}
       </button>
       {open ? (
-        <div role="dialog" aria-label="Notifications" className="absolute left-0 top-9 z-50 w-80 overflow-hidden rounded-lg border border-line-2 bg-surface shadow-lg">
+        <div role="dialog" aria-label="Notifications" className="absolute left-0 top-9 z-50 w-80 overflow-hidden rounded-[8px] border border-line-2 bg-surface shadow-lg">
           <div className="flex items-center justify-between border-b border-line px-3 py-2">
             <p className="text-[13px] font-medium">Notifications</p>
             {unread ? (

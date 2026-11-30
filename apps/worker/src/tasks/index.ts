@@ -8,6 +8,7 @@ import { makeAdsGuard, makeAdsLaunch, makeAdsSync, type AdsDeps } from "./ads";
 import { makeRefreshPlanCredits } from "./billing";
 import type { JobContext } from "./context";
 import { makeDeliverWebhooks } from "./deliver-webhooks";
+import { makeDeliverNotificationEmails, notificationEmailDepsFromEnv, type NotificationEmailDeps } from "./notification-emails";
 import { directoryEnrichDepsFromEnv, makeDirectoryEnrich, makeDirectoryImport, type DirectoryEnrichDeps, type DirectoryFiles } from "./directory";
 import { makeBulkEnrich } from "./bulk-enrich";
 import { commerceDepsFromEnv, makeCommerceSync, type CommerceSyncDeps } from "./commerce-sync";
@@ -52,6 +53,8 @@ export type TaskDeps = {
   directory?: { files?: DirectoryFiles | null; enrich?: Omit<DirectoryEnrichDeps, "db"> };
   /** Make it happen runs; default to the database-backed services, the lead search above and APP_URL. */
   playbooks?: Omit<PlaybookRunDeps, "db">;
+  /** Notification emails; default to RESEND_API_KEY, NOTIFICATIONS_FROM_EMAIL and APP_URL (off without them). */
+  notificationEmails?: Omit<NotificationEmailDeps, "db">;
 };
 
 type Handler = (payload: unknown, ctx: JobContext) => Promise<void>;
@@ -70,6 +73,7 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
     expire_stuck_ai_runs: makeExpireStuckAiRuns({ db }),
     prune_old_rows: makePruneOldRows({ db }),
     deliver_webhooks: makeDeliverWebhooks({ db }),
+    deliver_notification_emails: makeDeliverNotificationEmails({ db, ...(deps.notificationEmails ?? notificationEmailDepsFromEnv()) }),
     refresh_plan_credits: makeRefreshPlanCredits({ db }),
     enrich_company: makeEnrichCompany({ db, ...(deps.enrich ?? enrichDepsFromEnv()) }),
     bulk_enrich: makeBulkEnrich({ db, ...(deps.enrich ?? enrichDepsFromEnv()) }),

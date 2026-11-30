@@ -69,31 +69,17 @@ export async function pushToUser(userId: string, payload: PushPayload): Promise<
 
 /**
  * Pushes notifications from the last hour that haven't been pushed yet, to
- * their owners' devices, and marks them pushed. Safe to call often.
+ * their owners' devices, and marks them pushed. Only the ones each person
+ * wants by push (Settings › Notifications) come back from the claim; the rest
+ * are marked so they're never looked at again. Safe to call often.
  */
 export async function deliverPendingPush(limit = 100): Promise<number> {
   if (!pushConfigured()) return 0;
   const admin = createAdminClient();
   if (!admin) return 0;
-  const since = new Date(Date.now() - 3_600_000).toISOString();
-  const { data: pending } = await admin
-    .from("notifications")
-    .select("id, user_id, kind, title, body, link")
-    .is("pushed_at", null)
-    .is("read_at", null)
-    .gte("created_at", since)
-    .order("created_at")
-    .limit(limit);
-  if (!pending?.length) return 0;
-  // Claim them first, so two callers don't push the same notification.
-  const { data: claimed } = await admin
-    .from("notifications")
-    .update({ pushed_at: new Date().toISOString() })
-    .in("id", pending.map((n) => n.id))
-    .is("pushed_at", null)
-    .select("id");
-  const mine = new Set((claimed ?? []).map((c) => c.id));
-  const rows = pending.filter((n) => mine.has(n.id));
+  const { data, error } = await admin.rpc("claim_notification_deliveries", { channel: "push", max_count: limit });
+  if (error) return 0;
+  const rows = (data ?? []) as { id: string; user_id: string; kind: string; title: string; body: string | null; link: string | null }[];
   if (!rows.length) return 0;
   const { data: subs } = await admin
     .from("web_push_subscriptions")

@@ -2,14 +2,17 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { IconCalendar, IconChart, IconChat, IconLayout, IconCoins, IconFlask, IconGlobe, IconHome, IconInbox, IconMail, IconSettings, IconSpark, IconTarget, IconTrend, IconUsers } from "@/components/icons";
-import { IconAsk, IconBellLine, IconCard, IconCompass, IconMegaphone } from "./nav-icons";
+import { IconCalendar, IconChart, IconChat, IconLayout, IconCoins, IconFlask, IconHome, IconInbox, IconMail, IconSpark, IconTarget, IconTrend, IconUsers } from "@/components/icons";
+import { FOLDABLE_GROUPS } from "@/lib/sidebar-state";
+import { IconAsk, IconBellLine, IconChevron, IconCompass, IconMegaphone } from "./nav-icons";
+import { useSidebar } from "./sidebar-frame";
+import { SideTip } from "./sidebar-tooltip";
 
 export type NavItem = { href: string; label: string; icon: typeof IconHome; keywords?: string };
 export type NavSection = { label: string | null; items: NavItem[] };
 
-// Some of these pages are still being built; the links are here so the nav
-// doesn't have to change again when they land.
+// Billing, Team, Business profile and Connected accounts live in Settings
+// (the account menu at the bottom); see lib/settings-routes.ts.
 export const NAV_SECTIONS: NavSection[] = [
   {
     label: null,
@@ -51,10 +54,6 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { href: "/approvals", label: "Approvals", icon: IconInbox, keywords: "inbox pending" },
       { href: "/notifications", label: "Notifications", icon: IconBellLine, keywords: "alerts" },
-      { href: "/billing", label: "Billing", icon: IconCard, keywords: "plan credits invoices" },
-      { href: "/team", label: "Team", icon: IconUsers, keywords: "members invite" },
-      { href: "/settings", label: "Business profile", icon: IconSettings, keywords: "settings" },
-      { href: "/connections", label: "Connected accounts", icon: IconGlobe, keywords: "connections integrations accounts social store ads google" },
     ],
   },
 ];
@@ -64,32 +63,65 @@ export function isActive(path: string, base: string, href: string) {
   return href === "" ? path === base : path === to || path.startsWith(`${to}/`);
 }
 
+const foldable = (label: string | null) => (FOLDABLE_GROUPS as readonly string[]).includes(label ?? "");
+
 export function NavLinks({ slug }: { slug: string }) {
   const path = usePathname();
+  const { compact, folded, toggleGroup } = useSidebar();
   const base = `/app/${slug}`;
   return (
-    <nav aria-label="Workspace" className="flex flex-col gap-3">
-      {NAV_SECTIONS.map((section) => (
-        <div key={section.label ?? "top"} className="flex flex-col gap-0.5">
-          {section.label ? <p className="px-2.5 pb-0.5 text-[11px] font-medium text-fg-3">{section.label}</p> : null}
-          {section.items.map(({ href, label, icon: Icon }) => {
-            const active = isActive(path, base, href);
-            return (
-              <Link
-                key={label}
-                href={base + href}
-                prefetch
-                aria-current={active ? "page" : undefined}
-                className={`flex h-8 shrink-0 items-center gap-2 rounded-md px-2.5 text-[13px] ${
-                  active ? "bg-surface font-medium text-fg shadow-xs ring-1 ring-line" : "text-fg-2 hover:bg-hover hover:text-fg"
-                }`}
+    <nav aria-label="Workspace" className={`flex flex-col ${compact ? "items-center gap-2" : "gap-3"}`}>
+      {NAV_SECTIONS.map((section, si) => {
+        const key = section.label ?? "top";
+        const isFolded = !compact && foldable(section.label) && folded.includes(section.label!);
+        const groupId = `nav-group-${key.toLowerCase()}`;
+        // A folded group still shows the page you're on.
+        const items = isFolded ? section.items.filter((i) => isActive(path, base, i.href)) : section.items;
+        return (
+          <div key={key} className={`flex flex-col gap-0.5 ${compact ? "items-center" : ""}`}>
+            {compact ? (
+              si > 0 ? <div aria-hidden="true" className="mb-1.5 h-px w-6 bg-line-2" /> : null
+            ) : section.label && foldable(section.label) ? (
+              <button
+                type="button"
+                onClick={() => toggleGroup(section.label!)}
+                aria-expanded={!isFolded}
+                aria-controls={groupId}
+                className="group/fold flex h-6 items-center gap-1 rounded-[6px] px-2.5 text-left text-[11px] font-medium text-fg-3 hover:text-fg-2"
               >
-                <Icon className={active ? "text-sage" : ""} /> {label}
-              </Link>
-            );
-          })}
-        </div>
-      ))}
+                {section.label}
+                <IconChevron
+                  width={11}
+                  height={11}
+                  className={`transition-transform duration-150 ${isFolded ? "opacity-100" : "rotate-90 opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100"}`}
+                />
+              </button>
+            ) : section.label ? (
+              <p className="px-2.5 pb-0.5 text-[11px] font-medium text-fg-3">{section.label}</p>
+            ) : null}
+            <div id={groupId} className={`flex flex-col gap-0.5 ${compact ? "items-center" : ""}`}>
+              {items.map(({ href, label, icon: Icon }) => {
+                const active = isActive(path, base, href);
+                const cls = active ? "bg-surface font-medium text-fg shadow-xs ring-1 ring-line" : "text-fg-2 hover:bg-hover hover:text-fg";
+                return (
+                  <SideTip key={label} enabled={compact} label={label}>
+                    <Link
+                      href={base + href}
+                      prefetch
+                      aria-current={active ? "page" : undefined}
+                      aria-label={compact ? label : undefined}
+                      className={`flex h-8 shrink-0 items-center rounded-[6px] text-[13px] ${compact ? "w-8 justify-center" : "gap-2 px-2.5"} ${cls}`}
+                    >
+                      <Icon className={active ? "text-sage" : ""} />
+                      {compact ? null : label}
+                    </Link>
+                  </SideTip>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
     </nav>
   );
 }

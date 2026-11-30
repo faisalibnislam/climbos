@@ -6,6 +6,8 @@ import { ButtonLink, Card, Logo, Pill } from "@/components/ui";
 import { IconArrowRight, IconInbox, IconPlus, IconTarget, IconTrend } from "@/components/icons";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { myWorkspaces } from "@/lib/workspaces";
+import { logoUrl } from "@/lib/business-profile";
+import { WorkspaceTile } from "@/components/workspace-tile";
 
 export const metadata: Metadata = { title: "All workspaces" };
 
@@ -71,7 +73,7 @@ async function WorkspaceList() {
               <Link href={`/app/${w.slug}`} className="group block rounded-lg focus-visible:outline-offset-2">
                 <Card interactive className="flex flex-col gap-3 p-4">
                   <div className="flex items-center gap-2.5">
-                    <span className="grid size-8 shrink-0 place-items-center rounded-md bg-pine text-[13px] font-semibold text-lime">{w.name.slice(0, 1).toUpperCase()}</span>
+                    <WorkspaceTile name={w.name} logo={logoUrl(w.logo_path)} size={32} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[14px] font-medium">{w.name}</span>
                       <span className="block text-xs capitalize text-fg-3">
