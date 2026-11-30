@@ -16,6 +16,7 @@ import { workspaceBySlug } from "@/lib/workspaces";
 import { journeyFromRows, preview, waitLabel, type JourneyRow, type StepRow } from "@/lib/journeys";
 import { PageHeader, PageSkeleton } from "../../page-header";
 import { ActivateForm, EnrollForm, SettingsForm, StepForm } from "./forms";
+import { timeZoneOptions } from "@/lib/business-profile";
 import { journeySendingOn, SendingStatus } from "../sending-status";
 
 export const metadata: Metadata = { title: "Journey" };
@@ -286,6 +287,7 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
 
         <Section card title="Settings" description="Who it's from, where replies go, and when it stays quiet.">
           <SettingsForm
+            timeZones={timeZoneOptions()}
             slug={slug}
             id={id}
             locked={locked}

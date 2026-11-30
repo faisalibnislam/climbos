@@ -7,6 +7,7 @@ import { FormMessage, useActionForm, type FormAction } from "@/components/action
 import { SubmitButton } from "@/components/submit-button";
 import { Checkbox, Field, inputClass, NumberInput, Select, textareaClass, Tooltip } from "@/components/ui";
 import { IconCheck } from "@/components/icons";
+import { TimeZoneCombobox } from "@/components/ui/time-zone-combobox";
 import { PERSONAL_DETAILS, toFriendly, toTokens } from "./personal-details";
 
 export type SettingsValues = {
@@ -20,7 +21,7 @@ export type SettingsValues = {
   link_url: string | null;
 };
 
-export function SettingsForm({ slug, id, values, locked }: { slug: string; id: string; values: SettingsValues; locked: boolean }) {
+export function SettingsForm({ slug, id, values, locked, timeZones }: { slug: string; id: string; values: SettingsValues; locked: boolean; timeZones: { value: string; label: string; region: string; offset?: string }[] }) {
   // An edit form: the fields already show what was saved, so keep them.
   const { state, form } = useActionForm<FormState>(saveJourneySettings, { resetOnSuccess: false });
   const quietOn = values.quiet_start !== null;
@@ -53,7 +54,7 @@ export function SettingsForm({ slug, id, values, locked }: { slug: string; id: s
           <NumberInput name="quiet_start" min={0} max={23} defaultValue={values.quiet_start ?? 21} disabled={locked} className="w-20" aria-label="Quiet hours start" />
           <span className="h-8 content-center text-ui">to</span>
           <NumberInput name="quiet_end" min={0} max={23} defaultValue={values.quiet_end ?? 8} disabled={locked} className="w-20" aria-label="Quiet hours end" />
-          <input name="timezone" defaultValue={values.timezone} className={`${inputClass} max-w-52`} aria-label="Time zone" />
+          <TimeZoneCombobox name="timezone" options={timeZones} defaultValue={values.timezone ?? ""} disabled={locked} className="w-56" aria-label="Time zone" />
         </div>
         <div className="flex items-center gap-2 sm:col-span-2">
           <SubmitButton variant="secondary" disabled={locked}>Save settings</SubmitButton>
