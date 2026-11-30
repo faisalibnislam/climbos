@@ -23,7 +23,7 @@ export function LaunchScreen({ step, stopped, onRetry }: { step: LaunchStep; sto
   const text = stopped ? "climbOS's engine stopped" : (STEPS[index]?.text ?? "Starting climbOS");
 
   return (
-    <div data-tauri-drag-region className="flex h-full flex-col items-center justify-center bg-shell">
+    <div className="flex h-full flex-col items-center justify-center bg-shell">
       <div className="w-72">
         <p className="text-title text-fg">{text}</p>
         <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-line-2" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={text}>

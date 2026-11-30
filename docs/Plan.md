@@ -783,6 +783,18 @@ What would raise it: keeping every original import file and every old DuckLake v
 
 For comparison, the current web stack is Supabase Pro ($25 a month per organisation, before compute and storage add-ons), the Fly worker and Reacher machines, and Vercel. Domain registration, Resend, AI and data providers are separate from Cloudflare in either setup.
 
+### 10.19 Same interface as the web app, Windows later (owner, 2026-11-30)
+
+- **The interface is exactly the web app's**: same layout, sidebar, components, design tokens and wording (DESIGN.md). No macOS-native look: a standard window frame, no translucent sidebar or macOS-only controls. The web app's components move into a shared `packages/ui` that the Mac app uses, so screens are ported, not redrawn.
+- **A Windows version comes later**, so everything is built to run on both:
+  - Tauri 2 runs on Windows (WebView2), and the UI is plain React.
+  - The engine is Node; the shell's process handling is per platform (process groups on macOS, `taskkill /T` on Windows), and the data folder comes from the platform (`~/Library/Application Support/app.climbos.climbOS`, `%APPDATA%\app.climbos.climbOS`).
+  - Secrets use the operating system's store (Keychain on macOS, Credential Manager on Windows) through one interface.
+  - Local network discovery uses mDNS, which both support (Bonjour on macOS).
+  - Local AI uses llama.cpp on both; MLX and Apple's on-device model are Mac-only extras.
+  - Updates: Sparkle on macOS; on Windows the Tauri updater or WinSparkle, signed, from the same `updates.climbos.app`.
+  - Wording that says "this Mac" becomes "this computer" where both apply.
+
 ## Sources checked
 
 - Cloudflare pricing (checked 2026-11-30): https://developers.cloudflare.com/r2/pricing/ , https://developers.cloudflare.com/durable-objects/platform/pricing/ , https://developers.cloudflare.com/durable-objects/platform/limits/ , https://developers.cloudflare.com/workers/platform/pricing/ , https://developers.cloudflare.com/d1/platform/pricing/ , https://developers.cloudflare.com/containers/pricing/

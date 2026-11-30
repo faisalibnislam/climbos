@@ -12,6 +12,7 @@ import { SyncController } from "./sync";
 // stdin/stdout, and stops it on quit (docs/Plan.md 10.4).
 
 const VERSION = process.env.CLIMBOS_VERSION ?? "0.1.0";
+// The shell passes the platform's app data folder; this default is for running the engine on its own.
 const DATA_DIR = process.env.CLIMBOS_DATA_DIR ?? join(homedir(), "Library", "Application Support", "app.climbos.climbOS");
 const startedAt = Date.now();
 

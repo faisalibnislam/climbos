@@ -15,14 +15,3 @@ body,
   height: 100%;
 }
 
-body {
-  -webkit-user-select: none;
-  user-select: none;
-  cursor: default;
-}
-
-/* Text people may want to copy (paths, versions, errors). */
-.selectable {
-  -webkit-user-select: text;
-  user-select: text;
-}

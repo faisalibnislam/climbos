@@ -45,7 +45,7 @@ export function SyncIndicator({ state, status, onRetry }: { state: SyncState; st
       {open && (
         <div role="dialog" aria-label="Sync details" className="absolute bottom-full left-0 z-30 mb-2 w-72 rounded-control border border-line-2 bg-surface p-3 shadow-md">
           <p className="text-section-title text-fg">{label.text}</p>
-          <p className="selectable mt-0.5 text-meta text-fg-2">{label.detail}</p>
+          <p className="mt-0.5 text-meta text-fg-2">{label.detail}</p>
           <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 text-meta">
             <dt className="text-fg-2">Changes to send</dt>
             <dd className="text-fg tabular-nums">{(status?.pendingChanges ?? 0).toLocaleString("en-US")}</dd>

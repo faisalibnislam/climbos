@@ -66,9 +66,7 @@ export function App() {
   return (
     <div className="flex h-full bg-shell">
       <aside className="flex w-60 shrink-0 flex-col bg-sidebar">
-        {/* Room for the window buttons; dragging here moves the window. */}
-        <div data-tauri-drag-region className="h-12 shrink-0" />
-        <div className="px-4 pb-3 text-title text-fg">climbOS</div>
+        <div className="px-4 pt-4 pb-3 text-title text-fg">climbOS</div>
         <nav aria-label="Main" className="flex flex-col gap-0.5 px-2">
           <a aria-current="page" className="flex h-8 items-center rounded-control bg-hover px-2 text-ui text-fg">
             Overview
@@ -85,8 +83,7 @@ export function App() {
         </div>
       </aside>
       <main className="m-2 ml-0 flex-1 overflow-auto rounded-panel border border-line bg-surface">
-        <div data-tauri-drag-region className="h-10" />
-        <div className="mx-auto max-w-3xl px-8 pb-10">
+        <div className="mx-auto max-w-3xl px-8 py-8">
           <h1 className="text-page-title text-fg">Overview</h1>
           <p className="mt-1 text-body text-fg-2">climbOS for Mac is being built; areas appear here as they're ported.</p>
           <section className="mt-6 rounded-card border border-line bg-surface-2 p-4">
@@ -99,9 +96,9 @@ export function App() {
             {status && (
               <dl className="mt-3 grid grid-cols-[10rem_1fr] gap-y-2 text-ui">
                 <dt className="text-fg-2">Version</dt>
-                <dd className="selectable text-fg">{status.version}</dd>
+                <dd className="text-fg">{status.version}</dd>
                 <dt className="text-fg-2">Data folder</dt>
-                <dd className="selectable truncate font-mono text-code text-fg">{status.dataDir}</dd>
+                <dd className="truncate font-mono text-code text-fg">{status.dataDir}</dd>
                 <dt className="text-fg-2">Database</dt>
                 <dd className="text-fg tabular-nums">{formatBytes(status.databaseBytes)}</dd>
                 <dt className="text-fg-2">Changes waiting</dt>

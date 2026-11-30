@@ -65,6 +65,11 @@ export class HelperRegistry {
 }
 
 function signalGroup(pid: number, signal: NodeJS.Signals): void {
+  if (process.platform === "win32") {
+    // Windows (later): no process groups by signal; taskkill /T stops the tree.
+    spawn("taskkill", ["/PID", String(pid), "/T", ...(signal === "SIGKILL" ? ["/F"] : [])], { stdio: "ignore" });
+    return;
+  }
   try {
     process.kill(-pid, signal);
   } catch {

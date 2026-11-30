@@ -6,6 +6,7 @@
 //! engine's whole process group when the app quits (docs/Plan.md 10.4a).
 
 use std::io::{BufRead, BufReader, Write};
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -31,6 +32,7 @@ fn node_path() -> PathBuf {
     if let Ok(p) = std::env::var("CLIMBOS_NODE") {
         return p.into();
     }
+    #[cfg(unix)]
     for p in ["/opt/homebrew/bin/node", "/usr/local/bin/node"] {
         if Path::new(p).exists() {
             return p.into();
@@ -57,14 +59,21 @@ fn start_engine(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     }
 
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("No data folder: {e}"))?;
     let mut cmd = Command::new(node_path());
     cmd.arg(engine_script(app))
         .env("CLIMBOS_VERSION", app.package_info().version.to_string())
+        // macOS: ~/Library/Application Support/app.climbos.climbOS; Windows: %APPDATA%\app.climbos.climbOS.
+        .env("CLIMBOS_DATA_DIR", data_dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
-        // Its own process group, so quitting can stop it and anything it started.
-        .process_group(0);
+        .stderr(Stdio::inherit());
+    // Its own process group, so quitting can stop it and anything it started.
+    #[cfg(unix)]
+    cmd.process_group(0);
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Couldn't start the climbOS engine: {e}"))?;
@@ -101,12 +110,24 @@ fn start_engine(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-fn signal_group(pid: u32, signal: i32) {
+#[cfg(unix)]
+fn stop_group(pid: u32, force: bool) {
     // SAFETY: kill(2) with a negative pid signals a process group; errors
     // (the group is already gone) are ignored.
     unsafe {
-        libc::kill(-(pid as i32), signal);
+        libc::kill(-(pid as i32), if force { libc::SIGKILL } else { libc::SIGTERM });
     }
+}
+
+/// Windows (later): taskkill /T stops the engine and every process it started.
+#[cfg(windows)]
+fn stop_group(pid: u32, force: bool) {
+    let mut cmd = Command::new("taskkill");
+    cmd.args(["/PID", &pid.to_string(), "/T"]);
+    if force {
+        cmd.arg("/F");
+    }
+    let _ = cmd.stdout(Stdio::null()).stderr(Stdio::null()).status();
 }
 
 /// Asks the engine to stop (it saves its work and stops its helpers), then
@@ -132,14 +153,14 @@ fn stop_engine(app: &AppHandle) {
         false
     };
     if !wait_until(&mut child, Duration::from_secs(4)) {
-        signal_group(pid, libc::SIGTERM);
+        stop_group(pid, false);
         if !wait_until(&mut child, Duration::from_secs(1)) {
-            signal_group(pid, libc::SIGKILL);
+            stop_group(pid, true);
             let _ = child.wait();
         }
     }
     // Anything left in the engine's group.
-    signal_group(pid, libc::SIGKILL);
+    stop_group(pid, true);
 }
 
 #[tauri::command]
