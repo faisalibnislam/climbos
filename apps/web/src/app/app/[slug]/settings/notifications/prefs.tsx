@@ -4,7 +4,8 @@ import { useState } from "react";
 import { setNotificationPref } from "@/app/user-settings-actions";
 import { SaveStatus, useAutosave } from "@/components/autosave";
 import { Switch } from "@/components/settings-controls";
-import { Card, Pill } from "@/components/ui";
+import { Card } from "@/components/ui";
+import { Tag } from "../section";
 import { NOTIFICATION_CATEGORIES, prefFor, type NotificationCategory, type NotificationChannel, type NotificationPrefs } from "@/lib/user-settings";
 
 /** One row per kind of event, with an email and a push switch. Each switch saves on its own. */
@@ -21,7 +22,7 @@ export function NotificationPrefsTable({ initial }: { initial: NotificationPrefs
           <li key={c.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-x-6 border-b border-line px-5 pb-5 pt-3 last:border-0">
             <div className="min-w-0">
               <p className="flex flex-wrap items-center gap-2 text-[13px] font-medium">
-                {c.label} {c.soon ? <Pill>Coming soon</Pill> : null}
+                {c.label} {c.soon ? <Tag>Coming soon</Tag> : null}
               </p>
               <p className="text-xs text-fg-3">{c.hint}</p>
             </div>

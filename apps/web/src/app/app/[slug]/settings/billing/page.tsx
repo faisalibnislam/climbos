@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { Card, Pill } from "@/components/ui";
+import { Card } from "@/components/ui";
 import { polarConfigured, productMap } from "@/lib/polar";
 import {
   PLANS,
@@ -12,7 +12,7 @@ import {
 } from "@/lib/plans";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
-import { SettingsHeader, SettingsSkeleton } from "../section";
+import { SettingsHeader, SettingsSkeleton, Tag } from "../section";
 import { CheckoutButton, PortalButton } from "./billing-buttons";
 
 export const metadata: Metadata = { title: "Billing" };
@@ -172,7 +172,7 @@ async function BillingContent({ params, searchParams }: Props) {
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-xl tracking-tight">{plan?.name ?? planId}</p>
               {status && liveSub ? (
-                <Pill tone={status.tone}>{status.label}</Pill>
+                <Tag tone={status.tone}>{status.label}</Tag>
               ) : null}
             </div>
             <p className="text-[13px] text-fg-2">
@@ -223,7 +223,7 @@ async function BillingContent({ params, searchParams }: Props) {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <p className="text-[13px] font-medium">{p.name}</p>
-                        {current ? <Pill tone="good">Current</Pill> : null}
+                        {current ? <Tag tone="good">Current</Tag> : null}
                       </div>
                       <p className="text-lg tabular-nums">
                         {formatUsd(p.priceUsd)}

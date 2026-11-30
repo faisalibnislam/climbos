@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { Card, Pill } from "@/components/ui";
+import { Card } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
-import { SettingsHeader, SettingsSkeleton } from "../section";
+import { SettingsHeader, SettingsSkeleton, Tag } from "../section";
 import { Avatar } from "@/components/avatar";
 import { personName } from "@/lib/user-settings";
 import { InviteForm } from "./invite-form";
@@ -66,7 +66,7 @@ async function TeamContent({ params }: { params: Promise<{ slug: string }> }) {
                     <p className="truncate text-[13px] font-medium">{personName(p)}</p>
                     <p className="truncate text-xs text-fg-3">{p?.email}</p>
                   </div>
-                  <Pill tone={roleTone[role]}>{role[0].toUpperCase() + role.slice(1)}</Pill>
+                  <Tag tone={roleTone[role]}>{role[0].toUpperCase() + role.slice(1)}</Tag>
                 </li>
               );
             })}
@@ -77,7 +77,7 @@ async function TeamContent({ params }: { params: Promise<{ slug: string }> }) {
                   <p className="truncate text-[13px]">{i.email}</p>
                   <p className="text-xs text-fg-3">Invited as {i.role}</p>
                 </div>
-                <Pill tone="warn">Invite sent</Pill>
+                <Tag tone="warn">Invite sent</Tag>
               </li>
             ))}
           </ul>

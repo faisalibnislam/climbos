@@ -177,7 +177,7 @@ function Row({ a, view, preview, children }: { a: Approval; view: View; preview?
         ) : null}
         {a.summary ? <p className="mt-1 text-xs text-fg-2">{plainSummary(a.summary, view.tz)}</p> : null}
         {preview?.lines.length ? (
-          <div className="mt-2 flex max-h-96 flex-col gap-1 overflow-y-auto rounded-md border border-line bg-surface p-2.5 text-xs text-fg-2">
+          <div className="mt-2 flex max-h-96 flex-col gap-1 overflow-y-auto rounded-[8px] border border-line bg-surface p-2.5 text-xs text-fg-2">
             {preview.lines.map((l, i) => (
               <p key={i} className={i === 0 || /^Step \d+ · /.test(l) ? "font-medium text-fg" : "whitespace-pre-wrap"}>{l}</p>
             ))}

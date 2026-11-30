@@ -22,3 +22,10 @@ export function SettingsSkeleton() {
     </div>
   );
 }
+
+const TAG_TONES = { neutral: "bg-hover text-fg-2", good: "bg-lime-soft text-sage", info: "bg-blue-soft text-blue", warn: "bg-amber-soft text-amber", bad: "bg-red-soft text-red" } as const;
+
+/** A small label ("Owner", "Coming soon"). Square-ish, not a pill. TODO(ui-controls): swap to the shared tag. */
+export function Tag({ children, tone = "neutral" }: { children: ReactNode; tone?: keyof typeof TAG_TONES }) {
+  return <span className={`inline-flex h-5 w-fit shrink-0 items-center rounded-[4px] px-1.5 text-xs font-medium ${TAG_TONES[tone]}`}>{children}</span>;
+}

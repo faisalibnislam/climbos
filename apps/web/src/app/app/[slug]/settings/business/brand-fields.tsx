@@ -112,7 +112,7 @@ export function BrandFields({
         </legend>
         <div className="flex flex-wrap items-center gap-2">
           {colors.map((c, i) => (
-            <span key={i} className="group flex items-center gap-1 rounded-md border border-line-2 bg-surface py-1 pl-1 pr-1.5 hover:border-line-3">
+            <span key={i} className="group flex items-center gap-1 rounded-[6px] border border-line-2 bg-surface py-1 pl-1 pr-1.5 hover:border-line-3">
               {/* TODO(ui-controls): swap to a climbOS colour picker. */}
               <input
                 type="color"

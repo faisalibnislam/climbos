@@ -6,7 +6,7 @@ import { IconCalendar, IconChat, IconFlask, IconLayout, IconMail, IconPlus, Icon
 import { SETTINGS_GROUPS, settingsHref } from "@/lib/settings-routes";
 import { NAV_SECTIONS } from "./nav-links";
 import { IconBuilding, IconDeal, IconGrid, IconSettings2, IconShield, IconUser } from "./nav-icons";
-import { WorkspaceTile } from "./workspace-switcher";
+import { WorkspaceTile } from "@/components/workspace-tile";
 import { PALETTE_EVENT } from "./sidebar-frame";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -236,7 +236,7 @@ export function CommandPalette({
         role="dialog"
         aria-modal="true"
         aria-label="Search and commands"
-        className="relative flex max-h-[min(560px,76vh)] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-lg animate-[pop_140ms_var(--ease)]"
+        className="relative flex max-h-[min(560px,76vh)] w-full max-w-xl flex-col overflow-hidden rounded-[12px] border border-line bg-surface shadow-lg animate-[pop_140ms_var(--ease)]"
       >
         <div className="flex items-center gap-2 border-b border-line px-3.5">
           <IconSearch className="shrink-0 text-fg-3" />
@@ -283,7 +283,7 @@ export function CommandPalette({
                     data-index={i}
                     onMouseMove={() => i !== current && setActive(i)}
                     onClick={() => go(e)}
-                    className={`flex h-9 cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-[13px] ${selected ? "bg-hover text-fg" : "text-fg-2"}`}
+                    className={`flex h-9 cursor-pointer items-center gap-2.5 rounded-[6px] px-2.5 text-[13px] ${selected ? "bg-hover text-fg" : "text-fg-2"}`}
                   >
                     <Icon className={`shrink-0 ${selected ? "text-sage" : "text-fg-3"}`} />
                     <span className="truncate">{e.label}</span>
