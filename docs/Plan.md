@@ -827,3 +827,15 @@ Permissions: Owner and Admin can do all of it except wiping the whole directory 
 - Google OAuth verification: https://support.google.com/cloud/answer/13463817
 - Shopify app types: https://help.shopify.com/en/manual/apps/about-apps
 - Shopify unlisted app billing (community thread, unconfirmed): https://community.shopify.dev/t/unlisted-public-app-is-shopify-billing-api-mandatory-or-can-we-use-stripe/32021
+
+### 10.21 Stay local: hosting compared (owner, 2026-12-01)
+
+The owner asked whether to move everything to the cloud instead of the Mac app, and chose to **stay local**. Monthly hosting estimates, for 2–5 people and the 300M-contact directory (prices from the providers' pages on 2026-12-01; Supabase compute sizes between Small and 2XL and Fly machine prices not rechecked):
+
+| | Local Mac app | Supabase (as the web app runs today) | Railway | Cloudflare + PlanetScale Postgres |
+|---|---|---|---|---|
+| Directory as Parquet + DuckDB | about $10–25 (Cloudflare relay and R2, Reacher on Fly) | about $100–250 (Pro, Vercel, Fly worker, a Fly machine for DuckDB) | about $80–180 (Postgres, two services, an 8–16 GB DuckDB service, volume) | about $30–100 (Workers, R2, Postgres, containers) |
+| Directory inside Postgres | n/a | about $500–1,000+ (2XL–4XL compute, about 300 GB disk) | about $400–500 | not sensible |
+| Code changes | none | none | replace Supabase auth, storage and its REST API (762 calls) | same as Railway |
+
+Cloudflare has no Postgres of its own (D1 and Durable Objects are SQLite, which would mean rewriting 81 migrations, 174 functions and 178 policies); PlanetScale Postgres can be created and billed through Cloudflare since June 2026. Reacher stays on Fly in every option (Cloudflare blocks outbound port 25). In any cloud the directory should stay as files searched by DuckDB, never in Postgres.
