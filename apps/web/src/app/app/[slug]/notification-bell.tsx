@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import type { SVGProps } from "react";
 import { markNotificationsRead } from "@/app/notification-actions";
+import { Tooltip } from "@/components/ui";
 import type { NotificationItem } from "@/lib/notifications";
 import { ago } from "./notification-time";
 
@@ -136,13 +137,14 @@ export function NotificationBell({
 
   return (
     <div ref={root} className="relative">
+      <Tooltip content={label}>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-label={label}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className="relative grid size-8 place-items-center rounded-[8px] text-fg-2 hover:bg-hover hover:text-fg"
+        className="relative grid size-8 place-items-center rounded-md text-fg-2 hover:bg-hover hover:text-fg"
       >
         <IconBell />
         {unread ? (
@@ -151,6 +153,7 @@ export function NotificationBell({
           </span>
         ) : null}
       </button>
+      </Tooltip>
       {open ? (
         <div role="dialog" aria-label="Notifications" className="absolute left-0 top-9 z-50 w-80 overflow-hidden rounded-[8px] border border-line-2 bg-surface shadow-lg">
           <div className="flex items-center justify-between border-b border-line px-3 py-2">

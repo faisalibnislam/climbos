@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { createIdeaFromPlanItem } from "@/app/content-actions";
-import { buttonClass, Card, Eyebrow, Pill } from "@/components/ui";
+import { buttonClass, Card, Eyebrow, Pill, Tooltip, segmentActiveClass, segmentItemClass, segmentListClass } from "@/components/ui";
 import { IconArrowRight, IconPlus, IconSpark } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -84,7 +84,7 @@ async function CalendarContent({ params, searchParams }: { params: Params; searc
     <>
       <PageHeader
         title="Content calendar"
-        subtitle="Plan posts, blogs, emails and videos in one place. Social posts are scheduled only after they're approved, then go out to your connected accounts."
+        subtitle="Plan posts, blogs, emails and videos. Social posts go out only after they're approved."
         actions={
           <Link href={`/app/${slug}/calendar/connections`} className={buttonClass("secondary", "sm")}>
             Connect social accounts
@@ -106,13 +106,13 @@ async function CalendarContent({ params, searchParams }: { params: Params; searc
                 </Link>
                 <h2 className="ml-2 text-[15px]">{rangeLabel(anchor, view)}</h2>
               </div>
-              <div className="flex rounded-md border border-line-2 p-0.5" role="group" aria-label="View">
+              <div className={segmentListClass} role="group" aria-label="View">
                 {(["month", "week"] as const).map((v) => (
                   <Link
                     key={v}
                     href={href(v, anchor)}
                     aria-current={v === view ? "page" : undefined}
-                    className={`rounded-[5px] px-2.5 py-1 text-xs font-medium ${v === view ? "bg-hover text-fg" : "text-fg-2 hover:text-fg"}`}
+                    className={`${segmentItemClass} ${v === view ? segmentActiveClass : ""}`}
                   >
                     {v === "month" ? "Month" : "Week"}
                   </Link>
@@ -150,13 +150,17 @@ async function CalendarContent({ params, searchParams }: { params: Params; searc
                 <ul className="mt-2 flex flex-col gap-1">
                   {fromPlan.map((p) => (
                     <li key={p.id} className="flex items-center justify-between gap-2">
-                      <span className="min-w-0 truncate text-[13px]" title={p.title}>{p.title}</span>
+                      <Tooltip content={p.title} className="flex min-w-0 flex-1">
+                        <span className="min-w-0 truncate text-[13px]">{p.title}</span>
+                      </Tooltip>
                       <form action={createIdeaFromPlanItem}>
                         <input type="hidden" name="slug" value={slug} />
                         <input type="hidden" name="plan_item_id" value={p.id} />
-                        <button type="submit" className={buttonClass("ghost", "sm")} title="Make this an idea">
-                          <IconPlus /> Idea
-                        </button>
+                        <Tooltip content="Make this an idea">
+                          <button type="submit" className={buttonClass("ghost", "sm")}>
+                            <IconPlus /> Idea
+                          </button>
+                        </Tooltip>
                       </form>
                     </li>
                   ))}
@@ -168,7 +172,7 @@ async function CalendarContent({ params, searchParams }: { params: Params; searc
               <div className="flex items-start gap-2">
                 <IconSpark className="mt-0.5 shrink-0 text-fg-3" />
                 <p className="text-xs text-fg-2">
-                  Asking to schedule a social post creates an approval with the exact text, channels and time. Change any of them and it needs approving again.
+                  Scheduling a social post asks for approval of its text, channels and time. Any change needs approving again.
                 </p>
               </div>
             </Card>

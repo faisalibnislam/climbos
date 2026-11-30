@@ -96,7 +96,7 @@ export function Hero(p: HeroProps) {
         {img ? (
           // Usually the largest thing on screen: fetched first, with its box reserved (4:3).
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={img} alt={p.imageAlt ?? ""} width={1200} height={900} fetchPriority="high" decoding="async" className="aspect-[4/3] w-full rounded-2xl object-cover" />
+          <img src={img} alt={p.imageAlt ?? ""} width={1200} height={900} fetchPriority="high" decoding="async" className="aspect-[4/3] w-full rounded-xl object-cover" />
         ) : null}
       </div>
     </Section>
@@ -168,7 +168,7 @@ export function Pricing(p: PricingProps) {
         {(p.plans ?? []).map((plan, i) => (
           <li
             key={i}
-            className={`flex flex-col gap-4 rounded-2xl border bg-white p-6 text-neutral-900 ${plan.highlighted ? "border-[var(--accent)] ring-2 ring-[var(--accent)]" : "border-neutral-200"}`}
+            className={`flex flex-col gap-4 rounded-xl border bg-white p-6 text-neutral-900 ${plan.highlighted ? "border-[var(--accent)] ring-2 ring-[var(--accent)]" : "border-neutral-200"}`}
           >
             <div className="flex flex-col gap-1">
               <h3 className="text-lg font-semibold">{plan.name}</h3>
@@ -252,9 +252,9 @@ export function ImageBlock(p: ImageProps & { editing?: boolean }) {
         {src ? (
           // width/height only reserve a 16:9 box until the image loads; h-auto then keeps its own shape.
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={src} alt={p.alt ?? ""} width={1600} height={900} loading="lazy" decoding="async" className="h-auto w-full rounded-2xl" />
+          <img src={src} alt={p.alt ?? ""} width={1600} height={900} loading="lazy" decoding="async" className="h-auto w-full rounded-xl" />
         ) : p.editing ? (
-          <div className="grid aspect-[16/9] place-items-center rounded-2xl border-2 border-dashed border-neutral-300 text-sm text-neutral-500">Add an image URL</div>
+          <div className="grid aspect-[16/9] place-items-center rounded-xl border-2 border-dashed border-neutral-300 text-sm text-neutral-500">Add an image URL</div>
         ) : null}
         {p.caption ? <figcaption className="text-center text-sm opacity-70">{p.caption}</figcaption> : null}
       </figure>
@@ -282,7 +282,7 @@ export function LivoformEmbed({ formId, title, height, editing }: { formId: stri
     <Section tone="light" className="[&>div]:py-10">
       <div className="mx-auto max-w-2xl">
         {!valid || editing ? (
-          <div style={{ minHeight: Math.min(h, 360) }} className="grid place-items-center rounded-2xl border-2 border-dashed border-neutral-300 p-6 text-center text-sm text-neutral-500">
+          <div style={{ minHeight: Math.min(h, 360) }} className="grid place-items-center rounded-xl border-2 border-dashed border-neutral-300 p-6 text-center text-sm text-neutral-500">
             {valid ? `Livoform form ${formId} appears here on the live page.` : "Add the id of a Livoform form to embed it."}
           </div>
         ) : (
@@ -291,7 +291,7 @@ export function LivoformEmbed({ formId, title, height, editing }: { formId: stri
             title={title || "Form"}
             loading="lazy"
             style={{ height: h }}
-            className="w-full rounded-2xl border border-neutral-200 bg-white"
+            className="w-full rounded-xl border border-neutral-200 bg-white"
             sandbox="allow-scripts allow-forms allow-same-origin allow-popups"
           />
         )}

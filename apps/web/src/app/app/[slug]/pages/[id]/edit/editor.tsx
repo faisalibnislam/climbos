@@ -5,7 +5,7 @@ import { Puck, type Data, type Overrides } from "@puckeditor/core";
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { requestPublish, savePageData } from "@/app/page-actions";
-import { buttonClass } from "@/components/ui";
+import { Tooltip, buttonClass } from "@/components/ui";
 import { IconArrowUpRight, IconCheck, IconX } from "@/components/icons";
 import { pageConfig, type PageMetadata } from "@/components/landing/puck-config";
 
@@ -38,7 +38,9 @@ function HeaderActions() {
       {s.error ? (
         <span role="alert" className="max-w-56 truncate text-xs text-red">{s.error}</span>
       ) : s.published ? (
-        <span role="status" className="max-w-64 truncate text-xs text-sage" title={s.published}>Sent to Approvals</span>
+        <Tooltip content={s.published}>
+          <span role="status" className="max-w-64 truncate text-xs text-sage">Sent to Approvals</span>
+        </Tooltip>
       ) : s.canEdit ? (
         <span className="hidden text-xs text-fg-3 sm:inline" aria-live="polite">
           {s.dirty ? "Unsaved changes" : s.savedAt ? `Saved ${new Date(s.savedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "Draft"}
@@ -55,20 +57,23 @@ function HeaderActions() {
         <IconX /> Close
       </Link>
       {s.canEdit ? (
-        <button type="button" onClick={s.save} disabled={s.saving || !s.dirty} className={buttonClass("secondary", "sm")} title="Save (⌘S)">
-          <IconCheck /> {label}
-        </button>
+        // The span keeps the tooltip working while the button is disabled.
+        <Tooltip content="Save (⌘S)">
+          <span className="inline-flex">
+            <button type="button" onClick={s.save} disabled={s.saving || !s.dirty} className={buttonClass("secondary", "sm")}>
+              <IconCheck /> {label}
+            </button>
+          </span>
+        </Tooltip>
       ) : null}
       {s.canEdit ? (
-        <button
-          type="button"
-          onClick={s.publish}
-          disabled={s.publishing || s.saving || s.empty}
-          className={buttonClass("primary", "sm")}
-          title={s.empty ? "Add a block first" : "Saves the draft and sends it to Approvals"}
-        >
-          {s.publishing ? "Sending…" : s.live ? "Publish changes" : "Publish"}
-        </button>
+        <Tooltip content={s.empty ? "Add a block first" : "Saves the draft and sends it to Approvals"}>
+          <span className="inline-flex">
+            <button type="button" onClick={s.publish} disabled={s.publishing || s.saving || s.empty} className={buttonClass("primary", "sm")}>
+              {s.publishing ? "Sending…" : s.live ? "Publish changes" : "Publish"}
+            </button>
+          </span>
+        </Tooltip>
       ) : null}
     </div>
   );

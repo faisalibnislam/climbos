@@ -30,7 +30,7 @@ async function NewExperimentContent({ params }: { params: Promise<{ slug: string
       <div>
         <Link href={`/app/${slug}/experiments`} className="text-xs text-fg-3 hover:text-fg">Experiments /</Link>
         <h1 className="text-xl tracking-tight">Plan an experiment</h1>
-        <p className="text-[13px] text-fg-2">Decide what you&apos;re testing, what counts as a win and how long it needs, before anything changes.</p>
+        <p className="text-[13px] text-fg-2">Decide what you&apos;re testing, what counts as a win and how long to run it.</p>
       </div>
       <NewExperimentForm slug={slug} planItems={items.map((i) => ({ id: i.id, title: i.title }))} />
     </div>

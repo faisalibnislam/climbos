@@ -4,7 +4,7 @@ import { Suspense, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { analyseFeedback, plainSummary, SEGMENTS, type FeedbackAnalysis, type Segment } from "@climbos/insights";
 import { deleteFeedback } from "@/app/insights-actions";
-import { Button, ButtonLink, Card, EmptyState, Eyebrow, Pill } from "@/components/ui";
+import { Button, ButtonLink, Card, Disclosure, EmptyState, Eyebrow, Pill, Tooltip, segmentActiveClass, segmentItemClass, segmentListClass } from "@/components/ui";
 import { IconArrowRight, IconChat, IconCoins, IconTrend, IconUsers, IconX } from "@/components/icons";
 import { ANALYSIS_ROWS, isFeedbackSource, monthLabel, percent, sentimentScore, sentimentTone, SOURCE_LABELS, type CustomerSnapshot } from "@/lib/insights";
 import { formatMoney, isCommerceProvider, isoDay, PROVIDER_LABELS } from "@/lib/money";
@@ -18,7 +18,7 @@ import { commerceAvailability } from "@/lib/commerce-connect";
 import { StoreComingSoon } from "@/components/store-coming-soon";
 import { PageHeader, PageSkeleton } from "../page-header";
 import { SentimentBars, Sparkline } from "./charts";
-import { AddFeedbackForm, BuildSegmentsForm, ImportFeedbackForm } from "./forms";
+import { BuildSegmentsForm, FeedbackInput } from "./forms";
 import { LivoformCard } from "../polish-cards";
 
 export const metadata: Metadata = { title: "Customer insights" };
@@ -54,13 +54,13 @@ async function InsightsContent({ params, searchParams }: Props) {
         title="Customer insights"
         subtitle="Themes and sentiment from what customers tell you, and segments from how they buy."
         actions={
-          <nav aria-label="View" className="flex gap-0.5 rounded-md border border-line-2 bg-surface-2 p-0.5">
+          <nav aria-label="View" className={segmentListClass}>
             {TABS.map((t) => (
               <Link
                 key={t.id}
                 href={`/app/${slug}/insights${t.id === "feedback" ? "" : `?tab=${t.id}`}`}
                 aria-current={t.id === tab ? "page" : undefined}
-                className={`flex h-7 items-center rounded-[5px] px-2.5 text-[13px] font-medium ${t.id === tab ? "bg-surface text-fg shadow-xs" : "text-fg-2 hover:bg-hover hover:text-fg"}`}
+                className={`${segmentItemClass} ${t.id === tab ? segmentActiveClass : ""}`}
               >
                 {t.label}
               </Link>
@@ -103,9 +103,8 @@ async function FeedbackView({ slug, workspaceId, canEdit }: { slug: string; work
   const themeLabel = new Map(analysis.themes.map((t) => [t.key, t.label]));
 
   const forms = canEdit ? (
-    <Card className="grid gap-6 p-4 lg:grid-cols-2 lg:divide-x lg:divide-line">
-      <AddFeedbackForm slug={slug} today={today} />
-      <div className="lg:pl-6"><ImportFeedbackForm slug={slug} /></div>
+    <Card className="p-4">
+      <FeedbackInput slug={slug} today={today} />
     </Card>
   ) : null;
 
@@ -264,7 +263,7 @@ function Stat({ label, value, note, tone }: { label: string; value: string; note
 function Legend({ colour, children }: { colour: string; children: ReactNode }) {
   return (
     <span className="flex items-center gap-1.5">
-      <span className="size-2 rounded-[2px]" style={{ background: colour }} />
+      <span className="size-2 rounded-xs" style={{ background: colour }} />
       {children}
     </span>
   );
@@ -423,8 +422,7 @@ function Snapshot({ s }: { s: CustomerSnapshot }) {
             const top = s.top[x.segment as Segment] ?? [];
             return top.length ? (
               <Card key={x.segment} className="p-4">
-                <details>
-                  <summary className="cursor-pointer text-[13px] font-medium">{SEGMENTS[x.segment].label} <span className="font-normal text-fg-3">· top {top.length}</span></summary>
+                <Disclosure summary={<span className="text-[13px] font-medium">{SEGMENTS[x.segment].label} <span className="font-normal text-fg-3">· top {top.length}</span></span>}>
                   <table className="mt-2 w-full text-left text-xs">
                     <thead className="text-fg-3">
                       <tr><th className="pb-1 font-normal">Customer</th><th className="pb-1 text-right font-normal">Orders</th><th className="pb-1 text-right font-normal">Spend</th><th className="pb-1 text-right font-normal">Last order</th></tr>
@@ -440,7 +438,7 @@ function Snapshot({ s }: { s: CustomerSnapshot }) {
                       ))}
                     </tbody>
                   </table>
-                </details>
+                </Disclosure>
               </Card>
             ) : null;
           })}
@@ -499,15 +497,16 @@ function Cohorts({ s }: { s: CustomerSnapshot }) {
 }
 
 function Cell({ rate, n }: { rate: number | undefined; n?: number }) {
-  if (rate === undefined) return <td className="h-7 rounded-sm" />;
+  if (rate === undefined) return <td className="h-7 rounded-tiny" />;
   const strength = Math.round(12 + rate * 88);
   return (
     <td
-      className="figure h-7 min-w-11 rounded-sm px-1"
+      className="figure h-7 min-w-11 rounded-tiny px-1"
       style={{ background: `color-mix(in oklab, var(--leaf) ${rate > 0 ? strength : 0}%, var(--surface-2))`, color: rate >= 0.6 ? "var(--lime-ink)" : undefined }}
-      title={n === undefined ? undefined : `${n.toLocaleString("en-GB")} customers`}
     >
-      {percent(rate)}
+      <Tooltip content={n === undefined ? null : `${n.toLocaleString("en-GB")} customers`} className="block">
+        <span className="block">{percent(rate)}</span>
+      </Tooltip>
     </td>
   );
 }

@@ -1,0 +1,50 @@
+"use client";
+
+import { Collapsible } from "@base-ui/react/collapsible";
+import type { ReactNode } from "react";
+import { ChevronRight } from "./glyphs";
+
+/**
+ * Show/hide a section (replaces <details>). The panel stays in the page while
+ * closed, so fields inside it still post with the form and find-in-page works.
+ */
+export function Disclosure({
+  summary,
+  children,
+  defaultOpen = false,
+  open,
+  onOpenChange,
+  className = "",
+  summaryClassName = "",
+  panelClassName = "",
+  chevron = true,
+}: {
+  summary: ReactNode;
+  children: ReactNode;
+  defaultOpen?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Classes for the outer wrapper (borders, padding, cards). */
+  className?: string;
+  /** Classes for the clickable summary row. */
+  summaryClassName?: string;
+  panelClassName?: string;
+  /** Show the rotating chevron before the summary. */
+  chevron?: boolean;
+}) {
+  return (
+    <Collapsible.Root defaultOpen={defaultOpen} open={open} onOpenChange={(o) => onOpenChange?.(o)} className={`group/disclosure ${className}`}>
+      <Collapsible.Trigger
+        className={`flex w-full cursor-pointer select-none items-center gap-1.5 rounded-chip text-left outline-none focus-visible:ring-2 focus-visible:ring-leaf/40 ${summaryClassName}`}
+      >
+        {chevron ? (
+          <ChevronRight className="size-3.5 shrink-0 text-fg-3 transition-transform duration-150 ease-[var(--ease)] group-data-[open]/disclosure:rotate-90" />
+        ) : null}
+        {summary}
+      </Collapsible.Trigger>
+      <Collapsible.Panel keepMounted hiddenUntilFound className={panelClassName}>
+        {children}
+      </Collapsible.Panel>
+    </Collapsible.Root>
+  );
+}

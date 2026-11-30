@@ -20,7 +20,7 @@ import {
 } from "@climbos/ads";
 import { saveCampaign } from "@/app/ads-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Card, Field, inputClass, textareaClass } from "@/components/ui";
+import { Button, Card, Checkbox, DatePicker, Field, inputClass, NumberInput, Radio, RadioGroup, Select, textareaClass } from "@/components/ui";
 import { checkCampaign, PLATFORM_SHORT, type AccountOption, type CampaignInput } from "@/lib/ads";
 
 type Props = {
@@ -143,20 +143,20 @@ export function CampaignBuilder({ slug, accounts, monthlyCap, initial }: Props) 
               <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Spring sale" required />
             </Field>
             <Field label="Ad account">
-              <select className={inputClass} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {PLATFORM_SHORT[a.platform]} · {a.name} ({a.currency})
-                  </option>
-                ))}
-              </select>
+              <Select
+                aria-label="Ad account"
+                value={accountId}
+                onValueChange={setAccountId}
+                options={accounts.map((a) => ({ value: a.id, label: `${PLATFORM_SHORT[a.platform]} · ${a.name} (${a.currency})` }))}
+              />
             </Field>
             <Field label="Goal">
-              <select className={inputClass} value={objective} onChange={(e) => setObjective(e.target.value as Objective)}>
-                {PLATFORM_OBJECTIVES[platform].map((o) => (
-                  <option key={o} value={o}>{OBJECTIVE_LABELS[o]}</option>
-                ))}
-              </select>
+              <Select
+                aria-label="Goal"
+                value={objective}
+                onValueChange={(v) => setObjective(v as Objective)}
+                options={PLATFORM_OBJECTIVES[platform].map((o) => ({ value: o, label: OBJECTIVE_LABELS[o] }))}
+              />
             </Field>
             <Field label="Landing page" hint={preview ? `Ads link to ${preview}` : "Where people go when they click. climbOS adds UTM tags."}>
               <input className={inputClass} value={landing} onChange={(e) => setLanding(e.target.value)} placeholder="https://" inputMode="url" />
@@ -172,12 +172,10 @@ export function CampaignBuilder({ slug, accounts, monthlyCap, initial }: Props) 
           {SPECIAL_CATEGORIES.map(([key, question]) => (
             <fieldset key={key} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
               <legend className="mb-1 w-full text-[13px]">{question}</legend>
-              {(["no", "yes"] as const).map((v) => (
-                <label key={v} className="flex items-center gap-1.5">
-                  <input type="radio" name={`special_${key}`} value={v} required />
-                  {v === "no" ? "No" : "Yes"}
-                </label>
-              ))}
+              <RadioGroup name={`special_${key}`} required orientation="horizontal" aria-label={question}>
+                <Radio value="no" label="No" />
+                <Radio value="yes" label="Yes" />
+              </RadioGroup>
             </fieldset>
           ))}
         </Card>
@@ -188,11 +186,9 @@ export function CampaignBuilder({ slug, accounts, monthlyCap, initial }: Props) 
             <legend className="mb-1.5 text-xs font-medium text-fg-2">Countries</legend>
             {Object.entries(COUNTRIES).map(([code, c]) => (
               <label key={code} className="flex items-center gap-1.5 text-[13px] text-fg-2">
-                <input
-                  type="checkbox"
-                  className="accent-[var(--leaf)]"
+                <Checkbox
                   checked={countries.includes(code)}
-                  onChange={(e) => setCountries((cs) => (e.target.checked ? [...cs, code] : cs.filter((x) => x !== code)))}
+                  onCheckedChange={(checked) => setCountries((cs) => (checked ? [...cs, code] : cs.filter((x) => x !== code)))}
                 />
                 {c.name}
               </label>
@@ -200,10 +196,10 @@ export function CampaignBuilder({ slug, accounts, monthlyCap, initial }: Props) 
           </fieldset>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Youngest">
-              <input type="number" min={18} max={65} className={inputClass} value={ageMin} onChange={(e) => setAgeMin(Number(e.target.value))} />
+              <NumberInput aria-label="Youngest" min={18} max={65} value={ageMin} onValueChange={(v) => setAgeMin(v ?? 0)} />
             </Field>
             <Field label="Oldest" hint="65 means 65 and over.">
-              <input type="number" min={18} max={65} className={inputClass} value={ageMax} onChange={(e) => setAgeMax(Number(e.target.value))} />
+              <NumberInput aria-label="Oldest" min={18} max={65} value={ageMax} onValueChange={(v) => setAgeMax(v ?? 0)} />
             </Field>
           </div>
           {platform === "google" ? (
@@ -212,11 +208,16 @@ export function CampaignBuilder({ slug, accounts, monthlyCap, initial }: Props) 
                 <textarea className={textareaClass} rows={4} value={keywords} onChange={(e) => setKeywords(e.target.value)} placeholder={"oak dining table\nsolid wood table"} />
               </Field>
               <Field label="Match">
-                <select className={inputClass} value={match} onChange={(e) => setMatch(e.target.value as typeof match)}>
-                  <option value="phrase">Phrase</option>
-                  <option value="exact">Exact</option>
-                  <option value="broad">Broad</option>
-                </select>
+                <Select
+                  aria-label="Match"
+                  value={match}
+                  onValueChange={(v) => setMatch(v as typeof match)}
+                  options={[
+                    { value: "phrase", label: "Phrase" },
+                    { value: "exact", label: "Exact" },
+                    { value: "broad", label: "Broad" },
+                  ]}
+                />
               </Field>
             </div>
           ) : null}
@@ -259,11 +260,12 @@ export function CampaignBuilder({ slug, accounts, monthlyCap, initial }: Props) 
                 <input className={inputClass} value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://" inputMode="url" />
               </Field>
               <Field label="Button">
-                <select className={inputClass} value={cta} onChange={(e) => setCta(e.target.value)}>
-                  {META_CALL_TO_ACTIONS.map((c) => (
-                    <option key={c} value={c}>{c.toLowerCase().replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase())}</option>
-                  ))}
-                </select>
+                <Select
+                  aria-label="Button"
+                  value={cta}
+                  onValueChange={setCta}
+                  options={META_CALL_TO_ACTIONS.map((c) => ({ value: c, label: c.toLowerCase().replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase()) }))}
+                />
               </Field>
             </div>
           )}
@@ -279,10 +281,10 @@ export function CampaignBuilder({ slug, accounts, monthlyCap, initial }: Props) 
               <input className={inputClass} value={cap} onChange={(e) => setCap(e.target.value)} inputMode="decimal" placeholder="300.00" />
             </Field>
             <Field label="Start">
-              <input type="date" className={inputClass} value={startDay} onChange={(e) => setStartDay(e.target.value)} />
+              <DatePicker aria-label="Start" value={startDay} onValueChange={setStartDay} />
             </Field>
             <Field label="End">
-              <input type="date" className={inputClass} value={endDay} onChange={(e) => setEndDay(e.target.value)} />
+              <DatePicker aria-label="End" value={endDay} onValueChange={setEndDay} />
             </Field>
           </div>
         </Card>

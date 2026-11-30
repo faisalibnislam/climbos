@@ -260,7 +260,7 @@ export function CommandPalette({
             spellCheck={false}
           />
           {loading ? <span className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-line-3 border-t-sage" aria-label="Searching" /> : null}
-          <kbd className="hidden rounded-[5px] border border-line-2 px-1 font-mono text-[10px] text-fg-3 sm:inline">Esc</kbd>
+          <kbd className="hidden rounded-xs border border-line-2 px-1 font-mono text-[10px] text-fg-3 sm:inline">Esc</kbd>
         </div>
         <div ref={list} id={listId} role="listbox" aria-label="Results" className="min-h-0 flex-1 overflow-y-auto p-1.5">
           {entries.length === 0 ? (
@@ -283,7 +283,7 @@ export function CommandPalette({
                     data-index={i}
                     onMouseMove={() => i !== current && setActive(i)}
                     onClick={() => go(e)}
-                    className={`flex h-9 cursor-pointer items-center gap-2.5 rounded-[6px] px-2.5 text-[13px] ${selected ? "bg-hover text-fg" : "text-fg-2"}`}
+                    className={`flex h-9 cursor-pointer items-center gap-2.5 rounded-sm px-2.5 text-[13px] ${selected ? "bg-hover text-fg" : "text-fg-2"}`}
                   >
                     <Icon className={`shrink-0 ${selected ? "text-sage" : "text-fg-3"}`} />
                     <span className="truncate">{e.label}</span>

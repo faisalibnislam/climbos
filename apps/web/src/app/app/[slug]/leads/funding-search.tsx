@@ -9,7 +9,7 @@ import type { FundedCompany } from "@climbos/leads";
 import { FORM_D_ATTRIBUTION, FORM_D_INDUSTRIES, FORM_D_NOT_SET_UP, FORM_D_WINDOWS, US_STATES, type FormDIndustry } from "@climbos/leads/form-d-options";
 import { addCompanies, searchFunding, type FoundState } from "@/app/leads-actions";
 import type { FormState } from "@/app/actions";
-import { Button, EmptyState, ErrorText, Pill, inputClass } from "@/components/ui";
+import { Button, Checkbox, Combobox, EmptyState, ErrorText, Pill, Select, inputClass } from "@/components/ui";
 import { IconArrowUpRight, IconCheck, IconCoins, IconSearch } from "@/components/icons";
 import { useJobRequest, type JobProgress } from "@/lib/use-job-request";
 import { JobProgressPanel, PendingProgress } from "@/components/progress";
@@ -19,10 +19,16 @@ type FundingResult = { companies?: FundedCompany[]; query?: { label?: string }; 
 type View = { error?: string; companies?: FundedCompany[]; label?: string; notice?: string; attributions?: string[] } | undefined;
 
 const STATES = Object.entries(US_STATES).sort((a, b) => a[1].localeCompare(b[1]));
+const STATE_OPTIONS = [{ value: "all", label: "All states" }, ...STATES.map(([code, name]) => ({ value: code, label: name, keywords: code }))];
+const DAYS_OPTIONS = FORM_D_WINDOWS.map((d) => ({ value: String(d), label: `${d} days` }));
 const INDUSTRY_LABEL: Record<FormDIndustry, string> = {
   ...(Object.fromEntries(Object.entries(FORM_D_INDUSTRIES).map(([k, v]) => [k, v.label])) as Record<FormDIndustry, string>),
   other: "Other (manufacturing, retail, services…)",
 };
+const INDUSTRY_OPTIONS = [
+  { value: "any", label: "All industries" },
+  ...(Object.keys(FORM_D_INDUSTRIES) as FormDIndustry[]).map((k) => ({ value: k, label: INDUSTRY_LABEL[k] })),
+];
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -99,29 +105,21 @@ export function FundingSearch({ slug, ready, linked }: { slug: string; ready: bo
         <input type="hidden" name="slug" value={slug} />
         <label className="flex min-w-40 flex-1 flex-col gap-1.5">
           <span className="text-[13px] font-medium">State</span>
-          <select name="state" defaultValue="all" className={inputClass}>
-            <option value="all">All states</option>
-            {STATES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-          </select>
+          <Combobox name="state" defaultValue="all" required options={STATE_OPTIONS} />
         </label>
         <label className="flex min-w-40 flex-1 flex-col gap-1.5">
           <span className="text-[13px] font-medium">Industry</span>
-          <select name="industry" defaultValue="technology" className={inputClass}>
-            <option value="any">All industries</option>
-            {(Object.keys(FORM_D_INDUSTRIES) as FormDIndustry[]).map((k) => <option key={k} value={k}>{INDUSTRY_LABEL[k]}</option>)}
-          </select>
+          <Select name="industry" defaultValue="technology" options={INDUSTRY_OPTIONS} />
         </label>
         <label className="flex min-w-32 flex-col gap-1.5">
           <span className="text-[13px] font-medium">Filed in the last</span>
-          <select name="days" defaultValue="30" className={inputClass}>
-            {FORM_D_WINDOWS.map((d) => <option key={d} value={d}>{d} days</option>)}
-          </select>
+          <Select name="days" defaultValue="30" options={DAYS_OPTIONS} />
         </label>
         <label className="flex min-w-32 flex-col gap-1.5">
           <span className="text-[13px] font-medium">Raised at least</span>
           <input name="min_amount" inputMode="numeric" placeholder="Any amount" aria-describedby="min-amount-hint" className={inputClass} />
         </label>
-        <Button type="submit" disabled={pending} className="h-9">
+        <Button type="submit" disabled={pending}>
           <IconSearch /> {pending ? "Searching…" : "Find companies"}
         </Button>
       </form>
@@ -171,7 +169,7 @@ export function FundingSearch({ slug, ready, linked }: { slug: string; ready: bo
                   return (
                     <li key={f.accession} className={`flex items-start gap-3 border-b border-line px-4 py-2.5 hover:bg-hover ${picked.has(i) ? "bg-lime-soft/60" : ""}`}>
                       <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
-                        <input type="checkbox" name="company" value={JSON.stringify({ ...c, formD: undefined }) /* the filing details are shown here only; the lead keeps the filing as its source */} checked={picked.has(i)} onChange={() => toggle(i)} className="mt-0.5 size-4 accent-[var(--leaf)]" />
+                        <Checkbox name="company" value={JSON.stringify({ ...c, formD: undefined }) /* the filing details are shown here only; the lead keeps the filing as its source */} checked={picked.has(i)} onCheckedChange={() => toggle(i)} className="mt-0.5" />
                         <div className="min-w-0 flex-1">
                           <p className="flex flex-wrap items-center gap-1.5 text-[13px] font-medium">
                             <span className="truncate">{c.name}</span>
