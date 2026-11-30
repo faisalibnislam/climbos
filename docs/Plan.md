@@ -402,7 +402,7 @@ Sync model: superseded by 10.8 (every device merges; local network first, Cloudf
 | Fly.io worker + Graphile Worker | Jobs run on team members' Macs, leased by the Durable Object; Cloudflare cron for scheduled work |
 | Vercel (app and API) | Mac app; Workers for public pages, links, tracker and webhooks; the marketing site can stay on Vercel or move to Cloudflare |
 
-Expected cost ?: Workers paid plan $5 a month plus Durable Object requests and storage and R2 storage; likely under $15 a month early on, against roughly $30–60 a month for Supabase Pro and Fly today. The larger cost is engineering time, not hosting.
+Expected cost (see 10.18 for the full estimate): Workers paid plan $5 a month plus Durable Object requests and storage and R2 storage; about $7–22 a month, against roughly $30–60 a month for Supabase Pro and Fly today. The larger cost is engineering time, not hosting.
 
 ### 10.4 App and distribution
 
@@ -757,8 +757,35 @@ Plain block-splitting doesn't suit Parquet: compression changes the bytes of the
 
 **Benchmarks before building on it ?:** lookups of 10,000 mixed keys in one batch on a big Mac, a small Mac over the local network and from R2; a merged-record rebuild after a 10M-row import; a filtered search over all 300M; a full first download to a new big Mac.
 
+### 10.18 Cloudflare cost estimate (2026-11-30)
+
+Prices ✔ from Cloudflare's pricing pages on 2026-11-30 (R2, Durable Objects, Workers, D1, Containers). This also confirms the per-Durable-Object storage limit of 10 GB ✔ (10.7) and R2 Standard storage at $0.015 per GB-month with free egress ✔.
+
+| Item | Price | Included | Our use (2–5 people, 300M contacts) | Estimated monthly cost |
+|---|---|---|---|---|
+| Workers Paid plan | $5 per month minimum | 10M requests, 30M CPU ms; Durable Object, Queue and Container allowances below | Webhook inbox, links, tracker, published pages, update feed, relay | **$5** |
+| R2 Standard storage | $0.015 per GB-month | 10 GB | Directory source rows, merged records and indexes about 70–140 GB; DuckLake history, workspace snapshots and the block store 30–100 GB | **$1.50–3.50** |
+| R2 Infrequent Access | $0.01 per GB-month, $0.01 per GB read, 30-day minimum | none | Original import files (CSV, SQL dumps) and old snapshots, maybe 50–250 GB | **$0.50–2.50** |
+| R2 writes (Class A) | $4.50 per million | 1M | Uploads in large parts and packed blocks: tens of thousands a month | **$0** |
+| R2 reads (Class B) | $0.36 per million | 10M | Small Macs and away-from-office searches reading Parquet ranges: roughly 5–30M a month | **$0–7** |
+| Durable Objects requests | $0.15 per million | 1M | One object per workspace; incoming WebSocket messages count 20 to 1, so about 2M sync messages a month bill as 100k | **$0** |
+| Durable Objects duration | $12.50 per million GB-s | 400k GB-s | WebSocket hibernation: idle objects aren't billed | **$0** |
+| Durable Objects SQLite storage | $0.20 per GB-month | 5 GB | Workspace data, 5–25 GB across workspaces | **$0–4** |
+| Durable Objects rows read / written | $0.001 / $1.00 per million | 25 billion / 50M | Well inside the allowance | **$0** |
+| Queues (webhook inbox) | $0.40 per million operations | 1M | Under 1M | **$0** |
+| D1 (demo requests, small tables) | $0.75 per GB-month after 5 GB | 5 GB | Tiny | **$0** |
+| Cloudflare Access | free plan for small teams ? | | 2–5 users | **$0 ?** |
+| Sparkle updates | R2 storage; downloads have no egress fee | | A few GB of DMG versions | **under $0.10** |
+| Containers | not used | | The directory is searched on the Macs (10.7) | **$0** |
+| **Total** | | | | **about $7–22 a month; typically about $10** |
+
+What would raise it: keeping every original import file and every old DuckLake version (each extra 100 GB is about $1.50 a month on Standard or $1 on Infrequent Access), or heavy searching of the full database from R2 instead of from a big Mac (each extra 10M reads is $3.60). Compaction, garbage collection (10.15) and searching on the big Macs keep both low.
+
+For comparison, the current web stack is Supabase Pro ($25 a month per organisation, before compute and storage add-ons), the Fly worker and Reacher machines, and Vercel. Domain registration, Resend, AI and data providers are separate from Cloudflare in either setup.
+
 ## Sources checked
 
+- Cloudflare pricing (checked 2026-11-30): https://developers.cloudflare.com/r2/pricing/ , https://developers.cloudflare.com/durable-objects/platform/pricing/ , https://developers.cloudflare.com/durable-objects/platform/limits/ , https://developers.cloudflare.com/workers/platform/pricing/ , https://developers.cloudflare.com/d1/platform/pricing/ , https://developers.cloudflare.com/containers/pricing/
 - Resend acceptable use policy: https://resend.com/legal/acceptable-use
 - Resend domains per plan: https://resend.com/docs/knowledge-base/how-to-add-more-domains
 - Supabase Edge Functions limits: https://supabase.com/docs/guides/functions/limits
