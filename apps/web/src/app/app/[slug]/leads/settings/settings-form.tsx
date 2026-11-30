@@ -32,6 +32,7 @@ export function LeadSettingsForm({
   slug,
   values,
   isOwner,
+  paidAvailable,
   paidSpent,
   phoneCost,
   searches,
@@ -39,6 +40,8 @@ export function LeadSettingsForm({
   slug: string;
   values: LeadSettingsValues;
   isOwner: boolean;
+  /** A paid lookup provider (BetterContact) is set up in Admin › API keys; without one the paid options are hidden. */
+  paidAvailable: boolean;
   paidSpent: number;
   /** Credits one phone number found costs. */
   phoneCost: number;
@@ -113,26 +116,28 @@ export function LeadSettingsForm({
         </p>
       ) : null}
 
-      <div className="flex flex-col gap-3 border-t border-line pt-4">
-        <h3 className="text-ui font-medium">Paid email lookups</h3>
-        <Switch
-          checked={v.allowPaid}
-          onCheckedChange={(on) => set("allowPaid", on, true)}
-          disabled={!isOwner}
-          label="Allow paid lookups"
-          description={`Tried only when the free sources find no checked email, within your monthly cap.${isOwner ? "" : " Only owners can change this."}`}
-        />
-        <Switch
-          checked={v.enrichPhone}
-          onCheckedChange={(on) => set("enrichPhone", on, true)}
-          disabled={!isOwner || !v.allowPaid}
-          label="Also find phone numbers"
-          description={`Paid: ${phoneCost.toLocaleString("en-GB")} credits for each phone number found, nothing when none is. Needs paid lookups on.`}
-        />
-        <Field label="Monthly cap (credits)" hint={`Used this month: ${paidSpent.toLocaleString("en-GB")}.`}>
-          <NumberInput min={0} max={100000} value={v.cap} onValueChange={(n) => set("cap", n === null ? "0" : String(n))} disabled={!isOwner} className="w-40" />
-        </Field>
-      </div>
+      {paidAvailable ? (
+        <div className="flex flex-col gap-3 border-t border-line pt-4">
+          <h3 className="text-ui font-medium">Paid email lookups</h3>
+          <Switch
+            checked={v.allowPaid}
+            onCheckedChange={(on) => set("allowPaid", on, true)}
+            disabled={!isOwner}
+            label="Allow paid lookups"
+            description={`Tried only when the free sources find no checked email, within your monthly cap.${isOwner ? "" : " Only owners can change this."}`}
+          />
+          <Switch
+            checked={v.enrichPhone}
+            onCheckedChange={(on) => set("enrichPhone", on, true)}
+            disabled={!isOwner || !v.allowPaid}
+            label="Also find phone numbers"
+            description={`Paid: ${phoneCost.toLocaleString("en-GB")} credits for each phone number found, nothing when none is. Needs paid lookups on.`}
+          />
+          <Field label="Monthly cap (credits)" hint={`Used this month: ${paidSpent.toLocaleString("en-GB")}.`}>
+            <NumberInput min={0} max={100000} value={v.cap} onValueChange={(n) => set("cap", n === null ? "0" : String(n))} disabled={!isOwner} className="w-40" />
+          </Field>
+        </div>
+      ) : null}
 
       {searches ? (
         <div className="flex flex-col gap-2 border-t border-line pt-4">
