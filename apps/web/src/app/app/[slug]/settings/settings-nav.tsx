@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import { useParams, usePathname } from "next/navigation";
 import { SETTINGS_GROUPS, settingsHref } from "@/lib/settings-routes";
 
@@ -8,10 +9,18 @@ import { SETTINGS_GROUPS, settingsHref } from "@/lib/settings-routes";
 export function SettingsNav() {
   const { slug } = useParams<{ slug: string }>();
   const path = usePathname();
+  const nav = useRef<HTMLElement>(null);
+  // On phones the tabs scroll sideways: bring the open one into view.
+  useEffect(() => {
+    const el = nav.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    const box = nav.current;
+    if (el && box && box.scrollWidth > box.clientWidth) box.scrollTo({ left: el.offsetLeft - 16 });
+  }, [path]);
   return (
     <nav
+      ref={nav}
       aria-label="Settings"
-      className="flex shrink-0 gap-4 overflow-x-auto border-b border-line px-4 py-2 md:w-52 md:flex-col md:gap-4 md:overflow-visible md:border-b-0 md:border-r md:px-3 md:py-5"
+      className="relative flex shrink-0 gap-4 overflow-x-auto [scrollbar-width:none] border-b border-line px-4 py-2 md:w-52 md:flex-col md:gap-4 md:overflow-visible md:border-b-0 md:border-r md:px-3 md:py-5"
     >
       {SETTINGS_GROUPS.map((g) => (
         <div key={g.label} className="flex shrink-0 items-center gap-0.5 md:flex-col md:items-stretch">

@@ -32,9 +32,12 @@ async function TeamContent({ params }: { params: Promise<{ slug: string }> }) {
     .eq("workspace_id", ws.id)
     .order("created_at");
   const ids = (memberRows ?? []).map((m) => m.user_id);
-  const { data: profileRows } = ids.length
+  type ProfileRow = { id: string; email: string; full_name: string | null; avatar_path?: string | null; avatar_url: string | null };
+  let { data: profileRows }: { data: ProfileRow[] | null } = ids.length
     ? await supabase.from("profiles").select("id, email, full_name, avatar_path, avatar_url").in("id", ids)
     : { data: [] };
+  // Before migration 20261130190000 there's no avatar_path.
+  if (!profileRows && ids.length) ({ data: profileRows } = await supabase.from("profiles").select("id, email, full_name, avatar_url").in("id", ids));
   const byId = new Map((profileRows ?? []).map((p) => [p.id, p]));
   const members = (memberRows ?? []).map((m) => ({ ...m, profiles: byId.get(m.user_id) ?? null }));
   const { data: invites } =

@@ -4,6 +4,7 @@ import { after } from "next/server";
 import Link from "next/link";
 import { Logo } from "@/components/ui";
 import { logoUrl } from "@/lib/business-profile";
+import { myProfile } from "@/lib/me";
 import { parseSidebar, SIDEBAR_COOKIE } from "@/lib/sidebar-state";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { isTheme, THEME_COOKIE, type Theme } from "@/lib/user-settings";
@@ -36,7 +37,14 @@ export async function Sidebar({ params }: { params: Promise<{ slug: string }> })
   const showAdmin = Boolean(shell.admin_role || shell.can_claim_admin);
   const layout = parseSidebar(jar.get(SIDEBAR_COOKIE)?.value);
   const withLogos = workspaces.map((w) => ({ name: w.name, slug: w.slug, role: w.role, logo: logoUrl(w.logo_path) }));
-  const me = { full_name: shell.me?.name ?? null, email: shell.me?.email ?? user?.email ?? "", avatar_path: shell.me?.avatar_path ?? null, avatar_url: shell.me?.avatar_url ?? null };
+  // shell_context has the name and photo from migration 20261130190000; before it, read the profile.
+  const [profile, oldCredits] = shell.me
+    ? [null, null]
+    : await Promise.all([myProfile(), supabase.rpc("credit_balance", { ws: current.id }).then((r) => (r.error ? null : Number(r.data)))]);
+  const credits = typeof shell.credits === "number" ? shell.credits : oldCredits;
+  const me = shell.me
+    ? { full_name: shell.me.name, email: shell.me.email, avatar_path: shell.me.avatar_path, avatar_url: shell.me.avatar_url }
+    : { full_name: profile?.full_name ?? null, email: profile?.email ?? user?.email ?? "", avatar_path: profile?.avatar_path ?? null, avatar_url: profile?.avatar_url ?? null };
   const theme: Theme = isTheme(shell.me?.theme) ? shell.me.theme : "system";
   const cookieTheme = jar.get(THEME_COOKIE)?.value ?? "system";
 
@@ -70,7 +78,7 @@ export async function Sidebar({ params }: { params: Promise<{ slug: string }> })
           workspaces={withLogos.map((w) => ({ name: w.name, slug: w.slug, logo: w.logo }))}
         />
       }
-      footer={<AccountMenu slug={slug} me={me} credits={typeof shell.credits === "number" ? shell.credits : null} showAdmin={showAdmin} />}
+      footer={<AccountMenu slug={slug} me={me} credits={credits} showAdmin={showAdmin} />}
     >
       {cookieTheme !== theme && shell.me ? <ThemeSync theme={theme} /> : null}
       <WorkspaceSwitcher current={withLogos.find((w) => w.slug === slug)!} workspaces={withLogos} />

@@ -185,9 +185,7 @@ function TimeZoneField({ initial, options }: { initial: string; options: TimeZon
               Use this browser&apos;s instead
             </button>
           </>
-        ) : (
-          "Following this browser's time zone. Pick one to use it everywhere."
-        )
+        ) : undefined
       }
       state={auto.state}
       onRetry={() => void auto.retry()}

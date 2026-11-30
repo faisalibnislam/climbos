@@ -141,7 +141,7 @@ async function BillingContent({ params, searchParams }: Props) {
   return (
     <>
       <SettingsHeader
-        title="Billing"
+        title="Billing & credits"
         subtitle="Your plan, your credits and how you pay."
       />
       <div className="flex flex-col gap-6 p-6">
