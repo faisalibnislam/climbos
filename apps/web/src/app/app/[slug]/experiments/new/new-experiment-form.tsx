@@ -65,8 +65,8 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
     <form {...form} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
       <input type="hidden" name="slug" value={slug} />
       <div className="flex flex-col gap-6">
-        <Card className="flex flex-col gap-4 p-5">
-          <h2 className="text-[15px]">The idea</h2>
+        <Card className="flex flex-col gap-4 p-4">
+          <h2 className="text-section-title">The idea</h2>
           <Field label="Name">
             <input name="name" required maxLength={200} placeholder="Shorter quote form" className={inputClass} />
           </Field>
@@ -102,8 +102,8 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
           </div>
         </Card>
 
-        <Card className="flex flex-col gap-4 p-5">
-          <h2 className="text-[15px]">What decides it</h2>
+        <Card className="flex flex-col gap-4 p-4">
+          <h2 className="text-section-title">What decides it</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Metric">
               <input name="metric_name" required maxLength={120} placeholder="Quote requests" className={inputClass} />
@@ -137,29 +137,29 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
           </div>
         </Card>
 
-        <Card className="flex flex-col gap-3 p-5">
+        <Card className="flex flex-col gap-3 p-4">
           <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-1.5 text-[15px]">
+            <h2 className="flex items-center gap-1.5 text-section-title">
               Versions
               <InfoTip>Version A is what happens today (the &quot;control&quot;). Every other version is a change you want to try against it.</InfoTip>
             </h2>
-            <span className={`tnum text-xs ${Math.abs(totalWeight - 100) > 0.5 ? "text-amber" : "text-fg-2"}`}>Traffic split {Math.round(totalWeight * 10) / 10}%</span>
+            <span className={`tnum text-meta ${Math.abs(totalWeight - 100) > 0.5 ? "text-amber" : "text-fg-2"}`}>Traffic split {Math.round(totalWeight * 10) / 10}%</span>
           </div>
-          <p className="text-xs text-fg-2">Version A is what happens today. Traffic shares are scaled to add up to 100%.</p>
+          <p className="text-meta text-fg-2">Version A is what happens today. Traffic shares are scaled to add up to 100%.</p>
           {versions.map((v, i) => (
             <div key={v.id} className="flex items-center gap-2">
-              <span className="tnum w-5 text-xs text-fg-2">{i === 0 ? "A" : String.fromCharCode(65 + i)}</span>
+              <span className="tnum w-5 text-meta text-fg-2">{i === 0 ? "A" : String.fromCharCode(65 + i)}</span>
               <input name="variation_name" value={v.name} onChange={(e) => update(v.id, { name: e.target.value })} required maxLength={120} placeholder={i === 0 ? "Current version" : "What's different"} className={inputClass} />
               <div className="relative w-24 shrink-0">
                 <input name="variation_weight" value={v.weight} onChange={(e) => update(v.id, { weight: e.target.value })} inputMode="decimal" aria-label="Share of traffic" className={`${inputClass} pr-6 text-right`} />
-                <span className="pointer-events-none absolute right-2.5 top-2 text-xs text-fg-2">%</span>
+                <span className="pointer-events-none absolute right-2.5 top-2 text-meta text-fg-2">%</span>
               </div>
               <button
                 type="button"
                 aria-label="Remove version"
                 disabled={versions.length <= 2}
                 onClick={() => setVersions((vs) => evenSplit(vs.filter((x) => x.id !== v.id)))}
-                className="grid size-8 shrink-0 place-items-center rounded-md text-fg-3 hover:bg-hover hover:text-fg disabled:opacity-30"
+                className="grid size-8 shrink-0 place-items-center rounded-control text-fg-3 hover:bg-hover hover:text-fg disabled:opacity-45"
               >
                 <IconX />
               </button>
@@ -176,8 +176,8 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
       </div>
 
       <div className="flex flex-col gap-4 lg:sticky lg:top-6 lg:self-start">
-        <Card className="flex flex-col gap-4 p-5">
-          <h2 className="flex items-center gap-1.5 text-[15px]">
+        <Card className="flex flex-col gap-4 p-4">
+          <h2 className="flex items-center gap-1.5 text-section-title">
             How much data it needs
             <InfoTip side="bottom">
               Smaller changes need more visitors to spot. &quot;Smallest change&quot; is the lift you care about; &quot;Chance to spot it&quot; is how sure you want to be of seeing it if it&apos;s there; &quot;False alarm&quot; is the risk of calling a winner that isn&apos;t one.
@@ -205,12 +205,12 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
               <input name="alpha" value={alpha} onChange={(e) => setAlpha(e.target.value)} inputMode="decimal" className={inputClass} />
             </Field>
           </div>
-          <div className="rounded-md border border-line bg-surface-2 p-3" aria-live="polite">
+          <div className="rounded-control border border-line bg-surface-2 p-3" aria-live="polite">
             {plan ? (
               <>
-                <p className="figure text-2xl">{plan.perVariation.toLocaleString("en-GB")}</p>
-                <p className="text-xs text-fg-2">{unit || "units"} per version, {plan.total.toLocaleString("en-GB")} in all</p>
-                <p className="mt-2 text-[13px]">
+                <p className="figure text-figure">{plan.perVariation.toLocaleString("en-GB")}</p>
+                <p className="text-meta text-fg-2">{unit || "units"} per version, {plan.total.toLocaleString("en-GB")} in all</p>
+                <p className="mt-2 text-ui">
                   {days != null ? (
                     <>About <span className="font-medium">{days} days</span> at {Number(daily).toLocaleString("en-GB")} a day{plan.days != null && plan.days < 7 ? " (a full week at least, to cover weekdays and weekends)" : ""}.</>
                   ) : (
@@ -218,24 +218,24 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
                   )}
                 </p>
                 {days != null && days > 90 ? (
-                  <p className="mt-2 text-xs text-amber">
+                  <p className="mt-2 text-meta text-amber">
                     That&apos;s a long time. Test a bigger change, pick a metric that happens more often, or run it as a before-and-after comparison instead.
                     {monthLift ? ` In four weeks your traffic can only detect a lift of about ${Math.round(monthLift * 100)}%.` : ""}
                   </p>
                 ) : null}
               </>
             ) : (
-              <p className="text-xs text-fg-2">{planned.error ?? "Enter today's rate and the change you'd want to detect."}</p>
+              <p className="text-meta text-fg-2">{planned.error ?? "Enter today's rate and the change you'd want to detect."}</p>
             )}
           </div>
         </Card>
-        <Card className="flex flex-col gap-3 p-5">
+        <Card className="flex flex-col gap-3 p-4">
           <Field label="Decision rule" hint="Left blank, climbOS writes it from the plan above. It can't change once the experiment starts.">
             <textarea name="decision_rule" maxLength={2000} placeholder="Use the shorter form only if it clearly beats the current one once all the data is in." className={textareaClass} />
           </Field>
           <ErrorText>{state?.error}</ErrorText>
           <SubmitButton>Save as draft</SubmitButton>
-          <p className="text-xs text-fg-2">Starting it needs an approval from an owner or editor.</p>
+          <p className="text-meta text-fg-2">Starting it needs an approval from an owner or editor.</p>
         </Card>
       </div>
     </form>

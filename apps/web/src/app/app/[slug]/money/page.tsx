@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { compare, compute, ltvWindow, METRIC_PACKS, METRICS, series, type BusinessModel, type Grain } from "@climbos/metrics";
-import { ButtonLink, Card, EmptyState, Eyebrow, Pill, Tooltip, segmentActiveClass, segmentItemClass, segmentListClass } from "@/components/ui";
-import { IconArrowRight, IconCoins } from "@/components/icons";
-import { LineChart } from "@/components/charts";
+import { Banner, ButtonLink, Card, DataTable, Disclosure, EmptyState, InfoTip, PageBody, PageHeader, PageSkeleton, Pill, Section, SegmentedLinks, Stat, StatGrid, Tooltip, type Column } from "@/components/ui";
+import { IconCoins } from "@/components/icons";
+import { CHART, ChartLegend, LineChart } from "@/components/charts";
 import { createClient } from "@/lib/supabase/server";
+import { must } from "@/lib/supabase/must";
 import { workspaceBySlug } from "@/lib/workspaces";
 import {
   formatChange,
@@ -21,7 +21,6 @@ import {
   shiftDay,
   type CommerceSettings,
 } from "@/lib/money";
-import { PageHeader, PageSkeleton } from "../page-header";
 import { SyncControls } from "./connect-form";
 import { ConnectSources } from "./connect-sources";
 import { commerceAvailability } from "@/lib/commerce-connect";
@@ -48,7 +47,7 @@ const CONNECT_ERRORS: Record<string, string> = {
 
 export default function Money(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton tiles={4} rows={0} />}>
       <MoneyContent {...props} />
     </Suspense>
   );
@@ -77,12 +76,14 @@ async function MoneyContent({ params, searchParams }: Props) {
   const longSince = ltvWindow(previous.to).from;
 
   const supabase = await createClient();
-  const [{ data: conns }, { data: profile }, rawFacts] = await Promise.all([
+  const [connsRes, profileRes, rawFacts] = await Promise.all([
     supabase.from("connections").select("id, provider, account_label, settings, status, last_synced_at, last_error").eq("workspace_id", ws.id).order("created_at"),
     supabase.from("business_profiles").select("business_model").eq("workspace_id", ws.id).maybeSingle(),
     loadFacts(supabase, ws.id, since, { until: to, long: { since: longSince, metrics: LTV_METRICS } }),
   ]);
-  const commerce = (conns ?? []).filter((c) => isCommerceProvider(c.provider));
+  const conns = must(connsRes, "connections") ?? [];
+  const profile = must(profileRes, "business profile");
+  const commerce = conns.filter((c) => isCommerceProvider(c.provider));
   const available = commerceAvailability();
   const storeReady = available.shopify || available.woocommerce || available.stripe;
   const { facts, dropped } = preferCommerce(rawFacts);
@@ -107,125 +108,147 @@ async function MoneyContent({ params, searchParams }: Props) {
   }
   if (hasCommerceFacts) honesty.push("climbOS reads 12 months of orders, so a customer whose last order before that was longer ago counts as new.");
 
+  // Only the numbers that have data get a tile; the first four are the headline.
+  const results = pack.map((id) => ({ id, def: METRICS[id], res: compute(id, facts, current), cmp: compare(id, facts, current, previous) }));
+  const shown = results.filter((r) => r.res.value !== null);
+  const headline = shown.slice(0, 4);
+  const more = shown.slice(4);
+  const missing = results.filter((r) => r.res.value === null);
+  const missingFacts = [...new Set(missing.flatMap((r) => r.res.missing))];
+  const periodName = period === 365 ? "12 months" : `${period} days`;
+  const delta = (r: (typeof results)[number]) =>
+    r.cmp.change === null ? undefined : { label: formatChange(r.cmp.change), tone: (r.cmp.better === null ? "neutral" : r.cmp.better ? "good" : "bad") as "good" | "bad" | "neutral" };
+
+  const sources =
+    !storeReady && !commerce.length ? null : (
+      <Section card flush title={commerce.length ? "Sources" : "Connect your store or payments"} description={commerce.length ? undefined : "climbOS only reads. It never changes anything in your store, and you can disconnect at any time."}>
+        <div className="flex flex-col divide-y divide-line">
+          {commerce.map((c) => {
+            const st = c.settings as CommerceSettings;
+            return (
+              <div key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3">
+                <span className="grid size-9 shrink-0 place-items-center rounded-control border border-line bg-surface-2 text-fg-3"><IconCoins /></span>
+                <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
+                  <p className="flex flex-wrap items-center gap-2 text-ui font-medium">
+                    {PROVIDER_LABELS[c.provider as keyof typeof PROVIDER_LABELS]}, {c.account_label}
+                    <Pill tone={c.status === "connected" ? "good" : "bad"}>{c.status === "connected" ? "Connected" : "Needs attention"}</Pill>
+                  </p>
+                  <p className="text-meta text-fg-2">
+                    {st.sync ? `Synced ${formatDateTime(st.sync.at)}: ${st.sync.orders.toLocaleString("en-GB")} orders, ${st.sync.products.toLocaleString("en-GB")} products.` : "Not synced yet."}
+                  </p>
+                  {c.status !== "connected" && c.last_error ? <p className="text-meta text-red">{c.last_error}</p> : null}
+                </div>
+                {canEdit ? <SyncControls slug={slug} id={c.id} canSync={c.status !== "revoked"} primary={!st.sync} /> : null}
+              </div>
+            );
+          })}
+          <div className="p-4">
+            {canEdit ? (
+              <ConnectSources slug={slug} available={available} />
+            ) : (
+              <p className="text-ui text-fg-2">{commerce.length ? "Owners and editors can connect or sync sources." : "Nothing is connected yet. Ask an owner or editor to connect your store."}</p>
+            )}
+          </div>
+        </div>
+      </Section>
+    );
+
   return (
     <>
       <PageHeader
         title="Money"
-        subtitle="Sales, margins and products from your store or payments, read-only."
+        description="Sales, margins and products from your store."
         actions={
-          <nav aria-label="Period" className={segmentListClass}>
-            {PERIODS.map((p) => (
-              <Link
-                key={p}
-                href={`/app/${slug}/money?period=${p}`}
-                aria-current={p === period ? "page" : undefined}
-                className={`${segmentItemClass} ${p === period ? segmentActiveClass : ""}`}
-              >
-                {p === 365 ? "12 months" : `${p} days`}
-              </Link>
-            ))}
-          </nav>
+          facts.length ? (
+            <SegmentedLinks
+              aria-label="Period"
+              items={PERIODS.map((p) => ({ href: `/app/${slug}/money?period=${p}`, label: p === 365 ? "12 months" : `${p} days`, active: p === period }))}
+            />
+          ) : null
         }
       />
-      <div className="flex flex-col gap-6 p-6">
-        {connectError ? <p role="alert" className="rounded-md bg-red-soft px-3 py-2 text-[13px] text-red">{connectError}</p> : null}
-        {justConnected ? <p className="rounded-md bg-lime-soft px-3 py-2 text-[13px] text-sage">{justConnected} connected. Now sync the last 12 months.</p> : null}
-        {!storeReady && !commerce.length ? (
-          <StoreComingSoon />
-        ) : (
-          <Card className="flex flex-col divide-y divide-line">
-            {commerce.map((c) => {
-              const s = c.settings as CommerceSettings;
-              return (
-                <div key={c.id} className="flex flex-wrap items-center gap-4 p-4">
-                  <span className="grid size-9 place-items-center rounded-md border border-line bg-surface-2"><IconCoins /></span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[13px] font-medium">{PROVIDER_LABELS[c.provider as keyof typeof PROVIDER_LABELS]} · {c.account_label}</p>
-                    <p className="text-xs text-fg-2">
-                      {s.sync
-                        ? `Synced ${formatDateTime(s.sync.at)} · ${s.sync.orders.toLocaleString("en-GB")} orders, ${s.sync.products.toLocaleString("en-GB")} products, ${s.sync.customers.toLocaleString("en-GB")} customers${s.currency ? ` · ${s.currency}` : ""}`
-                        : "Not synced yet"}
-                    </p>
-                    {c.status !== "connected" && c.last_error ? <p className="mt-1 text-xs text-red">{c.last_error}</p> : null}
-                  </div>
-                  <Pill tone={c.status === "connected" ? "good" : "bad"}>{c.status === "connected" ? "Connected" : "Needs attention"}</Pill>
-                  {canEdit ? <SyncControls slug={slug} id={c.id} canSync={c.status !== "revoked"} /> : null}
-                </div>
-              );
-            })}
-            <div className="p-4">
-              {canEdit ? (
-                <ConnectSources slug={slug} available={available} />
-              ) : (
-                <p className="text-xs text-fg-2">{commerce.length ? "Only owners and editors can connect or sync sources." : "No store or Stripe account is connected yet. Ask an owner or editor to connect one."}</p>
-              )}
-            </div>
-          </Card>
-        )}
+      <PageBody width="dashboard">
+        {connectError ? <Banner tone="bad">{connectError}</Banner> : null}
+        {justConnected ? <Banner tone="good">{justConnected} is connected. Sync it to read the last 12 months.</Banner> : null}
 
-        {!facts.length ? (
-          !storeReady && !commerce.length ? null : (
-            <EmptyState
-              icon={<IconCoins />}
-              title="No money numbers yet"
-              body="Connect your store or payments above, then sync. climbOS reads the last 12 months of orders, products and customers and never changes anything."
-            />
-          )
+        {!storeReady && !commerce.length && !facts.length ? (
+          <StoreComingSoon />
+        ) : !facts.length ? (
+          <>
+            {commerce.length ? (
+              <Card>
+                <EmptyState icon={<IconCoins />} title="No money numbers yet" body="Sync your store below. climbOS reads the last 12 months of orders, products and customers." />
+              </Card>
+            ) : null}
+            {sources}
+          </>
         ) : (
           <>
-            <section className="flex flex-col gap-3">
-              <Eyebrow>{labelFor(model, true)} numbers · last {period === 365 ? "12 months" : `${period} days`} vs the {period === 365 ? "12 months" : `${period} days`} before</Eyebrow>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {pack.map((id) => {
-                  const def = METRICS[id];
-                  const res = compute(id, facts, current);
-                  const cmp = compare(id, facts, current, previous);
-                  return (
-                    <Card key={id} interactive className="flex flex-col gap-2 p-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <Tooltip content={def.description}>
-                          <span className="text-xs text-fg-2">{def.label}</span>
-                        </Tooltip>
-                        {cmp.change !== null ? <Pill tone={cmp.better === null ? "neutral" : cmp.better ? "good" : "bad"}>{formatChange(cmp.change)}</Pill> : null}
-                      </div>
-                      <span className={`figure text-[26px] leading-none ${res.value === null ? "text-fg-2" : ""}`}>{formatValue(res.value, def.unit, currency, true)}</span>
-                      {res.value === null ? (
-                        <p className="text-xs text-fg-2">{needsText(res.missing)}</p>
-                      ) : firstNote(res.notes) ? (
-                        <p className="text-xs text-fg-2">{firstNote(res.notes)}</p>
-                      ) : cmp.previous !== null ? (
-                        <p className="text-xs text-fg-2">Was {formatValue(cmp.previous, def.unit, currency, true)}</p>
-                      ) : null}
-                    </Card>
-                  );
-                })}
-              </div>
-            </section>
+            <Section title={`${labelFor(model, true)} numbers`} description={`Last ${periodName}, against the ${periodName} before.`}>
+              <StatGrid count={headline.length}>
+                {headline.map((r) => (
+                  <Stat
+                    key={r.id}
+                    label={
+                      <Tooltip content={r.def.description}>
+                        <span>{r.def.label}</span>
+                      </Tooltip>
+                    }
+                    value={formatValue(r.res.value, r.def.unit, currency, true)}
+                    delta={delta(r)}
+                  />
+                ))}
+              </StatGrid>
+              {more.length ? (
+                <DataTable
+                  caption="More numbers"
+                  rows={more}
+                  rowKey={(r) => r.id}
+                  columns={[
+                    { key: "metric", header: "Number", cell: (r) => <Tooltip content={r.def.description}><span className="font-medium">{r.def.label}</span></Tooltip> },
+                    { key: "value", header: `Last ${periodName}`, align: "right", cell: (r) => <span className="tnum">{formatValue(r.res.value, r.def.unit, currency, true)}</span> },
+                    { key: "before", header: "Before", align: "right", priority: 2, cell: (r) => (r.cmp.previous === null ? null : <span className="tnum">{formatValue(r.cmp.previous, r.def.unit, currency, true)}</span>) },
+                    { key: "change", header: "Change", align: "right", cell: (r) => { const d = delta(r); return d ? <Pill tone={d.tone}>{d.label}</Pill> : null; } },
+                  ]}
+                />
+              ) : null}
+              {missing.length ? (
+                <Banner tone="neutral">
+                  {storeReady || commerce.length
+                    ? `${missing.length} more number${missing.length === 1 ? "" : "s"}, such as ${missing.slice(0, 2).map((r) => r.def.label.toLowerCase()).join(" and ")}, show once climbOS has ${needsText(missingFacts).replace(/^Needs /, "")}.`
+                    : "Store connections are coming soon. They add sales, margins and repeat buying here."}
+                </Banner>
+              ) : null}
+            </Section>
 
-            <RevenueChart facts={facts} current={current} previous={previous} grain={GRAIN[period]} format={fmt} />
+            {/* Without a store nothing reports sales, so there's no chart to show yet. */}
+            {commerce.length || facts.some((f) => f.metric === "revenue" && f.value !== 0) ? (
+              <RevenueChart facts={facts} current={current} previous={previous} grain={GRAIN[period]} format={fmt} />
+            ) : null}
 
             {commerce.map((c) => {
-              const s = c.settings as CommerceSettings;
-              return s.insights ? <Insights key={c.id} name={PROVIDER_LABELS[c.provider as keyof typeof PROVIDER_LABELS]} s={s} /> : null;
+              const st = c.settings as CommerceSettings;
+              return st.insights ? <Insights key={c.id} name={PROVIDER_LABELS[c.provider as keyof typeof PROVIDER_LABELS]} s={st} /> : null;
             })}
 
-            <Card className="flex flex-col gap-2 p-4">
-              <h2 className="text-[13px] font-medium">How these numbers are worked out</h2>
-              <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-fg-2">
-                {[...honesty, ...packNotes(pack, facts, current)].map((n) => <li key={n}>{n}</li>)}
-              </ul>
+            <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <p className="text-ui font-medium">Where is this heading?</p>
+                <p className="text-meta text-fg-2">Forecast revenue, orders or visits, and try what-if changes.</p>
+              </div>
+              <ButtonLink href={`/app/${slug}/forecast`} variant="secondary">Open Forecast</ButtonLink>
             </Card>
 
-            <Card interactive className="flex items-center justify-between gap-3 p-4">
-              <div>
-                <p className="text-[13px] font-medium">Where is this heading?</p>
-                <p className="text-xs text-fg-2">Forecast revenue, orders or visits, and try what-if scenarios.</p>
-              </div>
-              <ButtonLink href={`/app/${slug}/forecast`} variant="secondary">Forecast <IconArrowRight /></ButtonLink>
-            </Card>
+            {sources}
+
+            <Disclosure summary={<span className="text-ui font-medium">How these numbers are worked out</span>} className="rounded-card border border-line p-4" panelClassName="pt-2">
+              <ul className="flex list-disc flex-col gap-1 pl-4 text-meta text-fg-2">
+                {[...honesty, ...packNotes(pack, facts, current)].map((n) => <li key={n}>{n}</li>)}
+              </ul>
+            </Disclosure>
           </>
         )}
-      </div>
+      </PageBody>
     </>
   );
 }
@@ -242,8 +265,6 @@ function labelFor(model: BusinessModel, title = false): string {
   const s = l[model];
   return title ? s[0]!.toUpperCase() + s.slice(1) : s;
 }
-
-const firstNote = (notes: string[]) => notes.map(plainNote).find((n): n is string => !!n) ?? null;
 
 /** Every distinct note and gap from the pack's metrics, said once. */
 function packNotes(pack: (keyof typeof METRICS)[], facts: Parameters<typeof compute>[1], range: { from: string; to: string }): string[] {
@@ -262,106 +283,135 @@ function packNotes(pack: (keyof typeof METRICS)[], facts: Parameters<typeof comp
 function RevenueChart({ facts, current, previous, grain, format }: { facts: Parameters<typeof compute>[1]; current: { from: string; to: string }; previous: { from: string; to: string }; grain: Grain; format: (v: number) => string }) {
   const cur = series("revenue", facts, current, grain);
   const prev = series("revenue", facts, previous, grain);
-  if (!cur.some((p) => p.value !== null)) return null;
   const total = compute("revenue", facts, current).value;
   return (
-    <Card className="flex flex-col gap-3 p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-[13px] font-medium">Revenue by {grain}</h2>
-        <span className="flex items-center gap-3 text-xs text-fg-2">
-          <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded bg-leaf" />This period{total !== null ? ` · ${format(total)}` : ""}</span>
-          <span className="flex items-center gap-1.5"><span className="w-4 border-t border-dashed border-fg-3" />Period before</span>
-        </span>
-      </div>
+    <Section
+      card
+      title={`Revenue by ${grain}`}
+      description={total !== null && total !== 0 ? `${format(total)} in this period.` : undefined}
+      actions={
+        <ChartLegend
+          items={[
+            { label: "This period", colour: CHART.line },
+            { label: "Period before", colour: CHART.comparison, kind: "dashed" },
+          ]}
+        />
+      }
+    >
       <LineChart
         periods={cur.map((p) => p.period)}
-        values={cur.map((p) => p.value ?? 0)}
+        values={cur.map((p) => p.value)}
         previous={prev.slice(-cur.length).map((p) => p.value)}
         format={format}
-        label="Revenue over time"
+        integer
+        grain={grain === "week" ? "week" : grain === "month" ? "month" : "day"}
+        label="Revenue over time, this period against the one before"
+        empty="No sales in this period yet."
       />
-    </Card>
+    </Section>
   );
 }
 
-function Table({ title, empty, head, rows }: { title: string; empty: string; head: string[]; rows: ReactNode[][] }) {
+function ProductTable<R>({ title, empty, rows, columns }: { title: string; empty: string; rows: R[]; columns: Column<R>[] }) {
   return (
-    <Card className="flex flex-col p-4">
-      <h3 className="mb-2 text-[13px] font-medium">{title}</h3>
-      {rows.length ? (
-        <table className="w-full text-left text-xs">
-          <thead className="text-fg-3">
-            <tr>{head.map((h, i) => <th key={h} className={`pb-1.5 font-normal ${i ? "text-right" : ""}`}>{h}</th>)}</tr>
-          </thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={i} className="border-t border-line hover:bg-hover">
-                {r.map((c, j) => <td key={j} className={`py-1.5 ${j ? "figure text-right" : "max-w-56 truncate pr-2"}`}>{c}</td>)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="text-xs text-fg-2">{empty}</p>
-      )}
-    </Card>
+    <Section title={title}>
+      <DataTable caption={title} rows={rows} rowKey={(r) => String((r as { title?: string }).title ?? JSON.stringify(r))} columns={columns} empty={<p className="px-4 py-6 text-center text-ui text-fg-2">{empty}</p>} />
+    </Section>
   );
 }
 
 function Insights({ name, s }: { name: string; s: CommerceSettings }) {
   const i = s.insights!;
   const cur = i.currency ?? s.currency ?? null;
-  const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
+  const pct = (v: number | null) => (v === null ? null : `${Math.round(v * 100)}%`);
   const days = s.insightsWindow ? Math.round((Date.parse(s.insightsWindow.to) - Date.parse(s.insightsWindow.from)) / 86_400_000) + 1 : 90;
+  const facts = [
+    { label: "Average order", value: i.aov === null ? null : formatMoney(i.aov, cur) },
+    { label: "Repeat buyers", value: pct(i.repeatRate) },
+    ...(s.sync?.repeatCustomers != null ? [{ label: "Customers with 2 or more orders", value: pct(s.sync.repeatCustomers) }] : []),
+  ];
+  const num = (v: string | null) => (v === null ? null : <span className="tnum">{v}</span>);
   return (
-    <section className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <Eyebrow>{name} products · last {days} days, as of the last sync</Eyebrow>
-        <span className="flex gap-3 text-xs text-fg-2">
-          <span>Average order <span className="figure text-fg">{i.aov === null ? "—" : formatMoney(i.aov, cur)}</span></span>
-          <span>Repeat buyers <span className="figure text-fg">{pct(i.repeatRate)}</span></span>
-          {s.sync?.repeatCustomers != null ? <span>Customers with 2+ orders <span className="figure text-fg">{pct(s.sync.repeatCustomers)}</span></span> : null}
-        </span>
-      </div>
-      <div className="grid gap-3 lg:grid-cols-2">
-        <Table
+    <Section title={`${name} products`} description={`Last ${days} days, as of the last sync.`}>
+      <StatGrid count={facts.length}>
+        {facts.map((f) => <Stat key={f.label} label={f.label} value={f.value ?? "-"} />)}
+      </StatGrid>
+      <div className="grid gap-section lg:grid-cols-2">
+        <ProductTable
           title="Top products"
           empty="No sales in this window."
-          head={["Product", "Units", "Revenue", "Margin"]}
-          rows={i.bestSellers.map((p) => [p.title, p.units.toLocaleString("en-GB"), formatMoney(p.revenue, cur), pct(p.margin)])}
+          rows={i.bestSellers}
+          columns={[
+            { key: "p", header: "Product", cell: (p) => <span className="line-clamp-2">{p.title}</span> },
+            { key: "u", header: "Units", align: "right", priority: 2, cell: (p) => num(p.units.toLocaleString("en-GB")) },
+            { key: "r", header: "Revenue", align: "right", cell: (p) => num(formatMoney(p.revenue, cur)) },
+            { key: "m", header: "Margin", align: "right", cell: (p) => num(pct(p.margin)) },
+          ]}
         />
-        <Table
+        <ProductTable
           title="Lowest margins"
           empty="No sales in this window."
-          head={["Product", "Revenue", "Gross profit", "Margin"]}
-          rows={i.marginByProduct.map((p) => [p.title, formatMoney(p.revenue, cur), p.grossProfit === null ? "—" : formatMoney(p.grossProfit, cur), pct(p.marginPct)])}
+          rows={i.marginByProduct}
+          columns={[
+            { key: "p", header: "Product", cell: (p) => <span className="line-clamp-2">{p.title}</span> },
+            { key: "r", header: "Revenue", align: "right", priority: 2, cell: (p) => num(formatMoney(p.revenue, cur)) },
+            { key: "g", header: "Gross profit", align: "right", cell: (p) => num(p.grossProfit === null ? null : formatMoney(p.grossProfit, cur)) },
+            { key: "m", header: "Margin", align: "right", cell: (p) => num(pct(p.marginPct)) },
+          ]}
         />
-        <Table
+        <ProductTable
           title="Bought together"
-          empty="No pair of products was bought together in 3 or more orders yet."
-          head={["Pair", "Orders", "Lift"]}
-          rows={i.boughtTogether.map((p) => [`${p.titleA} + ${p.titleB}`, String(p.orders), `${p.lift.toFixed(1)}x`])}
+          empty="No two products were bought together in 3 or more orders yet."
+          rows={i.boughtTogether}
+          columns={[
+            { key: "p", header: "Pair", cell: (p) => <span className="line-clamp-2">{p.titleA} and {p.titleB}</span> },
+            { key: "o", header: "Orders", align: "right", cell: (p) => num(String(p.orders)) },
+            {
+              key: "l",
+              header: (
+                <span className="inline-flex items-center gap-1">
+                  Lift <InfoTip label="What lift means">How much more often the two sell together than chance would suggest.</InfoTip>
+                </span>
+              ),
+              align: "right",
+              cell: (p) => num(`${p.lift.toFixed(1)}x`),
+            },
+          ]}
         />
-        <Table
+        <ProductTable
           title="Slow movers"
           empty="Every active product sold in the last 30 days."
-          head={["Product", "Days since sale", "Stock"]}
-          rows={i.slowMovers.map((p) => [p.title, p.daysSinceLastSale === null ? "Never sold" : String(p.daysSinceLastSale), p.inventory === null ? "—" : p.inventory.toLocaleString("en-GB")])}
+          rows={i.slowMovers}
+          columns={[
+            { key: "p", header: "Product", cell: (p) => <span className="line-clamp-2">{p.title}</span> },
+            { key: "d", header: "Days since sale", align: "right", cell: (p) => (p.daysSinceLastSale === null ? "Never sold" : num(String(p.daysSinceLastSale))) },
+            { key: "s", header: "Stock", align: "right", priority: 2, cell: (p) => num(p.inventory === null ? null : p.inventory.toLocaleString("en-GB")) },
+          ]}
         />
-        <Table
+        <ProductTable
           title="Refund rate"
           empty="No refunds in this window."
-          head={["Product", "Orders refunded"]}
-          rows={i.refundsByProduct.map((p) => [p.title, pct(p.refundRate)])}
+          rows={i.refundsByProduct}
+          columns={[
+            { key: "p", header: "Product", cell: (p) => <span className="line-clamp-2">{p.title}</span> },
+            {
+              key: "r",
+              header: (
+                <span className="inline-flex items-center gap-1">
+                  Orders refunded <InfoTip label="How refunds count">Refunds are per order, so a refund counts against every product in it.</InfoTip>
+                </span>
+              ),
+              align: "right",
+              cell: (p) => num(pct(p.refundRate)),
+            },
+          ]}
         />
         {i.notes.length ? (
-          <Card className="flex flex-col gap-2 p-4">
-            <h3 className="text-[13px] font-medium">Notes</h3>
-            <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-fg-2">{i.notes.map((n) => <li key={n}>{n}</li>)}</ul>
-            <p className="text-xs text-fg-2">Lift shows how much more often two products sell together than chance would suggest. Refunds are per order, so a refund counts against every product in it.</p>
-          </Card>
+          <Section card title="Notes">
+            <ul className="flex list-disc flex-col gap-1 pl-4 text-meta text-fg-2">{i.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+          </Section>
         ) : null}
       </div>
-    </section>
+    </Section>
   );
 }

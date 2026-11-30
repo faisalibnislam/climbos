@@ -59,6 +59,8 @@ const AUTHENTICATED = [
   "save_playbook_page_draft",
   // Grow pages: totals in the database (20261201010000).
   "ad_campaign_days", "ad_campaign_totals", "partner_totals",
+  // Understand pages: experiment totals in SQL (20261201011000).
+  "experiment_totals", "experiment_unit_totals",
   // Outreach engine (20261130260000 onwards).
   "add_outreach_people", "create_outreach_campaign", "outreach_mailbox_daily_max", "outreach_settings_problem",
   "remove_outreach_mailbox", "set_outreach_campaign_paused", "update_outreach_mailbox",

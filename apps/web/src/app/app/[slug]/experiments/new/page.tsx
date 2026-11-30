@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
-import { PageSkeleton } from "../../page-header";
+import { PageBody, PageHeader, PageSkeleton } from "@/components/ui";
 import { latestOpenPlanItems } from "../../plan/latest-items";
 import { NewExperimentForm } from "./new-experiment-form";
 
@@ -26,13 +25,15 @@ async function NewExperimentContent({ params }: { params: Promise<{ slug: string
   const items = await latestOpenPlanItems(supabase, ws.id, 40);
 
   return (
-    <div className="flex flex-col gap-6 p-6">
-      <div>
-        <Link href={`/app/${slug}/experiments`} className="text-xs text-fg-3 hover:text-fg">Experiments /</Link>
-        <h1 className="text-xl tracking-tight">Plan an experiment</h1>
-        <p className="text-[13px] text-fg-2">Decide what you&apos;re testing, what counts as a win and how long to run it.</p>
-      </div>
-      <NewExperimentForm slug={slug} planItems={items.map((i) => ({ id: i.id, title: i.title }))} />
-    </div>
+    <>
+      <PageHeader
+        breadcrumb={[{ label: "Experiments", href: `/app/${slug}/experiments` }]}
+        title="Plan an experiment"
+        description="What you're testing, what counts as a win, and how long to run it."
+      />
+      <PageBody width="dashboard">
+        <NewExperimentForm slug={slug} planItems={items.map((i) => ({ id: i.id, title: i.title }))} />
+      </PageBody>
+    </>
   );
 }

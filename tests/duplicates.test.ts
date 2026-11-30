@@ -204,7 +204,9 @@ describe("merging companies", () => {
     expect(k.enrichment).toEqual({ name: { source: "manual" }, phone: { source: "website" } });
     expect(k.tech).toEqual(["wordpress", "stripe"]);
     expect(k.notes).toBe("Met at the fair\n\nCall after 2pm");
-    expect((k.source as { merged: { id: string }[] }).merged.map((m) => m.id)).toEqual([o1, o2]);
+    // merge_companies lists the merged rows oldest first, ties broken by id; o1 and o2 are
+    // created together, so their order is the random ids' order. Compare as a set.
+    expect((k.source as { merged: { id: string }[] }).merged.map((m) => m.id).sort()).toEqual([o1, o2].sort());
 
     expect((await q<{ company_id: string }>(svc, "select company_id from public.contacts where id = $1", [person]))[0].company_id).toBe(keep);
     expect((await q<{ company_id: string }>(svc, "select company_id from public.deals where id = $1", [deal]))[0].company_id).toBe(keep);
