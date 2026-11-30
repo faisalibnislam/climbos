@@ -1,7 +1,5 @@
-import type { PGlite } from "@electric-sql/pglite";
 import type { LocalDirectory } from "../directory";
-import type { ImportHooks, ImportLog, ImportTask } from "../directory/import";
-import type { DirectoryStore } from "../directory/store";
+import type { ImportLog, ImportTask } from "../directory/import";
 import type { LocalPg } from "../local-supabase/pg";
 import type { RpcOverride } from "../local-supabase/rest";
 import { makeBackupRestoreTask, makeBackupTask } from "./backups";
@@ -11,7 +9,7 @@ import { makeRecleanTask, makeReimportTask } from "./imports";
 import type { DataJobKind } from "./jobs";
 import { makeLicenceRemoveTask, makeRetentionTask } from "./privacy";
 import { dataRpcOverrides, erasureOverrides, type DataRpcDeps } from "./rpc";
-import { sourceRowHooks } from "./source-rows";
+import { syncRuns } from "./runs";
 import { makeClearTempTask, makeCompactTask } from "./storage";
 import { makeEmptyTrashTask, makeRestoreTask, makeTrashTask } from "./trash";
 
@@ -20,8 +18,10 @@ import { makeEmptyTrashTask, makeRestoreTask, makeTrashTask } from "./trash";
 // none of this; the web UI shows it only with CLIMBOS_LOCAL.
 //
 //   permissions.ts  who may manage data (the one place roles are mapped)
-//   source-rows.ts  each dataset's rows as they arrived (import hooks)
-//   diff.ts         re-import by row hash, re-clean
+//   runs.ts         each dataset's import history (data_import_runs), row hashes
+//   diff.ts         re-import by row hash, re-clean, on the merged-records
+//                   layer (directory/merged.ts): added rows through the
+//                   Directory's import, removed rows recomputed
 //   trash.ts        30-day trash with restore
 //   backups.ts      local snapshots and restores (R2 hook)
 //   exports.ts      filtered exports
@@ -32,16 +32,32 @@ import { makeEmptyTrashTask, makeRestoreTask, makeTrashTask } from "./trash";
 
 export { HOUSEKEEPING_CRON };
 
-/** The import hooks to pass to openLocalDirectory (keeps each dataset's source rows). */
-export const dataImportHooks = (db: PGlite) => (store: DirectoryStore): ImportHooks => sourceRowHooks(db, store);
-
 export type LocalData = {
   rpc: Map<string, RpcOverride>;
   tasks: Record<DataJobKind | "data_housekeeping", ImportTask | (() => Promise<void>)>;
   crontab: string[];
+  close(): void;
 };
 
-export function openLocalData(opts: {
+/**
+ * Lets directory_jobs hold Admin › Data's data_* kinds: the Directory's own
+ * kind check (directory/index.ts) widened, whatever kinds it lists now.
+ */
+export async function installDataSql(pg: LocalPg): Promise<void> {
+  const def = (
+    await pg.db.query<{ d: string }>(
+      "select pg_get_constraintdef(oid) as d from pg_constraint where conrelid = 'public.directory_jobs'::regclass and conname = 'directory_jobs_kind_check'",
+    )
+  ).rows[0]?.d;
+  if (!def || def.includes("data_")) return;
+  const expr = def.replace(/^CHECK\s*/i, "");
+  await pg.db.exec(`
+    alter table public.directory_jobs drop constraint directory_jobs_kind_check;
+    alter table public.directory_jobs add constraint directory_jobs_kind_check check (${expr} or kind ~ '^data_[a-z_]{1,40}$');
+  `);
+}
+
+export async function openLocalData(opts: {
   pg: LocalPg;
   directory: LocalDirectory;
   dataDir: string;
@@ -52,28 +68,35 @@ export function openLocalData(opts: {
   deviceName?: () => string;
   progressEveryMs?: number;
   chunkBytes?: number;
-}): LocalData {
+  /** How often finished imports are recorded (0: never on a timer, tests). */
+  syncEveryMs?: number;
+}): Promise<LocalData> {
   const { pg, directory, dataDir } = opts;
+  await installDataSql(pg);
   const store = directory.store;
+  const model = directory.model;
   const base = { pg, log: opts.log, progressEveryMs: opts.progressEveryMs };
-  const rpcDeps: DataRpcDeps = { pg, store, dataDir, pgDir: opts.pgDir, connections: directory.connections, downloadsDir: opts.downloadsDir, reveal: opts.reveal, deviceName: opts.deviceName };
+  const rpcDeps: DataRpcDeps = { pg, store, model, dataDir, pgDir: opts.pgDir, connections: directory.connections, downloadsDir: opts.downloadsDir, reveal: opts.reveal, deviceName: opts.deviceName };
   const rpc = dataRpcOverrides(rpcDeps);
   const originalErase = directory.rpc.get("admin_directory_erase");
   if (originalErase) for (const [k, v] of erasureOverrides(rpcDeps, originalErase)) rpc.set(k, v);
   const tasks = {
-    data_reimport: makeReimportTask({ ...base, store, connections: directory.connections, chunkBytes: opts.chunkBytes }),
-    data_reclean: makeRecleanTask({ ...base, store, connections: directory.connections }),
-    data_trash: makeTrashTask({ ...base, store }),
-    data_restore: makeRestoreTask({ ...base, store }),
-    data_empty_trash: makeEmptyTrashTask({ ...base, store }),
-    data_backup: makeBackupTask({ ...base, store, dataDir }),
-    data_backup_restore: makeBackupRestoreTask({ ...base, store, dataDir }),
+    data_reimport: makeReimportTask({ ...base, store, model, importTask: directory.importTask, connections: directory.connections, chunkBytes: opts.chunkBytes }),
+    data_reclean: makeRecleanTask({ ...base, store, model, importTask: directory.importTask, connections: directory.connections, chunkBytes: opts.chunkBytes }),
+    data_trash: makeTrashTask({ ...base, store, model }),
+    data_restore: makeRestoreTask({ ...base, store, model }),
+    data_empty_trash: makeEmptyTrashTask({ ...base, store, model }),
+    data_backup: makeBackupTask({ ...base, store, model, dataDir }),
+    data_backup_restore: makeBackupRestoreTask({ ...base, store, model, dataDir }),
     data_export: makeExportTask({ ...base, store, dataDir }),
-    data_compact: makeCompactTask({ ...base, store, dataDir }),
-    data_clear_temp: makeClearTempTask({ ...base, store, dataDir }),
+    data_compact: makeCompactTask({ ...base, store, model, dataDir }),
+    data_clear_temp: makeClearTempTask({ ...base, store, model, dataDir }),
     data_licence_remove: makeLicenceRemoveTask({ ...base, store }),
     data_retention: makeRetentionTask({ ...base, store }),
     data_housekeeping: makeHousekeepingTask({ pg, store, dataDir }),
   };
-  return { rpc, tasks, crontab: [HOUSEKEEPING_CRON] };
+  // Admin › Directory's imports get their history row (with the file's fingerprint) within seconds of finishing.
+  const timer = opts.syncEveryMs === 0 ? null : setInterval(() => void syncRuns(pg.db, store).catch(() => {}), opts.syncEveryMs ?? 5000);
+  timer?.unref?.();
+  return { rpc, tasks, crontab: [HOUSEKEEPING_CRON], close: () => timer && clearInterval(timer) };
 }

@@ -1,21 +1,25 @@
+import { basename, join } from "node:path";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import { lit, rows, runWithProgress } from "../directory/duck";
 import { left, short } from "../directory/import";
-import { dirBytes, PEOPLE_COLUMN_LIST, type DirectoryStore } from "../directory/store";
+import type { DirectoryModel } from "../directory/merged";
+import { dirBytes, type DirectoryStore } from "../directory/store";
 import type { LocalPg } from "../local-supabase/pg";
 import { audit, makeDataTask, Permanent, type DataJobContext, type DataJobDeps } from "./jobs";
-import { personKey, PERSON_KEY, recordRun, sourceDir } from "./source-rows";
+import { datasetSourceDir, datasetSourceFiles, recordRun } from "./runs";
 
 // The 30-day trash (docs/Plan.md 10.20). Deleting a dataset from Admin › Data
-// first keeps a copy in <directory>/trash/<id>/ (the people it was part of
-// as they were, its source rows, its rejects file and its database rows),
-// then runs the existing directory_delete job. Restoring puts its people
-// back (people still in the directory get the dataset back in their
-// provenance; people removed with it come back with their ids) unless they
-// were erased or suppressed since. Entries go after 30 days (the daily
-// housekeeping empties them); Owners can empty the trash early.
+// first keeps a copy of its source rows (the merged-records layer's, see
+// directory/merged.ts), its rejects file and its database rows in
+// <directory>/trash/<id>/, then runs the Directory's own directory_delete
+// job (which recomputes every merged person that had a value from it).
+// Restoring puts the source rows back and recomputes the people they belong
+// to, so merged records and provenance come back exactly as the rules make
+// them; anyone erased or suppressed since stays out, and a person who came
+// back under the same email or LinkedIn profile in the meantime takes the
+// rows (no duplicate). Entries go after 30 days; Owners can empty the trash
+// early.
 
 export const TRASH_DAYS = 30;
 
@@ -29,6 +33,7 @@ export type TrashEntry = {
   people: number;
   only_here: number;
   shared: number;
+  rows: number;
   bytes: number;
   deleted_by: string | null;
   deleted_at: string;
@@ -82,7 +87,7 @@ export async function deleteImpact(store: DirectoryStore, datasetId: string): Pr
   }
 }
 
-/** Loads the platform suppression list into the temp table supp(value) for filtering restored people. */
+/** Loads the platform suppression list into the temp table supp(value) for filtering people and rows coming back. */
 export async function loadSuppressions(c: DuckDBConnection, pg: LocalPg): Promise<void> {
   const values = (await pg.db.query<{ value: string }>("select value from public.outreach_platform_suppressions")).rows.map((r) => r.value);
   await c.run("create or replace temp table supp (value varchar primary key)");
@@ -92,25 +97,56 @@ export async function loadSuppressions(c: DuckDBConnection, pg: LocalPg): Promis
   }
 }
 
-/** People in `saved` who may come back: not erased (pending) and not on the suppression list (needs loadSuppressions). */
-export function allowedSql(store: DirectoryStore, saved: string): string {
+/** A filter for rows (with `email`) that may come back: not erased and not suppressed (needs loadSuppressions). */
+export function allowedWhere(store: DirectoryStore, alias = "s"): string {
   const erased = store.manifest.pending_erase;
-  return `(select * from ${saved} s where (s.email is null or (s.email not in (select value from supp) and coalesce(s.email_domain, '') not in (select value from supp)))
-    ${erased.length ? `and (s.email is null or s.email not in (${erased.map(lit).join(", ")}))` : ""})`;
+  return `(${alias}.email is null or (${alias}.email not in (select value from supp) and split_part(${alias}.email, '@', 2) not in (select value from supp)
+    ${erased.length ? `and ${alias}.email not in (${erased.map(lit).join(", ")})` : ""}))`;
 }
 
 /**
- * The directory with `saved` people merged back as members of `datasetId`:
- * people in `base` with the same key get the dataset back in their
- * provenance; the others are added as they were (their ids are never reused).
+ * Puts saved source rows (files of SOURCE_COLUMNS) back as the dataset's
+ * source rows and recomputes their people. Rows of erased or suppressed
+ * people stay out; a row whose person was removed but who is back under the
+ * same email or LinkedIn profile goes to that person. Call inside the lock.
  */
-export function mergeBackSql(base: string, saved: string, datasetId: string): string {
-  const ds = lit(datasetId);
-  return `(select b.* replace (case when ${personKey("b")} in (select ${PERSON_KEY} from ${saved}) and not list_contains(b.dataset_ids, ${ds})
-        then list_append(b.dataset_ids, ${ds}) else b.dataset_ids end as dataset_ids)
-      from ${base} b
-    union all by name
-    select ${PEOPLE_COLUMN_LIST} from ${saved} s where ${personKey("s")} not in (select ${PERSON_KEY} from ${base}))`;
+export async function putSourceRowsBack(
+  ctx: DataJobContext,
+  c: DuckDBConnection,
+  deps: { pg: LocalPg; store: DirectoryStore; model: DirectoryModel },
+  o: { datasetId: string; files: string[]; tag: string; stage: string; from: number; span: number },
+): Promise<{ rows: number; held: number; people: number }> {
+  const { store, model } = deps;
+  if (!o.files.length) return { rows: 0, held: 0, people: 0 };
+  await loadSuppressions(c, deps.pg);
+  const vis = store.visibleSql();
+  const saved = `read_parquet([${o.files.map(lit).join(", ")}], union_by_name = true, hive_partitioning = false)`;
+  const dir = datasetSourceDir(model, o.datasetId);
+  mkdirSync(dir, { recursive: true });
+  const out = join(dir, `${o.tag}.parquet`);
+  ctx.stage(o.stage, "Putting the source rows back", o.from);
+  await c.run(
+    `copy (select s.* replace (coalesce(e.id, l.id, s.person_id) as person_id) from ${saved} s
+       left join (select email, min(id) as id from ${vis} where email is not null group by email) e on e.email = s.email
+       left join (select linkedin_url, min(id) as id from ${vis} where linkedin_url is not null group by linkedin_url) l on s.email is null and l.linkedin_url = s.linkedin_url
+       where s.dataset_id = ${lit(o.datasetId)} and ${allowedWhere(store, "s")})
+     to ${lit(`${out}.tmp`)} (format parquet, compression zstd, row_group_size 100000)`,
+  );
+  renameSync(`${out}.tmp`, out);
+  const [n] = await rows<{ rows: number; all_rows: number }>(
+    c,
+    `select (select count(*) from read_parquet(${lit(out)})) as rows, (select count(*) from ${saved} where dataset_id = ${lit(o.datasetId)}) as all_rows`,
+  );
+  if (!n!.rows) rmSync(out, { force: true });
+  const ids = n!.rows ? (await rows<{ id: number }>(c, `select distinct person_id as id from read_parquet(${lit(out)}) where person_id is not null`)).map((r) => Number(r.id)) : [];
+  const t0 = Date.now();
+  for (let i = 0; i < ids.length; i += 50_000) {
+    ctx.check();
+    await model.recompute(c, ids.slice(i, i + 50_000));
+    const done = Math.min(ids.length, i + 50_000);
+    ctx.stage(o.stage, [`Recomputing ${short(done)} of ${short(ids.length)} people`, left(((Date.now() - t0) / done) * (ids.length - done))].filter(Boolean).join(" · "), o.from + (done / ids.length) * o.span);
+  }
+  return { rows: n!.rows, held: n!.all_rows - n!.rows, people: ids.length };
 }
 
 /** Writes `relation` as the directory's next version and switches to it (under the lock); an empty result empties the directory. */
@@ -144,21 +180,16 @@ export async function writeAndSwitch(
     any = false;
   }
   if (any) await store.switchTo(c, dir, { applied_jobs: applied });
-  else {
-    const old = store.manifest.people;
-    store.saveManifest({ version: store.manifest.version + 1, people: null, totals: { people: 0, available: 0, blocked: 0, invalid_email: 0, enriched: 0, with_phone: 0, with_linkedin: 0 }, bytes: 0, applied_jobs: applied });
-    rmSync(join(store.root, dir), { recursive: true, force: true });
-    if (old) rmSync(join(store.root, old), { recursive: true, force: true });
-  }
+  else rmSync(join(store.root, dir), { recursive: true, force: true });
   if (store.manifest.pending_erase.length) await store.purgeErased();
 }
 
-export type TrashDeps = DataJobDeps & { store: DirectoryStore };
+export type TrashDeps = DataJobDeps & { store: DirectoryStore; model: DirectoryModel };
 
 /** data_trash: keeps a copy of the dataset in the trash, then queues the existing directory_delete job. */
 export function makeTrashTask(deps: TrashDeps) {
   return makeDataTask(deps, "data_trash", async (ctx) => {
-    const { store, pg } = deps;
+    const { store, pg, model } = deps;
     const db = pg.db;
     const datasetId = String(ctx.job.payload.dataset_id ?? ctx.job.dataset_id ?? "");
     const trashId = String(ctx.job.payload.trash_id ?? ctx.job.id);
@@ -172,31 +203,33 @@ export function makeTrashTask(deps: TrashDeps) {
       if (running.rows.length) throw new Permanent("This dataset is importing. Stop the import first.");
       const meta = (await db.query<Record<string, unknown>>("select * from public.data_dataset_meta where dataset_id = $1", [datasetId])).rows[0] ?? null;
       rmSync(dir, { recursive: true, force: true });
-      mkdirSync(dir, { recursive: true });
-      ctx.stage("Saving a copy to the trash", `Copying the people in ${ds.name}`, 2);
+      mkdirSync(join(dir, "source"), { recursive: true });
+      ctx.stage("Saving a copy to the trash", `Copying the source rows of ${ds.name}`, 2);
+      const impact = await deleteImpact(store, datasetId);
       const c = await store.duck.connect();
-      let counts = { people: 0, only_here: 0, shared: 0 };
+      let counted = { rows: 0, people: 0 };
       try {
         await store.withLock(async () => {
-          const ids = lit(datasetId);
-          const onCopy = ctx.timer("Saving a copy to the trash", `Copying the people in ${ds.name} as they are now`, 2, 60);
-          await runWithProgress(c, `copy (select * from ${store.peopleSql()} where list_contains(dataset_ids, ${ids})) to ${lit(join(dir, "people.parquet"))} (format parquet, compression zstd)`, onCopy, {
-            everyMs: ctx.every,
-            shouldStop: ctx.halt,
-          });
-          const [n] = await rows<{ people: number; only_here: number; shared: number }>(
-            c,
-            `select count(*) as people, count(*) filter (where dataset_ids = [${ids}]) as only_here, count(*) filter (where dataset_ids <> [${ids}]) as shared from read_parquet(${lit(join(dir, "people.parquet"))})`,
-          );
-          counts = n!;
+          const files = datasetSourceFiles(model, datasetId);
+          let i = 0;
+          for (const f of files) {
+            ctx.check();
+            const onCopy = ctx.timer("Saving a copy to the trash", `Copying source file ${++i} of ${files.length}`, 2 + ((i - 1) / files.length) * 60, 60 / files.length);
+            await runWithProgress(c, `copy (select * from read_parquet(${lit(f)}) where dataset_id = ${lit(datasetId)}) to ${lit(join(dir, "source", `${i}-${basename(f)}`))} (format parquet, compression zstd)`, onCopy, {
+              everyMs: ctx.every,
+              shouldStop: ctx.halt,
+            });
+          }
+          if (files.length) {
+            const [n] = await rows<{ rows: number; people: number }>(c, `select count(*) as rows, count(distinct person_id) as people from read_parquet(${lit(join(dir, "source", "*.parquet"))})`);
+            counted = n!;
+          }
         });
       } finally {
         c.closeSync();
       }
       ctx.check();
-      ctx.stage("Saving a copy to the trash", "Keeping its source rows and rejects", 65);
-      const src = sourceDir(store, datasetId);
-      if (existsSync(src)) cpSync(src, join(dir, "sources"), { recursive: true });
+      ctx.stage("Saving a copy to the trash", "Keeping its rejects", 65);
       const rejects = join(store.root, "rejects", `${datasetId}.csv`);
       if (existsSync(rejects)) cpSync(rejects, join(dir, "rejects.csv"));
       const now = new Date();
@@ -206,7 +239,9 @@ export function makeTrashTask(deps: TrashDeps) {
         name: ds.name,
         dataset: ds,
         meta,
-        ...counts,
+        people: counted.people,
+        rows: counted.rows,
+        ...impact,
         bytes: dirBytes(dir),
         deleted_by: ctx.job.requested_by,
         deleted_at: now.toISOString(),
@@ -214,40 +249,32 @@ export function makeTrashTask(deps: TrashDeps) {
         delete_job_id: null,
         status: "saving",
       });
-      ctx.result.people = counts.people;
-      ctx.result.only_here = counts.only_here;
-      ctx.result.shared = counts.shared;
+      Object.assign(ctx.result, impact, { rows: counted.rows });
       cp.phase = "delete";
       await ctx.save();
     }
-    // The existing delete job removes the people (only-here ones go, shared ones lose the dataset) and the dataset row.
+    // The Directory's delete job removes the dataset: its people only there go, merged people are recomputed without it.
     const entry = readTrash(store, trashId);
     if (!entry) throw new Permanent("The trash copy is missing.");
     ctx.stage("Removing from the directory", "Starting the deletion", 90);
     // This job keeps its row when the dataset goes (directory_jobs.dataset_id cascades).
     await db.query("update public.directory_jobs set dataset_id = null where id = $1", [ctx.job.id]);
-    if (!entry.delete_job_id) {
-      const exists = (await db.query("select 1 from public.directory_datasets where id = $1", [datasetId])).rows.length > 0;
-      if (exists) {
-        const job = await pg.as("service_role", { sub: ctx.job.requested_by ?? undefined }, async (tx) => {
-          const already = (await tx.query<{ id: string }>("select id from public.directory_jobs where dataset_id = $1 and kind = 'directory_delete' and status in ('queued', 'running')", [datasetId])).rows[0];
-          if (already) return already.id;
-          const id = (
-            await tx.query<{ id: string }>(
-              `insert into public.directory_jobs (kind, dataset_id, requested_by, payload, progress) values ('directory_delete', $1, $2, $3::jsonb, $4::jsonb) returning id`,
-              [datasetId, ctx.job.requested_by, JSON.stringify({ dataset_id: datasetId, dataset_name: entry.name }), JSON.stringify({ stage: "Waiting to start", detail: `Deleting ${entry.name}`, percent: 0 })],
-            )
-          ).rows[0]!.id;
-          await tx.query("select public.dispatch_directory_job($1::uuid)", [id]);
-          return id;
-        });
-        entry.delete_job_id = job;
-      }
+    if (!entry.delete_job_id && (await db.query("select 1 from public.directory_datasets where id = $1", [datasetId])).rows.length) {
+      entry.delete_job_id = await pg.as("service_role", { sub: ctx.job.requested_by ?? undefined }, async (tx) => {
+        const already = (await tx.query<{ id: string }>("select id from public.directory_jobs where dataset_id = $1 and kind = 'directory_delete' and status in ('queued', 'running')", [datasetId])).rows[0];
+        if (already) return already.id;
+        const id = (
+          await tx.query<{ id: string }>(
+            `insert into public.directory_jobs (kind, dataset_id, requested_by, payload, progress) values ('directory_delete', $1, $2, $3::jsonb, $4::jsonb) returning id`,
+            [datasetId, ctx.job.requested_by, JSON.stringify({ dataset_id: datasetId, dataset_name: entry.name }), JSON.stringify({ stage: "Waiting to start", detail: `Deleting ${entry.name}`, percent: 0 })],
+          )
+        ).rows[0]!.id;
+        await tx.query("select public.dispatch_directory_job($1::uuid)", [id]);
+        return id;
+      });
     }
     entry.status = "trashed";
     writeEntry(store, entry);
-    // Its source rows are kept in the trash now; the live copy goes with the dataset.
-    rmSync(sourceDir(store, datasetId), { recursive: true, force: true });
     await audit(pg, ctx.job.requested_by, "admin.data_dataset_trashed", "directory_dataset", datasetId, { name: entry.name, people: entry.people, only_here: entry.only_here, shared: entry.shared, delete_job_id: entry.delete_job_id });
     return `${entry.name} is in the trash for ${TRASH_DAYS} days. ${short(entry.only_here)} people found only there are being removed; ${short(entry.shared)} stay.`;
   });
@@ -256,74 +283,66 @@ export function makeTrashTask(deps: TrashDeps) {
 /** data_restore: puts a trashed dataset back. */
 export function makeRestoreTask(deps: TrashDeps) {
   return makeDataTask(deps, "data_restore", async (ctx) => {
-    const { store, pg } = deps;
+    const { store, pg, model } = deps;
     const db = pg.db;
     const trashId = String(ctx.job.payload.trash_id ?? "");
     const entry = readTrash(store, trashId);
     if (!entry) throw new Permanent("That's no longer in the trash.");
     const dir = entryDir(store, trashId);
     const cp = ctx.checkpoint as { phase?: string };
-    cp.phase ??= "people";
-    // The deletion must be finished first (or never have started).
-    const pending = entry.delete_job_id
-      ? (await db.query<{ status: string }>("select status from public.directory_jobs where id = $1", [entry.delete_job_id])).rows[0]?.status
-      : undefined;
+    // The deletion must have finished first (or never started).
+    const pending = entry.delete_job_id ? (await db.query<{ status: string }>("select status from public.directory_jobs where id = $1", [entry.delete_job_id])).rows[0]?.status : undefined;
     if (pending === "queued" || pending === "running") throw new Error("The deletion is still running; the restore starts when it ends.");
-    const stillThere = (await db.query("select 1 from public.directory_datasets where id = $1", [entry.dataset_id])).rows.length > 0;
-    if (cp.phase === "people") {
-      if (!stillThere && !store.manifest.applied_jobs.includes(ctx.job.id) && existsSync(join(dir, "people.parquet"))) {
-        ctx.stage("Putting people back", store.locked ? "Waiting for another change to the directory to finish" : `Bringing back ${short(entry.people)} people`, 5);
-        const c = await store.duck.connect();
-        try {
-          await loadSuppressions(c, pg);
-          await store.withLock(async () => {
-            ctx.check();
-            await c.run("set preserve_insertion_order = false");
-            const saved = allowedSql(store, `read_parquet(${lit(join(dir, "people.parquet"))})`);
-            const [n] = await rows<{ back: number; held: number }>(
-              c,
-              `select (select count(*) from ${saved}) as back, (select count(*) from read_parquet(${lit(join(dir, "people.parquet"))})) - (select count(*) from ${saved}) as held`,
-            );
-            ctx.result.people_back = n!.back;
-            ctx.result.people_held_back = n!.held;
-            await writeAndSwitch(ctx, c, store, mergeBackSql(store.peopleSql(), saved, entry.dataset_id), { stage: "Putting people back", what: `Writing the directory with ${entry.name} back`, from: 5, span: 80 });
-          });
-        } finally {
-          c.closeSync();
-        }
-      }
-      cp.phase = "rows";
+    if (!cp.phase) {
+      cp.phase = (await db.query("select 1 from public.directory_datasets where id = $1", [entry.dataset_id])).rows.length ? "done_already" : "row";
       await ctx.save();
     }
-    ctx.stage("Restoring the dataset", "Putting its database rows and source rows back", 90);
-    await pg.as("service_role", { sub: ctx.job.requested_by ?? undefined }, async (tx) => {
-      if (!stillThere) {
+    if (cp.phase === "row") {
+      ctx.stage("Restoring the dataset", "Putting its database rows back", 3);
+      await pg.as("service_role", { sub: ctx.job.requested_by ?? undefined }, async (tx) => {
         await tx.query("insert into public.directory_datasets select * from jsonb_populate_record(null::public.directory_datasets, $1::jsonb) on conflict (id) do nothing", [
           JSON.stringify({ ...entry.dataset, status: "ready", error: null, file_path: null }),
         ]);
-      }
-      if (entry.meta)
-        await tx.query("insert into public.data_dataset_meta select * from jsonb_populate_record(null::public.data_dataset_meta, $1::jsonb) on conflict (dataset_id) do nothing", [JSON.stringify(entry.meta)]);
-    });
-    if (existsSync(join(dir, "sources")) && !existsSync(sourceDir(store, entry.dataset_id))) {
-      mkdirSync(join(store.root, "sources"), { recursive: true });
-      cpSync(join(dir, "sources"), sourceDir(store, entry.dataset_id), { recursive: true });
+        if (entry.meta)
+          await tx.query("insert into public.data_dataset_meta select * from jsonb_populate_record(null::public.data_dataset_meta, $1::jsonb) on conflict (dataset_id) do nothing", [JSON.stringify(entry.meta)]);
+      });
+      cp.phase = "people";
+      await ctx.save();
     }
+    if (cp.phase === "people") {
+      ctx.stage("Putting people back", store.locked ? "Waiting for another change to the directory to finish" : `${short(entry.rows)} source rows of ${short(entry.people)} people`, 5);
+      const c = await model.connect();
+      try {
+        const r = await store.withLock(async () => {
+          ctx.check();
+          const files = existsSync(join(dir, "source")) ? readdirSync(join(dir, "source")).filter((f) => f.endsWith(".parquet")).map((f) => join(dir, "source", f)) : [];
+          return putSourceRowsBack(ctx, c, deps, { datasetId: entry.dataset_id, files, tag: `restore-${ctx.job.id}`, stage: "Putting people back", from: 10, span: 80 });
+        });
+        ctx.result.people_back = r.people;
+        ctx.result.rows_held_back = r.held;
+      } finally {
+        c.closeSync();
+      }
+      cp.phase = "finish";
+      await ctx.save();
+    }
+    ctx.stage("Restoring the dataset", "Its rejects file and history", 95);
     const rejects = join(store.root, "rejects", `${entry.dataset_id}.csv`);
     if (existsSync(join(dir, "rejects.csv")) && !existsSync(rejects)) cpSync(join(dir, "rejects.csv"), rejects);
-    await recordRun(db, {
-      datasetId: entry.dataset_id,
-      kind: "restore",
-      jobId: ctx.job.id,
-      rowsTotal: Number(entry.dataset.rows_read ?? 0),
-      counts: { added: Number(ctx.result.people_back ?? 0), held_back: Number(ctx.result.people_held_back ?? 0) },
-      importedBy: ctx.job.requested_by,
-      startedAt: ctx.job.started_at,
-    });
+    if (cp.phase !== "done_already")
+      await recordRun(db, {
+        datasetId: entry.dataset_id,
+        kind: "restore",
+        jobId: ctx.job.id,
+        rowsTotal: entry.rows,
+        counts: { added: Number(ctx.result.people_back ?? 0), held_back: Number(ctx.result.rows_held_back ?? 0) },
+        importedBy: ctx.job.requested_by,
+        startedAt: ctx.job.started_at,
+      });
     await audit(pg, ctx.job.requested_by, "admin.data_dataset_restored", "directory_dataset", entry.dataset_id, { name: entry.name, trash_id: trashId, ...ctx.result });
     rmSync(dir, { recursive: true, force: true });
-    const held = Number(ctx.result.people_held_back ?? 0);
-    return `${entry.name} is back: ${short(Number(ctx.result.people_back ?? 0))} people${held ? `, ${short(held)} left out because they were erased or suppressed since` : ""}.`;
+    const held = Number(ctx.result.rows_held_back ?? 0);
+    return `${entry.name} is back: ${short(Number(ctx.result.people_back ?? 0))} people${held ? `, ${short(held)} rows left out because they were erased or suppressed since` : ""}.`;
   });
 }
 

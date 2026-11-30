@@ -6,10 +6,12 @@ import { makeLocalDirectoryImport, type ImportTask } from "../directory/import";
 import { openKit, type Kit } from "../directory/testkit";
 import { handleRest, RestError } from "../local-supabase/rest";
 import { loadSchema, type SchemaCache } from "../local-supabase/schema";
-import { dataImportHooks, openLocalData, type LocalData } from "./index";
+import { DirectoryModel } from "../directory/merged";
+import { directoryRpc } from "../directory/rpc";
+import { openLocalData, type LocalData } from "./index";
 import { runHousekeeping } from "./housekeeping";
 import { listTrash } from "./trash";
-import { sourceFile } from "./source-rows";
+import { datasetSourceFiles } from "./runs";
 
 // Admin › Data in the Mac app (docs/Plan.md 10.20), end to end on PGlite
 // (every migration) and DuckDB: source rows kept at import, re-import by
@@ -20,6 +22,8 @@ import { sourceFile } from "./source-rows";
 
 let kit: Kit;
 let data: LocalData;
+let model: DirectoryModel;
+let overrides: Map<string, import("../local-supabase/rest").RpcOverride>;
 let schema: SchemaCache;
 let importTask: ImportTask;
 let downloads: string;
@@ -36,9 +40,9 @@ const csv = (name: string, lines: string[]) => {
 };
 
 async function call(name: string, body: unknown = {}, sub = kit.admin): Promise<{ status: number; body: unknown }> {
-  const overrides = new Map([...kit.overrides, ...data.rpc]);
+  const all = new Map([...overrides, ...data.rpc]);
   try {
-    return await handleRest(kit.pg, () => schema, { method: "POST", path: `rpc/${name}`, query: new URLSearchParams(), headers: {}, body, role: "authenticated", claims: { sub, email: "x@example.com" } }, overrides);
+    return await handleRest(kit.pg, () => schema, { method: "POST", path: `rpc/${name}`, query: new URLSearchParams(), headers: {}, body, role: "authenticated", claims: { sub, email: "x@example.com" } }, all);
   } catch (e) {
     if (e instanceof RestError) return { status: e.status, body: { code: e.code, message: e.message } };
     throw e;
@@ -75,17 +79,20 @@ const people = (where = "true") => kit.parquet<{ id: number; email: string; titl
 
 beforeAll(async () => {
   kit = await openKit();
-  importTask = makeLocalDirectoryImport({ db: kit.pg.db, store: kit.store, storageRoot: join(kit.tmp, "storage"), log: { info: () => {}, warn: () => {} }, chunkBytes: 400, progressEveryMs: 10, freeBytes: () => 1e12, connections: kit.connections, hooks: dataImportHooks(kit.pg.db)(kit.store) });
+  model = await DirectoryModel.open(kit.store, kit.pg.db);
+  importTask = makeLocalDirectoryImport({ db: kit.pg.db, store: kit.store, storageRoot: join(kit.tmp, "storage"), log: { info: () => {}, warn: () => {} }, chunkBytes: 400, progressEveryMs: 10, freeBytes: () => 1e12, connections: kit.connections, model });
+  overrides = directoryRpc({ pg: kit.pg, store: kit.store, model, connections: kit.connections }).rpc;
   downloads = join(kit.tmp, "Downloads");
-  data = openLocalData({
+  data = await openLocalData({
     pg: kit.pg,
-    directory: { duck: kit.duck, store: kit.store, rpc: kit.overrides, importTask, deleteTask: kit.deleteTask, connections: kit.connections, close: async () => {} },
+    directory: { duck: kit.duck, store: kit.store, model, rpc: overrides, importTask, deleteTask: kit.deleteTask, connections: kit.connections, tasks: {}, close: async () => {} },
     dataDir: kit.tmp,
     log: { info: () => {}, warn: () => {} },
     downloadsDir: downloads,
     reveal: () => {},
     progressEveryMs: 10,
     chunkBytes: 400,
+    syncEveryMs: 0,
   });
   schema = await loadSchema(kit.pg.db);
   member = (await kit.pg.db.query<{ id: string }>("insert into auth.users (email, raw_user_meta_data) values ('member@example.com', '{}') returning id")).rows[0]!.id;
@@ -96,7 +103,11 @@ beforeAll(async () => {
   b = await importCsv("Dataset B", csv("b-v1", [...Array.from({ length: 10 }, (_, i) => `a${i}@data.io,B ${i},`), ...Array.from({ length: 5 }, (_, i) => `b${i}@data.io,B only ${i},Sales`)]), "Other source");
 }, 180_000);
 
-afterAll(() => kit?.close());
+afterAll(async () => {
+  data?.close();
+  await model?.stop().catch(() => {});
+  await kit?.close();
+});
 
 describe("permissions", () => {
   it("lets Owners and Admins in, keeps Members out, and keeps emptying the trash early for Owners", async () => {
@@ -110,23 +121,24 @@ describe("permissions", () => {
   });
 });
 
-describe("imports keep their source rows", () => {
-  it("stores each dataset's rows with a hash and key, and records the run with a fingerprint", async () => {
-    expect(existsSync(sourceFile(kit.store, a))).toBe(true);
-    const rows = await kit.parquet<{ n: number; keyed: number }>(`select count(*) as n, count(k) as keyed from read_parquet('${sourceFile(kit.store, a)}')`);
-    expect(rows[0]).toEqual({ n: 30, keyed: 30 });
+describe("import history", () => {
+  it("records each import with its file's fingerprint; its rows are the merged-records layer's source rows", async () => {
+    expect(datasetSourceFiles(model, a).length).toBeGreaterThan(0);
+    const list = await rpc<{ datasets: { id: string; has_source_rows: boolean; path: string; type: string; runs: unknown[] }[] }>("climbos_data_imports");
+    expect(list.datasets.find((d) => d.id === a)).toMatchObject({ has_source_rows: true, type: "csv", path: join(kit.tmp, "a-v1.csv") });
     const run = (await kit.pg.db.query<{ version: number; fingerprint: string; counts: Record<string, number>; file_name: string; imported_by: string }>("select * from public.data_import_runs where dataset_id = $1", [a])).rows;
     expect(run).toHaveLength(1);
     expect(run[0]).toMatchObject({ version: 1, file_name: "a-v1.csv", imported_by: kit.admin, counts: { read: 30, added: 30 } });
     expect(run[0]!.fingerprint).toMatch(/^sha256:[0-9a-f]{64}$/);
-    const list = await rpc<{ datasets: { id: string; has_source_rows: boolean; path: string; type: string; runs: unknown[] }[] }>("climbos_data_imports");
-    expect(list.datasets.find((d) => d.id === a)).toMatchObject({ has_source_rows: true, type: "csv", path: join(kit.tmp, "a-v1.csv") });
   });
 
   it("shows totals and health on the overview", async () => {
     const o = await rpc<{ totals: { people: number; imports: number; companies: number }; health: Record<string, number>; disk: { key: string; bytes: number }[] }>("climbos_data_overview");
     expect(o.totals).toMatchObject({ people: 35, imports: 2 });
-    expect(o.health).toMatchObject({ people: 35, with_email: 35, with_work_email: 35, unverified: 35 });
+    expect(o.health).toMatchObject({ people: 35, with_email: 35, with_work_email: 35, unverified: 35, stale: 0 });
+    // Possible duplicates waiting for review come from the merged-records layer's matching.
+    const open = (await kit.pg.db.query<{ n: number }>("select count(*)::int as n from public.directory_match_candidates where status = 'open' and record_type = 'person'")).rows[0]!.n;
+    expect(o.health.duplicates).toBe(open);
     expect(o.disk.find((l) => l.key === "sources")!.bytes).toBeGreaterThan(0);
   });
 });
@@ -195,7 +207,7 @@ describe("delete with impact preview, trash and restore", () => {
     expect(after.every((p) => !p.dataset_ids.includes(b))).toBe(true);
     const t = listTrash(kit.store);
     expect(t).toHaveLength(1);
-    expect(t[0]).toMatchObject({ dataset_id: b, name: "Dataset B", people: 15, only_here: 6, shared: 9, status: "trashed" });
+    expect(t[0]).toMatchObject({ dataset_id: b, name: "Dataset B", people: 15, rows: 15, only_here: 6, shared: 9, status: "trashed" });
   });
 
   it("restores it with the same ids, leaving out people erased since", async () => {
@@ -212,7 +224,7 @@ describe("delete with impact preview, trash and restore", () => {
     expect(after.find((p) => p.email === "b1@data.io")).toBeUndefined();
     expect(after.find((p) => p.email === "a5@data.io")!.dataset_ids.sort()).toEqual([a, b].sort());
     expect(listTrash(kit.store)).toHaveLength(0);
-    expect(existsSync(sourceFile(kit.store, b))).toBe(true);
+    expect(datasetSourceFiles(model, b).length).toBeGreaterThan(0);
   });
 
   it("empties trash entries after 30 days", async () => {
@@ -250,7 +262,7 @@ describe("privacy", () => {
   it("logs erasures with proof counts per layer", async () => {
     const log = await rpc<{ email_masked: string; requested_by: string; removed: Record<string, number> }[]>("climbos_data_erasures");
     expect(log[0]).toMatchObject({ email_masked: "b•••@data.io", requested_by: "b1 by email" });
-    expect(Object.keys(log[0]!.removed).sort()).toEqual(["backups", "database_copies", "directory", "exports", "rejects", "source_rows", "trash"]);
+    expect(Object.keys(log[0]!.removed).sort()).toEqual(["backups", "change_rows", "database_copies", "directory", "exports", "rejects", "source_rows", "trash"]);
     // The existing Admin › Directory erase goes through the same wrapper.
     const r = await rpc<{ layers: Record<string, number> }>("admin_directory_erase", { email_in: "a3@data.io" });
     expect(r.layers.directory).toBe(1);
@@ -353,7 +365,7 @@ describe("storage", () => {
     mkdirSync(join(kit.store.root, "imports", "00000000-0000-0000-0000-000000000000"), { recursive: true });
     writeFileSync(join(kit.store.root, "imports", "00000000-0000-0000-0000-000000000000", "stage-000000.parquet"), "x".repeat(1000));
     const s = await rpc<{ layers: { key: string; bytes: number }[]; devices: { this_device: boolean }[] }>("climbos_data_storage");
-    expect(s.layers.map((l) => l.key)).toEqual(["directory", "sources", "staging", "trash", "backups", "rejects", "exports", "database"]);
+    expect(s.layers.map((l) => l.key)).toEqual(["directory", "sources", "indexes", "companies", "staging", "trash", "backups", "rejects", "exports", "database"]);
     expect(s.devices).toEqual([expect.objectContaining({ this_device: true })]);
     const before = await people();
     expect((await run((await rpc<{ job_id: string }>("climbos_data_compact")).job_id)).status).toBe("done");

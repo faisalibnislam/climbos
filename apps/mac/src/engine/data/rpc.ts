@@ -15,7 +15,8 @@ import { isDb, lastSource } from "./imports";
 import { audit, DATA_JOB_TITLES, queueDataJob, type DataJobKind } from "./jobs";
 import { dataRole, requireDataManager } from "./permissions";
 import { eraseLayers, licences, logErasure, maskEmail, retentionSettings, sha, type ErasureCounts } from "./privacy";
-import { sourceFile } from "./source-rows";
+import type { DirectoryModel } from "../directory/merged";
+import { datasetSourceFiles, syncRuns } from "./runs";
 import { layers, parquetFiles } from "./storage";
 import { deleteImpact, listTrash, loadSuppressions, readTrash, TRASH_DAYS } from "./trash";
 
@@ -29,6 +30,7 @@ import { deleteImpact, listTrash, loadSuppressions, readTrash, TRASH_DAYS } from
 export type DataRpcDeps = {
   pg: LocalPg;
   store: DirectoryStore;
+  model: DirectoryModel;
   dataDir: string;
   pgDir?: string | null;
   connections?: DbConnections;
@@ -96,7 +98,7 @@ export function dataRpcOverrides(deps: DataRpcDeps): Map<string, RpcOverride> {
   const health = async (): Promise<Record<string, number>> => {
     const key = `${store.manifest.version}:${store.manifest.updated_at}`;
     if (healthCache?.key === key) return healthCache.value;
-    if (!store.manifest.people) return { people: 0, companies: 0, with_email: 0, with_work_email: 0, verified: 0, invalid: 0, region_blocked: 0, suppressed: 0, unverified: 0, risky: 0 };
+    if (!store.manifest.people) return { people: 0, companies: 0, with_email: 0, with_work_email: 0, verified: 0, invalid: 0, region_blocked: 0, suppressed: 0, unverified: 0, risky: 0, stale: 0 };
     const def = (await db.query<{ d: string }>("select pg_get_functiondef('public.is_free_mail(text)'::regprocedure) as d")).rows[0]?.d ?? "";
     const free = freeMailFromDefinition(def);
     const [h] = await duckRows<Record<string, number>>(
@@ -105,6 +107,7 @@ export function dataRpcOverrides(deps: DataRpcDeps): Map<string, RpcOverride> {
          count(*) filter (where email_status = 'valid') as verified, count(*) filter (where email_status = 'unverified') as unverified,
          count(*) filter (where email_status = 'risky') as risky, count(*) filter (where email_status = 'invalid') as invalid,
          count(*) filter (where region_blocked) as region_blocked,
+         count(*) filter (where updated_at < now()::timestamp - interval 24 month) as stale,
          count(*) filter (where email in (select value from supp) or coalesce(email_domain, '') in (select value from supp)) as suppressed
        from ${store.visibleSql()}`,
       async (c) => {
@@ -131,9 +134,10 @@ export function dataRpcOverrides(deps: DataRpcDeps): Map<string, RpcOverride> {
     const m = store.manifest;
     const h = await health();
     const pgRow = (
-      await db.query<{ datasets: number; rejected: number; last_import: string | null }>(
+      await db.query<{ datasets: number; rejected: number; duplicates: number; last_import: string | null }>(
         `select (select count(*)::int from public.directory_datasets) as datasets,
            (select coalesce(sum(rows_invalid), 0)::int from public.directory_datasets) as rejected,
+           (select count(*)::int from public.directory_match_candidates where status = 'open' and record_type = 'person') as duplicates,
            (select max(finished_at)::text from public.directory_jobs where kind in ('directory_import', 'data_reimport', 'data_reclean') and status = 'done') as last_import`,
       )
     ).rows[0]!;
@@ -144,13 +148,13 @@ export function dataRpcOverrides(deps: DataRpcDeps): Map<string, RpcOverride> {
       lastSync = null;
     }
     const backups = listBackups(dataDir);
-    const disk = layers(store, dataDir, deps.pgDir ?? null);
+    const disk = layers(store, deps.model, dataDir, deps.pgDir ?? null);
     return {
       role: me.role,
       totals: { people: m.totals.people, companies: h.companies ?? 0, imports: pgRow.datasets, disk: disk.reduce((s, l) => s + l.bytes, 0) },
       disk,
       last: { import: pgRow.last_import, sync: lastSync, backup: backups[0]?.created_at ?? null },
-      health: { ...h, rejected: pgRow.rejected, stale: null, duplicates: null },
+      health: { ...h, rejected: pgRow.rejected, duplicates: pgRow.duplicates },
       jobs: (await dataJobs()).filter((j) => j.status === "queued" || j.status === "running"),
       trash: listTrash(store).length,
     };
@@ -178,6 +182,7 @@ export function dataRpcOverrides(deps: DataRpcDeps): Map<string, RpcOverride> {
   // ------------------------------------------------------------ imports
   const imports: RpcOverride = async (_a, caller) => {
     const me = await manager(caller);
+    await syncRuns(db, store);
     const ds = (
       await db.query<Record<string, unknown> & { id: string }>(
         `select d.id, d.name, d.source, d.licence, d.filename, d.file_bytes, d.status, d.error, d.keep_blocked, d.rows_read, d.rows_imported, d.rows_merged,
@@ -205,7 +210,7 @@ export function dataRpcOverrides(deps: DataRpcDeps): Map<string, RpcOverride> {
         type: String(src.format ?? (d.filename ? String(d.filename).split(".").pop() : "csv")),
         path: typeof src.local_path === "string" ? src.local_path : conn ? `${ENGINE_LABEL[conn.engine]} · ${connectionLabel(conn)}` : null,
         connection_id: typeof src.connection_id === "string" ? src.connection_id : null,
-        has_source_rows: existsSync(sourceFile(store, d.id)),
+        has_source_rows: datasetSourceFiles(deps.model, d.id).length > 0,
         has_rejects: existsSync(join(store.root, "rejects", `${d.id}.csv`)),
       };
     });
@@ -274,7 +279,6 @@ export function dataRpcOverrides(deps: DataRpcDeps): Map<string, RpcOverride> {
     const id = uuid(a.dataset_id);
     const d = await dataset(id);
     if (await busy(id)) throw bad("This dataset is busy with another job. Wait for it to finish.");
-    if (!existsSync(sourceFile(store, id))) throw bad("climbOS didn't keep this dataset's rows (it was imported before Admin › Data). Re-import it from its file instead.");
     const { jobId } = await queueDataJob(pg, {
       kind: "data_reclean",
       userId: me.userId,
@@ -633,7 +637,7 @@ export function dataRpcOverrides(deps: DataRpcDeps): Map<string, RpcOverride> {
     const m = store.manifest;
     return {
       role: me.role,
-      layers: layers(store, dataDir, deps.pgDir ?? null),
+      layers: layers(store, deps.model, dataDir, deps.pgDir ?? null),
       directory: { version: m.version, people: m.totals.people, bytes: m.bytes, files: m.people ? parquetFiles(join(store.root, m.people)) : 0, updated_at: m.updated_at },
       // The engine doesn't learn other Macs' copies yet (Plan 10.17's "Keep everything on this Mac"): this Mac only.
       devices: [{ name: deps.deviceName?.() ?? "This Mac", this_device: true, full_copy: !!m.people, version: m.version, people: m.totals.people, bytes: m.bytes, updated_at: m.updated_at }],
@@ -706,10 +710,19 @@ export function erasureOverrides(deps: DataRpcDeps, original: RpcOverride): Map<
     const me = await requireDataManager(pg, caller);
     const email = String(a.email_in ?? a.email ?? "").trim().toLowerCase();
     if (!EMAIL.test(email) || email.length > 254) throw bad("Enter the person's email address.");
+    // What the Directory's own erasure is about to remove from its layers (it removes; these are the proof counts).
     const copiesBefore = (await pg.db.query<{ n: number }>("select count(*)::int as n from public.directory_people where email = $1", [email])).rows[0]!.n;
+    const changesBefore = (await pg.db.query<{ n: number }>("select count(*)::int as n from public.directory_changes where record_type = 'person' and record_key = $1", [`e:${email}`])).rows[0]!.n;
+    const c = await deps.model.connect();
+    let sourceBefore = 0;
+    try {
+      sourceBefore = Number((await rows<{ n: number }>(c, `select count(*) as n from ${deps.model.sourcesSql()} where email = ${lit(email)}`))[0]?.n ?? 0);
+    } finally {
+      c.closeSync();
+    }
     const base = (await original({ email_in: email }, caller)) as { removed: number; suppressed: boolean };
     const layersRemoved = await eraseLayers(store, dataDir, email);
-    const removed: ErasureCounts = { directory: base.removed, database_copies: copiesBefore, ...layersRemoved };
+    const removed: ErasureCounts = { directory: base.removed, database_copies: copiesBefore, source_rows: sourceBefore, change_rows: changesBefore, ...layersRemoved };
     const id = await logErasure(pg, { email, requestedBy: who.by, requestedAt: who.at, note: who.note, removed, handledBy: me.userId });
     await audit(pg, me.userId, "admin.data_erasure_logged", "data_erasure_request", id, { email: sha(email), ...removed });
     return { ...base, removed: base.removed, layers: removed, request_id: id, email_masked: maskEmail(email) };

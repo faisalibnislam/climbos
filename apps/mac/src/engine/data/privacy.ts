@@ -9,7 +9,6 @@ import type { LocalPg } from "../local-supabase/pg";
 import { backupsRoot } from "./backups";
 import { exportsRoot } from "./exports";
 import { audit, makeDataTask, type DataJobDeps } from "./jobs";
-import { sourcesRoot } from "./source-rows";
 import { listTrash, trashRoot, TRASH_DAYS } from "./trash";
 
 // Privacy and compliance (docs/Plan.md 10.7, 10.17, 10.20): erasure across
@@ -24,6 +23,7 @@ export type ErasureCounts = {
   directory: number;
   database_copies: number;
   source_rows: number;
+  change_rows: number;
   trash: number;
   backups: number;
   rejects: number;
@@ -49,27 +49,30 @@ async function scrubParquet(c: DuckDBConnection, file: string, match: string): P
   return n.n;
 }
 
-/** Source rows match on their key or any column holding exactly the address. */
-async function sourceMatch(c: DuckDBConnection, file: string, email: string): Promise<string> {
-  const cols = (await rows<{ name: string }>(c, `select name from parquet_schema(${lit(file)}) where name ~ '^c[0-9]+$'`)).map((r) => r.name);
-  const any = cols.length ? ` or list_contains([${cols.map((x) => `lower(trim(${x}))`).join(", ")}], ${lit(email)})` : "";
-  return `(k = ${lit(`e:${email}`)}${any})`;
-}
-
 /** Removes the address from every layer on this Mac outside the live directory; returns counts per layer. */
-export async function eraseLayers(store: DirectoryStore, dataDir: string, email: string): Promise<Omit<ErasureCounts, "directory" | "database_copies">> {
-  const counts = { source_rows: 0, trash: 0, backups: 0, rejects: 0, exports: 0 };
+/**
+ * Removes the address from the layers on this Mac that the Directory's own
+ * erasure (DirectoryModel.purge: merged people, source rows, key indexes,
+ * companies, change rows, links) doesn't reach: the trash, backups, rejects
+ * files and exports. Returns counts per layer.
+ */
+export async function eraseLayers(store: DirectoryStore, dataDir: string, email: string): Promise<{ trash: number; backups: number; rejects: number; exports: number }> {
+  const counts = { trash: 0, backups: 0, rejects: 0, exports: 0 };
   const e = lit(email);
   const people = `(email = ${e})`;
   const c = await store.duck.connect();
   try {
-    for (const f of filesUnder(sourcesRoot(store), (x) => x.endsWith("rows.parquet"))) counts.source_rows += await scrubParquet(c, f, await sourceMatch(c, f, email));
-    for (const f of filesUnder(trashRoot(store), (x) => x.endsWith("people.parquet"))) counts.trash += await scrubParquet(c, f, people);
-    for (const f of filesUnder(trashRoot(store), (x) => x.endsWith("rows.parquet"))) counts.trash += await scrubParquet(c, f, await sourceMatch(c, f, email));
+    for (const f of filesUnder(trashRoot(store), (x) => x.endsWith(".parquet"))) counts.trash += await scrubParquet(c, f, people);
     const broot = backupsRoot(dataDir);
-    for (const f of filesUnder(broot, (x) => x.endsWith(".parquet"))) {
-      const isSource = f.endsWith("rows.parquet") && f.includes(`${join("", "sources")}`);
-      counts.backups += await scrubParquet(c, f, isSource ? await sourceMatch(c, f, email) : people);
+    for (const f of filesUnder(broot, (x) => x.endsWith(".parquet"))) counts.backups += await scrubParquet(c, f, people);
+    // Their change rows inside snapshots.
+    for (const f of filesUnder(broot, (x) => x.endsWith("directory_changes.ndjson"))) {
+      const lines = readFileSync(f, "utf8").split("\n").filter(Boolean);
+      const keep = lines.filter((l) => (JSON.parse(l) as { record_key?: string }).record_key !== `e:${email}`);
+      if (keep.length !== lines.length) {
+        counts.backups += lines.length - keep.length;
+        writeFileSync(f, keep.join("\n") + (keep.length ? "\n" : ""));
+      }
     }
     // The database copies inside snapshots (people added to leads).
     for (const f of filesUnder(broot, (x) => x.endsWith("directory_people.ndjson"))) {

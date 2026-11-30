@@ -10,8 +10,11 @@ import { CRONTAB, QUEUES } from "../../../worker/src/crontab";
 import { createDatabase, type Queryable } from "../../../worker/src/db";
 import { createLog } from "../../../worker/src/log";
 import { buildWorker } from "../../../worker/src/setup";
+import { directoryEnrichDepsFromEnv } from "../../../worker/src/tasks/directory";
+import { loadSearchConfig } from "../../../worker/src/tasks/enrich-company";
+import { webSearchFor } from "@climbos/leads";
 import { openLocalDirectory, type LocalDirectory } from "./directory";
-import { dataImportHooks, openLocalData, type LocalData } from "./data";
+import { openLocalData, type LocalData } from "./data";
 import { HelperRegistry } from "./helpers";
 import { JobRunner } from "./jobs";
 import { CloudRelay, DEFAULT_RELAY, offerPairing, takePairing } from "./sync/cloud";
@@ -303,11 +306,10 @@ async function startJobs(keys: LocalKeys): Promise<void> {
   const db = createDatabase((fn) => pg!.db.transaction((tx) => fn({ query: (text, params) => tx.query(text, params) } as Queryable)));
   const worker = buildWorker(config, db, log);
   closeWorker = worker.close;
-  // Directory imports read files on this computer into the Parquet directory (directory/import.ts) instead of Postgres.
-  if (directory) {
-    (worker.taskList as Record<string, unknown>).directory_import = directory.importTask;
-    (worker.taskList as Record<string, unknown>).directory_delete = directory.deleteTask;
-  }
+  // Directory jobs work on the Parquet directory on this computer (directory/) instead of Postgres: imports,
+  // dataset deletions, enrichment of the merged records, rebuilds after a trust change, adding matching people to leads.
+  if (directory) Object.assign(worker.taskList as Record<string, unknown>, directory.tasks);
+  // Admin › Data's jobs (data/) and its hourly housekeeping.
   if (data) Object.assign(worker.taskList as Record<string, unknown>, data.tasks);
   jobs = new JobRunner(pg!.db, worker.taskList as never, log, { crontab: [...CRONTAB, ...(data?.crontab ?? [])], concurrency: config.concurrency, cronEnabled: async () => {
     await leaseTick();
@@ -521,9 +523,13 @@ async function start(): Promise<void> {
     pg,
     storageRoot: join(DATA_DIR, "storage"),
     log: { info: (m, meta) => process.stderr.write(`[directory] ${m} ${JSON.stringify(meta ?? {})}\n`), warn: (m, meta) => process.stderr.write(`[directory] ${m} ${JSON.stringify(meta ?? {})}\n`) },
-    importHooks: dataImportHooks(pg.db),
+    enrich: {
+      reacher: directoryEnrichDepsFromEnv(process.env).reacher ?? null,
+      loadSearch: async () => (await loadSearchConfig({ query: (text: string, params?: unknown[]) => pg!.db.query(text, params) } as unknown as Queryable, { ...process.env, CONNECTIONS_KEY: team?.connectionsKey ?? localKeys().connectionsKey })) as never,
+      webSearch: (c) => webSearchFor(c.provider, c.apiKey),
+    },
   });
-  data = openLocalData({
+  data = await openLocalData({
     pg,
     directory,
     dataDir: DATA_DIR,
@@ -605,6 +611,7 @@ async function shutdown(code: number): Promise<void> {
   await lan?.stop().catch(() => {});
   await jobs?.stop().catch(() => {});
   closeWorker?.();
+  data?.close();
   await directory?.close().catch(() => {});
   await helpers.stopAll();
   try {

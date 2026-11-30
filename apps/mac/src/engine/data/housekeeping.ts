@@ -4,6 +4,7 @@ import { backupSetting, listBackups } from "./backups";
 import { lastSource } from "./imports";
 import { queueDataJob } from "./jobs";
 import { sendLicenceReminders } from "./privacy";
+import { syncRuns } from "./runs";
 import { listTrash } from "./trash";
 
 // Admin › Data's scheduled work, every hour on the team's sending Mac (the
@@ -28,6 +29,7 @@ export async function runHousekeeping(deps: HousekeepingDeps): Promise<string[]>
     if (r.queued) queued.push(kind);
   };
 
+  await syncRuns(pg.db, store);
   await sendLicenceReminders(pg, now);
   const ended = (
     await pg.db.query<{ source: string }>(

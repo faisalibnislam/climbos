@@ -1,32 +1,34 @@
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { lit, rows, runWithProgress } from "../directory/duck";
-import { left, loadChunk, mergeSql, oneAhead, short } from "../directory/import";
+import { lit, rows } from "../directory/duck";
+import { left, oneAhead, short, type ImportTask } from "../directory/import";
+import type { DirectoryModel } from "../directory/merged";
 import { fillGeo, normaliseSql, type ColumnPlan } from "../directory/normalise";
-import { openSource, type SourceKind, type SourcePayload, type SourceCursor } from "../directory/sources";
+import { openSource, type Chunk, type SourceCursor, type SourceKind, type SourcePayload } from "../directory/sources";
 import type { DbConnections } from "../directory/databases";
 import type { DirectoryStore } from "../directory/store";
-import type { DataJobContext } from "./jobs";
-import { colList, PERSON_KEY, personKey, rowHashSql, STAGE_KEY } from "./source-rows";
+import type { LocalPg } from "../local-supabase/pg";
+import { Paused, Permanent, type DataJobContext } from "./jobs";
+import { datasetSourceFiles, rowHashSql, STAGE_KEY } from "./runs";
 
-// Re-importing a dataset applies only what changed, found by row hash
-// (docs/Plan.md 10.20):
-//   unchanged  rows whose hash was in the last import: nothing to do
-//   added      rows with a new hash
-//   removed    rows of the last import whose hash is gone
-// People the removed rows made ("touched keys") are rebuilt from the rows the
-// dataset still has for them: a person found only in this dataset keeps
-// their id and takes the new values (a changed row), or goes when no row is
-// left; a person also in other datasets loses this dataset and then merges
-// the remaining rows back in (filling gaps, as any import does). Everyone
-// else is copied through unchanged.
+// Re-importing a dataset applies only what changed (docs/Plan.md 10.20), on
+// the merged-records layer (directory/merged.ts):
 //
-// Re-cleaning is the same with every row of the dataset "touched": its people
-// are rebuilt from its source rows with the current normaliser.
+//   1. the file (or database) is read and normalised as an import does;
+//   2. its rows are compared with the dataset's source rows by a hash of
+//      their normalised fields: unchanged, added (a new hash) and removed (a
+//      stored hash that's gone);
+//   3. the added rows go through the Directory's own import job (a child
+//      directory_import of the same dataset), so they are matched through
+//      the key indexes, merged with provenance and indexed like any import;
+//   4. the removed rows are taken out of the source files and the people they
+//      belonged to are recomputed from their remaining source rows and change
+//      rows (DirectoryModel.recompute): a changed row's person keeps their id
+//      and takes the new values; a person left with no rows goes.
 //
-// Values a shared person took from this dataset's old rows stay until the
-// merged-records layer (Plan 10.17) keeps a source for each field.
+// Re-cleaning is the same with every row "added" and every old row
+// "removed": the dataset's people are rebuilt from a fresh normalisation.
 
 export type DiffCounts = {
   rows_total: number;
@@ -45,7 +47,56 @@ export type DiffCounts = {
 
 type ReadCheckpoint = { chunk?: number; cursor?: SourceCursor; rows_before?: number; bytes?: number };
 
-/** Reads a file or database into the job's work folder: src-<n>.parquet (raw rows + hash) and stage-<n>.parquet (normalised). */
+/**
+ * Loads one chunk into the temp table `raw` (c0..c<width-1>, text) and the
+ * lines DuckDB couldn't read into `rej`, with the same options as the
+ * Directory's import (directory/import.ts reads its chunks the same way).
+ */
+async function loadChunk(conn: DuckDBConnection, chunk: Chunk, o: { kind: SourceKind; delimiter: string; encoding: string; width: number }): Promise<void> {
+  const header = chunk.header && o.kind === "csv";
+  const colsDef = `{${Array.from({ length: o.width }, (_, i) => `'c${i}': 'VARCHAR'`).join(", ")}}`;
+  const opts = (parallel: boolean) =>
+    [
+      `header = ${header}`,
+      `delim = ${lit(o.kind === "csv" ? o.delimiter : ",")}`,
+      `quote = '"'`,
+      `escape = '"'`,
+      `auto_detect = false`,
+      `columns = ${colsDef}`,
+      `null_padding = true`,
+      `strict_mode = false`,
+      `ignore_errors = true`,
+      `store_rejects = true`,
+      `rejects_table = 'rej'`,
+      `rejects_scan = 'rej_scan'`,
+      `max_line_size = 10000000`,
+      `parallel = ${parallel}`,
+      `encoding = ${lit(o.kind === "csv" ? o.encoding : "utf-8")}`,
+    ].join(", ");
+  const load = async (parallel: boolean) => {
+    if (chunk.format === "parquet") {
+      const cols = Array.from({ length: o.width }, (_, i) => `c${i}`).join(", ");
+      await conn.run(`create or replace temp table raw as select ${cols} from read_parquet(${lit(chunk.file)}) where ok`);
+      await conn.run(
+        `create or replace temp table rej as select (file_row_number + 1)::bigint as line, 'UNREADABLE' as error_type,
+           'not valid JSON' as error_message, line as csv_line from read_parquet(${lit(chunk.file)}, file_row_number = true) where not ok`,
+      );
+      return;
+    }
+    await conn.run(`create or replace temp table raw as select * from read_csv(${lit(chunk.file)}, ${opts(parallel)})`);
+  };
+  await conn.run("drop table if exists rej; drop table if exists rej_scan");
+  try {
+    await load(chunk.parallel);
+  } catch (e) {
+    if (!chunk.parallel || !/parallel/i.test(String((e as Error).message))) throw e;
+    await load(false);
+  }
+}
+
+export const colList = (width: number) => Array.from({ length: Math.max(1, width) }, (_, i) => `c${i}`).join(", ");
+
+/** Reads a file or database into the job's work folder: src-<n>.parquet (ord + raw columns) and stage-<n>.parquet (normalised). */
 export async function readSource(
   ctx: DataJobContext,
   conn: DuckDBConnection,
@@ -61,7 +112,7 @@ export async function readSource(
     if (m && Number(m[1]) >= cp.chunk) rmSync(join(o.work, f), { force: true });
   }
   const kind = (o.payload.format ?? "csv") as SourceKind;
-  const live = { bytes: 0, note: "", rows: 0 };
+  const live = { bytes: 0, note: "" };
   const opened = await openSource(o.source, o.payload, { duck: deps.store.duck, connections: deps.connections }, {
     work: o.work,
     cursor: cp.cursor ?? {},
@@ -69,10 +120,9 @@ export async function readSource(
     chunkBytes: deps.chunkBytes ?? 128 * 1024 * 1024,
     firstIndex: cp.chunk,
     signal: ctx.signal,
-    onBytes: (n, note, r) => {
+    onBytes: (n, note) => {
       live.bytes = n;
       live.note = note ?? "";
-      if (r !== undefined) live.rows = r;
     },
   });
   let unreadable = Number(ctx.result.unreadable) || 0;
@@ -81,8 +131,7 @@ export async function readSource(
   const show = () => {
     const done = opened.unit === "rows" ? cp.rows_before! : Math.max(cp.bytes ?? 0, live.bytes);
     const frac = opened.total ? Math.min(0.99, done / opened.total) : 1 - Math.exp(-cp.rows_before! / 1e6);
-    const secs = Math.max(0.001, (Date.now() - t0) / 1000);
-    const rate = (cp.rows_before! - startRows) / secs;
+    const rate = (cp.rows_before! - startRows) / Math.max(0.001, (Date.now() - t0) / 1000);
     const remain = frac > 0.02 ? ((Date.now() - t0) / frac) * (1 - frac) : NaN;
     ctx.stage(
       o.stageName,
@@ -98,12 +147,12 @@ export async function readSource(
       const pad = String(cp.chunk).padStart(6, "0");
       await loadChunk(conn, chunk, { kind, delimiter: typeof o.payload.delimiter === "string" ? o.payload.delimiter : ",", encoding: o.payload.encoding ?? "utf-8", width: o.width });
       await conn.run(`create or replace temp view rawv as select (${cp.rows_before} + rowid)::bigint as ord, * from raw`);
-      await conn.run(`copy (select ord, ${rowHashSql(o.width)} as row_hash, ${colList(o.width)} from rawv) to ${lit(join(o.work, `src-${pad}.parquet`))} (format parquet, compression zstd)`);
+      await conn.run(`copy (select ord, ${colList(o.width)} from rawv) to ${lit(join(o.work, `src-${pad}.parquet`))} (format parquet, compression zstd)`);
       await fillGeo(conn, "raw", o.plan);
       await conn.run(`copy (${normaliseSql("rawv", o.plan)}) to ${lit(join(o.work, `stage-${pad}.parquet`))} (format parquet, compression zstd)`);
-      const [st] = await rows<{ n: number }>(conn, `select count(*) as n from raw`);
+      const [st] = await rows<{ n: number }>(conn, "select count(*) as n from raw");
       const header = chunk.header && kind === "csv";
-      const [pr] = await rows<{ n: number }>(conn, `select count(*) as n from rej where error_type not in ('MISSING COLUMNS', 'TOO MANY COLUMNS')`);
+      const [pr] = await rows<{ n: number }>(conn, "select count(*) as n from rej where error_type not in ('MISSING COLUMNS', 'TOO MANY COLUMNS')");
       if (pr!.n) {
         await conn.run(
           `copy (select ${cp.rows_before} + line - ${header ? 1 : 0} as row, 'Couldn''t read this row: ' || error_message as reason, left(csv_line, 500) as line
@@ -127,186 +176,185 @@ export async function readSource(
   return { rows: cp.rows_before, unreadable };
 }
 
-/** Normalises stored source rows (re-cleaning) into stage-000000.parquet; copies them as src-000000.parquet. */
-export async function normaliseStored(ctx: DataJobContext, conn: DuckDBConnection, o: { file: string; width: number; plan: ColumnPlan; work: string; from: number; span: number }): Promise<number> {
-  mkdirSync(o.work, { recursive: true });
-  // Only the columns the normaliser reads (the stored file also has the old key).
-  await conn.run(`create or replace temp table raw as select ord, row_hash, ${colList(o.width)} from read_parquet(${lit(o.file)})`);
-  await fillGeo(conn, "raw", o.plan);
-  await conn.run(`create or replace temp view rawv as select * exclude (row_hash) from raw`);
-  const [n] = await rows<{ n: number }>(conn, "select count(*) as n from raw");
-  const onNorm = ctx.timer("Cleaning rows", `Running the current clean-up over ${short(n!.n)} rows`, o.from, o.span);
-  onNorm({ percent: 0 });
-  await runWithProgress(conn, `copy (${normaliseSql("rawv", o.plan)}) to ${lit(join(o.work, "stage-000000.parquet"))} (format parquet, compression zstd)`, onNorm, {
-    everyMs: ctx.every,
-    shouldStop: ctx.halt,
-  });
-  await conn.run(`copy (select ord, row_hash, ${colList(o.width)} from raw) to ${lit(join(o.work, "src-000000.parquet"))} (format parquet, compression zstd)`);
-  await conn.run("drop table if exists raw");
-  return n!.n;
-}
+type DiffCheckpoint = {
+  diffed?: boolean;
+  counts?: DiffCounts;
+  /** Source files of the dataset before the child import (the rows to compare with, and to remove from). */
+  old_files?: string[];
+  child_job?: string | null;
+  child_done?: boolean;
+  removed_done?: boolean;
+  people_before?: number;
+};
 
-/** True when the new rows are exactly the stored ones (same hashes in the same order). */
-export async function sameRows(conn: DuckDBConnection, oldFile: string | null, srcGlob: string): Promise<boolean> {
-  if (!oldFile || !existsSync(oldFile)) return false;
-  const [r] = await rows<{ a: string | null; b: string | null }>(
-    conn,
-    `select (select md5(string_agg(row_hash, '' order by ord)) from read_parquet(${lit(oldFile)})) as a,
-            (select md5(string_agg(row_hash, '' order by ord)) from read_parquet(${lit(srcGlob)})) as b`,
-  );
-  return !!r?.a && r.a === r.b;
-}
+export type ApplyDeps = { pg: LocalPg; store: DirectoryStore; model: DirectoryModel; importTask: ImportTask };
 
 /**
- * Applies the dataset's new rows to the directory (see the top of this file)
- * and switches searches to the result. Runs under the directory's lock; safe
- * to repeat once applied (the job's id is in the manifest's applied_jobs).
+ * Compares the rows in `work` (src-*, stage-*) with the dataset's source
+ * rows and applies the difference (see the top of this file). `mode: "all"`
+ * re-imports every row and removes every old one (re-cleaning). Resumable:
+ * each step is checkpointed.
  */
 export async function applyDataset(
   ctx: DataJobContext,
   conn: DuckDBConnection,
-  store: DirectoryStore,
-  o: { datasetId: string; keepBlocked: boolean; srcGlob: string; stageGlob: string; oldFile: string | null; mode: "diff" | "all"; work: string; from: number; span: number },
+  deps: ApplyDeps,
+  o: { datasetId: string; keepBlocked: boolean; headers: string[]; work: string; mode: "diff" | "all"; from: number; span: number },
 ): Promise<DiffCounts> {
+  const { store, model } = deps;
+  const cp = ((ctx.checkpoint.diff as DiffCheckpoint | undefined) ??= {}) as DiffCheckpoint;
   const ds = lit(o.datasetId);
-  const hasOld = !!o.oldFile && existsSync(o.oldFile);
-  // Without stored rows (a dataset imported before Admin › Data), every person it made is rebuilt.
-  const mode = hasOld ? o.mode : "all";
-  const newRows = `(select s.ord, s.row_hash, st.k from read_parquet(${lit(o.srcGlob)}, union_by_name = true) s
-    left join (select ord, ${STAGE_KEY} as k from read_parquet(${lit(o.stageGlob)})) st using (ord))`;
-  const oldRows = hasOld ? `(select ord, row_hash, k from read_parquet(${lit(o.oldFile!)}))` : `(select null::bigint as ord, null::varchar as row_hash, null::varchar as k where false)`;
-  await conn.run(`create or replace temp table d_new as select * from ${newRows}`);
-  await conn.run(`create or replace temp table d_old as select * from ${oldRows}`);
-  await conn.run(`create or replace temp table d_removed as select * from d_old o where not exists (select 1 from d_new n where n.row_hash = o.row_hash)`);
-  await conn.run(`create or replace temp table d_added as select * from d_new n where not exists (select 1 from d_old o where o.row_hash = n.row_hash)`);
-  const [rc] = await rows<{ total: number; added: number; changed: number; removed: number; unchanged: number }>(
-    conn,
-    `select (select count(*) from d_new) as total,
-       (select count(*) from d_added a where a.k is null or a.k not in (select k from d_removed where k is not null)) as added,
-       (select count(*) from d_added a where a.k in (select k from d_removed where k is not null)) as changed,
-       (select count(*) from d_removed r where r.k is null or r.k not in (select k from d_added where k is not null)) as removed,
-       (select count(*) from d_new) - (select count(*) from d_added) as unchanged`,
-  );
-  const [nc] = await rows<{ invalid: number; suppressed: number; blocked: number }>(
-    conn,
-    `select count(*) filter (where reason in ('invalid_email', 'no_key')) as invalid, count(*) filter (where reason = 'suppressed') as suppressed,
-       count(*) filter (where reason is null and region_blocked) as blocked from read_parquet(${lit(o.stageGlob)})`,
-  );
-  const counts: DiffCounts = {
-    rows_total: rc!.total,
-    rows_added: mode === "all" ? rc!.total : rc!.added,
-    rows_changed: mode === "all" ? 0 : rc!.changed,
-    rows_removed: rc!.removed,
-    rows_unchanged: mode === "all" ? 0 : rc!.unchanged,
-    people_added: 0,
-    people_updated: 0,
-    people_removed: 0,
-    invalid: nc!.invalid,
-    suppressed: nc!.suppressed,
-    blocked: nc!.blocked,
-    rejected: 0,
-  };
-  if (mode === "diff" && rc!.added === 0 && rc!.changed === 0 && rc!.removed === 0) return counts;
+  const stageGlob = join(o.work, "stage-*.parquet");
+  const srcGlob = join(o.work, "src-*.parquet");
+  const width = Math.max(o.headers.length, 1);
+  const addedFile = join(o.work, "d_added.parquet");
+  const removedFile = join(o.work, "d_removed.parquet");
 
-  return store.withLock(async () => {
-    ctx.check();
-    await conn.run("set preserve_insertion_order = false");
-    const people = store.peopleSql();
-    // The touched keys: the removed rows' people (diff), or everyone the dataset made (re-clean, or no stored rows).
-    await conn.run(
-      mode === "diff"
-        ? `create or replace temp table d_keys as select distinct k from d_removed where k is not null`
-        : `create or replace temp table d_keys as select distinct ${PERSON_KEY} as k from ${people} where list_contains(dataset_ids, ${ds})
-           union select distinct k from d_old where k is not null`,
+  // ------------------------------------------------------------ 1. compare
+  if (!cp.diffed) {
+    ctx.stage("Comparing rows", "Hashing this file's rows and the dataset's stored rows", o.from);
+    cp.old_files = datasetSourceFiles(model, o.datasetId);
+    cp.people_before = store.manifest.totals.people;
+    const oldRel = cp.old_files.length
+      ? `(select filename as file, row, person_id, case when email is not null then 'e:' || email when linkedin_url is not null then 'l:' || linkedin_url end as k, ${rowHashSql("")} as h
+           from read_parquet([${cp.old_files.map(lit).join(", ")}], filename = true, union_by_name = true, hive_partitioning = false) where dataset_id = ${ds})`
+      : "(select null::varchar as file, null::bigint as row, null::bigint as person_id, null::varchar as k, null::varchar as h where false)";
+    // Rows the import keeps: usable, and (unless the dataset keeps them) not region-blocked.
+    const newRel = `(select ord, ${STAGE_KEY} as k, ${rowHashSql("")} as h from read_parquet(${lit(stageGlob)}) where reason is null ${o.keepBlocked ? "" : "and not region_blocked"})`;
+    await conn.run(`create or replace temp table d_old as select * from ${oldRel}`);
+    await conn.run(`create or replace temp table d_new as select * from ${newRel}`);
+    const all = o.mode === "all";
+    await conn.run(`copy (select * from d_new n ${all ? "" : "where not exists (select 1 from d_old o where o.h = n.h)"}) to ${lit(addedFile)} (format parquet)`);
+    await conn.run(`copy (select * from d_old o ${all ? "" : "where not exists (select 1 from d_new n where n.h = o.h)"}) to ${lit(removedFile)} (format parquet)`);
+    const added = `read_parquet(${lit(addedFile)})`;
+    const removed = `read_parquet(${lit(removedFile)})`;
+    const [rc] = await rows<{ total: number; added: number; changed: number; removed: number; unchanged: number }>(
+      conn,
+      `select (select count(*) from d_new) as total,
+         (select count(*) from ${added} a where a.k is null or a.k not in (select k from ${removed} where k is not null)) as added,
+         (select count(*) from ${added} a where a.k in (select k from ${removed} where k is not null)) as changed,
+         (select count(*) from ${removed} r where r.k is null or r.k not in (select k from ${added} where k is not null)) as removed,
+         (select count(*) from d_new) - (select count(*) from ${added}) as unchanged`,
     );
-    // People found only in this dataset among them: rebuilt from its rows, keeping their ids.
-    await conn.run(
-      `create or replace temp table d_gone as select ${PERSON_KEY} as k, id, created_at from ${people} p
-        where dataset_ids = [${ds}] and ${PERSON_KEY} in (select k from d_keys)`,
+    const [nc] = await rows<{ invalid: number; suppressed: number; blocked: number }>(
+      conn,
+      `select count(*) filter (where reason in ('invalid_email', 'no_key')) as invalid, count(*) filter (where reason = 'suppressed') as suppressed,
+         count(*) filter (where reason is null and region_blocked) as blocked from read_parquet(${lit(stageGlob)})`,
     );
-    const base = `(select * replace (case when ${PERSON_KEY} in (select k from d_keys) then list_filter(dataset_ids, x -> x <> ${ds}) else dataset_ids end as dataset_ids)
-      from ${people} p where not (dataset_ids = [${ds}] and ${PERSON_KEY} in (select k from d_keys)))`;
-    // The rows to merge: new ones, plus the remaining rows of touched people.
-    const staged = join(o.work, "d_stage.parquet");
-    await conn.run(
-      `copy (select st.* from read_parquet(${lit(o.stageGlob)}) st
-         where st.ord in (select ord from d_added) or (${STAGE_KEY}) in (select k from d_keys)) to ${lit(staged)} (format parquet, compression zstd)`,
-    );
-    const view = { manifest: store.manifest, peopleSql: () => base } as unknown as DirectoryStore;
-    const plan = mergeSql(view, staged, o.datasetId, o.keepBlocked);
-    const merged = join(o.work, "d_merged");
-    rmSync(merged, { recursive: true, force: true });
-    rmSync(join(o.work, "d_dups"), { recursive: true, force: true });
-    mkdirSync(merged, { recursive: true });
-    const step = (what: string, at: number, span: number) => ctx.timer("Applying changes", what, o.from + at * o.span, span * o.span);
-    await runWithProgress(conn, plan.findDups, step("Finding people already in the directory", 0, 0.1), { everyMs: ctx.every, shouldStop: ctx.halt });
-    ctx.check();
-    await runWithProgress(conn, plan.singles(join(merged, "single.parquet")), step("Copying people this doesn't change", 0.1, 0.25), { everyMs: ctx.every, shouldStop: ctx.halt });
-    ctx.check();
-    const [{ n: dupKeys }] = (await rows<{ n: number }>(conn, "select count(*) as n from dup_keys")) as [{ n: number }];
-    if (dupKeys > 0) {
-      const buckets = Math.max(1, Math.ceil(dupKeys / 300_000));
-      await runWithProgress(conn, plan.splitDups(join(o.work, "d_dups"), buckets), step(`Sorting ${short(dupKeys)} people to merge`, 0.35, 0.05), { everyMs: ctx.every, shouldStop: ctx.halt });
-      const dirs = readdirSync(join(o.work, "d_dups"));
-      for (let i = 0; i < dirs.length; i++) {
-        await runWithProgress(conn, plan.mergeBucket(join(o.work, "d_dups", dirs[i]!, "*.parquet"), join(merged, `dup-${i}.parquet`)), step(`Merging batch ${i + 1} of ${dirs.length}`, 0.4 + (i / dirs.length) * 0.15, 0.15 / dirs.length), {
-          everyMs: ctx.every,
-          shouldStop: ctx.halt,
-        });
-        ctx.check();
+    cp.counts = {
+      rows_total: rc!.total,
+      rows_added: all ? rc!.total : rc!.added,
+      rows_changed: all ? 0 : rc!.changed,
+      rows_removed: all ? Number((await rows<{ n: number }>(conn, `select count(*) as n from ${removed}`))[0]!.n) : rc!.removed,
+      rows_unchanged: all ? 0 : rc!.unchanged,
+      people_added: 0,
+      people_updated: 0,
+      people_removed: 0,
+      invalid: nc!.invalid,
+      suppressed: nc!.suppressed,
+      blocked: nc!.blocked,
+      rejected: 0,
+    };
+    await conn.run("drop table if exists d_old; drop table if exists d_new");
+    cp.diffed = true;
+    await ctx.save();
+  }
+  const counts = cp.counts!;
+  const addedN = (await rows<{ n: number }>(conn, `select count(*) as n from read_parquet(${lit(addedFile)})`))[0]!.n;
+  const removedN = (await rows<{ n: number }>(conn, `select count(*) as n from read_parquet(${lit(removedFile)})`))[0]!.n;
+
+  // ------------------------------------------------------------ 2. the added rows, through the Directory's import
+  if (addedN && !cp.child_done) {
+    if (!cp.child_job) {
+      const csv = join(o.work, "added.csv");
+      // The rows as the file had them (the import reads the first line as the header).
+      await conn.run(
+        `copy (select ${colList(width)} from read_parquet(${lit(srcGlob)}) where ord in (select ord from read_parquet(${lit(addedFile)})) order by ord)
+           to ${lit(csv)} (header, delimiter ',', quote '"', escape '"')`,
+      );
+      cp.child_job = (
+        await deps.pg.as("service_role", { sub: ctx.job.requested_by ?? undefined }, (tx) =>
+          tx.query<{ id: string }>(
+            `insert into public.directory_jobs (kind, dataset_id, requested_by, payload, progress, enqueued_at)
+             values ('directory_import', $1, $2, $3::jsonb, $4::jsonb, now()) returning id`,
+            [
+              o.datasetId,
+              ctx.job.requested_by,
+              JSON.stringify({ local_path: csv, format: "csv", delimiter: ",", encoding: "utf-8", rows_estimate: addedN, data_child: ctx.job.id }),
+              JSON.stringify({ stage: "Waiting to start", detail: `${short(addedN)} added or changed rows`, percent: 0 }),
+            ],
+          ),
+        )
+      ).rows[0]!.id;
+      await ctx.save();
+    }
+    // Run here (it is never queued on its own), mirroring its bar into this job's.
+    const child = cp.child_job!;
+    const mirror = setInterval(() => {
+      void deps.pg.db
+        .query<{ progress: { stage?: string; detail?: string; percent?: number } }>("select progress from public.directory_jobs where id = $1", [child])
+        .then((r) => {
+          const p = r.rows[0]?.progress ?? {};
+          ctx.stage("Importing added rows", [p.stage, p.detail].filter(Boolean).join(" · ") || "Starting", o.from + (0.1 + ((p.percent ?? 0) / 100) * 0.55) * o.span);
+        })
+        .catch(() => {});
+    }, ctx.every);
+    try {
+      await deps.importTask({ directory_job_id: child }, { job: { attempts: 1, max_attempts: 3 }, abortSignal: ctx.signal });
+    } catch (e) {
+      if (ctx.signal?.aborted) throw new Paused("climbOS is closing.");
+      throw e;
+    } finally {
+      clearInterval(mirror);
+    }
+    const j = (await deps.pg.db.query<{ status: string; error: string | null }>("select status, error from public.directory_jobs where id = $1", [child])).rows[0];
+    if (j?.status !== "done") throw new Permanent(j?.error ?? "Importing the added rows didn't finish.");
+    cp.child_done = true;
+    await ctx.save();
+  }
+  counts.people_added = Math.max(0, store.manifest.totals.people - (cp.people_before ?? store.manifest.totals.people));
+
+  // ------------------------------------------------------------ 3. the removed rows: out of the source files, people recomputed
+  if (removedN && !cp.removed_done) {
+    ctx.stage("Removing old rows", store.locked ? "Waiting for another change to the directory to finish" : `${short(removedN)} rows no longer in the file`, o.from + 0.7 * o.span);
+    await store.withLock(async () => {
+      ctx.check();
+      const removed = `read_parquet(${lit(removedFile)})`;
+      const ids = (await rows<{ id: number }>(conn, `select distinct person_id as id from ${removed} where person_id is not null`)).map((r) => Number(r.id));
+      // Each old source file without the removed rows (matched by file, row number and hash).
+      for (const f of cp.old_files ?? []) {
+        if (!existsSync(f)) continue;
+        const gone = `(dataset_id = ${ds} and (row::varchar || '|' || ${rowHashSql("")}) in (select row::varchar || '|' || h from ${removed} where file = ${lit(f)}))`;
+        const [hit] = await rows<{ n: number; rest: number }>(conn, `select count(*) filter (where ${gone}) as n, count(*) filter (where not ${gone}) as rest from read_parquet(${lit(f)})`);
+        if (!hit!.n) continue;
+        if (!hit!.rest) rmSync(f, { force: true });
+        else {
+          await conn.run(`copy (select * from read_parquet(${lit(f)}) where not ${gone}) to ${lit(`${f}.tmp`)} (format parquet, compression zstd, row_group_size 100000)`);
+          renameSync(`${f}.tmp`, f);
+        }
       }
-    }
-    await conn.run("drop table if exists dup_keys");
-    // Ids and creation dates come back for people rebuilt from changed rows.
-    const result = `(select m.* replace (coalesce(g.id, m.id) as id, coalesce(g.created_at, m.created_at) as created_at)
-      from read_parquet(${lit(join(merged, "*.parquet"))}, union_by_name = true) m left join d_gone g on g.k = (${personKey("m")}) where m.keep_row)`;
-    const [pc] = await rows<{ added: number; updated: number; removed: number }>(
-      conn,
-      `with r as (select ${PERSON_KEY} as k, existed, new_rows from read_parquet(${lit(join(merged, "*.parquet"))}, union_by_name = true) where keep_row)
-       select (select count(*) from r where not existed and k not in (select k from d_gone)) as added,
-              (select count(*) from r where (existed and new_rows > 0) or k in (select k from d_gone)) as updated,
-              (select count(*) from d_gone where k not in (select k from r)) as removed`,
-    );
-    counts.people_added = pc!.added;
-    counts.people_updated = pc!.updated;
-    counts.people_removed = pc!.removed;
-    await conn.run(
-      `copy (select id from d_gone where k not in (select ${PERSON_KEY} from read_parquet(${lit(join(merged, "*.parquet"))}, union_by_name = true) where keep_row))
-         to ${lit(join(o.work, "d_removed_ids.parquet"))} (format parquet)`,
-    );
-    ctx.check();
-    const dir = store.nextVersionDir();
-    const t1 = Date.now();
-    const onWrite = step("Writing the directory's next version", 0.55, 0.3);
-    await store.writeVersion(
-      conn,
-      result,
-      dir,
-      (sql) => runWithProgress(conn, sql, onWrite, { everyMs: ctx.every, shouldStop: ctx.halt }),
-      (done, total) => {
+      const t0 = Date.now();
+      for (let i = 0; i < ids.length; i += 50_000) {
         ctx.check();
-        ctx.stage("Applying changes", [`Sorting people by id: file ${done} of ${total}`, left(((Date.now() - t1) / done) * (total - done))].filter(Boolean).join(" · "), o.from + (0.85 + (done / total) * 0.1) * o.span);
-      },
-    );
-    ctx.check();
-    ctx.stage("Applying changes", "Switching searches to the new version", o.from + 0.97 * o.span);
-    if (hasParquet(join(store.root, dir))) await store.switchTo(conn, dir, { applied_jobs: [...store.manifest.applied_jobs, ctx.job.id].slice(-50) });
-    else {
-      const old = store.manifest.people;
-      store.saveManifest({ version: store.manifest.version + 1, people: null, totals: { people: 0, available: 0, blocked: 0, invalid_email: 0, enriched: 0, with_phone: 0, with_linkedin: 0 }, bytes: 0, applied_jobs: [...store.manifest.applied_jobs, ctx.job.id].slice(-50) });
-      rmSync(join(store.root, dir), { recursive: true, force: true });
-      if (old) rmSync(join(store.root, old), { recursive: true, force: true });
-    }
-    if (store.manifest.pending_erase.length) await store.purgeErased();
-    return counts;
-  });
-}
-
-/** Ids of people applyDataset removed (for the database's copies). */
-export async function removedIds(conn: DuckDBConnection, work: string): Promise<number[]> {
-  const f = join(work, "d_removed_ids.parquet");
-  if (!existsSync(f)) return [];
-  return (await rows<{ id: number }>(conn, `select id from read_parquet(${lit(f)})`)).map((r) => Number(r.id));
+        await model.recompute(conn, ids.slice(i, i + 50_000));
+        const done = Math.min(ids.length, i + 50_000);
+        ctx.stage(
+          "Removing old rows",
+          [`Recomputing ${short(done)} of ${short(ids.length)} people from their other rows`, left(((Date.now() - t0) / done) * (ids.length - done))].filter(Boolean).join(" · "),
+          o.from + (0.75 + 0.2 * (done / ids.length)) * o.span,
+        );
+      }
+      // People left with no rows anywhere went; the database's copies follow.
+      const still = new Set(ids.length ? (await rows<{ id: number }>(conn, `select id from ${store.visibleSql()} where id in (${ids.join(", ")})`)).map((r) => Number(r.id)) : []);
+      const gone = ids.filter((i) => !still.has(i));
+      counts.people_removed = gone.length;
+      counts.people_updated = still.size;
+      if (gone.length) await deps.pg.db.query("delete from public.directory_people p where p.id = any($1::bigint[]) and p.dataset_ids = array[$2::uuid]", [gone, o.datasetId]);
+    });
+    cp.removed_done = true;
+    await ctx.save();
+  }
+  return counts;
 }
 
 /** Writes the rejects file for the rows in `work` (stage-* and prej-*); returns how many. */
@@ -327,12 +375,4 @@ export async function writeRejects(conn: DuckDBConnection, work: string, out: st
   if (r!.n) await conn.run(`copy (select * from d_rej order by row) to ${lit(out)} (header, delimiter ',')`);
   await conn.run("drop table if exists d_rej");
   return r!.n;
-}
-
-function hasParquet(dir: string): boolean {
-  try {
-    return readdirSync(dir, { recursive: true }).some((f) => String(f).endsWith(".parquet"));
-  } catch {
-    return false;
-  }
 }

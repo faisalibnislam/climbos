@@ -15,7 +15,7 @@ const FIXTURES: Record<string, unknown> = {
     totals: { people: 1200, companies: 300, imports: 2, disk: 5e8 },
     disk: [{ key: "directory", label: "Directory (people Parquet)", bytes: 4e8 }],
     last: { import: now, sync: null, backup: now },
-    health: { people: 1200, with_email: 1000, with_work_email: 700, verified: 100, region_blocked: 20, suppressed: 3, invalid: 5, rejected: 12, stale: null, duplicates: null },
+    health: { people: 1200, with_email: 1000, with_work_email: 700, verified: 100, region_blocked: 20, suppressed: 3, invalid: 5, rejected: 12, stale: 4, duplicates: 7 },
     jobs: [job],
     trash: 1,
   },

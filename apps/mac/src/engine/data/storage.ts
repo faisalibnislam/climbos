@@ -5,7 +5,7 @@ import { dirBytes, type DirectoryStore } from "../directory/store";
 import { backupsRoot, ownBytes } from "./backups";
 import { exportsRoot } from "./exports";
 import { audit, makeDataTask, type DataJobDeps } from "./jobs";
-import { sourcesRoot } from "./source-rows";
+import type { DirectoryModel } from "../directory/merged";
 import { trashRoot, writeAndSwitch } from "./trash";
 
 // Admin › Data › Storage (docs/Plan.md 10.20): disk used per layer on this
@@ -14,18 +14,20 @@ import { trashRoot, writeAndSwitch } from "./trash";
 
 export type Layer = { key: string; label: string; bytes: number; path: string; note?: string };
 
-export function layers(store: DirectoryStore, dataDir: string, pgDir: string | null): Layer[] {
+export function layers(store: DirectoryStore, model: DirectoryModel, dataDir: string, pgDir: string | null): Layer[] {
   const root = store.root;
   const people = join(root, "people");
   return [
-    { key: "directory", label: "Directory (people Parquet)", bytes: dirBytes(people), path: people },
-    { key: "sources", label: "Source rows", bytes: dirBytes(sourcesRoot(store)), path: sourcesRoot(store) },
+    { key: "directory", label: "Merged people (Parquet)", bytes: dirBytes(people) + dirBytes(join(root, "delta")), path: people },
+    { key: "sources", label: "Source rows", bytes: dirBytes(model.sourceRoot), path: model.sourceRoot },
+    { key: "indexes", label: "Key indexes", bytes: dirBytes(join(root, "index")), path: join(root, "index") },
+    { key: "companies", label: "Merged companies", bytes: dirBytes(join(root, "companies")), path: join(root, "companies") },
     { key: "staging", label: "Staging and temporary files", bytes: dirBytes(join(root, "imports")) + dirBytes(join(root, "tmp")), path: join(root, "imports") },
     { key: "trash", label: "Trash", bytes: dirBytes(trashRoot(store)), path: trashRoot(store) },
     {
       key: "backups",
       label: "Backups",
-      bytes: ownBytes(backupsRoot(dataDir), [people, sourcesRoot(store)]),
+      bytes: ownBytes(backupsRoot(dataDir), [model.sourceRoot]),
       path: backupsRoot(dataDir),
       note: "Only what isn't shared with the live files (snapshots link unchanged files).",
     },
@@ -43,7 +45,7 @@ export function parquetFiles(dir: string): number {
   }
 }
 
-export type StorageDeps = DataJobDeps & { store: DirectoryStore; dataDir: string };
+export type StorageDeps = DataJobDeps & { store: DirectoryStore; model: DirectoryModel; dataDir: string };
 
 /** data_compact: rewrites the current version (merging small files, dropping space left by erasures). */
 export function makeCompactTask(deps: StorageDeps) {
@@ -89,9 +91,8 @@ export function makeClearTempTask(deps: StorageDeps) {
     ctx.stage("Clearing temporary files", "Directory versions no search reads", 60);
     const current = store.manifest.people?.split("/").pop();
     for (const v of existsSync(join(root, "people")) ? readdirSync(join(root, "people")) : []) if (v !== current) drop(join(root, "people", v));
-    ctx.stage("Clearing temporary files", "Source rows of deleted datasets", 80);
-    const datasets = new Set((await pg.db.query<{ id: string }>("select id from public.directory_datasets")).rows.map((r) => r.id));
-    for (const d of existsSync(sourcesRoot(store)) ? readdirSync(sourcesRoot(store)) : []) if (!datasets.has(d)) drop(join(sourcesRoot(store), d));
+    ctx.stage("Clearing temporary files", "Copies left by an interrupted restore", 80);
+    for (const f of existsSync(root) ? readdirSync(root) : []) if (/^source\.before-/.test(f)) drop(join(root, f));
     ctx.result.bytes = freed;
     await audit(pg, ctx.job.requested_by, "admin.data_temp_cleared", "data_storage", null, { bytes: freed });
     return freed ? `Freed ${size(freed)}.` : "There were no temporary files to clear.";

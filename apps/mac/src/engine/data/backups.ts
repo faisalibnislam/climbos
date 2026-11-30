@@ -1,29 +1,32 @@
 import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import { lit, rows } from "../directory/duck";
 import { short, size } from "../directory/import";
+import type { DirectoryModel } from "../directory/merged";
 import { dirBytes, type DirectoryStore, type Manifest } from "../directory/store";
 import type { LocalPg } from "../local-supabase/pg";
 import { audit, makeDataTask, Permanent, type DataJobDeps } from "./jobs";
-import { recordRun, sourcesRoot } from "./source-rows";
-import { allowedSql, loadSuppressions, mergeBackSql, writeAndSwitch } from "./trash";
+import { datasetSourceDir, recordRun } from "./runs";
+import { allowedWhere, loadSuppressions, putSourceRowsBack } from "./trash";
 
-// Local snapshots of the directory and its data tables (docs/Plan.md 10.20):
+// Local snapshots of the directory (docs/Plan.md 10.20):
 // <data>/backups/<stamp>/
-//   directory/manifest.json and the people version's Parquet files
-//   sources/<dataset>/rows.parquet   each dataset's source rows
-//   db/<table>.ndjson                the data tables, one JSON row per line
-//   manifest.json                    what's in it
-// Parquet files are hard links (a directory version is never changed in
-// place, so a snapshot costs almost no disk until the directory moves on);
-// they're copied when the disk can't link. Nightly on the sending Mac and on
-// demand, keeping the last N. Restoring brings back the whole directory or
-// one dataset as a job; erased and suppressed people never come back.
+//   source/...           every source row (the merged-records layer's files;
+//                        merged people, key indexes and companies are rebuilt
+//                        from these and the change rows, so they aren't kept)
+//   db/<table>.ndjson    the data tables, one JSON row per line
+//   manifest.json        what's in it
+// Parquet files are hard links (source files are never changed in place, so a
+// snapshot costs almost no disk until they change); copied when the disk
+// can't link. Nightly on the sending Mac and on demand, keeping the last N.
+// Restoring the whole directory puts the source rows back and rebuilds every
+// merged record (DirectoryModel.rebuild); restoring one dataset puts its rows
+// back and recomputes its people. Erased and suppressed people never come
+// back. Change rows (team edits, synced) are kept as they are now.
 //
 // R2: uploadSnapshotToR2() is the hook for copying snapshots to R2 once the
-// cloud relay is deployed (Plan 10.20 step 3); until then snapshots stay on
-// this Mac.
+// cloud relay is deployed (Plan 10.20 step 3); until then they stay here.
 
 export const BACKUP_TABLES = [
   "directory_datasets",
@@ -33,6 +36,7 @@ export const BACKUP_TABLES = [
   "data_erasure_requests",
   "outreach_platform_suppressions",
   "directory_people",
+  "directory_changes",
 ] as const;
 
 export type BackupManifest = {
@@ -41,10 +45,10 @@ export type BackupManifest = {
   kind: "nightly" | "manual";
   by: string | null;
   directory: { version: number; people: string | null; totals: Manifest["totals"]; bytes: number };
-  datasets: { id: string; name: string; people: number }[];
+  datasets: { id: string; name: string; people: number; rows: number }[];
   tables: Record<string, number>;
   bytes: number;
-  /** Bytes not shared with the live directory (hard links count once). */
+  /** Bytes not shared with the live files (hard links count once). */
   own_bytes: number;
   r2: { uploaded: boolean; note: string };
 };
@@ -119,7 +123,6 @@ export function ownBytes(dir: string, shared: string[]): number {
   return total;
 }
 
-/** Exports the data tables as NDJSON files. */
 async function exportTables(db: PGlite, dir: string): Promise<Record<string, number>> {
   mkdirSync(dir, { recursive: true });
   const counts: Record<string, number> = {};
@@ -141,13 +144,15 @@ export function backupRows(dataDir: string, id: string, table: (typeof BACKUP_TA
     .map((l) => JSON.parse(l) as Record<string, unknown>);
 }
 
+const parquetUnder = (dir: string) => (existsSync(dir) ? readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith(".parquet")).map((f) => join(dir, f)) : []);
+
 /** Hook: copy a finished snapshot to R2 (Plan 10.20 step 3, once the cloud relay is deployed). Not wired yet. */
 export async function uploadSnapshotToR2(_dir: string): Promise<{ uploaded: boolean; note: string }> {
   // TODO(R2): upload in resumable parts through the relay (apps/relay) once it's deployed; record the object keys in manifest.r2.
   return { uploaded: false, note: "Kept on this Mac. Copies to R2 start once the cloud relay is live." };
 }
 
-export type BackupDeps = DataJobDeps & { store: DirectoryStore; dataDir: string };
+export type BackupDeps = DataJobDeps & { store: DirectoryStore; model: DirectoryModel; dataDir: string };
 
 const stampOf = (d: Date) => d.toISOString().replace(/[:.]/g, "-");
 
@@ -160,7 +165,7 @@ export async function backupSetting(db: PGlite, key: "data_backups_keep" | "data
 /** data_backup: a snapshot now, then keep the last N. */
 export function makeBackupTask(deps: BackupDeps) {
   return makeDataTask(deps, "data_backup", async (ctx) => {
-    const { store, pg, dataDir } = deps;
+    const { store, model, pg, dataDir } = deps;
     const cp = ctx.checkpoint as { id?: string; created?: string };
     cp.created ??= new Date().toISOString();
     const created = new Date(cp.created);
@@ -170,28 +175,25 @@ export function makeBackupTask(deps: BackupDeps) {
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     await ctx.save();
-    let manifestCopy: Manifest | null = null;
+    let mc: Manifest | null = null;
     let datasets: BackupManifest["datasets"] = [];
-    // The directory's files and the tables are taken together, so they match.
+    // The source rows and the tables are taken together, so they match.
     await store.withLock(async () => {
       ctx.check();
-      const m = store.manifest;
-      manifestCopy = JSON.parse(JSON.stringify(m)) as Manifest;
-      const files = m.people ? readdirSync(join(store.root, m.people), { recursive: true }).filter((f) => String(f).endsWith(".parquet")).length : 0;
+      mc = JSON.parse(JSON.stringify(store.manifest)) as Manifest;
+      const files = parquetUnder(model.sourceRoot).length;
       let done = 0;
-      ctx.stage("Copying the directory", `Linking ${files} Parquet files (${size(m.bytes)})`, 5);
-      if (m.people) linkTree(join(store.root, m.people), join(dir, "directory", m.people), () => ctx.stage("Copying the directory", `File ${++done} of ${files}`, 5 + (done / Math.max(1, files)) * 40));
+      ctx.stage("Copying source rows", `Linking ${files} Parquet files`, 5);
+      linkTree(model.sourceRoot, join(dir, "source"), () => ctx.stage("Copying source rows", `File ${++done} of ${files}`, 5 + (done / Math.max(1, files)) * 45));
       mkdirSync(join(dir, "directory"), { recursive: true });
-      writeFileSync(join(dir, "directory", "manifest.json"), JSON.stringify(m, null, 2));
+      writeFileSync(join(dir, "directory", "manifest.json"), JSON.stringify(store.manifest, null, 2));
       ctx.check();
-      ctx.stage("Copying source rows", "Each dataset's rows as they arrived", 48);
-      if (existsSync(sourcesRoot(store))) linkTree(sourcesRoot(store), join(dir, "sources"));
-      if (m.people) {
+      if (files) {
         const c = await store.duck.connect();
         try {
-          const counts = await rows<{ id: string; n: number }>(c, `select id, count(*) as n from (select unnest(dataset_ids) as id from ${store.peopleSql()}) group by 1`);
-          const names = new Map((await pg.db.query<{ id: string; name: string }>("select id, name from public.directory_datasets")).rows.map((r) => [r.id, r.name]));
-          datasets = counts.map((r) => ({ id: String(r.id), name: names.get(String(r.id)) ?? "Deleted dataset", people: r.n }));
+          const counts = await rows<{ id: string; people: number; rows: number }>(c, `select dataset_id as id, count(distinct person_id) as people, count(*) as rows from ${model.sourcesSql()} group by 1`);
+          const names = new Map((await pg.db.query<{ id: string; name: string }>("select id::text, name from public.directory_datasets")).rows.map((r) => [r.id, r.name]));
+          datasets = counts.filter((r) => names.has(String(r.id))).map((r) => ({ id: String(r.id), name: names.get(String(r.id))!, people: r.people, rows: r.rows }));
         } finally {
           c.closeSync();
         }
@@ -201,18 +203,17 @@ export function makeBackupTask(deps: BackupDeps) {
     });
     ctx.check();
     ctx.stage("Finishing", "Writing the snapshot's manifest", 85);
-    const mc = manifestCopy as unknown as Manifest;
-    const shared = [join(store.root, "people"), sourcesRoot(store)];
+    const m = mc as unknown as Manifest;
     const manifest: BackupManifest = {
       id: cp.id,
       created_at: created.toISOString(),
       kind: ctx.job.payload.kind === "nightly" ? "nightly" : "manual",
       by: ctx.job.requested_by,
-      directory: { version: mc.version, people: mc.people, totals: mc.totals, bytes: mc.bytes },
+      directory: { version: m.version, people: m.people, totals: m.totals, bytes: m.bytes },
       datasets,
       tables: ctx.result.tables as Record<string, number>,
       bytes: dirBytes(dir),
-      own_bytes: ownBytes(dir, shared),
+      own_bytes: ownBytes(dir, [model.sourceRoot]),
       r2: await uploadSnapshotToR2(dir),
     };
     writeFileSync(join(dir, "manifest.json.tmp"), JSON.stringify(manifest, null, 2));
@@ -222,9 +223,9 @@ export function makeBackupTask(deps: BackupDeps) {
     const all = listBackups(dataDir);
     for (const old of all.slice(keep)) rmSync(join(backupsRoot(dataDir), old.id), { recursive: true, force: true });
     ctx.result.kept = Math.min(all.length, keep);
-    ctx.result.people = mc.totals.people;
-    await audit(pg, ctx.job.requested_by, "admin.data_backup_made", "data_backup", cp.id, { kind: manifest.kind, people: mc.totals.people, bytes: manifest.bytes, own_bytes: manifest.own_bytes });
-    return `Snapshot of ${short(mc.totals.people)} people and ${Object.keys(manifest.tables).length} tables (${size(manifest.own_bytes || 1)} of its own). Keeping the last ${keep}.`;
+    ctx.result.people = m.totals.people;
+    await audit(pg, ctx.job.requested_by, "admin.data_backup_made", "data_backup", cp.id, { kind: manifest.kind, people: m.totals.people, bytes: manifest.bytes, own_bytes: manifest.own_bytes });
+    return `Snapshot of ${short(m.totals.people)} people and ${Object.keys(manifest.tables).length} tables (${size(manifest.own_bytes || 1)} of its own). Keeping the last ${keep}.`;
   });
 }
 
@@ -242,8 +243,8 @@ export type RestorePreview = {
 export async function restorePreview(deps: { pg: LocalPg; store: DirectoryStore; dataDir: string }, id: string, datasetId: string | null): Promise<RestorePreview> {
   const b = readBackup(deps.dataDir, id);
   if (!b) throw new Permanent("That snapshot isn't on this Mac any more.");
-  const then = backupRows(deps.dataDir, id, "directory_datasets") as { id: string; name: string; rows_read: number; imported_at: string | null }[];
-  const now = (await deps.pg.db.query<{ id: string; name: string; rows_read: number; imported_at: string | null }>("select id, name, rows_read, imported_at::text from public.directory_datasets")).rows;
+  const then = backupRows(deps.dataDir, id, "directory_datasets") as { id: string; name: string; rows_read: number }[];
+  const now = (await deps.pg.db.query<{ id: string; name: string; rows_read: number }>("select id::text, name, rows_read from public.directory_datasets")).rows;
   const nowIds = new Set(now.map((d) => d.id));
   const thenIds = new Set(then.map((d) => d.id));
   const out: RestorePreview = {
@@ -259,7 +260,7 @@ export async function restorePreview(deps: { pg: LocalPg; store: DirectoryStore;
     if (!t) throw new Permanent("That dataset isn't in this snapshot.");
     const c = await deps.store.duck.connect();
     try {
-      const [n] = await rows<{ n: number }>(c, `select count(*) as n from ${deps.store.peopleSql()} where list_contains(dataset_ids, ${lit(datasetId)})`);
+      const [n] = await rows<{ n: number }>(c, `select count(*) as n from ${deps.store.visibleSql()} where list_contains(dataset_ids, ${lit(datasetId)})`);
       out.dataset = { id: datasetId, name: t.name, people_now: n?.n ?? 0, people_then: b.datasets.find((d) => d.id === datasetId)?.people ?? 0 };
     } finally {
       c.closeSync();
@@ -268,87 +269,124 @@ export async function restorePreview(deps: { pg: LocalPg; store: DirectoryStore;
   return out;
 }
 
-const backupPeople = (dataDir: string, b: BackupManifest) =>
-  b.directory.people ? `read_parquet(${lit(join(backupsRoot(dataDir), b.id, "directory", b.directory.people, "**", "*.parquet"))}, hive_partitioning = false, union_by_name = true)` : null;
-
 /** data_backup_restore: the whole directory, or one dataset, back to a snapshot. */
 export function makeBackupRestoreTask(deps: BackupDeps) {
   return makeDataTask(deps, "data_backup_restore", async (ctx) => {
-    const { store, pg, dataDir } = deps;
+    const { store, model, pg, dataDir } = deps;
     const id = String(ctx.job.payload.backup_id ?? "");
     const datasetId = typeof ctx.job.payload.dataset_id === "string" ? ctx.job.payload.dataset_id : null;
     const b = readBackup(dataDir, id);
     if (!b) throw new Permanent("That snapshot isn't on this Mac any more.");
+    const bdir = join(backupsRoot(dataDir), id);
     const then = backupRows(dataDir, id, "directory_datasets");
     const target = datasetId ? then.find((d) => d.id === datasetId) : null;
     if (datasetId && !target) throw new Permanent("That dataset isn't in this snapshot.");
     const cp = ctx.checkpoint as { phase?: string };
-    cp.phase ??= "people";
-    const label = target ? String(target.name) : `the whole directory`;
-    if (cp.phase === "people") {
-      if (!store.manifest.applied_jobs.includes(ctx.job.id)) {
-        ctx.stage("Restoring people", store.locked ? "Waiting for another change to the directory to finish" : `Bringing back ${label} as it was ${b.created_at.slice(0, 16).replace("T", " ")}`, 3);
-        const c = await store.duck.connect();
-        try {
-          await loadSuppressions(c, pg);
-          await store.withLock(async () => {
-            ctx.check();
-            await c.run("set preserve_insertion_order = false");
-            const saved = backupPeople(dataDir, b);
-            let relation: string;
-            if (datasetId) {
-              const ds = lit(datasetId);
-              const base = `(select * replace (list_filter(dataset_ids, x -> x <> ${ds}) as dataset_ids) from ${store.peopleSql()} where dataset_ids <> [${ds}])`;
-              const mine = saved ? allowedSql(store, `(select * from ${saved} where list_contains(dataset_ids, ${ds}))`) : `(select * from ${store.peopleSql()} where false)`;
-              relation = mergeBackSql(base, mine, datasetId);
-            } else relation = saved ? allowedSql(store, saved) : `(select * from ${store.peopleSql()} where false)`;
-            await writeAndSwitch(ctx, c, store, relation, { stage: "Restoring people", what: `Writing ${label} as it was`, from: 3, span: 77 });
-          });
-        } finally {
-          c.closeSync();
+    cp.phase ??= "rows";
+    const label = target ? String(target.name) : "the whole directory";
+    const when = b.created_at.slice(0, 16).replace("T", " ");
+
+    // ------------------------------------------------------------ the datasets' database rows
+    if (cp.phase === "rows") {
+      ctx.stage("Restoring datasets", `Putting ${label} back as it was ${when}`, 2);
+      const keep = datasetId ? [target!] : then;
+      await pg.as("service_role", { sub: ctx.job.requested_by ?? undefined }, async (tx) => {
+        if (!datasetId) {
+          // Datasets imported since the snapshot go (their import jobs with them; other jobs keep their rows).
+          const ids = then.map((d) => String(d.id));
+          await tx.query(
+            "update public.directory_jobs set dataset_id = null, updated_at = now() where dataset_id is not null and not (dataset_id = any($1::uuid[])) and status not in ('queued', 'running') and kind <> 'directory_import'",
+            [ids],
+          );
+          await tx.query("update public.directory_jobs set dataset_id = null where id = $1", [ctx.job.id]);
+          await tx.query("delete from public.directory_datasets d where not (d.id = any($1::uuid[])) and not exists (select 1 from public.directory_jobs j where j.dataset_id = d.id and j.status in ('queued', 'running'))", [ids]);
         }
-      }
-      cp.phase = "rows";
+        for (const d of keep)
+          await tx.query(
+            `insert into public.directory_datasets select * from jsonb_populate_record(null::public.directory_datasets, $1::jsonb)
+             on conflict (id) do update set name = excluded.name, rows_read = excluded.rows_read, rows_imported = excluded.rows_imported, rows_merged = excluded.rows_merged,
+               rows_blocked = excluded.rows_blocked, rows_invalid = excluded.rows_invalid, rows_suppressed = excluded.rows_suppressed, status = 'ready', error = null, updated_at = now()`,
+            [JSON.stringify({ ...d, status: "ready", error: null, file_path: null })],
+          );
+      });
+      cp.phase = "people";
       await ctx.save();
     }
-    ctx.stage("Restoring datasets", "Putting the datasets and their source rows back", 85);
+
+    // ------------------------------------------------------------ one dataset: its rows back, its people recomputed
+    if (cp.phase === "people" && datasetId) {
+      ctx.stage("Restoring people", store.locked ? "Waiting for another change to the directory to finish" : `Putting back the rows of ${label}`, 10);
+      const c = await model.connect();
+      try {
+        await store.withLock(async () => {
+          ctx.check();
+          const own = datasetSourceDir(model, datasetId);
+          const oldFiles = parquetUnder(own);
+          const oldIds = oldFiles.length
+            ? (await rows<{ id: number }>(c, `select distinct person_id as id from read_parquet([${oldFiles.map(lit).join(", ")}], union_by_name = true) where person_id is not null`)).map((r) => Number(r.id))
+            : [];
+          rmSync(own, { recursive: true, force: true });
+          const saved = parquetUnder(join(bdir, "source")).filter((f) => f.includes(`ds=${datasetId}`) || f.includes("ds=legacy"));
+          const r = await putSourceRowsBack(ctx, c, deps, { datasetId, files: saved, tag: `restore-${ctx.job.id}`, stage: "Restoring people", from: 10, span: 60 });
+          // People who had rows of this dataset and have none now go (or lose its values).
+          const back = new Set((await rows<{ id: number }>(c, `select distinct person_id as id from ${model.sourcesSql()} where dataset_id = ${lit(datasetId)}`)).map((x) => Number(x.id)));
+          const stale = oldIds.filter((i) => !back.has(i));
+          for (let i = 0; i < stale.length; i += 50_000) await model.recompute(c, stale.slice(i, i + 50_000));
+          ctx.result.people = r.people;
+          ctx.result.rows_held_back = r.held;
+        });
+      } finally {
+        c.closeSync();
+      }
+      cp.phase = "finish";
+      await ctx.save();
+    }
+
+    // ------------------------------------------------------------ the whole directory: every source row back, every record rebuilt
+    if (cp.phase === "people" && !datasetId) {
+      ctx.stage("Restoring people", store.locked ? "Waiting for another change to the directory to finish" : "Putting every source row back", 5);
+      const c = await model.connect();
+      try {
+        await loadSuppressions(c, pg);
+        await store.withLock(async () => {
+          ctx.check();
+          const live = model.sourceRoot;
+          const aside = `${live}.before-${ctx.job.id}`;
+          rmSync(aside, { recursive: true, force: true });
+          if (existsSync(live)) renameSync(live, aside);
+          mkdirSync(live, { recursive: true });
+          if (existsSync(join(bdir, "source"))) linkTree(join(bdir, "source"), live);
+          // Rows of people erased or suppressed since stay out (a new file replaces a linked one, so the snapshot keeps its own).
+          let held = 0;
+          for (const f of parquetUnder(live)) {
+            const [n] = await rows<{ n: number }>(c, `select count(*) as n from read_parquet(${lit(f)}) s where not ${allowedWhere(store, "s")}`);
+            if (!n!.n) continue;
+            held += n!.n;
+            await c.run(`copy (select * from read_parquet(${lit(f)}) s where ${allowedWhere(store, "s")}) to ${lit(`${f}.tmp`)} (format parquet, compression zstd, row_group_size 100000)`);
+            rmSync(f, { force: true });
+            renameSync(`${f}.tmp`, f);
+          }
+          rmSync(aside, { recursive: true, force: true });
+          ctx.result.rows_held_back = held;
+        });
+      } finally {
+        c.closeSync();
+      }
+      cp.phase = "rebuild";
+      await ctx.save();
+    }
+    if (cp.phase === "rebuild") {
+      const r = await model.rebuild({ onProgress: (stage, detail, percent) => ctx.stage(stage, detail, 10 + percent * 0.85), shouldStop: ctx.halt, every: ctx.every });
+      ctx.result.people = r.people;
+      cp.phase = "finish";
+      await ctx.save();
+    }
+
+    ctx.stage("Finishing", "Recording the restore", 97);
     const keep = datasetId ? [target!] : then;
-    await pg.as("service_role", { sub: ctx.job.requested_by ?? undefined }, async (tx) => {
-      if (!datasetId) {
-        // Datasets added since the snapshot go (their jobs keep their rows).
-        const ids = then.map((d) => String(d.id));
-        await tx.query("update public.directory_jobs set dataset_id = null, updated_at = now() where dataset_id is not null and not (dataset_id = any($1::uuid[])) and status not in ('queued', 'running') and kind <> 'directory_import'", [ids]);
-        await tx.query("delete from public.directory_datasets d where not (d.id = any($1::uuid[])) and not exists (select 1 from public.directory_jobs j where j.dataset_id = d.id and j.status in ('queued', 'running'))", [ids]);
-      }
-      for (const d of keep) {
-        await tx.query(
-          `insert into public.directory_datasets select * from jsonb_populate_record(null::public.directory_datasets, $1::jsonb)
-           on conflict (id) do update set name = excluded.name, rows_read = excluded.rows_read, rows_imported = excluded.rows_imported, rows_merged = excluded.rows_merged,
-             rows_blocked = excluded.rows_blocked, rows_invalid = excluded.rows_invalid, rows_suppressed = excluded.rows_suppressed, status = 'ready', error = null, updated_at = now()`,
-          [JSON.stringify({ ...d, status: "ready", error: null, file_path: null })],
-        );
-      }
-    });
-    // Source rows as they were.
-    const srcBackup = join(backupsRoot(dataDir), id, "sources");
-    for (const d of keep) {
-      const from = join(srcBackup, String(d.id));
-      const to = join(sourcesRoot(store), String(d.id));
-      if (!existsSync(from)) continue;
-      rmSync(to, { recursive: true, force: true });
-      linkTree(from, to);
-    }
-    if (!datasetId && existsSync(sourcesRoot(store))) {
-      const ids = new Set(then.map((d) => String(d.id)));
-      for (const f of readdirSync(sourcesRoot(store))) if (!ids.has(f)) rmSync(join(sourcesRoot(store), f), { recursive: true, force: true });
-    }
     for (const d of keep)
-      await recordRun(pg.db, { datasetId: String(d.id), kind: "restore", jobId: datasetId ? ctx.job.id : null, rowsTotal: Number(d.rows_read ?? 0), counts: { snapshot: 0 }, importedBy: ctx.job.requested_by, startedAt: ctx.job.started_at });
-    await audit(pg, ctx.job.requested_by, "admin.data_backup_restored", "data_backup", id, { dataset_id: datasetId, people: store.manifest.totals.people });
-    ctx.result.people = store.manifest.totals.people;
-    return `Restored ${label} to the snapshot of ${b.created_at.slice(0, 16).replace("T", " ")}: ${short(store.manifest.totals.people)} people in the directory now.`;
+      await recordRun(pg.db, { datasetId: String(d.id), kind: "restore", jobId: datasetId ? ctx.job.id : null, rowsTotal: Number(d.rows_read ?? 0), counts: {}, importedBy: ctx.job.requested_by, startedAt: ctx.job.started_at });
+    await audit(pg, ctx.job.requested_by, "admin.data_backup_restored", "data_backup", id, { dataset_id: datasetId, people: store.manifest.totals.people, rows_held_back: ctx.result.rows_held_back ?? 0 });
+    return `Restored ${label} to the snapshot of ${when}: ${short(store.manifest.totals.people)} people in the directory now.`;
   });
 }
-
-/** Folder of a backup relative to the data folder (for the Storage tab). */
-export const backupPath = (dataDir: string, id: string) => relative(dataDir, join(backupsRoot(dataDir), id));

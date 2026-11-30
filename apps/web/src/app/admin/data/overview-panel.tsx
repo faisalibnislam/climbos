@@ -31,6 +31,7 @@ export function OverviewPanel() {
     ["Region-blocked", h.region_blocked, "Never shown or contacted"],
     ["Suppressed", h.suppressed, "On the suppression list"],
     ["Invalid email", h.invalid, "Hidden from searches"],
+    ["Stale", h.stale, "Not updated in 24 months or more"],
   ];
   return (
     <PageBody width="dashboard">
@@ -46,7 +47,7 @@ export function OverviewPanel() {
       </Section>
 
       <div className="grid gap-section lg:grid-cols-2">
-        <Section title="Data health" description={`Share of ${num(people)} people. Stale records and duplicates to review come with merged records.`} card flush>
+        <Section title="Data health" description={`Share of ${num(people)} merged people.`} card flush>
           {people === 0 ? (
             <EmptyState icon={<IconDatabase />} title="No people yet" body="Import a file or a database in Admin › Directory." />
           ) : (
@@ -69,6 +70,13 @@ export function OverviewPanel() {
                   <span className="block text-meta text-fg-2">Unusable rows across all imports</span>
                 </span>
                 <span className="tnum shrink-0 text-ui">{num(Number(h.rejected ?? 0))}</span>
+              </li>
+              <li className="flex items-center justify-between gap-3 px-4 py-2.5">
+                <span className="min-w-0">
+                  <span className="block text-ui font-medium">Possible duplicates</span>
+                  <span className="block text-meta text-fg-2">Matches below the merge threshold, waiting for review</span>
+                </span>
+                <span className="tnum shrink-0 text-ui">{num(Number(h.duplicates ?? 0))}</span>
               </li>
             </ul>
           )}
