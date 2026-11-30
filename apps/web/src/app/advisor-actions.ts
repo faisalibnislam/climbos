@@ -136,13 +136,18 @@ export async function refineAction(_: FormState, fd: FormData): Promise<FormStat
 }
 
 /** "Add to my plan", "Done", "Not for us", or back to new. */
-export async function setAdviceStatus(fd: FormData): Promise<void> {
+/** Done, Not for us, Add to my plan and Undo on a recommendation. Shown at once on the page (useOptimistic), rolled back on an error. */
+export async function setAdviceStatus(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return;
+  if (!ws) return { error: "Only owners and editors can change recommendations." };
   const status = text(fd, "status", 20);
-  if (!["new", "planned", "done", "dismissed"].includes(status)) return;
+  if (!["new", "planned", "done", "dismissed"].includes(status)) return { error: "That isn't a recommendation status." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_advisor_status", { rec: text(fd, "rec", 60), new_status: status });
-  if (error) console.error("[advisor] status failed", error.code ?? "", error.message);
+  if (error) {
+    console.error("[advisor] status failed", error.code ?? "", error.message);
+    return { error: "We couldn't change this recommendation. Try again." };
+  }
   refresh();
+  return { ok: "Saved." };
 }

@@ -112,3 +112,61 @@ export function rangeLabel(day: string, view: CalendarView): string {
   const opts = { day: "numeric", month: "short", timeZone: "UTC" } as const;
   return `${a.toLocaleDateString("en-GB", opts)} – ${b.toLocaleDateString("en-GB", { ...opts, year: "numeric" })}`;
 }
+
+// Time zones: the calendar buckets posts into days on the server, in the
+// viewer's own time zone (Settings › Your profile), so the grid paints on
+// first load and the composer turns a typed day and time back into an instant
+// in that same zone.
+
+const partsIn = (iso: string | Date, timeZone: string) => {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(
+    typeof iso === "string" ? new Date(iso) : iso,
+  );
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "00";
+  return { day: `${get("year")}-${get("month")}-${get("day")}`, time: `${get("hour")}:${get("minute")}` };
+};
+
+/** The calendar day (YYYY-MM-DD) of an instant in a time zone. */
+export const dayIn = (iso: string | Date, timeZone: string) => partsIn(iso, timeZone).day;
+
+/** "14:05", the wall-clock time of an instant in a time zone. */
+export const timeIn = (iso: string | Date, timeZone: string) => partsIn(iso, timeZone).time;
+
+/** "YYYY-MM-DDTHH:MM" of an instant in a time zone, for a date-and-time field. */
+export function localValueIn(iso: string | null, timeZone: string): string {
+  if (!iso) return "";
+  const p = partsIn(iso, timeZone);
+  return `${p.day}T${p.time}`;
+}
+
+/**
+ * The instant (ISO) of a wall-clock day and time in a time zone, or "" when
+ * the day is missing or invalid. "2026-11-30", "09:00", "Europe/London".
+ */
+export function instantIn(day: string, time: string, timeZone: string): string {
+  if (!isDay(day)) return "";
+  const [h, m] = (/^\d{1,2}:\d{2}$/.test(time) ? time : "09:00").split(":").map(Number) as [number, number];
+  const [y, mo, d] = day.split("-").map(Number) as [number, number, number];
+  // Guess the instant as if the zone were UTC, then correct by the zone's offset at that moment (twice, for DST edges).
+  let t = Date.UTC(y, mo - 1, d, h, m);
+  for (let i = 0; i < 2; i++) {
+    const p = partsIn(new Date(t), timeZone);
+    const [py, pmo, pd] = p.day.split("-").map(Number) as [number, number, number];
+    const [ph, pm] = p.time.split(":").map(Number) as [number, number];
+    const shown = Date.UTC(py, pmo - 1, pd, ph, pm);
+    t += Date.UTC(y, mo - 1, d, h, m) - shown;
+  }
+  return new Date(t).toISOString();
+}
+
+/** Items grouped by their day in a time zone, in time order. */
+export function bucketByDay<T extends { scheduledAt: string }>(items: T[], timeZone: string): Map<string, T[]> {
+  const byDay = new Map<string, T[]>();
+  for (const it of [...items].sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))) {
+    const d = dayIn(it.scheduledAt, timeZone);
+    const list = byDay.get(d);
+    if (list) list.push(it);
+    else byDay.set(d, [it]);
+  }
+  return byDay;
+}

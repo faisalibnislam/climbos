@@ -4,11 +4,11 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { networkForProvider, RULES, type Network, type OAuthNetwork } from "@climbos/social";
 import { disconnectSocial, makeSocialPrimary } from "@/app/social-actions";
-import { buttonClass, Card, Eyebrow, Pill } from "@/components/ui";
+import { Banner, buttonClass, ComingSoon, PageBody, Pill, Section } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
-import { IconArrowRight } from "@/components/icons";
 import { blueskyConfigured } from "@/lib/bluesky-oauth";
 import { oauthConfigured } from "@/lib/social";
+import { mustRows } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageHeader, PageSkeleton } from "../../page-header";
@@ -58,14 +58,17 @@ async function Content({ params, searchParams }: { params: Params; searchParams:
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("connections")
-    .select("id, provider, account_label, status, last_error, settings, updated_at")
-    .eq("workspace_id", ws.id)
-    .like("provider", "social_%")
-    .order("updated_at", { ascending: false });
+  const data = mustRows(
+    await supabase
+      .from("connections")
+      .select("id, provider, account_label, status, last_error, settings, updated_at")
+      .eq("workspace_id", ws.id)
+      .like("provider", "social_%")
+      .order("updated_at", { ascending: false }),
+    "your social accounts",
+  );
   const byNetwork = new Map<Network, Conn[]>();
-  for (const c of (data ?? []) as Conn[]) {
+  for (const c of data as Conn[]) {
     const n = networkForProvider(c.provider);
     if (n) byNetwork.set(n, [...(byNetwork.get(n) ?? []), c]);
   }
@@ -73,54 +76,51 @@ async function Content({ params, searchParams }: { params: Params; searchParams:
   const errorKey = one(sp.error);
   const error = Object.hasOwn(ERRORS, errorKey) ? ERRORS[errorKey] : undefined;
   const connected = one(sp.connected);
-  const anyConfigured = SECTIONS.some(({ flow }) => (flow === "bluesky" ? blueskyConfigured() : oauthConfigured(flow)));
+  const isConfigured = (flow: OAuthNetwork | "bluesky") => (flow === "bluesky" ? blueskyConfigured() : oauthConfigured(flow));
+  const anyConfigured = SECTIONS.some(({ flow }) => isConfigured(flow));
+  // Networks that can't be connected yet and have nothing connected share one "Coming soon" note.
+  const open = SECTIONS.filter(({ network, flow }) => isConfigured(flow) || byNetwork.has(network));
+  const later = SECTIONS.filter((x) => !open.includes(x));
 
   return (
     <>
       <PageHeader
+        breadcrumb={[{ label: "Content calendar", href: `/app/${slug}/calendar` }]}
         title="Social accounts"
-        subtitle="Connect an account in one click. climbOS only posts what you approve, at the time you approve."
-        actions={
-          <Link href={`/app/${slug}/calendar`} className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[13px] text-fg-2 hover:bg-hover hover:text-fg">
-            <IconArrowRight className="rotate-180" /> Content
-          </Link>
-        }
+        description="Connect an account in one click. climbOS posts only what you approve, when you approve it."
       />
-      <div className="flex max-w-3xl flex-col gap-4 p-6">
-        {error ? <p className="rounded-md bg-red-soft px-3 py-2 text-[13px] text-red">{error}</p> : null}
-        {connected ? <p className="rounded-md bg-lime-soft px-3 py-2 text-[13px] text-sage">Connected.</p> : null}
+      <PageBody width="form">
+        {error ? <Banner tone="bad">{error}</Banner> : null}
+        {connected ? <Banner tone="good">Connected.</Banner> : null}
 
-        {SECTIONS.map(({ network, flow, note }) => {
+        {open.map(({ network, flow, note }) => {
           const conns = byNetwork.get(network) ?? [];
-          const configured = flow === "bluesky" ? blueskyConfigured() : oauthConfigured(flow);
+          const configured = isConfigured(flow);
           const primaryId = (conns.find((c) => c.settings?.primary === true) ?? conns.find((c) => c.status === "connected"))?.id;
           return (
-            <Card key={network} className={`flex flex-col gap-3 p-4 ${!configured && !conns.length ? "bg-surface-2" : ""}`}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <h2 className={`flex flex-wrap items-center gap-2 text-[15px] ${!configured && !conns.length ? "text-fg-2" : ""}`}>
-                    {RULES[network].label}
-                    {!configured ? <Pill>Coming soon</Pill> : null}
-                  </h2>
-                  <p className="text-xs text-fg-2">{note}</p>
-                </div>
-                {canEdit && configured && flow !== "bluesky" && network !== "instagram" ? (
-                  <a href={`/api/connections/social/${flow}/start?ws=${encodeURIComponent(slug)}`} className={buttonClass(conns.length ? "secondary" : "primary", "sm")}>
+            <Section
+              key={network}
+              card
+              title={RULES[network].label}
+              description={note}
+              actions={
+                canEdit && configured && flow !== "bluesky" && network !== "instagram" ? (
+                  <a href={`/api/connections/social/${flow}/start?ws=${encodeURIComponent(slug)}`} className={buttonClass("secondary", "sm")}>
                     {conns.length ? "Connect another" : `Connect ${RULES[network].label}`}
                   </a>
-                ) : null}
-              </div>
-
+                ) : null
+              }
+            >
               {network === "instagram" && configured && !conns.length ? (
-                <p className="text-xs text-fg-2">Instagram connects through Facebook: press Connect Facebook above and your linked Instagram accounts appear here.</p>
+                <p className="text-meta text-fg-2">Instagram connects through Facebook. Connect Facebook and your linked Instagram accounts appear here.</p>
               ) : null}
 
               {conns.length ? (
                 <ul className="flex flex-col divide-y divide-line border-t border-line">
                   {conns.map((c) => (
-                    <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 pt-2 [&:not(:first-child)]:pt-2">
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="truncate text-[13px] font-medium">{c.account_label ?? "Account"}</span>
+                    <li key={c.id} className="flex min-h-11 flex-wrap items-center justify-between gap-2 py-2">
+                      <span className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="truncate text-ui font-medium text-fg">{c.account_label ?? "Account"}</span>
                         {c.status === "connected" ? <Pill tone="good">Connected</Pill> : <Pill tone="bad">Needs reconnecting</Pill>}
                         {conns.length > 1 && c.id === primaryId ? <Pill tone="info">Posts go here</Pill> : null}
                       </span>
@@ -140,29 +140,37 @@ async function Content({ params, searchParams }: { params: Params; searchParams:
                           </form>
                         </span>
                       ) : null}
-                      {c.status !== "connected" && c.last_error ? <p className="w-full text-xs text-red">{c.last_error}</p> : null}
+                      {c.status !== "connected" && c.last_error ? <p className="w-full text-meta text-red">{c.last_error}</p> : null}
                     </li>
                   ))}
                 </ul>
               ) : null}
 
               {network === "bluesky" && canEdit && configured ? <BlueskyConnect slug={slug} again={conns.length > 0} /> : null}
-            </Card>
+            </Section>
           );
         })}
 
         {anyConfigured ? (
-        <Card className="p-4">
-          <Eyebrow>Posted before you connected?</Eyebrow>
-          <p className="mt-1 text-xs text-fg-2">
-            Posts approved for a network with no account connected are skipped, so nothing goes out by mistake. Connect the account here, then open the post in{" "}
-            <Link href={`/app/${slug}/calendar`} className="text-sage underline-offset-2 hover:underline">Content</Link> and approve it again.
-          </p>
-        </Card>
-        ) : (
-          <p className="text-xs text-fg-2">Until these open, you can still plan and approve posts in Content and copy them out by hand.</p>
-        )}
-      </div>
+          <Section title="Posted before you connected?">
+            <p className="text-ui text-fg-2">
+              Posts approved for a network with no account connected are skipped, so nothing goes out by mistake. Connect the account here, then open the post in the{" "}
+              <Link href={`/app/${slug}/calendar`} className="text-sage underline-offset-2 hover:underline">
+                content calendar
+              </Link>{" "}
+              and approve it again.
+            </p>
+          </Section>
+        ) : null}
+
+        {later.length ? (
+          <ComingSoon
+            title={anyConfigured ? "More networks" : "Posting to social networks"}
+            body="Until these open, you can still plan and approve posts in the calendar and copy them out by hand."
+            items={later.map(({ network }) => RULES[network].label)}
+          />
+        ) : null}
+      </PageBody>
     </>
   );
 }

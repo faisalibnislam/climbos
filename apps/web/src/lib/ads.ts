@@ -19,7 +19,7 @@ export type CampaignStatus = "draft" | "pending" | "approved" | "live" | "paused
 
 export const STATUS: Record<CampaignStatus, { label: string; tone: "neutral" | "good" | "warn" | "bad" | "info" }> = {
   draft: { label: "Draft", tone: "neutral" },
-  pending: { label: "Waiting for approval", tone: "warn" },
+  pending: { label: "Waiting for approval", tone: "info" },
   approved: { label: "Approved, launching", tone: "info" },
   live: { label: "Live", tone: "good" },
   paused: { label: "Paused", tone: "warn" },

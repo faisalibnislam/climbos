@@ -47,14 +47,14 @@ function LinesField(props: { label: string; hint: string; value: string; onChang
     <Field label={props.label} hint={props.hint}>
       <textarea className={textareaClass} rows={props.rows ?? 3} value={props.value} onChange={(e) => props.onChange(e.target.value)} />
       {limit && items.length ? (
-        <ul className="mt-1 flex flex-col gap-0.5 text-xs">
+        <ul className="mt-1 flex flex-col gap-0.5 text-meta">
           {items.map((t, i) => {
             const len = copyLength(props.platform, t);
-            const tone = len > limit.max ? "text-red" : limit.recommended && len > limit.recommended ? "text-amber" : "text-fg-3";
+            const tone = len > limit.max ? "text-red" : limit.recommended && len > limit.recommended ? "text-amber" : "text-fg-2";
             return (
               <li key={i} className={`flex justify-between gap-3 ${tone}`}>
                 <span className="truncate">{t}</span>
-                <span className="tabular-nums">{len}/{limit.recommended ?? limit.max}</span>
+                <span className="tnum">{len}/{limit.recommended ?? limit.max}</span>
               </li>
             );
           })}
@@ -140,12 +140,12 @@ export function CampaignBuilder({ slug, accounts, monthlyCap, initial, specialCa
   const scheduled = input.dailyBudgetMinor && input.startAt && input.endAt ? scheduledSpendMinor(input.dailyBudgetMinor, new Date(input.startAt), new Date(input.endAt)) : 0;
 
   return (
-    <form {...form} className="grid gap-5 lg:grid-cols-[1fr_320px]">
+    <form {...form} className="grid items-start gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="payload" value={JSON.stringify(input)} />
-      <div className="flex flex-col gap-5">
-        <Card className="flex flex-col gap-4 p-5">
-          <h2 className="text-[15px]">Campaign</h2>
+      <div className="flex min-w-0 flex-col gap-section">
+        <Card className="flex flex-col gap-4 p-4">
+          <h2 className="text-section-title">Campaign</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Name">
               <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Spring sale" required />
@@ -172,14 +172,14 @@ export function CampaignBuilder({ slug, accounts, monthlyCap, initial, specialCa
           </div>
         </Card>
 
-        <Card className="flex flex-col gap-3 p-5">
-          <h2 className="text-[15px]">Special ad categories</h2>
-          <p className="text-xs text-fg-2">
-            Ads platforms have extra rules for these. climbOS can&apos;t run them yet, so answer each one before saving.
+        <Card className="flex flex-col gap-3 p-4">
+          <h2 className="text-section-title">Special ad categories</h2>
+          <p className="text-meta text-fg-2">
+            Ad platforms have extra rules for these. climbOS can&apos;t run them yet, so answer each one.
           </p>
           {SPECIAL_CATEGORIES.map(([key, question]) => (
-            <fieldset key={key} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
-              <legend className="mb-1 w-full text-[13px]">{question}</legend>
+            <fieldset key={key} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-ui">
+              <legend className="mb-1 w-full text-ui">{question}</legend>
               <RadioGroup
                 name={`special_${key}`}
                 value={special[key] ?? ""}
@@ -195,12 +195,12 @@ export function CampaignBuilder({ slug, accounts, monthlyCap, initial, specialCa
           ))}
         </Card>
 
-        <Card className="flex flex-col gap-4 p-5">
-          <h2 className="text-[15px]">Audience</h2>
+        <Card className="flex flex-col gap-4 p-4">
+          <h2 className="text-section-title">Audience</h2>
           <fieldset className="flex flex-wrap gap-x-4 gap-y-1.5">
-            <legend className="mb-1.5 text-xs font-medium text-fg-2">Countries</legend>
+            <legend className="mb-1.5 text-meta font-medium text-fg-2">Countries</legend>
             {Object.entries(COUNTRIES).map(([code, c]) => (
-              <label key={code} className="flex items-center gap-1.5 text-[13px] text-fg-2">
+              <label key={code} className="flex items-center gap-1.5 text-ui text-fg">
                 <Checkbox
                   checked={countries.includes(code)}
                   onCheckedChange={(checked) => setCountries((cs) => (checked ? [...cs, code] : cs.filter((x) => x !== code)))}
@@ -238,8 +238,8 @@ export function CampaignBuilder({ slug, accounts, monthlyCap, initial, specialCa
           ) : null}
         </Card>
 
-        <Card className="flex flex-col gap-4 p-5">
-          <h2 className="text-[15px]">Ad</h2>
+        <Card className="flex flex-col gap-4 p-4">
+          <h2 className="text-section-title">Ad</h2>
           {platform === "meta" ? (
             <LinesField label="Primary text" hint="The text above the image. One version per line, up to 5." value={primary} onChange={setPrimary} platform="meta" field="primary_text" />
           ) : null}
@@ -286,13 +286,13 @@ export function CampaignBuilder({ slug, accounts, monthlyCap, initial, specialCa
           )}
         </Card>
 
-        <Card className="flex flex-col gap-4 p-5">
-          <h2 className="text-[15px]">Budget and dates</h2>
+        <Card className="flex flex-col gap-4 p-4">
+          <h2 className="text-section-title">Budget and dates</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={`Daily budget (${currency})`} hint={worstDay ? `${PLATFORM_SHORT[platform]} may spend up to ${formatMoney(worstDay, currency)} on a busy day.` : undefined}>
               <input className={inputClass} value={daily} onChange={(e) => setDaily(e.target.value)} inputMode="decimal" placeholder="20.00" />
             </Field>
-            <Field label={`Total cap (${currency})`} hint="climbOS pauses the campaign before it can spend more than this.">
+            <Field label={`Total limit (${currency})`} hint="climbOS pauses the campaign before it spends more than this.">
               <input className={inputClass} value={cap} onChange={(e) => setCap(e.target.value)} inputMode="decimal" placeholder="300.00" />
             </Field>
             <Field label="Start">
@@ -307,28 +307,28 @@ export function CampaignBuilder({ slug, accounts, monthlyCap, initial, specialCa
 
       <aside className="flex flex-col gap-3 lg:sticky lg:top-4 lg:self-start">
         <Card className="flex flex-col gap-3 p-4">
-          <h2 className="text-[15px]">Before it can run</h2>
-          <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-[13px]">
+          <h2 className="text-section-title">Before it can run</h2>
+          <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-ui">
             <dt className="text-fg-2">Daily budget</dt>
-            <dd className="tabular-nums">{input.dailyBudgetMinor ? formatMoney(input.dailyBudgetMinor, currency) : "—"}</dd>
-            <dt className="text-fg-2">Total cap</dt>
-            <dd className="tabular-nums">{input.lifetimeCapMinor ? formatMoney(input.lifetimeCapMinor, currency) : "—"}</dd>
+            <dd className="tnum">{input.dailyBudgetMinor ? formatMoney(input.dailyBudgetMinor, currency) : "—"}</dd>
+            <dt className="text-fg-2">Total limit</dt>
+            <dd className="tnum">{input.lifetimeCapMinor ? formatMoney(input.lifetimeCapMinor, currency) : "—"}</dd>
             <dt className="text-fg-2">Budget × days</dt>
-            <dd className="tabular-nums">{scheduled ? formatMoney(scheduled, currency) : "—"}</dd>
-            <dt className="text-fg-2">Monthly cap</dt>
-            <dd className="tabular-nums">{monthlyCap ? formatMoney(monthlyCap.minor, monthlyCap.currency) : "Not set"}</dd>
+            <dd className="tnum">{scheduled ? formatMoney(scheduled, currency) : "—"}</dd>
+            <dt className="text-fg-2">Monthly limit</dt>
+            <dd className="tnum">{monthlyCap ? formatMoney(monthlyCap.minor, monthlyCap.currency) : "Not set"}</dd>
           </dl>
           {check.errors.length ? (
-            <ul className="flex flex-col gap-1 text-xs text-red">
+            <ul className="flex flex-col gap-1 text-meta text-red">
               {check.errors.slice(0, 8).map((e) => (
                 <li key={e}>{e}</li>
               ))}
             </ul>
           ) : (
-            <p className="text-xs text-sage">Ready to send for approval.</p>
+            <p className="text-meta text-sage">Ready to send for approval.</p>
           )}
           {check.warnings.length ? (
-            <ul className="flex flex-col gap-1 text-xs text-amber">
+            <ul className="flex flex-col gap-1 text-meta text-amber">
               {check.warnings.slice(0, 5).map((w) => (
                 <li key={w}>{w}</li>
               ))}
@@ -336,9 +336,9 @@ export function CampaignBuilder({ slug, accounts, monthlyCap, initial, specialCa
           ) : null}
           <div className="flex flex-wrap gap-2">
             <SubmitButton name="intent" value="save" variant="secondary">Save draft</SubmitButton>
-            <SubmitButton name="intent" value="request" disabled={check.errors.length > 0}>Ask the owner to approve</SubmitButton>
+            <SubmitButton name="intent" value="request" disabled={check.errors.length > 0}>Send for approval</SubmitButton>
           </div>
-          <FormMessage state={state} idle="Only the workspace owner can approve spend. Changing anything afterwards cancels the approval." />
+          <FormMessage state={state} idle="You approve the spend in Approvals. Changing anything afterwards cancels the request." />
         </Card>
       </aside>
     </form>

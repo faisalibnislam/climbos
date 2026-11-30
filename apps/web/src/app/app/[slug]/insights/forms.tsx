@@ -5,7 +5,7 @@ import type { FormState } from "@/app/actions";
 import { addFeedback, buildSegments, importFeedback, type SegmentsState } from "@/app/insights-actions";
 import { FormMessage, useActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
-import { DatePicker, Field, FileDrop, InfoTip, Select, Tabs, inputClass, textareaClass } from "@/components/ui";
+import { DatePicker, Disclosure, Field, FileDrop, InfoTip, Select, Tabs, inputClass, textareaClass } from "@/components/ui";
 import { FEEDBACK_SOURCES, SOURCE_LABELS } from "@/lib/insights";
 import { useJobForm } from "@/lib/use-job-form";
 import { JobProgressPanel } from "@/components/progress";
@@ -67,23 +67,28 @@ export function ImportFeedbackForm({ slug }: { slug: string }) {
   return (
     <form {...form} className="@container flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
-      <p className="flex items-center gap-1.5 text-xs text-fg-2">
-        Paste rows or upload a CSV of reviews, survey answers or tickets. Repeats are skipped.
+      <p className="flex items-center gap-1.5 text-meta text-fg-2">
+        Upload a CSV of reviews, survey answers or tickets. Rows already added are skipped.
         <InfoTip label="Which columns?">A header row helps: text (or comment, review), rating, date, source, name, email.</InfoTip>
       </p>
-      <div className="grid gap-3 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <textarea name="csv" rows={5} placeholder={"date,rating,text\n2026-11-20,5,Friendly staff and great coffee\n2026-11-22,2,\"Delivery was late, box was damaged\""} className={`${textareaClass} font-mono text-xs`} aria-label="Rows to import" />
-        <FileDrop
-          key={fileKey}
-          name="file"
-          accept=".csv,.tsv,.txt,text/csv,text/plain"
-          maxSize={2 * 1024 * 1024}
-          typeHint="CSV"
-          label="Or drop a CSV file here"
-          hint="CSV, TSV or text, up to 2 MB"
-          className="h-full [&>div]:h-full"
+      <FileDrop
+        key={fileKey}
+        name="file"
+        accept=".csv,.tsv,.txt,text/csv,text/plain"
+        maxSize={2 * 1024 * 1024}
+        typeHint="CSV"
+        label="Drop a CSV file here"
+        hint="CSV, TSV or text, up to 2 MB"
+      />
+      <Disclosure summary={<span className="text-ui text-fg-2">Paste rows instead</span>} panelClassName="pt-2">
+        <textarea
+          name="csv"
+          rows={5}
+          placeholder={"date,rating,text\n2026-11-20,5,Friendly staff and great coffee\n2026-11-22,2,\"Delivery was late, box was damaged\""}
+          className={`${textareaClass} font-mono text-code`}
+          aria-label="Rows to import"
         />
-      </div>
+      </Disclosure>
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Source for rows without one" className="w-full @md:w-56">
           <SourceSelect />

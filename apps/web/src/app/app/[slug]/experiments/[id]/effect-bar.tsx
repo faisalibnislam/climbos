@@ -15,7 +15,6 @@ export function EffectBar({ ci, point, domain, tone }: { ci: [number, number]; p
   const label = `Effect ${(point * 100).toFixed(1)}%, likely between ${(ci[0] * 100).toFixed(1)}% and ${(ci[1] * 100).toFixed(1)}%`;
   return (
     <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={label} className={`block max-w-full ${colour}`}>
-      <title>{label}</title>
       <line x1={MID} x2={MID} y1={3} y2={H - 3} stroke="var(--line-3)" strokeDasharray="2 2" />
       <rect x={lo} y={H / 2 - 4} width={Math.max(2, hi - lo)} height={8} rx={4} fill="currentColor" opacity={0.35} />
       {ci[0] * scale < -(MID - PAD) ? <path d={`M2 ${H / 2} l5 -4 v8 z`} fill="currentColor" /> : null}

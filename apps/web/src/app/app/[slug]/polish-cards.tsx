@@ -33,15 +33,15 @@ export async function LivoformCard({ slug, workspaceId, canEdit, back, notice }:
   return (
     <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-surface-2 text-[13px] font-semibold text-sage">L</span>
+        <span className="grid size-9 shrink-0 place-items-center rounded-control border border-line bg-surface-2 text-ui font-semibold text-sage">L</span>
         <div className="flex min-w-0 flex-col gap-0.5">
-          <p className="flex flex-wrap items-center gap-2 text-[13px] font-medium">
+          <p className="flex flex-wrap items-center gap-2 text-section-title">
             Livoform
             {conn ? <Pill tone={conn.status === "connected" ? "good" : "warn"}><IconCheck className="size-3" /> {conn.account_label ?? "Connected"}</Pill> : null}
           </p>
-          <p className="text-xs text-fg-2">{purpose}</p>
-          {conn && last ? <p className="text-xs text-fg-2">Last import {last.toLocaleDateString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</p> : null}
-          {msg ? <p role="status" className={`text-xs ${msg.tone === "good" ? "text-sage" : "text-red"}`}>{msg.text}</p> : null}
+          <p className="text-meta text-fg-2">{purpose}</p>
+          {conn && last ? <p className="text-meta text-fg-2">Last import {last.toLocaleDateString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</p> : null}
+          {msg ? <p role="status" className={`text-meta ${msg.tone === "good" ? "text-sage" : "text-red"}`}>{msg.text}</p> : null}
         </div>
       </div>
       {!canEdit ? null : conn ? (
@@ -73,10 +73,10 @@ export async function SendingFromNote({ workspaceId }: { workspaceId: string }) 
     .maybeSingle();
   return (
     <Card className="flex items-start gap-3 p-4">
-      <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-surface-2 text-fg-3"><IconGlobe /></span>
+      <span className="grid size-9 shrink-0 place-items-center rounded-control border border-line bg-surface-2 text-fg-3"><IconGlobe /></span>
       <div className="flex min-w-0 flex-col gap-0.5">
-        <h2 className="text-[13px] font-medium">Sending address</h2>
-        <p className="text-xs text-fg-2">
+        <h2 className="text-section-title">Sending address</h2>
+        <p className="text-meta text-fg-2">
           {data
             ? `Journeys send from ${data.from_local}@${data.domain}.`
             : "Journeys send via climbOS with your business name and reply-to. Ask support to use your own domain."}

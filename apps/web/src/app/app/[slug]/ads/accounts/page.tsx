@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { ButtonLink, buttonClass, Card, ComingSoon, ErrorText, Pill } from "@/components/ui";
+import { Banner, buttonClass, ComingSoon, ErrorText, PageBody, Pill, Section } from "@/components/ui";
 import { isAdCurrency, type GoogleAdsCustomer, type MetaAdAccount } from "@climbos/ads";
 import { googleAdsConfigured, metaAdsConfigured, type GoogleConnectionSettings, type MetaConnectionSettings } from "@/lib/ads-connect";
 import { createClient } from "@/lib/supabase/server";
@@ -9,7 +9,7 @@ import { workspaceBySlug } from "@/lib/workspaces";
 import { PLATFORM_LABEL } from "@/lib/ads";
 import { formatDate } from "@/lib/format";
 import { PageHeader, PageSkeleton } from "../../page-header";
-import { ConnectedAccountForm, ConnectionActions, SpendCapForm, type ConnectedChoice } from "../forms";
+import { ConnectedAccountForm, ConnectionActions, SpendLimitFields, type ConnectedChoice } from "../forms";
 
 export const metadata: Metadata = { title: "Ad accounts" };
 
@@ -72,25 +72,25 @@ async function AccountsContent({ params, searchParams }: Props) {
 
   return (
     <>
-      <PageHeader title="Ad accounts and cap" subtitle="Your Meta and Google ad accounts, and the most climbOS may spend on ads in a month." actions={<ButtonLink href={`/app/${slug}/ads`} variant="secondary">Back to ads</ButtonLink>} />
-      <div className="flex flex-col gap-6 p-6">
+      <PageHeader
+        breadcrumb={[{ label: "Ads", href: `/app/${slug}/ads` }]}
+        title="Ad accounts"
+        description="Your Meta and Google ad accounts, and the most you'll spend on ads in a month."
+      />
+      <PageBody width="form">
         <ErrorText>{sp.error ? ERRORS[sp.error] ?? "Something went wrong." : null}</ErrorText>
-        {sp.connected && CONNECTED[sp.connected] ? <p className="text-[13px] text-sage">{CONNECTED[sp.connected]}</p> : null}
+        {sp.connected && CONNECTED[sp.connected] ? <Banner tone="good">{CONNECTED[sp.connected]}</Banner> : null}
 
-        <Card className="flex flex-col gap-3 p-5">
-          <h2 className="text-[15px]">Monthly ad cap</h2>
-          <p className="text-[13px] text-fg-2">
-            A hard limit across every campaign. Nothing launches without one, and campaigns pause before passing it.
-          </p>
-          {canEdit ? <SpendCapForm slug={slug} cap={cap ? { minor: Number(cap.monthly_cap_minor), currency: String(cap.currency) } : null} isOwner={ws.role === "owner"} /> : (
-            <p className="text-[13px]">{cap ? `${cap.currency} ${(Number(cap.monthly_cap_minor) / 100).toFixed(2)} a month` : "Not set"}</p>
+        <Section card id="limit" title="Monthly limit" description="A hard limit across every campaign. Campaigns pause before they pass it." className="scroll-mt-4">
+          {canEdit ? (
+            <SpendLimitFields slug={slug} cap={cap ? { minor: Number(cap.monthly_cap_minor), currency: String(cap.currency) } : null} isOwner={ws.role === "owner"} />
+          ) : (
+            <p className="tnum text-ui">{cap ? `${cap.currency} ${(Number(cap.monthly_cap_minor) / 100).toFixed(2)} a month` : "Not set yet"}</p>
           )}
-        </Card>
+        </Section>
 
         {meta || google ? (
-          <Card className="flex flex-col gap-4 p-5">
-            <h2 className="text-[15px]">Connect your ad accounts</h2>
-            <p className="text-[13px] text-fg-2">Sign in once and pick the ad accounts climbOS may manage. Nothing spends until the owner approves a campaign.</p>
+          <Section card id="connect" title="Connect your ad accounts" description="Sign in once and pick the accounts climbOS may manage. Nothing spends until you approve a campaign." className="scroll-mt-4">
             <div className="grid gap-3 md:grid-cols-2">
               <ConnectTile
                 title="Meta (Facebook and Instagram)"
@@ -107,7 +107,7 @@ async function AccountsContent({ params, searchParams }: Props) {
                 cta="Connect Google Ads"
               />
             </div>
-          </Card>
+          </Section>
         ) : (
           <ComingSoon
             title="Connecting ad accounts"
@@ -120,12 +120,11 @@ async function AccountsContent({ params, searchParams }: Props) {
           <ConnectionCard key={c.id} slug={slug} conn={c} canEdit={canEdit} added={added} />
         ))}
 
-        <Card className="flex flex-col gap-4 p-5">
-          <h2 className="text-[15px]">Your ad accounts</h2>
+        <Section card flush title="Your ad accounts">
           {accounts?.length ? (
-            <ul className="flex flex-col divide-y divide-line">
+            <ul className="flex flex-col divide-y divide-line border-t border-line">
               {accounts.map((a) => (
-                <li key={a.id} className="flex flex-wrap items-center gap-3 py-2.5 text-[13px]">
+                <li key={a.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-ui">
                   <span className="min-w-0 flex-1">
                     <span className="font-medium">{a.name}</span>
                     <span className="text-fg-2"> · {PLATFORM_LABEL[a.platform as "meta" | "google"]} · {a.currency}</span>
@@ -136,10 +135,10 @@ async function AccountsContent({ params, searchParams }: Props) {
               ))}
             </ul>
           ) : (
-            <p className="text-[13px] text-fg-2">{meta || google ? "None yet. Connect an account above to add it here." : "None yet."}</p>
+            <p className="border-t border-line px-4 py-6 text-center text-ui text-fg-2">{meta || google ? "None yet. Connect an account above to add it here." : "None yet."}</p>
           )}
-        </Card>
-      </div>
+        </Section>
+      </PageBody>
     </>
   );
 }
@@ -187,51 +186,51 @@ function ConnectionCard({ slug, conn, canEdit, added }: { slug: string; conn: Co
     }));
   }
   return (
-    <Card className="flex flex-col gap-3 p-5">
+    <Section card>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-[15px]">
+        <div className="flex flex-col gap-0.5">
+          <h2 className="text-section-title">
             {isMeta ? "Meta" : "Google Ads"} · {label}
           </h2>
-          <p className="text-xs text-fg-2">
-            {conn.status === "connected" ? "Connected" : "Needs reconnecting"}
+          <p className="text-meta text-fg-2">
+            {conn.status === "connected" ? "Connected" : "Needs you to sign in again"}
             {expires ? ` · connect again before ${formatDate(expires)} to stay connected` : ""}
           </p>
         </div>
         {canEdit ? <ConnectionActions slug={slug} id={conn.id} label={label} /> : null}
       </div>
-      {note ? <p className="text-[13px] text-fg-2">The platform didn&apos;t list any accounts: {note}</p> : null}
+      {note ? <p className="text-ui text-fg-2">The platform didn&apos;t list any accounts: {note}</p> : null}
       {choices.length ? (
         <div className="flex flex-col divide-y divide-line">
           {choices.map((c) =>
             canEdit ? (
               <ConnectedAccountForm key={c.id} slug={slug} connectionId={conn.id} platform={platform} choice={c} pages={pages} />
             ) : (
-              <p key={c.id} className="py-2 text-[13px]">
+              <p key={c.id} className="py-2 text-ui">
                 {c.name} <span className="text-fg-2">· {c.currency}</span>
               </p>
             ),
           )}
         </div>
       ) : !note ? (
-        <p className="text-[13px] text-fg-2">
+        <p className="text-ui text-fg-2">
           {isMeta ? "This sign-in can't manage any ad accounts. Connect again and share an ad account." : "This Google account can't reach any Google Ads accounts that can hold campaigns."}
         </p>
       ) : null}
-    </Card>
+    </Section>
   );
 }
 
 function ConnectTile({ title, ready, body, href, cta }: { title: string; ready: boolean; body: string; href: string | null; cta: string }) {
   return (
-    <div className={`flex flex-col gap-2 rounded-md border p-4 ${ready ? "border-line" : "border-dashed border-line-2 bg-surface-2"}`}>
+    <div className={`flex flex-col gap-2 rounded-control p-3 ${ready ? "bg-surface-2" : "border border-dashed border-line-2 bg-surface-2"}`}>
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[13px] font-medium">{title}</p>
+        <p className="text-ui font-medium">{title}</p>
         {ready ? null : <Pill>Coming soon</Pill>}
       </div>
-      <p className="text-xs text-fg-2">{ready ? body : "Coming soon."}</p>
+      <p className="text-meta text-fg-2">{ready ? body : "Coming soon."}</p>
       {href ? (
-        <a href={href} className={buttonClass("primary", "sm", "w-fit")}>
+        <a href={href} className={buttonClass("secondary", "sm", "w-fit")}>
           {cta}
         </a>
       ) : null}

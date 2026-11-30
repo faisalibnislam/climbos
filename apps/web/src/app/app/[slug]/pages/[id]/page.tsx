@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { buttonClass, ButtonLink, Card, Eyebrow, Pill } from "@/components/ui";
-import { IconArrowRight, IconArrowUpRight, IconInbox, IconLayout } from "@/components/icons";
+import { buttonClass, ButtonLink, PageBody, Pill, Section, Stat, StatGrid } from "@/components/ui";
+import { IconArrowRight, IconArrowUpRight, IconLayout } from "@/components/icons";
+import { PageDataError, mustCount, mustRows } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { blockCount } from "@/lib/landing";
 import { formatDateTime } from "@/lib/format";
+import { myTimeZone } from "@/lib/me";
 import { PageHeader, PageSkeleton } from "../../page-header";
 import { pageState, thirtyDaysAgo, type PageRow } from "../status";
 import { DeleteForm, PublishForm, SettingsForm, UnpublishForm } from "./forms";
@@ -18,158 +20,148 @@ type Params = Promise<{ slug: string; id: string }>;
 
 export default function LandingPageDetail({ params }: { params: Params }) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton tiles={2} rows={3} />}>
       <DetailContent params={params} />
     </Suspense>
   );
 }
 
-const when = (iso: string | null) => formatDateTime(iso);
+type Approval = { id: string; status: string; created_at: string } | null;
 
 async function DetailContent({ params }: { params: Params }) {
   const { slug, id } = await params;
   const ws = await workspaceBySlug(slug);
   if (!ws || !/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const supabase = await createClient();
-  const { data: p } = await supabase.from("landing_pages").select("*").eq("id", id).eq("workspace_id", ws.id).maybeSingle();
-  if (!p) notFound();
+  const [supabase, tz] = await Promise.all([createClient(), myTimeZone()]);
   const since = thirtyDaysAgo();
-  const [{ data: approval }, { data: views }, { count: responses }, { data: recent }] = await Promise.all([
-    p.publish_approval_id
-      ? supabase.from("approvals").select("id, status, created_at").eq("id", p.publish_approval_id).maybeSingle()
-      : Promise.resolve({ data: null }),
-    supabase.from("page_views").select("day, views").eq("page_id", id).gte("day", since),
-    supabase.from("page_submissions").select("id", { count: "exact", head: true }).eq("page_id", id),
-    supabase.from("page_submissions").select("id, fields, consent, created_at").eq("page_id", id).order("created_at", { ascending: false }).limit(5),
+  // One round: the page (with its approval), its views, the response count and the latest responses.
+  const [pageRes, views, responses, recent] = await Promise.all([
+    supabase.from("landing_pages").select("*, approval:approvals!publish_approval_id(id, status, created_at)").eq("id", id).eq("workspace_id", ws.id).maybeSingle(),
+    supabase.from("page_views").select("day, views").eq("page_id", id).gte("day", since).then((r) => mustRows(r, "page views")),
+    supabase.from("page_submissions").select("id", { count: "exact", head: true }).eq("page_id", id).then((r) => mustCount(r, "form responses")),
+    supabase
+      .from("page_submissions")
+      .select("id, fields, consent, created_at")
+      .eq("page_id", id)
+      .order("created_at", { ascending: false })
+      .limit(5)
+      .then((r) => mustRows(r, "form responses")),
   ]);
+  if (pageRes.error) throw new PageDataError("this page", pageRes.error);
+  const p = pageRes.data;
+  if (!p) notFound();
+  const approval = p.approval as Approval;
   const st = pageState(p as PageRow, new Set(approval?.status === "pending" ? [approval.id] : []));
   const canEdit = ws.role !== "viewer";
-  const totalViews = (views ?? []).reduce((n, v) => n + v.views, 0);
+  const totalViews = views.reduce((sum, v) => sum + v.views, 0);
   const path = `/p/${slug}/${p.slug}`;
   const blocks = blockCount(p.data);
+  const when = (iso: string | null) => formatDateTime(iso, { timeZone: tz });
 
   return (
     <>
-      <div className="px-6 pt-4">
-        <Link href={`/app/${slug}/pages`} className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-fg-3 hover:bg-hover hover:text-fg">
-          <IconArrowRight className="rotate-180" width={12} height={12} /> Landing pages
-        </Link>
-      </div>
       <PageHeader
+        breadcrumb={[{ label: "Landing pages", href: `/app/${slug}/pages` }]}
         title={p.title}
-        subtitle={st.live ? `Live at ${path}` : `Will be live at ${path} once published`}
+        tags={st.pills.map((pill) => (
+          <Pill key={pill.label} tone={pill.tone}>
+            {pill.label}
+          </Pill>
+        ))}
+        description={st.live ? `Live at ${path}` : `Goes live at ${path} once you approve it`}
         actions={
-          <div className="flex flex-wrap gap-2">
+          <>
             {st.live ? (
               <a href={path} target="_blank" rel="noreferrer" className={buttonClass("secondary")}>
                 <IconArrowUpRight /> View live<span className="sr-only"> (opens in a new tab)</span>
               </a>
             ) : null}
             <ButtonLink href={`/app/${slug}/pages/${id}/edit`} variant={canEdit ? "primary" : "secondary"}>
-              <IconLayout /> {canEdit ? "Edit and preview" : "Preview"}
+              <IconLayout /> {canEdit ? "Edit page" : "Preview"}
             </ButtonLink>
-          </div>
+          </>
         }
       />
-      <div className="grid gap-4 p-6 lg:grid-cols-[2fr_1fr]">
-        <div className="flex flex-col gap-4">
-          <Card className="flex flex-col gap-3 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-col gap-1">
-                <Eyebrow>Publishing</Eyebrow>
-                <div className="flex flex-wrap gap-1">
-                  {st.pills.map((pill) => (
-                    <Pill key={pill.label} tone={pill.tone}>{pill.label}</Pill>
-                  ))}
-                </div>
-              </div>
-              {st.live && canEdit ? <UnpublishForm slug={slug} id={id} /> : null}
-            </div>
-            <p className="text-[13px] text-fg-2">
-              {st.waiting
-                ? `Waiting in Approvals since ${when(approval?.created_at ?? null)}. Editing the page now cancels the request.`
-                : st.live && !st.changed
-                  ? `Live since ${when(p.published_at)}. Edits stay in the draft until a new version is approved.`
-                  : st.live
-                    ? "You've changed the page since it went live. Visitors still see the approved version."
-                    : blocks === 0
-                      ? "The page is empty. Open the editor, add a few blocks, then press Publish."
-                      : "Not live yet. Asking to publish sends this exact version to Approvals."}
-            </p>
-            {canEdit && !st.waiting && (!st.live || st.changed) && blocks > 0 ? (
-              <PublishForm slug={slug} id={id} label={st.live ? "Ask to publish changes" : "Ask to publish"} />
+      <PageBody width="dashboard">
+        <div className="grid items-start gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="flex min-w-0 flex-col gap-section">
+            <Section title="Publishing" card actions={st.live && canEdit ? <UnpublishForm slug={slug} id={id} /> : null}>
+              <p className="max-w-prose text-body text-fg-2">
+                {st.waiting
+                  ? `Waiting in Approvals since ${when(approval?.created_at ?? null)}. Editing the page now cancels the request.`
+                  : st.live && !st.changed
+                    ? `Live since ${when(p.published_at)}. Edits stay in the draft until a new version is approved.`
+                    : st.live
+                      ? "You've changed the page since it went live. Visitors still see the approved version."
+                      : blocks === 0
+                        ? "The page is empty. Open the editor, add a few blocks, then ask to publish."
+                        : "Not live yet. Asking to publish sends this exact version to Approvals."}
+              </p>
+              {canEdit && !st.waiting && (!st.live || st.changed) && blocks > 0 ? (
+                <PublishForm slug={slug} id={id} label={st.live ? "Ask to publish changes" : "Ask to publish"} />
+              ) : null}
+              {st.waiting ? (
+                <Link href={`/app/${slug}/approvals`} className="inline-flex w-fit items-center gap-1 text-ui font-medium text-sage hover:underline">
+                  Go to Approvals <IconArrowRight />
+                </Link>
+              ) : null}
+            </Section>
+
+            <Section title="Settings" card>
+              <SettingsForm
+                slug={slug}
+                id={id}
+                readOnly={!canEdit}
+                values={{ title: p.title, slug: p.slug, seo_title: p.seo_title, seo_description: p.seo_description, theme_color: p.theme_color }}
+              />
+            </Section>
+
+            {canEdit ? (
+              <Section title="Delete page" description="Removes the page, its views and its form responses. Contacts it created stay." actions={<DeleteForm slug={slug} id={id} />}>
+                {null}
+              </Section>
             ) : null}
-            {st.waiting ? (
-              <Link href={`/app/${slug}/approvals`} className="inline-flex w-fit items-center gap-1 text-[13px] font-medium text-sage hover:underline">
-                Go to Approvals <IconArrowRight />
-              </Link>
-            ) : null}
-          </Card>
+          </div>
 
-          <Card className="flex flex-col gap-3 p-4">
-            <Eyebrow>Settings</Eyebrow>
-            <SettingsForm
-              slug={slug}
-              id={id}
-              readOnly={!canEdit}
-              values={{ title: p.title, slug: p.slug, seo_title: p.seo_title, seo_description: p.seo_description, theme_color: p.theme_color }}
-            />
-          </Card>
-
-          {canEdit ? (
-            <Card className="flex flex-wrap items-center justify-between gap-2 p-4">
-              <div>
-                <p className="text-[13px] font-medium">Delete page</p>
-                <p className="text-xs text-fg-2">Removes the page, its views and its form responses. Contacts it created stay.</p>
-              </div>
-              <DeleteForm slug={slug} id={id} />
-            </Card>
-          ) : null}
+          <div className="flex min-w-0 flex-col gap-section">
+            <StatGrid count={2}>
+              <Stat label="Views, 30 days" value={totalViews.toLocaleString("en-GB")} />
+              <Stat label="Responses" value={responses.toLocaleString("en-GB")} href={`/app/${slug}/pages/${id}/submissions`} />
+            </StatGrid>
+            <p className="-mt-4 text-meta text-fg-2">Views count once per visit. No cookies or IP addresses are kept.</p>
+            <Section
+              title="Latest responses"
+              card
+              flush
+              actions={
+                <Link href={`/app/${slug}/pages/${id}/submissions`} className="text-meta font-medium text-sage hover:underline">
+                  See all
+                </Link>
+              }
+            >
+              {recent.length ? (
+                <ul className="flex flex-col pb-1">
+                  {recent.map((r) => {
+                    const f = r.fields as Record<string, string>;
+                    return (
+                      <li key={r.id} className="flex flex-col gap-0.5 border-t border-line px-4 py-2.5 first:border-0">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="truncate text-ui font-medium text-fg">{f.name || f.email || f.phone}</span>
+                          {r.consent ? <Pill tone="good">Opted in</Pill> : <Pill>No consent</Pill>}
+                        </span>
+                        <span className="truncate text-meta text-fg-2">{f.email}</span>
+                        <span className="tnum text-meta text-fg-2">{when(r.created_at)}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="px-4 pb-4 text-ui text-fg-2">No responses yet. They show here when someone sends the form.</p>
+              )}
+            </Section>
+          </div>
         </div>
-
-        <div className="flex flex-col gap-4">
-          <Card className="grid grid-cols-2 gap-3 p-4">
-            <div>
-              <Eyebrow>Views, 30 days</Eyebrow>
-              <p className="figure text-2xl">{totalViews.toLocaleString("en-GB")}</p>
-            </div>
-            <div>
-              <Eyebrow>Responses</Eyebrow>
-              <p className="figure text-2xl">{(responses ?? 0).toLocaleString("en-GB")}</p>
-            </div>
-            <p className="col-span-2 text-xs text-fg-2">
-              Views are counted once per visit. No cookies and no IP addresses are kept.
-            </p>
-          </Card>
-          <Card className="flex flex-col">
-            <div className="flex items-center justify-between border-b border-line px-4 py-3">
-              <Eyebrow>Latest responses</Eyebrow>
-              <Link href={`/app/${slug}/pages/${id}/submissions`} className="text-xs font-medium text-sage hover:underline">See all</Link>
-            </div>
-            {recent?.length ? (
-              <ul className="divide-y divide-line">
-                {recent.map((r) => {
-                  const f = r.fields as Record<string, string>;
-                  return (
-                    <li key={r.id} className="flex flex-col gap-0.5 px-4 py-2.5 text-[13px]">
-                      <span className="flex items-center justify-between gap-2">
-                        <span className="truncate font-medium">{f.name || f.email || f.phone}</span>
-                        {r.consent ? <Pill tone="good">Opted in</Pill> : <Pill>No consent</Pill>}
-                      </span>
-                      <span className="truncate text-xs text-fg-2">{f.email} · {when(r.created_at)}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-[13px] text-fg-2">
-                <IconInbox />
-                No responses yet.
-              </div>
-            )}
-          </Card>
-        </div>
-      </div>
+      </PageBody>
     </>
   );
 }

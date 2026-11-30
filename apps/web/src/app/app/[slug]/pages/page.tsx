@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { Card, EmptyState, Pill } from "@/components/ui";
+import { DataTable, EmptyState, PageBody, Pill, Section, type Column } from "@/components/ui";
 import { IconLayout } from "@/components/icons";
+import { mustRows } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageHeader, PageSkeleton } from "../page-header";
@@ -15,13 +16,17 @@ export const metadata: Metadata = { title: "Landing pages" };
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ livoform?: string }> };
 
+type Row = PageSummary & { slug: string; title: string; theme_color: string; views: number; responses: number };
+
 export default function LandingPages({ params, searchParams }: Props) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton tiles={0} />}>
       <PagesContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
+
+const n = (v: number) => v.toLocaleString("en-GB");
 
 async function PagesContent({ params, searchParams }: Props) {
   const { slug } = await params;
@@ -30,70 +35,77 @@ async function PagesContent({ params, searchParams }: Props) {
   if (!ws) notFound();
   const supabase = await createClient();
   const since = thirtyDaysAgo();
-  const [{ data: pageRows }, { data: approvals }] = await Promise.all([
+  const [pageRows, approvals] = await Promise.all([
     // Views, responses and whether a live page has unpublished changes, without downloading the documents.
-    supabase.rpc("landing_pages_overview", { ws: ws.id, since }),
-    supabase.from("approvals").select("id").eq("workspace_id", ws.id).eq("kind", "page.publish").eq("status", "pending"),
+    supabase.rpc("landing_pages_overview", { ws: ws.id, since }).then((r) => mustRows(r, "your landing pages")),
+    supabase
+      .from("approvals")
+      .select("id")
+      .eq("workspace_id", ws.id)
+      .eq("kind", "page.publish")
+      .eq("status", "pending")
+      .then((r) => mustRows(r, "approvals")),
   ]);
-  const pending = new Set((approvals ?? []).map((a) => a.id));
-  const pages = (pageRows ?? []) as (PageSummary & { slug: string; title: string; theme_color: string; views: number; responses: number })[];
+  const pending = new Set(approvals.map((a) => a.id));
+  const pages = pageRows as Row[];
   const canEdit = ws.role !== "viewer";
+
+  const columns: Column<Row>[] = [
+    {
+      key: "page",
+      header: "Page",
+      cell: (p) => (
+        <span className="flex min-w-0 flex-col">
+          <Link href={`/app/${slug}/pages/${p.id}`} className="truncate font-medium text-fg hover:underline">
+            {p.title}
+          </Link>
+          <span className="truncate font-mono text-meta font-normal text-fg-2">/p/{slug}/{p.slug}</span>
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      cell: (p) => (
+        <span className="flex flex-wrap gap-1">
+          {pageState(p, pending).pills.map((pill) => (
+            <Pill key={pill.label} tone={pill.tone}>
+              {pill.label}
+            </Pill>
+          ))}
+        </span>
+      ),
+    },
+    { key: "views", header: "Views, 30 days", align: "right", priority: 2, width: "w-36", cell: (p) => n(p.views) },
+    { key: "responses", header: "Responses, 30 days", align: "right", priority: 2, width: "w-40", cell: (p) => n(p.responses) },
+  ];
 
   return (
     <>
-      <PageHeader
-        title="Landing pages"
-        subtitle="Drag-and-drop pages with a lead form. Each version goes live only after it's approved."
-      />
-      <div className="flex flex-col gap-4 p-6">
-        {canEdit ? <CreatePageForm slug={slug} /> : null}
+      <PageHeader title="Landing pages" description="Pages with a lead form. Each version goes live only after you approve it." />
+      <PageBody width="dashboard">
         {!pages.length ? (
-          <EmptyState
-            icon={<IconLayout />}
-            title="No pages yet"
-            body="Start from a local business, online store offer or software waitlist page. Form responses land in your contacts with the consent people gave."
-          />
+          canEdit ? (
+            <Section title="Start your first page" description="Pick a starting point. You can change every block in the editor." card>
+              <CreatePageForm slug={slug} first />
+            </Section>
+          ) : (
+            <div className="rounded-card border border-line">
+              <EmptyState icon={<IconLayout />} title="No pages yet" body="When an owner or editor makes a page, it shows here with its views and responses." />
+            </div>
+          )
         ) : (
-          <Card className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-[13px]">
-              <thead>
-                <tr className="border-b border-line text-left text-xs text-fg-3">
-                  <th className="px-4 py-2 font-medium">Page</th>
-                  <th className="px-4 py-2 font-medium">Status</th>
-                  <th className="px-4 py-2 text-right font-medium">Views (30 days)</th>
-                  <th className="px-4 py-2 text-right font-medium">Responses (30 days)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pages.map((p) => {
-                  const st = pageState(p, pending);
-                  return (
-                    <tr key={p.id} className="border-b border-line last:border-0 hover:bg-hover">
-                      <td className="px-4 py-2.5">
-                        <span className="flex items-center gap-2">
-                          <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ background: p.theme_color }} />
-                          <Link href={`/app/${slug}/pages/${p.id}`} className="font-medium hover:underline">{p.title}</Link>
-                        </span>
-                        <p className="pl-4.5 text-xs text-fg-2">/p/{slug}/{p.slug}</p>
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <div className="flex flex-wrap gap-1">
-                          {st.pills.map((pill) => (
-                            <Pill key={pill.label} tone={pill.tone}>{pill.label}</Pill>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="tnum px-4 py-2.5 text-right">{p.views.toLocaleString("en-GB")}</td>
-                      <td className="tnum px-4 py-2.5 text-right">{p.responses.toLocaleString("en-GB")}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </Card>
+          <>
+            <DataTable caption="Landing pages" count={`${pages.length} ${pages.length === 1 ? "page" : "pages"}`} columns={columns} rows={pages} rowKey={(p) => p.id} />
+            {canEdit ? (
+              <Section title="New page" card>
+                <CreatePageForm slug={slug} />
+              </Section>
+            ) : null}
+          </>
         )}
         <LivoformCard slug={slug} workspaceId={ws.id} canEdit={canEdit} back="pages" notice={livoform} />
-      </div>
+      </PageBody>
     </>
   );
 }

@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { buildBrief, type BriefFact } from "@climbos/plan/ai";
+import { buildBrief, weekOf, type BriefFact } from "@climbos/plan/ai";
 import type { BriefOutput } from "@/app/ai-actions";
 import { IconArrowRight, IconSpark } from "@/components/icons";
-import { EmptyState, Pill, Section, Tooltip } from "@/components/ui";
+import { EmptyState, Section, Tooltip } from "@/components/ui";
 import { aiStatus, latestRun } from "@/lib/ai";
 import { formatDateTime } from "@/lib/format";
 import { loadBriefInput, MODULE_LABELS } from "@/lib/strategist";
@@ -18,9 +18,13 @@ const weekLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateStri
  */
 export async function ThisWeek({ slug, workspaceId, canEdit }: { slug: string; workspaceId: string; canEdit: boolean }) {
   const supabase = await createClient();
-  const input = await loadBriefInput(supabase, workspaceId);
+  // One round: the week is known up front, and only editors need the AI status (for the button).
+  const [input, ai, written] = await Promise.all([
+    loadBriefInput(supabase, workspaceId),
+    canEdit ? aiStatus(supabase, workspaceId) : null,
+    latestRun<BriefOutput>(supabase, workspaceId, "strategist_brief", weekOf(new Date())),
+  ]);
   const brief = buildBrief(input);
-  const [ai, written] = await Promise.all([aiStatus(supabase, workspaceId), latestRun<BriefOutput>(supabase, workspaceId, "strategist_brief", brief.weekOf)]);
   const base = `/app/${slug}`;
 
   return (
@@ -29,7 +33,7 @@ export async function ThisWeek({ slug, workspaceId, canEdit }: { slug: string; w
       title={`This week, from ${weekLabel(brief.weekOf)}`}
       description={written ? `Brief written ${formatDateTime(written.created_at)}. Every point comes from your numbers.` : "What changed and what to do next, worked out from your numbers."}
       actions={
-        canEdit && brief.facts.length ? (
+        canEdit && ai && brief.facts.length ? (
           <AiButton
             slug={slug}
             feature="strategist_brief"
@@ -71,8 +75,8 @@ export async function ThisWeek({ slug, workspaceId, canEdit }: { slug: string; w
                     </span>
                   ) : null}
                 </div>
-                <Pill>{MODULE_LABELS[a.module]}</Pill>
-                <IconArrowRight className="shrink-0 text-fg-3" />
+                <span className="sr-only">{MODULE_LABELS[a.module]}</span>
+                <IconArrowRight className="size-3.5 shrink-0 text-fg-3" />
               </Link>
             </li>
           ))}
@@ -83,7 +87,7 @@ export async function ThisWeek({ slug, workspaceId, canEdit }: { slug: string; w
             kind="all-done"
             icon={<IconSpark />}
             title="Nothing needs you this week"
-            body={brief.facts.length ? "Your plan, experiments and feedback have nothing waiting." : "Run an audit on the growth plan, or connect your website stats in Measure, and climbOS starts here."}
+            body={brief.facts.length ? "Your plan, experiments and feedback have nothing waiting." : "Check your website or connect your stats in Measure, and climbOS starts here."}
           />
         </div>
       )}

@@ -16,15 +16,15 @@ export function RecordDayForm({ slug, id, variations, kind, unit, today }: { slu
         <input type="hidden" name="id" value={id} />
         <div className="flex items-end justify-between gap-3">
           <div>
-            <h3 className="text-[13px] font-medium">Record a day</h3>
-            <p className="text-xs text-fg-2">New {unit} that day. Saving the same day again replaces it.</p>
+            <h3 className="text-ui font-medium">Record a day</h3>
+            <p className="text-meta text-fg-2">New {unit} that day. Saving the same day again replaces it.</p>
           </div>
           <DatePicker name="day" defaultValue={today} max={today} required className="w-40" aria-label="Day" />
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-[13px]">
+          <table className="w-full text-ui">
             <thead>
-              <tr className="text-left text-xs text-fg-3">
+              <tr className="text-left text-meta text-fg-3">
                 <th className="py-1 pr-2 font-medium">Version</th>
                 <th className="py-1 pr-2 font-medium capitalize">{unit}</th>
                 {kind === "proportion" ? (
@@ -73,10 +73,10 @@ export function CsvForm({ slug, id, kind }: { slug: string; id: string; kind: "p
         <input type="hidden" name="slug" value={slug} />
         <input type="hidden" name="id" value={id} />
         <div>
-          <h3 className="text-[13px] font-medium">Paste from a spreadsheet</h3>
-          <p className="text-xs text-fg-2">One row per day and version: date, version (name or key), units, conversions{kind === "mean" ? ", sum, sum of squares" : ""}. Commas or tabs.</p>
+          <h3 className="text-ui font-medium">Paste from a spreadsheet</h3>
+          <p className="text-meta text-fg-2">One row per day and version: date, version (name or key), units, conversions{kind === "mean" ? ", sum, sum of squares" : ""}. Commas or tabs.</p>
         </div>
-        <textarea name="csv" required placeholder={example} className={`${textareaClass} font-mono text-xs`} rows={5} />
+        <textarea name="csv" required placeholder={example} className={`${textareaClass} font-mono text-code`} rows={5} />
         <div className="flex items-center gap-3">
           <SubmitButton variant="secondary" size="sm">Import rows</SubmitButton>
           <FormMessage state={state} />
@@ -94,8 +94,8 @@ export function StopForm({ slug, id, running, suggested }: { slug: string; id: s
         <input type="hidden" name="slug" value={slug} />
         <input type="hidden" name="id" value={id} />
         <div>
-          <h3 className="text-[13px] font-medium">{running ? "Stop and decide" : "Revise the decision"}</h3>
-          <p className="text-xs text-fg-2">The reasoning goes into the learning ledger, and the strategist reads it when planning what to try next.</p>
+          <h3 className="text-ui font-medium">{running ? "Stop and decide" : "Revise the decision"}</h3>
+          <p className="text-meta text-fg-2">The reasoning goes into the learning ledger, and the strategist reads it when planning what to try next.</p>
         </div>
         <Field label="Decision">
           <Select

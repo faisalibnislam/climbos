@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { scenario, type ScenarioOutcome } from "@climbos/forecast";
-import { Card, Eyebrow, NumberInput, Slider } from "@/components/ui";
+import { Banner, NumberInput, Section, Slider, Stat, StatGrid } from "@/components/ui";
 import { formatMoney } from "@/lib/money";
 
 /** Totals over the base window; null where no source reports the number. */
@@ -20,17 +20,18 @@ const DEFAULT_MARGIN = 50;
 function LeverSlider({ label, value, onChange, min, max, step, suffix, hint }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number; step: number; suffix: string; hint?: string }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="flex items-center justify-between text-[13px] font-medium">
+      <span className="flex items-center justify-between text-ui font-medium">
         {label}
-        <span className="figure text-fg-2">{value > 0 && suffix === "%" ? "+" : ""}{value}{suffix === "%" ? "%" : ""}</span>
+        <span className="tnum text-fg-2">{value > 0 && suffix === "%" ? "+" : ""}{value}{suffix === "%" ? "%" : ""}</span>
       </span>
       <Slider min={min} max={max} step={step} value={value} onValueChange={onChange} aria-label={label} />
-      {hint ? <span className="text-xs text-fg-2">{hint}</span> : null}
+      {hint ? <span className="text-meta text-fg-2">{hint}</span> : null}
     </div>
   );
 }
 
-export function ScenarioPanel({ base, currency, storeReady = true }: { base: ScenarioInputs; currency: string | null; storeReady?: boolean }) {
+/** What-if changes on the last 30 days. The page shows it only when there are orders and sales. */
+export function ScenarioPanel({ base, currency }: { base: ScenarioInputs; currency: string | null }) {
   const [visitorsPct, setVisitors] = useState(0);
   const [conversionRatePct, setConversion] = useState(0);
   const [aovPct, setAov] = useState(0);
@@ -38,16 +39,7 @@ export function ScenarioPanel({ base, currency, storeReady = true }: { base: Sce
   const knownMargin = base.revenue && base.cogs !== null ? Math.round((1 - base.cogs / base.revenue) * 100) : null;
   const [margin, setMargin] = useState(knownMargin ?? DEFAULT_MARGIN);
 
-  if (!base.orders || !base.revenue) {
-    return (
-      <Card className="flex flex-col gap-1 p-4">
-        <h2 className="text-[13px] font-medium">What if…</h2>
-        <p className="text-xs text-fg-2">{storeReady
-            ? `Try what-if changes once there are orders and sales from the last ${base.days} days. Connect your store or payments on Money and sync.`
-            : "Try what-if changes once store connections arrive. They're coming soon."}</p>
-      </Card>
-    );
-  }
+  if (!base.orders || !base.revenue) return null;
 
   // Without visitor numbers, changes act on orders directly (visitors = orders, conversion = 100%).
   const hasVisitors = !!base.visitors && base.visitors >= base.orders;
@@ -64,51 +56,46 @@ export function ScenarioPanel({ base, currency, storeReady = true }: { base: Sce
   } catch (e) {
     error = e instanceof Error && e.message.includes("above 100%") ? "That conversion change would mean more orders than visitors." : "Those numbers don't work together. Try smaller changes.";
   }
-  const delta = (v: number, fmt: (n: number) => string) => (
-    <span className={`text-xs ${Math.abs(v) < 0.005 ? "text-fg-2" : v > 0 ? "text-sage" : "text-red"}`}>{v > 0 ? "+" : v < 0 ? "−" : "±"}{fmt(Math.abs(v))}</span>
-  );
+  const delta = (v: number, fmt: (n: number) => string) =>
+    Math.abs(v) < 0.005 ? { label: "No change", tone: "neutral" as const } : { label: `${v > 0 ? "+" : "−"}${fmt(Math.abs(v))}`, tone: v > 0 ? ("good" as const) : ("bad" as const) };
 
   return (
-    <Card className="flex flex-col gap-4 p-4">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-[13px] font-medium">What if…</h2>
-        <p className="text-xs text-fg-2">
-          Starting from your last {base.days} days: {hasVisitors ? `${Math.round(visitors).toLocaleString("en-GB")} visits, ` : ""}{Math.round(base.orders).toLocaleString("en-GB")} orders, {money(base.revenue)} revenue
-          {ads ? `, ${money(ads)} ad spend` : ""}. Orders = visitors × conversion; revenue = orders × order value; profit = revenue × margin − ad spend.
-        </p>
-      </div>
+    <Section
+      card
+      title="What if…"
+      description={`From your last ${base.days} days: ${hasVisitors ? `${Math.round(visitors).toLocaleString("en-GB")} visits, ` : ""}${Math.round(base.orders).toLocaleString("en-GB")} orders and ${money(base.revenue)} in sales${ads ? `, with ${money(ads)} on ads` : ""}.`}
+    >
       <div className="grid gap-5 sm:grid-cols-2">
-        <LeverSlider label={hasVisitors ? "Visitors" : "Orders"} value={visitorsPct} onChange={setVisitors} min={-50} max={100} step={5} suffix="%" hint={hasVisitors ? undefined : "No visitor numbers yet (connect Analytics on Measure), so this changes orders directly."} />
-        {hasVisitors ? <LeverSlider label="Conversion rate" value={conversionRatePct} onChange={setConversion} min={-50} max={100} step={5} suffix="%" hint={`Now ${((base.orders / visitors) * 100).toFixed(2)}% of visits order. Relative change.`} /> : null}
+        <LeverSlider label={hasVisitors ? "Visitors" : "Orders"} value={visitorsPct} onChange={setVisitors} min={-50} max={100} step={5} suffix="%" hint={hasVisitors ? undefined : "No visit numbers yet (connect Google on Measure), so this changes orders directly."} />
+        {hasVisitors ? <LeverSlider label="Conversion rate" value={conversionRatePct} onChange={setConversion} min={-50} max={100} step={5} suffix="%" hint={`Now ${((base.orders / visitors) * 100).toFixed(2)}% of visits order.`} /> : null}
         <LeverSlider label="Average order value" value={aovPct} onChange={setAov} min={-50} max={100} step={5} suffix="%" hint={`Now ${money(base.revenue / base.orders)}.`} />
         <label className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-medium">Extra ad spend over {base.days} days</span>
+          <span className="text-ui font-medium">Extra ad spend over {base.days} days</span>
           <NumberInput min={-ads} step={50} value={extraAds} onValueChange={(v) => setExtraAds(Math.max(-ads, v ?? 0))} aria-label={`Extra ad spend over ${base.days} days`} />
-          <span className="text-xs text-fg-2">Counted as a cost only. Pair it with the visitor change you expect it to buy.</span>
+          <span className="text-meta text-fg-2">Counted as a cost only. Pair it with the visitor change you expect it to bring.</span>
         </label>
         <label className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-medium">Gross margin %</span>
+          <span className="text-ui font-medium">Gross margin %</span>
           <NumberInput min={-100} max={100} step={1} value={margin} onValueChange={(v) => setMargin(Math.min(100, Math.max(-100, v ?? 0)))} aria-label="Gross margin %" />
-          <span className="text-xs text-fg-2">{knownMargin !== null ? "From your product costs (some may be estimated)." : `No product costs yet, so ${DEFAULT_MARGIN}% is a guess. Change it to yours.`}</span>
+          <span className="text-meta text-fg-2">{knownMargin !== null ? "From your product costs (some may be estimated)." : `No product costs yet, so ${DEFAULT_MARGIN}% is a guess. Change it to yours.`}</span>
         </label>
       </div>
       {error ? (
-        <p role="alert" className="text-xs text-red">{error}</p>
+        <Banner tone="bad">{error}</Banner>
       ) : result ? (
-        <div className="grid gap-3 border-t border-line pt-4 sm:grid-cols-3">
-          {[
-            { label: "Orders", v: result.orders, d: result.delta.orders, f: (n: number) => Math.round(n).toLocaleString("en-GB") },
-            { label: "Revenue", v: result.revenue, d: result.delta.revenue, f: money },
-            { label: "Contribution profit", v: result.contributionProfit, d: result.delta.contributionProfit, f: money },
-          ].map((o) => (
-            <div key={o.label} className="flex flex-col gap-1">
-              <Eyebrow>{o.label} · {base.days} days</Eyebrow>
-              <span className="figure text-[22px] leading-none">{o.f(o.v)}</span>
-              {delta(o.d, o.f)}
-            </div>
-          ))}
+        <div className="flex flex-col gap-2 border-t border-line pt-4">
+          <p className="text-meta text-fg-2">Over {base.days} days. Orders are visitors times conversion, sales are orders times order value, and profit is sales times margin, less ad spend.</p>
+          <StatGrid count={3}>
+            {[
+              { label: "Orders", v: result.orders, d: result.delta.orders, f: (n: number) => Math.round(n).toLocaleString("en-GB") },
+              { label: "Sales", v: result.revenue, d: result.delta.revenue, f: money },
+              { label: "Profit after ads", v: result.contributionProfit, d: result.delta.contributionProfit, f: money },
+            ].map((o) => (
+              <Stat key={o.label} label={o.label} value={o.f(o.v)} delta={delta(o.d, o.f)} />
+            ))}
+          </StatGrid>
         </div>
       ) : null}
-    </Card>
+    </Section>
   );
 }

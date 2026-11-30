@@ -3,8 +3,9 @@
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { JOURNEY_TEMPLATES } from "@climbos/messaging";
-import { senderDefaults, validTimeZone } from "@/lib/business-profile";
+import { validTimeZone } from "@/lib/business-profile";
 import { platformSettings } from "@/lib/platform-cache";
+import { senderDefaults } from "@/lib/sender-defaults";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { audienceJson } from "@climbos/runs";
@@ -52,7 +53,7 @@ export async function createJourney(_: FormState, fd: FormData): Promise<FormSta
   const user = await currentUser();
   const supabase = await createClient();
   // New journeys start from the business profile's sender details and the platform's default quiet hours.
-  const [profile, quiet] = await Promise.all([senderDefaults(supabase, ws.id), defaultQuietHours()]);
+  const [profile, quiet] = await Promise.all([senderDefaults(ws.id), defaultQuietHours()]);
   const browserTz = s(fd, "timezone", 64);
   const timezone = profile.time_zone || (validTimeZone(browserTz) ? browserTz : "Europe/London");
   const { data: j, error } = await supabase
@@ -122,7 +123,7 @@ export async function saveJourneySettings(_: FormState, fd: FormData): Promise<F
 
   const supabase = await createClient();
   // Empty sender details fall back to the business profile.
-  const profile = await senderDefaults(supabase, ws.id);
+  const profile = await senderDefaults(ws.id);
   const { error } = await supabase
     .from("journeys")
     .update({

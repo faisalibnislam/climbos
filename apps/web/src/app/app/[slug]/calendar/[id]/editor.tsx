@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useMemo, useState } from "react";
 import {
   RULES,
   adaptPost,
@@ -15,9 +15,9 @@ import { saveContent } from "@/app/content-actions";
 import type { FormState } from "@/app/actions";
 import { FormMessage, useActionForm, type FormAction } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
-import { Button, Card, Checkbox, DateTimePicker, Eyebrow, Field, inputClass, Select, textareaClass, Tooltip } from "@/components/ui";
+import { Button, Card, Checkbox, DateTimePicker, Field, inputClass, Select, textareaClass, Tooltip } from "@/components/ui";
 import { IconCheck, IconX } from "@/components/icons";
-import { CHANNELS, KINDS, cleanChannels, goesOut, textFor, type ContentKind, type ContentStatus } from "@/lib/content";
+import { CHANNELS, KINDS, cleanChannels, dayIn, STATUS_LABEL, goesOut, instantIn, localValueIn, textFor, timeIn, type ContentKind, type ContentStatus } from "@/lib/content";
 import { isStorageRef, toSocialMedia, type MediaItem } from "@/lib/content-media";
 import { MediaField } from "./media-field";
 
@@ -38,29 +38,14 @@ export type EditorValues = {
 
 type Option = { id: string; label: string };
 
-const subscribe = () => () => {};
-const useIsClient = () => useSyncExternalStore(subscribe, () => true, () => false);
-
 const p2 = (n: number) => String(n).padStart(2, "0");
-/** An instant as a datetime-local value in the viewer's time zone. */
-function toLocal(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
-}
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-// The browser turns the local date and time into an instant.
-const saveWithInstant: FormAction<FormState> = (prev, fd) => {
-  const local = String(fd.get("when") ?? "");
-  fd.set("scheduled_at", local ? new Date(local).toISOString() : "");
-  return saveContent(prev, fd);
-};
 
 export function ContentEditor({
   slug,
   workspaceId,
+  timeZone,
   mediaPreviews,
   values,
   readOnly,
@@ -71,6 +56,8 @@ export function ContentEditor({
 }: {
   slug: string;
   workspaceId: string;
+  /** The viewer's time zone (Settings › Your profile, else UTC): "When" is shown and read in it. */
+  timeZone: string;
   /** Signed links for uploaded files, by media ref. */
   mediaPreviews: Record<string, string>;
   values: EditorValues;
@@ -81,10 +68,17 @@ export function ContentEditor({
   people: Option[];
 }) {
   // An edit form: everything stays as it is after a save.
+  // "When" is a wall-clock time in the viewer's time zone; the server stores the instant.
+  const saveWithInstant = useMemo<FormAction<FormState>>(
+    () => (prev, fd) => {
+      const [day = "", time = ""] = String(fd.get("when") ?? "").split("T");
+      fd.set("scheduled_at", day ? instantIn(day, time, timeZone) : "");
+      return saveContent(prev, fd);
+    },
+    [timeZone],
+  );
   const { state, form } = useActionForm<FormState>(saveWithInstant, { resetOnSuccess: false });
-  const isClient = useIsClient();
-  // null until someone changes it; the saved time is read in the viewer's time zone on the client.
-  const [when, setWhen] = useState<string | null>(null);
+  const [when, setWhen] = useState<string>(() => localValueIn(values.scheduledAt, timeZone));
   const [kind, setKind] = useState<ContentKind>(values.kind);
   const [body, setBody] = useState(values.body);
   const [channels, setChannels] = useState<Network[]>(cleanChannels(values.channels));
@@ -111,9 +105,10 @@ export function ContentEditor({
 
   const suggest = () => {
     const first = channels[0];
-    if (!first || !isClient) return;
+    if (!first) return;
     const now = new Date();
-    const slot = nextBestSlot(first, businessType, { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate(), hour: now.getHours() });
+    const [y, mo, d] = dayIn(now, timeZone).split("-").map(Number) as [number, number, number];
+    const slot = nextBestSlot(first, businessType, { year: y, month: mo, day: d, hour: Number(timeIn(now, timeZone).slice(0, 2)) });
     if (slot) setWhen(`${slot.year}-${p2(slot.month)}-${p2(slot.day)}T${p2(slot.hour)}:00`);
   };
 
@@ -133,10 +128,10 @@ export function ContentEditor({
               <textarea name="body" value={body} onChange={(e) => setBody(e.target.value)} rows={6} maxLength={20000} className={textareaClass} />
             </Field>
             <fieldset className="flex flex-col gap-1.5">
-              <legend className="mb-1.5 text-[13px] font-medium">Channels</legend>
+              <legend className="mb-1.5 text-ui font-medium text-fg">Channels</legend>
               <div className="flex flex-wrap gap-x-3 gap-y-1">
                 {CHANNELS.map((c) => (
-                  <label key={c.value} className="flex items-center gap-1.5 text-[13px] text-fg-2">
+                  <label key={c.value} className="flex min-h-8 items-center gap-1.5 text-ui text-fg">
                     <Checkbox name="channels" value={c.value} checked={channels.includes(c.value)} onCheckedChange={() => toggle(c.value)} disabled={readOnly} />
                     {c.label}
                   </label>
@@ -151,8 +146,8 @@ export function ContentEditor({
             return (
               <Card key={c} className="flex flex-col gap-2 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-[14px]">{r.label}</h3>
-                  <span className={`tnum text-xs ${over ? "font-medium text-red" : "text-fg-2"}`}>
+                  <h3 className="text-section-title">{r.label}</h3>
+                  <span className={`tnum text-meta ${over ? "font-medium text-red" : "text-fg-2"}`}>
                     {length.toLocaleString("en")} / {r.maxLength.toLocaleString("en")}
                   </span>
                 </div>
@@ -166,16 +161,16 @@ export function ContentEditor({
                     className={textareaClass}
                   />
                 ) : (
-                  <p className="whitespace-pre-wrap rounded-md bg-surface-2 px-3 py-2 text-[13px] text-fg-2">{text || "Nothing written yet."}</p>
+                  <p className="whitespace-pre-wrap rounded-chip bg-surface-2 px-3 py-2 text-ui text-fg-2">{text || "Nothing written yet."}</p>
                 )}
                 {media.length ? (
                   <ul className="flex flex-wrap gap-2" aria-label={`Media on ${r.label}`}>
-                    {media.map((m, i) => {
+                    {media.map((m) => {
                       const url = previewOf(m);
                       const altSent = m.kind === "image" || r.videoAltText;
                       return (
-                        <li key={`${m.ref}-${i}`} className="flex w-24 flex-col gap-1">
-                          <div className="aspect-square overflow-hidden rounded bg-surface-2">
+                        <li key={m.ref} className="flex w-24 flex-col gap-1">
+                          <div className="aspect-square overflow-hidden rounded-chip bg-surface-2">
                             {url ? (
                               m.kind === "video" ? (
                                 <video src={url} muted playsInline preload="metadata" className="size-full object-cover" aria-label={altSent ? m.alt || "Video" : "Video"} />
@@ -186,7 +181,7 @@ export function ContentEditor({
                             ) : null}
                           </div>
                           <Tooltip content={m.alt} className="block min-w-0">
-                            <p className="line-clamp-2 text-[11px] text-fg-2">
+                            <p className="line-clamp-2 text-meta text-fg-2">
                               {altSent ? (m.alt ? `Alt: ${m.alt}` : "No description") : "Description not sent"}
                             </p>
                           </Tooltip>
@@ -198,13 +193,13 @@ export function ContentEditor({
                 {problems.length ? (
                   <ul className="flex flex-col gap-1">
                     {problems.map((p) => (
-                      <li key={p.code} className={`flex items-start gap-1.5 text-xs ${p.severity === "error" ? "text-red" : "text-amber"}`}>
+                      <li key={p.code} className={`flex items-start gap-1.5 text-meta ${p.severity === "error" ? "text-red" : "text-amber"}`}>
                         <IconX className="mt-px size-3 shrink-0" /> {p.message}
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="flex items-center gap-1.5 text-xs text-sage"><IconCheck className="size-3" /> Fits {r.label}.</p>
+                  <p className="flex items-center gap-1.5 text-meta text-sage"><IconCheck className="size-3" /> Fits {r.label}.</p>
                 )}
                 <div className="flex flex-wrap gap-1">
                   {!editing[c] ? (
@@ -222,7 +217,7 @@ export function ContentEditor({
                     </Button>
                   ) : null}
                 </div>
-                <p className="text-xs text-fg-2">{r.linkNote}</p>
+                <p className="text-meta text-fg-2">{r.linkNote}</p>
               </Card>
             );
           })}
@@ -240,22 +235,18 @@ export function ContentEditor({
                 options={KINDS.map((k) => ({ value: k.value, label: k.label }))}
               />
             </Field>
-            <Field label="When" hint="In your time zone.">
-              {isClient ? (
-                <DateTimePicker name="when" aria-label="When" value={when ?? toLocal(values.scheduledAt)} onValueChange={setWhen} disabled={readOnly} />
-              ) : (
-                <div className="h-8 rounded-md border border-line-2 bg-surface" />
-              )}
+            <Field label="When" hint={timeZone === "UTC" ? "In UTC. Set your time zone in Settings." : `In your time zone (${timeZone.replace(/_/g, " ")}).`}>
+              <DateTimePicker name="when" aria-label="When" value={when} onValueChange={setWhen} timeZone={timeZone} disabled={readOnly} />
             </Field>
             {times ? (
-              <div className="flex flex-col gap-1 rounded-md bg-surface-2 px-3 py-2">
-                <Eyebrow>Suggested times for {RULES[times.network].label}</Eyebrow>
+              <div className="flex flex-col gap-1 rounded-chip bg-surface-2 px-3 py-2">
+                <p className="text-meta font-medium text-fg-2">Suggested times for {RULES[times.network].label}</p>
                 {times.windows.map((w, i) => (
-                  <p key={i} className="text-xs text-fg-2">
+                  <p key={i} className="text-meta text-fg-2">
                     {w.days.map((d) => DAY_NAMES[d]).join(", ")} at {w.hours.map((h) => `${p2(h)}:00`).join(", ")}
                   </p>
                 ))}
-                <p className="text-xs text-fg-2">{times.note}</p>
+                <p className="text-meta text-fg-2">{times.note}</p>
                 <Button type="button" variant="ghost" size="sm" className="self-start" onClick={suggest}>Use the next one</Button>
               </div>
             ) : null}
@@ -263,7 +254,7 @@ export function ContentEditor({
               {scheduledLocked || (outgoing && values.status === "published") ? (
                 <>
                   <input type="hidden" name="status" value={values.status} />
-                  <p className="text-[13px] text-fg-2">{values.status === "scheduled" ? "Scheduled (approved)" : "Published"}</p>
+                  <p className="text-ui text-fg-2">{values.status === "scheduled" ? "Scheduled (approved)" : "Published"}</p>
                 </>
               ) : (
                 <Select
@@ -271,7 +262,7 @@ export function ContentEditor({
                   aria-label="Status"
                   defaultValue={statusOptions.includes(values.status) ? values.status : "draft"}
                   disabled={readOnly}
-                  options={statusOptions.map((st) => ({ value: st, label: st[0]!.toUpperCase() + st.slice(1) }))}
+                  options={statusOptions.map((st) => ({ value: st, label: STATUS_LABEL[st] }))}
                 />
               )}
             </Field>
@@ -327,7 +318,7 @@ export function ContentEditor({
                   </SubmitButton>
                 ) : null}
               </div>
-              {canRequest && blocked ? <p className="text-xs text-fg-2">Fix the problems in red first.</p> : null}
+              {canRequest && blocked ? <p className="text-meta text-fg-2">Fix the problems in red first.</p> : null}
               <FormMessage state={state} />
             </Card>
           ) : null}
