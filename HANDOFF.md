@@ -89,6 +89,8 @@ Accounts: Supabase organisation climbOS (Free plan). Google Cloud project `climb
 
 Plan and handoff updates may be pushed without asking; ask before pushing code (owner, 2026-11-29).
 
+- **climbos.app runs 13f82c6 without the matching prod migrations (owner chose to leave it live, 2026-12-01).** climbos-prod has migrations through `20261201040000`; the web code now calls `team_role()` (`apps/web/src/lib/workspaces.ts`) and uses `enrich_phone`, `directory_saved_searches`, `web_search_cache`/`web_search_usage`, so signed-in pages are expected to fail until prod gets `20261201050000`–`20261201080000` (team_roles needs the owner's decision first). To undo: `vercel rollback climbos-3xhgp66l0-faisalibnislam.vercel.app` (60e90a8).
+
 Owner to do:
 - Reacher on Fly (sleeps when idle, wakes on request): run the commands in `apps/reacher/README.md` (`fly secrets set RCH__HEADER_SECRET=… --stage`, `fly deploy --config apps/reacher/fly.toml --ha=false`, public IPs, `fly scale count 1`), then add Admin › API keys › Reacher: `https://climbos-reacher.fly.dev <secret>`. Ask Fly to allow outbound port 25 if every check comes back unknown.
 - Admin › API keys: BetterContact key, DataForSEO `login:password` (optional third search provider), and keep Serper/Brave there rather than in the environment.
@@ -131,6 +133,7 @@ Still to build:
 
 ## Change log
 
+- 2026-12-01 — Pushed main (71 commits, 60e90a8..13f82c6: team roles, Admin › Data, directory model, enrichment fixes, nicknames, own Sparkle updates, Apple Development signing). Vercel deployed it to climbos.app; prod migrations not applied (see Next steps).
 - 2026-11-30 — Mac Directory memory, throughput and search table (branch `mac/dir-model`). At 10M people, peak footprint went from 6.9 GB to 3.5 GB: DuckDB runs in its own process, recycled after each job, with a 2 GB cap on 16 GB Macs; provenance is sparse; ranks are packed; every big step runs in bounded batches. Imports read and normalise two chunks at once. A pre-built search table cut unfiltered and keyword searches from 1.4–1.7 s to 0.16–0.2 s at 10M, with sampled facets above 5M people. Enrichment uses the shared search service and admin keys, and the website lookup reads the Parquet Directory.
 
 - 2026-11-30 — Merged `mac/own-updates` (own Sparkle feed on R2 at updates.climbos.app, silent updates, local builds signed with Apple Development). Fixed the Mac web build: `packages/leads/src/tools.ts` imports the webappanalyzer fingerprints as JSON (Turbopack had failed on a `new URL` path, and in the web server the file wasn't on disk); the engine build no longer copies `data/`.
