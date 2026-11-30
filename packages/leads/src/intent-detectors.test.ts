@@ -140,7 +140,8 @@ describe("SEC filings", () => {
   it("parses search hits of any form", () => {
     const hits = parseSecSearch({ hits: { hits: [hit({}), hit({ form: "8-K", items: ["5.02", "9.01"] }), { _source: { adsh: "bad" } }] } });
     expect(hits).toHaveLength(2);
-    expect(hits[0]).toMatchObject({ cik: "0002130357", form: "D", name: "Acme Robotics, Inc.", cities: ["austin"], states: ["TX"] });
+    expect(hits[0]).toMatchObject({ cik: "0002130357", form: "D", name: "Acme Robotics, Inc.", ticker: null, cities: ["austin"], states: ["TX"] });
+    expect(parseSecSearch({ hits: { hits: [hit({ display_names: ["Ocean Power Technologies, Inc.  (OPTT)  (CIK 0001378140)"] })] } })[0]!.ticker).toBe("OPTT");
     expect(() => parseSecSearch({ errorType: "x" })).toThrow(/error/);
   });
 

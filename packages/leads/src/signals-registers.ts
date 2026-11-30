@@ -98,6 +98,8 @@ export type SecHit = {
   form: string;
   filedOn: string;
   name: string;
+  /** The ticker EDGAR showed with the name at filing time ("ANT"), when it was already listed. */
+  ticker: string | null;
   cities: string[];
   states: string[];
   items: string[];
@@ -116,12 +118,14 @@ export function parseSecSearch(body: unknown): SecHit[] {
     const form = typeof s.form === "string" ? s.form : "";
     const filedOn = typeof s.file_date === "string" ? s.file_date : "";
     if (!/^\d{10}-\d{2}-\d{6}$/.test(accession) || !/^\d{1,10}$/.test(cik) || !form || !/^\d{4}-\d{2}-\d{2}$/.test(filedOn)) continue;
+    const display = (strs(s.display_names)[0] ?? "").replace(/\s*\(CIK \d+\)\s*$/, "").trim();
     out.push({
       accession,
       cik: cik.padStart(10, "0"),
       form,
       filedOn,
-      name: (strs(s.display_names)[0] ?? "").replace(/\s*\(CIK \d+\)\s*$/, "").trim(),
+      name: display,
+      ticker: display.match(/\(([A-Z][A-Z0-9.-]{0,9})(?:,\s*[A-Z][A-Z0-9.-]{0,9})*\)\s*$/)?.[1] ?? null,
       cities: strs(s.biz_locations).map((l) => l.split(",")[0]!.trim().toLowerCase()),
       states: strs(s.biz_states).map((x) => x.toUpperCase()),
       items: strs(s.items),
@@ -252,13 +256,14 @@ export async function detectSecSignals(company: RegisterCompany, opts: SecOption
     });
   }
 
-  // S-1: going public, once per company.
+  // S-1: going public, once per company; for a company already listed, an offering of new shares.
   const s1 = mine.filter((h) => h.form === "S-1").at(-1);
   if (s1) {
+    const listed = !!s1.ticker;
     signals.push({
       kind: "funding",
-      title: `Filed to go public (SEC S-1, ${s1.filedOn})`,
-      reason: "Filed to go public (S-1)",
+      title: listed ? `Registered new shares to raise money (SEC S-1, ${s1.filedOn})` : `Filed to go public (SEC S-1, ${s1.filedOn})`,
+      reason: listed ? "Raising money (S-1 offering)" : "Filed to go public (S-1)",
       detail: { form: "S-1", accession: s1.accession, cik: s1.cik, filed_on: s1.filedOn, match_confidence: confidence },
       strength: 0.9,
       eventAt: `${s1.filedOn}T00:00:00Z`,
