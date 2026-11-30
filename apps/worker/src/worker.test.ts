@@ -105,7 +105,7 @@ describe("crontab", () => {
   it("parses and only names tasks that exist", () => {
     const items = parseCrontab(CRONTAB);
     const handlers = buildHandlers({ db: {} as Database, log, leads: {} as any, audits: {} as any });
-    expect(items.map((i) => i.task).sort()).toEqual(["ads_guard", "ads_launch", "ads_sync", "deliver_notification_emails", "deliver_webhooks", "expire_stuck_ai_runs", "journey_tick", "openoutreach_sync", "playbook_schedules", "prune_old_rows", "publish_due_posts", "refresh_plan_credits", "sweep_job_requests", "watch_signals", "worker_cleanup"]);
+    expect(items.map((i) => i.task).sort()).toEqual(["ads_guard", "ads_launch", "ads_sync", "deliver_notification_emails", "deliver_webhooks", "expire_stuck_ai_runs", "journey_tick", "openoutreach_sync", "outreach_dmarc", "outreach_domains_daily", "outreach_health", "outreach_seeds", "outreach_tick", "outreach_warmup_tick", "playbook_schedules", "prune_old_rows", "publish_due_posts", "refresh_plan_credits", "sweep_job_requests", "watch_signals", "worker_cleanup"]);
     for (const i of items) expect(handlers[i.task]).toBeTypeOf("function");
   });
 
@@ -127,6 +127,9 @@ describe("crontab", () => {
     expect(byTask.openoutreach_sync?.queueName).toBe(QUEUES.outreach);
     expect(byTask.deliver_webhooks?.queueName).toBe(QUEUES.webhooks);
     expect(byTask.journey_tick?.queueName).toBe(QUEUES.journeys);
+    // The outreach engine's scheduler never waits behind its slower checks.
+    expect(byTask.outreach_tick?.queueName).toBe(QUEUES.outreachTick);
+    expect(byTask.outreach_health?.queueName).toBe(QUEUES.outreachChecks);
     expect(QUEUES.enrich("w1")).toBe("enrich:w1");
   });
 });

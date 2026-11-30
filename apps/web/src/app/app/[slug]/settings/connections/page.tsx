@@ -31,8 +31,8 @@ const KINDS: Record<string, { name: string; group: Group; does: string; path: st
   shopify: { name: "Shopify", group: "Store and payments", does: "Orders and revenue", path: "/money" },
   woocommerce: { name: "WooCommerce", group: "Store and payments", does: "Orders and revenue", path: "/money" },
   stripe: { name: "Stripe", group: "Store and payments", does: "Payments and subscriptions", path: "/money" },
-  gmail: { name: "Gmail", group: "Email", does: "Sends outreach from your mailbox", path: "/leads/outreach" },
-  outlook: { name: "Outlook", group: "Email", does: "Sends outreach from your mailbox", path: "/leads/outreach" },
+  gmail: { name: "Gmail", group: "Email", does: "Sends outreach from your mailbox", path: "/outreach/mailboxes" },
+  outlook: { name: "Outlook", group: "Email", does: "Sends outreach from your mailbox", path: "/outreach/mailboxes" },
   google: { name: "Google Search Console and Analytics", group: "Website and search", does: "Search results and website visits", path: "/measure" },
   livoform: { name: "Livoform", group: "Customer feedback", does: "Feedback from your forms", path: "/insights" },
 };
@@ -145,7 +145,7 @@ function ConnectLinks({ slug, center = false }: { slug: string; center?: boolean
     ["Ads", "/ads/accounts"],
     ["Store", "/money"],
     ["Website and search", "/measure"],
-    ["Mailbox for outreach", "/leads/outreach"],
+    ["Mailboxes for outreach", "/outreach/mailboxes"],
   ] as const;
   return (
     <div className={`flex flex-wrap gap-1.5 ${center ? "justify-center" : ""}`}>

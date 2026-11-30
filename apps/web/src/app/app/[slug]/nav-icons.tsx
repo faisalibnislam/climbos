@@ -27,3 +27,4 @@ export const IconChevron = (p: SVGProps<SVGSVGElement>) => <I {...p}><path d="m6
 export const IconHelp = (p: SVGProps<SVGSVGElement>) => <I {...p}><circle cx="8" cy="8" r="5.5" /><path d="M6.4 6.3a1.7 1.7 0 0 1 3.2.7c0 1.1-1.6 1.4-1.6 2.4M8 11.2v.1" /></I>;
 export const IconShield = (p: SVGProps<SVGSVGElement>) => <I {...p}><path d="M8 2 3 4v3.5c0 3 2.1 5.4 5 6.5 2.9-1.1 5-3.5 5-6.5V4z" /></I>;
 export const IconSettings2 = (p: SVGProps<SVGSVGElement>) => <I {...p}><path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" /><circle cx="10" cy="4.5" r="1.5" /><circle cx="6" cy="11.5" r="1.5" /></I>;
+export const IconSend = (p: SVGProps<SVGSVGElement>) => <I {...p}><path d="m2.5 7.5 11-5-4 11-2-4.5z" /><path d="m7.5 9 6-6.5" /></I>;

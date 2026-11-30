@@ -75,7 +75,7 @@ export async function createBatch(_: FormState, fd: FormData): Promise<FormState
     verified_only: fd.get("include_unverified") !== "on",
   });
   if (error || !data) return { error: userMessage(error, "We couldn't build the batch.") };
-  redirect(`/app/${r.ws.slug}/leads/outreach/${String(data)}`);
+  redirect(`/app/${r.ws.slug}/outreach/campaigns/${String(data)}`);
 }
 
 /**
@@ -144,7 +144,7 @@ export async function requestBatchApproval(_: FormState, fd: FormData): Promise<
   if (!(await managedOutreachEnabled())) {
     const { data: sending } = await supabase.rpc("outreach_sending", { ws: r.ws.id });
     if ((sending as { mode?: string } | null)?.mode !== "own") {
-      return { error: "Connect your Gmail or Outlook first, then send the batch for approval.", link: `/app/${r.ws.slug}/leads/outreach` };
+      return { error: "Connect your Gmail or Outlook first, then send the batch for approval.", link: `/app/${r.ws.slug}/outreach/mailboxes` };
     }
   }
   const { error } = await supabase.rpc("request_outreach_approval", { b: id });
@@ -175,7 +175,7 @@ export async function deleteBatch(fd: FormData): Promise<void> {
   if (!UUID.test(id)) return;
   const supabase = await createClient();
   await supabase.from("outreach_batches").delete().eq("id", id).eq("workspace_id", r.ws.id);
-  redirect(`/app/${r.ws.slug}/leads/outreach`);
+  redirect(`/app/${r.ws.slug}/outreach/campaigns`);
 }
 
 export async function removeFromBatch(fd: FormData): Promise<void> {

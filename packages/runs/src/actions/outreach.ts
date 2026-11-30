@@ -137,7 +137,7 @@ export const draft = defineAction({
       return { output: none, summary: "Nobody here has a work email climbOS can use yet, so no emails were drafted." };
     }
     await ctx.record({ kind: "list", ref: batch.listId, label: `People for “${p.batchName}”`, link: `leads/companies?list=${batch.listId}` });
-    await ctx.record({ kind: "outreach_batch", ref: batch.batchId, label: p.batchName, link: `leads/outreach/${batch.batchId}` });
+    await ctx.record({ kind: "outreach_batch", ref: batch.batchId, label: p.batchName, link: `outreach/campaigns/${batch.batchId}` });
     await ctx.services.outreach.setSteps(batch.batchId, BATCH_TEMPLATE);
 
     const facts = new Map((await ctx.services.outreach.companyFacts([...new Set(batch.items.map((i) => i.companyId).filter((x): x is string => !!x))])).map((f) => [f.companyId, f]));

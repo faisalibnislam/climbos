@@ -5,7 +5,8 @@ import { decodeKeyset, decodeOffset, encodeKeyset, encodeOffset, exactIlike, key
 import { fromDatabase } from "./errors";
 import { API_SCOPES, buildOpenApi, ContactCreate, OPERATIONS, WEBHOOK_EVENTS } from "./spec";
 
-const migration = readFileSync(join(__dirname, "../../../../../supabase/migrations/20261129190000_api.sql"), "utf8");
+// The events were last extended in the outreach engine's sending migration.
+const migration = ["20261129190000_api.sql", "20261130270000_outreach_sending.sql"].map((f) => readFileSync(join(__dirname, "../../../../../supabase/migrations", f), "utf8")).join("\n");
 
 describe("OpenAPI document", () => {
   const doc = buildOpenApi("https://climbos.app/api/v1") as {

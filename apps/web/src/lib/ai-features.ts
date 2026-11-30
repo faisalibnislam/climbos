@@ -21,6 +21,10 @@ export const AI_FEATURES = {
   // Paid from a run's reserved credits, on the worker (apps/worker/src/ai.ts).
   playbook_draft: { label: "Write a draft for Make it happen", credits: 1, tier: "analysis" },
   playbook_titles: { label: "Write a page title", credits: 1, tier: "rewrite" },
+  // Outreach, on the worker (apps/worker/src/ai.ts makeOutreachAi).
+  outreach_label: { label: "Label a reply", credits: 1, tier: "rewrite" },
+  outreach_draft: { label: "Draft a reply", credits: 1, tier: "analysis" },
+  outreach_first_line: { label: "Write a first line", credits: 1, tier: "rewrite" },
 } as const satisfies Record<string, { label: string; credits: number; tier: ModelTier }>;
 
 export type AiFeature = keyof typeof AI_FEATURES;

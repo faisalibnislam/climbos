@@ -25,9 +25,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     verifier = s.verifier ?? "";
     if (!s.state || s.state !== request.nextUrl.searchParams.get("state") || s.provider !== provider || !verifier) throw new Error("state");
   } catch {
-    return NextResponse.redirect(new URL(slug ? `/app/${slug}/leads/outreach?mailbox=expired` : "/app", origin));
+    return NextResponse.redirect(new URL(slug ? `/app/${slug}/outreach/mailboxes?mailbox=expired` : "/app", origin));
   }
-  const backTo = next.startsWith(`/app/${slug}/`) ? next : `/app/${slug}/leads/outreach`;
+  const backTo = next.startsWith(`/app/${slug}/`) ? next : `/app/${slug}/outreach/mailboxes`;
   const back = (result: string) => {
     const url = new URL(backTo, origin);
     url.searchParams.set("mailbox", result);
