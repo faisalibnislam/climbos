@@ -1,5 +1,5 @@
 // The Customer insights analysis, saved as one snapshot row per workspace
-// (feedback_snapshots, migration 20261130271000) instead of re-analysing up to
+// (feedback_snapshots, migration 20261201011000) instead of re-analysing up to
 // 5,000 pieces of feedback on every page view. This file is the pure part:
 // the window, building the snapshot from rows, and when to rebuild it. The
 // reads and writes live in feedback-snapshot-store.ts.

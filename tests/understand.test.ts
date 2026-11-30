@@ -1,4 +1,4 @@
-// The Understand pages' SQL (20261130271000): experiment totals that don't
+// The Understand pages' SQL (20261201011000): experiment totals that don't
 // stop at the API's 1,000-row cap, fact_totals past 1,000 rows (Measure), and
 // the Customer insights snapshot with its stale flag.
 import { beforeAll, describe, expect, it } from "vitest";
