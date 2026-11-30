@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useParams, usePathname } from "next/navigation";
 import { IconCalendar, IconChart, IconChat, IconLayout, IconCoins, IconFlask, IconHome, IconInbox, IconMail, IconSpark, IconTarget, IconTrend, IconUsers } from "@/components/icons";
 import { FOLDABLE_GROUPS } from "@/lib/sidebar-state";
-import { IconAsk, IconBellLine, IconChevron, IconCompass, IconMegaphone } from "./nav-icons";
+import { IconAsk, IconBellLine, IconChevron, IconMegaphone } from "./nav-icons";
 import { useSidebar } from "./sidebar-frame";
 import { SideTip } from "./sidebar-tooltip";
 
@@ -28,6 +28,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/leads", label: "Leads", icon: IconTarget, keywords: "companies contacts people pipeline crm prospects" },
       { href: "/partners", label: "Partners", icon: IconUsers, keywords: "creators affiliates influencers" },
       { href: "/ads", label: "Ads", icon: IconMegaphone, keywords: "meta google campaigns spend" },
+      // Outreach (Campaigns, Unibox, Mailboxes, Deliverability) gets its own item here; feat/outreach adds it with its pages.
     ],
   },
   {
@@ -46,7 +47,6 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/forecast", label: "Forecast", icon: IconTrend, keywords: "scenario prediction" },
       { href: "/insights", label: "Customer insights", icon: IconChat, keywords: "feedback reviews segments livoform" },
       { href: "/experiments", label: "Experiments", icon: IconFlask, keywords: "a/b tests" },
-      { href: "/strategist", label: "Strategist", icon: IconCompass, keywords: "ai advice" },
     ],
   },
   {
@@ -65,7 +65,10 @@ export function isActive(path: string, base: string, href: string) {
 
 const foldable = (label: string | null) => (FOLDABLE_GROUPS as readonly string[]).includes(label ?? "");
 
-export function NavLinks({ slug }: { slug: string }) {
+/** The workspace nav. Needs no data (the slug comes from the URL), so it shows before the sidebar's data arrives. */
+export function NavLinks({ slug: given }: { slug?: string }) {
+  const params = useParams<{ slug?: string }>();
+  const slug = given ?? (typeof params?.slug === "string" ? params.slug : "");
   const path = usePathname();
   const { compact, folded, toggleGroup } = useSidebar();
   const base = `/app/${slug}`;
@@ -87,7 +90,7 @@ export function NavLinks({ slug }: { slug: string }) {
                 onClick={() => toggleGroup(section.label!)}
                 aria-expanded={!isFolded}
                 aria-controls={groupId}
-                className="group/fold flex h-6 items-center gap-1 rounded-[6px] px-2.5 text-left text-[11px] font-medium text-fg-3 hover:text-fg-2"
+                className="group/fold flex h-6 items-center gap-1 rounded-chip px-2.5 text-left text-caption text-fg-2 hover:text-fg"
               >
                 {section.label}
                 <IconChevron
@@ -97,7 +100,7 @@ export function NavLinks({ slug }: { slug: string }) {
                 />
               </button>
             ) : section.label ? (
-              <p className="px-2.5 pb-0.5 text-[11px] font-medium text-fg-3">{section.label}</p>
+              <p className="px-2.5 pb-0.5 text-caption text-fg-2">{section.label}</p>
             ) : null}
             <div id={groupId} className={`flex flex-col gap-0.5 ${compact ? "items-center" : ""}`}>
               {items.map(({ href, label, icon: Icon }) => {
@@ -110,7 +113,7 @@ export function NavLinks({ slug }: { slug: string }) {
                       prefetch
                       aria-current={active ? "page" : undefined}
                       aria-label={compact ? label : undefined}
-                      className={`flex h-8 shrink-0 items-center rounded-[6px] text-[13px] ${compact ? "w-8 justify-center" : "gap-2 px-2.5"} ${cls}`}
+                      className={`flex h-8 shrink-0 items-center rounded-chip text-ui ${compact ? "w-8 justify-center" : "gap-2 px-2.5"} ${cls}`}
                     >
                       <Icon className={active ? "text-sage" : ""} />
                       {compact ? null : label}

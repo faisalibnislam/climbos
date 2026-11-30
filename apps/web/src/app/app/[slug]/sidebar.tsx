@@ -1,29 +1,32 @@
 import { cookies } from "next/headers";
-import { notFound } from "next/navigation";
 import { after } from "next/server";
 import Link from "next/link";
-import { Logo } from "@/components/ui";
 import { logoUrl } from "@/lib/business-profile";
 import { myProfile } from "@/lib/me";
-import { parseSidebar, SIDEBAR_COOKIE } from "@/lib/sidebar-state";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { isTheme, THEME_COOKIE, type Theme } from "@/lib/user-settings";
 import { myWorkspaces } from "@/lib/workspaces";
 import type { NotificationItem } from "@/lib/notifications";
 import { AccountMenu } from "./account-menu";
 import { CommandPalette } from "./command-palette";
-import { NavLinks } from "./nav-links";
 import { IconBellLine } from "./nav-icons";
 import { NotificationBell } from "./notification-bell";
-import { SearchButton, SidebarFrame } from "./sidebar-frame";
 import { ThemeSync } from "./theme-sync";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 
-export async function Sidebar({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
+/**
+ * The workspace's own parts of the sidebar, rendered by the @sidebar slot:
+ * the switcher, the bell, the account menu and the command palette. Each
+ * places itself in a grid area of SidebarFrame (which, with the nav, stays
+ * mounted in the /app layout). Switching workspace only re-renders these.
+ */
+export async function SidebarData({ slug }: { slug: string }) {
   // Three calls at once: the user (checked locally against the signing keys), their
   // workspaces (with logos), and one shell_context call for the account menu and notifications.
   const [user, workspaces, shell, jar] = await Promise.all([currentUser(), myWorkspaces(), shellContext(slug), cookies()]);
+  const current = workspaces.find((w) => w.slug === slug);
+  // Not one of yours: the page shows "This page isn't here"; the sidebar keeps just the nav.
+  if (!current) return null;
   // Records "last seen" for the staff console after the response is sent; the database limits it to once an hour.
   // The client is made here, during the request: connection() and cookies() aren't allowed inside after().
   const supabase = await createClient();
@@ -31,11 +34,8 @@ export async function Sidebar({ params }: { params: Promise<{ slug: string }> })
   after(async () => {
     await Promise.all([supabase.rpc("touch_last_seen"), supabase.rpc("remember_workspace", { ws_slug: slug })]);
   });
-  const current = workspaces.find((w) => w.slug === slug);
-  if (!current) notFound();
   const notes = user ? { items: shell.notifications, unread: shell.unread } : { items: [], unread: 0 };
   const showAdmin = Boolean(shell.admin_role || shell.can_claim_admin);
-  const layout = parseSidebar(jar.get(SIDEBAR_COOKIE)?.value);
   const withLogos = workspaces.map((w) => ({ name: w.name, slug: w.slug, role: w.role, logo: logoUrl(w.logo_path) }));
   // shell_context has the name and photo from migration 20261130190000; before it, read the profile.
   const [profile, oldCredits] = shell.me
@@ -49,44 +49,40 @@ export async function Sidebar({ params }: { params: Promise<{ slug: string }> })
   const cookieTheme = jar.get(THEME_COOKIE)?.value ?? "system";
 
   return (
-    <SidebarFrame
-      initial={layout}
-      brand={<Logo href={`/app/${slug}`} />}
-      bell={
-        user ? <NotificationBell key={current.id} slug={slug} userId={user.id} workspaceId={current.id} initial={notes.items} initialUnread={notes.unread} /> : null
-      }
-      mobileTrailing={
-        <Link
-          href={`/app/${slug}/notifications`}
-          aria-label={notes.unread ? `Notifications, ${notes.unread} unread` : "Notifications"}
-          className="relative grid size-9 place-items-center rounded-[8px] text-fg-2 hover:bg-hover hover:text-fg active:bg-press"
-        >
-          <IconBellLine />
-          {notes.unread ? (
-            <span className="tnum absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-lime px-1 text-[10px] font-semibold text-lime-ink">
-              {notes.unread > 99 ? "99+" : notes.unread}
-            </span>
-          ) : null}
-        </Link>
-      }
-      palette={
-        <CommandPalette
-          slug={slug}
-          workspaceId={current.id}
-          canEdit={current.role !== "viewer"}
-          showAdmin={showAdmin}
-          workspaces={withLogos.map((w) => ({ name: w.name, slug: w.slug, logo: w.logo }))}
-        />
-      }
-      footer={<AccountMenu slug={slug} me={me} credits={credits} showAdmin={showAdmin} />}
-    >
-      {cookieTheme !== theme && shell.me ? <ThemeSync theme={theme} /> : null}
-      <WorkspaceSwitcher current={withLogos.find((w) => w.slug === slug)!} workspaces={withLogos} />
-      <SearchButton />
-      <div className="-mx-1 min-h-0 shrink-0 px-1 py-0.5 md:shrink md:overflow-y-auto">
-        <NavLinks slug={slug} />
+    <>
+      {user ? (
+        <div className="hidden self-center md:block [grid-area:bell]">
+          <NotificationBell key={current.id} slug={slug} userId={user.id} workspaceId={current.id} initial={notes.items} initialUnread={notes.unread} />
+        </div>
+      ) : null}
+      {/* Phones: pinned at the right end of the top bar. */}
+      <Link
+        href={`/app/${slug}/notifications`}
+        aria-label={notes.unread ? `Notifications, ${notes.unread} unread` : "Notifications"}
+        className="fixed right-1 top-0.5 z-[35] grid size-11 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg active:bg-press md:hidden"
+      >
+        <IconBellLine />
+        {notes.unread ? (
+          <span className="tnum absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-lime px-1 text-caption font-semibold text-lime-ink">
+            {notes.unread > 99 ? "99+" : notes.unread}
+          </span>
+        ) : null}
+      </Link>
+      <div className="w-full min-w-0 [grid-area:switch] [[data-compact]_&]:w-auto">
+        <WorkspaceSwitcher current={withLogos.find((w) => w.slug === slug)!} workspaces={withLogos} />
       </div>
-    </SidebarFrame>
+      <div className="mt-auto w-full min-w-0 [grid-area:foot] [[data-compact]_&]:w-auto">
+        <AccountMenu slug={slug} me={me} credits={credits} showAdmin={showAdmin} />
+      </div>
+      <CommandPalette
+        slug={slug}
+        workspaceId={current.id}
+        canEdit={current.role !== "viewer"}
+        showAdmin={showAdmin}
+        workspaces={withLogos.map((w) => ({ name: w.name, slug: w.slug, logo: w.logo }))}
+      />
+      {cookieTheme !== theme && shell.me ? <ThemeSync theme={theme} /> : null}
+    </>
   );
 }
 
@@ -107,16 +103,34 @@ async function shellContext(slug: string): Promise<Shell> {
   return data as Shell;
 }
 
-export function SidebarSkeleton() {
+/** While the workspace's parts load: quiet blocks where the switcher and account menu go. The nav is already there. */
+export function SidebarDataSkeleton() {
   return (
     <>
+      <div aria-hidden="true" className="w-full [grid-area:switch] [[data-compact]_&]:w-9">
+        <div className="skeleton motion-loop h-10 rounded-control" />
+      </div>
+      <div aria-hidden="true" className="mt-auto w-full [grid-area:foot] [[data-compact]_&]:w-9">
+        <div className="skeleton motion-loop h-11 rounded-control" />
+      </div>
+    </>
+  );
+}
+
+/** The first paint of a hard load, before the sidebar cookie is read: the whole shell, quietly. */
+export function ShellSkeleton() {
+  return (
+    <div className="flex min-h-dvh min-w-0 flex-1 flex-col bg-shell md:flex-row" aria-busy="true" aria-label="Loading">
       <div className="h-12 shrink-0 border-b border-line md:hidden" aria-hidden="true" />
       {/* Collapsed or not comes from the cookie, set on <html> before paint (app/layout.tsx), so this never jumps. */}
-      <aside className="hidden w-60 shrink-0 flex-col gap-3 px-3 py-4 md:flex [[data-sidebar=c]_&]:w-14 [[data-sidebar=c]_&]:px-2" aria-hidden="true">
-        {[28, 36, 32, 28, 28, 28, 28].map((h, i) => (
-          <div key={i} className="skeleton motion-loop rounded-[6px] bg-hover" style={{ height: h }} />
+      <aside className="hidden w-56 shrink-0 flex-col gap-3 px-3 py-4 md:flex xl:w-60 [[data-sidebar=c]_&]:w-14 [[data-sidebar=c]_&]:px-2" aria-hidden="true">
+        {[28, 40, 32, 28, 28, 28, 28].map((h, i) => (
+          <div key={i} className="skeleton motion-loop rounded-chip" style={{ height: h }} />
         ))}
       </aside>
-    </>
+      <div className="flex min-w-0 flex-1 flex-col sm:p-2 md:pl-0">
+        <div className="min-h-full flex-1 bg-surface sm:rounded-panel sm:border sm:border-line" />
+      </div>
+    </div>
   );
 }

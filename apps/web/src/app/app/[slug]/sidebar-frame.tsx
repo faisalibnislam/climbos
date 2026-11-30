@@ -13,6 +13,9 @@ export function openPalette() {
   window.dispatchEvent(new Event(PALETTE_EVENT));
 }
 
+// Loads the command palette's dialog early when a search button is hovered or focused.
+const preload = () => void import("./command-palette").then((m) => m.preloadPalette());
+
 type Ctx = {
   /** Icons only (desktop, collapsed). Never on phones, where the sidebar is a sheet. */
   compact: boolean;
@@ -31,9 +34,11 @@ export function SearchButton() {
         <button
           type="button"
           onClick={openPalette}
+          onPointerEnter={preload}
+          onFocus={preload}
           aria-haspopup="dialog"
           aria-label="Search"
-          className="grid size-8 shrink-0 place-items-center rounded-[8px] border border-line-2 bg-surface text-fg-3 shadow-xs hover:border-line-3 hover:text-fg-2"
+          className="grid size-8 shrink-0 place-items-center rounded-control border border-line-2 bg-surface text-fg-3 shadow-xs hover:border-line-3 hover:text-fg-2"
         >
           <IconSearch />
         </button>
@@ -44,11 +49,44 @@ export function SearchButton() {
     <button
       type="button"
       onClick={openPalette}
+      onPointerEnter={preload}
+      onFocus={preload}
       aria-haspopup="dialog"
-      className="flex h-8 shrink-0 items-center gap-2 rounded-[8px] border border-line-2 bg-surface px-2.5 text-[13px] text-fg-3 shadow-xs hover:border-line-3 hover:text-fg-2"
+      className="flex h-8 w-full shrink-0 items-center gap-2 rounded-control border border-line-2 bg-surface px-2.5 text-ui text-fg-2 shadow-xs hover:border-line-3 hover:text-fg"
     >
-      <IconSearch /> <span className="flex-1 text-left">Search</span> <Kbd>⌘K</Kbd>
+      <IconSearch className="text-fg-3" /> <span className="flex-1 text-left">Search</span> <Kbd>⌘K</Kbd>
     </button>
+  );
+}
+
+/**
+ * The scrolling nav list, with a fade at whichever edge has more to see, so
+ * a short window (1280×800, 1024×768) shows that the list continues.
+ */
+export function ScrollFade({ children, className = "" }: { children: ReactNode; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const more = el.scrollHeight - el.clientHeight - el.scrollTop;
+      el.style.setProperty("--fade-top", el.scrollTop > 2 ? "24px" : "0px");
+      el.style.setProperty("--fade-bottom", more > 2 ? "32px" : "0px");
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    ro?.observe(el);
+    if (el.firstElementChild) ro?.observe(el.firstElementChild);
+    return () => {
+      el.removeEventListener("scroll", update);
+      ro?.disconnect();
+    };
+  }, []);
+  return (
+    <div ref={ref} className={`scroll-fade-y min-h-0 overflow-y-auto overscroll-contain [scrollbar-width:thin] ${className}`}>
+      {children}
+    </div>
   );
 }
 
@@ -57,6 +95,12 @@ export function SearchButton() {
  * ("[" toggles it). Below 768px it becomes a sheet that slides in from the
  * left, opened from a top bar that also keeps search and notifications in
  * reach; the sheet is always full width.
+ *
+ * The frame lives in the /app layout, so it stays mounted (with its
+ * collapsed and folded state) when you switch workspace. The parts that need
+ * the workspace's data (switcher, bell, account menu, palette) come in
+ * `data` from the @sidebar slot and place themselves in the frame's grid
+ * areas: bell, switch and foot.
  */
 const MOBILE = "(max-width: 767.98px)";
 function subscribe(cb: () => void) {
@@ -68,26 +112,24 @@ function subscribe(cb: () => void) {
 const typing = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.closest("[role=combobox],[role=dialog]") !== null);
 
+// The sidebar is a grid, so the data slot's parts can sit in named areas.
+const FULL_GRID =
+  "grid-cols-[minmax(0,1fr)_auto_auto] grid-rows-[auto_auto_auto_minmax(0,1fr)_auto] [grid-template-areas:'brand_bell_toggle'_'switch_switch_switch'_'search_search_search'_'nav_nav_nav'_'foot_foot_foot']";
+const COMPACT_GRID =
+  "grid-cols-1 grid-rows-[auto_auto_auto_auto_minmax(0,1fr)_auto] justify-items-center [grid-template-areas:'toggle'_'bell'_'switch'_'search'_'nav'_'foot']";
+
 export function SidebarFrame({
   brand,
-  bell,
-  mobileTrailing,
-  palette,
   initial,
-  footer,
+  data,
   children,
 }: {
   brand: ReactNode;
-  /** The live bell, shown in the sidebar's top row. */
-  bell: ReactNode;
-  /** What sits at the right of the mobile top bar (a link to notifications). */
-  mobileTrailing: ReactNode;
-  /** Rendered outside the sheet so it is never inert or clipped by it. */
-  palette: ReactNode;
   /** From the cookie, so the first paint is already right. */
   initial: SidebarState;
-  /** Pinned to the bottom (the account menu). */
-  footer: ReactNode;
+  /** The workspace's own parts (switcher, bell, account menu, palette), streamed separately. */
+  data: ReactNode;
+  /** Search and the nav, which need no data and show straight away. */
   children: ReactNode;
 }) {
   const [openState, setOpen] = useState(false);
@@ -154,6 +196,7 @@ export function SidebarFrame({
     };
   }, [open, closeAndReturn]);
 
+  const iconButton = "grid size-8 place-items-center rounded-control text-fg-3 hover:bg-hover hover:text-fg active:scale-[0.97]";
   const collapseButton = (
     <SideTip enabled label={<>{compact ? "Expand sidebar" : "Collapse sidebar"} <span className="opacity-60">[</span></>}>
       <button
@@ -163,7 +206,7 @@ export function SidebarFrame({
         aria-keyshortcuts="["
         aria-controls="workspace-sidebar"
         aria-expanded={!compact}
-        className="grid size-8 place-items-center rounded-[8px] text-fg-3 hover:bg-hover hover:text-fg"
+        className={iconButton}
       >
         <IconSidebar />
       </button>
@@ -172,7 +215,8 @@ export function SidebarFrame({
 
   return (
     <SidebarContext.Provider value={{ compact, folded: state.folded, toggleGroup }}>
-      <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-1 border-b border-line bg-shell/90 px-2 backdrop-blur md:hidden">
+      {/* Phones: a top bar. The data slot pins the notifications link at its right end. */}
+      <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-1 border-b border-line bg-shell/90 py-0 pl-2 pr-12 backdrop-blur md:hidden">
         <button
           ref={menuButton}
           type="button"
@@ -180,7 +224,7 @@ export function SidebarFrame({
           aria-label="Open menu"
           aria-expanded={open}
           aria-controls="workspace-sidebar"
-          className="grid size-9 place-items-center rounded-[8px] text-fg-2 hover:bg-hover hover:text-fg active:bg-press"
+          className="grid size-11 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg active:bg-press"
         >
           <IconMenu />
         </button>
@@ -190,17 +234,17 @@ export function SidebarFrame({
           onClick={openPalette}
           aria-label="Search"
           aria-haspopup="dialog"
-          className="grid size-9 place-items-center rounded-[8px] text-fg-2 hover:bg-hover hover:text-fg active:bg-press"
+          className="grid size-11 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg active:bg-press"
         >
           <IconSearch />
         </button>
-        {mobileTrailing}
       </header>
 
+      {/* The sheet's scrim fades; the sheet slides by its own width on the drawer curve. */}
       <div
         aria-hidden="true"
         onClick={closeAndReturn}
-        className={`fixed inset-0 z-40 bg-black/30 transition-opacity duration-200 md:hidden ${open ? "opacity-100" : "pointer-events-none opacity-0"}`}
+        className={`fixed inset-0 z-40 bg-scrim transition-opacity duration-(--dur-sheet) md:hidden ${open ? "opacity-100" : "pointer-events-none opacity-0"}`}
       />
 
       <aside
@@ -212,41 +256,23 @@ export function SidebarFrame({
           // Following a link closes the sheet.
           if (mobile && (e.target as Element).closest("a")) setOpen(false);
         }}
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col gap-4 overflow-y-auto bg-shell py-4 shadow-lg transition-transform duration-200 ease-snap md:sticky md:top-0 md:z-auto md:h-dvh md:max-w-none md:translate-x-0 md:overflow-visible md:shadow-none md:transition-none ${
-          compact ? "px-3 md:w-14 md:items-center md:px-2" : "px-3 md:w-60"
-        } ${open ? "translate-x-0" : "-translate-x-full"}`}
+        className={`fixed inset-y-0 left-0 z-50 grid w-72 max-w-[85vw] gap-x-0.5 gap-y-4 overflow-y-auto bg-shell py-4 shadow-lg transition-transform ease-drawer md:sticky md:top-0 md:z-auto md:h-dvh md:max-w-none md:translate-x-0 md:overflow-visible md:shadow-none md:transition-none ${
+          open ? "translate-x-0 duration-(--dur-sheet)" : "-translate-x-full duration-(--dur-sheet-out)"
+        } ${compact ? `${COMPACT_GRID} px-3 md:w-14 md:px-2` : `${FULL_GRID} px-3 md:w-56 xl:w-60`}`}
       >
-        {compact ? (
-          <div className="flex flex-col items-center gap-1">
-            {collapseButton}
-            {bell}
-          </div>
-        ) : (
-          <div className="flex items-center justify-between gap-1 pl-1.5">
-            {brand}
-            <div className="flex items-center gap-0.5">
-              {/* On phones the top bar's bell link stands in; the popover is wider than the sheet. */}
-              {mobile ? null : bell}
-              {mobile ? (
-                <button
-                  ref={closeButton}
-                  type="button"
-                  onClick={closeAndReturn}
-                  aria-label="Close menu"
-                  className="grid size-8 place-items-center rounded-[8px] text-fg-3 hover:bg-hover hover:text-fg"
-                >
-                  <IconX />
-                </button>
-              ) : (
-                collapseButton
-              )}
-            </div>
-          </div>
-        )}
+        {compact ? null : <div className="flex min-w-0 items-center self-center pl-1.5 [grid-area:brand]">{brand}</div>}
+        <div className="flex items-center self-center [grid-area:toggle]">
+          {mobile ? (
+            <button ref={closeButton} type="button" onClick={closeAndReturn} aria-label="Close menu" className={iconButton}>
+              <IconX />
+            </button>
+          ) : (
+            collapseButton
+          )}
+        </div>
         {children}
-        <div className="mt-auto w-full shrink-0">{footer}</div>
+        {data}
       </aside>
-      {palette}
     </SidebarContext.Provider>
   );
 }

@@ -11,6 +11,8 @@ import { ago } from "./notification-time";
 const COLUMNS = "id, workspace_id, kind, title, body, link, read_at, created_at";
 const KEEP = 10;
 const POLL_MS = 60_000;
+/** Realtime UPDATEs arrive one per row ("Mark all read" on 30 rows is 30): reload once after they settle. */
+const RELOAD_DEBOUNCE_MS = 300;
 
 export const IconBell = (p: SVGProps<SVGSVGElement>) => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...p}>
@@ -44,15 +46,25 @@ export function NotificationBell({
   const [, startTransition] = useTransition();
   const root = useRef<HTMLDivElement>(null);
 
+  // Each reload gets a number; a response that arrives after a newer one started is dropped.
+  const seq = useRef(0);
   const reload = useCallback(async () => {
+    const mine = ++seq.current;
     const supabase = (await import("@/lib/supabase/client")).createClient();
     const [list, count] = await Promise.all([
       supabase.from("notifications").select(COLUMNS).eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(KEEP),
       supabase.from("notifications").select("id", { count: "exact", head: true }).eq("workspace_id", workspaceId).is("read_at", null),
     ]);
+    if (mine !== seq.current) return;
     if (list.data) setItems(list.data as NotificationItem[]);
     if (typeof count.count === "number") setUnread(count.count);
   }, [workspaceId]);
+  const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const reloadSoon = useCallback(() => {
+    clearTimeout(debounce.current);
+    debounce.current = setTimeout(() => void reload(), RELOAD_DEBOUNCE_MS);
+  }, [reload]);
+  useEffect(() => () => clearTimeout(debounce.current), []);
 
   // Supabase's browser client loads after the page is interactive. While
   // Realtime is connected nothing polls; if it drops, the bell checks every
@@ -85,7 +97,7 @@ export function NotificationBell({
             if (!row.read_at) setUnread((n) => n + 1);
           } else if (payload.eventType === "UPDATE") {
             setItems((xs) => xs.map((x) => (x.id === row.id ? { ...x, ...row } : x)));
-            void reload(); // the count may include rows not in the list
+            reloadSoon(); // the count may include rows not in the list
           }
         })
         .subscribe((status) => {
@@ -106,7 +118,7 @@ export function NotificationBell({
       stopPolling();
       cleanup?.();
     };
-  }, [reload, userId, workspaceId]);
+  }, [reload, reloadSoon, userId, workspaceId]);
 
   useEffect(() => {
     if (!open) return;
@@ -130,7 +142,7 @@ export function NotificationBell({
     const changed = all ? items.filter((x) => !x.read_at).length : items.filter((x) => ids.includes(x.id) && !x.read_at).length;
     setItems((xs) => xs.map((x) => (all || ids.includes(x.id) ? { ...x, read_at: x.read_at ?? now } : x)));
     setUnread((n) => (all ? 0 : Math.max(0, n - changed)));
-    startTransition(() => markNotificationsRead(slug, ids));
+    startTransition(() => markNotificationsRead(slug, ids, { refresh: false }));
   };
 
   const label = unread ? `Notifications, ${unread} unread` : "Notifications";
@@ -144,22 +156,27 @@ export function NotificationBell({
         aria-label={label}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className="relative grid size-8 place-items-center rounded-md text-fg-2 hover:bg-hover hover:text-fg"
+        className="relative grid size-8 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg active:scale-[0.97]"
       >
         <IconBell />
         {unread ? (
-          <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-lime px-1 text-[10px] font-semibold tabular-nums text-lime-ink">
+          <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-lime px-1 text-caption font-semibold tabular-nums text-lime-ink">
             {unread > 99 ? "99+" : unread}
           </span>
         ) : null}
       </button>
       </Tooltip>
       {open ? (
-        <div role="dialog" aria-label="Notifications" className="absolute left-0 top-9 z-50 w-80 overflow-hidden rounded-[8px] border border-line-2 bg-surface shadow-lg">
+        // Grows from the bell's corner: 160ms fade and scale from 0.97.
+        <div
+          role="dialog"
+          aria-label="Notifications"
+          className="absolute left-0 top-9 z-50 w-[360px] max-w-[calc(100vw-16px)] origin-top-left overflow-hidden rounded-control border border-line bg-surface shadow-md animate-[pop_var(--dur-pop)_var(--ease-out-quint)]"
+        >
           <div className="flex items-center justify-between border-b border-line px-3 py-2">
-            <p className="text-[13px] font-medium">Notifications</p>
+            <p className="text-section-title">Notifications</p>
             {unread ? (
-              <button type="button" onClick={() => markRead([])} className="rounded px-1.5 py-0.5 text-xs text-fg-2 hover:bg-hover hover:text-fg">
+              <button type="button" onClick={() => markRead([])} className="rounded-chip px-1.5 py-0.5 text-meta text-fg-2 hover:bg-hover hover:text-fg">
                 Mark all read
               </button>
             ) : null}
@@ -173,12 +190,12 @@ export function NotificationBell({
               ))}
             </ul>
           ) : (
-            <p className="px-3 py-6 text-center text-[13px] text-fg-3">Nothing yet. Approvals, finished audits and searches show up here.</p>
+            <p className="px-3 py-6 text-center text-ui text-fg-2">Nothing yet. Approvals, finished audits and searches show up here.</p>
           )}
           <Link
             href={`/app/${slug}/notifications`}
             onClick={() => setOpen(false)}
-            className="block border-t border-line px-3 py-2 text-center text-xs text-fg-2 hover:bg-hover hover:text-fg"
+            className="block border-t border-line px-3 py-2 text-center text-meta text-fg-2 hover:bg-hover hover:text-fg"
           >
             See all
           </Link>
@@ -193,10 +210,10 @@ export function NotificationRow({ n, onOpen }: { n: NotificationItem; onOpen?: (
     <div className="flex gap-2.5">
       <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${n.read_at ? "bg-transparent" : "bg-leaf"}`} aria-hidden="true" />
       <div className="min-w-0 flex-1">
-        <p className={`text-[13px] ${n.read_at ? "text-fg-2" : "font-medium"}`}>{n.title}</p>
-        {n.body ? <p className="line-clamp-2 text-xs text-fg-3">{n.body}</p> : null}
+        <p className={`text-ui ${n.read_at ? "text-fg-2" : "font-medium"}`}>{n.title}</p>
+        {n.body ? <p className="line-clamp-2 text-meta text-fg-2">{n.body}</p> : null}
       </div>
-      <span className="shrink-0 text-[11px] tabular-nums text-fg-3" suppressHydrationWarning>{ago(n.created_at)}</span>
+      <span className="shrink-0 text-caption font-normal tabular-nums text-fg-2" suppressHydrationWarning>{ago(n.created_at)}</span>
     </div>
   );
   const cls = "block border-b border-line px-3 py-2.5 last:border-b-0 hover:bg-hover";
