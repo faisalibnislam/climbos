@@ -5,6 +5,7 @@ import type { Company } from "@climbos/leads";
 import type { RunState } from "./state";
 import type { BatchItem, CompanySummary, DealSummary, DraftInput, NewItem, PlanData, PlanFacts, RunInfo, RunServices } from "./types";
 import type { RunStore } from "./engine";
+import { fakeSiteServices, fakeSiteWorld, type FakeSiteWorld } from "./testing-site";
 
 let counter = 0;
 export const fakeId = () => `00000000-0000-4000-8000-${(++counter).toString(16).padStart(12, "0")}`;
@@ -29,6 +30,8 @@ export type FakeWorld = {
   drafts: DraftInput[];
   enriched: string[];
   log: string[];
+  /** The website, landing pages and Search Console (./testing-site.ts). */
+  site: FakeSiteWorld;
 };
 
 export function company(name: string, over: Partial<Company> = {}): Company {
@@ -67,6 +70,7 @@ export function fakeWorld(seed: Partial<FakeWorld> = {}) {
     drafts: [],
     enriched: [],
     log: [],
+    site: fakeSiteWorld(),
     ...seed,
   };
 
@@ -243,6 +247,7 @@ export function fakeWorld(seed: Partial<FakeWorld> = {}) {
       },
     },
     sender: async () => ({ business: "Bright Smile Agency", offerings: "patient booking websites", customers: "dental clinics", website: "https://brightsmile.example" }),
+    ...fakeSiteServices(w.site),
   };
 
   const items: NewItem[] = [];
