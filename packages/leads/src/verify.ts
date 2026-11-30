@@ -69,6 +69,60 @@ export function isRoleAddress(email: string): boolean {
 
 const NO_DOMAIN_CODES = new Set(["ENOTFOUND", "ENODATA", "NXDOMAIN", "ENONAME"]);
 
+type MxOptions = { resolveMx?: MxResolver; mxCache?: Map<string, Promise<MxRecord[] | null | false>> };
+
+/** A domain's MX records: false when the domain doesn't exist, null when the lookup failed. Cached per domain. */
+async function lookupMx(domain: string, opts: MxOptions): Promise<MxRecord[] | null | false> {
+  const resolver = opts.resolveMx ?? nodeMxResolver;
+  let pending = opts.mxCache?.get(domain);
+  if (!pending) {
+    pending = (async () => {
+      try {
+        return await resolver(domain);
+      } catch (e) {
+        const code = (e as { code?: string })?.code;
+        return code && NO_DOMAIN_CODES.has(code) ? false : null;
+      }
+    })();
+    opts.mxCache?.set(domain, pending);
+  }
+  return pending;
+}
+
+/** true: takes mail; false: doesn't (no domain, no MX, or a null MX); null: couldn't tell. */
+async function takesMail(domain: string, opts: MxOptions): Promise<boolean | null> {
+  const records = await lookupMx(domain, opts);
+  if (records === null) return null;
+  return records !== false && records.some((r) => r.exchange && r.exchange !== ".");
+}
+
+/** Second-level labels of country domains ("co.uk", "com.au"): never a company's own domain. */
+const SECOND_LEVEL = new Set(["co", "com", "ac", "gov", "edu", "org", "net", "ltd", "plc", "sch", "nhs", "gob", "or", "ne", "go", "gv", "mil"]);
+
+/** "sps.nyu.edu" -> ["nyu.edu"]; "shop.acme.co.uk" -> ["acme.co.uk"]; "acme.com" -> []. */
+export function parentDomains(domain: string): string[] {
+  let labels = domain.toLowerCase().replace(/^www\./, "").replace(/\.$/, "").split(".").filter(Boolean);
+  const out: string[] = [];
+  while (labels.length > 2) {
+    labels = labels.slice(1);
+    if (labels.length === 2 && SECOND_LEVEL.has(labels[0]!) && labels[1]!.length === 2) break;
+    out.push(labels.join("."));
+  }
+  return out;
+}
+
+/**
+ * The domain a company's people get email at. Usually its website's; when
+ * that takes no mail (a school's or a division's site, "sps.nyu.edu"), the
+ * nearest parent domain that does ("nyu.edu").
+ */
+export async function mailDomainFor(domain: string, opts: MxOptions = {}): Promise<string> {
+  const own = domain.toLowerCase().replace(/^www\./, "");
+  if ((await takesMail(own, opts)) !== false) return own;
+  for (const parent of parentDomains(own)) if (await takesMail(parent, opts)) return parent;
+  return own;
+}
+
 export async function checkEmail(
   raw: string,
   opts: { resolveMx?: MxResolver; disposableDomains?: ReadonlySet<string>; mxCache?: Map<string, Promise<MxRecord[] | null | false>> } = {},
@@ -81,21 +135,7 @@ export async function checkEmail(
   checks.disposable = isDisposableDomain(domain, opts.disposableDomains);
   checks.role = isRoleAddress(email);
 
-  const resolver = opts.resolveMx ?? nodeMxResolver;
-  const lookup = async (): Promise<MxRecord[] | null | false> => {
-    try {
-      return await resolver(domain);
-    } catch (e) {
-      const code = (e as { code?: string })?.code;
-      return code && NO_DOMAIN_CODES.has(code) ? false : null;
-    }
-  };
-  let pending = opts.mxCache?.get(domain);
-  if (!pending) {
-    pending = lookup();
-    opts.mxCache?.set(domain, pending);
-  }
-  const records = await pending;
+  const records = await lookupMx(domain, opts);
   if (records === false) checks.mx = false;
   else if (records) {
     // RFC 7505 "null MX" (a single "." record) means the domain takes no mail.

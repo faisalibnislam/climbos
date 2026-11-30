@@ -7,14 +7,16 @@
 //   companies_house  new directors, company-level only (UK companies with a
 //                    Companies House number; needs the Companies House key)
 //   npi              new healthcare locations registered under the name (US)
-//   news             GDELT headlines that are clearly about the company
+//   news             headlines that are clearly about the company: a news
+//                    search through the admin's search key (Serper or Brave)
+//                    when one is set, else GDELT
 //
 // Each detector looks at a company at most once a week
 // (company_intent_checks), at most INTENT_PER_WORKSPACE companies per
 // workspace and INTENT_PER_RUN per detector per run, the least recently
 // checked first, so a run cut short by its time budget or a shutdown carries
 // on next time. Requests are paced per source (SEC 150 ms, Companies House
-// 600 ms, NPI 1 s, GDELT 5.5 s) and every answer is cached by the check
+// 600 ms, NPI 1 s, news search 300 ms, GDELT 5.5 s) and every answer is cached by the check
 // itself (a company isn't asked about again for a week). Kinds a workspace
 // turned off are skipped.
 
@@ -25,6 +27,8 @@ import {
   detectSecSignals,
   GDELT_GAP_MS,
   mayBeUsCompany,
+  NEWS_SEARCH_GAP_MS,
+  newsSearchFor,
   npiKindFor,
   validSecUserAgent,
   type RegisterCompany,
@@ -33,7 +37,7 @@ import {
 import type { Database } from "../db";
 import { insertSignals, loadIntentContext, markChecked, type IntentContext } from "../intent";
 import { stopping, type JobContext } from "./context";
-import { loadCompaniesHouseKey } from "./enrich-company";
+import { loadCompaniesHouseKey, loadSearchConfig, type SearchConfig } from "./enrich-company";
 
 export const INTENT_PER_WORKSPACE = 100;
 export const INTENT_PER_RUN = 400;
@@ -65,6 +69,8 @@ export type IntentWatchDeps = {
   secUserAgent?: string | null;
   /** The Companies House key (default: the admin console's, else COMPANIES_HOUSE_API_KEY). */
   companiesHouseKey?: () => Promise<string | null>;
+  /** The search key for news (default: the admin console's, else the environment's); GDELT without one. */
+  searchConfig?: () => Promise<SearchConfig | null>;
   /** Detector overrides for tests. */
   detect?: Partial<Record<IntentDetector, (t: IntentTarget, ctx: { pace: () => Promise<void> }) => Promise<{ signals: SignalDraft[]; state?: Record<string, unknown> }>>>;
   perWorkspace?: number;
@@ -124,6 +130,9 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
     const deadline = now() + (deps.timeBudgetMs ?? INTENT_TIME_BUDGET_MS);
     const ua = deps.secUserAgent && validSecUserAgent(deps.secUserAgent) ? deps.secUserAgent : null;
     const chKey = deps.companiesHouseKey ? await deps.companiesHouseKey() : await deps.db.asService((q) => loadCompaniesHouseKey(q));
+    const search = deps.searchConfig ? await deps.searchConfig() : await deps.db.asService((q) => loadSearchConfig(q));
+    const news = search ? newsSearchFor(search.provider, search.apiKey) : null;
+    const gaps: Record<IntentDetector, number> = { ...GAPS, news: news ? NEWS_SEARCH_GAP_MS : GDELT_GAP_MS, ...deps.gaps };
     const contexts = new Map<string, Promise<IntentContext>>();
     const intentOf = (ws: string) => {
       if (!contexts.has(ws)) contexts.set(ws, deps.db.asService((q) => loadIntentContext(q, ws)));
@@ -142,7 +151,7 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
         deps.detect?.companies_house ??
         (chKey ? async (t) => ({ signals: await detectDirectorChanges(t.facts!.registry_ids!.value!.companies_house!, { apiKey: chKey }) }) : null),
       npi: deps.detect?.npi ?? (async (t) => ({ signals: await detectNpiExpansion(companyOf(t), t.known_cities, {}) })),
-      news: deps.detect?.news ?? (async (t, c) => ({ signals: await detectNews({ ...companyOf(t), category: t.category }, { pace: c.pace }) })),
+      news: deps.detect?.news ?? (async (t, c) => ({ signals: await detectNews({ ...companyOf(t), category: t.category }, { news, pace: c.pace, sleep }) })),
     };
     const totals: Record<string, { companies: number; signals: number; failed: number }> = {};
     for (const detector of DETECTORS) {
@@ -162,7 +171,7 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
           ])
         ).rows,
       );
-      const pace = pacer(deps.gaps?.[detector] ?? GAPS[detector], sleep);
+      const pace = pacer(gaps[detector], sleep);
       const tally = { companies: 0, signals: 0, failed: 0 };
       for (const t of targets) {
         if (stopping(ctx) || now() > deadline) break;
@@ -185,7 +194,7 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
           // A failed check is still a check: the company is tried again next week, not in a loop.
           await deps.db.asService((q) => markChecked(q, where, detector, t.state, message));
           // The source refusing us (a bad key, rate limit) stops this detector for the run.
-          if (/refused|slow down/i.test(message)) {
+          if (/refused|slow down|limit reached/i.test(message)) {
             ctx.log.warn("intent watch: source refused, stopping this detector", { detector, error: message.slice(0, 200) });
             break;
           }
@@ -193,6 +202,6 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
       }
       totals[detector] = tally;
     }
-    ctx.log.info("intent watch done", totals);
+    ctx.log.info("intent watch done", { ...totals, news_source: news?.source ?? "gdelt" });
   };
 }

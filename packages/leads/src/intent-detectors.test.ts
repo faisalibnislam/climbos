@@ -17,7 +17,8 @@ import {
   type HiringSummary,
 } from "./hiring";
 import { intentTerms, matchJobs, offeringsFrom, stem, termMatches } from "./intent/terms";
-import { articleMatch, classifyHeadline, gdeltDate, newsSignals, parseGdelt, type GdeltArticle } from "./signals-news";
+import type { FetchLike } from "./http";
+import { articleMatch, classifyHeadline, detectNews, gdeltDate, GDELT_RETRY_MS, newsDate, newsQueryName, newsSignals, newsworthy, parseGdelt, type GdeltArticle } from "./signals-news";
 import { detectSecSignals, directorAppointments, filerKey, money, npiExpansion, parseSecSearch, pickFiler, usStateOf, type SecHit } from "./signals-registers";
 import { buildRules, compilePattern, detectTools, diffTools, toolSignals, type StoredTool } from "./tools";
 
@@ -258,8 +259,102 @@ describe("GDELT news", () => {
     expect(articleMatch(art("Robotics firms raise money"), acme)).toBe(0);
     const notion = { name: "Notion", domain: "notion.so", city: "San Francisco" };
     expect(articleMatch(art("A notion of justice"), notion)).toBe(0);
-    expect(articleMatch(art("Notion launches AI agents"), notion)).toBe(0);
-    expect(articleMatch(art("Notion opens office in San Francisco"), notion)).toBe(1);
+    expect(articleMatch(art("Notion launches AI agents"), notion)).toBe(1);
+    expect(articleMatch(art("Notion opens office in San Francisco"), notion)).toBe(2);
+  });
+
+  it("accepts a coined name written the company's way, and a plain name many publishers cover", () => {
+    const foreflight = { name: "ForeFlight, LLC", domain: "foreflight.com", city: "Houston" };
+    expect(articleMatch(art("Archer and Jeppesen ForeFlight Partner on AI ATC Transcription", "avweb.com"), foreflight)).toBe(2);
+    expect(articleMatch(art("Why foreflight matters", "avweb.com"), foreflight)).toBe(0);
+    const notion = { name: "Notion", domain: "notion.so", city: "San Francisco" };
+    expect(articleMatch(art("Notion launches AI agents"), notion, { corroborated: true })).toBe(2);
+    expect(articleMatch(art("A notion of justice"), notion, { corroborated: true })).toBe(0);
+    // A capital proves nothing in a Title Case headline.
+    expect(articleMatch(art("Shopify's Post-Earnings Drop Is Rippling Through Popular ETFs"), { name: "Rippling", domain: "rippling.com" }, { corroborated: true })).toBe(0);
+    expect(articleMatch(art("Major banks hit by a rippling effect of a software bug"), { name: "Rippling", domain: "rippling.com", category: "software" }, { corroborated: true })).toBe(0);
+    expect(articleMatch(art("How Rippling's edge architecture evolved"), { name: "Rippling", domain: "rippling.com" }, { corroborated: true })).toBe(2);
+    expect(articleMatch(art("Rippling's compound AI moat: one data model"), { name: "Rippling", domain: "rippling.com" }, { corroborated: true })).toBe(2);
+    expect(articleMatch(art("Rippling kindness: Eagle scout project aims to comfort patients"), { name: "Rippling", domain: "rippling.com" }, { corroborated: true })).toBe(0);
+    // Corroboration needs headlines from three publishers.
+    const two = newsSignals([art("Notion launches AI agents", "a.com"), art("Notion adds offline mode", "b.com")], notion, { now: Date.parse("2026-11-30T00:00:00Z") });
+    expect(two).toEqual([]);
+    const three = newsSignals([art("Notion launches AI agents", "a.com"), art("Notion adds offline mode", "b.com"), art("Notion hires CFO", "c.com"), art("A notion of justice", "d.com")], notion, { now: Date.parse("2026-11-30T00:00:00Z") });
+    expect(three.map((x) => x.title)).toEqual(["Notion launches AI agents (a.com)", "Notion adds offline mode (b.com)", "Notion hires CFO (c.com)"]);
+  });
+
+  it("searches news through the search key when there is one, and retries GDELT once when it is busy", async () => {
+    const now = Date.parse("2026-11-30T12:00:00Z");
+    const fore = { name: "ForeFlight, LLC", domain: "foreflight.com", city: "Houston" };
+    const queries: string[] = [];
+    const search = async (q: string) => {
+      queries.push(q);
+      return [{ url: "https://avweb.com/foreflight-ai", title: "ForeFlight to Add AI-Powered ATC Transcriptions", seendate: "", domain: "avweb.com", publisher: "AVweb", at: "2026-11-16T12:00:00Z" }];
+    };
+    const viaSearch = await detectNews(fore, { news: { search, source: "serper_news" }, now });
+    expect(queries).toEqual(['"ForeFlight"']);
+    expect(viaSearch).toMatchObject([{ kind: "news", source: "serper_news", title: "ForeFlight to Add AI-Powered ATC Transcriptions (AVweb)", eventAt: "2026-11-16T12:00:00Z" }]);
+
+    const body = JSON.stringify({ articles: [{ url: "https://avweb.com/x", title: "ForeFlight unveils new app", seendate: "20261125T103000Z", domain: "avweb.com" }] });
+    const statuses = [429, 200];
+    const waits: number[] = [];
+    const fetch = (async () => {
+      const status = statuses.shift()!;
+      return new Response(status === 200 ? body : "Please limit requests to one every 5 seconds", { status, headers: { "content-type": status === 200 ? "application/json" : "text/plain" } });
+    }) as unknown as FetchLike;
+    const viaGdelt = await detectNews(fore, { fetch, sleep: async (ms) => void waits.push(ms), now });
+    expect(waits).toEqual([GDELT_RETRY_MS]);
+    expect(viaGdelt).toMatchObject([{ kind: "news", source: "gdelt", reason: "In the news: launched something new" }]);
+    const busy = (async () => new Response("Please limit requests", { status: 429 })) as unknown as FetchLike;
+    await expect(detectNews(fore, { fetch: busy, sleep: async () => {}, now })).rejects.toThrow("slow down");
+  });
+
+  it("leaves out job ads, reviews and directories, searches the plain name, and keeps the company's own pages only for announcements", () => {
+    expect(newsworthy({ title: "Sr. Platform Engineer - Crane Worldwide Logistics - Houston, TX", domain: "dice.com" })).toBe(false);
+    expect(newsworthy({ title: "Training & Performance Specialist @ Crane Worldwide Logistics", domain: "simplify.jobs" })).toBe(false);
+    expect(newsworthy({ title: "ForeFlight Customer Service Phone Number, Email, Help Center", domain: "pissedconsumer.com" })).toBe(false);
+    expect(newsworthy({ title: "Rippling Payroll Review and Plan Costs in 2026", domain: "business.com" })).toBe(false);
+    expect(newsworthy({ title: "Logistics Plus Opens New UAE Location", domain: "detroitnews.com" })).toBe(true);
+    expect(newsworthy({ title: "Sr. Platform Engineer at Crane Worldwide Logistics", domain: "example-jobs.com" })).toBe(false);
+    expect(newsworthy({ title: "Crane Worldwide Logistics names new managing director", domain: "joc.com" })).toBe(true);
+    expect(newsQueryName("ForeFlight, LLC")).toBe("ForeFlight");
+    expect(newsQueryName("Acme Holdings Co.")).toBe("Acme Holdings");
+    expect(newsQueryName("Co")).toBe("Co");
+    const averitt = { name: "Averitt Express", domain: "averitt.com", city: "Cookeville" };
+    const now = Date.parse("2026-11-30T00:00:00Z");
+    expect(newsSignals([{ ...art("Beauty & Personal Care Logistics with Averitt", "averitt.com") }], averitt, { now })).toEqual([]);
+    expect(newsSignals([{ ...art("Averitt opens new service center in Nashville", "averitt.com") }], averitt, { now })).toMatchObject([{ kind: "expansion" }]);
+  });
+
+  it("counts one story once, however many outlets cover it", () => {
+    const lp = { name: "Logistics Plus", domain: "logisticsplus.com", city: "Erie" };
+    const now = Date.parse("2026-11-30T00:00:00Z");
+    const s = newsSignals(
+      [
+        art("Logistics Plus Opens New UAE Location to Support Growing Middle East Demand", "detroitnews.com"),
+        art("Logistics Plus Opens New Location in United Arab Emirates", "erienewsnow.com"),
+        art("Logistics Plus opens offices in Panama, Guatemala", "heavyliftpfi.com"),
+        art("Logistics Plus Opens New UAE Location to Support Middle East Demand", "ajot.com"),
+      ],
+      lp,
+      { now },
+    );
+    expect(s.map((x) => x.title)).toEqual([
+      "Logistics Plus Opens New UAE Location to Support Growing Middle East Demand (detroitnews.com)",
+      "Logistics Plus opens offices in Panama, Guatemala (heavyliftpfi.com)",
+    ]);
+  });
+
+  it("drops old articles and reads search engines' dates", () => {
+    const now = Date.parse("2026-11-30T12:00:00Z");
+    expect(newsDate("3 days ago", now)).toBe("2026-11-27T12:00:00.000Z");
+    expect(newsDate("1 week ago", now)).toBe("2026-11-23T12:00:00.000Z");
+    expect(newsDate("an hour ago", now)).toBe("2026-11-30T11:00:00.000Z");
+    expect(newsDate("Nov 20, 2024", now)?.slice(0, 10)).toMatch(/^2024-11-(19|20)$/);
+    expect(newsDate("sometime", now)).toBeNull();
+    const acme = { name: "Acme Robotics", domain: "acmerobotics.com", city: "Austin" };
+    const old = { ...art("Acme Robotics raises $20M in Austin"), at: "2026-01-01T00:00:00Z" };
+    expect(newsSignals([old], acme, { now })).toEqual([]);
   });
 
   it("makes signals from matched headlines only, ambiguous ones as plain news", () => {
@@ -272,13 +367,18 @@ describe("GDELT news", () => {
         art("Acme Robotics raises money"),
       ],
       acme,
+      { now: Date.parse("2026-11-30T00:00:00Z") },
     );
+    // Three publishers name it, so "Acme Robotics raises money" (no city) counts too.
     expect(s.map((x) => [x.kind, x.reason, x.strength, (x.detail as { ambiguous: boolean }).ambiguous])).toEqual([
+      ["funding", "In the news: raised money", 0.75, false],
       ["funding", "In the news: raised money", 0.75, false],
       ["news", "In the news", 0.45, true],
     ]);
     expect(s[0]).toMatchObject({ source: "gdelt", eventAt: "2026-11-25T10:30:00Z" });
-    expect(s[0]!.dedupeKey).toMatch(/^gdelt:[0-9a-f]{24}$/);
+    expect(s[0]!.dedupeKey).toMatch(/^news:[0-9a-f]{24}$/);
+    const fewer = newsSignals([art("Acme Robotics raises $20M Series B in Austin"), art("Acme Robotics raises money", "y.com")], acme, { now: Date.parse("2026-11-30T00:00:00Z") });
+    expect(fewer.map((x) => x.title)).toEqual(["Acme Robotics raises $20M Series B in Austin (techcrunch.com)"]);
   });
 });
 

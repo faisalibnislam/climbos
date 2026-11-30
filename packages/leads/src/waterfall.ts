@@ -8,7 +8,7 @@ import type { BetterContactInput, BetterContactResult } from "./bettercontact";
 import type { PatternId } from "./emails";
 import { candidateEmails, type InferredPattern } from "./pattern";
 import type { ReacherVerdict } from "./reacher";
-import { checkEmail, type EmailCheck, type MxRecord, type MxResolver } from "./verify";
+import { checkEmail, mailDomainFor, type EmailCheck, type MxRecord, type MxResolver } from "./verify";
 
 export type StepLog = {
   source: string;
@@ -156,16 +156,20 @@ export async function findPersonEmail(input: PersonEmailInput, deps: PersonEmail
       costCredits: 0,
       when: (s) => !s.candidates.length && !!s.input.domain && !!s.input.name.last,
       run: async (s) => {
-        const guesses = candidateEmails(s.input.name, s.input.domain!, deps.pattern, maxGuesses);
+        const site = s.input.domain!.toLowerCase().replace(/^www\./, "");
+        const mail = await mailDomainFor(site, { resolveMx: deps.resolveMx, mxCache: deps.mxCache });
+        const guesses = candidateEmails(s.input.name, mail, deps.pattern, maxGuesses);
         for (const g of guesses) s.candidates.push({ ...g, source: "pattern" });
         const top = guesses[0];
+        const moved = mail !== site ? ` ${site} takes no email, so addresses use ${mail}.` : "";
         return {
           ok: guesses.length > 0,
           fields: guesses.length ? ["email"] : [],
           confidence: top?.confidence ?? null,
-          note: deps.pattern
-            ? `Built from the company's pattern ${deps.pattern.pattern} (seen in ${deps.pattern.examples.length} address${deps.pattern.examples.length === 1 ? "" : "es"}).`
-            : "No pattern seen on the site; common patterns guessed.",
+          note:
+            (deps.pattern
+              ? `Built from the company's pattern ${deps.pattern.pattern} (seen in ${deps.pattern.examples.length} address${deps.pattern.examples.length === 1 ? "" : "es"}).`
+              : "No pattern seen on the site; common patterns guessed.") + moved,
         };
       },
     },

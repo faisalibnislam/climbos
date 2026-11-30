@@ -13,6 +13,8 @@ export const SOURCE_LABEL: Record<string, string> = {
   sec_edgar: "SEC EDGAR",
   companies_house: "Companies House",
   gdelt: "GDELT news",
+  serper_news: "News search",
+  brave_news: "News search",
   npi: "NPI registry",
   website: "Their website",
   webappanalyzer: "Their website",

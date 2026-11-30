@@ -46,6 +46,12 @@ export function patternsMatching(name: { first: string; last: string | null }, e
  * shown next to them) are strong evidence; loose personal addresses without
  * a name count half, read from their shape.
  */
+/** An address at the company's domain or a parent of it ("@nyu.edu" for sps.nyu.edu): its people's mail often lives there. */
+const atCompany = (email: string, host: string) => {
+  const d = email.slice(email.lastIndexOf("@") + 1);
+  return d === host || (d.includes(".") && host.endsWith(`.${d}`));
+};
+
 export function inferEmailPattern(
   pairs: { name: string; email: string }[],
   domain: string,
@@ -66,7 +72,7 @@ export function inferEmailPattern(
   };
   for (const pair of pairs) {
     const email = pair.email.trim().toLowerCase();
-    if (!email.endsWith(`@${host}`) || classifyEmail(email) === "generic" || seen.has(email)) continue;
+    if (!atCompany(email, host) || classifyEmail(email) === "generic" || seen.has(email)) continue;
     const name = splitName(pair.name);
     if (!name) continue;
     seen.add(email);
@@ -74,7 +80,7 @@ export function inferEmailPattern(
   }
   for (const raw of looseEmails) {
     const email = raw.trim().toLowerCase();
-    if (!email.endsWith(`@${host}`) || classifyEmail(email) === "generic" || seen.has(email)) continue;
+    if (!atCompany(email, host) || classifyEmail(email) === "generic" || seen.has(email)) continue;
     seen.add(email);
     vote(shapesFor(email.slice(0, email.lastIndexOf("@"))), 0.5, email);
   }
