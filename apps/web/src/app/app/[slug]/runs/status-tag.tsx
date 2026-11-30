@@ -11,5 +11,5 @@ const TONES: Record<Tone, string> = {
 
 /** A small status label on the radius scale (6 px), not a pill. */
 export function StatusTag({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
-  return <span className={`inline-flex h-5 w-fit shrink-0 items-center gap-1 rounded-[6px] px-1.5 text-xs font-medium ${TONES[tone]}`}>{children}</span>;
+  return <span className={`inline-flex h-5 w-fit shrink-0 items-center gap-1 rounded-chip px-1.5 text-meta font-medium ${TONES[tone]}`}>{children}</span>;
 }

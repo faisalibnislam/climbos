@@ -28,7 +28,7 @@ export function LiveProgress({ jobId, stages, title }: { jobId: string | null; s
     if (ended) router.refresh();
   }, [ended, router]);
   if (!jobId) return null;
-  if (job.state === "done") return <p className="text-[13px] text-fg-2">Finishing up…</p>;
+  if (job.state === "done") return <p className="text-ui text-fg-2">Finishing up…</p>;
   return <JobProgressPanel job={job} title={title} stages={stages} />;
 }
 
@@ -42,11 +42,11 @@ function Field({ spec, children }: { spec: InputSpec; children: React.ReactNode 
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-baseline gap-2">
-        <span className="text-[13px] font-medium">{spec.label}</span>
-        {spec.guessed ? <span className="rounded-[6px] bg-amber-soft px-1.5 text-[11px] font-medium text-amber">Our guess: check it</span> : null}
+        <span className="text-ui font-medium">{spec.label}</span>
+        {spec.guessed ? <span className="rounded-chip bg-amber-soft px-1.5 text-caption font-medium text-amber">Our guess: check it</span> : null}
       </div>
       {children}
-      {spec.help ? <span className="text-xs text-fg-2">{spec.help}</span> : null}
+      {spec.help ? <span className="text-meta text-fg-2">{spec.help}</span> : null}
     </div>
   );
 }
@@ -72,12 +72,12 @@ function InputControl({ spec, value }: { spec: InputSpec; value: unknown }) {
       const v = (value && typeof value === "object" ? value : {}) as Record<string, string>;
       if (!spec.rows?.length) return null;
       return (
-        <ul className="flex max-h-[420px] flex-col divide-y divide-line overflow-y-auto rounded-[10px] border border-line">
+        <ul className="flex max-h-[420px] flex-col divide-y divide-line overflow-y-auto rounded-card border border-line">
           {spec.rows.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2">
               <span className="min-w-0 flex-1 basis-52">
-                <span className="block truncate text-[13px]">{r.label}</span>
-                {r.detail ? <span className="block truncate text-xs text-fg-2">{r.detail}</span> : null}
+                <span className="block truncate text-ui">{r.label}</span>
+                {r.detail ? <span className="block truncate text-meta text-fg-2">{r.detail}</span> : null}
               </span>
               {spec.rowKind === "date" ? (
                 <DateField name={`row:${spec.key}:${r.id}`} label={`${spec.label}: ${r.label}`} value={v[r.id] ?? ""} />
