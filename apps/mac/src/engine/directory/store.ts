@@ -154,12 +154,32 @@ export class DirectoryStore {
   }
 
   /** Writes `relation` (people columns) as version `dir`, partitioned by country and sorted by id. */
-  async writeVersion(c: DuckDBConnection, relation: string, dir: string, run: (sql: string) => Promise<void> = (s) => c.run(s).then(() => undefined)): Promise<void> {
+  async writeVersion(
+    c: DuckDBConnection,
+    relation: string,
+    dir: string,
+    run: (sql: string) => Promise<void> = (s) => c.run(s).then(() => undefined),
+    onFile: (done: number, total: number) => void = () => {},
+  ): Promise<void> {
     const full = join(this.root, dir);
     rmSync(full, { recursive: true, force: true });
-    // Split by country, then into blocks of 4M ids (about 400 MB a file), so erasing one person rewrites one file.
-    await run(`copy (select ${PEOPLE_COLUMN_LIST}, coalesce(country, 'none') as part, id // ${BLOCK_IDS} as block from ${relation} order by id)
+    // Split by country, then into blocks of 4M ids (a few hundred MB a file), so erasing one person rewrites one file.
+    // No ORDER BY here: a sorted, partitioned write holds every partition's rows in memory at once.
+    await run(`copy (select ${PEOPLE_COLUMN_LIST}, coalesce(country, 'none') as part, id // ${BLOCK_IDS} as block from ${relation})
       to ${lit(full)} (format parquet, compression zstd, partition_by (part, block), row_group_size 100000)`);
+    // Then each block is sorted by id on its own (at most 4M rows, so memory stays small), which lets
+    // a search skip whole row groups when it pages through ids.
+    const leaves: string[] = [];
+    for (const part of readdirSync(full)) for (const block of readdirSync(join(full, part))) leaves.push(join(full, part, block));
+    let done = 0;
+    for (const leaf of leaves) {
+      const files = readdirSync(leaf).filter((f) => f.endsWith(".parquet"));
+      const sorted = join(leaf, "sorted.tmp");
+      await c.run(`copy (select * from read_parquet([${files.map((f) => lit(join(leaf, f))).join(", ")}], hive_partitioning = false) order by id) to ${lit(sorted)} (format parquet, compression zstd, row_group_size 100000)`);
+      for (const f of files) rmSync(join(leaf, f));
+      renameSync(sorted, join(leaf, "people.parquet"));
+      onFile(++done, leaves.length);
+    }
   }
 
   /** Makes `dir` the current version and removes the one before it. */
@@ -213,7 +233,7 @@ export class DirectoryStore {
         `select distinct filename as f from read_parquet(${lit(join(this.root, this.manifest.people, "**", "*.parquet"))}, filename = true) where email in (${list})`,
       );
       for (const { f } of files) {
-        await c.run(`copy (select * from read_parquet(${lit(f)}) where email is null or email not in (${list})) to ${lit(`${f}.tmp`)} (format parquet, compression zstd, row_group_size 100000)`);
+        await c.run(`copy (select * from read_parquet(${lit(f)}, hive_partitioning = false) where email is null or email not in (${list})) to ${lit(`${f}.tmp`)} (format parquet, compression zstd, row_group_size 100000)`);
         renameSync(`${f}.tmp`, f);
       }
       const { max_id: _m, ...totals } = await this.totalsOf(c, this.peopleSql());

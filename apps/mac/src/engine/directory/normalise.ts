@@ -122,7 +122,10 @@ with f as (
   from ${rawTable}
 ),
 g as (
-  select f.*, norm_email(f_email) as email, norm_linkedin(f_linkedin) as linkedin_url,
+  select f.*, norm_email(f_email) as email,
+    -- A LinkedIn link's host and path in one pass (the same parts url_host() and url_path() find).
+    regexp_extract(url_of(jtrim(f_linkedin)), '^[a-zA-Z][a-zA-Z0-9+.-]*://(?:[^/?#]*@)?([^/?#:]*)(?::[^/?#]*)?(/[^?#]*)?', ['host', 'path']) as li,
+    phone_t(f_phone) as ph_t,
     cut(f_first, 80) as first_c, cut(f_last, 80) as last_c, cut(f_full, 160) as full_c,
     cut(f_city, 100) as city, cut(f_state, 100) as state, cut(f_title, 200) as title, cut(f_company, 200) as company_name,
     coalesce(domain_from(f_domain), domain_from(f_website)) as company_domain, norm_website(f_website) as website0
@@ -130,22 +133,39 @@ g as (
 ),
 h as (
   select g.*, cc.code as col_cc, st.code as st_cc,
+    starts_with(ph_t, '+') as ph_plus, regexp_replace(ph_t, '\\D', '', 'g') as ph_d,
+    regexp_extract(li.path, '^/[iI][nN]/([^/?#]+)', 1) as li_raw,
     case when email is not null then split_part(email, '@', 2) end as email_domain,
-    case when full_c is not null and (first_c is null or last_c is null) then name_split(full_c) end as sp
+    case when full_c is not null and (first_c is null or last_c is null) then name_words(full_c) end as nw
   from g left join geo_cc cc on cc.raw = g.f_country left join geo_st st on st.raw = g.state
 ),
+-- splitName in steps, each list worked out once.
+h2 as (select h.*, name_pop(nw) as np from h),
+h3 as (select h2.*, name_kept(np) as sp from h2),
 i as (
-  select h.*, norm_phone(f_phone, coalesce(col_cc, st_cc)) as phone,
+  select h3.*, case when f_phone is not null then phone_x(ph_plus, ph_d, coalesce(col_cc, st_cc)) end as phone,
+    lower(case when contains(li_raw, '%') then try(url_decode(li_raw)) else li_raw end) as li_slug,
     coalesce(first_c, left(split_first(sp), 80)) as first_name, coalesce(last_c, left(split_last(sp), 80)) as last_name
-  from h
+  from h3
+),
+i2 as (
+  select i.*, case when f_linkedin is not null and regexp_full_match(lower(li.host), '(?:.*\\.)?linkedin\\.com')
+      -- The length apart: RE2 is very slow with {2,100} on Unicode classes.
+      and length(li_slug) between 2 and 100 and regexp_full_match(li_slug, '[\\p{L}\\p{N}_.%-]+') then 'https://www.linkedin.com/in/' || li_slug end as linkedin_url
+  from i
 ),
 j as (
   select i.*, ph.country as ph_cc, coalesce(ph.blocked, false) as ph_bl, te.country as em_cc, coalesce(te.blocked, false) as em_bl,
-    tw.country as web_cc, coalesce(tw.blocked, false) as web_bl
-  from i
-  left join geo_ph ph on starts_with(i.phone, '+') and ph.prefix = left(i.phone, 4)
+    tw.country as web_cc, coalesce(tw.blocked, false) as web_bl,
+    s1.value is not null or s2.value is not null as on_supp, fm.domain is not null as free
+  -- Plain equality joins only: they stay hash joins however long the suppression list is.
+  from i2 i
+  left join geo_ph ph on ph.prefix = case when starts_with(i.phone, '+') then left(i.phone, 4) end
   left join geo_tld te on te.tld = tld_of(i.email_domain)
   left join geo_tld tw on tw.tld = tld_of(i.company_domain)
+  left join supp s1 on s1.value = i.email
+  left join supp s2 on s2.value = i.email_domain
+  left join free_mail fm on fm.domain = i.email_domain
 ),
 k as (
   select j.*,
@@ -154,7 +174,7 @@ k as (
       when nullif(ph_cc, 'EU') is not null then 'phone' when nullif(em_cc, 'EU') is not null then 'email'
       when nullif(web_cc, 'EU') is not null then 'website' end as country_source,
     case when email is null and linkedin_url is null then (case when f_email is not null then 'invalid_email' else 'no_key' end)
-      when email is not null and (email in (select value from supp) or email_domain in (select value from supp)) then 'suppressed' end as reason
+      when email is not null and on_supp then 'suppressed' end as reason
   from j
 )
 select ord, reason,
@@ -170,7 +190,7 @@ select ord, reason,
   case when reason is distinct from 'suppressed' then company_name end as company_name,
   -- As the database stores it: a business address's own domain stands in for a missing company domain.
   case when reason is distinct from 'suppressed' then coalesce(company_domain,
-    case when email_domain is not null and email_domain not in (select domain from free_mail) then email_domain end) end as company_domain,
+    case when email_domain is not null and not free then email_domain end) end as company_domain,
   case when reason is distinct from 'suppressed' and regexp_full_match(website0, '(?i)https?://\\S+') then website0 end as website,
   case when reason is distinct from 'suppressed' then phone end as phone,
   case when reason is distinct from 'suppressed' then linkedin_url end as linkedin_url,

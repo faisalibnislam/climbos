@@ -24,7 +24,7 @@ export function defaultMemoryLimit(total = totalmem()): string {
 
 export async function openDuck(opts: { tempDir: string; memoryLimit?: string; threads?: number }): Promise<Duck> {
   mkdirSync(opts.tempDir, { recursive: true });
-  const memoryLimit = opts.memoryLimit ?? defaultMemoryLimit();
+  const memoryLimit = opts.memoryLimit || defaultMemoryLimit();
   // Leave a core or two for the interface and the rest of the engine.
   const threads = opts.threads ?? Math.max(1, cpus().length - 2);
   const instance = await DuckDBInstance.create(":memory:", {
@@ -126,15 +126,15 @@ create or replace macro norm_phone(raw, cc) as case when raw is not null then ph
 create or replace macro li_slug(raw) as lower(try(url_decode(regexp_extract(url_path(url_of(jtrim(raw))), '^/[iI][nN]/([^/?#]+)', 1))));
 create or replace macro norm_linkedin(raw) as case when raw is not null
   and regexp_full_match(url_host(url_of(jtrim(raw))), '(?:.*\.)?linkedin\.com')
-  and regexp_full_match(li_slug(raw), '[\p{L}\p{N}_.%-]{2,100}') then 'https://www.linkedin.com/in/' || li_slug(raw) end;
+  and length(li_slug(raw)) between 2 and 100 and regexp_full_match(li_slug(raw), '[\p{L}\p{N}_.%-]+') then 'https://www.linkedin.com/in/' || li_slug(raw) end;
 
 create or replace macro name_part(s) as regexp_replace(lower(replace(replace(replace(replace(replace(replace(replace(strip_accents(s), 'ß', 'ss'), 'æ', 'ae'), 'Æ', 'ae'), 'ø', 'o'), 'Ø', 'o'), 'ł', 'l'), 'Ł', 'l')), '[^a-z]', '', 'g');
 create or replace macro name_clean(nm) as trim(regexp_replace(regexp_replace(regexp_replace(regexp_replace(nm, '\s*\([^)]*\)', '', 'g'), ',\s*(jr|sr)\.?\b', '', 'i'), ',.*$', ''), '\s+', ' ', 'g'));
 create or replace macro name_bare(w) as regexp_replace(lower(w), '\.$', '');
 create or replace macro name_words(nm) as list_filter(string_split(name_clean(nm), ' '), w -> w <> '' and not list_contains(['dr', 'mr', 'mrs', 'ms', 'miss', 'mx', 'prof', 'professor', 'sir', 'dame', 'rev', 'gov', 'sen', 'rep', 'hon', 'col', 'gen', 'lt', 'ret', 'capt', 'cpt', 'maj', 'sgt', 'adm', 'cmdr', 'fr', 'judge', 'amb'], name_bare(w)));
-create or replace macro name_pop(ws) as case when len(ws) > 1 and list_contains(['jr', 'sr', 'ii', 'iii', 'iv'], name_bare(ws[-1])) then ws[1:-2] else ws end;
+-- Drops trailing "Jr", "III"... but keeps at least one word. Takes a column, not an expression: macros repeat their arguments.
+create or replace macro name_pop(ws) as ws[1:greatest(coalesce(list_max(list_transform(ws, (w, i) -> case when list_contains(['jr', 'sr', 'ii', 'iii', 'iv'], name_bare(w)) then 0 else i end)), 0), least(len(ws), 1))];
 create or replace macro name_kept(ws) as list_filter(ws, (w, i) -> i = 1 or i = len(ws) or not regexp_full_match(w, '\p{Lu}\.?'));
-create or replace macro name_split(nm) as name_kept(name_pop(name_pop(name_pop(name_words(nm)))));
 create or replace macro split_first(k) as case when len(k) > 0 and name_part(k[1]) <> '' then k[1] end;
 create or replace macro split_last(k) as case when len(k) > 1 and name_part(k[1]) <> '' and name_part(k[-1]) <> '' then k[-1] end;
 

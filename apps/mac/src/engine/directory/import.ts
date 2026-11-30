@@ -216,7 +216,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
         readDetail();
         const progressTimer = setInterval(readDetail, every);
         try {
-          for await (const chunk of chunks) {
+          for await (const chunk of oneAhead(chunks)) {
             check();
             const k = cp.chunk;
             const pad = String(k).padStart(6, "0");
@@ -298,8 +298,10 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
         stage("dedupe", store.locked ? "Waiting for another change to the directory to finish" : "Starting", 70);
         await store.withLock(async () => {
           check();
+          // Order only matters while reading a chunk (rowid = place in the file); from here every step says its own order.
+          await conn.run("set preserve_insertion_order = false");
           const staged = join(work, "stage-*.parquet");
-          const merged = join(work, "merged.parquet");
+          const merged = join(work, "merged");
           const existing = store.manifest.totals.people;
           const spill = async () => {
             const [t] = await rows<{ b: number | null }>(conn, "select sum(size) as b from duckdb_temporary_files()").catch(() => [{ b: 0 }]);
@@ -315,18 +317,43 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
             };
           };
           if (cp.phase === "dedupe") {
-            const onDedupe = phaseTimer("dedupe", `Comparing ${short(counts.rows_read - counts.invalid - counts.suppressed)} new rows with ${short(existing)} people already in the directory`, 70, 15);
-            await runWithProgress(conn, mergeSql(store, staged, merged, dsRow.id, dsRow.keep_blocked), (q) => void onDedupe(q), {
-              everyMs: every,
-              shouldStop: () => stopped || !!helpers.abortSignal?.aborted,
-            });
+            const fresh = short(counts.rows_read - counts.invalid - counts.suppressed);
+            const plan = mergeSql(store, staged, dsRow.id, dsRow.keep_blocked);
+            const halt = () => stopped || !!helpers.abortSignal?.aborted;
+            rmSync(merged, { recursive: true, force: true });
+            rmSync(join(work, "dups"), { recursive: true, force: true });
+            mkdirSync(merged, { recursive: true });
+            const onKeys = phaseTimer("dedupe", `Finding people already in the directory or listed twice: ${fresh} new rows, ${short(existing)} people stored`, 70, 4);
+            await runWithProgress(conn, plan.findDups, (q) => void onKeys(q), { everyMs: every, shouldStop: halt });
+            check();
+            const [{ n: dupKeys }] = (await rows<{ n: number }>(conn, "select count(*) as n from dup_keys")) as [{ n: number }];
+            const onSingles = phaseTimer("dedupe", `Copying people found once (${short(dupKeys)} found more than once are merged next)`, 74, 4);
+            await runWithProgress(conn, plan.singles(join(merged, "single.parquet")), (q) => void onSingles(q), { everyMs: every, shouldStop: halt });
+            check();
+            if (dupKeys > 0) {
+              // People found more than once are merged in buckets of about 300k, so memory stays within the cap at any size.
+              const buckets = Math.max(1, Math.ceil(dupKeys / 300_000));
+              const onSplit = phaseTimer("dedupe", `Sorting ${short(dupKeys)} people found more than once into ${buckets} batches`, 78, 2);
+              await runWithProgress(conn, plan.splitDups(join(work, "dups"), buckets), (q) => void onSplit(q), { everyMs: every, shouldStop: halt });
+              check();
+              const dirs = readdirSync(join(work, "dups"));
+              const t2 = Date.now();
+              for (let i = 0; i < dirs.length; i++) {
+                await runWithProgress(conn, plan.mergeBucket(join(work, "dups", dirs[i]!, "*.parquet"), join(merged, `dup-${i}.parquet`)), () => {}, { everyMs: every, shouldStop: halt });
+                check();
+                const remain = ((Date.now() - t2) / (i + 1)) * (dirs.length - i - 1);
+                stage("dedupe", [`Merging people found more than once: batch ${i + 1} of ${dirs.length}`, left(remain)].filter(Boolean).join(" · "), 80 + ((i + 1) / dirs.length) * 5);
+              }
+              rmSync(join(work, "dups"), { recursive: true, force: true });
+            }
+            await conn.run("drop table if exists dup_keys");
             check();
             const [m] = await rows<{ inserted: number; merged: number; blocked: number }>(
               conn,
               `select count(*) filter (where not existed and keep_row) as inserted,
                  coalesce(sum(new_rows) filter (where keep_row), 0) - count(*) filter (where not existed and keep_row) as merged,
                  count(*) filter (where new_rows > 0 and new_blocked) as blocked
-               from read_parquet(${lit(merged)})`,
+               from read_parquet(${lit(join(merged, "*.parquet"))})`,
             );
             counts.inserted = m!.inserted;
             counts.merged = m!.merged;
@@ -336,9 +363,19 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
             await save();
           }
           const dir = store.nextVersionDir();
-          const onWrite = phaseTimer("write", `Writing ${short(existing + counts.inserted)} people, split by country`, 85, 12);
-          await store.writeVersion(conn, `(select * from read_parquet(${lit(merged)}) where keep_row)`, dir, (sql) =>
-            runWithProgress(conn, sql, (q) => void onWrite(q), { everyMs: every, shouldStop: () => stopped || !!helpers.abortSignal?.aborted }),
+          const people = short(existing + counts.inserted);
+          const onWrite = phaseTimer("write", `Writing ${people} people, split by country`, 85, 6);
+          const t1 = Date.now();
+          await store.writeVersion(
+            conn,
+            `(select * from read_parquet(${lit(join(merged, "*.parquet"))}, union_by_name = true) where keep_row)`,
+            dir,
+            (sql) => runWithProgress(conn, sql, (q) => void onWrite(q), { everyMs: every, shouldStop: () => stopped || !!helpers.abortSignal?.aborted }),
+            (done, total) => {
+              check();
+              const remain = ((Date.now() - t1) / done) * (total - done);
+              stage("write", [`Sorting ${people} people by id: file ${done} of ${total}`, left(remain)].filter(Boolean).join(" · "), 91 + (done / total) * 6);
+            },
           );
           check();
           stage("write", "Switching searches to the new version", 97);
@@ -434,6 +471,23 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
   };
 }
 
+/** Reads the next chunk from the source while DuckDB works on this one. */
+export async function* oneAhead<T>(gen: AsyncGenerator<T>): AsyncGenerator<T> {
+  let next = gen.next();
+  try {
+    for (;;) {
+      const r = await next;
+      if (r.done) return;
+      next = gen.next();
+      // An error in the read-ahead surfaces when it's awaited, not as an unhandled rejection.
+      next.catch(() => {});
+      yield r.value;
+    }
+  } finally {
+    await gen.return(undefined).catch(() => {});
+  }
+}
+
 function freeDisk(dir: string): number {
   try {
     const s = statfsSync(dir);
@@ -455,65 +509,98 @@ const FIELDS = [
  * fill the gaps, in file order; blocked stays blocked; every dataset is kept
  * in dataset_ids. With keep_blocked off, blocked people who aren't stored
  * already are counted and left out, and blocked rows only mark people
- * already stored as blocked. Writes every group with helper columns
- * (existed, new_rows, new_blocked, keep_row) for the counts.
+ * already stored as blocked.
+ *
+ * In steps, so memory stays within the cap at any size:
+ *   findDups   the keys that occur more than once (new rows listed twice, or
+ *              matching someone stored); only keys are hashed
+ *   singles    everyone else, copied through untouched
+ *   splitDups  the rows of people found more than once, split into buckets by key
+ *   mergeBucket one bucket merged field by field
+ * New people get id next_id + their row's place in the file, so ids follow
+ * the file without a sort. The output keeps helper columns (existed,
+ * new_rows, new_blocked, keep_row) for the counts.
  */
-export function mergeSql(store: DirectoryStore, staged: string, out: string, datasetId: string, keepBlocked: boolean): string {
+export function mergeSql(store: DirectoryStore, staged: string, datasetId: string, keepBlocked: boolean) {
   const ds = lit(datasetId);
   const next = store.manifest.next_id;
   const erased = store.manifest.pending_erase;
   const notErased = erased.length ? `and (email is null or email not in (${erased.map(lit).join(", ")}))` : "";
   const hide = (col: string) => (keepBlocked ? col : `case when not region_blocked then ${col} end`);
   const agg = (col: string) => `arg_min(${col}, sk) filter (where ${col} is not null) as ${col}`;
-  return `copy (
-with ex as (
-  select case when email is not null then 'e:' || email else 'l:' || linkedin_url end as k, id, email, ${FIELDS.join(", ")},
-    region_blocked, email_status, extra, dataset_ids, created_at, updated_at, 0 as prio, id as ord
-  from ${store.peopleSql()} where true ${notErased}
-),
-nw as (
-  select case when email is not null then 'e:' || email else 'l:' || linkedin_url end as k, null::bigint as id, email,
-    ${FIELDS.map((f) => `${hide(f)} as ${f}`).join(", ")},
-    region_blocked, null::varchar as email_status, ${hide("extra")} as extra, null::varchar[] as dataset_ids,
-    null::timestamp as created_at, null::timestamp as updated_at, 1 as prio, ord
-  from read_parquet(${lit(staged)}) where reason is null
-),
-u as (
-  select *, prio::bigint * 1000000000000000 + ord as sk from (select * from ex union all by name select * from nw)
-),
-g as (
-  select k, min(id) as old_id, ${agg("email")}, ${FIELDS.map(agg).join(", ")},
-    bool_or(region_blocked) as region_blocked,
-    bool_or(prio = 0) as existed,
-    coalesce(bool_or(prio = 1 and region_blocked), false) as new_blocked,
-    count(*) filter (where prio = 1) as new_rows,
-    count(*) filter (where prio = 1 and ${keepBlocked ? "true" : "not region_blocked"}) as new_used,
-    min(ord) filter (where prio = 1) as first_new,
-    arg_min(email_status, sk) filter (where prio = 0) as email_status,
-    arg_min(dataset_ids, sk) filter (where prio = 0) as old_ds,
-    arg_min(created_at, sk) filter (where prio = 0) as old_created,
-    arg_min(updated_at, sk) filter (where prio = 0) as old_updated,
-    list(extra order by sk) filter (where extra is not null and extra <> '{}') as extras
-  from u group by k
-),
-h as (
-  select g.*, existed or ${keepBlocked ? "true" : "not new_blocked"} as keep_row,
-    case when len(extras) is null or len(extras) = 0 then '{}' when len(extras) = 1 then extras[1]
-      else list_reduce(extras, (a, x) -> json_merge_patch(x, a)::varchar) end as extra_all
-  from g
-)
-select coalesce(old_id, ${next} - 1 + row_number() over (partition by old_id is null, keep_row order by first_new)) as id,
-  email, ${FIELDS.join(", ")}, region_blocked,
+  const key = "case when email is not null then 'e:' || email else 'l:' || linkedin_url end";
+  const ex = `(select ${key} as k, id, email, ${FIELDS.join(", ")}, region_blocked, email_status, extra, dataset_ids, created_at, updated_at
+    from ${store.peopleSql()} where true ${notErased})`;
+  const nw = `(select ${key} as k, email, ${FIELDS.map((f) => `${hide(f)} as ${f}`).join(", ")}, region_blocked, ${hide("extra")} as extra, ord
+    from read_parquet(${lit(staged)}) where reason is null)`;
+  const now = "now()::timestamp";
+  const copyTo = (sql: string, out: string, extra = "") => `copy (${sql}) to ${lit(out)} (format parquet, compression zstd${extra})`;
+  return {
+    findDups: `
+create or replace temp table dup_keys as
+with nk as (select k, count(*) as n from ${nw} group by k)
+select k from nk where n > 1
+union
+select nk.k from nk semi join ${ex} e on e.k = nk.k`,
+    singles: (out: string) =>
+      copyTo(
+        `-- People stored once and not in this file: unchanged.
+select id, email, ${FIELDS.join(", ")}, region_blocked, email_status, extra, dataset_ids, created_at, updated_at,
+  true as existed, 0::bigint as new_rows, false as new_blocked, true as keep_row
+from ${ex} e anti join dup_keys d on d.k = e.k
+union all by name
+-- New people listed once.
+select ${next} + ord as id, email, ${FIELDS.join(", ")}, region_blocked, 'unverified' as email_status, coalesce(extra, '{}') as extra,
+  [${ds}] as dataset_ids, ${now} as created_at, ${now} as updated_at,
+  false as existed, 1::bigint as new_rows, region_blocked as new_blocked, ${keepBlocked ? "true" : "not region_blocked"} as keep_row
+from ${nw} n anti join dup_keys d on d.k = n.k`,
+        out,
+      ),
+    splitDups: (dir: string, buckets: number) =>
+      copyTo(
+        `select *, hash(k) % ${buckets} as bucket from (
+  select e.*, 0 as prio, e.id as ord from ${ex} e semi join dup_keys d on d.k = e.k
+  union all by name
+  select n.*, 1 as prio, null::bigint as id, null::varchar as email_status, null::varchar[] as dataset_ids,
+    null::timestamp as created_at, null::timestamp as updated_at
+  from ${nw} n semi join dup_keys d on d.k = n.k)`,
+        dir,
+        ", partition_by (bucket)",
+      ),
+    mergeBucket: (files: string, out: string) =>
+      copyTo(
+        `select coalesce(old_id, ${next} + first_new) as id, email, ${FIELDS.join(", ")}, region_blocked,
   coalesce(email_status, 'unverified') as email_status,
   case when strlen(extra_all) <= 4000 then extra_all else coalesce(extras[1], '{}') end as extra,
   case when not existed then [${ds}]
     when new_used > 0 and not list_contains(old_ds, ${ds}) and len(old_ds) < 100 then list_append(old_ds, ${ds})
     else old_ds end as dataset_ids,
-  coalesce(old_created, now()::timestamp) as created_at,
-  case when new_used > 0 or old_updated is null then now()::timestamp else old_updated end as updated_at,
-  existed, new_rows, new_blocked, keep_row
-from h
-) to ${lit(out)} (format parquet, compression zstd)`;
+  coalesce(old_created, ${now}) as created_at,
+  case when new_used > 0 or old_updated is null then ${now} else old_updated end as updated_at,
+  existed, new_rows, new_blocked, existed or ${keepBlocked ? "true" : "not new_blocked"} as keep_row
+from (
+  select g.*, case when len(extras) is null or len(extras) = 0 then '{}' when len(extras) = 1 then extras[1]
+      else list_reduce(extras, (a, x) -> json_merge_patch(x, a)::varchar) end as extra_all
+  from (
+    select k, min(id) as old_id, ${agg("email")}, ${FIELDS.map(agg).join(", ")},
+      bool_or(region_blocked) as region_blocked,
+      bool_or(prio = 0) as existed,
+      coalesce(bool_or(prio = 1 and region_blocked), false) as new_blocked,
+      count(*) filter (where prio = 1) as new_rows,
+      count(*) filter (where prio = 1 and ${keepBlocked ? "true" : "not region_blocked"}) as new_used,
+      min(ord) filter (where prio = 1) as first_new,
+      arg_min(email_status, sk) filter (where prio = 0) as email_status,
+      arg_min(dataset_ids, sk) filter (where prio = 0) as old_ds,
+      arg_min(created_at, sk) filter (where prio = 0) as old_created,
+      arg_min(updated_at, sk) filter (where prio = 0) as old_updated,
+      list(extra order by sk) filter (where extra is not null and extra <> '{}') as extras
+    from (select *, prio::bigint * 1000000000000000 + ord as sk from read_parquet(${lit(files)}, hive_partitioning = false))
+    group by k
+  ) g
+)`,
+        out,
+      ),
+  };
 }
 
 export const IMPORT_PEOPLE_COLUMNS = PEOPLE_COLUMN_LIST;
