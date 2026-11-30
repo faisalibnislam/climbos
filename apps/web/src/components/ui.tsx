@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { buttonClass, type ButtonVariant, type ControlSize } from "./ui/styles";
-import { Tooltip } from "./ui/tooltip";
 
 /** The v1 mark with the wordmark set in text, so it follows light and dark mode. */
 // The wordmark artwork is 16852 × 2893; `size` is its height in pixels.
@@ -102,22 +101,7 @@ export function EmptyState({ icon, title, body, action }: { icon: ReactNode; tit
   );
 }
 
-/** A small "?" that explains a term on hover or focus. */
-export function InfoTip({ children, label = "What does this mean?", side = "top" }: { children: ReactNode; label?: string; side?: "top" | "bottom" }) {
-  return (
-    <span className="inline-flex align-middle">
-      <Tooltip content={children} side={side} delay={150}>
-        <button
-          type="button"
-          aria-label={label}
-          className="grid size-4 place-items-center rounded-full border border-line-2 text-[10px] font-semibold leading-none text-fg-3 hover:border-line-3 hover:text-fg"
-        >
-          ?
-        </button>
-      </Tooltip>
-    </span>
-  );
-}
+export { InfoTip } from "./ui/info-tip";
 
 /** One plain card for anything that isn't available yet. */
 export function ComingSoon({ title, body, items, className = "" }: { title: string; body?: ReactNode; items?: string[]; className?: string }) {
@@ -146,9 +130,11 @@ export { Select, type SelectOption, type SelectGroup, type SelectProps } from ".
 export { Combobox, matchesOption, normalizeSearch, type ComboboxOption } from "./ui/combobox";
 export { TimeZoneCombobox } from "./ui/time-zone-combobox";
 export { DropdownMenu, ContextMenu, MenuItem, MenuLink, MenuSeparator, MenuGroup } from "./ui/menu";
-export { DatePicker, TimePicker, DateTimePicker, Calendar } from "./ui/date-picker";
+export { DatePicker, TimePicker, DateTimePicker } from "./ui/date-picker";
+export { Calendar } from "./ui/calendar";
 export { Checkbox, RadioGroup, Radio, Switch } from "./ui/choices";
-export { ConfirmDialog, ConfirmProvider, useConfirm, useConfirmSubmit, type ConfirmOptions } from "./ui/confirm";
+export { ConfirmProvider, useConfirm, useConfirmSubmit, type ConfirmOptions } from "./ui/confirm";
+export { ConfirmDialog } from "./ui/confirm-dialog";
 export { toast, ToastProvider } from "./ui/toast";
 export { Tooltip, TooltipProvider } from "./ui/tooltip";
 export { Disclosure } from "./ui/disclosure";

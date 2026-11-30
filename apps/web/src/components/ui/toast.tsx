@@ -1,52 +1,55 @@
 "use client";
 
-import { Toast } from "@base-ui/react/toast";
-import type { ReactNode } from "react";
-import { Alert, Check, Close } from "./glyphs";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 
 export type ToastTone = "neutral" | "success" | "error";
+export type ToastInput = { title: ReactNode; description?: ReactNode; type: ToastTone; timeout: number };
 
-/** One app-wide manager, so `toast()` works from any client code, inside or outside React. */
-const manager = Toast.createToastManager();
+// toast() works from any client code. The stack itself (toast-host.tsx, Base UI
+// Toast) loads the first time a toast is shown, so pages don't ship it up front.
+let deliver: ((t: ToastInput) => void) | null = null;
+const waiting: ToastInput[] = [];
+const wakeHost = new Set<() => void>();
+
+/** Called by the host when it mounts; returns a cleanup for unmount. */
+export function attachToastHost(add: (t: ToastInput) => void) {
+  deliver = add;
+  waiting.splice(0).forEach(add);
+  return () => {
+    if (deliver === add) deliver = null;
+  };
+}
 
 /** Shows a small message in the corner. Replaces `alert()`. */
 export function toast(title: ReactNode, options: { description?: ReactNode; tone?: ToastTone; timeout?: number } = {}) {
-  return manager.add({ title, description: options.description, type: options.tone ?? "neutral", timeout: options.timeout ?? (options.tone === "error" ? 8000 : 5000) });
+  const t: ToastInput = { title, description: options.description, type: options.tone ?? "neutral", timeout: options.timeout ?? (options.tone === "error" ? 8000 : 5000) };
+  if (deliver) deliver(t);
+  else {
+    waiting.push(t);
+    wakeHost.forEach((wake) => wake());
+  }
 }
+
+const ToastHost = lazy(() => import("./toast-host"));
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const [active, setActive] = useState(false);
+  useEffect(() => {
+    const wake = () => setActive(true);
+    wakeHost.add(wake);
+    if (waiting.length) wake();
+    return () => {
+      wakeHost.delete(wake);
+    };
+  }, []);
   return (
-    <Toast.Provider toastManager={manager} limit={3}>
+    <>
       {children}
-      <Toast.Portal>
-        <Toast.Viewport className="fixed bottom-4 right-4 z-[80] flex w-[calc(100vw-2rem)] max-w-sm flex-col-reverse gap-2 outline-none sm:bottom-6 sm:right-6">
-          <ToastList />
-        </Toast.Viewport>
-      </Toast.Portal>
-    </Toast.Provider>
-  );
-}
-
-function ToastList() {
-  const { toasts } = Toast.useToastManager();
-  return toasts.map((t) => (
-    <Toast.Root
-      key={t.id}
-      toast={t}
-      className="relative flex w-full items-start gap-2.5 rounded-control border border-line bg-surface py-2.5 pl-3 pr-9 text-fg shadow-md transition-[opacity,translate] duration-200 ease-[var(--ease)] data-[starting-style]:translate-y-2 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 data-[limited]:opacity-0"
-    >
-      {t.type === "error" ? (
-        <Alert className="mt-px size-4 shrink-0 text-red" />
-      ) : t.type === "success" ? (
-        <Check className="mt-px size-4 shrink-0 text-sage" />
+      {active ? (
+        <Suspense fallback={null}>
+          <ToastHost />
+        </Suspense>
       ) : null}
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Toast.Title className="text-[13px] font-medium leading-snug" />
-        <Toast.Description className="text-xs leading-snug text-fg-2 empty:hidden" />
-      </div>
-      <Toast.Close aria-label="Dismiss" className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-chip text-fg-3 hover:bg-hover hover:text-fg">
-        <Close className="size-3.5" />
-      </Toast.Close>
-    </Toast.Root>
-  ));
+    </>
+  );
 }

@@ -58,7 +58,7 @@ export const separatorClass = "mx-1 my-1 h-px bg-line";
 
 /** The little box shared by checkboxes and radios. */
 export const tickBoxBase =
-  "inline-grid shrink-0 place-items-center border border-line-3 bg-surface text-lime-ink shadow-xs outline-none transition-colors duration-100 hover:border-fg-3 focus-visible:ring-2 focus-visible:ring-leaf/40 data-[checked]:border-leaf data-[checked]:bg-lime data-[indeterminate]:border-leaf data-[indeterminate]:bg-lime data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50";
+  "inline-grid shrink-0 place-items-center border border-line-3 bg-surface text-lime-ink shadow-xs outline-none transition-colors duration-100 hover:border-fg-3 focus-visible:ring-2 focus-visible:ring-leaf/40 data-[checked]:border-leaf data-[checked]:bg-lime data-[indeterminate]:border-leaf data-[indeterminate]:bg-lime data-[disabled]:cursor-not-allowed data-[disabled]:bg-hover data-[disabled]:opacity-60";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "destructive" | "dark";
 
