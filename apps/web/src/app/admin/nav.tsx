@@ -18,6 +18,7 @@ export const ADMIN_NAV: NavItem[] = [
   { href: "/admin/directory", label: "Directory", icon: IconDatabase },
   { href: "/admin/keys", label: "API keys", icon: IconKey },
   { href: "/admin/status", label: "Platform status", icon: IconChart },
+  { href: "/admin/outreach-engine", label: "Outreach engine", icon: IconMail },
   { href: "/admin/outreach", label: "Managed sending", icon: IconMail },
   { href: "/admin/settings", label: "Settings", icon: IconSettings },
   { href: "/admin/audit", label: "Audit log", icon: IconList },

@@ -31,6 +31,9 @@ export const QUEUES = {
   sec: "sec",
   /** climbOS Directory imports and enrichment, one at a time (dispatch_directory_job). */
   directory: "directory",
+  /** The outreach engine's scheduler and checks. Sends and syncs run on one queue per mailbox (outreach_mb:<id>). */
+  outreachTick: "outreach_tick",
+  outreachChecks: "outreach_checks",
   /** One enrichment queue per workspace (the paid budget is per workspace). */
   enrich: (workspaceId: string) => `enrich:${workspaceId}`,
 } as const;
@@ -51,7 +54,14 @@ export const CRONTAB = [
   line("*/5 * * * *", "ads_launch", QUEUES.ads),
   line("*/10 * * * *", "ads_guard", QUEUES.adsGuard),
   line("23 * * * *", "ads_sync", QUEUES.ads),
+  // Legacy batches (made before the outreach engine) and managed sending (off) still go through here.
   line("*/10 * * * *", "openoutreach_sync", QUEUES.outreach),
+  line("* * * * *", "outreach_tick", QUEUES.outreachTick),
+  line("*/30 * * * *", "outreach_health", QUEUES.outreachChecks),
+  line("*/5 * * * *", "outreach_warmup_tick", QUEUES.outreachTick),
+  line("*/2 * * * *", "outreach_seeds", QUEUES.outreachChecks),
+  line("13 * * * *", "outreach_dmarc", QUEUES.outreachChecks),
+  line("37 5 * * *", "outreach_domains_daily", QUEUES.outreachChecks),
   // Mondays 04:29 UTC; each company at most once a week (see tasks/watch-signals.ts).
   line("29 4 * * 1", "watch_signals", QUEUES.signals),
   // Make it happen: weekly repeats that are due, and runs that stopped reporting.

@@ -949,7 +949,7 @@ async function markReconnect(deps: OpenOutreachDeps, ws: string, conn: OwnConn, 
       [conn.id, ws, message],
     );
     if (rows.length) {
-      await q.query("select public.notify($1, 'outreach.reconnect', $2, $3, public.workspace_path($1, 'leads/outreach'), 'owners')", [
+      await q.query("select public.notify($1, 'outreach.reconnect', $2, $3, public.workspace_path($1, 'outreach/mailboxes'), 'owners')", [
         ws,
         `Reconnect your ${conn.provider === "gmail" ? "Gmail" : "Outlook"} mailbox`,
         "Outreach from your mailbox is on hold until you connect it again.",
@@ -966,7 +966,10 @@ export async function runOwnMailbox(deps: OpenOutreachDeps, ws: string, log: Log
       await q.query<OwnConn>(
         `select id, provider, external_id, secret_ciphertext, status::text as status from public.connections
          where workspace_id = $1 and provider in ('gmail', 'outlook') and status <> 'revoked' and secret_ciphertext is not null
-         order by updated_at desc limit 1`,
+         -- A workspace may now connect many mailboxes: legacy batches go out from the one they were approved for.
+         order by exists (select 1 from public.outreach_batches b where b.workspace_id = connections.workspace_id and b.engine = 'legacy'
+                          and b.channel = connections.provider and b.sender_address = connections.external_id and b.status in ('approved', 'sending')) desc,
+                  updated_at desc limit 1`,
         [ws],
       )
     ).rows[0],
@@ -1404,7 +1407,7 @@ async function recordStatusChange(q: Queryable, ws: string, itemId: string, stat
       ws,
       `${who} replied to your outreach`.slice(0, 200),
       excerpt ? excerpt.slice(0, 300) : `Reply to ${it.email} from your inbox.`,
-      `leads/outreach/${it.batch_id}`,
+      `outreach/campaigns/${it.batch_id}`,
     ]);
   }
   if (status === "opted_out") {

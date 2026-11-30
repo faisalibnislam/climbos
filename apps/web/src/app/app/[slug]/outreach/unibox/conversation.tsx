@@ -1,0 +1,276 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useId, useState, useTransition } from "react";
+import { saveDraft, sendReply, setThreadLabel, updateThread } from "@/app/outreach-inbox-actions";
+import { SaveStatus, useAutosave } from "@/components/autosave";
+import { IconSpark } from "@/components/icons";
+import { Button, DateTimePicker, DropdownMenu, MenuItem, MenuSeparator, Pill, Tooltip, textareaClass, toast } from "@/components/ui";
+import { ChevronDown, ChevronLeft } from "@/components/ui/glyphs";
+import { when, type LabelOption, type Message, type Thread } from "./unibox";
+
+const at9 = (d: Date) => {
+  const x = new Date(d);
+  x.setHours(9, 0, 0, 0);
+  return x;
+};
+const presets = () => {
+  const now = new Date();
+  const later = new Date(now.getTime() + 3 * 3_600_000);
+  const tomorrow = at9(new Date(now.getTime() + 86_400_000));
+  const monday = at9(new Date(now.getTime() + ((8 - now.getDay()) % 7 || 7) * 86_400_000));
+  return [
+    { label: "Later today", at: later },
+    { label: "Tomorrow morning", at: tomorrow },
+    { label: "Next week", at: monday },
+  ];
+};
+const localInput = (d: Date) => {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
+export function Conversation({
+  slug,
+  canEdit,
+  thread: t,
+  messages,
+  labels,
+  campaign,
+  mailbox,
+  backHref,
+}: {
+  slug: string;
+  canEdit: boolean;
+  thread: Thread;
+  messages: Message[];
+  labels: LabelOption[];
+  campaign: string | null;
+  mailbox: { id: string; address: string; status: string } | null;
+  backHref: string;
+}) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [picking, setPicking] = useState<null | "snoozed_until" | "remind_at">(null);
+  const [pickValue, setPickValue] = useState(() => localInput(presets()[1]!.at));
+  const label = labels.find((l) => l.key === t.label) ?? null;
+  const optedOut = t.label === "unsubscribe";
+  const name = t.counterpart_name || t.counterpart || "Unknown sender";
+
+  const act = (patch: Parameters<typeof updateThread>[2], done: string, then?: () => void) =>
+    start(async () => {
+      const r = await updateThread(slug, t.id, patch);
+      if ("error" in r) toast(r.error, { tone: "error" });
+      else {
+        toast(done, { tone: "success" });
+        then?.();
+      }
+    });
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
+        <div className="flex min-w-0 items-start gap-2">
+          <Link href={backHref} scroll={false} aria-label="Back to conversations" className="-ml-1 grid size-8 shrink-0 place-items-center rounded-control text-fg-2 hover:bg-hover lg:hidden">
+            <ChevronLeft className="size-4" />
+          </Link>
+          <div className="min-w-0">
+            <h2 className="truncate text-[15px] font-semibold">{name}</h2>
+            <p className="truncate text-xs text-fg-2">
+              {t.counterpart}
+              {t.contact?.company?.name ? `, ${t.contact.company.name}` : ""}
+              {campaign ? `. ${campaign}` : ""}
+              {mailbox ? `. To ${mailbox.address}` : ""}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <DropdownMenu
+            align="end"
+            trigger={
+              <button type="button" disabled={!canEdit} className="inline-flex h-7 items-center gap-1 rounded-chip px-1 hover:bg-hover disabled:pointer-events-none" aria-label="Change label">
+                {label ? <Pill tone={label.tone}>{label.name}</Pill> : <span className="px-1 text-xs text-fg-2">Add a label</span>}
+                <ChevronDown className="size-3.5 text-fg-3" />
+              </button>
+            }
+          >
+            {labels.map((l, i) => (
+              <MenuItem key={l.key} shortcut={i < 8 && !l.custom ? String(i + 1) : undefined} onClick={() => start(async () => {
+                const r = await setThreadLabel(slug, t.id, l.key);
+                toast("error" in r ? r.error : `Labelled ${l.name}`, { tone: "error" in r ? "error" : "success" });
+              })}>
+                {l.name}
+              </MenuItem>
+            ))}
+            {t.label ? (
+              <>
+                <MenuSeparator />
+                <MenuItem onClick={() => start(async () => void (await setThreadLabel(slug, t.id, null)))}>Clear the label</MenuItem>
+              </>
+            ) : null}
+          </DropdownMenu>
+          {label && t.label_source && t.label_source !== "person" ? (
+            <Tooltip content="Set by climbOS. Pick another label to change it.">
+              <span className="inline-flex items-center gap-1 text-xs text-fg-2">
+                <IconSpark width={12} height={12} /> Set by climbOS
+              </span>
+            </Tooltip>
+          ) : null}
+          {canEdit ? (
+            <DropdownMenu align="end" trigger={<Button variant="ghost" size="sm" disabled={pending}>More</Button>}>
+              {presets().map((p) => (
+                <MenuItem key={`s${p.label}`} onClick={() => act({ snoozed_until: p.at.toISOString() }, `Snoozed until ${when(p.at.toISOString())}`, () => router.push(backHref, { scroll: false }))}>
+                  Snooze: {p.label.toLowerCase()}
+                </MenuItem>
+              ))}
+              <MenuItem onClick={() => setPicking("snoozed_until")}>Snooze until…</MenuItem>
+              <MenuSeparator />
+              {presets().map((p) => (
+                <MenuItem key={`r${p.label}`} onClick={() => act({ remind_at: p.at.toISOString() }, `We'll remind you ${p.label.toLowerCase()}`)}>
+                  Remind me {p.label.toLowerCase()}
+                </MenuItem>
+              ))}
+              <MenuItem onClick={() => setPicking("remind_at")}>Remind me at…</MenuItem>
+              {t.remind_at ? <MenuItem onClick={() => act({ remind_at: null }, "Reminder cleared")}>Clear the reminder</MenuItem> : null}
+              <MenuSeparator />
+              <MenuItem onClick={() => act({ unread: true }, "Marked unread")}>Mark unread</MenuItem>
+              {t.archived_at ? (
+                <MenuItem onClick={() => act({ archived: false }, "Moved back to the Unibox")}>Unarchive</MenuItem>
+              ) : (
+                <MenuItem shortcut="E" onClick={() => act({ archived: true }, "Archived", () => router.push(backHref, { scroll: false }))}>
+                  Archive
+                </MenuItem>
+              )}
+            </DropdownMenu>
+          ) : null}
+        </div>
+        {picking ? (
+          <div className="flex w-full flex-wrap items-center gap-2">
+            <DateTimePicker aria-label={picking === "snoozed_until" ? "Snooze until" : "Remind me at"} value={pickValue} onValueChange={setPickValue} min={localInput(new Date())} className="min-w-64" />
+            <Button
+              size="sm"
+              disabled={pending || !pickValue}
+              onClick={() => {
+                const d = new Date(pickValue);
+                const key = picking;
+                setPicking(null);
+                act(key === "snoozed_until" ? { snoozed_until: d.toISOString() } : { remind_at: d.toISOString() }, key === "snoozed_until" ? `Snoozed until ${when(d.toISOString())}` : `We'll remind you ${when(d.toISOString())}`, key === "snoozed_until" ? () => router.push(backHref, { scroll: false }) : undefined);
+              }}
+            >
+              {picking === "snoozed_until" ? "Snooze" : "Set reminder"}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setPicking(null)}>
+              Cancel
+            </Button>
+          </div>
+        ) : null}
+      </header>
+
+      {optedOut ? <p className="mx-4 mt-3 rounded-card bg-surface-2 px-3 py-2 text-[13px] text-fg-2 sm:mx-5">They asked to stop. climbOS stopped all email to them and won&apos;t contact them again.</p> : null}
+      {t.remind_at ? <p className="mx-4 mt-3 text-xs text-fg-2 sm:mx-5">Reminder set for {when(t.remind_at)}.</p> : null}
+
+      <ol className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4 sm:px-5" aria-label="Messages">
+        {messages.map((m) => (
+          <MessageCard key={m.id} m={m} />
+        ))}
+      </ol>
+
+      <Composer slug={slug} thread={t} disabled={!canEdit || optedOut || mailbox?.status === "error"} reason={!canEdit ? "Viewers can't reply. Ask an owner or editor." : optedOut ? "This person asked not to be emailed." : mailbox?.status === "error" ? `Sign in to ${mailbox.address} again to reply from it.` : null} />
+    </div>
+  );
+}
+
+function stateLine(m: Message): string | null {
+  if (m.direction !== "out") return null;
+  if (m.status === "queued" || m.status === "sending") return "Sending…";
+  if (m.status === "unknown") return "Couldn't confirm this went out. Check your Sent folder before sending again.";
+  if (m.status === "failed") return "Didn't send. Try again.";
+  return null;
+}
+
+function MessageCard({ m }: { m: Message }) {
+  const ours = m.direction === "out";
+  const time = m.received_at ?? m.sent_at ?? m.created_at;
+  const line = stateLine(m);
+  // Our own campaign emails end with the footer; show what was written.
+  const body = (m.body_text ?? m.snippet ?? "").split(/\n--\n/)[0]!.trim();
+  return (
+    <li className={`flex flex-col gap-1.5 rounded-card border border-line p-3 sm:max-w-[85%] ${ours ? "self-end bg-sage-soft" : "self-start bg-surface"}`}>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-fg-2">
+        <span className="font-medium text-fg">{ours ? "You" : (m.from_name ?? m.from_address ?? "Them")}</span>
+        {m.kind === "bounce" ? <Pill tone="bad">Bounced</Pill> : null}
+        {m.kind === "auto_reply" ? <Pill>Automatic reply</Pill> : null}
+        {m.kind === "campaign" || m.kind === "subsequence" ? <span>Campaign email</span> : null}
+        <span className="ml-auto" suppressHydrationWarning>{when(time)}</span>
+      </div>
+      {m.subject && m.kind !== "reply" ? <p className="text-[13px] font-medium text-fg">{m.subject}</p> : null}
+      <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-fg [overflow-wrap:anywhere]">{body || "–"}</p>
+      {line ? <p className={`text-xs ${m.status === "queued" || m.status === "sending" ? "text-fg-2" : "text-red"}`}>{line}</p> : null}
+    </li>
+  );
+}
+
+function Composer({ slug, thread: t, disabled, reason }: { slug: string; thread: Thread; disabled: boolean; reason: string | null }) {
+  const id = useId();
+  const [body, setBody] = useState(t.draft_body ?? "");
+  const [ai, setAi] = useState(t.draft_source === "ai");
+  // One key per draft: a double click (or a retry after a timeout) sends one email.
+  const [key, setKey] = useState(() => crypto.randomUUID());
+  const [pending, start] = useTransition();
+  const auto = useAutosave<string>({ initial: t.draft_body ?? "", delay: 1000, save: (v) => saveDraft(slug, t.id, v) });
+  if (disabled) {
+    return <p className="border-t border-line px-4 py-3 text-[13px] text-fg-2 sm:px-5">{reason}</p>;
+  }
+  return (
+    <form
+      className="flex flex-col gap-2 border-t border-line px-4 py-3 sm:px-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!body.trim()) return;
+        start(async () => {
+          const r = await sendReply(slug, t.id, body, key);
+          if ("error" in r) toast(r.error, { tone: "error" });
+          else {
+            toast("Reply sent. It goes out from the same mailbox in a minute.", { tone: "success" });
+            setBody("");
+            setAi(false);
+            setKey(crypto.randomUUID());
+          }
+        });
+      }}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={id} className="text-xs font-medium text-fg-2">
+          {ai ? (
+            <span className="inline-flex items-center gap-1">
+              <IconSpark width={12} height={12} /> Drafted by climbOS. Edit before sending.
+            </span>
+          ) : (
+            "Your reply"
+          )}
+        </label>
+        <SaveStatus state={auto.state} onRetry={() => void auto.retry()} />
+      </div>
+      <textarea
+        id={id}
+        value={body}
+        rows={4}
+        maxLength={10_000}
+        onChange={(e) => {
+          setBody(e.target.value);
+          setAi(false);
+          auto.change(e.target.value);
+        }}
+        placeholder={`Reply to ${t.counterpart_name ?? t.counterpart ?? "them"}`}
+        className={`${textareaClass} resize-none`}
+      />
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs text-fg-2">Sent from the same mailbox, in this thread. Your signature is added.</p>
+        <Button type="submit" disabled={pending || !body.trim()}>
+          Send reply
+        </Button>
+      </div>
+    </form>
+  );
+}
