@@ -6,9 +6,9 @@
   every 4 hours (14400 s), downloaded and installed by Sparkle on quit or relaunch. "Check for Updates…" still
   shows Sparkle's window.
 
-  SUPublicEDKey below is a PLACEHOLDER. The owner runs once, on the Mac that releases:
+  SUPublicEDKey below is the public half of the key generated on 2026-12-01 with
     apps/mac/vendor/Sparkle/bin/generate_keys --account climbos
-  and replaces the value with the public key it prints. node scripts/check-sparkle-key.mjs (run by release.mjs)
+  (the private key stays in the releasing Mac's login Keychain; back it up with generate_keys -x). node scripts/check-sparkle-key.mjs (run by release.mjs)
   fails while it is the placeholder or differs from the Keychain's key.
 -->
 <plist version="1.0">
@@ -24,7 +24,7 @@
   <key>SUScheduledCheckInterval</key>
   <integer>14400</integer>
   <key>SUPublicEDKey</key>
-  <string>REPLACE_WITH_CLIMBOS_SPARKLE_PUBLIC_KEY</string>
+  <string>TsQywInpWvG4ZyfS6nchWPsgEx6zdK1pgHKI1/+Q//s=</string>
   <!-- Team sync finds teammates' Macs on the local network with Bonjour (docs/Plan.md 10.8). -->
   <key>NSLocalNetworkUsageDescription</key>
   <string>climbOS finds your teammates' Macs on this network to keep your shared work in sync.</string>
