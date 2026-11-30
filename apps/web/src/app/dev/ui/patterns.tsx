@@ -3,6 +3,8 @@
 import { useState, type ReactNode } from "react";
 import { ActionForm, FormMessage } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
+import { ApprovalCard, type ApprovalCardData } from "@/components/ui/approval-card";
+import { mergeParts } from "@/lib/merge-fields";
 import { IconInbox, IconPlus, IconSearch, IconSpark, IconTarget } from "@/components/icons";
 import {
   Banner,
@@ -64,6 +66,31 @@ async function fakeSave(_: { error?: string; ok?: string } | undefined, fd: Form
   if (!name || /fail/i.test(name)) return { error: "Couldn't save. Try a name without “fail”." };
   return { ok: `Saved ${name}.` };
 }
+
+
+const SAMPLE_APPROVAL: ApprovalCardData = {
+  id: "00000000-0000-0000-0000-000000000001",
+  kind: "journey.activate",
+  typeLabel: "Journey",
+  headline: "Turn on Welcome: 2 emails to 14 people",
+  approveLabel: "Approve and turn on",
+  status: "pending",
+  asked: "Asked by Faisal, 30 Nov 2026, 12:03",
+  decided: null,
+  reach: "14 people in this journey",
+  cost: "No spend",
+  note: "Each person gets the next email only while they can still be emailed.",
+  source: { href: "#", label: "Open journey" },
+  editHref: "#",
+  preview: {
+    type: "email",
+    sample: { name: "Ada Lovelace", detail: "ada@example.com", real: true },
+    emails: [
+      { label: "Email 1, straight away", subject: mergeParts("Welcome to {{business}}, {{firstName}}", { firstName: "Ada", business: "Acme" }), body: mergeParts("Hi {{firstName}},\n\nThanks for joining. Here's how to get started: {{link}}", { firstName: "Ada" }) },
+      { label: "Email 2, 3 days later", subject: mergeParts("Anything we can help with?"), body: mergeParts("Hi {{firstName}}, just checking in.", { firstName: "Ada" }) },
+    ],
+  },
+};
 
 export function Patterns() {
   const [range, setRange] = useState("30");
@@ -242,6 +269,11 @@ export function Patterns() {
             <FormMessage idle="Saving keeps your input if it fails." />
           </div>
         </ActionForm>
+      </Block>
+      <Block title="Approval card (waiting, then compact and decided)">
+        <ApprovalCard data={SAMPLE_APPROVAL} canDecide decide={async () => ({ ok: "Approved." })} />
+        <ApprovalCard data={SAMPLE_APPROVAL} canDecide decide={async () => ({ ok: "Approved." })} variant="compact" />
+        <ApprovalCard data={{ ...SAMPLE_APPROVAL, id: "00000000-0000-0000-0000-000000000002", status: "approved", decided: "Faisal, 30 Nov 2026, 12:05" }} canDecide={false} variant="compact" />
       </Block>
     </div>
   );
