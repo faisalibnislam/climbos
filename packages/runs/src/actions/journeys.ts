@@ -421,3 +421,20 @@ export const activate = defineAction({
 });
 
 export const journeyActions = [importPeople, createJourney, enroll, activate];
+
+/** An audience as the database functions take it (journey_audience_count, enroll_journey_audience). */
+export function audienceJson(spec: AudienceSpec & { q?: string; consent?: string; kind?: string }) {
+  return {
+    sources: spec.sources,
+    ...(spec.withinDays ? { within_days: spec.withinDays } : {}),
+    ...(spec.emails?.length ? { emails: spec.emails } : {}),
+    ...(spec.excludeComplaints ? { exclude_complaints: true } : {}),
+    ...(spec.excludeBooked ? { exclude_booked: true } : {}),
+    ...(spec.q ? { q: spec.q } : {}),
+    ...(spec.consent ? { consent: spec.consent } : {}),
+    ...(spec.kind ? { kind: spec.kind } : {}),
+  };
+}
+
+/** The database's answer as an AudienceCount. */
+export const audienceCountOf = (v: unknown): AudienceCount => countsParam.parse(v) ?? { matched: 0, eligible: 0, already: 0, complaints: 0, booked: 0, blocked: [], store: null };

@@ -16,6 +16,7 @@ import { aiStatus } from "@/lib/ai";
 import { userMessage } from "@/lib/db-errors";
 import { IMPORT_ATTESTATION } from "@/lib/lead-import";
 import { domainOf } from "@/lib/leads-input";
+import { readDateColumn } from "@/lib/run-file-dates";
 import { aiFiller, loadPlanFacts, planContext, recipeForRec, type AnyRecipe, type RecRow } from "@/lib/runs";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -155,6 +156,10 @@ export async function uploadRunFile(_: RunFormState, fd: FormData): Promise<RunF
   if (!Object.values(mapping).includes("email")) return { error: "climbOS couldn't find an email column. Name it “Email” and upload again." };
   const mapped = mapPeople(rows, mapping);
   if (!mapped.rows.length) return { error: "No rows with an email address in this file." };
+  const facts = await loadPlanFacts(supabase, ws, rec);
+  // Journeys recipes: a list of the business's own customers (imported as customers unless the file states consent), and maybe a date column.
+  const fileSpec = describeRun(recipe, run.params, run.guessed, { facts }).inputs.find((i) => i.kind === "file");
+  const asCustomers = !!fileSpec?.customers && !Object.values(mapping).includes("consent");
   const payload = mapped.rows.map((p) => ({
     full_name: p.full_name,
     email: p.email,
@@ -163,8 +168,8 @@ export async function uploadRunFile(_: RunFormState, fd: FormData): Promise<RunF
     linkedin_url: p.linkedin && /^https:\/\/www\.linkedin\.com\/in\//.test(p.linkedin) ? p.linkedin : null,
     company: p.company,
     company_domain: domainOf(p.company_website ?? (p.email ? p.email.split("@")[1]! : null)),
-    consent: p.consent,
-    consent_source: p.consent_source,
+    consent: asCustomers ? "customer" : p.consent,
+    consent_source: asCustomers ? "Customer list uploaded by the owner for Make it happen" : p.consent_source,
   }));
   // Past customer, warm or cold, from a column like "Status" when the file has one.
   const col = header.findIndex((h, i) => RELATIONSHIP_COLUMN.test(h) && !(i in mapping));
@@ -189,13 +194,13 @@ export async function uploadRunFile(_: RunFormState, fd: FormData): Promise<RunF
   if (previous && UUID.test(previous)) await supabase.from("lead_import_batches").delete().eq("id", previous).eq("workspace_id", ws.id);
   const file: FileInputValue = { batchId: String(batch.id), filename, rows: payload.length, columns: header.slice(0, 60) };
   const column = col >= 0 && Object.keys(tags).length ? header[col]!.slice(0, 80) : "";
-  const facts = await loadPlanFacts(supabase, ws, rec);
-  const next = await replanRun(recipe, run.params, { file, column, tags, ...(column ? { mode: "column" } : {}) }, run.guessed, planContext(supabase, facts));
+  const dated = fileSpec?.dates ? readDateColumn(rows, new Set(Object.keys(mapping).map(Number)), emailCol) : null;
+  const next = await replanRun(recipe, run.params, { file, column, tags, ...(column ? { mode: "column" } : {}), ...(fileSpec?.dates ? { dates: dated?.dates ?? {}, dateColumn: dated?.column ?? "" } : {}) }, run.guessed, planContext(supabase, facts));
   const { error: saveError } = await supabase.rpc("update_playbook_run", { run: run.id, params_in: next.params, guessed_in: next.guessed, estimate_in: storedEstimate(next.estimate) });
   if (saveError) return { error: userMessage(saveError, "We couldn't save the file to this run.") };
   refresh();
   const skipped = mapped.skipped.length;
-  return { ok: `${payload.length} ${payload.length === 1 ? "person" : "people"} ready to import${skipped ? `, ${skipped} rows skipped` : ""}${column ? `. Using the “${column}” column for who's who.` : "."}` };
+  return { ok: `${payload.length} ${payload.length === 1 ? "person" : "people"} ready to import${skipped ? `, ${skipped} rows skipped` : ""}${column ? `. Using the “${column}” column for who's who.` : "."}${dated ? ` Dates from “${dated.column}”: ${Object.keys(dated.dates).length} ${Object.keys(dated.dates).length === 1 ? "row" : "rows"}.` : fileSpec?.dates ? " No date column found." : ""}` };
 }
 
 // ---------------------------------------------------------------------------
