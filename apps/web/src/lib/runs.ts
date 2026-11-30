@@ -1,5 +1,5 @@
 import "server-only";
-import { checklistRecipe, currentOffer, recipeFor, type AdsOverview, type ConnectionProvider, type FeedbackItem, type FeedbackQuery, type LandingPageSummary, type DealSummary, type PlanContext, type PlanData, type PlanFacts, type Recipe } from "@climbos/runs";
+import { audienceCountOf, audienceJson, checklistRecipe, currentOffer, recipeFor, type AdsOverview, type ConnectionProvider, type FeedbackItem, type FeedbackQuery, type LandingPageSummary, type DealSummary, type PlanContext, type PlanData, type PlanFacts, type Recipe } from "@climbos/runs";
 import { fillPlan } from "@climbos/runs/ai";
 import type { AdvisorModule } from "@climbos/plan/advisor";
 import { aiAccess, runAi } from "@/lib/ai";
@@ -38,6 +38,8 @@ const CONNECTIONS: Record<string, ConnectionProvider> = {
   outlook: "outlook",
   shopify: "shopify",
   google: "search_console",
+  woocommerce: "woocommerce",
+  stripe: "stripe",
   // Content, ads and insights playbooks.
   livoform: "livoform",
   meta_ads: "meta_ads",
@@ -123,6 +125,11 @@ const toDeal = (d: DealJoin, now: number): DealSummary => ({
 export function planData(supabase: Supabase, workspaceId: string, now = Date.now()): PlanData {
   return {
     ...contentPlanData(supabase, workspaceId, now),
+    async journeyAudience(spec) {
+      const { data, error } = await supabase.rpc("journey_audience_count", { ws: workspaceId, spec: audienceJson(spec) });
+      if (error) throw new Error("climbOS couldn't count who this journey reaches.");
+      return audienceCountOf(data);
+    },
     async stalledDeals(idleDays, limit) {
       const before = new Date(now - idleDays * 86_400_000).toISOString();
       const { data } = await supabase.from("deals").select(DEAL_COLUMNS).eq("workspace_id", workspaceId).in("stage", ["lead", "qualified", "booked"]).lt("updated_at", before).order("updated_at").limit(limit);

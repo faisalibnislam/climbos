@@ -63,8 +63,10 @@ export type ConnectionProvider =
   | "outlook"
   | "shopify"
   | "search_console"
-  // Content, ads and insights playbooks: Livoform, ad accounts and social accounts (connections.provider).
+  | "woocommerce"
+  | "stripe"
   | "livoform"
+  // Content, ads and insights playbooks: ad accounts and social accounts (connections.provider).
   | "meta_ads"
   | "google_ads"
   | "social_linkedin"
@@ -96,6 +98,10 @@ export type InputSpec = {
   currency?: string;
   /** file: what to upload. */
   accept?: "csv";
+  /** file: the rows are the business's own customers or clients (imported as consumers who are customers, unless the file says otherwise). */
+  customers?: boolean;
+  /** file: also read a date column (last visit, last order, sign-up) into params.dates ({ email: YYYY-MM-DD }) and params.dateColumn. */
+  dates?: boolean;
   /** connection: any one of these satisfies it. */
   providers?: ConnectionProvider[];
   /** rows: one line per thing, each with a choice of rowOptions, or a date when rowKind is "date". */
@@ -185,6 +191,8 @@ export interface PlanData {
   prospects(limit: number): Promise<ProspectSummary[]>;
   /** Won deals: current clients. */
   clients(limit: number): Promise<DealSummary[]>;
+  /** Who a journey with this audience could reach (journey_audience_count). */
+  journeyAudience(spec: AudienceSpec): Promise<AudienceCount>;
   /** Customer insights, ads and landing pages (content, ads, experiments and insights playbooks). */
   insights?: InsightsPlanData;
   ads?: AdsPlanData;
@@ -243,6 +251,10 @@ export type ItemKind =
   | "merge"
   | "fix_brief"
   | "note"
+  /** A journey (draft until approved); ref is the journey id. */
+  | "journey"
+  /** The people a run added to a journey; ref is the journey id. */
+  | "journey_enrollments"
   // Content, ads, experiments and insights playbooks.
   | "content_item"
   | "landing_page"
@@ -455,6 +467,77 @@ export interface PartnersService {
 export interface DraftService {
   /** Writes one personal email with AI (paid from the run's reserved credits). */
   draft(input: DraftInput): Promise<DraftOutcome>;
+  /** Writes one journey email with AI (paid from the run's reserved credits). Missing: templates only. */
+  journeyEmail?(input: JourneyDraftInput): Promise<DraftOutcome>;
+}
+
+// ---------------------------------------------------------------------------
+// Journeys
+// ---------------------------------------------------------------------------
+
+export type JourneyKind = "welcome" | "abandoned_cart" | "replenishment" | "win_back" | "review_request" | "custom";
+
+/** Who a journey is for (journey_audience_rows in 20261130230000_pb_journeys.sql). */
+export type AudienceSpec = {
+  /** customers: consent "customer" or a won deal. enquiries: Livoform or landing page forms, or an open deal at Lead or Qualified. lapsed: the store segments' lapsed customers. all: everyone. */
+  sources: ("customers" | "enquiries" | "lapsed" | "all")[];
+  /** Only people added (or whose deal was won or made) in the last N days. */
+  withinDays?: number | null;
+  /** These addresses too (an uploaded list). */
+  emails?: string[];
+  /** Leave out people with a low rating or negative feedback in the last year. */
+  excludeComplaints?: boolean;
+  /** Leave out people with a deal at Booked. */
+  excludeBooked?: boolean;
+};
+
+export type AudienceCount = {
+  /** People the audience matches. */
+  matched: number;
+  /** Of those, people who can get emails and aren't in the journey yet. */
+  eligible: number;
+  already: number;
+  complaints: number;
+  booked: number;
+  /** Why the rest can't get emails, most common first. */
+  blocked: { reason: string; count: number }[];
+  /** The store's customer segments, when there are any: lapsed customers in all, and when they were built. */
+  store: { at: string; lapsed: number } | null;
+};
+
+export type JourneyStepDraft = { waitHours: number; subject: string; body: string; condition: "always" | "not_opened" };
+
+export type JourneyDraftInput = {
+  /** The playbook's purpose, in plain words: what this journey is for. */
+  purpose: string;
+  /** What this one email does, and its place in the series. */
+  step: { index: number; total: number; aim: string };
+  sender: DraftInput["sender"];
+  /** The starting email (a template), with {{firstName}}, {{business}} and {{link}}. */
+  template: { subject: string; body: string };
+  /** What {{link}} goes to, e.g. "your Google review page". */
+  linkLabel: string;
+  /** The owner's own words to use: an offer, the one action, an answer to a common question. */
+  facts: Record<string, string>;
+  /** The journey kind (review requests get the no-gating check). */
+  kind: JourneyKind;
+};
+
+export interface JourneysService {
+  /** The sender details journeys use: the business name, its postal address and time zone (business profile). */
+  sender(): Promise<{ business: string; postalAddress: string | null; timezone: string | null }>;
+  /** A draft journey with its steps, as the run's owner (like Journeys > New journey). */
+  create(input: { name: string; kind: JourneyKind; linkUrl: string | null; postalAddress: string | null; stopWhenBooked: boolean; steps: JourneyStepDraft[] }): Promise<{ id: string }>;
+  /** The newest journey an earlier run of this playbook made and that still exists (weekly repeats add to it). */
+  madeBefore(playbookKey: string): Promise<{ id: string; name: string; status: "draft" | "active" | "paused"; waiting: boolean } | null>;
+  /** Who the audience reaches now, for this journey. */
+  audience(spec: AudienceSpec, journeyId?: string | null): Promise<AudienceCount>;
+  /** Adds everyone the audience reaches who can get emails (enroll_journey_audience), held until `starts[email]` when given. */
+  enroll(journeyId: string, spec: AudienceSpec, starts?: Record<string, string> | null): Promise<{ matched: number; added: number; already: number; excluded: number; blocked: number; reasons: { reason: string; count: number }[] }>;
+  /** One approval for the journey (request_journey_activation): nothing sends until it's approved. */
+  requestActivation(journeyId: string): Promise<{ approvalId: string }>;
+  /** The email addresses in an uploaded CSV that hasn't been imported yet. */
+  fileEmails(batchId: string): Promise<string[]>;
 }
 
 export type RunServices = {
@@ -462,6 +545,7 @@ export type RunServices = {
   pipeline: PipelineService;
   outreach: OutreachService;
   partners: PartnersService;
+  journeys: JourneysService;
   drafts: DraftService;
   /** Content, ads, experiments and insights playbooks. */
   content: ContentService;

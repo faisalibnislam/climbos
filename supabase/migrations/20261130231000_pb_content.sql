@@ -17,9 +17,9 @@
 --                      no cap before, it stays: a cap only limits spending.
 --   notification_pref  ad alerts a run turned on: put back as they were.
 --
--- Both changes extend what's there in place, like 20261130180000 does for
--- job kinds, so other playbooks' migrations can add their own kinds and
--- undo branches the same way without replacing these.
+-- The kinds are extended in place (the constraint is read, so kinds other
+-- migrations added are kept), and the undo work runs in a trigger on
+-- playbook_run_items, so undo_playbook_run() itself is unchanged.
 
 do $$
 declare
@@ -48,7 +48,7 @@ end;
 $$;
 
 -- Internal: undoes one item of these kinds. Returns null when it was undone,
--- or why it was kept. Called by undo_playbook_run() (as its owner).
+-- or why it was kept. Called by the trigger below (as its owner).
 create function public.undo_pb_content_item(i public.playbook_run_items)
 returns text
 language plpgsql security definer set search_path = ''
@@ -142,24 +142,30 @@ $$;
 revoke all on function public.undo_pb_content_item(public.playbook_run_items) from public, anon, authenticated;
 grant execute on function public.undo_pb_content_item(public.playbook_run_items) to service_role;
 
--- undo_playbook_run() hands these kinds to undo_pb_content_item().
-do $$
+-- When undo_playbook_run() marks one of these items undone, the trigger does
+-- the work; when the item has to stay, it's marked kept with why.
+-- undo_playbook_run() itself is unchanged (like 20261130230000_pb_journeys.sql).
+create function public.undo_pb_content_item_trigger()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
 declare
-  def text := pg_catalog.pg_get_functiondef('public.undo_playbook_run(uuid)'::regprocedure);
-  anchor text := E'\n    end if;\n    update public.playbook_run_items set state = case when ok';
-  patched text;
+  why text;
 begin
-  if position('undo_pb_content_item' in def) > 0 then
-    return;
+  if old.state <> 'made' or new.state <> 'undone'
+     or old.kind not in ('content_item', 'landing_page', 'experiment', 'ad_spend_cap', 'notification_pref')
+     or old.ref !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+    return new;
   end if;
-  patched := replace(def, anchor,
-    E'\n    elsif i.kind in (''content_item'', ''landing_page'', ''experiment'', ''ad_spend_cap'', ''notification_pref'') then'
-    || E'\n      why := public.undo_pb_content_item(i);'
-    || E'\n      ok := why is null;'
-    || anchor);
-  if patched = def then
-    raise exception 'undo_playbook_run() no longer ends its branches as expected; update this migration.';
+  why := public.undo_pb_content_item(old);
+  if why is not null then
+    new.state := 'kept';
+    new.note := left(why, 300);
   end if;
-  execute patched;
+  return new;
 end;
 $$;
+create trigger playbook_run_items_undo_content before update of state on public.playbook_run_items
+  for each row execute function public.undo_pb_content_item_trigger();
+
+revoke all on function public.undo_pb_content_item_trigger() from public, anon, authenticated;
