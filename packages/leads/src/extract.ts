@@ -270,14 +270,34 @@ const NOT_NAME_WORDS = new Set(
     "staff people practice clinic office news blog privacy policy terms cookies menu call email phone address location " +
     "locations view all profile join careers jobs story history mission values testimonials reviews gallery pricing " +
     "appointments appointment treatments treatment new patients patient dental care company limited ltd llc inc group " +
-    "street road lane avenue house floor suite london manchester sydney toronto york management leadership board directors"
+    "street road lane avenue house floor suite london manchester sydney toronto york management leadership board directors " +
+    // Job-title words: "Senior Advisor", "Vice President", "Chief Financial Officer" are titles, not names.
+    "chief officer president vice director manager advisor adviser founder co-founder cofounder ceo cfo coo cto cmo cio " +
+    "chairman chairwoman chairperson executive senior junior associate partner principal consultant engineer specialist " +
+    "coordinator assistant administrator analyst representative supervisor secretary treasurer trustee " +
+    // Section and service headings that read like two capitalised words: "Data Centers", "Public Sector".
+    "public private sector data center centers centre centres building buildings energy solutions industries industrial " +
+    "commercial residential results insights resources expertise ventures strategy audits engineering financing " +
+    "implementation certifications reporting compliance newsroom products product features platform pricing support " +
+    "development marketing sales operations finance consulting design digital media technology technologies software"
   ).split(" "),
 );
 
-const NAME_RE = /^(?:(?:Dr|Mr|Mrs|Ms|Miss|Mx|Prof)\.?\s+)?\p{Lu}[\p{Ll}'’-]+(?:\s+(?:\p{Lu}\.\s+)?(?:(?:van|von|de|da|del|der|den|di|le|la|du|bin|al|el)\s+)*\p{Lu}[\p{Ll}'’-]+){1,3}$/u;
+/** One name word: "Jane", "O’Shea", "McDonald", "SanDoval", "Ramos-Ruiz". */
+const NAME_WORD = "\\p{Lu}(?:['’]\\p{Lu})?[\\p{Ll}'’-]+(?:\\p{Lu}[\\p{Ll}'’-]+)?";
+const NAME_RE = new RegExp(
+  `^(?:(?:Dr|Mr|Mrs|Ms|Miss|Mx|Prof)\\.?\\s+)?${NAME_WORD}(?:\\s+(?:\\p{Lu}\\.\\s+)?(?:(?:van|von|de|da|del|der|den|di|le|la|du|bin|al|el)\\s+)*${NAME_WORD}){1,3}(?:,?\\s+(?:Jr|Sr)\\.?|\\s+(?:II|III|IV))?$`,
+  "u",
+);
+/** Ranks and offices written before a name ("Gov.", "Col.", "Ret. Lt. Gen."): dropped from the name. */
+const RANKS = /^(?:(?:Gov|Sen|Rep|Hon|Col|Gen|Lt|Ret|Capt|Cpt|Maj|Sgt|Adm|Cmdr|Rev|Fr|Sir|Dame|Judge|Amb)\.?\s+)+/;
 
 export function looksLikeName(raw: string): string | null {
-  const s = collapse(raw).replace(/,\s*[A-Z]{2,}(?:[\s,]+[A-Z][A-Za-z()]*)*$/, ""); // "Jane Doe, BDS MSc"
+  const s = collapse(raw)
+    .replace(/\s*\([^)]*\)/g, "") // "Col. Rick Gonder (USA Retired)"
+    .replace(/,\s*(?:[A-Z][A-Za-z.]{1,7})(?:[\s,]+[A-Z][A-Za-z.]{1,7})*$/, "") // "Jane Doe, BDS MSc", "Amir Mortazavi, PhD"
+    .replace(RANKS, "")
+    .trim();
   if (s.length < 4 || s.length > 50) return null;
   if (!NAME_RE.test(s)) return null;
   const words = s.toLowerCase().replace(/[.]/g, "").split(/\s+/);
@@ -353,6 +373,57 @@ function peopleFromCards(root: AnyNode): PagePerson[] {
     out.push({ name, role, email: mails.size === 1 ? [...mails][0]! : null, linkedin: profiles.size === 1 ? [...profiles][0]! : null });
   }
   return out;
+}
+
+/** Words that make a line a job title: "Chief Executive Officer; Co-Founder", "Director, Marketing". */
+const JOB_WORDS =
+  /\b(chief|officer|ceo|cfo|coo|cto|cmo|cio|president|founder|co-?founder|owner|partner|director|manager|head|lead|vp|vice|chair|chairman|chairwoman|chairperson|advisor|adviser|principal|associate|engineer|developer|designer|consultant|analyst|specialist|coordinator|administrator|accountant|attorney|lawyer|counsel|dentist|doctor|physician|surgeon|nurse|hygienist|therapist|architect|agent|broker|realtor|secretary|treasurer|trustee|executive|supervisor|superintendent|dean|professor|lecturer|teacher|editor|producer|chef|stylist|technician|representative|recruiter|assistant|controller|strategist|scientist|researcher|officer|board member)\b/i;
+
+const TEAM_PATH = /(^|\/)(team|our-team|the-team|meet-the-team|meet-us|people|our-people|staff|leadership|leaders|founders?|management|board|about|about-us|who-we-are|our-story|company)(\/|$)/i;
+const TEXT_BLOCK = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "strong", "b", "span", "div", "dt", "dd", "figcaption", "em"]);
+const NAME_TAGS = new Set(["h2", "h3", "h4", "h5", "h6", "strong", "b"]);
+const CHROME = new Set(["nav", "header", "footer", "aside", "form", "button", "select"]);
+
+/**
+ * People laid out without team classes (page builders such as Elementor,
+ * Divi, Wix, Squarespace): a name in a heading, its job title in the next
+ * text block or the one after. Kept only on a team/about-type page with 2+
+ * such pairs, or on any page with 3+, and only when the line reads as a job
+ * title, so ordinary headings never become people.
+ */
+function peopleFromHeadings(root: AnyNode, pageUrl: string): PagePerson[] {
+  const blocks: { text: string; nameish: boolean }[] = [];
+  walk(root, (el, parents) => {
+    if (!TEXT_BLOCK.has(el.name) || CHROME.has(el.name) || parents.some((p) => CHROME.has(p.name) || SKIP_TEXT_TAGS.has(p.name))) return;
+    // A leaf block: no block-level element inside it.
+    if (findDescendants(el, (e) => BLOCK_TAGS.has(e.name) && e.name !== "br").length) return;
+    const text = textOf(el);
+    if (!text || (blocks.length && blocks[blocks.length - 1]!.text === text)) return;
+    blocks.push({ text, nameish: NAME_TAGS.has(el.name) || NAME_CLASS.test(attr(el, "class") ?? "") || parents.slice(-2).some((p) => NAME_TAGS.has(p.name)) });
+  });
+  const out: PagePerson[] = [];
+  for (let i = 0; i < blocks.length; i++) {
+    if (!blocks[i]!.nameish) continue;
+    const name = looksLikeName(blocks[i]!.text);
+    if (!name) continue;
+    for (const next of blocks.slice(i + 1, i + 3)) {
+      if (looksLikeName(next.text)) break; // the next person: this one has no title
+      const role = looksLikeRole(next.text);
+      // A job title is a label, not a sentence ("Chief among our clients are cities." is copy).
+      if (role && JOB_WORDS.test(role) && !/[.!?]$/.test(role) && !/\b(are|is|our|we|you|your|for every)\b/i.test(role)) {
+        out.push({ name, role, email: null, linkedin: null });
+        break;
+      }
+    }
+  }
+  let path = "/";
+  try {
+    path = new URL(pageUrl).pathname;
+  } catch {
+    // keep "/"
+  }
+  const distinct = new Set(out.map((p) => p.name.toLowerCase())).size;
+  return distinct >= (TEAM_PATH.test(path) ? 2 : 3) ? out : [];
 }
 
 // ---------- JSON-LD ----------
@@ -541,7 +612,7 @@ export function extractPage(html: string, pageUrl: string, countryHint: string |
   }
 
   const people = new Map<string, PagePerson>();
-  for (const p of [...ld.people, ...peopleFromCards(doc)]) {
+  for (const p of [...ld.people, ...peopleFromCards(doc), ...peopleFromHeadings(doc, pageUrl)]) {
     const key = p.name.toLowerCase();
     const prev = people.get(key);
     people.set(key, prev ? { name: prev.name, role: prev.role ?? p.role, email: prev.email ?? p.email, linkedin: prev.linkedin ?? p.linkedin } : p);

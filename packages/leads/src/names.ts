@@ -2,7 +2,12 @@
 
 import { normaliseNamePart } from "./emails";
 
-const TITLES = new Set(["dr", "mr", "mrs", "ms", "miss", "mx", "prof", "professor", "sir", "dame", "rev"]);
+const TITLES = new Set([
+  "dr", "mr", "mrs", "ms", "miss", "mx", "prof", "professor", "sir", "dame", "rev",
+  "gov", "sen", "rep", "hon", "col", "gen", "lt", "ret", "capt", "cpt", "maj", "sgt", "adm", "cmdr", "fr", "judge", "amb",
+]);
+/** Generational suffixes: never a last name. */
+const SUFFIXES = new Set(["jr", "sr", "ii", "iii", "iv"]);
 
 export type PersonName = {
   /** As shown, without titles or letters after the name. */
@@ -14,8 +19,9 @@ export type PersonName = {
 
 /** "Dr Sarah O'Neill, BDS" -> { display: "Sarah O'Neill", first: "Sarah", last: "O'Neill" }. */
 export function splitName(raw: string): PersonName | null {
-  const noLetters = raw.replace(/,.*$/, "").replace(/\s+/g, " ").trim();
+  const noLetters = raw.replace(/\s*\([^)]*\)/g, "").replace(/,\s*(jr|sr)\.?\b/i, "").replace(/,.*$/, "").replace(/\s+/g, " ").trim();
   const words = noLetters.split(" ").filter((w) => w && !TITLES.has(w.toLowerCase().replace(/\.$/, "")));
+  while (words.length > 1 && SUFFIXES.has(words[words.length - 1]!.toLowerCase().replace(/\.$/, ""))) words.pop();
   // Drop middle initials like "J." so they don't become a last name.
   const kept = words.filter((w, i) => i === 0 || i === words.length - 1 || !/^\p{Lu}\.?$/u.test(w));
   if (!kept.length || !normaliseNamePart(kept[0]!)) return null;
