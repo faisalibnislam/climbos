@@ -12,6 +12,7 @@
 import type { z } from "zod";
 import type { Company } from "@climbos/leads";
 import type { ScoreProfile } from "@climbos/leads/score";
+import type { AdsPlanData, AdsService, ContentService, CopyService, ExperimentsPlanData, ExperimentsService, InsightsPlanData, InsightsService } from "./content-types";
 
 // ---------------------------------------------------------------------------
 // Runs
@@ -57,7 +58,21 @@ export type InputKind =
 
 export type InputOption = { value: string; label: string; detail?: string };
 
-export type ConnectionProvider = "gmail" | "outlook" | "shopify" | "search_console";
+export type ConnectionProvider =
+  | "gmail"
+  | "outlook"
+  | "shopify"
+  | "search_console"
+  // Content, ads and insights playbooks: Livoform, ad accounts and social accounts (connections.provider).
+  | "livoform"
+  | "meta_ads"
+  | "google_ads"
+  | "social_linkedin"
+  | "social_x"
+  | "social_facebook"
+  | "social_instagram"
+  | "social_threads"
+  | "social_bluesky";
 
 export type InputRow = { id: string; label: string; detail?: string };
 
@@ -126,7 +141,15 @@ export type PlanFacts = {
   recommendation: { title: string; why: string; steps: string[]; question: string | null } | null;
   /** The latest website audit's top fixes. */
   auditItems: { title: string; why: string }[];
-  counts: { companies: number; contactsWithEmail: number; openDeals: number };
+  counts: {
+    companies: number;
+    contactsWithEmail: number;
+    openDeals: number;
+    /** Feedback in Customer insights (content and insights playbooks). */
+    feedback?: number;
+    /** climbOS landing pages (experiments playbook). */
+    landingPages?: number;
+  };
 };
 
 export type DealSummary = {
@@ -162,6 +185,10 @@ export interface PlanData {
   prospects(limit: number): Promise<ProspectSummary[]>;
   /** Won deals: current clients. */
   clients(limit: number): Promise<DealSummary[]>;
+  /** Customer insights, ads and landing pages (content, ads, experiments and insights playbooks). */
+  insights?: InsightsPlanData;
+  ads?: AdsPlanData;
+  experiments?: ExperimentsPlanData;
 }
 
 export type PlanContext = { facts: PlanFacts; data: PlanData; now: Date };
@@ -215,7 +242,13 @@ export type ItemKind =
   | "referral_link"
   | "merge"
   | "fix_brief"
-  | "note";
+  | "note"
+  // Content, ads, experiments and insights playbooks.
+  | "content_item"
+  | "landing_page"
+  | "experiment"
+  | "ad_spend_cap"
+  | "notification_pref";
 
 export type NewItem = {
   kind: ItemKind;
@@ -239,7 +272,9 @@ export type FixBrief = {
   title: string;
   /** One sentence: why this matters. */
   summary: string;
-  items: { what: string; where: string; why: string; snippet?: string; language?: string }[];
+  items: { what: string; where: string; why: string; snippet?: string; language?: string; /** A path under /app/<slug>. */ href?: string }[];
+  /** fix (the default): a change for the web person. copy: ready-to-copy text, a Copy button per item. report: something to read. */
+  kind?: "fix" | "copy" | "report";
 };
 
 export type ActionResult<O> = {
@@ -426,6 +461,12 @@ export type RunServices = {
   outreach: OutreachService;
   partners: PartnersService;
   drafts: DraftService;
+  /** Content, ads, experiments and insights playbooks. */
+  content: ContentService;
+  insights: InsightsService;
+  ads: AdsService;
+  experiments: ExperimentsService;
+  copy: CopyService;
   /** Who the business is (for emails). */
   sender(): Promise<DraftInput["sender"]>;
 };
