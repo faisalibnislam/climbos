@@ -14,4 +14,6 @@ regexes = [
   '''-----BEGIN PRIVATE KEY-----( hidden)?"''',
   # Length checks on a browser push subscription's keys, not a key value.
   '''p256dh\.length''',
+  # A fixed idempotency UUID in tests/outreach_engine.test.ts (the reply's send key), not a secret.
+  '''6a1f7a4e-5b52-4c58-9a2f-0d6e1b3c9f00''',
 ]
