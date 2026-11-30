@@ -8,6 +8,7 @@
 // Data is (c) OpenStreetMap contributors, available under the ODbL. Any page
 // that shows these results must show OSM_ATTRIBUTION.
 
+import { flagFromOsmTags } from "./prospect-flags";
 import { BOT_USER_AGENT, safeFetch, type FetchLike } from "./http";
 import type { Company } from "./types";
 
@@ -423,10 +424,12 @@ function elementToCompany(el: OverpassElement, countryFallback: string | null): 
   const lon = el.lon ?? el.center?.lon ?? null;
   const phone = (t.phone ?? t["contact:phone"] ?? t["contact:mobile"])?.split(";")[0]?.trim() || null;
   const email = (t.email ?? t["contact:email"])?.split(";")[0]?.trim().toLowerCase() || null;
+  const domain = domainFromUrl(website);
+  const prospectFlag = flagFromOsmTags(t, name, domain);
   return {
     name,
     website,
-    domain: domainFromUrl(website),
+    domain,
     phone,
     email,
     address,
@@ -436,6 +439,7 @@ function elementToCompany(el: OverpassElement, countryFallback: string | null): 
     lat,
     lon,
     category: categoryFromTags(t),
+    ...(prospectFlag ? { prospectFlag } : {}),
     source: {
       kind: "openstreetmap",
       id: `${el.type}/${el.id}`,

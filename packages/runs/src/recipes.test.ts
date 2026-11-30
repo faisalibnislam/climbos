@@ -90,6 +90,21 @@ describe("build-nearby-business-list", () => {
     expect(r.state.steps[3]!.summary).toBe("Added 2 companies to the pipeline.");
   });
 
+  it("leaves chains' branches and public bodies out of the list, and says so", async () => {
+    const { world, services, store } = fakeWorld();
+    world.search = (c, p) => [
+      company("Rivera Freight", { category: c, city: p }),
+      company("United States Postal Service", { category: c, city: p, prospectFlag: { kind: "public", reason: "A public body, not a business" } }),
+      company("FedEx Office", { category: c, city: p, prospectFlag: { kind: "chain", reason: "A branch of FedEx Office" } }),
+      company("Lone Star Haulers", { category: c, city: p }),
+    ];
+    const params = recipe.params.parse({ kinds: ["logistics company"], places: ["Dallas"], total: 20, keep: 10, enrich: 0, pipeline: 0, listName: "Freight" });
+    const r = await executeRun(recipe, params, RUN, null, { services, store });
+    expect(r.status).toBe("done");
+    expect([...world.companies.values()].map((c) => c.name).sort()).toEqual(["Lone Star Haulers", "Rivera Freight"]);
+    expect(r.state.steps[0]!.summary).toBe("Found 2 businesses in 1 search. Left out 2 chain branches and public bodies.");
+  });
+
   it("weekly repeats skip companies already in leads and reuse the list", async () => {
     const { world, services, store } = fakeWorld();
     const params = recipe.params.parse({ kinds: ["dentist"], places: ["Austin"], total: 10, keep: 10, enrich: 0, pipeline: 0, listName: "Dentists" });

@@ -190,3 +190,5 @@ export {
   type FormDWindow,
   type FundedCompany,
 } from "./form-d";
+
+export { flagProspects, publicFlag, flagFromOsmTags, flagFromOverture, isLikelyProspect, CHAIN_REPEAT } from "./prospect-flags";

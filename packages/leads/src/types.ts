@@ -1,3 +1,6 @@
+/** Why a found business is probably not a prospect: a big chain's branch, or a public body. */
+export type ProspectFlag = { kind: "chain" | "public"; reason: string };
+
 export type Company = {
   name: string;
   website: string | null;
@@ -11,6 +14,8 @@ export type Company = {
   lat: number | null;
   lon: number | null;
   category: string | null;
+  /** Set on a chain's branch or a public body: ranked last, tagged, left out of shortlists. */
+  prospectFlag?: ProspectFlag | null;
   source:
     | { kind: "openstreetmap"; id: string; url: string }
     | { kind: "overture"; id: string; url: string }

@@ -14,6 +14,7 @@
 // it is ODbL. Any page showing these results must show OVERTURE_ATTRIBUTION.
 // https://docs.overturemaps.org/attribution/
 
+import { flagFromOverture } from "./prospect-flags";
 import { BOT_USER_AGENT, safeFetch, type FetchLike } from "./http";
 import { CATEGORY_TAGS, categoryKey, domainFromUrl, type Bbox } from "./osm";
 import type { Company } from "./types";
@@ -233,6 +234,7 @@ export function buildOvertureQuery(files: readonly string[], box: Bbox, match: O
   addresses[1].country AS country,
   bbox.ymin AS lat, bbox.xmin AS lon,
   coalesce(basic_category, taxonomy."primary") AS category,
+  brand.names."primary" AS brand, brand.wikidata AS brand_wikidata,
   confidence
 FROM read_parquet([${files.map(sqlString).join(", ")}])
 WHERE bbox.xmin >= ${num(w)} AND bbox.xmax <= ${num(e)} AND bbox.ymin >= ${num(s)} AND bbox.ymax <= ${num(n)}
@@ -258,6 +260,9 @@ export type OvertureRow = {
   lat: number | null;
   lon: number | null;
   category: string | null;
+  /** The chain this place belongs to, when Overture knows it. */
+  brand?: string | null;
+  brand_wikidata?: string | null;
   confidence: number | null;
 };
 
@@ -291,10 +296,12 @@ export function overtureRowToCompany(row: OvertureRow): Company | null {
   const postcode = clean(row.postcode, 20);
   const email = clean(row.email, 254)?.toLowerCase() ?? null;
   const country = clean(row.country, 2)?.toUpperCase() ?? null;
+  const domain = domainFromUrl(site);
+  const prospectFlag = flagFromOverture({ brand: clean(row.brand, 120), brand_wikidata: clean(row.brand_wikidata, 20), category: clean(row.category, 80) }, name, domain);
   return {
     name,
     website: site,
-    domain: domainFromUrl(site),
+    domain,
     phone: clean(row.phone, 40),
     email: email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null,
     address: [street, city, postcode].filter(Boolean).join(", ") || null,
@@ -304,6 +311,7 @@ export function overtureRowToCompany(row: OvertureRow): Company | null {
     lat,
     lon,
     category: clean(row.category, 80),
+    ...(prospectFlag ? { prospectFlag } : {}),
     source: {
       kind: "overture",
       id,

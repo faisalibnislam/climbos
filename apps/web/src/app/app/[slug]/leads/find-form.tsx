@@ -8,7 +8,7 @@ import { addCompanies, searchBusinesses, type FoundState } from "@/app/leads-act
 import type { FormState } from "@/app/actions";
 import { useActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
-import { Banner, Button, Checkbox, EmptyState, ErrorText, Field, Section, buttonClass, inputClass } from "@/components/ui";
+import { Banner, Button, Checkbox, EmptyState, ErrorText, Field, Pill, Section, Tooltip, buttonClass, inputClass } from "@/components/ui";
 import { IconCheck, IconCoins, IconGlobe, IconInbox, IconSearch, IconTarget, IconUsers } from "@/components/icons";
 import { useJobRequest, type JobProgress } from "@/lib/use-job-request";
 import { JobProgressPanel, PendingProgress } from "@/components/progress";
@@ -181,7 +181,14 @@ export function FindForm({ model, fundingReady = false, directory = false }: { m
                   <label className={`flex cursor-pointer items-center gap-3 border-b border-line px-4 py-2.5 hover:bg-hover ${picked.has(i) ? "bg-lime-soft/60" : ""}`}>
                     <Checkbox name="company" value={JSON.stringify(c)} checked={picked.has(i)} onCheckedChange={() => toggle(i)} aria-label={`Select ${c.name}`} />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-ui font-medium">{c.name}</p>
+                      <p className="flex min-w-0 items-center gap-1.5 text-ui font-medium">
+                        <span className="truncate">{c.name}</span>
+                        {c.prospectFlag ? (
+                          <Tooltip content={`${c.prospectFlag.reason}. Ranked last and left out of Make it happen lists.`}>
+                            <Pill>{c.prospectFlag.kind === "chain" ? "Chain" : "Public body"}</Pill>
+                          </Tooltip>
+                        ) : null}
+                      </p>
                       <p className="truncate text-meta text-fg-2">{[c.category, c.address ?? c.city, licensedOn(c)].filter(Boolean).join(" · ")}</p>
                     </div>
                     {c.website ? (

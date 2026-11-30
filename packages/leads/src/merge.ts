@@ -3,6 +3,7 @@
 // found twice is kept once, with the record that has a website preferred and
 // its gaps filled from the other.
 
+import { flagProspects } from "./prospect-flags";
 import { boxIndex, shareBetweenBoxes, type Bbox } from "./osm";
 import type { Company } from "./types";
 
@@ -87,6 +88,8 @@ export function combine(a: Company, b: Company): Company {
   for (const k of ["website", "domain", "phone", "email", "address", "city", "postcode", "country", "lat", "lon", "category"] as const) {
     if (out[k] === null && other[k] !== null) (out as Record<string, unknown>)[k] = other[k];
   }
+  // A chain or public-body flag from either record sticks (map data knows brands, registers don't).
+  if (!out.prospectFlag && other.prospectFlag) out.prospectFlag = other.prospectFlag;
   return out;
 }
 
@@ -133,12 +136,13 @@ export function mergeCompanies(
     const city = c.city.toLowerCase();
     return areas.findIndex((a) => a.toLowerCase() === city);
   };
-  for (const c of merged) {
+  for (const c of flagProspects(merged)) {
     const i = cityBox(c);
     byBox[i >= 0 && i < byBox.length ? i : boxIndex(boxes, c.lat, c.lon)]!.push(c);
   }
-  // Stable: records with a website (or from a register) first, otherwise the interleaved order.
-  const rank = (c: Company) => (c.website || fromRegister(c) ? 0 : 1);
+  // Stable: records with a website (or from a register) first, chains' branches and
+  // public bodies last, otherwise the interleaved order.
+  const rank = (c: Company) => (c.prospectFlag ? 2 : c.website || fromRegister(c) ? 0 : 1);
   for (const b of byBox) b.sort((x, y) => rank(x) - rank(y));
   return shareBetweenBoxes(byBox, limit);
 }

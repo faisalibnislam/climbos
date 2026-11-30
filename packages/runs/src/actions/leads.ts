@@ -85,13 +85,19 @@ export const find = defineAction({
       const known = await ctx.services.leads.existing(candidates.map((c) => ({ domain: c.company.domain, name: c.company.name })));
       candidates = candidates.filter((_, i) => !known[i]);
     }
+    // A big chain's branch or a public body (a post office, a council) isn't a
+    // prospect for a shortlist: decisions are made elsewhere. Find tags them.
+    const skipped = candidates.filter((c) => c.company.prospectFlag).length;
+    candidates = candidates.filter((c) => !c.company.prospectFlag);
     // Best fit first; with equal scores, the ones with more ways to reach them.
     const reach = (c: Company) => (c.website ? 1 : 0) + (c.email ? 1 : 0) + (c.phone ? 1 : 0);
     candidates.sort((a, b) => b.score - a.score || reach(b.company) - reach(a.company) || a.company.name.localeCompare(b.company.name));
     candidates = candidates.slice(0, p.max);
     return {
       output: { candidates, searches: n, notices: [...new Set(notices)].slice(0, 3) },
-      summary: `Found ${plural(candidates.length, "business", "businesses")}${p.onlyNew ? " not already in your leads" : ""} in ${plural(n, "search", "searches")}.`,
+      summary:
+        `Found ${plural(candidates.length, "business", "businesses")}${p.onlyNew ? " not already in your leads" : ""} in ${plural(n, "search", "searches")}.` +
+        (skipped ? ` Left out ${plural(skipped, "chain branch or public body", "chain branches and public bodies")}.` : ""),
     };
   },
 });
