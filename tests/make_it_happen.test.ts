@@ -295,6 +295,27 @@ describe("undo", () => {
     await q(svc, "insert into public.playbook_run_items (workspace_id, run_id, kind, ref, label, undo, reversible) values ($1, $2, $3, $4, $5, $6::jsonb, $7)", [ws, run, kind, ref, `${kind} ${ref}`, JSON.stringify(extra.undo ?? {}), extra.reversible ?? true]);
   }
 
+  it("keeps a person a journey has already emailed, and still removes one whose only journey message was skipped", async () => {
+    const rec = await recommendation();
+    const id = await running({ credits: 0, ai_credits: 0 }, rec);
+    const emailed = (await one<{ id: string }>({ userId: editor }, "insert into public.contacts (workspace_id, full_name, email) values ($1, 'Bea', 'bea@made.example') returning id", [ws])).id;
+    const skipped = (await one<{ id: string }>({ userId: editor }, "insert into public.contacts (workspace_id, full_name, email) values ($1, 'Cal', 'cal@made.example') returning id", [ws])).id;
+    const receipt = (contact: string, to: string, status: string) =>
+      q(svc, "insert into public.message_receipts (workspace_id, contact_id, channel, to_address, idempotency_key, status, reason) values ($1, $2, 'email', $3, $4, $5, $6)", [ws, contact, to, randomBytes(32).toString("hex"), status, status === "skipped" ? "No consent." : null]);
+    await receipt(emailed, "bea@made.example", "sent");
+    await receipt(skipped, "cal@made.example", "skipped");
+    await made(id, "contact", emailed);
+    await made(id, "contact", skipped);
+    await q(svc, "select public.finish_playbook_run($1, 'done', '{}'::jsonb)", [id]);
+
+    const r = await one<{ r: { undone: number; kept: number } }>({ userId: editor }, "select public.undo_playbook_run($1) as r", [id]);
+    expect(r.r).toEqual({ undone: 1, kept: 1 });
+    expect(await q(svc, "select 1 from public.contacts where id = $1", [emailed])).toHaveLength(1);
+    expect(await q(svc, "select 1 from public.contacts where id = $1", [skipped])).toHaveLength(0);
+    const note = await one<{ note: string; state: string }>(svc, "select note, state from public.playbook_run_items where run_id = $1 and ref = $2", [id, emailed]);
+    expect(note).toEqual({ state: "kept", note: "Kept: a journey has already emailed them." });
+  });
+
   it("removes lists, companies, people, cards, drafts, partners and codes; keeps what was sent, merged or used", async () => {
     const rec = await recommendation();
     const id = await running({ credits: 0, ai_credits: 0 }, rec);
