@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The climbOS app (Tauri shell): hardened runtime with no exceptions. WebKit runs its JavaScript in Apple's own
+  processes, Sparkle.framework is signed by our team, and the engine is a separate process (node.entitlements).
+  Developer ID only, no App Sandbox (docs/Plan.md 10.4a).
+-->
+<plist version="1.0">
+<dict>
+</dict>
+</plist>

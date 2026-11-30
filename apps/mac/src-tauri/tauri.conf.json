@@ -36,8 +36,13 @@
       "../dist-web/": "dist-web/",
       "../migrations/": "migrations/"
     },
+    "externalBin": ["binaries/node"],
     "macOS": {
-      "minimumSystemVersion": "26.0"
+      "minimumSystemVersion": "26.0",
+      "frameworks": ["../vendor/Sparkle/Sparkle.framework"],
+      "entitlements": "entitlements/climbOS.entitlements",
+      "hardenedRuntime": true,
+      "signingIdentity": null
     }
   }
 }
