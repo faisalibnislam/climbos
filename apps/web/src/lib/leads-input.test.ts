@@ -45,6 +45,21 @@ describe("cleanPickedCompanies", () => {
     expect(cleanPickedCompanies([company({ source: { ...good, url: "https://evil.example/" } })])[0]!.source).toEqual({ kind: "manual" });
     expect(cleanPickedCompanies([company({ source: { ...good, id: "../x" } })])[0]!.source).toEqual({ kind: "manual" });
   });
+
+  it("keeps NPI sources that link their own registry page", () => {
+    const good = { kind: "npi", id: "1154494250", url: "https://npiregistry.cms.hhs.gov/provider-view/1154494250" };
+    expect(cleanPickedCompanies([company({ source: good })])[0]!.source).toEqual(good);
+    expect(cleanPickedCompanies([company({ source: { ...good, url: "https://npiregistry.cms.hhs.gov/provider-view/1" } })])[0]!.source).toEqual({ kind: "manual" });
+    expect(cleanPickedCompanies([company({ source: { ...good, id: "12345" } })])[0]!.source).toEqual({ kind: "manual" });
+  });
+
+  it("keeps licence sources that link a configured dataset, with a valid issue date only", () => {
+    const good = { kind: "licence", id: "chicago/3104563", url: "https://data.cityofchicago.org/d/uupf-x98q", issued: "2026-11-27" };
+    expect(cleanPickedCompanies([company({ source: good })])[0]!.source).toEqual(good);
+    expect(cleanPickedCompanies([company({ source: { ...good, issued: "<b>" } })])[0]!.source).toEqual({ ...good, issued: null });
+    expect(cleanPickedCompanies([company({ source: { ...good, url: "https://evil.example/d/uupf-x98q" } })])[0]!.source).toEqual({ kind: "manual" });
+    expect(cleanPickedCompanies([company({ source: { ...good, id: "../../x" } })])[0]!.source).toEqual({ kind: "manual" });
+  });
 });
 
 describe("SEC Form D sources", () => {

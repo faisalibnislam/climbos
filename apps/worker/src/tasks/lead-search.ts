@@ -1,5 +1,6 @@
 // lead_search: finds local businesses on OpenStreetMap and Overture Maps
-// Places (see ../lead-sources.ts) and caches the answer by (category, place)
+// Places, plus web search, the US NPI registry and city licence data when they
+// apply (see ../lead-sources.ts), and caches the answer by (category, place)
 // for 7 days, so the web app can enqueue a search and
 // poll, instead of waiting 20–45 seconds on public Overpass servers.
 // Payload (on the job request): { category, place }.

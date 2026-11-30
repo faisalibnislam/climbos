@@ -1,4 +1,4 @@
-import type { Company } from "@climbos/leads";
+import { isLicenceDatasetUrl, type Company } from "@climbos/leads";
 
 // Checks the companies a browser posts back from the search results before they
 // are saved: the page sends them as JSON, so nothing in them can be trusted.
@@ -56,6 +56,18 @@ function source(v: unknown): Company["source"] {
       const url = `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${id.replace(/-/g, "")}/${id}-index.htm`;
       return { kind: "sec_form_d", id, url, cik, filed };
     }
+  }
+  if (s.kind === "npi") {
+    const id = str(s.id, 10);
+    const url = httpUrl(s.url);
+    if (id && /^\d{10}$/.test(id) && url === `https://npiregistry.cms.hhs.gov/provider-view/${id}`) return { kind: "npi", id, url };
+  }
+  if (s.kind === "licence") {
+    const id = str(s.id, 120);
+    const url = httpUrl(s.url);
+    const issued = str(s.issued, 10);
+    if (id && /^[a-z-]+\/[A-Za-z0-9._:-]{1,100}$/.test(id) && url && isLicenceDatasetUrl(url))
+      return { kind: "licence", id, url, issued: issued && /^\d{4}-\d{2}-\d{2}$/.test(issued) ? issued : null };
   }
   if (s.kind === "website" || s.kind === "web") {
     const url = httpUrl(s.url);
