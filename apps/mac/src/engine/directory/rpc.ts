@@ -6,9 +6,16 @@ import { basename, join } from "node:path";
 import type { DuckDBValue } from "@duckdb/node-api";
 import type { LocalPg, Tx } from "../local-supabase/pg";
 import { RestError, type RpcCaller, type RpcOverride } from "../local-supabase/rest";
-import { rows } from "./duck";
-import { previewSource } from "./sources";
+import { checkReadQuery, ENGINE_LABEL, connectionLabel, listTables, validateConnection, type DbConnections } from "./databases";
+import { lit, rows } from "./duck";
+import { previewDatabase, previewSource, SourceError, type Preview, type SourcePayload } from "./sources";
 import type { DirectoryStore } from "./store";
+import { countryCode, DIRECTORY_FIELDS, domainFrom, normaliseEmail, normaliseLinkedIn, normalisePhone, normaliseWebsite } from "@climbos/leads/directory";
+import { INDEXES, normaliseKeySql, type IndexName } from "./keys";
+import { stampKeys } from "./links";
+import { MERGE_FIELDS, COMPANY_FIELDS, DEFAULT_TRUST } from "./model";
+import { searchOverrides, type AddMatchingTask } from "./search";
+import { personKey, type DirectoryModel } from "./merged";
 
 // The Directory's RPCs in the Mac app (supabase/migrations/20261130140000_directory.sql),
 // answered from the Parquet files with the same JSON as the SQL functions so
@@ -20,19 +27,26 @@ import type { DirectoryStore } from "./store";
 // Adding people still runs public.directory_add_to_leads() itself, after the
 // chosen people are copied from Parquet into its table.
 //
-// Plus the Mac app's own calls for importing a file on this computer:
-// climbos_directory_pick_file, climbos_directory_preview,
-// climbos_directory_import_local and climbos_directory_jobs.
+// Plus the Mac app's own calls for importing a file on this computer or a
+// live database: climbos_directory_pick_file, climbos_directory_preview,
+// climbos_directory_import_local, climbos_directory_jobs and
+// climbos_directory_db_connections|db_connect|db_forget. Deleting a dataset
+// queues a directory_delete job (delete-job.ts) instead of rewriting the
+// directory inside the request.
 
 export type DirectoryRpcDeps = {
   pg: LocalPg;
   store: DirectoryStore;
+  /** The merged-record layers (Plan 10.17); without it only the people files are used. */
+  model?: DirectoryModel | null;
   /** Opens the system's file chooser; null when cancelled. */
   pickFile?: () => Promise<string | null>;
+  /** Saved live-database connections (passwords in the Keychain). */
+  connections?: DbConnections;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TARGETS = new Set(["full_name", "first_name", "last_name", "email", "company", "website", "domain", "title", "phone", "linkedin", "city", "state", "country", "extra", "ignore"]);
+const TARGETS = new Set<string>([...DIRECTORY_FIELDS, "extra", "ignore"]);
 
 const str = (v: unknown, max = 200): string | null => {
   if (v === null || v === undefined) return null;
@@ -60,6 +74,11 @@ type Person = {
 const maskEmail = (e: string | null) => (!e || e.indexOf("@") < 1 ? null : `${e[0]}•••@${e.split("@")[1]}`);
 
 export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOverride> {
+  return directoryRpc(deps).rpc;
+}
+
+/** The overrides, plus the add-matching job they queue (run by the engine's job queue). */
+export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOverride>; addMatchingTask: AddMatchingTask } {
   const { pg, store } = deps;
 
   const asCaller = <T>(caller: RpcCaller, fn: (tx: Tx) => Promise<T>) => pg.as(caller.role, caller.claims, fn);
@@ -264,7 +283,16 @@ export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOv
         }
       });
     }
-    return asCaller(caller, async (tx) => (await tx.query<{ v: unknown }>("select public.directory_add_to_leads($1::uuid, $2::bigint[]) as v", [ws, `{${ids.join(",")}}`])).rows[0]!.v);
+    const out = await asCaller(caller, async (tx) => (await tx.query<{ v: unknown }>("select public.directory_add_to_leads($1::uuid, $2::bigint[]) as v", [ws, `{${ids.join(",")}}`])).rows[0]!.v);
+    // The contacts stay linked to the merged record by its stable key too (links.ts).
+    if (canEdit && ids.length && ids.length <= 100) {
+      const people = await duckRows<{ id: number; email: string | null; linkedin_url: string | null }>(
+        `select id, email, linkedin_url from ${store.visibleSql()} where id in (${ids.map(() => "?").join(", ")})`,
+        ids,
+      );
+      await stampKeys(pg.db, ws as string, people.flatMap((p) => (personKey(p) ? [{ id: p.id, key: personKey(p)! }] : [])));
+    }
+    return out;
   };
 
   // ------------------------------------------------------------ staff
@@ -290,13 +318,26 @@ export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOv
   const deleteDataset: RpcOverride = async (a, caller) => {
     await requireAdmin(caller, true);
     const id = typeof a.dataset_in === "string" && UUID.test(a.dataset_in) ? a.dataset_in : null;
-    if (!id || !(await pg.db.query("select 1 from public.directory_datasets where id = $1", [id])).rows.length) throw new RestError(404, "P0002", "Dataset not found.");
-    const running = await pg.db.query("select 1 from public.directory_jobs where dataset_id = $1 and status in ('queued', 'running')", [id]);
+    const ds = id ? (await pg.db.query<{ name: string }>("select name from public.directory_datasets where id = $1", [id])).rows[0] : undefined;
+    if (!id || !ds) throw new RestError(404, "P0002", "Dataset not found.");
+    const running = await pg.db.query("select 1 from public.directory_jobs where dataset_id = $1 and kind = 'directory_import' and status in ('queued', 'running')", [id]);
     if (running.rows.length) throw new RestError(400, "P0001", "This dataset is importing. Stop the import first.");
-    const counts = await store.deleteDataset(id);
-    const r = await asCaller(caller, async (tx) => (await tx.query<{ v: { file_path: string | null } }>("select public.admin_directory_delete_dataset($1::uuid) as v", [id])).rows[0]!.v);
-    rmSync(join(store.root, "rejects", `${id}.csv`), { force: true });
-    return { file_path: r.file_path, people_removed: counts.removed, people_kept: counts.kept };
+    const already = (await pg.db.query<{ id: string }>("select id from public.directory_jobs where dataset_id = $1 and kind = 'directory_delete' and status in ('queued', 'running')", [id])).rows[0];
+    if (already) return { file_path: null, people_removed: 0, people_kept: 0, job_id: already.id, queued: true };
+    // Rewriting the directory without the dataset can take minutes at 300M people: it runs as a job with its own progress bar.
+    return asChecker(caller, async (tx) => {
+      const me = (await tx.query<{ me: string }>("select public.require_platform_admin(true) as me")).rows[0]!.me;
+      const job = (
+        await tx.query<{ id: string }>(
+          `insert into public.directory_jobs (kind, dataset_id, requested_by, payload, progress)
+           values ('directory_delete', $1, $2, $3::jsonb, $4::jsonb) returning id`,
+          [id, me, JSON.stringify({ dataset_id: id, dataset_name: ds.name }), JSON.stringify({ stage: "Waiting to start", detail: `Deleting ${ds.name}`, percent: 0 })],
+        )
+      ).rows[0]!.id;
+      await tx.query("select public.write_platform_audit(null, 'admin.directory_dataset_delete_started', 'directory_dataset', $1, $2::jsonb)", [id, JSON.stringify({ job_id: job, name: ds.name })]);
+      await tx.query("select public.dispatch_directory_job($1::uuid)", [job]);
+      return { file_path: null, people_removed: 0, people_kept: 0, job_id: job, queued: true };
+    });
   };
 
   // ------------------------------------------------------------ importing a file on this computer
@@ -316,21 +357,84 @@ export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOv
     return { path };
   };
 
+  const readable = (e: unknown, fallback: string) => {
+    if (e instanceof RestError) return e;
+    return new RestError(400, "22023", e instanceof Error ? e.message : fallback);
+  };
+
+  /** A file's or a database's preview (columns, sample rows, tables). */
+  const previewOf = (a: Record<string, unknown>): Promise<Preview> => {
+    const connection = str(a.connection_id, 60);
+    if (connection) {
+      if (!deps.connections) throw new RestError(400, "P0001", "Database connections aren't available here.");
+      const query = str(a.query, 10_000);
+      if (query) checkReadQuery(query);
+      return previewDatabase(deps.connections, connection, { table: str(a.table, 300), query });
+    }
+    return previewSource(expand(a.path), str(a.table, 300), { duck: store.duck });
+  };
+
   const preview: RpcOverride = async (a, caller) => {
     await requireAdmin(caller);
     try {
-      return await previewSource(expand(a.path), str(a.table, 300));
+      return await previewOf(a);
     } catch (e) {
-      if (e instanceof RestError) throw e;
-      throw new RestError(400, "22023", e instanceof Error ? e.message : "That file can't be read.");
+      throw readable(e, "That file can't be read.");
     }
+  };
+
+  // ------------------------------------------------------------ live databases (read only)
+  const publicConnection = (c: ReturnType<DbConnections["list"]>[number]) => ({ ...c, label: `${ENGINE_LABEL[c.engine]} · ${connectionLabel(c)}` });
+
+  const dbConnections: RpcOverride = async (_a, caller) => {
+    await requireAdmin(caller);
+    return (deps.connections?.list() ?? []).map(publicConnection);
+  };
+
+  const dbConnect: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    const conns = deps.connections;
+    if (!conns) throw new RestError(400, "P0001", "Database connections aren't available here.");
+    try {
+      const input = validateConnection(a);
+      const password = typeof a.password === "string" && a.password !== "" ? a.password.slice(0, 1000) : null;
+      const saved = input.id ? conns.get(input.id) : null;
+      // A new connection, or new details, are tried before anything is saved; the password goes to the Keychain only once it works.
+      const pw = password ?? (saved ? await conns.password(saved.id) : null);
+      if (pw === null) throw new SourceError("Enter the password.");
+      const client = await conns.open({ ...input, id: saved?.id ?? "new", created_at: "" }, pw);
+      let tables;
+      try {
+        tables = await listTables(client);
+      } finally {
+        await client.close().catch(() => {});
+      }
+      const info = await conns.save({ ...input, id: saved?.id }, password);
+      await asChecker(caller, (tx) =>
+        tx.query("select public.write_platform_audit(null, 'admin.directory_db_connected', 'directory_connection', $1, $2::jsonb)", [
+          info.id,
+          JSON.stringify({ engine: info.engine, host: info.host, port: info.port, database: info.database, user: info.user, ssl: info.ssl }),
+        ]),
+      );
+      return { connection: publicConnection(info), tables: tables.map((t) => ({ name: t.label, rows: t.rows })) };
+    } catch (e) {
+      throw readable(e, "Couldn't connect to the database.");
+    }
+  };
+
+  const dbForget: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    const id = str(a.connection_id, 60);
+    if (id && deps.connections?.get(id)) await deps.connections.forget(id);
+    return { ok: true };
   };
 
   const importLocal: RpcOverride = async (a, caller) => {
     await requireAdmin(caller);
     const name = str(a.name, 120);
     if (!name) throw new RestError(400, "22023", "Give the dataset a name.");
-    const path = expand(a.path);
+    const fromDb = !!str(a.connection_id, 60);
+    const path = fromDb ? "" : expand(a.path);
     const mapping = (a.mapping ?? {}) as Record<string, unknown>;
     if (typeof mapping !== "object" || Array.isArray(mapping) || Object.entries(mapping).some(([k, v]) => !/^\d{1,4}$/.test(k) || typeof v !== "string" || !TARGETS.has(v)))
       throw new RestError(400, "22023", "The column mapping is not valid.");
@@ -338,30 +442,42 @@ export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOv
     if (!targets.some((t) => t === "email" || t === "linkedin")) throw new RestError(400, "22023", "Map a column to Email or LinkedIn: people are matched by them.");
     const used = targets.filter((t) => t !== "extra" && t !== "ignore");
     if (new Set(used).size !== used.length) throw new RestError(400, "22023", "Each field can be used for one column only.");
-    const pv = await previewSource(path, str(a.table, 300)).catch((e: unknown) => {
-      throw new RestError(400, "22023", e instanceof Error ? e.message : "That file can't be read.");
+    const pv = await previewOf(a).catch((e: unknown) => {
+      throw readable(e, "That file can't be read.");
     });
-    if (pv.kind !== "csv" && !pv.table) throw new RestError(400, "22023", "Choose which table to import.");
-    const payload = { local_path: path, format: pv.kind, table: pv.table ?? null, encoding: pv.encoding ?? null, delimiter: pv.delimiter ?? null };
+    if (["sql", "sqlite", "pgdump", "xlsx"].includes(pv.kind) && !pv.table) throw new RestError(400, "22023", "Choose which table to import.");
+    if (fromDb && !pv.query && !pv.db_table) throw new RestError(400, "22023", "Choose a table or write a query.");
+    const payload: SourcePayload = fromDb
+      ? { format: pv.kind, connection_id: pv.connection_id, db_table: pv.query ? null : pv.db_table, query: pv.query ?? null, rows_estimate: pv.rows ?? null, table: pv.query ? null : (pv.table ?? null) }
+      : {
+          local_path: path,
+          format: pv.kind,
+          table: pv.table ?? null,
+          encoding: pv.encoding ?? null,
+          delimiter: pv.delimiter ?? null,
+          fields: pv.fields?.slice(0, 300) ?? null,
+          rows_estimate: pv.rows ?? pv.tables?.find((t) => t.name === pv.table)?.rows ?? null,
+        };
+    const what = fromDb ? `${pv.filename} · ${pv.query ? "custom query" : pv.table}` : basename(path);
     return asChecker(caller, async (tx) => {
       const me = (await tx.query<{ me: string }>("select public.require_platform_admin() as me")).rows[0]!.me;
       const ds = (
         await tx.query<{ id: string }>(
           `insert into public.directory_datasets (name, source, licence, filename, file_bytes, headers, mapping, keep_blocked, status, created_by)
            values ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, 'importing', $9) returning id`,
-          [name, str(a.source, 2000), str(a.licence, 2000), basename(path).slice(0, 200), pv.bytes, JSON.stringify(pv.headers.slice(0, 300).map((h) => String(h).slice(0, 100))), JSON.stringify(mapping), a.keep_blocked !== false, me],
+          [name, str(a.source, 2000), str(a.licence, 2000), what.slice(0, 200), pv.bytes, JSON.stringify(pv.headers.slice(0, 300).map((h) => String(h).slice(0, 100))), JSON.stringify(mapping), a.keep_blocked !== false, me],
         )
       ).rows[0]!.id;
       const job = (
         await tx.query<{ id: string }>(
           `insert into public.directory_jobs (kind, dataset_id, requested_by, payload, progress)
            values ('directory_import', $1, $2, $3::jsonb, $4::jsonb) returning id`,
-          [ds, me, JSON.stringify(payload), JSON.stringify({ bytes_total: pv.bytes, stage: "Waiting to start", detail: `${basename(path)} on this computer` })],
+          [ds, me, JSON.stringify(payload), JSON.stringify({ bytes_total: fromDb ? null : pv.bytes, stage: "Waiting to start", detail: fromDb ? what : `${what} on this computer` })],
         )
       ).rows[0]!.id;
       await tx.query("select public.write_platform_audit(null, 'admin.directory_import_started', 'directory_dataset', $1, $2::jsonb)", [
         ds,
-        JSON.stringify({ job_id: job, source: "local_file", filename: basename(path), bytes: pv.bytes, keep_blocked: a.keep_blocked !== false }),
+        JSON.stringify({ job_id: job, source: fromDb ? "local_database" : "local_file", filename: what, format: pv.kind, bytes: pv.bytes, keep_blocked: a.keep_blocked !== false }),
       ]);
       await tx.query("select public.dispatch_directory_job($1::uuid)", [job]);
       return { dataset_id: ds, job_id: job };
@@ -378,7 +494,212 @@ export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOv
     ).rows;
   };
 
-  return new Map<string, RpcOverride>([
+  // ------------------------------------------------------------ merged records (Plan 10.17), staff only
+  const model = deps.model ?? null;
+  const needModel = () => {
+    if (!model) throw new RestError(400, "P0001", "Merged records aren't available here.");
+    return model;
+  };
+
+  const person: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    const id = Number(a.id);
+    if (!Number.isSafeInteger(id) || id < 1) throw new RestError(400, "22023", "Choose a person.");
+    const p = await needModel().person(id);
+    if (!p) throw new RestError(404, "P0002", "That person isn't in the directory.");
+    return p;
+  };
+
+  /** A value for a field, normalised like an import's; null when it isn't valid. */
+  const cleanValue = (field: string, raw: string, country: string | null): string | null => {
+    const t = raw.trim();
+    if (t === "") return "";
+    switch (field) {
+      case "email":
+        return normaliseEmail(t);
+      case "phone":
+        return normalisePhone(t, country);
+      case "linkedin_url":
+        return normaliseLinkedIn(t);
+      case "website":
+        return normaliseWebsite(t);
+      case "company_domain":
+        return domainFrom(t);
+      case "country":
+        return countryCode(t);
+      case "email_status":
+        return ["unverified", "valid", "risky", "invalid"].includes(t) ? t : null;
+      default:
+        return t.slice(0, 300);
+    }
+  };
+
+  const edit: RpcOverride = async (a, caller) => {
+    const me = await requireAdmin(caller);
+    const m = needModel();
+    const id = Number(a.id);
+    const kind = a.kind === "note" ? "note" : "edit";
+    const p = Number.isSafeInteger(id) ? await m.person(id) : null;
+    if (!p) throw new RestError(404, "P0002", "That person isn't in the directory.");
+    const field = kind === "note" ? null : String(a.field ?? "");
+    if (kind === "edit" && !(MERGE_FIELDS as readonly string[]).includes(field!)) throw new RestError(400, "22023", "That field can't be edited.");
+    const value = kind === "note" ? str(a.value, 4000) : cleanValue(field!, String(a.value ?? ""), (p.country as string | null) ?? null);
+    if (value === null) throw new RestError(400, "22023", kind === "note" ? "Write a note." : "That value isn't valid for this field.");
+    if (field === "email" && value === "") throw new RestError(400, "22023", "A person keeps an email address; erase them instead.");
+    const [change] = await m.addChanges([
+      { record_key: p.key as string, person_id: id, kind, field, value, source: "edit", verified: a.verified === true, made_by: me, confidence: 1 },
+    ]);
+    if (kind === "edit") await m.applyPending();
+    return { change_id: change, person: await m.person(id) };
+  };
+
+  const lookup: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    const m = needModel();
+    const q = (a.keys ?? {}) as Record<string, unknown>;
+    const out: Record<string, Record<string, number[]>> = {};
+    const c = await m.connect();
+    try {
+      for (const ix of INDEXES) {
+        const raw = Array.isArray(q[ix]) ? (q[ix] as unknown[]).map(String).slice(0, 10_000) : [];
+        if (!raw.length) continue;
+        // Normalised exactly as the index keys are.
+        const norm = await rows<{ raw: string; k: string | null }>(c, `select raw, ${normaliseKeySql(ix as IndexName, "raw")} as k from (select unnest([${raw.map(lit).join(", ")}]::varchar[]) as raw)`);
+        const hits = await m.indexes.lookup(c, ix as IndexName, norm.flatMap((n) => (n.k ? [n.k] : [])));
+        out[ix] = Object.fromEntries(norm.map((n) => [n.raw, (n.k && hits.get(n.k)) || []]));
+      }
+    } finally {
+      c.closeSync();
+    }
+    return { ready: m.indexes.ready, results: out };
+  };
+
+  const candidates: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    const m = needModel();
+    const lim = Math.min(Math.max(Number(a.lim ?? 50) || 50, 1), 200);
+    const list = (
+      await pg.db.query<{ id: string; record_type: string; a_key: string; b_key: string; a_id: string | null; b_id: string | null; score: number; reasons: string[]; created_at: string }>(
+        `select id, record_type, a_key, b_key, a_id::text, b_id::text, score, reasons, created_at from public.directory_match_candidates
+          where status = 'open' order by score desc, created_at limit $1`,
+        [lim],
+      )
+    ).rows;
+    const total = (await pg.db.query<{ n: number }>("select count(*)::int as n from public.directory_match_candidates where status = 'open'")).rows[0]!.n;
+    const ids = [...new Set(list.flatMap((r) => [r.a_id, r.b_id]).filter((x): x is string => !!x).map(Number))];
+    const people = ids.length
+      ? await duckRows<Record<string, unknown>>(
+          `select id, full_name, title, company_name, company_domain, city, state, country, email, phone, linkedin_url from ${store.visibleSql()} where id in (${ids.join(", ")})`,
+        )
+      : [];
+    const byId = new Map(people.map((p) => [Number(p.id), p]));
+    const companyKeys = list.filter((r) => r.record_type === "company").flatMap((r) => [r.a_key, r.b_key]);
+    const companies = companyKeys.length
+      ? await duckRows<Record<string, unknown>>(`select key, name, domain, website, city, state, country, people from ${m.companies.sql()} where key in (${companyKeys.map(() => "?").join(", ")})`, companyKeys)
+      : [];
+    const byKey = new Map(companies.map((x) => [String(x.key), x]));
+    return {
+      total,
+      candidates: list.map((r) => ({
+        ...r,
+        a: r.record_type === "person" ? (byId.get(Number(r.a_id)) ?? null) : (byKey.get(r.a_key) ?? null),
+        b: r.record_type === "person" ? (byId.get(Number(r.b_id)) ?? null) : (byKey.get(r.b_key) ?? null),
+      })),
+    };
+  };
+
+  const decide: RpcOverride = async (a, caller) => {
+    const me = await requireAdmin(caller);
+    const m = needModel();
+    const id = typeof a.id === "string" && UUID.test(a.id) ? a.id : null;
+    const decision = a.decision === "merge" ? "merge" : a.decision === "separate" ? "separate" : null;
+    if (!id || !decision) throw new RestError(400, "22023", "Choose Merge or Not the same.");
+    const r = (
+      await pg.db.query<{ record_type: "person" | "company"; a_key: string; b_key: string; b_id: string | null }>(
+        "update public.directory_match_candidates set status = $2, decided_by = $3, decided_at = now() where id = $1 and status = 'open' returning record_type, a_key, b_key, b_id::text",
+        [id, decision === "merge" ? "merged" : "separate", me],
+      )
+    ).rows[0];
+    if (!r) throw new RestError(404, "P0002", "That pair was already decided.");
+    await m.addChanges([{ record_type: r.record_type, record_key: r.b_key, person_id: r.b_id ? Number(r.b_id) : null, kind: decision, value: r.a_key, source: "edit", made_by: me }]);
+    if (decision === "merge") await m.applyPending();
+    return { decided: decision };
+  };
+
+  const trust: RpcOverride = async (_a, caller) => {
+    await requireAdmin(caller);
+    const m = needModel();
+    const saved = await m.loadTrust();
+    const datasets = (await pg.db.query<{ id: string; name: string }>("select id::text, name from public.directory_datasets where status = 'ready' order by created_at")).rows;
+    return {
+      defaults: DEFAULT_TRUST,
+      saved,
+      sources: [
+        ...Object.entries(DEFAULT_TRUST).map(([source, t]) => ({ source, label: source, trust: saved[source] ?? t })),
+        ...datasets.map((d) => ({ source: `ds:${d.id}`, label: d.name, trust: saved[`ds:${d.id}`] ?? saved.dataset ?? DEFAULT_TRUST.dataset! })),
+      ],
+    };
+  };
+
+  const saveTrust: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller, true);
+    needModel();
+    const t = (a.trust ?? {}) as Record<string, unknown>;
+    const entries = Object.entries(t).filter(([k, v]) => /^(ds:[0-9a-f-]{36}|[a-z_]{2,40})$/.test(k) && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 999);
+    if (!entries.length) throw new RestError(400, "22023", "Give each source a trust from 0 to 999.");
+    return asChecker(caller, async (tx) => {
+      const me = (await tx.query<{ me: string }>("select public.require_platform_admin(true) as me")).rows[0]!.me;
+      for (const [k, v] of entries)
+        await tx.query(
+          "insert into public.directory_source_trust (source, trust, updated_by) values ($1, $2, $3) on conflict (source) do update set trust = excluded.trust, updated_by = excluded.updated_by, updated_at = now()",
+          [k, Number(v), me],
+        );
+      // Every merged record is rebuilt under the new ranking, as a job with a bar.
+      const running = await tx.query("select 1 from public.directory_jobs where kind = 'directory_rebuild' and status in ('queued', 'running')");
+      if (running.rows.length) return { job_id: null, note: "A rebuild is already waiting; it uses the new ranking." };
+      const job = (
+        await tx.query<{ id: string }>(
+          "insert into public.directory_jobs (kind, requested_by, payload, progress) values ('directory_rebuild', $1, '{}'::jsonb, $2::jsonb) returning id",
+          [me, JSON.stringify({ stage: "Waiting to start", detail: "Rebuilding merged records with the new trust ranking" })],
+        )
+      ).rows[0]!.id;
+      await tx.query("select public.write_platform_audit(null, 'admin.directory_trust_changed', 'directory_job', $1, $2::jsonb)", [job, JSON.stringify(Object.fromEntries(entries))]);
+      await tx.query("select public.dispatch_directory_job($1::uuid)", [job]);
+      return { job_id: job };
+    });
+  };
+
+  const company: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    const m = needModel();
+    const key = str(a.key, 400);
+    if (!key) throw new RestError(400, "22023", "Choose a company.");
+    const [row] = await duckRows<Record<string, unknown>>(`select * from ${m.companies.sql()} where key = ?`, [key]);
+    if (!row) throw new RestError(404, "P0002", "That company isn't in the directory.");
+    const history = (await pg.db.query("select id, kind, field, value, source, confidence, verified, made_at from public.directory_changes where record_type = 'company' and record_key = $1 order by made_at desc limit 100", [key])).rows;
+    return { ...row, fields: COMPANY_FIELDS, history };
+  };
+
+  const searching = searchOverrides({
+    pg,
+    store,
+    model,
+    requireMember,
+    canEdit: async (caller, w) => !!(await asChecker(caller, async (tx) => (await tx.query<{ ok: boolean }>("select public.can_edit_workspace($1::uuid) as ok", [w])).rows[0]?.ok)),
+    suppressed,
+    addToLeads,
+  });
+
+  const rpcs = new Map<string, RpcOverride>([
+    ...searching.rpc,
+    ["climbos_directory_person", person],
+    ["climbos_directory_edit", edit],
+    ["climbos_directory_lookup", lookup],
+    ["climbos_directory_candidates", candidates],
+    ["climbos_directory_decide", decide],
+    ["climbos_directory_trust", trust],
+    ["climbos_directory_save_trust", saveTrust],
+    ["climbos_directory_company", company],
     ["directory_search", directorySearch],
     ["directory_company_matches", companyMatches],
     ["directory_add_to_leads", addToLeads],
@@ -389,7 +710,11 @@ export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOv
     ["climbos_directory_preview", preview],
     ["climbos_directory_import_local", importLocal],
     ["climbos_directory_jobs", jobs],
+    ["climbos_directory_db_connections", dbConnections],
+    ["climbos_directory_db_connect", dbConnect],
+    ["climbos_directory_db_forget", dbForget],
   ]);
+  return { rpc: rpcs, addMatchingTask: searching.addMatchingTask };
 }
 
 /** The Mac's file chooser (AppleScript), from the engine; null when the person cancels. */
@@ -398,7 +723,7 @@ export function macFilePicker(): Promise<string | null> {
     if (process.platform !== "darwin") return reject(new RestError(400, "P0001", "Type or paste the file's path instead."));
     execFile(
       "osascript",
-      ["-e", 'set f to choose file with prompt "Choose a contact file to import into the climbOS Directory"', "-e", "POSIX path of f"],
+      ["-e", 'set f to choose file with prompt "Choose a contact file to import into the climbOS Directory (CSV, Excel, JSON, Parquet, SQL dump or SQLite)"', "-e", "POSIX path of f"],
       { timeout: 15 * 60_000 },
       (err, stdout) => {
         if (err) return /-128|cancel/i.test(String(err.message) + String((err as { stderr?: string }).stderr ?? "")) ? resolve(null) : reject(err);

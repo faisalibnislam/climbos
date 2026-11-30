@@ -2,7 +2,7 @@
 // migrations (PGlite), running as the requester.
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 import { createDatabase, type Database, type Queryable } from "../apps/worker/src/db";
 import { createLog } from "../apps/worker/src/log";
 import { makeLeadsImport } from "../apps/worker/src/tasks/leads-import";
@@ -29,7 +29,7 @@ beforeAll(async () => {
   owner = await createUser(db, "o@example.com");
   viewer = await createUser(db, "v@example.com");
   ws = (await one<{ id: string }>(owner, "select public.create_workspace('acme', 'acme') as id")).id;
-  await svc("insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'viewer')", [ws, viewer]);
+  await joinTeam(db, viewer, "member");
 });
 
 describe("leads_import", () => {
@@ -57,12 +57,12 @@ describe("leads_import", () => {
     expect(rec).toEqual([{ filename: "big.csv", rows_added: 2, created_by: owner, attested_by: owner, attestation_text: "I have permission to contact everyone in this file." }]);
   });
 
-  it("fails for good, and drops the file, when the uploader can no longer edit", async () => {
+  it("fails for good, and drops the file, when the uploader has left the team", async () => {
     const editor = await createUser(db, "e@example.com");
-    await svc("insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'editor')", [ws, editor]);
+    await joinTeam(db, editor, "member");
     const batch = (await one<{ id: string }>(editor, "insert into public.lead_import_batches (workspace_id, kind, data) values ($1, 'companies', '[{\"name\":\"Late\"}]') returning id", [ws])).id;
     const id = await enqueue(editor, "leads_import", { batch_id: batch });
-    await svc("update public.workspace_members set role = 'viewer' where workspace_id = $1 and user_id = $2", [ws, editor]);
+    await svc("delete from public.team_members where user_id = $1", [editor]);
     await makeLeadsImport({ db: workerDb() })({ request_id: id, workspace_id: ws }, ctx);
     const r = await request(id);
     expect(r.status).toBe("failed");

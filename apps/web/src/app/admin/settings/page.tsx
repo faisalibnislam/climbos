@@ -18,7 +18,12 @@ const KNOWN: Record<string, { label: string; description: string; group: "access
   signups_open: { label: "Anyone can sign up", description: "Off keeps climbOS invite-only: invitees, approved demo requests and allowed emails only.", group: "access" },
   outreach_managed_enabled: { label: "Managed outreach sending", description: "Stays off until the legal review. Customers send from their own Gmail or Outlook.", group: "access" },
   monthly_credits: { label: "Monthly credits per plan", description: "Credits each plan gets every month.", group: "allowances" },
-  web_search_monthly_cap: { label: "Web searches a month", description: "LinkedIn lookups by web search per workspace each month (needs a Serper or Brave Search key).", group: "allowances" },
+  web_search_monthly_cap: {
+    label: "Web searches a month",
+    description: "Paid web searches per workspace each month, for every use: websites, LinkedIn, news signals and Find (Serper, Brave Search or DataForSEO). Cached answers don't count.",
+    group: "allowances",
+  },
+  bettercontact_phone_cost_credits: { label: "Credits per phone number", description: "What one phone number found by BetterContact costs a workspace that turned phone lookups on.", group: "allowances" },
   bootstrap_admin_emails: { label: "First admin emails", description: "Emails that may claim the first owner seat while there are no admins.", group: "admins" },
 };
 

@@ -13,7 +13,11 @@ export type LeadSettingsValues = {
   maxPeople: string;
   allowPaid: boolean;
   cap: string;
+  enrichPhone: boolean;
 };
+
+/** This month's paid web searches, by use, with the cap (public.web_search_usage_month). */
+export type SearchUsage = { cap: number; used: number; byPurpose: { label: string; count: number }[] };
 
 /** Whole numbers 0 to 100,000, or empty. */
 const count = (v: string) => !v.trim() || (/^\d{1,6}$/.test(v.trim()) && Number(v) <= 100000);
@@ -24,7 +28,22 @@ const count = (v: string) => !v.trim() || (/^\d{1,6}$/.test(v.trim()) && Number(
  * every keystroke: once the targets are right, "Re-score companies" updates
  * them all.
  */
-export function LeadSettingsForm({ slug, values, isOwner, paidSpent }: { slug: string; values: LeadSettingsValues; isOwner: boolean; paidSpent: number }) {
+export function LeadSettingsForm({
+  slug,
+  values,
+  isOwner,
+  paidSpent,
+  phoneCost,
+  searches,
+}: {
+  slug: string;
+  values: LeadSettingsValues;
+  isOwner: boolean;
+  paidSpent: number;
+  /** Credits one phone number found costs. */
+  phoneCost: number;
+  searches: SearchUsage | null;
+}) {
   const [v, setV] = useState(values);
   const [changed, setChanged] = useState(false);
   const auto = useAutosave<string>({
@@ -48,6 +67,7 @@ export function LeadSettingsForm({ slug, values, isOwner, paidSpent }: { slug: s
       fd.set("max_people", x.maxPeople);
       if (x.allowPaid) fd.set("allow_paid_lookups", "on");
       fd.set("monthly_paid_cap_credits", x.cap);
+      if (x.enrichPhone) fd.set("enrich_phone", "on");
       fd.set("rescore", "0");
       const r = await saveLeadSettings(undefined, fd);
       if (r?.error) return { error: r.error };
@@ -102,10 +122,37 @@ export function LeadSettingsForm({ slug, values, isOwner, paidSpent }: { slug: s
           label="Allow paid lookups"
           description={`Tried only when the free sources find no checked email, within your monthly cap.${isOwner ? "" : " Only owners can change this."}`}
         />
+        <Switch
+          checked={v.enrichPhone}
+          onCheckedChange={(on) => set("enrichPhone", on, true)}
+          disabled={!isOwner || !v.allowPaid}
+          label="Also find phone numbers"
+          description={`Paid: ${phoneCost.toLocaleString("en-GB")} credits for each phone number found, nothing when none is. Needs paid lookups on.`}
+        />
         <Field label="Monthly cap (credits)" hint={`Used this month: ${paidSpent.toLocaleString("en-GB")}.`}>
           <NumberInput min={0} max={100000} value={v.cap} onValueChange={(n) => set("cap", n === null ? "0" : String(n))} disabled={!isOwner} className="w-40" />
         </Field>
       </div>
+
+      {searches ? (
+        <div className="flex flex-col gap-2 border-t border-line pt-4">
+          <h3 className="text-ui font-medium">Web searches this month</h3>
+          <p className="text-meta text-fg-2">
+            <span className="tnum">{searches.used.toLocaleString("en-GB")}</span> of <span className="tnum">{searches.cap.toLocaleString("en-GB")}</span>. Answers
+            climbOS already has don&apos;t count.
+          </p>
+          {searches.byPurpose.length ? (
+            <ul className="flex flex-col gap-1">
+              {searches.byPurpose.map((p) => (
+                <li key={p.label} className="flex gap-2 text-meta">
+                  <span className="tnum w-10 shrink-0 text-right text-fg">{p.count.toLocaleString("en-GB")}</span>
+                  <span className="text-fg-2">{p.label}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
 
       {changed ? (
         <Banner tone="info">Scores still use your old targets. Press Re-score companies when you&apos;re done.</Banner>

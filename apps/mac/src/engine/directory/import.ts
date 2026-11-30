@@ -6,8 +6,12 @@ import type { DirectoryMapping } from "@climbos/leads/directory";
 import { lit, rows, runWithProgress } from "./duck";
 import { CLEAN_RULE_KEYS, cleanupSummary } from "@climbos/leads/clean";
 import { freeMailFromDefinition, normaliseChunk, planColumns, prepareLookups, rejectReasonSql } from "./normalise";
-import { csvChunks, dumpChunks, sqliteChunks, type Chunk, type Encoding, type SourceCursor, type SourceKind } from "./sources";
+import type { DbConnections } from "./databases";
+import { openSource, SourceError, type Chunk, type OpenedSource, type SourceCursor, type SourceKind, type SourcePayload } from "./sources";
 import { dirBytes, PEOPLE_COLUMN_LIST, type DirectoryStore } from "./store";
+import { datasetSource, EMAILS_TYPE, MERGE_FIELDS, mergeGroupSql, rankMacros, recordCandidates, token as makeToken, tokStruct } from "./model";
+import { KEY_MACROS } from "./keys";
+import { mergedPeopleSql, type DirectoryModel } from "./merged";
 
 // The Mac app's directory_import job (docs/Plan.md 10.14): the same
 // directory_jobs row and dataset as the web worker's import, but the file is
@@ -34,6 +38,10 @@ export type ImportDeps = {
   progressEveryMs?: number;
   /** Free bytes on the data disk (tests). */
   freeBytes?: () => number;
+  /** The merged-record layers (Plan 10.17): source rows, indexes, companies, duplicates, links. */
+  model?: DirectoryModel | null;
+  /** Saved live-database connections (passwords in the Keychain). */
+  connections?: DbConnections;
 };
 
 type Checkpoint = {
@@ -42,6 +50,12 @@ type Checkpoint = {
   cursor: SourceCursor;
   /** Rows (including unreadable ones) read before the next chunk. */
   rows_before: number;
+  /** When this import's rows were stamped (their provenance), fixed at the first merge so a resume gives the same tokens. */
+  token_at?: number;
+  /** The first id given to new people. */
+  new_from?: number;
+  /** The layers after the import (indexes, companies, duplicates, links) are done. */
+  after_done?: boolean;
 };
 
 type Counts = {
@@ -165,17 +179,20 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
     };
 
     let c: DuckDBConnection | null = null;
+    let opened: OpenedSource | null = null;
     try {
       if (!dsRow) throw new Permanent("This dataset was deleted.");
-      const local = typeof job.payload?.local_path === "string" ? (job.payload.local_path as string) : null;
-      const source = local ?? (dsRow.file_path ? join(deps.storageRoot, "directory-imports", dsRow.file_path) : null);
-      if (!source || !existsSync(source)) throw new Permanent(local ? `The file isn't there any more: ${local}` : "The dataset has no file to import. Upload it again.");
-      const kind = ((job.payload?.format as SourceKind | undefined) ?? "csv") as SourceKind;
-      const table = typeof job.payload?.table === "string" ? (job.payload.table as string) : null;
-      const encoding = (job.payload?.encoding as Encoding | undefined) ?? "utf-8";
-      const delimiter = typeof job.payload?.delimiter === "string" ? (job.payload.delimiter as string) : ",";
-      const sourceBytes = statSync(source).size;
-      p.bytes_total = sourceBytes;
+      const payload = (job.payload ?? {}) as SourcePayload;
+      const local = typeof payload.local_path === "string" ? payload.local_path : null;
+      const kind = (payload.format ?? "csv") as SourceKind;
+      const fromDb = kind === "postgres" || kind === "mysql";
+      const source = fromDb ? null : (local ?? (dsRow.file_path ? join(deps.storageRoot, "directory-imports", dsRow.file_path) : null));
+      if (!fromDb && (!source || !existsSync(source))) throw new Permanent(local ? `The file isn't there any more: ${local}` : "The dataset has no file to import. Upload it again.");
+      const encoding = payload.encoding ?? "utf-8";
+      const delimiter = typeof payload.delimiter === "string" ? payload.delimiter : ",";
+      // A database's size is its estimated rows (about 300 bytes each for the disk check).
+      const sourceBytes = source ? (statSync(source).isDirectory() ? dirBytes(source) : statSync(source).size) : Math.max(0, Number(payload.rows_estimate ?? 0)) * 300;
+      p.bytes_total = fromDb ? null : sourceBytes;
 
       c = await store.duck.connect();
       const conn = c;
@@ -183,6 +200,9 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
       const def = (await db.query<{ d: string }>("select pg_get_functiondef('public.is_free_mail(text)'::regprocedure) as d")).rows[0]?.d ?? "";
       const supps = (await db.query<{ value: string }>("select value from public.outreach_platform_suppressions")).rows.map((r) => r.value);
       await prepareLookups(conn, freeMailFromDefinition(def), supps);
+      // The field-rule macros (model.ts), with the owner's trust ranking when the model is there.
+      if (deps.model) await deps.model.loadTrust();
+      else await conn.run(rankMacros({}, freeMailFromDefinition(def)) + KEY_MACROS);
 
       // ---------------------------------------------------------------- 1. read
       if (cp.phase === "read") {
@@ -199,30 +219,71 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
         const plan = planColumns(dsRow.mapping ?? {}, headers);
         const width = Math.max(headers.length, 1);
         const colsDef = `{${Array.from({ length: width }, (_, i) => `'c${i}': 'VARCHAR'`).join(", ")}}`;
-        const chunks: AsyncGenerator<Chunk & { columns?: string[] }> =
-          kind === "csv"
-            ? csvChunks(source, work, { offset: cp.cursor.offset ?? 0, chunkBytes, firstIndex: cp.chunk, signal: helpers.abortSignal })
-            : kind === "sql"
-              ? dumpChunks(source, work, { table: table ?? "", skipRows: cp.cursor.rows ?? 0, chunkBytes, firstIndex: cp.chunk, signal: helpers.abortSignal })
-              : sqliteChunks(source, work, { table: table ?? "", afterRowid: cp.cursor.rowid ?? 0, chunkBytes, firstIndex: cp.chunk, signal: helpers.abortSignal });
+        // Between chunks, how far the source reader has got (bytes, a note on what's slow, rows when it counts them).
+        const live = { bytes: 0, note: "", rows: 0 };
+        if (fromDb) stage("read", `Connecting to the database`, 0);
+        opened = await openSource(source, payload, { duck: store.duck, connections: deps.connections }, {
+          work,
+          cursor: cp.cursor,
+          width,
+          chunkBytes,
+          firstIndex: cp.chunk,
+          signal: helpers.abortSignal,
+          onBytes: (n, note, rowsTaken) => {
+            live.bytes = n;
+            live.note = note ?? "";
+            if (rowsTaken !== undefined) live.rows = rowsTaken;
+          },
+        });
+        const chunks: AsyncGenerator<Chunk & { columns?: string[] }> = opened.chunks;
+        const unit = opened.unit;
+        const total = opened.total;
         const t0 = Date.now();
         const startBytes = p.bytes_read;
         const startRows = counts.rows_read;
         const readDetail = () => {
           const secs = Math.max(0.001, (Date.now() - t0) / 1000);
-          const rate = (p.bytes_read - startBytes) / secs;
+          const rowsRate = counts.rows_read > startRows ? (counts.rows_read - startRows) / secs : 0;
+          if (unit === "rows") {
+            // A live database: progress in rows, against its own estimate when it has one.
+            const parts = [
+              `${short(counts.rows_read)}${total ? ` of ~${short(total)}` : ""} rows`,
+              rowsRate ? `${short(Math.round(rowsRate))} rows/s` : "",
+              total && rowsRate ? left(((total - counts.rows_read) / rowsRate) * 1000) : "",
+              secs > 5 && rowsRate < 5000 ? "the database is sending rows slowly" : !total ? "the database doesn't say how many rows there are" : "",
+            ].filter(Boolean);
+            const frac = total ? Math.min(0.99, counts.rows_read / total) : 1 - Math.exp(-counts.rows_read / 1e6);
+            stage("read", parts.join(" · "), frac * 70);
+            return;
+          }
+          const doneBytes = Math.max(p.bytes_read, live.bytes);
+          const rate = (doneBytes - startBytes) / secs;
+          if (total === null) {
+            // pg_restore's plain SQL: its size isn't known ahead, so the bar estimates about 4x the archive.
+            const parts = [
+              `${short(counts.rows_read)} rows`,
+              `${size(doneBytes)} of SQL from pg_restore`,
+              rate > 0 ? `${size(rate)}/s` : "",
+              rowsRate ? `${short(Math.round(rowsRate))} rows/s` : "",
+              "pg_restore doesn't say how much is left",
+            ].filter(Boolean);
+            stage("read", parts.join(" · "), Math.min(0.99, 1 - Math.exp(-doneBytes / Math.max(1, sourceBytes * 4))) * 70);
+            return;
+          }
+          // The file's own count when it has one (Excel's used range, Parquet, a JSON or SQLite estimate), else rows per byte so far.
           const rowsPerByte = p.bytes_read > 0 ? counts.rows_read / p.bytes_read : 0;
-          const est = rowsPerByte ? Math.round(rowsPerByte * sourceBytes) : 0;
-          const remaining = rate > 0 ? ((sourceBytes - p.bytes_read) / rate) * 1000 : NaN;
+          const est = Number(payload.rows_estimate) > 0 ? Number(payload.rows_estimate) : rowsPerByte ? Math.round(rowsPerByte * sourceBytes) : 0;
+          const remaining = rate > 0 ? ((sourceBytes - doneBytes) / rate) * 1000 : NaN;
           const parts = [
-            `${short(counts.rows_read)}${est ? ` of ~${short(est)}` : ""} rows`,
-            `${size(p.bytes_read)} of ${size(sourceBytes)}`,
+            `${short(Math.max(counts.rows_read, live.rows))}${est ? ` of ~${short(est)}` : ""} rows`,
+            `${size(doneBytes)} of ${size(sourceBytes)}`,
             rate > 0 ? `${size(rate)}/s` : "",
-            counts.rows_read > startRows ? `${short(Math.round((counts.rows_read - startRows) / secs))} rows/s` : "",
+            rowsRate ? `${short(Math.round(rowsRate))} rows/s` : "",
             left(remaining),
-            rate > 0 && rate < 20e6 && secs > 5 ? "reading the file is the slow part" : "",
+            live.note,
+            rate > 0 && rate < 20e6 && secs > 5 && !live.note ? "reading the file is the slow part" : "",
           ].filter(Boolean);
-          stage("read", parts.join(" · "), (p.bytes_read / Math.max(1, sourceBytes)) * 70);
+          stage("read", parts.join(" · "), (doneBytes / Math.max(1, sourceBytes)) * 60);
         };
         readDetail();
         const progressTimer = setInterval(readDetail, every);
@@ -250,8 +311,19 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
                 `parallel = ${parallel}`,
                 `encoding = ${lit(kind === "csv" ? encoding : "utf-8")}`,
               ].join(", ");
-            const load = (parallel: boolean) =>
-              conn.run(`create or replace temp table raw as select * from read_csv(${lit(chunk.file)}, ${opts(parallel)})`);
+            const load = async (parallel: boolean) => {
+              if (chunk.format === "parquet") {
+                // JSON and Parquet chunks: the columns already split out; unreadable JSON lines are rejects.
+                const cols = Array.from({ length: width }, (_, i) => `c${i}`).join(", ");
+                await conn.run(`create or replace temp table raw as select ${cols} from read_parquet(${lit(chunk.file)}) where ok`);
+                await conn.run(
+                  `create or replace temp table rej as select (file_row_number + 1)::bigint as line, 'UNREADABLE' as error_type,
+                     'not valid JSON' as error_message, line as csv_line from read_parquet(${lit(chunk.file)}, file_row_number = true) where not ok`,
+                );
+                return;
+              }
+              await conn.run(`create or replace temp table raw as select * from read_csv(${lit(chunk.file)}, ${opts(parallel)})`);
+            };
             await conn.run("drop table if exists rej; drop table if exists rej_scan");
             try {
               await load(chunk.parallel);
@@ -291,7 +363,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
             counts.rows_read += st!.n + pr!.n;
             counts.invalid += st!.invalid + pr!.n;
             counts.suppressed += st!.suppressed;
-            p.bytes_read = chunk.bytesDone;
+            if (unit === "bytes") p.bytes_read = chunk.bytesDone;
             cp.chunk = k + 1;
             cp.cursor = chunk.next;
             cp.rows_before += st!.n + pr!.n;
@@ -305,8 +377,8 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
           clearInterval(progressTimer);
         }
         check();
-        if (counts.rows_read === 0) throw new Permanent(kind === "csv" ? "The file has no rows under its header." : "That table has no rows.");
-        p.bytes_read = sourceBytes;
+        if (counts.rows_read === 0) throw new Permanent(EMPTY[kind] ?? "That table has no rows.");
+        if (!fromDb) p.bytes_read = sourceBytes;
         history.push(`Read ${short(counts.rows_read)} rows (${short(counts.invalid)} unusable, ${short(counts.suppressed)} suppressed)`);
         const tidy = cleanupSummary(counts.cleaned);
         if (tidy) history.push(`Clean-up: ${tidy}`);
@@ -317,7 +389,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
       // ------------------------------------------------- 2 and 3. dedupe, write
       if ((cp.phase === "dedupe" || cp.phase === "write") && store.manifest.applied_jobs.includes(job.id)) cp.phase = "finish";
       if (cp.phase === "dedupe" || cp.phase === "write") {
-        stage("dedupe", store.locked ? "Waiting for another change to the directory to finish" : "Starting", 70);
+        stage("dedupe", store.locked ? "Waiting for another change to the directory to finish" : "Starting", 60);
         await store.withLock(async () => {
           check();
           // Order only matters while reading a chunk (rowid = place in the file); from here every step says its own order.
@@ -338,24 +410,39 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
               stage(phase, [what, `${Math.round(pct)}%`, left(remain)].filter(Boolean).join(" · ") + (await spill()), from + (pct / 100) * span);
             };
           };
+          const halt = () => stopped || !!helpers.abortSignal?.aborted;
+          if (cp.phase === "dedupe") {
+            cp.token_at = Date.now();
+            cp.new_from = store.manifest.next_id;
+          }
+          cp.token_at ??= Date.now();
+          cp.new_from ??= store.manifest.next_id;
+          const plan = mergeSql(store, staged, dsRow.id, dsRow.keep_blocked, {
+            token: makeToken({ source: datasetSource(dsRow.id), at: cp.token_at }),
+            keyMapFile: join(work, "keymap.parquet"),
+            next: cp.new_from,
+          });
           if (cp.phase === "dedupe") {
             const fresh = short(counts.rows_read - counts.invalid - counts.suppressed);
-            const plan = mergeSql(store, staged, dsRow.id, dsRow.keep_blocked);
-            const halt = () => stopped || !!helpers.abortSignal?.aborted;
+            // Which stored person each new email or LinkedIn profile belongs to (the key indexes, when built).
+            const idx = deps.model?.indexes.ready ? { email: deps.model.indexes.fullRelation("email"), social: deps.model.indexes.fullRelation("social") } : null;
+            const onMap = phaseTimer("dedupe", `Looking up ${fresh} new rows in the ${idx ? "key indexes" : "directory"}`, 60, 1);
+            await runWithProgress(conn, plan.keyMap(idx), (q) => void onMap(q), { everyMs: every, shouldStop: halt });
+            check();
             rmSync(merged, { recursive: true, force: true });
             rmSync(join(work, "dups"), { recursive: true, force: true });
             mkdirSync(merged, { recursive: true });
-            const onKeys = phaseTimer("dedupe", `Finding people already in the directory or listed twice: ${fresh} new rows, ${short(existing)} people stored`, 70, 4);
+            const onKeys = phaseTimer("dedupe", `Finding people already in the directory or listed twice: ${fresh} new rows, ${short(existing)} people stored`, 61, 2);
             await runWithProgress(conn, plan.findDups, (q) => void onKeys(q), { everyMs: every, shouldStop: halt });
             check();
             const [{ n: dupKeys }] = (await rows<{ n: number }>(conn, "select count(*) as n from dup_keys")) as [{ n: number }];
-            const onSingles = phaseTimer("dedupe", `Copying people found once (${short(dupKeys)} found more than once are merged next)`, 74, 4);
+            const onSingles = phaseTimer("dedupe", `Copying people found once (${short(dupKeys)} found more than once are merged next)`, 63, 3);
             await runWithProgress(conn, plan.singles(join(merged, "single.parquet")), (q) => void onSingles(q), { everyMs: every, shouldStop: halt });
             check();
             if (dupKeys > 0) {
               // People found more than once are merged in buckets of about 300k, so memory stays within the cap at any size.
               const buckets = Math.max(1, Math.ceil(dupKeys / 300_000));
-              const onSplit = phaseTimer("dedupe", `Sorting ${short(dupKeys)} people found more than once into ${buckets} batches`, 78, 2);
+              const onSplit = phaseTimer("dedupe", `Sorting ${short(dupKeys)} people found more than once into ${buckets} batches`, 66, 2);
               await runWithProgress(conn, plan.splitDups(join(work, "dups"), buckets), (q) => void onSplit(q), { everyMs: every, shouldStop: halt });
               check();
               const dirs = readdirSync(join(work, "dups"));
@@ -364,7 +451,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
                 await runWithProgress(conn, plan.mergeBucket(join(work, "dups", dirs[i]!, "*.parquet"), join(merged, `dup-${i}.parquet`)), () => {}, { everyMs: every, shouldStop: halt });
                 check();
                 const remain = ((Date.now() - t2) / (i + 1)) * (dirs.length - i - 1);
-                stage("dedupe", [`Merging people found more than once: batch ${i + 1} of ${dirs.length}`, left(remain)].filter(Boolean).join(" · "), 80 + ((i + 1) / dirs.length) * 5);
+                stage("dedupe", [`Merging people found more than once: batch ${i + 1} of ${dirs.length}`, left(remain)].filter(Boolean).join(" · "), 68 + ((i + 1) / dirs.length) * 4);
               }
               rmSync(join(work, "dups"), { recursive: true, force: true });
             }
@@ -381,12 +468,21 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
             counts.merged = m!.merged;
             counts.blocked = m!.blocked;
             history.push(`${short(counts.inserted)} new people, ${short(counts.merged)} duplicates merged`);
+            // People already stored that this file added to, for the layers after the import.
+            await conn.run(`copy (select id from read_parquet(${lit(join(merged, "*.parquet"))}, union_by_name = true) where existed and new_rows > 0 and keep_row) to ${lit(join(work, "touched.parquet"))} (format parquet)`);
             cp.phase = "write";
             await save();
           }
           const dir = store.nextVersionDir();
           const people = short(existing + counts.inserted);
-          const onWrite = phaseTimer("write", `Writing ${people} people, split by country`, 85, 6);
+          if (deps.model) {
+            const onSrc = phaseTimer("write", "Keeping this file's rows as source rows (never changed)", 72, 1);
+            await deps.model.writeSourceRows(conn, plan.sourceRows(join(merged, "*.parquet"), cp.token_at), dsRow.id, job.id, (sql) =>
+              runWithProgress(conn, sql, (q) => void onSrc(q), { everyMs: every, shouldStop: halt }),
+            );
+            check();
+          }
+          const onWrite = phaseTimer("write", `Writing ${people} people, split by country`, 73, 4);
           const t1 = Date.now();
           await store.writeVersion(
             conn,
@@ -396,11 +492,11 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
             (done, total) => {
               check();
               const remain = ((Date.now() - t1) / done) * (total - done);
-              stage("write", [`Sorting ${people} people by id: file ${done} of ${total}`, left(remain)].filter(Boolean).join(" · "), 91 + (done / total) * 6);
+              stage("write", [`Sorting ${people} people by id: file ${done} of ${total}`, left(remain)].filter(Boolean).join(" · "), 77 + (done / total) * 5);
             },
           );
           check();
-          stage("write", "Switching searches to the new version", 97);
+          stage("write", "Switching searches to the new version", 82);
           await store.switchTo(conn, dir, { applied_jobs: [...store.manifest.applied_jobs, job.id].slice(-50) });
           // Erasures that arrived while this ran are applied to the new files now.
           if (store.manifest.pending_erase.length) await store.purgeErased();
@@ -411,7 +507,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
       }
 
       // ---------------------------------------------------------------- 4. finish
-      stage("finish", "Saving the rejects file", 98);
+      stage("finish", "Saving the rejects file", 84);
       const rejects = join(store.root, "rejects", `${dsRow.id}.csv`);
       const stagedFiles = readdirSync(work).filter((f) => f.startsWith("stage-"));
       const parseFiles = readdirSync(work).filter((f) => f.startsWith("prej-"));
@@ -428,6 +524,22 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
         if (r!.n === 0) rmSync(rejects, { force: true });
         else p.note = `${short(r!.n)} rejected rows listed in ${rejects}`;
       }
+      if (deps.model && !cp.after_done) {
+        // Indexes, companies, duplicates under other keys, linked workspace contacts (Plan 10.17).
+        const t3 = Date.now();
+        const r = await deps.model.afterImport({
+          newFrom: cp.new_from ?? store.manifest.next_id,
+          touchedFile: join(work, "touched.parquet"),
+          onProgress: (detail, part) => {
+            const secs = Math.round((Date.now() - t3) / 1000);
+            stage("finish", `${detail}${secs >= 5 ? ` · ${secs} s so far` : ""}`, 85 + (part / 100) * 14);
+          },
+          shouldStop: () => stopped || !!helpers.abortSignal?.aborted,
+        });
+        history.push(`${short(r.autoMerged)} found under other keys and merged, ${short(r.review)} to review`);
+        cp.after_done = true;
+        await save();
+      }
       stage("finish", "Updating the dataset", 99);
       await db.query(
         `update public.directory_datasets set status = 'ready', error = null, file_path = null, imported_at = now(),
@@ -436,7 +548,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
         [dsRow.id, counts.rows_read, counts.inserted, counts.merged, counts.blocked, counts.invalid, counts.suppressed],
       );
       // An upload's copy only takes space now; a file chosen on this computer stays where it is.
-      if (!local && dsRow.file_path) rmSync(source, { force: true }), rmSync(`${source}.__meta`, { force: true });
+      if (!local && dsRow.file_path && source) rmSync(source, { force: true }), rmSync(`${source}.__meta`, { force: true });
       clearInterval(tick);
       await lastWrite;
       if (!history.includes(STAGES.finish)) history.push(STAGES.finish);
@@ -469,7 +581,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
         ]);
         throw new Error("Paused while climbOS closes; it carries on at the next launch.");
       }
-      const final = e instanceof Permanent || helpers.job.attempts >= helpers.job.max_attempts;
+      const final = e instanceof Permanent || (e instanceof SourceError && e.permanent) || helpers.job.attempts >= helpers.job.max_attempts;
       deps.log.warn("directory import failed", { job: job.id, final, error: message });
       await db.query(
         `update public.directory_jobs set status = $2, error = left($3, 1000), progress = $4::jsonb,
@@ -487,10 +599,20 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
       throw e;
     } finally {
       clearInterval(tick);
+      await opened?.close();
       c?.closeSync();
     }
   };
 }
+
+const EMPTY: Partial<Record<SourceKind, string>> = {
+  csv: "The file has no rows under its header.",
+  xlsx: "That sheet has no rows under its header row.",
+  json: "This JSON file has no records.",
+  parquet: "This Parquet file has no rows.",
+  postgres: "That table or query returned no rows.",
+  mysql: "That table or query returned no rows.",
+};
 
 /** Reads the next chunk from the source while DuckDB works on this one. */
 export async function* oneAhead<T>(gen: AsyncGenerator<T>): AsyncGenerator<T> {
@@ -524,103 +646,126 @@ const FIELDS = [
 ] as const;
 
 /**
- * Merges the staged rows with the current directory, as
- * public.directory_import_rows() does row by row: one person per email (per
- * LinkedIn profile when there is no email); what is stored wins and new rows
- * fill the gaps, in file order; blocked stays blocked; every dataset is kept
- * in dataset_ids. With keep_blocked off, blocked people who aren't stored
+ * Merges the staged rows with the current directory by the field rules of
+ * Plan 10.17 (model.ts): one person per email (per LinkedIn profile when
+ * there is no email), and a new row whose email or LinkedIn profile already
+ * belongs to someone stored, as their address or one of their other
+ * addresses, goes to that person (found through the key indexes, `keyMap`).
+ * For each field the best value wins: verified, then the more trusted
+ * source, then the newer, then the earlier row of the file; every field keeps
+ * its provenance token. Blocked stays blocked; every dataset is kept in
+ * dataset_ids. With keep_blocked off, blocked people who aren't stored
  * already are counted and left out, and blocked rows only mark people
  * already stored as blocked.
  *
  * In steps, so memory stays within the cap at any size:
- *   findDups   the keys that occur more than once (new rows listed twice, or
- *              matching someone stored); only keys are hashed
- *   singles    everyone else, copied through untouched
- *   splitDups  the rows of people found more than once, split into buckets by key
+ *   findDups    the groups that occur more than once (new rows listed twice,
+ *               or matching someone stored); only keys are hashed
+ *   singles     everyone else, copied through untouched
+ *   splitDups   the rows of people found more than once, split into buckets
  *   mergeBucket one bucket merged field by field
  * New people get id next_id + their row's place in the file, so ids follow
- * the file without a sort. The output keeps helper columns (existed,
- * new_rows, new_blocked, keep_row) for the counts.
+ * the file without a sort. The output keeps helper columns (g, existed,
+ * new_rows, new_blocked, keep_row) for the counts and the source rows.
  */
-export function mergeSql(store: DirectoryStore, staged: string, datasetId: string, keepBlocked: boolean) {
+export function mergeSql(
+  store: DirectoryStore,
+  staged: string,
+  datasetId: string,
+  keepBlocked: boolean,
+  opts: { token: string; keyMapFile: string; next?: number },
+) {
   const ds = lit(datasetId);
-  const next = store.manifest.next_id;
+  const next = opts.next ?? store.manifest.next_id;
   const erased = store.manifest.pending_erase;
   const notErased = erased.length ? `and (email is null or email not in (${erased.map(lit).join(", ")}))` : "";
   const hide = (col: string) => (keepBlocked ? col : `case when not region_blocked then ${col} end`);
-  const agg = (col: string) => `arg_min(${col}, sk) filter (where ${col} is not null) as ${col}`;
   const key = "case when email is not null then 'e:' || email else 'l:' || linkedin_url end";
-  const ex = `(select ${key} as k, id, email, ${FIELDS.join(", ")}, region_blocked, email_status, extra, dataset_ids, created_at, updated_at
-    from ${store.peopleSql()} where true ${notErased})`;
-  const nw = `(select ${key} as k, email, ${FIELDS.map((f) => `${hide(f)} as ${f}`).join(", ")}, region_blocked, ${hide("extra")} as extra, ord
+  const tok = lit(opts.token);
+  const ex = `(select 'i:' || id as g, * from ${store.peopleSql()} where true ${notErased})`;
+  const nw0 = `(select ${key} as k, email, ${FIELDS.map((f) => `${hide(f)} as ${f}`).join(", ")}, coalesce(domain_from_email, false) as domain_from_email, region_blocked, ${hide("extra")} as extra, ord
     from read_parquet(${lit(staged)}) where reason is null)`;
+  const nw = `(select coalesce('i:' || m.id, n.k) as g, n.* from ${nw0} n left join read_parquet(${lit(opts.keyMapFile)}) m on m.k = n.k)`;
+  // A company domain taken from the email address gets its own, lower-ranked source ("email:ds:<id>").
+  const tk = tokStruct(tok, (f) => (f === "email_status" ? null : f), { company_domain: `case when domain_from_email then ${lit(`email:${opts.token}`)} else ${tok} end` });
   const now = "now()::timestamp";
   const copyTo = (sql: string, out: string, extra = "") => `copy (${sql}) to ${lit(out)} (format parquet, compression zstd${extra})`;
   return {
+    /** Which stored person each new key belongs to: from the key indexes, or (before they are built) the people themselves. */
+    keyMap: (indexRel: { email: string; social: string } | null) =>
+      copyTo(
+        `with nk as (select distinct ${key} as k from read_parquet(${lit(staged)}) where reason is null),
+         src as (${
+           indexRel
+             ? `select 'e:' || k as k, id from ${indexRel.email} union all
+                select 'l:https://www.linkedin.com/in/' || split_part(k, 'linkedin.com/in/', 2), id from ${indexRel.social} where starts_with(k, 'linkedin.com/in/')`
+             : `select 'e:' || email as k, id from ${ex} where email is not null union all
+                select 'e:' || unnest(other_emails), id from ${ex} where other_emails is not null union all
+                select 'l:' || linkedin_url, id from ${ex} where linkedin_url is not null`
+         })
+         select nk.k, min(src.id) as id from nk join src on src.k = nk.k
+         where src.id in (select id from ${ex}) group by nk.k`,
+        opts.keyMapFile,
+      ),
     findDups: `
 create or replace temp table dup_keys as
-with nk as (select k, count(*) as n from ${nw} group by k)
-select k from nk where n > 1
-union
-select nk.k from nk semi join ${ex} e on e.k = nk.k`,
+with nk as (select g, count(*) as n from ${nw} group by g)
+select g from nk where n > 1 or starts_with(g, 'i:')`,
     singles: (out: string) =>
       copyTo(
-        `-- People stored once and not in this file: unchanged.
-select id, email, ${FIELDS.join(", ")}, region_blocked, email_status, extra, dataset_ids, created_at, updated_at,
-  true as existed, 0::bigint as new_rows, false as new_blocked, true as keep_row
-from ${ex} e anti join dup_keys d on d.k = e.k
+        `-- People stored and not in this file: unchanged.
+select id, email, ${FIELDS.join(", ")}, region_blocked, email_status, extra, dataset_ids, created_at, updated_at, prov, other_emails, other_phones, merged_ids, emails,
+  g, true as existed, 0::bigint as new_rows, false as new_blocked, true as keep_row
+from ${ex} e anti join dup_keys d on d.g = e.g
 union all by name
 -- New people listed once.
-select ${next} + ord as id, email, ${FIELDS.join(", ")}, region_blocked, 'unverified' as email_status, coalesce(extra, '{}') as extra,
-  [${ds}] as dataset_ids, ${now} as created_at, ${now} as updated_at,
-  false as existed, 1::bigint as new_rows, region_blocked as new_blocked, ${keepBlocked ? "true" : "not region_blocked"} as keep_row
-from ${nw} n anti join dup_keys d on d.k = n.k`,
+select ${next} + ord as id,
+  -- A role inbox (info@, sales@...) is kept among the addresses but never as the person's own.
+  case when email_kind(email) = 'role' then null else email end as email,
+  ${FIELDS.map((f) => (f === "email_domain" ? "case when email_kind(email) = 'role' then null else email_domain end as email_domain" : f)).join(", ")},
+  region_blocked, 'unverified' as email_status, coalesce(extra, '{}') as extra,
+  [${ds}] as dataset_ids, ${now} as created_at, ${now} as updated_at, struct_update(${tk}, email := case when email_kind(email) = 'role' then null else ${tok} end) as prov,
+  case when email_kind(email) = 'role' then [email] end as other_emails, null::varchar[] as other_phones, null::bigint[] as merged_ids,
+  case when email is not null then [{'email': email, 'kind': email_kind(email), 'source': ${tok}, 'status': 'unverified'}]::${EMAILS_TYPE} end as emails,
+  g, false as existed, 1::bigint as new_rows, region_blocked as new_blocked, ${keepBlocked ? "true" : "not region_blocked"} as keep_row
+from ${nw} n anti join dup_keys d on d.g = n.g`,
         out,
       ),
     splitDups: (dir: string, buckets: number) =>
       copyTo(
-        `select *, hash(k) % ${buckets} as bucket from (
-  select e.*, 0 as prio, e.id as ord from ${ex} e semi join dup_keys d on d.k = e.k
+        `select *, hash(g) % ${buckets} as bucket from (
+  select *, null::boolean as used from ${recordCandidates(`(select e.* from ${ex} e semi join dup_keys d on d.g = e.g)`, "g")}
   union all by name
-  select n.*, 1 as prio, null::bigint as id, null::varchar as email_status, null::varchar[] as dataset_ids,
-    null::timestamp as created_at, null::timestamp as updated_at
-  from ${nw} n semi join dup_keys d on d.k = n.k)`,
+  select n.g, n.ord + 1 as sk, 'row' as src, null::bigint as id, n.email, ${MERGE_FIELDS.filter((f) => f !== "email" && f !== "email_status").map((f) => `n.${f}`).join(", ")},
+    null::varchar as email_status, ${tk} as tk, n.region_blocked, n.extra,
+    case when ${keepBlocked ? "true" : "not n.region_blocked"} then [${ds}] else []::varchar[] end as dataset_ids,
+    null::varchar[] as other_emails, null::varchar[] as other_phones, null::bigint[] as merged_ids, ${now} as created_at, ${now} as updated_at,
+    ${keepBlocked ? "true" : "not n.region_blocked"} as used
+  from ${nw} n semi join dup_keys d on d.g = n.g)`,
         dir,
         ", partition_by (bucket)",
       ),
     mergeBucket: (files: string, out: string) =>
       copyTo(
-        `select coalesce(old_id, ${next} + first_new) as id, email, ${FIELDS.join(", ")}, region_blocked,
-  coalesce(email_status, 'unverified') as email_status,
-  case when strlen(extra_all) <= 4000 then extra_all else coalesce(extras[1], '{}') end as extra,
-  case when not existed then [${ds}]
-    when new_used > 0 and not list_contains(old_ds, ${ds}) and len(old_ds) < 100 then list_append(old_ds, ${ds})
-    else old_ds end as dataset_ids,
-  coalesce(old_created, ${now}) as created_at,
-  case when new_used > 0 or old_updated is null then ${now} else old_updated end as updated_at,
-  existed, new_rows, new_blocked, existed or ${keepBlocked ? "true" : "not new_blocked"} as keep_row
-from (
-  select g.*, case when len(extras) is null or len(extras) = 0 then '{}' when len(extras) = 1 then extras[1]
-      else list_reduce(extras, (a, x) -> json_merge_patch(x, a)::varchar) end as extra_all
-  from (
-    select k, min(id) as old_id, ${agg("email")}, ${FIELDS.map(agg).join(", ")},
-      bool_or(region_blocked) as region_blocked,
-      bool_or(prio = 0) as existed,
-      coalesce(bool_or(prio = 1 and region_blocked), false) as new_blocked,
-      count(*) filter (where prio = 1) as new_rows,
-      count(*) filter (where prio = 1 and ${keepBlocked ? "true" : "not region_blocked"}) as new_used,
-      min(ord) filter (where prio = 1) as first_new,
-      arg_min(email_status, sk) filter (where prio = 0) as email_status,
-      arg_min(dataset_ids, sk) filter (where prio = 0) as old_ds,
-      arg_min(created_at, sk) filter (where prio = 0) as old_created,
-      arg_min(updated_at, sk) filter (where prio = 0) as old_updated,
-      list(extra order by sk) filter (where extra is not null and extra <> '{}') as extras
-    from (select *, prio::bigint * 1000000000000000 + ord as sk from read_parquet(${lit(files)}, hive_partitioning = false))
-    group by k
-  ) g
-)`,
+        `select *, existed or ${keepBlocked ? "true" : "not new_blocked"} as keep_row from (${mergedPeopleSql(
+          mergeGroupSql(`(select * from read_parquet(${lit(files)}, hive_partitioning = false))`, {
+            extra: [
+              ["bool_or(src = 'record')", "existed"],
+              ["count(*) filter (where src = 'row')", "new_rows"],
+              ["coalesce(bool_or(src = 'row' and region_blocked), false)", "new_blocked"],
+            ],
+          }),
+          `${next} + first_row - 1`,
+          ["g", "existed", "new_rows", "new_blocked"],
+        )})`,
         out,
       ),
+    /** The source rows of this file: each row as read, with the person it went to (people kept only). */
+    sourceRows: (merged: string, importedAtMs: number) =>
+      `(select m.id as person_id, ${ds} as dataset_id, n.ord + 1 as row, epoch_ms(${importedAtMs}::bigint) as imported_at,
+         n.email, ${MERGE_FIELDS.filter((f) => f !== "email" && f !== "email_status").map((f) => `n.${f}`).join(", ")}, null::varchar as email_status,
+         ${tk} as tk, n.region_blocked, n.extra
+       from ${nw} n join (select g, id from read_parquet(${lit(merged)}, union_by_name = true) where new_rows > 0 and keep_row) m on m.g = n.g)`,
   };
 }
 

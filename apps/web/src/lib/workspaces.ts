@@ -2,37 +2,61 @@ import "server-only";
 import { cache } from "react";
 import { createClient, currentUser } from "@/lib/supabase/server";
 
+/**
+ * The workspace role the pages check, derived from the person's one team
+ * role (migration 20261201060000): "owner" for the team's Owner and Admins
+ * (approve, manage people, workspaces, connections and keys), "editor" for
+ * Members (work everywhere, ask for approval). "viewer" no longer exists;
+ * it stays in the type only so older checks (`role === "viewer"`) still
+ * compile, and is never returned.
+ */
 export type Role = "owner" | "editor" | "viewer";
+export type TeamRole = "owner" | "admin" | "member";
 export type Workspace = { id: string; name: string; slug: string; plan: string; logo_path?: string | null };
 
+/** The signed-in person's team role, or null when they aren't on the team. Cached for the request. */
+export const myTeamRole = cache(async (): Promise<TeamRole | null> => {
+  const user = await currentUser();
+  if (!user) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("team_role");
+  if (error) throw new Error(`Couldn't load your role (${error.code ?? "unknown"}).`);
+  return data === "owner" || data === "admin" || data === "member" ? data : null;
+});
+
 /**
- * Workspaces the signed-in user belongs to, oldest first. Row-level security
- * limits the rows. Cached for the request: the sidebar, the page and
+ * Every workspace, oldest first, for everyone on the team (row-level
+ * security returns none to anyone else), with the role the pages check and
+ * the team role. Cached for the request: the sidebar, the page and
  * workspaceBySlug() share one query.
  */
-export const myWorkspaces = cache(async (): Promise<(Workspace & { role: Role })[]> => {
+export const myWorkspaces = cache(async (): Promise<(Workspace & { role: Role; teamRole: TeamRole })[]> => {
   const user = await currentUser();
   if (!user) return [];
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("workspace_members")
-    // The logo rides along (business_profiles is one row per workspace) so the switcher needs no extra query.
-    .select("role, created_at, workspaces(id, name, slug, plan, business_profiles(logo_path))")
-    .eq("user_id", user.id)
-    .order("created_at");
+  const [teamRole, { data, error }] = await Promise.all([
+    myTeamRole(),
+    supabase
+      .from("workspaces")
+      // The logo rides along (business_profiles is one row per workspace) so the switcher needs no extra query.
+      .select("id, name, slug, plan, business_profiles(logo_path)")
+      .order("created_at"),
+  ]);
   // A failed read must not look like "no workspaces" (that sends people to onboarding): the error view catches it.
   if (error) throw new Error(`Couldn't load your workspaces (${error.code ?? "unknown"}).`);
-  return (data ?? []).flatMap((row) => {
-    const ws = row.workspaces as unknown as (Omit<Workspace, "logo_path"> & { business_profiles?: { logo_path: string | null } | { logo_path: string | null }[] | null }) | null;
-    if (!ws) return [];
-    const { business_profiles: bp, ...rest } = ws;
+  if (!teamRole) return [];
+  const role: Role = teamRole === "member" ? "editor" : "owner";
+  return (data ?? []).map((row) => {
+    const { business_profiles: bp, ...rest } = row as unknown as Workspace & {
+      business_profiles?: { logo_path: string | null } | { logo_path: string | null }[] | null;
+    };
     const logo_path = (Array.isArray(bp) ? bp[0]?.logo_path : bp?.logo_path) ?? null;
-    return [{ ...rest, logo_path, role: row.role as Role }];
+    return { ...rest, logo_path, role, teamRole };
   });
 });
 
-/** The workspace with this slug if the user is a member, with their role; otherwise null. */
-export async function workspaceBySlug(slug: string): Promise<(Workspace & { role: Role }) | null> {
+/** The workspace with this slug when the user is on the team, with their roles; otherwise null. */
+export async function workspaceBySlug(slug: string): Promise<(Workspace & { role: Role; teamRole: TeamRole }) | null> {
   const all = await myWorkspaces();
   return all.find((w) => w.slug === slug) ?? null;
 }

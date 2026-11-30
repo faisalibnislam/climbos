@@ -6,7 +6,7 @@ import { ButtonLink, Logo, Pill } from "@/components/ui";
 import type { ReactNode } from "react";
 import { IconArrowRight, IconInbox, IconPlus, IconTarget, IconTrend } from "@/components/icons";
 import { createClient, currentUser } from "@/lib/supabase/server";
-import { myWorkspaces, type Role } from "@/lib/workspaces";
+import { myWorkspaces, type TeamRole } from "@/lib/workspaces";
 import { logoUrl } from "@/lib/business-profile";
 import { WorkspaceTile } from "@/components/workspace-tile";
 
@@ -39,7 +39,7 @@ export default function Workspaces() {
 type Summary = { workspace_id: string; visits_30d: number | string; leads_30d: number; pending_approvals: number };
 const fmt = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const MISSING_FUNCTION = new Set(["PGRST202", "42883"]);
-const ROLE: Record<Role, string> = { owner: "Owner", editor: "Editor", viewer: "Viewer" };
+const ROLE: Record<TeamRole, string> = { owner: "Owner", admin: "Admin", member: "Member" };
 
 async function summaries() {
   // Signed out: nothing to read (the list redirects to sign-in).
@@ -90,7 +90,7 @@ async function WorkspaceList() {
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-section-title">{w.name}</span>
                     <span className="text-meta text-fg-2">
-                      {ROLE[w.role]}, {w.plan[0]?.toUpperCase()}
+                      {ROLE[w.teamRole]}, {w.plan[0]?.toUpperCase()}
                       {w.plan.slice(1)} plan
                     </span>
                   </span>

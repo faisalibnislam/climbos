@@ -8,14 +8,15 @@ import type { Provider } from "@/app/admin/constants";
 // in supabase/migrations/20261129050000_admin.sql, called with the signed-in
 // person's own session; the database checks they are platform staff.
 
-export type AdminRole = "owner" | "support";
+/** The Admin area is for the team's Owner and Admins (one team role, migration 20261201060000). */
+export type AdminRole = "owner" | "admin";
 
-/** The signed-in person's platform role, or null. Cached for the request. */
+/** The signed-in person's role when they may use the Admin area, or null (Members, people off the team). Cached for the request. */
 export const adminRole = cache(async (): Promise<AdminRole | null> => {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("platform_admin_role");
   if (error || !data) return null;
-  return data === "owner" || data === "support" ? data : null;
+  return data === "owner" || data === "admin" ? data : null;
 });
 
 /** True when claim_first_admin() would succeed for the signed-in person. */
@@ -48,7 +49,8 @@ export type AdminUser = {
   created_at: string;
   last_seen_at: string | null;
   suspended_at: string | null;
-  admin_role: AdminRole | null;
+  /** Their team role: "owner", "admin" or "member", or null when they aren't on the team. */
+  admin_role: "owner" | "admin" | "member" | null;
   workspaces: { id: string; name: string; slug: string; role: string }[];
   total: number;
 };
@@ -100,7 +102,6 @@ export type AuditRow = {
   platform: boolean;
 };
 
-export type PlatformAdmin = { user_id: string; email: string | null; full_name: string | null; role: AdminRole; added_by_email: string | null; created_at: string };
 
 async function call<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   const supabase = await createClient();
@@ -123,8 +124,6 @@ export const getWorkspace = cache((id: string) => call<WorkspaceDetail>("admin_w
 export const listSecrets = () => call<AdminSecret[]>("admin_list_secrets");
 
 export const getSettings = () => call<PlatformSetting[]>("admin_get_settings");
-
-export const listAdmins = () => call<PlatformAdmin[]>("admin_list_admins");
 
 export const auditLog = (f: { action?: string; workspace?: string; user?: string; before?: number | null; limit: number }) =>
   call<AuditRow[]>("admin_audit_log", {

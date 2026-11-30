@@ -8,9 +8,11 @@ import { openLocalPg, type LocalPg } from "../local-supabase/pg";
 import { handleRest, type RestRequest } from "../local-supabase/rest";
 import { loadSchema, type SchemaCache } from "../local-supabase/schema";
 import { openDuck, rows, type Duck } from "./duck";
+import { makeLocalDirectoryDelete } from "./delete-job";
 import { makeLocalDirectoryImport, type ImportTask } from "./import";
 import { LOCAL_DIRECTORY_SQL } from "./index";
 import { directoryRpcOverrides } from "./rpc";
+import { DirectoryModel } from "./merged";
 import { DirectoryStore } from "./store";
 
 // The Mac app's Directory end to end on PGlite (all migrations) and DuckDB:
@@ -24,6 +26,7 @@ let pg: LocalPg;
 let schema: SchemaCache;
 let duck: Duck;
 let store: DirectoryStore;
+let model: DirectoryModel;
 let overrides: ReturnType<typeof directoryRpcOverrides>;
 let task: ImportTask;
 let admin: string;
@@ -90,8 +93,9 @@ beforeAll(async () => {
   await pg.db.query("insert into public.outreach_platform_suppressions (value, reason, source) values ('sup@spam.com', 'test', 'admin')");
   duck = await openDuck({ tempDir: join(tmp, "duck-tmp"), threads: 2, memoryLimit: "1GB" });
   store = new DirectoryStore(join(tmp, "directory"), duck);
-  overrides = directoryRpcOverrides({ pg, store });
-  task = makeLocalDirectoryImport({ db: pg.db, store, storageRoot: join(tmp, "storage"), log: { info: () => {}, warn: () => {} }, chunkBytes: 400, progressEveryMs: 10, freeBytes: () => 1e12 });
+  model = await DirectoryModel.open(store, pg.db);
+  overrides = directoryRpcOverrides({ pg, store, model });
+  task = makeLocalDirectoryImport({ db: pg.db, store, storageRoot: join(tmp, "storage"), log: { info: () => {}, warn: () => {} }, chunkBytes: 400, progressEveryMs: 10, freeBytes: () => 1e12, model });
 }, 120_000);
 
 afterAll(async () => {
@@ -152,8 +156,13 @@ describe("importing a CSV on this computer", () => {
     const { job_id, dataset_id } = await startImport(f, "More people");
     await task({ directory_job_id: job_id }, helpers());
     expect((await job(job_id)).progress).toMatchObject({ inserted: 1, merged: 1 });
-    const [jane] = await parquet<{ title: string; dataset_ids: string[]; id: number }>(`select title, dataset_ids, id from $people where email = 'jane@acme.com'`);
-    expect(jane).toMatchObject({ title: "Chief Executive Officer", dataset_ids: [ds1, dataset_id] });
+    // Field rules (Plan 10.17): same trust, so the newer dataset's values win; what it doesn't have stays, and every field says where it came from.
+    const [jane] = await parquet<{ title: string; full_name: string; phone: string; dataset_ids: string[]; id: number; prov: Record<string, string> }>(
+      `select title, full_name, phone, dataset_ids, id, prov from $people where email = 'jane@acme.com'`,
+    );
+    expect(jane).toMatchObject({ title: "Chief Technology Officer", full_name: "Jane Other", phone: "+15128675309", dataset_ids: [ds1, dataset_id] });
+    expect(jane!.prov.title).toMatch(new RegExp(`^ds:${dataset_id}\\|\\d+\\|0\\|1\\|$`));
+    expect(jane!.prov.phone).toMatch(new RegExp(`^ds:${ds1}\\|`));
     const [fresh] = await parquet<{ id: number }>(`select id from $people where email = 'new@acme.com'`);
     expect(fresh!.id).toBeGreaterThan(34);
     expect(store.manifest.totals.people).toBe(35);
@@ -177,11 +186,16 @@ describe("importing a CSV on this computer", () => {
       await pg.db.query("insert into public.suppressions (workspace_id, value) values ($1, 'corp1.com')", [ws]);
     });
     await pg.db.query("insert into public.contacts (workspace_id, full_name, email) values ($1, 'P0', 'p0@corp0.com')", [ws]);
-    // Leave out the people only the second dataset added (the SQL table doesn't have them) and the merged title.
+    // Leave out the people only the second dataset added (the SQL table doesn't have them) and Jane's merged title and name (newer wins here).
     const tidy = (rs: Record<string, unknown>[]) =>
       rs
         .filter((r) => r.email_masked !== "n•••@acme.com")
-        .map(({ person_id: _p, contact_id, job_title, ...r }): Record<string, unknown> => ({ ...r, contact: contact_id ? "yes" : "no", job_title: r.email_masked === "j•••@acme.com" ? "-" : job_title }))
+        .map(({ person_id: _p, contact_id, job_title, full_name, ...r }): Record<string, unknown> => ({
+          ...r,
+          contact: contact_id ? "yes" : "no",
+          job_title: r.email_masked === "j•••@acme.com" ? "-" : job_title,
+          full_name: r.email_masked === "j•••@acme.com" ? "-" : full_name,
+        }))
         .sort((a, b) => String(a.email_masked ?? a.full_name).localeCompare(String(b.email_masked ?? b.full_name)));
     for (const filters of [{}, { q: "jane" }, { q: "eng corp" }, { country_q: "us" }, { company_q: "acme.com" }, { title_q: "growth" }, { city_q: "aust", state_q: "tx" }, { domain_q: "https://www.corp2.com" }]) {
       const body = { ws, lim: 100, ...filters };
@@ -218,7 +232,7 @@ describe("importing a CSV on this computer", () => {
     const r = (await viaEngine("rpc/directory_add_to_leads", { ws, people: [jane!.id, bob!.id] })).body as { added: number; skipped: number };
     expect(r).toMatchObject({ added: 1, skipped: 1 });
     const contact = (await pg.db.query("select email, full_name from public.contacts where workspace_id = $1 and email = 'jane@acme.com'", [ws])).rows[0];
-    expect(contact).toEqual({ email: "jane@acme.com", full_name: "Jane Doe" });
+    expect(contact).toEqual({ email: "jane@acme.com", full_name: "Jane Other" });
     expect((await viaEngine("rpc/directory_add_to_leads", { ws, people: [jane!.id] })).body).toMatchObject({ added: 0, already: 1 });
 
     const erased = (await viaEngine("rpc/admin_directory_erase", { email_in: "Jane@Acme.com" })).body;
@@ -232,8 +246,11 @@ describe("importing a CSV on this computer", () => {
 
   it("deletes a dataset: people only in it go, the rest stay", async () => {
     const [{ id }] = (await pg.db.query<{ id: string }>("select id from public.directory_datasets where name = 'More people'")).rows as [{ id: string }];
-    const r = (await viaEngine("rpc/admin_directory_delete_dataset", { dataset_in: id })).body;
-    expect(r).toMatchObject({ people_removed: 1, people_kept: 0 });
+    const r = (await viaEngine("rpc/admin_directory_delete_dataset", { dataset_in: id })).body as { job_id: string; queued: boolean };
+    expect(r.queued).toBe(true);
+    // The deletion runs as a job (delete-job.test.ts covers its progress and resuming).
+    await makeLocalDirectoryDelete({ pg, store, log: { info: () => {}, warn: () => {} }, progressEveryMs: 10 })({ directory_job_id: r.job_id }, helpers());
+    expect((await job(r.job_id)).progress).toMatchObject({ people_removed: 1, people_kept: 0, stage: "Done" });
     expect(await parquet(`select count(*) as n from $people where email = 'new@acme.com'`)).toEqual([{ n: 0 }]);
     expect(store.manifest.totals.people).toBe(33);
   });

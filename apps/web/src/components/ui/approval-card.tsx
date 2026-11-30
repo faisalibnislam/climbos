@@ -19,6 +19,10 @@ import { buttonClass, layerClass, popupClass, textareaClass } from "./styles";
 
   Used on Approvals, on the run screen's "Waiting for your yes" and on the
   Overview's "Waiting for you". The data comes from lib/approvals.ts.
+
+  Only the Owner and Admins approve (one team role, migration
+  20261201060000). Members see "Ask an Owner or Admin to approve this" and,
+  with `remind`, a button that nudges them.
 */
 
 export type ApprovalStatus = "pending" | "approved" | "rejected" | "expired";
@@ -287,9 +291,26 @@ const DECIDED: Record<Exclude<ApprovalStatus, "pending">, { tone: string; verb: 
   expired: { tone: "bg-hover text-fg-2", verb: "Expired" },
 };
 
+/** For Members: nudges the Owner and Admins about this approval (remind_approvers). */
+function RemindButton({ id, remind }: { id: string; remind: DecideAction }) {
+  const [state, action, pending] = useActionState(remind, undefined);
+  return (
+    <form action={action} className="flex items-center gap-2">
+      <input type="hidden" name="id" value={id} />
+      {state?.ok ? <span role="status" className="text-meta text-fg-2">{state.ok}</span> : null}
+      {state?.error ? <span role="alert" className="text-meta text-red">{state.error}</span> : null}
+      <button type="submit" disabled={pending || Boolean(state?.ok)} aria-busy={pending || undefined} className={buttonClass("secondary", "md")}>
+        {pending ? <Spinner /> : null}
+        Remind them
+      </button>
+    </form>
+  );
+}
+
 /**
  * One approval. `decide` is the server action (it gets `id`, `decision` and
- * an optional `note`). `variant="compact"` (Overview) keeps the header, the
+ * an optional `note`). `remind` (for people who can't decide) nudges the
+ * Owner and Admins. `variant="compact"` (Overview) keeps the header, the
  * facts and a short preview. `children` go under the preview (the per-person
  * emails of an outreach batch, editable before approving).
  */
@@ -297,6 +318,7 @@ export function ApprovalCard({
   data,
   canDecide,
   decide,
+  remind,
   variant = "full",
   children,
   className = "",
@@ -304,6 +326,7 @@ export function ApprovalCard({
   data: ApprovalCardData;
   canDecide: boolean;
   decide?: DecideAction;
+  remind?: DecideAction;
   variant?: "full" | "compact";
   children?: ReactNode;
   className?: string;
@@ -408,7 +431,10 @@ export function ApprovalCard({
                 </form>
               </>
             ) : (
-              <span className="text-meta text-fg-2">An owner or editor approves this.</span>
+              <>
+                <span className="text-meta text-fg-2">Ask an Owner or Admin to approve this.</span>
+                {remind ? <RemindButton id={data.id} remind={remind} /> : null}
+              </>
             )}
           </footer>
         </>

@@ -17,19 +17,23 @@ import {
   checkEmail as defaultCheckEmail,
   findLinkedInProfile,
   nodeMxResolver,
-  reacherVerify,
+  reacherClient,
   splitName,
   toDbStatus,
   webSearchFor,
   type EmailCheck,
   type MxRecord,
+  type ReacherConfig,
   type ReacherVerdict,
   type WebSearch,
+  type WebSearchService,
 } from "@climbos/leads";
 import { CsvStream, mergeRows, normaliseDirectoryRow, personKey, type DirectoryMapping, type DirectoryRow } from "@climbos/leads/directory";
 import { isUuid, type Database, type Queryable } from "../db";
 import { PermanentError, stopping, type JobContext } from "./context";
-import { loadSearchConfig, type SearchConfig } from "./enrich-company";
+import { loadReacherConfig } from "../platform-keys";
+import { searchFor } from "../search";
+import type { SearchConfig } from "./enrich-company";
 
 export const DIRECTORY_BUCKET = "directory-imports";
 
@@ -321,7 +325,11 @@ export type DirectoryEnrichDeps = {
   checkEmail?: (email: string, mxCache: MxCache) => Promise<EmailCheck>;
   /** A mailbox check (Reacher), when one is set up. */
   reacher?: ((email: string) => Promise<ReacherVerdict>) | null;
-  /** The web search key: the newest active one in the admin console, else the environment. */
+  /** Reacher's address and secret (admin console, else environment), when `reacher` isn't given. */
+  loadReacher?: (q: Queryable) => Promise<ReacherConfig | null>;
+  /** The one web-search service (shared cache and meter; the Directory is platform work, so no workspace). */
+  search?: (db: Database) => Promise<WebSearchService>;
+  /** A single search key (tests and older callers), used when `search` isn't given. */
   loadSearch?: (q: Queryable) => Promise<SearchConfig | null>;
   webSearch?: (config: SearchConfig) => WebSearch;
   /** How long one run may take before it stops and reports what is left. */
@@ -347,20 +355,11 @@ export type EnrichProgress = {
   note?: string;
 };
 
-/** Reacher from REACHER_* in the environment, like the company enrichment. Secrets are never logged. */
+/** Reacher and web search from the admin console (else the environment), like the company enrichment. Secrets are never logged. */
 export function directoryEnrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env): Omit<DirectoryEnrichDeps, "db"> {
-  const reacherUrl = env.REACHER_URL?.trim();
   return {
-    reacher: reacherUrl
-      ? (email) =>
-          reacherVerify(email, {
-            baseUrl: reacherUrl,
-            secret: env.REACHER_SECRET?.trim() || undefined,
-            fromEmail: env.REACHER_FROM_EMAIL?.trim() || undefined,
-            helloName: env.REACHER_HELLO_NAME?.trim() || undefined,
-          })
-      : null,
-    loadSearch: (q) => loadSearchConfig(q, env),
+    loadReacher: (q) => loadReacherConfig(q, env),
+    search: (db) => searchFor(db, env)(null),
   };
 }
 
@@ -414,10 +413,17 @@ export function makeDirectoryEnrich(deps: DirectoryEnrichDeps) {
       };
       let search: WebSearch | null = null;
       if (budget > 0) {
-        const config = deps.loadSearch ? await deps.db.asService((q) => deps.loadSearch!(q)) : null;
-        if (config) search = (deps.webSearch ?? ((c: SearchConfig) => webSearchFor(c.provider, c.apiKey)))(config);
-        else p.note = "No web search key is set up (Admin › API keys), so LinkedIn lookups were skipped.";
+        if (deps.search) {
+          const service = await deps.search(deps.db);
+          if (service.available) search = service.forPurpose("directory");
+        } else {
+          const config = deps.loadSearch ? await deps.db.asService((q) => deps.loadSearch!(q)) : null;
+          if (config) search = (deps.webSearch ?? ((c: SearchConfig) => webSearchFor(c.provider, c.apiKey)))(config);
+        }
+        if (!search) p.note = "No web search key is set up (Admin › API keys), so LinkedIn lookups were skipped.";
       }
+      const reacherSetup = deps.reacher === undefined && deps.loadReacher ? await deps.db.asService((q) => deps.loadReacher!(q)) : null;
+      const reacher = deps.reacher !== undefined ? deps.reacher : reacherSetup ? reacherClient(reacherSetup) : null;
       const mxCache: MxCache = new Map();
       const started = now();
 
@@ -452,9 +458,9 @@ export function makeDirectoryEnrich(deps: DirectoryEnrichDeps) {
           const c = await check(person.email, mxCache);
           let status = toDbStatus(c.status);
           let source = "checks";
-          if (deps.reacher && (c.status === "valid" || c.status === "unknown")) {
+          if (reacher && (c.status === "valid" || c.status === "unknown")) {
             try {
-              status = toDbStatus((await deps.reacher(person.email)).status);
+              status = toDbStatus((await reacher(person.email)).status);
               source = "reacher";
             } catch {
               // The free checks stand.

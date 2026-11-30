@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 // 20261129280000_connect_oauth.sql: WooCommerce approvals in progress, and
 // the service-role functions the provider webhooks call.
@@ -24,13 +24,15 @@ beforeAll(async () => {
   viewer = await createUser(db, "viewer@example.com");
   stranger = await createUser(db, "stranger@example.com");
   ws = (await one<{ id: string }>({ userId: owner }, "select public.create_workspace('acme', 'acme') as id")).id;
-  await rows(svc, "insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'viewer')", [ws, viewer]);
+  // "viewer" is a team Member now (no read-only role); the stranger isn't on the team.
+  await joinTeam(db, viewer, "member");
 });
 
 describe("WooCommerce approval requests", () => {
-  it("lets editors start one and only the service role complete it, once", async () => {
+  it("lets people on the team start one and only the service role complete it, once", async () => {
     const token = hash("token-1");
-    await expect(rows({ userId: viewer }, "select public.begin_commerce_link($1, 'woocommerce', 'https://shop.example.com', $2)", [ws, token])).rejects.toThrow(/owners and editors/);
+    await expect(rows({ userId: stranger }, "select public.begin_commerce_link($1, 'woocommerce', 'https://shop.example.com', $2)", [ws, token])).rejects.toThrow(/owners and editors/);
+    await one({ userId: viewer }, "select public.begin_commerce_link($1, 'woocommerce', 'https://member.example.com', $2)", [ws, hash("token-member")]);
     await one({ userId: owner }, "select public.begin_commerce_link($1, 'woocommerce', 'https://shop.example.com', $2)", [ws, token]);
     await expect(rows({ userId: owner }, "select public.begin_commerce_link($1, 'woocommerce', 'http://shop.example.com', $2)", [ws, hash("x")])).rejects.toThrow();
 

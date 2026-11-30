@@ -98,13 +98,15 @@ describe("job notifications", () => {
     await finish("leads_import", { batch_id: company }, "failed", null, "The file has no email column.");
     await finish("rescore_companies", {}, "done", { companies: 1, updated: 1 });
 
-    expect(await notes()).toEqual([
+    // Notifications made in the same instant have no order (random uuid ids), so compare them as a set.
+    const byTitle = (a: Note, b: Note) => a.title.localeCompare(b.title);
+    expect((await notes()).sort(byTitle)).toEqual([
       { kind: "job.done", title: "Enrichment finished: Smile Clinic", body: "3 people found", link: `/app/acme/leads/companies/${company}` },
       { kind: "job.failed", title: "Enrichment failed: a company", body: "No website to read.", link: "/app/acme/leads/companies" },
       { kind: "job.done", title: "Bulk enrichment finished", body: "3 of 4 companies enriched", link: "/app/acme/leads/companies" },
       { kind: "job.done", title: "Import finished", body: "12 added, 2 skipped", link: "/app/acme/leads/import" },
       { kind: "job.failed", title: "Import failed", body: "The file has no email column.", link: "/app/acme/leads/import" },
-    ]);
+    ].sort(byTitle));
   });
 });
 

@@ -88,7 +88,10 @@ async function KeysContent() {
             <Field label="Label">
               <input name="label" required maxLength={80} placeholder="Production" className={inputClass} />
             </Field>
-            <Field label="Key" hint="Encrypted on the server before it's stored. You can't view it again.">
+            <Field
+              label="Key"
+              hint="Encrypted on the server before it's stored. You can't view it again. DataForSEO: login:password. Reacher: its address, a space, then its secret (https://climbos-reacher.fly.dev secret)."
+            >
               <input name="key" type="password" autoComplete="off" required className={`${inputClass} font-mono`} />
             </Field>
           </ActionForm>

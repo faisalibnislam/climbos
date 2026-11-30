@@ -2,7 +2,7 @@
 // requests from visitors, and the staff tools that approve them.
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite, Transaction } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
 let founder: string;
@@ -22,7 +22,9 @@ beforeAll(async () => {
   await as(db, { userId: founder }, (tx) => tx.query("select public.claim_first_admin()"));
   member = await createUser(db, "member@acme.example");
   stranger = await createUser(db, "stranger@example.com");
-  ws = await as(db, { userId: member }, async (tx) => (await one<{ id: string }>(tx, "select public.create_workspace('Acme', 'acme') as id")).id);
+  // The founder claimed the first seat, so they are the team's Owner; the member is a Member.
+  await joinTeam(db, member, "member");
+  ws = await as(db, { userId: founder }, async (tx) => (await one<{ id: string }>(tx, "select public.create_workspace('Acme', 'acme') as id")).id);
 });
 
 describe("the sign-up rule", () => {
@@ -51,6 +53,14 @@ describe("the sign-up rule", () => {
     expect((await hook("invitee@acme.example")).error).toBeDefined();
   });
 
+  it("lets in someone added to the team by email, until the invite is cancelled", async () => {
+    expect((await hook("newhire@acme.example")).error).toBeDefined();
+    await as(db, { userId: founder }, (tx) => tx.query("select public.team_add('NewHire@Acme.example', 'member')"));
+    expect(await hook("newhire@acme.example")).toEqual({});
+    await as(db, { userId: founder }, (tx) => tx.query("select public.team_cancel_invite('newhire@acme.example')"));
+    expect((await hook("newhire@acme.example")).error).toBeDefined();
+  });
+
   it("opens to everyone when an owner turns sign-ups on", async () => {
     await db.query("update public.platform_settings set value = 'true' where key = 'signups_open'");
     expect(await hook("anyone@new.example")).toEqual({});
@@ -62,7 +72,7 @@ describe("the sign-up rule", () => {
     await expect(as(db, { userId: stranger }, (tx) => tx.query("select public.signup_allowed('x@y.z')"))).rejects.toThrow(/permission/);
   });
 
-  it("my_access_allowed: members and staff yes, a stranger no", async () => {
+  it("my_access_allowed: the team yes, a stranger no", async () => {
     const check = (userId: string) => as(db, { userId }, async (tx) => (await one<{ a: boolean }>(tx, "select public.my_access_allowed() as a")).a);
     expect(await check(member)).toBe(true);
     expect(await check(founder)).toBe(true);

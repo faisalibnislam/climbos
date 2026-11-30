@@ -134,6 +134,9 @@ type PersonState = {
   extraTried: number;
 };
 
+/** The better of two findings: higher status, then higher confidence. */
+export const betterFinding = (a: EmailFinding | null, b: EmailFinding): EmailFinding => better(a, b);
+
 const better = (a: EmailFinding | null, b: EmailFinding): EmailFinding => {
   if (!a) return b;
   const rank = { valid: 3, risky: 2, unverified: 1, invalid: 0 };

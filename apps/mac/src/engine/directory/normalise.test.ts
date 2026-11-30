@@ -82,7 +82,7 @@ describe("normaliseSql", () => {
       void ord, reason, raw_email, raw_linkedin;
       const r = js.row;
       const fallback = r.company_domain ?? (r.email_domain && !isPersonalEmail(`x@${r.email_domain}`) ? r.email_domain : null);
-      expect({ ...rest, extra: JSON.parse(String(extra)) }, `row ${n}: ${cells[0] || cells[1]}`).toEqual({ ...r, company_domain: fallback, cleaned: cleanedMask(r.cleaned) });
+      expect({ ...rest, extra: JSON.parse(String(extra)) }, `row ${n}: ${cells[0] || cells[1]}`).toEqual({ ...r, company_domain: fallback, domain_from_email: !r.company_domain && !!fallback, cleaned: cleanedMask(r.cleaned) });
     });
   });
 

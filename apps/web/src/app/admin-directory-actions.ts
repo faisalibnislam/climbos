@@ -2,7 +2,9 @@
 
 import { refresh } from "next/cache";
 import { createClient, currentUser } from "@/lib/supabase/server";
+import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 import type { FormState } from "@/app/actions";
+import { DIRECTORY_EXTRA_FIELDS, type DirectoryField } from "@climbos/leads/directory";
 
 // Staff: climbOS Directory datasets, imports, enrichment and erasure. The
 // database checks the caller is staff (an owner where needed) and audits each
@@ -50,7 +52,9 @@ export async function startDatasetImport(input: { id: string; mapping: Record<st
   if (!UUID.test(String(input?.id ?? ""))) return { error: "Dataset not found." };
   const mapping: Record<string, string> = {};
   for (const [k, v] of Object.entries(input?.mapping ?? {})) {
+    // The database's import knows the original fields; the newer ones (industry, size, socials…) are kept as extra columns there.
     if (/^\d{1,4}$/.test(k) && TARGETS.has(v)) mapping[k] = v;
+    else if (/^\d{1,4}$/.test(k) && DIRECTORY_EXTRA_FIELDS.has(v as DirectoryField)) mapping[k] = "extra";
   }
   const headers = (Array.isArray(input?.headers) ? input.headers : []).slice(0, 300).map((h) => String(h).slice(0, 100));
   const supabase = await createClient();
@@ -81,7 +85,12 @@ export async function deleteDataset(_: FormState, fd: FormData): Promise<FormSta
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("admin_directory_delete_dataset", { dataset_in: id });
   if (error) return { error: readable(error) };
-  const r = data as { file_path: string | null; people_removed: number; people_kept: number };
+  const r = data as { file_path: string | null; people_removed: number; people_kept: number; job_id?: string };
+  // The Mac app deletes in the background (a job with its own progress bar).
+  if (CLIMBOS_LOCAL && r.job_id) {
+    refresh();
+    return { ok: "Deleting in the background. Its progress shows under Recent jobs." };
+  }
   if (r.file_path) await supabase.storage.from(BUCKET).remove([r.file_path]);
   refresh();
   return { ok: `Deleted. ${r.people_removed.toLocaleString("en-GB")} people removed; ${r.people_kept.toLocaleString("en-GB")} also in other datasets kept.` };

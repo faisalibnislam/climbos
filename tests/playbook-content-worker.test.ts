@@ -6,7 +6,7 @@ import { randomBytes } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { MockLanguageModelV4 } from "../packages/runs/src/testing-model";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 import { createDatabase, type Database, type Queryable } from "../apps/worker/src/db";
 import { createLog } from "../apps/worker/src/log";
 import { seal } from "../apps/worker/src/secrets";
@@ -88,7 +88,7 @@ beforeAll(async () => {
   owner = await createUser(db, "owner@clinic.example");
   editor = await createUser(db, "editor@clinic.example");
   ws = (await one<{ id: string }>({ userId: owner }, "select public.create_workspace('Bright Smile', 'bright') as id")).id;
-  await q(svc, "insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'editor')", [ws, editor]);
+  await joinTeam(db, editor, "member");
   await q(svc, "insert into public.credit_ledger (workspace_id, delta, reason, reference) values ($1, 100, 'test', 'start')", [ws]);
   await q(svc, "update public.business_profiles set website_url = 'https://brightsmile.example', customers = 'families', offerings = 'dental check-ups' where workspace_id = $1", [ws]);
   await q(svc, "insert into public.platform_secrets (provider, label, ciphertext, last4, active) values ('anthropic', 'Test', $1, 'test', true)", [seal("sk-ant-test-key-that-is-long", KEY)]);
@@ -173,9 +173,10 @@ describe("content playbooks on the worker", () => {
     await q({ userId: owner }, "select public.set_ad_spend_cap($1, 80000, 'GBP')", [ws]);
     await q({ userId: owner }, "select public.set_my_notification_pref('ads', 'email', false)");
 
-    // An editor can only lower the cap: raising it fails plainly and changes nothing.
+    // A Member can't raise the cap (that's spending money): it fails plainly and changes nothing.
     const raise = await start(await plan("cap-ad-spend-while-testing", { cap: 90_000, currency: "GBP" }));
-    expect(raise).toMatchObject({ status: "failed", error: "Only the workspace owner can set or raise the monthly ad cap." });
+    expect(raise).toMatchObject({ status: "failed", error: expect.stringMatching(/^Only an Owner or Admin can set or raise the monthly ad cap\. Members may lower it\.$/) });
+    expect(await one(svc, "select monthly_cap_minor::integer as cap from public.ad_spend_caps where workspace_id = $1", [ws])).toEqual({ cap: 80_000 });
 
     const run = await plan("cap-ad-spend-while-testing", { cap: 45_000, currency: "GBP", alerts: "on" }, owner);
     const r = await start(run, owner);

@@ -731,6 +731,8 @@ select ord, reason,
   ${keep("company_name")},
   -- As the database stores it: a business address's own domain stands in for a missing company domain.
   ${keep("coalesce(company_domain, case when email_domain is not null and not free then email_domain end)", "company_domain")},
+  -- The company domain was taken from a business email address (its provenance says so, and a real domain outranks it).
+  reason is distinct from 'suppressed' and company_domain is null and email_domain is not null and not free as domain_from_email,
   ${keep(String.raw`case when regexp_full_match(website0, '(?i)https?://\S+') then website0 end`, "website")},
   ${keep("phone")},
   ${keep("linkedin_url")},

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
 let owner: string;
@@ -68,8 +68,11 @@ beforeAll(async () => {
   viewer = await createUser(db, "v@example.com");
   rival = await createUser(db, "r@example.com");
   ws = await newWorkspace(owner, "acme");
+  // One team: the rival is an Admin with a workspace of its own, the editor a
+  // Member; "viewer" is now someone who isn't on the team (no read-only role).
+  await joinTeam(db, rival, "admin");
+  await joinTeam(db, editor, "member");
   rivalWs = await newWorkspace(rival, "rival");
-  await run(svc, "insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'editor'), ($1, $3, 'viewer')", [ws, editor, viewer]);
   account = (
     await one<{ id: string }>({ userId: editor }, "insert into public.ad_accounts (workspace_id, platform, external_account_id, name, currency) values ($1, 'meta', '123456789', 'Acme ads', 'GBP') returning id", [ws])
   ).id;
@@ -80,9 +83,9 @@ beforeAll(async () => {
 });
 
 describe("ad accounts and caps", () => {
-  it("keeps other workspaces out and viewers read-only", async () => {
-    expect((await run({ userId: rival }, "select id from public.ad_accounts where workspace_id = $1", [ws])).rows).toHaveLength(0);
-    expect((await run({ userId: viewer }, "select id from public.ad_accounts where id = $1", [account])).rows).toHaveLength(1);
+  it("keeps people who aren't on the team out", async () => {
+    expect((await run({ userId: viewer }, "select id from public.ad_accounts where workspace_id = $1", [ws])).rows).toHaveLength(0);
+    expect((await run({ userId: rival }, "select id from public.ad_accounts where id = $1", [account])).rows).toHaveLength(1);
     await expect(run({ userId: viewer }, "insert into public.ad_accounts (workspace_id, platform, external_account_id, name, currency) values ($1, 'meta', '555555', 'x', 'GBP')", [ws])).rejects.toThrow(/row-level security/);
     await expect(newCampaign({ who: viewer })).rejects.toThrow(/row-level security/);
   });
@@ -95,13 +98,15 @@ describe("ad accounts and caps", () => {
     await expect(run({ userId: editor }, "update public.ad_accounts set connection_id = $2 where id = $1", [account, conn])).rejects.toThrow(/another workspace or platform/);
   });
 
-  it("lets only the owner set or raise the monthly cap; editors may lower it", async () => {
-    await expect(run({ userId: editor }, "select public.set_ad_spend_cap($1, 200000, 'GBP')", [ws])).rejects.toThrow(/Only the workspace owner/);
-    await run({ userId: editor }, "select public.set_ad_spend_cap($1, 90000, 'GBP')", [ws]);
-    await expect(run({ userId: viewer }, "select public.set_ad_spend_cap($1, 1000, 'GBP')", [ws])).rejects.toThrow(/Only owners and editors/);
+  it("lets only Owners and Admins change the monthly cap", async () => {
+    await expect(run({ userId: editor }, "select public.set_ad_spend_cap($1, 200000, 'GBP')", [ws])).rejects.toThrow(/Only an Owner or Admin can set or raise/);
+    // A Member may lower it: that only reduces spending.
+    await run({ userId: editor }, "select public.set_ad_spend_cap($1, 95000, 'GBP')", [ws]);
+    await run({ userId: rival }, "select public.set_ad_spend_cap($1, 90000, 'GBP')", [ws]);
+    await expect(run({ userId: viewer }, "select public.set_ad_spend_cap($1, 1000, 'GBP')", [ws])).rejects.toThrow(/Only people on the team/);
     await expect(run({ userId: owner }, "insert into public.ad_spend_caps (workspace_id, monthly_cap_minor, currency) values ($1, 1, 'GBP')", [ws])).rejects.toThrow(/permission denied/);
     await run({ userId: owner }, "select public.set_ad_spend_cap($1, 100000, 'GBP')", [ws]);
-    expect(await one<{ monthly_cap_minor: number }>({ userId: viewer }, "select monthly_cap_minor from public.ad_spend_caps where workspace_id = $1", [ws])).toEqual({ monthly_cap_minor: 100000 });
+    expect(await one<{ monthly_cap_minor: number }>({ userId: editor }, "select monthly_cap_minor from public.ad_spend_caps where workspace_id = $1", [ws])).toEqual({ monthly_cap_minor: 100000 });
   });
 });
 
@@ -125,16 +130,16 @@ describe("campaign drafts", () => {
 });
 
 describe("approvals gate spend", () => {
-  it("pins budget, cap, dates, creatives and audience, and only the owner can approve", async () => {
+  it("pins budget, cap, dates, creatives and audience, and only an Owner or Admin can approve", async () => {
     const id = await newCampaign();
-    await expect(request(id, viewer)).rejects.toThrow(/Only owners and editors/);
+    await expect(request(id, viewer)).rejects.toThrow(/Campaign not found/);
     const appr = await request(id);
     const a = await approval(appr);
     expect(a).toMatchObject({ status: "pending", kind: "ads.launch", estimated_cost_cents: 30000 });
     expect(a.payload).toMatchObject({ daily_budget_minor: 2000, lifetime_cap_minor: 30000, currency: "GBP", audience: { countries: ["GB"] } });
     expect(a.summary).toMatch(/Up to GBP 20.00 a day, never more than GBP 300.00 in total/);
     expect((await campaign(id)).status).toBe("pending");
-    await expect(decide(appr, true, editor)).rejects.toThrow(/Only the workspace owner can approve ad spend/);
+    await expect(decide(appr, true, editor)).rejects.toThrow(/Only an Owner or Admin can approve/);
     await decide(appr, true);
     expect(await campaign(id)).toMatchObject({ status: "approved", approval_id: appr });
   });
@@ -202,14 +207,14 @@ describe("launched campaigns", () => {
     await expect(run({ userId: editor }, "delete from public.ad_campaign_drafts where id = $1", [id])).rejects.toThrow(/can't be deleted/);
   });
 
-  it("raise the budget only through a new owner approval", async () => {
+  it("raise the budget only through a new Owner or Admin approval", async () => {
     const { id } = await liveCampaign();
     expect((await one<{ id: string | null }>({ userId: editor }, "select public.request_ad_budget_change($1, 1000, 20000) as id", [id])).id).toBeNull();
     expect(await campaign(id)).toMatchObject({ daily_budget_minor: 1000, lifetime_cap_minor: 20000 });
     const appr = (await one<{ id: string }>({ userId: editor }, "select public.request_ad_budget_change($1, 3000, 50000) as id", [id])).id;
     expect((await approval(appr)).kind).toBe("ads.budget");
     expect((await campaign(id)).daily_budget_minor).toBe(1000);
-    await expect(decide(appr, true, editor)).rejects.toThrow(/Only the workspace owner/);
+    await expect(decide(appr, true, editor)).rejects.toThrow(/Only an Owner or Admin can approve/);
     await decide(appr, true);
     expect(await campaign(id)).toMatchObject({ status: "live", daily_budget_minor: 3000, lifetime_cap_minor: 50000, approval_id: appr, budget_approval_id: null });
     await expect(run({ userId: editor }, "select public.request_ad_budget_change($1, 3000, 500000)", [id])).resolves.toBeDefined();

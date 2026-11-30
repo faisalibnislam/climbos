@@ -11,6 +11,7 @@ import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 import { cleanupSummary } from "@climbos/leads/clean";
 import { AutoRefresh } from "./auto-refresh";
 import { LiveDirectoryJob } from "./live-job";
+import { PossibleDuplicates, TrustRanking } from "./merged";
 import { UploadDataset } from "./upload-dataset";
 
 export const metadata: Metadata = { title: "Directory" };
@@ -77,6 +78,13 @@ async function DirectoryContent() {
                 </p>
               )}
             </Card>
+            {/* The Mac app keeps one merged record per person (Plan 10.17); owners choose which sources win. */}
+            {CLIMBOS_LOCAL ? (
+              <>
+                <h2 className="text-section-title">Which source wins</h2>
+                <TrustRanking owner={owner} />
+              </>
+            ) : null}
             <h2 className="text-section-title">Erase a person</h2>
             <Card className="p-4">
               <ActionForm
@@ -93,6 +101,8 @@ async function DirectoryContent() {
             </Card>
           </div>
         </section>
+
+        {CLIMBOS_LOCAL ? <PossibleDuplicates /> : null}
 
         <section className="flex flex-col gap-3">
           <div className="flex flex-wrap items-end justify-between gap-3">
@@ -111,6 +121,7 @@ async function DirectoryContent() {
                     owner={owner}
                     job={o.jobs.find((j) => j.dataset_id === d.id && j.kind === "directory_import" && (j.status === "running" || j.status === "queued"))}
                     cleanup={CLIMBOS_LOCAL ? cleanupOf(o.jobs.find((j) => j.dataset_id === d.id && j.kind === "directory_import" && j.status === "done")) : ""}
+                    deleting={CLIMBOS_LOCAL && o.jobs.some((j) => j.dataset_id === d.id && j.kind === "directory_delete" && (j.status === "running" || j.status === "queued"))}
                   />
                 ))}
               </ul>
@@ -132,8 +143,8 @@ async function DirectoryContent() {
             )}
           </Card>
           <p className="text-meta text-fg-2">
-            Jobs run on the background worker one at a time. The worker needs SUPABASE_URL and SUPABASE_SECRET_KEY to read uploads, a Serper or Brave Search
-            key (API keys) for LinkedIn lookups, and REACHER_URL for mailbox checks.
+            Jobs run on the background worker one at a time. The worker needs SUPABASE_URL and SUPABASE_SECRET_KEY to read uploads, a web search key (API keys:
+            Serper, Brave Search or DataForSEO) for LinkedIn lookups, and the Reacher key (API keys) for mailbox checks.
           </p>
         </section>
       </div>
@@ -147,7 +158,7 @@ function cleanupOf(j: AdminDirectoryJob | undefined): string {
   return c && typeof c === "object" ? cleanupSummary(c as Record<string, number>) : "";
 }
 
-function DatasetRow({ d, owner, job, cleanup }: { d: AdminDataset; owner: boolean; job?: AdminDirectoryJob; cleanup: string }) {
+function DatasetRow({ d, owner, job, cleanup, deleting = false }: { d: AdminDataset; owner: boolean; job?: AdminDirectoryJob; cleanup: string; deleting?: boolean }) {
   const s = STATUS[d.status];
   const pct = job && d.file_bytes ? Math.min(99, Math.round(((Number(job.progress.bytes_read) || 0) / Number(d.file_bytes)) * 100)) : null;
   return (
@@ -157,6 +168,7 @@ function DatasetRow({ d, owner, job, cleanup }: { d: AdminDataset; owner: boolea
           {d.name}
           <Pill tone={s.tone}>{s.label}{pct !== null && d.status === "importing" ? `, ${pct}%` : ""}</Pill>
           {!d.keep_blocked ? <Pill>Blocked people not stored</Pill> : null}
+          {deleting ? <Pill tone="info">Deleting</Pill> : null}
         </p>
         <p className="text-meta text-fg-2">
           {d.filename ?? "CSV"}, {mb(d.file_bytes)}, added {day(d.created_at)}
@@ -173,8 +185,8 @@ function DatasetRow({ d, owner, job, cleanup }: { d: AdminDataset; owner: boolea
         {d.error ? <p className="mt-1 text-meta text-red">{d.error}</p> : null}
       </div>
       <div className="flex shrink-0 flex-wrap items-start gap-2">
-        {d.status === "ready" ? <EnrichForm dataset={d.id} label="Enrich" /> : null}
-        {owner ? (
+        {d.status === "ready" && !deleting ? <EnrichForm dataset={d.id} label="Enrich" /> : null}
+        {owner && !deleting ? (
           <ActionForm
             action={deleteDataset}
             submit="Delete"
@@ -218,11 +230,24 @@ function EnrichForm({ dataset, label }: { dataset?: string; label: string }) {
   );
 }
 
+const JOB_LABEL: Record<AdminDirectoryJob["kind"], string> = { directory_import: "Import", directory_enrich: "Enrich", directory_delete: "Delete", directory_rebuild: "Rebuild" };
+const JOB_TITLE: Record<AdminDirectoryJob["kind"], string> = { directory_import: "Importing", directory_enrich: "Enriching", directory_delete: "Deleting", directory_rebuild: "Rebuilding merged records" };
+// The Mac app's live bars (the web app never shows them).
+const JOB_STAGES: Partial<Record<AdminDirectoryJob["kind"], string[]>> = {
+  directory_enrich: ["Looking up the directory", "Checking emails", "Paid lookups", "Saving findings"],
+  directory_delete: ["Counting people", "Writing Parquet", "Finishing"],
+  directory_rebuild: ["Merging records", "Writing Parquet", "Building indexes", "Updating linked contacts"],
+};
+
 function JobRow({ j }: { j: AdminDirectoryJob }) {
   const p = j.progress;
   const n = (k: string) => num(Number(p[k] ?? 0));
   const summary =
-    j.kind === "directory_import"
+    CLIMBOS_LOCAL && j.kind === "directory_delete"
+      ? `${n("people_removed")} people removed, ${n("people_kept")} also in other datasets kept`
+      : j.kind === "directory_rebuild"
+      ? String(p.detail ?? "Rebuilding merged records")
+      : j.kind === "directory_import"
       ? `${n("rows_read")} rows, ${n("inserted")} new, ${n("merged")} merged, ${n("blocked")} blocked, ${n("invalid")} invalid`
       : `${n("processed")} checked, ${n("valid")} valid, ${n("risky")} risky, ${n("invalid")} invalid, ${n("linkedin_found")} LinkedIn found (${n("searches_used")} of ${num(j.payload.linkedin_budget ?? 0)} searches)`;
   const tone = j.status === "done" ? "good" : j.status === "failed" ? "bad" : "info";
@@ -231,14 +256,19 @@ function JobRow({ j }: { j: AdminDirectoryJob }) {
       <div className="min-w-0 flex-1 basis-80">
         <p className="flex flex-wrap items-center gap-2 text-ui">
           <Pill tone={tone}>{j.status === "queued" ? "Waiting" : j.status === "running" ? "Running" : j.status === "done" ? "Done" : "Failed"}</Pill>
-          <span className="font-medium">{j.kind === "directory_import" ? "Import" : "Enrich"}</span>
-          <span className="text-fg-2">{j.dataset_name ?? (j.kind === "directory_enrich" ? "Whole directory" : "Deleted dataset")}</span>
+          <span className="font-medium">{JOB_LABEL[j.kind] ?? "Enrich"}</span>
+          <span className="text-fg-2">{j.dataset_name ?? (CLIMBOS_LOCAL && j.payload.dataset_name ? j.payload.dataset_name : j.kind === "directory_enrich" || j.kind === "directory_rebuild" ? "Whole directory" : "Deleted dataset")}</span>
         </p>
         <p className="text-meta tnum text-fg-2">{summary}</p>
         {CLIMBOS_LOCAL && j.kind === "directory_import" && cleanupOf(j) ? <p className="text-meta text-fg-2">Clean-up: {cleanupOf(j)}</p> : null}
         {/* The Mac app's imports report every half second: a live bar with what's happening and what's slow. */}
         {CLIMBOS_LOCAL && (j.status === "queued" || j.status === "running") ? (
-          <LiveDirectoryJob id={j.id} title={`${j.kind === "directory_import" ? "Importing" : "Enriching"} ${j.dataset_name ?? ""}`.trim()} initial={j.progress} />
+          <LiveDirectoryJob
+            id={j.id}
+            title={`${JOB_TITLE[j.kind] ?? "Enriching"} ${j.dataset_name ?? j.payload.dataset_name ?? ""}`.trim()}
+            initial={j.progress}
+            stages={JOB_STAGES[j.kind]}
+          />
         ) : null}
         <p className="text-meta text-fg-2">
           {when(j.created_at)}

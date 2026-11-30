@@ -1,0 +1,756 @@
+// climbOS Directory people search (Mac app only, behind CLIMBOS_LOCAL): the
+// contract with the local RPCs, a typed client over the app's Supabase
+// client, and the URL <-> filters serialisation the search screen uses.
+//
+// RPCs (served by the Mac app's local Supabase stand-in):
+// - climbos_directory_search(body) -> SearchResponse
+// - climbos_directory_add_matching(body) -> { job_request_id }
+// - directory_add_to_leads(ws, people) (the existing one, up to 100 people)
+// Saved searches: table public.directory_saved_searches over REST (members
+// read, editors write).
+//
+// No "server-only": the search screen calls these from the browser.
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+// ---------------------------------------------------------------------------
+// Contract types
+// ---------------------------------------------------------------------------
+
+export type IncludeExclude = { include?: string[]; exclude?: string[] };
+export type NumberRange = { min?: number; max?: number };
+
+export type PersonFilters = {
+  titles?: IncludeExclude;
+  seniority?: string[];
+  department?: string[];
+  countries?: string[];
+  states?: string[];
+  cities?: string[];
+  hasEmail?: boolean;
+  hasPhone?: boolean;
+  emailStatus?: string[];
+  hasLinkedin?: boolean;
+  /** Only people with a work address (not personal, team inbox or sole trader). */
+  hasWorkEmail?: boolean;
+  /** Only people whose email is a personal address. */
+  personalEmailOnly?: boolean;
+};
+
+export type CompanyFilters = {
+  names?: IncludeExclude;
+  domains?: IncludeExclude;
+  industries?: IncludeExclude;
+  employees?: NumberRange;
+  revenue?: NumberRange;
+  technologies?: string[];
+  founded?: NumberRange;
+};
+
+export const SORT_FIELDS = ["relevance", "name", "company", "employees", "revenue", "updated"] as const;
+export type SortField = (typeof SORT_FIELDS)[number];
+export type SortDir = "asc" | "desc";
+export type Sort = { field: SortField; dir: SortDir };
+
+export const FACETS = ["seniority", "department", "industry", "country", "state", "employees_band", "revenue_band", "email_status", "email_class", "technologies"] as const;
+export type FacetName = (typeof FACETS)[number];
+
+/** Everything a search is about: what the URL and a saved search hold. */
+export type DirectorySearchFilters = {
+  keywords?: string;
+  person?: PersonFilters;
+  company?: CompanyFilters;
+  sort?: Sort;
+};
+
+export type SearchRequest = DirectorySearchFilters & {
+  ws: string;
+  facets?: FacetName[];
+  cursor?: string | null;
+  /** At most 100. */
+  limit?: number;
+};
+
+export type DirectoryCompany = {
+  id: string | number;
+  name: string | null;
+  domain: string | null;
+  industry: string | null;
+  employees: number | null;
+  revenue: number | null;
+  city: string | null;
+  country: string | null;
+  logo_url?: string | null;
+};
+
+export type DirectoryPerson = {
+  id: number;
+  full_name: string | null;
+  job_title: string | null;
+  seniority: string | null;
+  department: string | null;
+  linkedin_url: string | null;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  email_masked: string | null;
+  email_status: string | null;
+  /** What kind of address the email is. Personal ones carry outreach limits in the UK, EU and Canada. */
+  email_class: EmailClass | null;
+  has_email: boolean;
+  has_phone: boolean;
+  company: DirectoryCompany | null;
+  sources: number;
+  updated_at: string | null;
+  in_workspace: boolean;
+};
+
+export type EmailClass = "work" | "personal" | "role" | "sole_trader";
+
+export type FacetBucket = { value: string; count: number };
+export type Facets = Partial<Record<FacetName, FacetBucket[]>>;
+
+export type SearchResponse = {
+  total: number;
+  totalIsEstimate: boolean;
+  people: DirectoryPerson[];
+  facets: Facets;
+  nextCursor: string | null;
+  tookMs: number;
+};
+
+export type AddMatchingRequest = Omit<DirectorySearchFilters, "sort"> & { ws: string; max: number; list_id?: string };
+
+export type SavedSearch = {
+  id: string;
+  workspace_id: string;
+  name: string;
+  filters: DirectorySearchFilters;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type LeadList = { id: string; name: string };
+
+/** The existing directory_add_to_leads result. */
+export type AddToLeadsResult = {
+  added: number;
+  already: number;
+  skipped: number;
+  limited: number;
+  people: { person_id: number; contact_id: string | null; added: boolean }[];
+};
+
+// ---------------------------------------------------------------------------
+// Options and labels
+// ---------------------------------------------------------------------------
+
+export type Option = { value: string; label: string };
+
+export const SENIORITIES: Option[] = [
+  { value: "owner", label: "Owner" },
+  { value: "founder", label: "Founder" },
+  { value: "c_suite", label: "C-suite" },
+  { value: "partner", label: "Partner" },
+  { value: "vp", label: "Vice president" },
+  { value: "head", label: "Head" },
+  { value: "director", label: "Director" },
+  { value: "manager", label: "Manager" },
+  { value: "senior", label: "Senior" },
+  { value: "entry", label: "Entry level" },
+  { value: "intern", label: "Intern" },
+];
+
+export const DEPARTMENTS: Option[] = [
+  { value: "executive", label: "Executive" },
+  { value: "sales", label: "Sales" },
+  { value: "marketing", label: "Marketing" },
+  { value: "engineering", label: "Engineering" },
+  { value: "product", label: "Product" },
+  { value: "design", label: "Design" },
+  { value: "operations", label: "Operations" },
+  { value: "finance", label: "Finance" },
+  { value: "human_resources", label: "People and HR" },
+  { value: "information_technology", label: "IT" },
+  { value: "customer_success", label: "Customer success" },
+  { value: "legal", label: "Legal" },
+  { value: "education", label: "Education" },
+  { value: "medical", label: "Medical and health" },
+];
+
+export const EMAIL_STATUSES: Option[] = [
+  { value: "valid", label: "Checked" },
+  { value: "risky", label: "Risky" },
+  { value: "unverified", label: "Not checked" },
+  { value: "invalid", label: "Won't deliver" },
+];
+
+export type Band = { value: string; label: string; min?: number; max?: number };
+
+/** employees_band facet values. */
+export const EMPLOYEE_BANDS: Band[] = [
+  { value: "1-10", label: "1 to 10", min: 1, max: 10 },
+  { value: "11-50", label: "11 to 50", min: 11, max: 50 },
+  { value: "51-200", label: "51 to 200", min: 51, max: 200 },
+  { value: "201-500", label: "201 to 500", min: 201, max: 500 },
+  { value: "501-1000", label: "501 to 1,000", min: 501, max: 1000 },
+  { value: "1001-5000", label: "1,001 to 5,000", min: 1001, max: 5000 },
+  { value: "5001-10000", label: "5,001 to 10,000", min: 5001, max: 10000 },
+  { value: "10001+", label: "More than 10,000", min: 10001 },
+];
+
+/** revenue_band facet values (US dollars a year). */
+export const REVENUE_BANDS: Band[] = [
+  { value: "0-1M", label: "Under $1M", min: 0, max: 1_000_000 },
+  { value: "1M-10M", label: "$1M to $10M", min: 1_000_000, max: 10_000_000 },
+  { value: "10M-50M", label: "$10M to $50M", min: 10_000_000, max: 50_000_000 },
+  { value: "50M-100M", label: "$50M to $100M", min: 50_000_000, max: 100_000_000 },
+  { value: "100M-500M", label: "$100M to $500M", min: 100_000_000, max: 500_000_000 },
+  { value: "500M-1B", label: "$500M to $1B", min: 500_000_000, max: 1_000_000_000 },
+  { value: "1B+", label: "Over $1B", min: 1_000_000_000 },
+];
+
+/** Typeahead suggestions for job titles (anything typed is accepted too). */
+export const COMMON_TITLES = [
+  "Owner", "Founder", "Co-founder", "CEO", "Chief Executive Officer", "COO", "CFO", "CTO", "CMO", "President", "Managing Director",
+  "General Manager", "Head of Marketing", "Marketing Manager", "Marketing Director", "VP Marketing", "Head of Sales", "Sales Manager",
+  "Sales Director", "VP Sales", "Account Executive", "Business Development Manager", "Head of Growth", "Growth Manager",
+  "Head of Operations", "Operations Manager", "Office Manager", "HR Manager", "Head of People", "Recruiter", "Product Manager",
+  "Head of Product", "Engineering Manager", "Software Engineer", "IT Manager", "Finance Director", "Controller", "Accountant",
+  "Customer Success Manager", "Practice Manager", "Store Manager", "Partner", "Principal",
+];
+
+export const EMAIL_CLASS_LABEL: Record<EmailClass, string> = { work: "Work", personal: "Personal", role: "Team inbox", sole_trader: "Sole trader" };
+export const emailClassLabel = (v: string) => EMAIL_CLASS_LABEL[v as EmailClass] ?? humanise(v);
+
+const SENIORITY_LABEL = new Map(SENIORITIES.map((o) => [o.value, o.label]));
+const DEPARTMENT_LABEL = new Map(DEPARTMENTS.map((o) => [o.value, o.label]));
+const EMAIL_STATUS_LABEL = new Map(EMAIL_STATUSES.map((o) => [o.value, o.label]));
+
+/** "human_resources" -> "Human resources", for values the lists don't know. */
+export function humanise(value: string): string {
+  const s = value.replace(/[_-]+/g, " ").trim();
+  return s ? s[0].toUpperCase() + s.slice(1) : value;
+}
+
+export const seniorityLabel = (v: string) => SENIORITY_LABEL.get(v) ?? humanise(v);
+export const departmentLabel = (v: string) => DEPARTMENT_LABEL.get(v) ?? humanise(v);
+export const emailStatusLabel = (v: string) => EMAIL_STATUS_LABEL.get(v) ?? humanise(v);
+
+let regionNames: Intl.DisplayNames | null | undefined;
+/** "US" -> "United States"; anything that isn't a two-letter code stays as it is. */
+export function countryLabel(code: string): string {
+  if (!/^[A-Za-z]{2}$/.test(code)) return code;
+  if (regionNames === undefined) {
+    try {
+      regionNames = new Intl.DisplayNames(["en-GB"], { type: "region" });
+    } catch {
+      regionNames = null;
+    }
+  }
+  try {
+    return regionNames?.of(code.toUpperCase()) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Normalising
+// ---------------------------------------------------------------------------
+
+export const MAX_VALUES = 50;
+export const MAX_VALUE_LENGTH = 120;
+export const MAX_KEYWORDS_LENGTH = 200;
+export const DEFAULT_SORT: Sort = { field: "relevance", dir: "desc" };
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Trimmed, de-duplicated (ignoring case), capped strings. */
+function cleanList(v: unknown): string[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of v) {
+    if (typeof raw !== "string") continue;
+    const s = raw.trim().replace(/\s+/g, " ").slice(0, MAX_VALUE_LENGTH);
+    const key = s.toLowerCase();
+    if (!s || seen.has(key)) continue;
+    seen.add(key);
+    out.push(s);
+    if (out.length >= MAX_VALUES) break;
+  }
+  return out.length ? out : undefined;
+}
+
+function cleanIncEx(v: unknown): IncludeExclude | undefined {
+  if (!isObj(v)) return undefined;
+  const include = cleanList(v.include);
+  const exclude = cleanList(v.exclude);
+  if (!include && !exclude) return undefined;
+  return { ...(include ? { include } : {}), ...(exclude ? { exclude } : {}) };
+}
+
+const cleanInt = (v: unknown): number | undefined => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : undefined);
+
+function cleanRange(v: unknown): NumberRange | undefined {
+  if (!isObj(v)) return undefined;
+  let min = cleanInt(v.min);
+  let max = cleanInt(v.max);
+  if (min === undefined && max === undefined) return undefined;
+  if (min !== undefined && max !== undefined && min > max) [min, max] = [max, min];
+  return { ...(min !== undefined ? { min } : {}), ...(max !== undefined ? { max } : {}) };
+}
+
+const cleanBool = (v: unknown): boolean | undefined => (typeof v === "boolean" ? v : undefined);
+
+function prune<T extends Record<string, unknown>>(o: T): T | undefined {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(o)) if (v !== undefined) out[k] = v;
+  return Object.keys(out).length ? (out as T) : undefined;
+}
+
+/**
+ * Any value (a saved search's jsonb, a URL's parsed object) as clean filters:
+ * unknown keys and wrong types are dropped, empty groups disappear, and the
+ * default sort is left out. Stable key order, so equal filters serialise equally.
+ */
+export function normaliseFilters(raw: unknown): DirectorySearchFilters {
+  if (!isObj(raw)) return {};
+  const keywords = typeof raw.keywords === "string" ? raw.keywords.trim().replace(/\s+/g, " ").slice(0, MAX_KEYWORDS_LENGTH) : "";
+  const p = isObj(raw.person) ? raw.person : {};
+  const c = isObj(raw.company) ? raw.company : {};
+  const person = prune<PersonFilters>({
+    titles: cleanIncEx(p.titles),
+    seniority: cleanList(p.seniority),
+    department: cleanList(p.department),
+    countries: cleanList(p.countries),
+    states: cleanList(p.states),
+    cities: cleanList(p.cities),
+    hasEmail: cleanBool(p.hasEmail),
+    hasPhone: cleanBool(p.hasPhone),
+    emailStatus: cleanList(p.emailStatus),
+    hasLinkedin: cleanBool(p.hasLinkedin),
+    hasWorkEmail: cleanBool(p.hasWorkEmail),
+    personalEmailOnly: cleanBool(p.personalEmailOnly),
+  });
+  const company = prune<CompanyFilters>({
+    names: cleanIncEx(c.names),
+    domains: cleanIncEx(c.domains),
+    industries: cleanIncEx(c.industries),
+    employees: cleanRange(c.employees),
+    revenue: cleanRange(c.revenue),
+    technologies: cleanList(c.technologies),
+    founded: cleanRange(c.founded),
+  });
+  let sort: Sort | undefined;
+  if (isObj(raw.sort) && (SORT_FIELDS as readonly unknown[]).includes(raw.sort.field)) {
+    const dir: SortDir = raw.sort.dir === "asc" ? "asc" : "desc";
+    const s = { field: raw.sort.field as SortField, dir };
+    if (s.field !== DEFAULT_SORT.field || s.dir !== DEFAULT_SORT.dir) sort = s;
+  }
+  return {
+    ...(keywords ? { keywords } : {}),
+    ...(person ? { person } : {}),
+    ...(company ? { company } : {}),
+    ...(sort ? { sort } : {}),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// URL <-> filters
+// ---------------------------------------------------------------------------
+
+type ListKey = { param: string; get: (f: DirectorySearchFilters) => string[] | undefined; set: (raw: RawFilters, v: string[]) => void };
+type RawFilters = { keywords?: string; person: Record<string, unknown>; company: Record<string, unknown>; sort?: unknown };
+
+const incEx = (group: "person" | "company", key: string, side: "include" | "exclude") => (raw: RawFilters, v: string[]) => {
+  const g = raw[group];
+  g[key] = { ...(isObj(g[key]) ? g[key] : {}), [side]: v };
+};
+
+// Repeated params (?title=CEO&title=Founder), readable and order-preserving.
+const LIST_KEYS: ListKey[] = [
+  { param: "title", get: (f) => f.person?.titles?.include, set: incEx("person", "titles", "include") },
+  { param: "title_not", get: (f) => f.person?.titles?.exclude, set: incEx("person", "titles", "exclude") },
+  { param: "seniority", get: (f) => f.person?.seniority, set: (r, v) => (r.person.seniority = v) },
+  { param: "dept", get: (f) => f.person?.department, set: (r, v) => (r.person.department = v) },
+  { param: "country", get: (f) => f.person?.countries, set: (r, v) => (r.person.countries = v) },
+  { param: "state", get: (f) => f.person?.states, set: (r, v) => (r.person.states = v) },
+  { param: "city", get: (f) => f.person?.cities, set: (r, v) => (r.person.cities = v) },
+  { param: "email_status", get: (f) => f.person?.emailStatus, set: (r, v) => (r.person.emailStatus = v) },
+  { param: "company", get: (f) => f.company?.names?.include, set: incEx("company", "names", "include") },
+  { param: "company_not", get: (f) => f.company?.names?.exclude, set: incEx("company", "names", "exclude") },
+  { param: "domain", get: (f) => f.company?.domains?.include, set: incEx("company", "domains", "include") },
+  { param: "domain_not", get: (f) => f.company?.domains?.exclude, set: incEx("company", "domains", "exclude") },
+  { param: "industry", get: (f) => f.company?.industries?.include, set: incEx("company", "industries", "include") },
+  { param: "industry_not", get: (f) => f.company?.industries?.exclude, set: incEx("company", "industries", "exclude") },
+  { param: "tech", get: (f) => f.company?.technologies, set: (r, v) => (r.company.technologies = v) },
+];
+
+const BOOL_KEYS = [
+  { param: "has_email", key: "hasEmail" },
+  { param: "has_phone", key: "hasPhone" },
+  { param: "has_linkedin", key: "hasLinkedin" },
+  { param: "work_email", key: "hasWorkEmail" },
+  { param: "personal_email", key: "personalEmailOnly" },
+] as const;
+
+const RANGE_KEYS = [
+  { param: "employees", key: "employees" },
+  { param: "revenue", key: "revenue" },
+  { param: "founded", key: "founded" },
+] as const;
+
+/** "51-200", "51-", "-200" -> a range. */
+function parseRange(s: string): NumberRange | undefined {
+  const m = /^(\d{0,15})-(\d{0,15})$/.exec(s.trim());
+  if (!m) return undefined;
+  return { ...(m[1] ? { min: Number(m[1]) } : {}), ...(m[2] ? { max: Number(m[2]) } : {}) };
+}
+const formatRange = (r: NumberRange) => `${r.min ?? ""}-${r.max ?? ""}`;
+
+/** The filters in a query string (or URLSearchParams). Anything malformed is ignored. */
+export function filtersFromQuery(query: string | URLSearchParams): DirectorySearchFilters {
+  const sp = typeof query === "string" ? new URLSearchParams(query.startsWith("?") ? query.slice(1) : query) : query;
+  const raw: RawFilters = { person: {}, company: {} };
+  const q = sp.get("q");
+  if (q) raw.keywords = q;
+  for (const k of LIST_KEYS) {
+    const v = sp.getAll(k.param);
+    if (v.length) k.set(raw, v);
+  }
+  for (const b of BOOL_KEYS) {
+    const v = sp.get(b.param);
+    if (v === "1" || v === "0") raw.person[b.key] = v === "1";
+  }
+  for (const r of RANGE_KEYS) {
+    const v = sp.get(r.param);
+    const range = v ? parseRange(v) : undefined;
+    if (range) raw.company[r.key] = range;
+  }
+  const sort = sp.get("sort");
+  if (sort) {
+    const [field, dir] = sort.split(".");
+    raw.sort = { field, dir };
+  }
+  return normaliseFilters(raw);
+}
+
+/** The query string for some filters (no leading "?"), in a stable order. */
+export function filtersToQuery(filters: DirectorySearchFilters): string {
+  const f = normaliseFilters(filters);
+  const sp = new URLSearchParams();
+  if (f.keywords) sp.set("q", f.keywords);
+  for (const k of LIST_KEYS) for (const v of k.get(f) ?? []) sp.append(k.param, v);
+  for (const b of BOOL_KEYS) {
+    const v = f.person?.[b.key];
+    if (v !== undefined) sp.set(b.param, v ? "1" : "0");
+  }
+  for (const r of RANGE_KEYS) {
+    const v = f.company?.[r.key];
+    if (v) sp.set(r.param, formatRange(v));
+  }
+  if (f.sort) sp.set("sort", `${f.sort.field}.${f.sort.dir}`);
+  return sp.toString();
+}
+
+/** Filters plus paging as the search RPC's body. */
+export function searchBody(ws: string, filters: DirectorySearchFilters, opts: { cursor?: string | null; limit?: number; facets?: readonly FacetName[] } = {}): SearchRequest {
+  const f = normaliseFilters(filters);
+  return {
+    ws,
+    ...f,
+    sort: f.sort ?? DEFAULT_SORT,
+    facets: [...(opts.facets ?? FACETS)],
+    cursor: opts.cursor ?? null,
+    limit: Math.max(1, Math.min(100, opts.limit ?? 25)),
+  };
+}
+
+export function addMatchingBody(ws: string, filters: DirectorySearchFilters, max: number, listId?: string | null): AddMatchingRequest {
+  const { sort: _sort, ...f } = normaliseFilters(filters);
+  void _sort;
+  return { ws, ...f, max: Math.max(1, Math.floor(max)), ...(listId ? { list_id: listId } : {}) };
+}
+
+// ---------------------------------------------------------------------------
+// Sections (the filter panel's groups)
+// ---------------------------------------------------------------------------
+
+export const SECTIONS = ["titles", "seniority", "department", "location", "company", "industry", "employees", "revenue", "technologies", "founded", "contact"] as const;
+export type SectionId = (typeof SECTIONS)[number];
+
+export const SECTION_LABEL: Record<SectionId, string> = {
+  titles: "Job titles",
+  seniority: "Seniority",
+  department: "Department",
+  location: "Location",
+  company: "Company",
+  industry: "Industry",
+  employees: "Employees",
+  revenue: "Revenue",
+  technologies: "Technologies",
+  founded: "Founded",
+  contact: "Contact details",
+};
+
+const n = (a?: unknown[]) => a?.length ?? 0;
+const ie = (v?: IncludeExclude) => n(v?.include) + n(v?.exclude);
+
+/** How many values each section has set. */
+export function sectionCounts(f: DirectorySearchFilters): Record<SectionId, number> {
+  const p = f.person ?? {};
+  const c = f.company ?? {};
+  return {
+    titles: ie(p.titles),
+    seniority: n(p.seniority),
+    department: n(p.department),
+    location: n(p.countries) + n(p.states) + n(p.cities),
+    company: ie(c.names) + ie(c.domains),
+    industry: ie(c.industries),
+    employees: c.employees ? 1 : 0,
+    revenue: c.revenue ? 1 : 0,
+    technologies: n(c.technologies),
+    founded: c.founded ? 1 : 0,
+    contact: n(p.emailStatus) + [p.hasEmail, p.hasPhone, p.hasLinkedin, p.hasWorkEmail, p.personalEmailOnly].filter((b) => b !== undefined).length,
+  };
+}
+
+/** Every filter value set (keywords count as one). */
+export function activeFilterCount(f: DirectorySearchFilters): number {
+  return Object.values(sectionCounts(f)).reduce((a, b) => a + b, 0) + (f.keywords ? 1 : 0);
+}
+
+/** The filters without one section's values. */
+export function clearSection(f: DirectorySearchFilters, section: SectionId): DirectorySearchFilters {
+  const person: PersonFilters = { ...f.person };
+  const company: CompanyFilters = { ...f.company };
+  switch (section) {
+    case "titles": delete person.titles; break;
+    case "seniority": delete person.seniority; break;
+    case "department": delete person.department; break;
+    case "location": delete person.countries; delete person.states; delete person.cities; break;
+    case "company": delete company.names; delete company.domains; break;
+    case "industry": delete company.industries; break;
+    case "employees": delete company.employees; break;
+    case "revenue": delete company.revenue; break;
+    case "technologies": delete company.technologies; break;
+    case "founded": delete company.founded; break;
+    case "contact": delete person.emailStatus; delete person.hasEmail; delete person.hasPhone; delete person.hasLinkedin; delete person.hasWorkEmail; delete person.personalEmailOnly; break;
+  }
+  return normaliseFilters({ ...f, person, company });
+}
+
+/** Keeps the sort, drops every filter and the keywords. */
+export const clearAll = (f: DirectorySearchFilters): DirectorySearchFilters => (f.sort ? { sort: f.sort } : {});
+
+// Most likely to be narrowing a search too far first: exclusions and
+// contact requirements, then the small facets, then the broad ones.
+const SUGGEST_ORDER: SectionId[] = ["contact", "technologies", "founded", "revenue", "employees", "titles", "company", "industry", "department", "seniority", "location"];
+
+/** For "No one matches. Try removing …": the sections worth removing first. */
+export function sectionsToTry(f: DirectorySearchFilters, max = 3): SectionId[] {
+  const counts = sectionCounts(f);
+  return SUGGEST_ORDER.filter((s) => counts[s] > 0).slice(0, max);
+}
+
+// ---------------------------------------------------------------------------
+// Bands
+// ---------------------------------------------------------------------------
+
+/** The bands that lie inside a range (none when the range is unset). */
+export function bandsInRange(range: NumberRange | undefined, bands: Band[]): string[] {
+  if (!range) return [];
+  return bands
+    .filter((b) => {
+      const lo = b.min ?? 0;
+      if (range.min !== undefined && lo < range.min) return false;
+      if (range.max === undefined) return true;
+      return b.max !== undefined && b.max <= range.max;
+    })
+    .map((b) => b.value);
+}
+
+/** The smallest range covering the chosen bands (any bands in between are included). */
+export function rangeFromBands(values: string[], bands: Band[]): NumberRange | undefined {
+  const picked = bands.filter((b) => values.includes(b.value));
+  if (!picked.length) return undefined;
+  const mins = picked.map((b) => b.min ?? 0);
+  const min = Math.min(...mins);
+  const max = picked.some((b) => b.max === undefined) ? undefined : Math.max(...picked.map((b) => b.max as number));
+  return { ...(min > 0 ? { min } : {}), ...(max !== undefined ? { max } : {}) };
+}
+
+// ---------------------------------------------------------------------------
+// Formatting
+// ---------------------------------------------------------------------------
+
+const whole = new Intl.NumberFormat("en-GB");
+// en-US for the capital K and M (en-GB writes 1.2m).
+const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+
+export const formatNumber = (v: number) => whole.format(v);
+/** 950, 12K, 1.2M. */
+export const formatCompact = (v: number) => (v < 10_000 ? whole.format(v) : compact.format(v));
+
+/** "About 1.2M people", "1,234 people", "1 person". */
+export function formatTotal(total: number, estimate: boolean): string {
+  const noun = total === 1 ? "person" : "people";
+  return estimate ? `About ${formatCompact(total)} ${noun}` : `${formatNumber(total)} ${noun}`;
+}
+
+export function formatRevenue(v: number | null | undefined): string | null {
+  if (v === null || v === undefined) return null;
+  return `$${v < 1000 ? whole.format(v) : compact.format(v)}`;
+}
+
+export function formatEmployees(v: number | null | undefined): string | null {
+  if (v === null || v === undefined) return null;
+  return `${formatCompact(v)} ${v === 1 ? "employee" : "employees"}`;
+}
+
+export function placeOf(p: { city?: string | null; state?: string | null; country?: string | null }): string {
+  return [p.city, p.state, p.country ? countryLabel(p.country) : null].filter(Boolean).join(", ");
+}
+
+/** "Added 3 people to your leads. 1 was already there." */
+export function describeAddResult(r: Pick<AddToLeadsResult, "added" | "already" | "skipped" | "limited">): string {
+  const parts = [
+    r.added ? `Added ${formatNumber(r.added)} ${r.added === 1 ? "person" : "people"} to your leads.` : "",
+    r.already ? `${formatNumber(r.already)} ${r.already === 1 ? "was" : "were"} already there.` : "",
+    r.limited ? `${formatNumber(r.limited)} not added: your workspace has reached this month's Directory limit.` : "",
+    r.skipped ? `${formatNumber(r.skipped)} can't be added any more.` : "",
+  ].filter(Boolean);
+  return parts.join(" ") || "Nothing to add.";
+}
+
+/** The steps the add-matching job reports (the worker should use these words). */
+export const ADD_MATCHING_STAGES = ["Finding everyone who matches", "Adding people to your leads", "Adding their companies to your list"] as const;
+
+/** The most "Add all matching" adds in one go. */
+export const ADD_MATCHING_LIMIT = 50_000;
+
+/** The existing add-to-leads RPC takes this many people per call. */
+export const ADD_BATCH = 100;
+
+// ---------------------------------------------------------------------------
+// Client
+// ---------------------------------------------------------------------------
+
+export class DirectoryError extends Error {}
+
+const READABLE = new Set(["42501", "P0001", "P0002", "22023", "23505"]);
+
+function fail(error: { code?: string; message?: string } | null | undefined, fallback: string): never {
+  if (error?.code === "23505") throw new DirectoryError("A saved search with that name already exists.");
+  throw new DirectoryError(error?.code && READABLE.has(error.code) && error.message ? error.message : fallback);
+}
+
+export type AddSelectedResult = { message: string; added: number[]; result: AddToLeadsResult };
+export type AddToListResult = AddSelectedResult & { listAdded: number };
+
+export interface DirectoryClient {
+  search(req: SearchRequest, signal?: AbortSignal): Promise<SearchResponse>;
+  /** Up to ADD_BATCH people through the existing directory_add_to_leads. */
+  addToLeads(ws: string, ids: number[]): Promise<AddSelectedResult>;
+  /** Adds them to the leads, then their companies to a hand-picked list. */
+  addToList(ws: string, ids: number[], list: LeadList): Promise<AddToListResult>;
+  addMatching(req: AddMatchingRequest): Promise<{ job_request_id: string }>;
+  listSaved(ws: string): Promise<SavedSearch[]>;
+  createSaved(ws: string, name: string, filters: DirectorySearchFilters): Promise<SavedSearch>;
+  renameSaved(id: string, name: string): Promise<SavedSearch>;
+  deleteSaved(id: string): Promise<void>;
+}
+
+const SAVED_COLUMNS = "id, workspace_id, name, filters, created_by, created_at, updated_at";
+
+const asSaved = (row: unknown): SavedSearch => {
+  const r = row as SavedSearch;
+  return { ...r, filters: normaliseFilters(r.filters) };
+};
+
+function toAddResult(data: unknown): AddSelectedResult {
+  const r = (data ?? {}) as Partial<AddToLeadsResult>;
+  const result: AddToLeadsResult = { added: Number(r.added ?? 0), already: Number(r.already ?? 0), skipped: Number(r.skipped ?? 0), limited: Number(r.limited ?? 0), people: Array.isArray(r.people) ? r.people : [] };
+  const added = result.people.filter((p) => p.contact_id).map((p) => Number(p.person_id));
+  return { message: describeAddResult(result), added, result };
+}
+
+export const cleanName = (s: string) => s.trim().replace(/\s+/g, " ").slice(0, 80);
+
+/** The real client: the app's Supabase client against the Mac app's local server. */
+export function createDirectoryClient(supabase: SupabaseClient): DirectoryClient {
+  const client: DirectoryClient = {
+    async search(req, signal) {
+      let call = supabase.rpc("climbos_directory_search", req);
+      if (signal) call = call.abortSignal(signal);
+      const { data, error } = await call;
+      if (error) fail(error, "The Directory search didn't work. Try again.");
+      const r = (data ?? {}) as Partial<SearchResponse>;
+      return {
+        total: Number(r.total ?? 0),
+        totalIsEstimate: Boolean(r.totalIsEstimate),
+        people: Array.isArray(r.people) ? r.people : [],
+        facets: (r.facets ?? {}) as Facets,
+        nextCursor: r.nextCursor ?? null,
+        tookMs: Number(r.tookMs ?? 0),
+      };
+    },
+    async addToLeads(ws, ids) {
+      const { data, error } = await supabase.rpc("directory_add_to_leads", { ws, people: ids.slice(0, ADD_BATCH) });
+      if (error) fail(error, "We couldn't add them. Try again.");
+      return toAddResult(data);
+    },
+    async addToList(ws, ids, list) {
+      const res = await client.addToLeads(ws, ids);
+      const contactIds = res.result.people.map((p) => p.contact_id).filter((c): c is string => !!c);
+      if (!contactIds.length) return { ...res, listAdded: 0 };
+      const { data: rows, error: readError } = await supabase.from("contacts").select("company_id").in("id", contactIds);
+      if (readError) fail(readError, "They're in your leads, but we couldn't add them to the list. Try again.");
+      const companies = [...new Set(((rows ?? []) as { company_id: string | null }[]).map((r) => r.company_id).filter((c): c is string => !!c))];
+      if (!companies.length) return { ...res, listAdded: 0 };
+      const { data, error } = await supabase.rpc("add_companies_to_list", { ws, list_name: list.name, ids: companies });
+      if (error) fail(error, "They're in your leads, but we couldn't add them to the list. Try again.");
+      const row = ((data ?? []) as { added: number }[])[0];
+      return { ...res, listAdded: Number(row?.added ?? 0) };
+    },
+    async addMatching(req) {
+      const { data, error } = await supabase.rpc("climbos_directory_add_matching", req);
+      if (error) fail(error, "We couldn't start adding them. Try again.");
+      const id = (data as { job_request_id?: string } | null)?.job_request_id;
+      if (!id) throw new DirectoryError("We couldn't start adding them. Try again.");
+      return { job_request_id: id };
+    },
+    async listSaved(ws) {
+      const { data, error } = await supabase.from("directory_saved_searches").select(SAVED_COLUMNS).eq("workspace_id", ws).order("name").limit(200);
+      if (error) fail(error, "We couldn't load your saved searches.");
+      return (data ?? []).map(asSaved);
+    },
+    async createSaved(ws, name, filters) {
+      const { data, error } = await supabase
+        .from("directory_saved_searches")
+        .insert({ workspace_id: ws, name: cleanName(name), filters: normaliseFilters(filters) })
+        .select(SAVED_COLUMNS)
+        .single();
+      if (error) fail(error, "We couldn't save the search. Try again.");
+      return asSaved(data);
+    },
+    async renameSaved(id, name) {
+      const { data, error } = await supabase
+        .from("directory_saved_searches")
+        .update({ name: cleanName(name), updated_at: new Date().toISOString() })
+        .eq("id", id)
+        .select(SAVED_COLUMNS)
+        .single();
+      if (error) fail(error, "We couldn't rename the search. Try again.");
+      return asSaved(data);
+    },
+    async deleteSaved(id) {
+      const { error } = await supabase.from("directory_saved_searches").delete().eq("id", id);
+      if (error) fail(error, "We couldn't delete the search. Try again.");
+    },
+  };
+  return client;
+}

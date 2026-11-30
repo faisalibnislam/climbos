@@ -1,0 +1,564 @@
+import type { DuckDBConnection } from "@duckdb/node-api";
+import type { LocalPg } from "../local-supabase/pg";
+import { RestError, type RpcCaller, type RpcOverride } from "../local-supabase/rest";
+import { lit, rows } from "./duck";
+import type { DirectoryModel } from "./merged";
+import type { DirectoryStore } from "./store";
+import { EMPLOYEE_BANDS, REVENUE_BANDS } from "./taxonomy";
+
+// Apollo-style search over the merged directory (Mac app only):
+//   climbos_directory_search        filters, facets, sorting, cursor paging
+//   climbos_directory_add_matching  a background job adding up to N matching people to leads
+// Same visibility as directory_search: members only (checked as the caller),
+// region-blocked people and invalid emails never shown, the platform and
+// workspace suppression lists applied, emails masked (and LinkedIn links
+// held back) until a person is added. Seniority, department, industry and
+// bands come from the adapter in taxonomy.ts.
+
+type StrList = { include?: string[]; exclude?: string[] };
+type Range = { min?: number; max?: number; bands?: string[] };
+export type SearchBody = {
+  ws?: string;
+  keywords?: string;
+  person?: {
+    titles?: StrList;
+    seniority?: string[];
+    department?: string[];
+    countries?: string[];
+    states?: string[];
+    cities?: string[];
+    hasEmail?: boolean;
+    hasPhone?: boolean;
+    emailStatus?: string[];
+    hasLinkedin?: boolean;
+    hasWorkEmail?: boolean;
+    personalEmailOnly?: boolean;
+  };
+  company?: { names?: StrList; domains?: StrList; industries?: StrList; employees?: Range; revenue?: Range; technologies?: string[]; founded?: Range };
+  sort?: { field?: SortField; dir?: "asc" | "desc" };
+  facets?: string[];
+  cursor?: string | null;
+  limit?: number;
+};
+type SortField = "relevance" | "name" | "company" | "employees" | "revenue" | "updated";
+
+export const FACETS = ["seniority", "department", "industry", "country", "state", "employees_band", "revenue_band", "email_status", "technologies", "email_class"] as const;
+type Facet = (typeof FACETS)[number];
+
+const FACET_EXPR: Record<Facet, string> = {
+  seniority: "seniority",
+  department: "department",
+  industry: "industry",
+  country: "country",
+  state: "state",
+  employees_band: "employees_band(employees_n)",
+  revenue_band: "revenue_band(revenue_n)",
+  email_status: "email_status",
+  technologies: "unnest(technologies)",
+  email_class: "email_class",
+};
+const COMPANY_FACETS = new Set<Facet>(["industry", "employees_band", "revenue_band"]);
+
+const strs = (v: unknown, max = 50): string[] =>
+  Array.isArray(v) ? [...new Set(v.map((x) => String(x ?? "").trim()).filter((x) => x && x.length <= 200))].slice(0, max) : [];
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null);
+const list = (xs: string[]) => `[${xs.map(lit).join(", ")}]::varchar[]`;
+
+type Cond = { group: Facet | "other"; sql: string; company?: boolean };
+
+/** The filters as SQL conditions, each tagged with the facet it narrows (a facet's counts leave out its own filter). */
+export function compileFilters(b: SearchBody): { conds: Cond[]; words: string[]; needsCompany: boolean } {
+  const conds: Cond[] = [];
+  const add = (group: Cond["group"], sql: string, company = false) => conds.push({ group, sql, company });
+  const words = String(b.keywords ?? "")
+    .slice(0, 200)
+    .toLowerCase()
+    .split(/[\s\p{P}\p{S}]+/u)
+    .filter(Boolean)
+    .slice(0, 8);
+  for (const w of words) add("other", `list_has_any(kw, []) or len(list_filter(kw, t -> starts_with(t, ${lit(w)}))) > 0`);
+  const p = b.person ?? {};
+  const c = b.company ?? {};
+  const incl = (col: string, l: StrList | undefined, group: Cond["group"], company = false, exact = false) => {
+    const inc = strs(l?.include).map((x) => x.toLowerCase());
+    const exc = strs(l?.exclude).map((x) => x.toLowerCase());
+    const one = (x: string) => (exact ? `lower(${col}) = ${lit(x)}` : `contains(lower(${col}), ${lit(x)})`);
+    if (inc.length) add(group, `(${inc.map(one).join(" or ")})`, company);
+    if (exc.length) add(group, `(${col} is null or not (${exc.map(one).join(" or ")}))`, company);
+  };
+  incl("title", p.titles, "other");
+  const inList = (col: string, vals: string[], group: Cond["group"], upper = false) => {
+    if (vals.length) add(group, `${upper ? col : `lower(${col})`} in (${vals.map((v) => lit(upper ? v.toUpperCase() : v.toLowerCase())).join(", ")})`);
+  };
+  inList("seniority", strs(p.seniority), "seniority");
+  inList("department", strs(p.department), "department");
+  inList("country", strs(p.countries).filter((x) => /^[A-Za-z]{2}$/.test(x)), "country", true);
+  // "TX", "US:TX" or "US:TX:Austin" (country, state and city as the facets show them).
+  const place = (vals: string[], group: Cond["group"], level: "state" | "city") => {
+    const parts = vals.map((v) => v.split(":").map((x) => x.trim()));
+    const one = (ps: string[]) => {
+      const c: string[] = [];
+      if (ps.length > 1 && /^[A-Za-z]{2}$/.test(ps[0]!)) c.push(`country = ${lit(ps[0]!.toUpperCase())}`);
+      if (level === "state") c.push(`lower(state) = ${lit(ps[ps.length - 1]!.toLowerCase())}`);
+      else {
+        c.push(`lower(city) = ${lit(ps[ps.length - 1]!.toLowerCase())}`);
+        if (ps.length === 3) c.push(`lower(state) = ${lit(ps[1]!.toLowerCase())}`);
+      }
+      return `(${c.join(" and ")})`;
+    };
+    if (parts.length) add(group, `(${parts.map(one).join(" or ")})`);
+  };
+  place(strs(p.states), "state", "state");
+  place(strs(p.cities), "other", "city");
+  inList("email_status", strs(p.emailStatus).filter((x) => ["unverified", "valid", "risky"].includes(x)), "email_status");
+  if (typeof p.hasEmail === "boolean") add("other", p.hasEmail ? "email is not null" : "email is null");
+  if (typeof p.hasPhone === "boolean") add("other", p.hasPhone ? "has_phone" : "not has_phone");
+  if (typeof p.hasLinkedin === "boolean") add("other", p.hasLinkedin ? "linkedin_url is not null" : "linkedin_url is null");
+  if (p.hasWorkEmail === true) add("email_class", "has_work_email");
+  if (p.hasWorkEmail === false) add("email_class", "not has_work_email");
+  if (p.personalEmailOnly === true) add("email_class", "email_class in ('personal', 'sole_trader') and not has_work_email");
+
+  incl("company_name", c.names, "other");
+  const di = strs(c.domains?.include).map((d) => d.toLowerCase().replace(/^(https?:\/\/)?(www\.)?/, "").replace(/\/.*$/, ""));
+  const de = strs(c.domains?.exclude).map((d) => d.toLowerCase().replace(/^(https?:\/\/)?(www\.)?/, "").replace(/\/.*$/, ""));
+  if (di.length) add("other", `company_domain in (${di.map(lit).join(", ")})`);
+  if (de.length) add("other", `(company_domain is null or company_domain not in (${de.map(lit).join(", ")}))`);
+  incl("industry", c.industries, "industry", true, false);
+  const range = (col: string, r: Range | undefined, group: Cond["group"]) => {
+    const lo = num(r?.min);
+    const hi = num(r?.max);
+    if (lo !== null) add(group, `${col} >= ${lo}`, true);
+    if (hi !== null) add(group, `${col} <= ${hi}`, true);
+  };
+  range("employees_n", c.employees, "employees_band");
+  range("revenue_n", c.revenue, "revenue_band");
+  const bands = (expr: string, vals: string[], allowed: readonly string[], group: Cond["group"]) => {
+    const ok = vals.filter((v) => allowed.includes(v));
+    if (ok.length) add(group, `${expr} in (${ok.map(lit).join(", ")})`, true);
+  };
+  bands("employees_band(employees_n)", strs(c.employees?.bands), EMPLOYEE_BANDS, "employees_band");
+  bands("revenue_band(revenue_n)", strs(c.revenue?.bands), REVENUE_BANDS, "revenue_band");
+  range("founded_y", c.founded, "other");
+  const tech = strs(c.technologies).map((t) => t.toLowerCase());
+  if (tech.length) add("technologies", `list_has_any(technologies, ${list(tech)})`);
+  const needsCompany = conds.some((x) => x.company);
+  return { conds, words, needsCompany };
+}
+
+const SORTS: Record<SortField, { expr: string; dir: "asc" | "desc"; company?: boolean; text?: boolean }> = {
+  relevance: { expr: "score", dir: "desc" },
+  name: { expr: "coalesce(lower(full_name), '')", dir: "asc", text: true },
+  company: { expr: "coalesce(lower(company_name), '')", dir: "asc", text: true },
+  employees: { expr: "coalesce(employees_n, -1)", dir: "desc", company: true },
+  revenue: { expr: "coalesce(revenue_n, -1)", dir: "desc", company: true },
+  updated: { expr: "epoch_ms(updated_at)", dir: "desc" },
+};
+
+type Cursor = { s: SortField; d: "asc" | "desc"; v: string | number; id: number };
+const encodeCursor = (c: Cursor) => Buffer.from(JSON.stringify(c)).toString("base64url");
+function decodeCursor(s: unknown): Cursor | null {
+  if (typeof s !== "string" || !s || s.length > 2000) return null;
+  try {
+    const c = JSON.parse(Buffer.from(s, "base64url").toString("utf8")) as Cursor;
+    return c && typeof c.id === "number" && (typeof c.v === "string" || typeof c.v === "number") ? c : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The people relation search filters run on: visible people with the derived columns (and company facts when asked for). */
+export function searchBase(store: DirectoryStore, model: DirectoryModel | null, words: string[], company: boolean): string {
+  const score = words.length
+    ? words
+        .map(
+          (w) =>
+            `(case when len(list_filter(nk, t -> starts_with(t, ${lit(w)}))) > 0 then 3 else 0 end + case when len(list_filter(tk, t -> starts_with(t, ${lit(w)}))) > 0 then 2 else 0 end + case when len(list_filter(ck, t -> starts_with(t, ${lit(w)}))) > 0 then 1 else 0 end)`,
+        )
+        .join(" + ")
+    : "0";
+  const companies = company && model ? model.companies.sql() : null;
+  return `(
+  select *, ${score} as score from (
+    select p.*,
+      seniority_of(title) as seniority, department_of(title) as department,
+      coalesce(email_class(email, company_domain, company_name), case when other_emails is not null then 'role' end) as email_class,
+      coalesce(list_bool_or(list_transform(emails, e -> e.kind = 'work')), email_class(email, company_domain, company_name) = 'work', false) as has_work_email,
+      technologies_of(extra) as technologies, phone is not null as has_phone,
+      ${words.length ? `regexp_split_to_array(lower(coalesce(full_name, '')), '[^\\p{L}\\p{N}]+') as nk, regexp_split_to_array(lower(coalesce(title, '')), '[^\\p{L}\\p{N}]+') as tk,
+      regexp_split_to_array(lower(coalesce(company_name, '')), '[^\\p{L}\\p{N}]+') as ck, nk || tk || ck as kw` : "[]::varchar[] as kw"}
+      ${companies ? ", co.industry, co.employees_n, co.revenue_n, co.founded_y" : ", null::varchar as industry, null::bigint as employees_n, null::bigint as revenue_n, null::integer as founded_y"}
+    from ${store.visibleSql()} p
+    ${companies ? `left join (select key, industry_std(industry) as industry, employees_num(employees) as employees_n, revenue_num(revenue) as revenue_n, founded_year(founded) as founded_y from ${companies}) co on co.key = 'd:' || p.company_domain` : ""}
+    where not p.region_blocked and p.email_status <> 'invalid'
+  )
+)`;
+}
+
+export type SearchContext = {
+  pg: LocalPg;
+  store: DirectoryStore;
+  model: DirectoryModel | null;
+  requireMember: (caller: RpcCaller, ws: unknown) => Promise<unknown>;
+  canEdit: (caller: RpcCaller, ws: string) => Promise<boolean>;
+  suppressed: (ws: string, people: { email: string | null; email_domain: string | null }[]) => Promise<Set<string>>;
+  addToLeads: RpcOverride;
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const maskEmail = (e: string | null) => (!e || e.indexOf("@") < 1 ? null : `${e[0]}•••@${e.split("@")[1]}`);
+
+type Row = {
+  id: number;
+  full_name: string | null;
+  title: string | null;
+  seniority: string | null;
+  department: string | null;
+  linkedin_url: string | null;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  email: string | null;
+  email_domain: string | null;
+  email_status: string;
+  email_class: string | null;
+  has_phone: boolean;
+  company_name: string | null;
+  company_domain: string | null;
+  dataset_ids: string[];
+  updated_at: string;
+  _s: string | number;
+};
+
+export type AddMatchingTask = (payload: unknown, helpers: { job: { attempts: number; max_attempts: number }; abortSignal?: AbortSignal }) => Promise<void>;
+
+export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverride>; addMatchingTask: AddMatchingTask } {
+  const { pg, store, model } = ctx;
+  const withConn = async <T>(fn: (c: DuckDBConnection) => Promise<T>): Promise<T> => {
+    const c = model ? await model.connect() : await store.duck.connect();
+    try {
+      return await fn(c);
+    } finally {
+      c.closeSync();
+    }
+  };
+
+  /** One page of matching people (suppressed ones dropped), from a cursor. */
+  async function page(ws: string, b: SearchBody, lim: number, cursor: Cursor | null, sortField: SortField, dir: "asc" | "desc") {
+    const { conds, words, needsCompany } = compileFilters(b);
+    const sort = SORTS[sortField];
+    const base = searchBase(store, model, words, needsCompany || !!sort.company);
+    const where = conds.map((x) => `(${x.sql})`);
+    const out: Row[] = [];
+    let after = cursor;
+    const batch = lim + 50;
+    for (let round = 0; round < 50 && out.length < lim; round++) {
+      const cur = after
+        ? `and (${sort.expr} ${dir === "asc" ? ">" : "<"} ${typeof after.v === "number" ? after.v : lit(after.v)} or (${sort.expr} = ${typeof after.v === "number" ? after.v : lit(after.v)} and id > ${after.id}))`
+        : "";
+      const got = await withConn((c) =>
+        rows<Row>(
+          c,
+          `select id, full_name, title, seniority, department, linkedin_url, city, state, country, email, email_domain, email_status, email_class, has_phone,
+             company_name, company_domain, dataset_ids, updated_at, ${sort.expr} as _s
+           from ${base} where true ${where.map((w) => `and ${w}`).join(" ")} ${cur}
+           order by ${sort.expr} ${dir}, id limit ${batch}`,
+        ),
+      );
+      if (!got.length) break;
+      const sup = await ctx.suppressed(ws, got);
+      for (const p of got) {
+        after = { s: sortField, d: dir, v: p._s, id: p.id };
+        if (p.email && sup.has(p.email)) continue;
+        out.push(p);
+        if (out.length === lim) break;
+      }
+      if (got.length < batch && out.length < lim) {
+        after = null;
+        break;
+      }
+    }
+    return { rows: out, next: out.length === lim && after ? after : null };
+  }
+
+  const search: RpcOverride = async (a, caller) => {
+    const t0 = Date.now();
+    const b = a as SearchBody;
+    const ws = b.ws as string;
+    await ctx.requireMember(caller, ws);
+    const lim = Math.min(Math.max(Math.floor(num(b.limit) ?? 25), 1), 100);
+    const sortField: SortField = b.sort?.field && b.sort.field in SORTS ? b.sort.field : "relevance";
+    const dir = b.sort?.dir === "asc" || b.sort?.dir === "desc" ? b.sort.dir : SORTS[sortField].dir;
+    let cursor = decodeCursor(b.cursor);
+    if (cursor && (cursor.s !== sortField || cursor.d !== dir)) cursor = null;
+    const facets = [...new Set(strs(b.facets))].filter((f): f is Facet => (FACETS as readonly string[]).includes(f));
+    const { conds, words, needsCompany } = compileFilters(b);
+
+    // The page, the total and each facet run side by side, each on its own connection.
+    const countBase = searchBase(store, model, words, needsCompany);
+    const totalQ = withConn((c) => rows<{ n: number }>(c, `select count(*) as n from ${countBase} where true ${conds.map((x) => `and (${x.sql})`).join(" ")}`));
+    const facetQ = facets.map((f) =>
+      withConn(async (c) => {
+        const others = conds.filter((x) => x.group !== f);
+        const fb = searchBase(store, model, words, others.some((x) => x.company) || COMPANY_FACETS.has(f));
+        return rows<{ value: string; count: number }>(
+          c,
+          `select value, count(*) as count from (select ${FACET_EXPR[f]} as value from ${fb} where true ${others.map((x) => `and (${x.sql})`).join(" ")})
+           where value is not null and value <> '' group by value order by count desc, value limit 30`,
+        );
+      }),
+    );
+    const pg1 = page(ws, b, lim, cursor, sortField, dir);
+    const [res, [total], facetRows] = await Promise.all([pg1, totalQ, Promise.all(facetQ)]);
+
+    // What the workspace already has, and the people's companies.
+    const people = res.rows;
+    const emails = people.flatMap((p) => (p.email ? [p.email] : []));
+    const inWs = new Map<number, string>();
+    if (people.length) {
+      const r = await pg.db.query<{ e: string | null; pid: string | null; id: string }>(
+        `select lower(c.email) as e, c.source ->> 'person_id' as pid, c.id from public.contacts c
+          where c.workspace_id = $1 and (lower(c.email) = any($2::text[]) or (c.source ->> 'kind' = 'directory' and c.source ->> 'person_id' = any($3::text[])))`,
+        [ws, emails, people.map((p) => String(p.id))],
+      );
+      const byEmail = new Map(r.rows.map((x) => [x.e, x.id]));
+      const byId = new Map(r.rows.map((x) => [x.pid, x.id]));
+      for (const p of people) {
+        const cid = byId.get(String(p.id)) ?? (p.email ? byEmail.get(p.email) : undefined);
+        if (cid) inWs.set(p.id, cid);
+      }
+    }
+    const domains = [...new Set(people.flatMap((p) => (p.company_domain ? [`d:${p.company_domain}`] : [])))];
+    const companies = new Map<string, Record<string, unknown>>();
+    if (model && domains.length)
+      for (const co of await withConn((c) =>
+        rows<Record<string, unknown>>(
+          c,
+          `select key, name, domain, industry_std(industry) as industry, employees_num(employees) as employees, revenue_num(revenue) as revenue, city, country
+           from ${model.companies.sql()} where key in (${domains.map(lit).join(", ")})`,
+        ),
+      ))
+        companies.set(String(co.key), co);
+
+    return {
+      total: total!.n,
+      // Suppressed people are dropped page by page, so the count can be a little high when suppression lists exist.
+      totalIsEstimate: await hasSuppressions(ws),
+      people: people.map((p) => {
+        const co = p.company_domain ? companies.get(`d:${p.company_domain}`) : undefined;
+        const added = inWs.has(p.id);
+        return {
+          id: p.id,
+          full_name: p.full_name,
+          job_title: p.title,
+          seniority: p.seniority,
+          department: p.department,
+          linkedin_url: added ? p.linkedin_url : null,
+          has_linkedin: p.linkedin_url !== null,
+          city: p.city,
+          state: p.state,
+          country: p.country,
+          email_masked: maskEmail(p.email),
+          email_status: p.email_status,
+          email_class: p.email_class,
+          has_email: p.email !== null,
+          has_phone: p.has_phone,
+          company: {
+            id: co ? String(co.key) : p.company_domain ? `d:${p.company_domain}` : null,
+            name: (co?.name as string | undefined) ?? p.company_name,
+            domain: (co?.domain as string | undefined) ?? p.company_domain,
+            industry: (co?.industry as string | undefined) ?? null,
+            employees: (co?.employees as number | undefined) ?? null,
+            revenue: (co?.revenue as number | undefined) ?? null,
+            city: (co?.city as string | undefined) ?? null,
+            country: (co?.country as string | undefined) ?? null,
+            logo_url: null,
+          },
+          sources: p.dataset_ids?.length ?? 0,
+          updated_at: p.updated_at,
+          in_workspace: added,
+          contact_id: inWs.get(p.id) ?? null,
+        };
+      }),
+      facets: Object.fromEntries(facets.map((f, i) => [f, facetRows[i]!])),
+      nextCursor: res.next ? encodeCursor(res.next) : null,
+      tookMs: Date.now() - t0,
+    };
+  };
+
+  async function hasSuppressions(ws: string): Promise<boolean> {
+    const r = await pg.db.query<{ v: boolean }>(
+      "select exists (select 1 from public.outreach_platform_suppressions) or exists (select 1 from public.suppressions where workspace_id = $1) as v",
+      [ws],
+    );
+    return !!r.rows[0]?.v;
+  }
+
+  const addMatching: RpcOverride = async (a, caller) => {
+    const ws = a.ws;
+    if (typeof ws !== "string" || !UUID.test(ws)) throw new RestError(403, "42501", "Workspace not found.");
+    await ctx.requireMember(caller, ws);
+    if (!(await ctx.canEdit(caller, ws))) throw new RestError(403, "42501", "Viewers can't add leads. Ask an owner or editor.");
+    const max = Math.floor(num(a.max) ?? 0);
+    if (max < 1 || max > 50_000) throw new RestError(400, "22023", "Add between 1 and 50,000 people at a time.");
+    const listId = a.list_id === undefined || a.list_id === null || a.list_id === "" ? null : String(a.list_id);
+    if (listId && (!UUID.test(listId) || !(await pg.db.query("select 1 from public.lead_lists where id = $1 and workspace_id = $2", [listId, ws])).rows.length))
+      throw new RestError(400, "22023", "That list isn't in this workspace.");
+    const { ws: _w, max: _m, list_id: _l, cursor: _c, limit: _lim, facets: _f, sort: _s, ...filters } = a as Record<string, unknown>;
+    const payload = { filters, max, list_id: listId };
+    if (JSON.stringify(payload).length > 8000) throw new RestError(400, "22023", "Those filters are too long.");
+    const id = (
+      await pg.db.query<{ id: string }>(
+        `insert into public.job_requests (workspace_id, kind, payload, requested_by, progress) values ($1, 'directory_add_matching', $2::jsonb, $3, $4::jsonb) returning id`,
+        [ws, JSON.stringify(payload), caller.claims.sub ?? null, JSON.stringify({ stage: "Waiting to start", detail: `Adding up to ${max.toLocaleString("en-GB")} people`, history: [] })],
+      )
+    ).rows[0]!.id;
+    await pg.db.query("select public.dispatch_job_request($1)", [id]);
+    return { job_request_id: id };
+  };
+
+  /** The add-matching job: pages through the matches in id order and adds them 100 at a time with the add-to-leads rules. */
+  const addMatchingTask = async (payload: unknown, helpers: { job: { attempts: number; max_attempts: number }; abortSignal?: AbortSignal }): Promise<void> => {
+    const rid = (payload as { request_id?: unknown } | null)?.request_id;
+    if (typeof rid !== "string" || !UUID.test(rid)) return;
+    const job = (
+      await pg.db.query<{ id: string; workspace_id: string; payload: { filters: SearchBody; max: number; list_id: string | null }; requested_by: string | null; progress: Record<string, unknown> | null }>(
+        `update public.job_requests set status = 'running', attempts = attempts + 1, started_at = coalesce(started_at, now()), updated_at = now()
+          where id = $1 and kind = 'directory_add_matching' and status in ('queued', 'running') returning id, workspace_id, payload, requested_by, progress`,
+        [rid],
+      )
+    ).rows[0];
+    if (!job) return;
+    const ws = job.workspace_id;
+    const caller: RpcCaller = { role: "authenticated", claims: { sub: job.requested_by ?? undefined } as RpcCaller["claims"] };
+    const max = job.payload.max;
+    const prev = job.progress ?? {};
+    const counts = { added: Number(prev.added ?? 0), already: Number(prev.already ?? 0), skipped: Number(prev.skipped ?? 0), limited: Number(prev.limited ?? 0), listed: Number(prev.listed ?? 0) };
+    let cursor = decodeCursor(prev.cursor);
+    let seen = Number(prev.seen ?? 0);
+    const history: string[] = Array.isArray(prev.history) ? (prev.history as string[]) : [];
+    const STAGE = { find: "Finding everyone who matches", add: "Adding people to your leads", list: "Adding their companies to your list" };
+    const p = { stage: STAGE.find, detail: "Starting", percent: 0 };
+    const to = (s: string) => {
+      if (p.stage !== s && !history.includes(p.stage)) history.push(p.stage);
+      p.stage = s;
+    };
+    const t0 = Date.now();
+    const snapshot = () => ({ ...p, ...counts, seen, cursor: cursor ? encodeCursor(cursor) : null, history, at: new Date().toISOString() });
+    const save = () => pg.db.query("update public.job_requests set progress = $2::jsonb, updated_at = now() where id = $1 and status = 'running'", [job.id, JSON.stringify(snapshot())]);
+    let lastWrite: Promise<unknown> = Promise.resolve();
+    const tick = setInterval(() => (lastWrite = lastWrite.then(save).catch(() => {})), 500);
+    try {
+      while (seen < max) {
+        if (helpers.abortSignal?.aborted) throw new Error("Paused while climbOS closes; it carries on at the next launch.");
+        const status = (await pg.db.query<{ status: string }>("select status from public.job_requests where id = $1", [job.id])).rows[0]?.status;
+        if (status !== "running") return;
+        to(STAGE.find);
+        const pageRes = await page(ws, job.payload.filters, Math.min(100, max - seen), cursor, "name", "asc");
+        if (!pageRes.rows.length) break;
+        to(STAGE.add);
+        const r = (await ctx.addToLeads({ ws, people: pageRes.rows.map((x) => x.id) }, caller)) as { added: number; already: number; skipped: number; limited: number; people?: { contact_id: string; added: boolean }[] };
+        counts.added += r.added ?? 0;
+        counts.already += r.already ?? 0;
+        counts.skipped += r.skipped ?? 0;
+        counts.limited += r.limited ?? 0;
+        if (job.payload.list_id) {
+          const contacts = (r.people ?? []).map((x) => x.contact_id).filter(Boolean);
+          if (contacts.length) {
+            to(STAGE.list);
+            const l = await pg.db.query(
+              `insert into public.lead_list_members (list_id, company_id, workspace_id)
+               select distinct $1::uuid, c.company_id, $2::uuid from public.contacts c where c.id = any($3::uuid[]) and c.company_id is not null and c.workspace_id = $2
+               on conflict do nothing`,
+              [job.payload.list_id, ws, contacts],
+            );
+            counts.listed += l.affectedRows ?? 0;
+          }
+        }
+        seen += pageRes.rows.length;
+        cursor = pageRes.next;
+        const rate = seen / Math.max(0.001, (Date.now() - t0) / 1000);
+        const leftS = Math.round((max - seen) / Math.max(rate, 0.001));
+        p.detail = [
+          `${seen.toLocaleString("en-GB")} of up to ${max.toLocaleString("en-GB")} people`,
+          `${counts.added.toLocaleString("en-GB")} added, ${counts.already.toLocaleString("en-GB")} already there, ${counts.skipped.toLocaleString("en-GB")} skipped`,
+          counts.limited ? `${counts.limited.toLocaleString("en-GB")} over the monthly limit` : "",
+          leftS > 1 ? `about ${leftS < 60 ? `${leftS} s` : `${Math.round(leftS / 60)} min`} left` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        p.percent = Math.min(99, Math.round((seen / max) * 100));
+        if (!cursor || counts.limited > 0) break;
+      }
+      clearInterval(tick);
+      await lastWrite;
+      const { listed, ...result4 } = counts;
+      const result = { ...snapshot(), ...result4, listed, stage: "Done", percent: 100, detail: `${counts.added.toLocaleString("en-GB")} people added to leads` };
+      await pg.db.query(
+        "update public.job_requests set status = 'done', result = $2::jsonb, progress = $2::jsonb, finished_at = now(), updated_at = now() where id = $1 and status = 'running'",
+        [job.id, JSON.stringify(result)],
+      );
+    } catch (e) {
+      clearInterval(tick);
+      await lastWrite;
+      const paused = !!helpers.abortSignal?.aborted;
+      const final = !paused && helpers.job.attempts >= helpers.job.max_attempts;
+      await pg.db.query(
+        "update public.job_requests set status = $2, error = left($3, 1000), progress = $4::jsonb, finished_at = case when $2 = 'failed' then now() end, updated_at = now() where id = $1 and status = 'running'",
+        [job.id, final ? "failed" : "queued", e instanceof Error ? e.message : String(e), JSON.stringify(snapshot())],
+      );
+      if (!final) throw e;
+    } finally {
+      clearInterval(tick);
+    }
+  };
+
+  /** Values starting with a prefix, most common first, for the filter boxes. */
+  const suggest: RpcOverride = async (a, caller) => {
+    await ctx.requireMember(caller, a.ws);
+    const field = String(a.field ?? "");
+    const prefix = String(a.prefix ?? "").trim().toLowerCase().slice(0, 100);
+    const lim = Math.min(Math.max(Math.floor(num(a.limit) ?? 10), 1), 20);
+    const expr: Record<string, { v: string; company?: boolean }> = {
+      title: { v: "title" },
+      company: { v: "company_name" },
+      city: { v: "city" },
+      state: { v: "state" },
+      industry: { v: "industry", company: true },
+      technology: { v: "unnest(technologies)" },
+    };
+    const e = expr[field];
+    if (!e) throw new RestError(400, "22023", "Choose title, company, city, state, industry or technology.");
+    return withConn((c) =>
+      rows<{ value: string; count: number }>(
+        c,
+        `select value, count(*) as count from (select ${e.v} as value from ${searchBase(store, model, [], !!e.company)})
+         where value is not null and value <> '' ${prefix ? `and starts_with(lower(value), ${lit(prefix)})` : ""}
+         group by value order by count desc, value limit ${lim}`,
+      ),
+    );
+  };
+
+  return {
+    rpc: new Map<string, RpcOverride>([
+      ["climbos_directory_search", search],
+      ["climbos_directory_add_matching", addMatching],
+      ["climbos_directory_suggest", suggest],
+    ]),
+    addMatchingTask,
+  };
+}
+
+/** Mac-only: the job_requests kind for adding matching people (the web database keeps its own list). */
+export const SEARCH_SQL = `
+do $$
+declare kinds text[];
+begin
+  select array_agg(distinct k order by k) into kinds from (
+    select (regexp_matches(pg_catalog.pg_get_constraintdef(c.oid), '''([a-z_]+)''', 'g'))[1] as k
+    from pg_catalog.pg_constraint c where c.conname = 'job_requests_kind_check' and c.conrelid = 'public.job_requests'::regclass
+    union select 'directory_add_matching') x;
+  alter table public.job_requests drop constraint job_requests_kind_check;
+  execute format('alter table public.job_requests add constraint job_requests_kind_check check (kind = any (%L::text[]))', kinds);
+end;
+$$;
+`;

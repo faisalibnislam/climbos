@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
 let owner: string;
@@ -8,6 +8,7 @@ let viewer: string;
 let rival: string;
 let ws: string;
 let rivalWs: string;
+let outsider: string;
 
 const newWorkspace = (userId: string, slug: string) =>
   as(db, { userId }, async (tx) => (await tx.query<{ id: string }>("select public.create_workspace($1, $1) as id", [slug])).rows[0].id);
@@ -18,10 +19,12 @@ beforeAll(async () => {
   viewer = await createUser(db, "v@example.com");
   rival = await createUser(db, "r@example.com");
   ws = await newWorkspace(owner, "acme");
+  // One team: the rival is an Admin with its own workspace and "viewer" a
+  // Member (no read-only role any more); the outsider isn't on the team.
+  await joinTeam(db, rival, "admin");
+  await joinTeam(db, viewer, "member");
+  outsider = await createUser(db, "x@example.com");
   rivalWs = await newWorkspace(rival, "rival");
-  await as(db, { role: "service_role" }, (tx) =>
-    tx.query("insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'viewer')", [ws, viewer]),
-  );
 });
 
 describe("CRM", () => {
@@ -41,18 +44,19 @@ describe("CRM", () => {
     ).rejects.toThrow(/duplicate key/);
   });
 
-  it("keeps viewers read-only and outsiders out", async () => {
-    const viewerSees = await as(db, { userId: viewer }, async (tx) => (await tx.query("select * from public.companies")).rows.length);
-    expect(viewerSees).toBe(1);
+  it("lets Members work in every workspace and keeps outsiders out", async () => {
+    const memberSees = await as(db, { userId: viewer }, async (tx) => (await tx.query("select * from public.companies")).rows.length);
+    expect(memberSees).toBe(1);
+    await as(db, { userId: viewer }, (tx) => tx.query("insert into public.companies (workspace_id, name) values ($1, 'From a member')", [rivalWs]));
     await expect(
-      as(db, { userId: viewer }, (tx) => tx.query("insert into public.companies (workspace_id, name) values ($1, 'Nope')", [ws])),
+      as(db, { userId: outsider }, (tx) => tx.query("insert into public.companies (workspace_id, name) values ($1, 'Nope')", [ws])),
     ).rejects.toThrow(/row-level security/);
-    const rivalSees = await as(db, { userId: rival }, async (tx) => (await tx.query("select * from public.contacts")).rows.length);
-    expect(rivalSees).toBe(0);
+    const outsiderSees = await as(db, { userId: outsider }, async (tx) => (await tx.query("select * from public.contacts")).rows.length);
+    expect(outsiderSees).toBe(0);
   });
 
   it("refuses links to another workspace's records", async () => {
-    const companyId = await as(db, { userId: owner }, async (tx) => (await tx.query<{ id: string }>("select id from public.companies limit 1")).rows[0].id);
+    const companyId = await as(db, { userId: owner }, async (tx) => (await tx.query<{ id: string }>("select id from public.companies where workspace_id = $1 limit 1", [ws])).rows[0].id);
     await expect(
       as(db, { userId: rival }, (tx) =>
         tx.query("insert into public.deals (workspace_id, title, company_id) values ($1, 'Steal', $2)", [rivalWs, companyId]),
@@ -80,6 +84,6 @@ describe("CRM", () => {
     expect(await check("anyone@blocked.example")).toBe(true);
     expect(await check("NO@ok.example")).toBe(true);
     expect(await check("yes@ok.example")).toBe(false);
-    expect(await check("anyone@blocked.example", rival)).toBe(false);
+    expect(await check("anyone@blocked.example", outsider)).toBe(false);
   });
 });

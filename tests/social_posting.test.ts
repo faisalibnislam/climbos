@@ -70,7 +70,8 @@ beforeAll(async () => {
   viewer = await createUser(db, "v@example.com");
   rival = await createUser(db, "r@example.com");
   ws = await newWorkspace(owner, "acme");
-  rivalWs = await newWorkspace(rival, "rival");
+  // Both workspaces belong to the one team (the owner is its Owner, the viewer a Member); the rival is on no team.
+  rivalWs = await newWorkspace(owner, "rival");
   await run(SERVICE, "insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'viewer')", [ws, viewer]);
 });
 

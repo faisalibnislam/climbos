@@ -18,7 +18,8 @@ const options = {
   // Lets bundled CommonJS dependencies call require().
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   logLevel: "info",
-  external: ["@electric-sql/pglite", "@electric-sql/pglite/*", "@duckdb/*"],
+  // playwright-core loads its own files at run time (the headless-browser driver for JavaScript-built pages).
+  external: ["@electric-sql/pglite", "@electric-sql/pglite/*", "@duckdb/*", "playwright-core"],
 };
 
 /** The package folder for `name`, found the way code in `fromFile`'s folder would find it (exports may hide package.json). */
@@ -44,12 +45,17 @@ function copyExternals() {
     ["@duckdb/node-api", duckApi],
     ["@duckdb/node-bindings", duckBindings],
     [platform, pkgDir(join(duckBindings, "package.json"), platform)],
+    ["playwright-core", pkgDir(worker, "playwright-core")],
   ];
   for (const [name, src] of copies) {
     const dest = join("dist-engine", "node_modules", name);
     rmSync(dest, { recursive: true, force: true });
     cpSync(src, dest, { recursive: true, dereference: true });
   }
+  // The webappanalyzer fingerprints (packages/leads/src/tools.ts reads them beside the bundle as ./data/...).
+  const data = join(process.cwd(), "..", "..", "packages", "leads", "data", "webappanalyzer");
+  rmSync(join("dist-engine", "data", "webappanalyzer"), { recursive: true, force: true });
+  cpSync(data, join("dist-engine", "data", "webappanalyzer"), { recursive: true });
 }
 
 if (process.argv.includes("--watch")) {
