@@ -25,11 +25,19 @@ declare
 begin
   select pg_get_constraintdef(c.oid) into def from pg_constraint c
   where c.conname = 'playbook_run_items_kind_check' and c.conrelid = 'public.playbook_run_items'::regclass;
-  select array_agg(distinct m[1] order by m[1]) into kinds from regexp_matches(def, '''([a-z_]+)''', 'g') m;
-  if cardinality(kinds) < 12 then
+  -- The check reads as a quoted list or as an array literal ('{a,b}'), depending on which migration wrote it last.
+  select array_agg(distinct k order by k) into kinds
+  from (
+    select (regexp_matches(def, '''([a-z_]+)''', 'g'))[1] as k
+    union
+    select unnest(string_to_array((regexp_match(def, '''\{([a-z_,]*)\}'''))[1], ','))
+    union
+    select 'page_edit'
+  ) x
+  where k <> '';
+  if coalesce(cardinality(kinds), 0) < 13 then
     raise exception 'playbook_run_items_kind_check lists fewer kinds than expected (%); update this migration.', def;
   end if;
-  kinds := array(select distinct k from unnest(kinds || array['page_edit']) k order by k);
   alter table public.playbook_run_items drop constraint playbook_run_items_kind_check;
   execute format('alter table public.playbook_run_items add constraint playbook_run_items_kind_check check (kind = any (%L::text[]))', kinds);
 end $$;
@@ -106,11 +114,18 @@ declare
 begin
   select pg_get_constraintdef(c.oid) into def from pg_constraint c
   where c.conname = 'ai_runs_feature_check' and c.conrelid = 'public.ai_runs'::regclass;
-  select array_agg(distinct m[1] order by m[1]) into features from regexp_matches(def, '''([a-z_]+)''', 'g') m;
-  if cardinality(features) < 8 then
+  select array_agg(distinct f order by f) into features
+  from (
+    select (regexp_matches(def, '''([a-z_]+)''', 'g'))[1] as f
+    union
+    select unnest(string_to_array((regexp_match(def, '''\{([a-z_,]*)\}'''))[1], ','))
+    union
+    select 'playbook_titles'
+  ) x
+  where f <> '';
+  if coalesce(cardinality(features), 0) < 9 then
     raise exception 'ai_runs_feature_check lists fewer features than expected (%); update this migration.', def;
   end if;
-  features := array(select distinct f from unnest(features || array['playbook_titles']) f order by f);
   alter table public.ai_runs drop constraint ai_runs_feature_check;
   execute format('alter table public.ai_runs add constraint ai_runs_feature_check check (feature = any (%L::text[]))', features);
 end $$;

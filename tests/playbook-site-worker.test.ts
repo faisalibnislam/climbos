@@ -216,6 +216,15 @@ describe("website playbooks on the worker", () => {
     expect(fixes!.items[1]!.what).toBe("Refresh the page so it answers “teeth whitening austin” more fully than before");
   });
 
+  it("adds page_edit and playbook_titles while keeping every kind and feature other migrations added", async () => {
+    const def = (name: string) => one<{ d: string }>(svc, "select pg_get_constraintdef(oid) as d from pg_constraint where conname = $1", [name]);
+    const kinds = (await def("playbook_run_items_kind_check")).d;
+    for (const k of ["list", "company", "outreach_batch", "fix_brief", "note", "journey", "journey_enrollments", "page_edit"]) expect(kinds).toContain(k);
+    const features = (await def("ai_runs_feature_check")).d;
+    for (const f of ["plan_explain", "playbook_plan", "playbook_draft", "playbook_titles"]) expect(features).toContain(f);
+    expect(await one(svc, "select public.ai_feature_cost('playbook_titles') as t, public.ai_feature_cost('playbook_draft') as d")).toEqual({ t: 1, d: 1 });
+  });
+
   it("picks the Search Console site chosen in Measure, else the one for the website, else the only one", () => {
     expect(pickSearchSite({ searchConsoleSite: "https://x.test/", searchConsoleSites: ["sc-domain:y.test"] }, "https://y.test")).toBe("https://x.test/");
     expect(pickSearchSite({ searchConsoleSites: ["https://other.test/", "https://www.y.test/"] }, "https://y.test")).toBe("https://www.y.test/");
