@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Card, Field, Pill, inputClass } from "@/components/ui";
+import { Card, Field, Pill, Select, inputClass } from "@/components/ui";
 import { getWorkspaceSetup } from "@/lib/admin";
 import { DEFAULT_DAILY_CAP, isOwnKeyProvider, OWN_KEY_PROVIDERS, type OwnKeyProvider } from "@/lib/ai-features";
 import { removeWorkspaceAiKey, saveWorkspaceAiKey, setWorkspaceAiCap } from "@/app/admin-setup-actions";
@@ -84,11 +84,11 @@ async function AiContent({ params }: { params: Promise<{ id: string }> }) {
           <SetupForm action={saveWorkspaceAiKey} size="sm" submit={own ? "Replace key" : "Save key"} pending="Checking…">
             <input type="hidden" name="ws" value={id} />
             <Field label="Provider">
-              <select name="provider" defaultValue={own?.provider ?? "ai_anthropic"} className={inputClass}>
-                {(Object.keys(OWN_KEY_PROVIDERS) as OwnKeyProvider[]).map((p) => (
-                  <option key={p} value={p}>{OWN_KEY_PROVIDERS[p].label}</option>
-                ))}
-              </select>
+              <Select
+                name="provider"
+                defaultValue={own?.provider ?? "ai_anthropic"}
+                options={(Object.keys(OWN_KEY_PROVIDERS) as OwnKeyProvider[]).map((p) => ({ value: p, label: OWN_KEY_PROVIDERS[p].label }))}
+              />
             </Field>
             <Field label="API key">
               <input name="key" type="password" required autoComplete="off" spellCheck={false} placeholder="sk-…" className={inputClass} />

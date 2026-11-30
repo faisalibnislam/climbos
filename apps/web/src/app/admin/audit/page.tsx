@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Card, EmptyState, Pill, buttonClass, inputClass } from "@/components/ui";
+import { Card, EmptyState, Pill, Tooltip, buttonClass, inputClass } from "@/components/ui";
 import { auditLog } from "@/lib/admin";
 import { when } from "../format";
 import { IconList } from "../icons";
@@ -78,7 +78,7 @@ async function AuditContent({ searchParams }: { searchParams: SP }) {
                         <Link href={`/admin/workspaces/${r.workspace_id}`} className="text-xs text-fg-2 hover:text-fg hover:underline">/{r.workspace_slug}</Link>
                       ) : null}
                     </p>
-                    {Object.keys(r.details ?? {}).length ? <p className="truncate text-xs text-fg-3" title={JSON.stringify(r.details)}>{summary(r.details)}</p> : null}
+                    {Object.keys(r.details ?? {}).length ? <Tooltip content={JSON.stringify(r.details)}><p className="truncate text-xs text-fg-3">{summary(r.details)}</p></Tooltip> : null}
                   </div>
                   <span className="max-w-56 truncate text-xs text-fg-2">
                     {r.actor_email ? (

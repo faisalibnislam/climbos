@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { addPartner } from "@/app/partner-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Card, inputClass } from "@/components/ui";
+import { Button, Card, Select, inputClass } from "@/components/ui";
 import { IconPlus } from "@/components/icons";
 import { KIND_LABEL, NETWORK_LABEL } from "./labels";
 
@@ -21,15 +21,11 @@ export function AddPartnerForm({ slug }: { slug: string }) {
         </label>
         <label className="flex w-[calc(50%-4px)] flex-col gap-1 sm:w-32">
           <span className={labelText}>Type</span>
-          <select name="kind" className={inputClass} defaultValue="creator">
-            {Object.entries(KIND_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
+          <Select name="kind" defaultValue="creator" options={Object.entries(KIND_LABEL).map(([value, label]) => ({ value, label }))} />
         </label>
         <label className="flex w-[calc(50%-4px)] flex-col gap-1 sm:w-32">
           <span className={labelText}>Where they post</span>
-          <select name="network" className={inputClass} defaultValue="instagram">
-            {Object.entries(NETWORK_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
+          <Select name="network" defaultValue="instagram" options={Object.entries(NETWORK_LABEL).map(([value, label]) => ({ value, label }))} />
         </label>
         <label className="flex w-[calc(50%-4px)] flex-col gap-1 sm:w-36">
           <span className={labelText}>Handle</span>

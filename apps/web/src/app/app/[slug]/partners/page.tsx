@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { setPartnerStage } from "@/app/partner-actions";
-import { Card, EmptyState, Pill } from "@/components/ui";
+import { Card, EmptyState, Pill, Select } from "@/components/ui";
 import { IconUsers } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -77,9 +77,14 @@ async function PartnersContent({ params }: { params: Promise<{ slug: string }> }
                         {canEdit ? (
                           <form action={setPartnerStage} className="flex items-center gap-1">
                             <input type="hidden" name="id" value={p.id} />
-                            <select name="stage" aria-label={`Stage for ${p.name}`} defaultValue={p.stage} className="h-7 rounded-md border border-transparent bg-transparent px-1 text-xs hover:border-line-2 group-hover:border-line-2">
-                              {STAGES.map((st) => <option key={st} value={st}>{STAGE_LABEL[st]}</option>)}
-                            </select>
+                            <Select
+                              name="stage"
+                              aria-label={`Stage for ${p.name}`}
+                              defaultValue={p.stage}
+                              size="sm"
+                              className="w-36"
+                              options={STAGES.map((st) => ({ value: st, label: STAGE_LABEL[st] }))}
+                            />
                             <button className="h-7 rounded-md px-2 text-xs text-sage opacity-0 hover:bg-lime-soft focus-visible:opacity-100 group-hover:opacity-100" type="submit">Save</button>
                           </form>
                         ) : (

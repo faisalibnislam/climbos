@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { compare, compute, ltvWindow, METRIC_PACKS, METRICS, series, type BusinessModel, type Grain } from "@climbos/metrics";
-import { ButtonLink, Card, EmptyState, Eyebrow, Pill } from "@/components/ui";
+import { ButtonLink, Card, EmptyState, Eyebrow, Pill, Tooltip } from "@/components/ui";
 import { IconArrowRight, IconCoins } from "@/components/icons";
 import { LineChart } from "@/components/charts";
 import { createClient } from "@/lib/supabase/server";
@@ -183,7 +183,9 @@ async function MoneyContent({ params, searchParams }: Props) {
                   return (
                     <Card key={id} interactive className="flex flex-col gap-2 p-4">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs text-fg-3" title={def.description}>{def.label}</span>
+                        <Tooltip content={def.description}>
+                          <span className="text-xs text-fg-3">{def.label}</span>
+                        </Tooltip>
                         {cmp.change !== null ? <Pill tone={cmp.better === null ? "neutral" : cmp.better ? "good" : "bad"}>{formatChange(cmp.change)}</Pill> : null}
                       </div>
                       <span className={`figure text-[26px] leading-none ${res.value === null ? "text-fg-3" : ""}`}>{formatValue(res.value, def.unit, currency, true)}</span>

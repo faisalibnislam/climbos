@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { buildBrief, type BriefFact } from "@climbos/plan/ai";
 import type { BriefOutput } from "@/app/ai-actions";
-import { Card, EmptyState, Eyebrow, Pill } from "@/components/ui";
+import { Card, EmptyState, Eyebrow, Pill, Tooltip } from "@/components/ui";
 import { IconArrowRight, IconSpark } from "@/components/icons";
 import { aiStatus, latestRun } from "@/lib/ai";
 import { formatDateTime } from "@/lib/format";
@@ -144,8 +144,10 @@ async function StrategistContent({ params }: { params: Promise<{ slug: string }>
 
 function FactChip({ fact }: { fact?: BriefFact }) {
   return (
-    <span title={fact?.detail} className="rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] text-fg-2">
-      {fact ? `${fact.label}: ${fact.value}` : "A number from this week"}
-    </span>
+    <Tooltip content={fact?.detail}>
+      <span className="rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] text-fg-2">
+        {fact ? `${fact.label}: ${fact.value}` : "A number from this week"}
+      </span>
+    </Tooltip>
   );
 }

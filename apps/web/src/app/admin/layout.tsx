@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Logo, Pill } from "@/components/ui";
+import { Logo, Pill, Tooltip } from "@/components/ui";
 import { IconLogout } from "@/components/icons";
 import { currentUser } from "@/lib/supabase/server";
 import { adminRole } from "@/lib/admin";
@@ -62,9 +62,11 @@ async function Account() {
         {role ? <span className="text-[11px] text-fg-3">{cap(role)}</span> : null}
       </span>
       <form action="/auth/sign-out" method="post">
-        <button type="submit" title="Sign out" className="grid size-7 place-items-center rounded-md text-fg-3 hover:bg-hover hover:text-fg">
-          <IconLogout />
-        </button>
+        <Tooltip content="Sign out">
+          <button type="submit" aria-label="Sign out" className="grid size-7 place-items-center rounded-md text-fg-3 hover:bg-hover hover:text-fg">
+            <IconLogout />
+          </button>
+        </Tooltip>
       </form>
     </div>
   );

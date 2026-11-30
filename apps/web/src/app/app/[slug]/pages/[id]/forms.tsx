@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { deletePage, requestPublish, savePageSettings, unpublishPage } from "@/app/page-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Field, inputClass, textareaClass } from "@/components/ui";
+import { Button, Field, inputClass, textareaClass, useConfirmSubmit, type ConfirmOptions } from "@/components/ui";
 import { IconCheck } from "@/components/icons";
 
 function Status({ state }: { state: FormState }) {
@@ -67,16 +67,25 @@ export function PublishForm({ slug, id, label }: { slug: string; id: string; lab
   );
 }
 
+const TAKE_OFFLINE: ConfirmOptions = {
+  title: "Take this page offline?",
+  body: "Visitors will see a not-found page until it's published again.",
+  confirmLabel: "Take offline",
+  destructive: true,
+};
+
+const DELETE_PAGE: ConfirmOptions = {
+  title: "Delete this page and its form responses?",
+  body: "This can't be undone.",
+  confirmLabel: "Delete page",
+  destructive: true,
+};
+
 export function UnpublishForm({ slug, id }: { slug: string; id: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(unpublishPage, undefined);
+  const onSubmit = useConfirmSubmit(TAKE_OFFLINE);
   return (
-    <form
-      action={action}
-      onSubmit={(e) => {
-        if (!confirm("Take this page offline? Visitors will see a not-found page until it's published again.")) e.preventDefault();
-      }}
-      className="flex flex-wrap items-center gap-2"
-    >
+    <form action={action} onSubmit={onSubmit} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={id} />
       <Button type="submit" variant="danger" size="sm" disabled={pending}>Take offline</Button>
@@ -86,13 +95,9 @@ export function UnpublishForm({ slug, id }: { slug: string; id: string }) {
 }
 
 export function DeleteForm({ slug, id }: { slug: string; id: string }) {
+  const onSubmit = useConfirmSubmit(DELETE_PAGE);
   return (
-    <form
-      action={deletePage}
-      onSubmit={(e) => {
-        if (!confirm("Delete this page and its form responses? This can't be undone.")) e.preventDefault();
-      }}
-    >
+    <form action={deletePage} onSubmit={onSubmit}>
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={id} />
       <Button type="submit" variant="danger" size="sm">Delete</Button>

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Card, Field, Pill, inputClass } from "@/components/ui";
+import { Card, Checkbox, Field, Pill, Select, inputClass } from "@/components/ui";
 import { getWorkspaceSetup } from "@/lib/admin";
 import { API_SCOPES, RATE_LIMIT_PER_MINUTE, SCOPE_LABELS, WEBHOOK_EVENTS, WEBHOOK_EVENT_LABELS } from "@/lib/api/spec";
 import {
@@ -106,7 +106,7 @@ async function ApiContent({ params }: { params: Promise<{ id: string }> }) {
                 <legend className="mb-1.5 text-[13px] font-medium">Permissions</legend>
                 {API_SCOPES.map((s) => (
                   <label key={s} className="flex items-start gap-2 rounded-md px-1 py-0.5 text-[13px] hover:bg-hover">
-                    <input type="checkbox" name="scopes" value={s} defaultChecked={s === "read"} className="mt-0.5 accent-leaf" />
+                    <Checkbox name="scopes" value={s} defaultChecked={s === "read"} className="mt-0.5" />
                     <span>
                       <span className="font-mono text-xs">{s}</span>
                       <span className="block text-xs text-fg-3">{SCOPE_LABELS[s]}</span>
@@ -115,12 +115,16 @@ async function ApiContent({ params }: { params: Promise<{ id: string }> }) {
                 ))}
               </fieldset>
               <Field label="Expires">
-                <select name="expires" defaultValue="" className={inputClass}>
-                  <option value="">Never</option>
-                  <option value="30">In 30 days</option>
-                  <option value="90">In 90 days</option>
-                  <option value="365">In a year</option>
-                </select>
+                <Select
+                  name="expires"
+                  defaultValue=""
+                  options={[
+                    { value: "", label: "Never" },
+                    { value: "30", label: "In 30 days" },
+                    { value: "90", label: "In 90 days" },
+                    { value: "365", label: "In a year" },
+                  ]}
+                />
               </Field>
             </SetupForm>
           ) : (
@@ -212,7 +216,7 @@ async function ApiContent({ params }: { params: Promise<{ id: string }> }) {
                 <legend className="mb-1.5 text-[13px] font-medium">Events</legend>
                 {WEBHOOK_EVENTS.map((ev) => (
                   <label key={ev} className="flex items-start gap-2 rounded-md px-1 py-0.5 text-[13px] hover:bg-hover">
-                    <input type="checkbox" name="events" value={ev} defaultChecked className="mt-0.5 accent-leaf" />
+                    <Checkbox name="events" value={ev} defaultChecked className="mt-0.5" />
                     <span>
                       <span className="font-mono text-xs">{ev}</span>
                       <span className="block text-xs text-fg-3">{WEBHOOK_EVENT_LABELS[ev]}</span>

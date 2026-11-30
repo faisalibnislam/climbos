@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { poolMailboxCap, WARMUP_STAGE_CAPS } from "@climbos/leads/outreach";
-import { Card, EmptyState, Field, Pill, inputClass } from "@/components/ui";
+import { Card, Checkbox, Disclosure, EmptyState, Field, NumberInput, Pill, Select, inputClass } from "@/components/ui";
 import { IconMail } from "@/components/icons";
 import { mailboxOptions } from "@/lib/outreach-mailbox";
 import { createClient } from "@/lib/supabase/server";
@@ -122,8 +122,12 @@ async function OutreachContent() {
             {h.message && !o.service.last_error ? <p className="text-xs text-fg-2">{h.message}</p> : null}
             {brokenPatch.length ? <p className="text-xs text-red">The bridge isn&apos;t applying: {brokenPatch.join(", ")}. Check the OpenOutSend version before sending.</p> : null}
             {owner ? (
-              <details className="text-[13px]" open={!o.service.configured}>
-                <summary className="cursor-pointer text-xs text-fg-2">{o.service.configured ? "Change the bridge or switch sending" : "Connect the bridge"}</summary>
+              <Disclosure
+                className="text-[13px]"
+                defaultOpen={!o.service.configured}
+                summary={o.service.configured ? "Change the bridge or switch sending" : "Connect the bridge"}
+                summaryClassName="text-xs text-fg-2"
+              >
                 <ActionForm action={saveOutreachService} submit="Save" pending="Saving…" className="mt-3">
                   <Field label="Bridge URL" hint="The bridge's private Fly address, for example http://climbos-outreach.internal:8080. Leave empty to keep the saved one.">
                     <input name="url" placeholder="http://climbos-outreach.internal:8080" autoComplete="off" className={inputClass} />
@@ -132,15 +136,15 @@ async function OutreachContent() {
                     <input name="token" type="password" autoComplete="off" className={`${inputClass} font-mono`} />
                   </Field>
                   <label className="flex items-center gap-2 text-[13px]">
-                    <input type="checkbox" name="enabled" defaultChecked={o.service.enabled} /> Send through it (workspaces without their own mailbox)
+                    <Checkbox name="enabled" defaultChecked={o.service.enabled} /> Send through it (workspaces without their own mailbox)
                   </label>
                   {o.service.configured ? (
                     <label className="flex items-center gap-2 text-xs text-red">
-                      <input type="checkbox" name="clear" /> Remove the saved bridge (switches managed sending off)
+                      <Checkbox name="clear" /> Remove the saved bridge (switches managed sending off)
                     </label>
                   ) : null}
                 </ActionForm>
-              </details>
+              </Disclosure>
             ) : null}
           </Card>
 
@@ -189,10 +193,9 @@ async function OutreachContent() {
                   {m.last_error ? <p className="text-xs text-red">{m.last_error}</p> : null}
                   {m.health.paused_by_provider ? <p className="text-xs text-red">The provider is refusing mail from this box today.</p> : null}
                   {owner ? (
-                    <details>
-                      <summary className="w-fit cursor-pointer list-none rounded-md px-1.5 py-0.5 text-xs text-fg-3 hover:bg-surface hover:text-fg">Edit</summary>
+                    <Disclosure summary="Edit" summaryClassName="w-fit! rounded-md px-1.5 py-0.5 text-xs text-fg-3 hover:bg-surface hover:text-fg">
                       <MailboxForm m={m} />
-                    </details>
+                    </Disclosure>
                   ) : null}
                 </li>
               ))}
@@ -262,42 +265,43 @@ function MailboxForm({ m }: { m?: Mailbox }) {
           <input name="password" type="password" autoComplete="new-password" required={!m} className={`${inputClass} font-mono`} />
         </Field>
         <Field label="Daily cap" hint="1 to 200; the stage may lower it.">
-          <input name="daily_cap" type="number" min={1} max={200} defaultValue={m?.daily_cap ?? 30} className={inputClass} />
+          <NumberInput name="daily_cap" min={1} max={200} defaultValue={m?.daily_cap ?? 30} />
         </Field>
         <Field label="Warm-up stage">
-          <select name="warmup_stage" defaultValue={String(m?.warmup_stage ?? 1)} className={inputClass}>
-            {WARMUP_STAGE_CAPS.map((c, i) => (
-              <option key={c} value={i + 1}>
-                Stage {i + 1} ({c} a day)
-              </option>
-            ))}
-          </select>
+          <Select
+            name="warmup_stage"
+            defaultValue={String(m?.warmup_stage ?? 1)}
+            options={WARMUP_STAGE_CAPS.map((c, i) => ({ value: String(i + 1), label: `Stage ${i + 1} (${c} a day)` }))}
+          />
         </Field>
         <Field label="Status">
-          <select name="status" defaultValue={m?.status ?? "active"} className={inputClass}>
-            <option value="active">Active</option>
-            <option value="paused">Paused (finishes open threads, starts none)</option>
-            <option value="retired">Retired</option>
-          </select>
+          <Select
+            name="status"
+            defaultValue={m?.status ?? "active"}
+            options={[
+              { value: "active", label: "Active" },
+              { value: "paused", label: "Paused (finishes open threads, starts none)" },
+              { value: "retired", label: "Retired" },
+            ]}
+          />
         </Field>
       </div>
-      <details className="text-xs">
-        <summary className="cursor-pointer text-fg-3">Not Google Workspace? Server settings</summary>
+      <Disclosure className="text-xs" summary="Not Google Workspace? Server settings" summaryClassName="text-fg-3">
         <div className="mt-2 grid gap-3 sm:grid-cols-4">
           <Field label="SMTP host">
             <input name="smtp_host" defaultValue={m?.smtp_host ?? ""} placeholder="smtp.gmail.com" className={inputClass} />
           </Field>
           <Field label="SMTP port">
-            <input name="smtp_port" type="number" min={1} max={65535} defaultValue={m?.smtp_port ?? ""} placeholder="587" className={inputClass} />
+            <NumberInput name="smtp_port" min={1} max={65535} defaultValue={m?.smtp_port ?? ""} placeholder="587" />
           </Field>
           <Field label="IMAP host">
             <input name="imap_host" defaultValue={m?.imap_host ?? ""} placeholder="imap.gmail.com" className={inputClass} />
           </Field>
           <Field label="IMAP port">
-            <input name="imap_port" type="number" min={1} max={65535} defaultValue={m?.imap_port ?? ""} placeholder="993" className={inputClass} />
+            <NumberInput name="imap_port" min={1} max={65535} defaultValue={m?.imap_port ?? ""} placeholder="993" />
           </Field>
         </div>
-      </details>
+      </Disclosure>
     </ActionForm>
   );
 }

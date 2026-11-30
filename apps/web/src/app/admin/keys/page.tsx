@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Card, EmptyState, Field, Pill, inputClass } from "@/components/ui";
+import { Card, Disclosure, EmptyState, Field, Pill, Select, inputClass } from "@/components/ui";
 import { listSecrets } from "@/lib/admin";
 import { addSecret, rotateSecret, setSecretActive } from "@/app/admin-actions";
 import { ActionForm } from "../action-form";
@@ -71,15 +71,15 @@ async function KeysContent() {
                     ) : null}
                   </div>
                   {owner ? (
-                    <details className="group/rotate">
-                      <summary className="w-fit cursor-pointer list-none rounded-md px-1.5 py-0.5 text-xs text-fg-3 hover:bg-surface hover:text-fg">
-                        Replace this key
-                      </summary>
+                    <Disclosure
+                      summary="Replace this key"
+                      summaryClassName="w-fit! rounded-md px-1.5 py-0.5 text-xs text-fg-3 hover:bg-surface hover:text-fg"
+                    >
                       <ActionForm action={rotateSecret} inline size="sm" variant="secondary" submit="Replace" pending="Replacing…" className="mt-2 justify-start">
                         <input type="hidden" name="id" value={k.id} />
                         <input name="key" type="password" autoComplete="off" required placeholder="Paste the new key" className={`${inputClass} h-7 max-w-xs flex-1 font-mono text-xs`} />
                       </ActionForm>
-                    </details>
+                    </Disclosure>
                   ) : null}
                 </li>
               ))}
@@ -93,9 +93,7 @@ async function KeysContent() {
             <p className="mb-3 text-xs text-fg-3">The newest key that&apos;s on is the one climbOS uses for each provider.</p>
             <ActionForm action={addSecret} submit="Save key" pending="Saving…">
               <Field label="Provider">
-                <select name="provider" className={inputClass} defaultValue="anthropic">
-                  {PROVIDERS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
-                </select>
+                <Select name="provider" defaultValue="anthropic" options={PROVIDERS.map((p) => ({ value: p.value, label: p.label }))} />
               </Field>
               <Field label="Label">
                 <input name="label" required maxLength={80} placeholder="Production" className={inputClass} />
