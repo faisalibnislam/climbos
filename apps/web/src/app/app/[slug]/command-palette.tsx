@@ -242,7 +242,7 @@ export function CommandPalette({ slug, workspaceId, canEdit, workspaces }: { slu
                     data-index={i}
                     onMouseMove={() => i !== current && setActive(i)}
                     onClick={() => go(e)}
-                    className={`flex h-9 cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-[13px] ${selected ? "bg-hover text-fg" : "text-fg-2"}`}
+                    className={`flex h-9 cursor-pointer items-center gap-2.5 rounded-sm px-2.5 text-[13px] ${selected ? "bg-hover text-fg" : "text-fg-2"}`}
                   >
                     <Icon className={`shrink-0 ${selected ? "text-sage" : "text-fg-3"}`} />
                     <span className="truncate">{e.label}</span>

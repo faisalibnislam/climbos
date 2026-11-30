@@ -79,7 +79,7 @@ export async function SendingFromNote({ workspaceId }: { workspaceId: string }) 
         <p className="text-xs text-fg-2">
           {data
             ? `Journeys send from ${data.from_local}@${data.domain}.`
-            : "Journeys send through climbOS with your business name and reply-to address. Want them to come from your own domain? Ask climbOS support and we'll set it up."}
+            : "Journeys send via climbOS with your business name and reply-to. Ask support to use your own domain."}
         </p>
       </div>
     </Card>

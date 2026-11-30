@@ -93,9 +93,10 @@ export function FormValidation() {
 
       if (!focusedThisRound) {
         focusedThisRound = true;
-        queueMicrotask(() => {
+        // One submit fires an invalid event per bad field in a row; focus only the first.
+        setTimeout(() => {
           focusedThisRound = false;
-        });
+        }, 0);
         (visible.matches("input, select, textarea, button, [tabindex]") ? visible : (visible.querySelector<HTMLElement>("button, input, [tabindex]") ?? visible)).focus({ preventScroll: false });
       }
 

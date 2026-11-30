@@ -6,7 +6,7 @@ import { usePathname, useParams, useRouter, useSearchParams } from "next/navigat
 import type { Company } from "@climbos/leads";
 import { addCompanies, searchBusinesses, type FoundState } from "@/app/leads-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Card, Checkbox, EmptyState, ErrorText, inputClass } from "@/components/ui";
+import { Button, Card, Checkbox, EmptyState, ErrorText, inputClass, segmentActiveClass, segmentItemClass, segmentListClass } from "@/components/ui";
 import { IconArrowRight, IconCheck, IconCoins, IconGlobe, IconInbox, IconPlus, IconSearch, IconTarget } from "@/components/icons";
 import { useJobRequest, type JobProgress } from "@/lib/use-job-request";
 import { JobProgressPanel, PendingProgress } from "@/components/progress";
@@ -80,7 +80,7 @@ function ModeSwitch({ funding }: { funding: boolean }) {
     { funding: true, label: "Recently raised money" },
   ];
   return (
-    <div className="mb-3 flex w-fit flex-wrap rounded-md border border-line p-0.5" role="radiogroup" aria-label="How to search">
+    <div className={`mb-3 flex-wrap ${segmentListClass}`} role="radiogroup" aria-label="How to search">
       {modes.map((m) => (
         <button
           key={m.label}
@@ -88,7 +88,7 @@ function ModeSwitch({ funding }: { funding: boolean }) {
           role="radio"
           aria-checked={funding === m.funding}
           onClick={() => router.replace(m.funding ? `${pathname}?find=funding` : pathname, { scroll: false })}
-          className={`rounded px-3 py-1 text-[13px] ${funding === m.funding ? "bg-fg text-surface" : "text-fg-2 hover:text-fg"}`}
+          className={`${segmentItemClass} ${funding === m.funding ? segmentActiveClass : ""}`}
         >
           {m.label}
         </button>
@@ -147,13 +147,13 @@ export function FindForm({ model, fundingReady = false }: { params: Promise<{ sl
           <input type="hidden" name="slug" value={slug} />
           <label className="flex min-w-48 flex-1 flex-col gap-1.5">
             <span className="text-[13px] font-medium">Kind of business</span>
-            <input name="category" required placeholder={b2b ? "software company, marketing agency, accountant…" : "dentist, plumber, gym, accountant…"} className={inputClass} />
+            <input name="category" required placeholder={b2b ? "software company, agency, accountant…" : "dentist, plumber, gym, accountant…"} className={inputClass} />
           </label>
           <label className="flex min-w-48 flex-1 flex-col gap-1.5">
             <span className="text-[13px] font-medium">Where</span>
             <input name="place" required placeholder={b2b ? "Manchester, UK" : "Leeds, UK"} className={inputClass} />
           </label>
-          <Button type="submit" disabled={pending} className="h-9">
+          <Button type="submit" disabled={pending}>
             <IconSearch /> {pending ? "Searching…" : "Find businesses"}
           </Button>
         </form>

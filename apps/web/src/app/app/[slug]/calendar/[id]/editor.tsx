@@ -181,7 +181,7 @@ export function ContentEditor({
                               )
                             ) : null}
                           </div>
-                          <Tooltip content={m.alt}>
+                          <Tooltip content={m.alt} className="block min-w-0">
                             <p className="line-clamp-2 text-[11px] text-fg-3">
                               {altSent ? (m.alt ? `Alt: ${m.alt}` : "No description") : "Description not sent"}
                             </p>

@@ -221,8 +221,8 @@ async function OutreachContent() {
               No climbOS outreach emails these addresses or domains, from any workspace or mailbox. Opt-outs and bounces from managed sending land here automatically.
             </p>
             <ActionForm action={addPlatformSuppression} inline size="sm" variant="secondary" submit="Add" pending="Adding…" className="justify-start">
-              <input name="value" required placeholder="person@example.com or example.com" className={`${inputClass} h-7 max-w-56 flex-1 text-xs`} />
-              <input name="reason" placeholder="Reason (optional)" className={`${inputClass} h-7 max-w-40 flex-1 text-xs`} />
+              <input name="value" required placeholder="person@example.com or example.com" aria-label="Email or domain" className={`${inputClass} h-7 min-w-56 flex-[2_1_14rem] text-xs`} />
+              <input name="reason" placeholder="Reason (optional)" aria-label="Reason" className={`${inputClass} h-7 min-w-36 flex-[1_1_9rem] text-xs`} />
             </ActionForm>
             {o.suppressions.length ? (
               <ul className="flex flex-col text-xs">
@@ -253,7 +253,7 @@ function MailboxForm({ m }: { m?: Mailbox }) {
   return (
     <ActionForm action={savePoolMailbox} submit={m ? "Save mailbox" : "Add mailbox"} pending="Saving…" className="mt-2">
       {m ? <input type="hidden" name="id" value={m.id} /> : null}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(13rem,1fr))]">
         {m ? null : (
           <Field label="Address">
             <input name="address" type="email" required placeholder="hello@send.example.com" className={inputClass} />

@@ -504,7 +504,7 @@ function Cell({ rate, n }: { rate: number | undefined; n?: number }) {
       className="figure h-7 min-w-11 rounded-tiny px-1"
       style={{ background: `color-mix(in oklab, var(--leaf) ${rate > 0 ? strength : 0}%, var(--surface-2))`, color: rate >= 0.6 ? "var(--lime-ink)" : undefined }}
     >
-      <Tooltip content={n === undefined ? null : `${n.toLocaleString("en-GB")} customers`}>
+      <Tooltip content={n === undefined ? null : `${n.toLocaleString("en-GB")} customers`} className="block">
         <span className="block">{percent(rate)}</span>
       </Tooltip>
     </td>

@@ -60,7 +60,7 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
   const totalWeight = versions.reduce((t, v) => t + (numberOf(v.weight) ?? 0), 0);
 
   return (
-    <form action={action} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <form action={action} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
       <input type="hidden" name="slug" value={slug} />
       <div className="flex flex-col gap-6">
         <Card className="flex flex-col gap-4 p-5">

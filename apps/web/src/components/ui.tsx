@@ -144,6 +144,7 @@ export function ComingSoon({ title, body, items, className = "" }: { title: stri
 // The climbOS control set (components/ui/). Native browser UI is not used in the app; see eslint.config.mjs.
 export { Select, type SelectOption, type SelectGroup, type SelectProps } from "./ui/select";
 export { Combobox, matchesOption, normalizeSearch, type ComboboxOption } from "./ui/combobox";
+export { TimeZoneCombobox } from "./ui/time-zone-combobox";
 export { DropdownMenu, ContextMenu, MenuItem, MenuLink, MenuSeparator, MenuGroup } from "./ui/menu";
 export { DatePicker, TimePicker, DateTimePicker, Calendar } from "./ui/date-picker";
 export { Checkbox, RadioGroup, Radio, Switch } from "./ui/choices";

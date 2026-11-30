@@ -78,7 +78,7 @@ async function AuditContent({ searchParams }: { searchParams: SP }) {
                         <Link href={`/admin/workspaces/${r.workspace_id}`} className="text-xs text-fg-2 hover:text-fg hover:underline">/{r.workspace_slug}</Link>
                       ) : null}
                     </p>
-                    {Object.keys(r.details ?? {}).length ? <Tooltip content={JSON.stringify(r.details)}><p className="truncate text-xs text-fg-3">{summary(r.details)}</p></Tooltip> : null}
+                    {Object.keys(r.details ?? {}).length ? <Tooltip content={JSON.stringify(r.details)} className="block min-w-0 max-w-full"><p className="truncate text-xs text-fg-3">{summary(r.details)}</p></Tooltip> : null}
                   </div>
                   <span className="max-w-56 truncate text-xs text-fg-2">
                     {r.actor_email ? (

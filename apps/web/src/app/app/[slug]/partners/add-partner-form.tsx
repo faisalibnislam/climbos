@@ -27,15 +27,15 @@ export function AddPartnerForm({ slug }: { slug: string }) {
           <span className={labelText}>Where they post</span>
           <Select name="network" defaultValue="instagram" options={Object.entries(NETWORK_LABEL).map(([value, label]) => ({ value, label }))} />
         </label>
-        <label className="flex w-[calc(50%-4px)] flex-col gap-1 sm:w-36">
-          <span className={labelText}>Handle</span>
-          <input name="handle" placeholder="@handle (optional)" className={inputClass} />
+        <label className="flex w-[calc(50%-4px)] flex-col gap-1 sm:w-40">
+          <span className={labelText}>Handle <span className="font-normal text-fg-3">(optional)</span></span>
+          <input name="handle" placeholder="@handle" className={inputClass} />
         </label>
         <label className="flex w-[calc(50%-4px)] flex-col gap-1 sm:w-32">
           <span className={labelText}>Commission %</span>
           <input name="rate" inputMode="decimal" placeholder="Optional" className={inputClass} />
         </label>
-        <Button type="submit" variant="secondary" disabled={pending} className="h-9"><IconPlus /> {pending ? "Adding…" : "Add partner"}</Button>
+        <Button type="submit" variant="secondary" disabled={pending}><IconPlus /> {pending ? "Adding…" : "Add partner"}</Button>
         {state?.error ? <span role="alert" className="w-full text-xs text-red">{state.error}</span> : null}
       </form>
     </Card>

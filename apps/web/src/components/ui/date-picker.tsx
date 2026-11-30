@@ -342,8 +342,18 @@ export function TimePicker({
         }}
         openOnInputClick
         disabled={disabled}
-        onOpenChangeComplete={(o) => {
-          if (o) list.current?.querySelector(`[data-time="${current || "09:00"}"]`)?.scrollIntoView({ block: "center" });
+        onOpenChange={(o) => {
+          if (!o) return;
+          // Start the list at the chosen time (or 09:00), without scrolling the page.
+          const target = current || "09:00";
+          const scroll = (tries: number) =>
+            requestAnimationFrame(() => {
+              const el = list.current;
+              const row = el?.querySelector<HTMLElement>(`[data-time="${target}"]`);
+              if (el && row) el.scrollTop = row.offsetTop - el.clientHeight / 2 + row.offsetHeight / 2;
+              else if (tries > 0) scroll(tries - 1);
+            });
+          scroll(5);
         }}
       >
         <div
@@ -370,7 +380,7 @@ export function TimePicker({
         <Autocomplete.Portal>
           <Autocomplete.Positioner className={layerClass} sideOffset={4} align="start" collisionPadding={8}>
             <Autocomplete.Popup className={`${popupClass} w-[max(var(--anchor-width),7.5rem)]`}>
-              <Autocomplete.List ref={list} className="max-h-[min(15rem,var(--available-height))] overflow-y-auto p-1 outline-none empty:hidden">
+              <Autocomplete.List ref={list} className="relative max-h-[min(15rem,var(--available-height))] overflow-y-auto p-1 outline-none empty:hidden">
                 {(t: string) => (
                   <Autocomplete.Item key={t} value={t} data-time={t} className={`${itemClass} tnum ${t === current ? "font-medium text-sage" : ""}`}>
                     {t}

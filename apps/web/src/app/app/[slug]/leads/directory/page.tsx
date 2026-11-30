@@ -66,14 +66,14 @@ async function Content({ params, searchParams }: { params: Promise<{ slug: strin
       <div className="flex flex-col gap-1">
         <h2 className="text-lg">climbOS Directory</h2>
         <p className="text-[13px] text-fg-2">
-          Business people from public sources. Search, then add them to your leads with their full email and phone
-          {left === null ? ": as many as you like." : `: ${left.toLocaleString("en-GB")} more this month.`} They join with no consent, as business contacts
-          from public sources: outreach needs an approved batch that follows the country rules.
+          Business people from public sources. Add them to your leads with full email and phone
+          {left === null ? ", as many as you like." : `: ${left.toLocaleString("en-GB")} more this month.`}
         </p>
+        <p className="text-xs text-fg-3">They join as business contacts without consent, so outreach needs an approved batch that follows the country rules.</p>
       </div>
 
-      <form action={base} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr_auto]" role="search">
-        <div className="relative">
+      <form action={base} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4" role="search">
+        <div className="relative lg:col-span-2">
           <IconSearch className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-3" />
           <input name="q" defaultValue={f.q} placeholder="Name, title or company" className={`${inputClass} pl-8`} aria-label="Search" />
         </div>
@@ -89,7 +89,7 @@ async function Content({ params, searchParams }: { params: Promise<{ slug: strin
           clearable
           options={COUNTRIES.map(([code, label]) => ({ value: code, label, keywords: code }))}
         />
-        <button type="submit" className={buttonClass("secondary")}>Search</button>
+        <button type="submit" className={buttonClass("secondary", "md", "sm:w-fit")}>Search</button>
       </form>
 
       <Card className="overflow-hidden">

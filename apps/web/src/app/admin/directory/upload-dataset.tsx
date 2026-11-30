@@ -135,7 +135,7 @@ export function UploadDataset() {
           />
         </div>
         <Field label="Dataset name">
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} className={inputClass} placeholder="US SaaS founders, Nov 2026" disabled={busy} />
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} className={inputClass} placeholder="e.g. US SaaS founders" disabled={busy} />
         </Field>
         <Field label="Where it came from" hint="Which sites or lists, and how it was collected.">
           <textarea value={source} onChange={(e) => setSource(e.target.value)} maxLength={2000} className={textareaClass} disabled={busy} />

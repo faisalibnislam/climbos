@@ -43,7 +43,7 @@ export function AddDealForm({ slug, companies, symbol }: { slug: string; compani
           options={companies.map((c) => ({ value: c.id, label: c.name }))}
         />
       </label>
-      <Button type="submit" variant="secondary" disabled={pending} className="h-9"><IconPlus /> {pending ? "Adding…" : "Add deal"}</Button>
+      <Button type="submit" variant="secondary" disabled={pending}><IconPlus /> {pending ? "Adding…" : "Add deal"}</Button>
       {state?.error ? <span role="alert" className="text-xs text-red">{state.error}</span> : state?.ok ? <span role="status" className="text-xs text-sage">{state.ok}</span> : null}
     </form>
   );

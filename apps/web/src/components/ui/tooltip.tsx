@@ -1,7 +1,7 @@
 "use client";
 
 import { Tooltip as Base } from "@base-ui/react/tooltip";
-import { isValidElement, type ReactElement, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { layerClass } from "./styles";
 
 export const tooltipPopupClass =
@@ -10,7 +10,11 @@ export const tooltipPopupClass =
 /**
  * A climbOS hover/focus tooltip, replacing the browser's `title=` bubble.
  * Tooltips are visual only: icon buttons still need their own `aria-label`.
- * `children` should be one element (button, link, span); text is wrapped in a span.
+ *
+ * The trigger is always a wrapping <span> (inline-flex, can shrink), so the
+ * markup is the same on the server and the client even when `children` comes
+ * from a server component. Pass `className` to change how the wrapper lays out
+ * (for example "flex min-w-0" around a truncated line).
  */
 export function Tooltip({
   content,
@@ -18,18 +22,21 @@ export function Tooltip({
   side = "top",
   align = "center",
   delay = 400,
+  className = "inline-flex min-w-0 max-w-full",
 }: {
   content: ReactNode;
   children: ReactNode;
   side?: "top" | "bottom" | "left" | "right";
   align?: "start" | "center" | "end";
   delay?: number;
+  className?: string;
 }) {
   if (content == null || content === "" || content === false) return <>{children}</>;
-  const trigger: ReactElement = isValidElement(children) ? (children as ReactElement) : <span>{children}</span>;
   return (
     <Base.Root>
-      <Base.Trigger render={trigger} delay={delay} />
+      <Base.Trigger render={<span className={className} />} delay={delay}>
+        {children}
+      </Base.Trigger>
       <Base.Portal>
         <Base.Positioner className={`${layerClass} z-[75]`} side={side} align={align} sideOffset={6} collisionPadding={8}>
           <Base.Popup className={tooltipPopupClass}>{content}</Base.Popup>

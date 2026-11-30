@@ -119,7 +119,7 @@ export function FundingSearch({ slug, ready, linked }: { slug: string; ready: bo
           <span className="text-[13px] font-medium">Raised at least</span>
           <input name="min_amount" inputMode="numeric" placeholder="Any amount" aria-describedby="min-amount-hint" className={inputClass} />
         </label>
-        <Button type="submit" disabled={pending} className="h-9">
+        <Button type="submit" disabled={pending}>
           <IconSearch /> {pending ? "Searching…" : "Find companies"}
         </Button>
       </form>

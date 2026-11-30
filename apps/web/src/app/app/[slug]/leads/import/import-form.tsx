@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { COMPANY_FIELDS, PEOPLE_FIELDS, guessMapping, parseCsv, type ColumnMapping, type ImportKind } from "@climbos/leads/csv";
 import { importCsv, type ImportState } from "@/app/leads-enrich-actions";
-import { Button, Checkbox, Disclosure, FileDrop, Radio, RadioGroup, Select } from "@/components/ui";
+import { Button, Checkbox, Disclosure, FileDrop, Radio, RadioGroup, Select, segmentActiveClass, segmentItemClass, segmentListClass } from "@/components/ui";
 import { IMPORT_ATTESTATION } from "@/lib/lead-import";
 import { ImportJob } from "./import-job";
 
@@ -83,7 +83,7 @@ export function ImportForm({ slug }: { slug: string }) {
       <input type="hidden" name="mapping" value={JSON.stringify(mapping)} />
 
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex rounded-md border border-line p-0.5" role="radiogroup" aria-label="What the file holds">
+        <div className={segmentListClass} role="radiogroup" aria-label="What the file holds">
           {(["companies", "people"] as const).map((k) => (
             <button
               key={k}
@@ -94,7 +94,7 @@ export function ImportForm({ slug }: { slug: string }) {
                 setKind(k);
                 if (file) setMapping(guessMapping(file.rows[0]!, k));
               }}
-              className={`rounded px-3 py-1 text-[13px] ${kind === k ? "bg-fg text-surface" : "text-fg-2 hover:text-fg"}`}
+              className={`${segmentItemClass} ${kind === k ? segmentActiveClass : ""}`}
             >
               {k === "companies" ? "Companies" : "People"}
             </button>
