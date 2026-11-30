@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { lit, rows, type Duck } from "./duck";
+import { lit, partitionBudgetSql, partitionedCopy, rows, type Duck } from "./duck";
 import { EMAILS_TYPE, PROV_TYPE } from "./model";
 
 // The Directory's people on this computer (docs/Plan.md 10.7, 10.17): Parquet
@@ -253,8 +253,31 @@ export class DirectoryStore {
     rmSync(full, { recursive: true, force: true });
     // Split by country, then into blocks of 4M ids (a few hundred MB a file), so erasing one person rewrites one file.
     // No ORDER BY here: a sorted, partitioned write holds every partition's rows in memory at once.
-    await run(`copy (select ${PEOPLE_COLUMN_LIST}, coalesce(country, 'none') as part, id // ${BLOCK_IDS} as block from ${relation})
-      to ${lit(full)} (format parquet, compression zstd, partition_by (part, block), row_group_size 50000)`);
+    // In two passes, so a write never has more than a few dozen partitions open (memory and open files stay the same
+    // at any size): by country first, then each country by block.
+    mkdirSync(full, { recursive: true });
+    const byCountry = `${full}.countries`;
+    rmSync(byCountry, { recursive: true, force: true });
+    await c.run(partitionBudgetSql(32, this.duck.threads));
+    await run(`copy (select ${PEOPLE_COLUMN_LIST}, coalesce(country, 'none') as part from ${relation})
+      to ${lit(byCountry)} (format parquet, compression zstd, partition_by (part), row_group_size 50000)`);
+    const blocks = Math.ceil(this.manifest.next_id / BLOCK_IDS) + 1;
+    for (const part of existsSync(byCountry) ? readdirSync(byCountry) : []) {
+      const files = lit(join(byCountry, part, "*.parquet"));
+      const [cn] = await rows<{ n: number }>(c, `select coalesce(sum(num_rows), 0)::bigint as n from parquet_file_metadata(${files})`);
+      await partitionedCopy(c, {
+        select: `select *, id // ${BLOCK_IDS} as block from read_parquet(${files}, hive_partitioning = false)`,
+        rows: cn?.n,
+        col: "block",
+        n: blocks,
+        out: join(full, part),
+        tmp: `${full}.split`,
+        options: "format parquet, compression zstd, row_group_size 50000",
+        threads: this.duck.threads,
+      });
+      rmSync(join(byCountry, part), { recursive: true, force: true });
+    }
+    rmSync(byCountry, { recursive: true, force: true });
     // Then each block is sorted by id on its own (at most 4M rows, so memory stays small), which lets
     // a search skip whole row groups when it pages through ids.
     const leaves: string[] = [];

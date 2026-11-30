@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import type { DirectoryMapping } from "@climbos/leads/directory";
-import { lit, rows, runWithProgress } from "./duck";
+import { lit, partitionedCopy, rows, runWithProgress } from "./duck";
 import { CLEAN_RULE_KEYS, cleanupSummary } from "@climbos/leads/clean";
 import { freeMailFromDefinition, normaliseChunk, planColumns, prepareLookups, rejectReasonSql } from "./normalise";
 import type { DbConnections } from "./databases";
@@ -506,7 +506,16 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
               // People found more than once are merged in buckets of about 100k, so memory stays within the cap at any size (a 2 GB cap on a 16 GB Mac).
               const buckets = Math.max(1, Math.ceil(dupKeys / 100_000));
               const onSplit = phaseTimer("dedupe", `Sorting ${short(dupKeys)} people found more than once into ${buckets} batches`, 66, 2);
-              await runWithProgress(conn, plan.splitDups(join(work, "dups"), buckets), (q) => void onSplit(q), { everyMs: every, shouldStop: halt });
+              await partitionedCopy(conn, {
+                select: plan.splitDupsSelect(buckets),
+                col: "bucket",
+                n: buckets,
+                out: join(work, "dups"),
+                tmp: join(work, "dups-split"),
+                options: "format parquet, compression zstd, row_group_size 20000",
+                threads: store.duck.threads,
+                run: (sql) => runWithProgress(conn, sql, (q) => void onSplit(q), { everyMs: every, shouldStop: halt }),
+              });
               check();
               const dirs = readdirSync(join(work, "dups"));
               const t2 = Date.now();
@@ -518,6 +527,8 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
               }
               rmSync(join(work, "dups"), { recursive: true, force: true });
             }
+            // Kept as a file for the source rows (the write step may run after a restart).
+            await conn.run(`copy (select g from dup_keys) to ${lit(join(work, "dupkeys.parquet"))} (format parquet)`);
             await conn.run("drop table if exists dup_keys");
             check();
             const [m] = await rows<{ inserted: number; merged: number; blocked: number }>(
@@ -540,7 +551,12 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
           const people = short(existing + counts.inserted);
           if (deps.model) {
             const onSrc = phaseTimer("write", "Keeping this file's rows as source rows (never changed)", 72, 1);
-            await deps.model.writeSourceRows(conn, plan.sourceRows(join(merged, "*.parquet"), cp.token_at), dsRow.id, job.id, (sql) =>
+            // Without people found more than once there's no duplicates file: an empty one keeps the query simple.
+            if (!readdirSync(merged).some((f) => f.startsWith("dup-")))
+              await conn.run(`copy (select null::varchar as g, null::bigint as id, null::bigint as new_rows, null::boolean as keep_row where false) to ${lit(join(merged, "dup-none.parquet"))} (format parquet)`);
+            if (!existsSync(join(work, "dupkeys.parquet")))
+              await conn.run(`copy (select distinct g from read_parquet(${lit(join(merged, "dup-*.parquet"))}, union_by_name = true) where g is not null) to ${lit(join(work, "dupkeys.parquet"))} (format parquet)`);
+            await deps.model.writeSourceRows(conn, plan.sourceRows(merged, join(work, "dupkeys.parquet"), cp.token_at), dsRow.id, job.id, (sql) =>
               runWithProgress(conn, sql, (q) => void onSrc(q), { everyMs: every, shouldStop: halt }),
             );
             check();
@@ -800,8 +816,8 @@ from ${ex} e where e.id between ${lo} and ${hi} and e.g not in (select g from du
 from ${nw} n where n.ord between ${lo} and ${hi} and n.g not in (select g from dup_keys)`,
         out,
       ),
-    splitDups: (dir: string, buckets: number) =>
-      copyTo(
+    /** The rows of people found more than once, with their bucket (written out by partitionedCopy). */
+    splitDupsSelect: (buckets: number) =>
         `select *, hash(g) % ${buckets} as bucket from (
   select *, null::boolean as used from ${recordCandidates(`(select e.* from ${ex} e semi join dup_keys d on d.g = e.g)`, "g")}
   union all by name
@@ -811,9 +827,6 @@ from ${nw} n where n.ord between ${lo} and ${hi} and n.g not in (select g from d
     null::varchar[] as other_emails, null::varchar[] as other_phones, null::bigint[] as merged_ids, ${now} as created_at, ${now} as updated_at,
     ${keepBlocked ? "true" : "not n.region_blocked"} as used
   from ${nw} n semi join dup_keys d on d.g = n.g)`,
-        dir,
-        ", partition_by (bucket)",
-      ),
     mergeBucket: (files: string, out: string) =>
       copyTo(
         `select *, existed or ${keepBlocked ? "true" : "not new_blocked"} as keep_row from (${mergedPeopleSql(
@@ -830,11 +843,21 @@ from ${nw} n where n.ord between ${lo} and ${hi} and n.g not in (select g from d
         out,
       ),
     /** The source rows of this file: each row as read, with the person it went to (people kept only). */
-    sourceRows: (merged: string, importedAtMs: number) =>
-      `(select m.id as person_id, ${ds} as dataset_id, n.ord + 1 as row, epoch_ms(${importedAtMs}::bigint) as imported_at,
+    /**
+     * The source rows of this file: each row as read, with the person it went to (people kept only). A person listed
+     * once has id next_id + their row's place (as singlesNew gives it), so only rows of people found more than once
+     * are looked up, among the merged duplicates (a join over every new row's key took memory that grew with the file).
+     */
+    sourceRows: (mergedDir: string, dupKeysFile: string, importedAtMs: number) => {
+      const cols = `${ds} as dataset_id, n.ord + 1 as row, epoch_ms(${importedAtMs}::bigint) as imported_at,
          n.email, ${MERGE_FIELDS.filter((f) => f !== "email" && f !== "email_status").map((f) => `n.${f}`).join(", ")}, null::varchar as email_status,
-         ${tok} as tok, ${sparseTk} as tk, n.region_blocked, n.extra
-       from ${nw} n join (select g, id from read_parquet(${lit(merged)}, union_by_name = true) where new_rows > 0 and keep_row) m on m.g = n.g)`,
+         ${tok} as tok, ${sparseTk} as tk, n.region_blocked, n.extra`;
+      return `(select ${next} + n.ord as person_id, ${cols} from ${nw} n
+         where n.g not in (select g from read_parquet(${lit(dupKeysFile)})) ${keepBlocked ? "" : "and not n.region_blocked"}
+       union all by name
+       select m.id as person_id, ${cols} from ${nw} n
+         join (select g, id from read_parquet(${lit(join(mergedDir, "dup-*.parquet"))}, union_by_name = true) where new_rows > 0 and keep_row) m on m.g = n.g)`;
+    },
   };
 }
 
