@@ -277,7 +277,10 @@ async function startJobs(keys: LocalKeys): Promise<void> {
   const worker = buildWorker(config, db, log);
   closeWorker = worker.close;
   // Directory imports read files on this computer into the Parquet directory (directory/import.ts) instead of Postgres.
-  if (directory) (worker.taskList as Record<string, unknown>).directory_import = directory.importTask;
+  if (directory) {
+    (worker.taskList as Record<string, unknown>).directory_import = directory.importTask;
+    (worker.taskList as Record<string, unknown>).directory_delete = directory.deleteTask;
+  }
   jobs = new JobRunner(pg!.db, worker.taskList as never, log, { crontab: CRONTAB, concurrency: config.concurrency, cronEnabled: async () => {
     await leaseTick();
     return holdsLease;

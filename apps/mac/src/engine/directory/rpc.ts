@@ -6,8 +6,9 @@ import { basename, join } from "node:path";
 import type { DuckDBValue } from "@duckdb/node-api";
 import type { LocalPg, Tx } from "../local-supabase/pg";
 import { RestError, type RpcCaller, type RpcOverride } from "../local-supabase/rest";
+import { checkReadQuery, ENGINE_LABEL, connectionLabel, listTables, validateConnection, type DbConnections } from "./databases";
 import { rows } from "./duck";
-import { previewSource } from "./sources";
+import { previewDatabase, previewSource, SourceError, type Preview, type SourcePayload } from "./sources";
 import type { DirectoryStore } from "./store";
 
 // The Directory's RPCs in the Mac app (supabase/migrations/20261130140000_directory.sql),
@@ -20,15 +21,20 @@ import type { DirectoryStore } from "./store";
 // Adding people still runs public.directory_add_to_leads() itself, after the
 // chosen people are copied from Parquet into its table.
 //
-// Plus the Mac app's own calls for importing a file on this computer:
-// climbos_directory_pick_file, climbos_directory_preview,
-// climbos_directory_import_local and climbos_directory_jobs.
+// Plus the Mac app's own calls for importing a file on this computer or a
+// live database: climbos_directory_pick_file, climbos_directory_preview,
+// climbos_directory_import_local, climbos_directory_jobs and
+// climbos_directory_db_connections|db_connect|db_forget. Deleting a dataset
+// queues a directory_delete job (delete-job.ts) instead of rewriting the
+// directory inside the request.
 
 export type DirectoryRpcDeps = {
   pg: LocalPg;
   store: DirectoryStore;
   /** Opens the system's file chooser; null when cancelled. */
   pickFile?: () => Promise<string | null>;
+  /** Saved live-database connections (passwords in the Keychain). */
+  connections?: DbConnections;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -290,13 +296,26 @@ export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOv
   const deleteDataset: RpcOverride = async (a, caller) => {
     await requireAdmin(caller, true);
     const id = typeof a.dataset_in === "string" && UUID.test(a.dataset_in) ? a.dataset_in : null;
-    if (!id || !(await pg.db.query("select 1 from public.directory_datasets where id = $1", [id])).rows.length) throw new RestError(404, "P0002", "Dataset not found.");
-    const running = await pg.db.query("select 1 from public.directory_jobs where dataset_id = $1 and status in ('queued', 'running')", [id]);
+    const ds = id ? (await pg.db.query<{ name: string }>("select name from public.directory_datasets where id = $1", [id])).rows[0] : undefined;
+    if (!id || !ds) throw new RestError(404, "P0002", "Dataset not found.");
+    const running = await pg.db.query("select 1 from public.directory_jobs where dataset_id = $1 and kind = 'directory_import' and status in ('queued', 'running')", [id]);
     if (running.rows.length) throw new RestError(400, "P0001", "This dataset is importing. Stop the import first.");
-    const counts = await store.deleteDataset(id);
-    const r = await asCaller(caller, async (tx) => (await tx.query<{ v: { file_path: string | null } }>("select public.admin_directory_delete_dataset($1::uuid) as v", [id])).rows[0]!.v);
-    rmSync(join(store.root, "rejects", `${id}.csv`), { force: true });
-    return { file_path: r.file_path, people_removed: counts.removed, people_kept: counts.kept };
+    const already = (await pg.db.query<{ id: string }>("select id from public.directory_jobs where dataset_id = $1 and kind = 'directory_delete' and status in ('queued', 'running')", [id])).rows[0];
+    if (already) return { file_path: null, people_removed: 0, people_kept: 0, job_id: already.id, queued: true };
+    // Rewriting the directory without the dataset can take minutes at 300M people: it runs as a job with its own progress bar.
+    return asChecker(caller, async (tx) => {
+      const me = (await tx.query<{ me: string }>("select public.require_platform_admin(true) as me")).rows[0]!.me;
+      const job = (
+        await tx.query<{ id: string }>(
+          `insert into public.directory_jobs (kind, dataset_id, requested_by, payload, progress)
+           values ('directory_delete', $1, $2, $3::jsonb, $4::jsonb) returning id`,
+          [id, me, JSON.stringify({ dataset_id: id, dataset_name: ds.name }), JSON.stringify({ stage: "Waiting to start", detail: `Deleting ${ds.name}`, percent: 0 })],
+        )
+      ).rows[0]!.id;
+      await tx.query("select public.write_platform_audit(null, 'admin.directory_dataset_delete_started', 'directory_dataset', $1, $2::jsonb)", [id, JSON.stringify({ job_id: job, name: ds.name })]);
+      await tx.query("select public.dispatch_directory_job($1::uuid)", [job]);
+      return { file_path: null, people_removed: 0, people_kept: 0, job_id: job, queued: true };
+    });
   };
 
   // ------------------------------------------------------------ importing a file on this computer
@@ -316,21 +335,84 @@ export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOv
     return { path };
   };
 
+  const readable = (e: unknown, fallback: string) => {
+    if (e instanceof RestError) return e;
+    return new RestError(400, "22023", e instanceof Error ? e.message : fallback);
+  };
+
+  /** A file's or a database's preview (columns, sample rows, tables). */
+  const previewOf = (a: Record<string, unknown>): Promise<Preview> => {
+    const connection = str(a.connection_id, 60);
+    if (connection) {
+      if (!deps.connections) throw new RestError(400, "P0001", "Database connections aren't available here.");
+      const query = str(a.query, 10_000);
+      if (query) checkReadQuery(query);
+      return previewDatabase(deps.connections, connection, { table: str(a.table, 300), query });
+    }
+    return previewSource(expand(a.path), str(a.table, 300), { duck: store.duck });
+  };
+
   const preview: RpcOverride = async (a, caller) => {
     await requireAdmin(caller);
     try {
-      return await previewSource(expand(a.path), str(a.table, 300));
+      return await previewOf(a);
     } catch (e) {
-      if (e instanceof RestError) throw e;
-      throw new RestError(400, "22023", e instanceof Error ? e.message : "That file can't be read.");
+      throw readable(e, "That file can't be read.");
     }
+  };
+
+  // ------------------------------------------------------------ live databases (read only)
+  const publicConnection = (c: ReturnType<DbConnections["list"]>[number]) => ({ ...c, label: `${ENGINE_LABEL[c.engine]} · ${connectionLabel(c)}` });
+
+  const dbConnections: RpcOverride = async (_a, caller) => {
+    await requireAdmin(caller);
+    return (deps.connections?.list() ?? []).map(publicConnection);
+  };
+
+  const dbConnect: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    const conns = deps.connections;
+    if (!conns) throw new RestError(400, "P0001", "Database connections aren't available here.");
+    try {
+      const input = validateConnection(a);
+      const password = typeof a.password === "string" && a.password !== "" ? a.password.slice(0, 1000) : null;
+      const saved = input.id ? conns.get(input.id) : null;
+      // A new connection, or new details, are tried before anything is saved; the password goes to the Keychain only once it works.
+      const pw = password ?? (saved ? await conns.password(saved.id) : null);
+      if (pw === null) throw new SourceError("Enter the password.");
+      const client = await conns.open({ ...input, id: saved?.id ?? "new", created_at: "" }, pw);
+      let tables;
+      try {
+        tables = await listTables(client);
+      } finally {
+        await client.close().catch(() => {});
+      }
+      const info = await conns.save({ ...input, id: saved?.id }, password);
+      await asChecker(caller, (tx) =>
+        tx.query("select public.write_platform_audit(null, 'admin.directory_db_connected', 'directory_connection', $1, $2::jsonb)", [
+          info.id,
+          JSON.stringify({ engine: info.engine, host: info.host, port: info.port, database: info.database, user: info.user, ssl: info.ssl }),
+        ]),
+      );
+      return { connection: publicConnection(info), tables: tables.map((t) => ({ name: t.label, rows: t.rows })) };
+    } catch (e) {
+      throw readable(e, "Couldn't connect to the database.");
+    }
+  };
+
+  const dbForget: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    const id = str(a.connection_id, 60);
+    if (id && deps.connections?.get(id)) await deps.connections.forget(id);
+    return { ok: true };
   };
 
   const importLocal: RpcOverride = async (a, caller) => {
     await requireAdmin(caller);
     const name = str(a.name, 120);
     if (!name) throw new RestError(400, "22023", "Give the dataset a name.");
-    const path = expand(a.path);
+    const fromDb = !!str(a.connection_id, 60);
+    const path = fromDb ? "" : expand(a.path);
     const mapping = (a.mapping ?? {}) as Record<string, unknown>;
     if (typeof mapping !== "object" || Array.isArray(mapping) || Object.entries(mapping).some(([k, v]) => !/^\d{1,4}$/.test(k) || typeof v !== "string" || !TARGETS.has(v)))
       throw new RestError(400, "22023", "The column mapping is not valid.");
@@ -338,30 +420,34 @@ export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOv
     if (!targets.some((t) => t === "email" || t === "linkedin")) throw new RestError(400, "22023", "Map a column to Email or LinkedIn: people are matched by them.");
     const used = targets.filter((t) => t !== "extra" && t !== "ignore");
     if (new Set(used).size !== used.length) throw new RestError(400, "22023", "Each field can be used for one column only.");
-    const pv = await previewSource(path, str(a.table, 300)).catch((e: unknown) => {
-      throw new RestError(400, "22023", e instanceof Error ? e.message : "That file can't be read.");
+    const pv = await previewOf(a).catch((e: unknown) => {
+      throw readable(e, "That file can't be read.");
     });
-    if (pv.kind !== "csv" && !pv.table) throw new RestError(400, "22023", "Choose which table to import.");
-    const payload = { local_path: path, format: pv.kind, table: pv.table ?? null, encoding: pv.encoding ?? null, delimiter: pv.delimiter ?? null };
+    if (["sql", "sqlite", "pgdump", "xlsx"].includes(pv.kind) && !pv.table) throw new RestError(400, "22023", "Choose which table to import.");
+    if (fromDb && !pv.query && !pv.db_table) throw new RestError(400, "22023", "Choose a table or write a query.");
+    const payload: SourcePayload = fromDb
+      ? { format: pv.kind, connection_id: pv.connection_id, db_table: pv.query ? null : pv.db_table, query: pv.query ?? null, rows_estimate: pv.rows ?? null, table: pv.query ? null : (pv.table ?? null) }
+      : { local_path: path, format: pv.kind, table: pv.table ?? null, encoding: pv.encoding ?? null, delimiter: pv.delimiter ?? null, fields: pv.fields?.slice(0, 300) ?? null };
+    const what = fromDb ? `${pv.filename} · ${pv.query ? "custom query" : pv.table}` : basename(path);
     return asChecker(caller, async (tx) => {
       const me = (await tx.query<{ me: string }>("select public.require_platform_admin() as me")).rows[0]!.me;
       const ds = (
         await tx.query<{ id: string }>(
           `insert into public.directory_datasets (name, source, licence, filename, file_bytes, headers, mapping, keep_blocked, status, created_by)
            values ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, 'importing', $9) returning id`,
-          [name, str(a.source, 2000), str(a.licence, 2000), basename(path).slice(0, 200), pv.bytes, JSON.stringify(pv.headers.slice(0, 300).map((h) => String(h).slice(0, 100))), JSON.stringify(mapping), a.keep_blocked !== false, me],
+          [name, str(a.source, 2000), str(a.licence, 2000), what.slice(0, 200), pv.bytes, JSON.stringify(pv.headers.slice(0, 300).map((h) => String(h).slice(0, 100))), JSON.stringify(mapping), a.keep_blocked !== false, me],
         )
       ).rows[0]!.id;
       const job = (
         await tx.query<{ id: string }>(
           `insert into public.directory_jobs (kind, dataset_id, requested_by, payload, progress)
            values ('directory_import', $1, $2, $3::jsonb, $4::jsonb) returning id`,
-          [ds, me, JSON.stringify(payload), JSON.stringify({ bytes_total: pv.bytes, stage: "Waiting to start", detail: `${basename(path)} on this computer` })],
+          [ds, me, JSON.stringify(payload), JSON.stringify({ bytes_total: fromDb ? null : pv.bytes, stage: "Waiting to start", detail: fromDb ? what : `${what} on this computer` })],
         )
       ).rows[0]!.id;
       await tx.query("select public.write_platform_audit(null, 'admin.directory_import_started', 'directory_dataset', $1, $2::jsonb)", [
         ds,
-        JSON.stringify({ job_id: job, source: "local_file", filename: basename(path), bytes: pv.bytes, keep_blocked: a.keep_blocked !== false }),
+        JSON.stringify({ job_id: job, source: fromDb ? "local_database" : "local_file", filename: what, format: pv.kind, bytes: pv.bytes, keep_blocked: a.keep_blocked !== false }),
       ]);
       await tx.query("select public.dispatch_directory_job($1::uuid)", [job]);
       return { dataset_id: ds, job_id: job };
@@ -389,6 +475,9 @@ export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOv
     ["climbos_directory_preview", preview],
     ["climbos_directory_import_local", importLocal],
     ["climbos_directory_jobs", jobs],
+    ["climbos_directory_db_connections", dbConnections],
+    ["climbos_directory_db_connect", dbConnect],
+    ["climbos_directory_db_forget", dbForget],
   ]);
 }
 
@@ -398,7 +487,7 @@ export function macFilePicker(): Promise<string | null> {
     if (process.platform !== "darwin") return reject(new RestError(400, "P0001", "Type or paste the file's path instead."));
     execFile(
       "osascript",
-      ["-e", 'set f to choose file with prompt "Choose a contact file to import into the climbOS Directory"', "-e", "POSIX path of f"],
+      ["-e", 'set f to choose file with prompt "Choose a contact file to import into the climbOS Directory (CSV, Excel, JSON, Parquet, SQL dump or SQLite)"', "-e", "POSIX path of f"],
       { timeout: 15 * 60_000 },
       (err, stdout) => {
         if (err) return /-128|cancel/i.test(String(err.message) + String((err as { stderr?: string }).stderr ?? "")) ? resolve(null) : reject(err);

@@ -8,6 +8,7 @@ import { openLocalPg, type LocalPg } from "../local-supabase/pg";
 import { handleRest, type RestRequest } from "../local-supabase/rest";
 import { loadSchema, type SchemaCache } from "../local-supabase/schema";
 import { openDuck, rows, type Duck } from "./duck";
+import { makeLocalDirectoryDelete } from "./delete-job";
 import { makeLocalDirectoryImport, type ImportTask } from "./import";
 import { LOCAL_DIRECTORY_SQL } from "./index";
 import { directoryRpcOverrides } from "./rpc";
@@ -227,8 +228,11 @@ describe("importing a CSV on this computer", () => {
 
   it("deletes a dataset: people only in it go, the rest stay", async () => {
     const [{ id }] = (await pg.db.query<{ id: string }>("select id from public.directory_datasets where name = 'More people'")).rows as [{ id: string }];
-    const r = (await viaEngine("rpc/admin_directory_delete_dataset", { dataset_in: id })).body;
-    expect(r).toMatchObject({ people_removed: 1, people_kept: 0 });
+    const r = (await viaEngine("rpc/admin_directory_delete_dataset", { dataset_in: id })).body as { job_id: string; queued: boolean };
+    expect(r.queued).toBe(true);
+    // The deletion runs as a job (delete-job.test.ts covers its progress and resuming).
+    await makeLocalDirectoryDelete({ pg, store, log: { info: () => {}, warn: () => {} }, progressEveryMs: 10 })({ directory_job_id: r.job_id }, helpers());
+    expect((await job(r.job_id)).progress).toMatchObject({ people_removed: 1, people_kept: 0, stage: "Done" });
     expect(await parquet(`select count(*) as n from $people where email = 'new@acme.com'`)).toEqual([{ n: 0 }]);
     expect(store.manifest.totals.people).toBe(33);
   });
