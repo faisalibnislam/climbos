@@ -59,6 +59,8 @@ Still to build:
 
 ## Change log
 
+- 2026-11-30 — Plan 10.9–10.13: SQLite on the Mac and DuckDB for the directory (no Redis or Postgres); local AI by Mac memory tier (MLX or llama.cpp, Apple Foundation Models, the big Mac serves the team), with a golden-set quality gate and automatic cloud fallback; enrichment waterfall on the Mac with bulk registry datasets and lazy paid verification; cost rules (shared cache, prompt caching, Batch API, idle plugged-in Macs, cost ledger); scale rules and benchmarks.
+
 - 2026-12-01 — Deployed everything: 26 prod migrations, web (Vercel, `SEC_USER_AGENT` added), worker v9 (`NOTIFICATIONS_FROM_EMAIL` set). Live: 49 pages load, no runtime errors; a real Make it happen run in "QA Leads Test" (build-nearby-business-list: 6 searches, 10 companies listed, 1 of 3 enriched, 2 pipeline cards, 0 credits, about 5 minutes), then Undo removed all 13 items; personal settings save on prod. Follow-ups: Find's ranking let USPS and a FedEx staffing site into a "logistics company" list (push down big chains and government); the intent watch's GDELT source was refused (rate limit) and stopped as designed.
 
 - 2026-11-30 — Plan 10.8: Macs sync directly over the local network (Bonjour, device keys) and use the Durable Object only as relay, mailbox and backup; changes merge on any device (hybrid clocks, last-writer-wins, Yjs for text); exactly-once actions (job claims, approvals, sends, spend) still claim through Cloudflare.

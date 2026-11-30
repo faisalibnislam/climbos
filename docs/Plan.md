@@ -521,6 +521,86 @@ Teammates' Macs sync **directly with each other** whenever they can reach each o
 - **Sync indicator (10.5)** shows the route: "Synced with Sara's Mac · local network" or "Synced · via climbOS cloud", and in the details panel which teammates are reachable directly.
 - **What it saves:** speed in the office, work that carries on when the internet is down, and less data through Cloudflare (large files and directory copies go over the local network). Hosting cost was already small, so cost is not the main gain.
 
+### 10.9 Databases (2026-11-30)
+
+| Data | Engine | Why |
+|---|---|---|
+| Workspace data on each Mac | **SQLite** (WAL mode, FTS5, sqlite-vec) | Runs inside the engine, no server process; fastest for one Mac; same SQL as the Durable Object side; best fit for merge-based sync (10.8) |
+| Directory (100M+), registries, analytics scans | **DuckDB + Parquet** | Columnar scans over tens of GB; reads only the columns and partitions a query needs |
+| Queues, cache, locks | SQLite tables + engine memory | No separate service |
+
+Not chosen: **Redis** (everything in RAM, so 100M contacts would need tens of GB; no relational queries; an always-on server), **Postgres** on each Mac (a server process using memory even when idle; major-version upgrades on every Mac; weak merge-sync tooling; RLS isn't needed internally). **PGlite** keeps more of today's SQL but is slower with large tables and can't use SQLite sync tools. Drizzle supports SQLite, so the schema moves mechanically; RLS policies, SQL functions and triggers become engine code.
+
+### 10.10 Local AI (2026-11-30)
+
+The team's Macs range from an M1 Pro with 16 GB to an M5 with 48 GB or more. The engine detects each Mac's chip and memory and picks what it can run. Models load as a helper process on demand and unload when idle (10.4a); no Ollama-style daemon that keeps running after quit. Runtimes: **MLX** (fastest on Apple silicon) or **llama.cpp**, bundled. Apple's **Foundation Models** framework (on-device model built into macOS 26, free, needs Apple Intelligence) runs through a small Swift helper.
+
+| Mac memory | Runs locally | Example model class (choose by benchmark at build time ?) |
+|---|---|---|
+| Any (16 GB+) | Embeddings, Apple Foundation Models, OCR (Apple Vision), speech-to-text (Apple Speech or Whisper on MLX) | Small embedding model (about 0.5–1 GB) |
+| 16 GB | One small text model, 4-bit | 4–8B parameters (about 3–5 GB) |
+| 32 GB | One mid model | 14B dense or a 30B mixture-of-experts with about 3B active (about 17 GB) |
+| 48 GB+ | Mid to large model, and **serves the team over the local network** (10.8) | 30B-class comfortably; 70B-class on 64 GB+ |
+
+A small Mac sends local-AI jobs to the big Mac over the local network before it falls back to the cloud.
+
+**What runs locally:** embeddings for all search and duplicate matching; classifying and tagging leads, pages, reviews and replies; extracting fields from crawled pages (emails, phones, people, services, tech); summarising pages and threads; reply intent ("interested", "stop", "out of office"); first drafts that a cloud model then polishes when quality needs it.
+
+**What stays on cloud models:** the strategist, Ask climbOS, final customer-facing copy, anything whose claims must cite Facts, and any task where a local model fails the quality gate below.
+
+**Quality gate (so nothing gets worse):**
+- Every AI task has a golden set of real examples graded against the current cloud output. A task moves to a local model only when the local model matches it on that set; the benchmark is rerun when a model changes.
+- At run time, a local answer that fails validation (schema, Fact citations, confidence below the task's threshold) is retried automatically on a cloud model. The escalation rate is tracked per task.
+- A **"best quality"** switch per task or per run skips local models.
+- Before building a multi-model cascade, compare against the strongest cloud model at a lower effort setting; one model is simpler and shares one prompt cache.
+
+**Bulk jobs are a speed question, not only cost.** Claude Haiku 5.5 costs $0.10 per million input tokens and $0.50 per million output tokens ✔ (Anthropic list price, 2026-11). Classifying 1M records at about 500 tokens in and 50 out is about $75, or about $37 through the Batch API. A local model does it for free but may take days on one Mac. So: local models for continuous, everyday volume; Batch API on a cheap cloud model for one-off bulk runs over millions of records, when a deadline matters.
+
+### 10.11 Enrichment on the Mac (2026-11-30)
+
+Yes, enrichment runs locally, in this order, stopping as soon as a field is found ("waterfall"):
+
+1. **Already known?** Match against workspace records and the directory (embeddings + rules) before any lookup.
+2. **Free and local:** crawl the company's site (contact and about pages, team pages, structured data); parse emails, phones and addresses with rules (libpostal for addresses); detect the tech stack from page fingerprints (open-source webappanalyzer); DNS, MX, SPF and DMARC lookups; RDAP domain data; local AI extraction for what rules miss.
+3. **Free bulk datasets kept on the Mac** instead of per-call APIs: SEC EDGAR bulk files, the GLEIF golden copy, the NPI monthly file, Companies House bulk data, Overture and OpenStreetMap extracts, all as Parquet refreshed on a schedule ?. No API calls, no rate limits, faster.
+4. **Paid, only when needed and only for records about to be used:** email verification and paid lookups run when a contact enters a sequence or a list marked for outreach, not at import ("lazy enrichment").
+
+Email verification: DNS, MX and catch-all checks run locally. Direct mailbox (SMTP) probing is **not** done from office or home connections: port 25 is often blocked, and probing can get the office IP blacklisted. Final verification uses a paid verifier, called lazily as above.
+
+### 10.12 Cost rules (2026-11-30)
+
+No feature is dropped to save money; each rule is a way to pay less for the same result.
+
+**Never pay twice**
+- Every paid result (search results, SEO data, enrichment, verifications, AI answers to identical inputs) is cached by a hash of its input, with a time-to-live per source, and shared with the team through sync. The cache is checked before every paid call.
+- Duplicates are merged before enrichment, so one company is enriched once.
+
+**Pay less per call**
+- Anthropic **prompt caching** on every repeated prefix (system prompts, business profile, tool lists): cache reads cost about a tenth of normal input ✔. Prompts are built with stable content first so the cache actually hits.
+- **Batch API (50% off ✔)** for anything that can wait: overnight scoring, weekly reports, bulk classification.
+- Per-route model and effort choice (Opus 5.5 at $4/$20 per million tokens, Sonnet 5.5 at $2/$10, Haiku 5.5 at $0.10/$0.50 ✔), tuned against the golden sets, not by guess.
+- DataForSEO's cheaper queued mode instead of live calls where a delay is fine ?.
+- Bulk datasets instead of per-call APIs (10.11, step 3).
+
+**Use free compute**
+- Crawling, AI, forecasting and enrichment use the team's Macs (10.1a, 10.10).
+- Heavy jobs go to idle Macs that are plugged in, preferring the biggest Mac on the local network; they pause on battery or in Low Power Mode and run at background priority so the UI stays smooth.
+
+**Keep Cloudflare small**
+- Durable Objects use WebSocket hibernation, so idle connections cost no duration time ?.
+- Changes are batched into fewer messages; snapshots are compressed (zstd); old snapshots move to R2 Infrequent Access ?.
+- Large files and directory copies go over the local network (10.8).
+
+**See every cost**
+- Every paid call is logged with its provider, cost, task and workspace in a cost ledger (the old credit ledger, repurposed). The app shows spend by provider and task, with budgets and alerts per provider per month.
+
+### 10.13 Scale on the Mac (2026-11-30)
+
+- **Disk:** each Mac keeps only the workspaces its user opens; raw events are rolled up into daily facts and pruned; the full directory copy is optional (10.7). The app warns before free disk space runs low.
+- **Big jobs** are split into resumable chunks with checkpoints, so a crawl of 50,000 pages or enrichment of 1M records survives quitting, sleep and handover to another Mac.
+- **Rate limits** are shared budgets per provider per workspace, carried by the job lease (10.6), so several Macs never trip a provider's limit together.
+- **Benchmarks before launch ?:** 1M contacts in one workspace (list, filter, search under 200 ms), a first sync of a 1 GB workspace, 100M-row directory search (10.7), and local AI throughput on the smallest and largest Macs.
+
 ## Sources checked
 
 - Resend acceptable use policy: https://resend.com/legal/acceptable-use
