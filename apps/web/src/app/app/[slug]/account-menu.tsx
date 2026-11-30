@@ -5,7 +5,8 @@
 // for staff, help, and sign out. A menu button in the WAI-ARIA sense: Enter,
 // Space or the arrow keys open it; arrows, Home and End move; Escape or a
 // click outside closes it and focus goes back to the button.
-// TODO(ui-controls): build on the shared <Menu> once feat/ui-controls lands.
+// It stays hand-built rather than on the shared <Menu>: it is in the shell on
+// every page, and the Menu's floating-UI core would add about 39 KB gzip there.
 
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";

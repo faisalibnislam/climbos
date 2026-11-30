@@ -5,7 +5,7 @@ import { removeMyAvatar, restoreGooglePhoto, saveMyName, saveMyTheme, saveMyTime
 import { AutoFieldFrame, AutoText, SaveStatus, useAutosave } from "@/components/autosave";
 import { Avatar } from "@/components/avatar";
 import { Segmented } from "@/components/ui/segmented";
-import { TimeZonePicker } from "@/components/time-zone-picker";
+import { TimeZoneCombobox } from "@/components/ui/time-zone-combobox";
 import { Button, Card, FileDrop } from "@/components/ui";
 import type { AutosaveState, SaveResult } from "@/lib/autosave";
 import type { TimeZoneOption } from "@/lib/business-profile";
@@ -188,7 +188,7 @@ function TimeZoneField({ initial, options }: { initial: string; options: TimeZon
       state={auto.state}
       onRetry={() => void auto.retry()}
     >
-      <TimeZonePicker key={key} id={id} name="time_zone" options={options} defaultValue={saved} onChange={(v) => void pick(v)} />
+      <TimeZoneCombobox key={key} id={id} name="time_zone" options={options} defaultValue={saved} onValueChange={(v) => void pick(v)} />
     </AutoFieldFrame>
   );
 }

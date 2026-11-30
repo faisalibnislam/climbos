@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { networkForProvider, RULES } from "@climbos/social";
-import { Card, EmptyState } from "@/components/ui";
+import { Card, EmptyState, buttonClass } from "@/components/ui";
 import { IconArrowRight, IconGlobe } from "@/components/icons";
 import { formatDate } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
@@ -130,7 +130,7 @@ async function Content({ params }: { params: Params }) {
 
         {groups.length ? (
           <Card className="flex flex-col gap-2 p-4">
-            <h2 className="text-[13px] font-medium">Connect something else</h2>
+            <h2 className="text-section-title">Connect something else</h2>
             <ConnectLinks slug={slug} />
           </Card>
         ) : null}
@@ -150,7 +150,7 @@ function ConnectLinks({ slug, center = false }: { slug: string; center?: boolean
   return (
     <div className={`flex flex-wrap gap-1.5 ${center ? "justify-center" : ""}`}>
       {links.map(([label, path]) => (
-        <Link key={path} href={`/app/${slug}${path}`} className="rounded-[6px] border border-line-2 px-2.5 py-1 text-xs text-fg-2 hover:border-line-3 hover:bg-hover hover:text-fg">
+        <Link key={path} href={`/app/${slug}${path}`} className={buttonClass("secondary", "sm", "rounded-chip font-normal text-fg-2 hover:text-fg")}>
           {label}
         </Link>
       ))}

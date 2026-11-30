@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { Card, EmptyState, Pill } from "@/components/ui";
+import { Card, Disclosure, EmptyState, Pill } from "@/components/ui";
 import { IconArrowRight, IconSpark, IconX } from "@/components/icons";
 import type { HowToOutput, PlanExplainOutput } from "@/app/ai-actions";
 import { aiStatus, latestRun, latestRunsByTarget, type LatestRun } from "@/lib/ai";
@@ -110,8 +110,7 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
               <ol>
                 {planItems.map((it) => (
                   <li key={it.id} className={`group border-b border-line last:border-0 ${it.status === "dismissed" ? "opacity-50" : ""}`}>
-                    <details className="[&[open]_.chev]:rotate-90">
-                      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-hover">
+                    <Disclosure chevron={false} summaryClassName="flex items-center gap-3 px-4 py-3 hover:bg-hover" summary={<>
                         <span className="tnum w-5 text-xs text-fg-3">{it.rank}</span>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[13px] font-medium">{it.title}</p>
@@ -120,8 +119,8 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
                           </p>
                         </div>
                         {it.status === "accepted" ? <Pill tone="good">On the list</Pill> : it.status === "done" ? <Pill tone="good">Done</Pill> : null}
-                        <svg className="chev text-fg-3 transition-transform duration-150" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m4.5 3 3 3-3 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>
-                      </summary>
+                        <svg className="text-fg-3 transition-transform duration-150 group-data-[open]/disclosure:rotate-90" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m4.5 3 3 3-3 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>
+                      </>}>
                       <div className="flex flex-col gap-3 px-4 pb-4 pl-12">
                         <p className="text-[13px] text-fg-2">{explained?.output.items[it.key] ?? it.why}</p>
                         {it.steps.length ? (
@@ -136,7 +135,7 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
                           </Link>
                         </div>
                       </div>
-                    </details>
+                    </Disclosure>
                   </li>
                 ))}
               </ol>
@@ -185,8 +184,7 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
               <ul className="max-h-[420px] overflow-auto">
                 {issues.map((i) => (
                   <li key={i.code} className="border-b border-line last:border-0">
-                    <details className="group/issue">
-                      <summary className="flex cursor-pointer list-none items-start gap-2 px-4 py-2.5 hover:bg-hover">
+                    <Disclosure chevron={false} summaryClassName="flex items-start gap-2 px-4 py-2.5 hover:bg-hover" summary={<>
                         <span className={`mt-1.5 size-2 shrink-0 rounded-full ${sevDot[i.severity]}`} aria-hidden="true" />
                         <span className="min-w-0 flex-1">
                           <span className="block text-[13px]">{i.title}</span>
@@ -194,9 +192,9 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
                             {sevLabel[i.severity]} · {i.count === 1 ? "on 1 page" : `on ${i.count} pages`}
                           </span>
                         </span>
-                      </summary>
+                      </>}>
                       <p className="px-4 pb-3 pl-8 text-xs text-fg-2">{i.howToFix}</p>
-                    </details>
+                    </Disclosure>
                   </li>
                 ))}
               </ul>

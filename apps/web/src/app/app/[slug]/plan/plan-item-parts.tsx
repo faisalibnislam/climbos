@@ -1,7 +1,7 @@
 // Pieces shared by the plan list and the plan item page.
 
 import { setPlanItemStatus } from "@/app/audit-actions";
-import { Button, Pill } from "@/components/ui";
+import { Button, Pill, Tooltip } from "@/components/ui";
 import { IconCheck } from "@/components/icons";
 import type { HowToOutput } from "@/app/ai-actions";
 import { AiButton, type AiMode } from "../ai-button";
@@ -66,9 +66,9 @@ export function EvidenceChips({ evidence }: { evidence: Evidence[] }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {evidence.map((e, i) => (
-        <span key={i} title={(e.pages ?? []).slice(0, 10).join("\n")} className="rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs text-fg-2">
-          {e.detail}
-        </span>
+        <Tooltip key={i} content={e.pages?.length ? <span className="whitespace-pre-line">{e.pages.slice(0, 10).join("\n")}</span> : null}>
+          <span className="rounded-chip border border-line bg-surface-2 px-2 py-0.5 text-meta text-fg-2">{e.detail}</span>
+        </Tooltip>
       ))}
     </div>
   );

@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { saveBusinessField, type BusinessField } from "@/app/actions";
 import { AutoFieldFrame, AutoText, useAutosave } from "@/components/autosave";
 import { Card, Select, inputClass } from "@/components/ui";
-import { TimeZonePicker } from "@/components/time-zone-picker";
+import { TimeZoneCombobox } from "@/components/ui/time-zone-combobox";
 import type { SaveResult } from "@/lib/autosave";
 import type { TimeZoneOption } from "@/lib/business-profile";
 import { BrandFields } from "./brand-fields";
@@ -151,7 +151,7 @@ function TimeZoneField({ initial, options, save, disabled }: { initial: string; 
   const auto = useAutosave({ initial, save });
   return (
     <AutoFieldFrame label="Time zone" htmlFor={id} hint="Quiet hours and send times follow it." state={auto.state} onRetry={() => void auto.retry()}>
-      <TimeZonePicker id={id} name="time_zone" options={options} defaultValue={initial} disabled={disabled} onChange={(v) => void auto.commit(v)} />
+      <TimeZoneCombobox id={id} name="time_zone" options={options} defaultValue={initial} disabled={disabled} onValueChange={(v) => void auto.commit(v)} />
     </AutoFieldFrame>
   );
 }

@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { deleteList } from "@/app/leads-enrich-actions";
 import { EnrichButton, RescoreButton } from "./enrich-button";
 import { Button, ButtonLink, Card, EmptyState, NumberInput, Pill, Select, Tooltip, inputClass } from "@/components/ui";
-import { IconSpark, IconTarget, IconX } from "@/components/icons";
+import { IconTarget, IconX } from "@/components/icons";
 import { workerEnabled } from "@/lib/jobs";
 import { INLINE_ENRICH_MAX } from "@/lib/leads-enrich";
 import { createClient } from "@/lib/supabase/server";
