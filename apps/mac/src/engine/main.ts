@@ -12,6 +12,7 @@ import { createLog } from "../../../worker/src/log";
 import { buildWorker } from "../../../worker/src/setup";
 import { HelperRegistry } from "./helpers";
 import { JobRunner } from "./jobs";
+import { CloudRelay, DEFAULT_RELAY } from "./sync/cloud";
 import { LanSync } from "./sync/lan";
 import { installSync, pendingCount } from "./sync/store";
 import { loadTeam, newDeviceId, newTeam, PairingCodes, saveTeam, type Team } from "./sync/team";
@@ -64,6 +65,8 @@ const DEVICE_FILE = join(DATA_DIR, "device.json");
 const DEVICE_NAME = hostname().replace(/\.local$/, "");
 let team: Team | null = loadTeam(TEAM_FILE);
 let lan: LanSync | null = null;
+let cloud: CloudRelay | null = null;
+const relayUrl = () => team?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY;
 let isSender = false;
 const codes = new PairingCodes();
 let decideTeam: (() => void) | null = null;
@@ -97,7 +100,7 @@ const rpc = serveRpc(
     "team.start": async () => {
       if (team) return { teamId: team.teamId };
       const keys = localKeys();
-      team = newTeam(deviceId(), keys.connectionsKey, keys.unsubscribeSecret);
+      team = newTeam(deviceId(), keys.connectionsKey, keys.unsubscribeSecret, process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY);
       saveTeam(TEAM_FILE, team);
       await pg!.db.query("insert into climbos_team.devices (device_id, name, is_sender) values ($1, $2, true) on conflict (device_id) do nothing", [team.deviceId, DEVICE_NAME]);
       lan?.setTeam(team);
@@ -332,7 +335,10 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
   const online = new Set(lan?.teammates().map((p) => p.deviceId) ?? []);
   if (method === "GET" && path === "/__climbos/sync") {
     const size = await pg!.db.query<{ n: number }>("select count(*)::int as n from climbos_team.devices where device_id <> $1", [team?.deviceId ?? ""]);
-    return { status: 200, body: { state: sync.current, pending, teammates: size.rows[0]!.n, teammatesOnline: online.size, isSender } };
+    return {
+      status: 200,
+      body: { state: sync.current, pending, teammates: size.rows[0]!.n, teammatesOnline: online.size, isSender, cloud: { ok: cloud?.lastError === null && cloud?.lastOk !== null, lastOk: cloud?.lastOk ?? null, error: cloud?.lastError ?? null } },
+    };
   }
   const isOwner = async () => {
     const r = await pg!.as("authenticated", caller.claims as Record<string, unknown>, (tx) => tx.query<{ role: string | null }>("select public.platform_admin_role() as role"));
@@ -377,9 +383,14 @@ function startSync(): void {
   sync.stop();
   sync = new SyncController({
     transport: {
+      // The local network first, and always the cloud relay too (owner rule): either one is enough to stay in sync.
       syncOnce: async () => {
+        const nearby = lan!.teammates().length;
         await lan!.pullAll();
+        let cloudError: unknown = null;
+        await cloud!.round().catch((e: unknown) => (cloudError = e));
         await refreshSyncFacts();
+        if (cloudError && nearby === 0) throw cloudError;
       },
     },
     pendingChanges: () => pending,
@@ -428,7 +439,10 @@ async function start(): Promise<void> {
   // Team sync: capture changes, find teammates on this network, and on first launch start or join a team.
   await installSync(pg.db, deviceId());
   lan = new LanSync(pg.db, team, codes, DEVICE_NAME, { log: (m) => process.stderr.write(`[sync] ${m}\n`) });
-  await lan.start();
+  cloud = new CloudRelay(pg.db, () => team, relayUrl);
+  await cloud.install();
+  // CLIMBOS_LAN=off (tests) leaves only the cloud path.
+  if (process.env.CLIMBOS_LAN !== "off") await lan.start();
   if (!team) {
     setLaunch({ step: "needs_team", detail: "Start a new team, or join your team's" });
     await new Promise<void>((resolve) => (decideTeam = resolve));

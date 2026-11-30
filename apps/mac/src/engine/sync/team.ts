@@ -13,6 +13,8 @@ export type Team = {
   /** Shared so every Mac can open connections the others sealed (the web app's CONNECTIONS_KEY) and verify unsubscribe links. */
   connectionsKey: string;
   unsubscribeSecret: string;
+  /** The team's sync relay (always used alongside the local network). */
+  relayUrl?: string;
 };
 
 export function loadTeam(file: string): Team | null {
@@ -23,8 +25,8 @@ export function saveTeam(file: string, team: Team): void {
   writeFileSync(file, JSON.stringify(team), { mode: 0o600 });
 }
 
-export function newTeam(deviceId: string, connectionsKey: string, unsubscribeSecret: string): Team {
-  return { teamId: randomUUID(), teamKey: randomBytes(32).toString("base64"), deviceId, connectionsKey, unsubscribeSecret };
+export function newTeam(deviceId: string, connectionsKey: string, unsubscribeSecret: string, relayUrl?: string): Team {
+  return { teamId: randomUUID(), teamKey: randomBytes(32).toString("base64"), deviceId, connectionsKey, unsubscribeSecret, ...(relayUrl ? { relayUrl } : {}) };
 }
 
 export function newDeviceId(): string {

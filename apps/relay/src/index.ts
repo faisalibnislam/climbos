@@ -1,0 +1,105 @@
+import { DurableObject } from "cloudflare:workers";
+
+// climbOS sync relay. Each team has one Durable Object holding its change
+// log: Macs push changes they have and pull ones they don't, so teammates on
+// different networks (or with one laptop asleep) stay in sync. Every change
+// body is sealed with the team key on the Macs; the relay sees only who made
+// a change and when (origin + hybrid-clock value), never the data.
+//
+// Auth: a bearer token derived from the team key on the Macs. The first push
+// for a team records the token's hash; afterwards only the same token works.
+
+type Env = { TEAMS: DurableObjectNamespace<TeamLog> };
+
+type Sealed = { origin: string; hlc: string; blob: string };
+
+const MAX_BATCH = 1000;
+const MAX_BLOB = 512 * 1024;
+const ID = /^[a-f0-9]{8,64}$/;
+const HLC = /^\d{15}-\d{6}-[a-f0-9]{8,64}$/;
+
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+
+async function sha256(text: string): Promise<string> {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    if (url.pathname === "/health") return json(200, { ok: true });
+    const m = /^\/v1\/teams\/([a-f0-9]{12,64})\/(push|pull|status)$/.exec(url.pathname);
+    if (!m || req.method !== "POST") return json(404, { error: "Not found" });
+    const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+    if (token.length < 32) return json(401, { error: "Missing team token" });
+    const stub = env.TEAMS.get(env.TEAMS.idFromName(m[1]!));
+    return stub.handle(m[2] as "push" | "pull" | "status", await sha256(token), await req.text());
+  },
+} satisfies ExportedHandler<Env>;
+
+export class TeamLog extends DurableObject<Env> {
+  private ready = false;
+
+  private init() {
+    if (this.ready) return;
+    const sql = this.ctx.storage.sql;
+    sql.exec(`create table if not exists meta (key text primary key, value text not null)`);
+    sql.exec(`create table if not exists changes (origin text not null, hlc text not null, blob text not null, received_at integer not null, primary key (origin, hlc))`);
+    sql.exec(`create index if not exists changes_hlc on changes (hlc)`);
+    this.ready = true;
+  }
+
+  async handle(action: "push" | "pull" | "status", tokenHash: string, body: string): Promise<Response> {
+    this.init();
+    const sql = this.ctx.storage.sql;
+    const owner = sql.exec<{ value: string }>("select value from meta where key = 'token'").toArray()[0]?.value;
+    if (!owner) {
+      if (action !== "push") return json(404, { error: "No such team yet" });
+      sql.exec("insert into meta (key, value) values ('token', ?)", tokenHash);
+    } else if (owner !== tokenHash) return json(403, { error: "Wrong team token" });
+
+    let input: unknown;
+    try {
+      input = body ? JSON.parse(body) : {};
+    } catch {
+      return json(400, { error: "Bad JSON" });
+    }
+
+    if (action === "push") {
+      const changes = (input as { changes?: Sealed[] }).changes;
+      if (!Array.isArray(changes) || changes.length > MAX_BATCH) return json(400, { error: `Send 1 to ${MAX_BATCH} changes` });
+      let stored = 0;
+      const now = Date.now();
+      for (const c of changes) {
+        if (!ID.test(c.origin) || !HLC.test(c.hlc) || typeof c.blob !== "string" || c.blob.length > MAX_BLOB) return json(400, { error: "Bad change" });
+        const before = sql.exec<{ n: number }>("select count(*) as n from changes where origin = ? and hlc = ?", c.origin, c.hlc).toArray()[0]!.n;
+        if (before) continue;
+        sql.exec("insert into changes (origin, hlc, blob, received_at) values (?, ?, ?, ?)", c.origin, c.hlc, c.blob, now);
+        stored++;
+      }
+      // Highest value per origin now held, so the pusher knows what's safe.
+      return json(200, { stored, vector: this.vector() });
+    }
+
+    if (action === "pull") {
+      const { vector = {}, limit = 500 } = input as { vector?: Record<string, string>; limit?: number };
+      const n = Math.max(1, Math.min(MAX_BATCH, Number(limit) || 500));
+      const known = Object.entries(vector).filter(([o, h]) => ID.test(o) && HLC.test(h));
+      // Everything newer than what the caller has from each origin (unknown origins: everything).
+      const parts = known.map(() => "(origin = ? and hlc > ?)");
+      const notIn = known.length ? `origin not in (${known.map(() => "?").join(", ")})` : "1 = 1";
+      const where = known.length ? `(${parts.join(" or ")} or ${notIn})` : "1 = 1";
+      const args: string[] = [...known.flat(), ...known.map(([o]) => o)];
+      const rows = sql.exec<Sealed>(`select origin, hlc, blob from changes where ${where} order by hlc limit ?`, ...args, n + 1).toArray();
+      return json(200, { changes: rows.slice(0, n), more: rows.length > n });
+    }
+
+    return json(200, { changes: sql.exec<{ n: number }>("select count(*) as n from changes").toArray()[0]!.n, vector: this.vector() });
+  }
+
+  private vector(): Record<string, string> {
+    const rows = this.ctx.storage.sql.exec<{ origin: string; hlc: string }>("select origin, max(hlc) as hlc from changes group by origin").toArray();
+    return Object.fromEntries(rows.map((r) => [r.origin, r.hlc]));
+  }
+}

@@ -1,0 +1,13 @@
+// The climbOS sync relay (docs/Plan.md 10.8): one Durable Object per team
+// keeps that team's encrypted change log, so Macs on different networks stay
+// in sync. It stores and forwards; it can't read the changes (they're sealed
+// with the team key on the Macs).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "climbos-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": { "bindings": [{ "name": "TEAMS", "class_name": "TeamLog" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TeamLog"] }],
+  "observability": { "enabled": true }
+}

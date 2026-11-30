@@ -8,7 +8,15 @@ import { ago, syncLabel, type SyncState, type SyncTone } from "@/lib/local-sync-
 // visible, written out in words, with a details panel and Retry. It asks the
 // app's engine (/__climbos/sync) every two seconds. Mac app only.
 
-type SyncInfo = { state: SyncState; pending: number; teammates: number; teammatesOnline: number; isSender: boolean };
+type SyncInfo = {
+  state: SyncState;
+  pending: number;
+  teammates: number;
+  teammatesOnline: number;
+  isSender: boolean;
+  /** The climbOS cloud relay, always used alongside the local network. */
+  cloud?: { ok: boolean; lastOk: number | null; error: string | null };
+};
 
 const DOT: Record<SyncTone, string> = { good: "bg-leaf", busy: "bg-blue", warn: "bg-amber", bad: "bg-red", quiet: "bg-fg-3" };
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -16,6 +24,12 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
 /** What to say, given the engine's state and who's online. */
 export function describeSync(info: SyncInfo, now: number): { text: string; detail: string; tone: SyncTone; retry: boolean } {
   if (info.teammates === 0) return { text: "Only this Mac", detail: "Add a teammate's Mac in Admin › Devices to share your work.", tone: "quiet", retry: false };
+  // The cloud relay keeps teammates in sync when they aren't on this network.
+  if (info.cloud?.ok && info.state.kind !== "retrying") {
+    const via = info.teammatesOnline > 0 ? `${plural(info.teammatesOnline, "teammate")} nearby and the climbOS cloud` : "the climbOS cloud";
+    if (info.pending > 0) return { text: `Syncing ${plural(info.pending, "change")}`, detail: `Sending through ${via}.`, tone: "busy", retry: false };
+    return { text: `Synced · ${ago(now - (info.cloud.lastOk ?? now))}`, detail: `Up to date through ${via}.`, tone: "good", retry: false };
+  }
   if (info.teammatesOnline === 0) {
     return info.pending > 0
       ? { text: `No teammates online · ${plural(info.pending, "change")} waiting`, detail: "Saved on this Mac. They're sent when a teammate's Mac is on this network.", tone: "warn", retry: true }
@@ -77,6 +91,8 @@ export function LocalSyncIndicator() {
             <dd className="text-fg tabular-nums">
               {info.teammatesOnline} of {info.teammates}
             </dd>
+            <dt className="text-fg-2">climbOS cloud</dt>
+            <dd className="text-fg">{info.cloud?.ok ? "Connected" : info.cloud?.error ? "Can't reach it" : "Connecting"}</dd>
             <dt className="text-fg-2">Sends scheduled work</dt>
             <dd className="text-fg">{info.isSender ? "This Mac" : "Another Mac"}</dd>
           </dl>

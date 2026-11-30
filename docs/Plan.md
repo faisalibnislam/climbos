@@ -528,6 +528,8 @@ Teammates' Macs sync **directly with each other** whenever they can reach each o
 
 Owner decision while building: the Mac app reuses the web app unchanged instead of rewriting screens, and uses **PGlite** (Postgres in the engine) rather than SQLite, so all 76 migrations, database functions and row-level security run as they are. A small local stand-in answers Supabase's REST, auth and storage calls on 127.0.0.1. 10.9's SQLite choice is replaced by this; DuckDB/Parquet stays for the large directory. Sync captures row changes with triggers (hybrid logical clocks, last writer wins per row) and runs over the local network first; the Cloudflare relay follows once DNS is moved.
 
+**Cloud fallback, always (owner, 2026-11-30).** Sync always runs through the Cloudflare relay as well as the local network (`apps/relay`: a Worker with one Durable Object per team storing the change log; bodies are sealed with the team key, so the relay sees only origin and clock values; auth is a token derived from the team key, recorded on the team's first push). Scheduled outside-world work never waits for a Mac: a cloud device (the same engine headless in a Cloudflare Container, a member of the team holding its key) takes over sending when the sending Mac is offline, with exactly-once claims through the relay. This replaces 10.1b's per-workspace opt-in.
+
 ### 10.9 Databases (2026-11-30)
 
 | Data | Engine | Why |
