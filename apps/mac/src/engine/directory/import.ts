@@ -204,7 +204,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
           const est = rowsPerByte ? Math.round(rowsPerByte * sourceBytes) : 0;
           const remaining = rate > 0 ? ((sourceBytes - p.bytes_read) / rate) * 1000 : NaN;
           const parts = [
-            `Reading rows ${short(counts.rows_read)}${est ? ` of ~${short(est)}` : ""}`,
+            `${short(counts.rows_read)}${est ? ` of ~${short(est)}` : ""} rows`,
             `${size(p.bytes_read)} of ${size(sourceBytes)}`,
             rate > 0 ? `${size(rate)}/s` : "",
             counts.rows_read > startRows ? `${short(Math.round((counts.rows_read - startRows) / secs))} rows/s` : "",

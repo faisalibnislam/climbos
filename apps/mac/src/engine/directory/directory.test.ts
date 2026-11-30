@@ -116,7 +116,7 @@ describe("importing a CSV on this computer", () => {
     expect(j.status).toBe("done");
     const stages = new Set(seen.map((p) => p.stage));
     expect(stages).toContain("Reading rows");
-    expect(seen.some((p) => /^Reading rows \d+ of ~\d+ · .* of .* · .*\/s/.test(String(p.detail)))).toBe(true);
+    expect(seen.some((p) => /^\d+ of ~\d+ rows · .* of .* · .*\/s/.test(String(p.detail)))).toBe(true);
     expect(seen.some((p) => typeof p.percent === "number" && (p.percent as number) > 0 && (p.percent as number) < 100)).toBe(true);
     expect(j.progress.history).toEqual(expect.arrayContaining(["Reading rows", "Removing duplicates", "Writing Parquet"]));
     expect(j.progress).toMatchObject({ percent: 100, rows_read: 38, invalid: 2, suppressed: 1, merged: 1, blocked: 1, inserted: 34 });

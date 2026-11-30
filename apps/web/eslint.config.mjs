@@ -63,6 +63,8 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    // The Mac app's build of this web app (apps/mac/scripts/build-web.mjs).
+    ".next-local/**",
     "out/**",
     "build/**",
     "next-env.d.ts",
