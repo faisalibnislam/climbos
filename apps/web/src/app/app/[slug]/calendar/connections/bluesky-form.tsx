@@ -9,15 +9,15 @@ export function BlueskyConnect({ slug, again }: { slug: string; again: boolean }
     <LinkForm action="/api/connections/bluesky/start" className="flex flex-col gap-2">
       <input type="hidden" name="ws" value={slug} />
       <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" className={buttonClass(again ? "secondary" : "primary", "sm")}>{again ? "Connect another" : "Connect Bluesky"}</button>
-        <Disclosure className="text-xs text-fg-3" summaryClassName="hover:text-fg-2" summary="Use a custom handle?">
-          <label className="mt-2 flex min-w-56 flex-col gap-1 text-xs text-fg-2">
+        <button type="submit" className={buttonClass("secondary", "sm")}>{again ? "Connect another" : "Connect Bluesky"}</button>
+        <Disclosure className="text-meta text-fg-2" summaryClassName="hover:text-fg" summary="Use a custom handle?">
+          <label className="mt-2 flex min-w-56 flex-col gap-1.5 text-ui font-medium text-fg">
             Your handle
             <input name="handle" autoComplete="off" spellCheck={false} placeholder="you.example.com" className={inputClass} />
           </label>
         </Disclosure>
       </div>
-      <p className="text-xs text-fg-2">You sign in on Bluesky&apos;s own page and approve climbOS. climbOS never sees your password.</p>
+      <p className="text-meta text-fg-2">You sign in on Bluesky&apos;s own page and approve climbOS. climbOS never sees your password.</p>
     </LinkForm>
   );
 }

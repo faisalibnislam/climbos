@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RULES, type Network } from "@climbos/social";
 import { Button, Field, FileDrop, inputClass, textareaClass } from "@/components/ui";
 import { IconX } from "@/components/icons";
@@ -62,7 +62,8 @@ export function MediaField({
 }: {
   workspaceId: string;
   items: MediaItem[];
-  onChange: (items: MediaItem[]) => void;
+  /** Takes an updater, so changes made while a file uploads (alt text, removals, order) are kept. */
+  onChange: (update: (items: MediaItem[]) => MediaItem[]) => void;
   previews: Record<string, string>;
   onPreview: (ref: string, url: string) => void;
   channels: Network[];
@@ -74,6 +75,15 @@ export function MediaField({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const full = items.length >= MAX_MEDIA;
+  // Local previews of files uploaded here, freed when the file is removed or the editor closes.
+  const locals = useRef(new Map<string, string>());
+  useEffect(() => {
+    const map = locals.current;
+    return () => {
+      for (const url of map.values()) URL.revokeObjectURL(url);
+      map.clear();
+    };
+  }, []);
 
   const upload = async (files: File[]) => {
     if (!files.length) return;
@@ -82,7 +92,6 @@ export function MediaField({
     const picked = files.slice(0, room);
     if (files.length > room) setError(`Only ${MAX_MEDIA} images or videos fit in one post.`);
     const supabase = createClient();
-    let next = items;
     for (const file of picked) {
       if (!(UPLOAD_TYPES as readonly string[]).includes(file.type)) {
         setError(`${file.name}: upload JPEG, PNG, GIF or WebP images, or MP4 or MOV videos.`);
@@ -103,9 +112,11 @@ export function MediaField({
         continue;
       }
       const ref = storageRef(path);
+      locals.current.set(ref, local);
       onPreview(ref, local);
-      next = [...next, { ref, alt: "", kind: kindOf(file.type, file.name), mime: file.type, bytes: file.size, ...meta }];
-      onChange(next);
+      const item: MediaItem = { ref, alt: "", kind: kindOf(file.type, file.name), mime: file.type, bytes: file.size, ...meta };
+      // Added to whatever the list is now, not the list from when the upload started.
+      onChange((prev) => (prev.length >= MAX_MEDIA ? prev : [...prev, item]));
     }
     setBusy(null);
     setDropKey((k) => k + 1);
@@ -118,26 +129,40 @@ export function MediaField({
       return;
     }
     if (full) return;
+    if (items.some((m) => m.ref === url)) {
+      setError("That link is already in this post.");
+      return;
+    }
     setError(null);
-    onChange([...items, { ref: url, alt: "", kind: kindOf(undefined, url) }]);
+    onChange((prev) => (prev.length >= MAX_MEDIA || prev.some((m) => m.ref === url) ? prev : [...prev, { ref: url, alt: "", kind: kindOf(undefined, url) }]));
     setLink("");
   };
 
-  const update = (i: number, patch: Partial<MediaItem>) => onChange(items.map((m, j) => (j === i ? { ...m, ...patch } : m)));
-  const remove = (i: number) => onChange(items.filter((_, j) => j !== i));
-  const move = (i: number, by: number) => {
-    const j = i + by;
-    if (j < 0 || j >= items.length) return;
-    const next = [...items];
-    [next[i], next[j]] = [next[j]!, next[i]!];
-    onChange(next);
+  // By ref, so a row keeps its edits while another file finishes uploading.
+  const update = (ref: string, patch: Partial<MediaItem>) => onChange((prev) => prev.map((m) => (m.ref === ref ? { ...m, ...patch } : m)));
+  const remove = (ref: string) => {
+    const local = locals.current.get(ref);
+    if (local) {
+      URL.revokeObjectURL(local);
+      locals.current.delete(ref);
+    }
+    onChange((prev) => prev.filter((m) => m.ref !== ref));
   };
+  const move = (ref: string, by: number) =>
+    onChange((prev) => {
+      const i = prev.findIndex((m) => m.ref === ref);
+      const j = i + by;
+      if (i < 0 || j < 0 || j >= prev.length) return prev;
+      const next = [...prev];
+      [next[i], next[j]] = [next[j]!, next[i]!];
+      return next;
+    });
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[13px] font-medium">Images and videos</span>
-        <span className="tnum text-xs text-fg-2">{items.length} / {MAX_MEDIA}</span>
+        <span className="text-ui font-medium text-fg">Images and videos</span>
+        <span className="tnum text-meta text-fg-2">{items.length} / {MAX_MEDIA}</span>
       </div>
 
       {items.map((m, i) => {
@@ -146,9 +171,9 @@ export function MediaField({
         const skipped = altNotSent(channels, m.kind);
         const over = limit && m.alt.length > limit.limit;
         return (
-          <div key={`${m.ref}-${i}`} className="flex flex-col gap-2 rounded-md border border-line-2 p-2">
+          <div key={m.ref} className="flex flex-col gap-2 rounded-control border border-line-2 p-2">
             <div className="flex items-start gap-2">
-              <div className="size-16 shrink-0 overflow-hidden rounded bg-surface-2">
+              <div className="size-16 shrink-0 overflow-hidden rounded-chip bg-surface-2">
                 {preview ? (
                   m.kind === "video" ? (
                     <video src={preview} muted playsInline preload="metadata" className="size-full object-cover" aria-label={m.alt || "Video"} />
@@ -159,19 +184,19 @@ export function MediaField({
                 ) : null}
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <p className="truncate text-xs text-fg-2">{isStorageRef(m.ref) ? "Uploaded file" : m.ref}</p>
-                <p className="text-xs text-fg-2">{describe(m)}</p>
+                <p className="truncate text-meta text-fg-2">{isStorageRef(m.ref) ? "Uploaded file" : m.ref}</p>
+                <p className="text-meta text-fg-2">{describe(m)}</p>
               </div>
               <div className="flex shrink-0 gap-0.5">
-                <Button type="button" variant="ghost" size="sm" disabled={disabled || i === 0} onClick={() => move(i, -1)} aria-label="Move up">↑</Button>
-                <Button type="button" variant="ghost" size="sm" disabled={disabled || i === items.length - 1} onClick={() => move(i, 1)} aria-label="Move down">↓</Button>
-                <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => remove(i)} aria-label="Remove">
+                <Button type="button" variant="ghost" size="sm" disabled={disabled || i === 0} onClick={() => move(m.ref, -1)} aria-label="Move up">↑</Button>
+                <Button type="button" variant="ghost" size="sm" disabled={disabled || i === items.length - 1} onClick={() => move(m.ref, 1)} aria-label="Move down">↓</Button>
+                <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => remove(m.ref)} aria-label="Remove">
                   <IconX className="size-3" />
                 </Button>
               </div>
             </div>
             <label className="flex flex-col gap-1">
-              <span className="flex items-center justify-between text-xs text-fg-2">
+              <span className="flex items-center justify-between text-meta text-fg-2">
                 Description (alt text)
                 {limit ? (
                   <span className={`tnum ${over ? "font-medium text-red" : "text-fg-2"}`}>
@@ -181,7 +206,7 @@ export function MediaField({
               </span>
               <textarea
                 value={m.alt}
-                onChange={(e) => update(i, { alt: e.target.value })}
+                onChange={(e) => update(m.ref, { alt: e.target.value })}
                 rows={2}
                 maxLength={5000}
                 placeholder={m.kind === "video" ? "What happens in the video" : "What the image shows, for people who can't see it"}
@@ -189,7 +214,7 @@ export function MediaField({
               />
             </label>
             {skipped.length ? (
-              <p className="text-xs text-fg-2">{skipped.map((c) => RULES[c].label).join(", ")} {skipped.length === 1 ? "doesn't" : "don't"} take descriptions for videos.</p>
+              <p className="text-meta text-fg-2">{skipped.map((c) => RULES[c].label).join(", ")} {skipped.length === 1 ? "doesn't" : "don't"} take descriptions for videos.</p>
             ) : null}
           </div>
         );
@@ -208,7 +233,7 @@ export function MediaField({
           onFiles={(files) => void upload(files)}
           className="min-w-0 flex-1"
         />
-        {busy ? <span className="text-xs text-fg-2">{busy}</span> : null}
+        {busy ? <span role="status" className="text-meta text-fg-2">{busy}</span> : null}
       </div>
       <Field label="Or add a link" hint="An https:// link to an image or video.">
         <div className="flex gap-2">
@@ -228,7 +253,7 @@ export function MediaField({
           <Button type="button" variant="ghost" size="sm" disabled={disabled || full || !link.trim()} onClick={addLink}>Add</Button>
         </div>
       </Field>
-      {error ? <p role="alert" className="text-xs text-red">{error}</p> : null}
+      {error ? <p role="alert" className="text-meta text-red">{error}</p> : null}
     </div>
   );
 }

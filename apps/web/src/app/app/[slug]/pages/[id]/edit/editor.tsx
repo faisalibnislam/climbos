@@ -1,12 +1,15 @@
 "use client";
 
-import "@puckeditor/core/puck.css";
-import { Puck, type Data, type Overrides } from "@puckeditor/core";
+// Puck's styles without its external font request (the app already loads Inter), then the climbOS theme.
+import "@puckeditor/core/no-external.css";
+import "./puck-theme.css";
+import { createUsePuck, Puck, type Data, type Overrides } from "@puckeditor/core";
 import Link from "next/link";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { requestPublish, savePageData } from "@/app/page-actions";
 import { Tooltip, buttonClass } from "@/components/ui";
-import { IconArrowUpRight, IconCheck, IconX } from "@/components/icons";
+import { IconArrowUpRight, IconCheck, IconLayout, IconPlus, IconX } from "@/components/icons";
 import { pageConfig, type PageMetadata } from "@/components/landing/puck-config";
 
 type SaveState = {
@@ -27,26 +30,53 @@ type SaveState = {
 
 const SaveContext = createContext<SaveState | null>(null);
 const noop = () => () => {};
+const usePuck = createUsePuck();
+
+/** The empty canvas: a centred empty state whose one action adds a hero block to the page. */
+function EmptyCanvas() {
+  const s = use(SaveContext);
+  const dispatch = usePuck((p) => p.dispatch);
+  if (!s?.empty || !s.canEdit || typeof document === "undefined") return null;
+  return createPortal(
+    <div className="pointer-events-none fixed inset-0 z-[60] grid place-items-center p-4">
+      <div className="enter-rise pointer-events-auto flex max-w-sm flex-col items-center gap-2 rounded-panel border border-line bg-surface px-6 py-8 text-center shadow-md">
+        <div className="mb-1 grid size-10 place-items-center rounded-control border border-line bg-surface-2 text-fg-3">
+          <IconLayout />
+        </div>
+        <h2 className="text-title">Your page is empty</h2>
+        <p className="text-body text-fg-2">Start with a hero, then add a lead form. You can also drag any block from the left.</p>
+        <button
+          type="button"
+          onClick={() => dispatch({ type: "insert", componentType: "Hero", destinationIndex: 0, destinationZone: "root:default-zone" })}
+          className={buttonClass("primary", "md", "mt-2")}
+        >
+          <IconPlus /> Add a hero
+        </button>
+      </div>
+    </div>,
+    document.body,
+  );
+}
 
 /** Replaces Puck's Publish button: saving keeps a draft; publishing goes through Approvals on the page screen. */
 function HeaderActions() {
-  const s = useContext(SaveContext);
+  const s = use(SaveContext);
   if (!s) return null;
   const label = s.saving ? "Saving…" : s.dirty ? "Save draft" : "Saved";
   return (
     <div className="flex items-center gap-2 font-sans">
       {s.error ? (
-        <span role="alert" className="max-w-56 truncate text-xs text-red">{s.error}</span>
+        <span role="alert" className="max-w-56 truncate text-meta text-red">{s.error}</span>
       ) : s.published ? (
         <Tooltip content={s.published}>
-          <span role="status" className="max-w-64 truncate text-xs text-sage">Sent to Approvals</span>
+          <span role="status" className="max-w-64 truncate text-meta text-sage">Sent to Approvals</span>
         </Tooltip>
       ) : s.canEdit ? (
-        <span className="hidden text-xs text-fg-2 sm:inline" aria-live="polite">
+        <span className="hidden text-meta text-fg-2 sm:inline" aria-live="polite">
           {s.dirty ? "Unsaved changes" : s.savedAt ? `Saved ${new Date(s.savedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "Draft"}
         </span>
       ) : (
-        <span className="text-xs text-fg-2">View only</span>
+        <span className="text-meta text-fg-2">View only</span>
       )}
       {s.liveHref ? (
         <a href={s.liveHref} target="_blank" rel="noreferrer" className={buttonClass("ghost", "sm")}>
@@ -66,6 +96,7 @@ function HeaderActions() {
           </span>
         </Tooltip>
       ) : null}
+      <EmptyCanvas />
       {s.canEdit ? (
         <Tooltip content={s.empty ? "Add a block first" : "Saves the draft and sends it to Approvals"}>
           <span className="inline-flex">
@@ -208,14 +239,9 @@ export function PageEditor({
               { width: 1280, height: "auto", label: "Desktop", icon: "Monitor" },
             ]}
           />
-          {empty && canEdit ? (
-            <div className="pointer-events-none fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-lg border border-line bg-surface px-4 py-2.5 text-center text-[13px] text-fg-2 shadow-md">
-              Your page is empty. Drag a block from the left onto the page to start, for example a Hero, then a Lead form.
-            </div>
-          ) : null}
         </SaveContext.Provider>
       ) : (
-        <p className="m-auto text-[13px] text-fg-2">Opening the editor…</p>
+        <p className="m-auto text-ui text-fg-2">Opening the editor…</p>
       )}
     </div>
   );

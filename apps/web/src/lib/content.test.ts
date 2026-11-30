@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addMonths, cleanChannels, goesOut, isDay, monthGrid, shift, textFor, visibleRange, weekDays, weekStart } from "./content";
+import { addMonths, bucketByDay, cleanChannels, dayIn, instantIn, localValueIn, timeIn, goesOut, isDay, monthGrid, shift, textFor, visibleRange, weekDays, weekStart } from "./content";
 
 describe("calendar dates", () => {
   it("validates days", () => {
@@ -42,5 +42,32 @@ describe("content helpers", () => {
     expect(textFor("Main", { x: "Short" }, "x")).toBe("Short");
     expect(textFor("Main", { x: "  " }, "x")).toBe("Main");
     expect(textFor("Main", {}, "bluesky")).toBe("Main");
+  });
+});
+
+describe("calendar time zones", () => {
+  it("puts an instant on the viewer's own day", () => {
+    // 23:30 UTC on 30 Nov is already 1 Dec in Tokyo and still 30 Nov in New York.
+    expect(dayIn("2026-11-30T23:30:00Z", "Asia/Tokyo")).toBe("2026-12-01");
+    expect(dayIn("2026-11-30T23:30:00Z", "America/New_York")).toBe("2026-11-30");
+    expect(timeIn("2026-11-30T23:30:00Z", "Asia/Tokyo")).toBe("08:30");
+    expect(localValueIn("2026-07-01T08:00:00Z", "Europe/London")).toBe("2026-07-01T09:00");
+  });
+
+  it("turns a typed day and time into the right instant, across summer time", () => {
+    expect(instantIn("2026-11-30", "09:00", "Europe/London")).toBe("2026-11-30T09:00:00.000Z");
+    expect(instantIn("2026-07-01", "09:00", "Europe/London")).toBe("2026-07-01T08:00:00.000Z");
+    expect(instantIn("2026-03-29", "12:00", "America/New_York")).toBe("2026-03-29T16:00:00.000Z");
+    expect(instantIn("not a day", "09:00", "UTC")).toBe("");
+  });
+
+  it("buckets items by day in time order", () => {
+    const items = [
+      { id: "b", scheduledAt: "2026-12-01T10:00:00Z" },
+      { id: "a", scheduledAt: "2026-11-30T23:30:00Z" },
+    ];
+    const byDay = bucketByDay(items, "Asia/Tokyo");
+    expect(byDay.get("2026-12-01")?.map((i) => i.id)).toEqual(["a", "b"]);
+    expect(bucketByDay(items, "UTC").get("2026-11-30")?.map((i) => i.id)).toEqual(["a"]);
   });
 });
