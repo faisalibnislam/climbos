@@ -10,6 +10,7 @@ import { CRONTAB, QUEUES } from "../../../worker/src/crontab";
 import { createDatabase, type Queryable } from "../../../worker/src/db";
 import { createLog } from "../../../worker/src/log";
 import { buildWorker } from "../../../worker/src/setup";
+import { openLocalDirectory, type LocalDirectory } from "./directory";
 import { HelperRegistry } from "./helpers";
 import { JobRunner } from "./jobs";
 import { CloudRelay, DEFAULT_RELAY, offerPairing, takePairing } from "./sync/cloud";
@@ -78,6 +79,7 @@ const HEADLESS = process.env.CLIMBOS_HEADLESS === "1";
 const codes = new PairingCodes();
 let decideTeam: (() => void) | null = null;
 let closeWorker: (() => void) | null = null;
+let directory: LocalDirectory | null = null;
 
 let sync = new SyncController({ transport: null, pendingChanges: () => pending });
 
@@ -274,6 +276,8 @@ async function startJobs(keys: LocalKeys): Promise<void> {
   const db = createDatabase((fn) => pg!.db.transaction((tx) => fn({ query: (text, params) => tx.query(text, params) } as Queryable)));
   const worker = buildWorker(config, db, log);
   closeWorker = worker.close;
+  // Directory imports read files on this computer into the Parquet directory (directory/import.ts) instead of Postgres.
+  if (directory) (worker.taskList as Record<string, unknown>).directory_import = directory.importTask;
   jobs = new JobRunner(pg!.db, worker.taskList as never, log, { crontab: CRONTAB, concurrency: config.concurrency, cronEnabled: async () => {
     await leaseTick();
     return holdsLease;
@@ -478,6 +482,13 @@ async function start(): Promise<void> {
   const keys = localKeys();
   auth = await LocalAuth.open(pg, join(DATA_DIR, "auth-key.json"), "climbos-local");
   const storage = new LocalStorage(join(DATA_DIR, "storage"), keys.storageSecret);
+  setLaunch({ step: "opening_workspace", detail: "Opening the directory" });
+  directory = await openLocalDirectory({
+    dataDir: DATA_DIR,
+    pg,
+    storageRoot: join(DATA_DIR, "storage"),
+    log: { info: (m, meta) => process.stderr.write(`[directory] ${m} ${JSON.stringify(meta ?? {})}\n`), warn: (m, meta) => process.stderr.write(`[directory] ${m} ${JSON.stringify(meta ?? {})}\n`) },
+  });
   const saved = (await pg.db.query<{ value: string }>("select value from climbos_local.settings where key = 'local_user'")).rows[0];
   user = saved ? (JSON.parse(saved.value) as LocalUser) : null;
 
@@ -492,6 +503,7 @@ async function start(): Promise<void> {
     currentUser: () => user,
     startupStatus: () => launch.detail ?? "Starting",
     localApi,
+    rpcOverrides: directory.rpc,
   });
 
   // Team sync: capture changes, find teammates on this network, and on first launch start or join a team.
@@ -542,6 +554,7 @@ async function shutdown(code: number): Promise<void> {
   await lan?.stop().catch(() => {});
   await jobs?.stop().catch(() => {});
   closeWorker?.();
+  await directory?.close().catch(() => {});
   await helpers.stopAll();
   try {
     await server?.close();

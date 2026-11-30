@@ -6,3 +6,4 @@ dist-web/
 migrations/
 src-tauri/binaries/
 release/
+.bench/

@@ -1,0 +1,46 @@
+import { join } from "node:path";
+import type { LocalPg } from "../local-supabase/pg";
+import type { RpcOverride } from "../local-supabase/rest";
+import { openDuck, type Duck } from "./duck";
+import { makeLocalDirectoryImport, type ImportLog, type ImportTask } from "./import";
+import { directoryRpcOverrides, macFilePicker } from "./rpc";
+import { DirectoryStore } from "./store";
+
+// The climbOS Directory in the Mac app: people in Parquet under
+// <data>/directory, searched and imported with DuckDB; PGlite keeps the
+// datasets, jobs and reveals (docs/Plan.md 10.7, 10.14, 10.17).
+
+/**
+ * Local-only schema changes: a file chosen on this computer can be far bigger
+ * than the 250 MB a browser upload may be, so the dataset's size check is
+ * widened here (the web database keeps its own limit).
+ */
+export const LOCAL_DIRECTORY_SQL = `
+  alter table public.directory_datasets drop constraint if exists directory_datasets_file_bytes_check;
+  alter table public.directory_datasets add constraint directory_datasets_file_bytes_check check (file_bytes >= 0);
+`;
+
+export type LocalDirectory = {
+  duck: Duck;
+  store: DirectoryStore;
+  rpc: Map<string, RpcOverride>;
+  importTask: ImportTask;
+  close(): Promise<void>;
+};
+
+export async function openLocalDirectory(opts: { dataDir: string; pg: LocalPg; storageRoot: string; log: ImportLog; memoryLimit?: string; threads?: number; pickFile?: () => Promise<string | null> }): Promise<LocalDirectory> {
+  await opts.pg.db.exec(LOCAL_DIRECTORY_SQL);
+  const root = join(opts.dataDir, "directory");
+  const duck = await openDuck({ tempDir: join(root, "tmp"), memoryLimit: opts.memoryLimit, threads: opts.threads });
+  const store = new DirectoryStore(root, duck);
+  return {
+    duck,
+    store,
+    rpc: directoryRpcOverrides({ pg: opts.pg, store, pickFile: opts.pickFile ?? macFilePicker }),
+    importTask: makeLocalDirectoryImport({ db: opts.pg.db, store, storageRoot: opts.storageRoot, log: opts.log }),
+    close: async () => {
+      await store.settled().catch(() => {});
+      duck.close();
+    },
+  };
+}

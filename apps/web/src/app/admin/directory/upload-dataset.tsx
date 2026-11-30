@@ -13,12 +13,15 @@ import {
 } from "@climbos/leads/directory";
 import { createDatasetUpload, startDatasetImport } from "@/app/admin-directory-actions";
 import { Button, Checkbox, ErrorText, Field, FileDrop, Select, inputClass, textareaClass, type SelectOption } from "@/components/ui";
-import { supabaseEnv } from "@/lib/supabase/env";
+import { PendingProgress } from "@/components/progress";
+import { CLIMBOS_LOCAL, supabaseEnv } from "@/lib/supabase/env";
+import { LocalFilePicker, localRpc, sizeLabel, type LocalPreview } from "./local-file";
 
 const MAX_BYTES = 262_144_000;
 const BUCKET = "directory-imports";
 
-type Picked = { file: File; headers: string[]; sample: string[] };
+/** A browser file to upload, or (Mac app) a file on this computer the engine reads in place. */
+type Picked = { name: string; bytes: number; headers: string[]; sample: string[]; file?: File; local?: LocalPreview };
 
 const TARGET_OPTIONS: SelectOption[] = [
   ...DIRECTORY_FIELDS.map((f) => ({ value: f, label: DIRECTORY_FIELD_LABELS[f] })),
@@ -58,7 +61,7 @@ export function UploadDataset() {
     const rows = [...s.push(await f.slice(0, 256 * 1024).text())];
     if (f.size <= 256 * 1024) rows.push(...s.end());
     if (!rows[0]?.length) return setError("The file needs a header row.");
-    setPicked({ file: f, headers: rows[0], sample: rows[1] ?? [] });
+    setPicked({ name: f.name, bytes: f.size, file: f, headers: rows[0], sample: rows[1] ?? [] });
     setMapping(guessDirectoryMapping(rows[0]));
     if (!name) setName(f.name.replace(/\.(csv|tsv|txt)$/i, "").slice(0, 120));
   };
@@ -90,14 +93,51 @@ export function UploadDataset() {
       xhr.send(body);
     });
 
+  const chooseLocal = (p: LocalPreview | null) => {
+    setError(null);
+    setOk(null);
+    if (!p) return setPicked(null);
+    if (!p.headers.length) return setError(p.kind === "csv" ? "The file needs a header row." : "That table has no columns.");
+    setPicked({ name: p.filename, bytes: p.bytes, headers: p.headers, sample: p.sample[0] ?? [], local: p });
+    setMapping(guessDirectoryMapping(p.headers));
+    if (!name) setName(p.filename.replace(/\.(csv|tsv|txt|sql|sqlite|sqlite3|db)$/i, "").slice(0, 120));
+  };
+
   const submit = async () => {
     if (!picked) return;
     setError(null);
     setOk(null);
     if (!mappingHasKey(mapping)) return setError("Map a column to Email or LinkedIn: people are matched by them.");
     setBusy(true);
+    if (picked.local) {
+      try {
+        await localRpc("climbos_directory_import_local", {
+          name,
+          source,
+          licence,
+          path: picked.local.path,
+          table: picked.local.table ?? null,
+          mapping,
+          headers: picked.headers,
+          keep_blocked: keepBlocked,
+        });
+        setOk("Import started. It runs in the background; its progress shows under Recent jobs.");
+        setPicked(null);
+        setName("");
+        setSource("");
+        setLicence("");
+        setFileKey((k) => k + 1);
+        router.refresh();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "The import didn't start.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    if (!picked.file) return setBusy(false);
     try {
-      const ticket = await createDatasetUpload({ name, source, licence, filename: picked.file.name, bytes: picked.file.size });
+      const ticket = await createDatasetUpload({ name, source, licence, filename: picked.name, bytes: picked.bytes });
       if ("error" in ticket) return setError(ticket.error);
       setProgress(0);
       await upload(ticket.path, ticket.token, picked.file);
@@ -121,6 +161,9 @@ export function UploadDataset() {
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2">
+        {CLIMBOS_LOCAL ? (
+          <LocalFilePicker key={fileKey} disabled={busy} picked={picked?.local ?? null} onPicked={chooseLocal} />
+        ) : (
         <div className="flex min-w-0 flex-col gap-1.5 sm:col-span-2">
           <p className="text-ui font-medium text-fg">CSV file</p>
           <FileDrop
@@ -134,6 +177,7 @@ export function UploadDataset() {
             onFiles={(files) => void choose(files[0])}
           />
         </div>
+        )}
         <Field label="Dataset name">
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} className={inputClass} placeholder="e.g. US SaaS founders" disabled={busy} />
         </Field>
@@ -148,7 +192,7 @@ export function UploadDataset() {
       {picked ? (
         <div className="flex flex-col gap-2">
           <p className="text-meta font-medium text-fg-2">
-            Columns in {picked.file.name} ({(picked.file.size / 1_000_000).toFixed(1)} MB). Columns left as &quot;Keep as extra&quot; are stored with each person.
+            Columns in {picked.local?.table ?? picked.name} ({picked.local ? sizeLabel(picked.bytes) : `${(picked.bytes / 1_000_000).toFixed(1)} MB`}). Columns left as &quot;Keep as extra&quot; are stored with each person.
           </p>
           <div className="overflow-x-auto rounded-control border border-line">
             <table className="w-full text-ui">
@@ -193,8 +237,13 @@ export function UploadDataset() {
       {ok ? <p role="status" className="text-meta text-sage">{ok}</p> : null}
       <div className="flex items-center gap-3">
         <Button type="button" onClick={() => void submit()} disabled={!picked || busy || !name.trim()}>
-          {busy ? (progress !== null && progress < 100 ? `Uploading… ${progress}%` : "Starting the import…") : "Upload and import"}
+          {busy ? (progress !== null && progress < 100 ? `Uploading… ${progress}%` : "Starting the import…") : CLIMBOS_LOCAL ? "Import" : "Upload and import"}
         </Button>
+        {busy && picked?.local ? (
+          <div className="w-48">
+            <PendingProgress pending stages={["Checking the file", "Starting the import"]} expectedMs={1500} />
+          </div>
+        ) : null}
         {busy && progress !== null ? (
           <div className="h-1.5 w-48 overflow-hidden rounded-full bg-hover" aria-hidden>
             <div className="h-full bg-sage transition-[width]" style={{ width: `${progress}%` }} />

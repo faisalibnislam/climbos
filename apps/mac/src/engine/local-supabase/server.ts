@@ -3,7 +3,7 @@ import { createServer, request as httpRequest, type IncomingMessage, type Server
 import type { AddressInfo } from "node:net";
 import { sessionCookie, type LocalAuth, type LocalUser } from "./auth";
 import type { Claims, LocalPg, Role } from "./pg";
-import { handleRest, pgError, RestError } from "./rest";
+import { handleRest, pgError, RestError, type RpcOverrides } from "./rest";
 import type { SchemaCache } from "./schema";
 import type { LocalStorage } from "./storage";
 
@@ -27,6 +27,8 @@ export type LocalServerDeps = {
   startupStatus: () => string;
   /** The engine's own endpoints under /__climbos/ (sync state, devices), for the web UI in the Mac app. */
   localApi?: (method: string, path: string, body: unknown, caller: { role: Role; claims: Claims }) => Promise<{ status: number; body: unknown }>;
+  /** RPCs the engine answers itself (the Directory's Parquet search, the local file chooser). */
+  rpcOverrides?: RpcOverrides;
 };
 
 export type LocalServer = { port: number; baseUrl: string; newLaunchToken(): string; close(): Promise<void> };
@@ -114,7 +116,7 @@ export async function startLocalServer(deps: LocalServerDeps): Promise<LocalServ
           body: method === "GET" || method === "HEAD" ? undefined : parseJson(await readBody(req)),
           role: caller.role,
           claims: caller.claims,
-        });
+        }, deps.rpcOverrides);
         if (out.status === 204 || method === "HEAD") {
           res.writeHead(out.status, out.headers);
           res.end();
