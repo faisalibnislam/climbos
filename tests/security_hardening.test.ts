@@ -4,12 +4,13 @@
 // free plans, refunds, erasure, retention, cold outreach and ad categories.
 import { beforeEach, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
 let owner: string;
 let editor: string;
 let viewer: string;
+let outsider: string;
 let ws: string;
 
 type Who = { userId?: string; role?: "authenticated" | "anon" | "service_role" };
@@ -24,8 +25,11 @@ beforeEach(async () => {
   owner = await createUser(db, "o@example.com");
   editor = await createUser(db, "e@example.com");
   viewer = await createUser(db, "v@example.com");
+  outsider = await createUser(db, "x@example.com");
   ws = (await one<{ id: string }>({ userId: owner }, "select public.create_workspace('Acme', 'acme') as id")).id;
-  await run(svc, "insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'editor'), ($1, $3, 'viewer')", [ws, editor, viewer]);
+  // The owner's first workspace made them the team's Owner; editor and viewer are Members; the outsider is on no team.
+  await joinTeam(db, editor, "member");
+  await joinTeam(db, viewer, "member");
 });
 
 const contact = async (email: string, consent = "none", kind = "consumer") =>
@@ -55,7 +59,7 @@ describe("connections (M1)", () => {
     await expect(run({ userId: editor }, "update public.connections set settings = '{}' where id = $1", [g])).rejects.toThrow(/permission denied/);
     await expect(run({ userId: editor }, "select public.set_connection_settings($1, $2)", [g, JSON.stringify({ searchConsoleSite: "sc-domain:evil.test" })])).rejects.toThrow(/from the list/);
     await expect(run({ userId: editor }, "select public.set_connection_settings($1, $2)", [g, JSON.stringify({ analyticsProperty: "999" })])).rejects.toThrow(/from the list/);
-    await expect(run({ userId: viewer }, "select public.set_connection_settings($1, '{}')", [g])).rejects.toThrow(/owners and editors/);
+    await expect(run({ userId: outsider }, "select public.set_connection_settings($1, '{}')", [g])).rejects.toThrow(/owners and editors|not found/);
     await run({ userId: editor }, "select public.set_connection_settings($1, $2)", [
       g,
       JSON.stringify({ searchConsoleSite: "sc-domain:acme.test", analyticsProperty: "123", searchConsoleSites: ["sc-domain:evil.test"], shop: "x" }),
@@ -217,9 +221,10 @@ describe("deleting people and workspaces (M7)", () => {
     expect(await one(svc, "select created_by from public.contacts where id = $1", [c])).toEqual({ created_by: null });
   });
 
-  it("stops a sole owner until the workspace is deleted, and audits the deletion on the platform", async () => {
+  it("stops the team's Owner until they hand over ownership, and audits a workspace deletion on the platform", async () => {
     expect(await run<{ slug: string }>({ userId: owner }, "select slug from public.account_deletion_blockers()")).toEqual([{ slug: "acme" }]);
-    await expect(db.query("delete from auth.users where id = $1", [owner])).rejects.toThrow(/at least one owner/);
+    expect(await run({ userId: editor }, "select slug from public.account_deletion_blockers()")).toEqual([]);
+    await expect(db.query("delete from auth.users where id = $1", [owner])).rejects.toThrow(/exactly one Owner/);
     await expect(run({ userId: editor }, "select public.delete_workspace($1, 'Acme')", [ws])).rejects.toThrow(/not found/);
     await expect(run({ userId: owner }, "select public.delete_workspace($1, 'acme')", [ws])).rejects.toThrow(/exactly/);
     await contact("gone@z.test");
@@ -227,18 +232,24 @@ describe("deleting people and workspaces (M7)", () => {
     expect(await run(svc, "select 1 from public.workspaces where id = $1", [ws])).toHaveLength(0);
     expect(await run(svc, "select 1 from public.audit_log where workspace_id = $1", [ws])).toHaveLength(0);
     expect(await run(svc, "select target_id from public.audit_log where action = 'workspace.deleted'")).toEqual([{ target_id: ws }]);
+    // Once someone else is Owner, the old Owner (now an Admin) can go.
+    await run({ userId: owner }, "select public.team_transfer_ownership($1)", [editor]);
+    expect(await run({ userId: owner }, "select slug from public.account_deletion_blockers()")).toEqual([]);
     await db.query("delete from auth.users where id = $1", [owner]);
   });
 });
 
 describe("API keys", () => {
-  it("stop working when their creator is no longer an owner", async () => {
+  it("stop working when their creator is no longer an Owner or Admin", async () => {
     const legacy: Who = { userId: owner, role: "service_role" };
     const k = await one<{ id: string; key: string }>(legacy, "select * from public.create_api_key($1, 'k', array['read'])", [ws]);
     const hash = (await one<{ h: string }>(svc, "select encode(sha256(convert_to($1, 'UTF8')), 'hex') as h", [k.key])).h;
     expect(await run(svc, "select key_id from public.resolve_api_key($1)", [hash])).toHaveLength(1);
-    await run(svc, "update public.workspace_members set role = 'owner' where user_id = $1", [editor]);
-    await run(svc, "update public.workspace_members set role = 'editor' where user_id = $1", [owner]);
+    // Handing over ownership leaves the old Owner an Admin: the key still works.
+    await run({ userId: owner }, "select public.team_transfer_ownership($1)", [editor]);
+    expect(await run(svc, "select key_id from public.resolve_api_key($1)", [hash])).toHaveLength(1);
+    // Made a Member: the key is revoked.
+    await run({ userId: editor }, "select public.team_set_role($1, 'member')", [owner]);
     expect(await run(svc, "select key_id from public.resolve_api_key($1)", [hash])).toHaveLength(0);
     expect((await one<{ r: string | null }>(svc, "select revoked_at as r from public.api_keys where id = $1", [k.id])).r).not.toBeNull();
   });
@@ -292,7 +303,7 @@ describe("erasure and retention", () => {
     const page = (await one<{ id: string }>(svc, "insert into public.landing_pages (workspace_id, slug, title) values ($1, 'e', 'E') returning id", [ws])).id;
     await run(svc, "insert into public.page_submissions (page_id, workspace_id, fields, contact_id) values ($1, $2, '{\"email\": \"gdpr@z.test\"}', $3)", [page, ws, c]);
     await run(svc, "insert into public.message_receipts (workspace_id, contact_id, channel, to_address, idempotency_key) values ($1, $2, 'email', 'gdpr@z.test', repeat('a', 64))", [ws, c]);
-    await expect(run({ userId: viewer }, "select public.erase_contact($1)", [c])).rejects.toThrow(/owners and editors/);
+    await expect(run({ userId: outsider }, "select public.erase_contact($1)", [c])).rejects.toThrow(/owners and editors|not found/);
     await run({ userId: editor }, "select public.erase_contact($1)", [c]);
     expect(await run(svc, "select 1 from public.contacts where id = $1", [c])).toHaveLength(0);
     expect(await run(svc, "select fields from public.page_submissions where workspace_id = $1", [ws])).toEqual([{ fields: { erased: true } }]);

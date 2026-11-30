@@ -66,6 +66,7 @@ export function when(iso: string | null): string {
 export function Unibox({
   slug,
   canEdit,
+  canSend,
   threads,
   counts,
   customLabels,
@@ -78,6 +79,8 @@ export function Unibox({
 }: {
   slug: string;
   canEdit: boolean;
+  /** Owners and Admins send replies; Members save drafts for them. */
+  canSend: boolean;
   threads: Thread[];
   counts: Counts;
   customLabels: { key: string; name: string; tone: Tone }[];
@@ -218,6 +221,7 @@ export function Unibox({
             key={selected.id}
             slug={slug}
             canEdit={canEdit}
+            canSend={canSend}
             thread={selected}
             messages={messages}
             labels={labels}

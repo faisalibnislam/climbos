@@ -139,7 +139,7 @@ async function OverviewContent({ params }: { params: Promise<{ slug: string }> }
         )}
 
         <div className="grid items-start gap-section lg:grid-cols-2">
-          <WaitingForYou slug={slug} cards={cards} total={waitingCount} canDecide={canEdit} />
+          <WaitingForYou slug={slug} cards={cards} total={waitingCount} canDecide={ws.role === "owner"} />
           <div className="flex min-w-0 flex-col gap-section">
             {lastDone ? <DoThisNext slug={slug} items={top} /> : null}
             <Suspense fallback={<Skeleton className="h-48 rounded-card" />}>

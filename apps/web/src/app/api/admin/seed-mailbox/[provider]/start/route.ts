@@ -11,7 +11,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!isMailboxProvider(provider) || !mailboxOptions()[provider]) return NextResponse.redirect(back);
   const supabase = await createClient();
   const { data: role } = await supabase.rpc("platform_admin_role");
-  if (role !== "owner") return NextResponse.redirect(back);
+  if (role !== "owner" && role !== "admin") return NextResponse.redirect(back);
   const { state, verifier, challenge } = newPkce();
   (await cookies()).set("seed_oauth", JSON.stringify({ state, verifier, provider }), {
     httpOnly: true,

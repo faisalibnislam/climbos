@@ -1,7 +1,7 @@
 // Finding and merging duplicates (migration 20261130120000).
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
 let owner: string;
@@ -46,8 +46,10 @@ beforeAll(async () => {
   const newWorkspace = (userId: string, slug: string) =>
     as(db, { userId }, async (tx) => (await tx.query<{ id: string }>("select public.create_workspace($1, $1) as id", [slug])).rows[0].id);
   ws = await newWorkspace(owner, "acme");
+  // One team: the rival is an Admin with its own workspace; "viewer" now
+  // stands for someone who isn't on the team (no read-only role any more).
+  await joinTeam(db, rival, "admin");
   rivalWs = await newWorkspace(rival, "rival");
-  await q(svc, "insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'viewer')", [ws, viewer]);
 });
 
 describe("domain normalising", () => {
@@ -125,16 +127,16 @@ describe("finding duplicate companies", () => {
     expect(together(gs, i, j)).toBe(false);
   });
 
-  it("only looks inside the workspace, and only for its members", async () => {
-    const gs = await groups({ userId: viewer }, "companies");
+  it("only looks inside the workspace, and only for people on the team", async () => {
+    const gs = await groups({ userId: rival }, "companies");
     expect(gs.flatMap((x) => x.members)).toHaveLength(new Set(gs.flatMap((x) => x.members)).size);
     expect(groupWith(gs, [a, b])).toBeTruthy();
     expect((await groups({ userId: rival }, "companies", rivalWs)).length).toBe(0);
-    await expect(groups({ userId: rival }, "companies")).rejects.toThrow(/Workspace not found/);
+    await expect(groups({ userId: viewer }, "companies")).rejects.toThrow(/Workspace not found/);
   });
 
   it("remembers 'not duplicates' so the group doesn't come back", async () => {
-    await expect(q({ userId: viewer }, "select public.dismiss_duplicates($1, 'companies', $2::uuid[])", [ws, [c, d]])).rejects.toThrow(/owners and editors/);
+    await expect(q({ userId: viewer }, "select public.dismiss_duplicates($1, 'companies', $2::uuid[])", [ws, [c, d]])).rejects.toThrow(/Workspace not found/);
     await expect(q({ userId: owner }, "select public.dismiss_duplicates($1, 'companies', $2::uuid[])", [ws, [c, i, "00000000-0000-0000-0000-000000000000"]])).rejects.toThrow(/aren't in this workspace/);
     const [{ n }] = await q<{ n: number }>({ userId: owner }, "select public.dismiss_duplicates($1, 'companies', $2::uuid[]) as n", [ws, [d, c]]);
     expect(n).toBe(1);
@@ -185,9 +187,8 @@ describe("merging companies", () => {
     await q(svc, "insert into public.enrichment_runs (workspace_id, company_id) values ($1, $2)", [ws, o2]);
   });
 
-  it("refuses viewers, other workspaces and mixed workspaces", async () => {
-    await expect(q({ userId: viewer }, "select public.merge_companies($1, $2::uuid[])", [keep, [o1]])).rejects.toThrow(/owners and editors/);
-    await expect(q({ userId: rival }, "select public.merge_companies($1, $2::uuid[])", [keep, [o1]])).rejects.toThrow(/not found/);
+  it("refuses people off the team and mixed workspaces", async () => {
+    await expect(q({ userId: viewer }, "select public.merge_companies($1, $2::uuid[])", [keep, [o1]])).rejects.toThrow(/not found/);
     const theirs = await company({ name: "Merge Me" }, rivalWs);
     await expect(q({ userId: owner }, "select public.merge_companies($1, $2::uuid[])", [keep, [o1, theirs]])).rejects.toThrow(/aren't all in this workspace/);
     await expect(q({ userId: rival }, "select public.merge_companies($1, $2::uuid[])", [theirs, [o1]])).rejects.toThrow(/aren't all in this workspace/);
@@ -250,8 +251,7 @@ describe("merging people", () => {
     const evidenceBefore = (await q(svc, "select 1 from public.contact_consents where contact_id = $1", [o1])).length;
     expect(evidenceBefore).toBe(1);
 
-    await expect(q({ userId: viewer }, "select public.merge_contacts($1, $2::uuid[])", [keep, [o1]])).rejects.toThrow(/owners and editors/);
-    await expect(q({ userId: rival }, "select public.merge_contacts($1, $2::uuid[])", [keep, [o1]])).rejects.toThrow(/not found/);
+    await expect(q({ userId: viewer }, "select public.merge_contacts($1, $2::uuid[])", [keep, [o1]])).rejects.toThrow(/not found/);
 
     const [{ n }] = await q<{ n: number }>({ userId: owner }, "select public.merge_contacts($1, $2::uuid[]) as n", [keep, [o1, o2]]);
     expect(n).toBe(2);

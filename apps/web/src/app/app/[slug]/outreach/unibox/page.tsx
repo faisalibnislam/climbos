@@ -77,6 +77,8 @@ async function Content({ params, searchParams }: Props) {
     <Unibox
       slug={ws.slug}
       canEdit={ws.role !== "viewer"}
+      // Replies leave climbOS: the Owner and Admins send them; Members write drafts.
+      canSend={ws.role === "owner"}
       threads={((threads as { data: unknown }).data ?? []) as Thread[]}
       counts={(counts.data ?? { all: 0, unread: 0, snoozed: 0, labels: {}, campaigns: {}, mailboxes: {} }) as Counts}
       customLabels={(labels.data ?? []) as { key: string; name: string; tone: "good" | "info" | "neutral" | "warn" | "bad" }[]}

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
 let owner: string;
@@ -51,8 +51,11 @@ beforeAll(async () => {
   viewer = await createUser(db, "v@example.com");
   rival = await createUser(db, "r@example.com");
   ws = await newWorkspace(owner, "acme");
+  // One team: the rival is an Admin with its own workspace, the editor a
+  // Member; "viewer" now stands for someone who isn't on the team.
+  await joinTeam(db, rival, "admin");
+  await joinTeam(db, editor, "member");
   rivalWs = await newWorkspace(rival, "rival");
-  await run({ role: "service_role" }, "insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'editor'), ($1, $3, 'viewer')", [ws, editor, viewer]);
   const audit = async (w: string) =>
     (await one<{ id: string }>({ role: "service_role" }, "insert into public.site_audits (workspace_id, url, status) values ($1, 'https://acme.test', 'done') returning id", [w])).id;
   const plan = async (w: string, a: string) =>
@@ -72,15 +75,14 @@ beforeAll(async () => {
 });
 
 describe("content calendar", () => {
-  it("keeps other workspaces out and viewers read-only", async () => {
+  it("keeps people who aren't on the team out", async () => {
     const id = await newPost();
-    expect((await as(db, { userId: rival }, (tx) => tx.query("select id from public.content_items"))).rows).toHaveLength(0);
-    expect((await as(db, { userId: viewer }, (tx) => tx.query("select id from public.content_items where id = $1", [id]))).rows).toHaveLength(1);
+    expect((await as(db, { userId: viewer }, (tx) => tx.query("select id from public.content_items"))).rows).toHaveLength(0);
+    expect((await as(db, { userId: rival }, (tx) => tx.query("select id from public.content_items where id = $1", [id]))).rows).toHaveLength(1);
     await expect(run({ userId: viewer }, "insert into public.content_items (workspace_id, title) values ($1, 'Nope')", [ws])).rejects.toThrow(/row-level security/);
     const changed = await as(db, { userId: viewer }, async (tx) => (await tx.query("update public.content_items set title = 'hacked' returning id")).rows.length);
     expect(changed).toBe(0);
-    await expect(run({ userId: viewer }, "select public.request_content_publish($1)", [id])).rejects.toThrow(/owners and editors/);
-    await expect(run({ userId: rival }, "select public.request_content_publish($1)", [id])).rejects.toThrow(/not found/);
+    await expect(run({ userId: viewer }, "select public.request_content_publish($1)", [id])).rejects.toThrow(/not found/);
     await expect(run({ role: "anon" }, "select id from public.content_items")).rejects.toThrow(/permission denied/);
   });
 
@@ -98,8 +100,8 @@ describe("content calendar", () => {
       run({ userId: editor }, "insert into public.content_items (workspace_id, title, campaign_id) values ($1, 'x', $2)", [ws, rivalCampaign]),
     ).rejects.toThrow(/campaign belongs to another workspace/);
     await expect(
-      run({ userId: editor }, "insert into public.content_items (workspace_id, title, owner_id) values ($1, 'x', $2)", [ws, rival]),
-    ).rejects.toThrow(/member of this workspace/);
+      run({ userId: editor }, "insert into public.content_items (workspace_id, title, owner_id) values ($1, 'x', $2)", [ws, viewer]),
+    ).rejects.toThrow(/must be on the team/);
     await expect(
       run({ userId: editor }, "insert into public.content_items (workspace_id, title, channels) values ($1, 'x', '{myspace}')", [ws]),
     ).rejects.toThrow(/check constraint/);
@@ -158,8 +160,8 @@ describe("content calendar", () => {
     expect(a.payload.texts).toEqual({ bluesky: "We are open on Saturday.", x: "We are open on Saturday." });
     expect((await item(id)).approval_id).toBe(appr);
 
-    // Viewers can't approve.
-    await expect(run({ userId: viewer }, "select public.decide_approval($1, true)", [appr])).rejects.toThrow(/owners and editors/);
+    // Members can't approve.
+    await expect(run({ userId: editor }, "select public.decide_approval($1, true)", [appr])).rejects.toThrow(/Only an Owner or Admin can approve/);
 
     // Editing the text expires the request.
     await run({ userId: editor }, `update public.content_items set channel_text = '{"x": "Open Saturday! 9-5"}' where id = $1`, [id]);

@@ -3,11 +3,12 @@
 // they stay right past PostgREST's 1,000-row cap (docs/code-audit.md A11, A23).
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
 let owner: string;
 let rival: string;
+let outsider: string;
 let ws: string;
 let rivalWs: string;
 let partner: string;
@@ -23,7 +24,10 @@ beforeAll(async () => {
   db = await freshDatabase();
   owner = await createUser(db, "o@example.com");
   rival = await createUser(db, "r@example.com");
+  outsider = await createUser(db, "x@example.com");
   ws = await as(db, { userId: owner }, async (tx) => (await tx.query<{ id: string }>("select public.create_workspace('Acme','acme') as id")).rows[0]!.id);
+  // The owner's first workspace made them the team's Owner; the rival is an Admin on the same team, the outsider on none.
+  await joinTeam(db, rival, "admin");
   rivalWs = await as(db, { userId: rival }, async (tx) => (await tx.query<{ id: string }>("select public.create_workspace('Rival','rival') as id")).rows[0]!.id);
   [partner, quiet] = (
     await rows<{ id: string }>(svc, "insert into public.partners (workspace_id, name, kind) values ($1, 'Jo Creates', 'creator'), ($1, 'Quiet Sam', 'affiliate') returning id", [ws])
@@ -80,7 +84,7 @@ describe("partner_totals", () => {
   });
 
   it("refuses people outside the workspace", async () => {
-    await expect(rows({ userId: rival }, "select * from public.partner_totals($1)", [ws])).rejects.toThrow(/Workspace not found/);
+    await expect(rows({ userId: outsider }, "select * from public.partner_totals($1)", [ws])).rejects.toThrow(/Workspace not found/);
     await expect(rows({ role: "anon" }, "select * from public.partner_totals($1)", [ws])).rejects.toThrow(/permission denied/);
     expect(await rows({ userId: rival }, "select * from public.partner_totals($1)", [rivalWs])).toEqual([]);
   });
@@ -106,7 +110,7 @@ describe("ad_campaign_totals", () => {
   });
 
   it("refuses people outside the workspace", async () => {
-    await expect(rows({ userId: rival }, "select * from public.ad_campaign_totals($1, current_date - 27)", [ws])).rejects.toThrow(/Workspace not found/);
+    await expect(rows({ userId: outsider }, "select * from public.ad_campaign_totals($1, current_date - 27)", [ws])).rejects.toThrow(/Workspace not found/);
   });
 });
 
@@ -119,6 +123,6 @@ describe("ad_campaign_days", () => {
   });
 
   it("refuses people outside the campaign's workspace", async () => {
-    await expect(rows({ userId: rival }, "select * from public.ad_campaign_days($1)", [campaigns[0]])).rejects.toThrow(/Campaign not found/);
+    await expect(rows({ userId: outsider }, "select * from public.ad_campaign_days($1)", [campaigns[0]])).rejects.toThrow(/Campaign not found/);
   });
 });

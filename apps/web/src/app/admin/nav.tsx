@@ -23,7 +23,8 @@ export const ADMIN_NAV: NavItem[] = [
   { href: "/admin/outreach", label: "Managed sending", icon: IconMail },
   { href: "/admin/settings", label: "Settings", icon: IconSettings },
   { href: "/admin/audit", label: "Audit log", icon: IconList },
-  { href: "/admin/admins", label: "Admins", icon: IconShield },
+  // People and roles live in Settings › Team; this opens it.
+  { href: "/admin/admins", label: "Team", icon: IconShield },
   // The team's Macs, in the Mac app only.
   ...(CLIMBOS_LOCAL ? [{ href: "/admin/devices", label: "Devices", icon: IconSettings }] : []),
 ];

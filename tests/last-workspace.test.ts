@@ -2,11 +2,12 @@
 
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
 let alice: string;
 let bob: string;
+let outsider: string;
 let acme: string;
 let beta: string;
 let bobs: string;
@@ -19,8 +20,11 @@ beforeAll(async () => {
   db = await freshDatabase();
   alice = await createUser(db, "alice@example.com");
   bob = await createUser(db, "bob@example.com");
+  outsider = await createUser(db, "outsider@example.com");
   acme = (await q<{ id: string }>(alice, "select public.create_workspace('Acme','acme') as id"))[0]!.id;
   beta = (await q<{ id: string }>(alice, "select public.create_workspace('Beta','beta') as id"))[0]!.id;
+  // Alice is the team's Owner; Bob an Admin on the same team; the outsider on none.
+  await joinTeam(db, bob, "admin");
   bobs = (await q<{ id: string }>(bob, "select public.create_workspace('Bobs','bobs') as id"))[0]!.id;
 });
 
@@ -33,11 +37,11 @@ describe("remember_workspace", () => {
     expect(await last(alice)).toBe(acme);
   });
 
-  it("ignores workspaces the person isn't a member of, and unknown slugs", async () => {
-    await q(alice, "select public.remember_workspace('bobs')");
+  it("ignores unknown slugs, and people who aren't on the team", async () => {
     await q(alice, "select public.remember_workspace('nope')");
     expect(await last(alice)).toBe(acme);
-    expect(bobs).toBeTruthy();
+    await q(outsider, "select public.remember_workspace('bobs')");
+    expect(await last(outsider)).toBeNull();
   });
 
   it("only changes the caller's own profile", async () => {

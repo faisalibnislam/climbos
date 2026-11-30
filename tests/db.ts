@@ -55,14 +55,24 @@ const SUPABASE_SHIM = `
 
 const MIGRATIONS = join(__dirname, "..", "supabase", "migrations");
 
-export async function freshDatabase(): Promise<PGlite> {
+const migrationFiles = () => readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();
+
+/** A database with every migration, or (`before`) only those that sort before that file name, for data-migration tests. */
+export async function freshDatabase(opts: { before?: string } = {}): Promise<PGlite> {
   // pg_trgm is available on Supabase (in the extensions schema); the duplicate finder uses it.
   const db = new PGlite({ extensions: { pg_trgm } });
   await db.exec(SUPABASE_SHIM);
-  for (const file of readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort()) {
+  for (const file of migrationFiles().filter((f) => !opts.before || f < opts.before)) {
     await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
   }
   return db;
+}
+
+/** Applies the migrations from `from` (a file name) onwards: the rest of a `freshDatabase({ before })`. */
+export async function applyMigrations(db: PGlite, from: string): Promise<void> {
+  for (const file of migrationFiles().filter((f) => f >= from)) {
+    await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
+  }
 }
 
 export async function createUser(db: PGlite, email: string, name = email.split("@")[0]): Promise<string> {
@@ -86,4 +96,21 @@ export async function as<T>(
     await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [who.userId ?? ""]);
     return fn(tx);
   });
+}
+
+export type TeamRole = "owner" | "admin" | "member";
+
+/**
+ * Puts someone on the team with a team-wide role (20261201060000_team_roles):
+ * everyone on the team sees every workspace; Owners and Admins approve and
+ * manage, Members prepare and ask. Written as the database owner, so it skips
+ * the "only the Owner hands over ownership" rule; the team still needs
+ * exactly one Owner. The first person to create a workspace on an empty team
+ * becomes Owner by themselves.
+ */
+export async function joinTeam(db: PGlite, userId: string, role: TeamRole = "member"): Promise<void> {
+  await db.query(
+    "insert into public.team_members (user_id, role) values ($1, $2) on conflict (user_id) do update set role = excluded.role",
+    [userId, role],
+  );
 }

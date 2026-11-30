@@ -29,7 +29,8 @@ beforeAll(async () => {
   viewer = await createUser(db, "v@example.com");
   rival = await createUser(db, "r@example.com");
   ws = await newWorkspace(owner, "acme");
-  rivalWs = await newWorkspace(rival, "rival");
+  // Both workspaces belong to the one team (the owner is its Owner, the viewer a Member); the rival is on no team.
+  rivalWs = await newWorkspace(owner, "rival");
   await run(SERVICE, "insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'viewer')", [ws, viewer]);
 });
 
@@ -42,34 +43,35 @@ describe("content-media bucket", () => {
     expect(b.allowed_mime_types).not.toContain("text/html");
   });
 
-  it("lets editors upload into their workspace's folder only", async () => {
+  it("lets the team upload into a workspace's folder, and nobody else", async () => {
     await putObject({ userId: owner }, `ws/${ws}/a1.jpg`);
-    await expect(putObject({ userId: owner }, `ws/${rivalWs}/a1.jpg`)).rejects.toThrow(/row-level security/);
+    await expect(putObject({ userId: rival }, `ws/${rivalWs}/a1.jpg`)).rejects.toThrow(/row-level security/);
     await expect(putObject({ userId: owner }, `elsewhere/${ws}/a1.jpg`)).rejects.toThrow(/row-level security/);
     await expect(putObject({ userId: owner }, `ws/${ws}/../a1.jpg`)).rejects.toThrow(/row-level security/);
-    await expect(putObject({ userId: viewer }, `ws/${ws}/v1.jpg`)).rejects.toThrow(/row-level security/);
+    await expect(putObject({ userId: rival }, `ws/${ws}/v1.jpg`)).rejects.toThrow(/row-level security/);
     await expect(putObject({}, `ws/${ws}/anon.jpg`)).rejects.toThrow(/row-level security/);
   });
 
-  it("lets members read and editors remove; other workspaces see nothing", async () => {
+  it("lets the team read and remove; people outside it see nothing", async () => {
     const seen = (who: Who) => all<{ name: string }>(who, "select name from storage.objects where bucket_id = 'content-media' order by name");
     expect((await seen({ userId: viewer })).map((r) => r.name)).toEqual([`ws/${ws}/a1.jpg`]);
     expect(await seen({ userId: rival })).toEqual([]);
-    const gone = await as(db, { userId: viewer }, (tx) => tx.query("delete from storage.objects where name = $1", [`ws/${ws}/a1.jpg`]));
+    const gone = await as(db, { userId: rival }, (tx) => tx.query("delete from storage.objects where name = $1", [`ws/${ws}/a1.jpg`]));
     expect(gone.affectedRows).toBe(0);
-    await putObject({ userId: owner }, `ws/${ws}/tmp.jpg`);
-    const removed = await as(db, { userId: owner }, (tx) => tx.query("delete from storage.objects where name = $1", [`ws/${ws}/tmp.jpg`]));
+    // Members (once viewers) upload and remove too.
+    await putObject({ userId: viewer }, `ws/${ws}/tmp.jpg`);
+    const removed = await as(db, { userId: viewer }, (tx) => tx.query("delete from storage.objects where name = $1", [`ws/${ws}/tmp.jpg`]));
     expect(removed.affectedRows).toBe(1);
   });
 
-  it("reports size and type of a workspace's files to its members only", async () => {
+  it("reports size and type of a workspace's files to the team only", async () => {
     await putObject({ userId: owner }, `ws/${ws}/clip.mp4`, 5_000_000, "video/mp4");
     const paths = [`ws/${ws}/clip.mp4`, `ws/${ws}/missing.jpg`];
     const mine = await all<{ path: string; bytes: string | number; mime: string }>({ userId: viewer }, "select * from public.content_media_info($1, $2)", [ws, paths]);
     expect(mine.map((r) => ({ ...r, bytes: Number(r.bytes) }))).toEqual([{ path: `ws/${ws}/clip.mp4`, bytes: 5_000_000, mime: "video/mp4" }]);
     expect(await all({ userId: rival }, "select * from public.content_media_info($1, $2)", [ws, paths])).toEqual([]);
     // Asking under another workspace id doesn't reveal this one's files.
-    expect(await all({ userId: rival }, "select * from public.content_media_info($1, $2)", [rivalWs, paths])).toEqual([]);
+    expect(await all({ userId: owner }, "select * from public.content_media_info($1, $2)", [rivalWs, paths])).toEqual([]);
   });
 });
 
@@ -113,9 +115,9 @@ describe("content items with uploaded media", () => {
     expect((await one<{ status: string }>(SERVICE, "select status from public.content_items where id = $1", [id])).status).toBe("draft");
   });
 
-  it("lets viewers read but not write media details", async () => {
+  it("lets nobody outside the team write media details", async () => {
     const { id } = await insert({ userId: owner }, ["https://cdn.acme.test/a.jpg"]);
-    const res = await as(db, { userId: viewer }, (tx) => tx.query("update public.content_items set media_meta = '[{}]' where id = $1", [id]));
+    const res = await as(db, { userId: rival }, (tx) => tx.query("update public.content_items set media_meta = '[{}]' where id = $1", [id]));
     expect(res.affectedRows).toBe(0);
   });
 });

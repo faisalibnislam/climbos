@@ -69,8 +69,8 @@ describe("job requests", () => {
     s = await setup();
   });
 
-  it("lets owners and editors enqueue, and nobody else", async () => {
-    await expect(enqueue(s.db, s.viewer, s.ws, "lead_search", { category: "dentist", place: "Leeds" })).rejects.toThrow(/Only owners and editors/);
+  it("lets people on the team enqueue, and nobody else", async () => {
+    // Team roles: there are no viewers; someone off the team can't.
     await expect(enqueue(s.db, s.outsider, s.ws, "lead_search", { category: "dentist", place: "Leeds" })).rejects.toThrow(/Only owners and editors/);
     await expect(
       as(s.db, { role: "anon" }, (tx) => tx.query("select public.enqueue_job($1, 'lead_search', '{}')", [s.ws])),
@@ -224,7 +224,7 @@ describe("lead_search task", () => {
   });
 
   it("ignores a job whose request belongs to another workspace", async () => {
-    const other = await as(s.db, { userId: s.outsider }, async (tx) => {
+    const other = await as(s.db, { userId: s.owner }, async (tx) => {
       const { rows } = await tx.query<{ id: string }>("select public.create_workspace('Other', 'other') as id");
       return rows[0].id;
     });
@@ -313,7 +313,7 @@ describe("site_audit task", () => {
     expect(await auditRow(auditId)).toMatchObject({ status: "failed", error: "Site blocked us" });
   });
 
-  it("won't store results for someone who can no longer edit, but still closes the audit", async () => {
+  it("won't store results for someone who has left the team, but still closes the audit", async () => {
     const editor = await createUser(s.db, "e@example.com");
     await as(s.db, { role: "service_role" }, (tx) =>
       tx.query("insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'editor')", [s.ws, editor]),
@@ -321,7 +321,7 @@ describe("site_audit task", () => {
     const auditId = await startAudit(editor);
     const id = await enqueue(s.db, editor, s.ws, "site_audit", { audit_id: auditId });
     await as(s.db, { role: "service_role" }, (tx) =>
-      tx.query("update public.workspace_members set role = 'viewer' where workspace_id = $1 and user_id = $2", [s.ws, editor]),
+      tx.query("delete from public.team_members where user_id = $1", [editor]),
     );
     const task = makeSiteAudit({ db: workerDb(s.db), audit: async () => localAudit as any, speed: async () => null });
     await task({ request_id: id, workspace_id: s.ws }, ctx(1, 1));
@@ -330,11 +330,11 @@ describe("site_audit task", () => {
   });
 
   it("refuses an audit id from another workspace", async () => {
-    const other = await as(s.db, { userId: s.outsider }, async (tx) => {
+    const other = await as(s.db, { userId: s.owner }, async (tx) => {
       const { rows } = await tx.query<{ id: string }>("select public.create_workspace('Other', 'other2') as id");
       return rows[0].id;
     });
-    const foreign = await as(s.db, { userId: s.outsider }, async (tx) => {
+    const foreign = await as(s.db, { userId: s.owner }, async (tx) => {
       const { rows } = await tx.query<{ id: string }>("select public.start_site_audit($1, 'https://other.example') as id", [other]);
       return rows[0].id;
     });
