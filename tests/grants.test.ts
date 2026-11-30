@@ -35,7 +35,7 @@ const AUTHENTICATED = [
   "dismiss_duplicates", "duplicate_companies", "duplicate_contacts",
   "enqueue_job", "enrichment_paid_this_month", "erase_contact", "fact_totals", "fail_site_audit",
   "finish_site_audit", "follow_link", "get_published_page", "get_published_page_footer", "import_feedback",
-  "import_lead_batch", "import_leads", "import_people_rows", "is_free_mail", "is_platform_admin", "is_suppressed",
+  "import_lead_batch", "intent_hot_this_week", "import_leads", "import_people_rows", "is_free_mail", "is_platform_admin", "is_suppressed",
   "is_workspace_member", "is_workspace_owner", "journey_enrollment_counts", "landing_page_hash_v2",
   "landing_pages_overview", "mark_company_signals_seen", "mark_notifications_read", "merge_companies", "merge_contacts", "my_access_allowed", "my_editable_workspace_ids", "my_workspace_ids",
   "my_workspace_summaries", "normalize_domain", "outreach_batch_counts", "outreach_sending", "outreach_step_stats", "partner_balance", "pause_journey",

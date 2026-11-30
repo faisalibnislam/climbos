@@ -101,7 +101,10 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
     intent_daily: makeIntentDaily({
       db,
       ...deps.intentDaily,
-      steps: deps.intentDaily?.steps ?? [{ name: "match", run: async (ws, ctx) => void (await makeIntentMatchStep({ db })(ws, ctx)) }],
+      steps: deps.intentDaily?.steps ?? [
+        { name: "match", run: async (ws, ctx) => void (await makeIntentMatchStep({ db })(ws, ctx)) },
+        { name: "digest", run: async (ws) => void (await db.asService((q) => q.query("select public.intent_weekly_digest($1)", [ws]))) },
+      ],
     }),
     directory_import: makeDirectoryImport({ db, files: deps.directory?.files ?? null }),
     playbook_run: makePlaybookRun({

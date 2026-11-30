@@ -13,7 +13,7 @@ export const isTheme = (v: unknown): v is Theme => v === "light" || v === "dark"
 export const THEME_COOKIE = "climbos-theme";
 
 export type NotificationChannel = "email" | "push";
-export type NotificationCategory = "approvals" | "jobs" | "outreach" | "responses" | "publishing" | "ads" | "weekly";
+export type NotificationCategory = "approvals" | "jobs" | "outreach" | "responses" | "publishing" | "ads" | "weekly" | "intent";
 export type NotificationPrefs = Partial<Record<NotificationCategory, Partial<Record<NotificationChannel, boolean>>>>;
 
 /** Same keys and defaults as public.notification_defaults(). */
@@ -25,6 +25,7 @@ export const NOTIFICATION_CATEGORIES: { id: NotificationCategory; label: string;
   { id: "publishing", label: "Posts published", hint: "A post went out, or couldn't.", defaults: { email: false, push: true } },
   { id: "ads", label: "Ads", hint: "Campaigns going live, pausing or needing a look.", defaults: { email: true, push: true } },
   { id: "weekly", label: "Weekly summary", hint: "What happened this week, on Monday mornings.", defaults: { email: true, push: false }, soon: true },
+  { id: "intent", label: "Buying signals", hint: "A company you're working on raised money, is hiring or started advertising, and the week's hot companies.", defaults: { email: true, push: true } },
 ];
 
 export function prefFor(prefs: NotificationPrefs, category: NotificationCategory, channel: NotificationChannel): boolean {
