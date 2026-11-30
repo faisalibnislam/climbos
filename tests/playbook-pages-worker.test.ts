@@ -84,6 +84,11 @@ beforeAll(async () => {
 });
 
 describe("pages playbooks on the worker", () => {
+  it("adds page_draft to the run item kinds and keeps every other module's", async () => {
+    const def = (await one<{ d: string }>(svc, "select pg_get_constraintdef(oid) as d from pg_constraint where conname = 'playbook_run_items_kind_check'")).d;
+    for (const k of ["page_draft", "journey", "journey_enrollments", "outreach_batch", "fix_brief"]) expect(def).toContain(k);
+  });
+
   it("one-clear-next-step: a new draft, a publish approval and a fix brief; undo puts the old draft back", async () => {
     const page = await newPage("spring", [{ type: "Hero", props: HERO }, { type: "CallToAction", props: CTA }, { type: "LeadForm", props: FORM }]);
     const before = (await one<{ data: unknown }>(svc, "select data from public.landing_pages where id = $1", [page])).data;

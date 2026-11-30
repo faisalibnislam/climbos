@@ -7,6 +7,7 @@ export { defineAction, plural, type CompaniesOutput } from "./actions/define";
 export { companyKey, preScore, relationshipOf, RELATIONSHIP_LISTS, RELATIONSHIPS, type Candidate, type FindOutput, type Relationship } from "./actions/leads";
 export { templateDraft, sendDate, BATCH_TEMPLATE, DRAFT_KINDS, type DraftTarget } from "./actions/outreach";
 export { fixBriefMailto, fixBriefText, type ChecklistStep } from "./actions/common";
+export { audienceJson, audienceCountOf } from "./actions/journeys";
 export { RECIPES, recipeFor, hasRecipe } from "./recipes";
 export { checklistRecipe, stepLink } from "./recipes/fallback";
 export { defineRecipe } from "./recipes/define";

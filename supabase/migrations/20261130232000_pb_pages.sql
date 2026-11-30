@@ -15,11 +15,32 @@
 -- 1. The new item kind
 -- ---------------------------------------------------------------------------
 
-alter table public.playbook_run_items drop constraint if exists playbook_run_items_kind_check;
-alter table public.playbook_run_items add constraint playbook_run_items_kind_check check (kind in (
-  'list', 'list_member', 'company', 'contact', 'deal', 'deal_stage', 'outreach_batch', 'partner', 'referral_link', 'merge', 'fix_brief', 'note',
-  'page_draft'
-));
+-- Extended in place, like 20261130230000_pb_journeys.sql: the constraint is
+-- read, so kinds other migrations added are kept.
+do $$
+declare
+  extra text[] := array['page_draft'];
+  kinds text[];
+  def text;
+begin
+  select pg_catalog.pg_get_constraintdef(c.oid) into def
+  from pg_catalog.pg_constraint c
+  where c.conname = 'playbook_run_items_kind_check' and c.conrelid = 'public.playbook_run_items'::regclass;
+  select array_agg(distinct k order by k) into kinds
+  from (
+    select (regexp_matches(def, '''([a-z_]+)''', 'g'))[1] as k
+    union
+    select unnest(string_to_array((regexp_match(def, '''\{([a-z_,]*)\}'''))[1], ','))
+    union
+    select unnest(extra)
+  ) x
+  where k <> '';
+  if cardinality(kinds) < 13 then
+    raise exception 'playbook_run_items_kind_check lists fewer kinds than expected (%); update this migration.', def;
+  end if;
+  alter table public.playbook_run_items drop constraint playbook_run_items_kind_check;
+  execute format('alter table public.playbook_run_items add constraint playbook_run_items_kind_check check (kind = any (%L::text[]))', kinds);
+end $$;
 
 -- ---------------------------------------------------------------------------
 -- 2. The drafts a run replaced

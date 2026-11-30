@@ -1,5 +1,5 @@
 import "server-only";
-import { checklistRecipe, recipeFor, type ConnectionProvider, type DealSummary, type PlanContext, type PlanData, type PlanFacts, type Recipe } from "@climbos/runs";
+import { audienceCountOf, audienceJson, checklistRecipe, recipeFor, type ConnectionProvider, type DealSummary, type PlanContext, type PlanData, type PlanFacts, type Recipe } from "@climbos/runs";
 import { fillPlan } from "@climbos/runs/ai";
 import type { AdvisorModule } from "@climbos/plan/advisor";
 import { aiAccess, runAi } from "@/lib/ai";
@@ -34,7 +34,7 @@ export function recipeForRec(rec: Pick<RecRow, "playbook_key" | "title" | "steps
   return { key: "custom", recipe: checklistRecipe({ key: "custom", title: rec.title, steps: rec.steps, module: (rec.module as AdvisorModule) ?? "plan" }) };
 }
 
-const CONNECTIONS: Record<string, ConnectionProvider> = { gmail: "gmail", outlook: "outlook", shopify: "shopify", google: "search_console", woocommerce: "woocommerce", stripe: "stripe" };
+const CONNECTIONS: Record<string, ConnectionProvider> = { gmail: "gmail", outlook: "outlook", shopify: "shopify", google: "search_console", woocommerce: "woocommerce", stripe: "stripe", livoform: "livoform" };
 
 export async function loadPlanFacts(supabase: Supabase, ws: { id: string; name: string; slug: string }, rec: RecRow | null): Promise<PlanFacts> {
   const [{ data: profile }, { data: targets }, { data: conns }, access, { data: question }, { data: audit }, companies, contacts, deals] = await Promise.all([
@@ -106,6 +106,11 @@ export function planData(supabase: Supabase, workspaceId: string, now = Date.now
   return {
     pages: pagesPlanData(supabase, workspaceId),
     money: moneyPlanData(supabase, workspaceId),
+    async journeyAudience(spec) {
+      const { data, error } = await supabase.rpc("journey_audience_count", { ws: workspaceId, spec: audienceJson(spec) });
+      if (error) throw new Error("climbOS couldn't count who this journey reaches.");
+      return audienceCountOf(data);
+    },
     async stalledDeals(idleDays, limit) {
       const before = new Date(now - idleDays * 86_400_000).toISOString();
       const { data } = await supabase.from("deals").select(DEAL_COLUMNS).eq("workspace_id", workspaceId).in("stage", ["lead", "qualified", "booked"]).lt("updated_at", before).order("updated_at").limit(limit);
