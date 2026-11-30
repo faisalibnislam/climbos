@@ -184,6 +184,16 @@ async function main() {
     const r = (await call("rpc/directory_search", body, overrides)) as unknown[];
     console.log(`${label}: ${r.length} hits in ${Date.now() - t} ms`);
   }
+  if (process.env.IMPORT_ONLY) {
+    clearInterval(mem);
+    clearInterval(memChild);
+    clearInterval(foot);
+    console.log(`peak physical footprint (engine + DuckDB) ${(peakFoot / 1e9).toFixed(2)} GB`);
+    for (const [k, v] of phasePeak) console.log(`  peak RSS in "${k.slice(0, 90)}": ${(v / 1e9).toFixed(2)} GB; footprint ${((phaseFoot.get(k) ?? 0) / 1e9).toFixed(2)} GB`);
+    duck.close();
+    await pg.close();
+    return;
+  }
   const timed = async <T>(label: string, fn: () => Promise<T>): Promise<T> => {
     phase = label;
     const t = Date.now();
