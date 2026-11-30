@@ -22,6 +22,7 @@ let editor: string;
 let viewer: string;
 let ws: string;
 let other: string;
+let outsider: string;
 
 const svc = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => as(db, { role: "service_role" }, async (tx) => (await tx.query<T>(sql, params)).rows);
 const rows = async <T = Record<string, unknown>>(userId: string, sql: string, params: unknown[] = []) => as(db, { userId }, async (tx) => (await tx.query<T>(sql, params)).rows);
@@ -35,9 +36,10 @@ beforeAll(async () => {
   owner = await createUser(db, "o@example.com");
   editor = await createUser(db, "e@example.com");
   viewer = await createUser(db, "v@example.com");
-  const r = await createUser(db, "r@example.com");
+  outsider = await createUser(db, "r@example.com");
   ws = await as(db, { userId: owner }, async (tx) => (await tx.query<{ id: string }>("select public.create_workspace('acme', 'acme') as id")).rows[0]!.id);
-  other = await as(db, { userId: r }, async (tx) => (await tx.query<{ id: string }>("select public.create_workspace('rival', 'rival') as id")).rows[0]!.id);
+  // One team sees every workspace (team roles), so the Owner makes the second one too.
+  other = await as(db, { userId: owner }, async (tx) => (await tx.query<{ id: string }>("select public.create_workspace('rival', 'rival') as id")).rows[0]!.id);
   await svc("insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'editor'), ($1, $3, 'viewer')", [ws, editor, viewer]);
 });
 
@@ -80,7 +82,7 @@ describe("the one search meter and the shared cache", () => {
     expect(await asService((q) => searchesLeft(q, ws))).toBe(297);
     expect(await asService((q) => searchesLeft(q, other))).toBe(300);
     // Members see only their workspace's meter; nobody writes it but the service role.
-    expect(await rows(viewer, "select public.web_search_usage_month($1) as u", [other])).toEqual([{ u: null }]);
+    expect(await rows(outsider, "select public.web_search_usage_month($1) as u", [other])).toEqual([{ u: null }]);
     await expect(rows(editor, "insert into public.web_search_usage (workspace_id, purpose, provider) values ($1, 'website', 'serper')", [ws])).rejects.toThrow(/permission denied/);
     await expect(rows(editor, "select * from public.web_search_cache")).rejects.toThrow(/permission denied/);
     // The cap is the admin's setting.
