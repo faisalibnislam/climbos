@@ -2,6 +2,7 @@
 // import-existing-contacts, clear-stalled-deals, check-in-before-renewal and
 // personal-outreach-to-best-fit.
 
+import { priorityScore } from "@climbos/leads/intent";
 import { z } from "zod";
 import { RELATIONSHIP_LISTS } from "../actions/leads";
 import { LIMITS, clamp } from "../limits";
@@ -317,6 +318,8 @@ const prospectRows = z.unknown().optional().transform((v): ProspectSummary[] =>
       stage: (STAGES as readonly string[]).includes(String(x.stage)) ? (x.stage as ProspectSummary["stage"]) : null,
       enriched: x.enriched === true,
       contactsWithEmail: clamp(Number(x.contactsWithEmail) || 0, 0, 10000),
+      intentScore: Number.isFinite(Number(x.intentScore)) && x.intentScore !== null && x.intentScore !== undefined ? clamp(Number(x.intentScore), 0, 100) : null,
+      intentReasons: cleanText(x.intentReasons, 300) || null,
     })),
 );
 
@@ -331,8 +334,12 @@ const outreachParams = z
 export type OutreachParams = z.output<typeof outreachParams>;
 
 const STAGE_WEIGHT: Record<string, number> = { qualified: 30, booked: 20, lead: 10 };
-/** Best fit first: fit score, plus a little for being further along the pipeline. */
-export const prospectRank = (x: ProspectSummary) => (x.fitScore ?? 0) + (x.stage ? (STAGE_WEIGHT[x.stage] ?? 0) : 0) + (x.contactsWithEmail ? 5 : 0);
+/**
+ * Best first: fit x intent (100 x (0.55 intent + 0.45 fit), a missing fit
+ * counting as neutral; see @climbos/leads/intent), plus a little for being
+ * further along the pipeline and for having an email.
+ */
+export const prospectRank = (x: ProspectSummary) => fitIntentRank(x.fitScore, x.intentScore ?? null) + (x.stage ? (STAGE_WEIGHT[x.stage] ?? 0) : 0) + (x.contactsWithEmail ? 5 : 0);
 
 const chosen = (p: OutreachParams) => p.prospects.filter((x) => p.include[x.companyId] === "yes").slice(0, p.count);
 
@@ -358,8 +365,12 @@ export const personalOutreachToBestFit = defineRecipe<OutreachParams>({
         kind: "rows",
         rowKind: "choice",
         label: p.prospects.length ? "Your best-fit prospects" : "No prospects in your leads yet",
-        help: "Ranked by fit score and pipeline stage. climbOS finds the right person and their email first when it can.",
-        rows: p.prospects.map((x) => ({ id: x.companyId, label: x.name, detail: [x.fitScore !== null ? `fit ${x.fitScore}` : null, x.stage ? `in ${x.stage}` : null, x.contactsWithEmail ? null : "no email yet"].filter(Boolean).join(" · ") })),
+        help: "Ranked by fit, buying signals and pipeline stage. climbOS finds the right person and their email first when it can.",
+        rows: p.prospects.map((x) => ({
+          id: x.companyId,
+          label: x.name,
+          detail: [x.fitScore !== null ? `fit ${x.fitScore}` : null, x.intentScore ? `intent ${x.intentScore}` : null, x.stage ? `in ${x.stage}` : null, x.contactsWithEmail ? null : "no email yet", x.intentReasons || null].filter(Boolean).join(" · "),
+        })),
         rowOptions: [
           { value: "yes", label: "Write" },
           { value: "no", label: "Skip" },
@@ -376,6 +387,9 @@ export const personalOutreachToBestFit = defineRecipe<OutreachParams>({
     { id: "draft", action: "outreach.draft", params: { kind: "prospect", from: "pick", max: Math.max(1, chosen(p).length), angle: p.angle, batchName: "Personal outreach" } },
   ],
 });
+
+/** Fit x intent on 0..100 (intent null: no signals yet). */
+export const fitIntentRank = (fit: number | null, intent: number | null) => priorityScore(intent === null ? null : intent / 100, fit);
 
 const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 

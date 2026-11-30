@@ -40,7 +40,7 @@ export type FakeJourney = {
   /** contact id -> the day they're held until (null: now), and the run that added them. */
   people: Map<string, { startsOn: string | null; runId: string }>;
 };
-export type FakeCompany = { id: string; name: string; domain: string | null; website: string | null; category: string | null; city: string | null; fitScore: number | null; enriched: boolean; createdByRun?: boolean };
+export type FakeCompany = { id: string; name: string; domain: string | null; website: string | null; category: string | null; city: string | null; fitScore: number | null; intentScore?: number | null; intentReasons?: string | null; enriched: boolean; createdByRun?: boolean };
 
 export type FakeWorld = {
   companies: Map<string, FakeCompany>;
@@ -168,6 +168,7 @@ export function fakeWorld(seed: Partial<FakeWorld> = {}) {
     category: c.category,
     city: c.city,
     fitScore: c.fitScore,
+    intentScore: c.intentScore ?? null,
     enriched: c.enriched,
     hasDetails: !!c.website,
     contactsWithEmail: [...w.contacts.values()].filter((p) => p.companyId === c.id && p.email).length,
@@ -545,6 +546,8 @@ export function fakeWorld(seed: Partial<FakeWorld> = {}) {
         name: c.name,
         website: c.website,
         fitScore: c.fitScore,
+        intentScore: c.intentScore ?? null,
+        intentReasons: c.intentReasons ?? null,
         stage: [...w.deals.values()].find((d) => d.companyId === c.id)?.stage ?? null,
         enriched: c.enriched,
         contactsWithEmail: [...w.contacts.values()].filter((p) => p.companyId === c.id && p.email).length,

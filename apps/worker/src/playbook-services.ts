@@ -7,6 +7,7 @@
 // only look up the run's own workspace use the service role with a
 // workspace filter.
 
+import { ageText } from "@climbos/leads/intent";
 import { randomBytes } from "node:crypto";
 import type { Company } from "@climbos/leads";
 import { hostOf, politeMap, scoreStoredCompany, type StoredCompany } from "@climbos/leads";
@@ -95,8 +96,8 @@ export function playbookServices(deps: PlaybookServiceDeps, run: RunIdentity): R
     if (!ids.length) return [];
     const rows = (
       await asService((q) =>
-        q.query<{ id: string; name: string; website: string | null; domain: string | null; category: string | null; city: string | null; fit_score: number | null; enriched: boolean; has_details: boolean; with_email: number }>(
-          `select c.id, c.name, c.website, c.domain, c.category, c.city, c.fit_score, c.enriched_at is not null as enriched,
+        q.query<{ id: string; name: string; website: string | null; domain: string | null; category: string | null; city: string | null; fit_score: number | null; intent_score: number | null; enriched: boolean; has_details: boolean; with_email: number }>(
+          `select c.id, c.name, c.website, c.domain, c.category, c.city, c.fit_score, c.intent_score, c.enriched_at is not null as enriched,
              (c.phone is not null or c.email is not null or c.website is not null) as has_details,
              (select count(*) from public.contacts p where p.company_id = c.id and p.workspace_id = c.workspace_id and p.email is not null
                 and p.kind = 'business' and coalesce(p.email_status, 'unverified') <> 'invalid' and p.unsubscribed_at is null)::integer as with_email
@@ -108,7 +109,7 @@ export function playbookServices(deps: PlaybookServiceDeps, run: RunIdentity): R
     const by = new Map(rows.map((r) => [r.id, r]));
     return ids.flatMap((id) => {
       const r = by.get(id);
-      return r ? [{ id: r.id, name: r.name, website: r.website, domain: r.domain, category: r.category, city: r.city, fitScore: r.fit_score, enriched: r.enriched, hasDetails: r.has_details, contactsWithEmail: r.with_email }] : [];
+      return r ? [{ id: r.id, name: r.name, website: r.website, domain: r.domain, category: r.category, city: r.city, fitScore: r.fit_score, intentScore: r.intent_score, enriched: r.enriched, hasDetails: r.has_details, contactsWithEmail: r.with_email }] : [];
     });
   };
 
@@ -354,10 +355,17 @@ export function playbookServices(deps: PlaybookServiceDeps, run: RunIdentity): R
         if (!ids.length) return [];
         const rows = (
           await asService((q) =>
-            q.query<{ id: string; name: string; website: string | null; category: string | null; city: string | null; tech: { name?: string }[] | null; hiring: { open_roles?: number } | null; signals: string[] | null; employees: string | null }>(
+            q.query<{ id: string; name: string; website: string | null; category: string | null; city: string | null; tech: { name?: string }[] | null; hiring: { open_roles?: number } | null; signals: { reason: string; title: string; at: string }[] | null; employees: string | null }>(
+              // The buying signals behind the intent score, strongest first: their real triggers
+              // ("Raised $5M", "New location in Austin"), never engagement with our own emails.
               `select c.id, c.name, c.website, c.category, c.city, c.tech, c.hiring, c.facts -> 'employees' ->> 'count' as employees,
-                 (select array_agg(s.title order by s.detected_at desc) from (select title, detected_at from public.company_signals s
-                    where s.company_id = c.id and s.workspace_id = c.workspace_id order by detected_at desc limit 3) s) as signals
+                 (select jsonb_agg(jsonb_build_object('reason', s.reason, 'title', s.title, 'at', s.at) order by s.v desc) from (
+                    select coalesce(nullif(s.reason, ''), s.title) as reason, s.title, coalesce(s.event_at, s.detected_at) as at,
+                      coalesce(s.strength, public.intent_default_strength(s.kind)) * public.intent_recency(coalesce(s.event_at, s.detected_at), now()) as v
+                    from public.company_signals s
+                    where s.company_id = c.id and s.workspace_id = c.workspace_id and s.kind <> 'engagement'
+                      and coalesce(s.strength, public.intent_default_strength(s.kind)) > 0
+                    order by v desc, s.detected_at desc limit 3) s) as signals
                from public.companies c where c.workspace_id = $1 and c.id = any($2::uuid[])`,
               [ws, ids],
             ),
@@ -372,7 +380,10 @@ export function playbookServices(deps: PlaybookServiceDeps, run: RunIdentity): R
           const open = Number(r.hiring?.open_roles ?? 0);
           if (open > 0) facts.push(`They are hiring (${open} open ${open === 1 ? "role" : "roles"})`);
           if (r.employees && Number(r.employees) > 0) facts.push(`About ${Number(r.employees)} employees`);
-          for (const s of r.signals ?? []) facts.push(`Recent change: ${s}`);
+          for (const s of r.signals ?? []) {
+            const age = ageText(s.at, new Date());
+            facts.push(`Recent: ${s.reason.replace(/[.\s]+$/, "")}${age ? ` (${age})` : ""}${s.title && s.title !== s.reason ? `: ${s.title}` : ""}`);
+          }
           return { companyId: r.id, name: r.name, website: r.website, category: r.category, city: r.city, facts: facts.map(clean).filter((f): f is string => !!f).slice(0, 6) };
         });
       },

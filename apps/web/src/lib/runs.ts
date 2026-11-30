@@ -1,3 +1,4 @@
+import { formatReasons, parseReasons } from "@climbos/leads/intent";
 import "server-only";
 import { audienceCountOf, audienceJson, checklistRecipe, currentOffer, recipeFor, type AdsOverview, type ConnectionProvider, type FeedbackItem, type FeedbackQuery, type LandingPageSummary, type DealSummary, type PlanContext, type PlanData, type PlanFacts, type Recipe } from "@climbos/runs";
 import { fillPlan } from "@climbos/runs/ai";
@@ -160,7 +161,15 @@ export function planData(supabase: Supabase, workspaceId: string, now = Date.now
       return ((data ?? []) as unknown as DealJoin[]).map((d) => toDeal(d, now));
     },
     async prospects(limit) {
-      const { data: rows } = await supabase.from("companies").select("id, name, website, fit_score, enriched_at").eq("workspace_id", workspaceId).order("fit_score", { ascending: false, nullsFirst: false }).limit(limit);
+      // Fit x intent first (intent_priority, 20261201000000_intent_signals.sql), then fit.
+      const { data: rows } = await supabase
+        .from("companies")
+        .select("id, name, website, fit_score, enriched_at, intent_score, intent_reasons")
+        .eq("workspace_id", workspaceId)
+        .order("intent_priority", { ascending: false })
+        .order("fit_score", { ascending: false, nullsFirst: false })
+        .limit(limit);
+      const now = new Date();
       const ids = (rows ?? []).map((r) => r.id as string);
       if (!ids.length) return [];
       const [{ data: deals }, { data: people }] = await Promise.all([
@@ -183,6 +192,8 @@ export function planData(supabase: Supabase, workspaceId: string, now = Date.now
         stage: stage.get(r.id as string) ?? null,
         enriched: !!r.enriched_at,
         contactsWithEmail: withEmail.get(r.id as string) ?? 0,
+        intentScore: (r.intent_score as number | null) ?? null,
+        intentReasons: formatReasons(parseReasons(r.intent_reasons), now) || null,
       }));
     },
   };

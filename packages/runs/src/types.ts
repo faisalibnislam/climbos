@@ -199,6 +199,10 @@ export type ProspectSummary = {
   enriched: boolean;
   /** People with a usable work email. */
   contactsWithEmail: number;
+  /** Buying intent, 0..100 (null: no signals). Optional so older stored runs still read. */
+  intentScore?: number | null;
+  /** Why, in one line: "Raised $5M 12 days ago · Hiring 3 sales roles". */
+  intentReasons?: string | null;
 };
 
 /** Read-only lookups a recipe may make while planning (the web implements them with the member's own session). */
@@ -403,6 +407,8 @@ export type CompanySummary = {
   category: string | null;
   city: string | null;
   fitScore: number | null;
+  /** Buying intent, 0..100 (null: no signals). */
+  intentScore?: number | null;
   enriched: boolean;
   /** Has a phone, an email or a website (enrichment adds the rest). */
   hasDetails: boolean;

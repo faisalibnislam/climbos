@@ -3,6 +3,7 @@
 // the existing lead search, add_companies, lists, enrichment, scoring,
 // import and merge code through RunServices.
 
+import { priorityScore } from "@climbos/leads/intent";
 import { z } from "zod";
 import type { Company } from "@climbos/leads";
 import { scoreLead, type ScoreProfile } from "@climbos/leads/score";
@@ -164,9 +165,10 @@ export const enrich = defineAction({
     const r = await ctx.services.leads.enrich(pick, (done, total) => ctx.progress(`${done} of ${total} done`, (done / Math.max(1, total)) * 90));
     ctx.progress("re-scoring", 95);
     await ctx.services.leads.rescore(pick);
-    // Rank again by the new fit scores, keeping companies that weren't enriched in their place after.
+    // Rank again by fit x intent with the new fit scores (buying signals count, see
+    // @climbos/leads/intent), keeping companies that weren't enriched in their place after.
     const rows = await ctx.services.leads.companies(companyIds);
-    const score = new Map(rows.map((c) => [c.id, c.fitScore ?? -1]));
+    const score = new Map(rows.map((c) => [c.id, c.fitScore === null && (c.intentScore ?? null) === null ? -1 : priorityScore((c.intentScore ?? null) === null ? null : c.intentScore! / 100, c.fitScore)]));
     const ranked = [...companyIds].sort((a, b) => (score.get(b) ?? -1) - (score.get(a) ?? -1));
     return {
       output: { companyIds: ranked },

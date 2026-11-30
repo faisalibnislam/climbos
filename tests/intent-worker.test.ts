@@ -11,6 +11,7 @@ import { createDatabase, type Database, type Queryable } from "../apps/worker/sr
 import { createLog } from "../apps/worker/src/log";
 import { makeWatchSignals } from "../apps/worker/src/tasks/watch-signals";
 import { makeIntentWatch, type IntentTarget } from "../apps/worker/src/tasks/intent-watch";
+import { playbookServices } from "../apps/worker/src/playbook-services";
 
 let db: PGlite;
 let owner: string;
@@ -160,5 +161,22 @@ describe("weekly register and news watch", () => {
     await task({}, ctx);
     expect(asked).toHaveLength(1);
     expect((await svc<{ error: string }>("select error from public.company_intent_checks where detector = 'sec' and error is not null"))[0]!.error).toMatch(/refused/);
+  });
+});
+
+describe("Make it happen sees intent", () => {
+  it("draft facts carry the real triggers (never our own engagement), and companies carry their intent", async () => {
+    const c = await addCompany("Trigger Co", null, { city: "Austin" });
+    await svc("insert into public.company_signals (workspace_id, company_id, kind, title, reason, strength, event_at, dedupe_key, source) values ($1, $2, 'expansion', 'New location registered in Round Rock, TX (NPI registry)', 'New location in Round Rock', 0.8, now(), 'x1', 'npi')", [ws, c]);
+    await svc("insert into public.company_signals (workspace_id, company_id, kind, title, reason, strength, event_at, dedupe_key, source) values ($1, $2, 'engagement', 'Opened your pricing page', 'Opened your pricing page', 0.7, now(), 'x2', 'outreach')", [ws, c]);
+    const services = playbookServices(
+      { db: workerDb(), leads: {} as never, enrich: {} as never, drafts: {} as never, appUrl: "https://climbos.app" },
+      { workspaceId: ws, userId: owner, runId: "00000000-0000-0000-0000-000000000000", requestId: null },
+    );
+    const [facts] = await services.outreach.companyFacts([c]);
+    expect(facts!.facts).toContain("Recent: New location in Round Rock (today): New location registered in Round Rock, TX (NPI registry)");
+    expect(facts!.facts.join(" ")).not.toMatch(/pricing page/);
+    const [row] = await services.leads.companies([c]);
+    expect(row!.intentScore).toBe(100); // 0.8 + 0.35 x 0.7, clamped
   });
 });

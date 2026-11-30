@@ -260,6 +260,23 @@ describe("personal-outreach-to-best-fit", () => {
     expect(r.state.steps[2]!.summary).toBe("Drafted 2 personal emails; they wait in Approvals.");
   });
 
+  it("ranks by fit and buying intent, and shows why", async () => {
+    const { world, data } = fakeWorld();
+    const add = (name: string, fitScore: number, intentScore: number | null, intentReasons: string | null = null) => {
+      const id = fakeId();
+      world.companies.set(id, { id, name, domain: null, website: null, category: null, city: null, fitScore, intentScore, intentReasons, enriched: false });
+    };
+    add("Cold fit", 80, null);
+    add("Hot fit", 60, 95, "Raised $5M 12 days ago");
+    add("Warm fit", 70, 40);
+    const plan = await planRun(recipe, ctxOf(data), async () => ({ angle: "x" }));
+    expect(plan.params.prospects.map((p: { name: string }) => p.name)).toEqual(["Hot fit", "Warm fit", "Cold fit"]);
+    const rows = recipe.inputs(plan.params, {} as never, []).find((i) => i.key === "include") as { rows: { label: string; detail: string }[] };
+    expect(rows.rows[0]!.detail).toBe("fit 60 · intent 95 · no email yet · Raised $5M 12 days ago");
+    // Stored runs from before intent still read.
+    expect(recipe.params.parse({ ...plan.params, prospects: plan.params.prospects.map(({ intentScore: _i, intentReasons: _r, ...p }: Record<string, unknown>) => p) }).prospects[0].intentScore).toBeNull();
+  });
+
   it("falls back to template emails when AI drafts fail, and says so", async () => {
     const { world, services, store } = fakeWorld({ drafting: "credits" });
     const id = fakeId();
