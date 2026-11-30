@@ -1,17 +1,17 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Logo, Pill, Tooltip } from "@/components/ui";
+import { Logo, PageSkeleton, Pill, Skeleton, Tooltip } from "@/components/ui";
 import { IconLogout } from "@/components/icons";
 import { currentUser } from "@/lib/supabase/server";
 import { adminRole } from "@/lib/admin";
 import { cap } from "./format";
 import { AdminGate } from "./gate";
 import { AdminNav, AdminNavBar } from "./nav";
-import { PageSkeleton } from "./shell";
 
 export const metadata: Metadata = { title: { default: "Admin", template: "%s · Admin · climbOS" }, robots: { index: false } };
 
 // Staff console shell: the same grey sidebar and inset white panel as the app.
+// Below 640px the panel goes full-bleed (no inset, corners or border), as in the app.
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-1 bg-shell">
@@ -29,8 +29,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <Account />
         </Suspense>
       </aside>
-      <div className="flex min-w-0 flex-1 flex-col p-2 md:pl-0">
-        <main className="flex min-h-full flex-1 flex-col rounded-xl border border-line bg-surface shadow-xs">
+      <div className="flex min-w-0 flex-1 flex-col sm:p-2 md:pl-0">
+        <main className="flex min-h-full min-w-0 flex-1 flex-col bg-surface sm:rounded-panel sm:border sm:border-line sm:shadow-xs">
           <Suspense fallback={null}>
             <StaffOnly>
               <AdminNavBar />
@@ -53,17 +53,17 @@ async function Account() {
   const [user, role] = await Promise.all([currentUser(), adminRole()]);
   if (!user) return null;
   return (
-    <div className="mt-auto flex items-center gap-2 rounded-md px-1.5 py-1">
-      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-lime text-[11px] font-semibold text-lime-ink">
+    <div className="mt-auto flex items-center gap-2 rounded-control px-1.5 py-1">
+      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-lime text-caption font-semibold text-lime-ink">
         {(user.email ?? "?").slice(0, 1).toUpperCase()}
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[13px] text-fg-2">{user.email}</span>
-        {role ? <span className="text-[11px] text-fg-2">{cap(role)}</span> : null}
+        <span className="truncate text-ui text-fg">{user.email}</span>
+        {role ? <span className="text-meta text-fg-2">{cap(role)}</span> : null}
       </span>
       <form action="/auth/sign-out" method="post">
         <Tooltip content="Sign out">
-          <button type="submit" aria-label="Sign out" className="grid size-7 place-items-center rounded-md text-fg-3 hover:bg-hover hover:text-fg">
+          <button type="submit" aria-label="Sign out" className="grid size-8 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg">
             <IconLogout />
           </button>
         </Tooltip>
@@ -76,7 +76,7 @@ function NavSkeleton() {
   return (
     <div className="flex flex-col gap-1" aria-hidden="true">
       {[0, 1, 2, 3, 4, 5, 6].map((i) => (
-        <div key={i} className="h-8 skeleton motion-loop rounded-md bg-hover" />
+        <Skeleton key={i} className="h-8 rounded-control" />
       ))}
     </div>
   );

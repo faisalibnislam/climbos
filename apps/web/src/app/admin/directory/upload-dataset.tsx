@@ -122,7 +122,7 @@ export function UploadDataset() {
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-1.5 sm:col-span-2">
-          <p className="text-[13px] font-medium text-fg">CSV file</p>
+          <p className="text-ui font-medium text-fg">CSV file</p>
           <FileDrop
             key={fileKey}
             accept=".csv,.tsv,.txt,text/csv"
@@ -147,12 +147,12 @@ export function UploadDataset() {
 
       {picked ? (
         <div className="flex flex-col gap-2">
-          <p className="text-xs font-medium text-fg-2">
+          <p className="text-meta font-medium text-fg-2">
             Columns in {picked.file.name} ({(picked.file.size / 1_000_000).toFixed(1)} MB). Columns left as &quot;Keep as extra&quot; are stored with each person.
           </p>
-          <div className="overflow-x-auto rounded-md border border-line">
-            <table className="w-full text-[13px]">
-              <thead className="bg-surface-2 text-left text-xs text-fg-3">
+          <div className="overflow-x-auto rounded-control border border-line">
+            <table className="w-full text-ui">
+              <thead className="bg-surface-2 text-left text-meta text-fg-2">
                 <tr>
                   <th className="px-3 py-2 font-medium">Column</th>
                   <th className="px-3 py-2 font-medium">First row</th>
@@ -179,7 +179,7 @@ export function UploadDataset() {
               </tbody>
             </table>
           </div>
-          <label className="flex items-start gap-2 text-[13px] text-fg-2">
+          <label className="flex items-start gap-2 text-ui text-fg-2">
             <Checkbox checked={keepBlocked} onCheckedChange={setKeepBlocked} className="mt-0.5" disabled={busy} />
             <span>
               Keep people in the EU, EEA, UK or Switzerland, marked as blocked (never shown to customers). Untick to leave them out of the
@@ -190,7 +190,7 @@ export function UploadDataset() {
       ) : null}
 
       <ErrorText>{error}</ErrorText>
-      {ok ? <p role="status" className="text-xs text-sage">{ok}</p> : null}
+      {ok ? <p role="status" className="text-meta text-sage">{ok}</p> : null}
       <div className="flex items-center gap-3">
         <Button type="button" onClick={() => void submit()} disabled={!picked || busy || !name.trim()}>
           {busy ? (progress !== null && progress < 100 ? `Uploading… ${progress}%` : "Starting the import…") : "Upload and import"}

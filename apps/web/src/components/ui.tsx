@@ -5,7 +5,7 @@ import { Spinner } from "./ui/spinner";
 
 export { Logo } from "./logo";
 
-export { buttonClass, inputClass, textareaClass, segmentListClass, segmentItemClass, segmentActiveClass } from "./ui/styles";
+export { buttonClass, inputClass, inputLgClass, textareaClass, segmentListClass, segmentItemClass, segmentActiveClass } from "./ui/styles";
 type Variant = ButtonVariant;
 type Size = ControlSize;
 
@@ -140,7 +140,8 @@ export { ConfirmDialog } from "./ui/confirm-dialog";
 export { toast, ToastProvider } from "./ui/toast";
 export { Tooltip, TooltipProvider } from "./ui/tooltip";
 export { Disclosure } from "./ui/disclosure";
-export { Tabs, LinkTabs } from "./ui/tabs";
+export { Tabs } from "./ui/tabs";
+export { LinkTabs } from "./ui/link-tabs";
 export { Segmented, SegmentedLinks, type SegmentedOption } from "./ui/segmented";
 export { Spinner } from "./ui/spinner";
 // Page patterns (DESIGN.md Components): header, body, sections, stats, empty and loading states.

@@ -1,93 +1,116 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Card, Field, Pill, inputClass, textareaClass } from "@/components/ui";
-import { getSettings } from "@/lib/admin";
+import { Field, PageHeader, PageSkeleton, Section, inputClass } from "@/components/ui";
+import { getSettings, type PlatformSetting } from "@/lib/admin";
+import { PLANS } from "@/lib/plans";
 import { saveSetting } from "@/app/admin-actions";
-import { SendingLimitsForm } from "./limits-form";
 import { ActionForm } from "../action-form";
 import { when } from "../format";
 import { isOwner } from "../gate";
-import { LoadError, PageHeader, PageSkeleton } from "../shell";
+import { SendingLimitsForm } from "./limits-form";
+import { BooleanSetting, EmailListSetting, NumberSetting, PlanNumbersSetting, SettingRow } from "./setting-fields";
 
 export const metadata: Metadata = { title: "Settings" };
 
-// Friendly names for known settings. The key stays visible, small, for support.
-const LABELS: Record<string, { label: string; description: string }> = {
-  bootstrap_admin_emails: { label: "First admin emails", description: "Emails that may claim the first owner seat while there are no admins." },
-  web_search_monthly_cap: { label: "Web searches a month", description: "LinkedIn lookups by web search each workspace may run per month (needs a Serper or Brave Search key under API keys)." },
-  signups_open: { label: "New sign-ups", description: "true lets anyone sign up. false (invite-only): only people invited to a workspace, approved demo requests and allowed emails (Demo requests page)." },
-  monthly_credits: { label: "Monthly credits per plan", description: "Credits each plan gets every month." },
+// Plain names and one line of help for the settings staff know. The raw key
+// stays visible, small, for support.
+const KNOWN: Record<string, { label: string; description: string; group: "access" | "allowances" | "admins" }> = {
+  signups_open: { label: "Anyone can sign up", description: "Off keeps climbOS invite-only: invitees, approved demo requests and allowed emails only.", group: "access" },
+  outreach_managed_enabled: { label: "Managed outreach sending", description: "Stays off until the legal review. Customers send from their own Gmail or Outlook.", group: "access" },
+  monthly_credits: { label: "Monthly credits per plan", description: "Credits each plan gets every month.", group: "allowances" },
+  web_search_monthly_cap: { label: "Web searches a month", description: "LinkedIn lookups by web search per workspace each month (needs a Serper or Brave Search key).", group: "allowances" },
+  bootstrap_admin_emails: { label: "First admin emails", description: "Emails that may claim the first owner seat while there are no admins.", group: "admins" },
 };
 
-// These are edited in the Sending limits card (and the Directory page), so they aren't listed twice.
-const LIMIT_KEYS = new Set([
-  "journey_daily_cap", "outreach_daily_default", "outreach_daily_max", "quiet_hours_default",
-  "directory_enabled", "directory_monthly_reveal_cap",
-]);
+// Edited in the Sending limits card (and on the Directory page), so not listed twice.
+const ELSEWHERE = new Set(["journey_daily_cap", "outreach_daily_default", "outreach_daily_max", "quiet_hours_default", "directory_enabled", "directory_monthly_reveal_cap"]);
+
+const MANAGED_ON = {
+  title: "Turn on managed outreach sending?",
+  body: "The owner keeps this off until a lawyer has reviewed it. Only switch it on once that review is done.",
+  confirmLabel: "Turn on",
+  destructive: true,
+};
 
 export default function AdminSettings() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
-      <SettingsContent />
-    </Suspense>
+    <>
+      <PageHeader title="Settings" description="Switches and limits for the whole platform." />
+      <Suspense fallback={<PageSkeleton tiles={0} rows={6} />}>
+        <SettingsContent />
+      </Suspense>
+    </>
+  );
+}
+
+const changedLine = (s: PlatformSetting) => `Changed ${when(s.updated_at)}${s.updated_by_email ? ` by ${s.updated_by_email}` : ""}`;
+const isNumberMap = (v: unknown): v is Record<string, number> =>
+  Boolean(v) && typeof v === "object" && !Array.isArray(v) && Object.values(v as object).every((x) => typeof x === "number");
+const isStringList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
+
+/** The typed editor for one setting, or null when it has no typed editor (shown as JSON instead). */
+function editorFor(s: PlatformSetting, owner: boolean) {
+  const label = KNOWN[s.key]?.label ?? s.key;
+  if (typeof s.value === "boolean") {
+    return <BooleanSetting settingKey={s.key} value={s.value} label={label} disabled={!owner} confirmOn={s.key === "outreach_managed_enabled" ? MANAGED_ON : undefined} />;
+  }
+  if (typeof s.value === "number" && Number.isInteger(s.value)) return <NumberSetting settingKey={s.key} value={s.value} label={label} disabled={!owner} />;
+  if (s.key === "monthly_credits" && isNumberMap(s.value)) {
+    return <PlanNumbersSetting settingKey={s.key} value={s.value} plans={PLANS.map((p) => ({ id: p.id, name: p.name }))} disabled={!owner} />;
+  }
+  if (s.key === "bootstrap_admin_emails" && isStringList(s.value)) return <EmailListSetting settingKey={s.key} value={s.value} disabled={!owner} />;
+  return null;
+}
+
+function Rows({ settings, owner }: { settings: PlatformSetting[]; owner: boolean }) {
+  return (
+    <div className="flex flex-col divide-y divide-line">
+      {settings.map((s) => {
+        const known = KNOWN[s.key];
+        const editor = editorFor(s, owner);
+        const inline = typeof s.value === "boolean" || typeof s.value === "number";
+        return (
+          <SettingRow
+            key={s.key}
+            settingKey={s.key}
+            label={known?.label ?? s.key}
+            description={known?.description ?? (owner ? "No typed editor. Save a new value with Add a setting, under the same name." : "No typed editor.")}
+            changed={changedLine(s)}
+            control={inline ? editor : null}
+          >
+            {inline ? null : editor ?? <pre className="overflow-x-auto rounded-chip bg-surface-2 p-3 font-mono text-code text-fg-2">{JSON.stringify(s.value, null, 2)}</pre>}
+          </SettingRow>
+        );
+      })}
+    </div>
   );
 }
 
 async function SettingsContent() {
-  let settings;
-  try {
-    settings = await getSettings();
-  } catch (e) {
-    return <LoadError message={(e as Error).message} />;
-  }
-  const owner = await isOwner();
+  // A failure throws to admin/error.tsx.
+  const [settings, owner] = await Promise.all([getSettings(), isOwner()]);
+  const listed = settings.filter((s) => !ELSEWHERE.has(s.key));
+  const group = (g: "access" | "allowances" | "admins") => listed.filter((s) => KNOWN[s.key]?.group === g);
+  const other = listed.filter((s) => !KNOWN[s.key]);
+  const groups = [
+    { id: "access", title: "Access and sending", rows: group("access") },
+    { id: "allowances", title: "Credits and allowances", rows: group("allowances") },
+    { id: "admins", title: "Admins", rows: group("admins") },
+    { id: "other", title: "Other settings", rows: other },
+  ].filter((g) => g.rows.length);
 
   return (
-    <>
-      <PageHeader title="Settings" subtitle="Switches and limits for the whole platform. Sending limits have their own card." />
-      <div className="grid items-start gap-6 p-6 lg:grid-cols-[1fr_340px]">
-        <div className="flex min-w-0 flex-col gap-3">
-          {settings.filter((s) => !LIMIT_KEYS.has(s.key)).map((s) => {
-            const known = LABELS[s.key];
-            const isBool = typeof s.value === "boolean";
-            return (
-              <Card key={s.key} className="flex flex-col gap-3 p-4 hover:border-line-2">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-[13px] font-medium">
-                      {known?.label ?? s.key}
-                      {known ? <span className="ml-2 font-mono text-[11px] font-normal text-fg-2">{s.key}</span> : null}
-                    </p>
-                    {known ? <p className="text-xs text-fg-2">{known.description}</p> : null}
-                  </div>
-                  <p className="text-xs text-fg-2">
-                    {s.updated_by_email ? `Changed by ${s.updated_by_email}, ` : ""}{when(s.updated_at)}
-                  </p>
-                </div>
-                {isBool ? (
-                  <div className="flex items-center justify-between gap-3">
-                    {s.value ? <Pill tone="good">On</Pill> : <Pill>Off</Pill>}
-                    {owner ? (
-                      <ActionForm action={saveSetting} inline size="sm" variant="secondary" submit={s.value ? "Turn off" : "Turn on"} pending="Saving…">
-                        <input type="hidden" name="key" value={s.key} />
-                        <input type="hidden" name="value" value={s.value ? "false" : "true"} />
-                      </ActionForm>
-                    ) : null}
-                  </div>
-                ) : owner ? (
-                  <ActionForm action={saveSetting} variant="secondary" size="sm" submit="Save" pending="Saving…" className="[&>button]:self-end">
-                    <input type="hidden" name="key" value={s.key} />
-                    <textarea name="value" defaultValue={JSON.stringify(s.value, null, 2)} spellCheck={false} className={`${textareaClass} font-mono text-xs`} rows={Math.min(12, JSON.stringify(s.value, null, 2).split("\n").length + 1)} />
-                  </ActionForm>
-                ) : (
-                  <pre className="overflow-x-auto rounded-md bg-surface-2 p-3 font-mono text-xs text-fg-2">{JSON.stringify(s.value, null, 2)}</pre>
-                )}
-              </Card>
-            );
-          })}
-        </div>
-        {owner ? (
-          <div className="flex flex-col gap-4">
+    <div className="grid items-start gap-section p-gutter lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="flex min-w-0 flex-col gap-section">
+        {owner ? null : <p className="text-ui text-fg-2">Only platform owners can change settings.</p>}
+        {groups.map((g) => (
+          <Section key={g.id} title={g.title} card flush>
+            <Rows settings={g.rows} owner={owner} />
+          </Section>
+        ))}
+      </div>
+      {owner ? (
+        <div className="flex flex-col gap-3">
           <SendingLimitsForm
             limits={{
               journeyDailyCap: numberSetting(settings, "journey_daily_cap", 50),
@@ -96,26 +119,19 @@ async function SettingsContent() {
               quiet: quietSetting(settings),
             }}
           />
-          <Card className="p-4">
-            <p className="mb-1 text-[13px] font-medium">Add a setting</p>
-            <p className="mb-3 text-xs text-fg-2">Saving an existing name replaces its value.</p>
-            <ActionForm action={saveSetting} submit="Save setting" pending="Saving…">
+          <Section title="Add a setting" description="For a new key. Saving an existing name replaces its value." card>
+            <ActionForm action={saveSetting} submit="Save setting" pending="Saving…" variant="secondary">
               <Field label="Name" hint="Lowercase letters, numbers and underscores.">
                 <input name="key" required pattern="[a-z][a-z0-9_]{0,62}" placeholder="max_seats_per_plan" className={`${inputClass} font-mono`} />
               </Field>
-              <Field label="Value" hint='Written as JSON: a number, true or false, "text" in quotes, or an object.'>
-                <textarea name="value" required placeholder='{"pro": 10}' spellCheck={false} className={`${textareaClass} font-mono text-xs`} />
+              <Field label="Value" hint='JSON: a number, true or false, "text" in quotes, or an object.'>
+                <input name="value" required placeholder='{"pro": 10}' spellCheck={false} autoComplete="off" className={`${inputClass} font-mono`} />
               </Field>
             </ActionForm>
-          </Card>
-          </div>
-        ) : (
-          <Card className="p-4">
-            <p className="text-[13px] text-fg-2">Only platform owners can change settings.</p>
-          </Card>
-        )}
-      </div>
-    </>
+          </Section>
+        </div>
+      ) : null}
+    </div>
   );
 }
 

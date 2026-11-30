@@ -1,0 +1,139 @@
+/*
+  The Puck editor in climbOS colours (DESIGN.md LP-2): Inter at the app's ui
+  size, chip and control corners (never pills), lime for the one primary
+  action and for selection, sage for focus and links, and sentence-case
+  group labels. Puck keeps its own tokens in @layer puck-tokens on :root, so
+  these plain :root values win. They are --puck-* names only (plus Puck's own
+  hashed class names), so nothing else in the app changes, and they reach the
+  preview iframe, which Puck fills with the page's styles. Colours come from
+  the app tokens, so the editor follows light and dark mode.
+*/
+:root {
+  --puck-font-family: var(--font-sans);
+  --puck-letter-spacing-heading: 0;
+  --puck-letter-spacing-ui: 0;
+  --puck-font-size-xxxs: 12px;
+  --puck-font-size-xxs: 13px;
+
+  /* Neutrals */
+  --puck-color-text: var(--fg);
+  --puck-color-text-secondary: var(--fg-2);
+  --puck-color-text-muted: var(--fg-2);
+  --puck-color-text-subtle: var(--fg-3);
+  --puck-color-text-disabled: var(--fg-3);
+  --puck-color-text-inverse: var(--surface);
+  --puck-color-surface: var(--surface);
+  --puck-color-surface-muted: var(--surface-2);
+  --puck-color-surface-subtle: var(--surface-2);
+  --puck-color-surface-inverse: var(--fg);
+  --puck-color-border: var(--line-2);
+  --puck-color-border-hover: var(--line-3);
+  --puck-color-border-muted: var(--line);
+  --puck-color-border-inverse: var(--line-3);
+  --puck-color-bg-disabled: var(--hover);
+  --puck-color-overlay-backdrop: var(--scrim, rgb(22 24 21 / 0.32));
+  --puck-canvas-color-bg: var(--shell);
+  --puck-canvas-preview-color-bg: var(--shell);
+
+  /* Interactive: sage text, hover washes, lime for selection. No Puck blue anywhere. */
+  --puck-color-interactive: var(--sage);
+  --puck-color-interactive-hover: var(--fg);
+  --puck-color-interactive-active: var(--fg);
+  --puck-color-interactive-subtle: var(--press);
+  --puck-color-interactive-soft: var(--hover);
+  --puck-color-interactive-soft-hover: var(--hover);
+  --puck-color-interactive-neutral-hover: var(--hover);
+  --puck-color-interactive-inverse-hover: var(--lime);
+  --puck-color-interactive-inverse-active: var(--lime-hover);
+  --puck-color-focus-ring: var(--sage);
+  --puck-color-selection-bg: color-mix(in srgb, var(--lime) 16%, transparent);
+  --puck-color-selection-border: var(--leaf);
+  --puck-color-line-placeholder: var(--leaf);
+  --puck-color-highlight: var(--lime);
+  /* A few Puck rules use the blue scale directly (drop placeholders, drag outlines). */
+  --puck-color-azure-01: var(--pine);
+  --puck-color-azure-02: var(--pine);
+  --puck-color-azure-03: var(--sage);
+  --puck-color-azure-04: var(--sage);
+  --puck-color-azure-05: var(--sage);
+  --puck-color-azure-06: var(--leaf);
+  --puck-color-azure-07: var(--leaf);
+  --puck-color-azure-08: var(--leaf);
+  --puck-color-azure-09: var(--lime);
+  --puck-color-azure-10: var(--lime-soft);
+  --puck-color-azure-11: var(--lime-soft);
+  --puck-color-azure-12: var(--lime-soft);
+
+  /* Corners: 12px at most, and no pills. */
+  --puck-radius-xs: 4px;
+  --puck-radius-s: 4px;
+  --puck-radius-m: var(--radius-chip, 6px);
+  --puck-radius-l: var(--radius-control, 8px);
+  --puck-radius-pill: var(--radius-chip, 6px);
+
+  /* Buttons */
+  --puck-button-radius: var(--radius-control, 8px);
+  --puck-button-primary-color-bg: var(--lime);
+  --puck-button-primary-color-bg-hover: var(--lime-hover);
+  --puck-button-primary-color-bg-active: var(--lime-hover);
+  --puck-button-primary-color-border: transparent;
+  --puck-button-primary-color-text: var(--lime-ink);
+  --puck-button-secondary-color-bg: var(--surface);
+  --puck-button-secondary-color-bg-hover: var(--hover);
+  --puck-button-secondary-color-bg-active: var(--press);
+  --puck-button-secondary-color-border: var(--line-2);
+  --puck-button-secondary-color-text: var(--fg);
+  --puck-button-medium-font-size: 13px;
+  --puck-button-medium-font-weight: 500;
+
+  /* The block list */
+  --puck-drawer-category-color-text: var(--fg-2);
+  --puck-drawer-category-color-text-hover: var(--fg);
+  --puck-drawer-category-color-bg-hover: var(--hover);
+  --puck-drawer-category-color-bg-active: var(--press);
+  --puck-drawer-category-font-size: 12px;
+  --puck-drawer-item-radius: var(--radius-chip, 6px);
+  --puck-drawer-item-color-bg: var(--surface);
+  --puck-drawer-item-color-bg-hover: var(--hover);
+  --puck-drawer-item-color-border: var(--line-2);
+  --puck-drawer-item-color-text: var(--fg);
+  --puck-drawer-item-color-text-hover: var(--fg);
+  --puck-drawer-item-font-size: 13px;
+
+  /* Fields */
+  --puck-field-radius: var(--radius-control, 8px);
+  --puck-field-font-size: 13px;
+  --puck-field-color-bg: var(--surface);
+  --puck-field-color-bg-hover: var(--surface);
+  --puck-field-color-bg-active: var(--surface);
+  --puck-field-color-bg-disabled: var(--surface-2);
+  --puck-field-color-border: var(--line-2);
+  --puck-field-color-border-hover: var(--line-3);
+  --puck-field-color-border-focus: var(--sage);
+  --puck-field-color-border-disabled: var(--line);
+  --puck-field-color-text: var(--fg);
+  --puck-field-color-text-hover: var(--fg);
+  --puck-field-color-text-disabled: var(--fg-3);
+  --puck-field-label-color-text: var(--fg);
+  --puck-field-label-color-icon: var(--fg-3);
+  --puck-field-checkbox-color-bg: var(--lime);
+  --puck-field-checkbox-color-check: var(--lime-ink);
+
+  /* The bar over a selected block */
+  --puck-actionbar-color-bg: var(--fg);
+  --puck-actionbar-color-text: var(--surface);
+  --puck-actionbar-radius: var(--radius-chip, 6px);
+}
+
+/* Sentence case for the block groups ("Sections", not "SECTIONS"). */
+[class*="_ComponentList-title_"] {
+  text-transform: none;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+/* The header title in the app's title size. */
+[class*="_PuckHeader-title_"] {
+  font-size: 14px;
+  font-weight: 600;
+}

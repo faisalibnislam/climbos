@@ -1,8 +1,6 @@
 // Pieces shared by the plan list and the plan item page.
 
-import { setPlanItemStatus } from "@/app/audit-actions";
-import { Button, Pill, Tooltip } from "@/components/ui";
-import { IconCheck } from "@/components/icons";
+import { Pill, Tooltip } from "@/components/ui";
 import type { HowToOutput } from "@/app/ai-actions";
 import { AiButton, type AiMode } from "../ai-button";
 
@@ -14,36 +12,22 @@ export type Item = {
   needs_approval?: boolean;
 };
 
+/** The plan_items columns the pages read (never select("*")). */
+export const PLAN_ITEM_COLUMNS = "id, audit_id, key, module, title, why, steps, evidence, effort, impact, confidence, cost_credits, status, rank, needs_approval";
+
 export const effortLabel = { low: "Quick", medium: "Some work", high: "Big job" };
+export const confidenceLabel = { low: "Less sure", medium: "Fairly sure", high: "Very likely" };
 export const fmt = (n: number, unit: string) => (unit === "%" ? `${n}%` : `${n.toLocaleString("en-GB")}`);
-export const impactText = (it: Pick<Item, "impact">) => `${it.impact.metric}: +${fmt(it.impact.low, it.impact.unit)}–${fmt(it.impact.high, it.impact.unit)}`;
+/** "Up to 0.8% more visits from search": the top of the likely range, in words. */
+export const impactText = (it: Pick<Item, "impact">) => `Up to ${fmt(it.impact.high, it.impact.unit)} more ${it.impact.metric}`;
 
-export function StatusPill({ status }: { status: Item["status"] }) {
-  if (status === "accepted") return <Pill tone="good">On the list</Pill>;
-  if (status === "done") return <Pill tone="good">Done</Pill>;
-  if (status === "dismissed") return <Pill>Not now</Pill>;
-  return null;
-}
-
-export function StatusButton({ id, status, label, primary }: { id: string; status: string; label: string; primary?: boolean }) {
+/** Effort and confidence as tags, after the impact line. */
+export function PlanTags({ item }: { item: Pick<Item, "effort" | "confidence"> }) {
   return (
-    <form action={setPlanItemStatus}>
-      <input type="hidden" name="id" value={id} />
-      <input type="hidden" name="status" value={status} />
-      <Button size="sm" variant={primary ? "primary" : "secondary"} type="submit">
-        {primary ? <IconCheck /> : null} {label}
-      </Button>
-    </form>
-  );
-}
-
-/** Add to list / mark done, and not now / restore. */
-export function StatusActions({ item }: { item: Pick<Item, "id" | "status"> }) {
-  return (
-    <div className="flex gap-1.5">
-      {item.status !== "accepted" ? <StatusButton id={item.id} status="accepted" label="Add to my list" primary /> : <StatusButton id={item.id} status="done" label="Mark done" primary />}
-      {item.status !== "dismissed" ? <StatusButton id={item.id} status="dismissed" label="Not now" /> : <StatusButton id={item.id} status="suggested" label="Restore" />}
-    </div>
+    <>
+      <Pill>{effortLabel[item.effort]}</Pill>
+      <Pill tone={item.confidence === "high" ? "good" : "neutral"}>{confidenceLabel[item.confidence]}</Pill>
+    </>
   );
 }
 
@@ -51,14 +35,15 @@ export function StatusActions({ item }: { item: Pick<Item, "id" | "status"> }) {
 export function HowTo({ slug, item, howTo, mode, canEdit }: { slug: string; item: Pick<Item, "id">; howTo: HowToOutput | undefined; mode: AiMode; canEdit: boolean }) {
   if (howTo) {
     return (
-      <div className="flex flex-col gap-1.5 rounded-md border border-line bg-surface-2 p-3">
-        <p className="text-xs font-medium">How to do it</p>
-        <ol className="list-decimal pl-4 text-[13px] text-fg-2">{howTo.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
-        <p className="text-[11px] text-fg-2">Written by AI from this item and its evidence only. Check before acting.</p>
+      <div className="flex flex-col gap-1.5 rounded-chip bg-surface-2 p-3">
+        <p className="text-ui font-medium">How to do it</p>
+        <ol className="list-decimal pl-4 text-ui text-fg-2">{howTo.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+        <p className="text-meta text-fg-2">Written by AI from this item and its evidence only. Check before acting.</p>
       </div>
     );
   }
-  return canEdit ? <AiButton slug={slug} feature="plan_howto" mode={mode} fields={{ item: item.id }} pendingLabel="Writing steps…" /> : null;
+  // While AI is off the page shows one "coming soon" note, not one per item.
+  return canEdit && mode !== "off" ? <AiButton slug={slug} feature="plan_howto" mode={mode} fields={{ item: item.id }} pendingLabel="Writing steps…" /> : null;
 }
 
 /** Evidence as compact chips (page lists in the tooltip). */

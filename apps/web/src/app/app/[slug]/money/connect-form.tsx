@@ -16,7 +16,8 @@ const DISCONNECT: ConfirmOptions = {
   destructive: true,
 };
 
-export function SyncControls({ slug, id, canSync = true }: { slug: string; id: string; canSync?: boolean }) {
+/** Sync and disconnect for one source. `primary` makes Sync the lime action (before the first sync). */
+export function SyncControls({ slug, id, canSync = true, primary = false }: { slug: string; id: string; canSync?: boolean; primary?: boolean }) {
   const { state, pending: submitting, form } = useActionForm<SyncState>(syncCommerce);
   const remove = useActionForm<FormState>(disconnectCommerce, { confirm: DISCONNECT });
   // With the worker on, the action returns a job request; follow it until the sync finishes.
@@ -28,13 +29,13 @@ export function SyncControls({ slug, id, canSync = true }: { slug: string; id: s
         <form {...form}>
           <input type="hidden" name="slug" value={slug} />
           <input type="hidden" name="id" value={id} />
-          <SubmitButton pending={syncing} pendingLabel="Syncing…">Sync last 12 months</SubmitButton>
+          <SubmitButton variant={primary ? "primary" : "secondary"} size="sm" pending={syncing} pendingLabel="Syncing…">{primary ? "Sync last 12 months" : "Sync now"}</SubmitButton>
         </form>
       ) : null}
       <form {...remove.form}>
         <input type="hidden" name="slug" value={slug} />
         <input type="hidden" name="id" value={id} />
-        <SubmitButton variant="ghost" disabled={syncing}>Disconnect</SubmitButton>
+        <SubmitButton variant="ghost" size="sm" disabled={syncing}>Disconnect</SubmitButton>
       </form>
       {synced.waiting ? (
         <div className="basis-full sm:max-w-md">

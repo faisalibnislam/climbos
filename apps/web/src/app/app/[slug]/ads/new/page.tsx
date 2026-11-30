@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
-import { ButtonLink } from "@/components/ui";
+import { PageBody } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { AccountOption } from "@/lib/ads";
@@ -33,10 +33,14 @@ async function NewContent({ params }: Props) {
   if (!accounts?.length) redirect(`/app/${slug}/ads/accounts`);
   return (
     <>
-      <PageHeader title="New ad campaign" subtitle="Build it here. The owner approves the budget, dates, audience and ads before anything runs." actions={<ButtonLink href={`/app/${slug}/ads`} variant="secondary">Back to ads</ButtonLink>} />
-      <div className="p-6">
+      <PageHeader
+        breadcrumb={[{ label: "Ads", href: `/app/${slug}/ads` }]}
+        title="New ad campaign"
+        description="Build it here. You approve the budget, dates, audience and ads before anything runs."
+      />
+      <PageBody width="dashboard">
         <CampaignBuilder slug={slug} accounts={accounts as AccountOption[]} monthlyCap={cap ? { minor: Number(cap.monthly_cap_minor), currency: String(cap.currency) } : null} />
-      </div>
+      </PageBody>
     </>
   );
 }

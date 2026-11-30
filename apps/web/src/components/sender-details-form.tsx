@@ -18,9 +18,9 @@ export function SenderDetailsForm({
   initial: { sender_name: string; postal_address: string; time_zone: string };
 }) {
   const { state, form } = useActionForm<FormState>(saveSenderDetails);
-  if (state?.ok) return <p className="mt-3 rounded-md bg-lime-soft px-3 py-2 text-[13px] text-sage">{state.ok}</p>;
+  if (state?.ok) return <p role="status" className="mt-2 rounded-control bg-lime-soft px-3 py-2 text-ui text-sage">{state.ok}</p>;
   return (
-    <form {...form} className="mt-3 grid gap-3 sm:grid-cols-2">
+    <form {...form} className="mt-3 grid gap-4 sm:grid-cols-2">
       <input type="hidden" name="slug" value={slug} />
       <Field label="Sender name" hint={`Leave empty to use ${businessName}.`}>
         <input name="sender_name" maxLength={120} defaultValue={initial.sender_name} placeholder={businessName} className={inputClass} />

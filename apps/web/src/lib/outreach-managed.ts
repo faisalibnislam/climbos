@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { platformSettings } from "@/lib/platform-cache";
 import { customerSending, type SendingLike } from "./outreach-sending";
 
 // Owner decision (2026-11-29): climbOS managed outreach sending is off. Customers
@@ -8,12 +8,10 @@ import { customerSending, type SendingLike } from "./outreach-sending";
 // outreach_managed_enabled (true/false) turns it back on; when it is missing or
 // can't be read, managed sending stays off.
 
+// Read through the platform cache (lib/platform-cache.ts): no database read per request.
 export const managedOutreachEnabled = cache(async (): Promise<boolean> => {
-  const admin = createAdminClient();
-  if (!admin) return false;
-  const { data, error } = await admin.from("platform_settings").select("value").eq("key", "outreach_managed_enabled").maybeSingle();
-  if (error || !data) return false;
-  return data.value === true || data.value === "true";
+  const value = (await platformSettings()).outreach_managed_enabled;
+  return value === true || value === "true";
 });
 
 /** The workspace's sending state as customers should see it. */

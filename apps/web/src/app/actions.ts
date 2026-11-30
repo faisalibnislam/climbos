@@ -11,6 +11,7 @@ import { pathWorkspace } from "@/lib/content-media";
 import { slugify, workspaceBySlug } from "@/lib/workspaces";
 import type { SaveResult } from "@/lib/autosave";
 import { withValues, type FormValues } from "@/lib/form-values";
+import { userMessage } from "@/lib/db-errors";
 
 /**
  * What a form action returns. `values` echoes what was typed when the action
@@ -224,21 +225,26 @@ export async function saveSenderDetails(_: FormState, fd: FormData): Promise<For
   return { ok: "Saved. Your emails will use these details." };
 }
 
-export async function decideApproval(fd: FormData): Promise<void> {
-  const supabase = await createClient();
+/**
+ * Approve or reject one approval (owners and editors; decide_approval checks
+ * the role). Returns the error in plain words, so the approval card can roll
+ * its optimistic state back and say why.
+ */
+export async function decideApproval(_: FormState, fd: FormData): Promise<FormState> {
   const id = text(fd, "id", 60);
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: "That approval doesn't exist any more." };
+  const approve = text(fd, "decision", 10) === "approve";
+  const supabase = await createClient();
   const [{ error }, { data: approval }] = await Promise.all([
-    supabase.rpc("decide_approval", {
-      approval_id: id,
-      approve: text(fd, "decision", 10) === "approve",
-      note: text(fd, "note", 500) || null,
-    }),
+    supabase.rpc("decide_approval", { approval_id: id, approve, note: text(fd, "note", 500) || null }),
     supabase.from("approvals").select("kind, workspaces(slug)").eq("id", id).maybeSingle(),
   ]);
+  if (error) return { error: userMessage(error, approve ? "We couldn't approve this. Try again." : "We couldn't reject this. Try again.") };
   // An approved page version goes live now, so the cached public page expires.
   const wsSlug = (approval?.workspaces as { slug?: string } | null)?.slug;
-  if (!error && approval?.kind === "page.publish" && wsSlug) expireLandingPages(wsSlug);
+  if (approve && approval?.kind === "page.publish" && wsSlug) expireLandingPages(wsSlug);
   refresh();
+  return { ok: approve ? "Approved." : "Rejected." };
 }
 
 export async function inviteMember(_: FormState, fd: FormData): Promise<FormState> {

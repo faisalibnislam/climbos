@@ -41,7 +41,8 @@ export function PageHeader({
   return (
     <header className={`flex flex-col ${tabs ? "" : "border-b border-line"}`}>
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 px-gutter pb-4 pt-6">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+        {/* basis-64: on a phone the actions wrap under the title instead of squeezing the description. */}
+        <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
           {breadcrumb?.length ? (
             <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-meta text-fg-2">
               {breadcrumb.map((b, i) => (
@@ -68,7 +69,7 @@ export function PageHeader({
             </Tooltip>
           ) : null}
         </div>
-        {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+        {actions ? <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
       </div>
       {tabs}
     </header>

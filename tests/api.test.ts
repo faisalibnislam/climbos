@@ -293,3 +293,49 @@ describe("webhooks", () => {
     expect(left).toBe(0);
   });
 });
+
+// One round trip per API request (migration 20261201012000).
+describe("authenticate_api_key", () => {
+  const auth = (key: string) =>
+    as(db, { role: "service_role" }, async (tx) =>
+      (await tx.query<{ key_id: string; workspace_id: string; workspace_slug: string; scopes: string[]; allowed: boolean; hits: number; max_hits: number; reset_at: string }>(
+        "select * from public.authenticate_api_key($1)",
+        [sha256(key)],
+      )).rows[0] ?? null,
+    );
+  const counters = (keyId: string) =>
+    as(db, { role: "service_role" }, async (tx) =>
+      Number((await tx.query<{ n: string }>("select coalesce(sum(hits), 0) as n from public.api_rate_counters where key_id = $1", [keyId])).rows[0].n),
+    );
+
+  it("resolves the key and counts the request in one call", async () => {
+    const k = await createKey(owner, ["read"]);
+    const first = await auth(k.key);
+    expect(first).toMatchObject({ key_id: k.id, workspace_id: ws, workspace_slug: "acme", scopes: ["read"], allowed: true, hits: 1, max_hits: 120 });
+    expect(new Date(first!.reset_at).getTime()).toBeGreaterThan(Date.now());
+    expect(await auth(k.key)).toMatchObject({ allowed: true, hits: 2 });
+    expect(await counters(k.id)).toBe(2);
+  });
+
+  it("says not allowed once the key is over its limit", async () => {
+    const k = await createKey(owner);
+    await as(db, { role: "service_role" }, (tx) => tx.query("update public.api_keys set rate_limit = 1 where id = $1", [k.id]));
+    expect(await auth(k.key)).toMatchObject({ allowed: true, hits: 1, max_hits: 1 });
+    expect(await auth(k.key)).toMatchObject({ allowed: false, hits: 2, max_hits: 1 });
+  });
+
+  it("returns nothing and counts nothing for unknown, revoked or malformed keys", async () => {
+    expect(await auth("cos_" + "0".repeat(64))).toBeNull();
+    const k = await createKey(owner);
+    await as(db, { userId: owner, role: "service_role" }, (tx) => tx.query("select public.revoke_api_key($1)", [k.id]));
+    expect(await auth(k.key)).toBeNull();
+    expect(await counters(k.id)).toBe(0);
+    const bad = await as(db, { role: "service_role" }, async (tx) => (await tx.query("select * from public.authenticate_api_key('not-a-hash')")).rows);
+    expect(bad).toEqual([]);
+  });
+
+  it("can't be called by signed-in users or anon", async () => {
+    await expect(as(db, { userId: owner }, (tx) => tx.query("select * from public.authenticate_api_key($1)", ["0".repeat(64)]))).rejects.toThrow(/permission denied/);
+    await expect(as(db, { role: "anon" }, (tx) => tx.query("select * from public.authenticate_api_key($1)", ["0".repeat(64)]))).rejects.toThrow(/permission denied/);
+  });
+});

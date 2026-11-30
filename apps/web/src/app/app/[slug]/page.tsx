@@ -1,17 +1,22 @@
-import Link from "next/link";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { notFound } from "next/navigation";
-import { ButtonLink, Card, PageBody, Pill, Skeleton, Stat, StatGrid } from "@/components/ui";
-import { IconArrowRight, IconCoins, IconGlobe, IconInbox, IconSpark, IconTarget } from "@/components/icons";
+import { ButtonLink, EmptyState, PageBody, PageHeader, PageSkeleton, Section, Skeleton, Stat, StatGrid } from "@/components/ui";
+import { IconCoins, IconGlobe, IconInbox, IconSpark } from "@/components/icons";
+import { loadApprovalCards, PENDING_COLUMNS, type ApprovalRow } from "@/lib/approvals";
 import { formatDate } from "@/lib/format";
-import { effortLabel } from "./plan/plan-item-parts";
+import { myProfile, myTimeZone } from "@/lib/me";
+import { must, mustCount, mustRows } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
-import { BUSINESS_MODELS, workspaceBySlug } from "@/lib/workspaces";
-import { PageHeader, PageSkeleton } from "./page-header";
+import type { Person } from "@/lib/user-settings";
+import { workspaceBySlug } from "@/lib/workspaces";
+import { DoThisNext, WaitingForYou } from "./overview-cards";
+import { effortLabel } from "./plan/plan-item-parts";
+import { RefreshWhileRunning } from "./plan/refresh-while-running";
+import { RunAuditForm } from "./plan/run-audit-form";
 import { ThisWeek } from "./this-week";
 import { HotThisWeek } from "./leads/intent/hot-this-week";
 
-// The weekly brief's AI action runs from this page.
+// The weekly brief's AI action and the first website check run from this page.
 export const maxDuration = 60;
 
 export default function Overview({ params }: { params: Promise<{ slug: string }> }) {
@@ -22,52 +27,95 @@ export default function Overview({ params }: { params: Promise<{ slug: string }>
   );
 }
 
+/** How many approval cards the Overview shows before "See all". */
+const WAITING_SHOWN = 2;
+
+type Audit = {
+  id: string;
+  status: string;
+  score: number | null;
+  finished_at: string | null;
+  plan_items: { id: string; title: string; why: string; effort: keyof typeof effortLabel; status: string; rank: number }[] | null;
+};
+
 async function OverviewContent({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const [{ data: profile }, { count: pending }, { data: balance }, { data: audits }] = await Promise.all([
-    supabase.from("business_profiles").select("website_url, business_model, goal").eq("workspace_id", ws.id).maybeSingle(),
-    supabase.from("approvals").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id).eq("status", "pending"),
+  const [profileRes, waitingRes, balanceRes, auditsRes, me, tz, membersRes] = await Promise.all([
+    supabase.from("business_profiles").select("website_url, goal").eq("workspace_id", ws.id).maybeSingle(),
+    supabase.from("approvals").select(PENDING_COLUMNS, { count: "exact" }).eq("workspace_id", ws.id).eq("status", "pending").order("created_at", { ascending: true }).limit(WAITING_SHOWN),
     supabase.rpc("credit_balance", { ws: ws.id }),
-    supabase.from("site_audits").select("id, status, score, finished_at").eq("workspace_id", ws.id).order("started_at", { ascending: false }).limit(5),
+    // The newest audits with their plan items, so the plan needs no second round.
+    supabase.from("site_audits").select("id, status, score, finished_at, plan_items(id, title, why, effort, status, rank)").eq("workspace_id", ws.id).order("started_at", { ascending: false }).limit(3),
+    myProfile(),
+    myTimeZone(),
+    supabase.rpc("workspace_member_profiles", { ws: ws.id }),
   ]);
-  const latest = audits?.[0] ?? null;
-  const lastDone = (audits ?? []).find((a) => a.status === "done") ?? null;
-  const { data: topItems } = lastDone
-    ? await supabase
-        .from("plan_items")
-        .select("id, title, why, effort, status")
-        .eq("audit_id", lastDone.id)
-        .in("status", ["suggested", "accepted"])
-        .order("rank")
-        .limit(3)
-    : { data: [] };
-  const top = (topItems ?? []) as { id: string; title: string; why: string; effort: keyof typeof effortLabel; status: string }[];
-  const running = latest && latest.status !== "done" && latest.status !== "failed";
-  const model = BUSINESS_MODELS.find((m) => m.value === profile?.business_model)?.label ?? "Not set";
-  const site = profile?.website_url?.replace(/^https?:\/\//, "");
+  const profile = must(profileRes, "your business profile");
+  const waitingRows = mustRows(waitingRes as { data: unknown[] | null; error: null }, "your approvals") as ApprovalRow[];
+  const waitingCount = mustCount(waitingRes, "your approvals");
+  const balance = must(balanceRes, "your credits");
+  const audits = mustRows(auditsRes as { data: Audit[] | null; error: null }, "your growth plan");
+  const people = new Map(mustRows(membersRes as { data: (Person & { id: string })[] | null; error: null }, "your team").map((m) => [m.id, m]));
+  const { cards } = await loadApprovalCards(supabase, ws, waitingRows, { tz, people, me: me?.id ?? null });
 
+  const latest = audits[0] ?? null;
+  const lastDone = audits.find((a) => a.status === "done") ?? null;
+  const running = !!latest && latest.status !== "done" && latest.status !== "failed";
+  const top = (lastDone?.plan_items ?? [])
+    .filter((i) => i.status === "suggested" || i.status === "accepted")
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, 3);
+  const siteUrl = profile?.website_url ?? "";
+  const site = siteUrl.replace(/^https?:\/\//, "").replace(/\/$/, "");
   const canEdit = ws.role !== "viewer";
+  const firstName = me?.full_name?.trim().split(/\s+/)[0];
+
+  /*
+    Extra Overview cards from other areas go here, in the right column under
+    "This week" (the buying-intent branch adds "Hot this week"). Build them
+    with OverviewCard from ./overview-cards so they match.
+  */
+  const extra: ReactNode[] = [
+    <Suspense key="hot-this-week" fallback={null}>
+      <HotThisWeek slug={slug} workspaceId={ws.id} />
+    </Suspense>,
+  ];
 
   return (
     <>
       <PageHeader
-        title="Good to see you"
-        description={`${ws.name} · ${model}${profile?.goal ? ` · Goal: ${profile.goal}` : ""}`}
+        title={firstName ? `Good to see you, ${firstName}` : "Good to see you"}
+        description={profile?.goal ? `Goal: ${profile.goal}` : "What's waiting for your yes, and what to do this week."}
         actions={
-          <ButtonLink href={`/app/${slug}/settings/business`} variant="ghost">
-            <IconGlobe /> {site ?? "Add your website"}
-          </ButtonLink>
+          site ? (
+            <ButtonLink href={`/app/${slug}/settings/business`} variant="ghost">
+              <IconGlobe /> {site}
+            </ButtonLink>
+          ) : null
         }
       />
       <PageBody width="dashboard">
-        {/* Only numbers in stat tiles; the website sits in the header. */}
-        <StatGrid count={lastDone ? 3 : 2}>
-          <Stat label="Waiting for approval" icon={<IconInbox />} value={String(pending ?? 0)} href={`/app/${slug}/approvals`} />
-          <Stat label="Credits" icon={<IconCoins />} value={Number(balance ?? 0).toLocaleString("en-GB")} href={`/app/${slug}/settings/billing`} />
-          {lastDone ? (
+        {!lastDone && !running ? (
+          // First run: one job and one button, no row of zero tiles.
+          <Section card>
+            <EmptyState
+              icon={<IconSpark />}
+              title={latest?.status === "failed" ? "The last check didn't finish" : "Start with your website"}
+              body="climbOS checks your site's search basics and speed, then ranks what to fix first. It takes about a minute."
+              action={canEdit ? <RunAuditForm slug={slug} url={siteUrl} label={latest?.status === "failed" ? "Try again" : "Check my website"} align="center" /> : undefined}
+            />
+          </Section>
+        ) : !lastDone ? (
+          <Section card title="Your growth plan is on its way" description="climbOS is checking your website now. This page updates when it's done.">
+            <RefreshWhileRunning />
+          </Section>
+        ) : (
+          <StatGrid count={3}>
+            <Stat label="Waiting for your yes" icon={<IconInbox />} value={waitingCount.toLocaleString("en-GB")} href={`/app/${slug}/approvals`} />
+            <Stat label="Credits" icon={<IconCoins />} value={Number(balance ?? 0).toLocaleString("en-GB")} href={`/app/${slug}/settings/billing`} />
             <Stat
               label="Site health"
               icon={<IconSpark />}
@@ -83,79 +131,24 @@ async function OverviewContent({ params }: { params: Promise<{ slug: string }> }
                   <span className="block h-1.5 overflow-hidden rounded-full bg-hover">
                     <span className="block h-full rounded-full bg-leaf" style={{ width: `${Math.max(0, Math.min(100, lastDone.score ?? 0))}%` }} />
                   </span>
-                  <span className="text-meta text-fg-2">{running ? "Checking again now…" : `Checked ${formatDate(lastDone.finished_at)}`}</span>
+                  <span className="text-meta text-fg-2">{running ? "Checking again now" : `Checked ${formatDate(lastDone.finished_at, { timeZone: tz })}`}</span>
                 </span>
               }
             />
-          ) : null}
-        </StatGrid>
-
-        {lastDone ? (
-          <PlanSummary slug={slug} items={top} />
-        ) : (
-          <Card className="overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
-              <div className="min-w-0">
-                <h2 className="text-section-title">{running ? "Your growth plan is on its way" : "Your first growth plan"}</h2>
-                <p className="text-meta text-fg-2">{running ? "climbOS is checking your website now. This page updates when it's done." : "Check your website to build it. It takes a few minutes."}</p>
-              </div>
-              <Link href={`/app/${slug}/plan`} className="text-ui font-medium text-sage hover:underline">Open growth plan</Link>
-            </div>
-            <ul>
-              {[
-                { icon: IconGlobe, title: "A check of your website's search basics and speed" },
-                { icon: IconTarget, title: "A health score out of 100" },
-                { icon: IconSpark, title: "A ranked plan, with effort and expected impact" },
-              ].map(({ icon: Icon, title }) => (
-                <li key={title} className="flex items-center gap-3 border-b border-line px-4 py-3 text-ui last:border-0">
-                  <span className="grid size-7 place-items-center rounded-control bg-lime-soft text-sage"><Icon /></span>
-                  {title}
-                </li>
-              ))}
-            </ul>
-          </Card>
+          </StatGrid>
         )}
 
-        <Suspense fallback={<Skeleton className="h-48 rounded-card" />}>
-          <ThisWeek slug={slug} workspaceId={ws.id} canEdit={canEdit} />
-        </Suspense>
-        <Suspense fallback={null}><HotThisWeek slug={slug} workspaceId={ws.id} /></Suspense>
+        <div className="grid items-start gap-section lg:grid-cols-2">
+          <WaitingForYou slug={slug} cards={cards} total={waitingCount} canDecide={canEdit} />
+          <div className="flex min-w-0 flex-col gap-section">
+            {lastDone ? <DoThisNext slug={slug} items={top} /> : null}
+            <Suspense fallback={<Skeleton className="h-48 rounded-card" />}>
+              <ThisWeek slug={slug} workspaceId={ws.id} canEdit={canEdit} />
+            </Suspense>
+            {extra}
+          </div>
+        </div>
       </PageBody>
     </>
-  );
-}
-
-function PlanSummary({ slug, items }: { slug: string; items: { id: string; title: string; why: string; effort: keyof typeof effortLabel }[] }) {
-  const [first, ...rest] = items;
-  return (
-    <Card className="flex flex-col overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
-          <h2 className="text-section-title">Do this next</h2>
-          <Link href={`/app/${slug}/plan`} className="text-ui font-medium text-sage hover:underline">Whole plan</Link>
-        </div>
-        {first ? (
-          <>
-            <Link href={`/app/${slug}/plan/${first.id}`} className="group flex flex-col gap-1.5 border-b border-line px-4 py-3 hover:bg-hover">
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="text-body font-medium">{first.title}</span>
-                <Pill tone="good">{effortLabel[first.effort] ?? "Next"}</Pill>
-              </span>
-              <span className="line-clamp-2 max-w-prose text-meta text-fg-2">{first.why}</span>
-              <span className="inline-flex items-center gap-1 text-meta font-medium text-sage group-hover:text-fg">See how <IconArrowRight /></span>
-            </Link>
-            {rest.map((it) => (
-              <Link key={it.id} href={`/app/${slug}/plan/${it.id}`} className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5 text-ui last:border-0 hover:bg-hover">
-                <span className="min-w-0 truncate">{it.title}</span>
-                <IconArrowRight className="shrink-0 text-fg-3" />
-              </Link>
-            ))}
-          </>
-        ) : (
-          <div className="flex flex-col items-start gap-2 px-4 py-4 text-ui text-fg-2">
-            Every item in your plan is done or set aside. Check your website again to find what&apos;s next.
-            <ButtonLink href={`/app/${slug}/plan`} variant="secondary" size="sm">Open growth plan</ButtonLink>
-          </div>
-        )}
-    </Card>
   );
 }

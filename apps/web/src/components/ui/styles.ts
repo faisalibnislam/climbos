@@ -3,10 +3,11 @@
 // Radii come from the scale in globals.css: panel 12, card 10, control 8,
 // chip 6, tiny 4.
 
-export type ControlSize = "sm" | "md";
+/** sm 28px, md 32px (the app's default), lg 40px (public site, sign-in, onboarding, first-run calls to action). */
+export type ControlSize = "sm" | "md" | "lg";
 
 /** Height and text size shared by inputs, select triggers and buttons. */
-export const controlHeight: Record<ControlSize, string> = { sm: "h-7 text-ui", md: "h-8 text-ui" };
+export const controlHeight: Record<ControlSize, string> = { sm: "h-7 text-ui", md: "h-8 text-ui", lg: "h-10 text-ui" };
 
 const fieldBase =
   "w-full rounded-control border border-line-2 bg-surface text-fg placeholder:text-fg-3 hover:border-line-3 disabled:cursor-not-allowed disabled:opacity-55";
@@ -15,6 +16,8 @@ const fieldFocus = "focus:border-sage focus:outline-none focus:ring-[3px] focus:
 
 /** A text input. */
 export const inputClass = `${controlHeight.md} px-3 ${fieldBase} ${fieldFocus}`;
+/** A 40px text input, for the public site, sign-in and onboarding (beside lg buttons). */
+export const inputLgClass = `${controlHeight.lg} px-3 ${fieldBase} ${fieldFocus}`;
 /** A textarea: no resize grip (DESIGN: no native UI); give it rows or a min height. */
 export const textareaClass = `min-h-20 resize-none py-2 text-ui px-3 ${fieldBase} ${fieldFocus}`;
 
@@ -71,7 +74,7 @@ export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "dest
 // at full colour, with a spinner.
 const buttonBase =
   "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-control font-medium select-none active:scale-[0.97] disabled:pointer-events-none disabled:cursor-not-allowed [&:disabled:not([data-pending])]:opacity-45 disabled:shadow-none data-[pending]:cursor-progress aria-disabled:pointer-events-none aria-disabled:opacity-45";
-const buttonSizes: Record<ControlSize, string> = { sm: `${controlHeight.sm} px-2.5`, md: `${controlHeight.md} px-3` };
+const buttonSizes: Record<ControlSize, string> = { sm: `${controlHeight.sm} px-2.5`, md: `${controlHeight.md} px-3`, lg: `${controlHeight.lg} px-4` };
 const buttonVariants: Record<ButtonVariant, string> = {
   primary: "bg-lime text-lime-ink hover:bg-lime-hover shadow-xs",
   secondary: "border border-line-2 bg-surface text-fg shadow-xs hover:border-line-3 hover:bg-surface-2",

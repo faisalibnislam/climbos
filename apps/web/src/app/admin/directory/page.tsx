@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Card, Checkbox, Disclosure, EmptyState, Field, Pill, inputClass } from "@/components/ui";
+import { Card, Checkbox, Disclosure, EmptyState, Field, NumberInput, PageHeader, PageSkeleton, Pill, Stat, StatGrid, inputClass } from "@/components/ui";
 import { directoryOverview, type AdminDataset, type AdminDirectoryJob } from "@/lib/directory";
 import { deleteDataset, eraseDirectoryPerson, saveDirectorySettings, startDirectoryEnrich, stopDirectoryJob } from "@/app/admin-directory-actions";
 import { ActionForm } from "../action-form";
 import { isOwner } from "../gate";
 import { day, num, when } from "../format";
 import { IconDatabase } from "../icons";
-import { LoadError, PageHeader, PageSkeleton, Stat } from "../shell";
 import { AutoRefresh } from "./auto-refresh";
 import { UploadDataset } from "./upload-dataset";
 
@@ -15,9 +14,12 @@ export const metadata: Metadata = { title: "Directory" };
 
 export default function AdminDirectory() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
-      <DirectoryContent />
-    </Suspense>
+    <>
+      <PageHeader title="climbOS Directory" description="Public-source people customers can add. Nobody in the EU, EEA, UK or Switzerland is shown." />
+      <Suspense fallback={<PageSkeleton tiles={4} rows={4} />}>
+        <DirectoryContent />
+      </Suspense>
+    </>
   );
 }
 
@@ -31,61 +33,48 @@ const STATUS: Record<AdminDataset["status"], { label: string; tone: "neutral" | 
 const mb = (bytes: number | null | undefined) => (bytes ? `${(Number(bytes) / 1_000_000).toFixed(1)} MB` : "–");
 
 async function DirectoryContent() {
-  let o;
-  try {
-    o = await directoryOverview();
-  } catch (e) {
-    return <LoadError message={(e as Error).message} />;
-  }
-  const owner = await isOwner();
+  // A failure throws to admin/error.tsx.
+  const [o, owner] = await Promise.all([directoryOverview(), isOwner()]);
   const active = o.jobs.some((j) => j.status === "queued" || j.status === "running");
 
   return (
     <>
       <AutoRefresh active={active} />
-      <PageHeader
-        title="climbOS Directory"
-        subtitle="Public-source people customers can add for free. Nobody in the EU, EEA, UK or Switzerland is shown."
-      />
-      <div className="flex flex-col gap-6 p-6">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Stat label="People" value={num(o.totals.people)} note={`${num(o.totals.available)} customers can see`} />
-          <Stat label="Region-blocked" value={num(o.totals.blocked)} note="EU, EEA, UK, Switzerland: never shown" />
-          <Stat label="Added to leads this month" value={num(o.reveals.this_month)} note={`${num(o.reveals.workspaces_this_month)} workspaces · ${num(o.reveals.all_time)} in all`} />
-          <Stat
-            label="Database space"
-            value={mb(o.size_bytes.total)}
-            note={`of ${mb(o.size_bytes.database)} used by the whole database (Free plan: 500 MB)`}
-          />
-        </div>
+      <div className="flex flex-col gap-section p-gutter">
+        <StatGrid count={4}>
+          <Stat label="People" value={num(o.totals.people)} delta={{ label: `${num(o.totals.available)} visible`, tone: "neutral" }} />
+          <Stat label="Region-blocked, never shown" value={num(o.totals.blocked)} />
+          <Stat label="Added to leads this month" value={num(o.reveals.this_month)} delta={{ label: `${num(o.reveals.workspaces_this_month)} workspaces`, tone: "neutral" }} />
+          <Stat label="Database space" value={mb(o.size_bytes.total)} delta={{ label: `of ${mb(o.size_bytes.database)} in all`, tone: "neutral" }} />
+        </StatGrid>
 
-        <section className="grid items-start gap-6 lg:grid-cols-[1fr_340px]">
+        <section className="grid items-start gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="flex min-w-0 flex-col gap-3">
-            <h2 className="text-[15px]">Upload a dataset</h2>
+            <h2 className="text-section-title">Upload a dataset</h2>
             <Card className="p-4">
               <UploadDataset />
             </Card>
           </div>
           <div className="flex flex-col gap-3">
-            <h2 className="text-[15px]">Settings</h2>
+            <h2 className="text-section-title">Settings</h2>
             <Card className="p-4">
               {owner ? (
                 <ActionForm action={saveDirectorySettings} submit="Save" pending="Saving…">
-                  <label className="flex items-center gap-2 text-[13px]">
+                  <label className="flex items-center gap-2 text-ui">
                     <Checkbox name="enabled" defaultChecked={o.settings.enabled} /> Customers see the Directory tab
                   </label>
                   <Field label="People a workspace may add each month" hint="Leave empty for no limit (the default).">
-                    <input name="monthly_cap" inputMode="numeric" defaultValue={o.settings.monthly_cap ?? ""} className={inputClass} placeholder="No limit" />
+                    <NumberInput name="monthly_cap" min={0} defaultValue={o.settings.monthly_cap} placeholder="No limit" />
                   </Field>
                 </ActionForm>
               ) : (
-                <p className="text-[13px] text-fg-2">
-                  {o.settings.enabled ? "On for customers" : "Off for customers"} ·{" "}
+                <p className="text-ui text-fg-2">
+                  {o.settings.enabled ? "On for customers" : "Off for customers"},{" "}
                   {o.settings.monthly_cap === null ? "no monthly limit" : `${num(o.settings.monthly_cap)} people a workspace a month`}. Platform owners change these.
                 </p>
               )}
             </Card>
-            <h2 className="text-[15px]">Erase a person</h2>
+            <h2 className="text-section-title">Erase a person</h2>
             <Card className="p-4">
               <ActionForm
                 action={eraseDirectoryPerson}
@@ -104,7 +93,7 @@ async function DirectoryContent() {
 
         <section className="flex flex-col gap-3">
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <h2 className="text-[15px]">Datasets</h2>
+            <h2 className="text-section-title">Datasets</h2>
             <EnrichForm label="Enrich the whole directory" />
           </div>
           <Card className="overflow-hidden">
@@ -121,10 +110,10 @@ async function DirectoryContent() {
         </section>
 
         <section className="flex flex-col gap-3">
-          <h2 className="text-[15px]">Recent jobs</h2>
+          <h2 className="text-section-title">Recent jobs</h2>
           <Card className="overflow-hidden">
             {o.jobs.length === 0 ? (
-              <p className="px-4 py-6 text-center text-[13px] text-fg-2">Imports and enrichment runs show here.</p>
+              <p className="px-4 py-6 text-center text-ui text-fg-2">Imports and enrichment runs show here.</p>
             ) : (
               <ul>
                 {o.jobs.map((j) => (
@@ -133,7 +122,7 @@ async function DirectoryContent() {
               </ul>
             )}
           </Card>
-          <p className="text-xs text-fg-2">
+          <p className="text-meta text-fg-2">
             Jobs run on the background worker one at a time. The worker needs SUPABASE_URL and SUPABASE_SECRET_KEY to read uploads, a Serper or Brave Search
             key (API keys) for LinkedIn lookups, and REACHER_URL for mailbox checks.
           </p>
@@ -149,23 +138,23 @@ function DatasetRow({ d, owner, job }: { d: AdminDataset; owner: boolean; job?: 
   return (
     <li className="flex flex-wrap items-start gap-3 border-b border-line px-4 py-3 last:border-0">
       <div className="min-w-0 flex-1 basis-80">
-        <p className="flex flex-wrap items-center gap-2 text-[13px] font-medium">
+        <p className="flex flex-wrap items-center gap-2 text-ui font-medium">
           {d.name}
-          <Pill tone={s.tone}>{s.label}{pct !== null && d.status === "importing" ? ` · ${pct}%` : ""}</Pill>
+          <Pill tone={s.tone}>{s.label}{pct !== null && d.status === "importing" ? `, ${pct}%` : ""}</Pill>
           {!d.keep_blocked ? <Pill>Blocked people not stored</Pill> : null}
         </p>
-        <p className="text-xs text-fg-2">
-          {d.filename ?? "CSV"} · {mb(d.file_bytes)} · added {day(d.created_at)}
+        <p className="text-meta text-fg-2">
+          {d.filename ?? "CSV"}, {mb(d.file_bytes)}, added {day(d.created_at)}
           {d.created_by_email ? ` by ${d.created_by_email}` : ""}
-          {d.imported_at ? ` · imported ${when(d.imported_at)}` : ""}
+          {d.imported_at ? `, imported ${when(d.imported_at)}` : ""}
         </p>
-        <p className="mt-1 text-xs tabular-nums text-fg-2">
-          {num(d.rows_read)} rows read · {num(d.rows_imported)} new people · {num(d.rows_merged)} duplicates merged · {num(d.rows_blocked)} region-blocked ·{" "}
-          {num(d.rows_invalid)} invalid{d.rows_suppressed ? ` · ${num(d.rows_suppressed)} suppressed` : ""}
+        <p className="mt-1 text-meta tnum text-fg-2">
+          {num(d.rows_read)} rows read, {num(d.rows_imported)} new people, {num(d.rows_merged)} duplicates merged, {num(d.rows_blocked)} region-blocked,{" "}
+          {num(d.rows_invalid)} invalid{d.rows_suppressed ? `, ${num(d.rows_suppressed)} suppressed` : ""}
         </p>
-        {d.source ? <p className="mt-1 whitespace-pre-line text-xs text-fg-2"><span className="text-fg-2">Source:</span> {d.source}</p> : null}
-        {d.licence ? <p className="whitespace-pre-line text-xs text-fg-2"><span className="text-fg-2">Licence:</span> {d.licence}</p> : null}
-        {d.error ? <p className="mt-1 text-xs text-red">{d.error}</p> : null}
+        {d.source ? <p className="mt-1 whitespace-pre-line text-meta text-fg-2"><span className="text-fg-2">Source:</span> {d.source}</p> : null}
+        {d.licence ? <p className="whitespace-pre-line text-meta text-fg-2"><span className="text-fg-2">Licence:</span> {d.licence}</p> : null}
+        {d.error ? <p className="mt-1 text-meta text-red">{d.error}</p> : null}
       </div>
       <div className="flex shrink-0 flex-wrap items-start gap-2">
         {d.status === "ready" ? <EnrichForm dataset={d.id} label="Enrich" /> : null}
@@ -193,22 +182,19 @@ function EnrichForm({ dataset, label }: { dataset?: string; label: string }) {
       className="relative"
       chevron={false}
       summary={label}
-      summaryClassName="h-7 rounded-md border border-line-2 bg-surface px-2.5 text-[13px] font-medium shadow-xs hover:border-line-3"
-      panelClassName="absolute right-0 z-10 mt-1 w-80 rounded-lg border border-line bg-surface p-4 shadow-sm"
+      summaryClassName="h-7 rounded-control border border-line-2 bg-surface px-2.5 text-ui font-medium shadow-xs hover:border-line-3"
+      panelClassName="absolute right-0 z-10 mt-1 w-80 max-w-[calc(100vw-32px)] rounded-control border border-line bg-surface p-4 shadow-md"
     >
         <ActionForm action={startDirectoryEnrich} submit="Start" pending="Starting…" size="sm">
           {dataset ? <input type="hidden" name="dataset" value={dataset} /> : null}
-          <p className="text-xs text-fg-2">
-            Checks each email&apos;s syntax, mail servers and throwaway services (and the mailbox, when Reacher is set up), and looks up LinkedIn profiles for people
-            without one. Region-blocked people are skipped.
-          </p>
+          <p className="text-meta text-fg-2">Checks each email (and the mailbox, with Reacher) and looks up missing LinkedIn profiles. Region-blocked people are skipped.</p>
           <Field label="People to check">
-            <input name="max_people" inputMode="numeric" defaultValue="5000" className={inputClass} />
+            <NumberInput name="max_people" min={1} defaultValue={5000} />
           </Field>
           <Field label="LinkedIn searches (budget)" hint="Each search is one paid web search. 0 skips LinkedIn.">
-            <input name="linkedin_budget" inputMode="numeric" defaultValue="0" className={inputClass} />
+            <NumberInput name="linkedin_budget" min={0} defaultValue={0} />
           </Field>
-          <label className="flex items-center gap-2 text-[13px] text-fg-2">
+          <label className="flex items-center gap-2 text-ui text-fg-2">
             <Checkbox name="recheck" /> Check people checked before too
           </label>
         </ActionForm>
@@ -221,26 +207,26 @@ function JobRow({ j }: { j: AdminDirectoryJob }) {
   const n = (k: string) => num(Number(p[k] ?? 0));
   const summary =
     j.kind === "directory_import"
-      ? `${n("rows_read")} rows · ${n("inserted")} new · ${n("merged")} merged · ${n("blocked")} blocked · ${n("invalid")} invalid`
-      : `${n("processed")} checked · ${n("valid")} valid · ${n("risky")} risky · ${n("invalid")} invalid · ${n("linkedin_found")} LinkedIn found (${n("searches_used")} of ${num(j.payload.linkedin_budget ?? 0)} searches)`;
+      ? `${n("rows_read")} rows, ${n("inserted")} new, ${n("merged")} merged, ${n("blocked")} blocked, ${n("invalid")} invalid`
+      : `${n("processed")} checked, ${n("valid")} valid, ${n("risky")} risky, ${n("invalid")} invalid, ${n("linkedin_found")} LinkedIn found (${n("searches_used")} of ${num(j.payload.linkedin_budget ?? 0)} searches)`;
   const tone = j.status === "done" ? "good" : j.status === "failed" ? "bad" : "info";
   return (
     <li className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5 last:border-0">
       <div className="min-w-0 flex-1 basis-80">
-        <p className="flex flex-wrap items-center gap-2 text-[13px]">
+        <p className="flex flex-wrap items-center gap-2 text-ui">
           <Pill tone={tone}>{j.status === "queued" ? "Waiting" : j.status === "running" ? "Running" : j.status === "done" ? "Done" : "Failed"}</Pill>
           <span className="font-medium">{j.kind === "directory_import" ? "Import" : "Enrich"}</span>
           <span className="text-fg-2">{j.dataset_name ?? (j.kind === "directory_enrich" ? "Whole directory" : "Deleted dataset")}</span>
         </p>
-        <p className="text-xs tabular-nums text-fg-2">{summary}</p>
-        <p className="text-xs text-fg-2">
+        <p className="text-meta tnum text-fg-2">{summary}</p>
+        <p className="text-meta text-fg-2">
           {when(j.created_at)}
-          {j.requested_by_email ? ` · ${j.requested_by_email}` : ""}
-          {j.attempts > 1 ? ` · attempt ${j.attempts}` : ""}
-          {p.stopped_early ? " · stopped at its time limit: start it again to carry on" : ""}
-          {p.note ? ` · ${String(p.note)}` : ""}
+          {j.requested_by_email ? `, ${j.requested_by_email}` : ""}
+          {j.attempts > 1 ? `, attempt ${j.attempts}` : ""}
+          {p.stopped_early ? ", stopped at its time limit: start it again to carry on" : ""}
+          {p.note ? `, ${String(p.note)}` : ""}
         </p>
-        {j.error ? <p className="text-xs text-red">{j.error}</p> : null}
+        {j.error ? <p className="text-meta text-red">{j.error}</p> : null}
       </div>
       {j.status === "queued" || j.status === "running" ? (
         <ActionForm action={stopDirectoryJob} submit="Stop" pending="Stopping…" size="sm" variant="secondary" inline confirm="Stop this job? What it already did stays.">

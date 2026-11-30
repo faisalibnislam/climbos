@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { deleteContent, setContentStatus } from "@/app/content-actions";
-import { Card, Pill } from "@/components/ui";
+import { Banner, Card, PageBody, Pill } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
-import { IconArrowRight } from "@/components/icons";
+import { myTimeZone } from "@/lib/me";
+import { PageDataError } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { goesOut, STATUS_LABEL, STATUS_TONE, type ContentKind, type ContentStatus } from "@/lib/content";
@@ -33,17 +33,28 @@ async function ContentPageContent({ params }: { params: Params }) {
   const { slug, id } = await params;
   const ws = await workspaceBySlug(slug);
   if (!ws || !/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const supabase = await createClient();
-  const { data: item } = await supabase.from("content_items").select("*").eq("id", id).eq("workspace_id", ws.id).maybeSingle();
+  const [supabase, tz] = await Promise.all([createClient(), myTimeZone()]);
+  const res = await supabase.from("content_items").select("*").eq("id", id).eq("workspace_id", ws.id).maybeSingle();
+  if (res.error) throw new PageDataError("this post", res.error);
+  const item = res.data;
   if (!item) notFound();
 
   const media = fromRow((item.media_urls ?? []) as string[], (item.media_alt ?? []) as string[], item.media_meta);
   const stored = media.filter((m) => isStorageRef(m.ref));
   // Everything else the editor needs, at once: members come with their names, and
   // uploaded files (private) get links that last an hour.
-  const [{ data: campaigns }, { data: planItems }, { data: people }, { data: profile }, { data: approval }, { data: signed }] = await Promise.all([
+  const [{ data: campaigns }, { data: audits }, { data: linkedPlanItem }, { data: people }, { data: profile }, { data: approval }, { data: signed }] = await Promise.all([
     supabase.from("campaigns").select("id, name").eq("workspace_id", ws.id).order("created_at", { ascending: false }).limit(200),
-    supabase.from("plan_items").select("id, title").eq("workspace_id", ws.id).neq("status", "dismissed").order("rank").limit(200),
+    // Plan items from the newest finished audit only (each audit writes a fresh plan, so older ones repeat).
+    supabase
+      .from("site_audits")
+      .select("id, plan_items(id, title, status, rank)")
+      .eq("workspace_id", ws.id)
+      .eq("status", "done")
+      .order("started_at", { ascending: false })
+      .order("rank", { referencedTable: "plan_items" })
+      .limit(1),
+    item.plan_item_id ? supabase.from("plan_items").select("id, title").eq("id", item.plan_item_id).maybeSingle() : Promise.resolve({ data: null }),
     supabase.rpc("workspace_member_profiles", { ws: ws.id }),
     supabase.from("business_profiles").select("business_model").eq("workspace_id", ws.id).maybeSingle(),
     item.approval_id
@@ -60,6 +71,8 @@ async function ContentPageContent({ params }: { params: Params }) {
   const locked = outgoing && status === "published";
   const model = profile?.business_model as string | null;
 
+  const latestPlan = ((audits?.[0]?.plan_items ?? []) as { id: string; title: string; status: string }[]).filter((p) => p.status !== "dismissed");
+  const planItems = linkedPlanItem && !latestPlan.some((p) => p.id === linkedPlanItem.id) ? [linkedPlanItem, ...latestPlan] : latestPlan;
   const mediaPreviews: Record<string, string> = {};
   for (const s of (signed ?? []) as { path: string | null; signedUrl: string | null }[]) if (s.path && s.signedUrl) mediaPreviews[`storage:${s.path}`] = s.signedUrl;
 
@@ -92,35 +105,26 @@ async function ContentPageContent({ params }: { params: Params }) {
   return (
     <>
       <PageHeader
+        breadcrumb={[{ label: "Content calendar", href: `/app/${slug}/calendar` }]}
         title={item.title}
-        subtitle={outgoing ? "Social post. It goes out only after an owner or editor approves the text, channels and time." : "Planning record. Move it through the stages yourself."}
-        actions={
-          <div className="flex items-center gap-2">
-            <Pill tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</Pill>
-            <Link href={`/app/${slug}/calendar`} className="flex items-center gap-1 text-[13px] text-fg-2 hover:text-fg">
-              Calendar <IconArrowRight />
-            </Link>
-          </div>
-        }
+        tags={<Pill tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</Pill>}
+        description={outgoing ? "A social post. It goes out only after you approve its text, channels and time." : "A planning record. Move it through the stages yourself."}
       />
-      <div className="flex flex-col gap-4 p-6">
-        {approvalNote ? (
-          <p className={`rounded-md px-3 py-2 text-[13px] ${{ info: "bg-blue-soft text-blue", warn: "bg-amber-soft text-amber", bad: "bg-red-soft text-red", good: "bg-lime-soft text-sage" }[approvalNote.tone]}`}>
-            {approvalNote.text}
-          </p>
-        ) : null}
+      <PageBody>
+        {approvalNote ? <Banner tone={approvalNote.tone}>{approvalNote.text}</Banner> : null}
         {outgoing ? (
           <PublishStatus slug={slug} itemId={item.id} workspaceId={ws.id} channels={channels} publishState={(item.publish_state as string | null) ?? null} />
         ) : null}
         <ContentEditor
           slug={slug}
           workspaceId={ws.id}
+          timeZone={tz ?? "UTC"}
           mediaPreviews={mediaPreviews}
           values={values}
           readOnly={!canEdit || locked}
           businessType={(model && BUSINESS_TYPES.has(model) ? model : "other") as BusinessType}
           campaigns={(campaigns ?? []).map((c) => ({ id: c.id, label: c.name }))}
-          planItems={(planItems ?? []).map((p) => ({ id: p.id, label: p.title }))}
+          planItems={planItems.map((p) => ({ id: p.id, label: p.title }))}
           people={((people ?? []) as { id: string; email: string; full_name: string | null }[]).map((p) => ({ id: p.id, label: p.full_name || p.email }))}
         />
         {canEdit && !locked ? (
@@ -155,7 +159,7 @@ async function ContentPageContent({ params }: { params: Params }) {
             </form>
           </Card>
         ) : null}
-      </div>
+      </PageBody>
     </>
   );
 }

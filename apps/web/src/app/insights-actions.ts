@@ -2,15 +2,16 @@
 
 import { createHash } from "node:crypto";
 import { refresh } from "next/cache";
+import { after } from "next/server";
 import { openConnector, pullRecentOrders, segmentsErrorMessage } from "@climbos/commerce/sync";
-import { analyseFeedback, analyseOne, buildSnapshot, parseDate, parseFeedbackCsv, parseRating, segmentsDoneMessage } from "@climbos/insights";
+import { analyseOne, buildSnapshot, parseDate, parseFeedbackCsv, parseRating, segmentsDoneMessage } from "@climbos/insights";
 import { commerceApps } from "@/lib/commerce-connect";
 import { commerceSecretPort } from "@/lib/commerce-store";
 import { userMessage } from "@/lib/db-errors";
-import { ANALYSIS_ROWS, isFeedbackSource, sourceFrom, type FeedbackSource } from "@/lib/insights";
+import { isFeedbackSource, sourceFrom, type FeedbackSource } from "@/lib/insights";
+import { refreshFeedbackSnapshot } from "@/lib/feedback-snapshot-store";
 import { workerEnabled } from "@/lib/jobs";
 import { DAY_MS, isCommerceProvider, type CommerceSettings } from "@/lib/money";
-import { selectAll } from "@/lib/supabase/paginate";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
@@ -29,30 +30,16 @@ async function editable(fd: FormData) {
 }
 
 /**
- * Recomputes themes over the workspace's recent feedback and writes each
- * row's sentiment and theme keys back, so the stored columns match the page.
+ * Rebuilds the saved analysis (themes, sentiment, and each row's sentiment
+ * and themes) after the response, so adding, importing or deleting answers
+ * at once. The client is made before after(): request data isn't readable there.
  */
-async function reanalyse(supabase: Supabase, workspaceId: string): Promise<void> {
-  const since = new Date(Date.now() - 365 * DAY_MS).toISOString();
-  const data = await selectAll(
-    (start, end) =>
-      supabase
-        .from("feedback")
-        .select("id, text, rating, created_at, source")
-        .eq("workspace_id", workspaceId)
-        .gte("created_at", since)
-        .order("created_at", { ascending: false })
-        .order("id")
-        .range(start, end),
-    { max: ANALYSIS_ROWS },
-  ).catch((e: unknown) => {
-    throw new Error(`load feedback: ${e instanceof Error ? e.message : e}`);
-  });
-  const a = analyseFeedback(data.map((r) => ({ id: r.id, text: r.text, rating: r.rating === null ? null : Number(r.rating), createdAt: r.created_at, source: r.source })));
-  const rows = a.items.map((i) => ({ id: i.id, sentiment: i.sentiment, themes: i.themes }));
-  if (!rows.length) return;
-  const { error: e2 } = await supabase.rpc("set_feedback_analysis", { ws: workspaceId, rows });
-  if (e2) throw new Error(`set_feedback_analysis: ${e2.message}`);
+function reanalyseLater(supabase: Supabase, workspaceId: string): void {
+  after(() =>
+    refreshFeedbackSnapshot(supabase, workspaceId).catch((e: unknown) => {
+      console.error("[insights] reanalyse failed", e instanceof Error ? e.message : e);
+    }),
+  );
 }
 
 /** Adds one piece of feedback typed in by hand. */
@@ -82,11 +69,7 @@ export async function addFeedback(_: FormState, fd: FormData): Promise<FormState
     console.error("[insights] add feedback failed", error.message);
     return { error: "We couldn't save that. Please try again." };
   }
-  try {
-    await reanalyse(supabase, ws.id);
-  } catch (e) {
-    console.error("[insights] reanalyse failed", e instanceof Error ? e.message : e);
-  }
+  reanalyseLater(supabase, ws.id);
   refresh();
   return { ok: `Added. It reads as ${a.label}.` };
 }
@@ -147,16 +130,15 @@ export async function importFeedback(_: FormState, fd: FormData): Promise<FormSt
     const { data, error } = await supabase.rpc("import_feedback", { ws: ws.id, rows: rows.slice(i, i + IMPORT_BATCH) });
     if (error) {
       console.error("[insights] import failed", error.message);
-      if (added) refresh();
+      if (added) {
+        reanalyseLater(supabase, ws.id);
+        refresh();
+      }
       return { error: added ? `Imported ${added} rows, then something went wrong. Import again to add the rest.` : "We couldn't import those rows. Check the file and try again." };
     }
     added += Number(data ?? 0);
   }
-  try {
-    await reanalyse(supabase, ws.id);
-  } catch (e) {
-    console.error("[insights] reanalyse failed", e instanceof Error ? e.message : e);
-  }
+  reanalyseLater(supabase, ws.id);
   refresh();
   const skipped = rows.length - added;
   const notes = [
@@ -174,8 +156,7 @@ export async function deleteFeedback(fd: FormData): Promise<void> {
   const supabase = await createClient();
   const { error } = await supabase.from("feedback").delete().eq("id", text(fd, "id", 60)).eq("workspace_id", ws.id);
   if (error) console.error("[insights] delete failed", error.message);
-  else
-    await reanalyse(supabase, ws.id).catch((e) => console.error("[insights] reanalyse failed", e instanceof Error ? e.message : e));
+  else reanalyseLater(supabase, ws.id);
   refresh();
 }
 

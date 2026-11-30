@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { after } from "next/server";
 import { auditSite, normaliseSiteUrl, pageSpeed } from "@climbos/seo";
 import { buildPlan, validatePlan, type BusinessProfile } from "@climbos/plan";
+import { INLINE_CRAWL_BUDGET_MS, INLINE_PAGESPEED_TIMEOUT_MS } from "@/lib/audit-limits";
 import { workerEnabled } from "@/lib/jobs";
 import { deliverPendingPush, pushConfigured } from "@/lib/push";
 import { createClient } from "@/lib/supabase/server";
@@ -52,8 +53,9 @@ export async function runAudit(_: AuditState, fd: FormData): Promise<AuditState>
 
   try {
     const [audit, speed, profileRow] = await Promise.all([
-      auditSite(url, { maxPages: 30, timeBudgetMs: 40_000 }),
-      pageSpeed(url, { strategy: "mobile", apiKey: process.env.PAGESPEED_API_KEY }).catch(() => null),
+      auditSite(url, { maxPages: 30, timeBudgetMs: INLINE_CRAWL_BUDGET_MS }),
+      // Capped well under the function's limit (lib/audit-limits.ts): a slow PageSpeed run is dropped, not waited for.
+      pageSpeed(url, { strategy: "mobile", apiKey: process.env.PAGESPEED_API_KEY, timeoutMs: INLINE_PAGESPEED_TIMEOUT_MS }).catch(() => null),
       supabase
         .from("business_profiles")
         .select("website_url, business_model, offerings, customers, locations, channels, goal")
@@ -96,10 +98,13 @@ export async function runAudit(_: AuditState, fd: FormData): Promise<AuditState>
   }
 }
 
-export async function setPlanItemStatus(fd: FormData): Promise<void> {
-  const supabase = await createClient();
+/** Add to my list, Mark done, Not now and Restore on a plan item. The page shows the change at once (useOptimistic) and rolls back on an error. */
+export async function setPlanItemStatus(_: FormState, fd: FormData): Promise<FormState> {
   const status = String(fd.get("status") ?? "");
-  if (!["suggested", "accepted", "dismissed", "done"].includes(status)) return;
-  await supabase.rpc("set_plan_item_status", { item_id: String(fd.get("id") ?? ""), new_status: status });
+  if (!["suggested", "accepted", "dismissed", "done"].includes(status)) return { error: "That isn't a plan status." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_plan_item_status", { item_id: String(fd.get("id") ?? ""), new_status: status });
+  if (error) return { error: userMessage(error, "We couldn't change this item. Try again.") };
   refresh();
+  return { ok: "Saved." };
 }

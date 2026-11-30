@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { senderDefaults, timeZoneOptions } from "@/lib/business-profile";
+import { timeZoneOptions } from "@/lib/business-profile";
+import { senderDefaults } from "@/lib/sender-defaults";
 import { createClient } from "@/lib/supabase/server";
 import { editable, loadCampaign } from "../../campaign-data";
 import { ScheduleForm } from "./schedule-form";
@@ -16,7 +17,7 @@ export default async function Schedule({ params }: { params: Promise<{ slug: str
   const supabase = await createClient();
   const results = await Promise.all([
     supabase.from("outreach_mailboxes").select("id, address, provider, status, daily_limit, capabilities").eq("workspace_id", ws.id).order("address"),
-    senderDefaults(supabase, ws.id),
+    senderDefaults(ws.id),
   ]);
   // A failed read goes to the error page, never to an empty state.
   for (const r of results) if (r && typeof r === "object" && "error" in r && r.error) throw new Error("Couldn't load this page. Try again.");

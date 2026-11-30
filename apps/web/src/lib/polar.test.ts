@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("./supabase/admin", () => ({ createAdminClient: () => null }));
+vi.mock("./platform-cache", () => ({ platformSettings: async () => ({}) }));
 
 const polar = await import("./polar");
 

@@ -29,16 +29,11 @@ export type ProfileRow = {
   Branding;
 
 const NO_BRAND: Branding = { logo_path: null, brand_colors: [] };
-const NO_SENDER: SenderDefaults = { sender_name: null, postal_address: null, time_zone: null };
+export const NO_SENDER: SenderDefaults = { sender_name: null, postal_address: null, time_zone: null };
 
 // Postgres "undefined column", or PostgREST's "column not in the schema cache".
 export const isMissingColumn = (e: { code?: string } | null | undefined) => e?.code === "42703" || e?.code === "PGRST204";
 
-export async function senderDefaults(supabase: SupabaseClient, workspaceId: string): Promise<SenderDefaults> {
-  const { data, error } = await supabase.from("business_profiles").select(SENDER_COLUMNS).eq("workspace_id", workspaceId).maybeSingle();
-  if (error || !data) return NO_SENDER;
-  return data as SenderDefaults;
-}
 
 export async function loadProfile(supabase: SupabaseClient, workspaceId: string): Promise<ProfileRow | null> {
   // Newest columns first; each older database shape falls back a step.

@@ -42,7 +42,17 @@ export function NotificationBell({
 }) {
   const [items, setItems] = useState(initial);
   const [unread, setUnread] = useState(initialUnread);
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(false);
+  // Closing keeps the popover mounted for its 120ms exit (fade and scale to 0.97).
+  const [closing, setClosing] = useState(false);
+  const setOpen = useCallback(
+    (next: boolean | ((o: boolean) => boolean)) => {
+      const v = typeof next === "function" ? next(open) : next;
+      setClosing(open && !v);
+      setOpenState(v);
+    },
+    [open],
+  );
   const [, startTransition] = useTransition();
   const root = useRef<HTMLDivElement>(null);
 
@@ -134,7 +144,13 @@ export function NotificationBell({
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, setOpen]);
+  // Unmount after the exit, also if no transition runs (reduced motion, hidden tab).
+  useEffect(() => {
+    if (!closing) return;
+    const t = setTimeout(() => setClosing(false), 200);
+    return () => clearTimeout(t);
+  }, [closing]);
 
   const markRead = (ids: string[]) => {
     const now = new Date().toISOString();
@@ -166,20 +182,20 @@ export function NotificationBell({
         ) : null}
       </button>
       </Tooltip>
-      {open ? (
-        // Grows from the bell's corner: 160ms fade and scale from 0.97.
+      {open || closing ? (
+        // Grows from the bell's corner: a 160ms fade and scale from 0.97 in, 120ms out.
         <div
           role="dialog"
           aria-label="Notifications"
-          className="absolute left-0 top-9 z-50 w-[360px] max-w-[calc(100vw-16px)] origin-top-left overflow-hidden rounded-control border border-line bg-surface shadow-md animate-[pop_var(--dur-pop)_var(--ease-out-quint)]"
+          data-closing={!open || undefined}
+          onTransitionEnd={(e) => {
+            if (!open && e.target === e.currentTarget) setClosing(false);
+          }}
+          className="absolute left-0 top-9 z-50 w-[360px] max-w-[calc(100vw-16px)] origin-top-left overflow-hidden rounded-control border border-line bg-surface shadow-md transition-[opacity,scale] duration-(--dur-pop) ease-(--ease-out) starting:scale-[0.97] starting:opacity-0 data-[closing]:pointer-events-none data-[closing]:scale-[0.97] data-[closing]:opacity-0 data-[closing]:duration-(--dur-pop-out)"
         >
-          <div className="flex items-center justify-between border-b border-line px-3 py-2">
+          <div className="flex items-center justify-between border-b border-line px-3 py-2.5">
             <p className="text-section-title">Notifications</p>
-            {unread ? (
-              <button type="button" onClick={() => markRead([])} className="rounded-chip px-1.5 py-0.5 text-meta text-fg-2 hover:bg-hover hover:text-fg">
-                Mark all read
-              </button>
-            ) : null}
+            {unread ? <span className="tnum text-meta text-fg-2">{unread} unread</span> : null}
           </div>
           {items.length ? (
             <ul className="max-h-96 overflow-auto">
@@ -192,13 +208,20 @@ export function NotificationBell({
           ) : (
             <p className="px-3 py-6 text-center text-ui text-fg-2">Nothing yet. Approvals, finished audits and searches show up here.</p>
           )}
-          <Link
-            href={`/app/${slug}/notifications`}
-            onClick={() => setOpen(false)}
-            className="block border-t border-line px-3 py-2 text-center text-meta text-fg-2 hover:bg-hover hover:text-fg"
-          >
-            See all
-          </Link>
+          {/* Footer: Mark all read and See all. */}
+          <div className="flex items-center justify-between gap-2 border-t border-line px-1.5 py-1.5">
+            <button
+              type="button"
+              onClick={() => markRead([])}
+              disabled={!unread}
+              className="inline-flex h-7 items-center rounded-chip px-2 text-ui text-fg-2 hover:bg-hover hover:text-fg disabled:pointer-events-none disabled:opacity-45"
+            >
+              Mark all read
+            </button>
+            <Link href={`/app/${slug}/notifications`} onClick={() => setOpen(false)} className="inline-flex h-7 items-center rounded-chip px-2 text-ui font-medium text-fg hover:bg-hover">
+              See all
+            </Link>
+          </div>
         </div>
       ) : null}
     </div>
@@ -211,9 +234,9 @@ export function NotificationRow({ n, onOpen }: { n: NotificationItem; onOpen?: (
       <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${n.read_at ? "bg-transparent" : "bg-leaf"}`} aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className={`text-ui ${n.read_at ? "text-fg-2" : "font-medium"}`}>{n.title}</p>
-        {n.body ? <p className="line-clamp-2 text-meta text-fg-2">{n.body}</p> : null}
+        {n.body ? <p className="line-clamp-1 text-meta text-fg-2">{n.body}</p> : null}
       </div>
-      <span className="shrink-0 text-caption font-normal tabular-nums text-fg-2" suppressHydrationWarning>{ago(n.created_at)}</span>
+      <span className="shrink-0 text-meta tabular-nums text-fg-2" suppressHydrationWarning>{ago(n.created_at)}</span>
     </div>
   );
   const cls = "block border-b border-line px-3 py-2.5 last:border-b-0 hover:bg-hover";

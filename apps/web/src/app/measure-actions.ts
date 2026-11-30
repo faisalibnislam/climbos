@@ -97,10 +97,12 @@ export async function syncGoogle(_: FormState, fd: FormData): Promise<FormState>
     const token = await accessToken(open(String(sealed)));
     const to = new Date(Date.now() - 2 * 86_400_000);
     const from = new Date(to.getTime() - 89 * 86_400_000);
-    const facts = [
-      ...(settings.searchConsoleSite ? await searchConsoleFacts(token, settings.searchConsoleSite, iso(from), iso(to)) : []),
-      ...(settings.analyticsProperty ? await analyticsFacts(token, settings.analyticsProperty, iso(from), iso(to)) : []),
-    ];
+    // Search Console and Analytics at the same time.
+    const [search, analytics] = await Promise.all([
+      settings.searchConsoleSite ? searchConsoleFacts(token, settings.searchConsoleSite, iso(from), iso(to)) : [],
+      settings.analyticsProperty ? analyticsFacts(token, settings.analyticsProperty, iso(from), iso(to)) : [],
+    ]);
+    const facts = [...search, ...analytics];
     const { data: n, error } = await supabase.rpc("upsert_facts", { conn: id, facts });
     if (error) throw new Error(error.message);
     refresh();

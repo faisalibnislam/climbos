@@ -4,8 +4,8 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { safeNext } from "@/lib/safe-next";
 import { createClient } from "@/lib/supabase/server";
+import type { SignInErrorCode } from "./messages";
 
-const FAILED = "Google sign-in didn't start. Please try again in a moment.";
 
 /**
  * Starts Google sign-in on the server: Supabase stores the PKCE verifier in a
@@ -28,7 +28,7 @@ export async function signInWithGoogle(fd: FormData): Promise<void> {
     options: { redirectTo: redirectTo.toString(), skipBrowserRedirect: true },
   });
   if (error || !data.url) {
-    const back = new URLSearchParams({ error: FAILED });
+    const back = new URLSearchParams({ error: "start" satisfies SignInErrorCode });
     if (next !== "/app") back.set("next", next);
     redirect(`/sign-in?${back}`);
   }

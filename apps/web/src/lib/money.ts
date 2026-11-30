@@ -98,4 +98,5 @@ export function formatValue(v: number | null, unit: MetricUnit, currency?: strin
   return Math.round(v).toLocaleString("en-GB", compact && Math.abs(v) >= 10_000 ? { notation: "compact" } : undefined);
 }
 
-export const formatChange = (c: number) => `${c > 0 ? "+" : ""}${Math.abs(c) < 0.1 ? (c * 100).toFixed(1) : Math.round(c * 100)}%`;
+/** "+12%" or "−4.0%" (a real minus sign), one decimal under 10%. */
+export const formatChange = (c: number) => `${c > 0 ? "+" : c < 0 ? "−" : ""}${Math.abs(c) < 0.1 ? Math.abs(c * 100).toFixed(1) : Math.round(Math.abs(c) * 100)}%`;

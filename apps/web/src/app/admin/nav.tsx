@@ -2,10 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { ComponentType, SVGProps } from "react";
 import { IconArrowUpRight, IconChart, IconHome, IconMail, IconSettings, IconUsers } from "@/components/icons";
+import { LinkTabs } from "@/components/ui/link-tabs";
 import { IconBuilding, IconDatabase, IconInbox, IconKey, IconList, IconShield } from "./icons";
 
-const items = [
+type NavItem = { href: string; label: string; icon: ComponentType<SVGProps<SVGSVGElement>> };
+
+/** Every page of the console, in sidebar order. Add a page by adding one line. */
+export const ADMIN_NAV: NavItem[] = [
   { href: "/admin", label: "Overview", icon: IconHome },
   { href: "/admin/demo-requests", label: "Demo requests", icon: IconInbox },
   { href: "/admin/users", label: "Users", icon: IconUsers },
@@ -28,47 +33,39 @@ function useActive() {
 export function AdminNav() {
   const isActive = useActive();
   return (
-    <nav className="flex flex-col gap-0.5">
-      {items.map(({ href, label, icon: Icon }) => {
+    <nav aria-label="Admin" className="flex flex-col gap-0.5">
+      {ADMIN_NAV.map(({ href, label, icon: Icon }) => {
         const active = isActive(href);
         return (
           <Link
             key={href}
             href={href}
-            className={`flex h-8 items-center gap-2 rounded-md px-2.5 text-[13px] ${
+            aria-current={active ? "page" : undefined}
+            className={`flex h-8 items-center gap-2 rounded-control px-2.5 text-ui ${
               active ? "bg-surface font-medium text-fg shadow-xs ring-1 ring-line" : "text-fg-2 hover:bg-hover hover:text-fg"
             }`}
           >
-            <Icon className={active ? "text-sage" : ""} /> {label}
+            <Icon className={active ? "text-sage" : "text-fg-3"} /> {label}
           </Link>
         );
       })}
-      <Link href="/app" className="mt-3 flex h-8 items-center gap-2 rounded-md border-t border-line px-2.5 pt-px text-[13px] text-fg-2 hover:bg-hover hover:text-fg">
-        <IconArrowUpRight /> Back to climbOS
-      </Link>
+      <div className="mt-3 border-t border-line pt-3">
+        <Link href="/app" className="flex h-8 items-center gap-2 rounded-control px-2.5 text-ui text-fg-2 hover:bg-hover hover:text-fg">
+          <IconArrowUpRight className="text-fg-3" /> Back to climbOS
+        </Link>
+      </div>
     </nav>
   );
 }
 
-/** The same links as a scrolling row, for narrow screens where the sidebar is hidden. */
+/** Under 768px the sidebar is hidden: the same pages as a row of tabs that scrolls sideways. */
 export function AdminNavBar() {
   const isActive = useActive();
   return (
-    <nav className="flex gap-1 overflow-x-auto border-b border-line px-3 py-2 md:hidden">
-      {items.map(({ href, label }) => (
-        <Link
-          key={href}
-          href={href}
-          className={`flex h-7 shrink-0 items-center rounded-md px-2.5 text-[13px] ${
-            isActive(href) ? "bg-hover font-medium text-fg" : "text-fg-2 hover:bg-hover hover:text-fg"
-          }`}
-        >
-          {label}
-        </Link>
-      ))}
-      <Link href="/app" className="flex h-7 shrink-0 items-center gap-1 rounded-md px-2.5 text-[13px] text-fg-2 hover:bg-hover hover:text-fg">
-        Back to climbOS <IconArrowUpRight />
-      </Link>
-    </nav>
+    <LinkTabs
+      aria-label="Admin"
+      className="md:hidden"
+      items={[...ADMIN_NAV.map((n) => ({ href: n.href, label: n.label, active: isActive(n.href) })), { href: "/app", label: "Back to climbOS", active: false }]}
+    />
   );
 }

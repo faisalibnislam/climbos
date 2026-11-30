@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { isNetwork, RULES } from "@climbos/social";
-import { Card, Eyebrow, Pill } from "@/components/ui";
+import { Banner, Pill, Section } from "@/components/ui";
 import { IconArrowUpRight } from "@/components/icons";
 import { myTimeZone } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
@@ -38,16 +38,16 @@ export async function PublishStatus({ slug, itemId, workspaceId, channels, publi
   const note = publishState ? STATE_NOTE[publishState] : undefined;
 
   return (
-    <Card className="flex flex-col gap-3 p-4">
-      <div className="flex items-center justify-between gap-2">
-        <Eyebrow>Publishing</Eyebrow>
-        <Link href={`/app/${slug}/calendar/connections`} className="text-xs text-fg-2 hover:text-fg">Social connections</Link>
-      </div>
-      {note ? (
-        <p className={`rounded-md px-3 py-2 text-[13px] ${{ info: "bg-blue-soft text-blue", warn: "bg-amber-soft text-amber", bad: "bg-red-soft text-red", good: "bg-lime-soft text-sage" }[note.tone]}`}>
-          {note.text}
-        </p>
-      ) : null}
+    <Section
+      card
+      title="Publishing"
+      actions={
+        <Link href={`/app/${slug}/calendar/connections`} className="text-meta text-fg-2 hover:text-fg hover:underline">
+          Social accounts
+        </Link>
+      }
+    >
+      {note ? <Banner tone={note.tone}>{note.text}</Banner> : null}
       <ul className="flex flex-col divide-y divide-line">
         {channels.map((c) => {
           const a = attempts.get(c);
@@ -55,7 +55,7 @@ export async function PublishStatus({ slug, itemId, workspaceId, channels, publi
           return (
             <li key={c} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <span className="flex items-center gap-2">
-                <span className="text-[13px] font-medium">{label}</span>
+                <span className="text-ui font-medium text-fg">{label}</span>
                 {!a ? (
                   <Pill tone="neutral">Waiting</Pill>
                 ) : a.status === "published" ? (
@@ -66,8 +66,8 @@ export async function PublishStatus({ slug, itemId, workspaceId, channels, publi
                   <Pill tone="bad">Failed</Pill>
                 )}
               </span>
-              <span className="flex items-center gap-3 text-xs text-fg-2">
-                {a ? <span>{when(a.attempted_at, tz)}{a.attempt_count > 1 ? ` · ${a.attempt_count} tries` : ""}</span> : null}
+              <span className="flex items-center gap-3 text-meta text-fg-2">
+                {a ? <span className="tnum">{when(a.attempted_at, tz)}{a.attempt_count > 1 ? `, ${a.attempt_count} tries` : ""}</span> : null}
                 {a?.platform_url ? (
                   <a href={a.platform_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-0.5 text-fg-2 hover:text-fg">
                     View post <IconArrowUpRight />
@@ -75,12 +75,12 @@ export async function PublishStatus({ slug, itemId, workspaceId, channels, publi
                 ) : null}
               </span>
               {a && a.status !== "published" && a.error ? (
-                <p className="w-full text-xs text-fg-2">{a.error === "not connected" ? `No ${label} account is connected.` : a.error}</p>
+                <p className="w-full text-meta text-fg-2">{a.error === "not connected" ? `No ${label} account is connected.` : a.error}</p>
               ) : null}
             </li>
           );
         })}
       </ul>
-    </Card>
+    </Section>
   );
 }

@@ -2,34 +2,60 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { Card, Pill } from "@/components/ui";
+import { DataTable, PageBody, PageHeader, PageSkeleton, Pill, Section, Stat, StatGrid, type Column } from "@/components/ui";
 import { listSecrets } from "@/lib/admin";
-import { evaluate, INTEGRATIONS } from "@/lib/platform-status";
+import { evaluate, INTEGRATIONS, type CheckResult, type IntegrationCheck } from "@/lib/platform-status";
 import { providerLabel } from "../constants";
-import { LoadError, PageHeader, PageSkeleton } from "../shell";
+import { num } from "../format";
 
 export const metadata: Metadata = { title: "Platform status" };
 
 const TONE = { ok: "good", partial: "warn", missing: "bad" } as const;
-const LABEL = { ok: "Configured", partial: "Partly set", missing: "Not set" } as const;
+const LABEL = { ok: "Set up", partial: "Partly set", missing: "Not set" } as const;
+const KEY_PROVIDERS = ["anthropic", "openai", "google_ai", "resend", "pagespeed", "dataforseo", "bettercontact"];
+
+type Row = IntegrationCheck & { result: CheckResult };
+
+const columns: Column<Row>[] = [
+  {
+    key: "what",
+    header: "Integration",
+    cell: (c) => (
+      <span className="flex min-w-0 max-w-[72ch] flex-col gap-0.5 whitespace-normal">
+        <span className="font-medium">{c.label}</span>
+        <span className="text-meta font-normal text-fg-2">{c.powers}</span>
+        {c.result.state !== "ok" ? (
+          <span className="text-meta font-normal text-fg-2">
+            Missing <code className="font-mono text-code">{c.result.missing.join(", ")}</code>. Customers: {c.whenMissing}
+          </span>
+        ) : null}
+        {c.result.optionalSet.length ? (
+          <span className="text-meta font-normal text-fg-2">
+            Also set: <code className="font-mono text-code">{c.result.optionalSet.join(", ")}</code>
+          </span>
+        ) : null}
+      </span>
+    ),
+  },
+  { key: "state", header: "Status", width: "w-32", cell: (c) => <Pill tone={TONE[c.result.state]}>{LABEL[c.result.state]}</Pill> },
+];
 
 export default function PlatformStatus() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
-      <StatusContent />
-    </Suspense>
+    <>
+      <PageHeader title="Platform status" description="What this deployment has set up. Only presence is checked; values never show." />
+      <Suspense fallback={<PageSkeleton tiles={2} rows={6} />}>
+        <StatusContent />
+      </Suspense>
+    </>
   );
 }
 
 async function StatusContent() {
   // Reads this deployment's environment at request time; only presence is checked.
   await connection();
-  let secrets;
-  try {
-    secrets = await listSecrets();
-  } catch (e) {
-    return <LoadError message={(e as Error).message} />;
-  }
+  // A failure throws to admin/error.tsx.
+  const secrets = await listSecrets();
   const activeKeys = new Map<string, number>();
   for (const s of secrets) if (s.active) activeKeys.set(s.provider, (activeKeys.get(s.provider) ?? 0) + 1);
   const results = INTEGRATIONS.map((g) => ({ ...g, checks: g.checks.map((c) => ({ ...c, result: evaluate(c) })) }));
@@ -38,54 +64,38 @@ async function StatusContent() {
   const aiIncluded = activeKeys.has("anthropic") || activeKeys.has("openai") || all.find((c) => c.id === "ai_gateway")?.result.state === "ok";
 
   return (
-    <>
-      <PageHeader
-        title="Platform status"
-        subtitle={`${ok} of ${all.length} integrations set up here. Only presence is checked; values are never shown.`}
-      />
-      <div className="flex flex-col gap-6 p-6">
-        <Card className="flex flex-col gap-2 p-4">
-          <p className="text-[13px] font-medium">Platform API keys</p>
-          <p className="text-xs text-fg-2">
-            Saved under <Link href="/admin/keys" className="underline underline-offset-2 hover:text-fg">API keys</Link>, encrypted. Included AI is{" "}
-            {aiIncluded ? "on" : "off: customers see that AI is coming soon"}.
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {["anthropic", "openai", "google_ai", "resend", "pagespeed", "dataforseo", "bettercontact"].map((p) => (
-              <Pill key={p} tone={activeKeys.has(p) ? "good" : "neutral"}>
-                {providerLabel(p)}: {activeKeys.has(p) ? `${activeKeys.get(p)} active` : "none"}
-              </Pill>
-            ))}
-          </div>
-        </Card>
+    <PageBody width="dashboard">
+      <StatGrid count={2}>
+        <Stat label="Integrations set up" value={`${num(ok)} of ${num(all.length)}`} />
+        <Stat label="Active platform keys" value={num([...activeKeys.values()].reduce((a, b) => a + b, 0))} href="/admin/keys" />
+      </StatGrid>
 
-        {results.map((g) => (
-          <section key={g.label} className="flex flex-col gap-2">
-            <h2 className="text-[13px] font-medium text-fg-2">{g.label}</h2>
-            <Card className="overflow-hidden">
-              <ul>
-                {g.checks.map((c) => (
-                  <li key={c.id} className="flex flex-col gap-1 border-b border-line px-4 py-3 last:border-0 hover:bg-hover sm:flex-row sm:items-start sm:gap-4">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[13px] font-medium">{c.label}</p>
-                      <p className="text-xs text-fg-2">{c.powers}</p>
-                      {c.result.state !== "ok" ? (
-                        <p className="mt-1 text-xs text-fg-2">
-                          Missing: <span className="font-mono">{c.result.missing.join(", ")}</span>. Customers: {c.whenMissing}
-                        </p>
-                      ) : null}
-                      {c.result.optionalSet.length ? <p className="mt-1 text-xs text-fg-2">Also set: <span className="font-mono">{c.result.optionalSet.join(", ")}</span></p> : null}
-                    </div>
-                    <div className="shrink-0">
-                      <Pill tone={TONE[c.result.state]}>{LABEL[c.result.state]}</Pill>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          </section>
-        ))}
-      </div>
-    </>
+      <Section
+        title="Platform API keys"
+        description={aiIncluded ? "Included AI is on." : "Included AI is off: customers see that AI is coming soon."}
+        actions={
+          <Link href="/admin/keys" className="text-meta text-sage hover:underline">
+            Manage keys
+          </Link>
+        }
+        card
+      >
+        <ul className="flex flex-wrap gap-1.5">
+          {KEY_PROVIDERS.map((p) => (
+            <li key={p}>
+              <Pill tone={activeKeys.has(p) ? "good" : "neutral"}>
+                {providerLabel(p)}: {activeKeys.has(p) ? `${activeKeys.get(p)} on` : "none"}
+              </Pill>
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      {results.map((g) => (
+        <Section key={g.label} title={g.label}>
+          <DataTable dense caption={g.label} columns={columns} rows={g.checks} rowKey={(c) => c.id} />
+        </Section>
+      ))}
+    </PageBody>
   );
 }

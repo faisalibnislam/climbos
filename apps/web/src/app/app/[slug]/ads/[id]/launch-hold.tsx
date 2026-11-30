@@ -20,9 +20,9 @@ export function LaunchHoldCard({ slug, id, isOwner, canStartFresh }: { slug: str
   const fresh = useActionForm<FormState>(clearLaunchHold, { confirm: START_FRESH, onResult: setState });
   const clearing = retry.pending || fresh.pending;
   return (
-    <Card className="flex flex-col gap-3 p-5 text-[13px]">
+    <Card className="flex flex-col gap-3 p-4 text-ui">
       <div className="flex flex-col gap-1">
-        <h2 className="text-[15px]">The launch stopped partway</h2>
+        <h2 className="text-section-title">The launch stopped partway</h2>
         <p className="text-fg-2">
           climbOS paused this campaign on the ad platform so nothing gets spent. Open your ad account and check what&apos;s there before you carry on.
         </p>
@@ -45,7 +45,7 @@ export function LaunchHoldCard({ slug, id, isOwner, canStartFresh }: { slug: str
           <FormMessage state={state} />
         </div>
       ) : (
-        <p className="text-fg-2">Ask the workspace owner to check the ad account and restart the launch.</p>
+        <p className="text-fg-2">Ask the workspace owner to check the ad account and start the launch again.</p>
       )}
     </Card>
   );

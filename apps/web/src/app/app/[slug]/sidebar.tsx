@@ -1,5 +1,4 @@
 import { cookies } from "next/headers";
-import { after } from "next/server";
 import { logoUrl } from "@/lib/business-profile";
 import { myProfile } from "@/lib/me";
 import { createClient, currentUser } from "@/lib/supabase/server";
@@ -7,6 +6,7 @@ import { isTheme, THEME_COOKIE, type Theme } from "@/lib/user-settings";
 import { myWorkspaces } from "@/lib/workspaces";
 import type { NotificationItem } from "@/lib/notifications";
 import { AccountMenu } from "./account-menu";
+import { RememberWorkspace } from "./remember-workspace";
 import { CommandPalette } from "./command-palette";
 import { NotificationBell } from "./notification-bell";
 import { MobileUnreadBadge, SidebarSlugGuard } from "./sidebar-guard";
@@ -26,20 +26,13 @@ export async function SidebarData({ slug }: { slug: string }) {
   const current = workspaces.find((w) => w.slug === slug);
   // Not one of yours: the page shows "This page isn't here"; the sidebar keeps just the nav.
   if (!current) return null;
-  // Records "last seen" for the staff console after the response is sent; the database limits it to once an hour.
-  // The client is made here, during the request: connection() and cookies() aren't allowed inside after().
-  const supabase = await createClient();
-  // Also remembers this workspace, so /app (sign-in, a new browser) opens it again.
-  after(async () => {
-    await Promise.all([supabase.rpc("touch_last_seen"), supabase.rpc("remember_workspace", { ws_slug: slug })]);
-  });
   const notes = user ? { items: shell.notifications, unread: shell.unread } : { items: [], unread: 0 };
   const showAdmin = Boolean(shell.admin_role || shell.can_claim_admin);
   const withLogos = workspaces.map((w) => ({ name: w.name, slug: w.slug, role: w.role, logo: logoUrl(w.logo_path) }));
   // shell_context has the name and photo from migration 20261130190000; before it, read the profile.
   const [profile, oldCredits] = shell.me
     ? [null, null]
-    : await Promise.all([myProfile(), supabase.rpc("credit_balance", { ws: current.id }).then((r) => (r.error ? null : Number(r.data)))]);
+    : await Promise.all([myProfile(), (await createClient()).rpc("credit_balance", { ws: current.id }).then((r) => (r.error ? null : Number(r.data)))]);
   const credits = typeof shell.credits === "number" ? shell.credits : oldCredits;
   const me = shell.me
     ? { full_name: shell.me.name, email: shell.me.email, avatar_path: shell.me.avatar_path, avatar_url: shell.me.avatar_url }
@@ -49,6 +42,8 @@ export async function SidebarData({ slug }: { slug: string }) {
 
   return (
     <SidebarSlugGuard slug={slug}>
+      {/* "Last seen" and the workspace /app opens next: written once per visit, not on every refresh(). */}
+      <RememberWorkspace slug={slug} />
       {user ? (
         <div className="hidden self-center md:block [grid-area:bell]">
           <NotificationBell key={current.id} slug={slug} userId={user.id} workspaceId={current.id} initial={notes.items} initialUnread={notes.unread} />

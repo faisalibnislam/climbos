@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { OutreachVars, PersonalMessage } from "@climbos/leads/outreach";
-import { senderDefaults } from "@/lib/business-profile";
+import { senderDefaults } from "@/lib/sender-defaults";
 import { createClient } from "@/lib/supabase/server";
 import { editable, loadCampaign } from "../../campaign-data";
 import { SequenceEditor, type PreviewPerson, type VariantResults } from "./sequence-editor";
@@ -18,7 +18,7 @@ export default async function Sequence({ params }: { params: Promise<{ slug: str
   const sending = c.status === "approved" || c.status === "sending" || c.status === "done";
   const reads = await Promise.all([
     supabase.from("outreach_items").select("id, email, vars, message").eq("batch_id", id).eq("workspace_id", ws.id).order("created_at").limit(25),
-    senderDefaults(supabase, ws.id),
+    senderDefaults(ws.id),
     sending ? supabase.rpc("outreach_campaign_analytics", { b: id }) : Promise.resolve({ data: null }),
   ]);
   // A failed read goes to the error page, never to an empty state.
