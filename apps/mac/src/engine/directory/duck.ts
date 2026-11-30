@@ -170,13 +170,45 @@ async function openChildDuck(config: Record<string, string>, memoryLimit: string
     }
     let progress = { percentage: -1, rows_processed: 0n, total_rows_to_process: 0n };
     let closed = false;
+    // Statements on one connection run in order (an appender's rows land before the next statement).
+    let queue: Promise<unknown> = Promise.resolve();
+    const inTurn = <T>(fn: () => Promise<T>): Promise<T> => {
+      const next = queue.then(fn, fn);
+      queue = next.catch(() => {});
+      return next;
+    };
     const proxy = {
       run: async (sql: string, params?: DuckDBValue[]) => {
-        await call(p, { op: "run", conn, sql, params: params ?? null });
+        await inTurn(() => call(p, { op: "run", conn, sql, params: params ?? null }));
       },
       runAndReadAll: async (sql: string, params?: DuckDBValue[]) => {
-        const got = (await call(p, { op: "read", conn, sql, params: params ?? null })) as Record<string, unknown>[];
-        return { getRowObjectsJS: () => got };
+        const got = (await inTurn(() => call(p, { op: "read", conn, sql, params: params ?? null }))) as { rows: Record<string, unknown>[]; names: string[]; types: unknown[] };
+        return {
+          getRowObjectsJS: () => got.rows,
+          columnNames: () => got.names,
+          columnTypes: () => got.types,
+          getColumnsJS: () => got.names.map((n) => got.rows.map((r) => r[n])),
+        };
+      },
+      /** Rows kept here with their cell types and sent in one go on closeSync (the next statement waits for them). */
+      createAppender: async (table: string) => {
+        const cells: [kind: string, value: unknown][][] = [];
+        let row: [string, unknown][] = [];
+        const add = (kind: string) => (v?: unknown) => void row.push([kind, v ?? null]);
+        return {
+          appendNull: add("null"),
+          appendBoolean: add("boolean"),
+          appendInteger: add("integer"),
+          appendDouble: add("double"),
+          appendVarchar: add("varchar"),
+          appendBigInt: add("bigint"),
+          endRow: () => {
+            cells.push(row);
+            row = [];
+          },
+          closeSync: () => void inTurn(() => call(p, { op: "append", conn, table, rows: cells })).catch(() => {}),
+          flushSync: () => {},
+        };
       },
       /** DuckDB's estimate, refreshed in the background (a read returns the last one). */
       get progress() {

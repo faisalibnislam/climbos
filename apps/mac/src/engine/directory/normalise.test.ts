@@ -54,7 +54,7 @@ let duck: Duck;
 let c: DuckDBConnection;
 
 beforeAll(async () => {
-  duck = await openDuck({ tempDir: mkdtempSync(join(tmpdir(), "duck-")), threads: 2, memoryLimit: "1GB" });
+  duck = await openDuck({ tempDir: mkdtempSync(join(tmpdir(), "duck-")), threads: 2, memoryLimit: "1GB", child: process.env.DUCK_CHILD === "1" });
   c = await duck.connect();
   await prepareLookups(c, ["gmail.com", "yahoo.com"], []);
   const cols = HEADERS.map((_, i) => `c${i}`).join(", ");

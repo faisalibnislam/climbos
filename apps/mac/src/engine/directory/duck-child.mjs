@@ -28,7 +28,24 @@ process.on("message", async (m) => {
         return reply(m.id, true, null);
       case "read": {
         const r = await conns.get(m.conn).runAndReadAll(m.sql, m.params ?? undefined);
-        return reply(m.id, true, r.getRowObjectsJS());
+        // Column types as plain data (typeId, and entry names and types for structs).
+        return reply(m.id, true, { rows: r.getRowObjectsJS(), names: r.columnNames(), types: JSON.parse(JSON.stringify(r.columnTypes(), (_k, v) => (typeof v === "bigint" ? Number(v) : v))) });
+      }
+      case "append": {
+        const ap = await conns.get(m.conn).createAppender(m.table);
+        for (const row of m.rows) {
+          for (const [kind, v] of row) {
+            if (kind === "null") ap.appendNull();
+            else if (kind === "boolean") ap.appendBoolean(v);
+            else if (kind === "integer") ap.appendInteger(v);
+            else if (kind === "double") ap.appendDouble(v);
+            else if (kind === "bigint") ap.appendBigInt(BigInt(v));
+            else ap.appendVarchar(String(v));
+          }
+          ap.endRow();
+        }
+        ap.closeSync();
+        return reply(m.id, true, null);
       }
       case "progress": {
         const p = conns.get(m.conn)?.progress;
