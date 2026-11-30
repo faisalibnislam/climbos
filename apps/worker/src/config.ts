@@ -11,6 +11,8 @@ export type Config = {
   concurrency: number;
   maxPoolSize: number;
   pagespeedApiKey: string | undefined;
+  /** SOCRATA_APP_TOKEN: raises the city open-data portals' rate limits for Find's licence source. Optional. */
+  socrataAppToken: string | undefined;
   logLevel: Level;
   /** The journey send runner. Off (the tick does nothing) unless all of these are set. */
   journeys: JourneysConfig | undefined;
@@ -68,6 +70,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     concurrency: int(env, "WORKER_CONCURRENCY", 4, 1, 32, bad),
     maxPoolSize: int(env, "DATABASE_POOL_SIZE", 8, 2, 50, bad),
     pagespeedApiKey: env.PAGESPEED_API_KEY?.trim() || undefined,
+    socrataAppToken: env.SOCRATA_APP_TOKEN?.trim() || undefined,
     logLevel: parseLevel(env.LOG_LEVEL),
     journeys: readJourneys(env, bad),
     social: readSocial(env, bad),

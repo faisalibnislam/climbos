@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findLocalBusinesses, OSM_ATTRIBUTION } from "./index";
-import { buildOverpassQuery, tagsForCategory } from "./osm";
+import { buildOverpassQuery, resolveSearchArea, tagsForCategory } from "./osm";
 import { fakeFetch, fixture } from "./test-helpers";
 
 const OVERPASS = "https://overpass.test/api/interpreter";
@@ -119,6 +119,48 @@ describe("findLocalBusinesses", () => {
     await expect(
       findLocalBusinesses({ category: "cafe", place: "Nowhereville" }, { fetch, overpassUrl: OVERPASS, nominatimUrl: "https://nominatim-d.test" }),
     ).rejects.toThrow(/Place not found/);
+  });
+
+  it("names the place, its town and its state for the register sources", async () => {
+    const nominatim = (q: string, body: unknown) => [
+      `https://nominatim-e.test/search?q=${encodeURIComponent(q).replace(/%20/g, "+")}&format=jsonv2&limit=1&addressdetails=1`,
+      { body: JSON.stringify([body]), headers: { "content-type": "application/json" } },
+    ];
+    const { fetch } = fakeFetch(
+      Object.fromEntries([
+        nominatim("Austin, TX", {
+          display_name: "Austin, Travis County, Texas, United States",
+          name: "Austin",
+          addresstype: "city",
+          boundingbox: ["30.1", "30.5", "-97.9", "-97.5"],
+          address: { city: "Austin", state: "Texas", "ISO3166-2-lvl4": "US-TX", country_code: "us" },
+        }),
+        nominatim("Brooklyn", {
+          display_name: "Brooklyn, Kings County, New York, United States",
+          name: "Brooklyn",
+          addresstype: "suburb",
+          boundingbox: ["40.57", "40.74", "-74.05", "-73.83"],
+          address: { suburb: "Brooklyn", city: "New York", state: "New York", "ISO3166-2-lvl4": "US-NY", country_code: "us" },
+        }),
+      ]),
+    );
+    const opts = { fetch, overpassUrl: OVERPASS, nominatimUrl: "https://nominatim-e.test" };
+    expect((await resolveSearchArea({ category: "dentist", place: "Austin, TX" }, opts)).localities).toEqual([{ name: "Austin", city: "Austin", region: "TX" }]);
+    expect((await resolveSearchArea({ category: "dentist", place: "Brooklyn" }, opts)).localities).toEqual([{ name: "Brooklyn", city: "New York", region: "NY" }]);
+  });
+
+  it("gives each of a country's built-in cities its state", async () => {
+    const { fetch } = fakeFetch({
+      "https://nominatim-f.test/search?q=USA&format=jsonv2&limit=1&addressdetails=1": {
+        body: JSON.stringify([
+          { display_name: "United States", name: "United States", addresstype: "country", boundingbox: ["24.5", "49.4", "-124.8", "-66.9"], address: { country_code: "us" } },
+        ]),
+        headers: { "content-type": "application/json" },
+      },
+    });
+    const area = await resolveSearchArea({ category: "dentist", place: "USA" }, { fetch, overpassUrl: OVERPASS, nominatimUrl: "https://nominatim-f.test" });
+    expect(area.areas).toEqual(["New York", "Los Angeles", "Chicago", "San Francisco", "Houston"]);
+    expect(area.localities?.map((l) => `${l.name}, ${l.region}`)).toEqual(["New York, NY", "Los Angeles, CA", "Chicago, IL", "San Francisco, CA", "Houston, TX"]);
   });
 
   it("exports the ODbL attribution", () => {

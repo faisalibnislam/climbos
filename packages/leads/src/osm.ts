@@ -273,7 +273,14 @@ type NominatimResult = {
   lat?: string;
   lon?: string;
   boundingbox?: [string, string, string, string];
-  address?: { country_code?: string };
+  address?: {
+    country_code?: string;
+    city?: string;
+    town?: string;
+    village?: string;
+    state?: string;
+    "ISO3166-2-lvl4"?: string;
+  };
   osm_type?: string;
   osm_id?: number;
   addresstype?: string;
@@ -307,6 +314,12 @@ type GeocodedPlace = {
   areaId: number | null;
   /** The place's full bounding box. */
   fullBbox: Bbox;
+  /** The place's own name ("Brooklyn", "Austin", "Texas"). */
+  shortName: string;
+  /** The town or city the place is in (the place itself for a city), when Nominatim names one. */
+  city: string | null;
+  /** The first-level subdivision code without the country, e.g. "TX" for Texas. */
+  region: string | null;
 };
 
 async function nominatimSlot(baseUrl: string): Promise<void> {
@@ -361,6 +374,9 @@ async function geocode(place: string, fetchImpl: FetchLike | undefined, userAgen
     // Overpass derives area ids from relations: 3,600,000,000 + the relation id.
     areaId: first.osm_type === "relation" && Number.isSafeInteger(first.osm_id) ? 3_600_000_000 + Number(first.osm_id) : null,
     fullBbox: full,
+    shortName: first.name || (first.display_name ?? place).split(",")[0]!.trim(),
+    city: first.address?.city ?? first.address?.town ?? first.address?.village ?? null,
+    region: first.address?.["ISO3166-2-lvl4"]?.split("-")[1]?.toUpperCase() ?? null,
   };
   geocodeCache.set(cacheKey, { at: Date.now(), value });
   return value;
@@ -479,8 +495,8 @@ async function overpass(query: string, opts: OverpassOpts): Promise<OverpassElem
  * whole-country search doesn't need a slow live lookup (asking Overpass for
  * every city in the United States takes over a minute). [name, lat, lon].
  */
-const COUNTRY_CITIES: Record<string, readonly (readonly [string, number, number])[]> = {
-  US: [["New York", 40.7128, -74.006], ["Los Angeles", 34.0522, -118.2437], ["Chicago", 41.8781, -87.6298], ["San Francisco", 37.7749, -122.4194], ["Houston", 29.7604, -95.3698]],
+const COUNTRY_CITIES: Record<string, readonly (readonly [name: string, lat: number, lon: number, region?: string])[]> = {
+  US: [["New York", 40.7128, -74.006, "NY"], ["Los Angeles", 34.0522, -118.2437, "CA"], ["Chicago", 41.8781, -87.6298, "IL"], ["San Francisco", 37.7749, -122.4194, "CA"], ["Houston", 29.7604, -95.3698, "TX"]],
   GB: [["London", 51.5074, -0.1278], ["Manchester", 53.4808, -2.2426], ["Birmingham", 52.4862, -1.8904], ["Leeds", 53.8008, -1.5491], ["Glasgow", 55.8642, -4.2518]],
   CA: [["Toronto", 43.6532, -79.3832], ["Montreal", 45.5019, -73.5674], ["Vancouver", 49.2827, -123.1207], ["Calgary", 51.0447, -114.0719]],
   AU: [["Sydney", -33.8688, 151.2093], ["Melbourne", -37.8136, 144.9631], ["Brisbane", -27.4698, 153.0251], ["Perth", -31.9523, 115.8613]],
@@ -504,11 +520,11 @@ const cityBox = (lat: number, lon: number): Bbox => {
 };
 
 /** The largest cities inside a large place, by population, as search boxes. */
-async function largestCities(place: GeocodedPlace, opts: OverpassOpts): Promise<{ name: string; bbox: Bbox }[]> {
+async function largestCities(place: GeocodedPlace, opts: OverpassOpts): Promise<{ name: string; bbox: Bbox; region: string | null }[]> {
   if (place.isCountry) {
     // Whole countries only use the built-in list: the live lookup is too slow for them.
     const known = place.countryCode ? COUNTRY_CITIES[place.countryCode] : undefined;
-    return (known ?? []).map(([name, lat, lon]) => ({ name, bbox: cityBox(lat, lon) }));
+    return (known ?? []).map(([name, lat, lon, region]) => ({ name, bbox: cityBox(lat, lon), region: region ?? null }));
   }
   const scope = place.areaId ? `(area:${place.areaId})` : `(${place.fullBbox.join(",")})`;
   const query = `[out:json][timeout:25];\nnode["place"="city"]["population"]${scope};\nout body 1000;`;
@@ -524,10 +540,11 @@ async function largestCities(place: GeocodedPlace, opts: OverpassOpts): Promise<
       Boolean(c.name) && Number.isFinite(c.population) && typeof c.lat === "number" && typeof c.lon === "number",
     )
     .sort((a, b) => b.population - a.population);
-  const picked: { name: string; bbox: Bbox }[] = [];
+  const picked: { name: string; bbox: Bbox; region: string | null }[] = [];
   for (const c of cities) {
     if (picked.some((p) => p.name === c.name)) continue;
-    picked.push({ name: c.name, bbox: cityBox(c.lat, c.lon) });
+    // The cities of a state or region share its subdivision code.
+    picked.push({ name: c.name, bbox: cityBox(c.lat, c.lon), region: place.region });
     if (picked.length >= LARGE_PLACE_CITIES) break;
   }
   return picked;
@@ -542,7 +559,15 @@ export type SearchArea = {
   countryCode: string | null;
   areas?: string[];
   notice?: string;
+  /**
+   * The named places searched, for sources that look up by city and state
+   * (the US NPI registry, city licence data): the place itself, or each of the
+   * largest cities. `city` is the town the place is in, `region` the state code.
+   */
+  localities?: Locality[];
 };
+
+export type Locality = { name: string; city: string | null; region: string | null };
 
 type AreaOpts = { fetch?: typeof fetch; userAgent?: string; overpassUrl?: string; nominatimUrl?: string };
 
@@ -571,16 +596,27 @@ export async function resolveSearchArea(input: { category: string; place: string
   let boxes: Bbox[] = [place.bbox];
   let areas: string[] | undefined;
   let notice: string | undefined;
+  let localities: Locality[] = [];
   if (place.large) {
     const cities = await largestCities(place, ov).catch(() => []);
     if (cities.length) {
       boxes = cities.map((c) => c.bbox);
       areas = cities.map((c) => c.name);
+      localities = cities.map((c) => ({ name: c.name, city: c.name, region: c.region }));
     } else {
       notice = CENTRE_ONLY_NOTICE;
     }
+  } else {
+    localities = [{ name: place.shortName, city: place.city ?? place.shortName, region: place.region }];
   }
-  return { place: { name: place.name, bbox: place.bbox }, boxes, countryCode: place.countryCode, ...(areas ? { areas } : {}), ...(notice ? { notice } : {}) };
+  return {
+    place: { name: place.name, bbox: place.bbox },
+    boxes,
+    countryCode: place.countryCode,
+    ...(areas ? { areas } : {}),
+    ...(notice ? { notice } : {}),
+    ...(localities.length ? { localities } : {}),
+  };
 }
 
 /** Which of the boxes a point is in (the first one when it's in none, or there is only one). */

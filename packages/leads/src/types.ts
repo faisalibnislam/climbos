@@ -14,6 +14,10 @@ export type Company = {
   source:
     | { kind: "openstreetmap"; id: string; url: string }
     | { kind: "overture"; id: string; url: string }
+    /** A US healthcare organisation in the NPPES NPI registry; id is its 10-digit NPI. */
+    | { kind: "npi"; id: string; url: string }
+    /** A city business licence or permit; id is "<city>/<licence>", issued the licence's issue date (YYYY-MM-DD). */
+    | { kind: "licence"; id: string; url: string; issued?: string | null }
     | { kind: "website"; url: string }
     | { kind: "web"; url: string }
     /** An SEC Form D filing: id is its accession number, url its page on sec.gov. */

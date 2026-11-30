@@ -21,6 +21,13 @@ const listOf = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -
 /** The place's short name: "Austin, Travis County, Texas, United States" becomes "Austin". */
 const shortPlace = (p: string | undefined) => (p ?? "").split(",")[0]!.trim();
 
+/** "Licensed Nov 2026" for a business found in city licence data. */
+const licensedOn = (c: Company) => {
+  if (c.source.kind !== "licence" || !c.source.issued) return null;
+  const d = new Date(`${c.source.issued}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? null : `Licensed ${d.toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" })}`;
+};
+
 /** What to show: the inline answer, or the worker's answer once its job request is done. */
 function shown(state: FoundState, job: JobProgress): FoundState {
   if (!state?.requestId && job.state === "idle") return state;
@@ -206,7 +213,7 @@ export function FindForm({ model, fundingReady = false }: { params: Promise<{ sl
                     <input type="checkbox" name="company" value={JSON.stringify(c)} checked={picked.has(i)} onChange={() => toggle(i)} className="size-4 accent-[var(--leaf)]" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[13px] font-medium">{c.name}</p>
-                      <p className="truncate text-xs text-fg-3">{[c.category, c.address ?? c.city].filter(Boolean).join(" · ")}</p>
+                      <p className="truncate text-xs text-fg-3">{[c.category, c.address ?? c.city, licensedOn(c)].filter(Boolean).join(" · ")}</p>
                     </div>
                     {c.website ? (
                       <span className="hidden items-center gap-1 text-xs text-fg-2 sm:flex"><IconGlobe width={12} height={12} /> {c.domain ?? "website"}</span>
