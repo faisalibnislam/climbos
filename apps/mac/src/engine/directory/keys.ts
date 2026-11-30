@@ -52,15 +52,22 @@ export function keysSql(relation: string): string {
       norm_social('x.com', extra_of(extra, '(twitter|x)([ _-]?(url|handle|profile|link))?')),
       norm_social('facebook.com', extra_of(extra, 'facebook([ _-]?(url|page|profile|link))?')),
       norm_social('instagram.com', extra_of(extra, 'instagram([ _-]?(url|handle|profile|link))?'))]`;
+  // One pass over the people (a CTE read six times was materialised whole: 48M rows with their extras, spilled to
+  // disk); each person gives a list of (ix, k) that is unnested.
+  const kv = (ix: string, k: string) => `{'ix': '${ix}', 'k': ${k}}`;
   return `(
-  with p as (select id, email, other_emails, company_domain, phone, other_phones, linkedin_url, extra, name_key(coalesce(full_name, concat_ws(' ', first_name, last_name))) as nk,
+  select e.ix as ix, e.k as k, id from (
+    select id, unnest(list_concat(
+      list_transform(list_distinct(list_filter([email] || coalesce(other_emails, []), e -> e is not null)), x -> ${kv("email", "x")}),
+      case when company_domain is not null then [${kv("domain", "company_domain")}] else [] end,
+      list_transform(list_distinct(list_filter([phone] || coalesce(other_phones, []), x -> starts_with(x, '+'))), x -> ${kv("phone", "x")}),
+      case when linkedin_url is not null or (extra is not null and extra <> '{}') then list_transform(list_distinct(list_filter(${social}, s -> s is not null)), x -> ${kv("social", "x")}) else [] end,
+      case when nk is not null and ck is not null then [${kv("name_company", "nk || '|' || ck")}] else [] end,
+      case when nk is not null and extra is not null and extra <> '{}' and postcode_of(extra) is not null then [${kv("name_postcode", "nk || '|' || postcode_of(extra)")}] else [] end
+    )) as e
+    from (select id, email, other_emails, company_domain, phone, other_phones, linkedin_url, extra, name_key(coalesce(full_name, concat_ws(' ', first_name, last_name))) as nk,
       coalesce(company_domain, co_key(company_name)) as ck from ${relation})
-  select 'email' as ix, k, id from (select id, unnest(list_distinct(list_filter([email] || coalesce(other_emails, []), e -> e is not null))) as k from p)
-  union all select 'domain', company_domain, id from p where company_domain is not null
-  union all select 'phone', k, id from (select id, unnest(list_distinct(list_filter([phone] || coalesce(other_phones, []), x -> starts_with(x, '+')))) as k from p)
-  union all select 'social', k, id from (select id, unnest(list_distinct(list_filter(${social}, s -> s is not null))) as k from p where linkedin_url is not null or (extra is not null and extra <> '{}'))
-  union all select 'name_company', nk || '|' || ck, id from p where nk is not null and ck is not null
-  union all select 'name_postcode', nk || '|' || pc, id from (select id, nk, postcode_of(extra) as pc from p where nk is not null and extra is not null and extra <> '{}') where pc is not null
+  )
 )`;
 }
 
