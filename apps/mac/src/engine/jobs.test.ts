@@ -73,6 +73,32 @@ describe("job runner", () => {
     expect(left.rows[0]!.n).toBe(0);
   });
 
+  it("doesn't count a job stopped by quitting as a failed attempt", async () => {
+    const db = await PGlite.create();
+    let started = false;
+    runner = new JobRunner(
+      db,
+      {
+        long: async (_p, h) => {
+          started = true;
+          const signal = (h as { abortSignal: AbortSignal }).abortSignal;
+          await new Promise((resolve) => signal.addEventListener("abort", resolve));
+          throw new Error("paused");
+        },
+      },
+      quiet,
+    );
+    await runner.start();
+    await db.query("select graphile_worker.add_job(identifier => 'long', max_attempts => 3)");
+    await until(() => started);
+    await runner.stop(1000);
+    runner = null;
+    const r = await db.query<{ attempts: number; locked: boolean; due: boolean }>(
+      "select attempts, locked_at is not null as locked, run_at <= now() as due from graphile_worker.local_jobs",
+    );
+    expect(r.rows).toEqual([{ attempts: 0, locked: false, due: true }]);
+  });
+
   it("keeps one job per job key and preserves its time when asked", async () => {
     const db = await PGlite.create();
     runner = new JobRunner(db, {}, quiet);

@@ -37,6 +37,24 @@ export type RestRequest = {
 
 export type RestResponse = { status: number; headers: Record<string, string>; body: unknown };
 
+/** Who is calling an RPC override: the request's role and JWT claims. */
+export type RpcCaller = { role: Role; claims: Claims };
+
+/**
+ * An RPC the engine answers itself instead of the database function of the
+ * same name (or one only the Mac app has): it gets the call's arguments and
+ * returns the JSON body. Used for data that lives outside PGlite, like the
+ * Directory's Parquet files. Handlers check access themselves, usually by
+ * calling the database's own check as the caller.
+ */
+export type RpcOverride = (args: Record<string, unknown>, caller: RpcCaller) => Promise<unknown>;
+export type RpcOverrides = ReadonlyMap<string, RpcOverride>;
+
+function rpcArgs(req: RestRequest): Record<string, unknown> {
+  if (req.method === "GET" || req.method === "HEAD") return Object.fromEntries([...req.query].filter(([k]) => !["select", "order", "limit", "offset"].includes(k)));
+  return req.body && typeof req.body === "object" && !Array.isArray(req.body) ? (req.body as Record<string, unknown>) : {};
+}
+
 const IDENT = /^[A-Za-z_][A-Za-z0-9_$]*$/;
 const q = (name: string) => {
   if (!IDENT.test(name)) throw new RestError(400, "PGRST100", `"${name}" isn't a valid name`);
@@ -587,10 +605,17 @@ async function handleRpc(tx: Tx, schema: SchemaCache, req: RestRequest, name: st
   return finish(req, fn.returnsRow ? rows : rows.map((r) => (r as { v: unknown }).v), null);
 }
 
-export async function handleRest(pg: LocalPg, getSchema: () => SchemaCache, req: RestRequest): Promise<RestResponse> {
+export async function handleRest(pg: LocalPg, getSchema: () => SchemaCache, req: RestRequest, overrides?: RpcOverrides): Promise<RestResponse> {
   const schema = getSchema();
   const [first, second] = req.path.split("/");
   try {
+    const override = first === "rpc" && second ? overrides?.get(second) : undefined;
+    if (override) {
+      const body = await override(rpcArgs(req), { role: req.role, claims: req.claims });
+      if (body === undefined) return { status: 204, headers: {}, body: null };
+      if (wantsObject(req.headers) && Array.isArray(body)) return finish(req, body, null);
+      return { status: 200, headers: { "content-type": "application/json; charset=utf-8" }, body };
+    }
     return await pg.as(req.role, req.claims, async (tx) => {
       if (first === "rpc" && second) return handleRpc(tx, schema, req, second);
       if (!first) throw new RestError(404, "PGRST125", "Invalid path");

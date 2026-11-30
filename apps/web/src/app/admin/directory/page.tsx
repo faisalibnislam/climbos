@@ -7,7 +7,9 @@ import { ActionForm } from "../action-form";
 import { isOwner } from "../gate";
 import { day, num, when } from "../format";
 import { IconDatabase } from "../icons";
+import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 import { AutoRefresh } from "./auto-refresh";
+import { LiveDirectoryJob } from "./live-job";
 import { UploadDataset } from "./upload-dataset";
 
 export const metadata: Metadata = { title: "Directory" };
@@ -219,6 +221,10 @@ function JobRow({ j }: { j: AdminDirectoryJob }) {
           <span className="text-fg-2">{j.dataset_name ?? (j.kind === "directory_enrich" ? "Whole directory" : "Deleted dataset")}</span>
         </p>
         <p className="text-meta tnum text-fg-2">{summary}</p>
+        {/* The Mac app's imports report every half second: a live bar with what's happening and what's slow. */}
+        {CLIMBOS_LOCAL && (j.status === "queued" || j.status === "running") ? (
+          <LiveDirectoryJob id={j.id} title={`${j.kind === "directory_import" ? "Importing" : "Enriching"} ${j.dataset_name ?? ""}`.trim()} initial={j.progress} />
+        ) : null}
         <p className="text-meta text-fg-2">
           {when(j.created_at)}
           {j.requested_by_email ? `, ${j.requested_by_email}` : ""}

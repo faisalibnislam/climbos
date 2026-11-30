@@ -239,6 +239,15 @@ export class JobRunner {
         this.log.info("job done", { task: job.task_identifier, ms: Date.now() - t0 });
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
+        if (abort.signal.aborted) {
+          // Stopped because climbOS is closing: not a failure. It runs again at the next launch without using up an attempt.
+          await this.db.query(
+            "update graphile_worker.local_jobs set locked_at = null, last_error = $2, attempts = greatest(attempts - 1, 0), run_at = now(), updated_at = now() where id = $1::bigint",
+            [job.id, message],
+          );
+          this.log.info("job paused for shutdown", { task: job.task_identifier });
+          return;
+        }
         // Graphile Worker's back-off: exp(min(attempts, 10)) seconds.
         await this.db.query(
           `update graphile_worker.local_jobs set locked_at = null, last_error = $2,

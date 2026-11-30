@@ -3,7 +3,7 @@ import { createServer, request as httpRequest, type IncomingMessage, type Server
 import type { AddressInfo } from "node:net";
 import { sessionCookie, type LocalAuth, type LocalUser } from "./auth";
 import type { Claims, LocalPg, Role } from "./pg";
-import { handleRest, pgError, RestError } from "./rest";
+import { handleRest, pgError, RestError, type RpcOverrides } from "./rest";
 import type { SchemaCache } from "./schema";
 import type { LocalStorage } from "./storage";
 
@@ -25,6 +25,8 @@ export type LocalServerDeps = {
   currentUser: () => LocalUser | null;
   /** What to show while the web app is still starting (status text for the waiting page). */
   startupStatus: () => string;
+  /** RPCs the engine answers itself (the Directory's Parquet search, the local file chooser). */
+  rpcOverrides?: RpcOverrides;
 };
 
 export type LocalServer = { port: number; baseUrl: string; newLaunchToken(): string; close(): Promise<void> };
@@ -102,7 +104,7 @@ export async function startLocalServer(deps: LocalServerDeps): Promise<LocalServ
           body: method === "GET" || method === "HEAD" ? undefined : parseJson(await readBody(req)),
           role: caller.role,
           claims: caller.claims,
-        });
+        }, deps.rpcOverrides);
         if (out.status === 204 || method === "HEAD") {
           res.writeHead(out.status, out.headers);
           res.end();
