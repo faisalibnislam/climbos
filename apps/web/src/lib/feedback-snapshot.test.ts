@@ -60,7 +60,7 @@ describe("saveFeedbackSnapshot", () => {
   it("writes each row's result back, then saves the snapshot as fresh", async () => {
     const { saveFeedbackSnapshot } = await import("./feedback-snapshot-store");
     const calls: string[] = [];
-    const upsert = vi.fn(async (_row: Record<string, unknown>, _opts: unknown) => {
+    const upsert = vi.fn<(row: Record<string, unknown>, opts: unknown) => Promise<{ error: null }>>(async () => {
       calls.push("upsert");
       return { error: null };
     });
