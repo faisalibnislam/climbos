@@ -37,6 +37,12 @@ export const CLEAN_RULES = {
   size: "read company size or revenue in {n} rows",
 } as const;
 export type CleanRule = keyof typeof CLEAN_RULES;
+/** The rules in order: bit i of a `cleaned` mask is CLEAN_RULE_KEYS[i]. */
+export const CLEAN_RULE_KEYS = Object.keys(CLEAN_RULES) as CleanRule[];
+/** A list of rules as the bit mask the Mac import stores. */
+export const cleanedMask = (rules: readonly CleanRule[]) => rules.reduce((m, r) => m | (1 << CLEAN_RULE_KEYS.indexOf(r)), 0) >>> 0;
+/** The rules a `cleaned` bit mask names. */
+export const cleanedRules = (mask: number) => CLEAN_RULE_KEYS.filter((_, i) => (mask >>> i) & 1);
 
 /** Why a row was rejected, as the rejects file says it. */
 export const REJECT_REASONS = {

@@ -4,8 +4,8 @@ import type { PGlite } from "@electric-sql/pglite";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import type { DirectoryMapping } from "@climbos/leads/directory";
 import { lit, rows, runWithProgress } from "./duck";
-import { cleanupSummary } from "@climbos/leads/clean";
-import { fillLookups, freeMailFromDefinition, normaliseSql, planColumns, prepareLookups, rejectReasonSql } from "./normalise";
+import { CLEAN_RULE_KEYS, cleanupSummary } from "@climbos/leads/clean";
+import { freeMailFromDefinition, normaliseChunk, planColumns, prepareLookups, rejectReasonSql } from "./normalise";
 import { csvChunks, dumpChunks, sqliteChunks, type Chunk, type Encoding, type SourceCursor, type SourceKind } from "./sources";
 import { dirBytes, PEOPLE_COLUMN_LIST, type DirectoryStore } from "./store";
 
@@ -260,21 +260,22 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
               await load(false);
             }
             await conn.run(`create or replace temp view rawv as select (${cp.rows_before} + rowid)::bigint as ord, * from raw`);
-            await fillLookups(conn, "raw", plan);
-            await conn.run(`copy (${normaliseSql("rawv", plan)}) to ${lit(join(work, `stage-${pad}.parquet`))} (format parquet, compression zstd)`);
+            const people = await normaliseChunk(conn, "rawv", plan);
+            await conn.run(`copy (${people}) to ${lit(join(work, `stage-${pad}.parquet`))} (format parquet, compression zstd)`);
             const stageFile = lit(join(work, `stage-${pad}.parquet`));
             const [st] = await rows<{ n: number; invalid: number; suppressed: number }>(
               conn,
               `select count(*) as n, count(*) filter (where reason is not null and reason <> 'suppressed') as invalid,
                  count(*) filter (where reason = 'suppressed') as suppressed from read_parquet(${stageFile})`,
             );
-            // What the clean-up changed in this chunk, and the rows it refused as throwaway or test data.
-            for (const r of await rows<{ k: string; n: number }>(
+            // What the clean-up changed in this chunk (a bit per rule), and the rows it refused as throwaway or test data.
+            const [cl] = await rows<Record<string, number>>(
               conn,
-              `select k, count(*) as n from (select unnest(cleaned) as k from read_parquet(${stageFile}) where reason is null
-                 union all select reason from read_parquet(${stageFile}) where reason in ('throwaway_email', 'test_data')) group by k`,
-            ))
-              counts.cleaned[r.k] = (counts.cleaned[r.k] ?? 0) + r.n;
+              `select ${CLEAN_RULE_KEYS.map((k, i) => `sum((cleaned >> ${i}) & 1) as ${k}`).join(", ")},
+                 count(*) filter (where reason = 'throwaway_email') as throwaway_email, count(*) filter (where reason = 'test_data') as test_data
+               from read_parquet(${stageFile})`,
+            );
+            for (const [k, n] of Object.entries(cl ?? {})) if (Number(n)) counts.cleaned[k] = (counts.cleaned[k] ?? 0) + Number(n);
             // Lines DuckDB couldn't read at all (padded short rows are kept and checked like any row).
             const [pr] = await rows<{ n: number }>(
               conn,

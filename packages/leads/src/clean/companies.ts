@@ -18,7 +18,9 @@ const KEY_SUFFIXES = [
   "gmbh", "sarl", "pllc", "lllp", "inc", "llc", "llp", "ltd", "plc", "corp", "co", "lp", "ag", "kg", "ug", "sa", "sas", "sl", "spa", "srl",
   "bv", "nv", "pty", "pc", "ab", "as", "asa", "oy", "oyj", "aps", "kk", "pte", "bhd", "lda", "sro", "kft", "zrt", "ulc",
 ];
-const KEY_SUFFIX_RE = new RegExp(`(?:\\s+(?:${KEY_SUFFIXES.map((s) => s.replace(/ /g, "\\s+")).join("|")}))+$`);
+/** Legal endings at the end of a matching key, as a RE2-compatible pattern (DuckDB builds the same key). */
+export const COMPANY_KEY_SUFFIX = `(?:\\s+(?:${KEY_SUFFIXES.map((s) => s.replace(/ /g, "\\s+")).join("|")}))+$`;
+const KEY_SUFFIX_RE = new RegExp(COMPANY_KEY_SUFFIX);
 
 /** Names kept in capitals when a whole name is written in one case. */
 export const COMPANY_ACRONYMS: ReadonlySet<string> = new Set([
@@ -52,6 +54,7 @@ export type CleanCompany = { name: string | null; key: string | null; fixes: ("t
 /**
  * "ACME HOLDINGS, INC." -> { name: "Acme Holdings, Inc.", key: "acme holdings" }.
  * Mixed-case names are kept as written. The input has been through tidyField() and collapse().
+ * Plain-ASCII names in mixed case come back as they are (DuckDB only asks about the others).
  */
 export function cleanCompanyName(raw: string): CleanCompany {
   const fixes = new Set<CleanCompany["fixes"][number]>();
@@ -70,7 +73,7 @@ export function cleanCompanyName(raw: string): CleanCompany {
 /** The matching key: "The Acme Company, Inc." = "ACME CO" = "Acme & Co." = "acme". Null when nothing is left. */
 export function companyKey(name: string | null | undefined): string | null {
   if (!name) return null;
-  let k = name.toLowerCase().replace(/&/g, " and ").replace(/(\p{L})\.(?=\p{L}\.)/gu, "$1").replace(/\./g, "").replace(/[,'’]/g, "");
+  let k = name.toLowerCase().replace(/&/g, " and ").replace(/[.,'’]/g, "");
   k = (matchKey(k) ?? "").replace(/^the\s+/, "");
   const stripped = k.replace(KEY_SUFFIX_RE, "").trim();
   // Keep the name when it is only a legal ending ("Company", "Limited").

@@ -13,6 +13,8 @@ import {
 } from "@climbos/leads/directory";
 import {
   type CLEAN_RULES,
+  CLEAN_RULE_KEYS,
+  COMPANY_KEY_SUFFIX,
   cleanCity,
   cleanCompanyName,
   cleanPersonName,
@@ -68,41 +70,50 @@ import { lit, rows } from "./duck";
 // normalise.test.ts checks both give the same people on tricky rows.
 
 const set = (xs: Iterable<string>) => [...xs].map(lit).join(", ");
+/** A domain ending in one of TLD_TYPOS's keys. */
+const TLD_TYPO_END = `(?:^|\\.)(?:${Object.keys(TLD_TYPOS).map((k) => k.replace(/\./g, "\\.")).join("|")})$`;
 const WS = String.raw`[\s\x{00A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]`;
 /** A RE2 pattern inside a SQL string literal. */
 const re = (p: string) => p.replace(/'/g, "''");
 
-/** TLD_TYPOS as SQL: the domain with its impossible ending replaced (two-part endings first, as pickEmail). */
-function tldFixSql(d: string): string {
+/**
+ * TLD_TYPOS as SQL: the domain `d` with its impossible ending replaced, given
+ * its last two labels `t2` and last label `t1` (two-part endings first, as pickEmail).
+ */
+function tldFixSql(d: string, t2: string, t1: string): string {
   const two = Object.entries(TLD_TYPOS).filter(([k]) => k.includes("."));
   const one = Object.entries(TLD_TYPOS).filter(([k]) => !k.includes("."));
-  const t2 = `regexp_extract(${d}, '(?:^|\\.)([^.]+\\.[^.]+)$', 1)`;
-  const t1 = `regexp_extract(${d}, '([^.]*)$', 1)`;
   const arm = (t: string, list: [string, string][]) =>
     [...new Set(list.map(([, v]) => v))]
-      .map((to) => `when ${t} in (${set(list.filter(([, v]) => v === to).map(([k]) => k))}) then left(${d}, length(${d}) - length(${t})) || ${lit(to)}`)
+      .map((to) => `when list_contains([${set(list.filter(([, v]) => v === to).map(([k]) => k))}], ${t}) then left(${d}, length(${d}) - length(${t})) || ${lit(to)}`)
       .join(" ");
   return `case ${arm(t2, two)} ${arm(t1, one)} else ${d} end`;
 }
 
 /** The rules as SQL macros, created by prepareLookups(). */
 export function cleanMacros(): string {
-  const junk = (name: string, list: readonly string[]) => `create or replace macro ${name}(t) as case when length(t) <= 20 and lower(t) in (${set(list)}) then null else t end;`;
+  // list_contains, not IN: DuckDB turns a long IN list into a join per use.
+  const junk = (name: string, list: readonly string[]) => `create or replace macro ${name}(t) as case when length(t) <= 20 and list_contains([${set(list)}], lower(t)) then null else t end;`;
   const pc = POSTCODE_RULES;
   return String.raw`
-create or replace macro tidy0(s) as nullif(jtrim(regexp_replace(s, '${INVISIBLE_CLASS}', '', 'g')), '');
+-- Invisible characters out and the ends trimmed in one pass (as tidyField: a run of spaces and invisible characters at either end goes).
+create or replace macro tidy0(s) as nullif(regexp_replace(s, '^(?:${WS}|${INVISIBLE_CLASS})+|(?:${WS}|${INVISIBLE_CLASS})+$|${INVISIBLE_CLASS}', '', 'g'), '');
 ${junk("junk_any", JUNK_ANY)}
 ${junk("junk_strict", JUNK_STRICT)}
 create or replace macro email_tight(raw) as lower(regexp_replace(jtrim(list_filter(regexp_split_to_array(regexp_replace(regexp_replace(raw, '^mailto:', '', 'i'), '${WS}*([@.])${WS}*', '\1', 'g'), '[;,${WS.slice(1, -1)}]+'), x -> contains(x, '@'))[1]), '^<|>$', '', 'g'));
-create or replace macro dots(s) as regexp_replace(regexp_replace(s, '\.{2,}', '.', 'g'), '^\.+|\.+$', '', 'g');
-create or replace macro tld_fix(d) as ${tldFixSql("d")};
-create or replace macro parent_of(d) as case when strpos(d, '.') > 0 and contains(substr(d, strpos(d, '.') + 1), '.') then substr(d, strpos(d, '.') + 1) end;
+create or replace macro dots(s) as case when contains(s, '..') or starts_with(s, '.') or ends_with(s, '.') then regexp_replace(regexp_replace(s, '\.{2,}', '.', 'g'), '^\.+|\.+$', '', 'g') else s end;
+-- A domain's last two and three labels; the regular expression only for domains with more dots than that.
+create or replace macro dot_count(d) as length(d) - length(replace(d, '.', ''));
+create or replace macro last2(d, n) as case when n <= 1 then d else regexp_extract(d, '([^.]+\.[^.]+)$', 1) end;
+create or replace macro last3(d, n) as case when n < 2 then null when n = 2 then d else regexp_extract(d, '([^.]+\.[^.]+\.[^.]+)$', 1) end;
 create or replace macro same_char(s) as length(s) >= 3 and ltrim(s, left(s, 1)) = '';
-create or replace macro fake_digits(n) as length(n) < 4 or ltrim(n, left(n, 1)) = ''
-  or regexp_matches(n, '^(0123456|1234567|2345678|9876543|8765432)') or regexp_matches(n, '(0123456789|1234567890|9876543210)$');
-create or replace macro fake_nanp(t) as not regexp_full_match(t, '\d{10}') or regexp_matches(t, '^[01]') or substr(t, 4, 1) in ('0', '1')
-  or left(t, 3) = '555' or regexp_full_match(left(t, 3), '[2-9]11') or regexp_full_match(substr(t, 4, 3), '[2-9]11')
-  or (substr(t, 4, 3) = '555' and regexp_full_match(substr(t, 7), '01\d\d'));
+-- CASE rather than OR: DuckDB works out every side of an OR, a CASE stops at the first answer.
+create or replace macro fake_digits(n) as case when length(n) < 4 or ltrim(n, left(n, 1)) = '' then true
+  when regexp_matches(n, '^(0123456|1234567|2345678|9876543|8765432)|(0123456789|1234567890|9876543210)$') then true else false end;
+create or replace macro fake_nanp(t) as case when length(t) <> 10 or not regexp_full_match(t, '\d{10}') then true
+  when left(t, 1) in ('0', '1') or substr(t, 4, 1) in ('0', '1') or left(t, 3) = '555' then true
+  when substr(t, 2, 2) = '11' or substr(t, 5, 2) = '11' then true
+  when substr(t, 4, 3) = '555' and regexp_full_match(substr(t, 7), '01\d\d') then true else false end;
 create or replace macro pc_text(s) as nullif(upper(trim(regexp_replace(s, '${WS}+', ' ', 'g'))), '');
 create or replace macro postcode_fmt(s, cc) as case when s is null then null
   when cc = 'US' and regexp_full_match(s, '${re(pc.us5)}') then s
@@ -114,11 +125,11 @@ create or replace macro postcode_fmt(s, cc) as case when s is null then null
   when cc = 'AU' and regexp_full_match(s, '${re(pc.au3)}') then '0' || s
   else left(s, 20) end;
 create or replace macro postcode_cc(s) as case when regexp_full_match(s, '${re(pc.ca)}') then 'CA' when regexp_full_match(s, '${re(pc.gb)}') then 'GB' end;
-create or replace macro match_key(s) as nullif(trim(regexp_replace(
-  regexp_replace(regexp_replace(regexp_replace(
-    replace(replace(replace(replace(replace(replace(replace(lower(strip_accents(s)), 'ß', 'ss'), 'æ', 'ae'), 'œ', 'oe'), 'ø', 'o'), 'ł', 'l'), 'đ', 'd'), 'þ', 'th'),
-  '([a-z])ue([b-df-hj-np-rtv-z]|s[a-z])', '\1u\2', 'g'), '([a-z])oe([b-df-hj-np-rtv-z]|s[a-z])', '\1o\2', 'g'), '([a-z])ae([b-df-hj-np-rtv-z]|s[a-z])', '\1a\2', 'g'),
-  '[^\p{L}\p{N}]+', ' ', 'g')), '');
+create or replace macro match_key0(s) as replace(replace(replace(replace(replace(replace(replace(lower(strip_accents(s)), 'ß', 'ss'), 'æ', 'ae'), 'œ', 'oe'), 'ø', 'o'), 'ł', 'l'), 'đ', 'd'), 'þ', 'th');
+create or replace macro match_key1(s) as case when contains(s, 'ue') or contains(s, 'oe') or contains(s, 'ae') then
+  regexp_replace(regexp_replace(regexp_replace(s, '([a-z])ue([b-df-hj-np-rtv-z]|s[a-z])', '\1u\2', 'g'), '([a-z])oe([b-df-hj-np-rtv-z]|s[a-z])', '\1o\2', 'g'), '([a-z])ae([b-df-hj-np-rtv-z]|s[a-z])', '\1a\2', 'g')
+  else s end;
+create or replace macro match_key2(s) as nullif(trim(regexp_replace(s, '[^\p{L}\p{N}]+', ' ', 'g')), '');
 create or replace macro social_handle(u) as nullif(regexp_extract(u, '${re(HANDLE_OF_URL)}', 1), '');
 create or replace macro url_parts(t) as regexp_extract(url_of(t), '${re(URL_PARTS)}', ['host', 'path', 'query']);
 create or replace macro soc_host(h) as coalesce(nullif(regexp_extract(lower(h), '${re(HOST_PREFIXES)}', 1), ''), lower(h));
@@ -156,10 +167,10 @@ export const LOOKUPS_SQL = `
   create table if not exists supp (value varchar primary key);
   create table if not exists email_typo (bad varchar primary key, good varchar);
   create table if not exists role_local (local varchar primary key);
-  create table if not exists throwaway (domain varchar primary key);
   create table if not exists test_domain (domain varchar primary key);
   create table if not exists placeholder_local (local varchar primary key);
   create table if not exists web_kind (domain varchar primary key, kind varchar);
+  create table if not exists throwaway (domain varchar primary key);
   create table if not exists lk_name (raw varchar, role varchar, value varchar, honorific varchar, suffix varchar, f_text boolean, f_case boolean, f_parts boolean, primary key (raw, role));
   create table if not exists lk_title (raw varchar primary key, title varchar, seniority varchar, department varchar, f_text boolean, f_title boolean);
   create table if not exists lk_company (raw varchar primary key, name varchar, key varchar, f_text boolean, f_case boolean);
@@ -209,13 +220,19 @@ export async function prepareLookups(c: DuckDBConnection, freeMail: readonly str
     await append(c, "geo_tld", [...tlds].map((t) => [t, countryFromDomain(`x.${t}`), BLOCKED_TLDS.has(t)]));
     await append(c, "email_typo", [...EMAIL_DOMAIN_TYPOS]);
     await append(c, "role_local", [...ROLE_LOCALS].map((x) => [x]));
-    await append(c, "throwaway", [...THROWAWAY_DOMAINS].map((x) => [x]));
     await append(c, "test_domain", [...TEST_DOMAINS].map((x) => [x]));
     await append(c, "placeholder_local", [...PLACEHOLDER_LOCALS].map((x) => [x]));
+    await append(c, "throwaway", [...THROWAWAY_DOMAINS].map((x) => [x]));
     await append(c, "web_kind", [...WEBSITE_KINDS]);
   }
   // The TypeScript list is public.is_free_mail()'s (a test checks); the definition's own copy is added for safety.
   await insertMany(c, "free_mail", [...new Set([...FREE_MAIL_DOMAINS, ...freeMail])]);
+  // One join each for what a domain or a local part is.
+  await c.run(`create or replace table dom_flag as select domain, bool_or(free) as free, bool_or(test) as test, bool_or(thr) as thr from (
+      select domain, true as free, false as test, false as thr from free_mail
+      union all select domain, false, true, false from test_domain union all select domain, false, false, true from throwaway) group by domain;
+    create or replace table local_flag as select local, bool_or(role) as role, bool_or(placeholder) as placeholder from (
+      select local, true as role, false as placeholder from role_local union all select local, false, true from placeholder_local) group by local`);
   await insertMany(c, "supp", suppressions);
 }
 
@@ -264,22 +281,19 @@ const fieldOf = (plan: ColumnPlan, f: DirectoryField) => {
   return i === undefined ? null : `${junkOf(f)}(tidy0(c${i}))`;
 };
 
-/** The lookup keys: the same expressions normaliseSql() joins on. */
-function keyExprs(plan: ColumnPlan) {
-  const k = (f: DirectoryField, n?: number) => {
-    const v = fieldOf(plan, f);
-    return v && n ? `cut(${v}, ${n})` : v;
-  };
+/** The lookup keys: columns of the tidy table (tidySql) normaliseSql() joins on, for mapped fields only. */
+function keyCols(plan: ColumnPlan) {
+  const k = (f: DirectoryField, col: string) => (plan.fields[f] === undefined ? null : col);
   return {
-    names: ([["full_name", 160, "full"], ["first_name", 80, "first"], ["last_name", 80, "last"]] as const).map(([f, n, role]) => ({ expr: k(f, n), role })),
-    title: k("title", 200),
-    company: k("company", 200),
-    city: k("city", 100),
-    state: k("state", 100),
-    country: k("country"),
-    industry: k("industry"),
-    employees: k("employees"),
-    revenue: k("revenue"),
+    names: ([["full_name", "full_c", "full"], ["first_name", "first_c", "first"], ["last_name", "last_c", "last"]] as const).map(([f, col, role]) => ({ expr: k(f, col), role })),
+    title: k("title", "title_c"),
+    company: k("company", "company_c"),
+    city: k("city", "city_c"),
+    state: k("state", "state_c"),
+    country: k("country", "f_country"),
+    industry: k("industry", "f_industry"),
+    employees: k("employees", "f_employees"),
+    revenue: k("revenue", "f_revenue"),
   };
 }
 
@@ -287,17 +301,18 @@ function keyExprs(plan: ColumnPlan) {
 const CACHE_LIMIT = 3_000_000;
 
 /**
- * Works out, with the TypeScript rules, every value in `rawTable` the lookups
- * haven't seen yet: countries, states, cities, names that need fixing, job
- * titles, company names, industries and sizes.
+ * Works out, with the TypeScript rules, every value in a chunk's tidy table
+ * (tidySql) the lookups haven't seen yet: countries, states, cities, names and
+ * company names that may need fixing, job titles, industries and sizes.
  */
-export async function fillLookups(c: DuckDBConnection, rawTable: string, plan: ColumnPlan): Promise<void> {
-  const k = keyExprs(plan);
-  const fresh = async (expr: string, table: string, extraWhere = "", keyCond = "") => {
+export async function fillLookups(c: DuckDBConnection, tidyTable: string, plan: ColumnPlan): Promise<void> {
+  const k = keyCols(plan);
+  const fresh = async (key: string, table: string, extraWhere = "", keyCond = "") => {
     if ((await count(c, table)) > CACHE_LIMIT) await c.run(`delete from ${table}`);
+    // Distinct values first, so the filters run once per value rather than once per row.
     const r = await c.runAndReadAll(
-      `select distinct v from (select ${expr} as v from ${rawTable}) x where v is not null ${extraWhere}
-         and not exists (select 1 from ${table} t where t.raw = x.v ${keyCond})`,
+      `select v from (select distinct ${key} as v from ${tidyTable} where ${key} is not null) x
+         where true ${extraWhere.replaceAll("$v", "v")} and not exists (select 1 from ${table} t where t.raw = x.v ${keyCond})`,
     );
     return (r.getColumnsJS()[0] ?? []) as string[];
   };
@@ -321,7 +336,7 @@ export async function fillLookups(c: DuckDBConnection, rawTable: string, plan: C
   }
   for (const { expr, role } of k.names) {
     if (!expr) continue;
-    const vals = await fresh(expr, "lk_name", `and ${nameNeedsWorkSql("v")}`, `and t.role = ${lit(role)}`);
+    const vals = await fresh(expr, "lk_name", `and ${nameNeedsWorkSql("$v")}`, `and t.role = ${lit(role)}`);
     await append(c, "lk_name", vals.map((v) => {
       const n = cleanPersonName(v, role);
       return [v, role, n.value, n.honorific, n.suffix, n.fixes.includes("text"), n.fixes.includes("case"), n.fixes.includes("parts")];
@@ -335,7 +350,8 @@ export async function fillLookups(c: DuckDBConnection, rawTable: string, plan: C
     }));
   }
   if (k.company) {
-    const vals = await fresh(k.company, "lk_company");
+    // Only names that may change: plain-ASCII names in mixed case keep their spelling, and their key is built in SQL.
+    const vals = await fresh(k.company, "lk_company", "and ($v = upper($v) or $v = lower($v) or not regexp_full_match($v, '[ -~]*'))");
     await append(c, "lk_company", vals.map((v) => {
       const t = cleanCompanyName(v);
       return [v, t.name, t.key, t.fixes.includes("text"), t.fixes.includes("case")];
@@ -360,8 +376,20 @@ export async function fillLookups(c: DuckDBConnection, rawTable: string, plan: C
   }
 }
 
-/** The earlier name of fillLookups (it filled only countries and states). */
-export const fillGeo = fillLookups;
+/**
+ * One chunk: fills the lookups from `rawTable` (columns c0..cN and ord) and
+ * returns the SELECT that turns it into people.
+ */
+export async function normaliseChunk(c: DuckDBConnection, rawTable: string, plan: ColumnPlan): Promise<string> {
+  // Only the lookup keys are kept as a table (DuckDB works out just those columns); the main query tidies again as it goes,
+  // which is cheaper than storing every tidied column.
+  const keys = Object.values(keyCols(plan)).flatMap((k) => (Array.isArray(k) ? k.map((n) => n.expr) : [k])).filter((k): k is string => !!k);
+  if (keys.length) {
+    await c.run(`create or replace temp table chunk_keys as select ${keys.join(", ")} from (${tidySql(rawTable, plan)})`);
+    await fillLookups(c, "chunk_keys", plan);
+  }
+  return normaliseSql(`(${tidySql(rawTable, plan)})`, plan);
+}
 
 const BLOCKED_LIST = `[${[...BLOCKED_COUNTRIES].map(lit).join(", ")}]`;
 const SOCIAL_FIELD: Record<SocialNet, DirectoryField> = {
@@ -376,21 +404,21 @@ export const CLEAN_COLUMNS = [
   "honorific", "suffix", "name_key", "seniority", "department", "email_class", "email_name_match", "company_key", "website_flag",
   "phone_type", "postcode", "industry", "employees_min", "employees_max", "employees_band", "revenue_min", "revenue_max", "revenue_band",
   "linkedin_company_url", "x_url", "x_handle", "facebook_url", "facebook_handle", "instagram_url", "instagram_handle",
-  "youtube_url", "youtube_handle", "tiktok_url", "tiktok_handle", "cleaned",
+  "youtube_url", "youtube_handle", "tiktok_url", "tiktok_handle",
+  // A bit mask of the rules that changed something, in CLEAN_RULES order (cleanedRules() turns it into names).
+  "cleaned",
 ] as const;
 
 /** The rejects file's words for a reason code. */
 export const rejectReasonSql = (col: string) => `case ${col} ${Object.entries(REJECT_REASONS).map(([k, v]) => `when ${lit(k)} then ${lit(v)}`).join(" ")} else ${col} end`;
 
 /**
- * SELECT turning `rawTable` into people. Output columns: ord, reason (null when
- * usable: 'invalid_email', 'no_key', 'throwaway_email', 'test_data' or
- * 'suppressed'), raw_email and raw_linkedin for rejected rows, the person's
- * fields, country_source, region_blocked, extra (JSON text), the clean-up's
- * own columns (CLEAN_COLUMNS) and `cleaned`, the rules that changed something.
- * Suppressed rows keep no personal data, only their place in the file.
+ * The first step of a chunk, kept as a temp table so the lookups and the main
+ * query share it: every mapped field tidied (tidyField: invisible characters,
+ * placeholder values), the lookup keys cut to length (collapse), and the
+ * email, website and LinkedIn parts the later steps start from.
  */
-export function normaliseSql(rawTable: string, plan: ColumnPlan): string {
+export function tidySql(rawTable: string, plan: ColumnPlan): string {
   const f = plan.fields;
   const xcol = (i: number | undefined) => (i === undefined ? "null::varchar" : `field(c${i})`);
   const extras = plan.extra
@@ -399,11 +427,6 @@ export function normaliseSql(rawTable: string, plan: ColumnPlan): string {
   const xl = extras ? `list_filter([${extras}], x -> x.v is not null)` : "[]::struct(k varchar, v varchar)[]";
   const mapped = DIRECTORY_FIELDS.filter((x) => f[x] !== undefined);
   const junk = mapped.length ? mapped.map((x) => `(t_${x} is not null and f_${x} is null)`).join(" or ") : "false";
-  const socialNets = SOCIAL_NETS.filter((n) => f[SOCIAL_FIELD[n]] !== undefined);
-  const keep = (x: string, as = x) => `case when reason is distinct from 'suppressed' then ${x} end as ${as}`;
-  const rule = (name: keyof typeof CLEAN_RULES, cond: string) => `case when ${cond} then '${name}' end`;
-  const any = (...cols: string[]) => cols.map((c) => `coalesce(${c}, false)`).join(" or ");
-  const mash = `^(?:${MASH_PREFIXES.join("|")})`;
   return String.raw`
 with t as (
   select ord, ${mapped.map((x) => `tidy0(c${f[x]}) as t_${x}, `).join("")}${xl} as xl
@@ -413,101 +436,158 @@ f as (
   select t.*,
     ${DIRECTORY_FIELDS.map((x) => (f[x] === undefined ? `null::varchar as f_${x}` : `${junkOf(x)}(t_${x}) as f_${x}`)).join(",\n    ")}
   from t
-),
-e as (
-  select f.*, ${junk} as is_junk,
-    email_tight(f_email) as em_tight, email_pick(f_email) as em_typed,
+)
+select f.*, ${junk} as is_junk,
+    -- As typed (for counting fixes); spaces around an @ or a dot are closed up only when there are some.
+    email_pick(f_email) as em_typed, regexp_matches(f_email, '${WS}[@.]|[@.]${WS}') as em_spaced,
     -- A LinkedIn link's host and path in one pass (the same parts url_host() and url_path() find).
     regexp_extract(url_of(jtrim(f_linkedin)), '^[a-zA-Z][a-zA-Z0-9+.-]*://(?:[^/?#]*@)?([^/?#:]*)(?::[^/?#]*)?(/[^?#]*)?', ['host', 'path']) as li,
     cut(f_first_name, 80) as first_c, cut(f_last_name, 80) as last_c, cut(f_full_name, 160) as full_c,
     cut(f_title, 200) as title_c, cut(f_company, 200) as company_c, cut(f_city, 100) as city_c, cut(f_state, 100) as state_c,
-    domain_from(f_website) as wd, domain_from(f_domain) as cd, pc_text(f_postcode) as pc
+    domain_from(f_website) as wd, regexp_extract(url_of(f_website), '^[a-zA-Z][a-zA-Z0-9+.-]*://([^/?#]*)(/[^?#]*)?', ['a', 'p']) as wp, domain_from(f_domain) as cd, pc_text(f_postcode) as pc
   from f
-),
+`;
+}
+
+/**
+ * SELECT turning a chunk's tidy table (tidySql) into people. Output columns: ord, reason (null when
+ * usable: 'invalid_email', 'no_key', 'throwaway_email', 'test_data' or
+ * 'suppressed'), raw_email and raw_linkedin for rejected rows, the person's
+ * fields, country_source, region_blocked, extra (JSON text), the clean-up's
+ * own columns (CLEAN_COLUMNS) and `cleaned`, the rules that changed something.
+ * Suppressed rows keep no personal data, only their place in the file.
+ */
+export function normaliseSql(tidyTable: string, plan: ColumnPlan): string {
+  const f = plan.fields;
+  const socialNets = SOCIAL_NETS.filter((n) => f[SOCIAL_FIELD[n]] !== undefined);
+  const keep = (x: string, as = x) => `case when reason is distinct from 'suppressed' then ${x} end as ${as}`;
+  // The rules that changed something, as a bit mask in CLEAN_RULES order (cleanedRules() reads it).
+  const bit = (name: keyof typeof CLEAN_RULES) => 2 ** CLEAN_RULE_KEYS.indexOf(name);
+  const rule = (name: keyof typeof CLEAN_RULES, cond: string) => `case when ${cond} then ${bit(name)} else 0 end`;
+  const any = (...cols: string[]) => cols.map((c) => `coalesce(${c}, false)`).join(" or ");
+  // A keyboard mash at the start of the local part or of the domain's first label.
+  const mashAt = `(?:^|@)(?:${MASH_PREFIXES.join("|")})`;
+  // Lookups only for mapped columns: an unmapped one gets typed nulls instead of a join.
+  const lookups: [DirectoryField, string, string][] = [
+    ["domain", "left join web_kind k3 on k3.domain = cd3 left join web_kind k2 on k2.domain = cd2", ""],
+    ["full_name", "left join lk_name n0 on n0.raw = full_c and n0.role = 'full'", ""],
+    ["first_name", "left join lk_name n1 on n1.raw = first_c and n1.role = 'first'", ""],
+    ["last_name", "left join lk_name n2 on n2.raw = last_c and n2.role = 'last'", ""],
+    ["title", "left join lk_title lt on lt.raw = title_c", ""],
+    ["company", "left join lk_company lc on lc.raw = company_c", ""],
+    ["city", "left join lk_city ly on ly.raw = city_c", ""],
+    ["state", "left join geo_st2 st on st.raw = state_c", ""],
+    ["country", "left join geo_cc cc on cc.raw = f_country", ""],
+    ["industry", "left join lk_industry li2 on li2.raw = f_industry", ""],
+    ["employees", "left join lk_size se on se.raw = f_employees and se.kind = 'e'", ""],
+    ["revenue", "left join lk_size sr on sr.raw = f_revenue and sr.kind = 'r'", ""],
+  ];
+  const joins = lookups.filter(([x]) => f[x] !== undefined).map(([, j]) => j).join("\n  ");
+  const has = (x: DirectoryField, expr: string, type = "varchar") => (f[x] !== undefined ? expr : `null::${type}`);
+  return String.raw`
+with e as (select * from ${tidyTable}),
+e1 as (select e.*, case when em_spaced then email_tight(f_email) else em_typed end as em_tight from e),
 e2 as (
-  select e.*, regexp_extract(em_tight, '^(.*)@([^@]*)$', ['l', 'd']) as em_parts, parent_of(wd) as wd1, parent_of(cd) as cd1,
+  select e1.*,
+    -- Local part and domain around the last @ (string functions when there's only one).
+    case when strpos(substr(em_tight, strpos(em_tight, '@') + 1), '@') = 0 then {'l': split_part(em_tight, '@', 1), 'd': substr(em_tight, strpos(em_tight, '@') + 1)}
+      else regexp_extract(em_tight, '^(.*)@([^@]*)$', ['l', 'd']) end as em_parts,
+    dot_count(wd) as wd_n, dot_count(cd) as cd_n,
     regexp_extract(li.path, '^/[iI][nN]/([^/?#]+)', 1) as li_raw
-  from e
+  from e1
 ),
 e3 as (
-  select e2.*, dots(em_parts.l) as em_l, tld_fix(dots(em_parts.d)) as em_d0, parent_of(wd1) as wd2, parent_of(cd1) as cd2,
+  select e2.*, last3(wd, wd_n) as wd3, last2(wd, wd_n) as wd2, last3(cd, cd_n) as cd3, last2(cd, cd_n) as cd2, dots(em_parts.l) as em_l, dots(em_parts.d) as em_d1,
     lower(case when contains(li_raw, '%') then try(url_decode(li_raw)) else li_raw end) as li_slug
   from e2
 ),
+e4 as (select e3.*, regexp_matches(em_d1, '${re(TLD_TYPO_END)}') as em_tld_bad from e3),
+e4b as (
+  select e4.*, case when em_tld_bad then regexp_extract(em_d1, '(?:^|\.)([^.]+\.[^.]+)$', 1) end as em_t2,
+    case when em_tld_bad then regexp_extract(em_d1, '([^.]*)$', 1) end as em_t1 from e4
+),
+e5 as (select e4b.*, case when em_tld_bad then ${tldFixSql("em_d1", "em_t2", "em_t1")} else em_d1 end as em_d0 from e4b),
 g as (
-  select e3.*, email_ok(case when contains(em_tight, '@') then em_l || '@' || coalesce(et.good, em_d0) end) as email,
+  select e5.*, case when contains(em_tight, '@') then em_l || '@' || coalesce(et.good, em_d0) end as em_raw,
     case when f_linkedin is not null and regexp_full_match(lower(li.host), '(?:.*\.)?linkedin\.com')
       -- The length apart: RE2 is very slow with {2,100} on Unicode classes.
       and length(li_slug) between 2 and 100 and regexp_full_match(li_slug, '[\p{L}\p{N}_.%-]+') then 'https://www.linkedin.com/in/' || li_slug end as li_url,
-    coalesce(w0.kind, w1.kind, w2.kind) as wk, w0.kind is null and coalesce(w1.kind, w2.kind) = 'hosted' as wown,
-    coalesce(k0.kind, k1.kind, k2.kind) as ck, k0.kind is null and coalesce(k1.kind, k2.kind) = 'hosted' as cown,
-    n0.raw is not null as n0_hit, n0.value as n0_v, n0.honorific as n0_h, n0.suffix as n0_s, n0.f_text as n0_t, n0.f_case as n0_c, n0.f_parts as n0_p,
-    n1.raw is not null as n1_hit, n1.value as n1_v, n1.honorific as n1_h, n1.suffix as n1_s, n1.f_text as n1_t, n1.f_case as n1_c, n1.f_parts as n1_p,
-    n2.raw is not null as n2_hit, n2.value as n2_v, n2.honorific as n2_h, n2.suffix as n2_s, n2.f_text as n2_t, n2.f_case as n2_c, n2.f_parts as n2_p,
-    lt.title, lt.seniority, lt.department, lt.f_text as lt_text, lt.f_title as lt_fix,
-    lc.name as company_name, lc.key as company_key, lc.f_text as lc_text, lc.f_case as lc_case,
-    ly.city, ly.f_text as ly_text, ly.f_place as ly_place,
-    st.state, st.code as st_cc, st.f_text as st_text, st.f_place as st_place,
-    cc.code as col_cc, li2.name as industry,
-    se.lo as employees_min, se.hi as employees_max, se.band as employees_band,
-    sr.lo as revenue_min, sr.hi as revenue_max, sr.band as revenue_band
-  from e3
+    -- The longest listed domain the website is or is under (every listed domain has two or three labels).
+    coalesce(w3.kind, w2.kind) as wk, coalesce(coalesce(w3.kind, w2.kind) = 'hosted' and (case when w3.kind is not null then wd3 else wd2 end) <> wd, false) as wown,
+    ${f.domain !== undefined ? "coalesce(k3.kind, k2.kind)" : "null::varchar"} as ck,
+    ${f.domain !== undefined ? "coalesce(coalesce(k3.kind, k2.kind) = 'hosted' and (case when k3.kind is not null then cd3 else cd2 end) <> cd, false)" : "false"} as cown,
+    ${(["full_name", "first_name", "last_name"] as const).map((x, i) => [
+      `${has(x, `n${i}.raw is not null`, "boolean")} as n${i}_hit`, ...["value", "honorific", "suffix"].map((col) => `${has(x, `n${i}.${col}`)} as n${i}_${col[0]}`),
+      ...[["f_text", "t"], ["f_case", "c"], ["f_parts", "p"]].map(([col, a]) => `${has(x, `n${i}.${col}`, "boolean")} as n${i}_${a}`),
+    ].join(", ")).join(",\n    ")},
+    ${has("title", "lt.title")} as title, ${has("title", "lt.seniority")} as seniority, ${has("title", "lt.department")} as department,
+    ${has("title", "lt.f_text", "boolean")} as lt_text, ${has("title", "lt.f_title", "boolean")} as lt_fix,
+    ${has("company", "case when lc.raw is not null then lc.name else company_c end")} as company_name, ${has("company", "lc.key")} as lc_key, ${has("company", "lc.raw is not null", "boolean")} as lc_hit,
+    ${has("company", "lc.f_text", "boolean")} as lc_text, ${has("company", "lc.f_case", "boolean")} as lc_case,
+    ${has("city", "ly.city")} as city, ${has("city", "ly.f_text", "boolean")} as ly_text, ${has("city", "ly.f_place", "boolean")} as ly_place,
+    ${has("state", "st.state")} as state, ${has("state", "st.code")} as st_cc, ${has("state", "st.f_text", "boolean")} as st_text, ${has("state", "st.f_place", "boolean")} as st_place,
+    ${has("country", "cc.code")} as col_cc, ${has("industry", "li2.name")} as industry,
+    ${has("employees", "se.lo", "double")} as employees_min, ${has("employees", "se.hi", "double")} as employees_max, ${has("employees", "se.band")} as employees_band,
+    ${has("revenue", "sr.lo", "double")} as revenue_min, ${has("revenue", "sr.hi", "double")} as revenue_max, ${has("revenue", "sr.band")} as revenue_band
+  from e5
   left join email_typo et on et.bad = em_d0
-  left join web_kind w0 on w0.domain = wd left join web_kind w1 on w1.domain = wd1 left join web_kind w2 on w2.domain = wd2
-  left join web_kind k0 on k0.domain = cd left join web_kind k1 on k1.domain = cd1 left join web_kind k2 on k2.domain = cd2
-  left join lk_name n0 on n0.raw = full_c and n0.role = 'full'
-  left join lk_name n1 on n1.raw = first_c and n1.role = 'first'
-  left join lk_name n2 on n2.raw = last_c and n2.role = 'last'
-  left join lk_title lt on lt.raw = title_c
-  left join lk_company lc on lc.raw = company_c
-  left join lk_city ly on ly.raw = city_c
-  left join geo_st2 st on st.raw = state_c
-  left join geo_cc cc on cc.raw = f_country
-  left join lk_industry li2 on li2.raw = f_industry
-  left join lk_size se on se.raw = f_employees and se.kind = 'e'
-  left join lk_size sr on sr.raw = f_revenue and sr.kind = 'r'
+  left join web_kind w3 on w3.domain = wd3 left join web_kind w2 on w2.domain = wd2
+  ${joins}
 ),
+-- Macros repeat their arguments: expressions go in as columns.
+g2 as (select g.*, email_ok(em_raw) as email from g),
 h as (
-  select g.*,
+  select g2.*,
     case when email is not null then split_part(email, '@', 2) end as email_domain,
     case when email is not null then split_part(split_part(email, '@', 1), '+', 1) end as em_base,
     case when wk = 'social' and not wown then f_website end as social_site,
-    case when wk is null or wown or wk in ('marketplace', 'hosted_path') then norm_website(f_website) end as website0,
+    -- normaliseWebsite: the same parts norm_website() finds, from one regular expression.
+    case when wd is not null and (wk is null or wown or wk in ('marketplace', 'hosted_path')) then left(
+      (case when regexp_matches(f_website, '^http://', 'i') then 'http' else 'https' end) || '://'
+      || lower(regexp_replace(regexp_replace(wp.a, '^.*@', ''), ':\d*$', '')) || (case when coalesce(wp.p, '') in ('', '/') then '' else wp.p end), 300) end as website0,
     coalesce(case when cd is not null and (ck is null or cown) then cd end, case when wd is not null and (wk is null or wown) then wd end) as company_domain,
     case when n0_hit then left(n0_v, 160) else full_c end as full_v,
     case when n1_hit then left(n1_v, 80) else first_c end as first_v,
     case when n2_hit then left(n2_v, 80) else last_c end as last_v
-  from g
+  from g2
+),
+-- companyKey() for names the lookup didn't see: no "&", dots, commas or apostrophes, accents folded, no "The" or legal ending.
+hk as (select h.*, replace(replace(replace(replace(replace(lower(company_name), '&', ' and '), '.', ''), ',', ''), '''', ''), '’', '') as ck0 from h),
+hk1 as (select hk.*, case when strlen(ck0) = length(ck0) then ck0 else match_key0(ck0) end as ck1 from hk),
+hk2a as (select hk1.*, match_key2(match_key1(ck1)) as ck2 from hk1),
+hk2 as (select hk2a.*, case when starts_with(ck2, 'the ') then substr(ck2, 5) else ck2 end as ck3 from hk2a),
+hk3 as (
+  select hk2.*, case when lc_hit then lc_key else coalesce(nullif(trim(regexp_replace(ck3, '${re(COMPANY_KEY_SUFFIX)}', '')), ''), nullif(ck3, '')) end as company_key
+  from hk2
 ),
 i as (
-  select h.*, coalesce(li_url, norm_linkedin(social_site)) as linkedin_url, url_parts(social_site) as up_site,
+  select hk3.*, coalesce(li_url, norm_linkedin(social_site)) as linkedin_url, url_parts(social_site) as up_site,
     case when full_v is not null and (first_v is null or last_v is null) then name_words(full_v) end as nw,
-    regexp_extract(email_domain, '^([^.]*)', 1) as em_label, regexp_extract(email_domain, '([^.]*)$', 1) as em_tld, parent_of(email_domain) as ed1
-  from h
+    replace(replace(replace(em_base, '.', ''), '_', ''), '-', '') as em_base_c, split_part(email_domain, '.', 1) as em_label, dot_count(email_domain) as ed_n
+  from hk3
 ),
-i2 as (select i.*, name_pop(nw) as np, parent_of(ed1) as ed2 from i),
+i2 as (select i.*, name_pop(nw) as np, last3(email_domain, ed_n) as ed3, last2(email_domain, ed_n) as ed2 from i),
 i3 as (select i2.*, name_kept(np) as sp from i2),
 j as (
   select i3.*,
     coalesce(first_v, left(split_first(sp), 80)) as first_name, coalesce(last_v, left(split_last(sp), 80)) as last_name,
     te.country as em_cc, coalesce(te.blocked, false) as em_bl, tw.country as web_cc, coalesce(tw.blocked, false) as web_bl,
-    s1.value is not null or s2.value is not null as on_supp, fm.domain is not null as free,
-    rl.local is not null as is_role,
-    ta0.domain is not null or ta1.domain is not null or ta2.domain is not null as is_throwaway,
-    email is not null and (td.domain is not null or list_contains([${set(TEST_TLDS)}], em_tld) or ends_with(email_domain, '.example.com')
-      or pl.local is not null or regexp_matches(em_base, '${mash}') or regexp_matches(em_label, '${mash}')
-      or (same_char(regexp_replace(em_base, '[._-]', '', 'g')) and same_char(em_label))) as is_test
+    s1.value is not null or s2.value is not null as on_supp,
+    -- Exact matches through the domain's last two or three labels (every listed domain has two or three).
+    coalesce(case when ed_n <= 1 then d2.free when ed_n = 2 then d3.free end, false) as free,
+    coalesce(lf.role, false) as is_role, coalesce(d3.thr, false) or coalesce(d2.thr, false) as is_throwaway,
+    case when email is null then false when coalesce(case when ed_n <= 1 then d2.test when ed_n = 2 then d3.test end, false) or coalesce(lf.placeholder, false) then true
+      when list_contains([${set(TEST_TLDS)}], split_part(ed2, '.', 2)) or ends_with(email_domain, '.example.com') then true
+      when regexp_matches(em_base || '@' || em_label, '${mashAt}') then true
+      when same_char(em_base_c) and same_char(em_label) then true else false end as is_test
   -- Plain equality joins only: they stay hash joins however long the lists are.
   from i3
   left join geo_tld te on te.tld = tld_of(email_domain)
   left join geo_tld tw on tw.tld = tld_of(company_domain)
   left join supp s1 on s1.value = email
   left join supp s2 on s2.value = email_domain
-  left join free_mail fm on fm.domain = email_domain
-  left join role_local rl on rl.local = em_base
-  left join throwaway ta0 on ta0.domain = email_domain left join throwaway ta1 on ta1.domain = ed1 left join throwaway ta2 on ta2.domain = ed2
-  left join test_domain td on td.domain = email_domain
-  left join placeholder_local pl on pl.local = em_base
+  left join dom_flag d2 on d2.domain = ed2 left join dom_flag d3 on d3.domain = ed3
+  left join local_flag lf on lf.local = em_base
 ),
 k as (
   select j.*,
@@ -545,14 +625,15 @@ p4 as (
   select p3.*, gp.country as ph_cc, coalesce(gp.blocked, false) as ph_bl, gp.ptype, gp.min_d, gp.max_d, gp.dial_len
   from p3 left join geo_ph5 gp on gp.prefix = case when pz.p and length(pz.d) >= 6 then left(pz.d, 5) end
 ),
+p4b as (select p4.*, substr(pz.d, dial_len + 1) as ph_nat from p4),
 p5 as (
-  select p4.*, case
+  select p4b.*, case
       when f_phone is null then null
       when length(pz.d) < 6 or length(pz.d) > 15 then case when length(pz.d) > 0 then 'length' end
       when not pz.p then case when fake_digits(pz.d) then 'fake' end
       when length(pz.d) < min_d or length(pz.d) > max_d then 'length'
-      when fake_digits(substr(pz.d, dial_len + 1)) or (starts_with(pz.d, '1') and fake_nanp(substr(pz.d, dial_len + 1))) then 'fake' end as ph_rej
-  from p4
+      when fake_digits(ph_nat) then 'fake' when starts_with(pz.d, '1') and fake_nanp(ph_nat) then 'fake' end as ph_rej
+  from p4b
 ),
 q as (
   select p5.*,
@@ -569,16 +650,23 @@ r as (
     case when email is not null and is_throwaway then 'throwaway_email'
       when email is not null and is_test then 'test_data'
       when email is null and linkedin_url is null then (case when f_email is not null then 'invalid_email' else 'no_key' end)
-      when lower(full_name) in (${set(PLACEHOLDER_NAMES)}) or regexp_matches(lower(full_name), '${MASH_SQL}') then 'test_data'
+      when length(full_name) <= 40 and list_contains([${set(PLACEHOLDER_NAMES)}], lower(full_name)) then 'test_data'
+      when regexp_matches(full_name, '(?i)${MASH_SQL}') then 'test_data'
       when email is not null and on_supp then 'suppressed' end as reason,
     ${socialNets.map((n) => `url_parts(f_${SOCIAL_FIELD[n]}) as up_${n}, `).join("")}
-    coalesce(name_part(split_part(first_name, ' ', 1)), '') as nm_f, coalesce(name_part(regexp_extract(last_name, '([^ ]*)$', 1)), '') as nm_l,
+    split_part(first_name, ' ', 1) as nm_f0, case when contains(last_name, ' ') then regexp_extract(last_name, '([^ ]*)$', 1) else last_name end as nm_l0,
     regexp_replace(em_base, '[^a-z]', '', 'g') as nm_loc,
     regexp_extract(regexp_replace(em_base, '\d+$', ''), '^([a-z]+)[._-]([a-z]{2,})$', ['a', 'b']) as nm_ab
   from q
 ),
+-- name_part() of the first and last names, with a quick path for ASCII (as many bytes as characters).
+r2 as (
+  select r.*, case when strlen(nm_f0) = length(nm_f0) then regexp_replace(lower(nm_f0), '[^a-z]', '', 'g') else coalesce(name_part(nm_f0), '') end as nm_f,
+    case when strlen(nm_l0) = length(nm_l0) then regexp_replace(lower(nm_l0), '[^a-z]', '', 'g') else coalesce(name_part(nm_l0), '') end as nm_l
+  from r
+),
 s as (
-  select r.*,
+  select r2.*,
     ${SOCIAL_NETS.map((n) => {
       const own = f[SOCIAL_FIELD[n]] !== undefined ? socialSql(n, `f_${SOCIAL_FIELD[n]}`, `up_${n}`) : "null::varchar";
       return `coalesce(${own}, ${socialSql(n, "social_site", "up_site")}) as ${SOCIAL_COL[n]}`;
@@ -595,7 +683,7 @@ s as (
         and not (nm_ab.a in (nm_f, nm_l, left(nm_f, 1), left(nm_l, 1)) or starts_with(nm_f, nm_ab.a) or starts_with(nm_l, nm_ab.a) or starts_with(nm_ab.a, nm_f) or starts_with(nm_ab.a, nm_l))
         and not (nm_ab.b in (nm_f, nm_l, left(nm_f, 1), left(nm_l, 1)) or starts_with(nm_f, nm_ab.b) or starts_with(nm_l, nm_ab.b) or starts_with(nm_ab.b, nm_f) or starts_with(nm_ab.b, nm_l)) then 'other'
       else 'none' end as email_name_match
-  from r
+  from r2
 ),
 -- emailClass: a free-mail address on a business without a domain of its own is the sole trader's, unless it spells only the person's name.
 s2 as (
@@ -607,25 +695,27 @@ s2 as (
   from s
 ),
 u as (
-  select s2.*, list_filter([
-    ${rule("junk", "is_junk")},
-    ${rule("text", any("n0_t", "n1_t", "n2_t", "lt_text", "lc_text", "ly_text", "st_text"))},
-    ${rule("name_case", any("n0_c", "n1_c", "n2_c"))},
-    ${rule("name_parts", any("n0_p", "n1_p", "n2_p"))},
-    ${rule("name_split", "(first_v is null and first_name is not null) or (last_v is null and last_name is not null) or (full_v is null and full_name is not null)")},
-    ${rule("title", any("lt_fix"))},
-    ${rule("email_typo", "email is not null and email is distinct from em_typed")},
-    ${rule("role_email", "email_class = 'role'")},
-    ${rule("company_case", any("lc_case"))},
-    ${rule("website", "(wk is not null and not wown) or (ck is not null and not cown)")},
-    ${rule("social", [...socialNets.map((n) => `(f_${SOCIAL_FIELD[n]} is not null and ${SOCIAL_COL[n]} is distinct from f_${SOCIAL_FIELD[n]})`), "(f_linkedin is not null and linkedin_url is not null and linkedin_url <> f_linkedin)"].join(" or "))},
-    ${rule("phone_code", "phone is not null and pz.a")},
-    ${rule("phone_fake", "ph_rej is not null")},
-    ${rule("place", `${any("ly_place", "st_place")} or (postcode is not null and postcode <> f_postcode)`)},
-    ${rule("country", "country is not null and country_source <> 'column'")},
-    ${rule("industry", "industry is not null and industry <> f_industry")},
+  select s2.*, (
+    ${rule("junk", "is_junk")} +
+    ${rule("text", any("n0_t", "n1_t", "n2_t", "lt_text", "lc_text", "ly_text", "st_text"))} +
+    ${rule("name_case", any("n0_c", "n1_c", "n2_c"))} +
+    ${rule("name_parts", any("n0_p", "n1_p", "n2_p"))} +
+    ${rule("name_split", "(first_v is null and first_name is not null) or (last_v is null and last_name is not null) or (full_v is null and full_name is not null)")} +
+    ${rule("title", any("lt_fix"))} +
+    ${rule("email_typo", "email is not null and email is distinct from em_typed")} +
+    ${rule("role_email", "email_class = 'role'")} +
+    ${rule("company_case", any("lc_case"))} +
+    ${rule("website", "(wk is not null and not wown) or (ck is not null and not cown)")} +
+    ${rule("social", [...socialNets.map((n) => `(f_${SOCIAL_FIELD[n]} is not null and ${SOCIAL_COL[n]} is distinct from f_${SOCIAL_FIELD[n]})`), "(f_linkedin is not null and linkedin_url is not null and linkedin_url <> f_linkedin)"].join(" or "))} +
+    ${rule("phone_code", "phone is not null and pz.a")} +
+    ${rule("phone_fake", "ph_rej is not null")} +
+    ${rule("place", `${any("ly_place", "st_place")} or (postcode is not null and postcode <> f_postcode)`)} +
+    ${rule("country", "country is not null and country_source <> 'column'")} +
+    ${rule("industry", "industry is not null and industry <> f_industry")} +
     ${rule("size", "employees_min is not null or revenue_min is not null")}
-  ], x -> x is not null) as cleaned
+  )::uinteger as cleaned,
+    -- matchKey(): plain ASCII only needs lower case.
+    case when strlen(full_name) = length(full_name) then lower(full_name) else match_key0(full_name) end as nk0
   from s2
 )
 select ord, reason,
@@ -653,7 +743,7 @@ select ord, reason,
     list_sum(list_transform(xl[1:n], y -> length(y.k) + length(y.v) + 6)) + 2 <= 3000)))::varchar else '{}' end as extra,
   ${keep("coalesce(n0_h, n1_h, n2_h)", "honorific")},
   ${keep("coalesce(n0_s, n2_s, n1_s)", "suffix")},
-  ${keep("match_key(full_name)", "name_key")},
+  ${keep("match_key2(match_key1(nk0))", "name_key")},
   ${keep("seniority")},
   ${keep("department")},
   ${keep("email_class")},
@@ -666,7 +756,7 @@ select ord, reason,
   ${keep("employees_min")}, ${keep("employees_max")}, ${keep("employees_band")},
   ${keep("revenue_min")}, ${keep("revenue_max")}, ${keep("revenue_band")},
   ${SOCIAL_NETS.map((n) => (n === "linkedin_company" ? keep(SOCIAL_COL[n]) : `${keep(SOCIAL_COL[n])}, ${keep(`social_handle(${SOCIAL_COL[n]})`, SOCIAL_COL[n].replace(/_url$/, "_handle"))}`)).join(",\n  ")},
-  case when reason is null then cleaned else []::varchar[] end as cleaned
+  case when reason is null then cleaned else 0 end::uinteger as cleaned
 from u`;
 }
 

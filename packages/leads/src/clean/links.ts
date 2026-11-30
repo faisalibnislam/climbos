@@ -204,18 +204,14 @@ const parentOf = (d: string) => {
 /**
  * What a website's domain is when it isn't the business's own: a social
  * network, marketplace, directory, link shortener, parking page or website
- * builder. `own` is true for a business's own subdomain on a website builder
- * (acme.wordpress.com), which counts as its domain. Null for an ordinary domain.
+ * builder (the longest listed domain it is or is under). `own` is true for a
+ * business's own subdomain on a website builder (acme.wordpress.com), which
+ * counts as its domain. Null for an ordinary domain.
  */
 export function websiteKind(domain: string | null | undefined): { kind: WebsiteKind; own: boolean } | null {
-  if (!domain) return null;
-  const exact = WEBSITE_KINDS.get(domain);
-  if (exact) return { kind: exact, own: false };
-  const p1 = parentOf(domain);
-  const k1 = p1 ? WEBSITE_KINDS.get(p1) : undefined;
-  const p2 = p1 ? parentOf(p1) : "";
-  const k2 = p2 ? WEBSITE_KINDS.get(p2) : undefined;
-  const k = k1 ?? k2;
-  if (!k) return null;
-  return { kind: k, own: k === "hosted" };
+  for (let d = domain ?? ""; d; d = parentOf(d)) {
+    const k = WEBSITE_KINDS.get(d);
+    if (k) return { kind: k, own: d !== domain && k === "hosted" };
+  }
+  return null;
 }

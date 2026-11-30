@@ -36,6 +36,9 @@ import {
   stateCode,
   tidyField,
   websiteKind,
+  WEBSITE_KINDS,
+  THROWAWAY_DOMAINS,
+  TEST_DOMAINS,
 } from "./index";
 
 describe("text", () => {
@@ -411,6 +414,9 @@ describe("links", () => {
     expect(websiteKind("sites.google.com")).toEqual({ kind: "hosted_path", own: false });
     expect(websiteKind("acme.com")).toBeNull();
     expect(websiteKind("facebook.co")).toBeNull();
+    expect(websiteKind("a.b.acme.myshopify.com")).toEqual({ kind: "hosted", own: true });
+    // The import looks domains up by their last two and three labels.
+    for (const d of [...WEBSITE_KINDS.keys(), ...THROWAWAY_DOMAINS, ...FREE_MAIL_DOMAINS, ...TEST_DOMAINS]) expect(d.split(".").length, d).toBeLessThanOrEqual(3);
   });
 });
 

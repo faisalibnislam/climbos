@@ -149,12 +149,10 @@ const parentOf = (d: string) => {
   return p.includes(".") ? p : "";
 };
 
-/** A throwaway inbox's domain, or a subdomain of one up to two levels down (x.mailinator.com). */
+/** A throwaway inbox's domain, or a subdomain of one (x.mailinator.com). */
 export function isThrowawayDomain(domain: string | null | undefined): boolean {
-  if (!domain) return false;
-  const p1 = parentOf(domain);
-  const p2 = p1 ? parentOf(p1) : "";
-  return THROWAWAY_DOMAINS.has(domain) || (!!p1 && THROWAWAY_DOMAINS.has(p1)) || (!!p2 && THROWAWAY_DOMAINS.has(p2));
+  for (let d = domain ?? ""; d; d = parentOf(d)) if (THROWAWAY_DOMAINS.has(d)) return true;
+  return false;
 }
 
 /** Domains reserved for examples and tests (RFC 2606 and 6761) and stand-ins people type. */

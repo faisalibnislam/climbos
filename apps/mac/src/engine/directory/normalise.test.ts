@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import { guessDirectoryMapping, normaliseDirectoryRow } from "@climbos/leads/directory";
-import { CLEAN_RULES, isPersonalEmail } from "@climbos/leads/clean";
+import { CLEAN_RULES, cleanedMask, cleanedRules, isPersonalEmail } from "@climbos/leads/clean";
 import { lit, openDuck, rows, type Duck } from "./duck";
-import { fillLookups, freeMailFromDefinition, normaliseSql, planColumns, prepareLookups } from "./normalise";
+import { freeMailFromDefinition, normaliseChunk, planColumns, prepareLookups } from "./normalise";
 
 // The DuckDB port of normaliseDirectoryRow must give the same people as the
 // TypeScript original (plus the database's company-domain fallback).
@@ -39,6 +39,10 @@ const BASE: string[][] = [
   ["Chloé D'Angelo-Smith 🚀", "", "", "chloe@etsy.com", "", "https://www.etsy.com/shop/chloe", "Head of Customer Success", "07700 900123", "", "", "", "GB", "", "", "sw1a1aa", "", "", "", "", "", "", "", "", "", ""],
   ["Zoë Ærø", "", "", "zoe@aero.com.au", "", "", "Teacher", "", "", "", "", "", "", "", "K1A0B1", "", "", "", "", "", "", "", "", "", ""],
   ["Na Kim", "", "", "na.kim@kim.co", "N/A", "-", "null", "000-000-0000", "", "-", "--", "NA", "", "", "", "", "", "", "", "", "", "", "", "", ""],
+  ["Peter Müller-Lüdenscheidt", "", "", "peter.mueller@firma.com", "The Acme Company, Inc.", "", "VP of Sales & Mktg", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
+  ["Ben Cohen", "", "", "ben@benjerry.com", "Ben & Jerry's", "", "Co-Founder", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
+  ["Søren Ærø", "", "", "soren@sg.com", "Société Générale S.A.", "", "Directeur", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
+  ["Dee Ng", "", "", "dee.ng@abc.com", "A.B.C. Supply Co.", "sites.google.com/view/abc", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
   ["\u200BAnn\u00A0Lee\u200D", "", "", "ann.lee@acme.com.", "\u00C3\u00A9cole", "", "Intern", "123-456-7890", "", "Ft. Worth", "Calif.", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
 ];
 const ROWS: string[][] = BASE.map((r) => Array.from({ length: HEADERS.length }, (_, i) => JSON.parse(`"${(r[i] ?? "").replace(/"/g, '\\"')}"`) as string));
@@ -64,8 +68,7 @@ describe("normaliseSql", () => {
   it("gives the same people as normaliseDirectoryRow", async () => {
     const mapping = guessDirectoryMapping(HEADERS);
     const plan = planColumns(mapping, HEADERS);
-    await fillLookups(c, "raw", plan);
-    const out = await rows<Record<string, unknown>>(c, `${normaliseSql("raw", plan)} order by ord`);
+    const out = await rows<Record<string, unknown>>(c, `${await normaliseChunk(c, "raw", plan)} order by ord`);
     expect(out).toHaveLength(ROWS.length);
     ROWS.forEach((cells, n) => {
       const js = normaliseDirectoryRow(cells, mapping, HEADERS);
@@ -79,20 +82,20 @@ describe("normaliseSql", () => {
       void ord, reason, raw_email, raw_linkedin;
       const r = js.row;
       const fallback = r.company_domain ?? (r.email_domain && !isPersonalEmail(`x@${r.email_domain}`) ? r.email_domain : null);
-      expect({ ...rest, extra: JSON.parse(String(extra)) }, `row ${n}: ${cells[0] || cells[1]}`).toEqual({ ...r, company_domain: fallback });
+      expect({ ...rest, extra: JSON.parse(String(extra)) }, `row ${n}: ${cells[0] || cells[1]}`).toEqual({ ...r, company_domain: fallback, cleaned: cleanedMask(r.cleaned) });
     });
   });
 
   it("covers every clean-up rule in the fixture", async () => {
     const plan = planColumns(guessDirectoryMapping(HEADERS), HEADERS);
-    const got = await rows<{ k: string }>(c, `select distinct unnest(cleaned) as k from (${normaliseSql("raw", plan)})`);
-    expect(new Set(got.map((g) => g.k))).toEqual(new Set(Object.keys(CLEAN_RULES)));
+    const got = await rows<{ m: number }>(c, `select bit_or(cleaned) as m from (${await normaliseChunk(c, "raw", plan)})`);
+    expect(cleanedRules(got[0]!.m)).toEqual(Object.keys(CLEAN_RULES));
   });
 
   it("marks suppressed rows and keeps none of their data", async () => {
     await c.run("insert or ignore into supp values ('firma.de')");
     const plan = planColumns(guessDirectoryMapping(HEADERS), HEADERS);
-    const out = await rows<{ ord: number; reason: string | null; email: string | null; full_name: string | null }>(c, `${normaliseSql("raw", plan)} order by ord`);
+    const out = await rows<{ ord: number; reason: string | null; email: string | null; full_name: string | null }>(c, `${await normaliseChunk(c, "raw", plan)} order by ord`);
     expect(out[6]).toMatchObject({ reason: "suppressed", email: null, full_name: null });
     await c.run("delete from supp");
   });
