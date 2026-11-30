@@ -26,6 +26,7 @@ export function DevicesPanel() {
   const [problem, setProblem] = useState<string | null>(null);
   const [code, setCode] = useState<{ code: string; expiresAt: number } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [cloudBundle, setCloudBundle] = useState<string | null>(null);
   const left = useCountdown(code?.expiresAt ?? null);
 
   const load = useCallback(async () => {
@@ -113,6 +114,36 @@ export function DevicesPanel() {
           {!data.canManage && <p className="mt-2 text-meta text-fg-2">Only owners and admins can add a Mac.</p>}
         </div>
       </div>
+      {data.canManage && (
+        <div className="rounded-card border border-line p-4">
+          <p className="text-section-title text-fg">Cloud sending</p>
+          <p className="mt-0.5 text-meta text-fg-2">
+            A climbOS cloud device sends scheduled work (outreach, journeys, posts, ad changes) whenever the sending Mac is off, so nothing waits for a laptop. It needs this team bundle, stored as the secret CLIMBOS_TEAM_JSON where the cloud device runs.
+          </p>
+          {cloudBundle ? (
+            <>
+              <p className="mt-3 text-meta font-medium text-red">This contains your team key. Store it as a secret, don't send it in chat or email, and leave this page when done.</p>
+              <textarea readOnly value={cloudBundle} rows={4} className="mt-2 w-full rounded-control border border-line-2 bg-surface-2 p-2 font-mono text-code text-fg" onFocus={(e) => e.currentTarget.select()} />
+              <Button size="sm" variant="secondary" className="mt-2" onClick={() => void navigator.clipboard.writeText(cloudBundle)}>
+                Copy
+              </Button>
+            </>
+          ) : (
+            <Button
+              size="sm"
+              variant="secondary"
+              className="mt-3"
+              pending={busy === "cloud"}
+              onClick={async () => {
+                const out = (await post("/__climbos/devices/cloud-setup", {}, "cloud")) as { teamJson: string } | null;
+                if (out) setCloudBundle(out.teamJson);
+              }}
+            >
+              Set up cloud sending
+            </Button>
+          )}
+        </div>
+      )}
       {problem && <p className="text-meta text-red">{problem}</p>}
     </div>
   );
