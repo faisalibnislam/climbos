@@ -97,6 +97,18 @@ function InputControl({ spec, value }: { spec: InputSpec; value: unknown }) {
   }
 }
 
+/** Runs of two or more number inputs become one group. */
+function groupNumbers(specs: InputSpec[]): (InputSpec | InputSpec[])[] {
+  const out: (InputSpec | InputSpec[])[] = [];
+  for (const s of specs) {
+    const last = out[out.length - 1];
+    if (s.kind === "number" && Array.isArray(last)) last.push(s);
+    else if (s.kind === "number") out.push([s]);
+    else out.push(s);
+  }
+  return out.map((g) => (Array.isArray(g) && g.length === 1 ? g[0]! : g));
+}
+
 export function InputsForm({ slug, runId, specs, params }: { slug: string; runId: string; specs: InputSpec[]; params: Record<string, unknown> }) {
   const [state, action, pending] = useActionState<RunFormState, FormData>(saveRunInputs, undefined);
   const editable = specs.filter((s) => s.kind !== "file" && s.kind !== "connection");
@@ -105,11 +117,22 @@ export function InputsForm({ slug, runId, specs, params }: { slug: string; runId
     <form action={action} noValidate className="flex flex-col gap-5">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="run" value={runId} />
-      {editable.map((s) => (
-        <Field key={s.key} spec={s}>
-          <InputControl spec={s} value={params[s.key]} />
-        </Field>
-      ))}
+      {groupNumbers(editable).map((g) =>
+        Array.isArray(g) ? (
+          // Short number fields side by side when there's room, stacked when narrow.
+          <div key={g.map((s) => s.key).join("|")} className="grid gap-4 sm:grid-cols-2">
+            {g.map((s) => (
+              <Field key={s.key} spec={s}>
+                <InputControl spec={s} value={params[s.key]} />
+              </Field>
+            ))}
+          </div>
+        ) : (
+          <Field key={g.key} spec={g}>
+            <InputControl spec={g} value={params[g.key]} />
+          </Field>
+        ),
+      )}
       <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
         <button type="submit" disabled={pending} className={btn.secondary}>
           {pending ? "Updating…" : "Update the plan"}

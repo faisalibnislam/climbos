@@ -10,6 +10,9 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { IconCheck, IconPlus, IconX } from "@/components/icons";
 import { inputClass } from "@/components/ui";
 
+/** The shared input look without its full width, for short values. */
+const shortInput = inputClass.replace("w-full", "");
+
 export const chipBase = "inline-flex min-h-7 items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-[13px] text-left";
 const on = "border-leaf bg-lime-soft text-fg";
 const off = "border-line-2 bg-surface text-fg-2 hover:border-line-3 hover:text-fg";
@@ -131,7 +134,7 @@ export function NumberField({ name, value, min, max, unit, label }: { name: stri
   return (
     <span className="flex flex-col gap-1">
       <span className="flex items-center gap-2">
-        <input name={name} inputMode="numeric" value={v} onChange={(e) => setV(e.currentTarget.value.replace(/[^0-9]/g, ""))} aria-label={label} aria-invalid={bad} className={`${inputClass} w-24 tnum`} />
+        <input name={name} inputMode="numeric" value={v} onChange={(e) => setV(e.currentTarget.value.replace(/[^0-9]/g, ""))} aria-label={label} aria-invalid={bad} className={`${shortInput} w-24 tnum`} />
         {unit ? <span className="text-[13px] text-fg-3">{unit}</span> : null}
       </span>
       {bad ? <span className="text-xs text-red">Between {min ?? 0} and {max}; climbOS will use the nearest.</span> : null}
@@ -145,7 +148,7 @@ export function BudgetField({ name, cents, currency, label }: { name: string; ce
   return (
     <span className="flex items-center gap-2">
       <span className="text-[13px] text-fg-3">{currency}</span>
-      <input name={name} inputMode="decimal" value={v} onChange={(e) => setV(e.currentTarget.value.replace(/[^0-9.]/g, ""))} aria-label={label} className={`${inputClass} w-32 tnum`} />
+      <input name={name} inputMode="decimal" value={v} onChange={(e) => setV(e.currentTarget.value.replace(/[^0-9.]/g, ""))} aria-label={label} className={`${shortInput} w-32 tnum`} />
     </span>
   );
 }
@@ -156,7 +159,7 @@ export function DateField({ name, value, label }: { name: string; value: string;
   const bad = v !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(v);
   return (
     <span className="flex flex-col gap-1">
-      <input name={name} value={v} onChange={(e) => setV(e.currentTarget.value.slice(0, 10))} placeholder="YYYY-MM-DD" aria-label={label} aria-invalid={bad} inputMode="numeric" className={`${inputClass} w-36 tnum`} />
+      <input name={name} value={v} onChange={(e) => setV(e.currentTarget.value.slice(0, 10))} placeholder="YYYY-MM-DD" aria-label={label} aria-invalid={bad} inputMode="numeric" className={`${shortInput} w-36 tnum`} />
       {bad ? <span className="text-xs text-red">Use a date like 2027-03-01.</span> : null}
     </span>
   );
