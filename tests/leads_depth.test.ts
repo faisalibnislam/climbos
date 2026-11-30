@@ -260,6 +260,50 @@ describe("enrichment worker tasks", () => {
     expect(await jobRow(b)).toMatchObject({ status: "failed", error: "Company not found." });
   });
 
+  it("looks up the website of a company saved without one (an SEC Form D filer) by one web search", async () => {
+    const search = { provider: "serper" as const, apiKey: "test-key" };
+    const filer = (name: string) =>
+      one<{ id: string }>(owner, "insert into public.companies (workspace_id, name, city, address, country, source) values ($1, $2, 'San Antonio', '715 Atlanta Ave, San Antonio, TX 78212', 'US', '{\"kind\":\"sec_form_d\",\"id\":\"0002159786-26-000004\"}') returning id", [ws, name]).then((r) => r.id);
+    const asked: { name: string; city: string | null; region: string | null }[] = [];
+    const seenSites: string[] = [];
+    const task = makeEnrichCompany({
+      db: workerDb(),
+      paidCostCredits: 0,
+      loadSearch: async () => search,
+      findWebsite: async (c, s) => {
+        asked.push(c);
+        expect(s).toEqual(search);
+        if (c.name === "Delos Meridian Corp.") return { website: "https://www.delosmeridian.example/", domain: "delosmeridian.example", url: "https://www.delosmeridian.example/about", confidence: 0.85 };
+        if (c.name === "Smile Again") return { website: "https://smile.co.uk/", domain: "smile.co.uk", url: "https://smile.co.uk/", confidence: 0.85 };
+        return null;
+      },
+      enrich: async (c) => (seenSites.push(c.website), outcome()),
+    });
+
+    const found = await filer("Delos Meridian Corp.");
+    const a = await enqueue("enrich_company", { company_id: found });
+    await task({ request_id: a, workspace_id: ws }, ctx);
+    expect(await jobRow(a)).toMatchObject({ status: "done", result: { ok: true } });
+    expect(asked[0]).toEqual({ name: "Delos Meridian Corp.", city: "San Antonio", region: "TX" });
+    expect(seenSites).toEqual(["https://www.delosmeridian.example/"]);
+    expect(await one(viewer, "select website, domain from public.companies where id = $1", [found])).toEqual({ website: "https://www.delosmeridian.example/", domain: "delosmeridian.example" });
+    const log = await one<{ source: string; ok: boolean; fields: string[] }>(viewer, "select source, ok, fields from public.enrichment_log where company_id = $1 order by id limit 1", [found]);
+    expect(log).toEqual({ source: "web_search", ok: true, fields: ["website"] });
+
+    // Nothing found, or the site belongs to a company already saved: a clear failure, the search still logged.
+    const missing = await filer("Nowhere Labs LLC");
+    const b = await enqueue("enrich_company", { company_id: missing });
+    await task({ request_id: b, workspace_id: ws }, ctx);
+    expect(await jobRow(b)).toMatchObject({ status: "failed", error: expect.stringMatching(/didn't find one/) });
+    const taken = await filer("Smile Again");
+    const c = await enqueue("enrich_company", { company_id: taken });
+    await task({ request_id: c, workspace_id: ws }, ctx);
+    expect(await jobRow(c)).toMatchObject({ status: "failed", error: expect.stringMatching(/smile\.co\.uk, which is already saved as Smile/) });
+    expect(await one(viewer, "select website, domain from public.companies where id = $1", [taken])).toEqual({ website: null, domain: null });
+    const logged = await one<{ n: number }>(viewer, "select count(*)::int as n from public.enrichment_log where source = 'web_search' and company_id = any($1)", [[found, missing, taken]]);
+    expect(logged.n).toBe(3);
+  });
+
   it("bulk_enrich runs politely and reports each company", async () => {
     const other = (await one<{ id: string }>(owner, "insert into public.companies (workspace_id, name, domain, website) values ($1, 'Other', 'other.io', 'https://other.io') returning id", [ws])).id;
     const calls: string[] = [];

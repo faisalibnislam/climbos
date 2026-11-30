@@ -12,6 +12,7 @@ export {
   searchOpenStreetMap,
   type Bbox,
   type FoundBusinesses,
+  type Locality,
   type SearchArea,
 } from "./osm";
 // Overture Maps Places: the SQL and mapping only. The worker runs the SQL with DuckDB.
@@ -25,6 +26,23 @@ export {
   type OvertureRow,
 } from "./overture";
 export { mergeCompanies } from "./merge";
+// Public registers for Find in the US: the NPI registry (healthcare organisations) and city licence data.
+export { buildNpiRequests, NPI_ATTRIBUTION, npiApplies, npiKindFor, parseNpiResponse, searchNpi } from "./npi";
+export {
+  buildLicenceQuery,
+  isLicenceDatasetUrl,
+  LICENCE_CITIES,
+  licenceApplies,
+  licenceCitiesFor,
+  licenceKindKey,
+  licenceMatchFor,
+  licenceTargets,
+  parseLicenceResponse,
+  searchLicences,
+  type LicenceCity,
+  type LicenceResult,
+} from "./licences";
+export { usLocalities, usStateCode, type UsLocality } from "./us-states";
 export { enrichFromWebsite } from "./website";
 export { guessEmails } from "./emails";
 export { detectTech } from "./tech";
@@ -107,4 +125,34 @@ export { companiesHouseLookup, pickCompaniesHouseMatch, parseDirectors, parseCom
 export { edgarLookup, cachedEdgarTickers, matchTicker, parseTickers, parseSubmissions, mayBeUsCompany, secCompanyUrl, type EdgarTicker } from "./edgar";
 export { gleifLookup, pickGleifMatch, parseGleifRecord, legalNameKey, gleifCountry, countryCode, gleifRecordUrl, type GleifRecord, type GleifMatch } from "./gleif";
 export { nameSimilarity, normaliseCompanyName, domainMatchesName } from "./company-names";
-export { discoverCompaniesOnWeb, companyNameFromTitle, WEB_ATTRIBUTION } from "./web-discovery";
+export { discoverCompaniesOnWeb, companyNameFromTitle, findCompanyWebsite, WEB_ATTRIBUTION, type FoundWebsite } from "./web-discovery";
+// Recently funded US companies from SEC EDGAR Form D filings.
+export {
+  filterFunded,
+  findRecentlyFunded,
+  formDFilingUrl,
+  formDSearchUrl,
+  formDTextQuery,
+  formDXmlUrl,
+  industryGroupOf,
+  latestPerIssuer,
+  parseFormDSearch,
+  parseFormDXml,
+  validSecUserAgent,
+  windowDates,
+  FORM_D_ATTRIBUTION,
+  FORM_D_INDUSTRIES,
+  FORM_D_NOT_SET_UP,
+  FORM_D_WINDOWS,
+  SecRefusedError,
+  US_STATES,
+  type FormDDetails,
+  type FormDFiling,
+  type FormDHit,
+  type FormDIndustry,
+  type FormDPerson,
+  type FormDQuery,
+  type FormDSearchResult,
+  type FormDWindow,
+  type FundedCompany,
+} from "./form-d";

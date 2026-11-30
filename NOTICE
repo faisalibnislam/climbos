@@ -27,7 +27,15 @@ Ported:
   from packages/sdk-js/src/util.ts the FNV-1a hashing and bucketing (hashing.ts).
 - exora, MIT, Copyright (c) 2026 Jahanzaib Ali, https://github.com/Jahanzaib211/exora. Small parts of
   src/prospector/connectors/gleif.py (the search.gleif.org record link, reading "NULL" statuses as
-  unknown, title-casing upper-case towns) adapted into packages/leads/src/gleif.ts.
+  unknown, title-casing upper-case towns) adapted into packages/leads/src/gleif.ts; and small parts of
+  src/prospector/connectors/sec_formd.py (the filing's archive URL from a search hit, skipping "N/A" and
+  company-name related persons, failing on a 403 instead of reporting no filings) adapted into
+  packages/leads/src/form-d.ts.
+
+- leadgen, MIT, Copyright (c) 2026 Duke, https://github.com/Dukotah/leadgen
+  (licence text in packages/leads/LICENSE-leadgen). Adapted into packages/leads/src from
+  leadgen/sources.py: the NPI registry source (npi.ts), the Socrata and ArcGIS licence
+  sources and their column mapping (licences.ts), and the US state table (us-states.ts).
 
 Included data:
 - AFINN-165 sentiment lexicon by Finn Årup Nielsen, from the afinn-165 package 2.0.2, MIT,
@@ -43,6 +51,21 @@ Data read at run time (not stored in this repository):
   (AllThePlaces). Read with DuckDB (MIT, https://duckdb.org) on the worker only.
 - GLEIF LEI data, Global Legal Entity Identifier Foundation, CC0-1.0, https://www.gleif.org/en/meta/lei-data-terms-of-use
   (api.gleif.org; packages/leads/src/gleif.ts).
+- SEC EDGAR Form D filings, U.S. Securities and Exchange Commission, public domain, https://www.sec.gov/edgar
+  (efts.sec.gov full-text search and each filing's primary_doc.xml; packages/leads/src/form-d.ts).
+  Credited under the results as "Source: SEC EDGAR Form D filings." The fixtures in
+  packages/leads/src/fixtures/form-d are real filings with related persons' street addresses removed.
+- NPPES NPI Registry, Centers for Medicare & Medicaid Services, US government public domain,
+  https://npiregistry.cms.hhs.gov/api-page (packages/leads/src/npi.ts; organisations only).
+- City business licence open data (packages/leads/src/licences.ts), each credited with its own
+  line: Texas Comptroller of Public Accounts, Active Sales Tax Permit Holders (public domain;
+  Austin, Dallas, Houston, San Antonio); City of Chicago, Business Licenses - Current Active
+  (City of Chicago Data Portal Terms of Use, with its required disclaimer); City of Los Angeles,
+  Listing of Active Businesses (CC0 1.0); City and County of San Francisco, Registered Business
+  Locations (ODC PDDL); City of Seattle, Active Business License Tax Certificate (public domain);
+  NYC Department of Consumer and Worker Protection, Issued Licenses (no licence stated on the
+  dataset); City and County of Denver, Active Business Licenses (provided as is under its use
+  constraints).
 
 Planned sources (see docs/Plan.md, section 4.3):
 - Postiz, AGPL-3.0, https://github.com/gitroomhq/postiz-app

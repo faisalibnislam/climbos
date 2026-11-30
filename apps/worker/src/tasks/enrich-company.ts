@@ -12,6 +12,10 @@
 // key; Companies House with a key from the admin console or
 // COMPANIES_HOUSE_API_KEY; SEC EDGAR when SEC_USER_AGENT is set). Hiring and
 // registry changes become signals.
+//
+// A company saved without a website (an SEC Form D filer, a map listing with
+// none) gets one web search for its own site first, within the workspace's
+// monthly web searches; the site found is saved on the company.
 
 import {
   betterContactEnrich,
@@ -23,10 +27,12 @@ import {
   reacherVerify,
   findLinkedInCompany,
   findLinkedInProfile,
+  findCompanyWebsite,
   findHiring,
   lookupCompanyFacts,
   webSearchFor,
   type CompanyEnrichment,
+  type FoundWebsite,
   type SearchProvider,
   type EnrichmentWrite,
   type ExistingCompany,
@@ -64,6 +70,8 @@ export type EnrichDeps = {
   loadSearch?: (q: Queryable) => Promise<SearchConfig | null>;
   /** The Companies House key: the newest active one in the admin console, else the environment. */
   loadCompaniesHouseKey?: (q: Queryable) => Promise<string | null>;
+  /** Finds a company's website by one web search (default: findCompanyWebsite through the search key). */
+  findWebsite?: (company: { name: string; city: string | null; region: string | null }, search: SearchConfig) => Promise<FoundWebsite | null>;
   now?: () => Date;
 };
 
@@ -175,6 +183,51 @@ export async function searchesLeft(q: Queryable, ws: string): Promise<number> {
 }
 
 type CompanyRow = ExistingCompany & { id: string };
+
+/** "..., Austin, TX 78701" -> "TX": the state in a US address, for the website search. */
+const usStateOf = (address: string | null) => /,\s*([A-Z]{2})(?:\s+\d{5}(?:-\d{4})?)?\s*$/.exec(address ?? "")?.[1] ?? null;
+
+/**
+ * One web search for the website of a company saved without one. Saves the
+ * site on the company and logs the search (it counts against the month's web
+ * searches). An error says why there is still no website to read.
+ */
+async function findMissingWebsite(deps: EnrichDeps, ws: string, company: CompanyRow, runId: string): Promise<{ website: string; domain: string } | { error: string }> {
+  const none = "This company has no website to read";
+  const setup = deps.loadSearch
+    ? await deps.db.asService(async (q) => {
+        const config = await deps.loadSearch!(q);
+        return config ? { config, left: await searchesLeft(q, ws) } : null;
+      })
+    : null;
+  if (!setup) return { error: `${none}, and web search isn't set up to look for one.` };
+  if (setup.left < 1) return { error: `${none}, and this month's web searches are used up.` };
+  const find = deps.findWebsite ?? ((c, s) => findCompanyWebsite(c, webSearchFor(s.provider, s.apiKey)));
+  const t0 = Date.now();
+  let found: FoundWebsite | null = null;
+  let error: string | null = null;
+  try {
+    found = await find({ name: company.name, city: company.city, region: usStateOf(company.address) }, setup.config);
+  } catch (e) {
+    error = e instanceof Error ? e.message.slice(0, 300) : "Search failed";
+  }
+  return deps.db.asService(async (q) => {
+    const taken = found
+      ? (await q.query<{ name: string }>("select name from public.companies where workspace_id = $1 and domain = $2 and id <> $3 limit 1", [ws, found.domain, company.id])).rows[0]
+      : undefined;
+    const note = found ? (taken ? `Found ${found.domain}, already saved as ${taken.name}.` : `Found the company's website by web search: ${found.domain}.`) : error ? null : "No website found by web search.";
+    await q.query(
+      `insert into public.enrichment_log (workspace_id, run_id, company_id, source, ok, fields, confidence, cost_credits, paid, ms, note, error)
+       values ($1, $2, $3, 'web_search', $4, $5, $6, 0, false, $7, $8, $9)`,
+      [ws, runId, company.id, !!found && !taken, found && !taken ? ["website"] : [], found?.confidence ?? null, Date.now() - t0, note, error],
+    );
+    if (error) return { error: `${none}, and the web search failed. Try again later.` };
+    if (!found) return { error: `${none}, and a web search didn't find one. Add it on the company to enrich it.` };
+    if (taken) return { error: `A web search found ${found.domain}, which is already saved as ${taken.name} in your leads.` };
+    await q.query("update public.companies set website = $3, domain = $4, updated_at = now() where id = $1 and workspace_id = $2", [company.id, ws, found.website, found.domain]);
+    return { website: found.website, domain: found.domain };
+  });
+}
 
 export type EnrichOneResult = { company_id: string; run_id: string; ok: boolean; error?: string; summary?: EnrichmentWrite["summary"]; cost_credits: number };
 
@@ -358,7 +411,13 @@ export async function enrichOneCompany(
     );
     return { company_id: companyId, run_id: runId, ok: false, error, cost_credits: 0 };
   };
-  if (!company.website) return fail("This company has no website to read.");
+  if (!company.website) {
+    opts.onProgress?.({ stage: "Looking for their website", percent: 2 });
+    const site = await findMissingWebsite(deps, ws, company, runId);
+    if ("error" in site) return fail(site.error);
+    company.website = site.website;
+    company.domain = site.domain;
+  }
 
   // Reserve the most this company could spend (in the database, under a lock), then hand back what wasn't used.
   const wanted = opts.allowPaid ? Math.min(opts.budget.remaining, deps.paidCostCredits * (opts.maxPeople ?? 15)) : 0;

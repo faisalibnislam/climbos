@@ -4,6 +4,7 @@
 
 export const JOB_STAGES = {
   lead_search: ["Looking up the place", "Picking the largest cities", "Searching the map", "Tidying the results"],
+  funding_search: ["Reading recent Form D filings", "Reading each filing", "Tidying the results"],
   enrich_company: ["Reading their website", "Working out their email pattern", "Finding each person's email", "Looking up LinkedIn profiles", "Saving and scoring"],
   bulk_enrich: ["Enriching companies"],
   leads_import: ["Importing your file"],

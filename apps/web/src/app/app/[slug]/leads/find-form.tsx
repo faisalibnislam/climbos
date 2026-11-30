@@ -2,15 +2,16 @@
 
 import { useActionState, useMemo, useState } from "react";
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { usePathname, useParams, useRouter, useSearchParams } from "next/navigation";
 import type { Company } from "@climbos/leads";
 import { addCompanies, searchBusinesses, type FoundState } from "@/app/leads-actions";
 import type { FormState } from "@/app/actions";
 import { Button, Card, EmptyState, ErrorText, inputClass } from "@/components/ui";
-import { IconArrowRight, IconCheck, IconGlobe, IconInbox, IconPlus, IconSearch, IconTarget } from "@/components/icons";
+import { IconArrowRight, IconCheck, IconCoins, IconGlobe, IconInbox, IconPlus, IconSearch, IconTarget } from "@/components/icons";
 import { useJobRequest, type JobProgress } from "@/lib/use-job-request";
 import { JobProgressPanel, PendingProgress } from "@/components/progress";
 import { JOB_STAGES } from "@/lib/job-stages";
+import { FundingSearch } from "./funding-search";
 
 type WorkerResult = { companies?: Company[]; place?: { name?: string }; areas?: string[]; notice?: string; attribution?: string; attributions?: string[] };
 
@@ -19,6 +20,13 @@ const listOf = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -
 
 /** The place's short name: "Austin, Travis County, Texas, United States" becomes "Austin". */
 const shortPlace = (p: string | undefined) => (p ?? "").split(",")[0]!.trim();
+
+/** "Licensed Nov 2026" for a business found in city licence data. */
+const licensedOn = (c: Company) => {
+  if (c.source.kind !== "licence" || !c.source.issued) return null;
+  const d = new Date(`${c.source.issued}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? null : `Licensed ${d.toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" })}`;
+};
 
 /** What to show: the inline answer, or the worker's answer once its job request is done. */
 function shown(state: FoundState, job: JobProgress): FoundState {
@@ -43,7 +51,8 @@ function B2bOptions({ slug }: { slug: string }) {
   const options = [
     { href: `${base}/import`, icon: <IconInbox />, title: "Import a list of companies", body: "A spreadsheet of company websites is enough. Then climbOS finds people and emails on each site." },
     { href: `${base}/companies`, icon: <IconPlus />, title: "Add companies you know", body: "Type a name and website, for example from a conference list or your competitors' customers." },
-    { href: "#search", icon: <IconSearch />, title: "Search by industry and area", body: "Look up businesses listed on public maps, such as software companies or agencies in a city." },
+    { href: `${base}#search`, icon: <IconSearch />, title: "Search by industry and area", body: "Look up businesses listed on public maps, such as software companies or agencies in a city." },
+    { href: `${base}?find=funding#search`, icon: <IconCoins />, title: "Companies that just raised money", body: "US companies that filed a Form D with the SEC recently. A fresh raise often means they're hiring and buying." },
   ];
   return (
     <Card className="flex flex-col gap-3 p-4">
@@ -51,7 +60,7 @@ function B2bOptions({ slug }: { slug: string }) {
         <h2 className="text-[15px]">Find businesses to sell to</h2>
         <p className="text-[13px] text-fg-2">You sell to other businesses, so the best leads often come from a list you already have or can build. Pick a way to start.</p>
       </div>
-      <ul className="grid gap-2 sm:grid-cols-3">
+      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {options.map((o) => (
           <li key={o.title}>
             <Link href={o.href} className="group flex h-full flex-col gap-1.5 rounded-lg border border-line bg-surface-2 p-3 hover:-translate-y-px hover:border-line-3 hover:bg-surface hover:shadow-sm">
@@ -69,11 +78,40 @@ function B2bOptions({ slug }: { slug: string }) {
   );
 }
 
-export function FindForm({ model }: { params: Promise<{ slug: string }>; model?: string | null }) {
+/** The two ways to search, kept in the address (?find=funding) so a notification can link to either. */
+function ModeSwitch({ funding }: { funding: boolean }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const modes = [
+    { funding: false, label: "Public map listings" },
+    { funding: true, label: "Recently raised money" },
+  ];
+  return (
+    <div className="mb-3 flex w-fit flex-wrap rounded-md border border-line p-0.5" role="radiogroup" aria-label="How to search">
+      {modes.map((m) => (
+        <button
+          key={m.label}
+          type="button"
+          role="radio"
+          aria-checked={funding === m.funding}
+          onClick={() => router.replace(m.funding ? `${pathname}?find=funding` : pathname, { scroll: false })}
+          className={`rounded px-3 py-1 text-[13px] ${funding === m.funding ? "bg-fg text-surface" : "text-fg-2 hover:text-fg"}`}
+        >
+          {m.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function FindForm({ model, fundingReady = false }: { params: Promise<{ slug: string }>; model?: string | null; fundingReady?: boolean }) {
   const { slug } = useParams<{ slug: string }>();
   const b2b = ONLINE_B2B.has(model ?? "");
+  const query = useSearchParams();
+  const funding = query.get("find") === "funding";
   // A notification links here with ?request= to show a finished background search.
-  const linked = useSearchParams().get("request");
+  const request = query.get("request");
+  const linked = funding ? null : request;
   const [state, action, submitting] = useActionState<FoundState, FormData>(searchBusinesses, undefined);
   const [addState, add, adding] = useActionState<FormState, FormData>(addCompanies, undefined);
   const requestId = state ? state.requestId : linked;
@@ -93,12 +131,25 @@ export function FindForm({ model }: { params: Promise<{ slug: string }>; model?:
       return n;
     });
 
+  if (funding) {
+    return (
+      <>
+        {b2b ? <B2bOptions slug={slug} /> : null}
+        <div id="search" className="-mb-4 scroll-mt-20" />
+        <Card className="p-4">
+          <ModeSwitch funding />
+          <FundingSearch key={request ?? "new"} slug={slug} ready={fundingReady} linked={request} />
+        </Card>
+      </>
+    );
+  }
+
   return (
     <>
       {b2b ? <B2bOptions slug={slug} /> : null}
       <div id="search" className="-mb-4 scroll-mt-20" />
       <Card className="p-4">
-        {b2b ? <p className="mb-3 text-[13px] font-medium">Search public map listings</p> : null}
+        <ModeSwitch funding={false} />
         <form action={(fd) => { setPicked(new Set()); action(fd); }} className="flex flex-wrap items-end gap-2">
           <input type="hidden" name="slug" value={slug} />
           <label className="flex min-w-48 flex-1 flex-col gap-1.5">
@@ -162,7 +213,7 @@ export function FindForm({ model }: { params: Promise<{ slug: string }>; model?:
                     <input type="checkbox" name="company" value={JSON.stringify(c)} checked={picked.has(i)} onChange={() => toggle(i)} className="size-4 accent-[var(--leaf)]" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[13px] font-medium">{c.name}</p>
-                      <p className="truncate text-xs text-fg-3">{[c.category, c.address ?? c.city].filter(Boolean).join(" · ")}</p>
+                      <p className="truncate text-xs text-fg-3">{[c.category, c.address ?? c.city, licensedOn(c)].filter(Boolean).join(" · ")}</p>
                     </div>
                     {c.website ? (
                       <span className="hidden items-center gap-1 text-xs text-fg-2 sm:flex"><IconGlobe width={12} height={12} /> {c.domain ?? "website"}</span>

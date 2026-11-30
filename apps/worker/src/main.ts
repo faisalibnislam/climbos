@@ -5,11 +5,16 @@ import { once } from "node:events";
 import { Logger, run, type LogLevel, type Runner } from "graphile-worker";
 import {
   latestOvertureRelease,
+  licenceApplies,
   mergeCompanies,
+  npiApplies,
+  NPI_ATTRIBUTION,
   OSM_ATTRIBUTION,
   OVERTURE_ATTRIBUTION,
   resolveSearchArea,
   searchOpenStreetMap,
+  searchLicences,
+  searchNpi,
   searchOverture,
   discoverCompaniesOnWeb,
   webSearchFor,
@@ -125,6 +130,23 @@ async function main() {
             limit,
           )
         : [];
+    },
+    // US public registers, asked only when they cover the search.
+    npi: {
+      label: "the NPI registry",
+      applies: npiApplies,
+      search: async (category, area, limit) => ({
+        companies: await searchNpi(category, area, limit),
+        attributions: [NPI_ATTRIBUTION],
+      }),
+    },
+    licences: {
+      label: "city licences",
+      applies: licenceApplies,
+      search: (category, area, limit) =>
+        searchLicences(category, area, limit, {
+          socrataAppToken: config.socrataAppToken,
+        }),
     },
     merge: mergeCompanies,
     attributions: {
