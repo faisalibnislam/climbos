@@ -187,6 +187,32 @@ describe("climbos_directory_search", () => {
   });
 });
 
+describe("the search table", () => {
+  it("is built by the import, follows edits through a delta, and loses erased people from its files", async () => {
+    expect(model.search.ready).toBe(true);
+    expect(model.search.manifest.rows).toBe(11);
+    const r1 = await search({ limit: 5 });
+    expect(r1).toMatchObject({ facetsAreEstimates: false });
+    // A team edit changes the title: searches see it at once.
+    const amy = (await search({ keywords: "amy" })).people[0]!;
+    await rpc("climbos_directory_edit", { id: amy.id, field: "title", value: "Chief Growth Officer" });
+    expect(model.search.manifest.delta.length).toBeGreaterThan(0);
+    expect(names(await search({ person: { titles: { include: ["growth officer"] } } }))).toEqual(["Amy Ash"]);
+    // Erasure removes the row from every search file, the sample included.
+    const ivy = (await search({ keywords: "ivy" })).people[0]!;
+    await rpc("admin_directory_erase", { email_in: "ivy@delta.com.au" });
+    await store.settled();
+    expect(names(await search({ keywords: "ivy" }))).toEqual([]);
+    const c = await model.connect();
+    try {
+      const [left] = await rows<{ n: number }>(c, `select count(*) as n from read_parquet([${model.search.files().map((f) => `'${f}'`).join(", ")}], union_by_name = true) where id = ${ivy.id}`);
+      expect(left!.n).toBe(0);
+    } finally {
+      c.closeSync();
+    }
+  });
+});
+
 describe("climbos_directory_add_matching", () => {
   it("adds every matching person to leads in the background, and their companies to a list", async () => {
     const list = (await pg.db.query<{ id: string }>("insert into public.lead_lists (workspace_id, name, kind) values ($1, 'Directory adds', 'static') returning id", [ws])).rows[0]!.id;

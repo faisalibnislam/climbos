@@ -4,6 +4,7 @@ import { RestError, type RpcCaller, type RpcOverride } from "../local-supabase/r
 import { lit, rows } from "./duck";
 import type { DirectoryModel } from "./merged";
 import type { DirectoryStore } from "./store";
+import { searchRowsSql } from "./searchtable";
 import { EMPLOYEE_BANDS, REVENUE_BANDS } from "./taxonomy";
 
 // Apollo-style search over the merged directory (Mac app only):
@@ -42,6 +43,9 @@ export type SearchBody = {
 };
 type SortField = "relevance" | "name" | "company" | "employees" | "revenue" | "updated";
 
+/** Above this many people, facet counts come from the search table's 1% sample. */
+export const SAMPLE_FACETS_ABOVE = 5_000_000;
+
 export const FACETS = ["seniority", "department", "industry", "country", "state", "employees_band", "revenue_band", "email_status", "technologies", "email_class"] as const;
 type Facet = (typeof FACETS)[number];
 
@@ -76,7 +80,8 @@ export function compileFilters(b: SearchBody): { conds: Cond[]; words: string[];
     .split(/[\s\p{P}\p{S}]+/u)
     .filter(Boolean)
     .slice(0, 8);
-  for (const w of words) add("other", `list_has_any(kw, []) or len(list_filter(kw, t -> starts_with(t, ${lit(w)}))) > 0`);
+  // A word of the name, title or company starting with each keyword (the search table keeps them as " word word ").
+  for (const w of words) add("other", `contains(kn || kt || kc, ${lit(` ${w}`)})`);
   const p = b.person ?? {};
   const c = b.company ?? {};
   const incl = (col: string, l: StrList | undefined, group: Cond["group"], company = false, exact = false) => {
@@ -92,7 +97,9 @@ export function compileFilters(b: SearchBody): { conds: Cond[]; words: string[];
   };
   inList("seniority", strs(p.seniority), "seniority");
   inList("department", strs(p.department), "department");
-  inList("country", strs(p.countries).filter((x) => /^[A-Za-z]{2}$/.test(x)), "country", true);
+  const countries = strs(p.countries).filter((x) => /^[A-Za-z]{2}$/.test(x)).map((x) => x.toUpperCase());
+  // part: the country folder of the search table, so only those folders are read.
+  if (countries.length) add("country", `part in (${countries.map(lit).join(", ")}) and country in (${countries.map(lit).join(", ")})`);
   // "TX", "US:TX" or "US:TX:Austin" (country, state and city as the facets show them).
   const place = (vals: string[], group: Cond["group"], level: "state" | "city") => {
     const parts = vals.map((v) => v.split(":").map((x) => x.trim()));
@@ -166,32 +173,23 @@ function decodeCursor(s: unknown): Cursor | null {
   }
 }
 
-/** The people relation search filters run on: visible people with the derived columns (and company facts when asked for). */
-export function searchBase(store: DirectoryStore, model: DirectoryModel | null, words: string[], company: boolean): string {
+/**
+ * The rows search filters run on: the pre-built search table (searchtable.ts)
+ * when it's there, else the same columns worked out from the people (and
+ * companies, when a filter, sort or facet needs them), plus `score` for the
+ * keywords: a name match counts 3, title 2, company 1.
+ */
+export function searchBase(store: DirectoryStore, model: DirectoryModel | null, words: string[], company: boolean, opts: { sample?: boolean } = {}): string {
   const score = words.length
-    ? words
-        .map(
-          (w) =>
-            `(case when len(list_filter(nk, t -> starts_with(t, ${lit(w)}))) > 0 then 3 else 0 end + case when len(list_filter(tk, t -> starts_with(t, ${lit(w)}))) > 0 then 2 else 0 end + case when len(list_filter(ck, t -> starts_with(t, ${lit(w)}))) > 0 then 1 else 0 end)`,
-        )
-        .join(" + ")
+    ? words.map((w) => `(case when contains(kn, ${lit(` ${w}`)}) then 3 else 0 end + case when contains(kt, ${lit(` ${w}`)}) then 2 else 0 end + case when contains(kc, ${lit(` ${w}`)}) then 1 else 0 end)`).join(" + ")
     : "0";
-  const companies = company && model ? model.companies.sql() : null;
-  return `(
-  select *, ${score} as score from (
-    select p.*,
-      seniority_of(title) as seniority, department_of(title) as department,
-      coalesce(email_class(email, company_domain, company_name), case when other_emails is not null then 'role' end) as email_class,
-      coalesce(list_bool_or(list_transform(emails, e -> e.kind = 'work')), email_class(email, company_domain, company_name) = 'work', false) as has_work_email,
-      technologies_of(extra) as technologies, phone is not null as has_phone,
-      ${words.length ? `regexp_split_to_array(lower(coalesce(full_name, '')), '[^\\p{L}\\p{N}]+') as nk, regexp_split_to_array(lower(coalesce(title, '')), '[^\\p{L}\\p{N}]+') as tk,
-      regexp_split_to_array(lower(coalesce(company_name, '')), '[^\\p{L}\\p{N}]+') as ck, nk || tk || ck as kw` : "[]::varchar[] as kw"}
-      ${companies ? ", co.industry, co.employees_n, co.revenue_n, co.founded_y" : ", null::varchar as industry, null::bigint as employees_n, null::bigint as revenue_n, null::integer as founded_y"}
-    from ${store.visibleSql()} p
-    ${companies ? `left join (select key, industry_std(industry) as industry, employees_num(employees) as employees_n, revenue_num(revenue) as revenue_n, founded_year(founded) as founded_y from ${companies}) co on co.key = 'd:' || p.company_domain` : ""}
-    where not p.region_blocked and p.email_status <> 'invalid'
-  )
-)`;
+  const table = model?.search.ready ? (opts.sample ? model.search.sampleSql() : null) ?? model.search.sql() : null;
+  const rel = table ?? `(select *, coalesce(country, 'none') as part from ${searchRowsSql(store.visibleSql(), company && model ? model.companies.sql() : null)})`;
+  const erased = store.manifest.pending_erase;
+  const ids = store.manifest.pending_erase_ids ?? [];
+  // People erased but not yet removed from the files stay out.
+  const hide = [erased.length ? `(email is null or email not in (${erased.map(lit).join(", ")}))` : "", ids.length ? `id not in (${ids.join(", ")})` : ""].filter(Boolean);
+  return `(select *, ${score} as score from ${rel} ${hide.length ? `where ${hide.join(" and ")}` : ""})`;
 }
 
 export type SearchContext = {
@@ -224,7 +222,7 @@ type Row = {
   has_phone: boolean;
   company_name: string | null;
   company_domain: string | null;
-  dataset_ids: string[];
+  sources: number;
   updated_at: string;
   _s: string | number;
 };
@@ -259,7 +257,7 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
         rows<Row>(
           c,
           `select id, full_name, title, seniority, department, linkedin_url, city, state, country, email, email_domain, email_status, email_class, has_phone,
-             company_name, company_domain, dataset_ids, updated_at, ${sort.expr} as _s
+             company_name, company_domain, sources, updated_at, ${sort.expr} as _s
            from ${base} where true ${where.map((w) => `and ${w}`).join(" ")} ${cur}
            order by ${sort.expr} ${dir}, id limit ${batch}`,
         ),
@@ -296,15 +294,19 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
     // The page, the total and each facet run side by side, each on its own connection.
     const countBase = searchBase(store, model, words, needsCompany);
     const totalQ = withConn((c) => rows<{ n: number }>(c, `select count(*) as n from ${countBase} where true ${conds.map((x) => `and (${x.sql})`).join(" ")}`));
+    // On a very large directory facet counts come from the 1% sample, scaled up and marked as estimates.
+    const sampled = !!model?.search.ready && !!model.search.sampleSql() && model.search.manifest.rows > SAMPLE_FACETS_ABOVE;
+    const scale = sampled ? model!.search.manifest.rows / Math.max(1, model!.search.manifest.sample_rows) : 1;
     const facetQ = facets.map((f) =>
       withConn(async (c) => {
         const others = conds.filter((x) => x.group !== f);
-        const fb = searchBase(store, model, words, others.some((x) => x.company) || COMPANY_FACETS.has(f));
-        return rows<{ value: string; count: number }>(
+        const fb = searchBase(store, model, words, others.some((x) => x.company) || COMPANY_FACETS.has(f), { sample: sampled });
+        const got = await rows<{ value: string; count: number }>(
           c,
           `select value, count(*) as count from (select ${FACET_EXPR[f]} as value from ${fb} where true ${others.map((x) => `and (${x.sql})`).join(" ")})
            where value is not null and value <> '' group by value order by count desc, value limit 30`,
         );
+        return sampled ? got.map((g) => ({ value: g.value, count: Math.max(1, Math.round(g.count * scale)) })) : got;
       }),
     );
     const pg1 = page(ws, b, lim, cursor, sortField, dir);
@@ -373,13 +375,15 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
             country: (co?.country as string | undefined) ?? null,
             logo_url: null,
           },
-          sources: p.dataset_ids?.length ?? 0,
+          sources: p.sources ?? 0,
           updated_at: p.updated_at,
           in_workspace: added,
           contact_id: inWs.get(p.id) ?? null,
         };
       }),
       facets: Object.fromEntries(facets.map((f, i) => [f, facetRows[i]!])),
+      // Facet counts from the sample on very large directories (rounded estimates).
+      facetsAreEstimates: sampled,
       nextCursor: res.next ? encodeCursor(res.next) : null,
       tookMs: Date.now() - t0,
     };

@@ -1,0 +1,168 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { DuckDBConnection } from "@duckdb/node-api";
+import { lit, rows } from "./duck";
+import { dirBytes } from "./store";
+
+// The search table (docs/Plan.md 10.17, "searches across the whole database
+// in a few seconds"): one narrow row per visible person with everything
+// Directory search filters, sorts and counts on already worked out (seniority
+// and department from the title, the email class, company facts, keyword
+// strings), so a search reads a few small columns instead of working out
+// regular expressions and joins over 300M people each time. Region-blocked
+// people and invalid emails aren't in it.
+//
+// Layout like people: search/v<N>/part=<country>/*.parquet (a country filter
+// reads only its folders), small delta files for records a batch of changes
+// recomputed (newest per id wins, `deleted` hides one), and sample.parquet,
+// about 1% of rows, for facet counts on very large directories (marked as
+// estimates). Built after an import or a rebuild; erasure rewrites the files
+// that held the person.
+
+type Manifest = { version: number; base: string | null; delta: string[]; delta_seq: number; rows: number; sample_rows: number; bytes: number; updated_at: string };
+
+/** Lower-case words of a text, as " word word " so a word prefix is `contains(x, ' ' || prefix)`. */
+const words = (col: string) => `' ' || trim(regexp_replace(lower(strip_accents(coalesce(${col}, ''))), '[^a-z0-9]+', ' ', 'g')) || ' '`;
+
+export const SEARCH_COLUMNS = [
+  "id", "full_name", "title", "company_name", "company_domain", "city", "state", "country", "email", "email_domain", "email_status", "has_phone",
+  "linkedin_url", "sources", "updated_at", "seniority", "department", "email_class", "has_work_email", "technologies", "industry", "employees_n",
+  "revenue_n", "founded_y", "kn", "kt", "kc",
+] as const;
+const COLS = SEARCH_COLUMNS.join(", ");
+
+/** The search rows of `people` (people columns), with company facts from `companies`. */
+export function searchRowsSql(people: string, companies: string | null): string {
+  return `(
+  select p.id, p.full_name, p.title, p.company_name, p.company_domain, p.city, p.state, p.country, p.email, p.email_domain, p.email_status,
+    p.phone is not null as has_phone, p.linkedin_url, len(p.dataset_ids) as sources, p.updated_at,
+    seniority_of(p.title) as seniority, department_of(p.title) as department,
+    coalesce(email_class(p.email, p.company_domain, p.company_name), case when p.other_emails is not null then 'role' end) as email_class,
+    coalesce(list_bool_or(list_transform(p.emails, e -> e.kind = 'work')), email_class(p.email, p.company_domain, p.company_name) = 'work', false) as has_work_email,
+    technologies_of(p.extra) as technologies,
+    ${companies ? "co.industry, co.employees_n, co.revenue_n, co.founded_y" : "null::varchar as industry, null::bigint as employees_n, null::bigint as revenue_n, null::integer as founded_y"},
+    ${words("p.full_name")} as kn, ${words("p.title")} as kt, ${words("p.company_name")} as kc
+  from ${people} p
+  ${companies ? `left join (select key, industry_std(industry) as industry, employees_num(employees) as employees_n, revenue_num(revenue) as revenue_n, founded_year(founded) as founded_y from ${companies}) co on co.key = 'd:' || p.company_domain` : ""}
+  where not p.region_blocked and p.email_status <> 'invalid'
+)`;
+}
+
+export class SearchTable {
+  manifest: Manifest;
+  private file: string;
+
+  constructor(readonly root: string) {
+    mkdirSync(join(root, "delta"), { recursive: true });
+    this.file = join(root, "manifest.json");
+    this.manifest = existsSync(this.file)
+      ? (JSON.parse(readFileSync(this.file, "utf8")) as Manifest)
+      : { version: 0, base: null, delta: [], delta_seq: 1, rows: 0, sample_rows: 0, bytes: 0, updated_at: new Date().toISOString() };
+  }
+
+  get ready(): boolean {
+    return !!this.manifest.base;
+  }
+
+  private save(next: Partial<Manifest>): void {
+    this.manifest = { ...this.manifest, ...next, updated_at: new Date().toISOString() };
+    writeFileSync(`${this.file}.tmp`, JSON.stringify(this.manifest, null, 2));
+    renameSync(`${this.file}.tmp`, this.file);
+  }
+
+  private deltaSql(): string | null {
+    const d = this.manifest.delta;
+    if (!d.length) return null;
+    return `(select * from read_parquet([${d.map((f) => lit(join(this.root, f))).join(", ")}], union_by_name = true) qualify row_number() over (partition by id order by seq desc) = 1)`;
+  }
+
+  /** The current search rows (version overlaid with deltas), with `part` (country or 'none') for folder pruning. */
+  sql(): string {
+    const m = this.manifest;
+    const base = `(select ${COLS}, part from read_parquet(${lit(join(this.root, m.base!, "rows", "**", "*.parquet"))}, hive_partitioning = true, union_by_name = true))`;
+    const delta = this.deltaSql();
+    if (!delta) return base;
+    return `(select * from ${base} b anti join ${delta} x on x.id = b.id
+      union all by name select ${COLS}, coalesce(country, 'none') as part from ${delta} d where not d.deleted)`;
+  }
+
+  /** About 1% of the rows (at least 50,000, at most 3M), for facet estimates. */
+  sampleSql(): string | null {
+    const m = this.manifest;
+    if (!m.base || !m.sample_rows) return null;
+    return `(select ${COLS}, coalesce(country, 'none') as part from read_parquet(${lit(join(this.root, m.base, "sample.parquet"))}))`;
+  }
+
+  /** Builds the whole table from people and companies (one pass, written by country). */
+  async build(c: DuckDBConnection, people: string, companies: string | null, run: (sql: string) => Promise<void> = (s) => c.run(s).then(() => undefined)): Promise<number> {
+    const version = this.manifest.version + 1;
+    const rel = `v${version}`;
+    const out = join(this.root, rel);
+    rmSync(out, { recursive: true, force: true });
+    mkdirSync(out, { recursive: true });
+    await run(
+      `copy (select ${COLS}, coalesce(country, 'none') as part from ${searchRowsSql(people, companies)})
+       to ${lit(join(out, "rows"))} (format parquet, compression zstd, partition_by (part), row_group_size 50000)`,
+    );
+    const [{ n }] = (await rows<{ n: number }>(c, `select count(*) as n from read_parquet(${lit(join(out, "rows", "**", "*.parquet"))})`)) as [{ n: number }];
+    const sampleRows = Math.min(3_000_000, Math.max(50_000, Math.ceil(n * 0.01)));
+    let sample = 0;
+    if (n > sampleRows * 2) {
+      await c.run(`copy (select * exclude (part) from read_parquet(${lit(join(out, "rows", "**", "*.parquet"))}, hive_partitioning = true) using sample ${sampleRows} rows (reservoir, 7))
+        to ${lit(join(out, "sample.parquet"))} (format parquet, compression zstd)`);
+      sample = sampleRows;
+    }
+    // The rows' folder is what sql() reads: base = v<N> (rows/ and sample.parquet below it).
+    const old = this.manifest.base;
+    for (const f of this.manifest.delta) rmSync(join(this.root, f), { force: true });
+    this.save({ version, base: rel, delta: [], rows: n, sample_rows: sample, bytes: dirBytes(out) });
+    if (old && old !== rel) rmSync(join(this.root, old), { recursive: true, force: true });
+    return n;
+  }
+
+  /** Recomputes the search rows of these people (a relation with column id) into a delta; ids no longer visible are hidden. */
+  async refresh(c: DuckDBConnection, ids: string, people: string, companies: string | null): Promise<number> {
+    if (!this.manifest.base) return 0;
+    const seq = this.manifest.delta_seq;
+    const rel = join("delta", `d${String(seq).padStart(6, "0")}.parquet`);
+    const file = join(this.root, rel);
+    await c.run(`copy (
+        select ${COLS}, false as deleted, ${seq} as seq from ${searchRowsSql(`(select * from ${people} where id in (select id from ${ids}))`, companies)}
+        union all by name
+        select i.id, true as deleted, ${seq} as seq from (select distinct id from ${ids}) i
+        anti join (select id from ${people} where id in (select id from ${ids}) and not region_blocked and email_status <> 'invalid') v on v.id = i.id
+      ) to ${lit(`${file}.tmp`)} (format parquet, compression zstd)`);
+    renameSync(`${file}.tmp`, file);
+    const [{ n }] = (await rows<{ n: number }>(c, `select count(*) as n from read_parquet(${lit(file)})`)) as [{ n: number }];
+    if (!n) {
+      rmSync(file, { force: true });
+      return 0;
+    }
+    this.save({ delta: [...this.manifest.delta, rel], delta_seq: seq + 1, bytes: this.manifest.bytes + statSync(file).size });
+    return n;
+  }
+
+  /** Erasure: rewrites the files (version, sample, deltas) that hold these people. */
+  async erase(c: DuckDBConnection, ids: number[]): Promise<void> {
+    if (!this.manifest.base || !ids.length) return;
+    const list = ids.join(", ");
+    const base = join(this.root, this.manifest.base);
+    const files = (await rows<{ f: string }>(c, `select distinct filename as f from read_parquet(${lit(join(base, "rows", "**", "*.parquet"))}, filename = true, hive_partitioning = false) where id in (${list})`)).map((r) => r.f);
+    const extra = [join(base, "sample.parquet"), ...this.manifest.delta.map((d) => join(this.root, d))].filter((f) => existsSync(f));
+    for (const f of [...files, ...extra]) {
+      await c.run(`copy (select * from read_parquet(${lit(f)}, hive_partitioning = false) where id not in (${list})) to ${lit(`${f}.tmp`)} (format parquet, compression zstd)`);
+      renameSync(`${f}.tmp`, f);
+    }
+  }
+
+  /** Files of the current version (tests). */
+  files(): string[] {
+    if (!this.manifest.base) return [];
+    const out: string[] = [];
+    const walk = (d: string) => {
+      for (const e of readdirSync(d, { withFileTypes: true })) e.isDirectory() ? walk(join(d, e.name)) : e.name.endsWith(".parquet") && out.push(join(d, e.name));
+    };
+    walk(join(this.root, this.manifest.base));
+    return out;
+  }
+}

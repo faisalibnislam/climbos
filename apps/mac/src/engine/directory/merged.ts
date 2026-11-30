@@ -12,6 +12,7 @@ import { COMPANY_FIELDS, EMAILS_TYPE, MERGE_FIELDS, sourceTkSql, mergeGroupSql, 
 import { freeMailFromDefinition } from "./normalise";
 import { PEOPLE_COLUMN_LIST, type DirectoryStore } from "./store";
 import { SEARCH_SQL } from "./search";
+import { SearchTable } from "./searchtable";
 import { TAXONOMY_MACROS } from "./taxonomy";
 
 // The Directory's layers on this computer (docs/Plan.md 10.17; see model.ts):
@@ -97,6 +98,7 @@ export type ModelLog = { info(msg: string, meta?: object): void; warn(msg: strin
 export class DirectoryModel {
   readonly indexes: KeyIndexes;
   readonly companies: CompanyStore;
+  readonly search: SearchTable;
   readonly sourceRoot: string;
   trust: Record<string, number> = {};
   /** Free and consumer mail domains (public.is_free_mail()), never a company's domain. */
@@ -112,6 +114,7 @@ export class DirectoryModel {
   ) {
     this.indexes = new KeyIndexes(join(store.root, "index"));
     this.companies = new CompanyStore(join(store.root, "companies"));
+    this.search = new SearchTable(join(store.root, "search"));
     this.sourceRoot = join(store.root, "source");
     mkdirSync(this.sourceRoot, { recursive: true });
   }
@@ -409,6 +412,14 @@ export class DirectoryModel {
         res.contacts = await propagate(this.db, newRows.filter((r) => linked.has(r.id)));
       }
       if (company.length || touched.length) await this.foldCompanies(c, company, touched.length > 0);
+      // The search table: the people recomputed (and merged away) and everyone at a company whose facts changed.
+      if (this.search.ready && (touched.length || company.length)) {
+        await c.run("create or replace temp table m_sids (id bigint)");
+        if (touched.length) await c.run(`insert into m_sids select unnest([${touched.join(", ")}]::bigint[])`);
+        if (company.length)
+          await c.run(`insert into m_sids select id from ${this.store.visibleSql()} where company_domain in (select substr(key, 3) from m_ck where starts_with(key, 'd:'))`);
+        await this.search.refresh(c, "m_sids", this.store.visibleSql(), this.companies.sql());
+      }
       res.unresolved = unresolved.size;
       await this.markApplied(pend, unresolved);
       return res;
@@ -558,6 +569,16 @@ export class DirectoryModel {
           await c.run("create or replace temp table m_old as select * from m_scope where false; create or replace temp table m_new as select * from m_scope");
           // (scope is under 5% of the directory here)
           await this.foldCompanies(c, [], true);
+        }
+        // The search table: built again after a big import, else the new and changed people are refreshed.
+        if (!this.search.ready || scopeN > total * 0.05 || this.search.manifest.delta.length >= 50) {
+          opts.onProgress(`Building the search table for ${total.toLocaleString("en-GB")} people`, 47);
+          await this.search.build(c, people, this.companies.sql(), (sql) =>
+            runWithProgress(c, sql, (q) => opts.onProgress(`Building the search table${q.percent !== null ? ` · ${Math.round(q.percent)}%` : ""}`, 47 + ((q.percent ?? 0) / 100) * 8), { shouldStop: opts.shouldStop }),
+          );
+        } else {
+          opts.onProgress(`Updating the search table for ${scopeN.toLocaleString("en-GB")} people`, 50);
+          await this.search.refresh(c, "(select id from m_scope)", people, this.companies.sql());
         }
         // 3. Duplicates under other keys.
         opts.onProgress(`Looking for the same people under other keys (${scopeN.toLocaleString("en-GB")} new or changed)`, 55);
@@ -729,8 +750,12 @@ export class DirectoryModel {
         if (this.store.manifest.pending_erase.length || (this.store.manifest.pending_erase_ids ?? []).length) await this.store.purgeErased();
         opts.onProgress("Building indexes", "Key indexes", 82);
         await this.indexes.build(c, this.store.visibleSql(), this.store.manifest.totals.people, (d, t, ix) => opts.onProgress("Building indexes", `Key indexes: ${ix.replace("_", " + ")} (${Math.min(d + 1, t)} of ${t})`, 82 + (d / t) * 8));
-        opts.onProgress("Building indexes", "Merged companies", 91);
+        opts.onProgress("Building indexes", "Merged companies", 90);
         await this.buildCompanies(c);
+        opts.onProgress("Building indexes", "Search table", 93);
+        await this.search.build(c, this.store.visibleSql(), this.companies.sql(), (sql) =>
+          runWithProgress(c, sql, (q) => opts.onProgress("Building indexes", `Search table${q.percent !== null ? ` · ${Math.round(q.percent)}%` : ""}`, 93 + ((q.percent ?? 0) / 100) * 3)),
+        );
         await this.db.query("insert into climbos_local.directory_applied (change_id, record_key, resolved) select id, record_key, true from public.directory_changes on conflict (change_id) do update set resolved = true");
         return { people: this.store.manifest.totals.people, linked: await allLinkedIds(this.db) };
       } finally {
@@ -783,6 +808,7 @@ export class DirectoryModel {
     );
     await this.indexes.append(c, "m_new");
     await this.foldCompanies(c, [], true);
+    if (this.search.ready) await this.search.refresh(c, "m_ids", this.store.visibleSql(), this.companies.sql());
     const linked = await linkedIds(this.db, [...roots]);
     if (linked.length) await propagate(this.db, await rows<MergedPerson>(c, `select * from m_new where id in (${linked.join(", ")})`));
     return roots.size;
@@ -801,6 +827,11 @@ export class DirectoryModel {
       ).map((r) => r.id);
       rmSync(join(this.sourceRoot, `ds=${datasetId}`), { recursive: true, force: true });
       for (let i = 0; i < ids.length; i += 50_000) await this.recompute(c, ids.slice(i, i + 50_000));
+      // People who were only in the dataset are gone: out of the search table too.
+      if (this.search.ready) {
+        await c.run(`create or replace temp table m_gone as select s.id from ${this.search.sql()} s anti join ${this.store.peopleSql()} p on p.id = s.id`);
+        await this.search.refresh(c, "m_gone", this.store.visibleSql(), this.companies.sql());
+      }
     } finally {
       c.closeSync();
     }
@@ -830,6 +861,7 @@ export class DirectoryModel {
       const keys = [...new Set([...emails.map((e) => `e:${e}`), ...er.flatMap((p) => (p.linkedin_url ? [`l:${p.linkedin_url}`] : []))])];
       // Indexes: the buckets of their keys.
       await this.indexes.erase(c, ids, keysSql("m_er"));
+      await this.search.erase(c, ids);
       // Source rows: rewrite the files that hold them.
       const elist = emails.length ? emails.map(lit).join(", ") : "null";
       const ilist = ids.length ? ids.join(", ") : "null";
