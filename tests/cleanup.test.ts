@@ -64,7 +64,8 @@ describe("expire_stuck_ai_runs", () => {
     await age("ai_runs", stuck, "created_at", "16 minutes");
     await age("ai_runs", ownKeyStuck, "created_at", "1 hour");
     await age("ai_runs", fresh, "created_at", "5 minutes");
-    await svc("update public.ai_runs set created_at = now() - interval '2 hours' where id = $1", [done]);
+    // Old enough to be "stuck" if it hadn't finished, but still today (UTC) so it counts towards today's cap.
+    await svc("update public.ai_runs set created_at = greatest(date_trunc('day', now()), now() - interval '2 hours') where id = $1", [done]);
 
     expect((await svc<{ n: number }>("select public.expire_stuck_ai_runs() as n"))[0]!.n).toBe(2);
     const rows = await svc<{ id: string; status: string; error: string | null; finished_at: string | null }>(
