@@ -11,22 +11,31 @@ import { randomBytes } from "node:crypto";
 import type { Company } from "@climbos/leads";
 import { hostOf, politeMap, scoreStoredCompany, type StoredCompany } from "@climbos/leads";
 import { looksLikeInjection } from "@climbos/plan/ai";
-import type { BatchItem, CompanyFacts, CompanySummary, DealSummary, DraftService, RunServices } from "@climbos/runs";
+import { audienceCountOf, audienceJson, type BatchItem, type CompanyFacts, type CompanySummary, type CopyService, type DealSummary, type DraftService, type JourneysService, type RunServices } from "@climbos/runs";
 import type { Database, Queryable } from "./db";
 import { enrichOneCompany, loadPaidBudget, type EnrichDeps } from "./tasks/enrich-company";
 import { searchCached, type LeadSearchDeps } from "./tasks/lead-search";
 import { loadProfile } from "./tasks/rescore";
 import { BULK_CONCURRENCY, BULK_DOMAIN_GAP_MS } from "./tasks/bulk-enrich";
+import { pagesServices, type PagesServiceDeps } from "./playbook-services-pages";
+import { siteServices, type SiteServiceDeps } from "./playbook-site";
+import { contentServices } from "./playbook-services-content";
 
 export type PlaybookServiceDeps = {
   db: Database;
   leads: Omit<LeadSearchDeps, "db">;
   enrich: Omit<EnrichDeps, "db">;
   drafts: DraftService;
+  /** AI copy for the content, ads, experiments and insights playbooks (posts, replies, offers). */
+  copy?: CopyService;
   /** The app's public address, for referral links (APP_URL). */
   appUrl: string;
   /** Enrichment politeness (tests set these to zero). */
   enrichGapMs?: number;
+  /** Landing pages, the owner's website and the store (pages and money playbooks). */
+  pages?: PagesServiceDeps;
+  /** The website, PageSpeed, landing pages, AI titles and Search Console (playbook-site.ts). */
+  site?: SiteServiceDeps;
 };
 
 export type RunIdentity = { workspaceId: string; userId: string; runId: string; requestId: string | null };
@@ -396,7 +405,13 @@ export function playbookServices(deps: PlaybookServiceDeps, run: RunIdentity): R
         }),
     },
 
+    journeys: journeysService(asUser, asService, run),
+
     drafts: deps.drafts,
+    ...siteServices(db, deps.site ?? {}, { ...run, appUrl: deps.appUrl }),
+
+    ...pagesServices(db, deps.pages ?? {}, { ...run, appUrl: deps.appUrl }),
+    ...contentServices({ db, ...(deps.copy ? { copy: deps.copy } : {}) }, run),
 
     async sender() {
       const r = (
@@ -410,5 +425,104 @@ export function playbookServices(deps: PlaybookServiceDeps, run: RunIdentity): R
       ).rows[0];
       return { business: r?.business ?? "our team", offerings: r?.offerings ?? null, customers: r?.customers ?? null, website: r?.website ?? null };
     },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Journeys (20261129060000_journeys.sql, 20261130230000_pb_journeys.sql)
+// ---------------------------------------------------------------------------
+
+const validZone = (tz: string | null | undefined) => {
+  if (!tz) return null;
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: tz });
+    return tz;
+  } catch {
+    return null;
+  }
+};
+
+type Runner = <T>(fn: (q: Queryable) => Promise<T>) => Promise<T>;
+
+/** Journeys as the run's owner: created like Journeys > New journey, people added and approval asked through the database functions. */
+function journeysService(asUser: Runner, asService: Runner, run: RunIdentity): JourneysService {
+  const ws = run.workspaceId;
+  const sender = async () => {
+    const r = (
+      await asService((q) =>
+        q.query<{ business: string; postal: string | null; tz: string | null }>(
+          `select coalesce(nullif(btrim(b.sender_name), ''), w.name) as business, nullif(btrim(b.postal_address), '') as postal, b.time_zone as tz
+           from public.workspaces w left join public.business_profiles b on b.workspace_id = w.id where w.id = $1`,
+          [ws],
+        ),
+      )
+    ).rows[0];
+    return { business: r?.business ?? "our team", postalAddress: r?.postal ?? null, timezone: validZone(r?.tz) };
+  };
+  return {
+    sender,
+    async create(input) {
+      const from = await sender();
+      return asUser(async (q) => {
+        // The platform's default quiet hours, or 21:00 to 08:00, as the web app does.
+        const d = (await q.query<{ d: { quiet_hours_default?: { start?: unknown; end?: unknown } } | null }>("select public.platform_defaults() as d")).rows[0]?.d;
+        const hour = (v: unknown, x: number) => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 23 ? v : x);
+        const id = (
+          await q.query<{ id: string }>(
+            `insert into public.journeys (workspace_id, name, kind, channel, quiet_start, quiet_end, timezone, from_name, postal_address, link_url, stop_when_booked, created_by)
+             values ($1, $2, $3, 'email', $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
+            [ws, input.name.slice(0, 120), input.kind, hour(d?.quiet_hours_default?.start, 21), hour(d?.quiet_hours_default?.end, 8), from.timezone ?? "Europe/London", from.business.slice(0, 120), input.postalAddress?.slice(0, 500) ?? null, input.linkUrl, input.stopWhenBooked, run.userId],
+          )
+        ).rows[0]!.id;
+        await q.query(
+          `insert into public.journey_steps (workspace_id, journey_id, position, wait_hours, subject, body, condition)
+           select $1, $2, x.position, x.wait_hours, x.subject, x.body, x.condition
+           from jsonb_to_recordset($3::jsonb) as x(position integer, wait_hours integer, subject text, body text, condition text)`,
+          [ws, id, JSON.stringify(input.steps.map((s, i) => ({ position: i, wait_hours: s.waitHours, subject: s.subject.slice(0, 200), body: s.body.slice(0, 10000), condition: s.condition })))],
+        );
+        return { id };
+      });
+    },
+    async madeBefore(playbookKey) {
+      const r = (
+        await asService((q) =>
+          q.query<{ id: string; name: string; status: "draft" | "active" | "paused"; waiting: boolean }>(
+            `select j.id, j.name, j.status::text as status, coalesce(a.status = 'pending', false) as waiting
+             from public.playbook_run_items i
+             join public.playbook_runs r on r.id = i.run_id and r.workspace_id = i.workspace_id
+             join public.journeys j on j.id::text = i.ref and j.workspace_id = i.workspace_id
+             left join public.approvals a on a.id = j.activation_approval_id
+             where i.workspace_id = $1 and i.kind = 'journey' and i.state = 'made' and r.playbook_key = $2
+             order by i.id desc limit 1`,
+            [ws, playbookKey],
+          ),
+        )
+      ).rows[0];
+      return r ?? null;
+    },
+    audience: (spec, journeyId) =>
+      asUser(async (q) => audienceCountOf((await q.query<{ r: unknown }>("select public.journey_audience_count($1, $2::jsonb, $3) as r", [ws, JSON.stringify(audienceJson(spec)), journeyId ?? null])).rows[0]?.r)),
+    enroll: (journeyId, spec, starts) =>
+      asUser(async (q) => {
+        const r = (
+          await q.query<{ r: { matched: number; added: number; already: number; excluded: number; blocked: number; reasons: { reason: string; count: number }[] } }>(
+            "select public.enroll_journey_audience($1, $2::jsonb, $3, $4::jsonb) as r",
+            [journeyId, JSON.stringify(audienceJson(spec)), run.runId, starts ? JSON.stringify(starts) : null],
+          )
+        ).rows[0]!.r;
+        return { matched: Number(r.matched) || 0, added: Number(r.added) || 0, already: Number(r.already) || 0, excluded: Number(r.excluded) || 0, blocked: Number(r.blocked) || 0, reasons: Array.isArray(r.reasons) ? r.reasons : [] };
+      }),
+    requestActivation: (journeyId) =>
+      asUser(async (q) => ({ approvalId: (await q.query<{ id: string }>("select public.request_journey_activation($1) as id", [journeyId])).rows[0]!.id })),
+    fileEmails: async (batchId) =>
+      (
+        await asService((q) =>
+          q.query<{ email: string }>(
+            `select distinct lower(btrim(x ->> 'email')) as email from public.lead_import_batches b, jsonb_array_elements(b.data) x
+             where b.id = $1 and b.workspace_id = $2 and position('@' in coalesce(x ->> 'email', '')) > 1`,
+            [batchId, ws],
+          ),
+        )
+      ).rows.map((r) => r.email),
   };
 }

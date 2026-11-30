@@ -7,6 +7,15 @@ import type { Recipe } from "../types";
 import { checklistRecipe } from "./fallback";
 import { leadsRecipes } from "./leads";
 import { partnerRecipes } from "./partners";
+import { journeyRecipes } from "./journeys";
+import { pageRecipes } from "./pages";
+import { moneyRecipes } from "./money";
+import { siteRecipes } from "./site";
+import { measureRecipes } from "./measure";
+import { contentRecipes } from "./content";
+import { insightsRecipes } from "./insights";
+import { adsRecipes } from "./ads";
+import { experimentRecipes } from "./experiments";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRecipe = Recipe<any>;
@@ -14,6 +23,15 @@ type AnyRecipe = Recipe<any>;
 const REGISTERED: readonly AnyRecipe[] = [
   ...leadsRecipes,
   ...partnerRecipes,
+  ...journeyRecipes,
+  ...pageRecipes,
+  ...moneyRecipes,
+  ...siteRecipes,
+  ...measureRecipes,
+  ...contentRecipes,
+  ...insightsRecipes,
+  ...adsRecipes,
+  ...experimentRecipes,
   // journeys, calendar/content, ads, pages, experiments, insights, measure, money and plan recipes go here.
 ];
 

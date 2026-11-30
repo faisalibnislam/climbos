@@ -90,7 +90,12 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
     playbook_run: makePlaybookRun({
       db,
       ...(deps.playbooks ?? {}),
-      serviceDeps: deps.playbooks?.serviceDeps ?? { leads: deps.leads, enrich: deps.enrich ?? enrichDepsFromEnv(), appUrl: process.env.APP_URL?.trim() || "https://climbos.app" },
+      serviceDeps: deps.playbooks?.serviceDeps ?? {
+        leads: deps.leads,
+        enrich: deps.enrich ?? enrichDepsFromEnv(),
+        appUrl: process.env.APP_URL?.trim() || "https://climbos.app",
+        pages: { commerce: deps.commerce ?? commerceDepsFromEnv() },
+      },
     }),
     playbook_schedules: makePlaybookSchedules({ db }),
     directory_enrich: makeDirectoryEnrich({ db, ...(deps.directory?.enrich ?? directoryEnrichDepsFromEnv()) }),

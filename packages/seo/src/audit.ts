@@ -24,6 +24,7 @@ import {
 } from "./http";
 import { ISSUES, isIssueCode, type IssueCode } from "./issues";
 import {
+  brokenLinkDetails,
   findBrokenInternalLinks,
   findDuplicates,
   findOrphans,
@@ -40,6 +41,7 @@ import type {
 } from "./types";
 import { pinnedFetch } from "./pinned-fetch";
 import { createDnsHostCheck, isPublicAddress, normaliseSiteUrl } from "./url-policy";
+import { contactIsEmpty } from "./contact";
 import { isAuditablePageUrl, isSameOrigin, normalizeUrl } from "./url-utils";
 
 export const DEFAULT_MAX_PAGES = 30;
@@ -348,6 +350,7 @@ async function runAudit(ctx: {
     page.imagesTotal = analysis.images.length;
     page.imagesMissingAlt = analysis.images.filter((i) => i.alt === null).length;
     page.links = analysis.links;
+    page.contact = analysis.contact;
     return page;
   };
 
@@ -474,11 +477,13 @@ function finish(
     if (!entry.pages.includes(found.pageUrl)) entry.pages.push(found.pageUrl);
   }
 
+  const broken = grouped.has("broken-internal-link") ? brokenLinkDetails(pages) : [];
   const issues: Issue[] = Array.from(grouped, ([code, entry]) => ({
     code,
     ...ISSUES[code],
     pages: entry.pages,
     count: entry.count,
+    ...(code === "broken-internal-link" && broken.length ? { links: broken } : {}),
   })).sort(
     (a, b) =>
       SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] ||
@@ -519,5 +524,7 @@ function toPageResult(page: CrawledPage): PageResult {
     noindex: !page.isIndexable,
     internalLinks: page.links.filter((link) => link.isInternal).length,
     responseMs: page.responseTimeMs,
+    ...(page.contact && !contactIsEmpty(page.contact) ? { contact: page.contact } : {}),
+    ...(page.inSitemap ? { inSitemap: true } : {}),
   };
 }

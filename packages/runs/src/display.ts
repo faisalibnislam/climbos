@@ -60,4 +60,13 @@ export const ITEM_LABELS: Record<string, { one: string; many: string }> = {
   merge: { one: "merge", many: "merges" },
   fix_brief: { one: "fix brief", many: "fix briefs" },
   note: { one: "note", many: "notes" },
+  journey: { one: "journey", many: "journeys" },
+  journey_enrollments: { one: "group added to a journey", many: "groups added to journeys" },
+  page_draft: { one: "landing page draft", many: "landing page drafts" },
+  page_edit: { one: "landing page changed", many: "landing pages changed" },
+  content_item: { one: "post in Content", many: "posts in Content" },
+  landing_page: { one: "landing page", many: "landing pages" },
+  experiment: { one: "experiment", many: "experiments" },
+  ad_spend_cap: { one: "ad spend cap", many: "ad spend caps" },
+  notification_pref: { one: "alert setting", many: "alert settings" },
 };

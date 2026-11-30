@@ -12,6 +12,7 @@
 import type { z } from "zod";
 import type { Company } from "@climbos/leads";
 import type { ScoreProfile } from "@climbos/leads/score";
+import type { AdsPlanData, AdsService, ContentService, CopyService, ExperimentsPlanData, ExperimentsService, InsightsPlanData, InsightsService } from "./content-types";
 
 // ---------------------------------------------------------------------------
 // Runs
@@ -57,7 +58,23 @@ export type InputKind =
 
 export type InputOption = { value: string; label: string; detail?: string };
 
-export type ConnectionProvider = "gmail" | "outlook" | "shopify" | "search_console";
+export type ConnectionProvider =
+  | "gmail"
+  | "outlook"
+  | "shopify"
+  | "search_console"
+  | "woocommerce"
+  | "stripe"
+  | "livoform"
+  // Content, ads and insights playbooks: ad accounts and social accounts (connections.provider).
+  | "meta_ads"
+  | "google_ads"
+  | "social_linkedin"
+  | "social_x"
+  | "social_facebook"
+  | "social_instagram"
+  | "social_threads"
+  | "social_bluesky";
 
 export type InputRow = { id: string; label: string; detail?: string };
 
@@ -81,6 +98,10 @@ export type InputSpec = {
   currency?: string;
   /** file: what to upload. */
   accept?: "csv";
+  /** file: the rows are the business's own customers or clients (imported as consumers who are customers, unless the file says otherwise). */
+  customers?: boolean;
+  /** file: also read a date column (last visit, last order, sign-up) into params.dates ({ email: YYYY-MM-DD }) and params.dateColumn. */
+  dates?: boolean;
   /** connection: any one of these satisfies it. */
   providers?: ConnectionProvider[];
   /** rows: one line per thing, each with a choice of rowOptions, or a date when rowKind is "date". */
@@ -115,7 +136,13 @@ export type PlanFacts = {
     customers: string | null;
     locations: string[];
     goal: string | null;
+    /** The business's name for customers (sender name in Business profile). Optional: older callers leave it out. */
+    name?: string | null;
+    /** The postal address in Business profile. */
+    address?: string | null;
   };
+  /** The latest finished website audit, in numbers (null when there is none). Optional: older callers leave it out. */
+  audit?: PlanAudit | null;
   /** Lead targets from Leads settings. */
   leadTargets: { categories: string[]; locations: string[] };
   /** Connected providers. */
@@ -126,7 +153,27 @@ export type PlanFacts = {
   recommendation: { title: string; why: string; steps: string[]; question: string | null } | null;
   /** The latest website audit's top fixes. */
   auditItems: { title: string; why: string }[];
-  counts: { companies: number; contactsWithEmail: number; openDeals: number };
+  counts: {
+    companies: number;
+    contactsWithEmail: number;
+    openDeals: number;
+    /** Feedback in Customer insights (content and insights playbooks). */
+    feedback?: number;
+    /** climbOS landing pages (experiments playbook). */
+    landingPages?: number;
+  };
+};
+
+/** The latest site audit as the planner sees it: counts only. */
+export type PlanAudit = {
+  url: string;
+  /** ISO time it finished. */
+  finishedAt: string;
+  pagesCrawled: number;
+  /** Issue codes with how often each was found and on how many pages. */
+  issues: { code: string; count: number; pages: number }[];
+  /** The home page's PageSpeed on phones, when it was measured. */
+  mobile: { performance: number | null; lcpMs: number | null } | null;
 };
 
 export type DealSummary = {
@@ -162,6 +209,16 @@ export interface PlanData {
   prospects(limit: number): Promise<ProspectSummary[]>;
   /** Won deals: current clients. */
   clients(limit: number): Promise<DealSummary[]>;
+  /** Who a journey with this audience could reach (journey_audience_count). */
+  journeyAudience(spec: AudienceSpec): Promise<AudienceCount>;
+  /** Landing pages, the website audit and feedback quotes (pages recipes). Optional: absent means none. */
+  pages?: PagesPlanData;
+  /** The connected store's synced numbers (money recipes). */
+  money?: MoneyPlanData;
+  /** Customer insights, ads and landing pages (content, ads, experiments and insights playbooks). */
+  insights?: InsightsPlanData;
+  ads?: AdsPlanData;
+  experiments?: ExperimentsPlanData;
 }
 
 export type PlanContext = { facts: PlanFacts; data: PlanData; now: Date };
@@ -215,7 +272,21 @@ export type ItemKind =
   | "referral_link"
   | "merge"
   | "fix_brief"
-  | "note";
+  | "note"
+  /** A journey (draft until approved); ref is the journey id. */
+  | "journey"
+  /** The people a run added to a journey; ref is the journey id. */
+  | "journey_enrollments"
+  /** A new draft of a climbOS landing page (ref: the playbook_page_drafts id that keeps the old draft). */
+  | "page_draft"
+  /** A climbOS landing page the run changed (links, title): undo puts the old values back while the page is unchanged since. */
+  | "page_edit"
+  // Content, ads, experiments and insights playbooks.
+  | "content_item"
+  | "landing_page"
+  | "experiment"
+  | "ad_spend_cap"
+  | "notification_pref";
 
 export type NewItem = {
   kind: ItemKind;
@@ -236,10 +307,12 @@ export type NewItem = {
  * person in one click. Later playbooks (pages, speed, search) produce these.
  */
 export type FixBrief = {
+  /** fix (the default): changes for the web person. copy: ready-to-copy text, a Copy button per item. report: what climbOS found, to read and share. */
+  kind?: "fix" | "copy" | "report";
   title: string;
   /** One sentence: why this matters. */
   summary: string;
-  items: { what: string; where: string; why: string; snippet?: string; language?: string }[];
+  items: { what: string; where: string; why: string; snippet?: string; language?: string; /** A path under /app/<slug>. */ href?: string }[];
 };
 
 export type ActionResult<O> = {
@@ -312,6 +385,8 @@ export type Recipe<P = Record<string, unknown>> = {
   repeatable?: boolean;
   /** The params a weekly repeat runs with (e.g. only companies not already in leads). */
   weekly?(params: P): P;
+  /** One line under "Do this every week": what each repeat does. */
+  weeklyNote?: string;
   /** A guided checklist the owner ticks (no worker run): the fallback for playbooks without a recipe yet. */
   checklist?: boolean;
 };
@@ -418,6 +493,77 @@ export interface PartnersService {
 export interface DraftService {
   /** Writes one personal email with AI (paid from the run's reserved credits). */
   draft(input: DraftInput): Promise<DraftOutcome>;
+  /** Writes one journey email with AI (paid from the run's reserved credits). Missing: templates only. */
+  journeyEmail?(input: JourneyDraftInput): Promise<DraftOutcome>;
+}
+
+// ---------------------------------------------------------------------------
+// Journeys
+// ---------------------------------------------------------------------------
+
+export type JourneyKind = "welcome" | "abandoned_cart" | "replenishment" | "win_back" | "review_request" | "custom";
+
+/** Who a journey is for (journey_audience_rows in 20261130230000_pb_journeys.sql). */
+export type AudienceSpec = {
+  /** customers: consent "customer" or a won deal. enquiries: Livoform or landing page forms, or an open deal at Lead or Qualified. lapsed: the store segments' lapsed customers. all: everyone. */
+  sources: ("customers" | "enquiries" | "lapsed" | "all")[];
+  /** Only people added (or whose deal was won or made) in the last N days. */
+  withinDays?: number | null;
+  /** These addresses too (an uploaded list). */
+  emails?: string[];
+  /** Leave out people with a low rating or negative feedback in the last year. */
+  excludeComplaints?: boolean;
+  /** Leave out people with a deal at Booked. */
+  excludeBooked?: boolean;
+};
+
+export type AudienceCount = {
+  /** People the audience matches. */
+  matched: number;
+  /** Of those, people who can get emails and aren't in the journey yet. */
+  eligible: number;
+  already: number;
+  complaints: number;
+  booked: number;
+  /** Why the rest can't get emails, most common first. */
+  blocked: { reason: string; count: number }[];
+  /** The store's customer segments, when there are any: lapsed customers in all, and when they were built. */
+  store: { at: string; lapsed: number } | null;
+};
+
+export type JourneyStepDraft = { waitHours: number; subject: string; body: string; condition: "always" | "not_opened" };
+
+export type JourneyDraftInput = {
+  /** The playbook's purpose, in plain words: what this journey is for. */
+  purpose: string;
+  /** What this one email does, and its place in the series. */
+  step: { index: number; total: number; aim: string };
+  sender: DraftInput["sender"];
+  /** The starting email (a template), with {{firstName}}, {{business}} and {{link}}. */
+  template: { subject: string; body: string };
+  /** What {{link}} goes to, e.g. "your Google review page". */
+  linkLabel: string;
+  /** The owner's own words to use: an offer, the one action, an answer to a common question. */
+  facts: Record<string, string>;
+  /** The journey kind (review requests get the no-gating check). */
+  kind: JourneyKind;
+};
+
+export interface JourneysService {
+  /** The sender details journeys use: the business name, its postal address and time zone (business profile). */
+  sender(): Promise<{ business: string; postalAddress: string | null; timezone: string | null }>;
+  /** A draft journey with its steps, as the run's owner (like Journeys > New journey). */
+  create(input: { name: string; kind: JourneyKind; linkUrl: string | null; postalAddress: string | null; stopWhenBooked: boolean; steps: JourneyStepDraft[] }): Promise<{ id: string }>;
+  /** The newest journey an earlier run of this playbook made and that still exists (weekly repeats add to it). */
+  madeBefore(playbookKey: string): Promise<{ id: string; name: string; status: "draft" | "active" | "paused"; waiting: boolean } | null>;
+  /** Who the audience reaches now, for this journey. */
+  audience(spec: AudienceSpec, journeyId?: string | null): Promise<AudienceCount>;
+  /** Adds everyone the audience reaches who can get emails (enroll_journey_audience), held until `starts[email]` when given. */
+  enroll(journeyId: string, spec: AudienceSpec, starts?: Record<string, string> | null): Promise<{ matched: number; added: number; already: number; excluded: number; blocked: number; reasons: { reason: string; count: number }[] }>;
+  /** One approval for the journey (request_journey_activation): nothing sends until it's approved. */
+  requestActivation(journeyId: string): Promise<{ approvalId: string }>;
+  /** The email addresses in an uploaded CSV that hasn't been imported yet. */
+  fileEmails(batchId: string): Promise<string[]>;
 }
 
 export type RunServices = {
@@ -425,7 +571,261 @@ export type RunServices = {
   pipeline: PipelineService;
   outreach: OutreachService;
   partners: PartnersService;
+  journeys: JourneysService;
   drafts: DraftService;
+  /** climbOS landing pages and the owner's own website (pages recipes). */
+  pages: PagesService;
+  /** The connected store, read-only (money recipes). */
+  commerce: CommerceService;
+  /** Content, ads, experiments and insights playbooks. */
+  content: ContentService;
+  insights: InsightsService;
+  ads: AdsService;
+  experiments: ExperimentsService;
+  copy: CopyService;
   /** Who the business is (for emails). */
   sender(): Promise<DraftInput["sender"]>;
+  /** The owner's website: audits, PageSpeed, link checks, climbOS landing pages, AI page titles. */
+  site: SiteService;
+  /** Google Search Console, read-only, through the workspace's Google connection. */
+  searchConsole: SearchConsoleService;
 };
+
+// ---------------------------------------------------------------------------
+// Pages and Money (src/actions/pages.ts, src/actions/money.ts)
+// ---------------------------------------------------------------------------
+
+/** One Puck block: { type, props } with props.id unique in the page. */
+export type PuckBlock = { type: string; props: Record<string, unknown> };
+/** A Puck document as landing_pages.data stores it. */
+export type PuckData = { root: { props?: Record<string, unknown> } & Record<string, unknown>; content: PuckBlock[]; zones?: Record<string, PuckBlock[]> };
+
+/**
+ * A climbOS landing page, as the pages and site playbooks read it (plan time on
+ * the web, run time on the worker). Every loader fills the required fields;
+ * views30 is optional because only the pages playbooks rank by visits.
+ */
+export type LandingPage = {
+  id: string;
+  title: string;
+  slug: string;
+  status: "draft" | "published";
+  /** The draft being edited (what a run changes), as landing_pages.data stores it. */
+  data: PuckData;
+  /** Search title and description; null means the page title is used. */
+  seoTitle: string | null;
+  seoDescription: string | null;
+  /** ISO; an edit made by the run is undone only while this is unchanged. */
+  updatedAt: string;
+  /** Where visitors see it (APP_URL/p/<workspace>/<slug>). */
+  publicUrl: string;
+  /** Visits in the last 30 days. Loaded by the pages playbooks; the site service leaves it out. */
+  views30?: number;
+};
+
+/**
+ * A page of the owner's own website from the latest audit, trimmed for plan-time
+ * choices in the pages playbooks. The site playbooks read the full audit at run
+ * time instead (SiteAudit and SitePage below).
+ */
+export type AuditPageSummary = { url: string; title: string | null; h1: string | null; words: number };
+/** The latest finished audit, trimmed for planning: only pages that answered and can be indexed. */
+export type SiteAuditSummary = { url: string; at: string; pages: AuditPageSummary[] };
+
+/** A customer's words from Customer insights (feedback). */
+export type FeedbackQuote = { id: string; text: string; author: string | null; rating: number | null; source: string; at: string };
+
+/** What climbOS read on one page of the owner's site (read-only fetch). */
+export type SitePageElements = {
+  url: string;
+  ok: boolean;
+  /** Why it couldn't be read, when !ok. */
+  problem?: string;
+  title: string | null;
+  h1: string | null;
+  forms: { fields: { name: string; label: string; type: string; required: boolean }[]; submit: string | null }[];
+  /** Buttons and links that ask the visitor to act ("Book now"), in page order. */
+  actions: { text: string; href: string | null }[];
+  /** Prices written on the page ("$250", "from £40"). */
+  prices: string[];
+  /** Quotes or reviews shown on the page. */
+  quotes: number;
+};
+
+export interface PagesPlanData {
+  /** climbOS landing pages, most visited first, with their draft content. */
+  landing(limit: number): Promise<LandingPage[]>;
+  /** The latest finished website audit, or null. */
+  audit(): Promise<SiteAuditSummary | null>;
+  /** Good feedback (4 stars or more, or unrated) short enough to quote, newest first. */
+  quotes(limit: number): Promise<FeedbackQuote[]>;
+}
+
+export interface PagesService {
+  landing(ids: string[]): Promise<LandingPage[]>;
+  /** Saves a new draft of the page; the live page doesn't change. The old draft is kept for undo (the returned id). */
+  saveDraft(pageId: string, data: PuckData): Promise<{ draftId: string }>;
+  /** request_page_publish: one approval per page. */
+  requestPublish(pageId: string): Promise<{ ok: true; approvalId: string } | { ok: false; reason: string }>;
+  /** Reads pages of the owner's website (read-only, public addresses only). */
+  inspect(urls: string[]): Promise<SitePageElements[]>;
+  quotes(ids: string[]): Promise<FeedbackQuote[]>;
+}
+
+export type StoreProvider = "shopify" | "woocommerce" | "stripe";
+
+/** The connected store's synced numbers (connection settings and daily facts). */
+export type StoreSummary = {
+  provider: StoreProvider;
+  label: string;
+  currency: string | null;
+  syncedAt: string | null;
+  /** Last 90 days of daily facts. */
+  orders90: number;
+  revenue90: number;
+  discounts90: number;
+  shipping90: number;
+  /** Average order value from the last sync (gross, before tax). */
+  aov: number | null;
+  pairs: { a: string; b: string; titleA: string; titleB: string; orders: number; lift: number }[];
+};
+
+export interface MoneyPlanData {
+  store(): Promise<StoreSummary | null>;
+}
+
+/** One sale, without personal data (customer is an opaque key). */
+export type OrderLite = {
+  createdAt: string;
+  currency: string;
+  subtotal: number;
+  discounts: number;
+  shipping: number;
+  tax: number;
+  total: number;
+  customer: string | null;
+  lines: { productId: string; title: string; quantity: number; unitPrice: number }[];
+};
+
+export interface CommerceService {
+  store(): Promise<StoreSummary | null>;
+  /** The store's sales of the last `days` days, read live and read-only. */
+  orders(days: number): Promise<{ ok: true; orders: OrderLite[]; partial: boolean } | { ok: false; reason: string }>;
+}
+
+// ---------------------------------------------------------------------------
+// Site and Search Console (growth plan and Measure playbooks)
+// ---------------------------------------------------------------------------
+
+/** Contact details one page shows (from the crawl). */
+export type SiteContact = { phones: string[]; emails: string[]; addresses: string[]; names: string[]; schemaTypes: string[] };
+
+export type SitePage = {
+  url: string;
+  /** Final HTTP status; 0 when the request failed. */
+  status: number;
+  finalUrl: string;
+  title: string | null;
+  metaDescription: string | null;
+  h1: string[];
+  wordCount: number;
+  noindex: boolean;
+  responseMs: number;
+  inSitemap?: boolean;
+  contact?: SiteContact;
+};
+
+export type BrokenLink = { from: string; to: string; text: string | null; status: number };
+
+export type SiteIssue = { code: string; severity: string; title: string; pages: string[]; count: number; links?: BrokenLink[] };
+
+/** A finished site audit, as stored. */
+export type SiteAudit = {
+  id: string;
+  url: string;
+  finishedAt: string;
+  pages: SitePage[];
+  issues: SiteIssue[];
+  /** The home page on phones. */
+  mobile: { performance: number | null; lcpMs: number | null } | null;
+  stoppedBecause: string | null;
+};
+
+export type SpeedCategory = "images" | "render-blocking" | "fonts" | "third-party" | "javascript" | "css" | "server" | "caching" | "compression" | "layout-shift";
+
+export type SpeedReport = {
+  url: string;
+  performance: number | null;
+  lcpMs: number | null;
+  fcpMs: number | null;
+  cls: number | null;
+  totalBytes: number | null;
+  serverMs: number | null;
+  lcpElement: string | null;
+  findings: { id: string; category: SpeedCategory; savingsMs: number | null; savingsBytes: number | null; items: { url: string; totalBytes: number | null; wastedBytes: number | null; wastedMs: number | null }[] }[];
+};
+
+/** Who the business is, for structured data and contact checks. */
+export type BusinessDetails = {
+  name: string;
+  website: string | null;
+  address: string | null;
+  locations: string[];
+  offerings: string | null;
+  customers: string | null;
+  businessModel: string | null;
+};
+
+export type LandingPageChange = { data?: PuckData; seoTitle?: string | null; seoDescription?: string | null };
+
+export type TitleInput = {
+  url: string;
+  current: { title: string | null; description: string | null; h1: string | null };
+  /** Real searches that showed this page (Search Console), most impressions first. */
+  queries: { query: string; clicks: number; impressions: number; position: number }[];
+  business: BusinessDetails;
+};
+
+export type TitleOutcome = { ok: true; title: string; description: string } | { ok: false; reason: string; credits?: boolean };
+
+export type RunHistory = { runId: string; finishedAt: string; outputs: Record<string, unknown> };
+
+export interface SiteService {
+  business(): Promise<BusinessDetails>;
+  /** The newest finished audit, or null. */
+  latestAudit(): Promise<SiteAudit | null>;
+  /** Runs a fresh audit through the site_audit job (as the run's owner) and waits for it. */
+  runAudit(onProgress?: (detail: string, percent?: number) => void): Promise<SiteAudit>;
+  /** PageSpeed Insights on phones for one page, with the files behind the score. */
+  pageSpeed(url: string): Promise<SpeedReport>;
+  /** HTTP status of each public URL (0 when it didn't answer or isn't public). */
+  checkLinks(urls: string[]): Promise<Record<string, number>>;
+  landingPages(): Promise<LandingPage[]>;
+  /** Changes a landing page's draft. Fails when it changed since `expectUpdatedAt`. Returns the new updatedAt. */
+  updateLandingPage(id: string, change: LandingPageChange, expectUpdatedAt: string): Promise<{ updatedAt: string }>;
+  /** Asks to publish the draft (request_page_publish): it goes live only once approved. */
+  requestPublish(pageId: string): Promise<{ approvalId: string }>;
+  /** Writes a title and description with AI (one credit, paid from the run's reservation). */
+  writeTitles(input: TitleInput): Promise<TitleOutcome>;
+  /** The newest earlier finished run of this playbook in the workspace (for weekly comparisons). */
+  lastRun(playbookKey: string): Promise<RunHistory | null>;
+}
+
+export type SearchRow = { keys: string[]; clicks: number; impressions: number; ctr: number; position: number };
+
+export type SearchQuery = {
+  /** YYYY-MM-DD, inclusive. */
+  start: string;
+  end: string;
+  dimensions: ("page" | "query")[];
+  /** Only rows for this page (exact URL). */
+  page?: string;
+  /** Most rows to read (pages through the API, 25,000 at a time). */
+  max?: number;
+};
+
+export interface SearchConsoleService {
+  /** The Search Console property the run reads, or why it can't. */
+  status(): Promise<{ ok: true; site: string } | { ok: false; reason: string }>;
+  query(q: SearchQuery): Promise<SearchRow[]>;
+}

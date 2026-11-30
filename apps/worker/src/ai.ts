@@ -7,8 +7,8 @@
 // Keys are opened only when a run starts and never logged.
 
 import { createModel, runAiWith, type AiKeyChoice, type AiRunPorts, type CreateModelOptions, type LanguageModel, type ModelTier } from "@climbos/plan/ai";
-import { draftEmail } from "@climbos/runs/ai";
-import type { DraftInput, DraftOutcome, DraftService } from "@climbos/runs";
+import { draftEmail, draftJourneyEmail, writeCopy, writePageTitles, type DraftResult } from "@climbos/runs/ai";
+import type { CopyInput, CopyOutcome, CopyService, DraftInput, DraftOutcome, DraftService, JourneyDraftInput, TitleInput, TitleOutcome } from "@climbos/runs";
 import type { Database } from "./db";
 import { open, parseKey } from "./secrets";
 
@@ -115,8 +115,79 @@ export function playbookAiPorts(opts: WorkerAiOptions & { runId: string; workspa
 export function makeRunDrafter(opts: WorkerAiOptions & { runId: string; workspaceId: string; tier?: ModelTier }): DraftService {
   const ports = playbookAiPorts(opts);
   let creditsGone = false;
+  /** One AI run (one playbook_draft credit) for one email; stops asking once the reservation is used up. */
+  const once = async (target: string | null, call: (model: LanguageModel) => Promise<DraftResult>): Promise<DraftOutcome> => {
+    if (creditsGone) return { ok: false, reason: "The credits reserved for this run are used up.", credits: true };
+    let refusedForCredits = false;
+    const result = await runAiWith(
+      {
+        ...ports,
+        start: async (run) => {
+          const r = await ports.start(run);
+          if ("error" in r && /reserved for this run are used up|Not enough credits/i.test(r.error)) refusedForCredits = true;
+          return r;
+        },
+      },
+      {
+        feature: "playbook_draft",
+        target,
+        tier: opts.tier ?? "analysis",
+        messages: MESSAGES,
+        call: async (model) => {
+          const d = await call(model);
+          return d.ok ? { ok: true, output: d.draft, usage: d.usage } : { ok: false, reason: d.reason, usage: d.usage, failure: d.failure };
+        },
+      },
+    );
+    if (result.ok) return { ok: true, draft: result.output };
+    if (refusedForCredits) creditsGone = true;
+    return { ok: false, reason: result.error, ...(refusedForCredits ? { credits: true } : {}) };
+  };
   return {
-    async draft(input: DraftInput): Promise<DraftOutcome> {
+    draft: (input: DraftInput) => once(input.recipient.company.companyId.slice(0, 200) || null, (model) => draftEmail(input, model)),
+    journeyEmail: (input: JourneyDraftInput) => once(`journey:${input.kind}:${input.step.index + 1}`, (model) => draftJourneyEmail(input, model)),
+  };
+}
+
+/** Writes page titles for a run: one AI run (one credit) per page, paid from the reservation. */
+export function makeRunTitleWriter(opts: WorkerAiOptions & { runId: string; workspaceId: string; tier?: ModelTier }): (input: TitleInput) => Promise<TitleOutcome> {
+  const ports = playbookAiPorts(opts);
+  let creditsGone = false;
+  return async (input) => {
+    if (creditsGone) return { ok: false, reason: "The credits reserved for this run are used up.", credits: true };
+    let refusedForCredits = false;
+    const result = await runAiWith(
+      {
+        ...ports,
+        start: async (run) => {
+          const r = await ports.start(run);
+          if ("error" in r && /reserved for this run are used up|Not enough credits/i.test(r.error)) refusedForCredits = true;
+          return r;
+        },
+      },
+      {
+        feature: "playbook_titles",
+        target: input.url.slice(0, 200),
+        tier: opts.tier ?? "rewrite",
+        messages: { ...MESSAGES, off: "AI isn't set up for this workspace, so the title was written from a plain pattern.", failure: () => "The AI title didn't pass climbOS's checks." },
+        call: async (model) => {
+          const r = await writePageTitles(input, model);
+          return r.ok ? { ok: true, output: { title: r.title, description: r.description }, usage: r.usage } : { ok: false, reason: r.reason, usage: r.usage, failure: r.failure };
+        },
+      },
+    );
+    if (result.ok) return { ok: true, title: result.output.title, description: result.output.description };
+    if (refusedForCredits) creditsGone = true;
+    return { ok: false, reason: result.error, ...(refusedForCredits ? { credits: true } : {}) };
+  };
+}
+
+/** Writes posts, story intros, review replies and offer headlines for a run: one AI run (one credit, playbook_draft) per piece, paid from the reservation. */
+export function makeRunWriter(opts: WorkerAiOptions & { runId: string; workspaceId: string; tier?: ModelTier }): CopyService {
+  const ports = playbookAiPorts(opts);
+  let creditsGone = false;
+  return {
+    async write(input: CopyInput): Promise<CopyOutcome> {
       if (creditsGone) return { ok: false, reason: "The credits reserved for this run are used up.", credits: true };
       let refusedForCredits = false;
       const result = await runAiWith(
@@ -130,16 +201,16 @@ export function makeRunDrafter(opts: WorkerAiOptions & { runId: string; workspac
         },
         {
           feature: "playbook_draft",
-          target: input.recipient.company.companyId.slice(0, 200) || null,
+          target: `${input.kind}:${input.topic}`.slice(0, 200),
           tier: opts.tier ?? "analysis",
-          messages: MESSAGES,
+          messages: { ...MESSAGES, off: "AI isn't set up for this workspace, so this was written from a template.", failure: () => "The AI copy didn't pass climbOS's checks." },
           call: async (model) => {
-            const d = await draftEmail(input, model);
-            return d.ok ? { ok: true, output: d.draft, usage: d.usage } : { ok: false, reason: d.reason, usage: d.usage, failure: d.failure };
+            const c = await writeCopy(input, model);
+            return c.ok ? { ok: true, output: c.copy, usage: c.usage } : { ok: false, reason: c.reason, usage: c.usage, failure: c.failure };
           },
         },
       );
-      if (result.ok) return { ok: true, draft: result.output };
+      if (result.ok) return { ok: true, copy: result.output };
       if (refusedForCredits) creditsGone = true;
       return { ok: false, reason: result.error, ...(refusedForCredits ? { credits: true } : {}) };
     },

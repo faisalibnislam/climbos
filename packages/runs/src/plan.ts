@@ -63,4 +63,5 @@ const NO_DATA = {
   stalledDeals: async () => [],
   prospects: async () => [],
   clients: async () => [],
+  journeyAudience: async () => ({ matched: 0, eligible: 0, already: 0, complaints: 0, booked: 0, blocked: [], store: null }),
 };
