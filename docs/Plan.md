@@ -413,6 +413,14 @@ Memory figures are estimates to check in the benchmark ?.
 
 SQLite, full-text and vector search are libraries inside the engine, not separate servers. Nothing else runs: no Postgres, Redis or Docker, and no web server on an open local port, because the UI talks to the engine over a private channel.
 
+### 10.4c Launch and loading screens (owner, 2026-11-30)
+
+- **Open fast from the local copy.** The window appears at once with the sidebar and the last screen the user had open, filled from local SQLite. Syncing happens afterwards and shows only in the sync indicator, so the network never blocks opening. Target ?: usable in under 2 seconds on an Apple silicon Mac.
+- **Launch screen only when needed.** If the engine isn't ready within about 400 ms, a climbOS launch screen shows the step in words with a progress bar: "Starting climbOS", "Opening your workspace", "Updating your workspace to the new version" (after a forced update, 10.2 rule 5). If a step takes over 10 seconds, it says what it's waiting on and offers Retry or "Open offline".
+- **First sign-in on a Mac** downloads the workspace snapshot from R2: a full screen with "Downloading your workspace · 42 of 120 MB", time remaining, and the option to start using screens that are already loaded.
+- **Inside the app:** screens waiting on the engine show skeletons in the shape of the real content, never a blank page or a lone spinner. Jobs that need a helper show its start as the first step of their progress ("Starting the crawler…"), using the same progress panel as today's `JobProgressPanel`.
+- **Never a frozen window.** All engine work happens off the UI; if the engine stops responding, the app says so and offers to restart it without losing pending changes.
+
 ### 10.4a Memory and quitting (owner, 2026-11-30)
 
 - **Quit means everything stops.** Quitting climbOS (⌘Q, the menu bar item's Quit, or logging out) stops the engine and every helper process: Python, Chromium, DuckDB, the sync connection and the menu bar item. The engine starts each helper in its own process group and stops the whole group, so nothing is left running and no memory stays in use after quitting. On next launch the app checks for leftover helper processes from a crash and stops them.
