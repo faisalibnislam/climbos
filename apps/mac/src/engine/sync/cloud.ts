@@ -32,7 +32,7 @@ export class CloudRelay {
     await this.db.exec("alter table climbos_sync.state add column if not exists cloud_seq bigint not null default 0");
   }
 
-  private async call<T>(action: "push" | "pull", body: unknown): Promise<T> {
+  private async call<T>(action: "push" | "pull" | "lease", body: unknown): Promise<T> {
     const team = this.team()!;
     const res = await this.fetchImpl(`${this.relayUrl().replace(/\/$/, "")}/v1/teams/${teamTag(team.teamId)}/${action}`, {
       method: "POST",
@@ -42,6 +42,13 @@ export class CloudRelay {
     });
     if (!res.ok) throw new Error(`climbOS cloud answered ${res.status}`);
     return (await res.json()) as T;
+  }
+
+  /** Asks the relay for the sending lease (see apps/relay). Returns whether this device holds it now. */
+  async lease(preferred: boolean, ttlMs = 60_000): Promise<{ granted: boolean; holder: string; until: number }> {
+    const team = this.team();
+    if (!team) return { granted: false, holder: "", until: 0 };
+    return this.call<{ granted: boolean; holder: string; until: number }>("lease", { device: team.deviceId, preferred, ttlMs });
   }
 
   /** One round: push, then pull. Returns changes applied here. Throws if the relay can't be reached. */

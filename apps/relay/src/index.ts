@@ -35,12 +35,12 @@ export default {
       const stub = env.TEAMS.get(env.TEAMS.idFromName(`pair:${pair[1]}`));
       return stub.pairing(pair[2] as "offer" | "take", await req.text());
     }
-    const m = /^\/v1\/teams\/([a-f0-9]{12,64})\/(push|pull|status)$/.exec(url.pathname);
+    const m = /^\/v1\/teams\/([a-f0-9]{12,64})\/(push|pull|status|lease)$/.exec(url.pathname);
     if (!m || req.method !== "POST") return json(404, { error: "Not found" });
     const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
     if (token.length < 32) return json(401, { error: "Missing team token" });
     const stub = env.TEAMS.get(env.TEAMS.idFromName(m[1]!));
-    return stub.handle(m[2] as "push" | "pull" | "status", await sha256(token), await req.text());
+    return stub.handle(m[2] as "push" | "pull" | "status" | "lease", await sha256(token), await req.text());
   },
 } satisfies ExportedHandler<Env>;
 
@@ -56,7 +56,7 @@ export class TeamLog extends DurableObject<Env> {
     this.ready = true;
   }
 
-  async handle(action: "push" | "pull" | "status", tokenHash: string, body: string): Promise<Response> {
+  async handle(action: "push" | "pull" | "status" | "lease", tokenHash: string, body: string): Promise<Response> {
     this.init();
     const sql = this.ctx.storage.sql;
     const owner = sql.exec<{ value: string }>("select value from meta where key = 'token'").toArray()[0]?.value;
@@ -99,6 +99,35 @@ export class TeamLog extends DurableObject<Env> {
       const args: string[] = [...known.flat(), ...known.map(([o]) => o)];
       const rows = sql.exec<Sealed>(`select origin, hlc, blob from changes where ${where} order by hlc limit ?`, ...args, n + 1).toArray();
       return json(200, { changes: rows.slice(0, n), more: rows.length > n });
+    }
+
+    if (action === "lease") {
+      // The sending lease: only its holder runs scheduled outside-world work. The team's chosen
+      // sending Mac (preferred) always gets it; anyone else only once the lease has run out.
+      const { device, preferred = false, ttlMs = 60_000 } = input as { device?: string; preferred?: boolean; ttlMs?: number };
+      if (!device || !ID.test(device)) return json(400, { error: "Bad device" });
+      const get = (k: string) => sql.exec<{ value: string }>("select value from meta where key = ?", k).toArray()[0]?.value;
+      const set = (k: string, v: string) => sql.exec("insert into meta (key, value) values (?, ?) on conflict (key) do update set value = excluded.value", k, v);
+      // Never two holders: the preferred Mac doesn't snatch the lease; it waits, and a standby
+      // holder is refused its next renewal (and steps down) once the preferred Mac is asking.
+      const now = Date.now();
+      const holder = get("lease_holder") ?? "";
+      const until = Number(get("lease_until") ?? 0);
+      const preferredWaiting = Number(get("preferred_waiting") ?? 0) > now - 45_000;
+      const free = !holder || until < now || holder === device;
+      if (free && !preferred && preferredWaiting && holder === device) {
+        set("lease_holder", "");
+        set("lease_until", "0");
+        return json(200, { granted: false, holder: "", until: 0 });
+      }
+      if (free && !(preferredWaiting && !preferred && holder !== device)) {
+        set("lease_holder", device);
+        set("lease_until", String(now + Math.max(10_000, Math.min(5 * 60_000, Number(ttlMs) || 60_000))));
+        if (preferred) set("preferred_waiting", "0");
+        return json(200, { granted: true, holder: device, until: Number(get("lease_until")) });
+      }
+      if (preferred) set("preferred_waiting", String(now));
+      return json(200, { granted: false, holder, until });
     }
 
     return json(200, { changes: sql.exec<{ n: number }>("select count(*) as n from changes").toArray()[0]!.n, vector: this.vector() });

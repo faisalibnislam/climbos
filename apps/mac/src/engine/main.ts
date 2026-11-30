@@ -63,11 +63,18 @@ let jobs: JobRunner | null = null;
 const TEAM_FILE = join(DATA_DIR, "team.json");
 const DEVICE_FILE = join(DATA_DIR, "device.json");
 const DEVICE_NAME = hostname().replace(/\.local$/, "");
-let team: Team | null = loadTeam(TEAM_FILE);
+let team: Team | null = loadTeam(TEAM_FILE) ?? (process.env.CLIMBOS_TEAM_JSON ? (JSON.parse(process.env.CLIMBOS_TEAM_JSON) as Team) : null);
 let lan: LanSync | null = null;
 let cloud: CloudRelay | null = null;
 const relayUrl = () => team?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY;
 let isSender = false;
+/** Holds the team's sending lease right now: only then does scheduled outside-world work run here. */
+let holdsLease = false;
+let leaseHolder: string | null = null;
+/** The cloud device: never the chosen sender, takes over sending while the chosen Mac is away (owner rule: always a cloud fallback). */
+const STANDBY = process.env.CLIMBOS_STANDBY === "1";
+/** No interface: the cloud device runs only sync and jobs. */
+const HEADLESS = process.env.CLIMBOS_HEADLESS === "1";
 const codes = new PairingCodes();
 let decideTeam: (() => void) | null = null;
 let closeWorker: (() => void) | null = null;
@@ -267,7 +274,10 @@ async function startJobs(keys: LocalKeys): Promise<void> {
   const db = createDatabase((fn) => pg!.db.transaction((tx) => fn({ query: (text, params) => tx.query(text, params) } as Queryable)));
   const worker = buildWorker(config, db, log);
   closeWorker = worker.close;
-  jobs = new JobRunner(pg!.db, worker.taskList as never, log, { crontab: CRONTAB, concurrency: config.concurrency, cronEnabled: () => isSender });
+  jobs = new JobRunner(pg!.db, worker.taskList as never, log, { crontab: CRONTAB, concurrency: config.concurrency, cronEnabled: async () => {
+    await leaseTick();
+    return holdsLease;
+  } });
   await jobs.start();
   await jobs.add("sweep_job_requests", {}, { jobKey: "sweep_job_requests", queue: QUEUES.maintenance });
 }
@@ -345,7 +355,7 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
     const size = await pg!.db.query<{ n: number }>("select count(*)::int as n from climbos_team.devices where device_id <> $1", [team?.deviceId ?? ""]);
     return {
       status: 200,
-      body: { state: sync.current, pending, teammates: size.rows[0]!.n, teammatesOnline: online.size, isSender, cloud: { ok: cloud?.lastError === null && cloud?.lastOk !== null, lastOk: cloud?.lastOk ?? null, error: cloud?.lastError ?? null } },
+      body: { state: sync.current, pending, teammates: size.rows[0]!.n, teammatesOnline: online.size, isSender, sendingHere: holdsLease, leaseHolder, cloud: { ok: cloud?.lastError === null && cloud?.lastOk !== null, lastOk: cloud?.lastOk ?? null, error: cloud?.lastError ?? null } },
     };
   }
   const isOwner = async () => {
@@ -377,6 +387,12 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
     }
     return { status: 200, body: made };
   }
+  if (method === "POST" && path === "/__climbos/devices/cloud-setup") {
+    // The team bundle for the cloud device (owner rule: always a cloud fallback). It holds the team key: shown once, to an owner, on their own Mac.
+    if (!(await isOwner())) return { status: 403, body: { message: "Only owners and admins can set up cloud sending." } };
+    if (!team) return { status: 409, body: { message: "This Mac isn't in a team yet." } };
+    return { status: 200, body: { teamJson: JSON.stringify({ ...team, deviceId: newDeviceId(), relayUrl: relayUrl() }) } };
+  }
   if (method === "POST" && path === "/__climbos/devices/sender") {
     if (!(await isOwner())) return { status: 403, body: { message: "Only owners and admins can choose the sending Mac." } };
     const id = String((body as { deviceId?: string } | undefined)?.deviceId ?? "");
@@ -386,6 +402,32 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
     return { status: 200, body: { ok: true } };
   }
   return { status: 404, body: { message: "Not found." } };
+}
+
+/** Renews or takes the sending lease every 20 s (docs/Plan.md 10.8a). */
+let leaseTick: () => Promise<void> = async () => {};
+
+function startLease(): void {
+  const tick = async () => {
+    if (!team || shuttingDown) return;
+    if (!isSender && !STANDBY) {
+      holdsLease = false;
+      return;
+    }
+    try {
+      const r = await cloud!.lease(isSender);
+      if (r.granted !== holdsLease) process.stderr.write(`[sync] sending lease ${r.granted ? "held by this device" : `with ${r.holder}`}\n`);
+      holdsLease = r.granted;
+      leaseHolder = r.holder;
+    } catch {
+      // Can't reach the relay (or it doesn't know the team yet): the chosen sending Mac keeps sending on its own; a standby never does.
+      holdsLease = isSender;
+      leaseHolder = null;
+    }
+  };
+  leaseTick = tick;
+  void tick();
+  const timer = setInterval(() => (shuttingDown ? clearInterval(timer) : void tick()), 20_000);
 }
 
 async function refreshSyncFacts(): Promise<void> {
@@ -453,7 +495,12 @@ async function start(): Promise<void> {
   });
 
   // Team sync: capture changes, find teammates on this network, and on first launch start or join a team.
+  const freshSync = !(await pg.db.query("select 1 from pg_namespace where nspname = 'climbos_sync'")).rows.length;
   await installSync(pg.db, deviceId());
+  // A cloud device starting from its team bundle (CLIMBOS_TEAM_JSON) on an empty disk is like a joining Mac: take the team's rows, not its own starting ones.
+  if (freshSync && team && !existsSync(TEAM_FILE)) {
+    await pg.db.exec("delete from climbos_sync.changes; delete from climbos_sync.versions; update climbos_sync.state set baseline_done = true");
+  }
   lan = new LanSync(pg.db, team, codes, DEVICE_NAME, { log: (m) => process.stderr.write(`[sync] ${m}\n`) });
   cloud = new CloudRelay(pg.db, () => team, relayUrl);
   await cloud.install();
@@ -469,6 +516,15 @@ async function start(): Promise<void> {
     user = await adopt(await auth.ensureUser(devUser[2]!.trim().toLowerCase(), devUser[1]!.trim()));
   }
   startSync();
+  startLease();
+  if (STANDBY && team) {
+    await pg.db.query("insert into climbos_team.devices (device_id, name, is_sender) values ($1, 'climbOS cloud', false) on conflict (device_id) do nothing", [team.deviceId]);
+  }
+  if (HEADLESS) {
+    await startJobs(keys).catch((e: unknown) => rpc.emit({ event: "error", message: `Background jobs couldn't start: ${e instanceof Error ? e.message : String(e)}` }));
+    setLaunch({ step: "ready" });
+    return;
+  }
   await startWeb(keys);
   await startJobs(keys).catch((e: unknown) => rpc.emit({ event: "error", message: `Background jobs couldn't start: ${e instanceof Error ? e.message : String(e)}` }));
   if (!webPort) return;
