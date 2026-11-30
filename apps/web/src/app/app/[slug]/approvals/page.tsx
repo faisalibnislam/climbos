@@ -275,6 +275,13 @@ async function loadPreviews(supabase: Supabase, workspaceId: string, slug: strin
           lines.push(`Step ${i + 2} · ${waitLabel(f)} later, only if there's no reply · ${subject}`, toFriendly(f.body ?? ""));
         });
         if (list.length > 1) lines.push("Each person stops getting follow-ups as soon as they reply, bounce, unsubscribe or go on your do-not-contact list.");
+        // Campaigns (the outreach engine): the other versions tested, and the mailboxes they go from.
+        list.forEach((st, i) => {
+          const vs = (st as OutreachStep & { variants?: { key: string; subject?: string | null; body: string }[] }).variants ?? [];
+          for (const v of vs) lines.push(`Step ${i + 1}, version ${v.key} · ${excerpt(v.subject ?? "") || "same subject"}`, toFriendly(v.body ?? ""));
+        });
+        const boxes = Array.isArray(p.mailboxes) ? (p.mailboxes as string[]) : [];
+        if (boxes.length) lines.push(`Sends from ${boxes.length === 1 ? boxes[0] : `${boxes.length} mailboxes in turn: ${boxes.join(", ")}`}.`);
       }
       // Every person's first email, exactly as it goes (their own when climbOS wrote one), to read, edit or remove.
       const footer = { senderName: str(p.sender_name) ?? "", postalAddress: str(p.postal_address) ?? "" };
