@@ -103,7 +103,7 @@ async function CalendarContent({ params, searchParams }: { params: Params; searc
     <ComposerProvider slug={slug} timeZone={tz}>
       <PageHeader
         title="Content calendar"
-        description="Plan posts, blogs, emails and videos. Social posts go out only once you approve them."
+        description="Plan posts, blogs, emails and videos, day by day."
         actions={
           <>
             {canEdit ? <QuickAddBar /> : null}

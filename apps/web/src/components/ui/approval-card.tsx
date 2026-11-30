@@ -67,12 +67,12 @@ const TAG = "inline-flex h-5 w-fit shrink-0 items-center gap-1 rounded-chip px-1
 function Field({ part }: { part: Extract<MergePart, { kind: "field" }> }) {
   if (part.value === null)
     return (
-      <span data-merge={part.name} className="rounded-tiny border border-dashed border-line-3 bg-surface px-1 text-fg-2">
+      <span data-merge={part.name} className="rounded-tiny border border-dashed border-line-3 bg-surface px-0.5 text-fg-2">
         {part.label}
       </span>
     );
   return (
-    <span data-merge={part.name} className="rounded-tiny border border-line-2 bg-surface px-1 text-fg">
+    <span data-merge={part.name} className="rounded-tiny bg-surface px-0.5 text-fg ring-1 ring-line-2">
       <span className="sr-only">{part.label}: </span>
       {part.value}
     </span>
@@ -334,7 +334,7 @@ export function ApprovalCard({
   const error = state?.error;
 
   return (
-    <article aria-labelledby={headId} data-status={status.status} className={`enter-rise flex min-w-0 flex-col rounded-card border border-line bg-surface ${className}`}>
+    <article aria-labelledby={headId} data-status={status.status} className={`flex min-w-0 flex-col rounded-card border border-line bg-surface ${className}`}>
       <header className={`flex flex-col gap-1.5 px-4 pt-4 ${isPending ? "pb-3" : "pb-4"}`}>
         <div className="flex flex-wrap items-center gap-2">
           <span className={`${TAG} bg-blue-soft text-blue`}>{data.typeLabel}</span>
