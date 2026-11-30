@@ -19,11 +19,24 @@ export const SCOPE_LABELS: Record<Scope, string> = {
 };
 
 // Keep in sync with public.valid_webhook_events().
-export const WEBHOOK_EVENTS = ["contact.created", "deal.stage_changed"] as const;
+export const WEBHOOK_EVENTS = [
+  "contact.created",
+  "deal.stage_changed",
+  "outreach.email_sent",
+  "outreach.reply_received",
+  "outreach.lead_interested",
+  "outreach.bounced",
+  "outreach.unsubscribed",
+] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 export const WEBHOOK_EVENT_LABELS: Record<WebhookEvent, string> = {
   "contact.created": "A contact was added",
   "deal.stage_changed": "A deal moved to another stage",
+  "outreach.email_sent": "An outreach email was sent",
+  "outreach.reply_received": "Someone replied to outreach",
+  "outreach.lead_interested": "A reply was marked Interested",
+  "outreach.bounced": "An outreach email bounced",
+  "outreach.unsubscribed": "Someone unsubscribed from outreach",
 };
 
 export const DEAL_STAGES = ["lead", "qualified", "booked", "won", "lost"] as const;

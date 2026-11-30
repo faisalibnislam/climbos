@@ -56,6 +56,13 @@ const AUTHENTICATED = [
   // Outreach engine (20261130220000 onwards).
   "add_outreach_people", "create_outreach_campaign", "outreach_mailbox_daily_max", "outreach_settings_problem",
   "remove_outreach_mailbox", "set_outreach_campaign_paused", "update_outreach_mailbox",
+  "delete_outreach_label", "save_outreach_draft", "save_outreach_label", "send_outreach_reply", "set_outreach_thread_label",
+  "update_outreach_thread", "outreach_unibox_counts",
+  "outreach_warmup_stats", "set_outreach_warmup",
+  "outreach_campaign_analytics", "outreach_overview", "run_outreach_domain_check", "start_outreach_placement_test",
+  // Staff only (each checks require_platform_admin).
+  "admin_outreach_engine_overview", "admin_remove_seed_mailbox", "admin_save_seed_mailbox", "admin_set_outreach_blocklists",
+  "admin_set_outreach_warmup", "admin_set_seed_mailbox",
 ];
 
 const ANON = ["follow_link", "get_published_page", "get_published_page_footer", "record_page_view", "request_demo"];

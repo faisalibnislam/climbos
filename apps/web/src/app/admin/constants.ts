@@ -14,6 +14,7 @@ export const PROVIDERS = [
   { value: "serper", label: "Serper (web search for LinkedIn profiles)" },
   { value: "brave_search", label: "Brave Search (web search for LinkedIn profiles)" },
   { value: "companies_house", label: "Companies House (UK company facts and directors)" },
+  { value: "spamhaus_dqs", label: "Spamhaus Data Query Service (outreach blocklist checks)" },
 ] as const;
 export type Provider = (typeof PROVIDERS)[number]["value"];
 
