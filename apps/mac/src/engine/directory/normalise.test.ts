@@ -86,6 +86,17 @@ describe("normaliseSql", () => {
     });
   });
 
+  it("puts general management in the executive department, keeping seniority apart", async () => {
+    const h = ["Name", "Email", "Title"];
+    const titles = ["CEO", "Founder", "Owner", "President", "Managing Director", "General Manager", "Chief of Staff", "Managing Partner", "CFO", "VP Sales", "Product Owner"];
+    const values = titles.map((t, n) => `(${n}, ${lit(`Pat Lee${n}`)}, ${lit(`pat${n}@exec${n}.com`)}, ${lit(t)})`).join(", ");
+    await c.run(`create or replace table exec_raw as select * from (values ${values}) t(ord, c0, c1, c2)`);
+    const plan = planColumns(guessDirectoryMapping(h), h);
+    const out = await rows<{ title: string; seniority: string; department: string }>(c, `select title, seniority, department from (${await normaliseChunk(c, "exec_raw", plan)}) order by ord`);
+    expect(out.map((r) => r.department)).toEqual(["executive", "executive", "executive", "executive", "executive", "executive", "executive", "executive", "finance", "sales", "product"]);
+    expect(out.map((r) => r.seniority)).toEqual(["c_suite", "founder", "owner", "c_suite", "c_suite", "director", "c_suite", "partner", "c_suite", "vp", "staff"]);
+  });
+
   it("covers every clean-up rule in the fixture", async () => {
     const plan = planColumns(guessDirectoryMapping(HEADERS), HEADERS);
     const got = await rows<{ m: number }>(c, `select bit_or(cleaned) as m from (${await normaliseChunk(c, "raw", plan)})`);
