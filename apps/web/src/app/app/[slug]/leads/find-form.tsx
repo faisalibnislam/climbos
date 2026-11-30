@@ -6,7 +6,7 @@ import { usePathname, useParams, useRouter, useSearchParams } from "next/navigat
 import type { Company } from "@climbos/leads";
 import { addCompanies, searchBusinesses, type FoundState } from "@/app/leads-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Card, EmptyState, ErrorText, inputClass } from "@/components/ui";
+import { Button, Card, Checkbox, EmptyState, ErrorText, inputClass } from "@/components/ui";
 import { IconArrowRight, IconCheck, IconCoins, IconGlobe, IconInbox, IconPlus, IconSearch, IconTarget } from "@/components/icons";
 import { useJobRequest, type JobProgress } from "@/lib/use-job-request";
 import { JobProgressPanel, PendingProgress } from "@/components/progress";
@@ -203,7 +203,7 @@ export function FindForm({ model, fundingReady = false }: { params: Promise<{ sl
               {companies.map((c, i) => (
                 <li key={`${c.source.kind}-${i}`}>
                   <label className={`flex cursor-pointer items-center gap-3 border-b border-line px-4 py-2.5 hover:bg-hover ${picked.has(i) ? "bg-lime-soft/60" : ""}`}>
-                    <input type="checkbox" name="company" value={JSON.stringify(c)} checked={picked.has(i)} onChange={() => toggle(i)} className="size-4 accent-[var(--leaf)]" />
+                    <Checkbox name="company" value={JSON.stringify(c)} checked={picked.has(i)} onCheckedChange={() => toggle(i)} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[13px] font-medium">{c.name}</p>
                       <p className="truncate text-xs text-fg-3">{[c.category, c.address ?? c.city].filter(Boolean).join(" · ")}</p>

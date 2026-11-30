@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { Card, EmptyState, buttonClass, inputClass } from "@/components/ui";
+import { Card, Combobox, EmptyState, buttonClass, inputClass } from "@/components/ui";
 import { IconSearch } from "@/components/icons";
 import { directoryStatus, searchDirectory, type DirectoryFilters } from "@/lib/directory";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -81,12 +81,14 @@ async function Content({ params, searchParams }: { params: Promise<{ slug: strin
         <input name="title" defaultValue={f.title} placeholder="Job title" className={inputClass} aria-label="Job title" />
         <input name="city" defaultValue={f.city} placeholder="City" className={inputClass} aria-label="City" />
         <input name="state" defaultValue={f.state} placeholder="State" className={inputClass} aria-label="State or region" />
-        <select name="country" defaultValue={f.country ?? ""} className={inputClass} aria-label="Country">
-          <option value="">Any country</option>
-          {COUNTRIES.map(([code, label]) => (
-            <option key={code} value={code}>{label}</option>
-          ))}
-        </select>
+        <Combobox
+          name="country"
+          defaultValue={f.country ?? ""}
+          aria-label="Country"
+          placeholder="Any country"
+          clearable
+          options={COUNTRIES.map(([code, label]) => ({ value: code, label, keywords: code }))}
+        />
         <button type="submit" className={buttonClass("secondary")}>Search</button>
       </form>
 

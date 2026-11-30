@@ -5,7 +5,7 @@ import { useActionState, useState } from "react";
 import { MAX_STEPS, OUTREACH_VARIABLES, replySubject } from "@climbos/leads/outreach";
 import type { FormState } from "@/app/actions";
 import { createBatch, requestBatchApproval, saveBatch, saveOutreachSettings, stopRecipient } from "@/app/outreach-actions";
-import { Button, Field, inputClass, textareaClass } from "@/components/ui";
+import { Button, Checkbox, Field, NumberInput, Select, inputClass, textareaClass } from "@/components/ui";
 
 function Status({ state }: { state: FormState }) {
   if (state?.error)
@@ -42,10 +42,10 @@ export function OutreachSettingsForm({ slug, values, isOwner }: { slug: string; 
       <input type="hidden" name="slug" value={slug} />
       <fieldset disabled={!isOwner} className="flex flex-col gap-3">
         <Field label="New people a day" hint={`Up to ${values.dailyMax}. Low numbers keep replies personal and inboxes healthy.`}>
-          <input name="daily_limit" type="number" min={1} max={values.dailyMax} defaultValue={values.dailyLimit} className={`${inputClass} max-w-28`} />
+          <NumberInput name="daily_limit" min={1} max={values.dailyMax} defaultValue={values.dailyLimit} disabled={!isOwner} className="w-28" />
         </Field>
         <label className="flex items-start gap-2 text-[13px]">
-          <input type="checkbox" name="paused" defaultChecked={values.paused} className="mt-1" />
+          <Checkbox name="paused" defaultChecked={values.paused} disabled={!isOwner} className="mt-0.5" />
           <span>
             Pause outreach
             <span className="block text-xs text-fg-3">
@@ -87,24 +87,19 @@ export function NewBatchForm({ slug, lists }: { slug: string; lists: { id: strin
       <input type="hidden" name="slug" value={slug} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Lead list">
-          <select name="list_id" required className={inputClass} defaultValue="">
-            <option value="" disabled>
-              Pick a list
-            </option>
-            {lists.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-                {l.kind === "filter" ? " (saved filter)" : ""}
-              </option>
-            ))}
-          </select>
+          <Select
+            name="list_id"
+            required
+            placeholder="Pick a list"
+            options={lists.map((l) => ({ value: l.id, label: `${l.name}${l.kind === "filter" ? " (saved filter)" : ""}` }))}
+          />
         </Field>
         <Field label="Batch name" hint="Optional; defaults to the list's name.">
           <input name="name" maxLength={120} className={inputClass} />
         </Field>
       </div>
       <label className="flex items-center gap-2 text-[13px]">
-        <input type="checkbox" name="include_unverified" /> Include people whose email isn&apos;t verified yet (more bounces, which hurt deliverability)
+        <Checkbox name="include_unverified" /> Include people whose email isn&apos;t verified yet (more bounces, which hurt deliverability)
       </label>
       <p className="text-xs text-fg-3">
         Takes up to 500 business contacts with an email from the companies on the list. Leaves out consumers, anyone unsubscribed or on your do-not-contact list, and anyone in another batch in the last 90 days.
@@ -154,10 +149,10 @@ export function StepsForm({ slug, batchId, values }: { slug: string; batchId: st
             <legend className="px-1 text-[13px] font-medium">Step {n + 1} · Follow-up {n}</legend>
             <div className="flex flex-wrap items-end gap-4">
               <Field label="Wait (days)" hint="After the previous email, and only if they haven't replied.">
-                <input name={`delay_${n}`} type="number" min={1} max={30} required defaultValue={f.delay} className={`${inputClass} max-w-24`} />
+                <NumberInput name={`delay_${n}`} min={1} max={30} required defaultValue={f.delay} className="w-24" />
               </Field>
               <label className="flex items-center gap-2 pb-2 text-[13px]">
-                <input type="checkbox" name={`business_${n}`} defaultChecked={f.businessDays} /> Count working days only (Monday to Friday)
+                <Checkbox name={`business_${n}`} defaultChecked={f.businessDays} /> Count working days only (Monday to Friday)
               </label>
             </div>
             <Field label="Subject" hint="Leave as is to reply in the same thread. A different subject starts a new thread from the same mailbox.">

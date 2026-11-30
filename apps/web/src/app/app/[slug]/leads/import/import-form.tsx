@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { COMPANY_FIELDS, PEOPLE_FIELDS, guessMapping, parseCsv, type ColumnMapping, type ImportKind } from "@climbos/leads/csv";
 import { importCsv, type ImportState } from "@/app/leads-enrich-actions";
-import { Button, inputClass } from "@/components/ui";
+import { Button, Checkbox, Disclosure, FileDrop, Radio, RadioGroup, Select } from "@/components/ui";
 import { IMPORT_ATTESTATION } from "@/lib/lead-import";
 import { ImportJob } from "./import-job";
 
@@ -40,6 +40,8 @@ export function ImportForm({ slug }: { slug: string }) {
   const [error, setError] = useState<string | null>(null);
   const [contactKind, setContactKind] = useState<"business" | "consumer">("business");
   const [attested, setAttested] = useState(false);
+  // Bumped to remount the file drop, so it forgets the file once it's imported.
+  const [dropKey, setDropKey] = useState(0);
   // After a successful import, clear the file and its column table so they can't be imported twice by accident.
   const [seen, setSeen] = useState(state);
   if (state !== seen) {
@@ -48,6 +50,7 @@ export function ImportForm({ slug }: { slug: string }) {
       setFile(null);
       setMapping({});
       setAttested(false);
+      setDropKey((n) => n + 1);
     }
   }
   const fields: readonly string[] = kind === "companies" ? COMPANY_FIELDS : PEOPLE_FIELDS;
@@ -97,7 +100,15 @@ export function ImportForm({ slug }: { slug: string }) {
             </button>
           ))}
         </div>
-        <input type="file" accept=".csv,text/csv" aria-label="CSV file" onChange={(e) => choose(e.currentTarget.files?.[0])} className="text-[13px]" />
+        <FileDrop
+          key={dropKey}
+          compact
+          accept=".csv,text/csv"
+          typeHint="CSV"
+          buttonLabel="Choose CSV file"
+          onFiles={(files) => choose(files[0])}
+          className="min-w-64 flex-1"
+        />
       </div>
       {error ? <p className="text-xs text-red">{error}</p> : null}
 
@@ -118,11 +129,10 @@ export function ImportForm({ slug }: { slug: string }) {
                   <tr key={i} className="border-b border-line last:border-0">
                     <td className="px-3 py-2 font-medium">{h || `Column ${i + 1}`}</td>
                     <td className="px-3 py-2">
-                      <select
+                      <Select
                         aria-label={`Field for ${h || `column ${i + 1}`}`}
                         value={mapping[i] ?? ""}
-                        onChange={(e) => {
-                          const v = e.currentTarget.value;
+                        onValueChange={(v) => {
                           setMapping((m) => {
                             const next: ColumnMapping = {};
                             for (const [k, f] of Object.entries(m)) if (Number(k) !== i && f !== v) next[Number(k)] = f;
@@ -130,13 +140,8 @@ export function ImportForm({ slug }: { slug: string }) {
                             return next;
                           });
                         }}
-                        className={`${inputClass} h-8`}
-                      >
-                        <option value="">Skip</option>
-                        {fields.map((f) => (
-                          <option key={f} value={f}>{FIELD_LABEL[f] ?? f}</option>
-                        ))}
-                      </select>
+                        options={[{ value: "", label: "Skip" }, ...fields.map((f) => ({ value: f, label: FIELD_LABEL[f] ?? f }))]}
+                      />
                     </td>
                     <td className="max-w-64 truncate px-3 py-2 text-xs text-fg-3">{file.rows.slice(1, 4).map((r) => r[i]).filter(Boolean).join(" · ")}</td>
                   </tr>
@@ -148,25 +153,19 @@ export function ImportForm({ slug }: { slug: string }) {
             <>
               <fieldset className="flex flex-col gap-1.5">
                 <legend className="mb-1 text-xs font-medium text-fg-2">Who are these people?</legend>
-                {([
-                  ["business", "People at businesses", "You'll contact them about their work."],
-                  ["consumer", "Consumers", "Members of the public, such as your customers or newsletter subscribers."],
-                ] as const).map(([value, label, hint]) => (
-                  <label key={value} className="flex items-start gap-2 text-[13px]">
-                    <input
-                      type="radio"
-                      name="contact_kind"
-                      value={value}
-                      checked={contactKind === value}
-                      onChange={() => setContactKind(value)}
-                      className="mt-0.5"
-                    />
-                    <span>
-                      {label}
-                      <span className="block text-xs text-fg-3">{hint}</span>
-                    </span>
-                  </label>
-                ))}
+                <RadioGroup
+                  name="contact_kind"
+                  value={contactKind}
+                  onValueChange={(v) => setContactKind(v as "business" | "consumer")}
+                  className="gap-1.5"
+                >
+                  {([
+                    ["business", "People at businesses", "You'll contact them about their work."],
+                    ["consumer", "Consumers", "Members of the public, such as your customers or newsletter subscribers."],
+                  ] as const).map(([value, label, hint]) => (
+                    <Radio key={value} value={value} label={label} description={hint} />
+                  ))}
+                </RadioGroup>
                 <p className="text-xs text-fg-3">Anyone with a personal email address (like Gmail or Outlook) is saved as a consumer.</p>
               </fieldset>
               <p className={`rounded-md px-3 py-2 text-xs ${consentMapped ? "bg-blue-soft text-blue" : "bg-amber-soft text-amber"}`}>
@@ -176,7 +175,7 @@ export function ImportForm({ slug }: { slug: string }) {
               </p>
               {askAttestation ? (
                 <label className="flex items-start gap-2 rounded-md border border-line p-3 text-[13px]">
-                  <input type="checkbox" name="attested" checked={attested} onChange={(e) => setAttested(e.currentTarget.checked)} className="mt-0.5" />
+                  <Checkbox name="attested" checked={attested} onCheckedChange={setAttested} className="mt-0.5" />
                   <span>
                     {IMPORT_ATTESTATION}
                     <span className="block text-xs text-fg-3">
@@ -210,14 +209,13 @@ export function ImportForm({ slug }: { slug: string }) {
           ) : null}
           {state.requestId ? <ImportJob key={state.requestId} requestId={state.requestId} /> : null}
           {state.skipped?.length ? (
-            <details>
-              <summary className="cursor-pointer text-xs text-fg-3">{state.skipped.length} {state.skipped.length === 1 ? "row" : "rows"} skipped</summary>
+            <Disclosure summary={`${state.skipped.length} ${state.skipped.length === 1 ? "row" : "rows"} skipped`} summaryClassName="text-xs text-fg-3">
               <ul className="mt-1 flex flex-col gap-0.5 text-xs text-fg-3">
                 {state.skipped.map((s, i) => (
                   <li key={i}>{s.line ? `Line ${s.line}: ` : ""}{s.reason}</li>
                 ))}
               </ul>
-            </details>
+            </Disclosure>
           ) : null}
         </div>
       ) : null}

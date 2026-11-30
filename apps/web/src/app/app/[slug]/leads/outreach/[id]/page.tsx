@@ -17,7 +17,7 @@ import {
   type OutreachStep,
   type OutreachVars,
 } from "@climbos/leads/outreach";
-import { Card, Pill } from "@/components/ui";
+import { Card, Pill, Tooltip } from "@/components/ui";
 import { cancelBatch, deleteBatch, removeFromBatch } from "@/app/outreach-actions";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -240,8 +240,8 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
                         <th className="pb-1 text-right font-medium">Waiting</th>
                         <th className="pb-1 text-right font-medium">Replied</th>
                         <th className="pb-1 text-right font-medium">Bounced</th>
-                        <th className="pb-1 text-right font-medium" title="Unsubscribed or asked to stop">Opted out</th>
-                        <th className="pb-1 text-right font-medium" title="Stopped or skipped before this step">Stopped before</th>
+                        <th className="pb-1 text-right font-medium"><Tooltip content="Unsubscribed or asked to stop"><span>Opted out</span></Tooltip></th>
+                        <th className="pb-1 text-right font-medium"><Tooltip content="Stopped or skipped before this step"><span>Stopped before</span></Tooltip></th>
                       </tr>
                     </thead>
                     <tbody className="tnum">

@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { deleteList } from "@/app/leads-enrich-actions";
 import { EnrichButton, RescoreButton } from "./enrich-button";
-import { Button, ButtonLink, Card, EmptyState, Pill, inputClass } from "@/components/ui";
+import { Button, ButtonLink, Card, EmptyState, NumberInput, Pill, Select, Tooltip, inputClass } from "@/components/ui";
 import { IconSpark, IconTarget, IconX } from "@/components/icons";
 import { workerEnabled } from "@/lib/jobs";
 import { INLINE_ENRICH_MAX } from "@/lib/leads-enrich";
@@ -158,21 +158,39 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
         <input name="q" defaultValue={filters.q ?? ""} placeholder="Name or domain" aria-label="Search name or domain" className={`${inputClass} h-8 max-w-44`} />
         <input name="category" defaultValue={filters.category ?? ""} placeholder="Category" aria-label="Category" className={`${inputClass} h-8 max-w-32`} />
         <input name="city" defaultValue={filters.city ?? ""} placeholder="City" aria-label="City" className={`${inputClass} h-8 max-w-28`} />
-        <input name="min_score" type="number" min={0} max={100} defaultValue={filters.min_score ?? ""} placeholder="Min score" aria-label="Minimum score" className={`${inputClass} h-8 max-w-28`} />
-        <select name="has_email" defaultValue={filters.has_email ?? ""} aria-label="Email" className={`${inputClass} h-8 max-w-44`}>
-          <option value="">Any email</option>
-          <option value="any">Has company email</option>
-          <option value="verified">Has verified person</option>
-        </select>
-        <select name="enriched" defaultValue={filters.enriched ?? ""} aria-label="Enriched" className={`${inputClass} h-8 max-w-40`}>
-          <option value="">Enriched or not</option>
-          <option value="yes">Enriched</option>
-          <option value="no">Not enriched</option>
-        </select>
-        <select name="sort" defaultValue={sort} aria-label="Sort" className={`${inputClass} h-8 max-w-36`}>
-          <option value="score">Best score</option>
-          <option value="new">Newest</option>
-        </select>
+        <NumberInput name="min_score" min={0} max={100} defaultValue={filters.min_score ?? ""} placeholder="Min score" aria-label="Minimum score" className="w-28" />
+        <Select
+          name="has_email"
+          defaultValue={filters.has_email ?? ""}
+          aria-label="Email"
+          className="w-44"
+          options={[
+            { value: "", label: "Any email" },
+            { value: "any", label: "Has company email" },
+            { value: "verified", label: "Has verified person" },
+          ]}
+        />
+        <Select
+          name="enriched"
+          defaultValue={filters.enriched ?? ""}
+          aria-label="Enriched"
+          className="w-40"
+          options={[
+            { value: "", label: "Enriched or not" },
+            { value: "yes", label: "Enriched" },
+            { value: "no", label: "Not enriched" },
+          ]}
+        />
+        <Select
+          name="sort"
+          defaultValue={sort}
+          aria-label="Sort"
+          className="w-36"
+          options={[
+            { value: "score", label: "Best score" },
+            { value: "new", label: "Newest" },
+          ]}
+        />
         <Button size="sm" variant="secondary" type="submit">Filter</Button>
         {filtered ? <Link href={listHref()} className="text-xs text-fg-3 hover:text-fg">Clear</Link> : null}
       </form>
@@ -212,9 +230,11 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
                       <span className="flex flex-wrap items-center gap-1.5">
                         <Link href={`/app/${slug}/leads/companies/${c.id}`} className="font-medium hover:underline">{c.name}</Link>
                         {c.hiring?.open_roles ? (
-                          <span title={`${c.hiring.open_roles}${c.hiring.more ? "+" : ""} open roles on their job board`}>
-                            <Pill tone="good">Hiring</Pill>
-                          </span>
+                          <Tooltip content={`${c.hiring.open_roles}${c.hiring.more ? "+" : ""} open roles on their job board`}>
+                            <span>
+                              <Pill tone="good">Hiring</Pill>
+                            </span>
+                          </Tooltip>
                         ) : null}
                       </span>
                       <p className="text-xs text-fg-3">{[c.category, c.city, c.domain].filter(Boolean).join(" · ")}</p>

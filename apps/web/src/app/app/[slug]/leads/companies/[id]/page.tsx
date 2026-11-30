@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { EnrichButton } from "../enrich-button";
-import { Button, Card, Pill } from "@/components/ui";
+import { Button, Card, Disclosure, Pill, Tooltip } from "@/components/ui";
 import { IconArrowUpRight, IconSpark } from "@/components/icons";
 import { workerEnabled } from "@/lib/jobs";
 import { createClient } from "@/lib/supabase/server";
@@ -141,15 +141,11 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
                       <p className="flex items-center gap-1.5 truncate text-[13px] font-medium">
                         <Link href={`/app/${slug}/leads/contacts/${p.id}`} className="hover:underline">{p.full_name ?? "Unnamed"}</Link>
                         {p.linkedin_url ? (
-                          <a
-                            href={p.linkedin_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-[11px] font-normal text-blue hover:underline"
-                            title={searchedLinkedIn(p.enrichment) ? "Found by web search: likely this person. Check before you rely on it." : undefined}
-                          >
-                            {searchedLinkedIn(p.enrichment) ? "LinkedIn (likely)" : "LinkedIn"}
-                          </a>
+                          <Tooltip content={searchedLinkedIn(p.enrichment) ? "Found by web search: likely this person. Check before you rely on it." : undefined}>
+                            <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="text-[11px] font-normal text-blue hover:underline">
+                              {searchedLinkedIn(p.enrichment) ? "LinkedIn (likely)" : "LinkedIn"}
+                            </a>
+                          </Tooltip>
                         ) : null}
                       </p>
                       <p className="truncate text-xs text-fg-3">{[p.role ?? "Role unknown", p.seniority].filter(Boolean).join(" · ")}</p>
@@ -157,13 +153,13 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
                     <div className="flex flex-col items-end gap-0.5">
                       <div className="flex items-center gap-1.5">
                         <span className="font-mono text-xs">{p.email ?? "No email yet"}</span>
-                        {badge ? <span title={badge.title}><Pill tone={badge.tone}>{badge.label}</Pill></span> : null}
+                        {badge ? <Tooltip content={badge.title}><span><Pill tone={badge.tone}>{badge.label}</Pill></span></Tooltip> : null}
                       </div>
                       <p className="text-[11px] text-fg-3">
                         {src ? `${sourceLabel(src)}${check?.confidence !== undefined ? ` · ${Math.round(check.confidence * 100)}%` : ""}` : null}
                         {check?.catch_all ? " · accepts any address" : ""}
                         {" · "}
-                        <span className={p.consent === "none" ? "text-amber" : "text-sage"} title={p.consent_source ?? undefined}>{CONSENT_LABEL[p.consent] ?? p.consent}</span>
+                        <Tooltip content={p.consent_source ?? undefined}><span className={p.consent === "none" ? "text-amber" : "text-sage"}>{CONSENT_LABEL[p.consent] ?? p.consent}</span></Tooltip>
                       </p>
                     </div>
                   </li>
@@ -174,10 +170,14 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
             <p className="px-4 py-6 text-center text-[13px] text-fg-3">No people yet. Find them on the company&apos;s own website, or add someone you know.</p>
           )}
           {canEdit ? (
-            <details className="group border-t border-line">
-              <summary className="cursor-pointer list-none px-4 py-2.5 text-[13px] font-medium text-fg-2 hover:bg-hover hover:text-fg [&::-webkit-details-marker]:hidden">+ Add person</summary>
+            <Disclosure
+              className="border-t border-line"
+              summaryClassName="rounded-none px-4 py-2.5 text-[13px] font-medium text-fg-2 hover:bg-hover hover:text-fg"
+              chevron={false}
+              summary="+ Add person"
+            >
               <div className="border-t border-line p-4"><AddPersonForm slug={slug} companyId={c.id} /></div>
-            </details>
+            </Disclosure>
           ) : null}
         </Card>
         <ScrollToHash />

@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { saveLeadSettings } from "@/app/leads-enrich-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Field, inputClass } from "@/components/ui";
+import { Button, Checkbox, Field, NumberInput, inputClass } from "@/components/ui";
 
 export type LeadSettingsValues = {
   categories: string;
@@ -31,10 +31,10 @@ export function LeadSettingsForm({ slug, values, isOwner, paidSpent }: { slug: s
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Smallest team" hint="People listed on their site.">
-          <input name="min_people" type="number" min={0} defaultValue={values.minPeople} className={inputClass} />
+          <NumberInput name="min_people" min={0} defaultValue={values.minPeople} />
         </Field>
         <Field label="Biggest team">
-          <input name="max_people" type="number" min={0} defaultValue={values.maxPeople} className={inputClass} />
+          <NumberInput name="max_people" min={0} defaultValue={values.maxPeople} />
         </Field>
       </div>
 
@@ -44,10 +44,10 @@ export function LeadSettingsForm({ slug, values, isOwner, paidSpent }: { slug: s
           Free sources always run first: the company&apos;s website, its email pattern and free email checks. A paid lookup is tried only for people still without a checked email, and never past your monthly cap. {isOwner ? "" : "Only owners can change this."}
         </p>
         <label className="flex items-center gap-2 text-[13px]">
-          <input type="checkbox" name="allow_paid_lookups" defaultChecked={values.allowPaid} /> Allow paid lookups
+          <Checkbox name="allow_paid_lookups" defaultChecked={values.allowPaid} disabled={!isOwner} /> Allow paid lookups
         </label>
         <Field label="Monthly cap (credits)" hint={`Used this month: ${paidSpent}.`}>
-          <input name="monthly_paid_cap_credits" type="number" min={0} max={100000} defaultValue={values.cap} className={`${inputClass} max-w-32`} />
+          <NumberInput name="monthly_paid_cap_credits" min={0} max={100000} defaultValue={values.cap} disabled={!isOwner} className="w-32" />
         </Field>
       </fieldset>
 
