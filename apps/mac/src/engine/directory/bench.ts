@@ -77,7 +77,13 @@ async function main() {
   rmSync(join(work, "directory"), { recursive: true, force: true });
 
   let peak = 0;
-  const mem = setInterval(() => (peak = Math.max(peak, process.memoryUsage().rss)), 100);
+  let phase = "start";
+  const phasePeak = new Map<string, number>();
+  const mem = setInterval(() => {
+    const rss = process.memoryUsage().rss;
+    peak = Math.max(peak, rss);
+    phasePeak.set(phase, Math.max(phasePeak.get(phase) ?? 0, rss));
+  }, 100);
   const pg = await openLocalPg(null, MIGRATIONS);
   await pg.db.exec(JOBS_SCHEMA);
   await pg.db.exec(LOCAL_DIRECTORY_SQL);
@@ -112,6 +118,7 @@ async function main() {
       const p = r.rows[0]?.p;
       if (!p) return;
       if (stages.at(-1)?.stage !== p.stage) stages.push({ stage: p.stage, at: Date.now() });
+      phase = p.stage === "Finishing" ? `Finishing: ${p.detail.replace(/ · .*$/, "").replace(/[\d,]+/g, "N")}` : p.stage;
       if (p.stage === "Finishing") {
         const what = p.detail.replace(/ · .*$/, "").replace(/[\d,]+/g, "N").replace(/\(N of N\)/, "");
         if (finishSteps.at(-1)?.what !== what) finishSteps.push({ what, at: Date.now() });
@@ -145,6 +152,7 @@ async function main() {
     console.log(`${label}: ${r.length} hits in ${Date.now() - t} ms`);
   }
   const timed = async <T>(label: string, fn: () => Promise<T>): Promise<T> => {
+    phase = label;
     const t = Date.now();
     const r = await fn();
     console.log(`${label}: ${((Date.now() - t) / 1000).toFixed(2)} s`);
@@ -192,6 +200,7 @@ async function main() {
   await timed("full rebuild of merged people from source + change rows (then indexes and companies)", () =>
     model.rebuild({ onProgress: (st, d) => process.env.VERBOSE && console.log(`  ${st}: ${d}`) }),
   );
+  phase = "apollo searches";
   for (const [label, body] of [
     ["apollo search: no filters + 4 facets", { ws, limit: 25, facets: ["country", "seniority", "department", "employees_band"] }],
     ["apollo search: title include + country + employees band", { ws, limit: 25, person: { titles: { include: ["sales", "growth"] }, countries: ["US"] }, company: { employees: { bands: ["51-200", "201-500"] } } }],
@@ -204,6 +213,7 @@ async function main() {
   }
   clearInterval(mem);
   console.log(`peak RSS including searches ${(peak / 1e9).toFixed(2)} GB`);
+  for (const [k, v] of phasePeak) console.log(`  peak RSS in "${k.slice(0, 90)}": ${(v / 1e9).toFixed(2)} GB`);
   const root = join(work, "directory");
   for (const d of ["people", "delta", "source", "index", "companies"]) console.log(`disk ${d}: ${(dirBytes(join(root, d)) / 1e9).toFixed(2)} GB`);
   duck.close();

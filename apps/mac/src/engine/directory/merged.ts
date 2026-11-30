@@ -691,36 +691,37 @@ export class DirectoryModel {
         await c.run("create or replace temp table m_alias (id bigint, root bigint)");
         for (let i = 0; i < alias.length; i += 5000) await c.run(`insert into m_alias values ${alias.slice(i, i + 5000).map((a) => `(${a.id}, ${a.root})`).join(", ")}`);
         await this.allFieldChanges(c, new Map(alias.map((a) => [a.id, a.root])));
-        const [{ n: srcRows }] = (await rows<{ n: number }>(c, `select count(*) as n from ${this.sourcesSql()}`)) as [{ n: number }];
-        // About 300k rows a batch, as the import's merge: the per-field aggregates hold text and don't spill well.
-        const buckets = Math.max(1, Math.ceil(srcRows / 300_000));
-        mkdirSync(work, { recursive: true });
-        const halt = () => !!opts.shouldStop?.();
-        opts.onProgress("Reading source rows", `Sorting ${srcRows.toLocaleString("en-GB")} source rows into ${buckets} batches`, 5);
-        await runWithProgress(
-          c,
-          `copy (select *, hash(g) % ${buckets} as bucket from (
-              select 'i:' || coalesce(a.root, s.person_id) as g, s.row as sk, 'row' as src, s.person_id as id, ${MERGE_FIELDS.map((f) => `s.${f}`).join(", ")}, s.tk,
-                s.region_blocked, s.extra, [s.dataset_id] as dataset_ids, null::varchar[] as other_emails, null::varchar[] as other_phones, null::bigint[] as merged_ids, null::${EMAILS_TYPE} as emails,
-                s.imported_at as created_at, s.imported_at as updated_at
-              from ${this.sourcesSql()} s left join m_alias a on a.id = s.person_id
-              union all by name select * from ${changeCandidates("m_chg")}))
-            to ${lit(join(work, "split"))} (format parquet, compression zstd, partition_by (bucket))`,
-          (q) => opts.onProgress("Reading source rows", `Sorting source rows into batches · ${Math.round(q.percent ?? 0)}%`, 5 + ((q.percent ?? 0) / 100) * 25),
-          { everyMs: opts.every ?? 500, shouldStop: halt },
-        );
-        const parts = existsSync(join(work, "split")) ? readdirSync(join(work, "split")) : [];
+        const [{ n: srcRows, hi }] = (await rows<{ n: number; hi: number | null }>(c, `select count(*) as n, max(person_id) as hi from ${this.sourcesSql()}`)) as [{ n: number; hi: number | null }];
+        // Batches of about 300k rows by id range, as the import's merge: the per-field aggregates hold text and don't spill
+        // well. Each batch reads the source files with a filter on person_id, which their row-group statistics mostly skip
+        // (ids follow the files), so nothing is split or held in memory first.
+        const batches = Math.max(1, Math.ceil(srcRows / 300_000));
+        const span = Math.max(1, Math.ceil(((hi ?? 0) + 1) / batches));
         mkdirSync(join(work, "merged"), { recursive: true });
+        const halt = () => !!opts.shouldStop?.();
         const t0 = Date.now();
-        for (let i = 0; i < parts.length; i++) {
+        opts.onProgress("Merging records", `${srcRows.toLocaleString("en-GB")} source rows in ${batches} batches`, 5);
+        for (let i = 0; i < batches; i++) {
           if (halt()) throw new Error("Stopped by staff.");
+          const lo = i * span;
+          const top = (i + 1) * span - 1;
+          const root = "coalesce(a.root, s.person_id)";
           await c.run(
-            `copy (${mergedPeopleSql(mergeGroupSql(`(select * from read_parquet(${lit(join(work, "split", parts[i]!, "*.parquet"))}, hive_partitioning = false))`))})
-             to ${lit(join(work, "merged", `m-${i}.parquet`))} (format parquet, compression zstd)`,
+            `copy (${mergedPeopleSql(
+              mergeGroupSql(`(
+                select 'i:' || ${root} as g, s.row as sk, 'row' as src, s.person_id as id, ${MERGE_FIELDS.map((f) => `s.${f}`).join(", ")}, s.tk,
+                  s.region_blocked, s.extra, [s.dataset_id] as dataset_ids, null::varchar[] as other_emails, null::varchar[] as other_phones, null::bigint[] as merged_ids,
+                  null::${EMAILS_TYPE} as emails, s.imported_at as created_at, s.imported_at as updated_at
+                from ${this.sourcesSql()} s left join m_alias a on a.id = s.person_id
+                where (s.person_id between ${lo} and ${top} or s.person_id in (select id from m_alias where root between ${lo} and ${top})) and ${root} between ${lo} and ${top}
+                union all by name
+                select * from ${changeCandidates(`(select * from m_chg where try_cast(substr(g, 3) as bigint) between ${lo} and ${top})`)})`),
+            )}) to ${lit(join(work, "merged", `m-${i}.parquet`))} (format parquet, compression zstd)`,
           );
-          const left = ((Date.now() - t0) / (i + 1)) * (parts.length - i - 1);
-          opts.onProgress("Merging records", `Batch ${i + 1} of ${parts.length}${left > 1000 ? ` · about ${Math.ceil(left / 1000)} s left` : ""}`, 30 + ((i + 1) / parts.length) * 35);
+          const left = ((Date.now() - t0) / (i + 1)) * (batches - i - 1);
+          opts.onProgress("Merging records", `Batch ${i + 1} of ${batches}${left > 1000 ? ` · about ${Math.ceil(left / 1000)} s left` : ""}`, 5 + ((i + 1) / batches) * 60);
         }
+        const parts = readdirSync(join(work, "merged"));
         const dir = this.store.nextVersionDir();
         opts.onProgress("Writing Parquet", "Writing the merged people, split by country", 66);
         const merged = parts.length
