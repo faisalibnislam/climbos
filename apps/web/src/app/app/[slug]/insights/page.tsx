@@ -1,26 +1,29 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Suspense, type ReactNode } from "react";
+import { after } from "next/server";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { analyseFeedback, plainSummary, SEGMENTS, type FeedbackAnalysis, type Segment } from "@climbos/insights";
+import { plainSummary, SEGMENTS, type Segment, type Theme } from "@climbos/insights";
 import { deleteFeedback } from "@/app/insights-actions";
-import { ButtonLink, Card, Disclosure, EmptyState, Eyebrow, Pill, Tooltip, segmentActiveClass, segmentItemClass, segmentListClass } from "@/components/ui";
+import { Banner, ButtonLink, Card, DataTable, Disclosure, EmptyState, PageBody, PageHeader, PageSkeleton, Pill, Section, SegmentedLinks, Stat, StatGrid, Tooltip } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
+import { ChartLegend, CHART, Sparkline, StackedBarChart } from "@/components/charts";
 import { IconArrowRight, IconChat, IconCoins, IconTrend, IconUsers, IconX } from "@/components/icons";
 import { ANALYSIS_ROWS, isFeedbackSource, monthLabel, percent, sentimentScore, sentimentTone, SOURCE_LABELS, type CustomerSnapshot } from "@/lib/insights";
+import { buildFeedbackSnapshot, needsRefresh, type FeedbackSnapshot } from "@/lib/feedback-snapshot";
+import { loadAnalysedRows, readFeedbackSnapshot, refreshFeedbackSnapshot, saveFeedbackSnapshot } from "@/lib/feedback-snapshot-store";
 import { formatMoney, isCommerceProvider, isoDay, PROVIDER_LABELS } from "@/lib/money";
+import { formatDateTime } from "@/lib/format";
 import type { ThemesOutput } from "@/app/ai-actions";
 import { aiStatus, fingerprint, latestRun } from "@/lib/ai";
 import { createClient } from "@/lib/supabase/server";
-import { selectAll } from "@/lib/supabase/paginate";
+import { must } from "@/lib/supabase/must";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { AiButton } from "../ai-button";
 import { commerceAvailability } from "@/lib/commerce-connect";
 import { StoreComingSoon } from "@/components/store-coming-soon";
-import { PageHeader, PageSkeleton } from "../page-header";
-import { SentimentBars, Sparkline } from "./charts";
 import { BuildSegmentsForm, FeedbackInput } from "./forms";
 import { LivoformCard } from "../polish-cards";
+import { RefreshSoon } from "./refresh-soon";
 
 export const metadata: Metadata = { title: "Customer insights" };
 // Building segments pulls up to a year of orders from the store.
@@ -30,7 +33,7 @@ type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: 
 
 export default function Insights(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton tiles={4} />}>
       <InsightsContent {...props} />
     </Suspense>
   );
@@ -53,253 +56,273 @@ async function InsightsContent({ params, searchParams }: Props) {
     <>
       <PageHeader
         title="Customer insights"
-        subtitle="Themes and sentiment from what customers tell you, and segments from how they buy."
+        description="What customers say about you, and how they buy."
         actions={
-          <nav aria-label="View" className={segmentListClass}>
-            {TABS.map((t) => (
-              <Link
-                key={t.id}
-                href={`/app/${slug}/insights${t.id === "feedback" ? "" : `?tab=${t.id}`}`}
-                aria-current={t.id === tab ? "page" : undefined}
-                className={`${segmentItemClass} ${t.id === tab ? segmentActiveClass : ""}`}
-              >
-                {t.label}
-              </Link>
-            ))}
-          </nav>
+          <SegmentedLinks
+            aria-label="View"
+            items={TABS.map((t) => ({ href: `/app/${slug}/insights${t.id === "feedback" ? "" : `?tab=${t.id}`}`, label: t.label, active: t.id === tab }))}
+          />
         }
       />
-      <div className="flex flex-col gap-6 p-6">
-        {tab === "feedback" ? <LivoformCard slug={slug} workspaceId={ws.id} canEdit={canEdit} back="insights" notice={sp.livoform} /> : null}
-        {tab === "feedback" ? <FeedbackView slug={slug} workspaceId={ws.id} canEdit={canEdit} /> : <CustomersView slug={slug} workspaceId={ws.id} canEdit={canEdit} />}
-      </div>
+      <PageBody width="dashboard">
+        {tab === "feedback" ? (
+          <FeedbackView slug={slug} workspaceId={ws.id} canEdit={canEdit} livoform={sp.livoform} />
+        ) : (
+          <CustomersView slug={slug} workspaceId={ws.id} canEdit={canEdit} />
+        )}
+      </PageBody>
     </>
   );
 }
 
 type FeedbackRow = { id: string; source: string; author: string | null; rating: number | string | null; text: string; created_at: string; sentiment: number | string | null; themes: string[] };
 
-async function FeedbackView({ slug, workspaceId, canEdit }: { slug: string; workspaceId: string; canEdit: boolean }) {
+const LATEST = 25;
+
+async function FeedbackView({ slug, workspaceId, canEdit, livoform }: { slug: string; workspaceId: string; canEdit: boolean; livoform?: string }) {
   const supabase = await createClient();
   const now = new Date();
   const today = isoDay(now);
-  const from = `${isoDay(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1)))}T00:00:00Z`;
-  // Paged: a single request stops at the API's 1,000-row cap.
-  const rows = (await selectAll(
-    (start, end) =>
-      supabase
-        .from("feedback")
-        .select("id, source, author, rating, text, created_at, sentiment, themes")
-        .eq("workspace_id", workspaceId)
-        .gte("created_at", from)
-        .order("created_at", { ascending: false })
-        .order("id")
-        .range(start, end),
-    { max: ANALYSIS_ROWS },
-  )) as FeedbackRow[];
-  const analysis = analyseFeedback(
-    rows.map((r) => ({ id: r.id, text: r.text, rating: r.rating === null ? null : Number(r.rating), createdAt: r.created_at, source: r.source })),
-    { range: { from, to: now.toISOString() } },
-  );
-  const themeLabel = new Map(analysis.themes.map((t) => [t.key, t.label]));
+  // One round: the saved analysis, the newest rows to list, and (for editors) AI access.
+  const [saved, latest, ai] = await Promise.all([
+    readFeedbackSnapshot(supabase, workspaceId),
+    supabase
+      .from("feedback")
+      .select("id, source, author, rating, text, created_at, sentiment, themes", { count: "exact" })
+      .eq("workspace_id", workspaceId)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .limit(LATEST),
+    canEdit ? aiStatus(supabase, workspaceId) : null,
+  ]);
+  const rows = must(latest, "latest feedback") as FeedbackRow[];
+  const total = latest.count ?? rows.length;
 
-  const forms = canEdit ? (
-    <Card className="p-4">
-      <FeedbackInput slug={slug} today={today} />
-    </Card>
+  const input = canEdit ? (
+    <>
+      <Card className="p-4">
+        <FeedbackInput slug={slug} today={today} />
+      </Card>
+      <LivoformCard slug={slug} workspaceId={workspaceId} canEdit={canEdit} back="insights" notice={livoform} />
+    </>
   ) : null;
 
   if (!rows.length) {
     return (
       <>
-        {forms}
-        <EmptyState
-          icon={<IconChat />}
-          title="No feedback yet"
-          body={canEdit
-            ? "Add what customers say, or paste a CSV of reviews, survey answers or support tickets. climbOS finds the themes, how people feel about each and what's coming up more often, without sending anything to an AI."
-            : "Owners and editors can add reviews, survey answers and support messages here. climbOS then shows the themes and how customers feel about each."}
-        />
+        {input}
+        <Card>
+          <EmptyState
+            icon={<IconChat />}
+            title="No feedback yet"
+            body={canEdit ? "Add a review or import a file above. climbOS then finds the themes and how people feel about each." : "Once an owner or editor adds feedback, the themes and how customers feel about each show here."}
+          />
+        </Card>
       </>
     );
   }
 
-  const s = analysis.sentiment;
-  const summary = plainSummary(analysis.themes, { total: s.count, averageSentiment: s.average, rising: analysis.rising });
-  const capped = rows.length >= ANALYSIS_ROWS;
+  // The saved analysis; built here only when there is none yet (and saved after the response).
+  let snapshot: FeedbackSnapshot;
+  let analysed: number;
+  let print: string | null;
+  let fresh: Map<string, { sentiment: number; themes: string[] }> | null = null;
+  if (saved) {
+    snapshot = saved.data;
+    analysed = saved.rows;
+    print = saved.fingerprint;
+    if (canEdit && needsRefresh(saved, now.getTime())) after(() => refreshFeedbackSnapshot(supabase, workspaceId).catch((e: unknown) => console.error("[insights] snapshot refresh failed", e instanceof Error ? e.message : e)));
+  } else {
+    const all = await loadAnalysedRows(supabase, workspaceId, now);
+    const built = buildFeedbackSnapshot(all, now);
+    snapshot = built.snapshot;
+    analysed = all.length;
+    print = all.length ? fingerprint(built.ids) : null;
+    fresh = new Map(built.items.map((i) => [i.id, i]));
+    if (canEdit) after(() => saveFeedbackSnapshot(supabase, workspaceId, all, now, built).then(() => undefined).catch((e: unknown) => console.error("[insights] snapshot save failed", e instanceof Error ? e.message : e)));
+  }
+  const updating = !!saved?.stale;
+  const themeLabel = new Map(snapshot.themes.map((t) => [t.key, t.label]));
+  const s = snapshot.sentiment;
+  const summary = plainSummary(snapshot.themes, { total: s.count, averageSentiment: s.average, rising: snapshot.rising });
   // An AI summary is shown only while the feedback it was written from is unchanged.
-  const [ai, aiSummary] = await Promise.all([
-    canEdit ? aiStatus(supabase, workspaceId) : null,
-    analysis.themes.length ? latestRun<ThemesOutput>(supabase, workspaceId, "insights_themes", fingerprint(rows.map((r) => r.id))) : null,
-  ]);
+  const aiSummary = snapshot.themes.length && print ? await latestRun<ThemesOutput>(supabase, workspaceId, "insights_themes", print) : null;
 
   return (
     <>
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Feedback, last 12 months" value={s.count.toLocaleString("en-GB")} note={capped ? `Newest ${ANALYSIS_ROWS.toLocaleString("en-GB")} analysed` : undefined} />
-        <Stat label="Average sentiment" value={sentimentScore(s.average)} note="From −100 (all negative) to +100" tone={sentimentTone(s.average)} />
-        <Stat label="Positive" value={percent(s.count ? s.positive / s.count : null)} note={`${s.positive.toLocaleString("en-GB")} pieces`} />
-        <Stat label="Negative" value={percent(s.count ? s.negative / s.count : null)} note={`${s.negative.toLocaleString("en-GB")} pieces`} />
-      </section>
-
-      {summary || aiSummary ? (
-        <Card className="flex flex-col gap-1.5 p-4">
-          <Eyebrow>In short</Eyebrow>
-          <p className="text-[13px] leading-relaxed">{aiSummary?.output.text ?? summary}</p>
-          {aiSummary ? <p className="text-[11px] text-fg-2">Summarised by AI from the themes below. Only their numbers are used.</p> : null}
-          {ai && analysis.themes.length && !aiSummary ? (
-            <div className="pt-1"><AiButton slug={slug} feature="insights_themes" mode={ai.access.kind} pendingLabel="Summarising…" /></div>
-          ) : null}
-        </Card>
+      {updating ? (
+        <Banner tone="info">
+          Updating the themes with your latest feedback.
+          <RefreshSoon />
+        </Banner>
       ) : null}
 
-      <Card className="flex flex-col gap-3 p-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-[13px] font-medium">Sentiment by month</h2>
-          <span className="flex items-center gap-3 text-xs text-fg-2">
-            <Legend colour="var(--leaf)">Positive</Legend>
-            <Legend colour="color-mix(in oklab, var(--fg-3) 35%, transparent)">Neutral</Legend>
-            <Legend colour="color-mix(in oklab, var(--red) 75%, transparent)">Negative</Legend>
-          </span>
-        </div>
-        <SentimentBars points={analysis.bySentiment} />
-      </Card>
+      <StatGrid count={4}>
+        <Stat label="Feedback, last 12 months" value={s.count.toLocaleString("en-GB")} />
+        <Stat
+          label="Average feeling"
+          value={sentimentScore(s.average)}
+          delta={{ label: sentimentTone(s.average) === "good" ? "Mostly positive" : sentimentTone(s.average) === "bad" ? "Mostly negative" : "Mixed", tone: sentimentTone(s.average) }}
+        />
+        <Stat label="Positive" value={percent(s.count ? s.positive / s.count : null)} />
+        <Stat label="Negative" value={percent(s.count ? s.negative / s.count : null)} />
+      </StatGrid>
+      {analysed >= ANALYSIS_ROWS ? <p className="-mt-3 text-meta text-fg-2">Worked out from the newest {ANALYSIS_ROWS.toLocaleString("en-GB")} pieces.</p> : null}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <section className="flex flex-col gap-3">
-          <Eyebrow>Top themes · with what customers said</Eyebrow>
-          {analysis.themes.length ? (
+      {summary || aiSummary ? (
+        <Section card title="In short">
+          <p className="max-w-prose text-body">{aiSummary?.output.text ?? summary}</p>
+          {aiSummary ? <p className="text-meta text-fg-2">Summarised by AI from the themes below, using only their numbers.</p> : null}
+          {ai && snapshot.themes.length && !aiSummary ? <AiButton slug={slug} feature="insights_themes" mode={ai.access.kind} pendingLabel="Summarising…" /> : null}
+        </Section>
+      ) : null}
+
+      <Section
+        card
+        title="Feeling by month"
+        actions={
+          <ChartLegend
+            items={[
+              { label: "Positive", colour: CHART.good, kind: "box" },
+              { label: "Neutral", colour: CHART.neutral, kind: "box" },
+              { label: "Negative", colour: CHART.bad, kind: "box" },
+            ]}
+          />
+        }
+      >
+        <StackedBarChart
+          label="Feedback by month, split by feeling"
+          periods={snapshot.bySentiment.map((p) => p.period)}
+          series={[
+            { name: "Negative", colour: CHART.bad, values: snapshot.bySentiment.map((p) => p.negative) },
+            { name: "Neutral", colour: CHART.neutral, values: snapshot.bySentiment.map((p) => p.neutral) },
+            { name: "Positive", colour: CHART.good, values: snapshot.bySentiment.map((p) => p.positive) },
+          ]}
+          totalName="All feedback"
+          empty="No feedback in the last 12 months."
+        />
+      </Section>
+
+      <div className="grid gap-section xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <Section title="Top themes" description="With what customers said about each.">
+          {snapshot.themes.length ? (
             <div className="grid gap-3 lg:grid-cols-2">
-              {analysis.themes.map((t) => (
-                <ThemeCard key={t.key} theme={t} trend={analysis.trend[t.key]?.map((p) => p.count) ?? []} />
+              {snapshot.themes.map((t) => (
+                <ThemeCard key={t.key} theme={t} trend={snapshot.trend[t.key]?.map((p) => p.count) ?? []} />
               ))}
             </div>
           ) : (
             <Card className="p-4">
-              <p className="text-[13px] text-fg-2">No theme comes up in two or more pieces of feedback yet. Themes appear once customers mention the same thing more than once.</p>
+              <p className="text-ui text-fg-2">Themes show once customers mention the same thing more than once.</p>
             </Card>
           )}
-        </section>
+        </Section>
 
-        <section className="flex flex-col gap-3">
-          <Eyebrow>Coming up more often · last 30 days vs the 90 before</Eyebrow>
-          <Card className="flex flex-col divide-y divide-line">
-            {analysis.rising.length ? (
-              analysis.rising.map((r) => (
-                <div key={r.key} className="flex items-center gap-3 p-3">
-                  <span className="grid size-7 shrink-0 place-items-center rounded-md border border-line bg-surface-2 text-fg-3"><IconTrend /></span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-medium">{r.label}</p>
-                    <p className="text-xs text-fg-2">
-                      {r.recent} recent mention{r.recent === 1 ? "" : "s"} ({percent(r.recentShare)}){r.isNew ? ", none before" : `, was ${percent(r.baselineShare)}`}
-                    </p>
+        <div className="flex flex-col gap-section">
+          <Section title="Coming up more often" description="Last 30 days against the 90 before.">
+            <Card className="flex flex-col divide-y divide-line">
+              {snapshot.rising.length ? (
+                snapshot.rising.map((r) => (
+                  <div key={r.key} className="flex items-center gap-3 px-4 py-3">
+                    <span className="grid size-7 shrink-0 place-items-center rounded-control border border-line bg-surface-2 text-fg-3"><IconTrend /></span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-ui font-medium">{r.label}</p>
+                      <p className="text-meta text-fg-2">
+                        {r.recent} recent mention{r.recent === 1 ? "" : "s"} ({percent(r.recentShare)}){r.isNew ? ", none before" : `, was ${percent(r.baselineShare)}`}
+                      </p>
+                    </div>
+                    <Pill tone={r.isNew ? "info" : "warn"}>{r.isNew ? "New" : `${r.lift.toFixed(1)}×`}</Pill>
                   </div>
-                  <Pill tone={r.isNew ? "info" : "warn"}>{r.isNew ? "New" : `${r.lift.toFixed(1)}×`}</Pill>
-                </div>
-              ))
-            ) : (
-              <p className="p-4 text-xs text-fg-2">Nothing stands out as rising. A topic shows here when it has 2+ mentions in the last 30 days and comes up at least 1.5 times as often as before.</p>
-            )}
-          </Card>
+                ))
+              ) : (
+                <p className="px-4 py-3 text-ui text-fg-2">Nothing stands out as rising right now.</p>
+              )}
+            </Card>
+          </Section>
 
-          <Card className="flex flex-col gap-2 p-4">
-            <h3 className="text-[13px] font-medium">How this is worked out</h3>
-            <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-fg-2">
-              <li>Sentiment uses the AFINN-165 word list plus a few shop and service words, flips words after “not” or “never”, and blends in star ratings. It reads English; sarcasm and other languages will be missed.</li>
-              <li>Themes are phrases that come up in two or more pieces of feedback, ranked by TF-IDF. Each theme’s sentiment comes from the sentences that mention it.</li>
-              <li>Nothing is sent to an AI service.</li>
+          <Disclosure summary={<span className="text-ui font-medium">How this is worked out</span>} className="rounded-card border border-line p-4" panelClassName="pt-2">
+            <ul className="flex list-disc flex-col gap-1 pl-4 text-meta text-fg-2">
+              <li>Feelings come from a word list (AFINN-165 plus shop and service words), flip after “not” or “never”, and blend in star ratings. It reads English; sarcasm and other languages will be missed.</li>
+              <li>Themes are phrases in two or more pieces of feedback, ranked by how distinctive they are. A theme’s feeling comes from the sentences that mention it.</li>
+              <li>A topic counts as rising with 2 or more mentions in the last 30 days, at 1.5 times its earlier share or more.</li>
+              <li>Nothing is sent to an AI service unless you ask for a summary.</li>
             </ul>
-          </Card>
-        </section>
+          </Disclosure>
+        </div>
       </div>
 
-      {forms}
+      {input}
 
-      <section className="flex flex-col gap-3">
-        <Eyebrow>Latest feedback</Eyebrow>
+      <Section title="Latest feedback" description={total > LATEST ? `The newest ${LATEST} of ${total.toLocaleString("en-GB")}.` : undefined}>
         <Card className="flex flex-col divide-y divide-line">
-          {rows.slice(0, 25).map((r) => {
-            const item = analysis.items.find((i) => i.id === r.id);
+          {rows.map((r) => {
+            const item = fresh?.get(r.id);
             const value = item?.sentiment ?? (r.sentiment === null ? null : Number(r.sentiment));
+            const themes = item?.themes ?? r.themes;
             return (
-              <div key={r.id} className="flex items-start gap-3 p-3 hover:bg-hover">
-                <div className="min-w-0 flex-1">
-                  <p className="whitespace-pre-line text-[13px]">{r.text.length > 600 ? `${r.text.slice(0, 599)}…` : r.text}</p>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-fg-2">
+              <div key={r.id} className="flex items-start gap-3 px-4 py-3">
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <p className="whitespace-pre-line text-ui [overflow-wrap:anywhere]">{r.text.length > 600 ? `${r.text.slice(0, 599)}…` : r.text}</p>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-fg-2">
                     <Pill tone={sentimentTone(value)}>{sentimentScore(value)}</Pill>
                     <span>{isFeedbackSource(r.source) ? SOURCE_LABELS[r.source] : r.source}</span>
-                    {r.rating !== null ? <span>· {Number(r.rating)}★</span> : null}
-                    {r.author ? <span>· {r.author}</span> : null}
-                    <span>· {new Date(r.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}</span>
-                    {(item?.themes ?? []).map((k) => <Pill key={k}>{themeLabel.get(k) ?? k}</Pill>)}
+                    {r.rating !== null ? <span>{Number(r.rating)} of 5 stars</span> : null}
+                    {r.author ? <span>{r.author}</span> : null}
+                    <span>{new Date(r.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}</span>
+                    {themes.map((k) => (themeLabel.has(k) ? <Pill key={k}>{themeLabel.get(k)}</Pill> : null))}
                   </div>
                 </div>
                 {canEdit ? (
                   <form action={deleteFeedback}>
                     <input type="hidden" name="slug" value={slug} />
                     <input type="hidden" name="id" value={r.id} />
-                    <SubmitButton variant="ghost" size="sm" aria-label="Delete this feedback" title="Delete" icon={<IconX />} />
+                    <Tooltip content="Delete">
+                      <SubmitButton variant="ghost" size="sm" aria-label="Delete this feedback" icon={<IconX />} />
+                    </Tooltip>
                   </form>
                 ) : null}
               </div>
             );
           })}
-          {rows.length > 25 ? <p className="p-3 text-xs text-fg-2">Showing the newest 25 of {rows.length.toLocaleString("en-GB")}.</p> : null}
         </Card>
-      </section>
+      </Section>
     </>
   );
 }
 
-function Stat({ label, value, note, tone }: { label: string; value: string; note?: string; tone?: "good" | "bad" | "neutral" }) {
+function ThemeCard({ theme: t, trend }: { theme: Theme; trend: number[] }) {
   return (
-    <Card interactive className="flex flex-col gap-2 p-4">
-      <span className="text-xs text-fg-2">{label}</span>
-      <span className={`figure text-[26px] leading-none ${tone === "good" ? "text-sage" : tone === "bad" ? "text-red" : ""}`}>{value}</span>
-      {note ? <p className="text-xs text-fg-2">{note}</p> : null}
-    </Card>
-  );
-}
-
-function Legend({ colour, children }: { colour: string; children: ReactNode }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <span className="size-2 rounded-xs" style={{ background: colour }} />
-      {children}
-    </span>
-  );
-}
-
-function ThemeCard({ theme: t, trend }: { theme: FeedbackAnalysis["themes"][number]; trend: number[] }) {
-  return (
-    <Card interactive className="flex flex-col gap-3 p-4">
+    <Card className="flex flex-col gap-3 p-4">
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="truncate text-[15px] first-letter:uppercase">{t.label}</h3>
-          <p className="text-xs text-fg-2">
-            {t.count} mention{t.count === 1 ? "" : "s"} · {percent(t.share)} of feedback · {t.positive} positive, {t.negative} negative
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h3 className="truncate text-section-title first-letter:uppercase">{t.label}</h3>
+          <p className="text-meta text-fg-2">
+            {t.count} mention{t.count === 1 ? "" : "s"}, {percent(t.share)} of feedback
+          </p>
+          <p className="text-meta text-fg-2">
+            {t.positive} positive, {t.negative} negative
           </p>
         </div>
         <Pill tone={sentimentTone(t.sentiment)}>{sentimentScore(t.sentiment)}</Pill>
       </div>
       <div className="flex h-1.5 overflow-hidden rounded-full bg-hover" aria-hidden="true">
-        <span className="bg-leaf" style={{ width: `${(t.positive / t.count) * 100}%` }} />
-        <span className="bg-red opacity-75" style={{ width: `${(t.negative / t.count) * 100}%`, marginLeft: "auto" }} />
+        <span style={{ width: `${(t.positive / t.count) * 100}%`, background: CHART.good }} />
+        <span style={{ width: `${(t.negative / t.count) * 100}%`, marginLeft: "auto", background: CHART.bad }} />
       </div>
       <ul className="flex flex-col gap-2">
         {t.quotes.map((q) => (
-          <li key={q.id} className="border-l-2 pl-2.5 text-[13px] text-fg-2" style={{ borderColor: q.sentiment >= 0.05 ? "var(--leaf)" : q.sentiment <= -0.05 ? "var(--red)" : "var(--line-3)" }}>
+          <li key={q.id} className="border-l-2 pl-2.5 text-ui text-fg-2" style={{ borderColor: q.sentiment >= 0.05 ? CHART.good : q.sentiment <= -0.05 ? CHART.bad : "var(--line-3)" }}>
             “{q.text}”
-            <span className="block text-xs text-fg-2">
-              {q.source && isFeedbackSource(q.source) ? SOURCE_LABELS[q.source] : "Feedback"} · {new Date(q.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}
+            <span className="block text-meta text-fg-2">
+              {q.source && isFeedbackSource(q.source) ? SOURCE_LABELS[q.source] : "Feedback"}, {new Date(q.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}
             </span>
           </li>
         ))}
       </ul>
       {trend.length > 1 ? (
-        <div className="flex items-center justify-between gap-2 text-xs text-fg-2">
-          <span>Mentions per month</span>
-          <Sparkline values={trend} label={`Mentions of ${t.label} per month: ${trend.join(", ")}`} />
+        <div className="flex items-center justify-between gap-2 text-meta text-fg-2">
+          <span>Mentions a month</span>
+          <Sparkline values={trend} label={`Mentions of ${t.label} a month: ${trend.join(", ")}`} className="h-6 w-24 shrink-0" />
         </div>
       ) : null}
     </Card>
@@ -310,24 +333,26 @@ type SnapshotRow = { connection_id: string; computed_at: string; data: CustomerS
 
 async function CustomersView({ slug, workspaceId, canEdit }: { slug: string; workspaceId: string; canEdit: boolean }) {
   const supabase = await createClient();
-  const [{ data: conns }, { data: snaps }] = await Promise.all([
+  const [connsRes, snapsRes] = await Promise.all([
     supabase.from("connections").select("id, provider, account_label, status").eq("workspace_id", workspaceId).order("created_at"),
     supabase.from("customer_snapshots").select("connection_id, computed_at, data").eq("workspace_id", workspaceId),
   ]);
-  const stores = (conns ?? []).filter((c) => isCommerceProvider(c.provider));
+  const stores = (must(connsRes, "connections") ?? []).filter((c) => isCommerceProvider(c.provider));
   if (!stores.length) {
     const avail = commerceAvailability();
     if (!avail.shopify && !avail.woocommerce && !avail.stripe) return <StoreComingSoon />;
     return (
-      <EmptyState
-        icon={<IconUsers />}
-        title="Customer segments need a store"
-        body="Customer groups and repeat buying are worked out from orders, so they need your store or payments connected. Connect it on Money, then come back here."
-        action={<ButtonLink href={`/app/${slug}/money`} variant="secondary">Go to Money <IconArrowRight /></ButtonLink>}
-      />
+      <Card>
+        <EmptyState
+          icon={<IconUsers />}
+          title="Customer groups need your store"
+          body="Groups and repeat buying come from your orders. Connect your store or payments on Money first."
+          action={<ButtonLink href={`/app/${slug}/money`}>Connect on Money <IconArrowRight /></ButtonLink>}
+        />
+      </Card>
     );
   }
-  const bySnap = new Map(((snaps ?? []) as SnapshotRow[]).map((s) => [s.connection_id, s]));
+  const bySnap = new Map(((must(snapsRes, "customer snapshots") ?? []) as SnapshotRow[]).map((s) => [s.connection_id, s]));
 
   return (
     <>
@@ -335,18 +360,18 @@ async function CustomersView({ slug, workspaceId, canEdit }: { slug: string; wor
         const snap = bySnap.get(c.id);
         const name = PROVIDER_LABELS[c.provider as keyof typeof PROVIDER_LABELS];
         return (
-          <section key={c.id} className="flex flex-col gap-4">
-            <Card className="flex flex-wrap items-center gap-4 p-4">
-              <span className="grid size-9 place-items-center rounded-md border border-line bg-surface-2"><IconCoins /></span>
-              <div className="min-w-0 flex-1">
-                <p className="text-[13px] font-medium">{name} · {c.account_label}</p>
-                <p className="text-xs text-fg-2">
+          <section key={c.id} className="flex flex-col gap-section">
+            <Card className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
+              <span className="grid size-9 shrink-0 place-items-center rounded-control border border-line bg-surface-2 text-fg-3"><IconCoins /></span>
+              <div className="min-w-0 flex-1 basis-56">
+                <p className="text-ui font-medium">{name}, {c.account_label}</p>
+                <p className="text-meta text-fg-2">
                   {snap
-                    ? `Built ${new Date(snap.computed_at).toLocaleString("en-GB", { timeZone: "UTC" })} UTC from ${snap.data.orders.toLocaleString("en-GB")} orders and ${snap.data.customers.toLocaleString("en-GB")} customers${snap.data.currency ? ` · ${snap.data.currency}` : ""}`
-                    : "No segments yet. Building them reads the last 12 months of orders, read-only; the orders aren't stored."}
+                    ? `Built ${formatDateTime(snap.computed_at)} from ${snap.data.orders.toLocaleString("en-GB")} orders and ${snap.data.customers.toLocaleString("en-GB")} customers.`
+                    : "Reads the last 12 months of orders. The orders themselves aren't kept."}
                 </p>
               </div>
-              {canEdit ? <BuildSegmentsForm slug={slug} id={c.id} rebuild={!!snap} /> : <p className="text-xs text-fg-2">Only owners and editors can build segments.</p>}
+              {canEdit ? <BuildSegmentsForm slug={slug} id={c.id} rebuild={!!snap} /> : <p className="text-meta text-fg-2">Owners and editors can build groups.</p>}
             </Card>
             {snap ? <Snapshot s={snap.data} /> : null}
           </section>
@@ -361,97 +386,104 @@ function Snapshot({ s }: { s: CustomerSnapshot }) {
   const segments = s.segments.filter((x) => x.customers > 0);
   if (!s.customers) {
     return (
-      <EmptyState icon={<IconUsers />} title="No customers to segment" body="No paid orders from known customers in the last 12 months. Guest orders without an email or customer id can't be grouped." />
+      <Card>
+        <EmptyState icon={<IconUsers />} title="No customers to group" body="No paid orders from known customers in the last 12 months. Guest orders without an email can't be grouped." />
+      </Card>
     );
   }
   const champions = s.segments.find((x) => x.segment === "champions");
   const atRisk = s.segments.filter((x) => x.segment === "at_risk" || x.segment === "cant_lose").reduce((t, x) => t + x.customers, 0);
   const notes = [
-    "climbOS reads 12 months of orders, so a customer whose earlier orders are older than that counts as new, and their first month here is the cohort they're in.",
-    "Scores: recency and spend are ranked into fifths of your customers; frequency is 1, 2, 3, 4–5 or 6+ orders. Segments combine recency with the average of frequency and spend.",
+    "climbOS reads 12 months of orders, so a customer whose earlier orders are older than that counts as new, and their first month here is their group.",
+    "Recency and spend are ranked into fifths of your customers; frequency is 1, 2, 3, 4 to 5, or 6 or more orders. Groups combine recency with the average of frequency and spend.",
     "Spend is order totals without tax, less refunds. Pending, cancelled and fully refunded orders don't count.",
-    s.customers < 20 ? "With under 20 customers the fifths are coarse, so treat the segments as a rough guide." : "",
-    s.partial ? "The store is large, so this snapshot only read part of the year's orders." : "",
-    s.skipped.currency ? `${s.skipped.currency.toLocaleString("en-GB")} orders in other currencies are left out; only ${s.currency ?? "the main currency"} is counted.` : "",
+    s.customers < 20 ? "With under 20 customers the fifths are coarse, so treat the groups as a rough guide." : "",
+    s.partial ? "The store is large, so this read only part of the year's orders." : "",
+    s.skipped.currency ? `${s.skipped.currency.toLocaleString("en-GB")} orders in other currencies are left out; only ${s.currency ?? "the main currency"} counts.` : "",
     s.skipped.anonymous ? `${s.skipped.anonymous.toLocaleString("en-GB")} guest orders had no email or customer id and are left out.` : "",
   ].filter(Boolean);
 
   return (
     <>
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Customers, last 12 months" value={s.customers.toLocaleString("en-GB")} note={`${s.orders.toLocaleString("en-GB")} orders`} />
+      <StatGrid count={4}>
+        <Stat label="Customers, last 12 months" value={s.customers.toLocaleString("en-GB")} />
         <Stat label="Bought more than once" value={percent(s.repeatRate)} />
-        <Stat label="Champions" value={(champions?.customers ?? 0).toLocaleString("en-GB")} note={champions?.customers ? `${percent(champions.revenueShare)} of spend` : undefined} tone="good" />
-        <Stat label="At risk or can't lose" value={atRisk.toLocaleString("en-GB")} note="Good customers gone quiet" tone={atRisk ? "bad" : "neutral"} />
-      </section>
+        <Stat label="Champions" value={(champions?.customers ?? 0).toLocaleString("en-GB")} delta={champions?.customers ? { label: `${percent(champions.revenueShare)} of spend`, tone: "good" } : undefined} />
+        <Stat label="At risk or can't lose" value={atRisk.toLocaleString("en-GB")} delta={atRisk ? { label: "Gone quiet", tone: "bad" } : undefined} />
+      </StatGrid>
 
-      <Card className="flex flex-col p-4">
-        <h2 className="mb-2 text-[13px] font-medium">Segments</h2>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left text-xs">
-            <thead className="text-fg-3">
-              <tr>
-                {["Segment", "Customers", "Share", "Spend", "Share of spend", "Orders each", "Days since order"].map((h, i) => (
-                  <th key={h} className={`pb-1.5 font-normal ${i ? "text-right" : ""}`}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {segments.map((x) => (
-                <tr key={x.segment} className="border-t border-line align-top hover:bg-hover">
-                  <td className="py-2 pr-3">
-                    <p className="text-[13px] font-medium">{SEGMENTS[x.segment].label}</p>
-                    <p className="text-fg-2">{SEGMENTS[x.segment].description} {SEGMENTS[x.segment].action}</p>
-                  </td>
-                  <td className="figure py-2 text-right">{x.customers.toLocaleString("en-GB")}</td>
-                  <td className="figure py-2 text-right">{percent(x.share)}</td>
-                  <td className="figure py-2 text-right">{money(x.revenue)}</td>
-                  <td className="figure py-2 text-right">{percent(x.revenueShare)}</td>
-                  <td className="figure py-2 text-right">{x.averageOrders.toFixed(1)}</td>
-                  <td className="figure py-2 text-right">{Math.round(x.averageRecencyDays)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+      <Section title="Groups">
+        <DataTable
+          caption="Customer groups"
+          rows={segments}
+          rowKey={(x) => x.segment}
+          columns={[
+            {
+              key: "segment",
+              header: "Group",
+              cell: (x) => (
+                <span className="flex flex-col gap-0.5">
+                  <span className="font-medium">{SEGMENTS[x.segment].label}</span>
+                  <span className="text-meta text-fg-2">{SEGMENTS[x.segment].description} {SEGMENTS[x.segment].action}</span>
+                </span>
+              ),
+            },
+            { key: "customers", header: "Customers", align: "right", cell: (x) => <span className="tnum">{x.customers.toLocaleString("en-GB")}</span> },
+            { key: "share", header: "Share", align: "right", priority: 2, cell: (x) => <span className="tnum">{percent(x.share)}</span> },
+            { key: "spend", header: "Spend", align: "right", cell: (x) => <span className="tnum">{money(x.revenue)}</span> },
+            { key: "spendShare", header: "Share of spend", align: "right", priority: 3, cell: (x) => <span className="tnum">{percent(x.revenueShare)}</span> },
+            { key: "orders", header: "Orders each", align: "right", priority: 2, cell: (x) => <span className="tnum">{x.averageOrders.toFixed(1)}</span> },
+            { key: "recency", header: "Days since order", align: "right", priority: 3, cell: (x) => <span className="tnum">{Math.round(x.averageRecencyDays)}</span> },
+          ]}
+        />
+      </Section>
 
-      <section className="flex flex-col gap-3">
-        <Eyebrow>Biggest spenders in each segment</Eyebrow>
+      <Section title="Biggest spenders in each group">
         <div className="grid gap-3 lg:grid-cols-2">
           {segments.map((x) => {
             const top = s.top[x.segment as Segment] ?? [];
             return top.length ? (
-              <Card key={x.segment} className="p-4">
-                <Disclosure summary={<span className="text-[13px] font-medium">{SEGMENTS[x.segment].label} <span className="font-normal text-fg-2">· top {top.length}</span></span>}>
-                  <table className="mt-2 w-full text-left text-xs">
-                    <thead className="text-fg-3">
-                      <tr><th className="pb-1 font-normal">Customer</th><th className="pb-1 text-right font-normal">Orders</th><th className="pb-1 text-right font-normal">Spend</th><th className="pb-1 text-right font-normal">Last order</th></tr>
-                    </thead>
-                    <tbody>
-                      {top.map((c) => (
-                        <tr key={c.key} className="border-t border-line">
-                          <td className="max-w-52 truncate py-1 pr-2">{c.key}</td>
-                          <td className="figure py-1 text-right">{c.orders}</td>
-                          <td className="figure py-1 text-right">{money(c.revenue)}</td>
-                          <td className="figure py-1 text-right">{new Date(c.lastOrderAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </Disclosure>
-              </Card>
+              <Disclosure
+                key={x.segment}
+                className="rounded-card border border-line p-4"
+                panelClassName="pt-2"
+                summary={
+                  <span className="text-ui font-medium">
+                    {SEGMENTS[x.segment].label} <span className="font-normal text-fg-2">(top {top.length})</span>
+                  </span>
+                }
+              >
+                <table className="w-full text-left text-ui">
+                  <thead className="text-meta text-fg-2">
+                    <tr>
+                      <th scope="col" className="pb-1 font-medium">Customer</th>
+                      <th scope="col" className="pb-1 text-right font-medium">Orders</th>
+                      <th scope="col" className="pb-1 text-right font-medium">Spend</th>
+                      <th scope="col" className="pb-1 text-right font-medium">Last order</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {top.map((c) => (
+                      <tr key={c.key} className="border-t border-line">
+                        <td className="max-w-52 truncate py-1.5 pr-2">{c.key}</td>
+                        <td className="tnum py-1.5 text-right">{c.orders}</td>
+                        <td className="tnum py-1.5 text-right">{money(c.revenue)}</td>
+                        <td className="tnum py-1.5 text-right">{new Date(c.lastOrderAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Disclosure>
             ) : null;
           })}
         </div>
-      </section>
+      </Section>
 
       <Cohorts s={s} />
 
-      <Card className="flex flex-col gap-2 p-4">
-        <h2 className="text-[13px] font-medium">How these numbers are worked out</h2>
-        <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-fg-2">{notes.map((n) => <li key={n}>{n}</li>)}</ul>
-      </Card>
+      <Disclosure summary={<span className="text-ui font-medium">How these numbers are worked out</span>} className="rounded-card border border-line p-4" panelClassName="pt-2">
+        <ul className="flex list-disc flex-col gap-1 pl-4 text-meta text-fg-2">{notes.map((n) => <li key={n}>{n}</li>)}</ul>
+      </Disclosure>
     </>
   );
 }
@@ -461,39 +493,33 @@ function Cohorts({ s }: { s: CustomerSnapshot }) {
   if (!t.rows.length) return null;
   const width = t.months;
   return (
-    <Card className="flex flex-col gap-3 p-4">
-      <div>
-        <h2 className="text-[13px] font-medium">Cohort retention</h2>
-        <p className="text-xs text-fg-2">
-          Customers grouped by the month of their first order; each cell is the share who ordered again that many months later. {monthLabel(t.partialMonth)} is still under way.
-        </p>
-      </div>
+    <Section card title="Who came back" description={`Customers by the month of their first order, and the share who ordered again later. ${monthLabel(t.partialMonth)} isn't over yet.`}>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[640px] border-separate border-spacing-0.5 text-center text-xs">
-          <thead className="text-fg-3">
+        <table className="w-full min-w-[640px] border-separate border-spacing-0.5 text-center text-meta">
+          <thead className="text-fg-2">
             <tr>
-              <th className="pb-1 pr-2 text-left font-normal">First order</th>
-              <th className="pb-1 pr-2 text-right font-normal">Customers</th>
-              {Array.from({ length: width }, (_, k) => <th key={k} className="pb-1 font-normal">{k === 0 ? "Month 0" : `+${k}`}</th>)}
+              <th scope="col" className="pb-1 pr-2 text-left font-medium">First order</th>
+              <th scope="col" className="pb-1 pr-2 text-right font-medium">Customers</th>
+              {Array.from({ length: width }, (_, k) => <th scope="col" key={k} className="pb-1 font-medium">{k === 0 ? "Month 0" : `+${k}`}</th>)}
             </tr>
           </thead>
           <tbody>
             {t.rows.map((r) => (
               <tr key={r.cohort}>
-                <td className="pr-2 text-left">{monthLabel(r.cohort)}</td>
-                <td className="figure pr-2 text-right">{r.size.toLocaleString("en-GB")}</td>
+                <th scope="row" className="pr-2 text-left font-normal">{monthLabel(r.cohort)}</th>
+                <td className="tnum pr-2 text-right">{r.size.toLocaleString("en-GB")}</td>
                 {Array.from({ length: width }, (_, k) => <Cell key={k} rate={r.size ? r.rates[k] : undefined} n={r.retained[k]} />)}
               </tr>
             ))}
             <tr>
-              <td className="pr-2 pt-1 text-left font-medium">Average</td>
+              <th scope="row" className="pr-2 pt-1 text-left font-medium">Average</th>
               <td />
               {t.average.map((v, k) => <Cell key={k} rate={v ?? undefined} />)}
             </tr>
           </tbody>
         </table>
       </div>
-    </Card>
+    </Section>
   );
 }
 
@@ -502,7 +528,7 @@ function Cell({ rate, n }: { rate: number | undefined; n?: number }) {
   const strength = Math.round(12 + rate * 88);
   return (
     <td
-      className="figure h-7 min-w-11 rounded-tiny px-1"
+      className="tnum h-7 min-w-11 rounded-tiny px-1"
       style={{ background: `color-mix(in oklab, var(--leaf) ${rate > 0 ? strength : 0}%, var(--surface-2))`, color: rate >= 0.6 ? "var(--lime-ink)" : undefined }}
     >
       <Tooltip content={n === undefined ? null : `${n.toLocaleString("en-GB")} customers`} className="block">
