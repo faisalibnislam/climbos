@@ -455,7 +455,7 @@ export async function* sqliteChunks(path: string, dir: string, opts: { table: st
 export async function* xlsxChunks(
   path: string,
   dir: string,
-  opts: { sheet: string; width: number; skipRows: number; chunkBytes: number; firstIndex: number; signal?: AbortSignal; onBytes?: (bytes: number, note?: string) => void },
+  opts: { sheet: string; width: number; skipRows: number; chunkBytes: number; firstIndex: number; signal?: AbortSignal; onBytes?: (bytes: number, note?: string, rows?: number) => void },
 ): AsyncGenerator<Chunk> {
   const wb = await openWorkbook(path);
   const sheet = wb.sheets.find((s) => s.name === opts.sheet);
@@ -479,7 +479,7 @@ export async function* xlsxChunks(
         const ch = (await out.closeChunk())!;
         yield { file: ch.file, format: "csv", header: false, parallel: ch.parallel, bytesDone: sheetStart + read, next: { rows: taken } };
       } else if ((taken & 1023) === 0) await out.drainIfLarge();
-      if ((taken & 4095) === 0) opts.onBytes?.(sheetStart + read);
+      if ((taken & 4095) === 0) opts.onBytes?.(sheetStart + read, undefined, taken);
     }
     if (opts.signal?.aborted) return;
     const ch = await out.closeChunk();
@@ -523,7 +523,7 @@ export async function openSource(
   file: string | null,
   payload: SourcePayload,
   deps: SourceDeps,
-  opts: { work: string; cursor: SourceCursor; width: number; chunkBytes: number; firstIndex: number; signal?: AbortSignal; onBytes?: (n: number, note?: string) => void },
+  opts: { work: string; cursor: SourceCursor; width: number; chunkBytes: number; firstIndex: number; signal?: AbortSignal; onBytes?: (n: number, note?: string, rows?: number) => void },
 ): Promise<OpenedSource> {
   const kind = payload.format ?? "csv";
   const table = payload.table ?? "";

@@ -112,10 +112,11 @@ export type AdminDataset = {
 
 export type AdminDirectoryJob = {
   id: string;
-  kind: "directory_import" | "directory_enrich";
+  /** directory_delete: the Mac app only (deleting a dataset runs as a job there). */
+  kind: "directory_import" | "directory_enrich" | "directory_delete";
   dataset_id: string | null;
   dataset_name: string | null;
-  payload: { max_people?: number; linkedin_budget?: number; recheck?: boolean };
+  payload: { max_people?: number; linkedin_budget?: number; recheck?: boolean; dataset_name?: string };
   status: "queued" | "running" | "done" | "failed";
   progress: Record<string, number | boolean | string | null>;
   error: string | null;

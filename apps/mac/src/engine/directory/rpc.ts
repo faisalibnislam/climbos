@@ -427,7 +427,15 @@ export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOv
     if (fromDb && !pv.query && !pv.db_table) throw new RestError(400, "22023", "Choose a table or write a query.");
     const payload: SourcePayload = fromDb
       ? { format: pv.kind, connection_id: pv.connection_id, db_table: pv.query ? null : pv.db_table, query: pv.query ?? null, rows_estimate: pv.rows ?? null, table: pv.query ? null : (pv.table ?? null) }
-      : { local_path: path, format: pv.kind, table: pv.table ?? null, encoding: pv.encoding ?? null, delimiter: pv.delimiter ?? null, fields: pv.fields?.slice(0, 300) ?? null };
+      : {
+          local_path: path,
+          format: pv.kind,
+          table: pv.table ?? null,
+          encoding: pv.encoding ?? null,
+          delimiter: pv.delimiter ?? null,
+          fields: pv.fields?.slice(0, 300) ?? null,
+          rows_estimate: pv.rows ?? pv.tables?.find((t) => t.name === pv.table)?.rows ?? null,
+        };
     const what = fromDb ? `${pv.filename} · ${pv.query ? "custom query" : pv.table}` : basename(path);
     return asChecker(caller, async (tx) => {
       const me = (await tx.query<{ me: string }>("select public.require_platform_admin() as me")).rows[0]!.me;

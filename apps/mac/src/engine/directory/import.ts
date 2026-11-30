@@ -194,7 +194,8 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
         const plan = planColumns(dsRow.mapping ?? {}, headers);
         const width = Math.max(headers.length, 1);
         const colsDef = `{${Array.from({ length: width }, (_, i) => `'c${i}': 'VARCHAR'`).join(", ")}}`;
-        const live = { bytes: 0, note: "" };
+        // Between chunks, how far the source reader has got (bytes, a note on what's slow, rows when it counts them).
+        const live = { bytes: 0, note: "", rows: 0 };
         if (fromDb) stage("read", `Connecting to the database`, 0);
         opened = await openSource(source, payload, { duck: store.duck, connections: deps.connections }, {
           work,
@@ -203,9 +204,10 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
           chunkBytes,
           firstIndex: cp.chunk,
           signal: helpers.abortSignal,
-          onBytes: (n, note) => {
+          onBytes: (n, note, rowsTaken) => {
             live.bytes = n;
             live.note = note ?? "";
+            if (rowsTaken !== undefined) live.rows = rowsTaken;
           },
         });
         const chunks: AsyncGenerator<Chunk & { columns?: string[] }> = opened.chunks;
@@ -243,11 +245,12 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
             stage("read", parts.join(" · "), Math.min(0.99, 1 - Math.exp(-doneBytes / Math.max(1, sourceBytes * 4))) * 70);
             return;
           }
+          // The file's own count when it has one (Excel's used range, Parquet, a JSON or SQLite estimate), else rows per byte so far.
           const rowsPerByte = p.bytes_read > 0 ? counts.rows_read / p.bytes_read : 0;
-          const est = rowsPerByte ? Math.round(rowsPerByte * sourceBytes) : 0;
+          const est = Number(payload.rows_estimate) > 0 ? Number(payload.rows_estimate) : rowsPerByte ? Math.round(rowsPerByte * sourceBytes) : 0;
           const remaining = rate > 0 ? ((sourceBytes - doneBytes) / rate) * 1000 : NaN;
           const parts = [
-            `${short(counts.rows_read)}${est ? ` of ~${short(est)}` : ""} rows`,
+            `${short(Math.max(counts.rows_read, live.rows))}${est ? ` of ~${short(est)}` : ""} rows`,
             `${size(doneBytes)} of ${size(sourceBytes)}`,
             rate > 0 ? `${size(rate)}/s` : "",
             rowsRate ? `${short(Math.round(rowsRate))} rows/s` : "",

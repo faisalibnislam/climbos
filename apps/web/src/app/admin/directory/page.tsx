@@ -104,7 +104,13 @@ async function DirectoryContent() {
             ) : (
               <ul>
                 {o.datasets.map((d) => (
-                  <DatasetRow key={d.id} d={d} owner={owner} job={o.jobs.find((j) => j.dataset_id === d.id && j.kind === "directory_import" && (j.status === "running" || j.status === "queued"))} />
+                  <DatasetRow
+                    key={d.id}
+                    d={d}
+                    owner={owner}
+                    job={o.jobs.find((j) => j.dataset_id === d.id && j.kind === "directory_import" && (j.status === "running" || j.status === "queued"))}
+                    deleting={CLIMBOS_LOCAL && o.jobs.some((j) => j.dataset_id === d.id && j.kind === "directory_delete" && (j.status === "running" || j.status === "queued"))}
+                  />
                 ))}
               </ul>
             )}
@@ -134,7 +140,7 @@ async function DirectoryContent() {
   );
 }
 
-function DatasetRow({ d, owner, job }: { d: AdminDataset; owner: boolean; job?: AdminDirectoryJob }) {
+function DatasetRow({ d, owner, job, deleting = false }: { d: AdminDataset; owner: boolean; job?: AdminDirectoryJob; deleting?: boolean }) {
   const s = STATUS[d.status];
   const pct = job && d.file_bytes ? Math.min(99, Math.round(((Number(job.progress.bytes_read) || 0) / Number(d.file_bytes)) * 100)) : null;
   return (
@@ -144,6 +150,7 @@ function DatasetRow({ d, owner, job }: { d: AdminDataset; owner: boolean; job?: 
           {d.name}
           <Pill tone={s.tone}>{s.label}{pct !== null && d.status === "importing" ? `, ${pct}%` : ""}</Pill>
           {!d.keep_blocked ? <Pill>Blocked people not stored</Pill> : null}
+          {deleting ? <Pill tone="info">Deleting</Pill> : null}
         </p>
         <p className="text-meta text-fg-2">
           {d.filename ?? "CSV"}, {mb(d.file_bytes)}, added {day(d.created_at)}
@@ -159,8 +166,8 @@ function DatasetRow({ d, owner, job }: { d: AdminDataset; owner: boolean; job?: 
         {d.error ? <p className="mt-1 text-meta text-red">{d.error}</p> : null}
       </div>
       <div className="flex shrink-0 flex-wrap items-start gap-2">
-        {d.status === "ready" ? <EnrichForm dataset={d.id} label="Enrich" /> : null}
-        {owner ? (
+        {d.status === "ready" && !deleting ? <EnrichForm dataset={d.id} label="Enrich" /> : null}
+        {owner && !deleting ? (
           <ActionForm
             action={deleteDataset}
             submit="Delete"
@@ -208,7 +215,9 @@ function JobRow({ j }: { j: AdminDirectoryJob }) {
   const p = j.progress;
   const n = (k: string) => num(Number(p[k] ?? 0));
   const summary =
-    j.kind === "directory_import"
+    CLIMBOS_LOCAL && j.kind === "directory_delete"
+      ? `${n("people_removed")} people removed, ${n("people_kept")} also in other datasets kept`
+      : j.kind === "directory_import"
       ? `${n("rows_read")} rows, ${n("inserted")} new, ${n("merged")} merged, ${n("blocked")} blocked, ${n("invalid")} invalid`
       : `${n("processed")} checked, ${n("valid")} valid, ${n("risky")} risky, ${n("invalid")} invalid, ${n("linkedin_found")} LinkedIn found (${n("searches_used")} of ${num(j.payload.linkedin_budget ?? 0)} searches)`;
   const tone = j.status === "done" ? "good" : j.status === "failed" ? "bad" : "info";
@@ -217,13 +226,18 @@ function JobRow({ j }: { j: AdminDirectoryJob }) {
       <div className="min-w-0 flex-1 basis-80">
         <p className="flex flex-wrap items-center gap-2 text-ui">
           <Pill tone={tone}>{j.status === "queued" ? "Waiting" : j.status === "running" ? "Running" : j.status === "done" ? "Done" : "Failed"}</Pill>
-          <span className="font-medium">{j.kind === "directory_import" ? "Import" : "Enrich"}</span>
-          <span className="text-fg-2">{j.dataset_name ?? (j.kind === "directory_enrich" ? "Whole directory" : "Deleted dataset")}</span>
+          <span className="font-medium">{CLIMBOS_LOCAL && j.kind === "directory_delete" ? "Delete" : j.kind === "directory_import" ? "Import" : "Enrich"}</span>
+          <span className="text-fg-2">{j.dataset_name ?? (CLIMBOS_LOCAL && j.payload.dataset_name ? j.payload.dataset_name : j.kind === "directory_enrich" ? "Whole directory" : "Deleted dataset")}</span>
         </p>
         <p className="text-meta tnum text-fg-2">{summary}</p>
         {/* The Mac app's imports report every half second: a live bar with what's happening and what's slow. */}
         {CLIMBOS_LOCAL && (j.status === "queued" || j.status === "running") ? (
-          <LiveDirectoryJob id={j.id} title={`${j.kind === "directory_import" ? "Importing" : "Enriching"} ${j.dataset_name ?? ""}`.trim()} initial={j.progress} />
+          <LiveDirectoryJob
+            id={j.id}
+            title={`${j.kind === "directory_delete" ? "Deleting" : j.kind === "directory_import" ? "Importing" : "Enriching"} ${j.dataset_name ?? j.payload.dataset_name ?? ""}`.trim()}
+            initial={j.progress}
+            stages={j.kind === "directory_delete" ? ["Counting people", "Writing Parquet", "Finishing"] : undefined}
+          />
         ) : null}
         <p className="text-meta text-fg-2">
           {when(j.created_at)}
