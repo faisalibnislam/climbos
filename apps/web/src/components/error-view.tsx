@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useTransition } from "react";
 import { buttonClass } from "./ui/styles";
@@ -60,9 +59,9 @@ export function ErrorView({
           Try again
         </button>
         {home ? (
-          <Link href={home} className="inline-flex h-8 items-center rounded-control px-3 text-ui font-medium text-fg-2 hover:bg-hover hover:text-fg">
+          <a href={home} className="inline-flex h-8 items-center rounded-control px-3 text-ui font-medium text-fg-2 hover:bg-hover hover:text-fg">
             {homeLabel}
-          </Link>
+          </a>
         ) : null}
       </div>
       {error.digest ? <p className="mt-2 text-meta text-fg-2">Reference {error.digest}</p> : null}

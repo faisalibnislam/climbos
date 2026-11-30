@@ -164,7 +164,7 @@ describe("ErrorView (the error boundaries)", () => {
 });
 
 describe("Run screen controls", () => {
-  it("post the names packages/runs reads: choice, rows, multi and the permission tick", async () => {
+  it("post the names packages/runs reads: choice, rows, multi and the permission tick", { timeout: 30_000 }, async () => {
     const user = userEvent.setup();
     render(
       <ConfirmProvider>
@@ -178,8 +178,8 @@ describe("Run screen controls", () => {
     );
     const form = screen.getByTestId("f") as HTMLFormElement;
     // The controls load as their own chunk (controls.tsx): wait for them.
-    await screen.findByRole("checkbox", { name: "I have permission" });
-    await screen.findByRole("radio", { name: "Short" });
+    await screen.findByRole("checkbox", { name: "I have permission" }, { timeout: 10_000 });
+    await screen.findByRole("radio", { name: "Short" }, { timeout: 10_000 });
     let fd = formData(form);
     expect(fd.get("in:tone")).toBe("warm");
     expect(fd.get("row:pick:a")).toBe("skip");

@@ -1,6 +1,9 @@
 "use client";
 
-import { ErrorView } from "@/components/error-view";
+import dynamic from "next/dynamic";
+
+// Loaded only when something fails: error boundaries sit in every route's first load.
+const ErrorView = dynamic(() => import("@/components/error-view").then((m) => m.ErrorView));
 
 // The public site, sign-in, onboarding and the workspace list.
 export default function PublicError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {

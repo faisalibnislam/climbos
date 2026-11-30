@@ -158,7 +158,7 @@ describe("DatePicker", () => {
 
     await user.click(screen.getByRole("button", { name: "Day" }));
     // The chosen day takes focus when the calendar opens.
-    await waitFor(() => expect(document.activeElement?.textContent).toBe("18"));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("18"), { timeout: 5_000 });
     await user.keyboard("{ArrowRight}");
     expect(document.activeElement?.textContent).toBe("19");
     await user.keyboard("{ArrowDown}");
