@@ -1,0 +1,582 @@
+"use client";
+
+// climbOS Directory people search in the Mac app: a keyword bar, the filter
+// panel on the left, results on the right, a person sheet, saved searches
+// and bulk adds. The filters live in the URL (shareable; back and forward
+// work) and wait 300ms after the last change before searching.
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
+import { Banner, Button, DropdownMenu, EmptyState, MenuItem, MenuLink, MenuSeparator, toast, useConfirm } from "@/components/ui";
+import { ChevronDown } from "@/components/ui/glyphs";
+import { buttonClass, inputClass } from "@/components/ui/styles";
+import { IconSearch } from "@/components/icons";
+import {
+  ADD_BATCH,
+  ADD_MATCHING_LIMIT,
+  DEFAULT_SORT,
+  SECTIONS,
+  SECTION_LABEL,
+  activeFilterCount,
+  addMatchingBody,
+  clearAll,
+  clearSection,
+  describeAddResult,
+  filtersFromQuery,
+  filtersToQuery,
+  formatCompact,
+  formatNumber,
+  formatTotal,
+  normaliseFilters,
+  searchBody,
+  sectionCounts,
+  sectionsToTry,
+  type DirectoryClient,
+  type DirectoryPerson,
+  type DirectorySearchFilters,
+  type LeadList,
+  type SearchResponse,
+  type Sort,
+} from "@/lib/directory-search";
+import { FilterPanel } from "./filter-panel";
+import { LiveJob, type JobEnd, type JobViewProps } from "./job-view";
+import { CountBadge, Sheet, ValueChip, WaitProgress } from "./parts";
+import { PersonSheet } from "./person-sheet";
+import { ResultsSkeleton, ResultsTable } from "./results-table";
+import { SavedSearches } from "./saved-searches";
+
+export type PeopleSearchProps = {
+  ws: string;
+  slug: string;
+  /** Owners and editors add people and change saved searches; viewers search. */
+  canEdit: boolean;
+  client: DirectoryClient;
+  /** Hand-picked lists people's companies can go into. */
+  lists: LeadList[];
+  /** People the workspace can still add this month (null: no limit). */
+  remaining: number | null;
+  /** The URL's query string (no "?"), and how to change it. */
+  query: string;
+  onQueryChange: (query: string) => void;
+  JobView?: ComponentType<JobViewProps>;
+  pageSize?: number;
+  debounceMs?: number;
+};
+
+type Loaded = { key: string; data: SearchResponse | null; people: DirectoryPerson[]; nextCursor: string | null; error: string | null };
+
+const SORTS: (Sort & { label: string })[] = [
+  { field: "relevance", dir: "desc", label: "Best match" },
+  { field: "name", dir: "asc", label: "Name, A to Z" },
+  { field: "name", dir: "desc", label: "Name, Z to A" },
+  { field: "company", dir: "asc", label: "Company, A to Z" },
+  { field: "employees", dir: "desc", label: "Most employees" },
+  { field: "employees", dir: "asc", label: "Fewest employees" },
+  { field: "revenue", dir: "desc", label: "Highest revenue" },
+  { field: "revenue", dir: "asc", label: "Lowest revenue" },
+  { field: "updated", dir: "desc", label: "Recently updated" },
+];
+
+const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong. Try again.");
+const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
+
+function searchStages(f: DirectorySearchFilters): string[] {
+  return [
+    f.keywords ? `Matching "${f.keywords}" against names, titles and companies` : "Matching people to your filters",
+    "Counting the results for each filter, the slow part on big searches",
+    "Loading the first page",
+  ];
+}
+
+export function PeopleSearch({ ws, slug, canEdit, client, lists, remaining, query, onQueryChange, JobView = LiveJob, pageSize = 25, debounceMs = 300 }: PeopleSearchProps) {
+  const confirm = useConfirm();
+
+  // ---- Filters: edited here, then written to the URL after a pause ----
+  // The URL in its canonical form, so equivalent URLs don't search twice or add history.
+  const current = useMemo(() => filtersToQuery(filtersFromQuery(query)), [query]);
+  const [filters, setFilters] = useState(() => filtersFromQuery(query));
+  const [seen, setSeen] = useState(current);
+  const [pushed, setPushed] = useState<string | null>(null);
+  if (current !== seen) {
+    setSeen(current);
+    // Back, forward or a link: the URL wins over what's being edited.
+    if (current !== pushed) setFilters(filtersFromQuery(current));
+  }
+  const draft = filtersToQuery(filters);
+  useEffect(() => {
+    if (draft === current) return;
+    const t = setTimeout(() => {
+      setPushed(draft);
+      onQueryChange(draft);
+    }, debounceMs);
+    return () => clearTimeout(t);
+  }, [draft, current, onQueryChange, debounceMs]);
+
+  const edit = (next: DirectorySearchFilters) => setFilters(normaliseFilters(next));
+  /** Changes that don't need the pause (saved search, sort, a removed tag). */
+  const commit = (next: DirectorySearchFilters) => {
+    const f = normaliseFilters(next);
+    const q = filtersToQuery(f);
+    setFilters(f);
+    if (q !== current) {
+      setPushed(q);
+      onQueryChange(q);
+    }
+  };
+
+  // ---- Search: runs for each URL ----
+  const [nonce, setNonce] = useState(0);
+  const key = `${nonce}|${current}`;
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  useEffect(() => {
+    const k = `${nonce}|${current}`;
+    const ctrl = new AbortController();
+    client.search(searchBody(ws, filtersFromQuery(current), { limit: pageSize }), ctrl.signal).then(
+      (data) => setLoaded({ key: k, data, people: data.people, nextCursor: data.nextCursor, error: null }),
+      (e) => {
+        if (!ctrl.signal.aborted) setLoaded({ key: k, data: null, people: [], nextCursor: null, error: message(e) });
+      },
+    );
+    return () => ctrl.abort();
+  }, [client, ws, pageSize, current, nonce]);
+  const loading = loaded?.key !== key;
+  const searched = useMemo(() => filtersFromQuery(current), [current]);
+  const data = loaded?.data ?? null;
+  const people = loaded?.people ?? [];
+
+  const [more, setMore] = useState<{ key: string; error: string | null } | null>(null);
+  const loadingMore = !!more && more.key === loaded?.key && !more.error;
+  const loadMore = async () => {
+    if (!loaded?.nextCursor || loadingMore) return;
+    const k = loaded.key;
+    setMore({ key: k, error: null });
+    try {
+      const page = await client.search(searchBody(ws, searched, { cursor: loaded.nextCursor, limit: pageSize, facets: [] }));
+      setLoaded((l) => {
+        if (!l || l.key !== k) return l;
+        const have = new Set(l.people.map((p) => p.id));
+        return { ...l, people: [...l.people, ...page.people.filter((p) => !have.has(p.id))], nextCursor: page.nextCursor };
+      });
+      setMore(null);
+    } catch (e) {
+      setMore({ key: k, error: message(e) });
+    }
+  };
+
+  // ---- Selection ----
+  const [picked, setPicked] = useState<Map<number, DirectoryPerson>>(() => new Map());
+  const [allKey, setAllKey] = useState<string | null>(null);
+  const allMatching = canEdit && allKey === current && !!data && !loading;
+  const [added, setAdded] = useState<Set<number>>(() => new Set());
+  const inLeads = useCallback((p: DirectoryPerson) => p.in_workspace || added.has(p.id), [added]);
+  const selectable = people.filter((p) => !inLeads(p));
+  const allOnPage = allMatching || (selectable.length > 0 && selectable.every((p) => picked.has(p.id)));
+  const someOnPage = selectable.some((p) => picked.has(p.id));
+  const selectedCount = allMatching ? (data?.total ?? 0) : picked.size;
+
+  const toggle = (p: DirectoryPerson, on: boolean) => {
+    setPicked((cur) => {
+      // Unticking one person ends "all matching" and keeps the rest shown.
+      const next = new Map(allMatching ? selectable.map((s) => [s.id, s] as const) : cur);
+      if (on) next.set(p.id, p);
+      else next.delete(p.id);
+      return next;
+    });
+    if (allMatching) setAllKey(null);
+  };
+  const togglePage = (on: boolean) => {
+    setAllKey(null);
+    setPicked((cur) => {
+      const next = new Map(cur);
+      for (const p of selectable) {
+        if (on) next.set(p.id, p);
+        else next.delete(p.id);
+      }
+      return next;
+    });
+  };
+  const clearSelection = () => {
+    setPicked(new Map());
+    setAllKey(null);
+  };
+
+  // ---- Adding ----
+  const [adding, setAdding] = useState<{ done: number; total: number; label: string } | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  const [job, setJob] = useState<{ id: string; title: string; failed?: string } | null>(null);
+
+  const addPeople = async (who: DirectoryPerson[], list?: LeadList) => {
+    const ids = who.filter((p) => !inLeads(p)).map((p) => p.id);
+    setBulkError(null);
+    if (!ids.length) {
+      toast("They're already in your leads.");
+      return;
+    }
+    setAdding({ done: 0, total: ids.length, label: list ? `Adding them to your leads and to "${list.name}"` : "Adding them to your leads" });
+    const sum = { added: 0, already: 0, skipped: 0, limited: 0 };
+    let listAdded = 0;
+    const nowIn: number[] = [];
+    try {
+      for (let i = 0; i < ids.length; i += ADD_BATCH) {
+        const chunk = ids.slice(i, i + ADD_BATCH);
+        const r = list ? await client.addToList(ws, chunk, list) : { ...(await client.addToLeads(ws, chunk)), listAdded: 0 };
+        sum.added += r.result.added;
+        sum.already += r.result.already;
+        sum.skipped += r.result.skipped;
+        sum.limited += r.result.limited;
+        nowIn.push(...r.added);
+        listAdded += r.listAdded;
+        setAdding((a) => (a ? { ...a, done: Math.min(ids.length, i + chunk.length) } : a));
+      }
+      setAdded((s) => new Set([...s, ...nowIn]));
+      setPicked((cur) => {
+        const next = new Map(cur);
+        for (const id of nowIn) next.delete(id);
+        return next;
+      });
+      const listNote = list ? ` ${formatNumber(listAdded)} ${listAdded === 1 ? "company" : "companies"} added to "${list.name}".` : "";
+      toast(describeAddResult(sum) + listNote, { tone: "success" });
+    } catch (e) {
+      // People added before the failure stay marked.
+      if (nowIn.length) setAdded((s) => new Set([...s, ...nowIn]));
+      setBulkError(message(e));
+    } finally {
+      setAdding(null);
+    }
+  };
+
+  const addAllMatching = async (list?: LeadList) => {
+    if (!data) return;
+    setBulkError(null);
+    const cap = Math.min(data.total, ADD_MATCHING_LIMIT, remaining ?? Number.POSITIVE_INFINITY);
+    if (cap <= 0) {
+      setBulkError("Your workspace has reached this month's Directory limit.");
+      return;
+    }
+    const everyone = cap >= data.total;
+    const howMany = everyone ? (data.totalIsEstimate ? `about ${formatCompact(data.total)}` : formatNumber(data.total)) : `the first ${formatNumber(cap)}`;
+    const ok = await confirm({
+      title: `Add ${howMany} ${cap === 1 ? "person" : "people"} to ${list ? `"${list.name}"` : "your leads"}?`,
+      body: `${everyone ? "Everyone who matches this search" : `${formatNumber(cap)} of the people who match, best matches first,`} will join your leads${list ? ", and their companies the list" : ""}. It runs in the background, so you can keep searching.${
+        !everyone ? ` One go adds at most ${formatNumber(Math.min(ADD_MATCHING_LIMIT, remaining ?? ADD_MATCHING_LIMIT))}.` : ""
+      }`,
+      confirmLabel: list ? "Add to list" : "Add to my leads",
+    });
+    if (!ok) return;
+    setStarting(true);
+    try {
+      const r = await client.addMatching(addMatchingBody(ws, searched, cap, list?.id));
+      setJob({ id: r.job_request_id, title: `Adding ${howMany} people to ${list ? `"${list.name}"` : "your leads"}` });
+      clearSelection();
+    } catch (e) {
+      setBulkError(message(e));
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const onJobEnd = useCallback((end: JobEnd) => {
+    if (end.ok) {
+      const r = (end.result ?? {}) as Partial<{ added: number; already: number; skipped: number; limited: number }>;
+      toast(typeof r.added === "number" ? describeAddResult({ added: r.added, already: r.already ?? 0, skipped: r.skipped ?? 0, limited: r.limited ?? 0 }) : "Added them to your leads.", { tone: "success" });
+      setJob(null);
+      setNonce((n) => n + 1);
+    } else {
+      setJob((j) => (j ? { ...j, failed: end.error } : j));
+    }
+  }, []);
+
+  // ---- Sheets ----
+  const [sheet, setSheet] = useState<DirectoryPerson | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  const counts = sectionCounts(filters);
+  const active = activeFilterCount(filters);
+  const sort = filters.sort ?? DEFAULT_SORT;
+  const sortLabel = SORTS.find((s) => s.field === sort.field && s.dir === sort.dir)?.label ?? "Best match";
+  const facets = data?.facets ?? {};
+  const busyAdding = !!adding || starting;
+  const listsHref = `/app/${slug}/leads/lists`;
+
+  const listMenu = (onPick: (l: LeadList) => void) => (
+    <DropdownMenu
+      side="top"
+      trigger={
+        <button type="button" className={buttonClass("secondary", "sm")} disabled={busyAdding}>
+          Add to list <ChevronDown className="size-4 text-fg-3" />
+        </button>
+      }
+    >
+      {lists.length ? (
+        lists.map((l) => (
+          <MenuItem key={l.id} onClick={() => onPick(l)}>
+            {l.name}
+          </MenuItem>
+        ))
+      ) : (
+        <MenuItem disabled>No hand-picked lists yet</MenuItem>
+      )}
+      <MenuSeparator />
+      <MenuLink href={listsHref}>Manage lists</MenuLink>
+    </DropdownMenu>
+  );
+
+  const panel = <FilterPanel filters={filters} onChange={edit} facets={facets} />;
+
+  return (
+    <div className="flex min-w-0 flex-col gap-4 p-gutter">
+      {/* Keywords, saved searches and, on narrow screens, the filters button */}
+      <div className="flex flex-wrap items-center gap-2">
+        <form
+          role="search"
+          className="relative min-w-0 flex-1 basis-64"
+          onSubmit={(e) => {
+            e.preventDefault();
+            commit(filters);
+          }}
+        >
+          <IconSearch className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-3" />
+          <input
+            aria-label="Search people by name, job title or company"
+            placeholder="Search names, job titles or companies"
+            value={filters.keywords ?? ""}
+            maxLength={200}
+            onChange={(e) => setFilters({ ...filters, keywords: e.target.value })}
+            className={`${inputClass} pl-8`}
+          />
+        </form>
+        <Button type="button" variant="secondary" className="lg:hidden" onClick={() => setFiltersOpen(true)}>
+          Filters {active ? <CountBadge label={`${active} active`}>{active}</CountBadge> : null}
+        </Button>
+        <SavedSearches ws={ws} client={client} canEdit={canEdit} filters={filters} onOpenSearch={(s) => commit({ ...s.filters })} />
+      </div>
+
+      {/* Active filters as removable tags when the panel is folded away */}
+      {active ? (
+        <div className="flex flex-wrap gap-1.5 lg:hidden" aria-label="Active filters">
+          {filters.keywords ? (
+            <ValueChip removeLabel="Clear the keywords" onRemove={() => commit({ ...filters, keywords: undefined })}>
+              &ldquo;{filters.keywords}&rdquo;
+            </ValueChip>
+          ) : null}
+          {SECTIONS.filter((s) => counts[s]).map((s) => (
+            <ValueChip key={s} removeLabel={`Clear ${SECTION_LABEL[s].toLowerCase()}`} onRemove={() => commit(clearSection(filters, s))}>
+              {SECTION_LABEL[s]} ({counts[s]})
+            </ValueChip>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="flex min-w-0 items-start gap-6">
+        <aside className="sticky top-4 hidden max-h-[calc(100dvh-2rem)] w-64 shrink-0 overflow-y-auto pb-4 lg:block" aria-label="Search filters">
+          {panel}
+        </aside>
+
+        <section className="flex min-w-0 flex-1 flex-col gap-3" aria-label="Results">
+          {/* Total, timing, monthly allowance and sort */}
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div className="flex min-w-0 flex-col">
+              <h2 aria-live="polite" className="text-section-title">
+                {data ? formatTotal(data.total, data.totalIsEstimate) : loading ? "Searching the Directory" : "No results"}
+              </h2>
+              <p className="truncate text-meta text-fg-2">
+                {[data && !loading ? `Found in ${(data.tookMs / 1000).toFixed(2)} s` : null, remaining !== null ? `You can add ${formatNumber(remaining)} more this month` : null]
+                  .filter(Boolean)
+                  .join(" · ") || "Business people from public sources"}
+              </p>
+            </div>
+            <DropdownMenu
+              align="end"
+              trigger={
+                <button type="button" className={buttonClass("secondary", "sm")} aria-label={`Sort: ${sortLabel}`}>
+                  Sort: {sortLabel} <ChevronDown className="size-4 text-fg-3" />
+                </button>
+              }
+            >
+              {SORTS.map((s) => (
+                <MenuItem key={`${s.field}.${s.dir}`} onClick={() => commit({ ...filters, sort: { field: s.field, dir: s.dir } })}>
+                  {s.label}
+                </MenuItem>
+              ))}
+            </DropdownMenu>
+          </div>
+
+          <WaitProgress pending={loading} title="Searching the Directory" stages={searchStages(searched)} expectedMs={2_500} />
+
+          {job ? (
+            <div className="flex flex-col gap-2">
+              <JobView id={job.id} title={job.title} onEnd={onJobEnd} />
+              {job.failed ? (
+                <Button type="button" size="sm" variant="secondary" className="w-fit" onClick={() => setJob(null)}>
+                  Dismiss
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* "Select all N matching", Gmail and Apollo style */}
+          {canEdit && data && allOnPage && people.length > 0 && (data.total > selectable.length || allMatching) ? (
+            <div role="status" className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-card bg-surface-2 px-4 py-2 text-ui">
+              {allMatching ? (
+                <>
+                  <span>All {lower(formatTotal(data.total, data.totalIsEstimate))} matching this search are selected.</span>
+                  <button type="button" onClick={clearSelection} className="font-medium text-sage hover:underline">
+                    Clear selection
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span>
+                    All {formatNumber(selectable.length)} {selectable.length === 1 ? "person" : "people"} shown {selectable.length === 1 ? "is" : "are"} selected.
+                  </span>
+                  <button type="button" onClick={() => setAllKey(current)} className="font-medium text-sage hover:underline">
+                    Select all {lower(formatTotal(data.total, data.totalIsEstimate))} matching
+                  </button>
+                </>
+              )}
+            </div>
+          ) : null}
+
+          <div className="min-w-0 overflow-hidden rounded-card border border-line bg-surface">
+            {loaded?.error && !loading ? (
+              <div className="p-4">
+                <Banner
+                  tone="bad"
+                  action={
+                    <Button type="button" size="sm" variant="secondary" onClick={() => setNonce((n) => n + 1)}>
+                      Try again
+                    </Button>
+                  }
+                >
+                  {loaded.error}
+                </Banner>
+              </div>
+            ) : !loaded ? (
+              <ResultsSkeleton />
+            ) : people.length === 0 && !loading ? (
+              <EmptyState
+                kind="no-results"
+                icon={<IconSearch />}
+                title="No one matches this search"
+                body={activeFilterCount(searched) ? "Try removing one of these:" : "The Directory has no people yet. Staff add them in Admin › Directory."}
+                action={
+                  activeFilterCount(searched) ? (
+                    <>
+                      {searched.keywords ? (
+                        <Button type="button" variant="secondary" onClick={() => commit({ ...filters, keywords: undefined })}>
+                          Remove the keywords
+                        </Button>
+                      ) : null}
+                      {sectionsToTry(searched, searched.keywords ? 2 : 3).map((s) => (
+                        <Button key={s} type="button" variant="secondary" onClick={() => commit(clearSection(filters, s))}>
+                          Remove {SECTION_LABEL[s].toLowerCase()}
+                        </Button>
+                      ))}
+                      <Button type="button" variant="ghost" onClick={() => commit(clearAll(filters))}>
+                        Clear all filters
+                      </Button>
+                    </>
+                  ) : null
+                }
+              />
+            ) : (
+              <ResultsTable
+                people={people}
+                canSelect={canEdit}
+                isSelected={(id) => allMatching || picked.has(id)}
+                onToggle={toggle}
+                allOnPage={allOnPage}
+                someOnPage={someOnPage}
+                onTogglePage={togglePage}
+                onOpen={setSheet}
+                inLeads={inLeads}
+                busy={loading}
+              />
+            )}
+          </div>
+
+          {loaded?.nextCursor && !loading ? (
+            <div className="flex flex-col items-center gap-2">
+              <WaitProgress className="w-full max-w-sm" pending={loadingMore} title="Loading more people" stages={[`Loading the next ${pageSize} people`]} expectedMs={1_500} />
+              {more?.error && more.key === loaded.key ? <p role="alert" className="text-meta text-red">{more.error}</p> : null}
+              <Button type="button" variant="secondary" size="sm" pending={loadingMore} onClick={() => void loadMore()}>
+                {more?.error ? "Try again" : "Load more"}
+              </Button>
+              <p className="text-meta text-fg-2">
+                Showing {formatNumber(people.length)} of {data ? lower(formatTotal(data.total, data.totalIsEstimate)) : "them"}
+              </p>
+            </div>
+          ) : null}
+
+          {/* The bulk bar slides in once someone is selected */}
+          {canEdit && (selectedCount > 0 || busyAdding || bulkError) ? (
+            <div role="region" aria-label="Selected people" className="sticky bottom-3 z-10 flex flex-col gap-2 rounded-card border border-line bg-surface px-4 py-3 shadow-md">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="tnum mr-auto text-ui font-medium">
+                  {allMatching && data ? `All ${lower(formatTotal(data.total, data.totalIsEstimate))} selected` : `${formatNumber(selectedCount)} selected`}
+                </span>
+                <Button type="button" size="sm" pending={busyAdding} disabled={!selectedCount} onClick={() => void (allMatching ? addAllMatching() : addPeople([...picked.values()]))}>
+                  Add to my leads
+                </Button>
+                {listMenu((l) => void (allMatching ? addAllMatching(l) : addPeople([...picked.values()], l)))}
+                <Button type="button" size="sm" variant="ghost" onClick={clearSelection} disabled={busyAdding}>
+                  Clear
+                </Button>
+              </div>
+              <WaitProgress
+                pending={busyAdding}
+                title={adding?.label ?? "Starting to add everyone who matches"}
+                stages={adding ? [`${adding.label}, ${ADD_BATCH} at a time while climbOS checks each one`] : ["Starting to add everyone who matches"]}
+                percent={adding ? (adding.done / adding.total) * 100 : undefined}
+                detail={adding ? `${formatNumber(adding.done)} of ${formatNumber(adding.total)}` : undefined}
+              />
+              {bulkError ? (
+                <p role="alert" className="text-meta text-red">
+                  {bulkError}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {!canEdit ? (
+            <p className="text-meta text-fg-2">
+              Viewers can search. Ask an owner or editor to add people to your leads. <Link href={listsHref} className="text-sage hover:underline">See your lists</Link>
+            </p>
+          ) : null}
+        </section>
+      </div>
+
+      <PersonSheet
+        person={sheet}
+        onOpenChange={(o) => {
+          if (!o) setSheet(null);
+        }}
+        inLeads={sheet ? inLeads(sheet) : false}
+        canAdd={canEdit}
+        adding={!!adding}
+        onAdd={() => sheet && void addPeople([sheet])}
+        onCompanySearch={({ domain, name }) => {
+          setSheet(null);
+          const c = filters.company ?? {};
+          commit({ ...filters, company: domain ? { ...c, domains: { include: [domain] } } : { ...c, names: { include: [name ?? ""] } } });
+        }}
+      />
+
+      <Sheet
+        open={filtersOpen}
+        onOpenChange={setFiltersOpen}
+        side="left"
+        width="w-[min(360px,100vw)]"
+        title="Filters"
+        description={data ? formatTotal(data.total, data.totalIsEstimate) : undefined}
+        footer={
+          <Button type="button" variant="secondary" onClick={() => setFiltersOpen(false)}>
+            Show results
+          </Button>
+        }
+      >
+        <FilterPanel filters={filters} onChange={edit} facets={facets} inSheet />
+      </Sheet>
+    </div>
+  );
+}
