@@ -49,7 +49,7 @@ async function KeysContent() {
                         {providerLabel(k.provider)} <span className="font-normal text-fg-2">· {k.label}</span>
                         {k.active ? <Pill tone="good">On</Pill> : <Pill>Off</Pill>}
                       </p>
-                      <p className="text-xs text-fg-3">
+                      <p className="text-xs text-fg-2">
                         <span className="font-mono">••••{k.last4}</span> · Added {day(k.created_at)}
                         {k.added_by_email ? ` by ${k.added_by_email}` : ""}
                         {k.rotated_at ? ` · Replaced ${day(k.rotated_at)}` : ""}
@@ -90,7 +90,7 @@ async function KeysContent() {
         {owner ? (
           <Card className="p-4">
             <p className="mb-1 text-[13px] font-medium">Add a key</p>
-            <p className="mb-3 text-xs text-fg-3">The newest key that&apos;s on is the one climbOS uses for each provider.</p>
+            <p className="mb-3 text-xs text-fg-2">The newest key that&apos;s on is the one climbOS uses for each provider.</p>
             <ActionForm action={addSecret} submit="Save key" pending="Saving…">
               <Field label="Provider">
                 <Select name="provider" defaultValue="anthropic" options={PROVIDERS.map((p) => ({ value: p.value, label: p.label }))} />

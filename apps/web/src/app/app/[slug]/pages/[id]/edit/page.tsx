@@ -12,7 +12,7 @@ type Params = Promise<{ slug: string; id: string }>;
 
 export default function EditPage({ params }: { params: Params }) {
   return (
-    <Suspense fallback={<div className="fixed inset-0 z-50 grid place-items-center bg-surface text-[13px] text-fg-3">Opening the editor…</div>}>
+    <Suspense fallback={<div className="fixed inset-0 z-50 grid place-items-center bg-surface text-[13px] text-fg-2">Opening the editor…</div>}>
       <EditorContent params={params} />
     </Suspense>
   );

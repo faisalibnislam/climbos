@@ -25,7 +25,7 @@ function LeverSlider({ label, value, onChange, min, max, step, suffix, hint }: {
         <span className="figure text-fg-2">{value > 0 && suffix === "%" ? "+" : ""}{value}{suffix === "%" ? "%" : ""}</span>
       </span>
       <Slider min={min} max={max} step={step} value={value} onValueChange={onChange} aria-label={label} />
-      {hint ? <span className="text-xs text-fg-3">{hint}</span> : null}
+      {hint ? <span className="text-xs text-fg-2">{hint}</span> : null}
     </div>
   );
 }
@@ -42,7 +42,7 @@ export function ScenarioPanel({ base, currency, storeReady = true }: { base: Sce
     return (
       <Card className="flex flex-col gap-1 p-4">
         <h2 className="text-[13px] font-medium">What if…</h2>
-        <p className="text-xs text-fg-3">{storeReady
+        <p className="text-xs text-fg-2">{storeReady
             ? `Try what-if changes once there are orders and sales from the last ${base.days} days. Connect your store or payments on Money and sync.`
             : "Try what-if changes once store connections arrive. They're coming soon."}</p>
       </Card>
@@ -65,14 +65,14 @@ export function ScenarioPanel({ base, currency, storeReady = true }: { base: Sce
     error = e instanceof Error && e.message.includes("above 100%") ? "That conversion change would mean more orders than visitors." : "Those numbers don't work together. Try smaller changes.";
   }
   const delta = (v: number, fmt: (n: number) => string) => (
-    <span className={`text-xs ${Math.abs(v) < 0.005 ? "text-fg-3" : v > 0 ? "text-sage" : "text-red"}`}>{v > 0 ? "+" : v < 0 ? "−" : "±"}{fmt(Math.abs(v))}</span>
+    <span className={`text-xs ${Math.abs(v) < 0.005 ? "text-fg-2" : v > 0 ? "text-sage" : "text-red"}`}>{v > 0 ? "+" : v < 0 ? "−" : "±"}{fmt(Math.abs(v))}</span>
   );
 
   return (
     <Card className="flex flex-col gap-4 p-4">
       <div className="flex flex-col gap-1">
         <h2 className="text-[13px] font-medium">What if…</h2>
-        <p className="text-xs text-fg-3">
+        <p className="text-xs text-fg-2">
           Starting from your last {base.days} days: {hasVisitors ? `${Math.round(visitors).toLocaleString("en-GB")} visits, ` : ""}{Math.round(base.orders).toLocaleString("en-GB")} orders, {money(base.revenue)} revenue
           {ads ? `, ${money(ads)} ad spend` : ""}. Orders = visitors × conversion; revenue = orders × order value; profit = revenue × margin − ad spend.
         </p>
@@ -84,12 +84,12 @@ export function ScenarioPanel({ base, currency, storeReady = true }: { base: Sce
         <label className="flex flex-col gap-1.5">
           <span className="text-[13px] font-medium">Extra ad spend over {base.days} days</span>
           <NumberInput min={-ads} step={50} value={extraAds} onValueChange={(v) => setExtraAds(Math.max(-ads, v ?? 0))} aria-label={`Extra ad spend over ${base.days} days`} />
-          <span className="text-xs text-fg-3">Counted as a cost only. Pair it with the visitor change you expect it to buy.</span>
+          <span className="text-xs text-fg-2">Counted as a cost only. Pair it with the visitor change you expect it to buy.</span>
         </label>
         <label className="flex flex-col gap-1.5">
           <span className="text-[13px] font-medium">Gross margin %</span>
           <NumberInput min={-100} max={100} step={1} value={margin} onValueChange={(v) => setMargin(Math.min(100, Math.max(-100, v ?? 0)))} aria-label="Gross margin %" />
-          <span className="text-xs text-fg-3">{knownMargin !== null ? "From your product costs (some may be estimated)." : `No product costs yet, so ${DEFAULT_MARGIN}% is a guess. Change it to yours.`}</span>
+          <span className="text-xs text-fg-2">{knownMargin !== null ? "From your product costs (some may be estimated)." : `No product costs yet, so ${DEFAULT_MARGIN}% is a guess. Change it to yours.`}</span>
         </label>
       </div>
       {error ? (

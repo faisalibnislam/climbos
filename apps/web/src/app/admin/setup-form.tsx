@@ -1,11 +1,13 @@
 "use client";
 
-import { useActionState, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { SetupState } from "@/app/admin-setup-actions";
+import { useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
 import { Button, ErrorText, inputClass, type ConfirmOptions } from "@/components/ui";
 import { useFormConfirm } from "./action-form";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "dark";
+type Variant = "primary" | "secondary" | "ghost" | "danger";
 
 /** A read-only field with a Copy button, for a key or secret shown once. */
 export function CopyField({ value, label }: { value: string; label: string }) {
@@ -53,20 +55,20 @@ export function SetupForm({
   inline?: boolean;
   className?: string;
 }) {
-  const [state, formAction, pending] = useActionState<SetupState, FormData>(action, undefined);
   const onSubmit = useFormConfirm(confirm, variant, submit);
+  // Keeps what was typed when the action fails (see components/action-form).
+  const { state, form } = useActionForm<SetupState>(action, { onSubmit });
   return (
     <div className={`flex flex-col gap-2 ${inline ? "items-end" : ""} ${className}`}>
       <form
-        action={formAction}
-        onSubmit={onSubmit}
+        {...form}
         className={inline ? "flex flex-wrap items-center justify-end gap-2" : "flex flex-col gap-3"}
       >
         {children}
         {inline ? null : <ErrorText>{state?.error}</ErrorText>}
-        <Button type="submit" variant={variant} size={size} disabled={pending} className={inline ? "" : "self-start"}>
-          {pending ? (pendingLabel ?? "Saving…") : submit}
-        </Button>
+        <SubmitButton variant={variant} size={size} pendingLabel={pendingLabel} className={inline ? "" : "self-start"}>
+          {submit}
+        </SubmitButton>
       </form>
       {inline && state?.error ? <span role="alert" className="text-right text-xs text-red">{state.error}</span> : null}
       {state?.ok && !state.error && !state.secret ? <span role="status" className="text-xs text-sage">{state.ok}</span> : null}

@@ -77,7 +77,7 @@ export function MenuItem({
     >
       {icon ? <span className="flex shrink-0 text-fg-3">{icon}</span> : null}
       <span className="min-w-0 flex-1 truncate">{children}</span>
-      {shortcut ? <span className="ml-4 shrink-0 text-xs text-fg-3">{shortcut}</span> : null}
+      {shortcut ? <span className="ml-4 shrink-0 text-xs text-fg-2">{shortcut}</span> : null}
     </Base.Item>
   );
 }

@@ -31,7 +31,7 @@ export function ImportJob({ requestId }: { requestId: string }) {
         </p>
       ) : null}
       {r.free_mail_consumers ? (
-        <p className="text-fg-3">{r.free_mail_consumers} {r.free_mail_consumers === 1 ? "person has" : "people have"} a personal email address, so they were saved as consumers.</p>
+        <p className="text-fg-2">{r.free_mail_consumers} {r.free_mail_consumers === 1 ? "person has" : "people have"} a personal email address, so they were saved as consumers.</p>
       ) : null}
       {skipped.length ? (
         <Disclosure summary={`${skipped.length} more ${skipped.length === 1 ? "row" : "rows"} skipped`} summaryClassName="text-fg-3">

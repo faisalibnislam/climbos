@@ -1,9 +1,11 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { deleteDeal, updateDeal } from "@/app/crm-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Combobox, DatePicker, ErrorText, Field, inputClass, useConfirmSubmit } from "@/components/ui";
+import { useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { Combobox, DatePicker, ErrorText, Field, inputClass } from "@/components/ui";
 
 export type DealValues = {
   id: string;
@@ -21,7 +23,7 @@ type Option = { id: string; name: string };
 type Person = Option & { company_id: string | null };
 
 export function EditDealForm({ slug, d, companies, people, symbol }: { slug: string; d: DealValues; companies: Option[]; people: Person[]; symbol: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(updateDeal, undefined);
+  const { state, form } = useActionForm<FormState>(updateDeal);
   const [companyId, setCompanyId] = useState(d.company_id ?? "");
   // People at the chosen company first; everyone when no company is picked.
   const choices = useMemo(() => (companyId ? people.filter((p) => p.company_id === companyId || p.id === d.contact_id) : people), [companyId, people, d.contact_id]);
@@ -29,7 +31,7 @@ export function EditDealForm({ slug, d, companies, people, symbol }: { slug: str
   // Like a native select, a person who drops out of the list (another company picked) is cleared.
   const contactShown = choices.some((p) => p.id === contactId) ? contactId : "";
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form {...form} className="flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={d.id} />
       <Field label="Deal name">
@@ -69,7 +71,7 @@ export function EditDealForm({ slug, d, companies, people, symbol }: { slug: str
         </>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" size="sm" disabled={pending}>{pending ? "Saving…" : "Save deal"}</Button>
+        <SubmitButton size="sm">Save deal</SubmitButton>
         {state?.error ? <ErrorText>{state.error}</ErrorText> : state?.ok ? <span role="status" className="text-xs text-sage">{state.ok}</span> : null}
       </div>
     </form>
@@ -77,25 +79,23 @@ export function EditDealForm({ slug, d, companies, people, symbol }: { slug: str
 }
 
 export function DeleteDealForm({ slug, id, title }: { slug: string; id: string; title: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(deleteDeal, undefined);
-  const onSubmit = useConfirmSubmit(
-    useMemo(
-      () => ({
-        title: `Delete the deal "${title}"?`,
-        body: "Its notes go too. This can't be undone.",
-        confirmLabel: "Delete deal",
-        destructive: true,
-      }),
-      [title],
-    ),
+  const confirm = useMemo(
+    () => ({
+      title: `Delete the deal "${title}"?`,
+      body: "Its notes go too. This can't be undone.",
+      confirmLabel: "Delete deal",
+      destructive: true,
+    }),
+    [title],
   );
+  const { state, form } = useActionForm<FormState>(deleteDeal, { confirm });
   return (
-    <form action={action} onSubmit={onSubmit} className="flex flex-col gap-2">
+    <form {...form} className="flex flex-col gap-2">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={id} />
       <p className="text-xs text-fg-2">Removes the deal and its notes. The company and people stay.</p>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" size="sm" variant="danger" disabled={pending}>{pending ? "Deleting…" : "Delete deal"}</Button>
+        <SubmitButton size="sm" variant="danger">Delete deal</SubmitButton>
         {state?.error ? <ErrorText>{state.error}</ErrorText> : null}
       </div>
     </form>

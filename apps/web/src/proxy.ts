@@ -1,10 +1,15 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { PATH_HEADER } from "@/lib/request-path";
 
 // Keeps the Supabase session fresh on every request and sends signed-out
 // visitors from the app to the sign-in page. This is an optimistic check only:
 // every query is still limited by row-level security in the database.
 export async function proxy(request: NextRequest) {
+  // The app shell's sidebar slot reads the path on pages its routes don't
+  // mirror (app/app/@sidebar/default.tsx). Always overwritten here, so a
+  // client can't set it; it only picks a workspace, which is then checked.
+  request.headers.set(PATH_HEADER, request.nextUrl.pathname);
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) return NextResponse.next({ request });

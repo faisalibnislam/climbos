@@ -17,7 +17,7 @@ export function BlueskyConnect({ slug, again }: { slug: string; again: boolean }
           </label>
         </Disclosure>
       </div>
-      <p className="text-xs text-fg-3">You sign in on Bluesky&apos;s own page and approve climbOS. climbOS never sees your password.</p>
+      <p className="text-xs text-fg-2">You sign in on Bluesky&apos;s own page and approve climbOS. climbOS never sees your password.</p>
     </LinkForm>
   );
 }

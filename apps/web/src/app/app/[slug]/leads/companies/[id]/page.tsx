@@ -4,9 +4,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { EnrichButton } from "../enrich-button";
-import { Button, Card, Disclosure, Pill, Tooltip } from "@/components/ui";
-import { IconArrowUpRight, IconSpark } from "@/components/icons";
-import { workerEnabled } from "@/lib/jobs";
+import { Card, Disclosure, Pill, Tooltip } from "@/components/ui";
+import { IconArrowUpRight } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { formatDateTime } from "@/lib/format";
@@ -120,8 +119,8 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
 
         <Card className="overflow-hidden">
           <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-            <p className="text-xs font-medium text-fg-2">People <span className="tnum text-fg-3">{people?.length ?? 0}</span></p>
-            {pattern ? <p className="text-xs text-fg-3">Emails look like <span className="font-mono">{pattern.pattern}@{c.domain}</span> ({Math.round(pattern.confidence * 100)}% sure)</p> : null}
+            <p className="text-xs font-medium text-fg-2">People <span className="tnum text-fg-2">{people?.length ?? 0}</span></p>
+            {pattern ? <p className="text-xs text-fg-2">Emails look like <span className="font-mono">{pattern.pattern}@{c.domain}</span> ({Math.round(pattern.confidence * 100)}% sure)</p> : null}
           </div>
           {noConsent ? (
             <p className="border-b border-line bg-amber-soft px-4 py-2 text-xs text-amber">
@@ -148,14 +147,14 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
                           </Tooltip>
                         ) : null}
                       </p>
-                      <p className="truncate text-xs text-fg-3">{[p.role ?? "Role unknown", p.seniority].filter(Boolean).join(" · ")}</p>
+                      <p className="truncate text-xs text-fg-2">{[p.role ?? "Role unknown", p.seniority].filter(Boolean).join(" · ")}</p>
                     </div>
                     <div className="flex flex-col items-end gap-0.5">
                       <div className="flex items-center gap-1.5">
                         <span className="font-mono text-xs">{p.email ?? "No email yet"}</span>
                         {badge ? <Tooltip content={badge.title}><span><Pill tone={badge.tone}>{badge.label}</Pill></span></Tooltip> : null}
                       </div>
-                      <p className="text-[11px] text-fg-3">
+                      <p className="text-[11px] text-fg-2">
                         {src ? `${sourceLabel(src)}${check?.confidence !== undefined ? ` · ${Math.round(check.confidence * 100)}%` : ""}` : null}
                         {check?.catch_all ? " · accepts any address" : ""}
                         {" · "}
@@ -167,7 +166,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
               })}
             </ul>
           ) : (
-            <p className="px-4 py-6 text-center text-[13px] text-fg-3">No people yet. Find them on the company&apos;s own website, or add someone you know.</p>
+            <p className="px-4 py-6 text-center text-[13px] text-fg-2">No people yet. Find them on the company&apos;s own website, or add someone you know.</p>
           )}
           {canEdit ? (
             <Disclosure
@@ -204,18 +203,18 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
                           ? `${s.people_found ?? 0} ${s.people_found === 1 ? "person" : "people"}, ${s.emails_found ?? 0} email${s.emails_found === 1 ? "" : "s"}${s.phones_found ? `, ${s.phones_found} phone${s.phones_found === 1 ? "" : "s"}` : ""}, ${s.verified ?? 0} verified`
                           : (r.error ?? "In progress")}
                       </span>
-                      <span className="text-xs text-fg-3">{r.cost_credits ? `${r.cost_credits} credits · ` : "Free · "}{TRIGGER_LABEL[r.trigger] ?? "By hand"} · {when(r.started_at)}</span>
+                      <span className="text-xs text-fg-2">{r.cost_credits ? `${r.cost_credits} credits · ` : "Free · "}{TRIGGER_LABEL[r.trigger] ?? "By hand"} · {when(r.started_at)}</span>
                     </div>
                     {steps.length ? (
                       <ul className="mt-2 flex flex-col gap-1 border-l border-line pl-3">
                         {steps.map((l) => (
                           <li key={l.id} className="flex flex-wrap items-baseline gap-x-2 text-xs">
-                            <span className={l.ok ? "text-fg" : "text-fg-3"}>{sourceLabel(l.source)}</span>
-                            {l.contact_id ? <span className="text-fg-3">for {names.get(l.contact_id) ?? "a person"}</span> : null}
-                            {l.fields.length ? <span className="text-fg-3">· {l.fields.join(", ")}</span> : null}
-                            {l.confidence !== null ? <span className="tnum text-fg-3">· {Math.round(Number(l.confidence) * 100)}%</span> : null}
+                            <span className={l.ok ? "text-fg" : "text-fg-2"}>{sourceLabel(l.source)}</span>
+                            {l.contact_id ? <span className="text-fg-2">for {names.get(l.contact_id) ?? "a person"}</span> : null}
+                            {l.fields.length ? <span className="text-fg-2">· {l.fields.join(", ")}</span> : null}
+                            {l.confidence !== null ? <span className="tnum text-fg-2">· {Math.round(Number(l.confidence) * 100)}%</span> : null}
                             {l.paid ? <span className="text-amber">· {l.cost_credits} credits</span> : null}
-                            {l.error ? <span className="text-red">· {l.error}</span> : l.note ? <span className="text-fg-3">· {l.note}</span> : null}
+                            {l.error ? <span className="text-red">· {l.error}</span> : l.note ? <span className="text-fg-2">· {l.note}</span> : null}
                           </li>
                         ))}
                       </ul>
@@ -225,7 +224,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
               })}
             </ul>
           ) : (
-            <p className="px-4 py-6 text-center text-[13px] text-fg-3">Not enriched yet. Sources are tried cheapest first: their website, the email pattern, free checks, then a mailbox check.</p>
+            <p className="px-4 py-6 text-center text-[13px] text-fg-2">Not enriched yet. Sources are tried cheapest first: their website, the email pattern, free checks, then a mailbox check.</p>
           )}
         </Card>
 
@@ -237,10 +236,10 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
               <li key={a.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 text-[13px] last:border-0">
                 <span className={`size-1.5 shrink-0 rounded-full ${a.kind === "note" ? "bg-sage" : "bg-leaf"}`} />
                 <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{a.title}</span>
-                <span className="text-xs text-fg-3">{when(a.created_at)}</span>
+                <span className="text-xs text-fg-2">{when(a.created_at)}</span>
               </li>
             ))}
-            {!timeline?.length ? <li className="px-4 py-6 text-center text-[13px] text-fg-3">Nothing yet. Notes and deal changes show here.</li> : null}
+            {!timeline?.length ? <li className="px-4 py-6 text-center text-[13px] text-fg-2">Nothing yet. Notes and deal changes show here.</li> : null}
           </ul>
         </Card>
       </div>
@@ -248,20 +247,20 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
       <div className="flex flex-col gap-4">
         <Card className="flex flex-col gap-3 p-4">
           <div className="flex items-center justify-between">
-            <p className="text-xs text-fg-3">Fit score</p>
-            {c.fit_score !== null ? <Pill tone={scoreTone(c.fit_score)}><span className="tnum">{c.fit_score} / 100</span></Pill> : <span className="text-xs text-fg-3">Not scored</span>}
+            <p className="text-xs text-fg-2">Fit score</p>
+            {c.fit_score !== null ? <Pill tone={scoreTone(c.fit_score)}><span className="tnum">{c.fit_score} / 100</span></Pill> : <span className="text-xs text-fg-2">Not scored</span>}
           </div>
           {reasons.length ? (
             <ul className="flex flex-col gap-1.5">
               {reasons.map((r) => (
                 <li key={r.factor} className="flex items-start gap-2 text-xs">
-                  <span className={`tnum w-10 shrink-0 text-right ${r.points === r.max ? "text-sage" : r.points === 0 ? "text-fg-3" : "text-fg-2"}`}>{r.points}/{r.max}</span>
+                  <span className={`tnum w-10 shrink-0 text-right ${r.points === r.max ? "text-sage" : r.points === 0 ? "text-fg-2" : "text-fg-2"}`}>{r.points}/{r.max}</span>
                   <span className="text-fg-2">{r.text}</span>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-xs text-fg-3">Enrich the company to score it against your targets.</p>
+            <p className="text-xs text-fg-2">Enrich the company to score it against your targets.</p>
           )}
           <Link href={`/app/${slug}/leads/settings`} className="text-xs text-fg-3 hover:text-fg hover:underline">Change scoring targets</Link>
         </Card>
@@ -269,7 +268,7 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
           <p className="text-xs font-medium text-fg-2">Details</p>
           {fields.map(([label, value, key]) => (
             <div key={label} className="flex flex-col gap-0.5">
-              <span className="text-[11px] text-fg-3">{label}{enrichment[key] ? ` · from ${sourceLabel(enrichment[key].source).toLowerCase()}` : ""}</span>
+              <span className="text-[11px] text-fg-2">{label}{enrichment[key] ? ` · from ${sourceLabel(enrichment[key].source).toLowerCase()}` : ""}</span>
               {value && key === "website" ? (
                 <a href={value} target="_blank" rel="noreferrer" className="flex items-center gap-1 truncate text-[13px] text-sage hover:underline">{value.replace(/^https?:\/\//, "")} <IconArrowUpRight width={12} height={12} /></a>
               ) : (
@@ -291,13 +290,13 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
         ) : null}
         {tech.length ? (
           <Card className="flex flex-col gap-2 p-4">
-            <p className="text-xs text-fg-3">Tools on their website</p>
+            <p className="text-xs text-fg-2">Tools on their website</p>
             <div className="flex flex-wrap gap-1.5">{tech.map((t) => <Pill key={t.name} tone="info">{t.name}</Pill>)}</div>
           </Card>
         ) : null}
         {socials.length ? (
           <Card className="flex flex-col gap-1 p-4">
-            <p className="text-xs text-fg-3">Profiles linked from their website</p>
+            <p className="text-xs text-fg-2">Profiles linked from their website</p>
             {socials.map((s) => (
               <a key={s.url} href={s.url} target="_blank" rel="noreferrer" className="truncate rounded-md px-1 py-1 text-[13px] capitalize hover:bg-hover">{s.network}</a>
             ))}
@@ -335,7 +334,7 @@ async function DirectoryMatches({ slug, ws, company, canEdit }: { slug: string; 
       {m.people.length ? (
         <DirectoryResults slug={slug} people={m.people} canAdd={canEdit} showCompany={false} />
       ) : (
-        <p className="px-4 py-4 text-center text-[13px] text-fg-3">They are all in your leads already.</p>
+        <p className="px-4 py-4 text-center text-[13px] text-fg-2">They are all in your leads already.</p>
       )}
     </Card>
   );

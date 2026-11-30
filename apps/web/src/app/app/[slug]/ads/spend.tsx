@@ -16,7 +16,7 @@ export function SpendBar({ spent, cap, currency, label }: { spent: number; cap: 
       >
         <div className={`h-full rounded-full ${tone}`} style={{ width: `${Math.round(pct * 100)}%` }} />
       </div>
-      <p className="text-xs tabular-nums text-fg-3">
+      <p className="text-xs tabular-nums text-fg-2">
         {formatMoney(spent, currency)} of {formatMoney(cap, currency)}
       </p>
     </div>

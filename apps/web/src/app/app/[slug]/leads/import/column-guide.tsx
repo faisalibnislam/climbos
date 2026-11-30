@@ -38,7 +38,7 @@ function Columns({ title, rows }: { title: string; rows: [string, string, boolea
           <li key={col} className="text-xs">
             <span className="font-medium text-fg">{col}</span>
             {required ? <span className="text-amber"> · needed</span> : null}
-            <span className="block text-fg-3">{what}</span>
+            <span className="block text-fg-2">{what}</span>
           </li>
         ))}
       </ul>
@@ -52,7 +52,7 @@ export function ColumnGuide() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-[14px]">Columns climbOS reads</h3>
-          <p className="text-xs text-fg-3">Column names don&apos;t have to match exactly; you can match them after choosing the file. The first row must be the column names.</p>
+          <p className="text-xs text-fg-2">Column names don&apos;t have to match exactly; you can match them after choosing the file. The first row must be the column names.</p>
         </div>
         <div className="flex flex-wrap gap-1.5">
           <a href={csvHref(SAMPLE_COMPANIES)} download="climbos-companies-sample.csv" className="inline-flex h-7 items-center rounded-md border border-line-2 bg-surface px-2.5 text-[13px] font-medium hover:border-line-3 hover:bg-surface-2">
@@ -67,7 +67,7 @@ export function ColumnGuide() {
         <Columns title="Companies" rows={COMPANY_COLUMNS} />
         <Columns title="People" rows={PEOPLE_COLUMNS} />
       </div>
-      <p className="text-xs text-fg-3">Selling to businesses? One Website column is enough. Then use Enrich selected to find people and emails.</p>
+      <p className="text-xs text-fg-2">Selling to businesses? One Website column is enough. Then use Enrich selected to find people and emails.</p>
     </section>
   );
 }

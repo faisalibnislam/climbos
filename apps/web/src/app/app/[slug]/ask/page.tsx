@@ -97,7 +97,7 @@ async function AskContent({ params, searchParams }: { params: Promise<{ slug: st
           {current ? (
             <section className="flex flex-col gap-3" aria-labelledby="answer">
               <div className="flex flex-col gap-1">
-                <p className="text-xs text-fg-3">
+                <p className="text-xs text-fg-2">
                   {current.parent_id ? "Refined answer · " : ""}
                   {formatDateTime(current.created_at)}
                   {current.stage ? ` · ${STAGE_LABELS[current.stage]}` : ""}
@@ -118,7 +118,7 @@ async function AskContent({ params, searchParams }: { params: Promise<{ slug: st
                       <Card className={`flex flex-col gap-3 p-4 ${dismissed ? "opacity-60" : ""}`}>
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <h3 className="flex min-w-0 items-baseline gap-2 text-[15px]">
-                            <span className="tnum text-fg-3">{r.position}.</span>
+                            <span className="tnum text-fg-2">{r.position}.</span>
                             <span className={done ? "line-through decoration-fg-3" : ""}>{r.title}</span>
                           </h3>
                           <span className="flex flex-wrap gap-1.5">
@@ -130,7 +130,7 @@ async function AskContent({ params, searchParams }: { params: Promise<{ slug: st
                         <p className="text-[13px] leading-relaxed text-fg-2">{r.why}</p>
                         {r.evidence.length ? (
                           <div className="flex flex-col gap-1 rounded-[8px] bg-surface-2 px-3 py-2">
-                            <p className="text-xs font-medium text-fg-3">Based on your data</p>
+                            <p className="text-xs font-medium text-fg-2">Based on your data</p>
                             <ul className="flex flex-col gap-0.5">
                               {r.evidence.map((e, i) => (
                                 <li key={i} className="text-xs text-fg-2">
@@ -186,7 +186,7 @@ async function AskContent({ params, searchParams }: { params: Promise<{ slug: st
                           ) : null}
                         </div>
                         {r.needs_approval ? (
-                          <p className="text-xs text-fg-3">Anything that sends messages or spends money waits in Approvals until you say yes.</p>
+                          <p className="text-xs text-fg-2">Anything that sends messages or spends money waits in Approvals until you say yes.</p>
                         ) : null}
                       </Card>
                     </li>
@@ -198,7 +198,7 @@ async function AskContent({ params, searchParams }: { params: Promise<{ slug: st
                 <Card className="flex flex-col gap-3 p-4">
                   <div>
                     <h3 className="text-[14px]">A few questions to sharpen this</h3>
-                    <p className="text-xs text-fg-3">Answer what you can. climbOS keeps the advice above and refines it.</p>
+                    <p className="text-xs text-fg-2">Answer what you can. climbOS keeps the advice above and refines it.</p>
                   </div>
                   <RefineForm slug={slug} parent={current.id} questions={current.follow_ups} cost={cost("advisor_refine")} />
                 </Card>
@@ -226,13 +226,13 @@ async function AskContent({ params, searchParams }: { params: Promise<{ slug: st
                     className={`flex flex-col gap-0.5 rounded-[8px] px-2.5 py-2 text-[13px] hover:bg-hover ${q.id === current?.id ? "bg-hover" : ""}`}
                   >
                     <span className="line-clamp-2">{q.parent_id ? "↳ " : ""}{q.question}</span>
-                    <span className="text-xs text-fg-3">{formatDateTime(q.created_at)}</span>
+                    <span className="text-xs text-fg-2">{formatDateTime(q.created_at)}</span>
                   </Link>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-xs text-fg-3">Questions you ask appear here.</p>
+            <p className="text-xs text-fg-2">Questions you ask appear here.</p>
           )}
         </aside>
       </div>

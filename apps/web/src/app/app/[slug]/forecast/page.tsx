@@ -178,26 +178,26 @@ function ForecastCard({ result, history, horizon, label, fmt }: { result: Foreca
         <div className="flex flex-col gap-1">
           <Eyebrow>Expected {label.toLowerCase()}, next {horizon} days</Eyebrow>
           <span className="figure text-[26px] leading-none">{fmt(total)}</span>
-          {change !== null ? <span className="text-xs text-fg-3">{change >= 0 ? "Up" : "Down"} {Math.abs(Math.round(change * 100))}% on the last {horizon} days ({fmt(recentTotal)})</span> : null}
+          {change !== null ? <span className="text-xs text-fg-2">{change >= 0 ? "Up" : "Down"} {Math.abs(Math.round(change * 100))}% on the last {horizon} days ({fmt(recentTotal)})</span> : null}
         </div>
         <div className="flex flex-col gap-1">
           <Eyebrow>Day {horizon} range</Eyebrow>
           <span className="figure text-[15px]">{fmt(last.low80)} – {fmt(last.high80)}</span>
-          <span className="text-xs text-fg-3">80% likely. 95%: {fmt(last.low95)} – {fmt(last.high95)}</span>
+          <span className="text-xs text-fg-2">80% likely. 95%: {fmt(last.low95)} – {fmt(last.high95)}</span>
         </div>
         <div className="flex flex-col gap-1">
           <Eyebrow>How reliable</Eyebrow>
           <span className="flex items-center gap-2 text-[13px] font-medium">
             {mase === null ? <Pill>Not tested yet</Pill> : mase < 1 ? <Pill tone="good">Good guide</Pill> : <Pill tone="warn">Rough guide</Pill>}
           </span>
-          <span className="text-xs text-fg-3">
+          <span className="text-xs text-fg-2">
             climbOS tried four ways of forecasting on your own past numbers and picked the one that guessed best. This one {method.about}.
             {mase !== null && mase >= 1 ? " It only just beats repeating the past, so treat it as rough." : ""}
           </span>
         </div>
       </div>
       <ForecastChart history={history.slice(-SHOWN_HISTORY)} forecast={result.points} format={fmt} label={`${label} history and forecast`} />
-      <div className="flex flex-wrap items-center gap-4 text-xs text-fg-3">
+      <div className="flex flex-wrap items-center gap-4 text-xs text-fg-2">
         <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded bg-fg-2" />Actual</span>
         <span className="flex items-center gap-1.5"><span className="w-4 border-t-2 border-dashed border-leaf" />Forecast</span>
         <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-lime/60" />80% range</span>

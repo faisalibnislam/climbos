@@ -18,13 +18,13 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 export function PageSkeleton() {
   return (
     <div className="flex flex-col gap-4 p-6" aria-hidden="true">
-      <div className="h-6 w-48 animate-pulse rounded-md bg-hover" />
+      <div className="h-6 w-48 skeleton motion-loop rounded-md bg-hover" />
       <div className="grid gap-3 sm:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-20 animate-pulse rounded-lg bg-hover" />
+          <div key={i} className="h-20 skeleton motion-loop rounded-lg bg-hover" />
         ))}
       </div>
-      <div className="h-64 animate-pulse rounded-lg bg-hover" />
+      <div className="h-64 skeleton motion-loop rounded-lg bg-hover" />
     </div>
   );
 }
@@ -32,9 +32,9 @@ export function PageSkeleton() {
 export function Stat({ label, value, note, href }: { label: string; value: ReactNode; note?: ReactNode; href?: string }) {
   const body = (
     <>
-      <p className="text-xs font-medium text-fg-3">{label}</p>
+      <p className="text-xs font-medium text-fg-2">{label}</p>
       <p className="text-2xl font-semibold tabular-nums tracking-tight">{value}</p>
-      {note ? <p className="text-xs text-fg-3">{note}</p> : null}
+      {note ? <p className="text-xs text-fg-2">{note}</p> : null}
     </>
   );
   const cls = "flex flex-col gap-1 rounded-lg border border-line bg-surface p-4";

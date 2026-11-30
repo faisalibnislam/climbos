@@ -46,7 +46,7 @@ export function Slider({
           <Base.Thumb
             aria-label={ariaLabel}
             aria-labelledby={ariaLabelledBy}
-            className="size-4 rounded-full border border-line-3 bg-surface shadow-sm outline-none transition-shadow duration-100 hover:border-fg-3 focus-visible:ring-2 focus-visible:ring-leaf/40 data-[dragging]:ring-2 data-[dragging]:ring-leaf/30 data-[disabled]:opacity-50"
+            className="size-4 rounded-full border border-line-3 bg-surface shadow-sm outline-none transition-shadow duration-100 hover:border-fg-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-sage data-[dragging]:ring-[3px] data-[dragging]:ring-sage/20 data-[disabled]:opacity-50"
           />
         </Base.Track>
       </Base.Control>

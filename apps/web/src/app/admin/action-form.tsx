@@ -1,10 +1,12 @@
 "use client";
 
-import { useActionState, useMemo, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { FormState } from "@/app/actions";
-import { Button, ErrorText, useConfirmSubmit, type ConfirmOptions } from "@/components/ui";
+import { useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { ErrorText, useConfirmSubmit, type ConfirmOptions } from "@/components/ui";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "dark";
+type Variant = "primary" | "secondary" | "ghost" | "danger";
 
 /**
  * Turns the `confirm` prop into dialog options. A string such as
@@ -35,7 +37,7 @@ export function useFormConfirm(confirm: string | ConfirmOptions | undefined, var
 
 /**
  * A form wired to an admin server action, with pending, error and success
- * states. `inline` lays the fields and button out in a row for table rows.
+ * states. It keeps what was typed when the action returns an error. `inline` lays the fields and button out in a row for table rows.
  */
 export function ActionForm({
   action,
@@ -59,19 +61,19 @@ export function ActionForm({
   inline?: boolean;
   className?: string;
 }) {
-  const [state, formAction, pending] = useActionState<FormState, FormData>(action, undefined);
   const onSubmit = useFormConfirm(confirm, variant, submit);
+  // Keeps what was typed when the action fails (see components/action-form).
+  const { state, form } = useActionForm<FormState>(action, { onSubmit });
   return (
     <form
-      action={formAction}
-      onSubmit={onSubmit}
+      {...form}
       className={inline ? `flex flex-wrap items-center justify-end gap-2 ${className}` : `flex flex-col gap-3 ${className}`}
     >
       {children}
       {inline ? null : <ErrorText>{state?.error}</ErrorText>}
-      <Button type="submit" variant={variant} size={size} disabled={pending}>
-        {pending ? (pendingLabel ?? "Saving…") : submit}
-      </Button>
+      <SubmitButton variant={variant} size={size} pendingLabel={pendingLabel}>
+        {submit}
+      </SubmitButton>
       {inline && state?.error ? <span role="alert" className="basis-full text-right text-xs text-red">{state.error}</span> : null}
       {state?.ok && !state.error ? (
         <span role="status" className={inline ? "basis-full text-right text-xs text-sage" : "text-xs text-sage"}>

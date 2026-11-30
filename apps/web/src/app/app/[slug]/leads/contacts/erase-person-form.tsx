@@ -1,9 +1,11 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { erasePerson } from "@/app/crm-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Checkbox, ErrorText, Field, Select, useConfirmSubmit } from "@/components/ui";
+import { useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { Checkbox, ErrorText, Field, Select } from "@/components/ui";
 
 type Person = { id: string; name: string };
 
@@ -13,23 +15,21 @@ type Person = { id: string; name: string };
  * owners and editors, the roles the database allows to erase.
  */
 export function ErasePersonForm({ slug, people, pick = false }: { slug: string; people: Person[]; pick?: boolean }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(erasePerson, undefined);
   const [chosen, setChosen] = useState(!pick && people.length === 1 ? people[0]!.id : "");
   const name = people.find((p) => p.id === chosen)?.name ?? "this person";
-  const onSubmit = useConfirmSubmit(
-    useMemo(
-      () => ({
-        title: `Erase ${name}?`,
-        body: "Their details, form answers, email history and outreach records will be removed. This can't be undone.",
-        confirmLabel: "Erase person",
-        destructive: true,
-      }),
-      [name],
-    ),
+  const confirm = useMemo(
+    () => ({
+      title: `Erase ${name}?`,
+      body: "Their details, form answers, email history and outreach records will be removed. This can't be undone.",
+      confirmLabel: "Erase person",
+      destructive: true,
+    }),
+    [name],
   );
+  const { state, form } = useActionForm<FormState>(erasePerson, { confirm });
   if (!people.length) return null;
   return (
-    <form action={action} onSubmit={onSubmit} className="flex flex-col gap-3">
+    <form {...form} className="flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
       <p className="text-xs text-fg-2">
         For when someone asks you to delete their data. Removes their details, form answers, email history and outreach records. This
@@ -57,7 +57,7 @@ export function ErasePersonForm({ slug, people, pick = false }: { slug: string; 
       />
       {state?.error ? <ErrorText>{state.error}</ErrorText> : null}
       <div>
-        <Button type="submit" size="sm" variant="danger" disabled={pending || !chosen}>{pending ? "Erasing…" : "Erase this person"}</Button>
+        <SubmitButton size="sm" variant="danger" disabled={!chosen}>Erase this person</SubmitButton>
       </div>
     </form>
   );

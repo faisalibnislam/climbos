@@ -168,7 +168,7 @@ async function BillingContent({ params, searchParams }: Props) {
 
         <div className="grid gap-4 md:grid-cols-2">
           <Card className="flex flex-col gap-3 p-4">
-            <p className="text-xs font-medium text-fg-3">Current plan</p>
+            <p className="text-xs font-medium text-fg-2">Current plan</p>
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-xl tracking-tight">{plan?.name ?? planId}</p>
               {status && liveSub ? (
@@ -195,7 +195,7 @@ async function BillingContent({ params, searchParams }: Props) {
             ) : null}
           </Card>
           <Card className="flex flex-col gap-3 p-4">
-            <p className="text-xs font-medium text-fg-3">Credits</p>
+            <p className="text-xs font-medium text-fg-2">Credits</p>
             <p className="text-xl tabular-nums tracking-tight">
               {formatCredits(balance)}
             </p>
@@ -227,14 +227,14 @@ async function BillingContent({ params, searchParams }: Props) {
                       </div>
                       <p className="text-lg tabular-nums">
                         {formatUsd(p.priceUsd)}
-                        <span className="text-xs text-fg-3"> a month</span>
+                        <span className="text-xs text-fg-2"> a month</span>
                       </p>
                       <p className="text-xs text-fg-2">
                         {formatCredits(p.monthlyCredits)} credits a month
                       </p>
                       {isOwner && !current ? (
                         liveSub ? (
-                          <p className="mt-auto text-xs text-fg-3">
+                          <p className="mt-auto text-xs text-fg-2">
                             Switch plans from Manage subscription.
                           </p>
                         ) : (
@@ -286,7 +286,7 @@ async function BillingContent({ params, searchParams }: Props) {
                   );
                 })}
               </div>
-              <p className="text-xs text-fg-3">
+              <p className="text-xs text-fg-2">
                 Prices are placeholders while we finalise them, and may change
                 before launch. Any sales tax or VAT is added at checkout.
               </p>
@@ -298,7 +298,7 @@ async function BillingContent({ params, searchParams }: Props) {
           <h2 className="text-[15px]">Recent credit activity</h2>
           <Card className="overflow-hidden">
             {ledger.length === 0 ? (
-              <p className="px-4 py-6 text-[13px] text-fg-3">
+              <p className="px-4 py-6 text-[13px] text-fg-2">
                 No credit activity yet.
               </p>
             ) : (
@@ -311,7 +311,7 @@ async function BillingContent({ params, searchParams }: Props) {
                     <p className="min-w-0 flex-1 truncate text-[13px]">
                       {reasonLabel(row.reason)}
                     </p>
-                    <p className="text-xs text-fg-3">{day(row.created_at)}</p>
+                    <p className="text-xs text-fg-2">{day(row.created_at)}</p>
                     <p
                       className={`w-20 text-right text-[13px] tabular-nums ${row.delta > 0 ? "text-sage" : "text-fg-2"}`}
                     >

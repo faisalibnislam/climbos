@@ -91,7 +91,7 @@ async function MeasureContent({ params, searchParams }: { params: Promise<{ slug
                 {google ? <Pill tone={google.status === "connected" ? "good" : "bad"}>{google.status === "connected" ? "Connected" : "Needs attention"}</Pill> : null}
                 {!google && !googleReady ? <Pill>Coming soon</Pill> : null}
               </p>
-              <p className="text-xs text-fg-3 [overflow-wrap:anywhere]">
+              <p className="text-xs text-fg-2 [overflow-wrap:anywhere]">
                 {google
                   ? `${google.account_label} · ${google.last_synced_at ? `synced ${formatDateTime(google.last_synced_at)}` : "not synced yet"}`
                   : googleReady
@@ -133,7 +133,7 @@ async function MeasureContent({ params, searchParams }: { params: Promise<{ slug
               return (
                 <Card key={t.metric} interactive className="flex flex-col gap-2 p-4">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-fg-3">{t.label} · 28 days</span>
+                    <span className="text-xs text-fg-2">{t.label} · 28 days</span>
                     {placesMoved != null && Math.abs(placesMoved) >= 0.05 ? (
                       <Pill tone={placesMoved > 0 ? "good" : "bad"}>{placesMoved > 0 ? "Up" : "Down"} {Math.abs(placesMoved).toFixed(1)}</Pill>
                     ) : change != null && !isPosition ? (
@@ -141,7 +141,7 @@ async function MeasureContent({ params, searchParams }: { params: Promise<{ slug
                     ) : null}
                   </div>
                   <span className="figure text-[28px] leading-none">{shown}</span>
-                  {isPosition ? <span className="text-xs text-fg-3">Lower is better. 1 is the top result.</span> : null}
+                  {isPosition ? <span className="text-xs text-fg-2">Lower is better. 1 is the top result.</span> : null}
                   {spark(cur)}
                 </Card>
               );

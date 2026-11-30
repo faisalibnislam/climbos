@@ -4,7 +4,8 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { OBJECTIVE_LABELS, campaignDimension, formatMoney, type Audience, type Creative, type Objective } from "@climbos/ads";
 import { deleteCampaign, pauseCampaign } from "@/app/ads-actions";
-import { Button, ButtonLink, Card, Pill } from "@/components/ui";
+import { ButtonLink, Card, Pill } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PLATFORM_LABEL, STATUS, type AccountOption, type CampaignInput, type CampaignStatus } from "@/lib/ads";
@@ -40,6 +41,7 @@ type Row = {
   lifetime_cap_minor: number;
   start_at: string;
   end_at: string;
+  special_categories: Record<string, "yes" | "no"> | null;
   status: CampaignStatus;
   approval_id: string | null;
   budget_approval_id: string | null;
@@ -131,7 +133,7 @@ async function CampaignContent({ params, searchParams }: Props) {
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex flex-col gap-1">
                 <h2 className="text-[15px]">Spend</h2>
-                <p className="text-xs text-fg-3">
+                <p className="text-xs text-fg-2">
                   {formatMoney(c.daily_budget_minor, c.currency)} a day
                   {c.platform_budget_minor != null && c.platform_budget_minor !== c.daily_budget_minor ? ` (platform still at ${formatMoney(c.platform_budget_minor, c.currency)}, updating)` : ""}
                   {c.spend_synced_at ? ` · synced ${new Date(c.spend_synced_at).toLocaleString("en-GB")}` : ""}
@@ -146,7 +148,7 @@ async function CampaignContent({ params, searchParams }: Props) {
                   <form action={pauseCampaign}>
                     <input type="hidden" name="slug" value={slug} />
                     <input type="hidden" name="id" value={c.id} />
-                    <Button type="submit" variant="danger">Pause now</Button>
+                    <SubmitButton variant="danger">Pause now</SubmitButton>
                   </form>
                 ) : null}
                 {c.status === "paused" ? <ResumeForm slug={slug} id={c.id} /> : null}
@@ -197,7 +199,7 @@ async function CampaignContent({ params, searchParams }: Props) {
         ) : null}
 
         {editable && accounts?.length ? (
-          <CampaignBuilder slug={slug} accounts={(accounts as AccountOption[]).filter((a) => a.status === "active" || a.id === c.ad_account_id)} monthlyCap={monthlyCap} initial={initial} />
+          <CampaignBuilder slug={slug} accounts={(accounts as AccountOption[]).filter((a) => a.status === "active" || a.id === c.ad_account_id)} monthlyCap={monthlyCap} initial={initial} specialCategories={c.special_categories ?? undefined} />
         ) : launched ? (
           <Card className="flex flex-col gap-2 p-5 text-[13px]">
             <h2 className="text-[15px]">What was approved</h2>
@@ -205,7 +207,7 @@ async function CampaignContent({ params, searchParams }: Props) {
             {c.creatives.map((cr, i) => (
               <p key={i} className="text-fg-2">Ad {i + 1}: {cr.headlines.join(" · ")}</p>
             ))}
-            <p className="text-fg-3">A launched campaign can&apos;t be edited. Pause it and build a new one to change the ads or audience.</p>
+            <p className="text-fg-2">A launched campaign can&apos;t be edited. Pause it and build a new one to change the ads or audience.</p>
           </Card>
         ) : null}
 
@@ -213,7 +215,7 @@ async function CampaignContent({ params, searchParams }: Props) {
           <form action={deleteCampaign} className="self-start">
             <input type="hidden" name="slug" value={slug} />
             <input type="hidden" name="id" value={c.id} />
-            <Button type="submit" variant="ghost" size="sm">Delete draft</Button>
+            <SubmitButton variant="ghost" size="sm">Delete draft</SubmitButton>
           </form>
         ) : null}
       </div>

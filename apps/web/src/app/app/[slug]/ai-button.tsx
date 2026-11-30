@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
 import type { FormState } from "@/app/actions";
 import { explainPlanAction, howToAction, strategistBriefAction, summariseThemesAction } from "@/app/ai-actions";
-import { Button, ErrorText } from "@/components/ui";
+import { FormMessage, useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
 import { IconSpark } from "@/components/icons";
 import { AI_FEATURES, type AiFeature } from "@/lib/ai-features";
 import { PendingProgress } from "@/components/progress";
@@ -56,30 +56,30 @@ export function AiButton({
   pendingLabel?: string;
   variant?: "primary" | "secondary";
 }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(ACTIONS[feature], undefined);
+  const { state, pending, form } = useActionForm<FormState>(ACTIONS[feature]);
   const text = label ?? AI_FEATURES[feature].label;
   if (mode === "off") return <AiComingSoon />;
   return (
-    <form action={action} className="flex flex-wrap items-center gap-2">
+    <form {...form} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="slug" value={slug} />
       {Object.entries(fields).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-      <Button type="submit" size="sm" variant={variant} disabled={pending}>
-        <IconSpark /> {pending ? pendingLabel : text}
-      </Button>
-      <span className="text-xs text-fg-3">{costLabel(feature, mode)}</span>
+      <SubmitButton size="sm" variant={variant} icon={<IconSpark />} pendingLabel={pendingLabel}>
+        {text}
+      </SubmitButton>
+      <span className="text-xs text-fg-2">{costLabel(feature, mode)}</span>
       {pending ? (
         <div className="basis-full sm:max-w-sm">
           <PendingProgress pending stages={AI_STAGES[feature].stages} expectedMs={AI_STAGES[feature].ms} title={text} />
         </div>
       ) : null}
-      {state?.error ? <ErrorText>{state.error}</ErrorText> : null}
+      <FormMessage state={state?.error ? state : undefined} />
     </form>
   );
 }
 
 export function AiComingSoon() {
   return (
-    <p className="inline-flex items-center gap-1.5 text-xs text-fg-3">
+    <p className="inline-flex items-center gap-1.5 text-xs text-fg-2">
       <IconSpark /> AI help is coming soon.
     </p>
   );

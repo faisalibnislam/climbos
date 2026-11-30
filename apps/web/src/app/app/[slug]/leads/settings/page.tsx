@@ -50,7 +50,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
           <p className="text-[13px] text-fg-2">Tell climbOS what a good lead looks like. Every company gets a score from 0 to 100 with the reasons.</p>
         </div>
         {ws.role === "viewer" ? (
-          <p className="text-[13px] text-fg-3">Viewers can see but not change scoring.</p>
+          <p className="text-[13px] text-fg-2">Viewers can see but not change scoring.</p>
         ) : (
           <LeadSettingsForm
             slug={slug}
@@ -82,7 +82,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
             <span className="text-fg-2">Bonus: open roles on their public job board (the score still tops out at 100)</span>
           </li>
         </ul>
-        <p className="text-xs text-fg-3">Factors without targets give everyone half their points, so they don&apos;t change the order.</p>
+        <p className="text-xs text-fg-2">Factors without targets give everyone half their points, so they don&apos;t change the order.</p>
       </Card>
     </div>
   );

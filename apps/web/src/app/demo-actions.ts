@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { createPublicClient } from "@/lib/supabase/public";
 import { memoryRateHit } from "@/lib/rate-limit";
+import { withValues } from "@/lib/form-values";
 import type { FormState } from "./actions";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -23,12 +24,12 @@ export async function requestDemo(_: FormState, fd: FormData): Promise<FormState
 
   const name = text(fd, "name", 120);
   const email = text(fd, "email", 254).toLowerCase();
-  if (!name) return { error: "Enter your name." };
-  if (!EMAIL.test(email)) return { error: "Enter a valid email address." };
+  if (!name) return withValues(fd, { error: "Enter your name." });
+  if (!EMAIL.test(email)) return withValues(fd, { error: "Enter a valid email address." });
 
   // A few tries per address per server instance; the database has the overall cap.
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  if (!memoryRateHit(`demo:${ip}`, 5, 60 * 60_000)) return { error: "You've sent a few requests already. We'll be in touch soon." };
+  if (!memoryRateHit(`demo:${ip}`, 5, 60 * 60_000)) return withValues(fd, { error: "You've sent a few requests already. We'll be in touch soon." });
 
   const { error } = await createPublicClient().rpc("request_demo", {
     name_in: name,
@@ -38,9 +39,9 @@ export async function requestDemo(_: FormState, fd: FormData): Promise<FormState
     message_in: text(fd, "message", 2000) || null,
   });
   if (error) {
-    if (error.code && READABLE.has(error.code)) return { error: error.message };
+    if (error.code && READABLE.has(error.code)) return withValues(fd, { error: error.message });
     console.error("[demo] request failed", error.code ?? "", error.message);
-    return { error: "That didn't go through. Please try again in a moment." };
+    return withValues(fd, { error: "That didn't go through. Please try again in a moment." });
   }
   return { ok: "sent" };
 }

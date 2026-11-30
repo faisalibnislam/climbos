@@ -62,7 +62,7 @@ async function IntegrationsContent({ params }: { params: Promise<{ id: string }>
       </div>
       <Card className="overflow-hidden">
         {setup.connections.length === 0 ? (
-          <p className="px-4 py-6 text-center text-[13px] text-fg-3">Nothing connected yet.</p>
+          <p className="px-4 py-6 text-center text-[13px] text-fg-2">Nothing connected yet.</p>
         ) : (
           <ul>
             {setup.connections.map((c) => {
@@ -73,9 +73,9 @@ async function IntegrationsContent({ params }: { params: Promise<{ id: string }>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[13px] font-medium">
                       {meta?.label ?? c.provider}
-                      {c.account_label ? <span className="font-normal text-fg-3"> · {c.account_label}</span> : null}
+                      {c.account_label ? <span className="font-normal text-fg-2"> · {c.account_label}</span> : null}
                     </p>
-                    <p className="text-xs text-fg-3">
+                    <p className="text-xs text-fg-2">
                       {c.connected_by_email ? `Connected by ${c.connected_by_email} · ` : ""}
                       {c.last_synced_at ? `Synced ${when(c.last_synced_at)}` : `Updated ${when(c.updated_at)}`}
                     </p>

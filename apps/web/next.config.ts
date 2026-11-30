@@ -13,8 +13,9 @@ const nextConfig: NextConfig = {
     return securityHeaderRoutes(process.env);
   },
   // Billing, Team, Business profile and Connected accounts moved under Settings.
+  // The Strategist's weekly brief is now "This week" on the Overview.
   async redirects() {
-    return legacySettingsRedirects();
+    return [...legacySettingsRedirects(), { source: "/app/:slug/strategist", destination: "/app/:slug#this-week", permanent: false }];
   },
   partialPrefetching: true,
   turbopack: {

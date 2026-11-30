@@ -55,7 +55,7 @@ async function DemoContent({ searchParams }: { searchParams: SP }) {
         subtitle="Approving a request from climbos.app/demo lets that email sign in with Google."
       />
       <div className="flex flex-col gap-6 p-6">
-        <p className="-mb-3 text-xs text-fg-3">climbOS is invite-only. Email people yourself to set up a time.</p>
+        <p className="-mb-3 text-xs text-fg-2">climbOS is invite-only. Email people yourself to set up a time.</p>
         <nav className="flex flex-wrap gap-1" aria-label="Filter requests">
           {FILTERS.map((f) => (
             <Link
@@ -88,7 +88,7 @@ async function DemoContent({ searchParams }: { searchParams: SP }) {
                       <Pill tone={TONE[r.status]}>{r.status === "new" ? "New" : r.status === "approved" ? "Approved" : "Declined"}</Pill>
                       {r.has_account ? <Pill tone="good">Has an account</Pill> : null}
                     </p>
-                    <p className="truncate text-xs text-fg-3">
+                    <p className="truncate text-xs text-fg-2">
                       <a href={`mailto:${r.email}`} className="underline-offset-2 hover:text-fg hover:underline">{r.email}</a>
                       {r.website ? (
                         <>
@@ -152,7 +152,7 @@ async function DemoContent({ searchParams }: { searchParams: SP }) {
                         {a.email}
                         {a.has_account ? <Pill tone="good">Signed in</Pill> : <Pill>Not signed in yet</Pill>}
                       </p>
-                      <p className="truncate text-xs text-fg-3">
+                      <p className="truncate text-xs text-fg-2">
                         {a.note ? `${a.note} · ` : ""}Added {day(a.created_at)}
                         {a.added_by_email ? ` by ${a.added_by_email}` : ""}
                       </p>

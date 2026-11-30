@@ -40,7 +40,7 @@ export async function LivoformCard({ slug, workspaceId, canEdit, back, notice }:
             {conn ? <Pill tone={conn.status === "connected" ? "good" : "warn"}><IconCheck className="size-3" /> {conn.account_label ?? "Connected"}</Pill> : null}
           </p>
           <p className="text-xs text-fg-2">{purpose}</p>
-          {conn && last ? <p className="text-xs text-fg-3">Last import {last.toLocaleDateString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</p> : null}
+          {conn && last ? <p className="text-xs text-fg-2">Last import {last.toLocaleDateString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</p> : null}
           {msg ? <p role="status" className={`text-xs ${msg.tone === "good" ? "text-sage" : "text-red"}`}>{msg.text}</p> : null}
         </div>
       </div>

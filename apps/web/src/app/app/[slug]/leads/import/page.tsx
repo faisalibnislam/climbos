@@ -41,7 +41,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
         <h2 className="text-lg">Import a CSV</h2>
         <p className="text-[13px] text-fg-2">Companies or people, up to about 5,000 rows. Duplicates (same website or email) are skipped.</p>
       </div>
-      {ws.role === "viewer" ? <p className="text-[13px] text-fg-3">Viewers can&apos;t import. Ask an owner or editor.</p> : <ImportForm slug={slug} />}
+      {ws.role === "viewer" ? <p className="text-[13px] text-fg-2">Viewers can&apos;t import. Ask an owner or editor.</p> : <ImportForm slug={slug} />}
       <ColumnGuide />
       {past?.length ? (
         <div className="flex flex-col gap-2">

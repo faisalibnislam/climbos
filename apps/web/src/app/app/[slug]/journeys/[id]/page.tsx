@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { addStep, deleteJourney, deleteStep, pauseJourney, stopEnrollment } from "@/app/journey-actions";
 import { Button, Card, EmptyState, Eyebrow, inputClass, Pill, Select } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
 import { IconPlus, IconUsers, IconX } from "@/components/icons";
 import { senderDefaults } from "@/lib/business-profile";
 import { SenderDetailsPrompt } from "@/components/sender-details-prompt";
@@ -121,7 +122,7 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
               <form action={pauseJourney}>
                 <input type="hidden" name="slug" value={slug} />
                 <input type="hidden" name="id" value={id} />
-                <Button type="submit" variant="secondary" size="sm">Pause</Button>
+                <SubmitButton variant="secondary" size="sm">Pause</SubmitButton>
               </form>
             ) : null}
             {canEdit && journey.status !== "active" && !waiting ? (
@@ -172,23 +173,23 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
               <Card key={step.id} className="p-4">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <p className="text-[13px] font-medium">
-                    Email {i + 1} <span className="font-normal text-fg-3">· {waitLabel(step.waitHours)}{conditionLabel[row.condition] ? `, ${conditionLabel[row.condition]}` : ""}</span>
+                    Email {i + 1} <span className="font-normal text-fg-2">· {waitLabel(step.waitHours)}{conditionLabel[row.condition] ? `, ${conditionLabel[row.condition]}` : ""}</span>
                   </p>
                   {!locked ? (
                     <form action={deleteStep}>
                       <input type="hidden" name="slug" value={slug} />
                       <input type="hidden" name="step_id" value={step.id} />
-                      <Button type="submit" variant="ghost" size="sm" aria-label={`Delete email ${i + 1}`}><IconX /></Button>
+                      <SubmitButton variant="ghost" size="sm" aria-label={`Delete email ${i + 1}`} icon={<IconX />} />
                     </form>
                   ) : null}
                 </div>
                 <div className="grid gap-4 lg:grid-cols-2">
                   <StepForm slug={slug} locked={locked} step={{ id: row.id, subject: row.subject, body: row.body, wait_hours: row.wait_hours, condition: row.condition }} />
                   <div className="flex min-w-0 flex-col gap-1.5">
-                    <p className="text-xs text-fg-3">Preview for a sample contact, Sam</p>
+                    <p className="text-xs text-fg-2">Preview for a sample contact, Sam</p>
                     {p.ok ? (
                       <>
-                        <p className="truncate text-[13px]"><span className="text-fg-3">Subject:</span> {p.subject}</p>
+                        <p className="truncate text-[13px]"><span className="text-fg-2">Subject:</span> {p.subject}</p>
                         <iframe
                           title={`Preview of email ${i + 1}`}
                           sandbox=""
@@ -208,7 +209,7 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
             <form action={addStep}>
               <input type="hidden" name="slug" value={slug} />
               <input type="hidden" name="id" value={id} />
-              <Button type="submit" variant="secondary" size="sm"><IconPlus /> Add an email</Button>
+              <SubmitButton variant="secondary" size="sm" icon={<IconPlus />}>Add an email</SubmitButton>
             </form>
           ) : null}
         </section>
@@ -276,10 +277,10 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
                   const c = e.contacts as unknown as { full_name: string | null; email: string | null } | null;
                   return (
                     <tr key={e.id} className="group border-b border-line last:border-0 hover:bg-hover">
-                      <td className="px-4 py-2.5"><p className="font-medium">{c?.full_name ?? "–"}</p><p className="font-mono text-xs text-fg-3">{c?.email}</p></td>
+                      <td className="px-4 py-2.5"><p className="font-medium">{c?.full_name ?? "–"}</p><p className="font-mono text-xs text-fg-2">{c?.email}</p></td>
                       <td className="px-4 py-2.5">
                         <Pill tone={enrollmentTone[e.state as keyof typeof enrollmentTone] ?? "neutral"}>{enrollmentLabel[e.state] ?? e.state}</Pill>
-                        {e.state_reason ? <p className="mt-0.5 text-xs text-fg-3">{e.state_reason}</p> : null}
+                        {e.state_reason ? <p className="mt-0.5 text-xs text-fg-2">{e.state_reason}</p> : null}
                       </td>
                       <td className="px-4 py-2.5 text-fg-2">{e.state === "active" ? when(e.next_send_at) : "–"}</td>
                       <td className="px-4 py-2.5 text-right">
@@ -287,7 +288,7 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
                           <form action={stopEnrollment}>
                             <input type="hidden" name="slug" value={slug} />
                             <input type="hidden" name="enrollment_id" value={e.id} />
-                            <Button type="submit" variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100">Remove</Button>
+                            <SubmitButton variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100">Remove</SubmitButton>
                           </form>
                         ) : null}
                       </td>
@@ -321,7 +322,7 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
                       <td className="px-4 py-2.5">{r.subject ?? "–"}</td>
                       <td className="px-4 py-2.5">
                         <Pill tone={receiptTone[r.status as keyof typeof receiptTone] ?? "neutral"}>{receiptLabel[r.status] ?? r.status}</Pill>
-                        {r.reason ? <p className="mt-0.5 text-xs text-fg-3">{r.reason}</p> : null}
+                        {r.reason ? <p className="mt-0.5 text-xs text-fg-2">{r.reason}</p> : null}
                       </td>
                       <td className="px-4 py-2.5 text-fg-2">{when(r.sent_at ?? r.created_at)}</td>
                     </tr>
@@ -330,7 +331,7 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
               </table>
             </Card>
           ) : (
-            <p className="text-[13px] text-fg-3">No messages yet. Every email is listed here, with whether it was sent, skipped or failed.</p>
+            <p className="text-[13px] text-fg-2">No messages yet. Every email is listed here, with whether it was sent, skipped or failed.</p>
           )}
         </section>
 
@@ -338,7 +339,7 @@ async function JourneyContent({ params, searchParams }: { params: Params; search
           <form action={deleteJourney} className="self-start">
             <input type="hidden" name="slug" value={slug} />
             <input type="hidden" name="id" value={id} />
-            <Button type="submit" variant="danger" size="sm">Delete journey</Button>
+            <SubmitButton variant="danger" size="sm">Delete journey</SubmitButton>
           </form>
         ) : null}
       </div>

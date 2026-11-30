@@ -35,7 +35,7 @@ export function Disclosure({
   return (
     <Collapsible.Root defaultOpen={defaultOpen} open={open} onOpenChange={(o) => onOpenChange?.(o)} className={`group/disclosure ${className}`}>
       <Collapsible.Trigger
-        className={`flex w-full cursor-pointer select-none items-center gap-1.5 rounded-chip text-left outline-none focus-visible:ring-2 focus-visible:ring-leaf/40 ${summaryClassName}`}
+        className={`flex w-full cursor-pointer select-none items-center gap-1.5 rounded-chip text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-sage ${summaryClassName}`}
       >
         {chevron ? (
           <ChevronRight className="size-3.5 shrink-0 text-fg-3 transition-transform duration-150 ease-[var(--ease)] group-data-[open]/disclosure:rotate-90" />

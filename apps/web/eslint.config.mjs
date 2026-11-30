@@ -59,33 +59,6 @@ const eslintConfig = defineConfig([
       "no-restricted-properties": "off",
     },
   },
-  {
-    // TEMPORARY, pending the native-UI sweep: these files are being rewritten
-    // on other branches (settings, team, billing, connections, sidebar, plan,
-    // ask, notifications, Make it happen runs, time zone picker). They still use native UI and
-    // only warn. Sweep them after those branches merge, then delete this block.
-    files: [
-      "src/app/app/[[]slug]/settings/**",
-      "src/app/app/[[]slug]/team/**",
-      "src/app/app/[[]slug]/billing/**",
-      "src/app/app/[[]slug]/connections/**",
-      "src/app/app/[[]slug]/plan/**",
-      "src/app/app/[[]slug]/runs/**",
-      "src/app/app/[[]slug]/ask/**",
-      "src/app/app/[[]slug]/notifications/**",
-      "src/app/app/[[]slug]/sidebar.tsx",
-      "src/app/app/[[]slug]/sidebar-frame.tsx",
-      "src/app/app/[[]slug]/nav-links.tsx",
-      "src/app/app/[[]slug]/workspace-switcher.tsx",
-      "src/app/advisor-actions.ts",
-      "src/components/time-zone-picker.tsx",
-    ],
-    rules: {
-      "no-restricted-syntax": "warn",
-      "no-restricted-globals": "warn",
-      "no-restricted-properties": "warn",
-    },
-  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

@@ -1,14 +1,16 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createJourney } from "@/app/journey-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Card, inputClass, Select } from "@/components/ui";
+import { FormMessage, useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { Card, inputClass, Select } from "@/components/ui";
 import { IconPlus } from "@/components/icons";
 import { TEMPLATE_CHOICES } from "@/lib/journey-templates";
 
 export function CreateJourneyForm({ slug }: { slug: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(createJourney, undefined);
+  const { state, form } = useActionForm<FormState>(createJourney);
   const [kind, setKind] = useState<string>("welcome");
   const tz = useRef<HTMLInputElement>(null);
   // The browser's time zone, filled in after hydration so server and client agree.
@@ -18,7 +20,7 @@ export function CreateJourneyForm({ slug }: { slug: string }) {
   const hint = TEMPLATE_CHOICES.find((t) => t.kind === kind)?.hint;
   return (
     <Card className="p-4">
-      <form action={action} className="flex flex-col gap-2">
+      <form {...form} className="flex flex-col gap-2">
         <input type="hidden" name="slug" value={slug} />
         <input ref={tz} type="hidden" name="timezone" defaultValue="" />
         <div className="flex flex-wrap items-end gap-2">
@@ -34,13 +36,13 @@ export function CreateJourneyForm({ slug }: { slug: string }) {
             />
           </label>
           <label className="flex min-w-0 flex-1 basis-48 flex-col gap-1 sm:max-w-64">
-            <span className="text-xs font-medium text-fg-2">Name <span className="font-normal text-fg-3">(optional)</span></span>
+            <span className="text-xs font-medium text-fg-2">Name <span className="font-normal text-fg-2">(optional)</span></span>
             <input name="name" placeholder="e.g. New customer welcome" className={inputClass} />
           </label>
-          <Button type="submit" variant="secondary" disabled={pending}><IconPlus /> New journey</Button>
-          {state?.error ? <span role="alert" className="text-xs text-red">{state.error}</span> : null}
+          <SubmitButton variant="secondary" icon={<IconPlus />}>New journey</SubmitButton>
+          <FormMessage state={state} />
         </div>
-        {hint ? <p className="text-xs text-fg-3">{hint}</p> : null}
+        {hint ? <p className="text-xs text-fg-2">{hint}</p> : null}
       </form>
     </Card>
   );

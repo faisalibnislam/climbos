@@ -79,7 +79,7 @@ async function DealContent({ params }: { params: Promise<{ slug: string; id: str
 
         {canEdit ? (
           <Card className="flex flex-col gap-2 p-4">
-            <p className="text-xs text-fg-3">Stage</p>
+            <p className="text-xs text-fg-2">Stage</p>
             <form action={moveDeal} className="flex flex-wrap gap-1.5" aria-label="Move deal to a stage">
               <input type="hidden" name="id" value={d.id} />
               {STAGES.map((s) => {
@@ -110,10 +110,10 @@ async function DealContent({ params }: { params: Promise<{ slug: string; id: str
               <li key={a.id} className="flex items-start gap-3 border-b border-line px-4 py-2.5 text-[13px] last:border-0">
                 <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${a.kind === "note" ? "bg-sage" : "bg-leaf"}`} />
                 <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{a.kind === "deal.stage" ? `Moved to ${stageLabel(String(a.title).replace(/^Moved to /, ""))}` : a.title}</span>
-                <span className="shrink-0 text-xs text-fg-3">{when(a.created_at)}</span>
+                <span className="shrink-0 text-xs text-fg-2">{when(a.created_at)}</span>
               </li>
             ))}
-            {!timeline?.length ? <li className="px-4 py-6 text-center text-[13px] text-fg-3">Nothing yet. Stage moves and notes show here.</li> : null}
+            {!timeline?.length ? <li className="px-4 py-6 text-center text-[13px] text-fg-2">Nothing yet. Stage moves and notes show here.</li> : null}
           </ul>
         </Card>
       </div>
@@ -121,16 +121,16 @@ async function DealContent({ params }: { params: Promise<{ slug: string; id: str
       <div className="flex flex-col gap-4">
         <Card className="flex flex-col gap-3 p-4">
           <div className="flex flex-col gap-0.5">
-            <span className="text-[11px] text-fg-3">Value</span>
+            <span className="text-[11px] text-fg-2">Value</span>
             <span className="figure text-[22px] leading-tight">{d.value_cents ? money(Number(d.value_cents), d.currency) : "–"}</span>
           </div>
           <Row label="Company">
             {company ? <Link href={`${base}/companies/${company.id}`} className="text-sage hover:underline">{company.name}</Link> : "–"}
-            {company?.domain || company?.city ? <span className="block text-xs text-fg-3">{company.domain ?? company.city}</span> : null}
+            {company?.domain || company?.city ? <span className="block text-xs text-fg-2">{company.domain ?? company.city}</span> : null}
           </Row>
           <Row label="Contact">
             {contact && contactHref ? <Link href={contactHref} className="text-sage hover:underline">{contact.full_name || contact.email || "Unnamed contact"}</Link> : "–"}
-            {contact?.role ? <span className="block text-xs text-fg-3">{contact.role}</span> : null}
+            {contact?.role ? <span className="block text-xs text-fg-2">{contact.role}</span> : null}
           </Row>
           {values.expected_close_on ? <Row label="Expected to close">{day(values.expected_close_on)}</Row> : null}
           {values.next_step ? <Row label="Next step">{values.next_step}</Row> : null}
@@ -156,7 +156,7 @@ async function DealContent({ params }: { params: Promise<{ slug: string; id: str
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-[11px] text-fg-3">{label}</span>
+      <span className="text-[11px] text-fg-2">{label}</span>
       <span className="text-[13px]">{children}</span>
     </div>
   );

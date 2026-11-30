@@ -3,7 +3,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { deleteContent, setContentStatus } from "@/app/content-actions";
-import { Button, Card, Pill } from "@/components/ui";
+import { Card, Pill } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
 import { IconArrowRight } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -129,7 +130,7 @@ async function ContentPageContent({ params }: { params: Params }) {
                 <input type="hidden" name="slug" value={slug} />
                 <input type="hidden" name="id" value={item.id} />
                 <input type="hidden" name="to" value="draft" />
-                <Button type="submit" variant="secondary" size="sm">Unschedule</Button>
+                <SubmitButton variant="secondary" size="sm">Unschedule</SubmitButton>
               </form>
             ) : null}
             {status !== "cancelled" ? (
@@ -137,20 +138,20 @@ async function ContentPageContent({ params }: { params: Params }) {
                 <input type="hidden" name="slug" value={slug} />
                 <input type="hidden" name="id" value={item.id} />
                 <input type="hidden" name="to" value="cancelled" />
-                <Button type="submit" variant="ghost" size="sm">Cancel it</Button>
+                <SubmitButton variant="ghost" size="sm">Cancel it</SubmitButton>
               </form>
             ) : (
               <form action={setContentStatus}>
                 <input type="hidden" name="slug" value={slug} />
                 <input type="hidden" name="id" value={item.id} />
                 <input type="hidden" name="to" value="draft" />
-                <Button type="submit" variant="ghost" size="sm">Restore as draft</Button>
+                <SubmitButton variant="ghost" size="sm">Restore as draft</SubmitButton>
               </form>
             )}
             <form action={deleteContent} className="ml-auto">
               <input type="hidden" name="slug" value={slug} />
               <input type="hidden" name="id" value={item.id} />
-              <Button type="submit" variant="danger" size="sm">Delete</Button>
+              <SubmitButton variant="danger" size="sm">Delete</SubmitButton>
             </form>
           </Card>
         ) : null}

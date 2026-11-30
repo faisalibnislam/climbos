@@ -46,7 +46,7 @@ async function AiContent({ params }: { params: Promise<{ id: string }> }) {
         <Card className="flex flex-col gap-3 p-4">
           <div>
             <p className="text-[13px] font-medium">Daily AI limit</p>
-            <p className="text-xs text-fg-3">
+            <p className="text-xs text-fg-2">
               Credits&apos; worth of AI the workspace may use each UTC day, including runs on its own key. Leave empty for the default ({DEFAULT_DAILY_CAP}); 0 turns AI off.
               Customers can&apos;t change this.
             </p>
@@ -63,7 +63,7 @@ async function AiContent({ params }: { params: Promise<{ id: string }> }) {
       <Card className="flex flex-col gap-3 p-4">
         <div>
           <p className="text-[13px] font-medium">Own AI key</p>
-          <p className="text-xs text-fg-3">
+          <p className="text-xs text-fg-2">
             Optional. With the customer&apos;s own Anthropic or OpenAI key, their AI runs are billed by that provider instead of using credits. The key is checked with one free
             request, stored encrypted and never shown again.
           </p>
@@ -72,7 +72,7 @@ async function AiContent({ params }: { params: Promise<{ id: string }> }) {
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line p-3">
             <p className="text-[13px]">
               {OWN_KEY_PROVIDERS[own.provider].label} <span className="font-mono text-xs text-fg-3">····{own.last4}</span>
-              <span className="block text-xs text-fg-3">Saved {when(own.updated_at)}</span>
+              <span className="block text-xs text-fg-2">Saved {when(own.updated_at)}</span>
             </p>
             {own.status !== "connected" ? <Pill tone="bad">{own.status}</Pill> : null}
             <SetupForm action={removeWorkspaceAiKey} inline size="sm" variant="secondary" submit="Remove" pending="Removing…" confirm="Remove the customer's own AI key? AI goes back to using included credits.">
@@ -95,7 +95,7 @@ async function AiContent({ params }: { params: Promise<{ id: string }> }) {
             </Field>
           </SetupForm>
         ) : (
-          <p className="text-xs text-fg-3">Only platform owners can save a key.</p>
+          <p className="text-xs text-fg-2">Only platform owners can save a key.</p>
         )}
       </Card>
     </div>

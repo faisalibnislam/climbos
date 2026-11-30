@@ -1,8 +1,11 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { createWorkspace, type FormState } from "@/app/actions";
-import { Button, ErrorText, Field, inputClass } from "@/components/ui";
+import { useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { ErrorText, Field, inputClass } from "@/components/ui";
+import { valueOf } from "@/lib/form-values";
 import { IconArrowRight } from "@/components/icons";
 
 const MODELS = [
@@ -15,8 +18,10 @@ const MODELS = [
 ];
 
 export function OnboardingForm({ timeZones }: { timeZones: string[] }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(createWorkspace, undefined);
-  const [model, setModel] = useState("ecommerce");
+  // Keeps what was typed when creating fails, also without JavaScript (the action echoes it).
+  const { state, values, form } = useActionForm<FormState>(createWorkspace);
+  const echo = (name: string) => valueOf(values, name) ?? "";
+  const [model, setModel] = useState(() => valueOf(values, "business_model") || "ecommerce");
   const [tz, setTz] = useState("");
   // Starts on the browser's time zone, set after hydration so server and client agree.
   useEffect(() => {
@@ -25,12 +30,12 @@ export function OnboardingForm({ timeZones }: { timeZones: string[] }) {
   }, [timeZones]);
 
   return (
-    <form action={action} className="flex flex-col gap-5 rounded-xl border border-line bg-surface p-6 shadow-sm">
+    <form {...form} className="flex flex-col gap-5 rounded-xl border border-line bg-surface p-6 shadow-sm">
       <Field label="Business name">
-        <input name="name" required maxLength={80} placeholder="Acme Dental" className={inputClass} autoFocus />
+        <input name="name" defaultValue={echo("name")} required maxLength={80} placeholder="Acme Dental" className={inputClass} autoFocus />
       </Field>
       <Field label="Website" hint="Leave blank if you don't have one yet.">
-        <input name="website" inputMode="url" placeholder="acmedental.co.uk" className={inputClass} />
+        <input name="website" defaultValue={echo("website")} inputMode="url" placeholder="acmedental.co.uk" className={inputClass} />
       </Field>
 
       <fieldset className="flex flex-col gap-2">
@@ -50,7 +55,7 @@ export function OnboardingForm({ timeZones }: { timeZones: string[] }) {
                 }`}
               >
                 <span className="text-[13px] font-medium">{m.label}</span>
-                {m.hint ? <span className="text-xs text-fg-3">{m.hint}</span> : null}
+                {m.hint ? <span className="text-xs text-fg-2">{m.hint}</span> : null}
               </button>
             );
           })}
@@ -58,16 +63,16 @@ export function OnboardingForm({ timeZones }: { timeZones: string[] }) {
       </fieldset>
 
       <Field label="Main goal for the next 3 months" hint="For example: 40 new customers a month, or £20k monthly revenue.">
-        <input name="goal" maxLength={300} placeholder="40 new patients a month" className={inputClass} />
+        <input name="goal" defaultValue={echo("goal")} maxLength={300} placeholder="40 new patients a month" className={inputClass} />
       </Field>
 
       {/* The time zone is taken from the browser; sender details are asked for before the first email goes out. */}
       <input type="hidden" name="time_zone" value={tz} />
 
       <ErrorText>{state?.error}</ErrorText>
-      <Button type="submit" disabled={pending} className="h-10 text-sm">
-        {pending ? "Setting up…" : "Create workspace"} {!pending && <IconArrowRight />}
-      </Button>
+      <SubmitButton className="h-10 text-sm">
+        Create workspace <IconArrowRight />
+      </SubmitButton>
     </form>
   );
 }

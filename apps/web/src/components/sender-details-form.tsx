@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
 import { saveSenderDetails, type FormState } from "@/app/actions";
-import { Button, ErrorText, Field, TimeZoneCombobox, inputClass, textareaClass } from "@/components/ui";
+import { useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { ErrorText, Field, TimeZoneCombobox, inputClass, textareaClass } from "@/components/ui";
 import type { TimeZoneOption } from "@/lib/business-profile";
 
 export function SenderDetailsForm({
@@ -16,10 +17,10 @@ export function SenderDetailsForm({
   timeZones: TimeZoneOption[];
   initial: { sender_name: string; postal_address: string; time_zone: string };
 }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(saveSenderDetails, undefined);
+  const { state, form } = useActionForm<FormState>(saveSenderDetails);
   if (state?.ok) return <p className="mt-3 rounded-md bg-lime-soft px-3 py-2 text-[13px] text-sage">{state.ok}</p>;
   return (
-    <form action={action} className="mt-3 grid gap-3 sm:grid-cols-2">
+    <form {...form} className="mt-3 grid gap-3 sm:grid-cols-2">
       <input type="hidden" name="slug" value={slug} />
       <Field label="Sender name" hint={`Leave empty to use ${businessName}.`}>
         <input name="sender_name" maxLength={120} defaultValue={initial.sender_name} placeholder={businessName} className={inputClass} />
@@ -34,7 +35,7 @@ export function SenderDetailsForm({
       </div>
       <div className="flex flex-col gap-2 sm:col-span-2">
         <ErrorText>{state?.error}</ErrorText>
-        <Button type="submit" disabled={pending} className="w-fit">{pending ? "Saving…" : "Save sender details"}</Button>
+        <SubmitButton className="w-fit">Save sender details</SubmitButton>
       </div>
     </form>
   );

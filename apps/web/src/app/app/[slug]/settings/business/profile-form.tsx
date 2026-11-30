@@ -3,9 +3,8 @@
 import { useId, useState } from "react";
 import { saveBusinessField, type BusinessField } from "@/app/actions";
 import { AutoFieldFrame, AutoText, useAutosave } from "@/components/autosave";
-import { Select } from "@/components/settings-controls";
-import { Card, inputClass } from "@/components/ui";
-import { TimeZonePicker } from "@/components/time-zone-picker";
+import { Card, Select, inputClass } from "@/components/ui";
+import { TimeZoneCombobox } from "@/components/ui/time-zone-combobox";
 import type { SaveResult } from "@/lib/autosave";
 import type { TimeZoneOption } from "@/lib/business-profile";
 import { BrandFields } from "./brand-fields";
@@ -94,7 +93,7 @@ export function ProfileForm({
       <Card className="grid gap-4 p-5 sm:grid-cols-2">
         <div className="flex flex-col gap-0.5 sm:col-span-2">
           <h2 className="text-[13px] font-medium">Emails you send</h2>
-          <p className="text-xs text-fg-3">Every marketing email needs a sender and a postal address. Journeys, outreach and pages use these.</p>
+          <p className="text-xs text-fg-2">Every marketing email needs a sender and a postal address. Journeys, outreach and pages use these.</p>
         </div>
         {text("sender_name", "Sender name", { hint: `Leave empty to use ${defaultSenderName}.`, maxLength: 120, placeholder: defaultSenderName })}
         <TimeZoneField initial={initial.time_zone} options={timeZones} save={save("time_zone")} disabled={readOnly} />
@@ -109,7 +108,7 @@ export function ProfileForm({
           })}
         </div>
       </Card>
-      {readOnly ? <p className="text-[13px] text-fg-3">You have view access. Ask an owner or editor to make changes.</p> : null}
+      {readOnly ? <p className="text-[13px] text-fg-2">You have view access. Ask an owner or editor to make changes.</p> : null}
     </div>
   );
 }
@@ -122,7 +121,7 @@ function ReadOnlyName({ name }: { name: string }) {
         Business name
       </label>
       <input id={id} defaultValue={name} readOnly aria-readonly="true" className={`${inputClass} bg-surface-2 text-fg-2`} />
-      <span className="text-xs text-fg-3">Only the workspace owner can change the name.</span>
+      <span className="text-xs text-fg-2">Only the workspace owner can change the name.</span>
     </div>
   );
 }
@@ -138,7 +137,7 @@ function ModelField({ initial, save, disabled }: { initial: string; save: Save; 
         value={value}
         disabled={disabled}
         options={MODELS}
-        onChange={(v) => {
+        onValueChange={(v) => {
           setValue(v);
           void auto.commit(v);
         }}
@@ -152,7 +151,7 @@ function TimeZoneField({ initial, options, save, disabled }: { initial: string; 
   const auto = useAutosave({ initial, save });
   return (
     <AutoFieldFrame label="Time zone" htmlFor={id} hint="Quiet hours and send times follow it." state={auto.state} onRetry={() => void auto.retry()}>
-      <TimeZonePicker id={id} name="time_zone" options={options} defaultValue={initial} disabled={disabled} onChange={(v) => void auto.commit(v)} />
+      <TimeZoneCombobox id={id} name="time_zone" options={options} defaultValue={initial} disabled={disabled} onValueChange={(v) => void auto.commit(v)} />
     </AutoFieldFrame>
   );
 }

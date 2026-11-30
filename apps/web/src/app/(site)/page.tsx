@@ -37,7 +37,7 @@ export default function Home() {
         <div className="flex min-w-0 flex-col gap-6">
           <Pill tone="good">Open source · built for small businesses</Pill>
           <h1 className="text-[34px] leading-[1.08] tracking-[-0.025em] [overflow-wrap:anywhere] sm:text-[52px] sm:leading-[1.05]">
-            Your growth team, <span className="text-fg-3">with you</span> in charge of what goes live.
+            Your growth team, <span className="text-fg-2">with you</span> in charge of what goes live.
           </h1>
           <p className="max-w-xl text-[16px] leading-relaxed text-fg-2 sm:text-[17px]">
             climbOS audits your website, finds leads that fit, and plans the work that grows your business. You approve
@@ -54,11 +54,11 @@ export default function Home() {
             <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
               <div className="min-w-0">
                 <p className="text-[13px] font-medium">This week&apos;s plan</p>
-                <p className="truncate text-xs text-fg-3">Acme Dental · ranked by likely impact</p>
+                <p className="truncate text-xs text-fg-2">Acme Dental · ranked by likely impact</p>
               </div>
               <span className="flex shrink-0 items-baseline gap-1">
                 <span className="figure text-2xl">72</span>
-                <span className="text-xs text-fg-3">/100</span>
+                <span className="text-xs text-fg-2">/100</span>
               </span>
             </div>
             <ul>
@@ -69,7 +69,7 @@ export default function Home() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="line-clamp-2 text-[13px] font-medium sm:truncate">{p.title}</p>
-                    <p className="truncate text-xs text-fg-3">{p.impact}</p>
+                    <p className="truncate text-xs text-fg-2">{p.impact}</p>
                   </div>
                   <Pill tone={p.tone}>{p.cost}</Pill>
                 </li>
@@ -99,7 +99,7 @@ export default function Home() {
           ))}
         </ul>
         <ComingSoon title="On the way" body="We're building these next. They'll appear in your workspace when they're ready." items={comingSoon} className="max-w-xl" />
-        <p className="text-[13px] text-fg-3">For local and service businesses, agencies, SaaS and online shops in the US, UK, Canada and Australia.</p>
+        <p className="text-[13px] text-fg-2">For local and service businesses, agencies, SaaS and online shops in the US, UK, Canada and Australia.</p>
       </section>
     </div>
   );

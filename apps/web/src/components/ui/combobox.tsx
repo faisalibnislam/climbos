@@ -100,7 +100,7 @@ export function Combobox({
         autoHighlight
       >
         <Base.InputGroup
-          className={`group/trigger relative flex w-full items-center rounded-control border border-line-2 bg-surface hover:border-line-3 focus-within:border-leaf focus-within:ring-2 focus-within:ring-leaf/25 data-[disabled]:opacity-55 ${controlHeight[size]}`}
+          className={`group/trigger relative flex w-full items-center rounded-control border border-line-2 bg-surface hover:border-line-3 focus-within:border-sage focus-within:ring-[3px] focus-within:ring-sage/20 data-[disabled]:opacity-55 ${controlHeight[size]}`}
         >
           <Base.Input
             id={id}
@@ -126,7 +126,7 @@ export function Combobox({
                 {(o: ComboboxOption) => (
                   <Base.Item key={o.value} value={o} disabled={o.disabled} className={`${itemClass} pr-7`}>
                     <span className="min-w-0 flex-1 truncate">{o.label}</span>
-                    {o.hint ? <span className="shrink-0 text-xs text-fg-3 tnum">{o.hint}</span> : null}
+                    {o.hint ? <span className="shrink-0 text-xs text-fg-2 tnum">{o.hint}</span> : null}
                     <Base.ItemIndicator className="absolute right-2 top-1/2 flex -translate-y-1/2 text-sage">
                       <Check />
                     </Base.ItemIndicator>

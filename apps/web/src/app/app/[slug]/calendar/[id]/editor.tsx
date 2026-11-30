@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
   RULES,
   adaptPost,
@@ -13,6 +13,8 @@ import {
 } from "@climbos/social";
 import { saveContent } from "@/app/content-actions";
 import type { FormState } from "@/app/actions";
+import { FormMessage, useActionForm, type FormAction } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
 import { Button, Card, Checkbox, DateTimePicker, Eyebrow, Field, inputClass, Select, textareaClass, Tooltip } from "@/components/ui";
 import { IconCheck, IconX } from "@/components/icons";
 import { CHANNELS, KINDS, cleanChannels, goesOut, textFor, type ContentKind, type ContentStatus } from "@/lib/content";
@@ -49,6 +51,13 @@ function toLocal(iso: string | null): string {
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+// The browser turns the local date and time into an instant.
+const saveWithInstant: FormAction<FormState> = (prev, fd) => {
+  const local = String(fd.get("when") ?? "");
+  fd.set("scheduled_at", local ? new Date(local).toISOString() : "");
+  return saveContent(prev, fd);
+};
+
 export function ContentEditor({
   slug,
   workspaceId,
@@ -71,7 +80,8 @@ export function ContentEditor({
   planItems: Option[];
   people: Option[];
 }) {
-  const [state, dispatch, pending] = useActionState<FormState, FormData>(saveContent, undefined);
+  // An edit form: everything stays as it is after a save.
+  const { state, form } = useActionForm<FormState>(saveWithInstant, { resetOnSuccess: false });
   const isClient = useIsClient();
   // null until someone changes it; the saved time is read in the viewer's time zone on the client.
   const [when, setWhen] = useState<string | null>(null);
@@ -107,16 +117,10 @@ export function ContentEditor({
     if (slot) setWhen(`${slot.year}-${p2(slot.month)}-${p2(slot.day)}T${p2(slot.hour)}:00`);
   };
 
-  const action = (fd: FormData) => {
-    const local = String(fd.get("when") ?? "");
-    fd.set("scheduled_at", local ? new Date(local).toISOString() : "");
-    dispatch(fd);
-  };
-
   const times = channels[0] ? bestTimes(channels[0], businessType) : null;
 
   return (
-    <form action={action} className="grid gap-4 lg:grid-cols-[1fr_320px]">
+    <form {...form} className="grid gap-4 lg:grid-cols-[1fr_320px]">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={values.id} />
       <fieldset disabled={readOnly} className="contents">
@@ -148,7 +152,7 @@ export function ContentEditor({
               <Card key={c} className="flex flex-col gap-2 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-[14px]">{r.label}</h3>
-                  <span className={`tnum text-xs ${over ? "font-medium text-red" : "text-fg-3"}`}>
+                  <span className={`tnum text-xs ${over ? "font-medium text-red" : "text-fg-2"}`}>
                     {length.toLocaleString("en")} / {r.maxLength.toLocaleString("en")}
                   </span>
                 </div>
@@ -182,7 +186,7 @@ export function ContentEditor({
                             ) : null}
                           </div>
                           <Tooltip content={m.alt} className="block min-w-0">
-                            <p className="line-clamp-2 text-[11px] text-fg-3">
+                            <p className="line-clamp-2 text-[11px] text-fg-2">
                               {altSent ? (m.alt ? `Alt: ${m.alt}` : "No description") : "Description not sent"}
                             </p>
                           </Tooltip>
@@ -218,7 +222,7 @@ export function ContentEditor({
                     </Button>
                   ) : null}
                 </div>
-                <p className="text-xs text-fg-3">{r.linkNote}</p>
+                <p className="text-xs text-fg-2">{r.linkNote}</p>
               </Card>
             );
           })}
@@ -251,7 +255,7 @@ export function ContentEditor({
                     {w.days.map((d) => DAY_NAMES[d]).join(", ")} at {w.hours.map((h) => `${p2(h)}:00`).join(", ")}
                   </p>
                 ))}
-                <p className="text-xs text-fg-3">{times.note}</p>
+                <p className="text-xs text-fg-2">{times.note}</p>
                 <Button type="button" variant="ghost" size="sm" className="self-start" onClick={suggest}>Use the next one</Button>
               </div>
             ) : null}
@@ -316,16 +320,15 @@ export function ContentEditor({
           {!readOnly ? (
             <Card className="flex flex-col gap-2 p-4">
               <div className="flex flex-wrap gap-2">
-                <Button type="submit" name="intent" value="save" variant="secondary" disabled={pending}>Save</Button>
+                <SubmitButton name="intent" value="save" variant="secondary">Save</SubmitButton>
                 {canRequest ? (
-                  <Button type="submit" name="intent" value="request" disabled={pending || blocked || channels.length === 0}>
+                  <SubmitButton name="intent" value="request" disabled={blocked || channels.length === 0}>
                     Save and ask for approval
-                  </Button>
+                  </SubmitButton>
                 ) : null}
               </div>
-              {canRequest && blocked ? <p className="text-xs text-fg-3">Fix the problems in red first.</p> : null}
-              {state?.error ? <p role="alert" className="text-xs text-red">{state.error}</p> : null}
-              {state?.ok ? <p className="text-xs text-sage">{state.ok}</p> : null}
+              {canRequest && blocked ? <p className="text-xs text-fg-2">Fix the problems in red first.</p> : null}
+              <FormMessage state={state} />
             </Card>
           ) : null}
         </div>

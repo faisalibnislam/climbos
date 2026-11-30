@@ -51,7 +51,7 @@ async function WorkspacesContent({ searchParams }: { searchParams: SP }) {
                         {w.name}
                         {w.suspended_at ? <Pill tone="bad">Suspended</Pill> : null}
                       </p>
-                      <p className="truncate text-xs text-fg-3">
+                      <p className="truncate text-xs text-fg-2">
                         /{w.slug} · {w.owner_email ?? "No owner"} · Created {day(w.created_at)}
                       </p>
                     </div>

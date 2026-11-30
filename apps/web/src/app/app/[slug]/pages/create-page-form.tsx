@@ -1,18 +1,20 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { createPage } from "@/app/page-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Card, Radio, RadioGroup, inputClass } from "@/components/ui";
+import { FormMessage, useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { Card, Radio, RadioGroup, inputClass } from "@/components/ui";
 import { IconPlus } from "@/components/icons";
 import { PAGE_TEMPLATES } from "@/lib/landing-templates";
 
 export function CreatePageForm({ slug }: { slug: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(createPage, undefined);
+  const { state, form } = useActionForm<FormState>(createPage);
   const [template, setTemplate] = useState<string>(PAGE_TEMPLATES[0].key);
   return (
     <Card className="p-4">
-      <form action={action} className="flex flex-col gap-3">
+      <form {...form} className="flex flex-col gap-3">
         <input type="hidden" name="slug" value={slug} />
         <input type="hidden" name="template" value={template} />
         <fieldset>
@@ -31,7 +33,7 @@ export function CreatePageForm({ slug }: { slug: string }) {
                 <span aria-hidden="true" className="size-3 rounded-full ring-1 ring-black/10" style={{ background: t.theme }} />
                 {t.label}
               </span>
-              <span className="text-xs text-fg-3">{t.hint}</span>
+              <span className="text-xs text-fg-2">{t.hint}</span>
             </label>
           ))}
           </div>
@@ -40,10 +42,8 @@ export function CreatePageForm({ slug }: { slug: string }) {
         <div className="flex flex-wrap items-center gap-2">
           <input name="title" placeholder="Page name" maxLength={120} className={`${inputClass} max-w-64`} aria-label="Page name" />
           <input name="page_slug" placeholder="Address, e.g. spring-offer (optional)" maxLength={60} className={`${inputClass} max-w-72`} aria-label="Page address" />
-          <Button type="submit" variant="secondary" disabled={pending}>
-            <IconPlus /> {pending ? "Creating…" : "New page"}
-          </Button>
-          {state?.error ? <span role="alert" className="text-xs text-red">{state.error}</span> : null}
+          <SubmitButton variant="secondary" icon={<IconPlus />}>New page</SubmitButton>
+          <FormMessage state={state} />
         </div>
       </form>
     </Card>

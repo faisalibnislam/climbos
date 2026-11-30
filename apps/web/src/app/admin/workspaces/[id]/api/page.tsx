@@ -55,7 +55,7 @@ async function ApiContent({ params }: { params: Promise<{ id: string }> }) {
           </div>
           <Card className="overflow-hidden">
             {setup.api_keys.length === 0 ? (
-              <p className="px-4 py-6 text-center text-[13px] text-fg-3">No keys yet.</p>
+              <p className="px-4 py-6 text-center text-[13px] text-fg-2">No keys yet.</p>
             ) : (
               <ul>
                 {setup.api_keys.map((k) => {
@@ -65,9 +65,9 @@ async function ApiContent({ params }: { params: Promise<{ id: string }> }) {
                     <li key={k.id} className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-hover">
                       <div className="min-w-0 flex-1">
                         <p className="flex items-center gap-2 truncate text-[13px] font-medium">
-                          {k.name} <span className="font-mono text-xs font-normal text-fg-3">{k.prefix}…</span>
+                          {k.name} <span className="font-mono text-xs font-normal text-fg-2">{k.prefix}…</span>
                         </p>
-                        <p className="text-xs text-fg-3">
+                        <p className="text-xs text-fg-2">
                           Created {day(k.created_at)}
                           {k.created_by_email ? ` by ${k.created_by_email}` : ""} · Last used {k.last_used_at ? day(k.last_used_at) : "never"}
                           {k.expires_at ? ` · Expires ${day(k.expires_at)}` : ""}
@@ -94,7 +94,7 @@ async function ApiContent({ params }: { params: Promise<{ id: string }> }) {
         <Card className="flex flex-col gap-3 p-4">
           <div>
             <p className="text-[13px] font-medium">Create an API key</p>
-            <p className="text-xs text-fg-3">The key is shown once. Pass it to the customer through a secure channel.</p>
+            <p className="text-xs text-fg-2">The key is shown once. Pass it to the customer through a secure channel.</p>
           </div>
           {owner ? (
             <SetupForm action={createWorkspaceApiKey} submit="Create key" pending="Creating…">
@@ -109,7 +109,7 @@ async function ApiContent({ params }: { params: Promise<{ id: string }> }) {
                     <Checkbox name="scopes" value={s} defaultChecked={s === "read"} className="mt-0.5" />
                     <span>
                       <span className="font-mono text-xs">{s}</span>
-                      <span className="block text-xs text-fg-3">{SCOPE_LABELS[s]}</span>
+                      <span className="block text-xs text-fg-2">{SCOPE_LABELS[s]}</span>
                     </span>
                   </label>
                 ))}
@@ -128,7 +128,7 @@ async function ApiContent({ params }: { params: Promise<{ id: string }> }) {
               </Field>
             </SetupForm>
           ) : (
-            <p className="text-xs text-fg-3">Only platform owners can create keys.</p>
+            <p className="text-xs text-fg-2">Only platform owners can create keys.</p>
           )}
         </Card>
       </section>
@@ -141,7 +141,7 @@ async function ApiContent({ params }: { params: Promise<{ id: string }> }) {
           </div>
           <Card className="overflow-hidden">
             {setup.webhook_endpoints.length === 0 ? (
-              <p className="px-4 py-6 text-center text-[13px] text-fg-3">No endpoints yet.</p>
+              <p className="px-4 py-6 text-center text-[13px] text-fg-2">No endpoints yet.</p>
             ) : (
               <ul>
                 {setup.webhook_endpoints.map((e) => (
@@ -149,7 +149,7 @@ async function ApiContent({ params }: { params: Promise<{ id: string }> }) {
                     <div className="flex flex-wrap items-center gap-3">
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-mono text-xs">{e.url}</p>
-                        <p className="text-xs text-fg-3">
+                        <p className="text-xs text-fg-2">
                           {e.description ? `${e.description} · ` : ""}
                           {e.events.includes("*") ? "All events" : e.events.join(", ")}
                         </p>
@@ -180,13 +180,13 @@ async function ApiContent({ params }: { params: Promise<{ id: string }> }) {
           </Card>
           {setup.webhook_deliveries.length ? (
             <Card className="overflow-hidden">
-              <p className="border-b border-line px-4 py-2 text-xs font-medium text-fg-3">Recent deliveries</p>
+              <p className="border-b border-line px-4 py-2 text-xs font-medium text-fg-2">Recent deliveries</p>
               <ul>
                 {setup.webhook_deliveries.map((d) => (
                   <li key={d.id} className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2 text-[13px] last:border-0 hover:bg-hover">
                     <span className="font-mono text-xs">{d.event_type}</span>
-                    <span className="min-w-0 flex-1 truncate text-xs text-fg-3">{endpointUrl.get(d.endpoint_id)}</span>
-                    <span className="text-xs text-fg-3">
+                    <span className="min-w-0 flex-1 truncate text-xs text-fg-2">{endpointUrl.get(d.endpoint_id)}</span>
+                    <span className="text-xs text-fg-2">
                       {when(d.created_at)}
                       {d.attempts > 0 ? ` · ${d.attempts} ${d.attempts === 1 ? "try" : "tries"}` : ""}
                       {d.last_status_code ? ` · HTTP ${d.last_status_code}` : d.last_error ? ` · ${d.last_error}` : ""}
@@ -201,7 +201,7 @@ async function ApiContent({ params }: { params: Promise<{ id: string }> }) {
         <Card className="flex flex-col gap-3 p-4">
           <div>
             <p className="text-[13px] font-medium">Add a webhook endpoint</p>
-            <p className="text-xs text-fg-3">climbOS POSTs signed JSON to this https address when things happen in the workspace.</p>
+            <p className="text-xs text-fg-2">climbOS POSTs signed JSON to this https address when things happen in the workspace.</p>
           </div>
           {owner ? (
             <SetupForm action={createWorkspaceWebhook} submit="Add endpoint" pending="Adding…">
@@ -219,14 +219,14 @@ async function ApiContent({ params }: { params: Promise<{ id: string }> }) {
                     <Checkbox name="events" value={ev} defaultChecked className="mt-0.5" />
                     <span>
                       <span className="font-mono text-xs">{ev}</span>
-                      <span className="block text-xs text-fg-3">{WEBHOOK_EVENT_LABELS[ev]}</span>
+                      <span className="block text-xs text-fg-2">{WEBHOOK_EVENT_LABELS[ev]}</span>
                     </span>
                   </label>
                 ))}
               </fieldset>
             </SetupForm>
           ) : (
-            <p className="text-xs text-fg-3">Only platform owners can add endpoints.</p>
+            <p className="text-xs text-fg-2">Only platform owners can add endpoints.</p>
           )}
         </Card>
       </section>

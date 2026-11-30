@@ -134,7 +134,7 @@ async function CalendarContent({ params, searchParams }: { params: Params; searc
                       <Link href={`${base}/${i.id}`} className="-mx-2 flex items-center justify-between gap-2 rounded-md px-2 py-1.5 hover:bg-hover">
                         <span className="min-w-0">
                           <span className="block truncate text-[13px] font-medium">{i.title}</span>
-                          <span className="text-xs text-fg-3">{kindLabel(i.kind)}</span>
+                          <span className="text-xs text-fg-2">{kindLabel(i.kind)}</span>
                         </span>
                         <Pill tone={STATUS_TONE[i.status as ContentStatus]}>{STATUS_LABEL[i.status as ContentStatus]}</Pill>
                       </Link>

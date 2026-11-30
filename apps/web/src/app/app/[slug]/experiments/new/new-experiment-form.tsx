@@ -1,9 +1,11 @@
 "use client";
 
 import { detectableLift, planMean, planProportion, type Plan } from "@climbos/experiments";
-import { useActionState, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { FormState } from "@/app/actions";
 import { createExperiment } from "@/app/experiment-actions";
+import { useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
 import { Button, Card, ErrorText, Field, InfoTip, inputClass, Select, textareaClass } from "@/components/ui";
 import { IconPlus, IconX } from "@/components/icons";
 
@@ -15,7 +17,7 @@ const numberOf = (v: string) => {
 };
 
 export function NewExperimentForm({ slug, planItems }: { slug: string; planItems: { id: string; title: string }[] }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(createExperiment, undefined);
+  const { state, form } = useActionForm<FormState>(createExperiment);
   const [kind, setKind] = useState<"proportion" | "mean">("proportion");
   const [unit, setUnit] = useState("visitors");
   const [versions, setVersions] = useState<Version[]>([
@@ -60,7 +62,7 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
   const totalWeight = versions.reduce((t, v) => t + (numberOf(v.weight) ?? 0), 0);
 
   return (
-    <form action={action} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <form {...form} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
       <input type="hidden" name="slug" value={slug} />
       <div className="flex flex-col gap-6">
         <Card className="flex flex-col gap-4 p-5">
@@ -141,16 +143,16 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
               Versions
               <InfoTip>Version A is what happens today (the &quot;control&quot;). Every other version is a change you want to try against it.</InfoTip>
             </h2>
-            <span className={`tnum text-xs ${Math.abs(totalWeight - 100) > 0.5 ? "text-amber" : "text-fg-3"}`}>Traffic split {Math.round(totalWeight * 10) / 10}%</span>
+            <span className={`tnum text-xs ${Math.abs(totalWeight - 100) > 0.5 ? "text-amber" : "text-fg-2"}`}>Traffic split {Math.round(totalWeight * 10) / 10}%</span>
           </div>
-          <p className="text-xs text-fg-3">Version A is what happens today. Traffic shares are scaled to add up to 100%.</p>
+          <p className="text-xs text-fg-2">Version A is what happens today. Traffic shares are scaled to add up to 100%.</p>
           {versions.map((v, i) => (
             <div key={v.id} className="flex items-center gap-2">
-              <span className="tnum w-5 text-xs text-fg-3">{i === 0 ? "A" : String.fromCharCode(65 + i)}</span>
+              <span className="tnum w-5 text-xs text-fg-2">{i === 0 ? "A" : String.fromCharCode(65 + i)}</span>
               <input name="variation_name" value={v.name} onChange={(e) => update(v.id, { name: e.target.value })} required maxLength={120} placeholder={i === 0 ? "Current version" : "What's different"} className={inputClass} />
               <div className="relative w-24 shrink-0">
                 <input name="variation_weight" value={v.weight} onChange={(e) => update(v.id, { weight: e.target.value })} inputMode="decimal" aria-label="Share of traffic" className={`${inputClass} pr-6 text-right`} />
-                <span className="pointer-events-none absolute right-2.5 top-2 text-xs text-fg-3">%</span>
+                <span className="pointer-events-none absolute right-2.5 top-2 text-xs text-fg-2">%</span>
               </div>
               <button
                 type="button"
@@ -212,7 +214,7 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
                   {days != null ? (
                     <>About <span className="font-medium">{days} days</span> at {Number(daily).toLocaleString("en-GB")} a day{plan.days != null && plan.days < 7 ? " (a full week at least, to cover weekdays and weekends)" : ""}.</>
                   ) : (
-                    <span className="text-fg-3">Add daily {unit || "units"} to see how long it takes.</span>
+                    <span className="text-fg-2">Add daily {unit || "units"} to see how long it takes.</span>
                   )}
                 </p>
                 {days != null && days > 90 ? (
@@ -223,7 +225,7 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
                 ) : null}
               </>
             ) : (
-              <p className="text-xs text-fg-3">{planned.error ?? "Enter today's rate and the change you'd want to detect."}</p>
+              <p className="text-xs text-fg-2">{planned.error ?? "Enter today's rate and the change you'd want to detect."}</p>
             )}
           </div>
         </Card>
@@ -232,8 +234,8 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
             <textarea name="decision_rule" maxLength={2000} placeholder="Use the shorter form only if it clearly beats the current one once all the data is in." className={textareaClass} />
           </Field>
           <ErrorText>{state?.error}</ErrorText>
-          <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save as draft"}</Button>
-          <p className="text-xs text-fg-3">Starting it needs an approval from an owner or editor.</p>
+          <SubmitButton>Save as draft</SubmitButton>
+          <p className="text-xs text-fg-2">Starting it needs an approval from an owner or editor.</p>
         </Card>
       </div>
     </form>

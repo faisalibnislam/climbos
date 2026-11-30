@@ -48,15 +48,15 @@ async function AuditContent({ searchParams }: { searchParams: SP }) {
       <div className="flex flex-col gap-4 p-6">
         <form action="/admin/audit" className="flex flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-fg-3">Action starts with</span>
+            <span className="text-xs text-fg-2">Action starts with</span>
             <input name="action" defaultValue={filters.action} placeholder="admin." className={`${inputClass} w-44 font-mono`} />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-fg-3">Workspace address</span>
+            <span className="text-xs text-fg-2">Workspace address</span>
             <input name="workspace" defaultValue={filters.workspace} placeholder="acme" className={`${inputClass} w-44`} />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-fg-3">User email</span>
+            <span className="text-xs text-fg-2">User email</span>
             <input name="user" defaultValue={filters.user} placeholder="sam@example.com" className={`${inputClass} w-56`} />
           </label>
           <button type="submit" className={buttonClass("secondary")}>Filter</button>
@@ -69,7 +69,7 @@ async function AuditContent({ searchParams }: { searchParams: SP }) {
             <ul>
               {rows.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 border-b border-line px-4 py-2.5 last:border-0 hover:bg-hover">
-                  <span className="w-40 shrink-0 text-xs tabular-nums text-fg-3">{when(r.created_at)}</span>
+                  <span className="w-40 shrink-0 text-xs tabular-nums text-fg-2">{when(r.created_at)}</span>
                   <div className="min-w-0 flex-1 basis-64">
                     <p className="flex flex-wrap items-center gap-2 text-[13px]">
                       <span className="font-mono text-xs font-medium">{r.action}</span>
@@ -78,7 +78,7 @@ async function AuditContent({ searchParams }: { searchParams: SP }) {
                         <Link href={`/admin/workspaces/${r.workspace_id}`} className="text-xs text-fg-2 hover:text-fg hover:underline">/{r.workspace_slug}</Link>
                       ) : null}
                     </p>
-                    {Object.keys(r.details ?? {}).length ? <Tooltip content={JSON.stringify(r.details)} className="block min-w-0 max-w-full"><p className="truncate text-xs text-fg-3">{summary(r.details)}</p></Tooltip> : null}
+                    {Object.keys(r.details ?? {}).length ? <Tooltip content={JSON.stringify(r.details)} className="block min-w-0 max-w-full"><p className="truncate text-xs text-fg-2">{summary(r.details)}</p></Tooltip> : null}
                   </div>
                   <span className="max-w-56 truncate text-xs text-fg-2">
                     {r.actor_email ? (

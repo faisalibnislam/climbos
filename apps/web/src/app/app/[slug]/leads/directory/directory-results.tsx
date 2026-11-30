@@ -85,7 +85,7 @@ export function DirectoryResults({ slug, people, canAdd, showCompany = true }: {
               ) : null}
               <div className="min-w-0 flex-1 basis-56">
                 <p className="truncate text-[13px] font-medium">{p.full_name ?? "Name unknown"}</p>
-                <p className="truncate text-xs text-fg-3">
+                <p className="truncate text-xs text-fg-2">
                   {[p.job_title, showCompany ? p.company_name : null].filter(Boolean).join(" · ") || "Role unknown"}
                   {place ? ` · ${place}` : ""}
                 </p>

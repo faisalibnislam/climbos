@@ -76,7 +76,7 @@ async function WorkspaceList() {
                     <WorkspaceTile name={w.name} logo={logoUrl(w.logo_path)} size={32} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[14px] font-medium">{w.name}</span>
-                      <span className="block text-xs capitalize text-fg-3">
+                      <span className="block text-xs capitalize text-fg-2">
                         {w.role} · {w.plan}
                       </span>
                     </span>
@@ -101,7 +101,7 @@ async function WorkspaceList() {
 function Total({ label, value }: { label: string; value: string }) {
   return (
     <Card className="flex flex-col gap-0.5 px-3 py-2.5 sm:px-4 sm:py-3">
-      <span className="text-xs text-fg-3">{label}</span>
+      <span className="text-xs text-fg-2">{label}</span>
       <span className="figure text-lg">{value}</span>
     </Card>
   );
@@ -110,7 +110,7 @@ function Total({ label, value }: { label: string; value: string }) {
 function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <dt className="flex items-center gap-1 text-fg-3 [&_svg]:size-3">{icon} {label}</dt>
+      <dt className="flex items-center gap-1 text-fg-2 [&_svg]:size-3">{icon} {label}</dt>
       <dd className="figure text-[15px] text-fg">{value}</dd>
     </div>
   );
@@ -120,7 +120,7 @@ function ListSkeleton() {
   return (
     <div className="grid gap-2 sm:grid-cols-2" aria-hidden="true">
       {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="h-32 animate-pulse rounded-lg bg-hover" />
+        <div key={i} className="h-32 skeleton motion-loop rounded-lg bg-hover" />
       ))}
     </div>
   );

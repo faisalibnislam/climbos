@@ -17,7 +17,7 @@ export function SendingLimitsForm({ limits }: { limits: SendingLimits }) {
     <div id="sending-limits" className="scroll-mt-6">
     <Card className="p-4">
       <p className="mb-1 text-[13px] font-medium">Sending limits</p>
-      <p className="mb-3 text-xs text-fg-3">The one place to change them. A workspace can choose less where its own settings allow, never more.</p>
+      <p className="mb-3 text-xs text-fg-2">The one place to change them. A workspace can choose less where its own settings allow, never more.</p>
       <ActionForm action={saveAllSendingLimits} submit="Save limits" pending="Saving…">
         <Field label="Journey emails a day" hint="Per workspace, on the shared climbOS domain. 1 to 10,000.">
           <input name="journey_daily_cap" inputMode="numeric" defaultValue={limits.journeyDailyCap} className={inputClass} />
@@ -37,7 +37,7 @@ export function SendingLimitsForm({ limits }: { limits: SendingLimits }) {
             <span className="text-[13px] text-fg-2">to</span>
             <NumberInput name="quiet_end" min={0} max={23} defaultValue={limits.quiet.end} aria-label="Quiet hours end" className="w-20" />
           </div>
-          <span className="text-xs text-fg-3">Whole hours, in each business&apos;s own time zone.</span>
+          <span className="text-xs text-fg-2">Whole hours, in each business&apos;s own time zone.</span>
         </div>
       </ActionForm>
     </Card>

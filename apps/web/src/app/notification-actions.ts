@@ -9,8 +9,12 @@ import { isPushServiceEndpoint } from "@/lib/push-endpoints";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Marks your own notifications read: these ids, or all in the workspace when ids is empty. */
-export async function markNotificationsRead(slug: string, ids: string[] = []): Promise<void> {
+/**
+ * Marks your own notifications read: these ids, or all in the workspace when
+ * ids is empty. The bell passes `{ refresh: false }`: it has already updated
+ * itself, so a full page refresh would only re-render the shell.
+ */
+export async function markNotificationsRead(slug: string, ids: string[] = [], opts: { refresh?: boolean } = {}): Promise<void> {
   const ws = await workspaceBySlug(slug);
   if (!ws) return;
   const clean = ids.filter((id) => UUID.test(id)).slice(0, 500);
@@ -22,7 +26,7 @@ export async function markNotificationsRead(slug: string, ids: string[] = []): P
     if (clean.length) q = q.in("id", clean);
     await q;
   }
-  refresh();
+  if (opts.refresh !== false) refresh();
 }
 
 export async function markAllRead(fd: FormData): Promise<void> {

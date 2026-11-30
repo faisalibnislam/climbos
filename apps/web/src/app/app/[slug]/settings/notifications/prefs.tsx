@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { setNotificationPref } from "@/app/user-settings-actions";
 import { SaveStatus, useAutosave } from "@/components/autosave";
-import { Switch } from "@/components/settings-controls";
+import { Switch } from "@/components/ui";
 import { Card } from "@/components/ui";
 import { Tag } from "../section";
 import { NOTIFICATION_CATEGORIES, prefFor, type NotificationCategory, type NotificationChannel, type NotificationPrefs } from "@/lib/user-settings";
@@ -24,7 +24,7 @@ export function NotificationPrefsTable({ initial }: { initial: NotificationPrefs
               <p className="flex flex-wrap items-center gap-2 text-[13px] font-medium">
                 {c.label} {c.soon ? <Tag>Coming soon</Tag> : null}
               </p>
-              <p className="text-xs text-fg-3">{c.hint}</p>
+              <p className="text-xs text-fg-2">{c.hint}</p>
             </div>
             <PrefSwitch category={c.id} channel="email" label={`${c.label} by email`} initial={prefFor(initial, c.id, "email")} />
             <PrefSwitch category={c.id} channel="push" label={`${c.label} by push`} initial={prefFor(initial, c.id, "push")} />
@@ -42,8 +42,8 @@ function PrefSwitch({ category, channel, label, initial }: { category: Notificat
     <div className="relative flex w-12 flex-col items-center">
       <Switch
         checked={on}
-        label={label}
-        onChange={(v) => {
+        aria-label={label}
+        onCheckedChange={(v) => {
           setOn(v);
           void auto.commit(v);
         }}

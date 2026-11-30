@@ -1,28 +1,23 @@
 "use client";
 
-import { useActionState } from "react";
 import type { FormState } from "@/app/actions";
 import { importResultsCsv, recordResults, stopExperiment } from "@/app/experiment-actions";
-import { Button, Card, DatePicker, ErrorText, Field, inputClass, Select, textareaClass } from "@/components/ui";
+import { FormMessage, useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { Card, DatePicker, Field, inputClass, Select, textareaClass } from "@/components/ui";
 import type { Variation } from "../format";
 
-function Status({ state }: { state: FormState }) {
-  if (state?.error) return <ErrorText>{state.error}</ErrorText>;
-  if (state?.ok) return <p className="text-xs text-sage" role="status">{state.ok}</p>;
-  return null;
-}
-
 export function RecordDayForm({ slug, id, variations, kind, unit, today }: { slug: string; id: string; variations: Variation[]; kind: "proportion" | "mean"; unit: string; today: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(recordResults, undefined);
+  const { state, form } = useActionForm<FormState>(recordResults);
   return (
     <Card className="p-4">
-      <form action={action} className="flex flex-col gap-3">
+      <form {...form} className="flex flex-col gap-3">
         <input type="hidden" name="slug" value={slug} />
         <input type="hidden" name="id" value={id} />
         <div className="flex items-end justify-between gap-3">
           <div>
             <h3 className="text-[13px] font-medium">Record a day</h3>
-            <p className="text-xs text-fg-3">New {unit} that day. Saving the same day again replaces it.</p>
+            <p className="text-xs text-fg-2">New {unit} that day. Saving the same day again replaces it.</p>
           </div>
           <DatePicker name="day" defaultValue={today} max={today} required className="w-40" aria-label="Day" />
         </div>
@@ -61,8 +56,8 @@ export function RecordDayForm({ slug, id, variations, kind, unit, today }: { slu
           </table>
         </div>
         <div className="flex items-center gap-3">
-          <Button type="submit" variant="secondary" size="sm" disabled={pending}>{pending ? "Saving…" : "Save day"}</Button>
-          <Status state={state} />
+          <SubmitButton variant="secondary" size="sm">Save day</SubmitButton>
+          <FormMessage state={state} />
         </div>
       </form>
     </Card>
@@ -70,21 +65,21 @@ export function RecordDayForm({ slug, id, variations, kind, unit, today }: { slu
 }
 
 export function CsvForm({ slug, id, kind }: { slug: string; id: string; kind: "proportion" | "mean" }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(importResultsCsv, undefined);
+  const { state, form } = useActionForm<FormState>(importResultsCsv);
   const example = kind === "proportion" ? "date,variation,units,conversions\n2026-11-20,control,312,9\n2026-11-20,v1,305,14" : "date,variation,units,conversions,sum,sum_squares\n2026-11-20,control,312,0,12480,620000";
   return (
     <Card className="p-4">
-      <form action={action} className="flex flex-col gap-3">
+      <form {...form} className="flex flex-col gap-3">
         <input type="hidden" name="slug" value={slug} />
         <input type="hidden" name="id" value={id} />
         <div>
           <h3 className="text-[13px] font-medium">Paste from a spreadsheet</h3>
-          <p className="text-xs text-fg-3">One row per day and version: date, version (name or key), units, conversions{kind === "mean" ? ", sum, sum of squares" : ""}. Commas or tabs.</p>
+          <p className="text-xs text-fg-2">One row per day and version: date, version (name or key), units, conversions{kind === "mean" ? ", sum, sum of squares" : ""}. Commas or tabs.</p>
         </div>
         <textarea name="csv" required placeholder={example} className={`${textareaClass} font-mono text-xs`} rows={5} />
         <div className="flex items-center gap-3">
-          <Button type="submit" variant="secondary" size="sm" disabled={pending}>{pending ? "Importing…" : "Import rows"}</Button>
-          <Status state={state} />
+          <SubmitButton variant="secondary" size="sm">Import rows</SubmitButton>
+          <FormMessage state={state} />
         </div>
       </form>
     </Card>
@@ -92,15 +87,15 @@ export function CsvForm({ slug, id, kind }: { slug: string; id: string; kind: "p
 }
 
 export function StopForm({ slug, id, running, suggested }: { slug: string; id: string; running: boolean; suggested: string | null }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(stopExperiment, undefined);
+  const { state, form } = useActionForm<FormState>(stopExperiment);
   return (
     <Card className="p-4">
-      <form action={action} className="flex flex-col gap-3">
+      <form {...form} className="flex flex-col gap-3">
         <input type="hidden" name="slug" value={slug} />
         <input type="hidden" name="id" value={id} />
         <div>
           <h3 className="text-[13px] font-medium">{running ? "Stop and decide" : "Revise the decision"}</h3>
-          <p className="text-xs text-fg-3">The reasoning goes into the learning ledger, and the strategist reads it when planning what to try next.</p>
+          <p className="text-xs text-fg-2">The reasoning goes into the learning ledger, and the strategist reads it when planning what to try next.</p>
         </div>
         <Field label="Decision">
           <Select
@@ -119,8 +114,8 @@ export function StopForm({ slug, id, running, suggested }: { slug: string; id: s
           <textarea name="reasoning" required minLength={10} maxLength={4000} placeholder="What the numbers showed, and anything else that mattered." className={textareaClass} />
         </Field>
         <div className="flex items-center gap-3">
-          <Button type="submit" variant={running ? "dark" : "secondary"} size="sm" disabled={pending}>{pending ? "Saving…" : running ? "Stop experiment" : "Save decision"}</Button>
-          <Status state={state} />
+          <SubmitButton variant="secondary" size="sm">{running ? "Stop experiment" : "Save decision"}</SubmitButton>
+          <FormMessage state={state} />
         </div>
       </form>
     </Card>

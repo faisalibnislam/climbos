@@ -82,7 +82,7 @@ async function SubmissionsContent({ params }: { params: Params }) {
                       <td className="max-w-80 px-4 py-2.5 whitespace-pre-wrap text-fg-2">{f.message || "–"}</td>
                       <td className="px-4 py-2.5">
                         {r.consent ? <Pill tone="good">Opted in</Pill> : <Pill>No consent</Pill>}
-                        {r.consent && r.consent_text ? <p className="mt-1 max-w-56 text-xs text-fg-3">&ldquo;{r.consent_text}&rdquo;</p> : null}
+                        {r.consent && r.consent_text ? <p className="mt-1 max-w-56 text-xs text-fg-2">&ldquo;{r.consent_text}&rdquo;</p> : null}
                       </td>
                       {canEdit ? (
                         <td className="px-2 py-2">

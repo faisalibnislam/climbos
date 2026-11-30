@@ -3,13 +3,14 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { decideApproval } from "@/app/actions";
 import Link from "next/link";
-import { Button, EmptyState, Pill } from "@/components/ui";
+import { EmptyState, Pill } from "@/components/ui";
 import { IconArrowRight, IconCheck, IconInbox, IconX } from "@/components/icons";
 import { formatDateTime } from "@/lib/format";
 import { toFriendly } from "../journeys/[id]/personal-details";
 import { composeEmails, itemSteps, replySubject, waitLabel, type OutreachStep, type OutreachVars, type PersonalMessage } from "@climbos/leads/outreach";
 import { OutreachPeople, type OutreachPerson } from "./outreach-people";
 import { Avatar } from "@/components/avatar";
+import { SubmitButton } from "@/components/submit-button";
 import { myTimeZone } from "@/lib/me";
 import { createClient } from "@/lib/supabase/server";
 import { personName, type Person } from "@/lib/user-settings";
@@ -111,12 +112,12 @@ async function ApprovalsContent({ params }: { params: Promise<{ slug: string }> 
                     <form action={decideApproval}>
                       <input type="hidden" name="id" value={a.id} />
                       <input type="hidden" name="decision" value="reject" />
-                      <Button variant="secondary" size="sm" type="submit"><IconX /> Reject</Button>
+                      <SubmitButton variant="secondary" size="sm" icon={<IconX />}>Reject</SubmitButton>
                     </form>
                     <form action={decideApproval}>
                       <input type="hidden" name="id" value={a.id} />
                       <input type="hidden" name="decision" value="approve" />
-                      <Button size="sm" type="submit"><IconCheck /> Approve</Button>
+                      <SubmitButton size="sm" icon={<IconCheck />}>Approve</SubmitButton>
                     </form>
                   </div>
                 ) : (
@@ -166,12 +167,12 @@ function Row({ a, view, preview, extra, children }: { a: Approval; view: View; p
             a.title
           )}
         </p>
-        <p className="text-xs text-fg-3">
+        <p className="text-xs text-fg-2">
           {kindLabel(a.kind)} · {formatDateTime(a.status === "pending" ? a.created_at : (a.decided_at ?? a.created_at), { timeZone: view.tz })}
           {a.estimated_cost_cents > 0 ? ` · up to ${(a.estimated_cost_cents / 100).toFixed(2)} spend` : ""}
         </p>
         {person ? (
-          <p className="mt-1 flex items-center gap-1.5 text-xs text-fg-3">
+          <p className="mt-1 flex items-center gap-1.5 text-xs text-fg-2">
             <Avatar person={person} size={16} />
             {a.status === "pending" ? "Asked by" : a.status === "approved" ? "Approved by" : a.status === "rejected" ? "Turned down by" : "Decided by"} {personName(person)}
           </p>

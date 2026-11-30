@@ -75,7 +75,7 @@ export function NumberInput({
       data-ui-control=""
     >
       <NumberField.Group
-        className={`flex w-full items-center rounded-control border border-line-2 bg-surface hover:border-line-3 focus-within:border-leaf focus-within:ring-2 focus-within:ring-leaf/25 data-[disabled]:opacity-55 ${controlHeight[size]}`}
+        className={`flex w-full items-center rounded-control border border-line-2 bg-surface hover:border-line-3 focus-within:border-sage focus-within:ring-[3px] focus-within:ring-sage/20 data-[disabled]:opacity-55 ${controlHeight[size]}`}
       >
         {stepper ? (
           <NumberField.Decrement aria-label="Decrease" className="ml-1 grid size-6 shrink-0 place-items-center rounded-chip text-fg-3 hover:bg-hover hover:text-fg disabled:opacity-40">

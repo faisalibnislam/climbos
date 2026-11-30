@@ -32,14 +32,14 @@ async function Content() {
       <div className="flex max-w-2xl flex-col gap-4 p-6 pt-4">
         <Card className="grid gap-4 p-5 sm:grid-cols-2">
           <div className="flex flex-col gap-0.5">
-            <span className="text-xs text-fg-3">Sign-in email</span>
+            <span className="text-xs text-fg-2">Sign-in email</span>
             <span className="truncate text-[13px] font-medium">{user.email}</span>
           </div>
           <div className="flex flex-col gap-0.5">
-            <span className="text-xs text-fg-3">Signs in with</span>
+            <span className="text-xs text-fg-2">Signs in with</span>
             <span className="text-[13px] font-medium">{method}</span>
           </div>
-          <p className="text-xs text-fg-3 sm:col-span-2">To use a different email, sign in with that Google account and ask an owner to invite it.</p>
+          <p className="text-xs text-fg-2 sm:col-span-2">To use a different email, sign in with that Google account and ask an owner to invite it.</p>
         </Card>
         <Card className="p-5">
           <SignOutEverywhere />

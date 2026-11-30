@@ -4,7 +4,8 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { analyseExperiment, type Analysis, type VariationCounts } from "@climbos/experiments";
 import { deleteDraftExperiment, requestExperimentStart } from "@/app/experiment-actions";
-import { Button, ButtonLink, Card, InfoTip, Pill } from "@/components/ui";
+import { ButtonLink, Card, InfoTip, Pill } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
 import { IconArrowRight, IconFlask } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -111,7 +112,7 @@ async function ExperimentContent({ params }: { params: Promise<{ slug: string; i
           <div className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-fg-2">
             <Pill tone={statusTone[e.status]}>{statusLabel[e.status]}</Pill>
             <span>{channelLabel[e.channel] ?? e.channel} · {e.metric_name} per {e.unit_name.replace(/s$/, "")}</span>
-            {e.started_at ? <span className="text-fg-3">· {day(e.started_at)}{e.ended_at ? ` to ${day(e.ended_at)}` : ""} ({daysRunning} day{daysRunning === 1 ? "" : "s"})</span> : null}
+            {e.started_at ? <span className="text-fg-2">· {day(e.started_at)}{e.ended_at ? ` to ${day(e.ended_at)}` : ""} ({daysRunning} day{daysRunning === 1 ? "" : "s"})</span> : null}
           </div>
         </div>
         {e.status === "draft" && canEdit ? (
@@ -119,7 +120,7 @@ async function ExperimentContent({ params }: { params: Promise<{ slug: string; i
             <form action={deleteDraftExperiment}>
               <input type="hidden" name="slug" value={slug} />
               <input type="hidden" name="id" value={e.id} />
-              <Button variant="ghost" size="sm" type="submit">Delete draft</Button>
+              <SubmitButton variant="ghost" size="sm">Delete draft</SubmitButton>
             </form>
             {approval?.status === "pending" ? (
               <ButtonLink href={`/app/${slug}/approvals`} variant="secondary">Waiting for approval <IconArrowRight /></ButtonLink>
@@ -127,7 +128,7 @@ async function ExperimentContent({ params }: { params: Promise<{ slug: string; i
               <form action={requestExperimentStart}>
                 <input type="hidden" name="slug" value={slug} />
                 <input type="hidden" name="id" value={e.id} />
-                <Button type="submit"><IconFlask /> Ask to start</Button>
+                <SubmitButton icon={<IconFlask />}>Ask to start</SubmitButton>
               </form>
             )}
           </div>
@@ -156,7 +157,7 @@ async function ExperimentContent({ params }: { params: Promise<{ slug: string; i
         <div className="flex flex-col gap-4">
           {e.status === "stopped" ? (
             <Card className="p-4">
-              <p className="text-xs font-medium text-fg-3">Decision{e.decided_at ? ` · ${day(e.decided_at)}` : ""}</p>
+              <p className="text-xs font-medium text-fg-2">Decision{e.decided_at ? ` · ${day(e.decided_at)}` : ""}</p>
               <p className="mt-1 text-[15px]">{decisionLabel[e.decision ?? ""] ?? e.decision}</p>
               <p className="mt-1 whitespace-pre-line text-[13px] text-fg-2">{e.decision_reasoning}</p>
             </Card>
@@ -199,7 +200,7 @@ function Results({ analysis, e }: { analysis: Analysis; e: Experiment }) {
               <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-hover">
                 <div className="h-full rounded-full bg-leaf" style={{ width: `${Math.round(analysis.progress * 100)}%` }} />
               </div>
-              <span className="tnum text-xs text-fg-3">{Math.round(analysis.progress * 100)}% of the data needed</span>
+              <span className="tnum text-xs text-fg-2">{Math.round(analysis.progress * 100)}% of the data needed</span>
             </div>
           ) : null}
         </div>
@@ -246,7 +247,7 @@ function Results({ analysis, e }: { analysis: Analysis; e: Experiment }) {
                 <tr key={r.key} className="border-b border-line last:border-0 hover:bg-hover">
                   <td className="px-4 py-2.5">
                     <p className="font-medium">{r.name}</p>
-                    <p className="text-xs text-fg-3">{i === 0 ? "Current version" : `Version ${String.fromCharCode(65 + i)}`} · {pct(v.weight, 0)} of traffic</p>
+                    <p className="text-xs text-fg-2">{i === 0 ? "Current version" : `Version ${String.fromCharCode(65 + i)}`} · {pct(v.weight, 0)} of traffic</p>
                   </td>
                   <td className="tnum px-4 py-2.5 text-right">{count(r.units)}</td>
                   {isProportion ? <td className="tnum px-4 py-2.5 text-right">{count(r.conversions)}</td> : null}
@@ -256,9 +257,9 @@ function Results({ analysis, e }: { analysis: Analysis; e: Experiment }) {
                     {i > 0 && ci && !counts?.error ? (
                       <div className="flex items-center gap-2">
                         <EffectBar ci={ci} point={counts!.expected} domain={domain} tone={tone} />
-                        <span className="tnum whitespace-nowrap text-xs text-fg-3">{signedPct(ci[0])} to {signedPct(ci[1])}</span>
+                        <span className="tnum whitespace-nowrap text-xs text-fg-2">{signedPct(ci[0])} to {signedPct(ci[1])}</span>
                       </div>
-                    ) : i === 0 ? <span className="text-xs text-fg-3">Compared against</span> : <span className="text-xs text-fg-3">Not enough data</span>}
+                    ) : i === 0 ? <span className="text-xs text-fg-2">Compared against</span> : <span className="text-xs text-fg-2">Not enough data</span>}
                   </td>
                   <td className="tnum px-4 py-2.5 text-right">{i > 0 && r.bayesian && !r.bayesian.error ? pct(r.bayesian.chanceToWin) : "–"}</td>
                   <td className="tnum px-4 py-2.5 text-right">{i > 0 && counts && !counts.error ? (counts.pValue < 0.001 ? "< 0.001" : counts.pValue.toFixed(3)) : "–"}</td>
@@ -267,7 +268,7 @@ function Results({ analysis, e }: { analysis: Analysis; e: Experiment }) {
             })}
           </tbody>
         </table>
-        <p className="border-t border-line px-4 py-2 text-xs text-fg-3">
+        <p className="border-t border-line px-4 py-2 text-xs text-fg-2">
           {sequential
             ? "The test isn't finished, so the range is kept extra wide. That means you can check every day without being fooled by an early lucky streak."
             : "The planned amount of data is in, so the range is the usual 95% range."}
@@ -347,24 +348,24 @@ function PlanCard({ e, planItem }: { e: Experiment; planItem: string | null }) {
   return (
     <Card className="flex flex-col gap-3 p-4">
       <div>
-        <p className="text-xs font-medium text-fg-3">Hypothesis</p>
+        <p className="text-xs font-medium text-fg-2">Hypothesis</p>
         <p className="mt-1 whitespace-pre-line text-[13px]">{e.hypothesis}</p>
       </div>
       {e.decision_rule ? (
         <div>
-          <p className="text-xs font-medium text-fg-3">Decision rule{e.status !== "draft" ? " (fixed at launch)" : ""}</p>
+          <p className="text-xs font-medium text-fg-2">Decision rule{e.status !== "draft" ? " (fixed at launch)" : ""}</p>
           <p className="mt-1 whitespace-pre-line text-[13px]">{e.decision_rule}</p>
         </div>
       ) : null}
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 border-t border-line pt-3 text-xs">
         {facts.map(([k, v]) => (
           <div key={k} className="contents">
-            <dt className="text-fg-3">{k}</dt>
+            <dt className="text-fg-2">{k}</dt>
             <dd className="text-fg-2">{v}</dd>
           </div>
         ))}
       </dl>
-      <p className="border-t border-line pt-3 text-xs text-fg-3">
+      <p className="border-t border-line pt-3 text-xs text-fg-2">
         Each visitor always sees the same version, every time they come back.
       </p>
     </Card>

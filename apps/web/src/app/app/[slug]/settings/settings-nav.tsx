@@ -24,7 +24,7 @@ export function SettingsNav() {
     >
       {SETTINGS_GROUPS.map((g) => (
         <div key={g.label} className="flex shrink-0 items-center gap-0.5 md:flex-col md:items-stretch">
-          <p className="hidden px-2.5 pb-1 text-[11px] font-medium text-fg-3 md:block">{g.label}</p>
+          <p className="hidden px-2.5 pb-1 text-[11px] font-medium text-fg-2 md:block">{g.label}</p>
           {g.tabs.map((t) => {
             const href = settingsHref(slug, t.id);
             const active = path === href || path.startsWith(`${href}/`);

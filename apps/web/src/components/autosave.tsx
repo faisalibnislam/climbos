@@ -78,7 +78,7 @@ export function useAutosave<V>({
 export function SaveStatus({ state, onRetry }: { state: AutosaveState; onRetry: () => void }) {
   return (
     <span aria-live="polite" className="inline-flex min-h-4 items-center gap-1 text-xs">
-      {state.status === "pending" || state.status === "saving" ? <span className="text-fg-3">Saving…</span> : null}
+      {state.status === "pending" || state.status === "saving" ? <span className="text-fg-2">Saving…</span> : null}
       {state.status === "saved" ? (
         <span className="inline-flex items-center gap-1 text-sage">
           <IconCheck width={12} height={12} /> Saved
@@ -131,7 +131,7 @@ export function AutoFieldFrame({
           {invalid}
         </span>
       ) : hint ? (
-        <span className="text-xs text-fg-3">{hint}</span>
+        <span className="text-xs text-fg-2">{hint}</span>
       ) : null}
     </div>
   );

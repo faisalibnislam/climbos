@@ -1,24 +1,21 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { InputSpec } from "@climbos/runs";
 import { answerRun, repeatWeekly, saveRunInputs, startRun, undoRun, uploadRunFile, type RunFormState } from "@/app/run-actions";
 import { IconCheck, IconSpark } from "@/components/icons";
 import { JobProgressPanel } from "@/components/progress";
-import { inputClass, textareaClass } from "@/components/ui";
+import { FormMessage, useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { ErrorText, buttonClass, inputClass, textareaClass } from "@/components/ui";
 import { useJobRequest } from "@/lib/use-job-request";
 import { IMPORT_ATTESTATION } from "@/lib/lead-import";
 import { BudgetField, ChoiceGroup, ConfirmButton, CsvPicker, DateField, MultiChips, NumberField, Segmented, Tick } from "../controls";
 
-const btn = {
-  primary: "inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] bg-lime px-3 text-[13px] font-medium text-lime-ink shadow-xs hover:bg-lime-hover disabled:opacity-45",
-  secondary: "inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] border border-line-2 bg-surface px-3 text-[13px] font-medium text-fg shadow-xs hover:bg-surface-2 disabled:opacity-45",
-};
-
 function Message({ state }: { state: RunFormState }) {
-  if (state?.error) return <p role="alert" className="rounded-[8px] bg-red-soft px-3 py-2 text-[13px] text-red">{state.error}</p>;
-  if (state?.ok && !state.requestId) return <p className="text-[13px] text-sage">{state.ok}</p>;
+  if (state?.error) return <ErrorText>{state.error}</ErrorText>;
+  if (state?.ok && !state.requestId) return <p role="status" className="text-ui text-sage">{state.ok}</p>;
   return null;
 }
 
@@ -31,7 +28,7 @@ export function LiveProgress({ jobId, stages, title }: { jobId: string | null; s
     if (ended) router.refresh();
   }, [ended, router]);
   if (!jobId) return null;
-  if (job.state === "done") return <p className="text-[13px] text-fg-3">Finishing up…</p>;
+  if (job.state === "done") return <p className="text-[13px] text-fg-2">Finishing up…</p>;
   return <JobProgressPanel job={job} title={title} stages={stages} />;
 }
 
@@ -49,7 +46,7 @@ function Field({ spec, children }: { spec: InputSpec; children: React.ReactNode 
         {spec.guessed ? <span className="rounded-[6px] bg-amber-soft px-1.5 text-[11px] font-medium text-amber">Our guess: check it</span> : null}
       </div>
       {children}
-      {spec.help ? <span className="text-xs text-fg-3">{spec.help}</span> : null}
+      {spec.help ? <span className="text-xs text-fg-2">{spec.help}</span> : null}
     </div>
   );
 }
@@ -80,7 +77,7 @@ function InputControl({ spec, value }: { spec: InputSpec; value: unknown }) {
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2">
               <span className="min-w-0 flex-1 basis-52">
                 <span className="block truncate text-[13px]">{r.label}</span>
-                {r.detail ? <span className="block truncate text-xs text-fg-3">{r.detail}</span> : null}
+                {r.detail ? <span className="block truncate text-xs text-fg-2">{r.detail}</span> : null}
               </span>
               {spec.rowKind === "date" ? (
                 <DateField name={`row:${spec.key}:${r.id}`} label={`${spec.label}: ${r.label}`} value={v[r.id] ?? ""} />
@@ -110,11 +107,12 @@ function groupNumbers(specs: InputSpec[]): (InputSpec | InputSpec[])[] {
 }
 
 export function InputsForm({ slug, runId, specs, params }: { slug: string; runId: string; specs: InputSpec[]; params: Record<string, unknown> }) {
-  const [state, action, pending] = useActionState<RunFormState, FormData>(saveRunInputs, undefined);
+  // The fields show the run's saved values, so nothing needs clearing after a save.
+  const { state, form } = useActionForm<RunFormState>(saveRunInputs, { resetOnSuccess: false });
   const editable = specs.filter((s) => s.kind !== "file" && s.kind !== "connection");
   if (!editable.length) return null;
   return (
-    <form action={action} noValidate className="flex flex-col gap-5">
+    <form {...form} noValidate className="flex flex-col gap-5">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="run" value={runId} />
       {groupNumbers(editable).map((g) =>
@@ -134,10 +132,8 @@ export function InputsForm({ slug, runId, specs, params }: { slug: string; runId
         ),
       )}
       <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
-        <button type="submit" disabled={pending} className={btn.secondary}>
-          {pending ? "Updating…" : "Update the plan"}
-        </button>
-        <span className="text-xs text-fg-3">The numbers above change to match.</span>
+        <SubmitButton variant="secondary">Update the plan</SubmitButton>
+        <span className="text-meta text-fg-2">The numbers above change to match.</span>
       </div>
       <Message state={state} />
     </form>
@@ -145,17 +141,17 @@ export function InputsForm({ slug, runId, specs, params }: { slug: string; runId
 }
 
 export function FileInput({ slug, runId, spec, current }: { slug: string; runId: string; spec: InputSpec; current: { filename: string; rows: number } | null }) {
-  const [state, action, pending] = useActionState<RunFormState, FormData>(uploadRunFile, undefined);
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
+  const { state, form } = useActionForm<RunFormState>(uploadRunFile, { resetOnSuccess: false });
   return (
-    <form action={action} noValidate className="flex flex-col gap-3">
+    <form {...form} noValidate className="flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="run" value={runId} />
       <input type="hidden" name="csv" value={file?.text ?? ""} />
       <input type="hidden" name="filename" value={file?.name ?? ""} />
       <Field spec={spec}>
         {current ? (
-          <p className="flex items-center gap-1.5 text-[13px] text-sage">
+          <p className="flex items-center gap-1.5 text-ui text-sage">
             <IconCheck /> {current.filename}: {current.rows.toLocaleString("en-US")} {current.rows === 1 ? "person" : "people"} ready
           </p>
         ) : null}
@@ -165,9 +161,9 @@ export function FileInput({ slug, runId, spec, current }: { slug: string; runId:
         <>
           <Tick name="attested">{IMPORT_ATTESTATION}</Tick>
           <div>
-            <button type="submit" disabled={pending} className={btn.secondary}>
-              {pending ? "Reading the file…" : "Use this file"}
-            </button>
+            <SubmitButton variant="secondary" pendingLabel="Reading the file…">
+              Use this file
+            </SubmitButton>
           </div>
         </>
       ) : null}
@@ -180,21 +176,21 @@ export function ConnectionInput({ spec, connected, links, canConnect }: { spec: 
   return (
     <Field spec={spec}>
       {connected ? (
-        <p className="flex items-center gap-1.5 text-[13px] text-sage">
+        <p className="flex items-center gap-1.5 text-ui text-sage">
           <IconCheck /> Connected
         </p>
       ) : canConnect ? (
         <div className="flex flex-wrap gap-2">
           {links.map((l) =>
             l.href ? (
-              <a key={l.label} href={l.href} className={btn.secondary}>
+              <a key={l.label} href={l.href} className={buttonClass("secondary")}>
                 {l.label}
               </a>
             ) : null,
           )}
         </div>
       ) : (
-        <p className="text-[13px] text-amber">Ask the workspace owner to connect it. This run waits for it.</p>
+        <p className="text-ui text-amber">Ask the workspace owner to connect it. This run waits for it.</p>
       )}
     </Field>
   );
@@ -205,16 +201,16 @@ export function ConnectionInput({ spec, connected, links, canConnect }: { spec: 
 // ---------------------------------------------------------------------------
 
 export function StartForm({ slug, runId, disabled, label, stages, title }: { slug: string; runId: string; disabled: boolean; label: string; stages: string[]; title: string }) {
-  const [state, action, pending] = useActionState<RunFormState, FormData>(startRun, undefined);
+  const { state, form } = useActionForm<RunFormState>(startRun);
   return (
     <div className="flex flex-col gap-3">
       {!state?.requestId ? (
-        <form action={action}>
+        <form {...form}>
           <input type="hidden" name="slug" value={slug} />
           <input type="hidden" name="run" value={runId} />
-          <button type="submit" disabled={disabled || pending} className={`${btn.primary} w-full`}>
-            <IconSpark /> {pending ? "Starting…" : label}
-          </button>
+          <SubmitButton disabled={disabled} icon={<IconSpark />} className="w-full">
+            {label}
+          </SubmitButton>
         </form>
       ) : null}
       <Message state={state} />
@@ -224,19 +220,17 @@ export function StartForm({ slug, runId, disabled, label, stages, title }: { slu
 }
 
 export function AnswerForm({ slug, runId, spec, stages, title }: { slug: string; runId: string; spec: InputSpec; stages: string[]; title: string }) {
-  const [state, action, pending] = useActionState<RunFormState, FormData>(answerRun, undefined);
+  const { state, form } = useActionForm<RunFormState>(answerRun, { resetOnSuccess: false });
   if (state?.requestId) return <LiveProgress jobId={state.requestId} stages={stages} title={title} />;
   return (
-    <form action={action} noValidate className="flex flex-col gap-4">
+    <form {...form} noValidate className="flex flex-col gap-4">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="run" value={runId} />
       <Field spec={{ ...spec, guessed: false }}>
         <InputControl spec={spec} value={spec.value} />
       </Field>
       <div>
-        <button type="submit" disabled={pending} className={btn.primary}>
-          {pending ? "Carrying on…" : "Carry on"}
-        </button>
+        <SubmitButton>Carry on</SubmitButton>
       </div>
       <Message state={state} />
     </form>
@@ -244,10 +238,9 @@ export function AnswerForm({ slug, runId, spec, stages, title }: { slug: string;
 }
 
 export function UndoForm({ slug, runId, reversible, kept }: { slug: string; runId: string; reversible: number; kept: number }) {
-  const [state, action, pending] = useActionState<RunFormState, FormData>(undoRun, undefined);
-  const ref = useRef<HTMLFormElement>(null);
+  const { state, pending, form, formRef } = useActionForm<RunFormState>(undoRun);
   return (
-    <form ref={ref} action={action} className="flex flex-col gap-2">
+    <form {...form} className="flex flex-col gap-2">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="run" value={runId} />
       <ConfirmButton
@@ -256,7 +249,7 @@ export function UndoForm({ slug, runId, reversible, kept }: { slug: string; runI
         label={pending ? "Undoing…" : "Undo this run"}
         title="Undo this run?"
         confirm="Undo"
-        onConfirm={() => ref.current?.requestSubmit()}
+        onConfirm={() => formRef.current?.requestSubmit()}
         body={
           <>
             climbOS removes the {reversible} {reversible === 1 ? "thing" : "things"} this run made: lists, companies, pipeline cards, drafts and requests waiting for approval, partners and referral codes. Cards it moved go back.
@@ -270,15 +263,13 @@ export function UndoForm({ slug, runId, reversible, kept }: { slug: string; runI
 }
 
 export function RepeatForm({ slug, runId }: { slug: string; runId: string }) {
-  const [state, action, pending] = useActionState<RunFormState, FormData>(repeatWeekly, undefined);
+  const { state, form } = useActionForm<RunFormState>(repeatWeekly);
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form {...form} className="flex flex-col gap-2">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="run" value={runId} />
-      <button type="submit" disabled={pending} className={btn.secondary}>
-        {pending ? "Setting it up…" : "Do this every week"}
-      </button>
-      {state?.error ? <p className="text-xs text-red">{state.error}</p> : state?.ok ? <p className="text-xs text-sage">{state.ok}</p> : null}
+      <SubmitButton variant="secondary">Do this every week</SubmitButton>
+      <FormMessage state={state} />
     </form>
   );
 }
@@ -294,7 +285,7 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
           setTimeout(() => setDone(false), 1500);
         });
       }}
-      className={btn.secondary}
+      className={buttonClass("secondary")}
     >
       {done ? "Copied" : label}
     </button>

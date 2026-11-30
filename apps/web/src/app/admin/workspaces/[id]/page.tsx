@@ -56,7 +56,7 @@ async function WorkspaceContent({ params }: { params: Promise<{ id: string }> })
                         {m.full_name ?? m.email}
                         {m.suspended_at ? <Pill tone="bad">Suspended</Pill> : null}
                       </p>
-                      <p className="truncate text-xs text-fg-3">
+                      <p className="truncate text-xs text-fg-2">
                         <Link href={`/admin/users?q=${encodeURIComponent(m.email ?? "")}`} className="hover:text-fg hover:underline">{m.email}</Link> · Joined {day(m.joined_at)}
                       </p>
                     </div>
@@ -73,14 +73,14 @@ async function WorkspaceContent({ params }: { params: Promise<{ id: string }> })
               <Link href={`/admin/audit?workspace=${w.slug}`} className="text-xs text-fg-3 hover:text-fg hover:underline">Audit log for this workspace</Link>
             </div>
             {w.ledger.length === 0 ? (
-              <p className="px-4 py-6 text-center text-[13px] text-fg-3">No credit entries yet.</p>
+              <p className="px-4 py-6 text-center text-[13px] text-fg-2">No credit entries yet.</p>
             ) : (
               <ul>
                 {w.ledger.map((l) => (
                   <li key={l.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 text-[13px] last:border-0 hover:bg-hover">
                     <span className={`w-20 tabular-nums ${l.delta > 0 ? "text-sage" : "text-red"}`}>{l.delta > 0 ? "+" : ""}{num(l.delta)}</span>
                     <span className="min-w-0 flex-1 truncate font-mono text-xs text-fg-2">{l.reason}</span>
-                    <span className="text-xs text-fg-3">{when(l.created_at)}</span>
+                    <span className="text-xs text-fg-2">{when(l.created_at)}</span>
                   </li>
                 ))}
               </ul>
@@ -91,7 +91,7 @@ async function WorkspaceContent({ params }: { params: Promise<{ id: string }> })
         <div className="flex flex-col gap-4">
           <Card className="p-4">
             <p className="mb-1 text-[13px] font-medium">Change plan</p>
-            <p className="mb-3 text-xs text-fg-3">Set a free-until date to give a free upgrade. Leave it empty for a normal plan change.</p>
+            <p className="mb-3 text-xs text-fg-2">Set a free-until date to give a free upgrade. Leave it empty for a normal plan change.</p>
             <ActionForm action={setPlan} submit="Change plan" pending="Changing…">
               <input type="hidden" name="id" value={w.id} />
               <Field label="Plan">
@@ -108,7 +108,7 @@ async function WorkspaceContent({ params }: { params: Promise<{ id: string }> })
 
           <Card className="p-4">
             <p className="mb-1 text-[13px] font-medium">Grant or remove credits</p>
-            <p className="mb-3 text-xs text-fg-3">Use a minus sign to remove credits. The balance can&apos;t go below zero.</p>
+            <p className="mb-3 text-xs text-fg-2">Use a minus sign to remove credits. The balance can&apos;t go below zero.</p>
             <ActionForm action={adjustCredits} submit="Apply" pending="Applying…">
               <input type="hidden" name="id" value={w.id} />
               <Field label="Credits">
@@ -122,7 +122,7 @@ async function WorkspaceContent({ params }: { params: Promise<{ id: string }> })
 
           <Card className="p-4">
             <p className="mb-1 text-[13px] font-medium">{w.suspended_at ? "Restore workspace" : "Suspend workspace"}</p>
-            <p className="mb-3 text-xs text-fg-3">
+            <p className="mb-3 text-xs text-fg-2">
               {w.suspended_at
                 ? "Members can edit again once you restore it."
                 : "Members can still look, but nobody can change anything until you restore it."}

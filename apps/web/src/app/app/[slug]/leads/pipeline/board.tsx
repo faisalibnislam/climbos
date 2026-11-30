@@ -47,7 +47,7 @@ export function Board({ slug, deals, canEdit }: { slug: string; deals: BoardDeal
   return (
     <>
       <p aria-live="polite" className="sr-only">{message}</p>
-      {canEdit ? <p className="hidden text-xs text-fg-3 md:block">Drag a deal to another column to move it.</p> : null}
+      {canEdit ? <p className="hidden text-xs text-fg-2 md:block">Drag a deal to another column to move it.</p> : null}
       <div className="flex flex-col gap-3 pb-2 md:flex-row md:overflow-x-auto">
         {STAGES.map((s) => {
           const col = shown.filter((d) => d.stage === s.key);
@@ -61,8 +61,8 @@ export function Board({ slug, deals, canEdit }: { slug: string; deals: BoardDeal
               className={`flex min-h-24 min-w-0 flex-col gap-2 rounded-lg p-2 md:min-w-52 md:flex-1 md:basis-0 ${over === s.key ? "bg-lime-soft ring-2 ring-leaf/40" : "bg-surface-2"}`}
             >
               <header className="flex items-center justify-between gap-2 px-1.5 py-1">
-                <span className="text-xs font-medium">{s.label} <span className="tnum text-fg-3">{col.length}</span></span>
-                <span className="figure truncate text-xs text-fg-3">{total(col)}</span>
+                <span className="text-xs font-medium">{s.label} <span className="tnum text-fg-2">{col.length}</span></span>
+                <span className="figure truncate text-xs text-fg-2">{total(col)}</span>
               </header>
               {col.map((d) => (
                 <article
@@ -73,13 +73,13 @@ export function Board({ slug, deals, canEdit }: { slug: string; deals: BoardDeal
                   className={`group flex flex-col gap-2 rounded-md border border-line bg-surface p-3 hover:-translate-y-px hover:border-line-3 hover:shadow-sm ${canEdit ? "cursor-grab active:cursor-grabbing" : ""} ${dragging === d.id ? "opacity-50" : ""}`}
                 >
                   <Link href={`/app/${slug}/leads/pipeline/${d.id}`} className="text-[13px] font-medium hover:underline">{d.title}</Link>
-                  <div className="flex items-center justify-between gap-2 text-xs text-fg-3">
+                  <div className="flex items-center justify-between gap-2 text-xs text-fg-2">
                     <span className="truncate">{d.company ?? ""}</span>
                     <span className="figure shrink-0 text-fg-2">{d.value_cents ? money(d.value_cents, d.currency) : ""}</span>
                   </div>
                   {d.next_step ? <p className="truncate text-xs text-fg-2">Next: {d.next_step}</p> : null}
                   {canEdit ? (
-                    <label className="flex items-center gap-1.5 text-xs text-fg-3 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 md:has-[[data-popup-open]]:opacity-100">
+                    <label className="flex items-center gap-1.5 text-xs text-fg-2 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 md:has-[[data-popup-open]]:opacity-100">
                       <span>Move to</span>
                       <Select
                         size="sm"
@@ -94,7 +94,7 @@ export function Board({ slug, deals, canEdit }: { slug: string; deals: BoardDeal
                 </article>
               ))}
               {!col.length ? (
-                <p className="px-1.5 py-3 text-center text-xs text-fg-3">
+                <p className="px-1.5 py-3 text-center text-xs text-fg-2">
                   {canEdit ? <><span className="md:hidden">No deals</span><span className="hidden md:inline">Drop a deal here</span></> : "No deals"}
                 </p>
               ) : null}

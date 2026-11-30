@@ -3,12 +3,13 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { deleteList } from "@/app/leads-enrich-actions";
-import { Button, ButtonLink, Card, EmptyState, Pill } from "@/components/ui";
+import { ButtonLink, Card, EmptyState, Pill } from "@/components/ui";
 import { IconUsers } from "@/components/icons";
 import { formatDate } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
+import { SubmitButton } from "@/components/submit-button";
 
 export const metadata: Metadata = { title: "Lead lists" };
 
@@ -98,7 +99,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
                       <Link href={`${base}/companies?list=${l.id}`} className="truncate text-[13px] font-medium hover:underline">{l.name}</Link>
                       <Pill tone={picked ? "neutral" : "info"}>{picked ? "Picked by hand" : "Updates itself"}</Pill>
                     </div>
-                    <p className="truncate text-xs text-fg-3">
+                    <p className="truncate text-xs text-fg-2">
                       {picked ? `${n} ${n === 1 ? "company" : "companies"}` : describe((l.filters ?? {}) as Record<string, unknown>)} · made {formatDate(l.created_at)}
                     </p>
                   </div>
@@ -109,7 +110,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
                       <form action={deleteList}>
                         <input type="hidden" name="slug" value={slug} />
                         <input type="hidden" name="id" value={l.id} />
-                        <Button type="submit" variant="ghost" size="sm" aria-label={`Delete list ${l.name}`} className="text-fg-3 hover:text-red">Delete</Button>
+                        <SubmitButton variant="ghost" size="sm" aria-label={`Delete list ${l.name}`} className="text-fg-3 hover:text-red">Delete</SubmitButton>
                       </form>
                     ) : null}
                   </div>
@@ -119,7 +120,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
           </ul>
         </Card>
       )}
-      <p className="text-xs text-fg-3">Deleting a list keeps its companies.</p>
+      <p className="text-xs text-fg-2">Deleting a list keeps its companies.</p>
     </div>
   );
 }

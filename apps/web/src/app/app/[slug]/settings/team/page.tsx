@@ -64,7 +64,7 @@ async function TeamContent({ params }: { params: Promise<{ slug: string }> }) {
                   <Avatar person={p} size={28} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[13px] font-medium">{personName(p)}</p>
-                    <p className="truncate text-xs text-fg-3">{p?.email}</p>
+                    <p className="truncate text-xs text-fg-2">{p?.email}</p>
                   </div>
                   <Tag tone={roleTone[role]}>{role[0].toUpperCase() + role.slice(1)}</Tag>
                 </li>
@@ -72,10 +72,10 @@ async function TeamContent({ params }: { params: Promise<{ slug: string }> }) {
             })}
             {(invites ?? []).map((i) => (
               <li key={i.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-hover">
-                <span className="grid size-7 place-items-center rounded-full border border-dashed border-line-3 text-xs text-fg-3">@</span>
+                <span className="grid size-7 place-items-center rounded-full border border-dashed border-line-3 text-xs text-fg-2">@</span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[13px]">{i.email}</p>
-                  <p className="text-xs text-fg-3">Invited as {i.role}</p>
+                  <p className="text-xs text-fg-2">Invited as {i.role}</p>
                 </div>
                 <Tag tone="warn">Invite sent</Tag>
               </li>

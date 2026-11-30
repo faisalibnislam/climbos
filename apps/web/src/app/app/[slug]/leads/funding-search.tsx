@@ -3,12 +3,14 @@
 // "Recently raised money": US companies that filed an SEC Form D, found by the
 // worker's funding_search job (apps/worker/src/tasks/funding-search.ts).
 
-import { useActionState, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { FundedCompany } from "@climbos/leads";
 import { FORM_D_ATTRIBUTION, FORM_D_INDUSTRIES, FORM_D_NOT_SET_UP, FORM_D_WINDOWS, US_STATES, type FormDIndustry } from "@climbos/leads/form-d-options";
 import { addCompanies, searchFunding, type FoundState } from "@/app/leads-actions";
 import type { FormState } from "@/app/actions";
+import { useActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
 import { Button, Checkbox, Combobox, EmptyState, ErrorText, Pill, Select, inputClass } from "@/components/ui";
 import { IconArrowUpRight, IconCheck, IconCoins, IconSearch } from "@/components/icons";
 import { useJobRequest, type JobProgress } from "@/lib/use-job-request";
@@ -70,8 +72,13 @@ function people(f: FundedCompany["formD"]): string {
 }
 
 export function FundingSearch({ slug, ready, linked }: { slug: string; ready: boolean; linked: string | null }) {
-  const [state, action, submitting] = useActionState<FoundState, FormData>(searchFunding, undefined);
-  const [addState, add, adding] = useActionState<FormState, FormData>(addCompanies, undefined);
+  const { state, pending: submitting, form } = useActionForm<FoundState>(searchFunding, { onSubmit: () => setPicked(new Set()) });
+  // The ticks are cleared once the companies are added; after an error they stay, to try again.
+  const { state: addState, form: addForm } = useActionForm<FormState>(addCompanies, {
+    onResult: (s) => {
+      if (!s?.error) setPicked(new Set());
+    },
+  });
   const requestId = state ? state.requestId : linked;
   const job = useJobRequest(requestId);
   const waiting = job.state === "waiting";
@@ -101,7 +108,7 @@ export function FundingSearch({ slug, ready, linked }: { slug: string; ready: bo
 
   return (
     <>
-      <form action={(fd) => { setPicked(new Set()); action(fd); }} className="flex flex-wrap items-end gap-2">
+      <form {...form} className="flex flex-wrap items-end gap-2">
         <input type="hidden" name="slug" value={slug} />
         <label className="flex min-w-40 flex-1 flex-col gap-1.5">
           <span className="text-[13px] font-medium">State</span>
@@ -119,9 +126,9 @@ export function FundingSearch({ slug, ready, linked }: { slug: string; ready: bo
           <span className="text-[13px] font-medium">Raised at least</span>
           <input name="min_amount" inputMode="numeric" placeholder="Any amount" aria-describedby="min-amount-hint" className={inputClass} />
         </label>
-        <Button type="submit" disabled={pending}>
-          <IconSearch /> {pending ? "Searching…" : "Find companies"}
-        </Button>
+        <SubmitButton icon={<IconSearch />} pendingLabel="Searching…" pending={pending}>
+          Find companies
+        </SubmitButton>
       </form>
       {waiting ? (
         <div className="mt-3">
@@ -132,7 +139,7 @@ export function FundingSearch({ slug, ready, linked }: { slug: string; ready: bo
           <PendingProgress pending stages={JOB_STAGES.funding_search} expectedMs={20_000} title="Reading SEC filings" />
         </div>
       ) : (
-        <p id="min-amount-hint" className="mt-2 text-xs text-fg-3">
+        <p id="min-amount-hint" className="mt-2 text-xs text-fg-2">
           US companies file a Form D with the SEC when they raise private money. Amounts are in dollars, like 500000 or 2m. Investment funds are left out.
         </p>
       )}
@@ -143,16 +150,16 @@ export function FundingSearch({ slug, ready, linked }: { slug: string; ready: bo
 
         {companies.length > 0 ? (
           <div className="overflow-hidden rounded-lg border border-line">
-            <form action={(fd) => { add(fd); setPicked(new Set()); }}>
+            <form {...addForm}>
               <input type="hidden" name="slug" value={slug} />
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
                 <p className="text-[13px]">
                   <span className="font-medium">{companies.length}</span> {companies.length === 1 ? "company" : "companies"}
-                  {view?.label ? <span className="text-fg-3"> · {view.label}</span> : null}
+                  {view?.label ? <span className="text-fg-2"> · {view.label}</span> : null}
                 </p>
                 <div className="flex gap-1.5">
                   <Button type="button" variant="ghost" size="sm" onClick={() => setPicked(new Set(companies.map((_, i) => i)))}>Select all</Button>
-                  <Button type="submit" size="sm" disabled={!picked.size || adding}><IconCheck /> {adding ? "Adding…" : `Add ${picked.size || ""} to leads`}</Button>
+                  <SubmitButton size="sm" icon={<IconCheck />} disabled={!picked.size}>{`Add ${picked.size || ""} to leads`}</SubmitButton>
                 </div>
               </div>
               {addState?.error ? (
@@ -185,7 +192,7 @@ export function FundingSearch({ slug, ready, linked }: { slug: string; ready: bo
                               .join(" · ")}
                           </p>
                           <p className="text-xs text-fg-2">{raised(f)}</p>
-                          {f.relatedPersons.length ? <p className="text-xs text-fg-3">{people(f)}</p> : null}
+                          {f.relatedPersons.length ? <p className="text-xs text-fg-2">{people(f)}</p> : null}
                         </div>
                       </label>
                       <a href={f.url} target="_blank" rel="noopener noreferrer" className="flex shrink-0 items-center gap-1 text-xs text-fg-2 underline-offset-2 hover:text-fg hover:underline">
@@ -196,7 +203,7 @@ export function FundingSearch({ slug, ready, linked }: { slug: string; ready: bo
                 })}
               </ul>
             </form>
-            <div className="flex flex-col gap-0.5 px-4 py-2 text-[11px] text-fg-3">
+            <div className="flex flex-col gap-0.5 px-4 py-2 text-[11px] text-fg-2">
               {(view?.attributions ?? [FORM_D_ATTRIBUTION]).map((a) => <p key={a}>{a}</p>)}
               <p>People are shown by name and role exactly as filed. Form D has no website: enrichment looks for one by web search.</p>
             </div>

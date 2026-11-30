@@ -70,12 +70,20 @@ export function useJobRequest(id: string | null | undefined): JobProgress {
         const { data } = await supabase.from("job_requests").select("status, result, error, attempts, progress").eq("id", id).maybeSingle();
         return apply(data as JobRow | null);
       };
+      // One polling chain at most: `polling` is set while a poll is awaiting its read, so a
+      // Realtime drop arriving then (no timer yet) doesn't start a second chain that stop() can't clear.
+      let polling = false;
       const poll = async () => {
         timer = undefined;
-        if (stopped || live) return;
-        if (!document.hidden && (await read())) return;
+        if (stopped || live || polling) return;
+        polling = true;
+        try {
+          if (!document.hidden && (await read())) return;
+        } finally {
+          polling = false;
+        }
         if (overdue()) return timedOut();
-        if (!stopped && !live) timer = setTimeout(poll, Date.now() - startedAt < 30_000 ? 2_000 : 5_000);
+        if (!stopped && !live && !timer) timer = setTimeout(poll, Date.now() - startedAt < 30_000 ? 2_000 : 5_000);
       };
       // Realtime or not, a job that hasn't finished after five minutes is reported once more from the row.
       // Realtime or not: re-read the row at the limit; a job that's running gets longer.
@@ -101,7 +109,7 @@ export function useJobRequest(id: string | null | undefined): JobProgress {
               void read();
             } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
               live = false;
-              if (!stopped && !timer) void poll();
+              if (!stopped && !timer && !polling) void poll();
             }
           });
         removeChannel = () => void supabase.removeChannel(channel);

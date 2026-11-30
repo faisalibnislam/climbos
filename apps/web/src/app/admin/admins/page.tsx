@@ -43,9 +43,9 @@ async function AdminsContent() {
                   <div className="min-w-0 flex-1 basis-48">
                     <p className="truncate text-[13px] font-medium">
                       {a.full_name ?? a.email}
-                      {a.user_id === me?.id ? <span className="font-normal text-fg-3"> (you)</span> : null}
+                      {a.user_id === me?.id ? <span className="font-normal text-fg-2"> (you)</span> : null}
                     </p>
-                    <p className="truncate text-xs text-fg-3">
+                    <p className="truncate text-xs text-fg-2">
                       {a.email} · Added {day(a.created_at)}
                       {a.added_by_email && a.added_by_email !== a.email ? ` by ${a.added_by_email}` : ""}
                     </p>
@@ -64,7 +64,7 @@ async function AdminsContent() {
                       <input type="hidden" name="id" value={a.user_id} />
                     </ActionForm>
                   ) : lastOwner ? (
-                    <Tooltip content="climbOS needs at least one platform owner."><span className="text-xs text-fg-3">Last owner</span></Tooltip>
+                    <Tooltip content="climbOS needs at least one platform owner."><span className="text-xs text-fg-2">Last owner</span></Tooltip>
                   ) : null}
                 </li>
               );
@@ -74,7 +74,7 @@ async function AdminsContent() {
         {owner ? (
           <Card className="p-4">
             <p className="mb-1 text-[13px] font-medium">Add an admin</p>
-            <p className="mb-3 text-xs text-fg-3">They need to have signed in to climbOS once. Adding someone who&apos;s already an admin changes their role.</p>
+            <p className="mb-3 text-xs text-fg-2">They need to have signed in to climbOS once. Adding someone who&apos;s already an admin changes their role.</p>
             <ActionForm action={addAdmin} submit="Add admin" pending="Adding…">
               <Field label="Email">
                 <input name="email" type="email" required placeholder="sam@climbos.app" className={inputClass} />

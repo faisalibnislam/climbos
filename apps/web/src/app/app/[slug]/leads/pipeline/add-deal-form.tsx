@@ -1,19 +1,17 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { createDeal } from "@/app/crm-actions";
 import type { FormState } from "@/app/actions";
-import { Button, Combobox, inputClass } from "@/components/ui";
+import { useActionForm, FormMessage } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { Combobox, inputClass } from "@/components/ui";
 import { IconPlus } from "@/components/icons";
 
 const label = "flex flex-col gap-1 text-xs font-medium text-fg-2";
 
 export function AddDealForm({ slug, companies, symbol }: { slug: string; companies: { id: string; name: string }[]; symbol: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(createDeal, undefined);
-  const form = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    if (state?.ok) form.current?.reset();
-  }, [state]);
+  const { state, form } = useActionForm<FormState>(createDeal);
   // form.reset() doesn't reach the company picker, so it's remounted after each added deal.
   const [seen, setSeen] = useState(state);
   const [added, setAdded] = useState(0);
@@ -22,7 +20,7 @@ export function AddDealForm({ slug, companies, symbol }: { slug: string; compani
     if (state?.ok) setAdded((n) => n + 1);
   }
   return (
-    <form ref={form} action={action} aria-label="Add a deal" className="flex flex-wrap items-end gap-2">
+    <form {...form} aria-label="Add a deal" className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="slug" value={slug} />
       <label className={`${label} min-w-48 flex-1 sm:max-w-64`}>
         Deal name
@@ -43,8 +41,8 @@ export function AddDealForm({ slug, companies, symbol }: { slug: string; compani
           options={companies.map((c) => ({ value: c.id, label: c.name }))}
         />
       </label>
-      <Button type="submit" variant="secondary" disabled={pending}><IconPlus /> {pending ? "Adding…" : "Add deal"}</Button>
-      {state?.error ? <span role="alert" className="text-xs text-red">{state.error}</span> : state?.ok ? <span role="status" className="text-xs text-sage">{state.ok}</span> : null}
+      <SubmitButton variant="secondary" icon={<IconPlus />}>Add deal</SubmitButton>
+      <FormMessage state={state} />
     </form>
   );
 }

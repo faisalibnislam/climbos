@@ -12,8 +12,10 @@
   --surface: #ffffff;
   --surface-2: #fafaf8;
   --fg: rgb(22 24 21 / 0.92);
-  --fg-2: rgb(22 24 21 / 0.58);
-  --fg-3: rgb(22 24 21 / 0.42);
+  /* fg-2 5.3:1 on white, for any secondary text people read. fg-3 3.9:1, only for
+     placeholders, icons, dashes and disabled labels, never for sentences. */
+  --fg-2: rgb(22 24 21 / 0.64);
+  --fg-3: rgb(22 24 21 / 0.54);
   --line: rgb(22 24 21 / 0.07);
   --line-2: rgb(22 24 21 / 0.1);
   --line-3: rgb(22 24 21 / 0.16);
@@ -40,7 +42,32 @@
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.04), 0 2px 8px rgb(0 0 0 / 0.04);
   --shadow-md: 0 4px 12px rgb(0 0 0 / 0.08), 0 0 0 1px rgb(0 0 0 / 0.06);
   --shadow-lg: 0 16px 48px rgb(0 0 0 / 0.14), 0 0 0 1px rgb(0 0 0 / 0.06);
+  /* Behind dialogs, sheets and the command palette. */
+  --scrim: rgb(22 24 21 / 0.32);
+
+  /* Page gutter inside the app panel: 16px on phones, 24px from 768px. */
+  --page-gutter: 16px;
+
+  /* Motion (DESIGN.md Motion). */
   --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out-quart: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer-curve: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-press: 120ms;
+  --dur-hover: 120ms;
+  --dur-pop: 160ms;
+  --dur-pop-out: 120ms;
+  --dur-tooltip: 125ms;
+  --dur-dialog: 200ms;
+  --dur-dialog-out: 150ms;
+  --dur-sheet: 280ms;
+  --dur-sheet-out: 220ms;
+  --dur-move: 200ms;
+  --dur-toast: 400ms;
+  --dur-progress: 600ms;
+}
+@media (min-width: 768px) {
+  :root { --page-gutter: 24px; }
 }
 
 /*
@@ -55,8 +82,8 @@
     --surface: #171a15;
     --surface-2: #1c2019;
     --fg: rgb(236 240 232 / 0.94);
-    --fg-2: rgb(236 240 232 / 0.6);
-    --fg-3: rgb(236 240 232 / 0.42);
+    --fg-2: rgb(236 240 232 / 0.62);
+    --fg-3: rgb(236 240 232 / 0.46);
     --line: rgb(236 240 232 / 0.07);
     --line-2: rgb(236 240 232 / 0.11);
     --line-3: rgb(236 240 232 / 0.18);
@@ -76,6 +103,7 @@
     --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 8px rgb(0 0 0 / 0.25);
     --shadow-md: 0 4px 12px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(255 255 255 / 0.06);
     --shadow-lg: 0 16px 48px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06);
+    --scrim: rgb(0 0 0 / 0.5);
     color-scheme: dark;
   }
 }
@@ -85,8 +113,8 @@
   --surface: #171a15;
   --surface-2: #1c2019;
   --fg: rgb(236 240 232 / 0.94);
-  --fg-2: rgb(236 240 232 / 0.6);
-  --fg-3: rgb(236 240 232 / 0.42);
+  --fg-2: rgb(236 240 232 / 0.62);
+  --fg-3: rgb(236 240 232 / 0.46);
   --line: rgb(236 240 232 / 0.07);
   --line-2: rgb(236 240 232 / 0.11);
   --line-3: rgb(236 240 232 / 0.18);
@@ -106,6 +134,7 @@
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 8px rgb(0 0 0 / 0.25);
   --shadow-md: 0 4px 12px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(255 255 255 / 0.06);
   --shadow-lg: 0 16px 48px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06);
+  --scrim: rgb(0 0 0 / 0.5);
   color-scheme: dark;
 }
 
@@ -152,6 +181,7 @@
   --shadow-sm: var(--shadow-sm);
   --shadow-md: var(--shadow-md);
   --shadow-lg: var(--shadow-lg);
+  --color-scrim: var(--scrim);
   /*
     Corner radius scale. 12px is the most anything in the app gets, and an
     inner corner is never rounder than the box around it:
@@ -180,6 +210,63 @@
   --radius-4xl: 12px;
   --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-mono-face), ui-monospace, "SF Mono", monospace;
+
+  /*
+    The type scale (DESIGN.md Typography). Only these sizes exist in new code:
+    text-page-title (the H1), text-title, text-section-title, text-body,
+    text-ui, text-meta, text-caption, text-code, text-figure, and the public
+    site's text-site-display and text-site-headline.
+  */
+  --text-site-display: 56px;
+  --text-site-display--line-height: 58px;
+  --text-site-display--font-weight: 600;
+  --text-site-display--letter-spacing: -0.035em;
+  --text-site-headline: 32px;
+  --text-site-headline--line-height: 37px;
+  --text-site-headline--font-weight: 600;
+  --text-site-headline--letter-spacing: -0.025em;
+  --text-figure: 28px;
+  --text-figure--line-height: 31px;
+  --text-figure--font-weight: 600;
+  --text-figure--letter-spacing: -0.02em;
+  --text-page-title: 22px;
+  --text-page-title--line-height: 28px;
+  --text-page-title--font-weight: 600;
+  --text-page-title--letter-spacing: -0.02em;
+  --text-title: 16px;
+  --text-title--line-height: 22px;
+  --text-title--font-weight: 600;
+  --text-title--letter-spacing: -0.01em;
+  --text-section-title: 14px;
+  --text-section-title--line-height: 20px;
+  --text-section-title--font-weight: 600;
+  --text-section-title--letter-spacing: 0em;
+  --text-body: 14px;
+  --text-body--line-height: 22px;
+  --text-ui: 13px;
+  --text-ui--line-height: 19px;
+  --text-meta: 12px;
+  --text-meta--line-height: 17px;
+  --text-caption: 11px;
+  --text-caption--line-height: 14px;
+  --text-caption--font-weight: 500;
+  --text-caption--letter-spacing: 0.01em;
+  --text-code: 12px;
+  --text-code--line-height: 18px;
+
+  /* Spacing is Tailwind's 4px scale (1 = 4px … 16 = 64px). Named rhythms: */
+  --spacing-gutter: var(--page-gutter);
+  --spacing-section: 24px;
+  /* Content widths: dashboards and lists, forms and settings, readable text. */
+  --container-dashboard: 1200px;
+  --container-form: 720px;
+  --container-prose: 72ch;
+
+  /* Motion curves: ease-out for things entering and presses, ease-in-out for
+     things moving on screen, drawer for sheets, ease-snap for colour hovers. */
+  --ease-out: var(--ease-out-quint);
+  --ease-in-out: var(--ease-in-out-quart);
+  --ease-drawer: var(--ease-drawer-curve);
   --ease-snap: var(--ease);
 }
 
@@ -194,16 +281,23 @@ body {
 }
 
 h1, h2, h3 { text-wrap: balance; font-weight: 600; letter-spacing: -0.01em; }
-.figure { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+/* Numbers that line up: Inter semibold with tabular figures (never mono). */
+.figure { font-family: var(--font-sans); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .tnum { font-variant-numeric: tabular-nums; }
 
-/* Every interactive thing reacts quickly and the same way. */
-a, button, input, select, textarea, summary, [role="button"] {
-  transition: background-color 120ms var(--ease), border-color 120ms var(--ease), color 120ms var(--ease),
-    box-shadow 150ms var(--ease), transform 150ms var(--ease), opacity 120ms var(--ease);
+/* In the base layer, so a component's own transition or outline-none still wins. */
+@layer base {
+  /* Every interactive thing reacts quickly and the same way. Presses scale
+     (active:scale-[0.97]) on the ease-out curve; colours on the soft one. */
+  a, button, input, select, textarea, summary, [role="button"] {
+    transition-property: background-color, border-color, color, box-shadow, opacity, scale, transform;
+    transition-duration: var(--dur-hover), var(--dur-hover), var(--dur-hover), 150ms, var(--dur-hover), var(--dur-press), var(--dur-press);
+    transition-timing-function: var(--ease), var(--ease), var(--ease), var(--ease), var(--ease), var(--ease-out-quint), var(--ease-out-quint);
+  }
+  /* Focus: a 2px sage ring, 2px out, following the element's own corners. */
+  :focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
+  a:not([class*="rounded"]):focus-visible { border-radius: var(--radius-tiny); }
 }
-:focus-visible { outline: 2px solid color-mix(in srgb, var(--leaf) 70%, transparent); outline-offset: 2px; }
-a:focus-visible { border-radius: var(--radius-chip); }
 
 /* Fields the browser or a server action marked as wrong (see components/ui/form-validation.tsx). */
 [aria-invalid="true"]:not([aria-hidden]) { border-color: var(--red) !important; }
@@ -211,17 +305,55 @@ a:focus-visible { border-radius: var(--radius-chip); }
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 18%, transparent) !important;
 }
 
+/*
+  Reduced motion: nothing moves (no scale, slide or underline travel), but
+  opacity and colour changes still fade in 120ms so state changes stay
+  visible. Looping effects (sheen, breathing dots, shimmer) stop.
+*/
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
+  *, *::before, *::after {
+    transition-property: opacity, color, background-color, border-color, box-shadow !important;
+    transition-duration: 120ms !important;
+    scroll-behavior: auto !important;
+  }
+  :active { scale: none !important; }
+  .motion-loop { animation: none !important; }
 }
 
 .prose-legal h2 { font-size: 1.05rem; margin-top: 1.75rem; }
 .prose-legal p, .prose-legal li { line-height: 1.65; margin-top: 0.55rem; color: var(--fg); }
 .prose-legal ul { list-style: disc; padding-left: 1.25rem; }
 
-/* Command palette */
 @keyframes fade { from { opacity: 0; } }
-@keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(0.985); } }
+@keyframes pop { from { opacity: 0; transform: scale(0.97); } }
+
+/* Skeletons: a slow sweep instead of a pulse; static with reduced motion. */
+@keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+.skeleton {
+  background-color: var(--hover);
+  background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 55%, transparent), transparent);
+  background-size: 50% 100%;
+  background-repeat: no-repeat;
+  animation: shimmer 1.6s linear infinite;
+}
+/* Skeletons show only when a load takes longer than 300ms. */
+@keyframes appear { from { opacity: 0; } }
+.skeleton-delay { animation: appear 120ms var(--ease) 300ms both; }
+/* The current step's dot breathes instead of pinging. */
+@keyframes breathe { 50% { opacity: 0.35; } }
+.breathe { animation: breathe 2s var(--ease-in-out-quart) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; background-image: none; }
+  .breathe { animation: none; }
+}
+
+/* Scroll areas that fade at the edge that has more (sidebar nav, tab rows). */
+.scroll-fade-y {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-top, 0px), #000 calc(100% - var(--fade-bottom, 0px)), transparent 100%);
+}
+.scroll-fade-x {
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-left, 0px), #000 calc(100% - var(--fade-right, 0px)), transparent 100%);
+}
 
 /* Progress bars (components/progress.tsx) */
 @keyframes progress-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(290%); } }

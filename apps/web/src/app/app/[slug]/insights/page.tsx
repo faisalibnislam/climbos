@@ -4,7 +4,8 @@ import { Suspense, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { analyseFeedback, plainSummary, SEGMENTS, type FeedbackAnalysis, type Segment } from "@climbos/insights";
 import { deleteFeedback } from "@/app/insights-actions";
-import { Button, ButtonLink, Card, Disclosure, EmptyState, Eyebrow, Pill, Tooltip, segmentActiveClass, segmentItemClass, segmentListClass } from "@/components/ui";
+import { ButtonLink, Card, Disclosure, EmptyState, Eyebrow, Pill, Tooltip, segmentActiveClass, segmentItemClass, segmentListClass } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
 import { IconArrowRight, IconChat, IconCoins, IconTrend, IconUsers, IconX } from "@/components/icons";
 import { ANALYSIS_ROWS, isFeedbackSource, monthLabel, percent, sentimentScore, sentimentTone, SOURCE_LABELS, type CustomerSnapshot } from "@/lib/insights";
 import { formatMoney, isCommerceProvider, isoDay, PROVIDER_LABELS } from "@/lib/money";
@@ -145,7 +146,7 @@ async function FeedbackView({ slug, workspaceId, canEdit }: { slug: string; work
         <Card className="flex flex-col gap-1.5 p-4">
           <Eyebrow>In short</Eyebrow>
           <p className="text-[13px] leading-relaxed">{aiSummary?.output.text ?? summary}</p>
-          {aiSummary ? <p className="text-[11px] text-fg-3">Summarised by AI from the themes below. Only their numbers are used.</p> : null}
+          {aiSummary ? <p className="text-[11px] text-fg-2">Summarised by AI from the themes below. Only their numbers are used.</p> : null}
           {ai && analysis.themes.length && !aiSummary ? (
             <div className="pt-1"><AiButton slug={slug} feature="insights_themes" mode={ai.access.kind} pendingLabel="Summarising…" /></div>
           ) : null}
@@ -155,7 +156,7 @@ async function FeedbackView({ slug, workspaceId, canEdit }: { slug: string; work
       <Card className="flex flex-col gap-3 p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-[13px] font-medium">Sentiment by month</h2>
-          <span className="flex items-center gap-3 text-xs text-fg-3">
+          <span className="flex items-center gap-3 text-xs text-fg-2">
             <Legend colour="var(--leaf)">Positive</Legend>
             <Legend colour="color-mix(in oklab, var(--fg-3) 35%, transparent)">Neutral</Legend>
             <Legend colour="color-mix(in oklab, var(--red) 75%, transparent)">Negative</Legend>
@@ -189,7 +190,7 @@ async function FeedbackView({ slug, workspaceId, canEdit }: { slug: string; work
                   <span className="grid size-7 shrink-0 place-items-center rounded-md border border-line bg-surface-2 text-fg-3"><IconTrend /></span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[13px] font-medium">{r.label}</p>
-                    <p className="text-xs text-fg-3">
+                    <p className="text-xs text-fg-2">
                       {r.recent} recent mention{r.recent === 1 ? "" : "s"} ({percent(r.recentShare)}){r.isNew ? ", none before" : `, was ${percent(r.baselineShare)}`}
                     </p>
                   </div>
@@ -197,7 +198,7 @@ async function FeedbackView({ slug, workspaceId, canEdit }: { slug: string; work
                 </div>
               ))
             ) : (
-              <p className="p-4 text-xs text-fg-3">Nothing stands out as rising. A topic shows here when it has 2+ mentions in the last 30 days and comes up at least 1.5 times as often as before.</p>
+              <p className="p-4 text-xs text-fg-2">Nothing stands out as rising. A topic shows here when it has 2+ mentions in the last 30 days and comes up at least 1.5 times as often as before.</p>
             )}
           </Card>
 
@@ -224,7 +225,7 @@ async function FeedbackView({ slug, workspaceId, canEdit }: { slug: string; work
               <div key={r.id} className="flex items-start gap-3 p-3 hover:bg-hover">
                 <div className="min-w-0 flex-1">
                   <p className="whitespace-pre-line text-[13px]">{r.text.length > 600 ? `${r.text.slice(0, 599)}…` : r.text}</p>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-fg-3">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-fg-2">
                     <Pill tone={sentimentTone(value)}>{sentimentScore(value)}</Pill>
                     <span>{isFeedbackSource(r.source) ? SOURCE_LABELS[r.source] : r.source}</span>
                     {r.rating !== null ? <span>· {Number(r.rating)}★</span> : null}
@@ -237,13 +238,13 @@ async function FeedbackView({ slug, workspaceId, canEdit }: { slug: string; work
                   <form action={deleteFeedback}>
                     <input type="hidden" name="slug" value={slug} />
                     <input type="hidden" name="id" value={r.id} />
-                    <Button type="submit" variant="ghost" size="sm" aria-label="Delete this feedback" title="Delete"><IconX /></Button>
+                    <SubmitButton variant="ghost" size="sm" aria-label="Delete this feedback" title="Delete" icon={<IconX />} />
                   </form>
                 ) : null}
               </div>
             );
           })}
-          {rows.length > 25 ? <p className="p-3 text-xs text-fg-3">Showing the newest 25 of {rows.length.toLocaleString("en-GB")}.</p> : null}
+          {rows.length > 25 ? <p className="p-3 text-xs text-fg-2">Showing the newest 25 of {rows.length.toLocaleString("en-GB")}.</p> : null}
         </Card>
       </section>
     </>
@@ -253,9 +254,9 @@ async function FeedbackView({ slug, workspaceId, canEdit }: { slug: string; work
 function Stat({ label, value, note, tone }: { label: string; value: string; note?: string; tone?: "good" | "bad" | "neutral" }) {
   return (
     <Card interactive className="flex flex-col gap-2 p-4">
-      <span className="text-xs text-fg-3">{label}</span>
+      <span className="text-xs text-fg-2">{label}</span>
       <span className={`figure text-[26px] leading-none ${tone === "good" ? "text-sage" : tone === "bad" ? "text-red" : ""}`}>{value}</span>
-      {note ? <p className="text-xs text-fg-3">{note}</p> : null}
+      {note ? <p className="text-xs text-fg-2">{note}</p> : null}
     </Card>
   );
 }
@@ -275,7 +276,7 @@ function ThemeCard({ theme: t, trend }: { theme: FeedbackAnalysis["themes"][numb
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="truncate text-[15px] first-letter:uppercase">{t.label}</h3>
-          <p className="text-xs text-fg-3">
+          <p className="text-xs text-fg-2">
             {t.count} mention{t.count === 1 ? "" : "s"} · {percent(t.share)} of feedback · {t.positive} positive, {t.negative} negative
           </p>
         </div>
@@ -289,14 +290,14 @@ function ThemeCard({ theme: t, trend }: { theme: FeedbackAnalysis["themes"][numb
         {t.quotes.map((q) => (
           <li key={q.id} className="border-l-2 pl-2.5 text-[13px] text-fg-2" style={{ borderColor: q.sentiment >= 0.05 ? "var(--leaf)" : q.sentiment <= -0.05 ? "var(--red)" : "var(--line-3)" }}>
             “{q.text}”
-            <span className="block text-xs text-fg-3">
+            <span className="block text-xs text-fg-2">
               {q.source && isFeedbackSource(q.source) ? SOURCE_LABELS[q.source] : "Feedback"} · {new Date(q.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}
             </span>
           </li>
         ))}
       </ul>
       {trend.length > 1 ? (
-        <div className="flex items-center justify-between gap-2 text-xs text-fg-3">
+        <div className="flex items-center justify-between gap-2 text-xs text-fg-2">
           <span>Mentions per month</span>
           <Sparkline values={trend} label={`Mentions of ${t.label} per month: ${trend.join(", ")}`} />
         </div>
@@ -339,13 +340,13 @@ async function CustomersView({ slug, workspaceId, canEdit }: { slug: string; wor
               <span className="grid size-9 place-items-center rounded-md border border-line bg-surface-2"><IconCoins /></span>
               <div className="min-w-0 flex-1">
                 <p className="text-[13px] font-medium">{name} · {c.account_label}</p>
-                <p className="text-xs text-fg-3">
+                <p className="text-xs text-fg-2">
                   {snap
                     ? `Built ${new Date(snap.computed_at).toLocaleString("en-GB", { timeZone: "UTC" })} UTC from ${snap.data.orders.toLocaleString("en-GB")} orders and ${snap.data.customers.toLocaleString("en-GB")} customers${snap.data.currency ? ` · ${snap.data.currency}` : ""}`
                     : "No segments yet. Building them reads the last 12 months of orders, read-only; the orders aren't stored."}
                 </p>
               </div>
-              {canEdit ? <BuildSegmentsForm slug={slug} id={c.id} rebuild={!!snap} /> : <p className="text-xs text-fg-3">Only owners and editors can build segments.</p>}
+              {canEdit ? <BuildSegmentsForm slug={slug} id={c.id} rebuild={!!snap} /> : <p className="text-xs text-fg-2">Only owners and editors can build segments.</p>}
             </Card>
             {snap ? <Snapshot s={snap.data} /> : null}
           </section>
@@ -400,7 +401,7 @@ function Snapshot({ s }: { s: CustomerSnapshot }) {
                 <tr key={x.segment} className="border-t border-line align-top hover:bg-hover">
                   <td className="py-2 pr-3">
                     <p className="text-[13px] font-medium">{SEGMENTS[x.segment].label}</p>
-                    <p className="text-fg-3">{SEGMENTS[x.segment].description} {SEGMENTS[x.segment].action}</p>
+                    <p className="text-fg-2">{SEGMENTS[x.segment].description} {SEGMENTS[x.segment].action}</p>
                   </td>
                   <td className="figure py-2 text-right">{x.customers.toLocaleString("en-GB")}</td>
                   <td className="figure py-2 text-right">{percent(x.share)}</td>
@@ -422,7 +423,7 @@ function Snapshot({ s }: { s: CustomerSnapshot }) {
             const top = s.top[x.segment as Segment] ?? [];
             return top.length ? (
               <Card key={x.segment} className="p-4">
-                <Disclosure summary={<span className="text-[13px] font-medium">{SEGMENTS[x.segment].label} <span className="font-normal text-fg-3">· top {top.length}</span></span>}>
+                <Disclosure summary={<span className="text-[13px] font-medium">{SEGMENTS[x.segment].label} <span className="font-normal text-fg-2">· top {top.length}</span></span>}>
                   <table className="mt-2 w-full text-left text-xs">
                     <thead className="text-fg-3">
                       <tr><th className="pb-1 font-normal">Customer</th><th className="pb-1 text-right font-normal">Orders</th><th className="pb-1 text-right font-normal">Spend</th><th className="pb-1 text-right font-normal">Last order</th></tr>
@@ -463,7 +464,7 @@ function Cohorts({ s }: { s: CustomerSnapshot }) {
     <Card className="flex flex-col gap-3 p-4">
       <div>
         <h2 className="text-[13px] font-medium">Cohort retention</h2>
-        <p className="text-xs text-fg-3">
+        <p className="text-xs text-fg-2">
           Customers grouped by the month of their first order; each cell is the share who ordered again that many months later. {monthLabel(t.partialMonth)} is still under way.
         </p>
       </div>

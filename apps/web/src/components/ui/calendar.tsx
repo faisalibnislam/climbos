@@ -7,9 +7,9 @@ import { ChevronDown, ChevronLeft, ChevronRight } from "./glyphs";
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat("en-GB", { month: "long" }).format(new Date(2026, i, 1)).slice(0, 3));
 const quietButton =
-  "inline-flex h-7 items-center rounded-chip px-2 text-[13px] text-fg-2 outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-leaf/40 disabled:pointer-events-none disabled:opacity-40";
+  "inline-flex h-7 items-center rounded-chip px-2 text-[13px] text-fg-2 outline-none hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-sage disabled:pointer-events-none disabled:opacity-40";
 const navButton =
-  "grid size-7 place-items-center rounded-chip text-fg-2 outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-leaf/40 disabled:pointer-events-none disabled:opacity-30";
+  "grid size-7 place-items-center rounded-chip text-fg-2 outline-none hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-sage disabled:pointer-events-none disabled:opacity-30";
 
 /**
  * A month calendar, Monday first like the content calendar. Arrow keys move by
@@ -52,7 +52,7 @@ export function Calendar({
       <div className="mb-2 flex items-center justify-between gap-1">
         <button
           type="button"
-          className="inline-flex h-7 items-center gap-1 rounded-chip px-2 text-[13px] font-medium text-fg outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-leaf/40"
+          className="inline-flex h-7 items-center gap-1 rounded-chip px-2 text-[13px] font-medium text-fg outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-sage"
           aria-label={view === "days" ? `${title}. Choose another month` : "Back to days"}
           onClick={() => setView((v) => (v === "days" ? "months" : "days"))}
         >
@@ -114,7 +114,7 @@ export function Calendar({
             week: "",
             day: "p-px text-center",
             day_button:
-              "relative mx-auto grid size-8 cursor-default place-items-center rounded-chip text-[13px] tnum text-fg outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-leaf/50 disabled:cursor-not-allowed",
+              "relative mx-auto grid size-8 cursor-default place-items-center rounded-chip text-[13px] tnum text-fg outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-sage disabled:cursor-not-allowed",
             today:
               "[&>button]:font-semibold [&>button]:after:absolute [&>button]:after:bottom-[3px] [&>button]:after:left-1/2 [&>button]:after:size-1 [&>button]:after:-translate-x-1/2 [&>button]:after:rounded-full [&>button]:after:bg-sage",
             selected: "[&>button]:bg-lime [&>button]:font-medium [&>button]:text-lime-ink [&>button]:hover:bg-lime-hover [&>button]:after:bg-lime-ink",
@@ -140,7 +140,7 @@ export function Calendar({
                   setMonth(first);
                   setView("days");
                 }}
-                className={`h-9 rounded-chip text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-leaf/40 disabled:opacity-35 ${isCurrent ? "bg-lime font-medium text-lime-ink hover:bg-lime-hover" : "text-fg hover:bg-hover"} ${i === month.getMonth() && !isCurrent ? "ring-1 ring-inset ring-line-3" : ""}`}
+                className={`h-9 rounded-chip text-[13px] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-sage disabled:opacity-35 ${isCurrent ? "bg-lime font-medium text-lime-ink hover:bg-lime-hover" : "text-fg hover:bg-hover"} ${i === month.getMonth() && !isCurrent ? "ring-1 ring-inset ring-line-3" : ""}`}
               >
                 {label}
               </button>

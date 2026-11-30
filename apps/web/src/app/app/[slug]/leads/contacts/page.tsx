@@ -64,7 +64,7 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
                 const company = p.companies as unknown as { name: string } | null;
                 return (
                   <tr key={p.id} id={`contact-${p.id}`} className="scroll-mt-20 border-b border-line outline-none last:border-0 hover:bg-hover target:bg-sage-soft">
-                    <td className="px-4 py-2.5"><Link href={`/app/${slug}/leads/contacts/${p.id}`} className="font-medium hover:underline">{p.full_name || p.email || "Unnamed"}</Link><p className="text-xs text-fg-3">{p.role}</p></td>
+                    <td className="px-4 py-2.5"><Link href={`/app/${slug}/leads/contacts/${p.id}`} className="font-medium hover:underline">{p.full_name || p.email || "Unnamed"}</Link><p className="text-xs text-fg-2">{p.role}</p></td>
                     <td className="px-4 py-2.5">{company && p.company_id ? <Link href={`/app/${slug}/leads/companies/${p.company_id}`} className="hover:underline">{company.name}</Link> : "–"}</td>
                     <td className="px-4 py-2.5">
                       <span className="font-mono text-xs">{p.email ?? "–"}</span>

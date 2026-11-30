@@ -59,7 +59,7 @@ async function Account() {
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-[13px] text-fg-2">{user.email}</span>
-        {role ? <span className="text-[11px] text-fg-3">{cap(role)}</span> : null}
+        {role ? <span className="text-[11px] text-fg-2">{cap(role)}</span> : null}
       </span>
       <form action="/auth/sign-out" method="post">
         <Tooltip content="Sign out">
@@ -76,7 +76,7 @@ function NavSkeleton() {
   return (
     <div className="flex flex-col gap-1" aria-hidden="true">
       {[0, 1, 2, 3, 4, 5, 6].map((i) => (
-        <div key={i} className="h-8 animate-pulse rounded-md bg-hover" />
+        <div key={i} className="h-8 skeleton motion-loop rounded-md bg-hover" />
       ))}
     </div>
   );

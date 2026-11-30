@@ -74,7 +74,7 @@ function Agenda({ slug, view, anchor, items, canEdit }: GridProps) {
   const today = isClient ? localDay(new Date().toISOString()) : "";
   const base = `/app/${slug}/calendar`;
   const addDay = days.includes(today) ? today : days[0]!;
-  if (!isClient) return <p className="px-4 py-6 text-[13px] text-fg-3">Loading…</p>;
+  if (!isClient) return <p className="px-4 py-6 text-[13px] text-fg-2">Loading…</p>;
   return (
     <div className="flex flex-col">
       {busy.length ? (
@@ -90,7 +90,7 @@ function Agenda({ slug, view, anchor, items, canEdit }: GridProps) {
                   <li key={it.id}>
                     <Link href={`${base}/${it.id}`} className="flex items-center gap-2 rounded-md border border-line bg-surface-2 px-2.5 py-2 hover:border-line-3 hover:bg-hover">
                       <span className={`size-1.5 shrink-0 rounded-full ${dot[it.status]}`} aria-hidden="true" />
-                      <span className="tnum shrink-0 text-xs text-fg-3">{time(it.scheduledAt)}</span>
+                      <span className="tnum shrink-0 text-xs text-fg-2">{time(it.scheduledAt)}</span>
                       <span className={`min-w-0 flex-1 truncate text-[13px] font-medium ${it.status === "cancelled" ? "line-through opacity-60" : ""}`}>{it.title}</span>
                       {it.waiting ? <span className="shrink-0 text-[11px] text-blue">Waiting</span> : null}
                     </Link>
@@ -135,13 +135,13 @@ function Grid({ slug, view, anchor, items, canEdit }: GridProps) {
               {(byDay.get(d) ?? []).map((it) => (
                 <li key={it.id}>
                   <Link href={`${base}/${it.id}`} className="flex flex-col gap-0.5 rounded-md border border-line bg-surface-2 px-2 py-1.5 hover:border-line-3 hover:bg-hover">
-                    <span className="flex items-center gap-1.5 text-[11px] text-fg-3">
+                    <span className="flex items-center gap-1.5 text-[11px] text-fg-2">
                       <span className={`size-1.5 shrink-0 rounded-full ${dot[it.status]}`} aria-hidden="true" />
                       <span className="tnum">{time(it.scheduledAt)}</span>
                       {it.waiting ? <span className="text-blue">· waiting</span> : null}
                     </span>
                     <span className={`text-xs font-medium ${it.status === "cancelled" ? "line-through opacity-60" : ""}`}>{it.title}</span>
-                    {it.channels.length ? <span className="text-[11px] text-fg-3">{it.channels.map(channelLabel).join(", ")}</span> : null}
+                    {it.channels.length ? <span className="text-[11px] text-fg-2">{it.channels.map(channelLabel).join(", ")}</span> : null}
                   </Link>
                 </li>
               ))}
@@ -155,7 +155,7 @@ function Grid({ slug, view, anchor, items, canEdit }: GridProps) {
   const rows = monthGrid(anchor);
   return (
     <div>
-      <div className="hidden grid-cols-7 border-b border-line text-xs text-fg-3 sm:grid">
+      <div className="hidden grid-cols-7 border-b border-line text-xs text-fg-2 sm:grid">
         {DOW.map((d) => (
           <div key={d} className="px-2 py-1.5 font-medium">{d}</div>
         ))}
@@ -179,7 +179,7 @@ function Grid({ slug, view, anchor, items, canEdit }: GridProps) {
                       className="flex items-center gap-1.5 rounded px-1 py-0.5 text-[11px] hover:bg-hover"
                     >
                       <span className={`size-1.5 shrink-0 rounded-full ${dot[it.status]}`} aria-hidden="true" />
-                      <span className="tnum shrink-0 text-fg-3">{time(it.scheduledAt)}</span>
+                      <span className="tnum shrink-0 text-fg-2">{time(it.scheduledAt)}</span>
                       <span className={`truncate ${it.status === "cancelled" ? "line-through opacity-60" : ""}`}>{it.title}</span>
                     </Link>
                   </li>
@@ -204,7 +204,7 @@ function DayHeading({ day, label, today, canEdit, addHref, compact, muted }: { d
   const n = Number(day.slice(8));
   return (
     <div className={`group flex items-center justify-between ${compact ? "px-2 pt-1.5 pb-0.5" : "border-b border-line px-2 py-1.5"}`}>
-      <span className={`flex items-center gap-1.5 text-xs ${muted ? "text-fg-3" : "text-fg-2"}`}>
+      <span className={`flex items-center gap-1.5 text-xs ${muted ? "text-fg-2" : "text-fg-2"}`}>
         <span className={compact ? "sm:hidden" : ""}>{label}</span>
         <span className={`tnum grid min-w-5 place-items-center rounded-full px-1 ${today ? "bg-lime font-medium text-lime-ink" : ""}`}>{n}</span>
       </span>

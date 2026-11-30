@@ -92,7 +92,7 @@ export async function AdviceItems({ slug, workspaceId, canEdit }: { slug: string
             <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
               <div className="min-w-0 flex-1 basis-64">
                 <Link href={`${base}/ask?q=${r.question_id}`} className="text-[13px] font-medium hover:underline">{r.title}</Link>
-                <p className="line-clamp-1 text-xs text-fg-3">{r.why}</p>
+                <p className="line-clamp-1 text-xs text-fg-2">{r.why}</p>
               </div>
               {d ? <StatusTag tone={d.tone}>{d.label}</StatusTag> : <StatusTag>{r.effort === "small" ? "Small effort" : r.effort === "medium" ? "Medium effort" : "Large effort"}</StatusTag>}
               <div className="flex flex-wrap items-center gap-2">

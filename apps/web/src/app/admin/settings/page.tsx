@@ -56,11 +56,11 @@ async function SettingsContent() {
                   <div className="min-w-0">
                     <p className="text-[13px] font-medium">
                       {known?.label ?? s.key}
-                      {known ? <span className="ml-2 font-mono text-[11px] font-normal text-fg-3">{s.key}</span> : null}
+                      {known ? <span className="ml-2 font-mono text-[11px] font-normal text-fg-2">{s.key}</span> : null}
                     </p>
-                    {known ? <p className="text-xs text-fg-3">{known.description}</p> : null}
+                    {known ? <p className="text-xs text-fg-2">{known.description}</p> : null}
                   </div>
-                  <p className="text-xs text-fg-3">
+                  <p className="text-xs text-fg-2">
                     {s.updated_by_email ? `Changed by ${s.updated_by_email}, ` : ""}{when(s.updated_at)}
                   </p>
                 </div>
@@ -98,7 +98,7 @@ async function SettingsContent() {
           />
           <Card className="p-4">
             <p className="mb-1 text-[13px] font-medium">Add a setting</p>
-            <p className="mb-3 text-xs text-fg-3">Saving an existing name replaces its value.</p>
+            <p className="mb-3 text-xs text-fg-2">Saving an existing name replaces its value.</p>
             <ActionForm action={saveSetting} submit="Save setting" pending="Saving…">
               <Field label="Name" hint="Lowercase letters, numbers and underscores.">
                 <input name="key" required pattern="[a-z][a-z0-9_]{0,62}" placeholder="max_seats_per_plan" className={`${inputClass} font-mono`} />

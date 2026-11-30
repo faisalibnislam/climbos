@@ -41,11 +41,11 @@ export function SignalsCard({ slug, companyId, signals, hiring, canEdit }: { slu
                 {PROVIDER_LABEL[hiring.provider as AtsProvider] ?? hiring.provider} job board
               </a>
             ) : null}
-            <span className="text-xs text-fg-3">· checked {formatDate(hiring.checked_at)}</span>
+            <span className="text-xs text-fg-2">· checked {formatDate(hiring.checked_at)}</span>
           </p>
           {hiring.departments.length ? <p className="text-xs text-fg-2">{hiring.departments.map((d) => `${d.name} (${d.count})`).join(", ")}</p> : null}
-          {hiring.titles.length ? <p className="truncate text-xs text-fg-3">{hiring.titles.slice(0, 4).join(" · ")}</p> : null}
-          {hiring.locations.length ? <p className="truncate text-xs text-fg-3">{hiring.locations.slice(0, 3).map((l) => l.name).join(" · ")}</p> : null}
+          {hiring.titles.length ? <p className="truncate text-xs text-fg-2">{hiring.titles.slice(0, 4).join(" · ")}</p> : null}
+          {hiring.locations.length ? <p className="truncate text-xs text-fg-2">{hiring.locations.slice(0, 3).map((l) => l.name).join(" · ")}</p> : null}
         </div>
       ) : null}
       {signals.length ? (
@@ -61,7 +61,7 @@ export function SignalsCard({ slug, companyId, signals, hiring, canEdit }: { slu
                   {!s.seen_at ? <span className="size-1.5 shrink-0 rounded-full bg-sage" aria-label="New" /> : null}
                   <Pill tone={KIND[s.kind]?.tone ?? "neutral"}>{KIND[s.kind]?.label ?? s.kind}</Pill>
                   <span className="min-w-0 flex-1">{href ? <a href={href} target="_blank" rel="noreferrer" className="hover:underline">{s.title}</a> : s.title}</span>
-                  <span className="text-xs text-fg-3">{formatDate(s.detected_at)}</span>
+                  <span className="text-xs text-fg-2">{formatDate(s.detected_at)}</span>
                 </div>
                 {before || after ? (
                   <div className="grid gap-1 text-xs sm:grid-cols-2">
@@ -74,7 +74,7 @@ export function SignalsCard({ slug, companyId, signals, hiring, canEdit }: { slu
           })}
         </ul>
       ) : (
-        <p className="px-4 py-5 text-center text-[13px] text-fg-3">
+        <p className="px-4 py-5 text-center text-[13px] text-fg-2">
           No signals yet. Once they&apos;re on a deal or in a list, climbOS checks their site each week for changes.
         </p>
       )}
@@ -122,19 +122,19 @@ export function FactsCard({ facts }: { facts: CompanyFacts }) {
       <p className="text-xs font-medium text-fg-2">Company facts</p>
       {shown.map(([label, field, value]) => (
         <div key={label} className="flex flex-col gap-0.5">
-          <span className="text-[11px] text-fg-3">{label}{field && "source" in field ? ` · from ${SOURCE[field.source] ?? field.source}` : ""}</span>
+          <span className="text-[11px] text-fg-2">{label}{field && "source" in field ? ` · from ${SOURCE[field.source] ?? field.source}` : ""}</span>
           <span className="text-[13px]">{value}</span>
         </div>
       ))}
       {links.length ? (
         <div className="flex flex-col gap-0.5">
-          <span className="text-[11px] text-fg-3">Registry records</span>
+          <span className="text-[11px] text-fg-2">Registry records</span>
           {links.map(([label, href]) => (
             <a key={href} href={href} target="_blank" rel="noreferrer" className="truncate text-[13px] text-sage hover:underline">{label}</a>
           ))}
         </div>
       ) : null}
-      <p className="text-[11px] text-fg-3">From open registers: Wikidata (CC0), Companies House, SEC EDGAR and GLEIF (CC0).</p>
+      <p className="text-[11px] text-fg-2">From open registers: Wikidata (CC0), Companies House, SEC EDGAR and GLEIF (CC0).</p>
     </Card>
   );
 }
