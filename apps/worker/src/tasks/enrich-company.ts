@@ -41,7 +41,6 @@ import {
   nodeMxResolver,
   planEnrichmentWrite,
   enrichmentSentence,
-  profileFromBusiness,
   reacherClient,
   findLinkedInCompany,
   findLinkedInProfile,
@@ -86,6 +85,7 @@ import { PermanentError, runRequest, type JobContext, type ProgressUpdate } from
 import { LOOKALIKE_SQL } from "./rescore";
 import { readLookalike } from "@climbos/leads/topics";
 import { insertSignals, loadIntentContext, markChecked } from "../intent";
+import { loadTargets } from "../profile";
 import { recordTechGaps } from "../tech-gaps";
 import { loadSourceFlags, loadSourceStates, workerSourceCache } from "../sources";
 import { loadSiteMetricFlags, saveCompanyRank } from "../site-metrics";
@@ -500,25 +500,13 @@ export async function loadPaidBudget(q: Queryable, workspaceId: string, paidCost
   return { allowPaid: true, budget: { remaining: Math.max(0, s.monthly_paid_cap_credits - Number(spent)) } };
 }
 
+/** The fit score's targets from the business profile (who buys, exclusions), older lead targets where it's empty. */
 async function scoreProfile(q: Queryable, workspaceId: string): Promise<ScoreProfile> {
-  const { rows } = await q.query<{ target_categories: string[]; target_locations: string[]; target_tech: string[]; min_people: number | null; max_people: number | null; lookalike_on: boolean }>(
-    "select target_categories, target_locations, target_tech, min_people, max_people, lookalike_on from public.lead_settings where workspace_id = $1",
-    [workspaceId],
-  );
-  const s = rows[0];
-  const fromBusiness = async () => {
-    const bp = (await q.query<{ customers: string | null; locations: string[] }>("select customers, locations from public.business_profiles where workspace_id = $1", [workspaceId])).rows[0];
-    return profileFromBusiness(bp ?? null);
-  };
-  if (!s || (!s.target_categories.length && !s.target_locations.length && !s.target_tech.length)) {
-    const p = await fromBusiness();
-    return { ...p, minPeople: s?.min_people ?? null, maxPeople: s?.max_people ?? null, lookalike: !!s?.lookalike_on };
-  }
-  return { categories: s.target_categories, locations: s.target_locations, tech: s.target_tech, minPeople: s.min_people, maxPeople: s.max_people, lookalike: !!s.lookalike_on };
+  return (await loadTargets(q, workspaceId)).score;
 }
 
 const JSON_COLUMNS = new Set(["tech", "socials", "enrichment", "email_pattern", "score_reasons", "email_check", "source", "hiring", "facts"]);
-const COMPANY_COLUMNS = new Set(["category", "email", "phone", "address", "tech", "socials", "enrichment", "email_pattern", "fit_score", "score_reasons", "scored_at", "enriched_at", "updated_at", "hiring", "facts", "tech_read_at", "tech_pages"]);
+const COMPANY_COLUMNS = new Set(["category", "email", "phone", "address", "tech", "socials", "enrichment", "email_pattern", "fit_score", "score_reasons", "profile_excluded", "scored_at", "enriched_at", "updated_at", "hiring", "facts", "tech_read_at", "tech_pages"]);
 /** JSON columns where null means SQL null (no value), not a JSON null. */
 const NULLABLE_JSON = new Set(["hiring"]);
 const CONTACT_COLUMNS = new Set(["full_name", "first_name", "last_name", "role", "seniority", "linkedin_url", "email", "email_status", "email_check", "email_checked_at", "phone", "enrichment"]);

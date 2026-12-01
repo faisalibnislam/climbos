@@ -354,11 +354,15 @@ export function planEnrichmentWrite(input: {
       employeesSource: registryFacts?.employees?.source ?? null,
       hiring: outcome.hiring !== undefined ? outcome.hiring : (company.hiring ?? null),
       ...(company.lookalike !== undefined ? { lookalike: company.lookalike } : {}),
+      name: company.name,
+      domain: company.domain,
+      techRead: !!facts,
     },
     input.profile,
   );
   patch.fit_score = score.score;
   patch.score_reasons = score.reasons;
+  patch.profile_excluded = score.excluded?.text ?? null;
   patch.scored_at = at;
   patch.updated_at = at;
 

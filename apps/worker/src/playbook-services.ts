@@ -17,6 +17,7 @@ import type { Database, Queryable } from "./db";
 import { enrichOneCompany, loadPaidBudget, type EnrichDeps } from "./tasks/enrich-company";
 import { searchCached, type LeadSearchDeps } from "./tasks/lead-search";
 import { LOOKALIKE_SQL, loadProfile } from "./tasks/rescore";
+import { COMPANY_PROFILE_SQL } from "./profile";
 import { readLookalike } from "@climbos/leads/topics";
 import { BULK_CONCURRENCY, BULK_DOMAIN_GAP_MS } from "./tasks/bulk-enrich";
 import { pagesServices, type PagesServiceDeps } from "./playbook-services-pages";
@@ -207,7 +208,7 @@ export function playbookServices(deps: PlaybookServiceDeps, run: RunIdentity): R
           const profile = await loadProfile(q, ws);
           const rows = (
             await q.query<StoredCompany & { id: string }>(
-              `select c.id, c.category, c.city, c.country, c.address, c.website, c.email, c.phone, c.tech, c.facts, c.hiring,
+              `select c.id, c.category, c.city, c.country, c.address, c.website, c.email, c.phone, c.tech, c.facts, c.hiring, ${COMPANY_PROFILE_SQL},
                  coalesce((select jsonb_agg(jsonb_build_object('email_status', p.email_status))
                            from public.contacts p where p.company_id = c.id and p.workspace_id = c.workspace_id), '[]') as contacts,
                   ${LOOKALIKE_SQL}

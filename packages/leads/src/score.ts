@@ -336,6 +336,11 @@ export type StoredCompany = {
   hiring?: { open_roles: number; provider: string; more?: boolean } | null;
   /** company_topics' look-alike score (see scoreLead); leave undefined when not loaded. */
   lookalike?: LookalikeInput;
+  /** For the profile's exclusions and "why suggested" (apps/worker/src/profile.ts COMPANY_PROFILE_SQL). */
+  name?: string | null;
+  domain?: string | null;
+  industry_text?: string | null;
+  tech_read?: boolean | null;
 };
 
 const EMAIL_RANK: Record<string, number> = { valid: 3, risky: 2, unverified: 1, invalid: 0 };
@@ -363,6 +368,10 @@ export function scoreStoredCompany(c: StoredCompany, profile: ScoreProfile): Lea
       employeesSource: c.facts?.employees?.source ?? null,
       hiring: c.hiring ?? null,
       ...(c.lookalike !== undefined ? { lookalike: c.lookalike } : {}),
+      name: c.name ?? null,
+      domain: c.domain ?? null,
+      industryText: c.industry_text ?? null,
+      techRead: !!c.tech_read,
     },
     profile,
   );

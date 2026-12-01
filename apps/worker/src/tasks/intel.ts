@@ -56,7 +56,10 @@ import { explainOpportunity, type ExplainEvidence } from "@climbos/runs/ai";
 import { workspaceAiPorts } from "../ai";
 import type { Database, Queryable } from "../db";
 import { stopping, type JobContext } from "./context";
-import { LOOKALIKE_SQL, loadProfile } from "./rescore";
+import { LOOKALIKE_SQL } from "./rescore";
+import { signalRelevance, PAIN_OFFER_ID } from "@climbos/leads/profile";
+import { COMPANY_PROFILE_SQL, loadTargets } from "../profile";
+import { isUuid } from "../db";
 
 export type IntelDeps = {
   db: Database;
@@ -124,10 +127,8 @@ export async function loadSettings(q: Queryable, ws: string): Promise<{ settings
 // ---------------------------------------------------------------------------
 
 export async function mapTopics(deps: IntelDeps, ws: string): Promise<{ mapped: number; byE5: number }> {
-  const { topics, offers, terms } = await deps.db.asService(async (q) => {
-    const s = await loadSettings(q, ws);
-    return { topics: await loadTopics(q, ws), offers: await loadOffers(q, ws), terms: intentTerms({ offerings: s.offerings, keywords: s.keywords }) };
-  });
+  // The business profile (profileTargets): offers, pains, keywords, triggers, competitors and exclusions.
+  const { topics, targets } = await deps.db.asService(async (q) => ({ topics: await loadTopics(q, ws), targets: await loadTargets(q, ws) }));
   const byId = new Map(topics.map((t) => [t.id, t]));
   const specific = topics.filter((t) => t.kind !== "category");
   let topicVectors: { id: string; vector: number[] }[] | null | undefined;
@@ -136,8 +137,10 @@ export async function mapTopics(deps: IntelDeps, ws: string): Promise<{ mapped: 
   for (let page = 0; page < MAP_PAGES; page++) {
     const rows = await deps.db.asService(async (q) =>
       (
-        await q.query<{ id: string; kind: string; title: string; reason: string | null }>(
-          "select id, kind, title, reason from public.company_signals where workspace_id = $1 and relevance is null order by detected_at limit $2",
+        await q.query<{ id: string; kind: string; title: string; reason: string | null; excluded: string | null }>(
+          `select s.id, s.kind, s.title, s.reason, c.profile_excluded as excluded
+           from public.company_signals s left join public.companies c on c.id = s.company_id
+           where s.workspace_id = $1 and s.relevance is null order by s.detected_at limit $2`,
           [ws, MAP_PAGE],
         )
       ).rows,
@@ -171,9 +174,10 @@ export async function mapTopics(deps: IntelDeps, ws: string): Promise<{ mapped: 
     }
     const updates = out.map(({ s, text, m }) => {
       const topicId = m?.topicId ?? null;
-      let relevance = relevanceToOffers(offers, { id: s.id, kind: s.kind, text, topicId }, byId).value;
-      // Without offers, the team's keywords and offerings stand in.
-      if (!offers.length && terms.some((t) => termMatches(t, text))) relevance = 1;
+      // A company the profile excludes is never relevant; otherwise offers, pains, keywords, competitors, weighted by the triggers.
+      let relevance = s.excluded ? 0 : signalRelevance(targets, { id: s.id, kind: s.kind, text, topicId }, byId).value;
+      // Without offers or pains, the first profile's offerings text stands in.
+      if (!s.excluded && !targets.offers.length && relevance < 1 && targets.terms.some((t) => termMatches(t, text))) relevance = 1;
       return { id: s.id, topic_id: topicId, relevance, by: m?.by ?? null };
     });
     await deps.db.asService((q) =>
@@ -236,8 +240,8 @@ export async function refreshScores(deps: IntelDeps, ws: string, opts: { company
   const now = deps.now?.() ?? new Date();
   const setup = await deps.db.asService(async (q) => {
     const s = await loadSettings(q, ws);
-    const offers = await q.query<{ n: number }>("select count(*)::int as n from public.workspace_offers where workspace_id = $1 and archived_at is null", [ws]);
-    return { ...s, profile: await loadProfile(q, ws), hasOffers: (offers.rows[0]?.n ?? 0) > 0 || intentTerms({ offerings: s.offerings, keywords: s.keywords }).length > 0 };
+    const targets = await loadTargets(q, ws);
+    return { ...s, profile: targets.score, hasOffers: targets.offers.length > 0 || targets.terms.length > 0 };
   });
   const ids =
     opts.companyIds ??
@@ -248,7 +252,7 @@ export async function refreshScores(deps: IntelDeps, ws: string, opts: { company
     await deps.db.asService(async (q) => {
       const [companies, signals, history] = await Promise.all([
         q.query<CompanyRow>(
-          `select c.id, c.category, c.city, c.country, c.address, c.website, c.email, c.phone, c.tech, c.facts, c.hiring,
+          `select c.id, c.category, c.city, c.country, c.address, c.website, c.email, c.phone, c.tech, c.facts, c.hiring, ${COMPANY_PROFILE_SQL},
              coalesce((select jsonb_agg(jsonb_build_object('email_status', p.email_status)) from public.contacts p where p.company_id = c.id and p.workspace_id = c.workspace_id), '[]') as contacts,
              ${LOOKALIKE_SQL}
            from public.companies c where c.workspace_id = $1 and c.id = any($2::uuid[])`,
@@ -270,7 +274,15 @@ export async function refreshScores(deps: IntelDeps, ws: string, opts: { company
       const byHistory = new Map<string, { day: string; intent: number | null; signal: number | null }[]>();
       for (const h of history.rows) byHistory.set(h.company_id, [...(byHistory.get(h.company_id) ?? []), h]);
       const rows = companies.rows.map((c) => {
-        const s = scoreCompany({ fit: scoreStoredCompany({ ...c, lookalike: readLookalike((c as { lookalike_row?: unknown }).lookalike_row) }, setup.profile), evidence: bySignal.get(c.id) ?? [], history: byHistory.get(c.id) ?? [], hasOffers: setup.hasOffers }, setup.settings, now);
+        const fit = scoreStoredCompany({ ...c, lookalike: readLookalike((c as { lookalike_row?: unknown }).lookalike_row) }, setup.profile);
+        const s = scoreCompany({ fit, evidence: bySignal.get(c.id) ?? [], history: byHistory.get(c.id) ?? [], hasOffers: setup.hasOffers }, setup.settings, now);
+        // The profile excludes it: never suggested, so no intent and no opportunity (the explanation says why).
+        if (fit.excluded) {
+          s.intent = s.intent === null ? null : 0;
+          s.opportunity = 0;
+          s.band = null;
+          s.explanation.opportunity = { ...s.explanation.opportunity, score: 0, calculation: `${fit.excluded.text} (your business profile), so it isn't suggested.` };
+        }
         return {
           company_id: c.id,
           fit: s.fit,
@@ -315,8 +327,20 @@ export async function generateOpportunities(deps: IntelDeps, ws: string, company
   const now = deps.now?.() ?? new Date();
   const tally = { created: 0, updated: 0, local: 0 };
   if (!companyIds.length) return tally;
-  const { topics, offers, settings } = await deps.db.asService(async (q) => ({ topics: await loadTopics(q, ws), offers: await loadOffers(q, ws), settings: (await loadSettings(q, ws)).settings }));
+  const { topics, targets, settings } = await deps.db.asService(async (q) => ({ topics: await loadTopics(q, ws), targets: await loadTargets(q, ws), settings: (await loadSettings(q, ws)).settings }));
+  // Offers as the profile fills them in (who buys, triggers), or one made from the pains when there are none.
+  const offers = targets.offers;
   const topicsById = new Map(topics.map((t) => [t.id, t]));
+  // Companies the profile excludes: no candidates, and their untouched new ones go (status, notes and tasks the team set stay).
+  await deps.db.asService((q) =>
+    q.query(
+      `delete from public.opportunities o using public.companies c
+       where c.id = o.company_id and o.workspace_id = $1 and o.company_id = any($2::uuid[]) and c.profile_excluded is not null
+         and o.status = 'new' and o.assignee is null and coalesce(o.notes, '') = ''
+         and not exists (select 1 from public.opportunity_tasks t where t.opportunity_id = o.id)`,
+      [ws, companyIds],
+    ),
+  );
   for (let i = 0; i < companyIds.length; i += SCORE_PAGE) {
     const chunk = companyIds.slice(i, i + SCORE_PAGE);
     const data = await deps.db.asService(async (q) => {
@@ -324,7 +348,7 @@ export async function generateOpportunities(deps: IntelDeps, ws: string, company
         q.query<{ id: string; name: string; category: string | null; city: string | null; industries: unknown; opportunity: number | null }>(
           `select c.id, c.name, c.category, c.city, c.enrichment -> 'industries' as industries, cs.opportunity
            from public.companies c join public.company_scores cs on cs.company_id = c.id
-           where c.workspace_id = $1 and c.id = any($2::uuid[]) and cs.opportunity is not null`,
+           where c.workspace_id = $1 and c.id = any($2::uuid[]) and cs.opportunity is not null and c.profile_excluded is null`,
           [ws, chunk],
         ),
         q.query<OppSignal>(
@@ -385,7 +409,8 @@ export async function generateOpportunities(deps: IntelDeps, ws: string, company
       if (!candidates.length) continue;
       const rows = candidates.map((k) => ({
         company_id: c.id,
-        offer_id: k.offerId,
+        // The pains' stand-in offer (profile/targets.ts) isn't a stored offer.
+        offer_id: k.offerId && k.offerId !== PAIN_OFFER_ID && isUuid(k.offerId) ? k.offerId : null,
         contact_id: k.contact?.contactId ?? null,
         problem: k.problem.slice(0, 300),
         problem_key: k.problemKey,

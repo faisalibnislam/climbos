@@ -21,7 +21,8 @@
 --   5. Job kinds profile_suggest (Suggest again) and profile_rerank (the
 --      debounced background re-rank), added to the kinds as they stand.
 --   6. apply_fit_scores() also records the profile exclusion a company falls
---      under (companies.profile_excluded), from its current definition.
+--      under (companies.profile_excluded; each score's "excluded", its text or
+--      { text }), from its current definition.
 
 -- ---------------------------------------------------------------------------
 -- 1. Columns
@@ -335,11 +336,12 @@ begin
     return;
   end if;
   patched := replace(def, 'case when jsonb_typeof(x.reasons) = ''array'' then x.reasons else ''[]'' end as reasons',
-    'case when jsonb_typeof(x.reasons) = ''array'' then x.reasons else ''[]'' end as reasons, left(x.excluded, 200) as excluded');
-  patched := replace(patched, 'x(id uuid, score integer, reasons jsonb)', 'x(id uuid, score integer, reasons jsonb, excluded text)');
+    'case when jsonb_typeof(x.reasons) = ''array'' then x.reasons else ''[]'' end as reasons, '
+    || 'left(case jsonb_typeof(x.excluded) when ''object'' then x.excluded ->> ''text'' when ''string'' then x.excluded #>> ''{}'' end, 200) as excluded');
+  patched := replace(patched, 'x(id uuid, score integer, reasons jsonb)', 'x(id uuid, score integer, reasons jsonb, excluded jsonb)');
   patched := replace(patched, 'set fit_score = s.score, score_reasons = s.reasons, scored_at = now()',
     'set fit_score = s.score, score_reasons = s.reasons, scored_at = now(), profile_excluded = s.excluded');
-  if patched = def or position('profile_excluded = s.excluded' in patched) = 0 or position('excluded text)' in patched) = 0 then
+  if patched = def or position('profile_excluded = s.excluded' in patched) = 0 or position('excluded jsonb)' in patched) = 0 then
     raise exception 'apply_fit_scores() changed shape; update this migration.';
   end if;
   execute patched;

@@ -147,7 +147,14 @@ export async function recordDnsHistory(q: Queryable, ws: string, company: string
 /** The workspace's competitors (the growth plan's competitor sites), with a name to look for. */
 export async function workspaceCompetitors(q: Queryable, ws: string): Promise<{ domain: string; name: string }[]> {
   const rows = (await q.query<{ domain: string }>("select domain from public.seo_competitors where workspace_id = $1 order by created_at limit 10", [ws])).rows;
-  return rows.map((r) => ({ domain: r.domain, name: r.domain.replace(/^www\./, "").split(".")[0]!.replace(/-/g, " ") }));
+  const sites = rows.map((r) => ({ domain: r.domain, name: r.domain.replace(/^www\./, "").split(".")[0]!.replace(/-/g, " ") }));
+  // The business profile's competitors too (names; a name that looks like a site is its domain).
+  const profile = (await q.query<{ names: string[] | null }>("select array(select jsonb_array_elements_text(case when jsonb_typeof(profile -> 'competitors') = 'array' then profile -> 'competitors' else '[]' end)) as names from public.business_profiles where workspace_id = $1", [ws])).rows[0]?.names ?? [];
+  const have = new Set(sites.map((s) => s.name.toLowerCase()));
+  const named = profile
+    .filter((n) => !have.has(n.toLowerCase()) && !have.has(n.toLowerCase().replace(/^www\./, "").split(".")[0]!.replace(/-/g, " ")))
+    .map((n) => (/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(n) ? { domain: n.toLowerCase(), name: n.replace(/^www\./, "").split(".")[0]!.replace(/-/g, " ") } : { domain: "", name: n }));
+  return [...sites, ...named].slice(0, 20);
 }
 
 // ---------------------------------------------------------------------------

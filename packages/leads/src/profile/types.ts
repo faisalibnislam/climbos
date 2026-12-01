@@ -220,7 +220,9 @@ export function cleanRoles(v: unknown): BuyerRole[] {
 /** "hiring: operations, warehouse" or { kind, words }. Unknown kinds are dropped. */
 export function cleanTrigger(v: unknown): Trigger | null {
   if (typeof v === "string") {
-    const [k, rest] = v.split(/:(.*)/s);
+    const at = v.indexOf(":");
+    const k = at < 0 ? v : v.slice(0, at);
+    const rest = at < 0 ? "" : v.slice(at + 1);
     const kind = (k ?? "").trim().toLowerCase().replace(/\s+/g, "_");
     return isSignalKind(kind) ? { kind, words: cleanList(rest ?? "", 12) } : null;
   }

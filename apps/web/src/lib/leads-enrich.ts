@@ -27,7 +27,6 @@ import {
   planEnrichmentWrite,
   reacherClient,
   websiteFromKnownPlaces,
-  scoreProfileFrom,
   scoreStoredCompany,
   type ExistingCompany,
   type ExistingContact,
@@ -37,17 +36,15 @@ import {
 import { detectStack } from "@climbos/leads/tools";
 import { companiesHouseKey, reacherConfig, webSearchService } from "@/lib/platform-keys";
 import type { createClient } from "@/lib/supabase/server";
+import { loadProfileTargets } from "@/lib/profile-targets";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 export { INLINE_ENRICH_MAX } from "./leads-enrich-limits";
 
+/** The fit score's targets: the business profile's who-buys and exclusions (profileTargets), older lead targets where it's empty. */
 export async function loadScoreProfile(supabase: Supabase, workspaceId: string): Promise<ScoreProfile> {
-  const [{ data: s }, { data: bp }] = await Promise.all([
-    supabase.from("lead_settings").select("target_categories, target_locations, target_tech, min_people, max_people").eq("workspace_id", workspaceId).maybeSingle(),
-    supabase.from("business_profiles").select("customers, locations").eq("workspace_id", workspaceId).maybeSingle(),
-  ]);
-  return scoreProfileFrom(s, bp as { customers: string | null; locations: string[] } | null);
+  return (await loadProfileTargets(supabase, workspaceId)).score;
 }
 
 /** Reacher from the admin console (else REACHER_*): it sleeps when idle, so the first check may wait while it starts. */
@@ -224,7 +221,7 @@ export async function enrichCompanyInline(
 
 const RESCORE_PAGE = 1000;
 const ID_CHUNK = 100;
-const COMPANY_COLUMNS = "id, category, city, country, address, website, email, phone, tech, facts, hiring, contacts(email_status)";
+const COMPANY_COLUMNS = "id, name, domain, category, city, country, address, website, email, phone, tech, facts, hiring, tech_read_at, contacts(email_status)";
 
 /**
  * Re-scores companies from what is already stored (no fetching): reads them a
@@ -236,8 +233,8 @@ export async function rescoreCompanies(supabase: Supabase, workspaceId: string, 
   const write = async (rows: (StoredCompany & { id: string })[]) => {
     if (!rows.length) return 0;
     const scores = rows.map((c) => {
-      const s = scoreStoredCompany(c, profile);
-      return { id: c.id, score: s.score, reasons: s.reasons };
+      const s = scoreStoredCompany({ ...c, tech_read: !!(c as { tech_read_at?: string | null }).tech_read_at }, profile);
+      return { id: c.id, score: s.score, reasons: s.reasons, excluded: s.excluded?.text ?? null };
     });
     const { data, error } = await supabase.rpc("apply_fit_scores", { ws: workspaceId, scores });
     if (error) throw new Error(`apply_fit_scores: ${error.message}`);
