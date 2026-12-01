@@ -252,14 +252,17 @@ $$;
 -- 4. Suppression across workspaces, and the audit log of sends
 -- ---------------------------------------------------------------------------
 
--- A managed mailbox's opt-outs, hard bounces and complaints stop all managed
--- email to that address, in every workspace (as with the old bridge).
+-- A managed mailbox's opt-outs (a "stop" reply, the unsubscribe link), hard
+-- bounces and complaints stop all managed email to that address, in every
+-- workspace (as with the old bridge). A workspace's own do-not-contact list
+-- stays its own.
 create function public.outreach_managed_item_stopped()
 returns trigger
 language plpgsql security definer set search_path = ''
 as $$
 begin
-  if new.status in ('opted_out', 'bounced') and old.status is distinct from new.status and new.mailbox_id is not null
+  if (new.status in ('opted_out', 'bounced') or (new.status = 'stopped' and new.outcome = 'unsubscribed'))
+     and old.status is distinct from new.status and new.mailbox_id is not null
      and exists (select 1 from public.outreach_mailboxes m where m.id = new.mailbox_id and m.source = 'managed') then
     insert into public.outreach_platform_suppressions (value, reason, source, workspace_id)
     values (lower(btrim(new.email)), left(coalesce(new.outcome, new.status), 200), case when new.status = 'bounced' then 'bounce' else 'opt_out' end, new.workspace_id)

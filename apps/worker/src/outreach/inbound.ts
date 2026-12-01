@@ -139,6 +139,9 @@ export async function handleInbound(d: EngineDeps, m: MailboxRow, ref: MessageRe
       if (match.itemId) await markItem(q, m.workspace_id, match.itemId, "opted_out", "complaint");
       const to = match.counterpart?.toLowerCase();
       if (to) await q.query("insert into public.suppressions (workspace_id, value, reason) values ($1, $2, 'marked an outreach email as spam') on conflict (workspace_id, value) do nothing", [m.workspace_id, to]);
+      // From a climbOS pool mailbox: no workspace emails them through the pool again.
+      if (to && m.source === "managed")
+        await q.query("insert into public.outreach_platform_suppressions (value, reason, source, workspace_id) values ($1, 'marked an email as spam', 'opt_out', $2) on conflict (value) do nothing", [to, m.workspace_id]);
       return true;
     });
     if (fresh)

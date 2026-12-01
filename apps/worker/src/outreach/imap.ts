@@ -10,7 +10,7 @@
 // from now. Message ids are "<folder>:<uid>".
 
 import { ImapFlow } from "imapflow";
-import nodemailer from "nodemailer";
+import SMTPConnection from "nodemailer/lib/smtp-connection";
 import { ProviderError, ReconnectError, RejectedError } from "../tasks/own-mailbox";
 import type { Folder, MailClient, MessageRef } from "./providers";
 
@@ -68,12 +68,54 @@ export type SmtpImapFactories = {
   imap?: (o: ImapOptions) => ImapLike;
 };
 
-type SmtpError = Error & { code?: string; command?: string; responseCode?: number };
+type SmtpError = Error & { code?: string; command?: string; responseCode?: number; beforeSend?: boolean };
 
-/** Whether the server refused before the message was handed over (so it certainly didn't leave). */
+/**
+ * Whether the server refused before the message was handed over, so it
+ * certainly didn't leave: connecting and signing in (marked by smtpTransport),
+ * or the envelope (MAIL FROM, RCPT TO). A connection lost while sending is
+ * never counted here: nodemailer reports it as "CONN" whether it happened
+ * before or after DATA, and resending a delivered email is the worse mistake.
+ */
 function beforeData(e: SmtpError): boolean {
-  if (["ECONNECTION", "ETIMEDOUT", "EDNS", "ETLS", "EAUTH", "EENVELOPE", "ENOAUTH"].includes(e.code ?? "")) return true;
-  return /^(CONN|EHLO|HELO|LHLO|STARTTLS|AUTH|MAIL FROM|RCPT TO)/i.test(e.command ?? "");
+  return e.beforeSend === true || e.code === "EENVELOPE";
+}
+
+/** nodemailer's SMTPConnection, one message per connection, marking errors from before the send began. */
+function smtpTransport(o: SmtpOptions): Transport {
+  const open = async () => {
+    const c = new SMTPConnection({ host: o.host, port: o.port, secure: o.secure, requireTLS: o.requireTLS, ignoreTLS: o.ignoreTLS, connectionTimeout: 30_000, greetingTimeout: 30_000, socketTimeout: 60_000 });
+    let fail: ((e: Error) => void) | null = null;
+    c.on("error", (e: Error) => fail?.(e));
+    const step = <T,>(fn: (done: (err: Error | null | undefined, v?: T) => void) => void) =>
+      new Promise<T>((resolve, reject) => {
+        fail = reject;
+        fn((err, v) => (err ? reject(err) : resolve(v as T)));
+      });
+    try {
+      await step<void>((done) => c.connect((err) => done(err ?? null)));
+      await step<boolean>((done) => c.login({ credentials: { user: o.auth.user, pass: o.auth.pass } }, (err, ok) => done(err, ok)));
+    } catch (e) {
+      c.close();
+      throw Object.assign(e as SmtpError, { beforeSend: true });
+    }
+    return { c, step };
+  };
+  return {
+    async sendMail(m) {
+      const { c, step } = await open();
+      try {
+        await step((done) => c.send(m.envelope, m.raw, (err, info) => done(err, info)));
+      } finally {
+        c.quit();
+      }
+    },
+    async verify() {
+      const { c } = await open();
+      c.quit();
+    },
+    close() {},
+  };
 }
 
 /** The first header block's recipients (To and Cc), for the SMTP envelope. */
@@ -141,8 +183,7 @@ export function imapClient(provider: "yahoo" | "gmail" | "outlook", address: str
     const m = /^(.*):(\d+)$/.exec(id);
     return m ? { folder: m[1]!, uid: Number(m[2]) } : null;
   };
-  const smtp = (): Transport =>
-    f.smtp ? f.smtp(opts.smtp) : (nodemailer.createTransport({ ...opts.smtp, connectionTimeout: 30_000, greetingTimeout: 30_000, socketTimeout: 60_000 }) as unknown as Transport);
+  const smtp = (): Transport => (f.smtp ? f.smtp(opts.smtp) : smtpTransport(opts.smtp));
 
   return {
     provider,
