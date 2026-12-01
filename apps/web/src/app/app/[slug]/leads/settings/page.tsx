@@ -11,6 +11,8 @@ import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
 import { LeadSettingsForm } from "./settings-form";
 import { IntentSettingsSection } from "../intent/intent-settings";
+import { ScoringSettingsSection } from "../intel/scoring-settings";
+import { TopicsSection } from "../intel/topics-settings";
 
 export const metadata: Metadata = { title: "Lead scoring" };
 export const maxDuration = 60;
@@ -59,6 +61,8 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
   const s = must(settingsRes, "lead scoring");
   const spent = must(spentRes, "paid lookups this month", 0);
   const canEdit = ws.role !== "viewer";
+  // Weights, decay profiles and bands: the Owner and Admins only (the database refuses anyone else).
+  const canAdmin = ws.teamRole === "owner" || ws.teamRole === "admin";
   const join = (v: string[] | null | undefined) => (v ?? []).join(", ");
 
   return (
@@ -110,7 +114,15 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
       </Section>
       <div className="border-t border-line" />
       <Suspense fallback={null}>
-        <IntentSettingsSection slug={slug} workspaceId={ws.id} canEdit={canEdit} />
+        <IntentSettingsSection slug={slug} workspaceId={ws.id} canEdit={canEdit} canAdmin={canAdmin} />
+      </Suspense>
+      <div className="border-t border-line" />
+      <Suspense fallback={null}>
+        <ScoringSettingsSection slug={slug} workspaceId={ws.id} canAdmin={canAdmin} />
+      </Suspense>
+      <div className="border-t border-line" />
+      <Suspense fallback={null}>
+        <TopicsSection slug={slug} workspaceId={ws.id} canEdit={canEdit} />
       </Suspense>
     </PageBody>
   );

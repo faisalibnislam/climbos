@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { SettingsHeader, SettingsSkeleton } from "../section";
 import { ProfileForm } from "./profile-form";
+import { OffersEditor, type OfferValues } from "./offers-editor";
 
 export const metadata: Metadata = { title: "Business profile" };
 
@@ -24,7 +25,12 @@ async function SettingsContent({ params }: { params: Promise<{ slug: string }> }
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const [data, ai] = await Promise.all([loadProfile(supabase, ws.id), aiStatus(supabase, ws.id)]);
+  const [data, ai, offersRes] = await Promise.all([
+    loadProfile(supabase, ws.id),
+    aiStatus(supabase, ws.id),
+    supabase.from("workspace_offers").select("id, name, problems, industries, signals, buyer_titles").eq("workspace_id", ws.id).is("archived_at", null).order("position").order("created_at"),
+  ]);
+  const offers = (offersRes.data ?? []) as OfferValues[];
   const logo = data?.logo_path ? logoUrl(data.logo_path) : null;
 
   return (
@@ -57,6 +63,9 @@ async function SettingsContent({ params }: { params: Promise<{ slug: string }> }
           }}
           defaultSenderName={ws.name}
         />
+        <div className="mt-6">
+          <OffersEditor slug={slug} offers={offers} readOnly={ws.role === "viewer"} />
+        </div>
         <Card className="mt-6 flex max-w-2xl flex-col gap-1 p-4">
           <h2 className="text-[13px] font-medium">AI</h2>
           <p className="text-xs text-fg-2">
