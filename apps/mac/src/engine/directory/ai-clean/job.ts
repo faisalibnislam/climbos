@@ -16,6 +16,7 @@ import {
   readsAsPerson,
   rulesPhase,
   statusFor,
+  THRESHOLDS,
   type CleanField,
   type CleanItem,
   type CleanModels,
@@ -145,8 +146,9 @@ export const streetKey = (key: string) => `h:${createHash("sha256").update(key, 
 
 /** Upserts value rows in one statement; never over a person's decision (accepted, rejected, undone). */
 export async function upsertValues(db: PGlite, list: Row[]): Promise<void> {
-  for (let i = 0; i < list.length; i += 2000) {
-    const part = list.slice(i, i + 2000);
+  for (let i = 0; i < list.length; i += 1000) {
+    if (i) await new Promise<void>((r) => setImmediate(r));
+    const part = list.slice(i, i + 1000);
     await db.query(
       `insert into public.directory_clean_values (field, value_key, value, suggestion, context, cleaned_by, confidence, model, pipeline, stage, status, reason, rows_seen, first_dataset, run_id, batch, updated_at)
        select field, value_key, value, suggestion, coalesce(context, '{}'::jsonb), cleaned_by, confidence, model, pipeline, stage, status, reason, rows_seen, first_dataset, run_id, batch, now()
@@ -204,7 +206,7 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
   const db = deps.db;
   const dm = deps.model;
   const layer = dm.clean;
-  const chunk = deps.chunk ?? 20_000;
+  const chunk = deps.chunk ?? 5_000;
   return async (payload: unknown, helpers: { job: { attempts: number; max_attempts: number }; abortSignal?: AbortSignal }): Promise<void> => {
     const id = (payload as { directory_job_id?: unknown } | null)?.directory_job_id;
     if (typeof id !== "string" || !UUID.test(id)) return;
@@ -264,6 +266,9 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
         await new Promise((r) => setTimeout(r, deps.pauseMs ?? 2000));
       }
     };
+
+    /** Lets the engine answer what's waiting (pages, searches) between chunks of work on its thread. */
+    const breathe = () => new Promise<void>((r) => setImmediate(r));
 
     const withConn = async <T>(fn: (c: DuckDBConnection) => Promise<T>): Promise<T> => {
       const c = await dm.connect();
@@ -328,11 +333,15 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
                      on q.qc = p.city and q.qn = p.country
                    where company_name is not null and company_domain is null and co_key(company_name) is not null
                    group by 2, 3
-               ) where key is not null qualify count(*) over (partition by evidence, grp) >= 2 order by evidence, grp, n desc
-             ) to ${lit(join(work, "company.parquet"))} (format parquet)`,
+               ) where key is not null qualify count(*) over (partition by evidence, grp) >= 2
+             ) to ${lit(join(work, "company-names.parquet"))} (format parquet)`,
             9,
             3,
           );
+          // Each group numbered (gi), so the rules can read whole groups a few thousand at a time.
+          await c.run(`copy (select *, dense_rank() over (order by evidence, grp)::integer as gi from read_parquet(${lit(join(work, "company-names.parquet"))}) order by gi, n desc)
+            to ${lit(join(work, "company.parquet"))} (format parquet)`);
+          rmSync(join(work, "company-names.parquet"), { force: true });
         }
         if (sw.junk) {
           await run(
@@ -458,38 +467,50 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
           await upsertValues(db, out);
           done += got.length;
           stage(AI_CLEAN_STAGES[1]!, `${short(done)} of ${short(total)} values through the rules (${f})`, 15 + (done / total) * 15);
+          await breathe();
         }
       }
     };
 
     const companyRules = async (file: string) => {
-      // Groups are read whole (a group's names are next to each other in the file).
-      const all = await withConn((c) => rows<{ evidence: "domain" | "place"; grp: string; key: string; value: string; n: number }>(c, `select * from read_parquet(${lit(file)})`));
-      const groups = new Map<string, CleanItem>();
-      for (const r of all) {
-        const g = groups.get(`${r.evidence}\n${r.grp}`) ?? { key: r.grp, value: r.grp, rows: 0, company: { group: r.grp, evidence: r.evidence, names: [] } };
-        g.rows += Number(r.n);
-        g.company!.names.push({ key: r.key, value: r.value, rows: Number(r.n) });
-        groups.set(`${r.evidence}\n${r.grp}`, g);
+      // Whole groups at a time (a group's names are next to each other in the file), a few thousand groups per chunk, so
+      // the engine stays responsive and memory stays flat on a large directory.
+      type G = { evidence: "domain" | "place"; grp: string };
+      const total = Number((await withConn((c) => rows<{ n: number | null }>(c, `select max(gi) as n from read_parquet(${lit(file)})`)))[0]?.n ?? 0) || 1;
+      const k = counts("company");
+      for (let i = 1; i <= total; i += 5000) {
+        if (stop()) return;
+        const got = await withConn((c) =>
+          rows<G & { key: string; value: string; n: number }>(c, `select evidence, grp, key, value, n from read_parquet(${lit(file)}) where gi between ${i} and ${i + 4999}`),
+        );
+        const groups = new Map<string, CleanItem>();
+        for (const r of got) {
+          const id = `${r.evidence}\n${r.grp}`;
+          const g = groups.get(id) ?? { key: r.grp, value: r.grp, rows: 0, company: { group: r.grp, evidence: r.evidence, names: [] } };
+          g.rows += Number(r.n);
+          g.company!.names.push({ key: r.key, value: r.value, rows: Number(r.n) });
+          groups.set(id, g);
+        }
+        const r = rulesPhase("company", [...groups.values()]);
+        // Only names the rules have something to say about are values to work on (the group's own name, written as it
+        // should be, and names that don't agree with it need nothing; e5 on those was worse than chance at the gate).
+        const hit = await known("company", r.verdicts.map((v) => v.key));
+        k.found += r.verdicts.length;
+        k.cached += hit.size;
+        const nameOf = new Map(got.map((x) => [x.key, x]));
+        const out: Row[] = [];
+        for (const v of r.verdicts) {
+          if (hit.has(v.key)) continue;
+          const it = nameOf.get(v.key)!;
+          out.push(toRow(v, { key: it.key, value: it.value, rows: Number(it.n) }, 3, 1, { group: it.grp, evidence: it.evidence }));
+        }
+        tally("company", out, "rules");
+        if (THRESHOLDS.company.e5)
+          for (const it of r.rest) if (!hit.has(it.key)) out.push({ ...toRow({ key: it.key, field: "company", suggestion: null, method: "rule", confidence: 0, model: "", reason: "" } as Verdict, it, 1, 1, contextOf("company", it, [])), cleaned_by: "none" });
+        await upsertValues(db, out);
+        stage(AI_CLEAN_STAGES[1]!, `${short(Math.min(i + 4999, total))} of ${short(total)} company name groups through the rules`, 15 + (Math.min(i + 4999, total) / total) * 15);
+        await breathe();
       }
-      counts("company").found = all.length;
-      const items = [...groups.values()];
-      const hit = await known("company", all.map((r) => r.key));
-      counts("company").cached += hit.size;
-      const r = rulesPhase("company", items);
-      const nameOf = new Map(all.map((x) => [x.key, { key: x.key, value: x.value, rows: Number(x.n), group: x.grp, evidence: x.evidence }]));
-      const out: Row[] = [];
-      for (const v of r.verdicts) {
-        if (hit.has(v.key)) continue;
-        const it = nameOf.get(v.key)!;
-        out.push(toRow(v, it, 3, 1, { group: it.group, evidence: it.evidence }));
-      }
-      tally("company", out, "rules");
-      for (const it of r.rest) {
-        if (hit.has(it.key)) continue;
-        out.push({ ...toRow({ key: it.key, field: "company", suggestion: null, method: "rule", confidence: 0, model: "", reason: "" } as Verdict, it, 1, 1, contextOf("company", it, [])), cleaned_by: "none" });
-      }
-      await upsertValues(db, out);
     };
 
     // ------------------------------------------------------------------ 4. models, 6. qwen

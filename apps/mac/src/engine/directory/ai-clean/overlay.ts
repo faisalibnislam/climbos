@@ -122,6 +122,8 @@ export class AiCleanLayer {
           }
           if (r.rows.length < 20000) break;
           after = r.rows[r.rows.length - 1]!.value_key;
+          // The engine answers what's waiting between pages.
+          await new Promise<void>((res) => setImmediate(res));
         }
         n = lines.length;
         writeFileSync(json, lines.join("\n"));
