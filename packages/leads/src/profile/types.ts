@@ -91,8 +91,9 @@ export type BusinessProfileV2 = {
   markets: string[];
   languages: string[];
   /**
-   * Opportunities only for companies in the buyers' countries or regions and sizes, not just their industry
-   * (unknown facts don't block). Off by default; the owner decides (HANDOFF next steps).
+   * Opportunities only for companies in the buyers' industries, countries or regions and sizes (unknown facts
+   * don't block). On by default (owner, 2026-12-02): a profile that never set it reads true; a workspace may
+   * turn it off to let any company in its buyers' industries get one.
    */
   requireBuyerFit: boolean;
 };
@@ -151,7 +152,7 @@ export const FIELD_LABEL: Record<ProfileField | "offers", string> = {
   "exclusions.sizes": "Never suggest: sizes",
   markets: "Markets",
   languages: "Languages",
-  requireBuyerFit: "Opportunities only for buyers in your places and sizes",
+  requireBuyerFit: "Opportunities match your buyers' industry, place and size",
   offers: "What you sell",
 };
 
@@ -171,7 +172,7 @@ export const EMPTY_PROFILE: BusinessProfileV2 = {
   exclusions: EMPTY_EXCLUSIONS,
   markets: [],
   languages: [],
-  requireBuyerFit: false,
+  requireBuyerFit: true,
 };
 
 const EMPLOYEE_IDS = new Set<string>(EMPLOYEE_BANDS.map((b) => b.id));
@@ -283,7 +284,8 @@ export function cleanProfile(v: unknown): BusinessProfileV2 {
     },
     markets: cleanList(p.markets),
     languages: cleanList(p.languages, 12),
-    requireBuyerFit: p.requireBuyerFit === true || p.requireBuyerFit === "true",
+    // On unless the workspace turned it off (absent: on).
+    requireBuyerFit: !(p.requireBuyerFit === false || p.requireBuyerFit === "false"),
   };
 }
 

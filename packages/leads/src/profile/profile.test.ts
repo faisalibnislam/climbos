@@ -388,11 +388,14 @@ describe("Strategist and Growth plan read the same profile", () => {
 });
 
 describe("opportunities: the buyers-only switch", () => {
-  it("off: everyone passes; on: places and sizes too, unknown facts never block", async () => {
+  it("on by default (never set reads true): places and sizes too, unknown facts never block; off: everyone passes", async () => {
     const { buyerFitForOpportunities } = await import("./targets");
-    const off = profileTargets({ profile: LOGISTICS });
+    const off = profileTargets({ profile: { ...LOGISTICS, requireBuyerFit: false } });
     expect(buyerFitForOpportunities(off, { country: "UK", employees: 5 }).ok).toBe(true);
-    const on = profileTargets({ profile: { ...LOGISTICS, requireBuyerFit: true } });
+    const on = profileTargets({ profile: LOGISTICS });
+    expect(on.requireBuyerFit).toBe(true);
+    expect(cleanProfile({}).requireBuyerFit).toBe(true);
+    expect(cleanProfile({ requireBuyerFit: "false" }).requireBuyerFit).toBe(false);
     expect(buyerFitForOpportunities(on, { address: "Leeds, England", country: "UK" })).toEqual({ ok: false, why: "outside your buyers' places" });
     expect(buyerFitForOpportunities(on, { country: "Canada", employees: 5 })).toEqual({ ok: false, why: "outside your buyers' sizes" });
     expect(buyerFitForOpportunities(on, { country: "Canada", employees: 120 }).ok).toBe(true);

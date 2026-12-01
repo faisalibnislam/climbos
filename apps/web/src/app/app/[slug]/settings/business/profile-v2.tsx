@@ -159,7 +159,7 @@ function BuyerFitSwitch({ slug, initial, disabled }: { slug: string; initial: bo
   const auto = useAutosave({ initial: String(initial), save: saver(slug, "requireBuyerFit") });
   const id = useId();
   return (
-    <AutoFieldFrame label={FIELD_LABEL.requireBuyerFit} htmlFor={id} hint="Off: any company in your buyers' industries can get one." state={auto.state} onRetry={() => void auto.retry()}>
+    <AutoFieldFrame label={FIELD_LABEL.requireBuyerFit} htmlFor={id} hint="On by default. Off: any company in your buyers' industries can get one, wherever it is and whatever its size." state={auto.state} onRetry={() => void auto.retry()}>
       <Switch
         aria-label={FIELD_LABEL.requireBuyerFit}
         checked={on}

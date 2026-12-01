@@ -69,7 +69,7 @@ function before(s: Seller): Mode {
   };
 }
 
-function after(s: Seller, buyersOnly = false): Mode {
+function after(s: Seller, buyersOnly = true): Mode {
   const t = profileTargets({ profile: { ...s.v2, requireBuyerFit: buyersOnly }, legacy: s.v1, intentKeywords: s.v1.keywords });
   const fit = (c: PoolCompany) => {
     const r = scoreLead(input(c), t.score);
@@ -150,9 +150,10 @@ function evaluate(s: Seller, m: Mode, hardFilter: boolean) {
 const PATHS = ["leads", "signals", "opportunities", "tenders", "find"] as const;
 type Report = Record<(typeof PATHS)[number], PathResult>;
 const pct = (r: PathResult) => (r.k ? r.right / r.k : 0);
-const results = SELLERS.map((s) => ({ seller: s.key, before: evaluate(s, before(s), false) as Report, after: evaluate(s, after(s), true) as Report, buyersOnly: evaluate(s, after(s, true), true) as Report }));
-/** Opportunities with the profile's "buyers only" switch on (places and sizes too, not just industry). */
-const buyersOnlyOpp = results.reduce((n, r) => n + pct(r.buyersOnly.opportunities), 0) / results.length;
+// "after" is the default: opportunities need the buyers' industry, place and size (requireBuyerFit on).
+const results = SELLERS.map((s) => ({ seller: s.key, before: evaluate(s, before(s), false) as Report, after: evaluate(s, after(s), true) as Report, industryOnly: evaluate(s, after(s, false), true) as Report }));
+/** Opportunities with the switch turned off (industry only). */
+const industryOnlyOpp = results.reduce((n, r) => n + pct(r.industryOnly.opportunities), 0) / results.length;
 const macro = (which: "before" | "after", path: (typeof PATHS)[number]) => results.reduce((n, r) => n + pct(r[which][path]), 0) / results.length;
 
 if (process.env.PROFILE_GATE) {
@@ -160,7 +161,7 @@ if (process.env.PROFILE_GATE) {
   const rows = results.map((r) => ({ seller: r.seller, ...Object.fromEntries(PATHS.map((p) => [p, `${Math.round(pct(r.before[p]) * 100)} → ${Math.round(pct(r.after[p]) * 100)}% (k=${r.after[p].k}, excl ${r.before[p].violations}→${r.after[p].violations})`])) }));
   console.table(rows);
   const summary: { path: string; before: string; after: string; exclusionsBefore: number; exclusionsAfter: number }[] = PATHS.map((p) => ({ path: p, before: `${(macro("before", p) * 100).toFixed(1)}%`, after: `${(macro("after", p) * 100).toFixed(1)}%`, exclusionsBefore: results.reduce((n, r) => n + r.before[p].violations, 0), exclusionsAfter: results.reduce((n, r) => n + r.after[p].violations, 0) }));
-  summary.push({ path: "opportunities, buyers only", before: `${(macro("before", "opportunities") * 100).toFixed(1)}%`, after: `${(buyersOnlyOpp * 100).toFixed(1)}%`, exclusionsBefore: 0, exclusionsAfter: results.reduce((n, r) => n + r.buyersOnly.opportunities.violations, 0) });
+  summary.push({ path: "opportunities, switch off (industry only)", before: `${(macro("before", "opportunities") * 100).toFixed(1)}%`, after: `${(industryOnlyOpp * 100).toFixed(1)}%`, exclusionsBefore: 0, exclusionsAfter: results.reduce((n, r) => n + r.industryOnly.opportunities.violations, 0) });
   console.table(summary);
   if (process.env.PROFILE_GATE !== "1") writeFileSync(process.env.PROFILE_GATE, JSON.stringify({ sellers: rows, summary }, null, 2));
 }
@@ -175,11 +176,11 @@ describe("profile relevance gate", () => {
 
   it("never suggests anything the profile excludes, on any path", () => {
     for (const r of results) for (const p of PATHS) expect(r.after[p].violations, `${r.seller} ${p}`).toBe(0);
-    for (const r of results) expect(r.buyersOnly.opportunities.violations, r.seller).toBe(0);
+    for (const r of results) expect(r.industryOnly.opportunities.violations, r.seller).toBe(0);
   });
 
-  it("the buyers-only switch for opportunities is at least as precise as industry only", () => {
-    expect(buyersOnlyOpp).toBeGreaterThanOrEqual(macro("after", "opportunities"));
+  it("by default (industry, place and size) opportunities are more precise than with the switch off (industry only)", () => {
+    expect(macro("after", "opportunities")).toBeGreaterThanOrEqual(industryOnlyOpp);
   });
 
   it("is clearly more precise after, on every path (macro average over the eight sellers)", () => {

@@ -518,7 +518,7 @@ Stored in `business_profiles.profile` (migration `20261218100000_business_profil
 - **Smart search defaults** (`profileSearchChips` in `profile/search-chips.ts`, `components/smart-search/profile-chips.tsx`): under every search box a "From your profile" row offers who buys as the page's own chips, read through smart search's rules so values are the codes and standard names the page filters by (Companies and Lists: the first industry and technologies they use; People: titles and seniority; Find: industries, countries as ISO codes, titles, seniority, department, technologies, staff range). Exclusions become "not" chips where the page has a "not" filter: Find's new Not industry and Not company (the Directory's exclude lists). One click adds a chip (Use all adds them all); added, they are ordinary chips. The Directory (Find) applies them all once when it opens with no filters; cleared chips stay cleared. Pages without such filters (Signals, Intent, Opportunities, Tenders) get none; there the profile already ranks what they show.
 - **Directory countries:** the Directory filters on cleaned two-letter codes and drops anything else, so profile countries are mapped by smart search's country lexicon (`countryCode`: "Canada" CA, "UK"/"UK-wide" GB, "Deutschland" DE); `directoryBuyersQuery` uses the same.
 - **Strategist and Growth plan** (`planProfileFields` in `profile/plan.ts`, `toBusinessProfile` in `lib/strategist.ts`, both site audits): offerings = the one-line description, customers = who buys in a sentence, locations = countries, regions and markets; each falls back to the first profile's text when v2 is empty.
-- **Opportunities and who buys:** by default a candidate needs the buyers' industry only. The profile's switch "Opportunities only for buyers in your places and sizes" (`requireBuyerFit`, off) also requires the company to be in one of the profile's places and sizes (unknown facts don't block; untouched new ones outside are removed). Either answer is that one switch.
+- **Opportunities and who buys:** a candidate needs the buyers' industry, one of the profile's places and one of its sizes (owner, 2026-12-02). Unknown facts don't block; untouched new ones outside are removed. The switch "Opportunities match your buyers' industry, place and size" (`requireBuyerFit`) is on for every workspace, including profiles that never set it; a workspace can turn it off to need the industry only.
 
 ### Why suggested
 
@@ -570,11 +570,11 @@ Every suggestion keeps its source (page address or "pasted") and the snippet; a 
 |---|---|---|---|
 | Leads by fit | 45.5% | 96.7% | 5 → 0 |
 | Signals by relevance | 55.0% | 100% | 12 → 0 |
-| Opportunities by score | 8.5% | 43.3% (94.6% with "buyers only" on) | 3 → 0 |
+| Opportunities by score | 8.5% | 94.6% (43.3% with the switch off: industry only) | 3 → 0 |
 | Tenders by match | 29.2% | 41.7% | 0 → 0 |
 | Find's default filters | 0% (none) | 100% | – |
 
-Opportunities stay lowest by default: a candidate needs the company's industry and relevant evidence, but not its country or size, so a logistics firm in the wrong country with a dispatcher job still gets one (ranked lower by fit). With the profile's "buyers only" switch on, 94.6%. Tenders: three per seller and a short pain ("maintenance") also matches "grounds maintenance". Per seller: `PROFILE_GATE=<file> npx vitest run packages/leads/src/profile/relevance-gate.test.ts`.
+Opportunities: by default a candidate needs the buyers' industry, place and size, 94.6%. With the switch off (industry only) a logistics firm in the wrong country with a dispatcher job still gets one, 43.3%. Tenders: three per seller and a short pain ("maintenance") also matches "grounds maintenance". Per seller: `PROFILE_GATE=<file> npx vitest run packages/leads/src/profile/relevance-gate.test.ts`.
 
 ### Performance
 
