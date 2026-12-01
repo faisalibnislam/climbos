@@ -359,7 +359,7 @@ export class LocalModelsService {
       if (sw.summaries && models.has.llm) {
         await step("local_summary", async () => {
           const s = await companySummary(models, { name: company.name ?? facts.title ?? "", title: facts.title, description: facts.description, text });
-          if (s) facts.model = { ...facts.model, summary: s, summarySource: (await this.tier()) === "24gb" ? "qwen3-4b" : "qwen3-1.7b" };
+          if (s) facts.model = { ...facts.model, summary: s, summarySource: (await this.tier()) === "16gb" ? "qwen3-1.7b" : "qwen3-4b" };
           return { fields: s ? ["summary"] : [], confidence: s ? 0.6 : null, note: s ?? "Not enough text for a summary." };
         });
       }
