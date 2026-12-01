@@ -49,7 +49,8 @@ export const MODEL_FAMILIES: ModelFamily[] = [
   { family: "e5", role: "embed", searches: [{ author: "intfloat", search: "multilingual-e5" }], match: /^intfloat\/multilingual-e5-(small|base)(-instruct)?$/i, files: onnx },
   { family: "bge", role: "embed", searches: [{ author: "BAAI", search: "bge-m3" }, { author: "BAAI", search: "bge-small" }], match: /^BAAI\/bge-(m3|small-en-v\d(\.\d)?)$/i, files: onnx },
   { family: "GLiNER", role: "entities", searches: [{ author: "onnx-community", search: "gliner" }], match: /^onnx-community\/gliner[_-]multi[\w.-]*$/i, files: onnx },
-  { family: "Parakeet", role: "speech", searches: [{ author: "nvidia", search: "parakeet" }], match: /^nvidia\/parakeet-tdt-[\d.]+b-v\d+$/i, files: () => null },
+  // Voice (the assistant's Parakeet TDT v3, an ONNX export): watched and listed, always held (no gate on a Mac).
+  { family: "Parakeet", role: "speech", searches: [{ author: "istupakov", search: "parakeet" }, { author: "nvidia", search: "parakeet" }], match: /^(istupakov\/parakeet-tdt-[\d.]+b-v\d+-onnx|nvidia\/parakeet-tdt-[\d.]+b-v\d+)$/i, files: () => null },
 ];
 
 /** Parameters in billions from a repository name: "Qwen3.5-9B" → 9; "Qwen3.6-35B-A3B" → 35, 3 active; "gemma-4-E4B" → 4. */

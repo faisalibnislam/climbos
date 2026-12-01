@@ -1,3 +1,4 @@
+import type { ProfileModels } from "@climbos/leads/business-profile";
 import { existsSync, mkdirSync, statfsSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -16,6 +17,7 @@ import {
   MODELS,
   MODELS_BASE_URL,
   MODEL_STEPS,
+  SPEECH_MODEL,
   pageText,
   parseSwitches,
   personKey,
@@ -35,7 +37,7 @@ import { fromBase64, qwenGroupLabel, toBase64, type Knn } from "@climbos/leads/t
 import type { CleanModels } from "@climbos/leads/directory-clean";
 import type { ShellClient } from "../shell";
 import type { TextModels } from "@climbos/leads/profile";
-import { routeAi, tierRank, type AiRouteEvent, type GateResults, type MemoryTier, type Route } from "../../../../../packages/plan/src/ai";
+import { LOCAL_AI_GATE, routeAi, tierRank, type AiRouteEvent, type GateResults, type MemoryTier, type Route } from "../../../../../packages/plan/src/ai";
 import { diskAllows, MODEL_JOB_GATE, MODEL_POLICY_SETTING, parsePolicy, type ModelJobFeature, type TeamModelPolicy } from "../../../../../packages/plan/src/ai/manager";
 import { readLocalAiMode } from "./ai-local";
 
@@ -55,6 +57,9 @@ export type ModelCatalog = {
 
 export const SHIPPED_CATALOG: ModelCatalog = { entries: () => [...MODELS], gate: (b) => b, noteUsed: () => undefined, noteError: () => undefined, busy: () => null };
 
+/** The model features whose language model the service picks through the router: the three outside the router, and the business profile's suggestions. */
+type ModelFeature = ModelJobFeature | "profile_suggest";
+
 /** One file to download: from where, its checksum and size, and where it goes. */
 export type DownloadFile = { url: string; sha256: string; size: number; dest: string };
 
@@ -68,6 +73,9 @@ export type DownloadFile = { url: string; sha256: string; size: number; dest: st
 // reads a website; every step checks its switch, this Mac's tier and whether
 // the Mac can spare the work (not on battery below 20%, not under memory
 // pressure), and runs at most two companies at a time (one on battery).
+
+/** Two minutes of 16 kHz PCM16, as base64. */
+const MAX_SPEECH_BASE64 = Math.ceil((120 * 16_000 * 2 * 4) / 3) + 4;
 
 export type Query = (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
 
@@ -296,7 +304,7 @@ export class LocalModelsService {
       bytes: modelBytes(m),
       installed: this.installed(m),
       present: this.present(m),
-      forThisMac: mine.has(m.name) || within.has(m.name),
+      forThisMac: mine.has(m.name) || within.has(m.name) || m.kind === "speech",
       memory: m.memory,
       source: m.source,
       sha256: m.files[0]!.sha256,
@@ -403,6 +411,42 @@ export class LocalModelsService {
     return r.freed;
   }
 
+  // -------------------------------------------------------------------------
+  // Voice input for the assistant (the speech model; any signed-in person,
+  // since it only reads their own voice on their own Mac)
+  // -------------------------------------------------------------------------
+
+  /** Whether voice works here, whether the speech model is installed, and its download's progress. */
+  speechStatus(): { available: boolean; installed: boolean; download: { received: number; total: number } | null; size: number; error: string | null } {
+    const m = this.entry(SPEECH_MODEL)!;
+    const i = this.installing?.name === SPEECH_MODEL ? this.installing : null;
+    return {
+      available: this.opts.shell.available,
+      installed: this.installed(m),
+      download: i ? { received: i.received, total: i.total } : null,
+      size: modelBytes(m),
+      error: this.opts.shell.available ? (this.lastError?.startsWith(m.label) ? this.lastError : null) : "Voice input works in the climbOS app only.",
+    };
+  }
+
+  /** Starts the speech model's download (progress and checksums as every model). Does nothing when it's there. */
+  installSpeech(): void {
+    const m = this.entry(SPEECH_MODEL)!;
+    if (this.installed(m) || this.installing?.name === SPEECH_MODEL) return;
+    this.install(SPEECH_MODEL);
+  }
+
+  /** Text from 16 kHz mono PCM16 (base64), on this Mac. The audio goes to the shell and nowhere else. */
+  async transcribe(audio: string): Promise<{ text: string; ms: number; audioMs: number }> {
+    const m = this.entry(SPEECH_MODEL)!;
+    // Installed means downloaded with its checksum recorded (the shell loads nothing else); older downloads are
+    // checked once at start (the model manager's adopt).
+    if (!this.installed(m)) throw new Error(this.present(m) ? "The speech model's checksum is being checked; try again in a moment." : "The speech model isn't downloaded yet.");
+    if (typeof audio !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(audio) || audio.length > MAX_SPEECH_BASE64) throw new Error("That recording can't be read (two minutes at most).");
+    const file = (path: string) => this.path(m, m.files.find((f) => f.path === path)!);
+    return this.track(SPEECH_MODEL, () => this.opts.shell.request("models.transcribe", { preprocessor: file("preprocessor.onnx"), encoder: file("encoder.onnx"), decoder: file("decoder.onnx"), vocab: file("vocab.txt"), audio }, 120_000));
+  }
+
   private has(tier: ModelTier) {
     const mine = this.forTierEntries(tier);
     const ok = (kind: ModelEntry["kind"]) => mine.some((m) => m.kind === kind && this.installed(m));
@@ -473,7 +517,7 @@ export class LocalModelsService {
    * chosen by the router's rules: the smallest model that passed the feature's gate (or the mode's or an Admin's choice),
    * within this Mac's tier, downloaded, and not while the Mac is on low battery or short of memory.
    */
-  async llmFor(feature: ModelJobFeature): Promise<{ route: Route; entry: ModelEntry | null }> {
+  async llmFor(feature: ModelFeature): Promise<{ route: Route; entry: ModelEntry | null }> {
     const status = await this.readStatus(5_000);
     const tier = (status?.tier ?? "8gb") as MemoryTier;
     const installed = this.llmsWithin(tier).filter((m) => this.installed(m)).map((m) => m.name);
@@ -483,7 +527,7 @@ export class LocalModelsService {
       feature,
       mode: await readLocalAiMode(this.opts.query),
       runtime: { tier, paused: await this.pausedBecause(), installed, loaded },
-      gate: this.catalog.gate(MODEL_JOB_GATE),
+      gate: feature === "profile_suggest" ? this.catalog.gate(LOCAL_AI_GATE) : this.catalog.gate(MODEL_JOB_GATE),
       override: (await this.policy()).overrides[feature] ?? null,
     });
     return { route, entry: route.route === "local" ? this.entry(route.model) : null };
@@ -499,7 +543,7 @@ export class LocalModelsService {
   }
 
   /** Logs why a model feature runs without its language model (once per feature and reason every 10 minutes). */
-  private async logFallback(feature: ModelJobFeature, route: Route): Promise<void> {
+  private async logFallback(feature: ModelFeature, route: Route): Promise<void> {
     if (route.route !== "cloud") return;
     const key = `${feature}:${route.reason}`;
     const last = this.fallbackLogged.get(key) ?? 0;
@@ -509,7 +553,7 @@ export class LocalModelsService {
   }
 
   /** One language-model call of a model feature, logged as a local run (its time, and whether it answered). */
-  private async logged<T>(feature: ModelJobFeature, entry: ModelEntry | null, run: () => Promise<T | null>): Promise<T | null> {
+  private async logged<T>(feature: ModelFeature, entry: ModelEntry | null, run: () => Promise<T | null>): Promise<T | null> {
     const t0 = Date.now();
     const out = await run();
     await this.record({ kind: "local", feature, model: entry?.name ?? null, tier: await this.tier(), outcome: out === null ? "failed" : "succeeded", ms: Date.now() - t0, reason: out === null ? "local_error" : null });
@@ -654,6 +698,36 @@ export class LocalModelsService {
     if (!models.has.embed) return headlines.map(() => null);
     this.signals ??= new SignalClassifier(models);
     return (await this.signals.classify(headlines)).map((v) => v.kind);
+  };
+
+  /**
+   * The models for the team's own business profile suggestions (Settings › Business profile › Suggest again):
+   * GLiNER lists, e5 industry mapping, Qwen's JSON. A person asked, so no switch; each answers null when its
+   * model isn't installed or the Mac is on low battery or under memory pressure (the cloud fallback then decides).
+   */
+  businessProfileModels = (): ProfileModels => {
+    const ready = async () => ((await this.pausedBecause()) ? null : this.models());
+    return {
+      entities: async (text, labels) => {
+        const m = await ready();
+        return m?.has.entities ? this.slot(() => m.extractEntities(text, labels, 0.5)) : null;
+      },
+      embed: async (texts) => {
+        const m = await ready();
+        return m?.has.embed ? this.slot(() => m.embed(texts)) : null;
+      },
+      // Qwen: the router's choice for profile_suggest (the smallest model that passed its gate), logged.
+      json: async (prompt, schema) => {
+        if (await this.pausedBecause()) return null;
+        const llm = await this.llmFor("profile_suggest");
+        if (!llm.entry) {
+          await this.logFallback("profile_suggest", llm.route);
+          return null;
+        }
+        const m = await this.models(llm.entry);
+        return m.has.llm ? this.slot(() => this.logged("profile_suggest", llm.entry, () => m.generateJson(prompt, schema, { maxTokens: 1_500 }))) : null;
+      },
+    };
   };
 
   /** e5 vectors for the intelligence engine's topics (switch "topics"); null when off, paused or not installed. */

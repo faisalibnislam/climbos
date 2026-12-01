@@ -1,5 +1,6 @@
 "use server";
 
+import { planProfileFields } from "@climbos/leads/business-profile";
 import { refresh } from "next/cache";
 import { after } from "next/server";
 import { auditSite, normaliseSiteUrl, pageSpeed } from "@climbos/seo";
@@ -58,7 +59,7 @@ export async function runAudit(_: AuditState, fd: FormData): Promise<AuditState>
       pageSpeed(url, { strategy: "mobile", apiKey: process.env.PAGESPEED_API_KEY, timeoutMs: INLINE_PAGESPEED_TIMEOUT_MS }).catch(() => null),
       supabase
         .from("business_profiles")
-        .select("website_url, business_model, offerings, customers, locations, channels, goal")
+        .select("website_url, business_model, offerings, customers, locations, channels, goal, profile")
         .eq("workspace_id", ws.id)
         .maybeSingle(),
     ]);
@@ -66,9 +67,8 @@ export async function runAudit(_: AuditState, fd: FormData): Promise<AuditState>
     const profile: BusinessProfile = {
       websiteUrl: p?.website_url ?? url,
       businessModel: p?.business_model ?? null,
-      offerings: p?.offerings ?? null,
-      customers: p?.customers ?? null,
-      locations: p?.locations ?? [],
+      // The same profile as the suggestions: v2 first, the first profile's text where it's empty.
+      ...planProfileFields(p),
       channels: p?.channels ?? [],
       goal: p?.goal ?? null,
     };

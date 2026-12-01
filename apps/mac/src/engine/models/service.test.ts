@@ -225,3 +225,60 @@ describe("local models in the engine", () => {
     expect((await modelsApi(svc, "POST", "/__climbos/models/install", { name: "nope" }, { canManage: async () => true })).status).toBe(400);
   });
 });
+
+describe("voice input (the speech model)", () => {
+  const speech = MODELS.find((m) => m.name === "parakeet-tdt-v3")!;
+
+  it("is in the manifest with pinned checksums the shell's own test checks too", async () => {
+    const { readFileSync } = await import("node:fs");
+    expect(speech.kind).toBe("speech");
+    expect(speech.files.map((f) => f.path)).toEqual(["preprocessor.onnx", "encoder.onnx", "decoder.onnx", "vocab.txt"]);
+    const rust = readFileSync(join(__dirname, "..", "..", "..", "src-tauri", "src", "models", "mod.rs"), "utf8");
+    for (const f of speech.files) {
+      expect(f.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(f.hf.revision).toBe("8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce");
+      expect(rust, f.path).toContain(f.sha256);
+    }
+  });
+
+  it("lets anyone signed in download it and talk, with progress, and never asks for the admin check", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "voice-"));
+    dirs.push(dataDir);
+    const { shell, asked } = fakeShell({}, (command, p, emit) => {
+      if (command === "models.install") {
+        const dest = String(p.dest);
+        emit({ topic: "models.progress", dest, received: Number(p.size) / 2, total: Number(p.size) });
+        mkdirSync(dirname(dest), { recursive: true });
+        writeFileSync(dest, "");
+        truncateSync(dest, Number(p.size));
+        // As the shell does once the checksum matched: without it the file is never loaded.
+        writeFileSync(`${dest}.sha256`, JSON.stringify({ sha256: p.sha256, size: p.size }));
+        return { downloaded: true };
+      }
+      if (command === "models.transcribe") return { text: "find dentists in austin", ms: 180, audioMs: 2000 };
+      return {};
+    });
+    const models = new LocalModelsService({ shell, dataDir, query: fakeDb().query });
+    const canManage = async () => false;
+    const get = await modelsApi(models, "GET", "/__climbos/models/voice", undefined, { canManage });
+    expect(get).toMatchObject({ status: 200, body: { available: true, installed: false, download: null } });
+    expect((get.body as { size: number }).size).toBeGreaterThan(600_000_000);
+    // Talking before the download is refused clearly.
+    expect(await modelsApi(models, "POST", "/__climbos/models/voice/transcribe", { audio: "AAAA" }, { canManage })).toMatchObject({ status: 400, body: { message: "The speech model isn't downloaded yet." } });
+    const started = await modelsApi(models, "POST", "/__climbos/models/voice/install", {}, { canManage });
+    expect(started.status).toBe(202);
+    await new Promise((r) => setTimeout(r, 20));
+    expect((await modelsApi(models, "GET", "/__climbos/models/voice", undefined, { canManage })).body).toMatchObject({ installed: true, download: null });
+    const installs = asked.filter((a) => a.command === "models.install");
+    expect(installs.map((a) => a.params.sha256)).toEqual(speech.files.map((f) => f.sha256));
+    expect(String(installs[1]!.params.url)).toBe(`${MODELS_BASE_URL}/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/encoder-model.int8.onnx`);
+    const t = await modelsApi(models, "POST", "/__climbos/models/voice/transcribe", { audio: "AAAAAA==", partial: true }, { canManage });
+    expect(t).toEqual({ status: 200, body: { text: "find dentists in austin", ms: 180, audioMs: 2000 } });
+    const call = asked.find((a) => a.command === "models.transcribe")!;
+    expect(String(call.params.encoder)).toBe(join(dataDir, modelFilePath(speech, speech.files[1]!)));
+    // Bad audio never reaches the shell.
+    expect((await modelsApi(models, "POST", "/__climbos/models/voice/transcribe", { audio: "not base64!" }, { canManage })).status).toBe(400);
+    // The admin-only routes stay admin-only.
+    expect((await modelsApi(models, "POST", "/__climbos/models/install", { name: "e5-small" }, { canManage })).status).toBe(403);
+  });
+});

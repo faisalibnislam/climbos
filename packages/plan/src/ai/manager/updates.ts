@@ -92,7 +92,7 @@ export async function checkForUpdates(input: Input): Promise<UpdateCheck> {
         : unsummed.length
           ? `Hugging Face publishes no SHA-256 for ${unsummed.map((f) => f.hf.file).join(", ")}, so it can't be pinned`
           : !GATED_ROLES.includes(m.kind)
-            ? `No quality check runs on a Mac for ${m.kind === "embed" ? "embeddings" : m.kind === "entities" ? "entity models" : "speech"} yet; ${m.label} stays on its pinned version`
+            ? `No quality check runs on a Mac for ${m.kind === "embed" ? "embeddings" : m.kind === "entities" ? "entity models" : "voice"} yet; ${m.label} stays on its pinned version`
             : null;
       out.candidates.push({
         key: versionKey(m.name, info.sha),
@@ -159,7 +159,7 @@ async function newModel(hf: HfClient, fam: ModelFamily, repo: string, now: strin
   const hold = (why: string, pin = emptyPin, bytes = 0): Candidate => ({ ...base, pin, bytes, minTier: "32gb", status: "held", why });
   if (info.gated) return hold("Hugging Face asks for an account to download it");
   const wanted = fam.files(info.siblings, repo);
-  if (!wanted) return hold(fam.role === "speech" ? "Speech models aren't run by the models manager yet (the assistant adds Parakeet)" : "No file climbOS can run (a Q4_K_M GGUF or an int8 ONNX model)");
+  if (!wanted) return hold(fam.role === "speech" ? "Voice models have no quality check on a Mac, so new ones are listed and held; Parakeet TDT v3 stays as pinned" : "No file climbOS can run (a Q4_K_M GGUF or an int8 ONNX model)");
   const files = await count(hf.files(repo, info.sha, wanted.map(([, p]) => p)));
   const pin: Pin = {
     ...emptyPin,

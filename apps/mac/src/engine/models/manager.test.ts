@@ -328,6 +328,34 @@ describe("model manager: updates, staging, the gate before a switch, rollback", 
     expect(t.manager.gate(LOCAL_AI_GATE).features.outreach_draft!.models["qwen3.5-4b"]!.approved).toBe(true);
   });
 
+  it("stages and gates a model from a family not in use yet, then waits for an Owner or Admin even with auto-update on", async () => {
+    const hf = fakeHf({
+      search: { "unsloth/SmolLM": ["unsloth/SmolLM3-3B-GGUF"] },
+      models: { "unsloth/SmolLM3-3B-GGUF": { sha: REV("5"), siblings: ["SmolLM3-3B-Q4_K_M.gguf"] } },
+      trees: { [`unsloth/SmolLM3-3B-GGUF@${REV("5")}`]: [{ path: "SmolLM3-3B-Q4_K_M.gguf", size: 1_915_306_528, sha256: SHA("5") }] },
+    });
+    // Measured on this Mac (2026-12-02): the brief 0.95 against the 2B's 0.82, labels 1.00 as the 4B.
+    const ok = (score: number): Partial<ModelResult> => ({ score, passRate: 1, approved: true, why: "passed", totalMs: 2800, firstTokenMs: 300 });
+    const t = setup({ hf, gate: fakeGate(0, { strategist_brief: ok(0.95), outreach_label: ok(1) }, true) });
+    await t.manager.load();
+    await t.manager.check("auto");
+    const key = `smollm3-3b@${REV("5")}`;
+    await t.manager.advance();
+    expect(t.manager.candidate(key)).toMatchObject({ status: "passed", needsApproval: true, why: expect.stringMatching(/^Ready to switch: .*SmolLM is a new family on this Mac, so an Owner or Admin decides/) });
+    expect(t.db.notifications.at(-1)!.title).toBe("SmolLM3 3B is ready to switch");
+    // Auto-update is on, but nothing switches on its own.
+    await t.manager.advance();
+    await t.manager.tick();
+    expect(t.models.entry("smollm3-3b")).toBeNull();
+    expect(t.manager.snapshot().history).toEqual([]);
+    const v = await t.manager.view(true);
+    expect(v.candidates.find((c) => c.key === key)).toMatchObject({ status: "passed", needsApproval: true });
+    // An Admin's click switches it.
+    await t.manager.switchTo(key, "admin-1");
+    expect(t.models.entry("smollm3-3b")).toMatchObject({ kind: "llm" });
+    expect(t.manager.snapshot().history.at(-1)).toMatchObject({ kind: "new_model", by: "admin-1" });
+  });
+
   it("holds what this Mac can't use and never downloads a file without a recorded checksum", async () => {
     const hf = fakeHf({
       ...UPDATE_4B,
@@ -376,6 +404,25 @@ describe("model manager: updates, staging, the gate before a switch, rollback", 
     metered.models.forgetPolicy();
     await metered.manager.advance();
     expect(metered.manager.candidate(`qwen3.5-4b@${REV("c")}`)!.status).toBe("passed");
+  });
+
+  it("shows the assistant's voice model in the catalogue, held from updates, and checks an older download before voice uses it", async () => {
+    const t = setup({ install: [] });
+    const m = MODELS.find((x) => x.name === "parakeet-tdt-v3")!;
+    for (const f of m.files) placeFile(join(t.dir, modelFilePath(m, f)), f.size, null);
+    expect(t.models.speechStatus().installed).toBe(false);
+    await t.manager.adopt();
+    expect(t.models.speechStatus().installed).toBe(true);
+    const row = (await t.manager.view(true)).models.find((x) => x.name === "parakeet-tdt-v3")!;
+    expect(row).toMatchObject({ role: "speech", status: "ready", forThisMac: true });
+    expect(row.uses.map((u) => u.feature)).toEqual(["assistant_voice"]);
+    // A newer commit of its repository is listed and held: no quality check runs on a Mac for voice.
+    const repo = m.files[0]!.hf.repo;
+    const hf = fakeHf({ models: { [repo]: { sha: REV("6") } }, trees: { [`${repo}@${REV("6")}`]: m.files.map((f) => ({ path: f.hf.file, size: f.size, sha256: SHA("6") })) } });
+    const t2 = setup({ install: ["parakeet-tdt-v3"], hf });
+    await t2.manager.load();
+    await t2.manager.check("auto");
+    expect(t2.manager.candidate(`parakeet-tdt-v3@${REV("6")}`)).toMatchObject({ status: "held", why: expect.stringMatching(/No quality check runs on a Mac for voice/) });
   });
 
   it("checks files downloaded before checksums were recorded, once, before they are used", async () => {
@@ -465,6 +512,16 @@ describe("model features outside the router follow the balanced choice and are l
     expect(n?.steps.qwen ?? false).toBe(false);
     await t.models.needsModels();
     expect(t.db.events.filter((e) => e.feature === "job_needs")).toEqual([expect.objectContaining({ kind: "fallback", reason: "not_approved" })]);
+  });
+
+  it("business profile suggestions take the router's choice for profile_suggest: none passed its gate, so no Qwen runs and the reason is logged", async () => {
+    const t = setup({ install: ["e5-small", "qwen3-1.7b", "qwen3.5-4b"] });
+    const json = await t.models.businessProfileModels().json!("prompt", { type: "object" });
+    expect(json).toBeNull();
+    expect(t.asked.some((a) => a.command === "models.generate_json")).toBe(false);
+    expect(t.db.events).toEqual([expect.objectContaining({ kind: "fallback", feature: "profile_suggest", reason: "not_approved" })]);
+    // An Admin can't force it onto a model that failed its gate.
+    await expect(t.manager.setOverride("profile_suggest", "qwen3.5-4b", "admin")).rejects.toThrow(/didn't pass/);
   });
 
   it("keeps the battery and memory pauses", async () => {

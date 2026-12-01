@@ -42,6 +42,20 @@ export async function createCampaign(_: FormState, fd: FormData): Promise<FormSt
   redirect(`/app/${r.ws.slug}/outreach/campaigns/${String(data)}/sequence`);
 }
 
+/**
+ * A new campaign draft for the assistant: the same check and RPC as createCampaign, answered with its id instead of
+ * opening it (the assistant writes the sequence next with saveSteps). Nothing is sent: sending needs approval.
+ */
+export async function createCampaignDraft(slug: string, name: string): Promise<{ id: string } | { error: string }> {
+  const r = await editor(String(slug ?? "").slice(0, 100));
+  if ("error" in r) return { error: r.error };
+  const clean = String(name ?? "").replace(/\s+/g, " ").trim().slice(0, 120) || "New campaign";
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("create_outreach_campaign", { ws: r.ws.id, name_in: clean });
+  if (error || !data) return { error: userMessage(error, "We couldn't start the campaign.") };
+  return { id: String(data) };
+}
+
 export async function renameCampaign(slug: string, id: string, name: string): Promise<ActionResult> {
   const r = await editor(slug);
   if ("error" in r) return { error: r.error };

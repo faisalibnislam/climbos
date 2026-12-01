@@ -418,6 +418,6 @@ describe("chain settings, errors and prices", () => {
   });
 
   it("every AI feature has a local policy", () => {
-    expect(Object.keys(LOCAL_FEATURES)).toHaveLength(14);
+    expect(Object.keys(LOCAL_FEATURES)).toHaveLength(15);
   });
 });

@@ -35,6 +35,8 @@ import { SmartUrlSearch } from "../smart-url-search";
 import { BulkBar, RowCheck, SelectAll } from "./bulk-bar";
 import { AddCompaniesMenu, CompanyRowMenu, SaveListDialog } from "./menus";
 import { scoreTone } from "./score-tone";
+import { WhyLine } from "@/components/why-line";
+import { whyForCompanies } from "@/lib/why-suggested";
 import { TopicGroups } from "./topic-groups";
 import { TechFilterFields } from "./tech-filters";
 import { TECH_GAP_LABEL, isTechGap } from "@climbos/leads/intel";
@@ -148,9 +150,11 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
   const lists = mustRows(listsRes, "lists") as SavedList[];
   const rows0 = (must(pageRes, "companies", []) as CompanyRow[]).map((r) => ({ ...r, total: Number(r.total), people: Number(r.people) }));
   // The intent band and the evidence behind it, for this page's companies only (company_scores, step 1).
-  const bandsRes = rows0.length
-    ? await supabase.from("company_scores").select("company_id, band, intent, why:explanation->intent->positives").in("company_id", rows0.map((r) => r.id))
-    : { data: [] };
+  // And why each is suggested: the business profile parts it matches (lib/why-suggested.ts).
+  const [bandsRes, whys] = await Promise.all([
+    rows0.length ? supabase.from("company_scores").select("company_id, band, intent, why:explanation->intent->positives").in("company_id", rows0.map((r) => r.id)) : Promise.resolve({ data: [] }),
+    whyForCompanies(supabase, ws.id, rows0.map((r) => r.id)),
+  ]);
   const bands = new Map(((bandsRes.data ?? []) as { company_id: string; band: string | null; intent: number | null; why: unknown }[]).map((b) => [b.company_id, b]));
   const rows = rows0.map((r) => {
     const b = bands.get(r.id);
@@ -199,6 +203,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
               ) : null}
             </span>
             {sub ? <span className="truncate text-meta font-normal text-fg-2">{sub}</span> : null}
+            <WhyLine text={whys.get(c.id)} />
           </span>
         );
       },

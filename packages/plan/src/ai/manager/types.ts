@@ -95,6 +95,11 @@ export type Candidate = {
   gate?: Record<string, ModelResult>;
   /** What the switch would change (per feature), once gated. */
   plan?: FeatureSwitch[];
+  /**
+   * A model from a family this Mac doesn't use yet (owner, 2026-12-02): staged and gated automatically, then it waits
+   * for an Owner or Admin ("Ready to switch") even with auto-update on. New versions of pinned models switch on their own.
+   */
+  needsApproval?: boolean;
 };
 
 /** One feature's model before and after a switch. */

@@ -11,6 +11,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { applyToDirectory, inDirectory, parseCached, removeFromDirectory, restoreChip, storeChip, type Ambiguity, type Chip, type Choice, type ParseResult } from "@climbos/leads/search";
 import { SmartSearchBox } from "@/components/smart-search/smart-search-box";
+import { ProfileChipsRow, useProfileChips } from "@/components/smart-search/profile-chips";
+import type { ProfileChips } from "@climbos/leads/business-profile";
 import { normaliseFilters, type DirectorySearchFilters } from "@/lib/directory-search";
 import { useSmartParse, withoutWords, type SmartClient } from "@/lib/smart-search";
 
@@ -24,6 +26,7 @@ export function FindSmartBar({
   onFilters,
   onCommit,
   smart,
+  profile,
   children,
 }: {
   ws: string;
@@ -33,6 +36,8 @@ export function FindSmartBar({
   /** Filters changed by a click (searched straight away). */
   onCommit: (f: DirectorySearchFilters) => void;
   smart: SmartClient;
+  /** The business profile's default chips (tests pass them; else read in the window). */
+  profile?: ProfileChips | null;
   children?: ReactNode;
 }) {
   const own = filters.smart?.text ?? filters.keywords ?? "";
@@ -84,6 +89,24 @@ export function FindSmartBar({
   );
   const open = result.text === text ? result.ambiguities.filter((x) => !answers.ids.includes(x.id)) : [];
 
+  // Who buys (the business profile): the default chips when the search opens with no filters, once per visit;
+  // otherwise offered under the box. Cleared chips stay cleared.
+  const fromProfile = useProfileChips(ws, "find", profile);
+  const addChips = (add: Chip[]) => {
+    const a = { ...answers, chips: [...answers.chips.filter((x) => !add.some((c) => c.field === x.field)), ...add] };
+    setAnswers(a);
+    onCommit(build(result.text === text ? result : parseCached(text, { page: "find" }), a));
+  };
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || !fromProfile) return;
+    started.current = true;
+    const empty = !text.trim() && !Object.keys(normaliseFilters(filters)).length;
+    const all = [...fromProfile.chips, ...fromProfile.not];
+    if (empty && all.length) addChips(all);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromProfile]);
+
   const remove = (c: Chip) => {
     const a = { ...answers, gone: [...answers.gone, keyOf(c)], chips: answers.chips.filter((x) => keyOf(x) !== keyOf(c)) };
     setAnswers(a);
@@ -101,6 +124,7 @@ export function FindSmartBar({
   };
 
   return (
+    <div className="flex min-w-0 flex-col gap-1.5">
     <SmartSearchBox
       value={text}
       onChange={change}
@@ -118,5 +142,7 @@ export function FindSmartBar({
     >
       {children}
     </SmartSearchBox>
+    <ProfileChipsRow chips={fromProfile} inForce={(c) => inDirectory(filters, storeChip(c))} onAdd={addChips} />
+    </div>
   );
 }

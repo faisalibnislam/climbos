@@ -116,7 +116,7 @@ export type ManagerView = {
     override: string | null;
     options: { name: string; label: string; score: number; bytes: number; bigger: boolean; fits: boolean }[];
   }[];
-  candidates: (Pick<Candidate, "key" | "kind" | "name" | "label" | "role" | "family" | "repo" | "licence" | "bytes" | "minTier" | "status" | "why" | "foundAt" | "updatedAt" | "plan"> & { version: string })[];
+  candidates: (Pick<Candidate, "key" | "kind" | "name" | "label" | "role" | "family" | "repo" | "licence" | "bytes" | "minTier" | "status" | "why" | "foundAt" | "updatedAt" | "plan"> & { version: string; needsApproval: boolean })[];
   history: SwitchRecord[];
   team: { deviceId: string; name: string; thisMac: boolean; updatedAt: string | null; report: DeviceModelReport | null }[] | null;
 };
@@ -378,7 +378,7 @@ export class ModelManager implements ModelCatalog {
   async advance(): Promise<void> {
     if (this.stopping) return;
     const policy = await this.d.models.policy();
-    const passed = Object.values(this.state.candidates).find((c) => c.status === "passed");
+    const passed = Object.values(this.state.candidates).find((c) => c.status === "passed" && !c.needsApproval);
     if (passed && policy.autoUpdate) {
       await this.switchTo(passed.key, "auto");
       return;
@@ -527,7 +527,9 @@ export class ModelManager implements ModelCatalog {
       c.gate = plan.results;
       if (plan.ok) {
         c.status = "passed";
-        c.why = plan.why;
+        c.needsApproval = c.kind === "new_model" && !this.familyInUse(c.family);
+        c.why = c.needsApproval ? `Ready to switch: ${plan.why}. ${c.family} is a new family on this Mac, so an Owner or Admin decides` : plan.why;
+        if (c.needsApproval) await this.tellReady(c);
       } else this.fail(c, plan.why);
     } catch (e) {
       if (e instanceof GateStopped) {
@@ -540,6 +542,21 @@ export class ModelManager implements ModelCatalog {
       c.updatedAt = iso(this.now());
       await this.save();
     }
+  }
+
+  /** Whether this Mac already runs a model of this family (its downloaded models' names start with the family's). */
+  familyInUse(family: string): boolean {
+    const f = family.toLowerCase();
+    return this.entries().some((m) => m.name.toLowerCase().startsWith(f) && this.d.models.installed(m));
+  }
+
+  /** A new family passed its gate: Owners and Admins are told it is ready to switch (bell and Mac). */
+  private async tellReady(c: Candidate): Promise<void> {
+    const title = `${c.label} is ready to switch`;
+    const body = `It passed its quality check on this Mac: ${(c.plan ?? []).map((p) => p.feature.replace(/_/g, " ")).join(", ")}. Switch it in Admin › Local AI models.`.slice(0, 900);
+    const ws = (await this.d.query("select id from public.workspaces order by created_at").catch(() => ({ rows: [] }))).rows;
+    for (const w of ws) await this.d.query("select public.notify($1, 'ai.model_ready', $2, $3, '/admin/models', 'owners')", [w.id, title, body]).catch(() => undefined);
+    await this.d.notify?.({ title, body, link: "/admin/models" }).catch(() => undefined);
   }
 
   /** Moves a passed candidate's files into place and switches to it; recorded with its reason (audit log, notification). */
@@ -869,7 +886,7 @@ export class ModelManager implements ModelCatalog {
         }
         // Enrichment's Qwen (stage 2b: by tier).
         if (m.defaultFor.includes(tier)) for (const st of ["people_qwen", "summaries", "search_qwen", "topic_labels", "problems"] as const) if (sw[st]) uses.push({ feature: st, label: MODEL_STEPS.find((x) => x.step === st)?.label ?? st, why: `Enrichment's language model on ${tier.replace("gb", " GB")} Macs`, score: null });
-      } else if (m.kind === "embed" || m.kind === "entities") {
+      } else if (m.kind === "embed" || m.kind === "entities" || m.kind === "speech") {
         for (const x of ROLE_FEATURES[m.kind]) if ((sw as Record<string, boolean>)[x.step] ?? true) uses.push({ feature: x.feature, label: x.label, why: x.why, score: null });
       }
       const rb = this.state.rollbacks[m.name];
@@ -884,7 +901,7 @@ export class ModelManager implements ModelCatalog {
         bytes: modelBytes(m),
         memory: m.memory,
         minTier: m.minTier,
-        forThisMac: m.defaultFor.includes(tier) || within.includes(m.name),
+        forThisMac: m.defaultFor.includes(tier) || within.includes(m.name) || m.kind === "speech",
         status,
         statusWhy,
         lastUsed: this.state.lastUsed[m.name] ?? null,
@@ -911,7 +928,7 @@ export class ModelManager implements ModelCatalog {
       candidates: Object.values(this.state.candidates)
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
         .slice(0, 40)
-        .map((c) => ({ key: c.key, kind: c.kind, name: c.name, label: c.label, role: c.role, family: c.family, repo: c.repo, licence: c.licence, bytes: c.bytes, minTier: c.minTier, status: c.status, why: c.why, foundAt: c.foundAt, updatedAt: c.updatedAt, plan: c.plan, version: shortVersion(c.repo, c.pin.revision) })),
+        .map((c) => ({ needsApproval: c.needsApproval ?? false, key: c.key, kind: c.kind, name: c.name, label: c.label, role: c.role, family: c.family, repo: c.repo, licence: c.licence, bytes: c.bytes, minTier: c.minTier, status: c.status, why: c.why, foundAt: c.foundAt, updatedAt: c.updatedAt, plan: c.plan, version: shortVersion(c.repo, c.pin.revision) })),
       history: [...this.state.history].reverse().slice(0, 30),
       team: canManage ? await this.teamView() : null,
     };

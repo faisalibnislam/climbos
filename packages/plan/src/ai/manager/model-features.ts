@@ -100,5 +100,5 @@ export const ROLE_FEATURES: Record<"embed" | "entities" | "speech", { feature: s
     { feature: "directory_clean_gliner", label: "Directory clean-up: places and junk", step: "directory_clean", why: "applies only at 95% precision on its tuning half" },
     { feature: "profile_models", label: "Company profiles: places", step: "profile_models", why: "off: 52–63% precise" },
   ],
-  speech: [],
+  speech: [{ feature: "assistant_voice", label: "Voice input for the assistant", step: "voice", why: "downloaded on first mic use; no quality check runs on a Mac, so it is held from automatic updates" }],
 };

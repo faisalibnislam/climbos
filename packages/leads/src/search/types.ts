@@ -34,6 +34,9 @@ export const FIELDS = [
   "open_only",
   "enriched",
   "source",
+  // Only from the business profile's exclusions (profileSearchChips), on Find: never read from typed words.
+  "industry_not",
+  "company_not",
 ] as const;
 export type Field = (typeof FIELDS)[number];
 
@@ -67,6 +70,8 @@ export const FIELD_LABEL: Record<Field, string> = {
   open_only: "Open",
   enriched: "Enriched",
   source: "Source",
+  industry_not: "Not industry",
+  company_not: "Not company",
 };
 
 /** Where a chip came from: the rules, the local language model, or meaning (e5 nearest values). */

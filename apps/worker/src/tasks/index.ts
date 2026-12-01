@@ -41,6 +41,8 @@ import { makeDigitalEstimates, type DigitalEstimatesDeps } from "./digital-estim
 import { trackSourceRun } from "./source-runs";
 import { makeNewsWatch } from "./news-watch";
 import { makeJobBoardWatch } from "./job-board-watch";
+import { makeProfileRerank } from "./business-profile-rerank";
+import { makeProfileSuggest, type ProfileSuggestDeps } from "./business-profile-suggest";
 import { makeEnrichNow, makeIntentCheckNow, type ManualRunDeps } from "./manual-run";
 
 export type TaskDeps = {
@@ -88,6 +90,10 @@ export type TaskDeps = {
   digitalEstimates?: Omit<DigitalEstimatesDeps, "db">;
   /** Topic groups and look-alikes: the Mac's e5, its neighbour search and Qwen names (nothing elsewhere). */
   topics?: Omit<TopicsDeps, "db">;
+  /** Business profile suggestions: this Mac's local models (and feat/ai-profiles' extractor when it lands). */
+  businessProfile?: Omit<ProfileSuggestDeps, "db">;
+  /** True while this Mac's background work is paused (Admin › Devices); the re-rank waits. */
+  computePaused?: () => Promise<boolean>;
   /** Manual Enrich and Check buying intent runs (enrich_now, intent_check_now): overrides for tests; the rest comes from enrich, watch, intentWatch and intel above. */
   manual?: Partial<Omit<ManualRunDeps, "db" | "enrich">>;
 };
@@ -134,6 +140,8 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
     topic_refresh: makeTopicRefresh({ db, ...deps.topics }),
     topic_rebuild: makeTopicRebuild({ db, ...deps.topics }),
     infra_check: makeInfraCheck({ db }),
+    profile_suggest: makeProfileSuggest({ db, ...deps.businessProfile }),
+    profile_rerank: makeProfileRerank({ db, intel: { ...deps.intel }, ...(deps.computePaused ? { paused: deps.computePaused } : {}) }),
     company_profile: makeCompanyProfile({ db }),
     intent_daily: makeIntentDaily({
       db,

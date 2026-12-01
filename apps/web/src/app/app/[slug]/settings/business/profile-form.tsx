@@ -83,7 +83,7 @@ export function ProfileForm({
           {text("offerings", "What you sell", { hint: "Main products or services, and roughly what they cost.", multiline: true, maxLength: 1000 })}
         </div>
         <div className="sm:col-span-2">
-          {text("customers", "Who buys from you", { hint: "Your best customers, in a sentence or two.", multiline: true, maxLength: 1000 })}
+          {text("customers", "Who buys from you", { hint: "A sentence for your plan; Who buys below decides what's suggested.", multiline: true, maxLength: 1000 })}
         </div>
         {text("locations", "Where you sell", { hint: "Separate with commas: Leeds, Manchester, UK-wide." })}
         {text("channels", "Channels you use now", { hint: "Separate with commas: Google, Instagram, email." })}

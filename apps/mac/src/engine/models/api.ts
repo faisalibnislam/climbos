@@ -17,6 +17,11 @@ import type { LocalModelsService } from "./service";
 //   POST   /__climbos/models/policy {autoUpdate?, pauseOnMetered?, pauseOnBattery?}
 //   POST   /__climbos/models/override {feature, model|null}  -> an Admin's model for one feature
 // Members see everything but the team's Macs; only Owners and Admins change anything (canManage).
+//
+// Voice input for the assistant (anyone signed in: it reads only their own voice, on this Mac):
+//   GET    /__climbos/models/voice                  -> { available, installed, download, size, error }
+//   POST   /__climbos/models/voice/install          -> starts the speech model's download (once)
+//   POST   /__climbos/models/voice/transcribe {audio: base64 16 kHz PCM16, partial} -> { text, ms, audioMs }
 
 type Opts = {
   canManage: () => Promise<boolean>;
@@ -36,6 +41,7 @@ export async function modelsApi(models: LocalModelsService, method: string, path
       ...extra,
     };
   };
+  if (path === "/__climbos/models/voice" || path.startsWith("/__climbos/models/voice/")) return voiceApi(models, method, path, body);
   if (method === "GET" && path === "/__climbos/models") return { status: 200, body: await view() };
   if (method !== "POST") return { status: 405, body: { message: "Not allowed." } };
   if (!(await opts.canManage())) return { status: 403, body: { message: "Only Owners and Admins can change the local models." } };
@@ -99,6 +105,24 @@ export async function modelsApi(models: LocalModelsService, method: string, path
         const r = await m.setOverride(String(b.feature ?? ""), model, actor);
         return { status: 200, body: await view({ warning: r.warning }) };
       }
+    }
+  } catch (e) {
+    return { status: 400, body: { message: e instanceof Error ? e.message : String(e) } };
+  }
+  return { status: 404, body: { message: "Not found." } };
+}
+
+async function voiceApi(models: LocalModelsService, method: string, path: string, body: unknown): Promise<{ status: number; body: unknown }> {
+  if (method === "GET" && path === "/__climbos/models/voice") return { status: 200, body: models.speechStatus() };
+  if (method !== "POST") return { status: 405, body: { message: "Not allowed." } };
+  try {
+    if (path === "/__climbos/models/voice/install") {
+      models.installSpeech();
+      return { status: 202, body: models.speechStatus() };
+    }
+    if (path === "/__climbos/models/voice/transcribe") {
+      const audio = (body as { audio?: unknown } | null)?.audio;
+      return { status: 200, body: await models.transcribe(typeof audio === "string" ? audio : "") };
     }
   } catch (e) {
     return { status: 400, body: { message: e instanceof Error ? e.message : String(e) } };

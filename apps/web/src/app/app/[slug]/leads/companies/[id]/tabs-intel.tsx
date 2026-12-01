@@ -10,6 +10,8 @@ import { formatDate } from "@/lib/format";
 import { NOT_AVAILABLE, OPEN_STATUSES, parseExplanations, type Explanation } from "@/lib/intel";
 import { must, mustRows } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
+import { WhyLine } from "@/components/why-line";
+import { whyForCompanies } from "@/lib/why-suggested";
 import { EVIDENCE_COLUMNS, EvidencePanel, type EvidenceSignal } from "../../intent/evidence-panel";
 import { WebsiteVisits } from "../../intent/website-activity";
 import { StatusPill } from "../../intel/badges";
@@ -97,12 +99,14 @@ function OpportunityList({ slug, rows, empty }: { slug: string; rows: OppRow[]; 
 
 export async function OverviewTab({ slug, workspaceId, c, canEdit, base, scores }: TabProps & { scores: ScoresRow | null }) {
   const supabase = await createClient();
-  const [oppsRes, signalsRes, listsRes, memberRes] = await Promise.all([
+  const [oppsRes, signalsRes, listsRes, memberRes, whys] = await Promise.all([
     supabase.from("opportunities").select("id, problem, score, status, last_updated_at, generated_by").eq("company_id", c.id).eq("workspace_id", workspaceId).in("status", [...OPEN_STATUSES]).order("score", { ascending: false, nullsFirst: false }).limit(3),
     supabase.from("company_signals").select(SIGNAL_COLUMNS).eq("company_id", c.id).eq("workspace_id", workspaceId).eq("status", "active").order("detected_at", { ascending: false }).limit(3),
     supabase.from("lead_lists").select("id, name").eq("workspace_id", workspaceId).eq("kind", "static").order("name"),
     supabase.from("lead_list_members").select("list_id").eq("workspace_id", workspaceId).eq("company_id", c.id),
+    whyForCompanies(supabase, workspaceId, [c.id]),
   ]);
+  const why = whys.get(c.id) ?? null;
   const opps = mustRows(oppsRes, "the company's opportunities") as unknown as OppRow[];
   const signals = mustRows(signalsRes, "the company's signals") as unknown as SignalRow[];
   const memberOf = new Set(mustRows(memberRes, "the company's lists").map((m) => m.list_id as string));
@@ -112,6 +116,11 @@ export async function OverviewTab({ slug, workspaceId, c, canEdit, base, scores 
   return (
     <div className="grid gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="flex min-w-0 flex-col gap-section">
+        {why ? (
+          <Section title="Why suggested" card>
+            <WhyLine text={why} className="whitespace-normal" />
+          </Section>
+        ) : null}
         {scores ? (
           <>
             <ScoreExplain part="opportunity" explanation={x.opportunity} />

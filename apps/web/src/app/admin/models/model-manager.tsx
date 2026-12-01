@@ -45,7 +45,7 @@ export type ManagerView = {
     rollback: { to: string; until: string } | null;
   }[];
   features: { feature: string; label: string; kind: string; model: string | null; why: string; balanced: string | null; override: string | null; options: { name: string; label: string; score: number; bytes: number; bigger: boolean; fits: boolean }[] }[];
-  candidates: { key: string; kind: "update" | "new_model"; name: string; label: string; role: string; family: string; repo: string; licence: string; bytes: number; minTier: string; status: string; why: string; foundAt: string; updatedAt: string; version: string }[];
+  candidates: { key: string; kind: "update" | "new_model"; name: string; label: string; role: string; family: string; repo: string; licence: string; bytes: number; minTier: string; status: string; why: string; foundAt: string; updatedAt: string; version: string; needsApproval?: boolean }[];
   history: { id: string; at: string; kind: string; model: string; from: string | null; to: string; reason: string; by: string }[];
   team: { deviceId: string; name: string; thisMac: boolean; updatedAt: string | null; report: { tier: string; mode: string; autoUpdate: boolean; diskUsedMb: number; diskFreeGb: number | null; models: { name: string; version: string; status: string }[]; features: Record<string, string | null>; lastCheck: string | null; switches: number } | null }[] | null;
 };
@@ -93,7 +93,7 @@ const CANDIDATE: Record<string, { label: string; tone: "good" | "neutral" | "war
   held: { label: "Held", tone: "warn" },
 };
 
-const ROLE: Record<string, string> = { llm: "Language model", embed: "Embeddings", entities: "Entities", speech: "Speech" };
+const ROLE: Record<string, string> = { llm: "Language model", embed: "Embeddings", entities: "Entities", speech: "Voice" };
 
 /** What's running now, with its bar, what's happening and what's slow. */
 function WorkBar({ work, download, onStop, stopping }: { work: ManagerView["work"]; download: { name: string; received: number; total: number; startedAt: number } | null; onStop?: () => void; stopping?: boolean }) {
@@ -354,14 +354,14 @@ export function ModelManagerPanel({ m, download, post, busy }: { m: ManagerView;
                 <div className="flex min-w-0 flex-1 basis-80 flex-col gap-0.5">
                   <p className="flex flex-wrap items-center gap-2 text-ui text-fg">
                     {c.label}
-                    <Pill tone={CANDIDATE[c.status]?.tone ?? "neutral"}>{CANDIDATE[c.status]?.label ?? c.status}</Pill>
+                    {c.status === "passed" && (c.needsApproval || !m.policy.autoUpdate) ? <Pill tone="good">Ready to switch</Pill> : <Pill tone={CANDIDATE[c.status]?.tone ?? "neutral"}>{CANDIDATE[c.status]?.label ?? c.status}</Pill>}
                   </p>
                   <p className="tnum truncate text-meta text-fg-2">
                     {c.kind === "update" ? "New version" : `New ${c.family} model`} · {c.bytes ? size(c.bytes) : "size unknown"} · {c.licence} · found {ago(c.foundAt)} · <span className="font-mono">{c.version}</span>
                   </p>
                   <p className="text-meta text-fg-2">{c.why}</p>
                 </div>
-                {can && c.status === "passed" && !m.policy.autoUpdate ? (
+                {can && c.status === "passed" && (c.needsApproval || !m.policy.autoUpdate) ? (
                   <Button size="sm" pending={busy === `switch:${c.key}`} onClick={() => void post("switch", { key: c.key }, `switch:${c.key}`)}>
                     Switch
                   </Button>

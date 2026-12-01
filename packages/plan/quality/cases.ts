@@ -39,7 +39,8 @@ import { analyseFeedback, summaryPrompt, summaryStats, type FeedbackInput } from
 import { offeringsFrom } from "../../leads/src/intent/terms";
 import { BUILT_IN_LABELS } from "../../outreach/src/labels";
 import type { DraftContext } from "../../outreach/src/replies";
-import { draftEmail, draftJourneyEmail, explainOpportunity, matchIntent, writePageTitles, type ExplainInput, type IntentMatchInput } from "../../runs/src/ai/index";
+import { draftEmail, draftJourneyEmail, explainOpportunity, matchIntent, suggestBusinessProfile, writePageTitles, type ExplainInput, type IntentMatchInput } from "../../runs/src/ai/index";
+import type { ProfileSuggestion, SourcePage } from "../../leads/src/business-profile/index";
 import { recipeFor } from "../../runs/src/recipes/index";
 import { welcomeEmails } from "../../runs/src/recipes/journeys";
 import { planFacts } from "../../runs/src/testing";
@@ -1093,6 +1094,96 @@ const OPPORTUNITY_EXPLAIN: GateCase[] = [
 ];
 
 // ---------------------------------------------------------------------------
+// profile_suggest: business profile suggestions from the team's own pages (suggestBusinessProfile)
+// ---------------------------------------------------------------------------
+
+/** Expected suggestions as field and a word the value must contain; the score is the share found (each quoting its page, checked by the call). */
+function profileCase(id: string, pages: SourcePage[], expected: [string, string][], answer: Record<string, unknown>): GateCase {
+  return {
+    feature: "profile_suggest",
+    id: `profile_suggest:${id}`,
+    async run(model) {
+      const r = await suggestBusinessProfile(pages, model);
+      return r.ok ? { ok: true, output: r.output.suggestions, usage: r.usage } : { ok: false, reason: r.reason, usage: r.usage, failure: r.failure };
+    },
+    score(output) {
+      const got = Array.isArray(output) ? (output as ProfileSuggestion[]) : [];
+      const text = (s: ProfileSuggestion) => lower(JSON.stringify(s.value));
+      return mean(expected.map(([field, word]) => (got.some((s) => s.field === field && text(s).includes(lower(word))) ? 1 : 0)));
+    },
+    referenceAnswer: () => json(answer),
+  };
+}
+
+const ROUTES_HOME = "https://fixture-routes.example.test/";
+const ROUTES: SourcePage[] = [
+  { url: ROUTES_HOME, text: "Fixture Routes\nRoute planning software for small and mid-sized logistics firms across Canada.\nBuilt for operations managers at logistics companies.\nNo more spreadsheets for routes. Stop chasing missed deliveries.\nThe simple alternative to Fixture Routely." },
+  { url: "https://fixture-routes.example.test/services", text: "Route Optimiser\nFrom $49 per month.\nDriver App\nFor dispatch teams." },
+];
+const CLINIC_HOME = "https://fixture-smiles.example.test/";
+const CLINIC: SourcePage[] = [
+  { url: CLINIC_HOME, text: "Fixture Smiles Booking\nOnline booking and reminders for independent dental clinics in the UK.\nCut no-shows with text reminders.\nYour receptionist spends less time on phone bookings." },
+  { url: "pasted", text: "We sell to practice managers at dental and physiotherapy clinics with 2 to 30 staff." },
+];
+const FACTORY_HOME = "https://fixture-machinecare.example.test/";
+const FACTORY: SourcePage[] = [
+  { url: FACTORY_HOME, text: "Fixture MachineCare\nPredictive maintenance for manufacturers in Germany and the UK.\nSensors that warn before a breakdown halts your line.\nUnplanned downtime costs more than you think.\nTrusted by metal fabrication and plastics plants." },
+];
+const q = (field: string, value: string, source: string, quote: string) => ({ field, value, source, quote });
+
+const PROFILE_SUGGEST: GateCase[] = [
+  profileCase(
+    "routes",
+    ROUTES,
+    [["oneLiner", "route planning"], ["icp.industries", "logistics"], ["icp.countries", "canada"], ["pains", "spreadsheets"], ["competitors", "routely"], ["offers", "route optimiser"]],
+    {
+      suggestions: [
+        q("oneLiner", "Route planning software for small and mid-sized logistics firms", ROUTES_HOME, "Route planning software for small and mid-sized logistics firms across Canada."),
+        q("icp.industries", "logistics firms", ROUTES_HOME, "small and mid-sized logistics firms"),
+        q("icp.countries", "Canada", ROUTES_HOME, "logistics firms across Canada"),
+        q("icp.roles", "operations managers", ROUTES_HOME, "Built for operations managers at logistics companies."),
+        q("pains", "spreadsheets for routes", ROUTES_HOME, "No more spreadsheets for routes."),
+        q("pains", "missed deliveries", ROUTES_HOME, "Stop chasing missed deliveries."),
+        q("competitors", "Fixture Routely", ROUTES_HOME, "The simple alternative to Fixture Routely."),
+        { ...q("offers", "Route Optimiser", "https://fixture-routes.example.test/services", "Route Optimiser"), price: "$49 per month" },
+      ],
+    },
+  ),
+  profileCase(
+    "clinic",
+    CLINIC,
+    [["oneLiner", "booking"], ["icp.industries", "dental"], ["icp.countries", "uk"], ["pains", "no-shows"], ["icp.roles", "practice manager"]],
+    {
+      suggestions: [
+        q("oneLiner", "Online booking and reminders for independent dental clinics", CLINIC_HOME, "Online booking and reminders for independent dental clinics in the UK."),
+        q("icp.industries", "dental clinics", CLINIC_HOME, "independent dental clinics in the UK"),
+        q("icp.countries", "UK", CLINIC_HOME, "dental clinics in the UK"),
+        q("pains", "no-shows", CLINIC_HOME, "Cut no-shows with text reminders."),
+        q("pains", "phone bookings", CLINIC_HOME, "Your receptionist spends less time on phone bookings."),
+        q("icp.roles", "practice managers", "pasted", "We sell to practice managers at dental and physiotherapy clinics"),
+        q("icp.industries", "physiotherapy clinics", "pasted", "dental and physiotherapy clinics"),
+      ],
+    },
+  ),
+  profileCase(
+    "factory",
+    FACTORY,
+    [["oneLiner", "predictive maintenance"], ["icp.countries", "germany"], ["pains", "downtime"], ["icp.industries", "metal fabrication"]],
+    {
+      suggestions: [
+        q("oneLiner", "Predictive maintenance for manufacturers", FACTORY_HOME, "Predictive maintenance for manufacturers in Germany and the UK."),
+        q("icp.countries", "Germany", FACTORY_HOME, "manufacturers in Germany and the UK"),
+        q("icp.countries", "UK", FACTORY_HOME, "manufacturers in Germany and the UK"),
+        q("pains", "unplanned downtime", FACTORY_HOME, "Unplanned downtime costs more than you think."),
+        q("pains", "breakdowns", FACTORY_HOME, "Sensors that warn before a breakdown halts your line."),
+        q("icp.industries", "metal fabrication", FACTORY_HOME, "Trusted by metal fabrication and plastics plants."),
+        q("icp.industries", "plastics", FACTORY_HOME, "Trusted by metal fabrication and plastics plants."),
+      ],
+    },
+  ),
+];
+
+// ---------------------------------------------------------------------------
 
 export const GATE_CASES: GateCase[] = [
   ...PLAN_EXPLAIN,
@@ -1109,4 +1200,5 @@ export const GATE_CASES: GateCase[] = [
   ...OUTREACH_FIRST_LINE,
   ...INTENT_MATCH,
   ...OPPORTUNITY_EXPLAIN,
+  ...PROFILE_SUGGEST,
 ];
