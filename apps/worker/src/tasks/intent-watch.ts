@@ -41,6 +41,7 @@ import {
   validSecUserAgent,
   type RegisterCompany,
   type SignalDraft,
+  type NewsClass,
 } from "@climbos/leads";
 import type { Database } from "../db";
 import { insertSignals, loadIntentContext, markChecked, type IntentContext } from "../intent";
@@ -85,6 +86,8 @@ export type IntentWatchDeps = {
   searchService?: (keys: SearchKeys, workspaceId: string) => WebSearchService;
   /** How long the queued (DataForSEO Standard) news searches may take before the run reads them (default 10 minutes). */
   queueWaitMs?: number;
+  /** The Mac app's local model for headlines the rules can't place (stage 2b signals switch). */
+  classifyHeadlines?: (titles: string[]) => Promise<(NewsClass | "hiring" | null)[]>;
   /** Detector overrides for tests. */
   detect?: Partial<Record<IntentDetector, (t: IntentTarget, ctx: { pace: () => Promise<void> }) => Promise<{ signals: SignalDraft[]; state?: Record<string, unknown> }>>>;
   perWorkspace?: number;
@@ -176,7 +179,7 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
         deps.detect?.companies_house ??
         (chKey ? async (t) => ({ signals: await detectDirectorChanges(t.facts!.registry_ids!.value!.companies_house!, { apiKey: chKey }) }) : null),
       npi: deps.detect?.npi ?? (async (t) => ({ signals: await detectNpiExpansion(companyOf(t), t.known_cities, {}) })),
-      news: deps.detect?.news ?? (async (t, c) => ({ signals: await detectNews({ ...companyOf(t), category: t.category }, { news: await newsFor(t.workspace_id), pace: c.pace, sleep }) })),
+      news: deps.detect?.news ?? (async (t, c) => ({ signals: await detectNews({ ...companyOf(t), category: t.category }, { news: await newsFor(t.workspace_id), pace: c.pace, sleep, ...(deps.classifyHeadlines ? { classifyTitles: deps.classifyHeadlines } : {}) }) })),
     };
     const totals: Record<string, { companies: number; signals: number; failed: number }> = {};
     for (const detector of DETECTORS) {

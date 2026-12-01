@@ -42,6 +42,7 @@ import {
   webSearchFor,
   websiteFromKnownPlaces,
   type CompanyEnrichment,
+  type EnrichCompanyDeps,
   type FoundWebsite,
   type PageRenderer,
   type PaidLookupCache,
@@ -121,6 +122,8 @@ export type EnrichDeps = {
 export type EnrichEnvOptions = {
   /** A browser for pages scripts build (the Mac app's installed Chrome); null skips rendering. */
   render?: PageRenderer | null;
+  /** The Mac app's local models, run after the website is read (stage 2b; enrichCompanyPeople's refineFacts). */
+  refineFacts?: EnrichCompanyDeps["refineFacts"];
 };
 
 /** Enrichment from the admin console's keys, else REACHER_*, BETTERCONTACT_* and the search keys in the environment. Secrets are never logged. */
@@ -152,6 +155,7 @@ export function enrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env, extra: E
         ...searchDeps(opts),
         findHiring: (boards) => findHiring(boards),
         findFacts: registry(opts),
+        ...(extra.refineFacts ? { refineFacts: extra.refineFacts } : {}),
       }),
     enrichWithoutWebsite: (company, opts) => enrichCompanyWithoutWebsite(company, { resolveMx: nodeMxResolver, findFacts: registry(opts) }),
     search: (db, ws) => searchFor(db, env)(ws),

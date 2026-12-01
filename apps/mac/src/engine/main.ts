@@ -22,6 +22,8 @@ import { LanSync } from "./sync/lan";
 import { shellMdns } from "./sync/mdns";
 import { makeShellRenderer, runPageReaderCheck } from "./page-reader";
 import { createShellClient } from "./shell";
+import { LocalModelsService } from "./models/service";
+import { modelsApi } from "./models/api";
 import { installSync, pendingCount } from "./sync/store";
 import { loadTeam, newDeviceId, newTeam, PairingCodes, saveTeam, type Team } from "./sync/team";
 import { LocalAuth } from "./local-supabase/auth";
@@ -193,6 +195,8 @@ async function joinTeam(bundle: TeamBundle): Promise<void> {
 
 /** The Tauri shell's own services (shell.ts): the page reader and mDNS. Unavailable without the shell. */
 const shell = createShellClient((line) => process.stdout.write(line), process.env.CLIMBOS_SHELL === "tauri");
+/** The local AI models for enrichment (stage 2b), once the database is open. */
+let localModels: LocalModelsService | null = null;
 // The app closed its end (it quit or crashed): nothing more can be sent, and the engine is stopping anyway.
 process.stdout.on("error", () => shell.close("The app has closed."));
 
@@ -369,7 +373,13 @@ async function startJobs(keys: LocalKeys): Promise<void> {
   // Pages that scripts build: a hidden app window renders them (the shell's page reader); without the shell, plain reads only.
   const render = shell.available ? makeShellRenderer(shell, { onError: (error) => log.warn("page reader unavailable", { error }) }) : null;
   // Enrichment's website lookup asks the Parquet Directory (merged companies) instead of directory_people.
-  const worker = buildWorker(config, db, log, { render, ...(directory ? { directoryDomain: (name: string) => directory!.model.companyDomain(name) } : {}) });
+  // The local AI models (stage 2b): after a website is read, and for news headlines the rules can't place; each step has its switch.
+  const models = localModels;
+  const worker = buildWorker(config, db, log, {
+    render,
+    ...(directory ? { directoryDomain: (name: string) => directory!.model.companyDomain(name) } : {}),
+    ...(models && shell.available ? { refineFacts: models.refineFacts, classifyHeadlines: models.classifyHeadlines } : {}),
+  });
   closeWorker = worker.close;
   // Directory jobs work on the Parquet directory on this computer (directory/) instead of Postgres: imports,
   // dataset deletions, enrichment of the merged records, rebuilds after a trust change, adding matching people to leads.
@@ -493,6 +503,11 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
       body: { canManage: await isOwner(), thisDevice: team?.deviceId ?? null, devices: r.rows.map((d) => ({ ...d, online: d.device_id === team?.deviceId || online.has(d.device_id) })) },
     };
   }
+  // Admin › Settings › Local AI models: what's installed, downloads, removal and the step switches (Owners and Admins change them).
+  if (path === "/__climbos/models" || path.startsWith("/__climbos/models/")) {
+    if (!localModels) return { status: 503, body: { message: "Still starting." } };
+    return modelsApi(localModels, method, path, body, { canManage: isOwner });
+  }
   if (method === "POST" && path === "/__climbos/sync/retry") {
     sync.retryNow();
     return { status: 200, body: { state: sync.current } };
@@ -587,6 +602,12 @@ async function start(): Promise<void> {
   `);
   pending = (await pg.db.query<{ n: number }>("select count(*)::int as n from climbos_local.outbox where rejected_reason is null")).rows[0]!.n;
   schema = await loadSchema(pg.db);
+  localModels = new LocalModelsService({
+    shell,
+    dataDir: DATA_DIR,
+    query: (text, params) => pg!.db.query(text, params) as Promise<{ rows: Record<string, unknown>[] }>,
+    log: (m) => process.stderr.write(`[models] ${m}\n`),
+  });
   const keys = localKeys();
   auth = await LocalAuth.open(pg, join(DATA_DIR, "auth-key.json"), "climbos-local");
   const storage = new LocalStorage(join(DATA_DIR, "storage"), keys.storageSecret);

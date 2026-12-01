@@ -35,7 +35,8 @@ export type PeopleOutcome = {
   read: { url: string; gliner: boolean; qwen: boolean; nameLike: number; rules: number }[];
 };
 
-const key = (name: string) =>
+/** A person's name for matching (no accents, case or punctuation). */
+export const personKey = (name: string) =>
   name
     .normalize("NFKD")
     .replace(/\p{M}/gu, "")
@@ -66,11 +67,11 @@ export function nameLikeCount(html: string): number {
   const names = new Set<string>();
   for (const h of t.headings) {
     const n = h.length <= 60 ? looksLikeName(h) : null;
-    if (n) names.add(key(n));
+    if (n) names.add(personKey(n));
   }
   for (const l of t.lines) {
     const n = l.length <= 40 ? looksLikeName(l) : null;
-    if (n) names.add(key(n));
+    if (n) names.add(personKey(n));
   }
   return names.size;
 }
@@ -147,10 +148,10 @@ export async function findPeopleWithModels(models: LocalModels, pages: PagePeopl
   const spanThreshold = opts.spanThreshold ?? 0.4;
   const personThreshold = opts.personThreshold ?? 0.5;
   const llmMaxChars = opts.llmMaxChars ?? 7000;
-  const known = new Set(rules.map((p) => key(p.name)));
-  const knownEnds = new Set(rules.map((p) => ends(key(p.name))));
-  const company = opts.companyName ? key(opts.companyName) : "";
-  const roleless = new Map(rules.filter((p) => !p.role).map((p) => [key(p.name), p]));
+  const known = new Set(rules.map((p) => personKey(p.name)));
+  const knownEnds = new Set(rules.map((p) => ends(personKey(p.name))));
+  const company = opts.companyName ? personKey(opts.companyName) : "";
+  const roleless = new Map(rules.filter((p) => !p.role).map((p) => [personKey(p.name), p]));
   const out: PeopleOutcome = { added: [], roles: new Map(), read: [] };
   if (!models.has.entities && !(opts.useLlm && models.has.llm)) return out;
 
@@ -162,7 +163,7 @@ export async function findPeopleWithModels(models: LocalModels, pages: PagePeopl
     if (onPage >= nameLike) continue;
     const text = joinedText(pageText(page.html), 30_000);
     if (!text) continue;
-    const textKey = key(text);
+    const textKey = personKey(text);
     const read = { url: page.url, gliner: false, qwen: false, nameLike, rules: onPage };
     out.read.push(read);
     let found = 0;
@@ -170,8 +171,8 @@ export async function findPeopleWithModels(models: LocalModels, pages: PagePeopl
       // On about pages (and in running text anywhere) a name without a title is usually someone mentioned, not staff.
       if (!rawTitle?.trim() && kind === "about") return;
       const name = looksLikeName(rawName);
-      if (!name || !textKey.includes(key(name)) || titleInName(name)) return;
-      const k = key(name);
+      if (!name || !textKey.includes(personKey(name)) || titleInName(name)) return;
+      const k = personKey(name);
       if (company && (k === company || k.includes(company) || company.includes(k))) return;
       const role = rawTitle?.replace(/\s+/g, " ").trim().slice(0, 120) || null;
       if (known.has(k) || knownEnds.has(ends(k))) {

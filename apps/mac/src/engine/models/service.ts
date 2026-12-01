@@ -1,0 +1,367 @@
+import { existsSync, mkdirSync, statSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
+import { pathToFileURL } from "node:url";
+import type { StepLog, WebsiteFacts } from "@climbos/leads";
+import {
+  companySummary,
+  contactSeniority,
+  findPeopleWithModels,
+  IndustryClassifier,
+  industryQuery,
+  joinedText,
+  LOCAL_MODELS_SETTING,
+  modelBytes,
+  modelFilePath,
+  modelFileUrl,
+  MODELS,
+  MODELS_BASE_URL,
+  modelsForTier,
+  MODEL_STEPS,
+  pageText,
+  parseSwitches,
+  personKey,
+  SignalClassifier,
+  TitleClassifier,
+  type Entity,
+  type LocalModels,
+  type ModelEntry,
+  type ModelStep,
+  type ModelSwitches,
+  type ModelTier,
+  type SignalKind,
+} from "@climbos/leads/models";
+import type { ShellClient } from "../shell";
+
+// The local AI models in the Mac app (docs/mac-architecture-plan.md 2b).
+//
+// The engine owns the manifest, the data folder's models/ and which step runs;
+// the Rust shell (src-tauri/src/models/) downloads files and runs them. Models
+// download on first use (an Owner or Admin starts it in Admin › Settings), from
+// updates.climbos.app/models/<name>/<sha256>/<file> or CLIMBOS_MODELS_URL (a
+// local folder or file:// for testing). Enrichment calls refineFacts() after it
+// reads a website; every step checks its switch, this Mac's tier and whether
+// the Mac can spare the work (not on battery below 20%, not under memory
+// pressure), and runs at most two companies at a time.
+
+export type Query = (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
+
+type Status = {
+  tier: ModelTier;
+  totalMemory: number;
+  memoryPressure: "normal" | "warning" | "critical";
+  onBattery: boolean;
+  batteryPercent: number | null;
+  loaded: { kind: string }[];
+};
+
+export type Install = { name: string; received: number; total: number; startedAt: number; file: string; error?: string };
+
+export type ModelsView = {
+  tier: ModelTier;
+  totalMemory: number;
+  paused: string | null;
+  installing: Install | null;
+  source: string;
+  models: { name: string; label: string; purpose: string; licence: string; bytes: number; installed: boolean; forThisMac: boolean; memory: number; source: string }[];
+  steps: { step: ModelStep; label: string; description: string; on: boolean; ready: boolean }[];
+  usedBytes: number;
+};
+
+/** Where models download from: CLIMBOS_MODELS_URL (https, http on this computer, file://, or a folder path), else updates.climbos.app. */
+export function modelsBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
+  const v = env.CLIMBOS_MODELS_URL?.trim();
+  if (!v) return MODELS_BASE_URL;
+  if (/^(https?|file):\/\//i.test(v)) return v.replace(/\/+$/, "");
+  if (isAbsolute(v)) return pathToFileURL(v).href.replace(/\/+$/, "");
+  return MODELS_BASE_URL;
+}
+
+export class LocalModelsService {
+  private status: { at: number; value: Status | null } = { at: 0, value: null };
+  private switchesCache: { at: number; value: ModelSwitches | null } = { at: 0, value: null };
+  private installing: Install | null = null;
+  private lastError: string | null = null;
+  private active = 0;
+  private waiters: (() => void)[] = [];
+  private titles: TitleClassifier | null = null;
+  private industries: IndustryClassifier | null = null;
+  private signals: SignalClassifier | null = null;
+  readonly baseUrl: string;
+
+  constructor(private opts: { shell: ShellClient; dataDir: string; query: Query; env?: NodeJS.ProcessEnv; log?: (m: string) => void; maxConcurrent?: number }) {
+    this.baseUrl = modelsBaseUrl(opts.env);
+    opts.shell.on("models.progress", (e) => {
+      if (this.installing && e.dest === this.installing.file) {
+        this.installing.received = this.installedBefore + Number(e.received ?? 0);
+      }
+    });
+  }
+
+  private installedBefore = 0;
+
+  private path(m: ModelEntry, file: ModelEntry["files"][number]): string {
+    return join(this.opts.dataDir, modelFilePath(m, file));
+  }
+
+  /** Every file there at its manifest size (the checksum was checked when it downloaded). */
+  installed(m: ModelEntry): boolean {
+    return m.files.every((f) => {
+      try {
+        return statSync(this.path(m, f)).size === f.size;
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  async readStatus(maxAgeMs = 30_000): Promise<Status | null> {
+    if (!this.opts.shell.available) return null;
+    if (this.status.value && Date.now() - this.status.at < maxAgeMs) return this.status.value;
+    try {
+      this.status = { at: Date.now(), value: await this.opts.shell.request<Status>("models.status", {}, 10_000) };
+    } catch (e) {
+      this.opts.log?.(`models.status failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    return this.status.value;
+  }
+
+  async tier(): Promise<ModelTier> {
+    return (await this.readStatus())?.tier ?? "8gb";
+  }
+
+  /** Why model work is paused right now, or null when the Mac can spare it. */
+  async pausedBecause(): Promise<string | null> {
+    const s = await this.readStatus();
+    if (!s) return "The models run in the climbOS app only.";
+    if (s.onBattery && s.batteryPercent !== null && s.batteryPercent < 20) return `On battery at ${s.batteryPercent}%: model work waits for power.`;
+    if (s.memoryPressure !== "normal") return "The Mac is short of memory: model work waits.";
+    return null;
+  }
+
+  async switches(): Promise<ModelSwitches> {
+    if (this.switchesCache.value && Date.now() - this.switchesCache.at < 30_000) return this.switchesCache.value;
+    let value: unknown = null;
+    try {
+      value = (await this.opts.query("select value from public.platform_settings where key = $1", [LOCAL_MODELS_SETTING])).rows[0]?.value ?? null;
+    } catch {
+      // No settings table yet: the defaults.
+    }
+    this.switchesCache = { at: Date.now(), value: parseSwitches(value) };
+    return this.switchesCache.value!;
+  }
+
+  async setSwitches(change: Partial<ModelSwitches>): Promise<ModelSwitches> {
+    const next = { ...(await this.switches()) };
+    for (const s of MODEL_STEPS) if (typeof change[s.step] === "boolean") next[s.step] = change[s.step]!;
+    await this.opts.query(
+      `insert into public.platform_settings (key, value) values ($1, $2::jsonb)
+       on conflict (key) do update set value = excluded.value, updated_at = now()`,
+      [LOCAL_MODELS_SETTING, JSON.stringify(next)],
+    );
+    this.switchesCache = { at: Date.now(), value: next };
+    return next;
+  }
+
+  private forTier(tier: ModelTier) {
+    return new Set(modelsForTier(tier).map((m) => m.name));
+  }
+
+  async view(): Promise<ModelsView> {
+    const s = await this.readStatus(5_000);
+    const tier = s?.tier ?? "8gb";
+    const mine = this.forTier(tier);
+    const sw = await this.switches();
+    const has = this.has(tier);
+    const models = MODELS.map((m) => ({ name: m.name, label: m.label, purpose: m.purpose, licence: m.licence, bytes: modelBytes(m), installed: this.installed(m), forThisMac: mine.has(m.name), memory: m.memory, source: m.source }));
+    return {
+      tier,
+      totalMemory: s?.totalMemory ?? 0,
+      paused: await this.pausedBecause(),
+      installing: this.installing ? { ...this.installing } : this.lastError ? { name: "", received: 0, total: 0, startedAt: 0, file: "", error: this.lastError } : null,
+      source: this.baseUrl.startsWith("file:") ? "a folder on this Mac" : new URL(this.baseUrl).host,
+      models,
+      steps: MODEL_STEPS.map((st) => ({ step: st.step, label: st.label, description: st.description, on: sw[st.step], ready: st.needs.every((n) => has[n]) })),
+      usedBytes: models.filter((m) => m.installed).reduce((n, m) => n + m.bytes, 0),
+    };
+  }
+
+  /** Downloads a model in the background (one at a time); progress shows in view().installing. */
+  install(name: string): void {
+    const m = MODELS.find((x) => x.name === name);
+    if (!m) throw new Error("No such model.");
+    if (this.installing) throw new Error(`${this.installing.name} is downloading; wait for it to finish.`);
+    if (!this.opts.shell.available) throw new Error("Models download in the climbOS app only.");
+    this.lastError = null;
+    const total = modelBytes(m);
+    this.installing = { name, received: 0, total, startedAt: Date.now(), file: "" };
+    void (async () => {
+      try {
+        mkdirSync(join(this.opts.dataDir, "models"), { recursive: true });
+        this.installedBefore = 0;
+        for (const f of m.files) {
+          const dest = this.path(m, f);
+          this.installing!.file = dest;
+          await this.opts.shell.request("models.install", { url: modelFileUrl(this.baseUrl, m, f), sha256: f.sha256, size: f.size, dest }, 6 * 3600_000);
+          this.installedBefore += f.size;
+          this.installing!.received = this.installedBefore;
+        }
+        this.opts.log?.(`installed ${name}`);
+      } catch (e) {
+        this.lastError = `${m.label}: ${e instanceof Error ? e.message : String(e)}`;
+        this.opts.log?.(`install ${name} failed: ${this.lastError}`);
+      } finally {
+        this.installing = null;
+      }
+    })();
+  }
+
+  async cancel(): Promise<void> {
+    if (this.installing?.file) await this.opts.shell.request("models.cancel", { dest: this.installing.file }, 10_000);
+  }
+
+  async remove(name: string): Promise<number> {
+    const m = MODELS.find((x) => x.name === name);
+    if (!m) throw new Error("No such model.");
+    if (this.installing?.name === name) throw new Error("It's downloading; stop the download first.");
+    await this.opts.shell.request("models.unload", {}, 10_000).catch(() => undefined);
+    const r = await this.opts.shell.request<{ freed: number }>("models.remove", { path: join(this.opts.dataDir, "models", m.name) }, 60_000);
+    if (m.kind === "embed") [this.titles, this.industries, this.signals] = [null, null, null];
+    return r.freed;
+  }
+
+  private has(tier: ModelTier) {
+    const mine = modelsForTier(tier);
+    const ok = (kind: ModelEntry["kind"]) => mine.some((m) => m.kind === kind && this.installed(m));
+    return { embed: ok("embed"), entities: ok("entities"), llm: ok("llm") };
+  }
+
+  /** The models as the enrichment steps use them, through the shell. */
+  async models(): Promise<LocalModels> {
+    const tier = await this.tier();
+    const mine = modelsForTier(tier);
+    const file = (kind: ModelEntry["kind"], name: string) => {
+      const m = mine.find((x) => x.kind === kind && this.installed(x));
+      const f = m?.files.find((x) => x.path === name);
+      return m && f ? this.path(m, f) : null;
+    };
+    const shell = this.opts.shell;
+    const e5 = { onnx: file("embed", "model.onnx"), tokenizer: file("embed", "tokenizer.json") };
+    const gl = { onnx: file("entities", "model.onnx"), tokenizer: file("entities", "tokenizer.json") };
+    const gguf = file("llm", "model.gguf");
+    return {
+      has: { embed: Boolean(e5.onnx && e5.tokenizer), entities: Boolean(gl.onnx && gl.tokenizer), llm: Boolean(gguf) },
+      async embed(texts) {
+        const out: number[][] = [];
+        for (let i = 0; i < texts.length; i += 256) out.push(...(await shell.request<{ vectors: number[][] }>("models.embed", { ...e5, texts: texts.slice(i, i + 256), maxTokens: 256 }, 120_000)).vectors);
+        return out;
+      },
+      async extractEntities(text, labels, threshold = 0.5) {
+        return (await shell.request<{ entities: Entity[] }>("models.extract_entities", { ...gl, text, labels, threshold }, 180_000)).entities;
+      },
+      async generateJson<T>(prompt: string, schema: Record<string, unknown>, o: { system?: string; maxTokens?: number } = {}) {
+        if (!gguf) return null;
+        try {
+          return (await shell.request<{ json: T }>("models.generate_json", { gguf, prompt, schema, ...o, ctx: 4096 }, 300_000)).json;
+        } catch {
+          return null;
+        }
+      },
+    };
+  }
+
+  private async slot<T>(run: () => Promise<T>): Promise<T> {
+    const max = this.opts.maxConcurrent ?? 2;
+    if (this.active >= max) await new Promise<void>((r) => this.waiters.push(r));
+    this.active++;
+    try {
+      return await run();
+    } finally {
+      this.active--;
+      this.waiters.shift()?.();
+    }
+  }
+
+  /** The enrichment hook (enrichCompanyPeople's refineFacts): the switched-on steps for one company's website. */
+  refineFacts = async (facts: WebsiteFacts, company: { name: string | null }): Promise<StepLog[]> => {
+    const sw = await this.switches();
+    const wanted = (["people", "titles", "industry", "summaries"] as const).filter((s) => sw[s]);
+    if (!wanted.length) return [];
+    const t0 = Date.now();
+    const paused = await this.pausedBecause();
+    if (paused) return [{ source: "local_models", ok: false, fields: [], confidence: null, costCredits: 0, ms: 0, note: `Skipped: ${paused}` }];
+    return this.slot(async () => {
+      const models = await this.models();
+      const log: StepLog[] = [];
+      const step = async (source: string, run: () => Promise<{ fields: string[]; note: string; confidence: number | null }>) => {
+        const t = Date.now();
+        try {
+          const r = await run();
+          log.push({ source, ok: true, costCredits: 0, ms: Date.now() - t, ...r });
+        } catch (e) {
+          log.push({ source, ok: false, fields: [], confidence: null, costCredits: 0, ms: Date.now() - t, error: e instanceof Error ? e.message.slice(0, 300) : String(e) });
+        }
+      };
+      const pages = facts.pages ?? [];
+      if (sw.people && (models.has.entities || models.has.llm)) {
+        await step("local_people", async () => {
+          const out = await findPeopleWithModels(models, pages, facts.people, { useLlm: models.has.llm, companyName: company.name });
+          for (const p of out.added) facts.people.push({ name: p.name, role: p.role, foundOn: p.foundOn, email: null, linkedin: null, source: p.source as "gliner" | "qwen", confidence: p.confidence });
+          for (const p of facts.people) {
+            const r = !p.role ? out.roles.get(personKey(p.name)) : null;
+            if (r) p.role = r.role;
+          }
+          const by = (s: string) => out.added.filter((p) => p.source === s).length;
+          return { fields: out.added.length ? ["people"] : [], confidence: out.added.length ? 0.7 : null, note: `${out.added.length} more people (GLiNER ${by("gliner")}, Qwen ${by("qwen")}) from ${out.read.length} thin pages.` };
+        });
+      }
+      if (sw.titles && models.has.embed) {
+        await step("local_titles", async () => {
+          this.titles ??= new TitleClassifier(models);
+          const people = facts.people.filter((p) => p.role?.trim());
+          const verdicts = await this.titles.classify(people.map((p) => p.role!));
+          let placed = 0;
+          verdicts.forEach((v, i) => {
+            if (v.source !== "e5") return;
+            placed++;
+            people[i]!.department = v.department;
+            people[i]!.titleConfidence = v.score;
+            people[i]!.seniority = contactSeniority(v.seniority);
+          });
+          return { fields: placed ? ["titles"] : [], confidence: placed ? 0.7 : null, note: `${placed} of ${people.length} titles placed by the nearest known title.` };
+        });
+      }
+      const home = pages[0];
+      const about = pages.find((p) => /about|company|who-we-are|ueber|uber/i.test(new URL(p.url).pathname)) ?? home;
+      const text = about ? joinedText(pageText(about.html), 1500) : "";
+      if (sw.industry && models.has.embed) {
+        await step("local_industry", async () => {
+          this.industries ??= new IndustryClassifier(models);
+          const top = await this.industries.top(industryQuery({ title: facts.title, description: facts.description, text }), 3);
+          facts.model = { ...facts.model, industries: top };
+          return { fields: top.length ? ["industry"] : [], confidence: top[0]?.score ?? null, note: top.map((t) => `${t.name} ${t.score}`).join(", ") || "No text to judge." };
+        });
+      }
+      if (sw.summaries && models.has.llm) {
+        await step("local_summary", async () => {
+          const s = await companySummary(models, { name: company.name ?? facts.title ?? "", title: facts.title, description: facts.description, text });
+          if (s) facts.model = { ...facts.model, summary: s, summarySource: (await this.tier()) === "24gb" ? "qwen3-4b" : "qwen3-1.7b" };
+          return { fields: s ? ["summary"] : [], confidence: s ? 0.6 : null, note: s ?? "Not enough text for a summary." };
+        });
+      }
+      log.unshift({ source: "local_models", ok: true, fields: [], confidence: null, costCredits: 0, ms: Date.now() - t0, note: `Local models: ${wanted.join(", ")}.` });
+      return log;
+    });
+  };
+
+  /** News headlines by meaning, for the signals the rules can't place (null where neither can). */
+  classifyHeadlines = async (headlines: string[]): Promise<(SignalKind | null)[]> => {
+    if (!headlines.length || !(await this.switches()).signals || (await this.pausedBecause())) return headlines.map(() => null);
+    const models = await this.models();
+    if (!models.has.embed) return headlines.map(() => null);
+    this.signals ??= new SignalClassifier(models);
+    return (await this.signals.classify(headlines)).map((v) => v.kind);
+  };
+}
+
+/** True when a models folder exists in the data folder (for tests and the status line). */
+export const hasModelsFolder = (dataDir: string) => existsSync(join(dataDir, "models"));
