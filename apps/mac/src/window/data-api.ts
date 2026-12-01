@@ -5,8 +5,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { shell } from "./shell";
 
 // The data layer for the app's own pages (stage 4): Supabase calls from
-// client.ts arrive through the shell's data_request (which checks they come
-// from one of the app's bundled pages, and says which window) and are
+// client.ts arrive through the shell's data_request, and the desktop bundle's
+// through its climbos:// protocol (app_scheme.rs, stage 5); the shell checks
+// they come from one of the app's own pages, says which window, and they are
 // answered here by the gateway, as the signed-in person, so row-level
 // security applies per call. A page may ask for the service role only from
 // the main window (server code moving to the client in stage 4 that used
@@ -35,7 +36,8 @@ export function serveDataApi(gateway: () => Gateway | null, person: () => Caller
       try {
         const g = gateway();
         if (!g) throw new Error("climbOS is still starting.");
-        const meta = JSON.parse(decodeURIComponent(e.request)) as DataMeta;
+        // client.ts sends the meta URI-encoded (an invoke header); the shell's climbos:// protocol sends it as JSON.
+        const meta = JSON.parse(e.request.startsWith("{") ? e.request : decodeURIComponent(e.request)) as DataMeta;
         const body = e.body ? fromBase64(e.body) : null;
         const caller = meta.service && e.from === "main" ? service : person();
         const res = await g.handle(new Request(`${LOCAL_SUPABASE_URL}${meta.url}`, { method: meta.method, headers: meta.headers, ...(body?.length ? { body: body as Uint8Array<ArrayBuffer> } : {}) }), caller);

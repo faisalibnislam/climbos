@@ -59,23 +59,31 @@ export function inlineScriptHashes(html: string): string[] {
   return out;
 }
 
-/** The window's Content Security Policy for the bundle's pages. */
-export function contentSecurityPolicy(html: string, dsn?: string | null): string {
+/** The scheme the shell serves the bundle on in window mode (src-tauri/src/app_scheme.rs, stage 5 step 1). */
+export const APP_SCHEME_ORIGIN = "climbos://localhost";
+
+/**
+ * The window's Content Security Policy for the bundle's pages. `scheme`: served on climbos:// by the shell (window
+ * mode), where the page also reaches the shell's IPC (window dragging) and the scheme is named besides 'self'.
+ */
+export function contentSecurityPolicy(html: string, dsn?: string | null, opts: { scheme?: boolean } = {}): string {
   const report = reportOrigin(dsn);
+  const self = opts.scheme ? "'self' climbos:" : "'self'";
+  const ipc = opts.scheme ? " ipc: http://ipc.localhost" : "";
   return [
-    "default-src 'self'",
-    `script-src 'self' 'wasm-unsafe-eval' ${inlineScriptHashes(html).join(" ")}`.trim(),
+    `default-src ${self}`,
+    `script-src ${self} 'wasm-unsafe-eval' ${inlineScriptHashes(html).join(" ")}`.trim(),
     // Tailwind and component libraries set style attributes.
-    "style-src 'self' 'unsafe-inline'",
+    `style-src ${self} 'unsafe-inline'`,
     // Company logos and favicons come from the companies' own sites.
-    "img-src 'self' data: blob: https:",
-    "font-src 'self' data:",
-    `connect-src 'self'${report ? ` ${report}` : ""}`,
-    "worker-src 'self' blob:",
-    "frame-src 'self'",
+    `img-src ${self} data: blob: https:`,
+    `font-src ${self} data:`,
+    `connect-src ${self}${ipc}${report ? ` ${report}` : ""}`,
+    `worker-src ${self} blob:`,
+    `frame-src ${self}`,
     "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'self'",
+    `base-uri ${self}`,
+    `form-action ${self}`,
     "frame-ancestors 'none'",
   ].join("; ");
 }
