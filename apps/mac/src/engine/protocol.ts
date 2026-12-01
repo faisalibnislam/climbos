@@ -14,10 +14,15 @@ export type SyncState =
   | { kind: "update_required"; minimum: string }
   | { kind: "signed_out" };
 
-export type LaunchStep = "starting" | "opening_workspace" | "updating_database" | "needs_team" | "joining_team" | "starting_web" | "needs_user" | "ready";
+export type LaunchStep = "starting" | "opening_workspace" | "updating_database" | "needs_signin" | "signing_in" | "joining_team" | "starting_web" | "ready";
 
-/** What launch is doing right now, for the launch screen's bar and details (owner rule: always say what's slow). */
-export type LaunchProgress = { step: LaunchStep; detail?: string; done?: number; total?: number };
+/**
+ * What launch is doing right now, for the launch screen's bar and details
+ * (owner rule: always say what's slow). On the sign-in screen (`needs_signin`),
+ * `notice` says why (signed out, team not set up, an error) and `notInvited`
+ * is the Google email that has no invite.
+ */
+export type LaunchProgress = { step: LaunchStep; detail?: string; done?: number; total?: number; notice?: string; notInvited?: string };
 
 export type LocalUser = { id: string; email: string; name: string };
 
@@ -37,7 +42,11 @@ export type EngineEvent =
   | ({ event: "launch" } & LaunchProgress)
   | { event: "ready"; status: EngineStatus }
   | { event: "sync"; state: SyncState }
-  | { event: "error"; message: string };
+  | { event: "error"; message: string }
+  /** The shell brings the window back to its own page (the sign-in screen), away from the web app. */
+  | { event: "show_launch" }
+  /** The shell brings the climbOS window to the front (after signing in in the browser). */
+  | { event: "focus" };
 
 export type EngineRequest = { id: number; method: string; params?: unknown };
 export type EngineResponse = { id: number; result?: unknown; error?: string };
