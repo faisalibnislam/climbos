@@ -11,6 +11,7 @@ import { createClient } from "@/lib/supabase/server";
 import { personName, type Person } from "@/lib/user-settings";
 import { CompanyNoteForm } from "./company-forms";
 import { TRIGGER_LABEL, sourceLabel, tabHref, type TabProps } from "./company-shared";
+import { BILLING_HIDDEN } from "@/lib/billing-hidden";
 
 type LogRow = { id: number; contact_id: string | null; source: string; ok: boolean; fields: string[]; confidence: number | null; cost_credits: number; paid: boolean; note: string | null; error: string | null };
 type RunRow = { id: string; trigger: string; status: string; cost_credits: number; summary: unknown; error: string | null; started_at: string; enrichment_log: LogRow[] };
@@ -146,7 +147,7 @@ export async function HistoryTab({ slug, workspaceId, c, canEdit, base }: TabPro
                         : (r.error ?? "In progress")}
                     </span>
                     <span className="text-meta text-fg-2">
-                      {r.cost_credits ? `${r.cost_credits} credits` : "Free"}, {(TRIGGER_LABEL[r.trigger] ?? "By hand").toLowerCase()}, {when(r.started_at)}
+                      {BILLING_HIDDEN ? null : <>{r.cost_credits ? `${r.cost_credits} credits` : "Free"}, </>}{(TRIGGER_LABEL[r.trigger] ?? "By hand").toLowerCase()}, {when(r.started_at)}
                     </span>
                   </div>
                   {steps.length ? (
@@ -157,7 +158,7 @@ export async function HistoryTab({ slug, workspaceId, c, canEdit, base }: TabPro
                           {l.contact_id ? <span className="text-fg-2">for {names.get(l.contact_id) ?? "a person"}</span> : null}
                           {l.fields.length ? <span className="text-fg-2">found {l.fields.join(", ")}</span> : null}
                           {l.confidence !== null ? <span className="tnum text-fg-2">{Math.round(Number(l.confidence) * 100)}% sure</span> : null}
-                          {l.paid ? <span className="text-amber">{l.cost_credits} credits</span> : null}
+                          {l.paid && !BILLING_HIDDEN ? <span className="text-amber">{l.cost_credits} credits</span> : null}
                           {l.error ? <span className="text-red">{l.error}</span> : l.note ? <span className="text-fg-2">{l.note}</span> : null}
                         </li>
                       ))}

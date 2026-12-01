@@ -8,6 +8,7 @@ import { saveIntentSettings } from "@/app/intent-actions";
 import { SaveStatus, useAutosave } from "@/components/autosave";
 import { Field, Slider, Switch, inputClass } from "@/components/ui";
 import { KIND_HELP, KIND_LABEL, SIGNAL_KINDS, WATCHABLE_KINDS, type SignalKind } from "@climbos/leads/intent";
+import { BILLING_HIDDEN } from "@/lib/billing-hidden";
 
 export type IntentSettingsValues = {
   /** The weight in force per kind, 0..100. */
@@ -101,7 +102,7 @@ export function IntentSettingsForm({ slug, values, canEdit, canChangeWeights = t
         onCheckedChange={(on) => update({ ...d, aiMatch: on }, true)}
         disabled={!canEdit}
         label="Suggest a likely need with AI"
-        description="For your hottest companies, AI names the offering that fits and cites the evidence. 1 credit each, within a weekly limit."
+        description={`For your hottest companies, AI names the offering that fits and cites the evidence. ${BILLING_HIDDEN ? "Within" : "1 credit each, within"} a weekly limit.`}
       />
     </div>
   );

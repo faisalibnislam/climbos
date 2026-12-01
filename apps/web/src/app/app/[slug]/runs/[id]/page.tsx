@@ -20,6 +20,7 @@ import { OutreachPeople } from "../../approvals/outreach-people";
 import { StatusTag } from "../status-tag";
 import { approvalNote, contentConnectLinks, editorsConnect } from "../content-connect";
 import { AnswerForm, ConnectionInput, CopyButton, FileInput, InputsForm, LiveProgress, RepeatForm, StartForm, UndoForm, type ConnectLink } from "./parts";
+import { BILLING_HIDDEN } from "@/lib/billing-hidden";
 
 export const metadata: Metadata = { title: "Make it happen" };
 
@@ -271,7 +272,7 @@ async function Draft({ slug, run, rec, recipe, ws, canEdit }: { slug: string; ru
         <section className={`${card} flex flex-col gap-3 p-4`}>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-ui tnum">
             <dt className="text-fg-2">Credits</dt>
-            <dd className="text-right">{creditsText(estimate.credits, facts.ownAiKey, estimate.aiCredits)}</dd>
+            <dd className="text-right">{BILLING_HIDDEN ? "Included" : creditsText(estimate.credits, facts.ownAiKey, estimate.aiCredits)}</dd>
             <dt className="text-fg-2">Time</dt>
             <dd className="text-right">{durationText(estimate.seconds)}</dd>
             <dt className="text-fg-2">Balance</dt>

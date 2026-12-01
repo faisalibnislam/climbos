@@ -13,6 +13,7 @@ import { SaveStatus, useAutosave } from "@/components/autosave";
 import { Button, NumberInput, Select, Switch } from "@/components/ui";
 import { DECAY_BUCKET_LABELS, DEFAULT_DECAY, isProfile } from "@climbos/leads/intel";
 import { KIND_LABEL, SIGNAL_KINDS, isSignalKind } from "@/lib/intent";
+import { BILLING_HIDDEN } from "@/lib/billing-hidden";
 
 export type ScoringValues = {
   weights: { fit: number; intent: number; signal: number; timing: number };
@@ -179,7 +180,7 @@ export function ScoringSettingsForm({ slug, values, canAdmin }: { slug: string; 
         disabled={disabled}
         onCheckedChange={(on) => update({ ...v, opportunityAi: on }, true)}
         label="Explain the top opportunities with AI"
-        description="A cloud AI run writes each explanation from the evidence, citing it. 1 credit each, within a weekly limit."
+        description={`A cloud AI run writes each explanation from the evidence, citing it. ${BILLING_HIDDEN ? "Within" : "1 credit each, within"} a weekly limit.`}
       />
     </div>
   );
