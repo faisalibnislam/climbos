@@ -7,6 +7,7 @@ import { useState, useTransition } from "react";
 import { setTenderStatus } from "@/app/intel-actions";
 import { DropdownMenu, MenuItem, buttonClass, toast } from "@/components/ui";
 import { MoreGlyph } from "../toolbar";
+import { useRecheck, type RecheckCompany } from "@/components/manual-run/recheck";
 
 const CHOICES: { status: string; label: string; done: string }[] = [
   { status: "saved", label: "Save", done: "Saved" },
@@ -14,7 +15,9 @@ const CHOICES: { status: string; label: string; done: string }[] = [
   { status: "new", label: "Move back to new", done: "Back to new" },
 ];
 
-export function TenderRowMenu({ slug, id, status, title }: { slug: string; id: string; status: string; title: string }) {
+export function TenderRowMenu({ slug, id, status, title, company, canPay = false }: { slug: string; id: string; status: string; title: string; company?: RecheckCompany | null; canPay?: boolean }) {
+  // Re-check the company behind the row (Check buying intent).
+  const recheck = useRecheck(slug, company, canPay);
   const router = useRouter();
   const [now, setNow] = useState(status);
   const [pending, start] = useTransition();
@@ -33,6 +36,7 @@ export function TenderRowMenu({ slug, id, status, title }: { slug: string; id: s
     });
   };
   return (
+    <>
     <DropdownMenu
       align="end"
       trigger={
@@ -46,6 +50,9 @@ export function TenderRowMenu({ slug, id, status, title }: { slug: string; id: s
           {c.label}
         </MenuItem>
       ))}
+      {recheck.item}
     </DropdownMenu>
+    {recheck.dialog}
+    </>
   );
 }

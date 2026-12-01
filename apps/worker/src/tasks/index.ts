@@ -40,6 +40,7 @@ import { makeDigitalEstimates, type DigitalEstimatesDeps } from "./digital-estim
 import { trackSourceRun } from "./source-runs";
 import { makeNewsWatch } from "./news-watch";
 import { makeJobBoardWatch } from "./job-board-watch";
+import { makeEnrichNow, makeIntentCheckNow, type ManualRunDeps } from "./manual-run";
 
 export type TaskDeps = {
   db: Database;
@@ -86,6 +87,8 @@ export type TaskDeps = {
   digitalEstimates?: Omit<DigitalEstimatesDeps, "db">;
   /** Topic groups and look-alikes: the Mac's e5, its neighbour search and Qwen names (nothing elsewhere). */
   topics?: Omit<TopicsDeps, "db">;
+  /** Manual Enrich and Check buying intent runs (enrich_now, intent_check_now): overrides for tests; the rest comes from enrich, watch, intentWatch and intel above. */
+  manual?: Partial<Omit<ManualRunDeps, "db" | "enrich">>;
 };
 
 type Handler = (payload: unknown, ctx: JobContext) => Promise<void>;
@@ -151,6 +154,8 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
       },
     }),
     playbook_schedules: makePlaybookSchedules({ db }),
+    enrich_now: makeEnrichNow({ db, enrich: deps.enrich ?? enrichDepsFromEnv(), watch: deps.watch, intel: deps.intel, intentWatch: deps.intentWatch ?? intentWatchDepsFromEnv(), ...deps.manual }),
+    intent_check_now: makeIntentCheckNow({ db, enrich: deps.enrich ?? enrichDepsFromEnv(), watch: deps.watch, intel: deps.intel, intentWatch: deps.intentWatch ?? intentWatchDepsFromEnv(), ...deps.manual }),
     directory_enrich: makeDirectoryEnrich({ db, ...(deps.directory?.enrich ?? directoryEnrichDepsFromEnv()) }),
     ...makeOutreachTasks(db, deps.outreach ?? outreachDepsFromEnv(db)),
   };

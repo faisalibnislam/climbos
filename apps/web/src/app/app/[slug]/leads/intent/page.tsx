@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { RecheckCompanyButton } from "@/components/manual-run/recheck";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { BANDS, TRENDS } from "@climbos/leads/intel";
@@ -208,6 +209,7 @@ async function IntentContent({ params, searchParams }: { params: Params; searchP
           columns={columns}
           rows={rows}
           rowKey={(r) => r.company_id}
+          actions={canEdit ? (r) => <RecheckCompanyButton slug={slug} company={{ id: r.company_id, name: r.name }} canPay={ws.role === "owner"} /> : undefined}
           count={total ? `${n(total)} ${total === 1 ? "company" : "companies"}` : undefined}
           empty={
             page > 1 ? (

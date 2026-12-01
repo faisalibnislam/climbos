@@ -9,6 +9,10 @@ import { createFakeDirectoryClient, samplePeople, type FakeDirectory, type FakeP
 import { makeFakeJob } from "./job-view";
 import { PeopleSearch } from "./people-search";
 
+// Enrich (the manual run dialog) is a server action; these tests don't start runs.
+vi.mock("@/app/manual-run-actions", () => ({ startManualRun: async () => ({ error: "not in tests" }), cancelManualRun: async () => ({}) }));
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
+
 beforeAll(() => {
   // jsdom lacks a few browser APIs the popups use for positioning and animation.
   globalThis.ResizeObserver ??= class {

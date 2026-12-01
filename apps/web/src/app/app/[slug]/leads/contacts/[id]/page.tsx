@@ -3,6 +3,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { DetailsList, PageBody, PageHeader, Pill, Section, Tooltip } from "@/components/ui";
+import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
+import { lastRunLine } from "@/lib/manual-run";
 import { must, mustRows } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -32,7 +34,7 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
   const [personRes, signalsRes] = await Promise.all([
     supabase
       .from("contacts")
-      .select("id, full_name, role, email, email_status, email_check, phone, linkedin_url, enrichment, consent, consent_source, company_id, intent_score, intent_reasons, companies(name)")
+      .select("id, full_name, role, email, email_status, email_check, phone, linkedin_url, enrichment, consent, consent_source, company_id, intent_score, intent_reasons, enriched_at, companies(name, intent_checked_at)")
       .eq("workspace_id", ws.id)
       .eq("id", id)
       .maybeSingle(),
@@ -41,7 +43,7 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
   const p = must(personRes, "the person");
   if (!p) notFound();
   const signals = mustRows(signalsRes, "the person's signals") as EvidenceSignal[];
-  const company = p.companies as unknown as { name: string } | null;
+  const company = p.companies as unknown as { name: string; intent_checked_at: string | null } | null;
   const badge = p.email ? emailBadge(p.email_status, p.email_check) : null;
   const name = p.full_name || p.email || "Unnamed";
   // erase_contact allows owners and editors (can_edit_workspace); viewers see no erase action.
@@ -58,8 +60,16 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
         ]}
         title={name}
         tags={p.intent_score !== null ? <IntentBadge score={p.intent_score} reasons={p.intent_reasons} /> : null}
-        description={p.role ?? undefined}
-        actions={canErase ? <ErasePersonButton slug={slug} id={p.id} name={name} /> : null}
+        description={[p.role, lastRunLine(p.enriched_at, company?.intent_checked_at)].filter(Boolean).join(" · ")}
+        actions={
+          canErase ? (
+            <>
+              {/* Enrich this person (verify their email, look up a missing one with the paid tick); intent is their company's. */}
+              <ManualRunButtons slug={slug} target={{ contact_ids: [p.id] }} what={name} count={1} canPay={ws.role === "owner"} enrichedAt={p.enriched_at} kinds={p.company_id ? ["enrich", "intent"] : ["enrich"]} />
+              <ErasePersonButton slug={slug} id={p.id} name={name} />
+            </>
+          ) : null
+        }
       />
       <PageBody>
         <div className="grid gap-section lg:grid-cols-[minmax(0,1fr)_320px]">

@@ -13,6 +13,7 @@ Sections:
 7. Keys and environment variables.
 8. Data sources.
 9. Technology: detection, versions, filters, gaps and infrastructure.
+10. Manual runs: Enrich / Re-enrich and Check buying intent.
 
 ## 1. Evidence
 
@@ -238,6 +239,8 @@ Roles are team-wide: Owner, Admin, Member.
 | Hunter monthly cap | Admin › Data sources | `platform_settings.hunter_monthly_cap_credits` | 50 | Owner, Admin |
 | Daily mention searches per workspace | Admin › Data sources | `lead_settings.mention_searches_daily_cap` | 25 | Owner, Admin |
 | Local AI steps "Signal topics by meaning", "Opportunity problems by Qwen" | Admin › Settings › Local AI models | platform setting `local_models` | On, off | Owner, Admin |
+| Run Enrich or Check buying intent (free sources) | Lists and records (section 10) | `job_requests` | | Anyone who can edit |
+| Include paid lookups in a manual run | The run's dialog (section 10) | `job_requests.payload.include_paid` | Off | Owner, Admin |
 
 The database enforces each "Owner, Admin" row: a guard trigger on `intent_settings` and checks in the save functions refuse Members. "Anyone who can edit" means any team member in a workspace that isn't suspended.
 
@@ -323,3 +326,72 @@ After a read (`apps/worker/src/tech-gaps.ts`), each missing category and each ou
 ### Infrastructure (company page › Infrastructure)
 
 From the home page the weekly watch already reads (address after redirects, headers, the redirect chain), one TLS handshake on port 443 (the certificate is read even when it doesn't verify; nothing is sent), one HEAD request to `http://` (skipped when the chain began there), and subdomains from the stored crt.sh, DNS (MX and SPF hosts) and Wayback readings plus the certificate's names. Public addresses only, ClimbosBot's user agent, robots.txt and the site's crawl delay respected. Saved in `company_infra`; Check now queues the `infra_check` job. Signals (`tool_change`): a certificate expiring within 21 days or expired, no working HTTPS (once a month at most), a CDN change (keyed like a tool replacement, so recorded once). TypeScript only (`packages/leads/src/infra.ts`).
+
+## 10. Manual runs
+
+"Enrich / Re-enrich" and "Check buying intent" run on chosen records whenever someone asks, beside the scheduled watches. Job kinds `enrich_now` and `intent_check_now` (`apps/worker/src/tasks/manual-run.ts`, both runtimes), and `directory_enrich_now` for Directory people in Find (`apps/mac/src/engine/directory/enrich-now.ts`, Mac only, through the Directory's own kind helper). The shared rules (parts, freshness, the estimate, the sentences) are `packages/leads/src/manual-run.ts`. Migration `20261213100000_manual_runs.sql`.
+
+### Where
+
+| Place | Enrich | Check buying intent | Targets |
+|---|---|---|---|
+| Company page header (subtitle "Enriched … · Intent checked …") | Enrich / Re-enrich | Yes | The company |
+| Person page header (same line) | Enrich / Re-enrich | Their company | The person |
+| Leads › Companies bulk bar | Yes | Yes | Ticked rows (up to 150) or all matching the filters (up to 5,000) |
+| Leads › People selection bar | Yes | Their companies | Ticked people (up to 150) |
+| Leads › Opportunities selection bar | Yes | Yes | The companies behind ticked or all matching opportunities |
+| Leads › Lists, each list | Yes | Yes | Every company on the list (saved filters resolved at run time) |
+| Leads › Signals and Tenders row menus, Leads › Intent rows | | Yes | The company behind the row |
+| Find: person sheet and bulk bar | Enrich (the Directory record) | | Ticked people or all matching the search |
+
+Runs on more than 10 records go to the background: the dialog says so, and the Manual runs panel at the top of Leads lists the last six hours' runs with the bar, what's happening and what's slow, Cancel, and each run's summary.
+
+### What each part does, and when it's fresh
+
+Free and local sources always run. Paid parts run only with "Include paid lookups".
+
+| Part | Sources | Fresh for | Paid |
+|---|---|---|---|
+| Read the website (people, emails by pattern, tech, hiring, registries) | The enrichment pipeline | 7 days (`companies.enriched_at`) | Web searches (LinkedIn, a missing website): up to 8 a company |
+| Verify emails | Syntax, mail servers, Reacher | 30 days (`contacts.email_checked_at`) | |
+| Look up missing emails | Hunter, Tomba, Snov.io, People Data Labs (waterfall) | 30 days since the last lookup | Each provider once a person at most |
+| Company profile | People Data Labs, kept as a `firmographics` public fact | 90 days (the fact's freshness, shared by every workspace) | 1 a company |
+| Match other Directory records (Find) | Phone, LinkedIn, name and company, name and postcode keys | Always (local) | |
+| Find the LinkedIn profile (Find) | Web search | Kept once found | 1 a person |
+| Website, hiring and tech changes | The weekly site watch, for one company | 3 days (`signals_checked_at`) | |
+| Registers and filings | SEC, Companies House, NPI, national registers, filed financials | 6 days (each detector's `company_intent_checks`) | |
+| DNS, feeds, archive and code | DNS, feeds, Wayback, crt.sh, government awards, GitHub, Hacker News, team page, compliance | 6 days | |
+| News | GDELT; the paid news search only with the tick | 1 day | 1 search a company |
+| Certificate and hosting | Home page, TLS, HTTP redirect | 14 days (`company_infra.checked_at`) | |
+| Reddit and LinkedIn mentions | Web search | 7 days | 4 searches a company |
+| Website visits | Stored visits turned into signals again | Always (local) | |
+| Rescore, then the AI explanation | Scores and opportunities for these companies; the cloud AI rewrites an opportunity's explanation only when the run found new evidence for it, within the weekly cap (`opportunity_weekly_cap`) | Always | |
+
+A part still fresh is skipped and the summary says so ("Email verified 4 days ago, skipped"). "Force everything" runs them anyway. BetterContact and Hunter's verifier are not used by manual runs.
+
+### The estimate and the budget
+
+Opening the dialog queues a dry run on its own queue (it never waits behind a bulk run): what's fresh, and the paid calls the tick would add by provider, an upper bound. Against what each provider has left this month:
+
+- Hunter (and any provider the relay's ledger knows): the team budget in the relay (`budget_status`); without it, the monthly cap minus this month's synced spend (`intel_provider_spend`).
+- Tomba, Snov.io, People Data Labs: the monthly cap minus this month's spend.
+- Web search: the workspace's monthly searches (`web_search_monthly_cap`; cached answers are free).
+
+A run whose estimate doesn't fit is refused before anything is read, with a message naming each provider. A run that starts never makes more paid calls than it estimated (`CallAllowance`; a web search counts only when a provider is actually asked), and each paid call still reserves from the team budget and the provider's own cap as before.
+
+### Who
+
+Everyone on the team (Owner, Admin, Member) may run free sources in a workspace they can edit (`start_manual_run`, as `enqueue_job` checks). Only an Owner or Admin may include paid lookups: they are the people who may turn paid lookups and caps on (Leads › Settings, Admin › Data sources), so a Member can't spend the team's credits by another route. `start_manual_run` refuses a Member's tick, and the worker checks the requester's role again (a run queued around the check runs free sources only and says why). The person who started a run, or an Owner or Admin, may cancel it (`cancel_job_request`).
+
+### Behaviour
+
+- Chunks of 25 records, three at a time with one crawler per domain; progress about once a second with what is slow ("read the website is the slow part").
+- Cancel stops before the next chunk and keeps what was done; a queued run ends at once.
+- While this Mac's background work is paused in Admin › Devices (its own switch or the team's), the run waits and says why (`apps/worker/src/run-gate.ts`, set by the engine's local compute).
+- Idempotent: a retry skips what's fresh now, and the summary so far is saved every 15 seconds.
+- Results: per record, what was updated, what was skipped as fresh, what was left out as paid, and what failed and why; the first 1,000 records are kept on the request.
+- Directory people: findings are change rows (`directory_changes`, synced to the team) folded into the merged records; nobody is added to leads.
+
+### Measured
+
+500 companies (1,500 people), "all matching", free sources only, every network call stubbed, PGlite in Node (`tests/manual-runs-perf.test.ts`): Enrich 1.7 s (3.4 ms a company), the same run again with everything fresh 0.5 s, Check buying intent 0.4 s (0.8 ms a company); heap growth at most about 30 MB, result 190-280 KB. Real runs are bounded by the websites, mail servers and providers, not by climbOS.

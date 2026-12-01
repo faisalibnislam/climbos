@@ -446,7 +446,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
         />
       </div>
       {canEdit && rows.length ? (
-        <BulkBar slug={slug} workerOn={workerEnabled()} inlineMax={INLINE_ENRICH_MAX} total={total} query={query} lists={lists.filter((l) => l.kind === "static").map((l) => l.name)} />
+        <BulkBar slug={slug} canPay={ws.role === "owner"} workerOn={workerEnabled()} inlineMax={INLINE_ENRICH_MAX} total={total} query={query} lists={lists.filter((l) => l.kind === "static").map((l) => l.name)} />
       ) : null}
     </PageBody>
   );

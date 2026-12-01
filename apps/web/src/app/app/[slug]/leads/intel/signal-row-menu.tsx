@@ -9,6 +9,7 @@ import { useState, useTransition } from "react";
 import { setSignalStatus } from "@/app/intel-actions";
 import { DropdownMenu, MenuItem, buttonClass, toast } from "@/components/ui";
 import { MoreGlyph } from "../toolbar";
+import { useRecheck, type RecheckCompany } from "@/components/manual-run/recheck";
 
 const CHOICES: { status: string; label: string; done: string }[] = [
   { status: "dismissed", label: "Dismiss", done: "Dismissed" },
@@ -17,7 +18,9 @@ const CHOICES: { status: string; label: string; done: string }[] = [
   { status: "active", label: "Make active again", done: "Active again" },
 ];
 
-export function SignalRowMenu({ slug, id, status, title }: { slug: string; id: string; status: string; title: string }) {
+export function SignalRowMenu({ slug, id, status, title, company, canPay = false }: { slug: string; id: string; status: string; title: string; company?: RecheckCompany | null; canPay?: boolean }) {
+  // Re-check the company behind the row (Check buying intent).
+  const recheck = useRecheck(slug, company, canPay);
   const router = useRouter();
   const [now, setNow] = useState(status);
   const [pending, start] = useTransition();
@@ -36,6 +39,7 @@ export function SignalRowMenu({ slug, id, status, title }: { slug: string; id: s
     });
   };
   return (
+    <>
     <DropdownMenu
       align="end"
       trigger={
@@ -49,6 +53,9 @@ export function SignalRowMenu({ slug, id, status, title }: { slug: string; id: s
           {c.label}
         </MenuItem>
       ))}
+      {recheck.item}
     </DropdownMenu>
+    {recheck.dialog}
+    </>
   );
 }

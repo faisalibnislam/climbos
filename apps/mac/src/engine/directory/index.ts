@@ -74,7 +74,7 @@ export async function openLocalDirectory(opts: {
   void model.ensureText().catch((e: unknown) => opts.log.warn("search index build failed", { error: String(e) }));
   // Saved database connections: details in a file, passwords in the Keychain.
   const connections = new DbConnections(join(root, "connections.json"), opts.secrets ?? platformSecrets());
-  const rpcs = directoryRpc({ pg: opts.pg, store, model, pickFile: opts.pickFile ?? macFilePicker, connections });
+  const rpcs = directoryRpc({ pg: opts.pg, store, model, pickFile: opts.pickFile ?? macFilePicker, connections, enrich: opts.enrich });
   const importTask = makeLocalDirectoryImport({ db: opts.pg.db, store, storageRoot: opts.storageRoot, log: opts.log, connections, model });
   const deleteTask = makeLocalDirectoryDelete({ pg: opts.pg, store, log: opts.log });
   // Heavy jobs get the larger memory cap (searches keep the everyday one); afterwards DuckDB closes once nothing else
@@ -106,6 +106,8 @@ export async function openLocalDirectory(opts: {
       // A bulk "Merge" or "Not the same" too big to decide in the request (bulk.ts).
       directory_bulk_decide: thenRecycle(makeLocalBulkDecide({ pg: opts.pg, model })),
       directory_add_matching: rpcs.addMatchingTask,
+      // Enrich on Directory people in Find (enrich-now.ts): updates the Directory record, never the leads.
+      directory_enrich_now: rpcs.enrichNowTask,
     },
     close: async () => {
       await model.stop().catch(() => {});

@@ -41,6 +41,8 @@ export interface TeamBudget {
   settle(r: Reservation, actual: number): Promise<void>;
   /** The call didn't go ahead, or cost nothing. Never throws. */
   release(r: Reservation): Promise<void>;
+  /** This month's budget per provider as the ledger has it (provider units), or null when it can't be reached. Used by manual runs' estimates. */
+  status?(): Promise<{ provider: string; cap: number; remaining: number }[] | null>;
 }
 
 let current: TeamBudget | null = null;

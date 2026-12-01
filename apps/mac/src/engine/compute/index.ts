@@ -1,11 +1,12 @@
 import { setTeamBudget, teamCap } from "../../../../worker/src/team-budget";
+import { setRunGate } from "../../../../worker/src/run-gate";
 import type { Database } from "../../../../worker/src/db";
 import type { ShellClient } from "../shell";
 import type { Team } from "../sync/team-core";
 import { computeApi, type ComputeApiDeps } from "./api";
 import { RelayBudget } from "./budget";
 import { LocalCompute } from "./capability";
-import type { Query } from "./controls";
+import { controlsFor, type Query } from "./controls";
 
 // Local compute, phase 1 (docs/local-compute-plan.md): one call from the engine starts
 // this Mac's idle monitor and capability report, and gives the paid adapters the team
@@ -30,6 +31,16 @@ export type LocalComputeStart = {
 export function startLocalCompute(o: LocalComputeStart) {
   const budget = new RelayBudget({ team: o.team, relayUrl: o.relayUrl, capOf: (p) => o.db.asService((q) => teamCap(q, p)), log: (m) => o.log(`[budget] ${m}`) });
   setTeamBudget(budget);
+  // Manual runs (enrich_now, intent_check_now) wait while this Mac's background work is paused in Admin › Devices.
+  setRunGate({
+    paused: async () => {
+      const id = o.team()?.deviceId;
+      if (!id) return null;
+      const c = await controlsFor(o.query, id).catch(() => null);
+      if (!c?.paused) return null;
+      return c.teamPaused ? "Background work is paused for the whole team in Admin › Devices." : "Background work is paused on this Mac in Admin › Devices.";
+    },
+  });
   const compute = new LocalCompute({ shell: o.shell, query: o.query, deviceId: () => o.team()?.deviceId ?? null, dataDir: o.dataDir, models: o.models, log: (m) => o.log(`[compute] ${m}`) });
   void compute.start().catch((e: unknown) => o.log(`[compute] couldn't start: ${e instanceof Error ? e.message : String(e)}`));
   // Settles the relay didn't get are sent again every minute (and before each reservation).
@@ -44,6 +55,7 @@ export function startLocalCompute(o: LocalComputeStart) {
       clearInterval(retry);
       compute.stop();
       setTeamBudget(null);
+      setRunGate(null);
     },
   };
 }

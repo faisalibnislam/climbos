@@ -273,7 +273,7 @@ async function SignalsContent({ params, searchParams }: { params: Params; search
           rows={rows}
           rowKey={(r) => r.id}
           count={total ? `${n(total)} ${total === 1 ? "signal" : "signals"}` : undefined}
-          actions={canEdit ? (r) => <SignalRowMenu slug={slug} id={r.id} status={r.status} title={r.reason ?? r.title} /> : undefined}
+          actions={canEdit ? (r) => <SignalRowMenu slug={slug} id={r.id} status={r.status} title={r.reason ?? r.title} company={r.company_id ? { id: r.company_id, name: r.company_name ?? "this company" } : null} canPay={ws.role === "owner"} /> : undefined}
           empty={
             page > 1 ? (
               <EmptyState
