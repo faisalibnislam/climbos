@@ -13,6 +13,7 @@ Sections:
 7. Keys and environment variables.
 8. Data sources.
 9. Technology: detection, versions, filters, gaps and infrastructure.
+10. Company profiles from websites and job posts into needs, with the quality gate and speed.
 
 ## 1. Evidence
 
@@ -238,6 +239,7 @@ Roles are team-wide: Owner, Admin, Member.
 | Hunter monthly cap | Admin › Data sources | `platform_settings.hunter_monthly_cap_credits` | 50 | Owner, Admin |
 | Daily mention searches per workspace | Admin › Data sources | `lead_settings.mention_searches_daily_cap` | 25 | Owner, Admin |
 | Local AI steps "Signal topics by meaning", "Opportunity problems by Qwen" | Admin › Settings › Local AI models | platform setting `local_models` | On, off | Owner, Admin |
+| Local AI steps for profiles and job posts (section 10): "Company profiles: e5 and GLiNER", "Company profiles: Qwen", "Job posts: team by meaning", "Job posts: initiatives by Qwen" | Admin › Settings › Local AI models | platform setting `local_models` | Off, on, off, off | Owner, Admin |
 
 The database enforces each "Owner, Admin" row: a guard trigger on `intent_settings` and checks in the save functions refuse Members. "Anyone who can edit" means any team member in a workspace that isn't suspended.
 
@@ -389,4 +391,56 @@ The models come through a small interface, `TextModels` (`profile/models.ts`): t
 
 Admin › Settings › Local AI models has four new switches: "Company profiles: e5 and GLiNER" (`profile_models`), "Company profiles: Qwen" (`profile_qwen`), "Job posts: team by meaning" (`needs_models`), "Job posts: initiatives by Qwen" (`needs_qwen`). Defaults and the gate's verdict per field are below.
 
-<!-- QUALITY -->
+### Quality gate (2026-12-01)
+
+`node packages/leads/quality/run.mjs --gate profiles [--tiers rules,8gb,16gb,24gb] [--only profiles|needs|shipped]` (`packages/leads/quality/profiles.ts`). **Profiles:** 48 real sites (`quality/profiles/`: 14 industries, 11 main languages; 244 pages, 120 of them recorded for this gate by link text, robots.txt obeyed), labelled by hand from the page text. **Needs:** 71 real job posts (`quality/job-posts/`: 17 employers, 13 industries, 7 languages, 8 sources; 3 cross-source duplicates), labelled by hand. Even positions are the tuning half (where the rules and the gate were set), odd positions the **held-out half**. Each step is scored alone: precision (its values that are right) / recall (labelled values it found), in %. Tiers: 8 GB adds e5 and GLiNER, 16 GB Qwen3-1.7B, 24 GB Qwen3-4B (the rules are the same in every tier). **A step is shown for a field only at 80% or more on the tuning half and 75% or more on the held-out half.**
+
+Profiles, held-out half (tuning half in brackets):
+
+| Field | Rules | e5 (8 GB+) | GLiNER (8 GB+) | Qwen 1.7B (16 GB) | Qwen 4B (24 GB) | Shown |
+|---|---|---|---|---|---|---|
+| Summary | the home or about page's own description: 36 of 48 sites | | | 21 of 48 kept after the checks (quote on the page, its words, an English sentence); 17 read right by hand | 32 of 48 kept; 31 read right by hand | **Yes** |
+| What they sell | 34.1 / 25.1 (28.6 / 23.6) | | | 71.4 / 19.8 (88.2 / 12.7) | 83.3 / 25.7 (79.2 / 20.0) | No |
+| Customer types | 27.5 / 19.4 (22.4 / 18.3) | | | 23.8 / 6.9 (54.2 / 26.7) | 47.8 / 16.7 (33.3 / 18.3) | No |
+| Industries served | 34.9 / 35.7 (47.7 / 35.6) | 62.5 / 11.9 (66.7 / 3.4) | | 38.1 / 19.0 (52.6 / 16.9) | 31.3 / 11.9 (83.3 / 16.9) | No |
+| B2B or B2C | 53.3 / 33.3 (71.4 / 41.7) | | | | | No |
+| Customer sizes | 75.0 / 63.6 (78.9 / 60.0) | | | | | No (just under) |
+| Business model | 64.7 / 45.8 (78.9 / 62.5) | 50.0 / 8.3 (60.0 / 12.5) | | 25.0 / 12.5 (27.3 / 12.5) | 46.7 / 29.2 (43.8 / 29.2) | No |
+| Locations | 55.6 / 8.1 (70.6 / 13.3) | | 63.0 / 24.2 (52.4 / 29.3) | | | No |
+| Markets | 61.5 / 14.0 (32.0 / 11.9) | | | | | No |
+| Certifications | 100 / 11.1, 1 value (0 / 0, 2 values: both are on the pages, ISO 27001 at fintual.cl and Cyber Essentials at toybox.org.uk, and the labels left them out) | | | | | **Yes** |
+| Site languages | 100 / 88.5 (100 / 98.6) | | | | | **Yes** |
+
+Labels count partner badges and memberships as certifications (an HVAC firm's "Rheem Pro Partner"), which the rules don't: certification recall is low by design.
+
+Job posts, held-out half (tuning half in brackets), rules unless named:
+
+| Need | Precision / recall | Shown |
+|---|---|---|
+| Tools | 80.8 / 62.9 (87.5 / 48.3) | **Yes** (as hiring-need signals) |
+| Published pay | 100 / 100 (90.9 / 90.9) | **Yes** (in the signal's detail) |
+| Initiatives | rules 50.0 / 23.1 (60.0 / 50.0); Qwen 1.7B 9.4 / 38.5 (21.4 / 57.1); Qwen 4B 18.8 / 76.9 (20.8 / 85.7) | No: stored with each post, no signals |
+| Team | rules 61.8 / 61.8 (85.3 / 85.3); e5 for titles the rules can't place 33.3 (0) | No (signals name people only from their titles: "engineers") |
+| Level | 70.6 / 70.6 (97.1 / 97.1) | No |
+| Remote, hybrid or on-site | 72.7 / 47.1 (75.0 / 52.9) | No |
+| Same post across sources | 3 of 3 duplicates folded, 0 false merges (71 records) | Yes |
+
+Held back means: stored (on the company's profile as `held`, in the post's `job_needs` fact), not shown, not used by scores or signals. The model switches follow: "Company profiles: Qwen" on (the summary alone, one short call), the other three off.
+
+### Speed and memory (this Mac: M5 Pro, 48 GB; tiers simulated)
+
+Measured with the shipped recipe (`--only shipped`: the gate as above, Qwen for the summary alone), one company at a time (one background slot; the app runs two, one on battery), on the 48 recorded sites. Another session was running its own model gate on this Mac at the same time, so these are on the slow side.
+
+| | Per company, average | Median | 95th percentile | Peak memory (CLI) |
+|---|---|---|---|---|
+| Rules only (servers, 8 GB Macs: e5 and GLiNER pass for no field yet, so they don't run) | 18 ms | 9 ms | 57 ms | – |
+| 16 GB: rules + Qwen3-1.7B summary | 5.2 s | 5.2 s | 8.1 s | 1.45 GB |
+| 24 GB: rules + Qwen3-4B summary | 4.5 s | 4.1 s | 7.3 s | 2.9 GB |
+
+Plus the page reads (network): the home page and up to four more, at least half a second apart (robots.txt's crawl delay when longer).
+
+With Qwen writing lists too (the full JSON answer, not shipped), a company took 8.9 s on 16 GB (95th percentile 14.8 s) and 18.7 s on 24 GB (36 s). e5 added 50-160 ms and GLiNER 0.5-1.9 s on contact and location pages.
+
+Job posts: rules only (what ships) 2 ms a post; e5 for titles 67 ms; Qwen initiatives 5.1 s (1.7B) and 13.7 s (4B) a post, one reason they stay off.
+
+The smallest model that passes for the one model step on (summaries) is Qwen3-1.7B; on 24 GB Macs the 4B is the tier's language model (one LLM loaded at a time) and kept more summaries (32 against 24 of 48 after the checks).

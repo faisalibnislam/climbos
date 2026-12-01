@@ -30,7 +30,7 @@ export type ProfileGate = Record<ProfileFieldKey, Partial<Record<ProfileMethod, 
  * The quality gate's verdict (packages/leads/quality/profiles.ts, 48 recorded sites, 2026-12-01): a step is on
  * for a field only where its precision was 80% or more on the tuning half and stayed at 75% or more on the
  * held-out half. Summaries have no labels: the site's own description is its words; Qwen's were read by hand
- * (21 of 25 right). Everything else is held back until it passes. Table: docs/intelligence-reference.md 10.
+ * (1.7B: 17 of 21 kept right; 4B: 31 of 32). Everything else is held back until it passes. Table: docs/intelligence-reference.md 10.
  */
 export const PROFILE_GATE: ProfileGate = {
   summary: { rules: true, qwen: true },
