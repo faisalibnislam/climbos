@@ -11,6 +11,8 @@ export const JOB_STAGES = {
   rescore_companies: ["Re-scoring companies", "Updating intelligence"],
   topic_rebuild: ["Reading what each company does", "Grouping companies by topic", "Naming the groups", "Saving the groups", "Comparing with your customers"],
   site_audit: ["Reading your website", "Building your plan", "Saving your plan"],
+  profile_suggest: ["Reading your website", "Suggesting with local AI", "Checking each suggestion against its source", "Saving suggestions"],
+  profile_rerank: ["Waiting for your edits to settle", "Re-scoring fit against who buys", "Re-reading signals against what you sell and your triggers", "Updating intent and opportunity scores", "Matching opportunities to your offers and pains"],
   infra_check: ["Reading their home page", "Checking the certificate and HTTPS", "Saving"],
   commerce_sync: ["Connecting to your store", "Reading recent orders", "Building customer segments"],
   livoform_import: ["Importing Livoform responses"],
