@@ -1,5 +1,5 @@
 // climbOS outreach engine: warm-up, behind the platform switch
-// outreach_warmup_enabled (off until the owner's legal review).
+// outreach_warmup_enabled (off by default).
 //
 // - outreach_warmup_tick (every 5 minutes): for every opted-in mailbox whose
 //   next warm-up email is due, and every warm-up reply that is due, queue an

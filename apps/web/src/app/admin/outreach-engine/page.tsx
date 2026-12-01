@@ -69,8 +69,8 @@ async function Content() {
             Warm-up <Pill tone={o.warmup_enabled ? "good" : "neutral"}>{o.warmup_enabled ? "On" : "Off"}</Pill>
           </p>
           <p className="text-meta text-fg-2">
-            Off until the owner&apos;s legal review. While it&apos;s off no warm-up email goes out and owners can&apos;t opt in. When on, only mailboxes whose owner opted in take part, and only with each other and the
-            warm-up seeds below. Managed sending (the climbOS pool) is separate and stays {o.managed_enabled ? "on" : "off"}.
+            Off by default. While it&apos;s off no warm-up email goes out and owners can&apos;t opt in. When on, only mailboxes whose owner opted in take part, and only with each other and the
+            warm-up seeds below. Managed sending (climbOS's own mailboxes) is separate and is {o.managed_enabled ? "on" : "off"}.
           </p>
           {owner ? (
             <ActionForm
@@ -79,7 +79,7 @@ async function Content() {
               variant="secondary"
               size="sm"
               inline
-              confirm={o.warmup_enabled ? undefined : "Switch warm-up on? Only switch it on after the legal review. Owners can then opt their mailboxes in."}
+              confirm={o.warmup_enabled ? undefined : "Switch warm-up on? Owners can then opt their mailboxes in, and opted-in mailboxes start sending warm-up email to each other."}
             >
               <input type="hidden" name="enabled" value={o.warmup_enabled ? "" : "on"} />
             </ActionForm>

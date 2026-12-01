@@ -2,9 +2,10 @@
 // The batch, settings and per-person actions only use the signed-in person's
 // client, so the original code runs in the window. requestBatchApproval is
 // written out here: on the server it reads the platform switch for managed
-// sending through the service role, which the window doesn't have. In the
-// Mac app managed sending is off (owner decision, until legal review), so a
-// batch can only go out from the workspace's own Gmail or Outlook mailbox.
+// sending through the service role, which the window doesn't have. Old-style
+// batches go out only from the workspace's own Gmail or Outlook: climbOS
+// managed mailboxes send campaigns (outreach-campaign-actions.ts), and the old
+// OpenOutreach bridge isn't used by the Mac app.
 import { refresh } from "next/cache";
 import { missingCounts, stepsProblem, type OutreachStep, type OutreachVars } from "@climbos/leads/outreach";
 import { userMessage } from "@/lib/db-errors";
@@ -48,7 +49,7 @@ export async function requestBatchApproval(_: FormState, fd: FormData): Promise<
     const [v, n] = missing[0]!;
     return { error: `${n} ${n === 1 ? "person has" : "people have"} no ${v.replace("_", " ")}. Add a fallback, like {{${v}|there}}, or remove them.` };
   }
-  // Managed sending is off in the Mac app: a batch can only go out from a connected mailbox.
+  // Old-style batches can only go out from a connected mailbox in the Mac app (managed mailboxes send campaigns).
   const { data: sending } = await supabase.rpc("outreach_sending", { ws: ws.id });
   if ((sending as { mode?: string } | null)?.mode !== "own") {
     return { error: "Connect your Gmail or Outlook first, then send the batch for approval.", link: `/app/${ws.slug}/outreach/mailboxes` };

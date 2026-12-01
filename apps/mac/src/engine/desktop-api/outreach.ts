@@ -3,8 +3,8 @@
 // server settings, so what Outreach › Mailboxes would learn from the server
 // comes from here. Sending, scheduling and reading mailboxes are never done
 // here: they stay in the job queue (the worker's outreach tasks in the
-// engine). Managed sending stays off until legal review; only the person's
-// own Gmail or Outlook can be connected.
+// engine). Only the person's own Gmail or Outlook is connected here; climbOS
+// managed mailboxes are lent by a database function (use_managed_mailboxes).
 
 export type OutreachApiDeps = {
   /** The engine's environment: the interface server gets the same OAuth settings, plus a CONNECTIONS_KEY the engine always sets. */

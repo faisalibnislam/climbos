@@ -1,8 +1,8 @@
 "use server";
 
 // Outreach: how mail goes out (the owner's own Gmail or Outlook, connected with
-// one click; climbOS managed sending only while the platform setting
-// outreach_managed_enabled is on, which it is not by default), outreach settings, and batches
+// one click; climbOS managed sending while the platform setting
+// outreach_managed_enabled is on, which it is by default), outreach settings, and batches
 // (build from a list, write the emails, ask the owner to approve, cancel).
 // Sending itself only happens in the worker, and only for batches the owner
 // approved. Nothing here shows or takes anything technical.
