@@ -30,6 +30,8 @@ export const ADMIN_NAV: NavItem[] = [
     ? [
         { href: "/admin/data", label: "Data", icon: IconDatabase },
         { href: "/admin/devices", label: "Devices", icon: IconSettings },
+        // First-party website intent (docs/site-intent.md): the team's sites, their snippet and consent.
+        { href: "/admin/websites", label: "Websites", icon: IconChart },
       ]
     : []),
 ];

@@ -75,7 +75,7 @@ The owner's spec (2026-12-01): a B2B intelligence system for every industry, cov
    - Reddit and LinkedIn mentions through Serper.
    - Compliance and competitor signals.
    - Signal category taxonomy.
-3. **First-party site intent.** Script, consent, relay ingestion, strength bands, trends.
+3. **First-party site intent.** Script, consent, relay ingestion, strength bands, trends. **Built on branch `intel/step3` (2026-12-01, not merged): see "Step 3 as built" below and `docs/site-intent.md`.**
 4. **Alerts and monitoring.** Monitoring rules, alert types, in-app, macOS and daily digest, de-duplicated.
 5. **Providers and data sources.** Admin › Data sources with status and usage; DataForSEO and Hunter adapters once keys exist.
 6. **Quality pass.** Tests across industries, security checks, the performance budget, documentation (taxonomies, scoring method, configuration).
@@ -115,6 +115,23 @@ Each step lands with tests and passes the release memory budget. 1.1.00 ships af
 Merging with other branches: the step 2 migrations extend every list (kind and detector checks, default strengths, detector kinds, save_intent_settings' known kinds, key slots, search purposes, tool groups) from its current definition. A later migration that rewrites `intent_default_strength()`, `intent_detector_kinds()` or `save_intent_settings()` with a fixed list must keep the step 2 kinds; `tests/intent.test.ts` and `tests/intel-step2.test.ts` check every kind has a default strength.
 
 **Left from step 2:** no UI yet for `market_mentions` (stored, with `set_market_mention_status()` and the `setMarketMentionStatus` action) or for the daily mention cap (column only); the SQL intent score still decays tenders by age (the four scores use the deadline); SAM.gov is untested against a live answer (no key yet: the fixture is GSA's published example); Companies House filing history and document metadata fixtures are built from the API reference (no key); Serper answers in tests are constructed; Wappalyzer's subset still covers only its original eight groups.
+
+## Step 3 as built (branch `intel/step3`, 2026-12-01)
+
+Details, the privacy wording and the relay's deploy steps: `docs/site-intent.md`.
+
+| Piece | Where | Status |
+|---|---|---|
+| Sites | `workspace_sites` (migration `20261203100000_site_intent.sql`): domains, public site key, consent mode (climbOS banner, or the site's consent tool calling `climbos.consent(true)`), strict mode (default on: nothing before consent), page rules, "add people from forms", retention 30-365 days. `save_workspace_site()` / `remove_workspace_site()`: Owner and Admins, audited | Done |
+| Script | `apps/relay/src/site-script.ts`, served by the relay at `sync.climbos.app/site/<key>.js` with the site's settings (4.5 KB, under 3 KB gzipped). DNT and GPC switch it off; first-party id in localStorage after consent; page views, time on page, forms with an email, `data-climbos-cta` clicks, `climbos_cid` | Done |
+| Relay | `apps/relay/src/site.ts`, `SiteQueue` Durable Object per site key: registered keys and their domains only, 16 KB / 20 events, rate limits per site and visitor, queue deleted once pulled, 30-day expiry, country only | Done, **not deployed** (owner deploys; steps in the doc) |
+| Ingestion | `apps/worker/src/tasks/site-intent.ts` from the Mac's `site_events_pull` (every 5 minutes, sending Mac only) and `site_prune` (daily) in `apps/mac/src/engine/site/`. Incremental aggregates per visitor/day/page, sessions, daily stats; identification by form or click id with earlier visits attached; engagement signals (source `site`) per visitor, day and signal | Done. No new signal kinds and no new job kinds (cron tasks only) |
+| Bands | Demo/quote/contact Very High; pricing, comparison, integrations, demo page, repeated evaluation High; case studies, docs, webinars, security, return visits, CTAs Medium; general content Low; a single generic visit Very Low; careers none. `intent_settings.site_bands`, `save_site_bands()` (Owner and Admins) | Done |
+| Click ids | `siteClickId()` / `site_click_id()`: outreach adds `climbos_cid` to tracked links to the team's own site domains | Done |
+| Screens | Admin › Websites (Mac app): setup, snippet, live status ("We received an event 12 s ago", polled only while visible), settings, signal strength. Leads › Intent "From your website"; company and person pages "Website visits" | Done, desktop twins (actions `DESKTOP_AS_IS`) |
+| Privacy | Deleting or erasing a person deletes their website rows (also email-only matches); retention pruning; audit entries | Done |
+
+**Left from step 3:** the relay isn't deployed; Admin › Websites' engine endpoints aren't wired in the experimental window runtime (`CLIMBOS_RUNTIME=window`; its cron tasks are); not tried in a built app with a real site (the Worker was exercised with `wrangler dev --local` and curl, and the whole path in tests with the relay's queue code on node:sqlite); the `/t/c` click redirect itself still runs on the web app.
 
 ## 5. Data sources
 

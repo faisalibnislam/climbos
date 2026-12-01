@@ -7,8 +7,17 @@
   "name": "climbos-relay",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
-  "durable_objects": { "bindings": [{ "name": "TEAMS", "class_name": "TeamLog" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TeamLog"] }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "TEAMS", "class_name": "TeamLog" },
+      // First-party website events, one object per site key (src/site.ts, docs/site-intent.md).
+      { "name": "SITES", "class_name": "SiteQueue" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["TeamLog"] },
+    { "tag": "v2", "new_sqlite_classes": ["SiteQueue"] }
+  ],
   "observability": { "enabled": true },
   // The address the Mac app uses (apps/mac/src/engine/sync/cloud.ts DEFAULT_RELAY).
   "routes": [{ "pattern": "sync.climbos.app", "custom_domain": true }]

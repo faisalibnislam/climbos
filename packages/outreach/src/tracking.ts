@@ -2,7 +2,7 @@
 // be forged into an open redirect: the click endpoint only redirects to a URL
 // that was in the email when it was sent.
 
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 export type TrackKind = "o" | "c";
 
@@ -31,6 +31,31 @@ export function readTrackingToken(secret: string, token: string): { messageId: s
   }
 }
 
+/**
+ * The climbOS click id for one email: added as climbos_cid to links that go to
+ * the team's own websites, so the site script (after the visitor consents)
+ * can tie the visit to the recipient (docs/site-intent.md). Derived from the
+ * email's Message-ID, so nothing new is stored; public.site_click_id() gives
+ * the same value.
+ */
+export function siteClickId(messageId: string): string {
+  return createHash("md5").update(`climbos-cid:${messageId}`).digest("hex").slice(0, 24);
+}
+
+/** The link with climbos_cid added when it goes to one of `domains` (or a subdomain); else unchanged. */
+export function tagSiteLink(url: string, domains: readonly string[], clickId: string): string {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return url;
+  }
+  const host = u.hostname.toLowerCase();
+  if (!domains.some((d) => host === d || host.endsWith(`.${d}`))) return url;
+  u.searchParams.set("climbos_cid", clickId);
+  return u.toString();
+}
+
 const LINK = /\bhttps?:\/\/[^\s<>"')\]]+/gi;
 
 /**
@@ -38,9 +63,11 @@ const LINK = /\bhttps?:\/\/[^\s<>"')\]]+/gi;
  * tracking domain when it is set up and checked, else climbOS's). The
  * unsubscribe link is never rewritten.
  */
-export function rewriteLinks(body: string, opts: { secret: string; messageId: string; base: string; keep: (url: string) => boolean }): string {
+export function rewriteLinks(body: string, opts: { secret: string; messageId: string; base: string; keep: (url: string) => boolean; siteDomains?: readonly string[] }): string {
   const base = opts.base.replace(/\/+$/, "");
-  return body.replace(LINK, (url) => (opts.keep(url) ? url : `${base}/t/c/${trackingToken(opts.secret, opts.messageId, "c", url)}`));
+  // Links to the team's own websites carry the click id (only tracked links do).
+  const tag = (url: string) => (opts.siteDomains?.length ? tagSiteLink(url, opts.siteDomains, siteClickId(opts.messageId)) : url);
+  return body.replace(LINK, (url) => (opts.keep(url) ? url : `${base}/t/c/${trackingToken(opts.secret, opts.messageId, "c", tag(url))}`));
 }
 
 /** The 1x1 open pixel for an HTML email. */

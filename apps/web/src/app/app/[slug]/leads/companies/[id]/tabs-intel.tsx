@@ -11,6 +11,7 @@ import { NOT_AVAILABLE, OPEN_STATUSES, parseExplanations, type Explanation } fro
 import { must, mustRows } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
 import { EVIDENCE_COLUMNS, EvidencePanel, type EvidenceSignal } from "../../intent/evidence-panel";
+import { WebsiteVisits } from "../../intent/website-activity";
 import { StatusPill } from "../../intel/badges";
 import { ScoreExplain } from "../../intel/score-explain";
 import { CompanyLists } from "./company-actions";
@@ -194,6 +195,7 @@ export async function IntentTab({ slug, workspaceId, c, canEdit, scores }: TabPr
           hiring={(c.hiring as HiringSummary | null) ?? null}
           canEdit={canEdit}
         />
+        <WebsiteVisits workspaceId={workspaceId} companyId={c.id} />
       </div>
       <div className="flex min-w-0 flex-col gap-section">
         <ScoreExplain part="intent" explanation={intent} />

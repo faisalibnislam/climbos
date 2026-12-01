@@ -10,6 +10,7 @@ import { CONSENT_LABEL, emailBadge } from "../../companies/score-tone";
 import { PageSkeleton } from "../../../page-header";
 import { EVIDENCE_COLUMNS, EvidencePanel, type EvidenceSignal } from "../../intent/evidence-panel";
 import { IntentBadge } from "../../intent/intent-badge";
+import { WebsiteVisits } from "../../intent/website-activity";
 import { ErasePersonButton } from "./erase-button";
 
 export const metadata: Metadata = { title: "Person" };
@@ -64,6 +65,9 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
         <div className="grid gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="flex min-w-0 flex-col gap-section">
             <EvidencePanel slug={slug} title="Engagement" score={p.intent_score} reasons={p.intent_reasons} signals={signals} canEdit={false} />
+            <Suspense fallback={null}>
+              <WebsiteVisits workspaceId={ws.id} contactId={p.id} />
+            </Suspense>
           </div>
           <Section title="Details" card>
             <DetailsList
