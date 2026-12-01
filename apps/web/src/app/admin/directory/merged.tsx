@@ -106,7 +106,7 @@ const LABELS: Record<string, string> = {
   dataset: "Datasets (default)",
   site: "Company websites",
   web_search: "Web search",
-  from_email: "Company domain taken from an email address",
+  from_email: "Company domain from an email address",
 };
 
 export function TrustRanking({ owner }: { owner: boolean }) {
@@ -153,7 +153,7 @@ export function TrustRanking({ owner }: { owner: boolean }) {
           <ul className="flex flex-col gap-1.5">
             {sources.map((s) => (
               <li key={s.source} className="flex items-center justify-between gap-3 text-ui">
-                <span className="min-w-0 truncate">{LABELS[s.source] ?? s.label}</span>
+                <span className="min-w-0">{LABELS[s.source] ?? s.label}</span>
                 {owner ? (
                   <NumberInput size="sm" className="w-20 shrink-0" min={0} max={999} value={values[s.source] ?? null} onValueChange={(v) => setValues((x) => ({ ...x, [s.source]: v }))} aria-label={`Trust for ${LABELS[s.source] ?? s.label}`} />
                 ) : (

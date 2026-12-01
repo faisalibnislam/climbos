@@ -11,7 +11,6 @@ import { must } from "@/lib/supabase/must";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { dailyTotals, forecastHistoryDays, formatChange, formatMoney, isCommerceProvider, isoDay, loadFacts, preferCommerce, shiftDay, sumFact, type CommerceSettings } from "@/lib/money";
 import { commerceAvailability } from "@/lib/commerce-connect";
-import { StoreComingSoon } from "@/components/store-coming-soon";
 import { ScenarioPanel, type ScenarioInputs } from "./scenario-panel";
 
 export const metadata: Metadata = { title: "Forecast" };
@@ -120,7 +119,6 @@ async function ForecastContent({ params, searchParams }: Props) {
       <PageBody width="dashboard">
         {!available.length ? (
           <>
-            {storeReady ? null : <StoreComingSoon />}
             <Card>
               <EmptyState
                 icon={<IconTrend />}
@@ -148,9 +146,7 @@ async function ForecastContent({ params, searchParams }: Props) {
               <ScenarioPanel base={base} currency={currency} />
             ) : storeReady ? (
               <Banner tone="neutral">Try what-if changes once your store has orders in the last {base.days} days.</Banner>
-            ) : (
-              <StoreComingSoon />
-            )}
+            ) : null}
           </>
         )}
       </PageBody>
