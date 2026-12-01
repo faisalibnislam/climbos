@@ -121,6 +121,17 @@ describe("alerts", () => {
     expect(bell[0]!.n).toBe(3);
   });
 
+  it("still alert on evidence stamped before the cursor (a late commit or a row synced from another Mac), once", async () => {
+    const late = await addCompany("Fixture Late Commit Ltd");
+    await runAlerts();
+    // Detected (its transaction began) an hour before the run that just moved the cursor, committed after it.
+    const id = await addSignal(late, "funding", { strength: 0.95, title: "Raised a growth round" });
+    await svc("update public.company_signals set detected_at = (select alerts_checked_at from public.intent_settings where workspace_id = $1) - interval '1 hour' where id = $2", [ws, id]);
+    expect((await runAlerts()).created).toBe(1);
+    expect((await alerts()).filter((a) => a.event_key === `signal:${id}`)).toHaveLength(1);
+    expect((await runAlerts()).created).toBe(0);
+  });
+
   it("follow per-type on/off and minimum strength", async () => {
     await asUser(owner, "select public.save_monitoring_rules($1, '{}', $2::jsonb)", [ws, JSON.stringify({ types: { expansion: { on: false }, leadership: { on: true, min: "very_high" }, high_value_signal: { on: true, min: "medium" } } })]);
     await resetCursor();
