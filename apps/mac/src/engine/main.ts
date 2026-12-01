@@ -37,6 +37,7 @@ import { AuthService, defaultAuthUrl, type Role, type TeamBundle } from "./accou
 import { applyTeamRole, linkLocalPerson } from "./account/local-person";
 import { teamApi } from "./account/team-api";
 import { bundleOf } from "./account/team-setup";
+import { aiApi } from "./desktop-api/ai";
 
 // The climbOS engine: one Node process that owns the local database (Postgres
 // in-process, with the web app's migrations), a local stand-in for Supabase,
@@ -469,6 +470,11 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
       onSignedOut: () => void account.signedOutByService(),
       onOwnRole: (role) => void account.ownRoleChanged(role),
     });
+  }
+  // AI for the desktop window (desktop-api/ai.ts): runs a feature with the workspace's key.
+  if (path.startsWith("/__climbos/ai/")) {
+    const out = await aiApi(method, path, body, caller, { pg: pg!, db: workerDatabase(), env: () => ({ ...process.env, ...appEnv(localKeys()) }), log: (m, d) => process.stderr.write(`[ai] ${m} ${d ?? ""}\n`) });
+    if (out) return out;
   }
   // The account menu's Sign out (through the web app's /auth/sign-out): answered first, then the window goes to the sign-in screen.
   if (method === "POST" && path === "/__climbos/session/signout") {
