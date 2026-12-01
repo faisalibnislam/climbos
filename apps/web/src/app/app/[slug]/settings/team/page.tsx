@@ -8,7 +8,8 @@ import { SettingsHeader, SettingsSkeleton, Tag } from "../section";
 import { Avatar } from "@/components/avatar";
 import { personName } from "@/lib/user-settings";
 import { mustRows } from "@/lib/must";
-import { AddPersonForm, ROLE_LABEL, TeamRowMenu, type TeamRole } from "./team-ui";
+import { AddPersonForm, TeamRowMenu } from "./team-ui";
+import { ROLE_LABEL, type TeamRole } from "./roles";
 
 export const metadata: Metadata = { title: "Team" };
 

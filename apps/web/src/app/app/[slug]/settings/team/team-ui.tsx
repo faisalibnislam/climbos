@@ -8,10 +8,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { Card, DropdownMenu, ErrorText, Field, MenuItem, MenuSeparator, buttonClass, inputClass, toast, useConfirm } from "@/components/ui";
 import { Segmented } from "@/components/ui/segmented";
 import { MoreGlyph } from "../../leads/toolbar";
-
-export type TeamRole = "owner" | "admin" | "member";
-
-export const ROLE_LABEL: Record<TeamRole, string> = { owner: "Owner", admin: "Admin", member: "Member" };
+import type { TeamRole } from "./roles";
 
 /** Adds someone by email (Owners and Admins). */
 export function AddPersonForm() {
