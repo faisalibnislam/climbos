@@ -105,7 +105,7 @@ describe("crontab", () => {
   it("parses and only names tasks that exist", () => {
     const items = parseCrontab(CRONTAB);
     const handlers = buildHandlers({ db: {} as Database, log, leads: {} as any, audits: {} as any });
-    expect(items.map((i) => i.task).sort()).toEqual(["ads_guard", "ads_launch", "ads_sync", "deliver_notification_emails", "deliver_webhooks", "expire_stuck_ai_runs", "journey_tick", "openoutreach_sync", "outreach_dmarc", "outreach_domains_daily", "outreach_health", "outreach_seeds", "outreach_tick", "outreach_warmup_tick", "playbook_schedules", "prune_old_rows", "publish_due_posts", "refresh_plan_credits", "sweep_job_requests", "watch_signals", "intent_watch", "intent_engagement", "intent_daily", "worker_cleanup"].sort());
+    expect(items.map((i) => i.task).sort()).toEqual(["ads_guard", "ads_launch", "ads_sync", "deliver_notification_emails", "deliver_webhooks", "expire_stuck_ai_runs", "journey_tick", "openoutreach_sync", "outreach_dmarc", "outreach_domains_daily", "outreach_health", "outreach_seeds", "outreach_tick", "outreach_warmup_tick", "playbook_schedules", "prune_old_rows", "publish_due_posts", "refresh_plan_credits", "sweep_job_requests", "watch_signals", "intent_watch", "intent_engagement", "intent_daily", "intel_refresh", "worker_cleanup"].sort());
     for (const i of items) expect(handlers[i.task]).toBeTypeOf("function");
   });
 

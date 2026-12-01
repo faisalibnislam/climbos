@@ -412,7 +412,9 @@ async function startJobs(keys: LocalKeys): Promise<void> {
     render,
     overtureQuery,
     ...(directory ? { directoryDomain: (name: string) => directory!.model.companyDomain(name) } : {}),
-    ...(models && shell.available ? { refineFacts: models.refineFacts, classifyHeadlines: models.classifyHeadlines } : {}),
+    ...(models && shell.available
+      ? { refineFacts: models.refineFacts, classifyHeadlines: models.classifyHeadlines, intel: { embed: models.embedForTopics, localProblems: models.suggestProblems } }
+      : {}),
   });
   closeWorker = worker.close;
   // Directory jobs work on the Parquet directory on this computer (directory/) instead of Postgres: imports,

@@ -71,6 +71,8 @@ export const CRONTAB = [
   // Buying intent: new engagement every hour; decay, learning, AI match and notifications daily (see tasks/intent-daily.ts).
   line("11 * * * *", "intent_engagement", QUEUES.intent),
   line("37 6 * * *", "intent_daily", QUEUES.intent),
+  // Intelligence: topics, the four scores and opportunities for companies with new evidence (see tasks/intel.ts).
+  line("41 * * * *", "intel_refresh", QUEUES.intent),
   // Make it happen: weekly repeats that are due, and runs that stopped reporting.
   line("*/15 * * * *", "playbook_schedules", QUEUES.maintenance),
 ].join("\n");

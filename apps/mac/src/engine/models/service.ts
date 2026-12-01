@@ -21,6 +21,7 @@ import {
   parseSwitches,
   personKey,
   SignalClassifier,
+  suggestProblems,
   TitleClassifier,
   type Entity,
   type LocalModels,
@@ -28,6 +29,7 @@ import {
   type ModelStep,
   type ModelSwitches,
   type ModelTier,
+  type LocalProblem,
   type SignalKind,
 } from "@climbos/leads/models";
 import type { ShellClient } from "../shell";
@@ -365,6 +367,22 @@ export class LocalModelsService {
     if (!models.has.embed) return headlines.map(() => null);
     this.signals ??= new SignalClassifier(models);
     return (await this.signals.classify(headlines)).map((v) => v.kind);
+  };
+
+  /** e5 vectors for the intelligence engine's topics (switch "topics"); null when off, paused or not installed. */
+  embedForTopics = async (texts: string[]): Promise<number[][] | null> => {
+    if (!texts.length || !(await this.switches()).topics || (await this.pausedBecause())) return null;
+    const models = await this.models();
+    if (!models.has.embed) return null;
+    return this.slot(() => models.embed(texts));
+  };
+
+  /** Qwen's candidate problems for a company (switch "problems"); null when off, paused or not installed. */
+  suggestProblems = async (input: { company: string; evidence: { id: string; text: string; date: string }[]; offers: string[] }): Promise<LocalProblem[] | null> => {
+    if (!(await this.switches()).problems || (await this.pausedBecause())) return null;
+    const models = await this.models();
+    if (!models.has.llm) return null;
+    return this.slot(() => suggestProblems(models, input));
   };
 }
 
