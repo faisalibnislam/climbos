@@ -32,7 +32,8 @@ afterEach(() => {
 });
 
 const relay = (o: Record<string, unknown> = {}) => ({ registered: true, queued: 0, lastEventAt: null, accepted: 0, rejected: {}, lastRejectedOrigin: null, ...o });
-const status = (o: Record<string, unknown> = {}) => ({ relay: relay(), synced: "2026-12-01T00:00:00Z", error: null, pulledAt: null, pulls: true, ...o }) as never;
+type StatusArg = Parameters<typeof describeStatus>[0];
+const status = (o: Record<string, unknown> = {}): StatusArg => ({ relay: relay(), synced: "2026-12-01T00:00:00Z", error: null, pulledAt: null, pulls: true, ...o }) as StatusArg;
 
 describe("status in words", () => {
   const now = Date.parse("2026-12-01T12:00:00Z");
@@ -97,7 +98,7 @@ describe("SiteCard", () => {
     relay_error: null,
   };
   it("shows the snippet with the relay's address and the live status", async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ...status({ relay: relay({ lastEventAt: Date.now() - 2_000 }) }), base: "http://127.0.0.1:8787" }), { status: 200 }));
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ ...status({ relay: relay({ lastEventAt: Date.now() - 2_000 }) }), base: "http://127.0.0.1:8787" }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     render(
       <UIProvider>
