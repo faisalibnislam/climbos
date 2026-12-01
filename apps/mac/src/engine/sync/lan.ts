@@ -2,13 +2,13 @@ import { randomBytes } from "node:crypto";
 import { createServer, request, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { PGlite } from "@electric-sql/pglite";
-import { Bonjour, type Browser, type Service } from "bonjour-service";
+import type { FoundService, MdnsTransport } from "./mdns";
 import { applyChanges, changesSince, myVector, type Change } from "./store";
 import { open, pairingKey, pairingProof, seal, syncKey, teamTag, type PairingCodes, type Team } from "./team";
 
 // Sync over the local network (docs/Plan.md 10.8): each Mac announces itself
-// with Bonjour (_climbos._tcp), serves its change log to Macs of the same
-// team, and pulls theirs. Everything on the wire is encrypted with the team
+// over mDNS (_climbos._tcp, through the app's Rust mDNS: mdns.ts), serves its
+// change log to Macs of the same team, and pulls theirs. Everything on the wire is encrypted with the team
 // key, so other computers on the network can't read or inject changes.
 
 export type Peer = { deviceId: string; host: string; port: number; team: string };
@@ -17,6 +17,11 @@ export type LanEvents = {
   /** A pull from a peer applied changes (progress for the indicator). */
   onApplied?: (peer: string, applied: number, received: number) => void;
   log?: (msg: string) => void;
+};
+
+export type LanOptions = LanEvents & {
+  /** Announces this Mac and finds the others (the app's shell; tests use memoryMdns). Without one, nobody is found. */
+  mdns?: MdnsTransport | null;
 };
 
 const SERVICE = "climbos";
@@ -53,9 +58,11 @@ type PullResponse = { changes: Change[]; more: boolean };
 
 export class LanSync {
   private server: Server | null = null;
-  private bonjour: Bonjour | null = null;
-  private service: Service | null = null;
-  private browser: Browser | null = null;
+  private stopBrowse: (() => Promise<void>) | null = null;
+  /** Announcements go out one at a time, in order. */
+  private announcing: Promise<void> = Promise.resolve();
+  /** mDNS full name → device, so a "lost" removes the right peer. */
+  private readonly names = new Map<string, string>();
   readonly peers = new Map<string, Peer>();
 
   constructor(
@@ -63,7 +70,7 @@ export class LanSync {
     private team: Team | null,
     private readonly codes: PairingCodes,
     private readonly deviceName: string,
-    private readonly events: LanEvents = {},
+    private readonly events: LanOptions = {},
   ) {}
 
   setTeam(team: Team) {
@@ -84,13 +91,24 @@ export class LanSync {
         });
     });
     await new Promise<void>((r) => this.server!.listen(0, "0.0.0.0", r));
-    this.bonjour = new Bonjour();
+    const mdns = this.events.mdns;
+    if (!mdns) {
+      this.events.log?.("local network discovery is off (no mDNS); syncing through the cloud only");
+      return;
+    }
     this.republish();
-    this.browser = this.bonjour.find({ type: SERVICE }, (s) => this.seen(s));
-    this.browser.on("down", (s: Service) => {
-      const id = s.txt?.device as string | undefined;
-      if (id) this.peers.delete(id);
-    });
+    try {
+      this.stopBrowse = await mdns.browse(SERVICE, {
+        found: (s) => this.seen(s),
+        lost: (fullname) => {
+          const id = this.names.get(fullname);
+          this.names.delete(fullname);
+          if (id && ![...this.names.values()].includes(id) && this.peers.delete(id)) this.events.log?.(`Mac ${id} left the network`);
+        },
+      });
+    } catch (e) {
+      this.events.log?.(`couldn't look for other Macs on this network: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 
   get port(): number {
@@ -98,20 +116,26 @@ export class LanSync {
   }
 
   private republish() {
-    if (!this.bonjour || !this.server) return;
-    this.service?.stop?.();
-    this.service = this.bonjour.publish({
+    const mdns = this.events.mdns;
+    if (!mdns || !this.server) return;
+    const service = {
       name: `climbOS ${this.deviceName} ${randomBytes(2).toString("hex")}`,
       type: SERVICE,
       port: this.port,
       txt: { device: this.team?.deviceId ?? "", team: this.team ? teamTag(this.team.teamId) : "" },
-    });
+    };
+    this.announcing = this.announcing
+      .then(() => mdns.announce(service))
+      .catch((e: unknown) => this.events.log?.(`couldn't announce this Mac on the network: ${e instanceof Error ? e.message : String(e)}`));
   }
 
-  private seen(s: Service) {
-    const device = s.txt?.device as string | undefined;
+  private seen(s: FoundService) {
+    const device = s.txt?.device;
     if (!device || device === this.team?.deviceId) return;
-    const host = s.addresses?.find((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a)) ?? s.referer?.address ?? s.host;
+    const host = s.addresses.find((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a)) ?? s.addresses[0] ?? s.host;
+    if (!host || !s.port) return;
+    this.names.set(s.fullname, device);
+    if (!this.peers.has(device)) this.events.log?.(`found Mac ${device} at ${host}:${s.port}`);
     this.peers.set(device, { deviceId: device, host, port: s.port, team: String(s.txt?.team ?? "") });
   }
 
@@ -189,9 +213,11 @@ export class LanSync {
   }
 
   async stop(): Promise<void> {
-    this.browser?.stop();
-    await new Promise<void>((r) => (this.bonjour ? this.bonjour.unpublishAll(() => r()) : r()));
-    this.bonjour?.destroy();
+    const stopBrowse = this.stopBrowse;
+    this.stopBrowse = null;
+    await stopBrowse?.().catch(() => undefined);
+    await this.announcing;
+    if (this.events.mdns && this.server) await this.events.mdns.stopAnnounce().catch(() => undefined);
     await new Promise<void>((r) => (this.server ? this.server.close(() => r()) : r()));
   }
 }

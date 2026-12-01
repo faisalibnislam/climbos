@@ -19,6 +19,7 @@ import { HelperRegistry } from "./helpers";
 import { JobRunner } from "./jobs";
 import { CloudRelay, DEFAULT_RELAY } from "./sync/cloud";
 import { LanSync } from "./sync/lan";
+import { shellMdns } from "./sync/mdns";
 import { makeShellRenderer, runPageReaderCheck } from "./page-reader";
 import { createShellClient } from "./shell";
 import { installSync, pendingCount } from "./sync/store";
@@ -188,9 +189,9 @@ async function joinTeam(bundle: TeamBundle): Promise<void> {
   await pg!.db.query("insert into climbos_team.devices (device_id, name, is_sender) values ($1, $2, false) on conflict (device_id) do nothing", [id, DEVICE_NAME]);
 }
 
-// ---------------------------------------------------------------- requests to the shell (page reader) and native dialogs
+// ---------------------------------------------------------------- requests to the shell (page reader, mDNS) and native dialogs
 
-/** The Tauri shell's own services (shell.ts): the page reader. Unavailable without the shell. */
+/** The Tauri shell's own services (shell.ts): the page reader and mDNS. Unavailable without the shell. */
 const shell = createShellClient((line) => process.stdout.write(line), process.env.CLIMBOS_SHELL === "tauri");
 // The app closed its end (it quit or crashed): nothing more can be sent, and the engine is stopping anyway.
 process.stdout.on("error", () => shell.close("The app has closed."));
@@ -219,7 +220,7 @@ const rpc = serveRpc(
   process.stdout,
   {
     ping: () => "pong",
-    // The shell's answers to page-reader requests (shell.ts).
+    // The shell's answers to page-reader and mDNS requests, and its streamed mDNS events (shell.ts).
     ...shell.handlers,
     /** The shell's answer to a pick_file request. */
     "pick_file.result": (p) => {
@@ -646,7 +647,8 @@ async function start(): Promise<void> {
   if (freshSync && team && !existsSync(TEAM_FILE)) {
     await pg.db.exec("delete from climbos_sync.changes; delete from climbos_sync.versions; update climbos_sync.state set baseline_done = true");
   }
-  lan = new LanSync(pg.db, team, codes, DEVICE_NAME, { log: (m) => process.stderr.write(`[sync] ${m}\n`) });
+  // Teammates on this network are found by the shell's mDNS (Rust, sync/mdns.ts); without the shell, cloud sync only.
+  lan = new LanSync(pg.db, team, codes, DEVICE_NAME, { log: (m) => process.stderr.write(`[sync] ${m}\n`), mdns: shell.available ? shellMdns(shell) : null });
   cloud = new CloudRelay(pg.db, () => team, relayUrl);
   await cloud.install();
   // CLIMBOS_LAN=off (tests) leaves only the cloud path.
@@ -712,6 +714,7 @@ async function shutdown(code: number): Promise<void> {
   account.cancel();
   account.stopChecks();
   sync.stop();
+  // No more requests to the shell: it withdraws this Mac's mDNS announcement itself when the engine stops (mdns.rs reset).
   shell.close();
   await lan?.stop().catch(() => {});
   await jobs?.stop().catch(() => {});

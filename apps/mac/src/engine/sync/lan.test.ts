@@ -1,20 +1,26 @@
 import { PGlite } from "@electric-sql/pglite";
 import { afterEach, describe, expect, it } from "vitest";
 import { LanSync } from "./lan";
+import { memoryMdns } from "./mdns";
 import { installSync } from "./store";
 import { newTeam, PairingCodes, type Team } from "./team";
 
-// Two "Macs" on this computer, finding each other with Bonjour on the local network.
+// Two "Macs" on this computer. They find each other through an in-process mDNS
+// stand-in (the app's real mDNS is Rust, in the shell: src-tauri/src/mdns.rs), then
+// sync over real HTTP on 127.0.0.1. A climbOS app running on the same network
+// can't interfere any more, since nothing goes out on the network's mDNS.
 const started: LanSync[] = [];
+let network = memoryMdns();
 afterEach(async () => {
   await Promise.all(started.splice(0).map((s) => s.stop()));
+  network = memoryMdns();
 });
 
 async function mac(device: string, team: Team | null, codes = new PairingCodes()) {
   const db = await PGlite.create();
   await db.exec("create table public.notes (id int primary key, body text)");
   await installSync(db, device);
-  const lan = new LanSync(db, team, codes, device);
+  const lan = new LanSync(db, team, codes, device, { mdns: network.transport() });
   await lan.start();
   started.push(lan);
   return { db, lan, codes };
@@ -36,7 +42,8 @@ describe("local network sync", () => {
 
     const b = await mac("bbbb000000000002", null);
     const { code } = a.codes.create();
-    await expect(b.lan.pair("WRNG-CODE", "bbbb000000000002", 3000)).rejects.toThrow(/didn't work|No climbOS Mac/);
+    // A short wait: A is found at once, and a code allows only 5 wrong tries (one every 500 ms).
+    await expect(b.lan.pair("WRNG-CODE", "bbbb000000000002", 900)).rejects.toThrow(/didn't work|No climbOS Mac/);
     const shared = await b.lan.pair(code, "bbbb000000000002");
     expect(shared.teamId).toBe(teamA.teamId);
     expect(shared.connectionsKey).toBe(teamA.connectionsKey);
@@ -64,4 +71,30 @@ describe("local network sync", () => {
     await b.lan.pullAll();
     expect((await b.db.query("select * from public.notes")).rows).toEqual([]);
   }, 20_000);
+
+  it("forgets a Mac that leaves the network, and finds it again when it comes back", async () => {
+    const team = newTeam("eeee000000000005", "x", "u".repeat(40));
+    const a = await mac("eeee000000000005", team);
+    const b = await mac("ffff000000000006", { ...team, deviceId: "ffff000000000006" });
+    await until(() => a.lan.teammates().length === 1 && b.lan.teammates().length === 1);
+    expect(a.lan.teammates()[0]).toMatchObject({ deviceId: "ffff000000000006", host: "127.0.0.1", port: b.lan.port });
+    // Joining a team announces again under a new name; the peer stays known throughout.
+    b.lan.setTeam({ ...team, deviceId: "ffff000000000006" });
+    await until(() => a.lan.teammates().length === 1);
+    await b.lan.stop();
+    started.splice(started.indexOf(b.lan), 1);
+    await until(() => a.lan.teammates().length === 0);
+  }, 20_000);
+
+  it("works without mDNS (cloud sync only): nobody is found", async () => {
+    const db = await PGlite.create();
+    await installSync(db, "abab000000000007");
+    const logs: string[] = [];
+    const lan = new LanSync(db, newTeam("abab000000000007", "x", "u".repeat(40)), new PairingCodes(), "solo", { log: (m) => logs.push(m) });
+    await lan.start();
+    started.push(lan);
+    expect(lan.port).toBeGreaterThan(0);
+    expect(lan.teammates()).toEqual([]);
+    expect(logs.join("\n")).toMatch(/discovery is off/);
+  });
 });

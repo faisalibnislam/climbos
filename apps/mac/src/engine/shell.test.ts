@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeShellRenderer } from "./page-reader";
 import { createShellClient } from "./shell";
+import { shellMdns, type FoundService } from "./sync/mdns";
 
 /** A shell client whose requests land in `sent`; `answer` plays the Tauri shell's reply. */
 function fakeShell(available = true) {
@@ -86,3 +87,35 @@ describe("the page reader (hidden app window)", () => {
   });
 });
 
+describe("mDNS through the shell", () => {
+  it("announces, browses and turns streamed events into found/lost", async () => {
+    const { shell, sent, answer, event } = fakeShell();
+    const mdns = shellMdns(shell);
+    const announced = mdns.announce({ name: "climbOS Mac 1a2b", type: "climbos", port: 4321, txt: { device: "d1", team: "t1" } });
+    answer(0, { result: { fullname: "climbOS Mac 1a2b._climbos._tcp.local." } });
+    await announced;
+    expect(sent[0]).toMatchObject({ command: "mdns.announce", params: { name: "climbOS Mac 1a2b", type: "climbos", port: 4321, txt: { device: "d1", team: "t1" } } });
+
+    const found: FoundService[] = [];
+    const lost: string[] = [];
+    const browsing = mdns.browse("climbos", { found: (s) => found.push(s), lost: (n) => lost.push(n) });
+    await tick();
+    expect(sent[1]).toMatchObject({ command: "mdns.browse", params: { type: "climbos" } });
+    answer(1, { result: null });
+    const stop = await browsing;
+
+    event({ topic: "mdns", kind: "found", type: "climbos", fullname: "x._climbos._tcp.local.", name: "x", host: "mac-2.local.", addresses: ["192.168.1.20", "fe80::1"], port: 5555, txt: { device: "d2", team: "t1" } });
+    event({ topic: "mdns", kind: "found", type: "other", fullname: "y._other._tcp.local." });
+    event({ topic: "mdns", kind: "lost", type: "climbos", fullname: "x._climbos._tcp.local." });
+    expect(found).toEqual([{ fullname: "x._climbos._tcp.local.", name: "x", host: "mac-2.local.", addresses: ["192.168.1.20", "fe80::1"], port: 5555, txt: { device: "d2", team: "t1" } }]);
+    expect(lost).toEqual(["x._climbos._tcp.local."]);
+
+    const stopped = stop();
+    await tick();
+    expect(sent[2]).toMatchObject({ command: "mdns.stop_browse", params: { type: "climbos" } });
+    answer(2, { result: null });
+    await stopped;
+    event({ topic: "mdns", kind: "found", type: "climbos", fullname: "z", txt: {} });
+    expect(found).toHaveLength(1); // no longer listening
+  });
+});

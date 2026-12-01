@@ -7,7 +7,8 @@
 //!
 //! The engine can also ask the shell for things only the app can do, on the
 //! same lines (`{"event":"shell",…}`, answered with `shell.result`): read a
-//! JavaScript-built page in a hidden window (page_reader.rs). Tauri's official plugins (HTTP,
+//! JavaScript-built page in a hidden window (page_reader.rs) and find
+//! teammates on the local network (mdns.rs). Tauri's official plugins (HTTP,
 //! fs, opener, notification, single instance, autostart; the updater is added
 //! but off) are registered for the window's later use
 //! (docs/mac-architecture-plan.md stage 1).
@@ -23,6 +24,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Url};
 
+mod mdns;
 mod page_reader;
 mod updates;
 
@@ -205,6 +207,8 @@ fn stop_engine(app: &AppHandle) {
     let Some(Running { mut child, mut stdin }) = running else {
         return;
     };
+    // Whatever it announced on the network goes with it.
+    mdns::reset();
     let pid = child.id();
     let _ = writeln!(stdin, "{{\"id\":0,\"method\":\"shutdown\"}}");
     let _ = stdin.flush();
@@ -277,6 +281,11 @@ fn send_to_engine(app: &AppHandle, message: &serde_json::Value) {
     }
 }
 
+/// A streamed event for the engine (mDNS found/lost), as the `shell.event` method.
+fn shell_event(app: &AppHandle, params: serde_json::Value) {
+    send_to_engine(app, &serde_json::json!({ "id": 0, "method": "shell.event", "params": params }));
+}
+
 /// A request from the engine: `{"event":"shell","requestId":…,"command":…,"params":{…}}` (src/engine/shell.ts).
 fn shell_request(line: &str) -> Option<(String, String, serde_json::Value)> {
     let v: serde_json::Value = serde_json::from_str(line).ok()?;
@@ -293,6 +302,10 @@ fn handle_shell_request(app: AppHandle, (id, command, params): (String, String, 
     thread::spawn(move || {
         let outcome = match command.as_str() {
             "render_page" => page_reader::render(&app, &params),
+            "mdns.announce" => mdns::announce(&params),
+            "mdns.stop_announce" => mdns::stop_announce(),
+            "mdns.browse" => mdns::browse(&app, &params, shell_event),
+            "mdns.stop_browse" => mdns::stop_browse(&params),
             other => Err(format!("The app doesn't know {other:?}.")),
         };
         let params = match outcome {
