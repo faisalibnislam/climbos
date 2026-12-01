@@ -10,9 +10,10 @@
 // on different areas never edit a shared list. `(group)` folders are pathless,
 // `[x]` is a parameter, `[...x]` a catch-all, `@slot` and `_private` folders
 // are skipped (a layout renders its slots itself).
-import { createRootRoute, createRoute, isRedirect, Outlet, useRouter, type AnyRoute } from "@tanstack/react-router";
+import { createRootRoute, createRoute, isRedirect, Outlet, useRouter, useRouterState, type AnyRoute } from "@tanstack/react-router";
 import { Component, useEffect, useLayoutEffect, type ComponentType, type ErrorInfo, type ReactNode } from "react";
 import { PageSkeleton } from "@/components/ui/page";
+import { loadConnectionEnv } from "@/lib/connect-account";
 import { nextParams } from "./next/navigation";
 import { foldersOf, segmentOf } from "./route-paths";
 import { NotConverted } from "./shell/not-converted";
@@ -116,12 +117,13 @@ function usePageTitle(title: string | null) {
   }, [title]);
 }
 
-/** Next's page props for the current URL. */
+/** Next's page props for the current URL. The page renders again when its own search changes (?thread=, filters), as Next.js does. */
 function usePageProps(): PageProps {
   const router = useRouter();
+  const searchStr = useRouterState({ select: (s) => s.location.searchStr });
   const match = router.state.matches.at(-1);
   const params = nextParams((match?.params ?? {}) as Record<string, string>, (match?.staticData as { splatName?: string } | undefined)?.splatName);
-  return { params: resolved(params), searchParams: resolved(searchRecord(router.state.location.searchStr)) };
+  return { params: resolved(params), searchParams: resolved(searchRecord(searchStr)) };
 }
 
 function PageRoute({ importer }: { importer: Importer<DesktopPageModule> }) {
@@ -247,6 +249,9 @@ export function createRouteTree(tree: Node) {
         </RootLayout>
       </RootBoundary>
     ),
+    // Which provider clients this Mac has (names only, once per window), so pages' "is this connection set up?"
+    // checks (presenceEnv in lib/deployment-env.ts) answer as the server's environment does.
+    beforeLoad: () => loadConnectionEnv(),
     errorComponent: errorComponent(tree.error),
     notFoundComponent: NotConverted,
   });

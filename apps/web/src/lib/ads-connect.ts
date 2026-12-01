@@ -1,6 +1,7 @@
 import "server-only";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { FetchLike, GoogleAdsCustomer, MetaAdAccount } from "@climbos/ads";
+import { presenceEnv } from "@/lib/deployment-env";
 
 // Connecting Meta and Google ad accounts by OAuth. Both platforms must
 // approve climbOS itself first (Meta app review for ads_management, a Google
@@ -9,17 +10,14 @@ import type { FetchLike, GoogleAdsCustomer, MetaAdAccount } from "@climbos/ads";
 
 /** Meta: an app with Marketing API access for ads_management, plus the key that seals tokens. */
 export function metaAdsConfigured(): boolean {
-  return !!(process.env.META_APP_ID?.trim() && process.env.META_APP_SECRET?.trim() && process.env.CONNECTIONS_KEY?.trim());
+  const env = presenceEnv();
+  return !!(env.META_APP_ID?.trim() && env.META_APP_SECRET?.trim() && env.CONNECTIONS_KEY?.trim());
 }
 
 /** Google: a developer token plus the Google OAuth client, plus the key that seals tokens. */
 export function googleAdsConfigured(): boolean {
-  return !!(
-    process.env.GOOGLE_ADS_DEVELOPER_TOKEN?.trim() &&
-    process.env.GOOGLE_CLIENT_ID?.trim() &&
-    process.env.GOOGLE_CLIENT_SECRET?.trim() &&
-    process.env.CONNECTIONS_KEY?.trim()
-  );
+  const env = presenceEnv();
+  return !!(env.GOOGLE_ADS_DEVELOPER_TOKEN?.trim() && env.GOOGLE_CLIENT_ID?.trim() && env.GOOGLE_CLIENT_SECRET?.trim() && env.CONNECTIONS_KEY?.trim());
 }
 
 export function metaApp() {
