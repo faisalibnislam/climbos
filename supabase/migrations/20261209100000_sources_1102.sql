@@ -130,3 +130,84 @@ select pg_temp.s1102_add_cases('public.admin_run_source(text)'::regprocedure, 'c
     "recherche_entreprises": "run_task := ''intent_watch''; run_queue := ''signals''; switch_key := ''source_registry_fr''; payload := ''{\"only\": [\"registers\"]}'';",
     "prh": "run_task := ''intent_watch''; run_queue := ''signals''; switch_key := ''source_registry_fi''; payload := ''{\"only\": [\"registers\"]}'';",
     "abr": "run_task := ''intent_watch''; run_queue := ''signals''; switch_key := ''source_registry_au''; key_provider := ''abr_guid''; payload := ''{\"only\": [\"registers\"]}'';"}');
+
+-- 6. News: GDELT for watched companies and monitored topics, and Google Alerts feeds -----------
+--
+-- The daily news_watch task (queue "news"): the "gdelt" detector in company_intent_checks
+-- (watched companies, by the monitoring rules), each workspace's monitored topics, and the
+-- Google Alerts RSS feeds the team pasted (intent_settings.alert_feeds; Owner and Admins,
+-- like the monitoring rules; only https://www.google.com/alerts/feeds/<n>/<n> links).
+
+select pg_temp.s1102_extend_check('public.company_intent_checks', 'company_intent_checks_detector_check', 'detector', array['gdelt'], 18);
+
+select pg_temp.s1102_add_cases('public.intent_detector_kinds(text)'::regprocedure, 'case detector',
+  '{"gdelt": "array[''news'', ''funding'', ''expansion'', ''leadership'', ''launch'']"}');
+
+-- Every link is a Google Alerts feed (the worker fetches nothing else from these).
+create function public.alert_feeds_valid(feeds text[])
+returns boolean
+language sql immutable set search_path = ''
+as $$
+  select coalesce(cardinality(feeds), 0) <= 20
+     and not exists (select 1 from unnest(feeds) f where f !~ '^https://www\.google\.com/alerts/feeds/[0-9]{5,30}/[0-9]{5,30}$')
+$$;
+
+alter table public.intent_settings
+  add column alert_feeds text[] not null default '{}' check (public.alert_feeds_valid(alert_feeds));
+
+-- Members can't change them directly (the same rule as the monitoring rules).
+create function public.intent_settings_feeds_guard()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if (select auth.uid()) is null or public.is_team_admin() then
+    return new;
+  end if;
+  if (tg_op = 'INSERT' and new.alert_feeds <> '{}') or (tg_op = 'UPDATE' and new.alert_feeds is distinct from old.alert_feeds) then
+    raise exception 'Only the Owner and Admins can change the Google Alerts feeds.' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+create trigger intent_settings_feeds_guard before insert or update on public.intent_settings
+  for each row execute function public.intent_settings_feeds_guard();
+
+-- Saves the workspace's Google Alerts feeds (Owner and Admins). Links are tidied by the app
+-- (cleanAlertFeeds); anything that isn't a Google Alerts feed is refused here too.
+create function public.save_alert_feeds(ws uuid, feeds_in text[])
+returns text[]
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  feeds text[];
+begin
+  if not public.is_workspace_member(ws) or not public.is_team_admin() then
+    raise exception 'Only the Owner and Admins can change the Google Alerts feeds.' using errcode = '42501';
+  end if;
+  select coalesce(array_agg(distinct btrim(f)), '{}') into feeds from unnest(coalesce(feeds_in, '{}')) f where btrim(f) <> '';
+  if not public.alert_feeds_valid(feeds) then
+    raise exception 'Paste Google Alerts RSS feed links only (https://www.google.com/alerts/feeds/…), at most 20.' using errcode = '22023';
+  end if;
+  insert into public.intent_settings (workspace_id, alert_feeds, updated_by, updated_at)
+  values (ws, feeds, (select auth.uid()), now())
+  on conflict (workspace_id) do update set alert_feeds = excluded.alert_feeds, updated_by = excluded.updated_by, updated_at = now();
+  return feeds;
+end;
+$$;
+
+revoke all on function public.intent_settings_feeds_guard(), public.save_alert_feeds(uuid, text[]) from public, anon, authenticated;
+grant execute on function public.save_alert_feeds(uuid, text[]) to authenticated, service_role;
+grant execute on function public.alert_feeds_valid(text[]) to authenticated, service_role;
+
+insert into public.platform_settings (key, value) values
+  ('source_gdelt', 'true'::jsonb),
+  ('source_google_alerts', 'true'::jsonb)
+on conflict (key) do nothing;
+
+-- Run now: the new daily tasks (news_watch here; job_board_watch below) are runs Data sources records.
+select pg_temp.s1102_extend_check('public.intel_source_runs', 'intel_source_runs_task_check', 'task', array['news_watch', 'job_board_watch'], 6);
+
+select pg_temp.s1102_add_cases('public.admin_run_source(text)'::regprocedure, 'case src',
+  '{"gdelt": "run_task := ''news_watch''; run_queue := ''news''; switch_key := ''source_gdelt''; payload := ''{\"only\": [\"gdelt\"]}'';",
+    "google_alerts": "run_task := ''news_watch''; run_queue := ''news''; switch_key := ''source_google_alerts''; payload := ''{\"only\": [\"google_alerts\"]}'';"}');

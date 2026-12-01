@@ -40,6 +40,10 @@ export const QUEUES = {
   /** The outreach engine's scheduler and checks. Sends and syncs run on one queue per mailbox (outreach_mb:<id>). */
   outreachTick: "outreach_tick",
   outreachChecks: "outreach_checks",
+  /** Free news (1.1.02): GDELT for watched companies and monitored topics, and Google Alerts feeds (see tasks/news-watch.ts). */
+  news: "news",
+  /** Public job boards (1.1.02): Remote OK and USAJOBS postings as hiring signals (see tasks/job-board-watch.ts). */
+  jobs: "jobs",
   /** Topic groups and look-alikes from the local e5 model (Mac only; see tasks/topics.ts): one run at a time. */
   topics: "topics",
   /** One enrichment queue per workspace (the paid budget is per workspace). */
@@ -89,6 +93,8 @@ export const CRONTAB = [
   line("5 * * * *", "alert_digest", QUEUES.notifications),
   // Intelligence step 5: DataForSEO traffic, keyword and backlink estimates, weekly, within the monthly spend cap (off without a key).
   line("19 8 * * 2", "digital_estimates", QUEUES.signals),
+  // 1.1.02: free news (GDELT, Google Alerts) and public job boards, daily, each on its own queue.
+  line("13 9 * * *", "news_watch", QUEUES.news),
   // Topic groups and look-alikes: new and changed companies embedded, grouped, compared with the example customers (Mac only).
   line("47 * * * *", "topic_refresh", QUEUES.topics),
   // Make it happen: weekly repeats that are due, and runs that stopped reporting.

@@ -3,13 +3,14 @@
 // packages/leads/src/fixtures (no network); hand-written ones say so in their names.
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase } from "./db";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
 import { fixture } from "../packages/leads/src/test-helpers";
 import { BRREG_API } from "../packages/leads/src/brreg";
 import { createDatabase, type Database, type Queryable } from "../apps/worker/src/db";
 import { createLog } from "../apps/worker/src/log";
 import { ALL_INTEL_ON, loadNationalRegisters } from "../apps/worker/src/intel-sources";
 import { makeIntentWatch } from "../apps/worker/src/tasks/intent-watch";
+import { makeNewsWatch } from "../apps/worker/src/tasks/news-watch";
 import { cappedProvider, loadEmailProviders } from "../apps/worker/src/email-providers";
 import { SourceError } from "../packages/leads/src/intel-sources";
 
@@ -113,5 +114,52 @@ describe("Tomba, Snov.io and People Data Labs on the worker", () => {
     expect(await refusing(1, async () => { throw new SourceError("refused", 401, true); })).toBeNull();
     expect(await refusing(1, async () => (ran++, { credits: 1 }))).toBeNull();
     expect(ran).toBe(2);
+  });
+});
+
+describe("the daily news watch", () => {
+  const FEED = "https://www.google.com/alerts/feeds/00000000000000000000/1111111111111111111";
+
+  it("only the Owner and Admins save Google Alerts feeds, and only feed links", async () => {
+    const member = await createUser(db, "m@example.com");
+    await joinTeam(db, member, "member");
+    await expect(as(db, { userId: member }, (tx) => tx.query("select public.save_alert_feeds($1, $2)", [ws, [FEED]]))).rejects.toThrow(/Owner and Admins/);
+    await expect(as(db, { userId: owner }, (tx) => tx.query("select public.save_alert_feeds($1, $2)", [ws, ["https://example.com/feed"]]))).rejects.toThrow(/Google Alerts RSS feed links only/);
+    await as(db, { userId: owner }, (tx) => tx.query("select public.save_alert_feeds($1, $2)", [ws, [FEED]]));
+    await expect(as(db, { userId: member }, (tx) => tx.query("update public.intent_settings set alert_feeds = '{}' where workspace_id = $1", [ws]))).rejects.toThrow();
+    expect((await svc<{ f: string[] }>("select alert_feeds f from public.intent_settings where workspace_id = $1", [ws]))[0]!.f).toEqual([FEED]);
+  });
+
+  it("turns alert entries into news for the company they name, once, and records the run", async () => {
+    const company = await addCompany("Equinor Energy", { domain: "equinorenergy.com" });
+    // The feed (hand-written) names "Equinor": point it at this company's name.
+    const xml = fixture("news/google-alerts-equinor.handwritten.xml").replace(/Equinor(?!&)/g, "Equinor Energy").replace(/&lt;b&gt;Equinor&lt;\/b&gt;/g, "&lt;b&gt;Equinor Energy&lt;/b&gt;");
+    const calls: string[] = [];
+    const fetch = (async (input: string | URL | Request) => {
+      calls.push(urlOf(input));
+      return urlOf(input) === FEED ? res(xml, 200, "application/atom+xml") : res("not found", 404, "text/plain");
+    }) as typeof globalThis.fetch;
+    const run = () => makeNewsWatch({ db: workerDb(), fetch, searchKeys: async () => ({ serper: null, brave: null, dataforseo: null }), sleep: async () => {}, now: () => Date.parse("2026-12-01T10:00:00Z") })({ only: ["google_alerts"] }, ctx);
+    await run();
+    const signals = await svc<{ source: string; verification: string; source_url: string }>("select source, verification, source_url from public.company_signals where company_id = $1", [company]);
+    expect(signals.length).toBeGreaterThan(0);
+    expect(signals.every((s) => s.source === "google_alerts" && s.verification === "reported" && !s.source_url.includes("google.com"))).toBe(true);
+    await svc("delete from public.worker_cache");
+    await run();
+    expect((await svc("select 1 from public.company_signals where company_id = $1", [company])).length).toBe(signals.length);
+    expect((await svc<{ last_error: string | null }>("select last_error from public.intel_source_status where source = 'google_alerts'"))[0]).toEqual({ last_error: null });
+  });
+
+  it("asks GDELT about watched companies only when news otherwise goes through a paid search", async () => {
+    const calls: string[] = [];
+    const fetch = (async (input: string | URL | Request) => (calls.push(urlOf(input)), res('{"articles":[]}'))) as typeof globalThis.fetch;
+    const deps = { db: workerDb(), fetch, sleep: async () => {}, gapMs: 0, now: () => Date.parse("2026-12-01T10:00:00Z") };
+    await makeNewsWatch({ ...deps, searchKeys: async () => ({ serper: null, brave: null, dataforseo: null }) })({ only: ["gdelt"] }, ctx);
+    expect(calls).toEqual([]);
+    await makeNewsWatch({ ...deps, searchKeys: async () => ({ serper: "fixture", brave: null, dataforseo: null }) })({ only: ["gdelt"] }, ctx);
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.every((u) => u.startsWith("https://api.gdeltproject.org/api/v2/doc/doc?"))).toBe(true);
+    const checked = await svc<{ n: number }>("select count(*)::int n from public.company_intent_checks where detector = 'gdelt'");
+    expect(checked[0]!.n).toBe(calls.length);
   });
 });

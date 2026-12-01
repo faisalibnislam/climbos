@@ -198,6 +198,31 @@ export const DATA_SOURCES: DataSource[] = [
     terms: "ABR Web Services Agreement; ABN data under CC BY 3.0 AU. No implied government endorsement.",
     checked: "2026-12-01",
   },
+  // Free news (1.1.02), the daily news watch.
+  {
+    id: "gdelt",
+    name: "GDELT news",
+    group: "intel",
+    supplies: "Global news about watched companies (when news otherwise uses a paid search) and your monitored topics, daily; the article is linked.",
+    switchKey: "source_gdelt",
+    statusIds: ["gdelt"],
+    cost: "Free, no key.",
+    rateLimit: "One request every 5 seconds (GDELT's limit); up to 60 companies and 5 topics a workspace a day.",
+    terms: "Unlimited use, including commercial, citing \"The GDELT Project\" with a link to gdeltproject.org.",
+    checked: "2026-12-01",
+  },
+  {
+    id: "google_alerts",
+    name: "Google Alerts feeds",
+    group: "intel",
+    supplies: "Your own Google Alerts, delivered as RSS and pasted in Leads › Scoring › Monitoring and alerts, matched to companies as news.",
+    switchKey: "source_google_alerts",
+    statusIds: ["google_alerts"],
+    cost: "Free.",
+    rateLimit: "Each feed is read at most every six hours.",
+    terms: "Your own alert feeds, read like a feed reader. Google's robots.txt disallows /alerts/ for crawlers; turn this off if you'd rather not.",
+    checked: "2026-12-01",
+  },
   { id: "team_pages", name: "Team page changes", group: "intel", supplies: "Executives joining or leaving a company's own team page, weekly. Roles only.", switchKey: "source_team_pages", cost: "Free.", rateLimit: "robots.txt, a second between pages, four pages a company a week.", terms: "The company's own public pages." },
   { id: "compliance", name: "Compliance and competitors", group: "intel", supplies: "Certifications, security.txt, cookie consent and your competitors on a company's site, weekly.", switchKey: "source_compliance", cost: "Free.", rateLimit: "Same as team pages.", terms: "The company's own public pages; all observed, not checked with the certifier." },
   // The older free sources.
@@ -261,7 +286,7 @@ export const STATE_LABEL: Record<SourceState, string> = { on: "On", off: "Off", 
 // ---------- Run now (migration 20261204100000_intel_source_run_now.sql) ----------
 
 /** The scheduled task that reads each source; sources not listed run inside enrichment (no Run now). */
-export type SourceRunTask = "tender_watch" | "mention_watch" | "digital_estimates" | "intent_watch";
+export type SourceRunTask = "tender_watch" | "mention_watch" | "digital_estimates" | "intent_watch" | "news_watch";
 export const RUN_TASK: Readonly<Record<string, SourceRunTask>> = {
   dataforseo: "digital_estimates",
   serper: "mention_watch",
@@ -275,6 +300,8 @@ export const RUN_TASK: Readonly<Record<string, SourceRunTask>> = {
   recherche_entreprises: "intent_watch",
   prh: "intent_watch",
   abr: "intent_watch",
+  gdelt: "news_watch",
+  google_alerts: "news_watch",
   team_pages: "intent_watch",
   compliance: "intent_watch",
   dns: "intent_watch",
@@ -292,6 +319,7 @@ export const TASK_LABEL: Record<SourceRunTask, string> = {
   mention_watch: "mention search",
   digital_estimates: "DataForSEO estimates",
   intent_watch: "company checks",
+  news_watch: "news check",
 };
 
 /** Why a run waits before it starts: each task shares a queue with others and runs one job at a time. */
@@ -300,6 +328,7 @@ export const TASK_QUEUE_NOTE: Record<SourceRunTask, string> = {
   mention_watch: "Waiting for the mentions queue (one run at a time)",
   digital_estimates: "Waiting behind the website and company checks (they share a queue)",
   intent_watch: "Waiting behind the website checks and estimates (they share a queue)",
+  news_watch: "Waiting for the news queue (one run at a time)",
 };
 
 /** One run of a source's task (admin_source_runs). */
