@@ -24,6 +24,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Url};
 
+mod background;
 mod mdns;
 mod page_reader;
 mod updates;
@@ -92,13 +93,15 @@ fn node_path() -> PathBuf {
 /// The engine inside the app's resources; development runs without bundled
 /// resources fall back to the source tree.
 fn engine_script(app: &AppHandle) -> PathBuf {
+    // CLIMBOS_RUNTIME=window: the engine is a client of the background window's database (background.rs).
+    let entry = if background::mode() == "window" { "dist-engine/window-main.mjs" } else { "dist-engine/main.mjs" };
     let bundled = app
         .path()
         .resource_dir()
-        .map(|d| d.join("dist-engine/main.mjs"))
+        .map(|d| d.join(entry))
         .ok()
         .filter(|p| p.exists());
-    bundled.unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../dist-engine/main.mjs"))
+    bundled.unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join(entry))
 }
 
 fn start_engine(app: &AppHandle) -> Result<(), String> {
@@ -299,6 +302,11 @@ fn shell_request(line: &str) -> Option<(String, String, serde_json::Value)> {
 
 /// Runs the engine's request on its own thread (a page render takes seconds) and sends back `shell.result`.
 fn handle_shell_request(app: AppHandle, (id, command, params): (String, String, serde_json::Value)) {
+    // Requests for the background window's database, sign-in and sync (stage 3); it answers with bridge_reply.
+    if command.starts_with("window.") {
+        background::forward_from_engine(&app, id, command, params);
+        return;
+    }
     thread::spawn(move || {
         let outcome = match command.as_str() {
             "render_page" => page_reader::render(&app, &params),
@@ -361,7 +369,35 @@ pub fn run() {
         // the window has no updater permission. Sparkle stays the updater until stage 5.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Engine::default())
-        .invoke_handler(tauri::generate_handler![engine_send, engine_restart])
+        .invoke_handler(tauri::generate_handler![
+            engine_send,
+            engine_restart,
+            // The background window's commands (background.rs, stage 3); each checks it's called from that window.
+            background::bg_config,
+            background::bg_log,
+            background::pgfs_load,
+            background::pgfs_apply,
+            background::pgfs_backup,
+            background::data_file_read,
+            background::data_file_write,
+            background::data_file_remove,
+            background::storage_put,
+            background::storage_get,
+            background::storage_list,
+            background::storage_remove,
+            background::migrations,
+            background::http_reply,
+            background::loopback_start,
+            background::loopback_stop,
+            background::lan_listen,
+            background::lan_stop,
+            background::bg_mdns,
+            background::bridge_reply,
+            background::bridge_event,
+            background::bg_window_event,
+            background::data_request,
+            background::data_reply,
+        ])
         .setup(|app| {
             // The window's first page; if the webview can't say yet, the bundled page's address (or the dev server's).
             let launch = app
@@ -372,6 +408,16 @@ pub fn run() {
                 .or_else(|| Url::parse("tauri://localhost").ok());
             if let Some(url) = launch {
                 let _ = LAUNCH_URL.set(url);
+            }
+            // The hidden background window (stage 3), when CLIMBOS_RUNTIME=window or a PGlite benchmark asks for it.
+            let data = match std::env::var_os("CLIMBOS_DATA_DIR") {
+                Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
+                _ => app.path().app_data_dir().ok(),
+            };
+            if let Some(data) = data {
+                if let Err(e) = background::install(app.handle(), data) {
+                    eprintln!("{e}");
+                }
             }
             if let Err(e) = updates::install(app.handle()) {
                 eprintln!("Updates: {e}");
