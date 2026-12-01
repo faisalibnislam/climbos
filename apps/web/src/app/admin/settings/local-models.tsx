@@ -14,7 +14,7 @@ import { LocalAiSection, type AiView } from "./local-ai";
 // download in progress with its speed, Remove, and the per-step switches. The
 // engine answers at /__climbos/models (apps/mac/src/engine/models/api.ts).
 
-type Model = { name: string; label: string; purpose: string; licence: string; bytes: number; installed: boolean; forThisMac: boolean; memory: number };
+type Model = { name: string; label: string; purpose: string; licence: string; bytes: number; installed: boolean; forThisMac: boolean; memory: number; sha256?: string };
 type Step = { step: string; label: string; description: string; on: boolean; ready: boolean };
 type View = {
   tier: "8gb" | "16gb" | "24gb" | "32gb";
@@ -140,6 +140,7 @@ export function LocalModelsPanel() {
             <p className="text-meta text-fg-2">{m.purpose}</p>
             <p className="tnum text-meta text-fg-2">
               {size(m.bytes)} on disk, about {size(m.memory)} while running · {m.licence}
+              {m.sha256 ? ` · SHA-256 ${m.sha256.slice(0, 12)}…` : ""}
             </p>
           </div>
           {view.canManage ? (

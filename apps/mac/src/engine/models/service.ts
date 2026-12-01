@@ -10,6 +10,7 @@ import {
   industryQuery,
   joinedText,
   LOCAL_MODELS_SETTING,
+  llmsWithin,
   modelBytes,
   modelFilePath,
   modelFileUrl,
@@ -65,7 +66,7 @@ export type ModelsView = {
   paused: string | null;
   installing: Install | null;
   source: string;
-  models: { name: string; label: string; purpose: string; licence: string; bytes: number; installed: boolean; forThisMac: boolean; memory: number; source: string }[];
+  models: { name: string; label: string; purpose: string; licence: string; bytes: number; installed: boolean; forThisMac: boolean; memory: number; source: string; sha256: string; kind: string }[];
   steps: { step: ModelStep; label: string; description: string; on: boolean; ready: boolean }[];
   usedBytes: number;
 };
@@ -175,7 +176,9 @@ export class LocalModelsService {
     const mine = this.forTier(tier);
     const sw = await this.switches();
     const has = this.has(tier);
-    const models = MODELS.map((m) => ({ name: m.name, label: m.label, purpose: m.purpose, licence: m.licence, bytes: modelBytes(m), installed: this.installed(m), forThisMac: mine.has(m.name), memory: m.memory, source: m.source }));
+    // The enrichment models of this tier, and every language model up to its ceiling (the AI features choose among them).
+    const within = new Set(llmsWithin(tier).map((m) => m.name));
+    const models = MODELS.map((m) => ({ name: m.name, label: m.label, purpose: m.purpose, licence: m.licence, bytes: modelBytes(m), installed: this.installed(m), forThisMac: mine.has(m.name) || within.has(m.name), memory: m.memory, source: m.source, sha256: m.files[0]!.sha256, kind: m.kind }));
     return {
       tier,
       totalMemory: s?.totalMemory ?? 0,
@@ -189,10 +192,11 @@ export class LocalModelsService {
   }
 
   /** The download running now, for the sync center's downloads (no shell call: cheap enough for every poll). */
-  installProgress(): { name: string; label: string; received: number; total: number; startedAt: number } | null {
+  installProgress(): { name: string; label: string; received: number; total: number; startedAt: number; sha256: string | null } | null {
     const i = this.installing;
     if (!i) return null;
-    return { name: i.name, label: MODELS.find((m) => m.name === i.name)?.label ?? i.name, received: i.received, total: i.total, startedAt: i.startedAt };
+    const m = MODELS.find((x) => x.name === i.name);
+    return { name: i.name, label: m?.label ?? i.name, received: i.received, total: i.total, startedAt: i.startedAt, sha256: m?.files[0]?.sha256 ?? null };
   }
 
   /** Downloads a model in the background (one at a time); progress shows in view().installing. */
