@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { sessionCookie, type LocalAuth, type LocalUser } from "./auth";
-import { createGateway, type Gateway } from "./gateway";
+import { createGateway, type Caller, type Gateway } from "./gateway";
 import type { Claims, LocalPg, Role } from "./pg";
 import { RestError, type RpcOverrides } from "./rest";
 import type { SchemaCache } from "./schema";
@@ -41,6 +41,80 @@ export type LocalServerDeps = {
 };
 
 export type LocalServer = { port: number; baseUrl: string; newLaunchToken(): string; close(): Promise<void> };
+
+export type LocalHandlerDeps = Pick<LocalServerDeps, "pg" | "auth" | "storage" | "schema" | "publishableKey" | "secretKey" | "sessionAllowed" | "localApi" | "rpcOverrides" | "supabase">;
+
+/**
+ * The local server's answers without the server (stage 5, step 1): the window mode with the desktop bundle opens no
+ * port. The shell's `climbos://` protocol passes the engine's own endpoints (/__climbos/) and the RPCs it answers
+ * itself here as the signed-in person (`caller`), and the worker's tasks reach Supabase through a fetch routed here
+ * (`routeInternalFetch`), with their secret key in the headers. Null: not a path this answers.
+ */
+export function createLocalHandler(deps: LocalHandlerDeps): { gateway: Gateway; handle(request: Request, caller?: Caller): Promise<Response | null> } {
+  const gateway = createGateway({
+    pg: deps.pg,
+    auth: deps.auth,
+    storage: deps.storage,
+    schema: deps.schema,
+    publishableKey: deps.publishableKey,
+    secretKey: deps.secretKey,
+    sessionAllowed: deps.sessionAllowed,
+    rpcOverrides: deps.rpcOverrides,
+    log: (line) => process.stderr.write(`${line}\n`),
+  });
+  const reply = (status: number, body: unknown) =>
+    new Response(status === 204 || body === undefined ? null : JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  return {
+    gateway,
+    async handle(request, caller) {
+      const path = new URL(request.url).pathname;
+      const method = request.method.toUpperCase();
+      if (path.startsWith("/__climbos/")) {
+        if (!deps.localApi) return null;
+        const who = caller ?? (await gateway.who(request.headers));
+        let body: unknown;
+        if (method !== "GET" && method !== "HEAD") {
+          const text = await request.text();
+          try {
+            body = text ? JSON.parse(text) : undefined;
+          } catch {
+            return reply(400, { message: "Couldn't read the JSON body" });
+          }
+        }
+        const out = await deps.localApi(method, path, body, who);
+        return reply(out.status, out.body);
+      }
+      if (path.startsWith("/rest/v1/") || path.startsWith("/auth/v1/") || path.startsWith("/storage/v1/") || path.startsWith("/realtime/v1/")) {
+        // A trusted caller is answered here (the RPCs this engine overrides); the worker's calls go where the data is.
+        if (!caller && deps.supabase) {
+          const out = await deps.supabase(request.clone());
+          if (out) return out;
+        }
+        return gateway.handle(request, caller);
+      }
+      return null;
+    },
+  };
+}
+
+/**
+ * Sends this process's fetches to `base` (an address that never reaches the network) to `handle` instead: the
+ * worker's tasks and supabase-js read SUPABASE_URL from their settings, and with no local server they reach the
+ * data this way. Every other address goes to the real fetch. Returns the undo.
+ */
+export function routeInternalFetch(base: string, handle: (request: Request) => Promise<Response | null>): () => void {
+  const real = globalThis.fetch;
+  const prefix = `${base.replace(/\/+$/, "")}/`;
+  const routed = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (!url.startsWith(prefix)) return real(input, init);
+    return (await handle(new Request(input, init))) ?? new Response(JSON.stringify({ message: "Not found." }), { status: 404, headers: { "content-type": "application/json" } });
+  };
+  globalThis.fetch = routed as typeof fetch;
+  return () => {
+    if (globalThis.fetch === routed) globalThis.fetch = real;
+  };
+}
 
 const json = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) => {
   const text = body === undefined ? "" : JSON.stringify(body);

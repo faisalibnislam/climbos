@@ -2,9 +2,15 @@
 // Opens every page of the desktop bundle in a built app, one after another, on a scratch data folder with a seeded
 // workspace, and lists each page's load time and what the window reported (errors, pages missing from the bundle).
 // The window's console reaches the app's log through /__climbos/client-log (apps/web/src/desktop/runtime/report.ts);
-// the shell's scripted tour (src-tauri/src/perf.rs, CLIMBOS_PERF_NAV) does the navigating.
+// the shell's scripted tour (src-tauri/src/perf.rs, CLIMBOS_PERF_NAV) does the navigating. In window mode the pages
+// come from the shell's climbos:// scheme (no local web server, stage 5); with CLIMBOS_RUNTIME=node from 127.0.0.1.
 //
-//   node apps/mac/scripts/click-through.mjs --app <climbOS.app> [--companies 2000] [--pause 3000] [--keep] [--json FILE]
+// Then sign-in and sign-out: the app opens again on the same folder as a returning person (a stored Google identity,
+// the sign-in service unreachable, so the launch check carries on offline, no dev user), shows the interface, and
+// signs out as the account menu does (POST /__climbos/session/signout, then /__climbos/signed-out); the window must go
+// back to the sign-in screen (tauri://localhost). --no-signout skips it.
+//
+//   node apps/mac/scripts/click-through.mjs --app <climbOS.app> [--companies 2000] [--pause 3000] [--keep] [--json FILE] [--no-signout]
 //
 // Like perf-check.mjs it never touches /Applications/climbOS.app or the owner's data folder (scratch folder under the
 // system's temporary folder, Google sign-in skipped, local network off, the relay on a closed port). Exits 1 when a page
@@ -13,7 +19,7 @@ import { spawn } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
-import { ENGINE_NODE_FLAGS, rest, scratchEnv, scratchFolder, seedWorkspace, signIn, startEngine, stopGroup, waitFor } from "./perf-check.mjs";
+import { DEV_USER, ENGINE_NODE_FLAGS, isInterface, rest, scratchEnv, scratchFolder, seedWorkspace, signIn, startEngine, stopGroup, waitFor } from "./perf-check.mjs";
 
 const PLACEHOLDER_ID = "00000000-0000-4000-8000-000000000000";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -34,6 +40,63 @@ export function pagesFrom(patterns, ids) {
       return PLACEHOLDER_ID;
     });
     out.push(filled.join("/"));
+  }
+  return out;
+}
+
+/** Starts the app on `data` with `env`; its stderr lines go to `lines`. */
+function launchApp(app, env, lines) {
+  const child = spawn(join(app, "Contents", "MacOS", "climbos-mac"), [], { env, stdio: ["ignore", "ignore", "pipe"], detached: true });
+  createInterface({ input: child.stderr }).on("line", (l) => lines.push(l));
+  return child;
+}
+
+async function quit(child) {
+  try {
+    process.kill(-child.pid, "SIGTERM");
+  } catch {}
+  await sleep(6000);
+  try {
+    process.kill(-child.pid, "SIGKILL");
+  } catch {}
+}
+
+/**
+ * Sign-in as a returning person and Sign out (see the top). The identity names the seeded person; its session is
+ * made up and the sign-in service is a closed port, so nothing leaves this Mac.
+ */
+export async function signInAndOut(app, data, tour) {
+  const [, name, email] = /^(.+?)\s*<([^>]+)>$/.exec(DEV_USER);
+  writeFileSync(join(data, "identity.json"), JSON.stringify({ email, name, role: "owner", session: "click-through-session", signedInAt: new Date().toISOString() }), { mode: 0o600 });
+  writeFileSync(tour, "");
+  const env = scratchEnv(data, { CLIMBOS_PERF_TRACE: "1", CLIMBOS_PERF_NAV: tour, CLIMBOS_AUTH_URL: "http://127.0.0.1:9" });
+  delete env.CLIMBOS_DEV_USER;
+  const lines = [];
+  const child = launchApp(app, env, lines);
+  const out = { signedIn: false, errorsReachLog: false, signedOut: false, interfaceUrl: null, launchPageUrl: null, log: lines };
+  try {
+    const shown = await waitFor("the interface as the returning person", () => readLog(lines).loads.find((l) => isInterface(l.url)), 180_000, () => lines.slice(-30).join("\n"));
+    out.signedIn = true;
+    out.interfaceUrl = shown.url;
+    // An error in the window reaches the app's log (report.ts → /__climbos/client-log through the shell and the engine).
+    const probe = `click-through probe ${Date.now()}`;
+    writeFileSync(tour, `60000\n!js console.error(${JSON.stringify(probe)})\n`);
+    await waitFor("the window's error in the log", () => readLog(lines).reports.some((r) => r.level === "error" && r.message.includes(probe)), 30_000, () => lines.slice(-30).join("\n"));
+    writeFileSync(tour, "");
+    out.errorsReachLog = true;
+    await sleep(1000);
+    const before = readLog(lines).loads.length;
+    // What the account menu's Sign out does (apps/web/src/desktop/data/engine.ts signOutOfDesktop).
+    const script = "fetch('/__climbos/session/signout',{method:'POST'}).finally(()=>location.assign('/__climbos/signed-out'))";
+    writeFileSync(tour, `60000\n!js ${script}\n`);
+    const back = await waitFor("the sign-in screen after Sign out", () => readLog(lines).loads.slice(before).find((l) => !isInterface(l.url)), 60_000, () => lines.slice(-30).join("\n"));
+    writeFileSync(tour, "");
+    out.signedOut = true;
+    out.launchPageUrl = back.url;
+  } catch (e) {
+    out.error = e instanceof Error ? e.message.split("\n")[0] : String(e);
+  } finally {
+    await quit(child);
   }
   return out;
 }
@@ -84,11 +147,11 @@ async function main() {
   const tour = join(data, "click-tour.txt");
   writeFileSync(tour, "");
   const lines = [];
-  const child = spawn(join(app, "Contents", "MacOS", "climbos-mac"), [], { env: scratchEnv(data, { CLIMBOS_PERF_TRACE: "1", CLIMBOS_PERF_NAV: tour }), stdio: ["ignore", "ignore", "pipe"], detached: true });
-  createInterface({ input: child.stderr }).on("line", (l) => lines.push(l));
+  const child = launchApp(app, scratchEnv(data, { CLIMBOS_PERF_TRACE: "1", CLIMBOS_PERF_NAV: tour }), lines);
   const results = [];
+  let interfaceUrl = null;
   try {
-    await waitFor("the interface in the window", () => readLog(lines).loads.some((l) => l.url.startsWith("http://127.0.0.1")), 180_000, () => lines.slice(-30).join("\n"));
+    interfaceUrl = (await waitFor("the interface in the window", () => readLog(lines).loads.find((l) => isInterface(l.url)), 180_000, () => lines.slice(-30).join("\n"))).url;
     const before = readLog(lines).loads.length;
     writeFileSync(tour, `${pause}\n${pages.join("\n")}\n`);
     await waitFor("one round of every page", () => readLog(lines).loads.length >= before + pages.length, pages.length * (pause + 30_000), () => lines.slice(-30).join("\n"));
@@ -101,22 +164,21 @@ async function main() {
       results.push({ page, loadedAtMs: load?.ms ?? null, errors: mine.filter((r) => r.level === "error").map((r) => r.message), warnings: mine.filter((r) => r.level === "warn").map((r) => r.message) });
     }
   } finally {
-    try {
-      process.kill(-child.pid, "SIGTERM");
-    } catch {}
-    await sleep(6000);
-    try {
-      process.kill(-child.pid, "SIGKILL");
-    } catch {}
+    await quit(child);
   }
   const bad = results.filter((r) => r.errors.length || r.warnings.length || r.loadedAtMs === null);
+  // Whether the engine started a local web server (it shouldn't in window mode with the bundle).
+  const localServer = lines.some((l) => /local server at http/.test(l));
+  const signing = argv.includes("--no-signout") ? null : await signInAndOut(app, data, tour);
   for (const r of results) console.log(`${r.errors.length || r.warnings.length ? "✗" : "✓"} ${r.page}${r.loadedAtMs === null ? " (no page load seen)" : ""}`);
   for (const r of bad) for (const m of [...r.errors, ...r.warnings]) console.log(`    ${r.page}: ${m}`);
   console.log(`\n${results.length - bad.length} of ${results.length} pages clean.`);
+  console.log(`Interface: ${interfaceUrl ? new URL(interfaceUrl).protocol : "–"}// · local web server: ${localServer ? "started" : "none"}`);
+  if (signing) console.log(`Sign-in as a returning person: ${signing.signedIn ? `✓ (${signing.interfaceUrl})` : "✗"} · window errors in the log: ${signing.errorsReachLog ? "✓" : "✗"} · Sign out: ${signing.signedOut ? `✓ (back to ${signing.launchPageUrl})` : "✗"}${signing.error ? ` · ${signing.error}` : ""}`);
   const outFile = val("--json", null);
-  if (outFile) writeFileSync(outFile, JSON.stringify({ ids, results, appLog: lines.filter((l) => !l.startsWith("[jobs]")).slice(-400) }, null, 1));
+  if (outFile) writeFileSync(outFile, JSON.stringify({ ids, results, interfaceUrl, localServer, signing: signing && { ...signing, log: signing.log.filter((l) => !l.startsWith("[jobs]")).slice(-200) }, appLog: lines.filter((l) => !l.startsWith("[jobs]")).slice(-400) }, null, 1));
   if (!argv.includes("--keep")) rmSync(data, { recursive: true, force: true });
-  process.exit(bad.length ? 1 : 0);
+  process.exit(bad.length || (signing && !(signing.signedIn && signing.errorsReachLog && signing.signedOut)) ? 1 : 0);
 }
 
 if (process.argv[1] === new URL(import.meta.url).pathname) main().catch((e) => {

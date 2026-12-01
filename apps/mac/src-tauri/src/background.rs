@@ -790,40 +790,37 @@ pub async fn data_request(app: AppHandle, webview: Webview, request: Request<'_>
     if webview.label() == LABEL || !own {
         return Err("Not allowed here.".into());
     }
-    if mode() != "window" {
-        return Err("The in-window data layer is off (CLIMBOS_RUNTIME=node).".into());
-    }
     let meta = request.headers().get("x-climbos-request").and_then(|v| v.to_str().ok()).unwrap_or("{}").to_string();
     let body = match request.body() {
         InvokeBody::Raw(b) => b.clone(),
         InvokeBody::Json(_) => Vec::new(),
     };
+    let from = webview.label().to_string();
+    tauri::async_runtime::spawn_blocking(move || data_call(&app, &from, meta, &body, Duration::from_secs(120)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(Response::new)
+}
+
+/// One call to the background window's data layer (src/window/data-api.ts) on behalf of window `from`: `meta` is
+/// `{method, url, headers}` as JSON (or URI-encoded JSON); the answer is the window's packed response. Blocks until
+/// it answers. For `data_request` and the `climbos://` protocol (app_scheme.rs).
+pub fn data_call(app: &AppHandle, from: &str, meta: String, body: &[u8], wait: Duration) -> Result<Vec<u8>, String> {
+    use base64::Engine as _;
+    if mode() != "window" {
+        return Err("The in-window data layer is off (CLIMBOS_RUNTIME=node).".into());
+    }
     let id = format!("data-{}", NEXT.fetch_add(1, Ordering::Relaxed));
     let (tx, rx) = mpsc::channel();
     data_pending(|m| m.insert(id.clone(), tx));
-    let b64 = {
-        // base64 without a dependency: the window decodes it with atob.
-        const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        let mut out = String::with_capacity(body.len().div_ceil(3) * 4);
-        for c in body.chunks(3) {
-            let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
-            out.push(T[(n >> 18) as usize & 63] as char);
-            out.push(T[(n >> 12) as usize & 63] as char);
-            out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-            out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
-        }
-        out
-    };
-    let payload = json!({ "id": id, "from": webview.label(), "request": meta, "body": b64 });
+    let payload = json!({ "id": id, "from": from, "request": meta, "body": base64::engine::general_purpose::STANDARD.encode(body) });
     if app.emit_to(LABEL, "climbos://data", payload).is_err() {
         data_pending(|m| m.remove(&id));
         return Err("The background window isn't running.".into());
     }
-    let answer = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(120)))
-        .await
-        .map_err(|e| e.to_string())?;
+    let answer = rx.recv_timeout(wait);
     data_pending(|m| m.remove(&id));
-    answer.map(Response::new).map_err(|_| "The data layer didn't answer in time.".to_string())
+    answer.map_err(|_| "The data layer didn't answer in time.".to_string())
 }
 
 /// The background window's answer to `data_request` (`x-climbos-reply-id`; the body is the packed response).

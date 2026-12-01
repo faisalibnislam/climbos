@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { request } from "node:http";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
@@ -23,8 +23,9 @@ import { HelperRegistry } from "./helpers";
 import { LocalAuth } from "./local-supabase/auth";
 import type { LocalPg } from "./local-supabase/pg-core";
 import { loadSchema, type SchemaCache } from "./local-supabase/schema";
-import { startLocalServer, type LocalServer } from "./local-supabase/server";
-import { bundleRoot, staticUi } from "./local-supabase/static-ui";
+import type { Caller } from "./local-supabase/gateway";
+import { createLocalHandler, routeInternalFetch, startLocalServer, type LocalServer } from "./local-supabase/server";
+import { APP_SCHEME_ORIGIN, bundleRoot, contentSecurityPolicy, staticUi } from "./local-supabase/static-ui";
 import { LocalStorage } from "./local-supabase/storage";
 import { makeShellRenderer } from "./page-reader";
 import type { EngineStatus, LaunchProgress, LocalUser, SyncState } from "./protocol";
@@ -48,15 +49,21 @@ import { runPageReaderCheck } from "./page-reader";
 import { runDirectoryCheck } from "./directory/check";
 
 // The engine when the background window owns the data (CLIMBOS_RUNTIME=window,
-// docs/mac-architecture-plan.md stage 3). The window (src/window/) runs the
-// database, the local Supabase stand-in, sync, Google sign-in and the job
-// queue. This process keeps only what still needs Node until stages 4 and 5:
-// the Next.js interface (and the local server on 127.0.0.1 it talks to, which
-// forwards every Supabase call to the window), the Directory and Admin › Data
-// (DuckDB, being moved to Rust in stage 2), and the worker's tasks, which the
-// window's job queue asks this process to run. It reaches the database through
-// the window (remote-pg.ts). The UI protocol on stdio is main.ts's, so the
-// launch screen works unchanged.
+// docs/mac-architecture-plan.md stage 3; the default since stage 5). The window
+// (src/window/) runs the database, the local Supabase stand-in, sync, Google
+// sign-in and the job queue. This process keeps only what still needs Node:
+// the engine's own endpoints (engine-api.ts), the Directory and Admin › Data,
+// and the worker's tasks, which the window's job queue asks this process to
+// run. It reaches the database through the window (remote-pg.ts). The UI
+// protocol on stdio is main.ts's, so the launch screen works unchanged.
+//
+// The interface: with the desktop bundle (CLIMBOS_UI=vite, the default) the
+// shell serves it on climbos://localhost (src-tauri/src/app_scheme.rs, stage 5
+// step 1) and no local web server starts. The shell passes Supabase calls to
+// the window and this process's endpoints here (`app.request`), as the person
+// signed in; the worker's tasks reach Supabase through an address that never
+// leaves this process (ENGINE_INTERNAL_URL). A Next.js or hybrid build still
+// gets the local server on 127.0.0.1, which forwards Supabase calls to the window.
 
 console.log = (...args: unknown[]) => console.error(...args);
 console.info = (...args: unknown[]) => console.error(...args);
@@ -70,6 +77,8 @@ const PUBLISHABLE_KEY = "sb_publishable_climbos_local";
 const MINUTE = 60_000;
 /** The desktop bundle (CLIMBOS_UI=vite), served by the local server itself: no interface process (stage 5). */
 const BUNDLE = bundleRoot(WEB_SERVER);
+/** What SUPABASE_URL and APP_URL are for the worker's tasks with no local server: fetches to it are answered in this process. */
+const ENGINE_INTERNAL_URL = "http://engine.climbos.internal";
 const startedAt = Date.now();
 await startErrorTracking();
 
@@ -89,6 +98,12 @@ let user: LocalUser | null = null;
 let windowStatus: Record<string, unknown> = {};
 let server: LocalServer | null = null;
 let webPort: number | null = null;
+/** The interface's address: climbos://localhost (the bundle, no local server) or the local server's. */
+let baseUrl: string | null = null;
+/** The interface can be opened (the bundle's routes are with the shell, or the local server and Next.js answer). */
+let uiReady = false;
+/** The engine's answers for the shell's climbos:// protocol (window mode with the bundle). */
+let appHandler: ReturnType<typeof createLocalHandler> | null = null;
 let shuttingDown = false;
 let pg: LocalPg | null = null;
 let directory: LocalDirectory | null = null;
@@ -107,7 +122,7 @@ type WindowKeys = { secretKey: string; connectionsKey: string; unsubscribeSecret
 function setLaunch(next: LaunchProgress) {
   launch = next;
   rpc.emit({ event: "launch", ...next });
-  if (next.step === "ready" && webPort && user) rpc.emit({ event: "ready", status: status() });
+  if (next.step === "ready" && uiReady && user) rpc.emit({ event: "ready", status: status() });
 }
 
 const pickRequests = new Map<string, (path: string | null) => void>();
@@ -138,7 +153,7 @@ function status(): EngineStatus {
     pendingChanges: Number(windowStatus.pending ?? 0),
     startedAt,
     helpers: helpers.list(),
-    baseUrl: server?.baseUrl ?? null,
+    baseUrl,
     user,
   };
 }
@@ -167,10 +182,15 @@ const rpc = serveRpc(
     "auth.google": async () => shell.request<LaunchProgress>("window.auth.google"),
     "auth.cancel": async () => shell.request("window.auth.cancel"),
     "launch.url": (p) => {
-      if (!server || !user) throw new Error("climbOS isn't ready yet.");
+      if (!uiReady || !user) throw new Error("climbOS isn't ready yet.");
       const next = String((p as { next?: string } | undefined)?.next ?? process.env.CLIMBOS_DEV_NEXT ?? "/app");
+      // The bundle on the shell's scheme: the shell answers as the person signed in, so no sign-in link or cookie.
+      if (appHandler) return `${APP_SCHEME_ORIGIN}${next.startsWith("/") && !next.startsWith("//") ? next : "/app"}`;
+      if (!server) throw new Error("climbOS isn't ready yet.");
       return `${server.baseUrl}/__climbos/launch?token=${server.newLaunchToken()}&next=${encodeURIComponent(next)}`;
     },
+    /** A climbos:// request the shell passes here (src-tauri/src/app_scheme.rs): this engine's endpoints and RPCs. */
+    "app.request": (p) => appRequest(p as AppRequest),
     /** Memory figures for scripts/perf-check.mjs (this process; the window's are WebKit's). */
     "perf.memory": () => ({ ...process.memoryUsage(), heap: getHeapStatistics(), loop: null }),
     shutdown: () => {
@@ -186,8 +206,8 @@ const rpc = serveRpc(
 shell.on("launch", (e: ShellEvent) => {
   const { topic: _t, ...p } = e;
   const next = p as unknown as LaunchProgress;
-  // "Ready" only once this process serves the interface too (the window opens it with launch.url).
-  if (next.step === "ready" && !webPort) {
+  // "Ready" only once the interface can be opened too (the window opens it with launch.url).
+  if (next.step === "ready" && !uiReady) {
     launch = next;
     return;
   }
@@ -207,7 +227,29 @@ shell.on("job.abort", (e: ShellEvent) => jobAborts.get(String(e.runId))?.abort()
 // ---------------------------------------------------------------- the interface, the Directory and the worker's tasks
 
 function appEnv(keys: WindowKeys): Record<string, string> {
-  return { SUPABASE_URL: server!.baseUrl, SUPABASE_SECRET_KEY: keys.secretKey, CONNECTIONS_KEY: keys.connectionsKey, UNSUBSCRIBE_SECRET: keys.unsubscribeSecret, APP_URL: server!.baseUrl };
+  const supabase = appHandler || !server ? ENGINE_INTERNAL_URL : server.baseUrl;
+  return { SUPABASE_URL: supabase, SUPABASE_SECRET_KEY: keys.secretKey, CONNECTIONS_KEY: keys.connectionsKey, UNSUBSCRIBE_SECRET: keys.unsubscribeSecret, APP_URL: supabase };
+}
+
+/** The person signed in on this Mac as a caller (anon when nobody is), as the window's data layer answers them. */
+function personCaller(): Caller {
+  return user ? { role: "authenticated", claims: { sub: user.id, email: user.email, role: "authenticated", aud: "authenticated" } } : { role: "anon", claims: { role: "anon" } };
+}
+
+type AppRequest = { method?: string; path?: string; headers?: Record<string, string>; body?: string | null };
+
+/** One climbos:// request from the shell, answered as the person signed in: `{ status, headers, body }` (body base64). */
+async function appRequest(p: AppRequest): Promise<{ status: number; headers: Record<string, string>; body: string | null }> {
+  if (!appHandler) return { status: 503, headers: { "content-type": "application/json" }, body: toBase64(new TextEncoder().encode(JSON.stringify({ message: "climbOS is still starting." }))) };
+  const method = String(p.method ?? "GET").toUpperCase();
+  const path = String(p.path ?? "/");
+  const body = method === "GET" || method === "HEAD" || !p.body ? undefined : (fromBase64(p.body) as Uint8Array<ArrayBuffer>);
+  const request = new Request(`${ENGINE_INTERNAL_URL}${path.startsWith("/") ? path : `/${path}`}`, { method, headers: p.headers ?? {}, ...(body?.length ? { body } : {}) });
+  const out = (await appHandler.handle(request, personCaller())) ?? new Response(JSON.stringify({ message: "Not found." }), { status: 404, headers: { "content-type": "application/json" } });
+  const headers: Record<string, string> = {};
+  out.headers.forEach((v, k) => (headers[k] = v));
+  const bytes = new Uint8Array(await out.arrayBuffer());
+  return { status: out.status, headers, body: bytes.length && method !== "HEAD" ? toBase64(bytes) : null };
 }
 
 function workerDatabase() {
@@ -242,8 +284,8 @@ function answers(port: number): Promise<boolean> {
 
 async function startWeb(keys: WindowKeys): Promise<void> {
   if (BUNDLE) {
-    // The local server serves the bundle; "ready" needs only that server.
-    webPort = server!.port;
+    // The shell serves the bundle on climbos:// (app_scheme.rs); "ready" needs nothing more.
+    uiReady = true;
     return;
   }
   if (!existsSync(WEB_SERVER)) {
@@ -269,6 +311,7 @@ async function startWeb(keys: WindowKeys): Promise<void> {
   });
   child.once("exit", (code) => {
     webPort = null;
+    uiReady = false;
     if (!shuttingDown) {
       rpc.emit({ event: "error", message: `The climbOS interface stopped (code ${code ?? "none"}).` });
       reportProblem("The interface server stopped on its own", { exit_code: code ?? "none" });
@@ -284,6 +327,7 @@ async function startWeb(keys: WindowKeys): Promise<void> {
     await new Promise((r) => setTimeout(r, 200));
   }
   webPort = port;
+  uiReady = true;
 }
 
 /** The worker's tasks (and the Directory's and Admin › Data's), run here when the window's job queue asks. */
@@ -401,21 +445,18 @@ async function start(): Promise<void> {
   const overrides = new Map([...directory.rpc, ...data.rpc, ...topicsRpc(pg!)]);
   schemaCache.current = await loadSchema(pg.db);
 
-  server = await startupStep("starting_local_server", MINUTE, () => startLocalServer({
+  // What the interface asks this engine, with or without a local server.
+  const answers = {
     pg: pg!,
     auth,
     storage,
     schema: () => schemaCache.current,
     publishableKey: PUBLISHABLE_KEY,
     secretKey: keys.secretKey,
-    nextPort: () => webPort,
-    ui: BUNDLE ? staticUi(BUNDLE, webServerEnv().SENTRY_DSN) : null,
-    currentUser: () => user,
-    sessionAllowed: (sub) => user?.id === sub,
-    startupStatus: () => launch.detail ?? "Starting",
+    sessionAllowed: (sub: string) => user?.id === sub,
     rpcOverrides: overrides,
     // Every Supabase call goes to the window, except RPCs answered here (the Directory, Admin › Data).
-    supabase: async (req) => {
+    supabase: async (req: Request) => {
       const url = new URL(req.url);
       const rpcName = /^\/rest\/v1\/rpc\/([^/]+)$/.exec(url.pathname)?.[1];
       if (rpcName && overrides.has(decodeURIComponent(rpcName))) return null;
@@ -454,9 +495,28 @@ async function start(): Promise<void> {
           log: (line) => process.stderr.write(`${line}\n`),
         })) ?? shell.request("window.local-api", { method, path, body, caller }, 60_000),
     }),
-  }));
+  };
 
-  process.stderr.write(`[engine] window mode: local server at ${server.baseUrl}\n`);
+  if (BUNDLE) {
+    // No local web server (stage 5, step 1): the shell serves the bundle on climbos:// and passes this engine's
+    // endpoints and RPCs to `app.request`; the worker's tasks reach Supabase through ENGINE_INTERNAL_URL.
+    appHandler = createLocalHandler(answers);
+    routeInternalFetch(ENGINE_INTERNAL_URL, (req) => appHandler!.handle(req));
+    baseUrl = APP_SCHEME_ORIGIN;
+    const html = readFileSync(join(BUNDLE, "index.html"), "utf8");
+    rpc.emit({ event: "app_ui", root: BUNDLE, csp: contentSecurityPolicy(html, webServerEnv().SENTRY_DSN, { scheme: true }), rpc: [...overrides.keys()] });
+    process.stderr.write(`[engine] window mode: interface on ${APP_SCHEME_ORIGIN}, no local server\n`);
+    // Checks only (scripts/window-check.mjs drives two Macs' data over HTTP with the secret key): the local server too.
+    if (process.env.CLIMBOS_LOCAL_SERVER === "1") {
+      server = await startLocalServer({ ...answers, nextPort: () => null, ui: null, currentUser: () => user, startupStatus: () => launch.detail ?? "Starting" });
+      process.stderr.write(`[engine] window mode: local server at ${server.baseUrl} (CLIMBOS_LOCAL_SERVER=1, for checks)\n`);
+    }
+  } else {
+    // A Next.js or hybrid build: its server talks to the local server on 127.0.0.1.
+    server = await startupStep("starting_local_server", MINUTE, () => startLocalServer({ ...answers, nextPort: () => webPort, ui: null, currentUser: () => user, startupStatus: () => launch.detail ?? "Starting" }));
+    baseUrl = server.baseUrl;
+    process.stderr.write(`[engine] window mode: local server at ${server.baseUrl}\n`);
+  }
   await startupStep("starting_web", 2 * MINUTE, () => startWeb(keys));
   await startupStep("starting_jobs", 2 * MINUTE, () => serveJobs(keys)).catch((e: unknown) => rpc.emit({ event: "error", message: `Background jobs couldn't start: ${e instanceof Error ? e.message : String(e)}` }));
   // macOS notifications for this Mac's person: High and Very High alerts, through the shell (alert-notifier.ts).
@@ -476,7 +536,7 @@ async function start(): Promise<void> {
   // The window may have reached "ready" (or the sign-in screen) while the interface started.
   windowStatus = await shell.request<Record<string, unknown>>("window.status");
   user = (windowStatus.user as LocalUser | null) ?? user;
-  if (webPort) setLaunch((windowStatus.launch as LaunchProgress | undefined) ?? launch);
+  if (uiReady) setLaunch((windowStatus.launch as LaunchProgress | undefined) ?? launch);
 }
 
 // A launch check of the page reader (page-reader.ts), when asked for.

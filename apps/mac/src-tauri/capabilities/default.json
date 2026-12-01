@@ -1,17 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What the climbOS window may use. Only the main window, and only its own bundled pages (no remote URLs), so the hidden page-reader windows and the web app on 127.0.0.1 get none of this. The updater plugin has no permission here: Sparkle stays the updater until stage 5 (docs/mac-architecture-plan.md).",
-  "windows": ["main"],
+  "description": "What the climbOS window may use from its local pages: the launch and sign-in screen (tauri://) and, in window mode, the interface on the shell's climbos:// scheme (app_scheme.rs), which Tauri also counts as local. Tauri's core (events, the window's own getters) and notifications (the notification plugin replaces the page's Notification object, which pages read); no file, HTTP or start-at-login access for the interface (stage 5 step 1). The engine commands (engine_send, engine_restart) check for the launch page themselves. The page-reader windows and the background window aren't 'main'.",
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
-    "opener:default",
-    "notification:default",
-    "fs:default",
-    {
-      "identifier": "http:default",
-      "allow": [{ "url": "https://*" }]
-    },
-    "autostart:default"
+    "notification:default"
   ]
 }
