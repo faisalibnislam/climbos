@@ -82,8 +82,8 @@ describe("topics and relevance", () => {
     );
     const by = new Map(rows.map((x) => [x.id, x]));
     expect(by.get(legacy.id)).toMatchObject({ slug: "replacing-legacy-system", relevance: 1 });
-    // "Hiring" is a keyword of the more specific problem under Hiring and talent.
-    expect(by.get(hiring.id)).toMatchObject({ slug: "recruiting-at-volume", relevance: 0 });
+    // Two roles is hiring, not recruiting at volume (1.1.02: "hiring" alone no longer places the problem).
+    expect(by.get(hiring.id)).toMatchObject({ slug: "hiring", relevance: 0 });
     // Mapped signals aren't looked at again.
     expect((await mapTopics(deps(), ws)).mapped).toBe(0);
   });
