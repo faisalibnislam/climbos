@@ -275,7 +275,10 @@ export function excludedBy(c: ExclusionFacts, ex: ExclusionTargets): ExcludedBy 
   const std = standardIndustry(c.category ?? null)?.name ?? null;
   const text = norm([c.category, c.industryText].filter(Boolean).join(" "));
   const words = new Set(text.split(" ").map(stem));
-  const ind = ex.industries.find((t) => (t.std && std && t.std === std) || (norm(t.raw) && norm(t.raw).split(" ").map(stem).every((w) => words.has(w))));
+  // An exclusion written as a standard industry's own name covers every way of writing that industry; any other
+  // exclusion ("Moving company", "Casinos") needs its own words in the company's industry, so a sub-type doesn't
+  // take its whole sector with it (standard industries lump moving companies in with all of logistics).
+  const ind = ex.industries.find((t) => (std && norm(t.raw) === norm(std)) || (norm(t.raw) && norm(t.raw).split(" ").map(stem).every((w) => words.has(w))));
   if (ind && text) return { part: "industry", value: ind.raw, text: `Excluded industry: ${ind.raw}` };
   const reg = placeHit(ex.regions, { city: c.city ?? null, region: c.region ?? null, country: c.country ?? null, address: c.address ?? null });
   if (reg) return { part: "region", value: reg, text: `Excluded region: ${reg}` };
