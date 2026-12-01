@@ -131,6 +131,11 @@ describe("a profile", () => {
     const first = await q((x) => queueProfile(x, wsB, ids.b!));
     expect(first).toBeTruthy();
     expect(await q((x) => queueProfile(x, wsB, ids.b!))).toBeNull();
+    // More stale companies join the same background run instead of making a request each (bulk enrichment of 500).
+    const more = await svc<{ id: string }>("insert into public.companies (workspace_id, name, website) select $1, 'Co ' || g, 'https://co' || g || '.test/' from generate_series(1, 3) g returning id", [wsB]);
+    for (const m of more) expect(await q((x) => queueProfile(x, wsB, m.id))).toBe(first);
+    const [row] = await svc<{ payload: { company_ids: string[] } }>("select payload from public.job_requests where id = $1", [first]);
+    expect(row!.payload.company_ids).toEqual([ids.b, ...more.map((m) => m.id)]);
   });
 
   it("stops when cancelled and writes nothing", async () => {

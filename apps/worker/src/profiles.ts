@@ -97,19 +97,37 @@ type CompanyRow = { id: string; name: string; website: string | null; domain: st
 /** The subject a company's public facts are filed under: its domain, else its website. */
 const subjectOf = (c: { domain: string | null; website: string | null }) => c.domain ?? c.website ?? null;
 
+/** Companies one background profile run takes (its payload stays far under job_requests' 8 KB). */
+export const PROFILE_BATCH = 100;
+
 /**
- * Queues a profile run for a company unless its profile is fresh (or a run is already waiting). Returns the
- * request id, or null when nothing was queued. Enrichment calls it after a successful run.
+ * Queues a profile run for a company unless its profile is fresh or it is already waiting. Background runs
+ * are batched: the company joins the workspace's waiting background run (up to PROFILE_BATCH companies), so a
+ * bulk enrichment of 500 companies makes five requests, not 500, and leaves the hourly job allowance to people.
+ * Returns the request id, or null when nothing was queued. Enrichment and the weekly watch call it.
  */
 export async function queueProfile(q: Queryable, ws: string, companyId: string, opts: { force?: boolean; now?: Date } = {}): Promise<string | null> {
   const c = (await q.query<{ profile: CompanyProfile | null; website: string | null }>("select profile, website from public.companies where id = $1 and workspace_id = $2", [companyId, ws])).rows[0];
   if (!c?.website) return null;
   if (!opts.force && profileFresh(c.profile, opts.now ?? new Date(), PROFILE_MAX_AGE_DAYS)) return null;
-  const waiting = await q.query("select 1 from public.job_requests where workspace_id = $1 and kind = 'company_profile' and status in ('queued', 'running') and payload ->> 'company_id' = $2 limit 1", [ws, companyId]);
+  const waiting = await q.query(
+    `select 1 from public.job_requests where workspace_id = $1 and kind = 'company_profile' and status in ('queued', 'running')
+       and (payload ->> 'company_id' = $2 or coalesce(payload -> 'company_ids', '[]'::jsonb) ? $2) limit 1`,
+    [ws, companyId],
+  );
   if (waiting.rows.length) return null;
+  const joined = await q.query<{ id: string }>(
+    `update public.job_requests set payload = jsonb_set(payload, '{company_ids}', payload -> 'company_ids' || to_jsonb($2::text)), updated_at = now()
+     where id = (select id from public.job_requests where workspace_id = $1 and kind = 'company_profile' and status = 'queued' and requested_by is null
+                   and jsonb_typeof(payload -> 'company_ids') = 'array' and jsonb_array_length(payload -> 'company_ids') < $3
+                 order by created_at desc limit 1 for update skip locked)
+     returning id`,
+    [ws, companyId, PROFILE_BATCH],
+  );
+  if (joined.rows[0]) return joined.rows[0].id;
   const r = await q.query<{ id: string }>("insert into public.job_requests (workspace_id, kind, payload, requested_by) values ($1, 'company_profile', $2::jsonb, null) returning id", [
     ws,
-    JSON.stringify({ company_id: companyId, trigger: "enrich" }),
+    JSON.stringify({ company_ids: [companyId], trigger: "background" }),
   ]);
   const id = r.rows[0]!.id;
   await q.query("select public.dispatch_job_request($1)", [id]);

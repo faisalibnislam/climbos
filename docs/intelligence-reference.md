@@ -512,8 +512,8 @@ Branch `feat/ai-profiles` (2026-12-01). Code: `packages/leads/src/profile/` (bro
 **Stored:** `companies.profile` (jsonb: version, date, pages read, fields, held, tier, ms) and `profile_at`, and the public fact `site_profile` (subject: the domain; 30 days; verification `inferred` when any field is a model's). Each field keeps its method (`rules`, `e5`, `gliner`, `qwen`), the model version (`e5-small`, `gliner-multi`, `qwen3-1.7b`, `qwen3-4b`) and a confidence.
 
 **When it runs** (job `company_profile`, payload `{ company_id, force? }`):
-- after every successful enrichment (manual, bulk, import or automatic), unless the profile is fresh (30 days, the same `PROFILE_VERSION`) or a run is already waiting;
-- from the weekly signal watch, for watched companies whose profile has gone stale;
+- after every successful enrichment (manual, bulk, import, automatic, and Enrich on lists), unless the profile is fresh (30 days, the same `PROFILE_VERSION`) or it is already waiting. These background runs are batched: a stale company joins the workspace's waiting run (payload `company_ids`, at most 100), so a bulk enrichment of 500 makes five requests and leaves the hourly job allowance (200) to people;
+- from the weekly signal watch and Check buying intent (`makeWatchOne`), for companies whose profile has gone stale;
 - **Refresh profile** on the company page's Company data tab (anyone who can edit the workspace), which reads the site even when fresh.
 - A fresh `site_profile` fact from another workspace or Mac is reused without reading the site.
 - Progress shows in the panel (reading pages, the steps, saving). **Cancel** (`cancel_profile_request()`, anyone in the workspace) ends a queued run at once and stops a running one before its next step; nothing is written then. `job_requests.cancel_requested_at` is shared with the manual runs (`feat/manual-actions`).
