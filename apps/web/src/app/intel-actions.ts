@@ -51,6 +51,32 @@ export async function setSignalStatus(slug: string, signalId: string, status: st
 }
 
 // ---------------------------------------------------------------------------
+// Tenders and market mentions (intelligence step 2)
+// ---------------------------------------------------------------------------
+
+const MATCH_STATUSES = new Set(["new", "saved", "dismissed"]);
+
+export async function setTenderStatus(slug: string, tenderId: string, status: string): Promise<SaveResult> {
+  const r = await workspace(slug);
+  if (!r.ws) return { error: r.error };
+  if (!isUuid(tenderId) || !MATCH_STATUSES.has(status)) return { error: "That tender can't be changed." };
+  const { error } = await (await createClient()).rpc("set_tender_status", { ws: r.ws.id, tender: tenderId, new_status: status });
+  if (error) return { error: said(error, "We couldn't change the tender.") };
+  refresh();
+  return { ok: true };
+}
+
+export async function setMarketMentionStatus(slug: string, mentionId: string, status: string): Promise<SaveResult> {
+  const r = await workspace(slug);
+  if (!r.ws) return { error: r.error };
+  if (!isUuid(mentionId) || !MATCH_STATUSES.has(status)) return { error: "That post can't be changed." };
+  const { error } = await (await createClient()).rpc("set_market_mention_status", { mention: mentionId, new_status: status });
+  if (error) return { error: said(error, "We couldn't change the post.") };
+  refresh();
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
 // Opportunities
 // ---------------------------------------------------------------------------
 

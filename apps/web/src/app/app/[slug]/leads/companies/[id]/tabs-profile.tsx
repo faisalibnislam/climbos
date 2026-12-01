@@ -253,26 +253,109 @@ function ToolGroup({ title, tools }: { title: string; tools: TechItem[] }) {
   );
 }
 
+/** A technology in the history (public.company_tools): first and last detected, status, and what the detection rests on. */
+type ToolRow = {
+  name: string;
+  grp: string;
+  category: string | null;
+  vendor: string | null;
+  status: "active" | "unconfirmed" | "removed";
+  first_seen: string;
+  last_seen: string;
+  removed_at: string | null;
+  detected_by: string;
+  evidence: string | null;
+  evidence_url: string | null;
+  confidence: number | null;
+};
+
+const DETECTED_BY: Record<string, string> = { website: "On their website", webappanalyzer: "On their website", dns: "From their DNS records", github: "On their GitHub" };
+
+function ToolHistory({ tools }: { tools: ToolRow[] }) {
+  return (
+    <ul className="flex flex-col divide-y divide-border">
+      {tools.map((t) => (
+        <li key={t.name} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2">
+          <span className="flex min-w-0 flex-col">
+            <span className="flex items-center gap-1.5">
+              {t.evidence ? (
+                <Tooltip content={`${t.evidence}${t.confidence !== null ? ` (confidence ${Math.round(t.confidence * 100)}%)` : ""}`}>
+                  <span>{t.name}</span>
+                </Tooltip>
+              ) : (
+                <span>{t.name}</span>
+              )}
+              {t.status === "unconfirmed" ? <Pill>Not seen on the last check</Pill> : null}
+            </span>
+            <span className="text-meta text-fg-2">{[t.category, t.vendor && t.vendor !== t.name ? `by ${t.vendor}` : null].filter(Boolean).join(" · ")}</span>
+          </span>
+          <span className="tnum text-meta text-fg-2">
+            {t.status === "removed" ? `${formatDate(t.first_seen)} – ${formatDate(t.removed_at)}` : `Since ${formatDate(t.first_seen)}, last seen ${formatDate(t.last_seen)}`}
+            {t.evidence_url ? (
+              <>
+                {" · "}
+                <a href={t.evidence_url} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
+                  Evidence
+                </a>
+              </>
+            ) : null}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export async function TechnologiesTab({ slug, workspaceId, c, canEdit }: TabProps) {
+  const supabase = await createClient();
+  const [history, changes] = await Promise.all([
+    supabase
+      .from("company_tools")
+      .select("name, grp, category, vendor, status, first_seen, last_seen, removed_at, detected_by, evidence, evidence_url, confidence")
+      .eq("company_id", c.id)
+      .eq("workspace_id", workspaceId)
+      .order("last_seen", { ascending: false })
+      .limit(300),
+    signalsOfKinds(workspaceId, c.id, ["tool_change", "competitor"]),
+  ]);
+  const tools = mustRows(history, "the company's technology history") as ToolRow[];
+  const current = tools.filter((t) => t.status !== "removed");
+  const removed = tools.filter((t) => t.status === "removed");
+  const groups = ["On their website", "From their DNS records", "On their GitHub"].map((title) => ({ title, tools: current.filter((t) => (DETECTED_BY[t.detected_by] ?? "On their website") === title).sort((a, b) => a.name.localeCompare(b.name)) }));
+  // Before the first history was written, the company's stored list is all there is.
   const all = ((c.tech as TechItem[] | null) ?? []).filter((t) => t && typeof t.name === "string");
-  const site = all.filter((t) => t.source !== "dns" && t.source !== "github");
-  const dns = all.filter((t) => t.source === "dns");
-  const github = all.filter((t) => t.source === "github");
-  const changes = await signalsOfKinds(workspaceId, c.id, ["tool_change"]);
   return (
     <div className="grid gap-section lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <Section title="Tools they use" description="Detected on their website, in their DNS records and on their GitHub." card>
-        {all.length ? (
-          <div className="flex flex-col gap-3">
-            <ToolGroup title="On their website" tools={site} />
-            <ToolGroup title="From their DNS records" tools={dns} />
-            <ToolGroup title="Languages on their GitHub" tools={github} />
-          </div>
-        ) : (
-          <NotAvailable what="Tools" />
-        )}
-      </Section>
-      <Section title="Tool changes" description="Tools they started or stopped using, newest first." card flush>
+      <div className="flex flex-col gap-section">
+        <Section title="Tools they use" description="Detected on their website, in their DNS records and on their GitHub, with when each was first and last seen." card>
+          {current.length ? (
+            <div className="flex flex-col gap-4">
+              {groups
+                .filter((g) => g.tools.length)
+                .map((g) => (
+                  <div key={g.title} className="flex flex-col gap-1">
+                    <span className="text-meta text-fg-2">{g.title}</span>
+                    <ToolHistory tools={g.tools} />
+                  </div>
+                ))}
+            </div>
+          ) : all.length ? (
+            <div className="flex flex-col gap-3">
+              <ToolGroup title="On their website" tools={all.filter((t) => t.source !== "dns" && t.source !== "github")} />
+              <ToolGroup title="From their DNS records" tools={all.filter((t) => t.source === "dns")} />
+              <ToolGroup title="Languages on their GitHub" tools={all.filter((t) => t.source === "github")} />
+            </div>
+          ) : (
+            <NotAvailable what="Tools" />
+          )}
+        </Section>
+        {removed.length ? (
+          <Section title="Tools they stopped using" description="Gone from two checks in a row." card>
+            <ToolHistory tools={removed} />
+          </Section>
+        ) : null}
+      </div>
+      <Section title="Tool changes" description="Tools they started, stopped or replaced, and your competitors on their site, newest first." card flush>
         <SignalList slug={slug} signals={changes.rows} topics={changes.topics} canEdit={canEdit} empty={`Tool changes: ${NOT_AVAILABLE}`} />
       </Section>
     </div>
@@ -283,19 +366,73 @@ export async function TechnologiesTab({ slug, workspaceId, c, canEdit }: TabProp
 // Financials
 // ---------------------------------------------------------------------------
 
+type FigureRow = { source: string; metric: string; period_start: string | null; period_end: string; value: number; currency: string; form: string | null; filed: string | null; source_url: string };
+
+const METRIC_LABEL: Record<string, string> = {
+  revenue: "Revenue",
+  net_income: "Net income (profit or loss)",
+  total_assets: "Total assets",
+  net_assets: "Net assets",
+  total_assets_less_current_liabilities: "Total assets less current liabilities",
+  current_assets: "Current assets",
+  cash: "Cash at bank",
+};
+const METRIC_ORDER = Object.keys(METRIC_LABEL);
+
+function money(value: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat("en-GB", { style: "currency", currency, notation: Math.abs(value) >= 1e6 ? "compact" : "standard", maximumFractionDigits: Math.abs(value) >= 1e6 ? 1 : 0 }).format(value);
+  } catch {
+    return `${currency} ${value.toLocaleString("en-GB")}`;
+  }
+}
+
 export async function FinancialsTab({ slug, workspaceId, c, canEdit }: TabProps) {
-  const money = await signalsOfKinds(workspaceId, c.id, ["funding", "budget"]);
+  const supabase = await createClient();
+  const [moneySignals, figuresRes] = await Promise.all([
+    signalsOfKinds(workspaceId, c.id, ["funding", "budget", "tender", "financials"]),
+    supabase
+      .from("company_financials")
+      .select("source, metric, period_start, period_end, value, currency, form, filed, source_url")
+      .eq("company_id", c.id)
+      .eq("workspace_id", workspaceId)
+      .order("period_end", { ascending: false })
+      .limit(100),
+  ]);
+  const figures = mustRows(figuresRes, "the company's reported figures") as FigureRow[];
   const facts = (c.facts as CompanyFacts | null) ?? {};
+  // The latest period of each metric, with the one before it.
+  const latest = METRIC_ORDER.map((m) => ({ metric: m, rows: figures.filter((f) => f.metric === m).slice(0, 2) })).filter((x) => x.rows.length);
+  const row = (f: FigureRow, prev: FigureRow | undefined) => (
+    <span className="flex flex-col">
+      <span className="tnum">
+        {money(Number(f.value), f.currency)}
+        {prev && prev.currency === f.currency ? <span className="text-meta text-fg-2"> (was {money(Number(prev.value), prev.currency)})</span> : null}
+      </span>
+      <span className="text-meta text-fg-2">
+        {f.period_start ? `Year to ${formatDate(f.period_end)}` : `At ${formatDate(f.period_end)}`} ·{" "}
+        <a href={f.source_url} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
+          {sourceLabel(f.source)}
+          {f.form ? `, ${f.form}` : ""}
+        </a>
+        {f.filed ? `, filed ${formatDate(f.filed)}` : ""}
+      </span>
+    </span>
+  );
   return (
-    <div className="grid gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
-      <Section title="Funding, contracts and grants" description="Filings, rounds and public awards, each with its source." card flush>
-        <SignalList slug={slug} signals={money.rows} topics={money.topics} canEdit={canEdit} empty={`Funding, contracts and grants: ${NOT_AVAILABLE}`} />
+    <div className="grid gap-section lg:grid-cols-[minmax(0,1fr)_360px]">
+      <Section title="Funding, contracts, tenders and accounts" description="Filings, rounds, public awards, tenders they published and changes in their reported figures, each with its source." card flush>
+        <SignalList slug={slug} signals={moneySignals.rows} topics={moneySignals.topics} canEdit={canEdit} empty={`Funding, contracts and grants: ${NOT_AVAILABLE}`} />
       </Section>
       <Section title="Reported figures" card>
         <DetailsList
           items={[
-            { label: "Revenue", value: <span className="text-fg-2">{NOT_AVAILABLE}</span> },
-            { label: "Accounts", value: <span className="text-fg-2">{NOT_AVAILABLE}</span> },
+            ...(latest.length
+              ? latest.map((x) => ({ label: METRIC_LABEL[x.metric] ?? x.metric, value: row(x.rows[0]!, x.rows[1]) }))
+              : [
+                  { label: "Revenue", value: <span className="text-fg-2">{NOT_AVAILABLE}</span> },
+                  { label: "Accounts", value: <span className="text-fg-2">{NOT_AVAILABLE}</span> },
+                ]),
             {
               label: "Employees",
               value: facts.employees ? (
@@ -309,7 +446,7 @@ export async function FinancialsTab({ slug, workspaceId, c, canEdit }: TabProps)
             },
           ]}
         />
-        <p className="text-meta text-fg-2">climbOS shows only reported figures, each with its source, and never estimates them.</p>
+        <p className="text-meta text-fg-2">Figures as the company filed them (SEC EDGAR, Companies House accounts), never estimated.</p>
       </Section>
     </div>
   );

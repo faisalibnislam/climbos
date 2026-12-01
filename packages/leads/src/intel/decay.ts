@@ -37,8 +37,35 @@ export function cleanProfiles(raw: unknown): DecayProfiles {
   return out;
 }
 
+/**
+ * Built-in profiles for kinds the default doesn't fit (intelligence step 2). A
+ * workspace's own profile for the kind still wins. Reported accounts and
+ * stated certifications stay true for a year or more; a competitor on their
+ * site changes slowly; public posts go stale fast. Tenders count fully until
+ * their deadline (signalFreshness() with the deadline); this profile is for a
+ * tender without a published deadline.
+ */
+export const KIND_DECAY: DecayProfiles = {
+  financials: [100, 100, 95, 90, 80, 60],
+  compliance: [100, 100, 95, 90, 80, 60],
+  competitor: [100, 95, 90, 85, 70, 50],
+  tender: [100, 100, 95, 85, 50, 10],
+  mention: [100, 80, 50, 30, 10, 5],
+};
+
 export function profileFor(kind: string, profiles: DecayProfiles | null | undefined): readonly number[] {
-  return profiles?.[kind] ?? profiles?.default ?? DEFAULT_DECAY;
+  return profiles?.[kind] ?? KIND_DECAY[kind] ?? profiles?.default ?? DEFAULT_DECAY;
+}
+
+/**
+ * How much a signal still counts, for one that stays true until a known date
+ * (a tender until its deadline): fully until then, not at all after. Without
+ * that date, the profile's decay.
+ */
+export function signalFreshness(at: string | Date | null | undefined, now: Date, profile: readonly number[] = DEFAULT_DECAY, freshUntil?: string | null): number {
+  const until = freshUntil ? Date.parse(freshUntil) : Number.NaN;
+  if (Number.isFinite(until)) return now.getTime() <= until ? 1 : 0;
+  return decayFactor(at, now, profile);
 }
 
 export function ageDays(at: string | Date | null | undefined, now: Date): number | null {

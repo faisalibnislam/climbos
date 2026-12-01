@@ -17,6 +17,7 @@ export const PROVIDERS = [
   { value: "brave_search", label: "Brave Search (web and news search)" },
   { value: "companies_house", label: "Companies House (UK company facts and directors)" },
   { value: "spamhaus_dqs", label: "Spamhaus Data Query Service (outreach blocklist checks)" },
+  { value: "sam_gov", label: "SAM.gov (US federal tenders; the public API key from your SAM.gov account)" },
 ] as const;
 export type Provider = (typeof PROVIDERS)[number]["value"];
 
@@ -35,7 +36,12 @@ export const PROVIDER_POWERS: { provider: Provider; powers: string; env: string[
   { provider: "dataforseo", powers: "Web search, third choice: Google results and Google News, with the cheaper queued mode for the weekly news watch", env: ["DATAFORSEO_LOGIN", "DATAFORSEO_PASSWORD"] },
   { provider: "reacher", powers: "Email checks: whether a mailbox exists (Reacher on Fly, wakes on request)", env: ["REACHER_URL"] },
   { provider: "bettercontact", powers: "Paid email and phone lookups, only for workspaces that turn paid lookups on", env: ["BETTERCONTACT_API_KEY"] },
-  { provider: "companies_house", powers: "UK company facts, directors and director changes", env: ["COMPANIES_HOUSE_API_KEY"] },
+  { provider: "companies_house", powers: "UK company facts, directors and director changes, and accounts figures", env: ["COMPANIES_HOUSE_API_KEY"] },
+  {
+    provider: "sam_gov",
+    powers: "Open US federal tenders (SAM.gov opportunities), read once a day. A SAM.gov account without a role allows 10 requests a day; climbOS uses at most 3.",
+    env: ["SAM_GOV_API_KEY"],
+  },
   {
     provider: "crux",
     powers: "Real visitors' Core Web Vitals in the growth plan, for your site and competitors. Without a key (or the PageSpeed one) the plan leaves them out.",

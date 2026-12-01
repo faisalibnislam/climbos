@@ -40,6 +40,12 @@ export const SOURCE_LABEL: Record<string, string> = {
   contracts_finder: "Contracts Finder",
   github: "GitHub",
   hackernews: "Hacker News",
+  sam_gov: "SAM.gov",
+  ted: "TED (EU tenders)",
+  find_a_tender: "Find a Tender",
+  team_page: "Their team page",
+  serper_reddit: "Reddit (web search)",
+  serper_linkedin: "LinkedIn (web search)",
 };
 
 export const sourceLabel = (source: string | null | undefined) => (source ? (SOURCE_LABEL[source] ?? source.replace(/_/g, " ")) : null);

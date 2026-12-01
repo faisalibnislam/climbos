@@ -16,6 +16,7 @@
     "./tools": "./src/tools.ts",
     "./models": "./src/models/index.ts",
     "./intel": "./src/intel/index.ts",
+    "./intel-sources": "./src/intel-sources/index.ts",
     "./site": "./src/site/index.ts"
   },
   "scripts": {

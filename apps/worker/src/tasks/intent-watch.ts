@@ -76,7 +76,22 @@ import {
   type SourceDeps,
   type SourceFlags,
 } from "@climbos/leads";
+import {
+  complianceSignals,
+  competitorToolSignals,
+  financialClient,
+  financialSignals,
+  readChFinancials,
+  readCompliance,
+  readSecFinancials,
+  teamChanges,
+  type ComplianceState,
+  type ReportedFigure,
+  type TeamState,
+} from "@climbos/leads/intel-sources";
+type FetchLike = typeof fetch;
 import type { Database } from "../db";
+import { loadIntelFlags, recordDnsHistory, saveFinancials, storedFinancials, workspaceCompetitors, type IntelFlags } from "../intel-sources";
 import { insertSignals, loadIntentContext, markChecked, type IntentContext } from "../intent";
 import { stopping, type JobContext } from "./context";
 import { loadSearchKeys } from "../platform-keys";
@@ -90,10 +105,14 @@ export const INTENT_STALE = "6 days";
 export const INTENT_TIME_BUDGET_MS = 40 * 60_000;
 
 type SourceDetector = "dns" | "feeds" | "wayback" | "crtsh" | "gov_contracts" | "github" | "hackernews";
-export type IntentDetector = "sec" | "companies_house" | "npi" | "news" | SourceDetector;
-export const DETECTORS: readonly IntentDetector[] = ["sec", "companies_house", "npi", "news", "dns", "feeds", "wayback", "crtsh", "gov_contracts", "github", "hackernews"];
+/** Step 2 (docs/intelligence-plan.md): reported financials, executives on the team page, compliance and competitors. */
+type IntelDetector = "financials" | "team_page" | "compliance";
+export type IntentDetector = "sec" | "companies_house" | "npi" | "news" | SourceDetector | IntelDetector;
+export const DETECTORS: readonly IntentDetector[] = ["sec", "companies_house", "npi", "news", "dns", "feeds", "wayback", "crtsh", "gov_contracts", "github", "hackernews", "financials", "team_page", "compliance"];
 /** The free public sources among the detectors (plan stage 2c). */
 const SOURCE_DETECTORS = new Set<IntentDetector>(["dns", "feeds", "wayback", "crtsh", "gov_contracts", "github", "hackernews"]);
+/** Detectors whose new state replaces the last one whole. */
+const REPLACE_STATE = new Set<IntentDetector>([...SOURCE_DETECTORS, "team_page", "compliance"]);
 
 /** Detectors whose failures are about one company (a slow or failing answer for that domain), backed off per company. */
 const PER_COMPANY_BACKOFF = new Set<IntentDetector>(["crtsh"]);
@@ -103,7 +122,7 @@ export const CRTSH_DOWN_AFTER = 5;
 export const backoffWeeks = (failures: number) => (failures <= 1 ? 0 : Math.min(8, 2 ** (failures - 1)));
 const TRANSIENT = /is busy|took too long|having trouble|didn't answer|isn't JSON|overloaded|fetch failed|ECONNRESET|socket/i;
 
-type DetectResult = { signals: SignalDraft[]; state?: Record<string, unknown>; dnsTools?: DnsTool[]; githubTech?: Tech[] };
+type DetectResult = { signals: SignalDraft[]; state?: Record<string, unknown>; dnsTools?: DnsTool[]; dnsRecords?: number; githubTech?: Tech[]; figures?: ReportedFigure[] };
 
 export type IntentTarget = {
   workspace_id: string;
@@ -139,6 +158,8 @@ export type IntentWatchDeps = {
   detect?: Partial<Record<IntentDetector, (t: IntentTarget, ctx: { pace: () => Promise<void> }) => Promise<DetectResult>>>;
   /** The free public sources (dns, feeds, wayback, crtsh, gov_contracts, github, hackernews): set up by intentWatchDepsFromEnv; without it they don't run. */
   sources?: Omit<SourceDeps, "cache" | "pace"> & { flags?: () => Promise<SourceFlags>; site?: (website: string) => Promise<SiteInfo> };
+  /** The step 2 detectors (financials, team_page, compliance): set up by intentWatchDepsFromEnv; without it they don't run. */
+  intel?: { fetch?: FetchLike; flags?: () => Promise<IntelFlags> };
   perWorkspace?: number;
   perRun?: number;
   timeBudgetMs?: number;
@@ -160,6 +181,10 @@ const GAPS: Record<IntentDetector, number> = {
   gov_contracts: GOV_GAP_MS,
   github: GITHUB_GAP_MS,
   hackernews: HN_GAP_MS,
+  // The SEC and Companies House clients space their own requests; site reads wait a second between pages.
+  financials: 0,
+  team_page: 1_000,
+  compliance: 1_000,
 };
 
 function pacer(gapMs: number, sleep: (ms: number) => Promise<void>) {
@@ -208,6 +233,11 @@ export function applies(detector: IntentDetector, t: IntentTarget): boolean {
       const country = (c.country ?? "").toUpperCase();
       return t.name.trim().length >= 3 && (!country || ["US", "USA", "GB", "UK"].includes(country));
     }
+    case "financials":
+      return !!(c.cik || t.facts?.registry_ids?.value?.companies_house);
+    case "team_page":
+    case "compliance":
+      return !!t.website;
   }
 }
 
@@ -218,7 +248,7 @@ function stripBackoff(state: Record<string, unknown>): Record<string, unknown> |
 }
 
 export function intentWatchDepsFromEnv(env: NodeJS.ProcessEnv = process.env): Omit<IntentWatchDeps, "db"> {
-  return { secUserAgent: env.SEC_USER_AGENT?.trim() || null, sources: {} };
+  return { secUserAgent: env.SEC_USER_AGENT?.trim() || null, sources: {}, intel: {} };
 }
 
 export function makeIntentWatch(deps: IntentWatchDeps) {
@@ -266,9 +296,22 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
             // A state that only records failures isn't a reading to compare against.
             const prev = typeof t.state.failures === "number" && t.state.retry_after !== undefined ? stripBackoff(t.state) : t.state;
             const r = await SOURCE_RUNNERS[id](site, prev, { ...deps.sources, cache: sourceCache, sleep, pace: { [id]: c.pace } });
-            return { signals: r.signals, state: r.state, ...(r.dnsTools ? { dnsTools: r.dnsTools } : {}), ...(r.githubTech ? { githubTech: r.githubTech } : {}) };
+            return { signals: r.signals, state: r.state, ...(r.dnsTools ? { dnsTools: r.dnsTools, dnsRecords: r.dnsRecords } : {}), ...(r.githubTech ? { githubTech: r.githubTech } : {}) };
           }
         : null);
+    // Step 2 detectors: on when set up and their platform switch is on.
+    const intelFlags = deps.intel ? await (deps.intel.flags ?? (() => deps.db.asService((q) => loadIntelFlags(q))))() : null;
+    const intelFetch = deps.intel?.fetch;
+    const secClient = financialClient("sec_edgar", { fetch: intelFetch, sleep });
+    const chClient = financialClient("companies_house", { fetch: intelFetch, sleep });
+    const competitors = new Map<string, Promise<{ domain: string; name: string }[]>>();
+    const competitorsOf = (ws: string) => {
+      if (!competitors.has(ws)) competitors.set(ws, deps.db.asService((q) => workspaceCompetitors(q, ws)));
+      return competitors.get(ws)!;
+    };
+    const intel = (id: IntelDetector, fn: (t: IntentTarget) => Promise<DetectResult>) =>
+      deps.detect?.[id] ?? (intelFlags?.[id] ? async (t: IntentTarget, c: { pace: () => Promise<void> }) => (await c.pace(), fn(t)) : null);
+    const isoNow = () => new Date(now()).toISOString();
     const run: Record<IntentDetector, ((t: IntentTarget, c: { pace: () => Promise<void> }) => Promise<DetectResult>) | null> = {
       sec:
         deps.detect?.sec ??
@@ -290,6 +333,52 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
       gov_contracts: source("gov_contracts"),
       github: source("github"),
       hackernews: source("hackernews"),
+      // Figures as reported: SEC EDGAR XBRL (needs SEC_USER_AGENT) and Companies House accounts (needs its key, and
+      // downloads a filing only when it is new). Growth and decline come from all stored periods (see below).
+      financials:
+        ua || chKey
+          ? intel("financials", async (t) => {
+              const cik = companyOf(t).cik;
+              const ch = t.facts?.registry_ids?.value?.companies_house ?? null;
+              const figures: ReportedFigure[] = [];
+              const state: Record<string, unknown> = { ...t.state, at: isoNow() };
+              if (cik && ua) {
+                figures.push(...(await readSecFinancials(secClient, cik, { userAgent: ua, now: now() })));
+                state.cik = cik;
+              }
+              if (ch && chKey) {
+                const r = await readChFinancials(chClient, ch, { apiKey: chKey, knownTransaction: typeof t.state.ch_transaction === "string" ? t.state.ch_transaction : null });
+                figures.push(...r.figures);
+                if (r.latest) state.ch_transaction = r.latest.transactionId;
+                if (!r.unchanged) state.ch_format = r.format;
+              }
+              return { signals: [], state, figures };
+            })
+          : null,
+      team_page: deps.sources
+        ? intel("team_page", async (t) => {
+            const site = await siteOf(t.website!);
+            // The team page wasn't found or read this time: nothing to compare, the last state stays.
+            if (!site.teamExecs) return { signals: [], state: t.state };
+            const prev = Array.isArray(t.state.execs) ? (t.state as unknown as TeamState) : null;
+            const r = teamChanges(prev, site.teamExecs, { at: isoNow(), url: site.pages.team ?? null, peopleNow: site.teamPeopleNow ?? 0 });
+            return { signals: r.signals, state: r.state as unknown as Record<string, unknown> };
+          })
+        : null,
+      compliance: deps.sources
+        ? intel("compliance", async (t) => {
+            const comps = await competitorsOf(t.workspace_id);
+            const reading = await readCompliance(t.website!, comps, { fetch: deps.sources?.fetch ?? intelFetch, sleep });
+            const prev = Array.isArray(t.state.certs) ? (t.state as unknown as ComplianceState) : null;
+            const at = isoNow();
+            const r = complianceSignals(reading, prev, { at });
+            // A competitor's product in their detected stack.
+            const tools = comps.length
+              ? await deps.db.asService(async (q) => (await q.query<{ name: string; vendor: string | null }>("select name, vendor from public.company_tools where company_id = $1 and workspace_id = $2 and removed_at is null", [t.company_id, t.workspace_id])).rows)
+              : [];
+            return { signals: [...r.signals, ...competitorToolSignals(tools, comps, { at })], state: r.state as unknown as Record<string, unknown> };
+          })
+        : null,
     };
     const totals: Record<string, { companies: number; signals: number; failed: number }> = {};
     for (const detector of DETECTORS) {
@@ -339,11 +428,19 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
           const intent = await intentOf(t.workspace_id);
           const r = await fn(t, { pace });
           await deps.db.asService(async (q) => {
+            if (r.figures) {
+              // Saved first, so growth and decline compare every stored period (a UK filing read weeks apart included).
+              if (r.figures.length) await saveFinancials(q, t.workspace_id, t.company_id, r.figures);
+              r.signals.push(...financialSignals(await storedFinancials(q, t.workspace_id, t.company_id), { now: now() }));
+            }
             tally.signals += (await insertSignals(q, { workspaceId: t.workspace_id, companyId: t.company_id }, r.signals, intent.off)).length;
-            if (r.dnsTools) await saveDnsTech(q, t.workspace_id, t.company_id, r.dnsTools);
+            if (r.dnsTools) {
+              await saveDnsTech(q, t.workspace_id, t.company_id, r.dnsTools);
+              await recordDnsHistory(q, t.workspace_id, t.company_id, r.dnsTools, { records: r.dnsRecords ?? 1 });
+            }
             if (r.githubTech) await saveGithubTech(q, t.workspace_id, t.company_id, r.githubTech);
             // A source's state replaces the last one whole (old feeds, names and pages aren't merged back in).
-            await markChecked(q, where, detector, SOURCE_DETECTORS.has(detector) ? (r.state ?? t.state) : { ...t.state, ...(r.state ?? {}) });
+            await markChecked(q, where, detector, REPLACE_STATE.has(detector) ? (r.state ?? t.state) : { ...t.state, ...(r.state ?? {}) });
           });
           failedInARow = 0;
         } catch (e) {

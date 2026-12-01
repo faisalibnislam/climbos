@@ -92,4 +92,12 @@ export type WebsiteFacts = {
 };
 
 /** A detected tool (tools.ts DetectedTool), kept structural so the browser-safe types don't import the detector. */
-export type DetectedToolLike = { name: string; group: "crm" | "ecommerce" | "booking" | "analytics" | "ads" | "email" | "chat" | "hosting"; source: "climbos" | "webappanalyzer" };
+export type DetectedToolLike = {
+  name: string;
+  group: "crm" | "ecommerce" | "booking" | "analytics" | "ads" | "email" | "chat" | "hosting" | "cms" | "payments" | "cdn" | "security" | "consent" | "support" | "other";
+  source: "climbos" | "webappanalyzer";
+  category?: string;
+  vendor?: string | null;
+  evidence?: string;
+  confidence?: number;
+};
