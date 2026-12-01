@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { SITE_KEY, SiteQueueCore, corsHeaders, renderScript } from "./site";
+import { LIMITS, SITE_KEY, SiteQueueCore, corsHeaders, readBodyLimited, renderScript } from "./site";
 
 // climbOS sync relay. Each team has one Durable Object holding its change
 // log: Macs push changes they have and pull ones they don't, so teammates on
@@ -41,8 +41,9 @@ export default {
         const origin = req.headers.get("origin");
         if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: origin ? corsHeaders(origin) : {} });
         if (req.method !== "POST") return json(405, { error: "POST only" });
-        // Read at most a little over the limit; parseCollect refuses anything bigger.
-        const body = (await req.text()).slice(0, 64 * 1024);
+        // Read at most the limit; a longer body is refused without reading the rest.
+        const body = await readBodyLimited(req, LIMITS.bodyBytes);
+        if (body === null) return json(413, { error: "Too large" });
         // Only the country, never the address (owner rule: no raw IPs).
         const country = typeof req.cf?.country === "string" ? req.cf.country : null;
         return stub.collect(origin, body, country);

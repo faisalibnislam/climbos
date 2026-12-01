@@ -58,6 +58,36 @@ export const corsHeaders = (origin: string): Record<string, string> => ({
   vary: "Origin",
 });
 
+/**
+ * A request body as text, reading at most `max` bytes: anything longer comes back as null without
+ * the rest being read, so a huge body from a script can't fill the Worker's memory.
+ */
+export async function readBodyLimited(req: Request, max: number): Promise<string | null> {
+  const declared = Number(req.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > max) return null;
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.byteLength;
+  }
+  return new TextDecoder().decode(all);
+}
+
 /** Whether a request's Origin is one of the site's domains (or a subdomain of one), over http(s). */
 export function originAllowed(origin: string | null, domains: readonly string[]): boolean {
   if (!origin) return false;
@@ -184,8 +214,11 @@ export function renderScript(siteKey: string, cfg: SiteConfig, base: string): st
     ...(cfg.bannerText ? { b: cfg.bannerText } : {}),
     ...(cfg.policyUrl ? { l: cfg.policyUrl } : {}),
   };
-  // JSON in a script: "<" escaped so banner text can't close the tag.
-  return SITE_SCRIPT.replace("__CLIMBOS_CONFIG__", JSON.stringify(config).replace(/</g, "\\u003c"));
+  // JSON in a script: "<" escaped so banner text can't close the tag or open a comment, and
+  // U+2028/U+2029 escaped for older parsers. Replaced with a function: a string replacement would read
+  // "$'", "$`", "$&" and "$$" in the banner text as patterns and break the script.
+  const json = JSON.stringify(config).replace(/[<\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  return SITE_SCRIPT.replace("__CLIMBOS_CONFIG__", () => json);
 }
 
 type Meta = Record<string, string>;
