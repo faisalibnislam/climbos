@@ -17,6 +17,8 @@ export class Account extends AccountCore {
     const { identityFile, openBrowser: _browser, ...rest } = deps;
     super({
       ...rest,
+      // Read at call time, so a caller (or a test) can swap it after construction.
+      showSignIn: () => deps.showSignIn(),
       identity: { load: () => loadIdentity(identityFile), save: (id) => saveIdentity(identityFile, id), remove: () => deleteIdentity(identityFile) },
       // Read when signing in (tests swap the browser between runs).
       signIn: (opts) => signInWithGoogle({ ...opts, ...(deps.openBrowser ? { openBrowser: deps.openBrowser } : {}) }),
