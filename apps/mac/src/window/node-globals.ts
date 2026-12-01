@@ -5,9 +5,8 @@ import { netFetch } from "./net";
 // 5, step 2): Buffer and process.env, and a fetch whose outside requests go
 // through the shell's HTTP plugin (a web view's own fetch is held to the page's
 // origin rules; the page's own files keep the web view's fetch). Installed only
-// when the worker's tasks load (tasks.ts), after the database is open: PGlite
-// picks its file locations differently when a global `process` exists, and the
-// window then held ~900 MB instead of ~240.
+// when the worker's tasks load (tasks.ts), after the database is open, so
+// nothing at start-up (PGlite's environment checks included) sees them.
 
 let installed = false;
 
