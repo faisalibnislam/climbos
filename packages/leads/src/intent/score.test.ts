@@ -79,16 +79,18 @@ describe("recency decay", () => {
     expect(recencyFactor(at(7), NOW)).toBe(1);
     expect(recencyFactor(at(8), NOW)).toBe(0.85);
     expect(recencyFactor(at(30), NOW)).toBe(0.85);
-    expect(recencyFactor(at(31), NOW)).toBe(0.55);
-    expect(recencyFactor(at(90), NOW)).toBe(0.55);
-    expect(recencyFactor(at(91), NOW)).toBe(0.3);
-    expect(recencyFactor(at(180), NOW)).toBe(0.3);
-    expect(recencyFactor(at(181), NOW)).toBe(0.15);
-    expect(recencyFactor(at(2000), NOW)).toBe(0.15);
+    expect(recencyFactor(at(31), NOW)).toBe(0.65);
+    expect(recencyFactor(at(60), NOW)).toBe(0.65);
+    expect(recencyFactor(at(61), NOW)).toBe(0.4);
+    expect(recencyFactor(at(90), NOW)).toBe(0.4);
+    expect(recencyFactor(at(91), NOW)).toBe(0.2);
+    expect(recencyFactor(at(180), NOW)).toBe(0.2);
+    expect(recencyFactor(at(181), NOW)).toBe(0.05);
+    expect(recencyFactor(at(2000), NOW)).toBe(0.05);
   });
   it("a future date is stale, except clock skew", () => {
     expect(recencyFactor(at(-0.5), NOW)).toBe(1);
-    expect(recencyFactor(at(-3), NOW)).toBe(0.15);
+    expect(recencyFactor(at(-3), NOW)).toBe(0.05);
   });
   it("an unknown date is neutral", () => {
     expect(recencyFactor(null, NOW)).toBe(0.5);

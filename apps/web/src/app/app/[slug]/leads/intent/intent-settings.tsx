@@ -10,7 +10,7 @@ import { IntentSettingsForm, type IntentSettingsValues } from "./intent-settings
 
 type Learned = { weights?: unknown; deals?: number; won?: number; lost?: number; reason?: string; at?: string } | null;
 
-export async function IntentSettingsSection({ slug, workspaceId, canEdit }: { slug: string; workspaceId: string; canEdit: boolean }) {
+export async function IntentSettingsSection({ slug, workspaceId, canEdit, canAdmin = true }: { slug: string; workspaceId: string; canEdit: boolean; canAdmin?: boolean }) {
   const supabase = await createClient();
   const [{ data: s }, { data: profile }] = await Promise.all([
     supabase.from("intent_settings").select("weights, watch, keywords, ai_match, learned").eq("workspace_id", workspaceId).maybeSingle(),
@@ -37,7 +37,7 @@ export async function IntentSettingsSection({ slug, workspaceId, canEdit }: { sl
   return (
     <Section title="Buying signals" description="What shows a company is ready to buy, and how much each sign counts.">
       <div className="grid gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
-        <IntentSettingsForm slug={slug} canEdit={canEdit} values={{ weights, origin, watch: watching, keywords: keywords.join(", "), aiMatch: s?.ai_match ?? true }} />
+        <IntentSettingsForm slug={slug} canEdit={canEdit} canChangeWeights={canAdmin} values={{ weights, origin, watch: watching, keywords: keywords.join(", "), aiMatch: s?.ai_match ?? true }} />
         <div className="flex flex-col gap-3">
           <Section title="What climbOS looks for" card>
             {terms.length ? (

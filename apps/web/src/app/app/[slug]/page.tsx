@@ -15,6 +15,7 @@ import { RefreshWhileRunning } from "./plan/refresh-while-running";
 import { RunAuditForm } from "./plan/run-audit-form";
 import { ThisWeek } from "./this-week";
 import { HotThisWeek } from "./leads/intent/hot-this-week";
+import { IntelSummary } from "./intel-summary";
 
 // The weekly brief's AI action and the first website check run from this page.
 export const maxDuration = 60;
@@ -81,6 +82,9 @@ async function OverviewContent({ params }: { params: Promise<{ slug: string }> }
   const extra: ReactNode[] = [
     <Suspense key="hot-this-week" fallback={null}>
       <HotThisWeek slug={slug} workspaceId={ws.id} />
+    </Suspense>,
+    <Suspense key="intelligence" fallback={<Skeleton className="h-64 rounded-card" />}>
+      <IntelSummary slug={slug} workspaceId={ws.id} />
     </Suspense>,
   ];
 

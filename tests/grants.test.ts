@@ -78,6 +78,8 @@ const AUTHENTICATED = [
   // Staff only (each checks require_platform_admin).
   "admin_outreach_engine_overview", "admin_remove_seed_mailbox", "admin_save_seed_mailbox", "admin_set_outreach_blocklists",
   "admin_set_outreach_warmup", "admin_set_seed_mailbox",
+  // Intelligence step 1 (20261202100000_intelligence.sql).
+  "archive_intent_topic", "create_opportunity_task", "intel_overview", "intent_default_strength", "intent_search", "normalise_url", "opportunity_search", "save_intelligence_settings", "save_intent_topic", "set_opportunity_task_done", "set_signal_status", "signal_category", "signal_search", "signal_verification", "update_opportunity", "verification_confidence",
 ];
 
 const ANON = ["follow_link", "get_published_page", "get_published_page_footer", "record_page_view", "request_demo"];

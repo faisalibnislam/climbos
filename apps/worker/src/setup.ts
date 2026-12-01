@@ -31,6 +31,7 @@ import type { OvertureQuery, PageRenderer } from "@climbos/leads";
 import { searchFor } from "./search";
 import { enrichDepsFromEnv, knownWebsite, type EnrichEnvOptions } from "./tasks/enrich-company";
 import { intentWatchDepsFromEnv, type IntentWatchDeps } from "./tasks/intent-watch";
+import type { IntelDeps } from "./tasks/intel";
 import { storageFiles } from "./tasks/directory";
 import { buildTaskList } from "./tasks/index";
 
@@ -47,6 +48,8 @@ export type BuildWorkerOptions = {
   /** The Mac app's local AI models (stage 2b): run after a website is read, and for news headlines the rules can't place. */
   refineFacts?: EnrichEnvOptions["refineFacts"];
   classifyHeadlines?: IntentWatchDeps["classifyHeadlines"];
+  /** The intelligence engine's local steps (e5 topics, Qwen problems), from the Mac's models. */
+  intel?: Pick<IntelDeps, "embed" | "localProblems">;
   /** Overture queries on another DuckDB (the Mac app's Rust one); default this worker's own @duckdb/node-api. */
   overtureQuery?: (OvertureQuery & { close: () => void }) | null;
 };
@@ -160,6 +163,7 @@ const taskList = buildTaskList({
   },
   watch: { render: render?.render ?? null },
   ...(options.classifyHeadlines ? { intentWatch: { ...intentWatchDepsFromEnv(), classifyHeadlines: options.classifyHeadlines } } : {}),
+  ...(options.intel ? { intel: options.intel } : {}),
 });
   return {
     taskList,

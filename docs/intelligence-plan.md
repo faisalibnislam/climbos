@@ -66,7 +66,7 @@ The owner's spec (2026-12-01): a B2B intelligence system for every industry, cov
 
 ## 4. Order of work
 
-1. **Scores and opportunities.** Evidence columns and history; topics; four scores with decay and explanations; offers from the business profile; opportunity generation (local plus cloud, capped); Leads › Opportunities, Signals and Intent views; company page tabs; Overview summary and charts from real records.
+1. **Scores and opportunities.** Evidence columns and history; topics; four scores with decay and explanations; offers from the business profile; opportunity generation (local plus cloud, capped); Leads › Opportunities, Signals and Intent views; company page tabs; Overview summary and charts from real records. **Built on branch `intel/step1` (2026-12-02, not merged): see "Step 1 as built" below.**
 2. **More signals.**
    - Open tenders: SAM.gov (free key), TED (free), Find a Tender (UK, free), Contracts Finder (open notices).
    - Technology history: adopted, removed, replaced.
@@ -81,6 +81,22 @@ The owner's spec (2026-12-01): a B2B intelligence system for every industry, cov
 6. **Quality pass.** Tests across industries, security checks, the performance budget, documentation (taxonomies, scoring method, configuration).
 
 Each step lands with tests and passes the release memory budget. 1.1.00 ships after step 1.
+
+## Step 1 as built (branch `intel/step1`, 2026-12-02)
+
+| Piece | Where | Status |
+|---|---|---|
+| Evidence columns (`category`, `topic_id`, `verification`, `first_seen_at`, `last_seen_at`, `status`, `confidence`, `relevance`), backfilled | migration `20261202100000_intelligence.sql`; `packages/leads/src/intel/taxonomy.ts` mirrors the SQL | Done. Categories come from the kind (`signal_category`); a kind it doesn't know is `other` until mapped there. The kind check constraint is untouched. |
+| Dedupe | trigger `company_signals_evidence`; `insertSignals` keeps `on conflict do nothing` | Done: a repeat without a dedupe key (same kind and subject, same normalised link or same words, within 30 days; engagement excepted) only moves `last_seen_at`. Scores also count duplicate reports once. |
+| Status history | `company_signal_history` (append only), `set_signal_status()` | Done. |
+| Topics | `intent_topics`: 13 categories, 10 industries (manufacturing, retail, professional services, healthcare, finance, logistics, construction, hospitality, technology, education), 54 problems and services; workspace topics via `save_intent_topic()` | Done. Mapping: keyword rules, then e5 (Admin › Local AI models › "Signal topics by meaning", default on) only where the rules found just a category. |
+| Four scores and timing, explanations, decay profiles, bands, trends | `packages/leads/src/intel/scores.ts`, `decay.ts`, `bands.ts`; `company_scores`, `company_score_history`; `intent_settings.score_weights`, `decay_profiles`, `bands` | Done. SQL `intent_recency` now uses the default profile (100/85/65/40/20/5). Owner and Admins only change weights, profiles and bands (a trigger on `intent_settings`, so the older `save_intent_settings` is covered too). |
+| Recompute | `apps/worker/src/tasks/intel.ts`: hourly `intel_refresh` (new evidence only), the daily intent pass (decay and AI), and the `rescore_companies` job (Refresh now) | Done, incremental via `intel_due_companies()`. No new job kinds. |
+| Offers | `workspace_offers`; editor on Settings › Business profile; "Add from your profile" reads What you sell and the intent keywords | Done. |
+| Opportunities | candidates by rules (and Qwen, Admin › Local AI models › "Opportunity problems by Qwen", default off); decision-maker by buyer title and seniority; cloud `opportunity_explain` (1 credit, `opportunity_weekly_cap`, default 10); uncited statements dropped in code; labels set in code | Done. Supersedes intent_match's "Likely need" in the daily pass; old answers still show where no opportunity exists. Status, assignee, notes, history, tasks (never send), CSV export. |
+| Screens | Leads › Opportunities (list and detail), Signals, Intent; company page tabs; Overview "Intelligence" card; Leads › Scoring "Opportunity scoring" and "Topics" | Done, each with its desktop twin. |
+
+**Left from step 1:** the Companies list's Hot/Warm/Cold pill is still the SQL intent score (now with the default decay), not the new relevance-weighted intent band; the quality of e5 topic placement and Qwen problems hasn't been through the quality gate (`packages/leads/quality/`); the step-2 branch's new kinds land in category `other` until `signal_category()` and `categoryOf()` map them.
 
 ## 5. Data sources
 

@@ -27,6 +27,7 @@ export const AI_FEATURES = {
   outreach_first_line: { label: "Write a first line", credits: 1, tier: "rewrite" },
   // Buying intent, on the worker (apps/worker/src/tasks/intent-match.ts): the hottest companies' likely need, capped weekly.
   intent_match: { label: "Suggest a likely need", credits: 1, tier: "analysis" },
+  opportunity_explain: { label: "Explain an opportunity", credits: 1, tier: "analysis" },
 } as const satisfies Record<string, { label: string; credits: number; tier: ModelTier }>;
 
 export type AiFeature = keyof typeof AI_FEATURES;

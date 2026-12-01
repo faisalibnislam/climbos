@@ -9,8 +9,10 @@
 import { scoreProfileFrom, scoreStoredCompany, type StoredCompany } from "@climbos/leads";
 import { isUuid, type Database, type Queryable } from "../db";
 import { PermanentError, runRequest, type JobContext } from "./context";
+import { refreshWorkspace, type IntelDeps } from "./intel";
 
-export type RescoreDeps = { db: Database; pageSize?: number };
+/** intel: the intelligence engine, run after the fit scores (topics, the four scores and opportunities). */
+export type RescoreDeps = { db: Database; pageSize?: number; intel?: IntelDeps };
 
 const PAGE = 1000;
 
@@ -69,7 +71,13 @@ export function makeRescoreCompanies(deps: RescoreDeps) {
         if (page.rows < size || !page.last) break;
         after = page.last;
       }
-      ctx.log.info("rescore done", { companies, updated });
-      return { companies, updated };
+      // The four scores and opportunities follow, incrementally: the companies asked about, else those with new evidence.
+      let intel: Awaited<ReturnType<typeof refreshWorkspace>> | null = null;
+      if (deps.intel) {
+        progress.report({ stage: "Updating intelligence", detail: "topics, the four scores and opportunities" });
+        intel = await refreshWorkspace(deps.intel, ws, ctx, { companyIds: ids });
+      }
+      ctx.log.info("rescore done", { companies, updated, ...(intel ? { intel_scored: intel.scored, opportunities: intel.created } : {}) });
+      return { companies, updated, ...(intel ? { scored: intel.scored, opportunities_created: intel.created } : {}) };
     });
 }

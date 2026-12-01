@@ -53,7 +53,8 @@ export type ScoreInput = {
 };
 
 export type ScoreFactor = keyof typeof SCORE_WEIGHTS | keyof typeof SCORE_BONUS;
-export type ScoreReason = { factor: ScoreFactor; points: number; max: number; text: string };
+/** `missing` marks a factor scored without the data it needs (unknown category, no email…), for the explanation's missing data. */
+export type ScoreReason = { factor: ScoreFactor; points: number; max: number; text: string; missing?: true };
 export type LeadScore = { score: number; reasons: ScoreReason[] };
 
 const norm = (s: string) =>
@@ -88,18 +89,20 @@ function matches(value: string | null, targets: string[]): string | null {
 export function scoreLead(c: ScoreInput, profile: ScoreProfile): LeadScore {
   const reasons: ScoreReason[] = [];
   const W = { ...SCORE_WEIGHTS, ...SCORE_BONUS };
-  const add = (factor: ScoreFactor, points: number, text: string) => reasons.push({ factor, points: Math.round(points), max: W[factor], text });
+  const add = (factor: ScoreFactor, points: number, text: string, missing = false) =>
+    reasons.push({ factor, points: Math.round(points), max: W[factor], text, ...(missing ? { missing: true as const } : {}) });
 
   if (!profile.categories.length) add("category", W.category / 2, "No target categories set yet.");
   else {
     const hit = matches(c.category, profile.categories);
-    add("category", hit ? W.category : 0, hit ? `Category "${c.category}" matches "${hit}".` : c.category ? `Category "${c.category}" isn't a target.` : "Category unknown.");
+    add("category", hit ? W.category : 0, hit ? `Category "${c.category}" matches "${hit}".` : c.category ? `Category "${c.category}" isn't a target.` : "Category unknown.", !c.category);
   }
 
   if (!profile.locations.length) add("location", W.location / 2, "No target locations set yet.");
   else {
     const hit = matches(c.city, profile.locations) ?? matches(c.address, profile.locations) ?? matches(c.country, profile.locations);
-    add("location", hit ? W.location : 0, hit ? `In ${hit}.` : "Outside the target locations.");
+    const known = !!(c.city || c.address || c.country);
+    add("location", hit ? W.location : 0, hit ? `In ${hit}.` : known ? "Outside the target locations." : "Location unknown.", !hit && !known);
   }
 
   const min = profile.minPeople ?? null;
@@ -114,8 +117,8 @@ export function scoreLead(c: ScoreInput, profile: ScoreProfile): LeadScore {
       add("size", inRange ? W.size : W.size / 5, `About ${n} employees${from}${inRange ? ", in the wanted range" : ", outside the wanted range"}.`);
     }
   } else if (min === null && max === null) {
-    add("size", c.peopleCount > 0 ? W.size * 0.67 : W.size / 2, c.peopleCount > 0 ? `${c.peopleCount} people listed on their site.` : "Size unknown.");
-  } else if (c.peopleCount === 0) add("size", W.size / 3, "Size unknown (no team listed).");
+    add("size", c.peopleCount > 0 ? W.size * 0.67 : W.size / 2, c.peopleCount > 0 ? `${c.peopleCount} people listed on their site.` : "Size unknown.", c.peopleCount === 0);
+  } else if (c.peopleCount === 0) add("size", W.size / 3, "Size unknown (no team listed).", true);
   else {
     const inRange = (min === null || c.peopleCount >= min) && (max === null || c.peopleCount <= max);
     add("size", inRange ? W.size : W.size / 5, `${c.peopleCount} people listed${inRange ? ", in the wanted range" : ", outside the wanted range"}.`);
@@ -125,15 +128,15 @@ export function scoreLead(c: ScoreInput, profile: ScoreProfile): LeadScore {
   if (profile.tech.length) {
     const hits = profile.tech.filter((t) => names.some((n) => norm(n) === norm(t)));
     add("tech", hits.length ? W.tech : 0, hits.length ? `Uses ${hits.join(", ")}.` : "None of the tools you look for.");
-  } else add("tech", names.length ? W.tech * 0.6 : W.tech * 0.3, names.length ? `Tools seen: ${names.slice(0, 3).join(", ")}.` : "No tools detected.");
+  } else add("tech", names.length ? W.tech * 0.6 : W.tech * 0.3, names.length ? `Tools seen: ${names.slice(0, 3).join(", ")}.` : "No tools detected.", !names.length);
 
   const s = c.bestEmailStatus;
   if (s === "valid") add("email", W.email, "Has a verified email.");
   else if (s === "risky" || s === "unverified" || (c.email && s !== "invalid")) add("email", W.email * 0.47, "Has an email, not verified yet.");
-  else add("email", 0, s === "invalid" ? "Emails found didn't check out." : "No email.");
+  else add("email", 0, s === "invalid" ? "Emails found didn't check out." : "No email.", s !== "invalid");
 
-  add("phone", c.phone ? W.phone : 0, c.phone ? "Has a published phone number." : "No phone.");
-  add("website", c.website ? W.website : 0, c.website ? "Has a website." : "No website.");
+  add("phone", c.phone ? W.phone : 0, c.phone ? "Has a published phone number." : "No phone.", !c.phone);
+  add("website", c.website ? W.website : 0, c.website ? "Has a website." : "No website.", !c.website);
   if (c.hiring) {
     const board = PROVIDER_NAME[c.hiring.provider] ?? c.hiring.provider;
     const n = c.hiring.open_roles;
