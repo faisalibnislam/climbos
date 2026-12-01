@@ -175,6 +175,11 @@ export function planEnrichmentWrite(input: {
   if (facts) {
     patch.enriched_at = at;
     patch.tech = facts.tech;
+    // The live site was read for technology (not an archived copy): what it doesn't show is missing, not unknown.
+    if (!archived && !facts.unreachable && (facts.pagesRead ?? 0) > 0) {
+      patch.tech_read_at = at;
+      patch.tech_pages = Math.min(100, facts.pagesRead!);
+    }
     patch.socials = facts.socials;
     enrichment.tech = free();
     if (facts.tech.some((t) => t.source === "dns")) enrichment.tech_dns = { source: "dns", at, cost_credits: 0 } satisfies Provenance;

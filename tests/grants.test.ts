@@ -92,6 +92,8 @@ const AUTHENTICATED = [
   "lookalike_seeds", "save_lookalike_settings", "set_lookalike_seed",
   // 1.1.02: the daily limit on people added from a website's forms (20261207101000_site_form_cap.sql).
   "set_site_form_cap",
+  // Technology filters (20261208100000_tech_filters.sql): the autocomplete's known technologies.
+  "tech_names",
 ];
 
 const ANON = ["follow_link", "get_published_page", "get_published_page_footer", "record_page_view", "request_demo"];

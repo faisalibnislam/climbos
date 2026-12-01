@@ -100,7 +100,7 @@ export function FiltersPopover({ count, keep, children }: { count: number; keep:
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner className={layerClass} side="bottom" align="start" sideOffset={6} collisionPadding={12}>
-          <Popover.Popup className={`${popupClass} w-[min(360px,calc(100vw-24px))] p-4`}>
+          <Popover.Popup className={`${popupClass} max-h-[min(var(--available-height),80vh)] w-[min(400px,calc(100vw-24px))] overflow-y-auto p-4`}>
             <Popover.Title className="sr-only">Filters</Popover.Title>
             <form onSubmit={apply} className="flex flex-col gap-4">
               <div className="grid gap-3 sm:grid-cols-2">{children}</div>

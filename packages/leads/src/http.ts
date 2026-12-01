@@ -24,6 +24,8 @@ export type SafeResponse = {
   status: number;
   headers: Record<string, string>;
   body: string;
+  /** The redirects followed on the way (address and status of each hop), when there were any. */
+  redirects?: { url: string; status: number }[];
 };
 
 export type SafeFetchOptions = {
@@ -255,6 +257,7 @@ export async function safeFetch(rawUrl: string, opts: SafeFetchOptions = {}): Pr
   let current = opts.trustedEndpoint ? new URL(rawUrl) : await assertPublicUrl(rawUrl, resolveDns);
   let method = opts.method ?? "GET";
   let body = opts.body;
+  const hops: { url: string; status: number }[] = [];
 
   for (let hop = 0; ; hop++) {
     const controller = new AbortController();
@@ -279,6 +282,7 @@ export async function safeFetch(rawUrl: string, opts: SafeFetchOptions = {}): Pr
       if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
         await res.body?.cancel().catch(() => {});
         if (hop >= maxRedirects) throw new Error(`Too many redirects from ${rawUrl}`);
+        hops.push({ url: current.href, status: res.status });
         const next = new URL(res.headers.get("location")!, current);
         current = opts.trustedEndpoint ? next : await assertPublicUrl(next, resolveDns);
         if (res.status === 303 || ((res.status === 301 || res.status === 302) && method === "POST")) {
@@ -288,7 +292,7 @@ export async function safeFetch(rawUrl: string, opts: SafeFetchOptions = {}): Pr
         continue;
       }
       const text = await readCapped(res, maxBytes);
-      return { url: current.href, status: res.status, headers: headersToRecord(res.headers), body: text };
+      return { url: current.href, status: res.status, headers: headersToRecord(res.headers), body: text, ...(hops.length ? { redirects: hops } : {}) };
     } finally {
       clearTimeout(timer);
     }

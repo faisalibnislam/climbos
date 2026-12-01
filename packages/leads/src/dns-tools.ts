@@ -184,14 +184,28 @@ export function detectDnsTools(rec: Pick<DnsRecords, "txt" | "mx">, rules: reado
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export type DnsReading = { domain: string; tools: DnsTool[]; records: number; cached: boolean };
+export type DnsReading = {
+  domain: string;
+  tools: DnsTool[];
+  records: number;
+  cached: boolean;
+  /** The domain's own host names its MX and SPF records name (mail.acme.com): subdomains for the Infrastructure tab. */
+  hosts: string[];
+};
+
+/** Host names under the domain that its MX hosts and SPF mechanisms (include:, a:, mx:) name. */
+export function dnsHosts(domain: string, rec: Pick<DnsRecords, "txt" | "mx">): string[] {
+  const d = domain.toLowerCase();
+  const spf = rec.txt.filter((t) => /^v=spf1\b/i.test(t)).flatMap((t) => [...t.matchAll(/\b(?:include|a|mx|exists|redirect)[:=]([a-z0-9._-]+)/gi)].map((m) => m[1]!.toLowerCase()));
+  return [...new Set([...rec.mx, ...spf].map((h) => h.replace(/\.$/, "")).filter((h) => h.endsWith(`.${d}`)))].slice(0, 20);
+}
 
 /** Reads a domain's tools from DNS, cached for a day (an hour when the lookup failed is not cached at all). */
 export async function readDnsTools(domainOrUrl: string, opts: { resolver?: DnsResolver; cache?: SourceCache | null } = {}): Promise<DnsReading> {
   const domain = bareDomain(domainOrUrl);
   if (!domain) throw new Error("No domain to look up.");
   const { value, cached } = await cachedLookup(opts.cache, `dns:v1:${domain}`, DAY_MS, () => lookupDnsRecords(domain, opts.resolver), (v) => (v.txt.length || v.mx.length ? DAY_MS : 6 * HOUR_MS));
-  return { domain, tools: detectDnsTools(value), records: value.txt.length + value.mx.length, cached };
+  return { domain, tools: detectDnsTools(value), records: value.txt.length + value.mx.length, cached, hosts: dnsHosts(domain, value) };
 }
 
 /** companies.tech with the DNS tools in (source "dns"), replacing earlier DNS entries; a tool the site already shows keeps its entry. */

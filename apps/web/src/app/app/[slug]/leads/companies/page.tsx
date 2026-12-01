@@ -6,7 +6,7 @@ import { DataTable, DataTableToolbar, EmptyState, FilterTag, Field, NumberInput,
 import { SegmentedLinks } from "@/components/ui/segmented";
 import { IconTarget } from "@/components/icons";
 import { workerEnabled } from "@/lib/jobs";
-import { INLINE_ENRICH_MAX } from "@/lib/leads-enrich";
+import { INLINE_ENRICH_MAX } from "@/lib/leads-enrich-limits";
 import { KIND_LABEL, SIGNAL_KINDS, TIER_LABEL, isSignalKind } from "@/lib/intent";
 import {
   COMPANY_FILTER_KEYS,
@@ -35,6 +35,9 @@ import { BulkBar, RowCheck, SelectAll } from "./bulk-bar";
 import { AddCompaniesMenu, CompanyRowMenu, SaveListDialog } from "./menus";
 import { scoreTone } from "./score-tone";
 import { TopicGroups } from "./topic-groups";
+import { TechFilterFields } from "./tech-filters";
+import { TECH_GAP_LABEL, isTechGap } from "@climbos/leads/intel";
+import { techList } from "@/lib/leads-filters";
 
 export const metadata: Metadata = { title: "Companies" };
 export const maxDuration = 120;
@@ -99,6 +102,19 @@ function tagText(k: CompanyFilterKey, v: string, topics: ReadonlyMap<string, str
       return `Signal: ${isSignalKind(v) ? KIND_LABEL[v] : v}`;
     case "topic":
       return v === "none" ? "Not in a topic group" : `Topic: ${topics.get(v) ?? "a group that was regrouped"}`;
+    case "tech_any":
+      return `Uses ${techList(v).join(" or ")}`;
+    case "tech_all":
+      return `Uses ${techList(v).join(" and ")}`;
+    case "tech_none":
+      return `Doesn't use ${techList(v).join(" or ")}`;
+    case "tech_missing":
+      return techList(v)
+        .filter(isTechGap)
+        .map((g) => TECH_GAP_LABEL[g])
+        .join(", ");
+    case "tech_outdated":
+      return v === "eol" ? "A version past its end of life" : "An outdated version";
   }
 }
 
@@ -328,7 +344,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
                     ]}
                   />
                 </Field>
-                <Field label="Enriched" className="sm:col-span-2">
+                <Field label="Enriched">
                   <Select
                     name="enriched"
                     defaultValue={own.enriched ?? ""}
@@ -339,6 +355,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
                     ]}
                   />
                 </Field>
+                <TechFilterFields slug={slug} initial={{ tech_any: own.tech_any, tech_all: own.tech_all, tech_none: own.tech_none, tech_missing: own.tech_missing, tech_outdated: own.tech_outdated }} />
               </FiltersPopover>
             </>
           }
