@@ -7,6 +7,7 @@ fn main() {
     ensure_node_sidecar(&manifest);
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         build_updates(&manifest);
+        build_capability(&manifest);
         link_compiler_runtime();
     }
     tauri_build::build()
@@ -97,6 +98,35 @@ fn build_updates(manifest: &Path) {
     if env::var("PROFILE").as_deref() == Ok("debug") {
         println!("cargo:rustc-link-arg=-Wl,-rpath,{}", frameworks.canonicalize().unwrap().display());
     }
+}
+
+/// Compiles native/Capability.swift (idle time, power, thermal state, Low Power Mode, lid, metered network; src/compute.rs)
+/// into its own static library. Only system frameworks: IOKit and Network, linked here.
+fn build_capability(manifest: &Path) {
+    let source = manifest.join("native/Capability.swift");
+    println!("cargo:rerun-if-changed={}", source.display());
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap());
+    let arch = match env::var("CARGO_CFG_TARGET_ARCH").unwrap().as_str() {
+        "aarch64" => "arm64",
+        other => other,
+    }
+    .to_string();
+    let status = Command::new("xcrun")
+        .args(["swiftc", "-parse-as-library", "-emit-library", "-static", "-O", "-whole-module-optimization"])
+        .args(["-module-name", "ClimbosCapability", "-swift-version", "6"])
+        .arg("-target")
+        .arg(format!("{arch}-apple-macos26.0"))
+        .arg("-module-cache-path")
+        .arg(out.join("module-cache"))
+        .arg(&source)
+        .arg("-o")
+        .arg(out.join("libclimbos_capability.a"))
+        .status()
+        .expect("Couldn't run swiftc (install Xcode)");
+    assert!(status.success(), "swiftc failed on native/Capability.swift");
+    println!("cargo:rustc-link-lib=static=climbos_capability");
+    println!("cargo:rustc-link-lib=framework=IOKit");
+    println!("cargo:rustc-link-lib=framework=Network");
 }
 
 fn xcrun(args: &[&str]) -> String {

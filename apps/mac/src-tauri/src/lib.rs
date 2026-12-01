@@ -28,6 +28,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, Url};
 
 mod alerts;
 mod background;
+mod compute;
 mod datalock;
 mod mdns;
 /// Local AI models for enrichment (stage 2b); public for the models CLI (src/bin/climbos-models.rs).
@@ -366,6 +367,8 @@ fn handle_shell_request(app: AppHandle, (id, command, params): (String, String, 
             "mdns.browse" => mdns::browse(&app, &params, shell_event),
             "mdns.stop_browse" => mdns::stop_browse(&params),
             c if c.starts_with("models.") => models::handle(c, &params, &|event| shell_event(&app, event)),
+            // Local compute (compute.rs): capability, idle detection and the may-work-now rule.
+            c if compute::handles(c) => compute::handle(c, &params),
             // The Directory (stage 2): DuckDB, import readers, clean-up rules and the search index (directory/).
             c if climbos_directory::handles(c) => {
                 let app = app.clone();
@@ -504,6 +507,9 @@ pub fn run() {
             }
             // Clicking an alert's notification opens its page.
             alerts::install(app.handle());
+            // Local compute: the idle monitor's start/stop events go to the engine as shell events (compute.rs).
+            let handle = app.handle().clone();
+            compute::set_emitter(std::sync::Arc::new(move |event| shell_event(&handle, event)));
             if let Err(e) = updates::install(app.handle()) {
                 eprintln!("Updates: {e}");
             }
@@ -518,6 +524,7 @@ pub fn run() {
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 stop_engine(app);
+                compute::shutdown();
                 models::unload_all();
             }
         });
