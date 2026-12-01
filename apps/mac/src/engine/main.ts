@@ -36,6 +36,7 @@ import { Account, SIGNED_OUT_NOTICE } from "./account/account";
 import { AuthService, defaultAuthUrl, type Role, type TeamBundle } from "./account/convex";
 import { applyTeamRole, linkLocalPerson } from "./account/local-person";
 import { teamApi } from "./account/team-api";
+import { leadsApi } from "./desktop-api/leads";
 import { bundleOf } from "./account/team-setup";
 
 // The climbOS engine: one Node process that owns the local database (Postgres
@@ -459,6 +460,9 @@ async function startWeb(keys: LocalKeys): Promise<void> {
 /** /__climbos/ endpoints for the web UI: the sync indicator and Admin › Devices. */
 async function localApi(method: string, path: string, body: unknown, caller: { role: string; claims: { sub?: string } }): Promise<{ status: number; body: unknown }> {
   if (caller.role !== "authenticated" || !caller.claims.sub) return { status: 401, body: { message: "Sign in first." } };
+  // Area endpoints for the desktop bundle (desktop-api/): each answers its own /__climbos/<area>/… paths, else null.
+  const leads = await leadsApi(method, path, body, { db: pg!.db });
+  if (leads) return leads;
   const online = new Set(lan?.teammates().map((p) => p.deviceId) ?? []);
   // Settings › Team (account/team-api.ts): the team list and changes, through the sign-in service.
   if (path === "/__climbos/team" || path.startsWith("/__climbos/team/")) {
