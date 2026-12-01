@@ -29,6 +29,12 @@ const KNOWN: Record<string, { label: string; description: string; group: "access
   source_rss_feeds: { label: "Blog and press feeds", description: "New posts on a company's own blog or newsroom become signals.", group: "sources" },
   source_wayback_machine: { label: "Wayback Machine", description: "History of a company's team, careers and pricing pages from the Internet Archive.", group: "sources" },
   source_certificate_logs: { label: "Certificate logs", description: "New subdomains (shop., careers., app.) from crt.sh certificate logs.", group: "sources" },
+  source_chrome_ux_report: { label: "Chrome UX Report", description: "Real visitors' Core Web Vitals in the growth plan, read once a day. Needs a Google key (Chrome UX Report or PageSpeed) under API keys.", group: "sources" },
+  source_common_crawl: {
+    label: "Common Crawl",
+    description: "An archived copy of sites that block our reader, and link ranks from its web graph. On the Mac, the first rank asks for a one-time 2.5 GB download, kept as a 1.2 GB index.",
+    group: "sources",
+  },
   bootstrap_admin_emails: { label: "First admin emails", description: "Emails that may claim the first owner seat while there are no admins.", group: "admins" },
 };
 

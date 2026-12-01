@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { CompanyFacts, HiringSummary } from "@climbos/leads";
+import { describeRank, type RankRow } from "@climbos/seo/vitals";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
@@ -58,6 +59,7 @@ const SOURCE_LABEL: Record<string, string> = {
   feeds: "Blog and press feeds",
   wayback: "Wayback Machine",
   crtsh: "Certificate logs",
+  commoncrawl: "Common Crawl's archived copy",
 };
 const PHONE_TYPE: Record<string, string> = { mobile: "Mobile", fixed_line: "Landline", fixed_line_or_mobile: "Landline or mobile", toll_free: "Toll-free", voip: "Internet phone" };
 const sourceLabel = (s: string) => SOURCE_LABEL[s] ?? s;
@@ -119,7 +121,12 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
   const tech = allTech.filter((t) => t.source !== "dns");
   const dnsTech = allTech.filter((t) => t.source === "dns");
   const socials = (c.socials as { network: string; url: string }[]) ?? [];
-  const enrichment = (c.enrichment ?? {}) as Record<string, { source: string; confidence?: number; display?: string; phone_type?: string | null }>;
+  const enrichment = (c.enrichment ?? {}) as Record<string, { source: string; confidence?: number; display?: string; phone_type?: string | null; captured_at?: string; reason?: string }>;
+  // Common Crawl's link rank for the company's site (saved after enrichment where the rank index is on this computer).
+  const rankRow = c.domain
+    ? ((await supabase.from("site_metrics").select("data").eq("workspace_id", ws.id).eq("domain", c.domain).eq("source", "commoncrawl").order("day", { ascending: false }).limit(1).maybeSingle()).data?.data as RankRow | undefined)
+    : undefined;
+  const archived = enrichment.website?.source === "commoncrawl" ? enrichment.website : null;
   const phoneInfo = enrichment.phone?.display && enrichment.phone.phone_type ? PHONE_TYPE[enrichment.phone.phone_type] : null;
   const reasons = ((c.score_reasons as Reason[] | null) ?? []).slice().sort((a, b) => b.max - a.max);
   const pattern = c.email_pattern as { pattern: string; confidence: number } | null;
@@ -362,8 +369,27 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
                         <a href={c.website} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 text-sage hover:underline">
                           <span className="truncate">{c.website.replace(/^https?:\/\//, "")}</span> <IconArrowUpRight width={12} height={12} className="shrink-0" />
                         </a>
-                        {from("website")}
+                        {archived ? (
+                          <span className="text-meta text-fg-2">
+                            Read from Common Crawl&apos;s copy{archived.captured_at ? ` of ${new Date(archived.captured_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}: the site {archived.reason === "blocked" ? "turned our reader away" : "didn't answer"}
+                          </span>
+                        ) : (
+                          from("website")
+                        )}
                       </span>
+                    ) : null,
+                  },
+                  {
+                    label: "Link rank",
+                    value: rankRow?.rank ? (
+                      <Tooltip content={`Harmonic centrality rank in Common Crawl's web graph (${rankRow.release}): how well linked the site is by other well-linked sites.`}>
+                        <span className="flex flex-col">
+                          <span className="tnum">{describeRank(rankRow.rank)}</span>
+                          <span className="text-meta text-fg-2">From Common Crawl</span>
+                        </span>
+                      </Tooltip>
+                    ) : rankRow ? (
+                      <span className="text-meta text-fg-2">Not in Common Crawl&apos;s web graph yet</span>
                     ) : null,
                   },
                   { label: "Email", value: c.email ? <span className="flex min-w-0 flex-col"><span className="truncate">{c.email}</span>{from("email")}</span> : null },

@@ -7,16 +7,16 @@
 // answers in public.site_metrics, one row per site, source and day, which is
 // both the day's cache and the history the trends are drawn from.
 
-import { CruxError, readCrux, type CruxCache, type CruxReport } from "./crux";
-import { type HostRank, type RankLookup, type RankStore } from "./cc-ranks";
+import { CruxError, readCrux, type CruxCache } from "./crux";
+import type { RankLookup, RankStore } from "./cc-ranks";
+import type { CruxRow, RankRow } from "./vitals";
+
+export type { CruxRow, RankRow } from "./vitals";
 
 /** Platform settings, one per source (missing or true means on). */
 export const SITE_METRIC_SETTINGS = { crux: "source_chrome_ux_report", commonCrawl: "source_common_crawl" } as const;
 export type SiteMetricFlags = { crux: boolean; commonCrawl: boolean };
 
-/** The row a source writes for a day (public.site_metrics.data). */
-export type CruxRow = CruxReport;
-export type RankRow = { source: "Common Crawl"; release: string; level: HostRank["level"] | "domain"; rank: HostRank | null; fetchedAt: string };
 
 export type SiteCheck = {
   domain: string;
@@ -78,9 +78,4 @@ export async function checkSite(site: string, deps: SiteCheckDeps): Promise<Site
   return { domain, crux, rank };
 }
 
-/** "Top 2.1% of 145.6 million sites" for a rank. */
-export function describeRank(r: HostRank): string {
-  const of = r.of >= 1e6 ? `${(r.of / 1e6).toFixed(1)} million` : r.of.toLocaleString("en");
-  const top = r.topPercent < 0.01 ? "top 0.01%" : r.topPercent < 1 ? `top ${r.topPercent.toFixed(2)}%` : `top ${Math.ceil(r.topPercent)}%`;
-  return `#${r.rank.toLocaleString("en")} of ${of} ${r.level === "domain" ? "sites" : "hosts"} (${top})`;
-}
+export { describeRank } from "./vitals";
