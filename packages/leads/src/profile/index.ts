@@ -8,3 +8,4 @@ export * from "./targets";
 export * from "./why";
 export * from "./suggest";
 export * from "./rerank";
+export * from "./search-chips";

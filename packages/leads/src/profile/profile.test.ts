@@ -313,15 +313,63 @@ describe("accept, edit, dismiss", () => {
 
 describe("Directory default filters", () => {
   it("start from who buys, with the exclusions as not-filters", async () => {
-    const { directoryBuyersQuery } = await import("./targets");
+    const { directoryBuyersQuery } = await import("./search-chips");
     const q = new URLSearchParams(directoryBuyersQuery(profileTargets({ profile: LOGISTICS })));
     expect(q.getAll("title")).toEqual(["Operations Director"]);
     expect(q.getAll("seniority")).toEqual(["director"]);
     expect(q.getAll("dept")).toEqual(["operations"]);
-    expect(q.getAll("country")).toEqual(["Canada"]);
+    // The Directory filters on ISO codes (cleaned places) and drops anything else.
+    expect(q.getAll("country")).toEqual(["CA"]);
     expect(q.getAll("industry_not")).toEqual(["Casinos"]);
     expect(q.getAll("company_not")).toEqual(["Fixture Rival Ltd"]);
     expect(q.getAll("industry").length).toBeGreaterThan(0);
     expect(directoryBuyersQuery(profileTargets({ profile: {} }))).toBe("");
+  });
+});
+
+describe("smart search defaults from the profile", () => {
+  it("maps countries as written to the Directory's ISO codes", async () => {
+    const { countryCode } = await import("./search-chips");
+    expect(countryCode("Canada")).toBe("CA");
+    expect(countryCode("UK")).toBe("GB");
+    expect(countryCode("United Kingdom")).toBe("GB");
+    expect(countryCode("UK-wide")).toBe("GB");
+    expect(countryCode("Deutschland")).toBe("DE");
+    expect(countryCode("United States")).toBe("US");
+    expect(countryCode("de")).toBe("DE");
+    expect(countryCode("Narnia")).toBeNull();
+  });
+
+  it("gives each page the chips it can filter by, with exclusions as not chips on Find", async () => {
+    const { profileSearchChips } = await import("./search-chips");
+    const t = profileTargets({ profile: { ...LOGISTICS, icp: { ...LOGISTICS.icp, techUses: ["Shopify"], countries: ["Canada", "UK"] } } });
+    const find = profileSearchChips(t, "find");
+    const by = (f: string) => find.chips.find((c) => c.field === f);
+    expect(by("country")?.values).toEqual(["CA", "GB"]);
+    expect(by("country")?.labels).toEqual(["Canada", "UK"]);
+    expect(by("title")?.values).toEqual(["Operations Director"]);
+    expect(by("employees")?.range).toEqual({ min: 51, max: 500 });
+    expect(by("industry")?.values.length).toBeGreaterThan(0);
+    expect(find.chips.every((c) => c.summary === "From your profile")).toBe(true);
+    expect(find.not.map((c) => [c.field, c.labels])).toEqual([["industry_not", ["Casinos"]], ["company_not", ["Fixture Rival Ltd"]]]);
+    const companies = profileSearchChips(t, "companies");
+    expect(companies.chips.map((c) => c.field).sort()).toEqual(["industry", "technology"]);
+    expect(companies.chips.find((c) => c.field === "industry")!.labels).toEqual(["logistics"]);
+    expect(companies.not).toEqual([]);
+    expect(profileSearchChips(t, "people").chips.map((c) => c.field).sort()).toEqual(["seniority", "title"]);
+    expect(profileSearchChips(t, "opportunities").chips).toEqual([]);
+    expect(profileSearchChips(profileTargets({ profile: {} }), "find")).toEqual({ chips: [], not: [] });
+  });
+
+  it("not chips become the Directory's exclude filters, and come off again", async () => {
+    const { profileSearchChips } = await import("./search-chips");
+    const { applyToDirectory, removeFromDirectory, storeChip } = await import("../search");
+    const t = profileTargets({ profile: LOGISTICS });
+    const { not } = profileSearchChips(t, "find");
+    const f = applyToDirectory({}, { text: "", chips: not, keywords: "" });
+    expect(f.company?.industries?.exclude?.length).toBe(1);
+    expect(f.company?.names?.exclude).toEqual(["Fixture Rival Ltd"]);
+    const back = removeFromDirectory(f, storeChip(not[1]!));
+    expect(back.company?.names).toBeUndefined();
   });
 });

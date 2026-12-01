@@ -128,7 +128,7 @@ function useLate(active: boolean, ms = 500): boolean {
 function ChipTag({ chip, onRemove, onEdit }: { chip: Chip; onRemove: () => void; onEdit: (next: Chip) => void }) {
   const [open, setOpen] = useState(false);
   const text = chipText(chip, FIELD_LABEL[chip.field]);
-  const tone = chip.field === "technology_not" ? "border-transparent bg-red-soft text-red" : chip.source === "rule" ? "border-line-2 bg-surface text-fg" : "border-sage/40 bg-lime-soft text-fg";
+  const tone = chip.field === "technology_not" || chip.field === "industry_not" || chip.field === "company_not" ? "border-transparent bg-red-soft text-red" : chip.source === "rule" ? "border-line-2 bg-surface text-fg" : "border-sage/40 bg-lime-soft text-fg";
   return (
     <span className={`inline-flex h-6 max-w-full items-center gap-0.5 rounded-chip border pl-0.5 pr-0.5 text-meta ${tone}`} data-chip={chip.field}>
       <Popover.Root open={open} onOpenChange={setOpen}>

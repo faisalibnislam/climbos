@@ -331,7 +331,7 @@ const isField = (v: unknown): v is StoredChip["f"] => typeof v === "string" && (
 
 /** The smart-search record: the text and its chips, each a known field with short labels. */
 function cleanSmart(v: unknown): SmartRecord | undefined {
-  if (!isObj(v) || typeof v.text !== "string" || !v.text.trim()) return undefined;
+  if (!isObj(v) || typeof v.text !== "string") return undefined;
   const chips: StoredChip[] = [];
   for (const c of Array.isArray(v.chips) ? v.chips.slice(0, 20) : []) {
     if (!isObj(c) || !isField(c.f)) continue;
@@ -339,6 +339,8 @@ function cleanSmart(v: unknown): SmartRecord | undefined {
     const r = cleanRange(c.r);
     chips.push({ f: c.f, v: strs(c.v, MAX_VALUES), l: strs(c.l, 8), ...(r ? { r } : {}), ...(typeof c.s === "string" && c.s ? { s: c.s.slice(0, 80) } : {}), ...(c.src === "meaning" || c.src === "model" ? { src: c.src } : {}) });
   }
+  // Chips added without words (the business profile's, "From your profile") are kept with an empty text.
+  if (!v.text.trim() && !chips.length) return undefined;
   return { text: v.text.trim().replace(/\s+/g, " ").slice(0, 300), chips };
 }
 
@@ -473,7 +475,7 @@ export function filtersFromQuery(query: string | URLSearchParams): DirectorySear
     if (range) raw.company[r.key] = range;
   }
   const sq = sp.get("sq");
-  if (sq) {
+  if (sq !== null && (sq || sp.get("sc"))) {
     let chips: unknown = [];
     try {
       chips = JSON.parse(sp.get("sc") ?? "[]");

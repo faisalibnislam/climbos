@@ -5,15 +5,17 @@
 
 import { cache } from "react";
 import { profileTargets, type ProfileTargets } from "@climbos/leads/profile";
-import type { createClient } from "@/lib/supabase/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
-type Supabase = Awaited<ReturnType<typeof createClient>>;
+/** The server's or the window's client (the same queries under the person's row-level security). */
+type Supabase = Pick<SupabaseClient, "from">;
 
 type ProfileRow = { profile: unknown; offerings: string | null; customers: string | null; locations: string[] | null };
 type LeadRow = { target_categories: string[] | null; target_locations: string[] | null; target_tech: string[] | null; min_people: number | null; max_people: number | null; lookalike_on?: boolean | null };
 type OfferRow = { id: string; name: string; problems: string[]; industries: string[]; signals: string[]; buyer_titles: string[] };
 
-async function load(supabase: Supabase, workspaceId: string): Promise<ProfileTargets> {
+/** Reads the targets with any client (lib/use-profile-targets.ts uses the browser's). */
+export async function fetchProfileTargets(supabase: Supabase, workspaceId: string): Promise<ProfileTargets> {
   const [bp, lead, intent, offers, competitors] = await Promise.all([
     supabase.from("business_profiles").select("profile, offerings, customers, locations").eq("workspace_id", workspaceId).maybeSingle(),
     supabase.from("lead_settings").select("target_categories, target_locations, target_tech, min_people, max_people, lookalike_on").eq("workspace_id", workspaceId).maybeSingle(),
@@ -33,4 +35,4 @@ async function load(supabase: Supabase, workspaceId: string): Promise<ProfileTar
 }
 
 /** Once per request (React's cache; once per navigation in the desktop window). */
-export const loadProfileTargets = cache(load);
+export const loadProfileTargets = cache(fetchProfileTargets);
