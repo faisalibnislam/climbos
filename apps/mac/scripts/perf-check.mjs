@@ -34,7 +34,7 @@ import { fileURLToPath } from "node:url";
 const MAC = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const BUDGETS_FILE = join(MAC, "perf-budgets.json");
 const OWNER_DATA = join(homedir(), "Library", "Application Support", "app.climbos.climbOS");
-const DEV_USER = "Perf Check <perf@climbos.test>";
+export const DEV_USER = "Perf Check <perf@climbos.test>";
 /** The shell's Node settings for the engine (src-tauri/src/lib.rs ENGINE_NODE_FLAGS). */
 export const ENGINE_NODE_FLAGS = ["--max-semi-space-size=4"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -285,6 +285,7 @@ function table(result) {
   lines.push(`climbOS perf check (${result.mode}${result.app ? `: ${result.app}` : ""})`);
   lines.push("");
   lines.push(`launch: first window ${result.launch.firstWindow ?? "–"} ms · engine answers ${result.launch.engineAnswers} ms · ready ${result.launch.ready} ms`);
+  if (result.interfaceUrl) lines.push(`interface: ${new URL(result.interfaceUrl).protocol}// · engine listening on ${result.engineListens?.length ? result.engineListens.join(", ") : "no TCP port"}`);
   lines.push("");
   lines.push(["Memory (MB)".padEnd(12), ...present.map((c) => c.padStart(11)), "total".padStart(8)].join(""));
   for (const [name, r] of rows) lines.push([name.padEnd(12), ...present.map((c) => String(r.parts[c] ?? "–").padStart(11)), String(r.total).padStart(8)].join(""));
@@ -413,6 +414,17 @@ async function soak(opts, rootPid, webkitPids, step, probe = async () => {}) {
   return { minutes: opts.soak, samples: samples.map((x) => ({ s: Math.round((x.at - t0) / 1000), total: x.total, ...x.parts })), start, end: finish, growth };
 }
 
+/** The interface rather than the launch page: the bundle on the shell's scheme, or the Node engine's local server. */
+export const isInterface = (url) => url.startsWith("climbos://") || url.startsWith("http://127.0.0.1");
+
+/** TCP ports the app's engine listens on (none in window mode with the bundle: no local web server). */
+export function engineListening(app) {
+  const pid = spawnSync("pgrep", ["-f", join(app, "Contents", "Resources", "dist-engine")], { encoding: "utf8" }).stdout.trim().split("\n")[0];
+  if (!pid) return null;
+  const out = spawnSync("lsof", ["-a", "-p", pid, "-iTCP", "-sTCP:LISTEN", "-P", "-n", "-Fn"], { encoding: "utf8" }).stdout;
+  return out.split("\n").filter((l) => l.startsWith("n")).map((l) => l.slice(1));
+}
+
 /** A built app: seeds the folder with the engine alone first, then launches the app on it and tours the pages in its window. */
 async function runApp(opts, data) {
   // A workspace with data, made by the engine on its own (the app's window would stop at onboarding).
@@ -443,18 +455,23 @@ async function runApp(opts, data) {
     log = `${log}${line}\n`.slice(-20000);
     const m = /^\[perf\] page_loaded (\d+) (\S+)/.exec(line);
     if (m) loads.push({ ms: Number(m[1]), url: m[2], at: Date.now() - t0 });
-    if (/local server at/.test(line) && result.launch.engineServer === undefined) result.launch.engineServer = Date.now() - t0;
+    if (/local server at|interface on climbos:/.test(line) && result.launch.engineServer === undefined) result.launch.engineServer = Date.now() - t0;
   });
   // WebKit processes that started after launch are this app's (WebKit runs them under launchd, not the app).
   const webkitPids = () => [...webkitNow()].filter((p) => !before.has(p));
   try {
-    const first = await waitFor("the first window", () => loads.find((l) => !l.url.startsWith("http://127.0.0.1")), 60_000, () => log);
+    const first = await waitFor("the first window", () => loads.find((l) => !isInterface(l.url)), 60_000, () => log);
     result.launch.firstWindow = first.ms;
-    const baseUrl = await waitFor("the engine's local server", () => /local server at (http:\/\/127\.0\.0\.1:\d+)/.exec(log)?.[1], 120_000, () => log);
-    await waitFor("an answer", () => fetch(`${baseUrl}/__climbos/health`).then(() => true, () => false), 30_000, () => log);
+    // Window mode with the bundle (stage 5): the shell serves the interface on climbos://, and the engine answers once
+    // it has said so (no local server to ask). The Node engine (CLIMBOS_RUNTIME=node) still has its local server.
+    const answering = await waitFor("the engine", () => /interface on climbos:/.test(log) || /local server at (http:\/\/127\.0\.0\.1:\d+)/.exec(log)?.[1], 120_000, () => log);
+    if (typeof answering === "string") await waitFor("an answer", () => fetch(`${answering}/__climbos/health`).then(() => true, () => false), 30_000, () => log);
     result.launch.engineAnswers = Date.now() - t0;
-    const ready = await waitFor("the web app in the window", () => loads.find((l) => l.url.startsWith("http://127.0.0.1")), 180_000, () => log);
+    const ready = await waitFor("the interface in the window", () => loads.find((l) => isInterface(l.url)), 180_000, () => log);
     result.launch.ready = ready.at;
+    result.interfaceUrl = ready.url;
+    // No local web server in window mode: the engine listens on no TCP port (an OAuth connection opens one briefly).
+    result.engineListens = engineListening(opts.app);
     const pages = mainPages(slug, opts.signals > 0);
     // One round to warm up, then idle.
     const tourRound = async (pause) => {

@@ -184,17 +184,19 @@ export function verifyApp(app, { version, build, notarized = false }) {
 const executableOf = (pid) => /^n(.*)$/m.exec(read("lsof", ["-a", "-p", String(pid), "-d", "txt", "-Fn"]).stdout)?.[1] ?? "";
 const alive = (pid) => spawnSync("kill", ["-0", String(pid)]).status === 0;
 
-/** Opens the signed app on a scratch data folder with updates off; checks the shell stays up, the background window
- * opens the database (the engine's local server answers), the engine runs on the bundled Node, and the interface is
- * the desktop bundle served by the local server (no interface process of its own, stage 5). */
+/** Opens the signed app on a scratch data folder with updates off, signed in as a scratch person (no Google, the relay
+ * and the local network off); checks the shell stays up, the background window opens the database, the engine runs on
+ * the bundled Node, and the window shows the desktop bundle on the shell's climbos:// scheme with no local web server
+ * (the engine listens on no TCP port) and no interface process (stage 5). */
 export async function launchCheck(app, out) {
   const data = mkdtempSync(join(out, "launch-check-"));
   const exe = join(app, "Contents", "MacOS", plist(join(app, "Contents", "Info.plist"), "CFBundleExecutable"));
   const node = join(app, "Contents", "MacOS", "node");
-  const child = spawn(exe, [], { env: { ...process.env, CLIMBOS_DATA_DIR: data, CLIMBOS_UPDATES: "off", CLIMBOS_NODE: "/nonexistent" }, stdio: ["ignore", "ignore", "pipe"] });
+  const env = { ...process.env, CLIMBOS_DATA_DIR: data, CLIMBOS_UPDATES: "off", CLIMBOS_NODE: "/nonexistent", CLIMBOS_PERF_TRACE: "1", CLIMBOS_DEV_USER: "Launch Check <launch-check@climbos.test>", CLIMBOS_DEV_TEAM: "start", CLIMBOS_LAN: "off", CLIMBOS_RELAY_URL: "http://127.0.0.1:9" };
+  const child = spawn(exe, [], { env, stdio: ["ignore", "ignore", "pipe"] });
   let log = "";
   child.stderr.on("data", (d) => (log += d));
-  const result = { alive: false, engine: false, web: false, interfaceProcesses: 0, log: "" };
+  const result = { alive: false, engine: false, web: false, localServer: false, listening: [], interfaceProcesses: 0, log: "" };
   const helpers = () => {
     try {
       return JSON.parse(readFileSync(join(data, "helpers.json"), "utf8"));
@@ -208,20 +210,14 @@ export async function launchCheck(app, out) {
     await new Promise((r) => setTimeout(r, 1000));
     engine ??= read("pgrep", ["-f", join(app, "Contents", "Resources", "dist-engine")]).stdout.trim().split("\n")[0] || null;
     result.engine = Boolean(engine) && executableOf(engine) === node;
-    const base = /local server at (http:\/\/127\.0\.0\.1:\d+)/.exec(log)?.[1];
-    if (base && !result.web) {
-      try {
-        const health = await (await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(5000) })).json();
-        const page = await fetch(`${base}/app`, { redirect: "manual", signal: AbortSignal.timeout(5000) });
-        result.web = health.ui === "vite" && page.status === 200 && Boolean(page.headers.get("content-security-policy"));
-      } catch {
-        result.web = false;
-      }
-    }
+    // The bundle in the window, from the shell's scheme (the shell logs each page the main window loads).
+    result.web = /\[perf\] page_loaded \d+ climbos:\/\/localhost\/app/.test(log) && /interface on climbos:\/\/localhost, no local server/.test(log);
     if (result.engine && result.web) {
-      // Still up a few seconds later, with no interface server beside the engine?
+      // Still up a few seconds later, with no interface server beside the engine and no port open by it?
       await new Promise((r) => setTimeout(r, 5000));
       result.interfaceProcesses = helpers().filter((pid) => alive(pid)).length;
+      result.localServer = /local server at http/.test(log);
+      result.listening = read("lsof", ["-a", "-p", engine, "-iTCP", "-sTCP:LISTEN", "-P", "-n", "-Fn"]).stdout.split("\n").filter((l) => l.startsWith("n")).map((l) => l.slice(1));
       break;
     }
   }
@@ -488,9 +484,10 @@ async function main() {
     const r = await launchCheck(app, out);
     if (!r.alive) problems.push(`the app quit during the launch check:\n${r.log}`);
     if (!r.engine) problems.push("the engine didn't start on the bundled Node");
-    if (!r.web) problems.push(`the local server didn't serve the desktop bundle (with its Content Security Policy):\n${r.log}`);
-    if (r.interfaceProcesses) problems.push(`${r.interfaceProcesses} interface process(es) beside the engine (the bundle is served by the engine)`);
-    if (r.alive && r.engine && r.web && !r.interfaceProcesses) console.log("  ok  opens; the window owns the database, the engine runs on Contents/MacOS/node and serves the desktop bundle (scratch data, updates off)");
+    if (!r.web) problems.push(`the window didn't show the desktop bundle from climbos://:\n${r.log}`);
+    if (r.interfaceProcesses) problems.push(`${r.interfaceProcesses} interface process(es) beside the engine (the shell serves the bundle)`);
+    if (r.localServer || r.listening.length) problems.push(`the engine started a local web server (${r.listening.join(", ") || "logged"}); window mode has none`);
+    if (r.alive && r.engine && r.web && !r.interfaceProcesses && !r.localServer && !r.listening.length) console.log("  ok  opens; the window owns the database, the engine runs on Contents/MacOS/node, the shell shows the desktop bundle on climbos:// and no local web server runs (scratch data, updates off)");
   }
   if (opts.perfCheck) {
     // Launch time and memory against the budgets: idle, then after a round of the main pages. No soak here; run
