@@ -19,6 +19,9 @@ export { relayToken };
 /** A round moving changes right now (the sync center's transfers): what's sent and what's received so far. */
 export type RelayTransfer = { direction: "send" | "receive"; done: number; total: number | null; startedAt: number; byType: Record<string, number> };
 
+/** Row data per push, so one round never holds more than a few megabytes of changes and their sealed copies. */
+export const PUSH_BATCH_BYTES = 1_000_000;
+
 export class CloudRelay {
   lastOk: number | null = null;
   lastError: string | null = null;
@@ -67,21 +70,42 @@ export class CloudRelay {
     return this.call<{ granted: boolean; holder: string; until: number }>("lease", { device: team.deviceId, preferred, ttlMs });
   }
 
+  /** Whether the relay answers at all (GET /health, no team call): checked before a push after a failed round. */
+  private async reachable(): Promise<void> {
+    const t0 = Date.now();
+    const res = await this.fetchImpl(`${this.relayUrl().replace(/\/$/, "")}/health`, { signal: AbortSignal.timeout(10_000) });
+    this.lastLatencyMs = Date.now() - t0;
+    if (!res.ok) {
+      this.lastStatus = res.status;
+      throw new Error(`climbOS cloud answered ${res.status}`);
+    }
+    await res.body?.cancel().catch(() => {});
+  }
+
   /** One round: push, then pull. Returns changes applied here. Throws if the relay can't be reached. */
   async round(): Promise<{ pushed: number; applied: number }> {
     const team = this.team();
     if (!team) return { pushed: 0, applied: 0 };
     const key = await syncKey(team);
     try {
+      // After a failed round, a cheap check first: reading and sealing a batch that can't be sent was what filled
+      // the background window's memory while the relay was out of reach (each try read and sealed up to 500 rows).
+      if (this.lastError !== null) await this.reachable();
       let pushed = 0;
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < 1000; i++) {
+        // Up to 500 changes and about PUSH_BATCH_BYTES of row data per push (always at least one change).
         const batch = await this.db.query<Change & { seq: string }>(
-          "select seq::text, hlc, origin, tbl, pk, op, row from climbos_sync.changes where seq > (select cloud_seq from climbos_sync.state where id = 1) order by seq limit 500",
+          `select seq::text, hlc, origin, tbl, pk, op, row from (
+             select c.seq, c.hlc, c.origin, c.tbl, c.pk, c.op, c.row,
+                    sum(octet_length(c.row::text)) over (order by c.seq) as run, row_number() over (order by c.seq) as rn
+               from (select * from climbos_sync.changes where seq > (select cloud_seq from climbos_sync.state where id = 1) order by seq limit 500) c
+           ) t where rn = 1 or run <= $1 order by seq`,
+          [PUSH_BATCH_BYTES],
         );
         if (!batch.rows.length) break;
-        // A full first batch is a big send: count what's left once, for the progress ring.
+        // What's left, once, for the progress ring.
         if (i === 0) {
-          const total = batch.rows.length < 500 ? batch.rows.length : Number((await this.db.query<{ n: number }>("select count(*)::int as n from climbos_sync.changes where seq > (select cloud_seq from climbos_sync.state where id = 1)")).rows[0]?.n ?? 0);
+          const total = Number((await this.db.query<{ n: number }>("select count(*)::int as n from climbos_sync.changes where seq > (select cloud_seq from climbos_sync.state where id = 1)")).rows[0]?.n ?? 0);
           this.transfer = { direction: "send", done: 0, total, startedAt: Date.now(), byType: {} };
         }
         for (const c of batch.rows) this.transfer!.byType[c.tbl] = (this.transfer!.byType[c.tbl] ?? 0) + 1;
