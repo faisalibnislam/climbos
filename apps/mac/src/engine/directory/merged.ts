@@ -150,6 +150,25 @@ export class DirectoryModel {
     return this.store.duck.connect();
   }
 
+  /**
+   * A directory built before the search index existed gets one, in the background (keyword searches scan the search
+   * table's words until it's there).
+   */
+  async ensureText(): Promise<void> {
+    if (!this.search.ready || this.search.textPath()) return;
+    await this.store.withLock(async () => {
+      if (!this.search.ready || this.search.textPath()) return;
+      const c = await this.connect();
+      try {
+        const t = Date.now();
+        const docs = await this.search.buildText(c);
+        this.log.info("search index built", { docs, ms: Date.now() - t });
+      } finally {
+        c.closeSync();
+      }
+    });
+  }
+
   // ------------------------------------------------------------------ source rows
 
   sourcesSql(): string {

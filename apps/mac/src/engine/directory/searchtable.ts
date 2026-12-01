@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { DuckDBConnection } from "./duck";
 import { lit, partitionBudgetSql, rows } from "./duck";
 import { dirBytes } from "./store";
+import { dirHost } from "./host";
 
 // The search table (docs/Plan.md 10.17, "searches across the whole database
 // in a few seconds"): one narrow row per visible person with everything
@@ -18,8 +19,24 @@ import { dirBytes } from "./store";
 // about 1% of rows, for facet counts on very large directories (marked as
 // estimates). Built after an import or a rebuild; erasure rewrites the files
 // that held the person.
+//
+// Beside each version, text/ holds a Tantivy index of the keyword strings
+// (kn, kt, kc) on disk (src-tauri/directory/src/text_index.rs): keyword and
+// name searches ask it for the matching ids instead of scanning every
+// person's words. It's kept in step with deltas and erasure.
 
-type Manifest = { version: number; base: string | null; delta: string[]; delta_seq: number; rows: number; sample_rows: number; bytes: number; updated_at: string };
+type Manifest = {
+  version: number;
+  base: string | null;
+  delta: string[];
+  delta_seq: number;
+  rows: number;
+  sample_rows: number;
+  bytes: number;
+  updated_at: string;
+  /** The keyword and name index (Tantivy) of this version, relative to the root: "v<N>/text" (absent on older builds). */
+  text?: string | null;
+};
 
 /** Lower-case words of a text, as " word word " so a word prefix is `contains(x, ' ' || prefix)`. */
 const words = (col: string) => `' ' || trim(regexp_replace(lower(strip_accents(coalesce(${col}, ''))), '[^a-z0-9]+', ' ', 'g')) || ' '`;
@@ -86,6 +103,36 @@ export class SearchTable {
       union all by name select ${COLS}, coalesce(country, 'none') as part from ${delta} d where not d.deleted)`;
   }
 
+  /** The keyword index folder, when this version has one. */
+  textPath(): string | null {
+    const t = this.manifest.text;
+    return this.manifest.base && t && t.startsWith(`${this.manifest.base}/`) ? join(this.root, t) : null;
+  }
+
+  /** Builds the keyword index of the current version (after build(), or for a version made before stage 2). */
+  async buildText(c: DuckDBConnection, onDocs?: (docs: number) => void): Promise<number> {
+    if (!this.manifest.base) return 0;
+    const base = this.manifest.base;
+    const path = join(this.root, base, "text");
+    const off = onDocs ? dirHost().on("dir.index.progress", (e) => e.path === path && onDocs(Number(e.docs))) : () => {};
+    try {
+      const sql = `select id, kn, kt, kc from read_parquet(${lit(join(this.root, base, "rows", "**", "*.parquet"))}, hive_partitioning = false)`;
+      const r = await dirHost().request<{ docs: number }>("dir.index.build", { db: c.db, sql, path });
+      // The deltas made since are folded in too.
+      for (const d of this.manifest.delta) await this.indexDelta(c, join(this.root, d));
+      if (this.manifest.base === base) this.save({ text: `${base}/text` });
+      return r.docs;
+    } finally {
+      off();
+    }
+  }
+
+  private async indexDelta(c: DuckDBConnection, file: string): Promise<void> {
+    const path = this.textPath() ?? (this.manifest.base ? join(this.root, this.manifest.base, "text") : null);
+    if (!path || !existsSync(path)) return;
+    await dirHost().request("dir.index.update", { db: c.db, path, sql: `select id, kn, kt, kc, deleted from read_parquet(${lit(file)})` });
+  }
+
   /** About 1% of the rows (at least 50,000, at most 3M), for facet estimates. */
   sampleSql(): string | null {
     const m = this.manifest;
@@ -113,11 +160,20 @@ export class SearchTable {
         to ${lit(join(out, "sample.parquet"))} (format parquet, compression zstd)`);
       sample = sampleRows;
     }
+    // The keyword index of the new rows, before the version switches (searches use the old one meanwhile).
+    await dirHost().request("dir.index.build", {
+      db: c.db,
+      sql: `select id, kn, kt, kc from read_parquet(${lit(join(out, "rows", "**", "*.parquet"))}, hive_partitioning = false)`,
+      path: join(out, "text"),
+    });
     // The rows' folder is what sql() reads: base = v<N> (rows/ and sample.parquet below it).
     const old = this.manifest.base;
     for (const f of this.manifest.delta) rmSync(join(this.root, f), { force: true });
-    this.save({ version, base: rel, delta: [], rows: n, sample_rows: sample, bytes: dirBytes(out) });
-    if (old && old !== rel) rmSync(join(this.root, old), { recursive: true, force: true });
+    this.save({ version, base: rel, delta: [], rows: n, sample_rows: sample, bytes: dirBytes(out), text: `${rel}/text` });
+    if (old && old !== rel) {
+      await dirHost().request("dir.index.forget", { path: join(this.root, old, "text") }).catch(() => {});
+      rmSync(join(this.root, old), { recursive: true, force: true });
+    }
     return n;
   }
 
@@ -140,6 +196,8 @@ export class SearchTable {
       return 0;
     }
     this.save({ delta: [...this.manifest.delta, rel], delta_seq: seq + 1, bytes: this.manifest.bytes + statSync(file).size });
+    // The keyword index follows: these people's words replaced, hidden ones removed.
+    await this.indexDelta(c, file);
     return n;
   }
 
@@ -154,6 +212,9 @@ export class SearchTable {
       await c.run(`copy (select * from read_parquet(${lit(f)}, hive_partitioning = false) where id not in (${list})) to ${lit(`${f}.tmp`)} (format parquet, compression zstd)`);
       renameSync(`${f}.tmp`, f);
     }
+    // Erased people leave the keyword index too (merged out of its files).
+    const text = this.textPath();
+    if (text && existsSync(text)) await dirHost().request("dir.index.erase", { path: text, ids });
   }
 
   /** Files of the current version (tests). */

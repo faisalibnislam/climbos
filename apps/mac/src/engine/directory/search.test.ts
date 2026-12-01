@@ -171,6 +171,28 @@ describe("climbos_directory_search", () => {
     expect(names(kw)).toEqual(["Amy Ash", "Ben Birch", "Cal Cedar"]);
   });
 
+  it("finds keywords through the search index on disk with the same answers as scanning the words", async () => {
+    expect(model.search.textPath()).toBeTruthy();
+    const cases = ["alpha", "ben", "benjamin", "chief fin", "a", "eng", "sales austin", "nobody", "kitty", "ivy accountant", "o'neill", "x-ray"];
+    const run = async () => {
+      const out: Record<string, { total: number; names: string[]; facets: unknown }> = {};
+      for (const k of cases) {
+        const r = await search({ keywords: k, limit: 100, facets: ["country", "seniority"] });
+        out[k] = { total: r.total, names: names(r), facets: r.facets };
+      }
+      return out;
+    };
+    const withIndex = await run();
+    const saved = model.search.manifest.text;
+    model.search.manifest.text = null;
+    try {
+      expect(await run()).toEqual(withIndex);
+    } finally {
+      model.search.manifest.text = saved;
+    }
+    expect(withIndex.alpha!.names).toEqual(["Amy Ash", "Ben Birch", "Cal Cedar"]);
+  });
+
   it("suggests values for the filter boxes", async () => {
     // Counts are before suppression (Jon counts), like the facets.
     expect(await rpc("climbos_directory_suggest", { ws, field: "state", prefix: "t" })).toEqual([{ value: "TX", count: 5 }]);

@@ -45,6 +45,8 @@ export type DuckDBAppender = {
 export type DuckDBConnection = {
   /** The connection's name in the Rust host (for dir.* commands that work on the engine's own connection). */
   readonly id: string;
+  /** The database it belongs to (dir.* commands that open their own connection take it). */
+  readonly db: string;
   run(sql: string, params?: DuckDBValue[]): Promise<void>;
   runAndReadAll(sql: string, params?: DuckDBValue[]): Promise<DuckDBResult>;
   createAppender(table: string): Promise<DuckDBAppender>;
@@ -209,6 +211,7 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; ev
     };
     const proxy: DuckDBConnection = {
       id: conn,
+      db: id,
       run: async (sql, params) => {
         await inTurn(() => call("run", { conn, sql, params: params ?? null }));
       },

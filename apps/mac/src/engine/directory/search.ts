@@ -2,6 +2,7 @@ import type { DuckDBConnection } from "./duck";
 import type { LocalPg } from "../local-supabase/pg";
 import { RestError, type RpcCaller, type RpcOverride } from "../local-supabase/rest";
 import { lit, rows } from "./duck";
+import { dirHost } from "./host";
 import type { DirectoryModel } from "./merged";
 import type { DirectoryStore } from "./store";
 import { searchRowsSql } from "./searchtable";
@@ -70,9 +71,22 @@ const num = (v: unknown): number | null => (typeof v === "number" && Number.isFi
 const list = (xs: string[]) => `[${xs.map(lit).join(", ")}]::varchar[]`;
 
 type Cond = { group: Facet | "other"; sql: string; company?: boolean };
+/** One keyword for the search index: words starting with `prefix`, or first-name words in `exact` (nicknames). */
+export type WordQuery = { prefix: string; exact: string[] };
+
+/** Fills temp table kw_hits on this connection with the people the search index matches for these keywords. */
+export async function matchWords(c: DuckDBConnection, textPath: string, words: readonly WordQuery[]): Promise<number> {
+  const r = await dirHost().request<{ count: number }>("dir.index.match", { conn: c.id, path: textPath, table: "kw_hits", words });
+  return r.count;
+}
 
 /** The filters as SQL conditions, each tagged with the facet it narrows (a facet's counts leave out its own filter). */
-export function compileFilters(b: SearchBody): { conds: Cond[]; words: string[]; needsCompany: boolean } {
+/**
+ * The filters as SQL conditions. With `text` (the search table has its Tantivy index, searchtable.ts), keywords become
+ * one condition on `kw_hits`, the temp table matchWords() fills on the query's connection, instead of a scan of every
+ * person's words.
+ */
+export function compileFilters(b: SearchBody, opts: { text?: boolean } = {}): { conds: Cond[]; words: string[]; wordQueries: WordQuery[]; needsCompany: boolean } {
   const conds: Cond[] = [];
   const add = (group: Cond["group"], sql: string, company = false) => conds.push({ group, sql, company });
   const words = String(b.keywords ?? "")
@@ -81,12 +95,15 @@ export function compileFilters(b: SearchBody): { conds: Cond[]; words: string[];
     .split(/[\s\p{P}\p{S}]+/u)
     .filter(Boolean)
     .slice(0, 8);
+  const wordQueries: WordQuery[] = [];
   for (const w of words) {
     // A word of the name, title or company starting with the keyword (the search table keeps them as " word word ");
     // a first name also finds its nicknames and the names it's short for ("bob" finds Robert), as whole words.
     const alts = /^\p{L}{2,}$/u.test(w) ? nameVariants(w).filter((v) => v !== w) : [];
-    add("other", [`contains(kn || kt || kc, ${lit(` ${w}`)})`, ...alts.map((v) => `contains(kn, ${lit(` ${v} `)})`)].join(" or "));
+    wordQueries.push({ prefix: w, exact: alts });
+    if (!opts.text) add("other", [`contains(kn || kt || kc, ${lit(` ${w}`)})`, ...alts.map((v) => `contains(kn, ${lit(` ${v} `)})`)].join(" or "));
   }
+  if (opts.text && words.length) add("other", "id in (select id from kw_hits)");
   const p = b.person ?? {};
   const c = b.company ?? {};
   const incl = (col: string, l: StrList | undefined, group: Cond["group"], company = false, exact = false) => {
@@ -159,7 +176,7 @@ export function compileFilters(b: SearchBody): { conds: Cond[]; words: string[];
   const tech = strs(c.technologies).map((t) => t.toLowerCase());
   if (tech.length) add("technologies", `list_has_any(technologies, ${list(tech)})`);
   const needsCompany = conds.some((x) => x.company);
-  return { conds, words, needsCompany };
+  return { conds, words, wordQueries, needsCompany };
 }
 
 const SORTS: Record<SortField, { expr: string; dir: "asc" | "desc"; company?: boolean; text?: boolean }> = {
@@ -241,9 +258,14 @@ export type AddMatchingTask = (payload: unknown, helpers: { job: { attempts: num
 
 export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverride>; addMatchingTask: AddMatchingTask } {
   const { pg, store, model } = ctx;
-  const withConn = async <T>(fn: (c: DuckDBConnection) => Promise<T>): Promise<T> => {
+  // The search index on disk, when the search table has one (keywords then come from it, not from a scan).
+  const textPath = () => (model?.search.ready ? model.search.textPath() : null);
+  const compile = (b: SearchBody) => compileFilters(b, { text: !!textPath() });
+  const withConn = async <T>(fn: (c: DuckDBConnection) => Promise<T>, words: readonly WordQuery[] = []): Promise<T> => {
     const c = model ? await model.connect() : await store.duck.connect();
     try {
+      const path = textPath();
+      if (path && words.length) await matchWords(c, path, words);
       return await fn(c);
     } finally {
       c.closeSync();
@@ -252,7 +274,7 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
 
   /** One page of matching people (suppressed ones dropped), from a cursor. */
   async function page(ws: string, b: SearchBody, lim: number, cursor: Cursor | null, sortField: SortField, dir: "asc" | "desc") {
-    const { conds, words, needsCompany } = compileFilters(b);
+    const { conds, words, wordQueries, needsCompany } = compile(b);
     const sort = SORTS[sortField];
     const base = searchBase(store, model, words, needsCompany || !!sort.company);
     const where = conds.map((x) => `(${x.sql})`);
@@ -271,6 +293,7 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
            from ${base} where true ${where.map((w) => `and ${w}`).join(" ")} ${cur}
            order by ${sort.expr} ${dir}, id limit ${batch}`,
         ),
+        wordQueries,
       );
       if (!got.length) break;
       const sup = await ctx.suppressed(ws, got);
@@ -299,11 +322,11 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
     let cursor = decodeCursor(b.cursor);
     if (cursor && (cursor.s !== sortField || cursor.d !== dir)) cursor = null;
     const facets = [...new Set(strs(b.facets))].filter((f): f is Facet => (FACETS as readonly string[]).includes(f));
-    const { conds, words, needsCompany } = compileFilters(b);
+    const { conds, words, wordQueries, needsCompany } = compile(b);
 
     // The page, the total and each facet run side by side, each on its own connection.
     const countBase = searchBase(store, model, words, needsCompany);
-    const totalQ = withConn((c) => rows<{ n: number }>(c, `select count(*) as n from ${countBase} where true ${conds.map((x) => `and (${x.sql})`).join(" ")}`));
+    const totalQ = withConn((c) => rows<{ n: number }>(c, `select count(*) as n from ${countBase} where true ${conds.map((x) => `and (${x.sql})`).join(" ")}`), wordQueries);
     // On a very large directory facet counts come from the 1% sample, scaled up and marked as estimates.
     const sampled = !!model?.search.ready && !!model.search.sampleSql() && model.search.manifest.rows > SAMPLE_FACETS_ABOVE;
     const scale = sampled ? model!.search.manifest.rows / Math.max(1, model!.search.manifest.sample_rows) : 1;
@@ -317,7 +340,7 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
            where value is not null and value <> '' group by value order by count desc, value limit 30`,
         );
         return sampled ? got.map((g) => ({ value: g.value, count: Math.max(1, Math.round(g.count * scale)) })) : got;
-      }),
+      }, wordQueries),
     );
     const pg1 = page(ws, b, lim, cursor, sortField, dir);
     const [res, [total], facetRows] = await Promise.all([pg1, totalQ, Promise.all(facetQ)]);

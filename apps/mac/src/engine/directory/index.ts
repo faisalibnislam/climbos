@@ -68,6 +68,8 @@ export async function openLocalDirectory(opts: {
   const model = await DirectoryModel.open(store, opts.pg.db, opts.log);
   // Change rows made here or received from teammates are folded in as they arrive.
   model.startAutoApply();
+  // Directories built before stage 2 get their keyword index in the background.
+  void model.ensureText().catch((e: unknown) => opts.log.warn("search index build failed", { error: String(e) }));
   // Saved database connections: details in a file, passwords in the Keychain.
   const connections = new DbConnections(join(root, "connections.json"), opts.secrets ?? platformSecrets());
   const rpcs = directoryRpc({ pg: opts.pg, store, model, pickFile: opts.pickFile ?? macFilePicker, connections });
