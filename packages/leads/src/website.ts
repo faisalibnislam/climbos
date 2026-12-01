@@ -250,8 +250,11 @@ export async function enrichFromWebsite(
     return html;
   };
 
+  // github.com links (profiles and repositories), for finding their GitHub account later.
+  const githubLinks = new Set<string>();
   const absorb = (pageUrl: string, html: string, headers: Record<string, string>) => {
     const page = extractPage(html, pageUrl, pageCountry ?? country);
+    for (const l of page.links) if (githubLinks.size < 20 && /^https?:\/\/(www\.)?github\.com\/[^/?#]+/i.test(l.href)) githubLinks.add(l.href);
     pageCountry ??= page.country;
     if (!facts.title && page.title) facts.title = page.title;
     if (!facts.description && page.description) facts.description = page.description;
@@ -379,6 +382,7 @@ export async function enrichFromWebsite(
   }
   facts.tech = [...tech.values()];
   facts.atsBoards = [...boards.values()];
+  if (githubLinks.size) facts.githubLinks = [...githubLinks];
   if (opts.detectStack) facts.tools = [...tools.values()];
   if (jobPostings) facts.jobPostings = jobPostings;
   if (renders) facts.rendered = renders;

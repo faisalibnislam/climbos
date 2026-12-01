@@ -173,6 +173,8 @@ export function planEnrichmentWrite(input: {
     patch.socials = facts.socials;
     enrichment.tech = free();
     if (facts.tech.some((t) => t.source === "dns")) enrichment.tech_dns = { source: "dns", at, cost_credits: 0 } satisfies Provenance;
+    const gh = facts.tech.some((t) => t.source === "github") ? outcome.sources?.log.find((l) => l.source === "github") : undefined;
+    if (gh) enrichment.tech_github = { source: "github", at, cost_credits: 0 } satisfies Provenance;
     enrichment.socials = free();
     if (!company.email && outcome.companyEmail && outcome.companyEmail.check.status !== "invalid") {
       patch.email = outcome.companyEmail.address;

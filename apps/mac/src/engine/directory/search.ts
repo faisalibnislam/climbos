@@ -562,16 +562,33 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
   };
 }
 
-/** Mac-only: the job_requests kind for adding matching people (the web database keeps its own list). */
+/**
+ * Every job_requests kind the migrations allow (a fresh database's job_requests_kind_check). The rebuild below puts
+ * them all back: an earlier version read only the old `'kind'` form of the constraint and, once the outreach
+ * migration printed it as `ANY ('{...}'::text[])`, dropped every kind but its own, so queueing enrichment, first
+ * lines and domain checks failed in the Mac app. tests/job-kinds.test.ts keeps this list in step with the migrations.
+ */
+export const MIGRATION_JOB_KINDS = [
+  "bulk_enrich", "commerce_sync", "enrich_company", "funding_search", "google_sync", "lead_search", "leads_import",
+  "livoform_import", "openoutreach_sync", "outreach_domain_check", "outreach_personalise", "outreach_placement_test",
+  "playbook_run", "rescore_companies", "site_audit",
+] as const;
+
+const KIND_LIST = [...MIGRATION_JOB_KINDS, "directory_add_matching"].map((k) => `'${k}'`).join(", ");
+
+/** Mac-only: add the directory's own job kind to job_requests_kind_check, keeping (and restoring) every other kind. */
 export const SEARCH_SQL = `
 do $$
-declare kinds text[];
+declare def text; kinds text[];
 begin
-  select array_agg(distinct k order by k) into kinds from (
-    select (regexp_matches(pg_catalog.pg_get_constraintdef(c.oid), '''([a-z_]+)''', 'g'))[1] as k
-    from pg_catalog.pg_constraint c where c.conname = 'job_requests_kind_check' and c.conrelid = 'public.job_requests'::regclass
-    union select 'directory_add_matching') x;
-  alter table public.job_requests drop constraint job_requests_kind_check;
+  select pg_catalog.pg_get_constraintdef(c.oid) into def
+  from pg_catalog.pg_constraint c where c.conname = 'job_requests_kind_check' and c.conrelid = 'public.job_requests'::regclass;
+  select array_agg(distinct x.k order by x.k) into kinds from (
+    select (regexp_matches(coalesce(def, ''), '''([a-z_]+)''', 'g'))[1] as k
+    union select unnest(string_to_array((regexp_match(coalesce(def, ''), '''\\{([a-z_,]*)\\}'''))[1], ','))
+    union select unnest(array[${KIND_LIST}])
+  ) x where x.k <> '';
+  alter table public.job_requests drop constraint if exists job_requests_kind_check;
   execute format('alter table public.job_requests add constraint job_requests_kind_check check (kind = any (%L::text[]))', kinds);
 end;
 $$;
