@@ -58,6 +58,9 @@ const SOURCE_LABEL: Record<string, string> = {
   feeds: "Blog and press feeds",
   wayback: "Wayback Machine",
   crtsh: "Certificate logs",
+  gov_contracts: "Government contracts",
+  github: "GitHub",
+  hackernews: "Hacker News",
 };
 const PHONE_TYPE: Record<string, string> = { mobile: "Mobile", fixed_line: "Landline", fixed_line_or_mobile: "Landline or mobile", toll_free: "Toll-free", voip: "Internet phone" };
 const sourceLabel = (s: string) => SOURCE_LABEL[s] ?? s;
@@ -116,8 +119,9 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
   const lists = mustRows(listsRes, "lists").map((l) => ({ id: l.id as string, name: l.name as string, member: memberOf.has(l.id as string) }));
 
   const allTech = (c.tech as { name: string; category: string; source?: string }[]) ?? [];
-  const tech = allTech.filter((t) => t.source !== "dns");
+  const tech = allTech.filter((t) => t.source !== "dns" && t.source !== "github");
   const dnsTech = allTech.filter((t) => t.source === "dns");
+  const githubTech = allTech.filter((t) => t.source === "github");
   const socials = (c.socials as { network: string; url: string }[]) ?? [];
   const enrichment = (c.enrichment ?? {}) as Record<string, { source: string; confidence?: number; display?: string; phone_type?: string | null }>;
   const phoneInfo = enrichment.phone?.display && enrichment.phone.phone_type ? PHONE_TYPE[enrichment.phone.phone_type] : null;
@@ -386,8 +390,8 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
               <CompanyLists slug={slug} companyId={c.id} lists={lists} canEdit={canEdit} />
             </Section>
             <FactsCard facts={(c.facts as CompanyFacts | null) ?? {}} />
-            {tech.length || dnsTech.length ? (
-              <Section title={dnsTech.length ? "Tools they use" : "Tools on their website"} card>
+            {tech.length || dnsTech.length || githubTech.length ? (
+              <Section title={dnsTech.length || githubTech.length ? "Tools they use" : "Tools on their website"} card>
                 <div className="flex flex-col gap-3">
                   {tech.length ? (
                     <div className="flex flex-wrap gap-1.5">
@@ -401,6 +405,16 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
                       <span className="text-meta text-fg-2">From their DNS records</span>
                       <div className="flex flex-wrap gap-1.5">
                         {dnsTech.map((t) => (
+                          <Pill key={t.name}>{t.name}</Pill>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                  {githubTech.length ? (
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-meta text-fg-2">Languages on their GitHub</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {githubTech.map((t) => (
                           <Pill key={t.name}>{t.name}</Pill>
                         ))}
                       </div>

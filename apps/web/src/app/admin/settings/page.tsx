@@ -29,6 +29,9 @@ const KNOWN: Record<string, { label: string; description: string; group: "access
   source_rss_feeds: { label: "Blog and press feeds", description: "New posts on a company's own blog or newsroom become signals.", group: "sources" },
   source_wayback_machine: { label: "Wayback Machine", description: "History of a company's team, careers and pricing pages from the Internet Archive.", group: "sources" },
   source_certificate_logs: { label: "Certificate logs", description: "New subdomains (shop., careers., app.) from crt.sh certificate logs.", group: "sources" },
+  source_government_contracts: { label: "Government contracts", description: "Contracts and grants a US or UK company won, from USAspending.gov and Contracts Finder.", group: "sources" },
+  source_github: { label: "GitHub", description: "Public repositories, languages and activity of the GitHub account a company links from its site.", group: "sources" },
+  source_hacker_news: { label: "Hacker News", description: "Show HN and Launch HN posts and \"Who is hiring?\" posts by a company.", group: "sources" },
   bootstrap_admin_emails: { label: "First admin emails", description: "Emails that may claim the first owner seat while there are no admins.", group: "admins" },
 };
 
