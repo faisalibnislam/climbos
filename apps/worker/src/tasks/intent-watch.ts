@@ -91,7 +91,7 @@ import {
 } from "@climbos/leads/intel-sources";
 type FetchLike = typeof fetch;
 import type { Database } from "../db";
-import { loadIntelFlags, recordDnsHistory, saveFinancials, storedFinancials, workspaceCompetitors, type IntelFlags } from "../intel-sources";
+import { loadIntelFlags, loadSecUserAgent, recordDnsHistory, saveFinancials, storedFinancials, workspaceCompetitors, type IntelFlags } from "../intel-sources";
 import { insertSignals, loadIntentContext, markChecked, type IntentContext } from "../intent";
 import { stopping, type JobContext } from "./context";
 import { loadSearchKeys } from "../platform-keys";
@@ -256,7 +256,9 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   return async (_payload: unknown, ctx: JobContext) => {
     const deadline = now() + (deps.timeBudgetMs ?? INTENT_TIME_BUDGET_MS);
-    const ua = deps.secUserAgent && validSecUserAgent(deps.secUserAgent) ? deps.secUserAgent : null;
+    // The environment's SEC_USER_AGENT, else the one set in Admin › Data sources.
+    const uaRaw = deps.secUserAgent || (await deps.db.asService((q) => loadSecUserAgent(q)));
+    const ua = uaRaw && validSecUserAgent(uaRaw) ? uaRaw : null;
     const chKey = deps.companiesHouseKey ? await deps.companiesHouseKey() : await deps.db.asService((q) => loadCompaniesHouseKey(q));
     const keys = deps.searchKeys ? await deps.searchKeys() : await deps.db.asService((q) => loadSearchKeys(q));
     const searchOn = !!(keys.serper || keys.brave || keys.dataforseo);

@@ -68,10 +68,11 @@ export const CRONTAB = [
   line("*/2 * * * *", "outreach_seeds", QUEUES.outreachChecks),
   line("13 * * * *", "outreach_dmarc", QUEUES.outreachChecks),
   line("37 5 * * *", "outreach_domains_daily", QUEUES.outreachChecks),
-  // Mondays 04:29 UTC; each company at most once a week (see tasks/watch-signals.ts).
-  line("29 4 * * 1", "watch_signals", QUEUES.signals),
-  // Mondays 05:29 UTC, after the site watch: registers and news (see tasks/intent-watch.ts).
-  line("29 5 * * 1", "intent_watch", QUEUES.signals),
+  // Daily 04:29 UTC; each company rests for its workspace's monitoring frequency (weekly unless the rules say
+  // daily or monthly; public.monitor_interval), so most days pick up only the companies that are due.
+  line("29 4 * * *", "watch_signals", QUEUES.signals),
+  // Daily 05:29 UTC, after the site watch: registers and news, by the same monitoring rules (see tasks/intent-watch.ts).
+  line("29 5 * * *", "intent_watch", QUEUES.signals),
   // Buying intent: new engagement every hour; decay, learning, AI match and notifications daily (see tasks/intent-daily.ts).
   line("11 * * * *", "intent_engagement", QUEUES.intent),
   line("37 6 * * *", "intent_daily", QUEUES.intent),
@@ -80,6 +81,12 @@ export const CRONTAB = [
   // Intelligence step 2: open tenders (after the US and EU overnight publications) and mentions, daily.
   line("7 7 * * *", "tender_watch", QUEUES.tenders),
   line("43 7 * * *", "mention_watch", QUEUES.mentions),
+  // Intelligence step 4: alerts from new evidence, scores and tender matches, after each intel_refresh (see tasks/alerts.ts);
+  // each person's daily digest at their hour (checked hourly).
+  line("51 * * * *", "intel_alerts", QUEUES.intent),
+  line("5 * * * *", "alert_digest", QUEUES.notifications),
+  // Intelligence step 5: DataForSEO traffic, keyword and backlink estimates, weekly, within the monthly spend cap (off without a key).
+  line("19 8 * * 2", "digital_estimates", QUEUES.signals),
   // Make it happen: weekly repeats that are due, and runs that stopped reporting.
   line("*/15 * * * *", "playbook_schedules", QUEUES.maintenance),
 ].join("\n");

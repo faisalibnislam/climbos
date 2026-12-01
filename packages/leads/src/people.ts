@@ -35,7 +35,7 @@ export function nameFromAddress(address: string): string | null {
   return parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" ");
 }
 import { checkEmail, type EmailCheck, type MxRecord, type MxResolver } from "./verify";
-import { EXTRA_GUESSES, betterFinding, findPersonEmail, type EmailFinding, type StepLog } from "./waterfall";
+import { EXTRA_GUESSES, betterFinding, findPersonEmail, type EmailFinding, type PersonEmailDeps, type StepLog } from "./waterfall";
 import { enrichFromWebsite, type StackDetector } from "./website";
 import { siteInfoFromFacts, type SiteInfo, type SourcesOutcome } from "./company-sources";
 import { mergeDnsTech } from "./dns-tools";
@@ -99,6 +99,8 @@ export type EnrichCompanyDeps = {
   crawl?: (url: string) => Promise<WebsiteFacts>;
   resolveMx?: MxResolver;
   reacher?: (email: string) => Promise<ReacherVerdict>;
+  /** Hunter's email finder (provider-reported), when the admin set a key; see findPersonEmail. */
+  hunter?: PersonEmailDeps["hunter"];
   betterContact?: (input: BetterContactInput) => Promise<BetterContactResult>;
   /**
    * Paid lookups for many people at once (preferred over betterContact): every
@@ -374,6 +376,7 @@ export async function enrichCompanyPeople(
         resolveMx: deps.resolveMx,
         mxCache,
         reacher: deps.reacher,
+        hunter: deps.hunter,
         // With the batch lookup, paid lookups wait until every person's free steps are done.
         betterContact: deps.betterContactBatch ? undefined : deps.betterContact,
         allowPaid: deps.allowPaid && budget > 0,

@@ -5,6 +5,7 @@ import { expireAfterAdminWrite } from "@/lib/platform-cache";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { seal } from "@/lib/secrets";
 import type { FormState } from "@/app/actions";
+import type { SaveResult } from "@/lib/autosave";
 import { PLANS, PROVIDERS } from "@/app/admin/constants";
 
 // Staff admin actions. Each one calls a database function with the signed-in
@@ -215,4 +216,15 @@ export async function removeAllowedSignup(_: FormState, fd: FormData): Promise<F
   const email = text(fd, "email", 254).toLowerCase();
   if (!EMAIL.test(email)) return { error: "Email not found." };
   return run("admin_remove_allowed_signup", { email_in: email }, "Removed from the list.");
+}
+
+// ---------------------------------------------------------------------------
+// Admin › Data sources: each workspace's daily Reddit and LinkedIn search cap (autosaved)
+// ---------------------------------------------------------------------------
+
+export async function setMentionCap(workspaceId: string, cap: number): Promise<SaveResult> {
+  if (!UUID.test(workspaceId)) return { error: "Workspace not found." };
+  if (!Number.isInteger(cap) || cap < 0 || cap > 500) return { error: "Use a whole number from 0 to 500." };
+  const r = await run("admin_set_mention_cap", { ws: workspaceId, cap }, "Saved.");
+  return r?.error ? { error: r.error } : { ok: true };
 }

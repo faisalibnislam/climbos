@@ -20,10 +20,11 @@
 // still due and come first tomorrow.
 
 import { createWebSearch, SearchBudgetError, type SearchKeys, type SearchResult, type WebSearchService } from "@climbos/leads";
+import { cleanMonitor, competitorsToWatch } from "@climbos/leads/intel";
 import { companyMentionQueries, companyMentionSignals, marketMentions, topicQueries } from "@climbos/leads/intel-sources";
 import type { Database, Queryable } from "../db";
 import { insertSignals, loadIntentContext, markChecked } from "../intent";
-import { cappedSearchMeter, loadIntelFlags, mentionSearchesLeft, workspaceCompetitors } from "../intel-sources";
+import { cappedSearchMeter, loadIntelFlags, mentionSearchesLeft, recordSourceRun, workspaceCompetitors } from "../intel-sources";
 import { loadSearchKeys } from "../platform-keys";
 import { dbSearchCache } from "../search";
 import { stopping, type JobContext } from "./context";
@@ -80,7 +81,11 @@ export function makeMentionWatch(deps: MentionWatchDeps) {
         }
       };
       // 1. Topics (third-party intent).
-      const competitors = (await deps.db.asService((q) => workspaceCompetitors(q, ws))).map((c) => c.name);
+      // The monitoring rules may narrow the competitors watched for switching posts.
+      const competitors = await deps.db.asService(async (q) => {
+        const monitor = cleanMonitor((await q.query<{ monitor: unknown }>("select monitor from public.intent_settings where workspace_id = $1", [ws])).rows[0]?.monitor);
+        return competitorsToWatch(monitor, await workspaceCompetitors(q, ws)).map((c) => c.name);
+      });
       for (const tq of topicQueries({ competitors, terms: intent.terms, now: now() })) {
         if (capped || stopping(ctx)) break;
         const results = await web(tq.query).catch((e: unknown) => {
@@ -135,6 +140,8 @@ export function makeMentionWatch(deps: MentionWatchDeps) {
       if (capped) totals.stopped_by_cap += 1;
       totals.searches_left_at_end += await deps.db.asService((q) => mentionSearchesLeft(q, ws));
     }
+    // For Admin › Data sources: the run and what it found (searches themselves are metered in web_search_usage).
+    await deps.db.asService((q) => recordSourceRun(q, { source: "serper_mentions", ok: true, usage: { items: totals.companies, kept: totals.signals } }));
     ctx.log.info("mention watch done", totals);
   };
 }

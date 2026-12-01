@@ -134,9 +134,18 @@ export async function recordTools(q: Queryable, t: Target, tools: readonly Detec
     )
   ).rows;
   const checked = (await q.query("select 1 from public.company_intent_checks where company_id = $1 and detector = 'tools'", [t.company_id])).rows.length > 0;
+  // Tools DNS records or GitHub already showed: seen on the site for the first time, they aren't new to the company.
+  const known = new Map(
+    (
+      await q.query<{ name: string; first_seen: string }>(
+        "select lower(name) as name, first_seen::text from public.company_tools where company_id = $1 and workspace_id = $2 and detected_by in ('dns', 'github') and removed_at is null",
+        [t.company_id, t.workspace_id],
+      )
+    ).rows.map((r) => [r.name, r.first_seen] as const),
+  );
   const at = new Date().toISOString();
   const evidenceUrl = url && /^https?:\/\//.test(url) ? url.slice(0, 2000) : null;
-  const change = diffTools(stored, tools, { at, firstCheck: !checked, url: evidenceUrl });
+  const change = diffTools(stored, tools, { at, firstCheck: !checked, url: evidenceUrl, known });
   for (const r of change.rows) {
     await q.query(
       `insert into public.company_tools (company_id, workspace_id, name, grp, first_seen, last_seen, missing, removed_at, category, vendor, evidence, evidence_url, confidence, detected_by)

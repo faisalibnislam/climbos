@@ -460,8 +460,28 @@ type MetricRow = { source: string; day: string; data: Record<string, unknown> | 
 
 const METRIC_SOURCE: Record<string, string> = { commoncrawl: "Common Crawl link rank", crux: "Chrome UX Report", pagespeed: "PageSpeed Insights" };
 
+type EstimateRow = { metric: string; value: number | null; detail: Record<string, unknown>; observed_at: string };
+const EST_LABEL: Record<string, string> = {
+  organic_traffic: "Organic visits a month",
+  paid_traffic: "Paid visits a month",
+  organic_keywords: "Keywords they rank for",
+  paid_keywords: "Keywords they advertise on",
+  backlinks: "Backlinks",
+  referring_domains: "Sites linking to them",
+  domain_rank: "Domain rank (0-100)",
+};
+const est = (n: number | null) => (n === null ? NOT_AVAILABLE : Math.round(n).toLocaleString("en-GB"));
+
 export async function DigitalTab({ workspaceId, c }: TabProps) {
   const supabase = await createClient();
+  // DataForSEO's estimates (intelligence step 5): always labelled estimated, never the company's own figures.
+  const estimates = mustRows(
+    await supabase.from("company_digital_estimates").select("metric, value, detail, observed_at").eq("company_id", c.id).eq("workspace_id", workspaceId),
+    "the estimates",
+  ) as unknown as EstimateRow[];
+  const byMetric = new Map(estimates.map((e) => [e.metric, e]));
+  const topKeywords = ((byMetric.get("top_keywords")?.detail?.keywords as { keyword: string; volume: number | null; position: number | null; url: string | null }[] | undefined) ?? []).slice(0, 10);
+  const estimatedAt = estimates.map((e) => e.observed_at).sort().at(-1);
   const metrics = c.domain
     ? (mustRows(
         await supabase.from("site_metrics").select("source, day, data").eq("workspace_id", workspaceId).eq("domain", c.domain).order("day", { ascending: false }).limit(20),
@@ -497,10 +517,43 @@ export async function DigitalTab({ workspaceId, c }: TabProps) {
             ...[...latest.values()]
               .filter((m) => m.source !== "commoncrawl")
               .map((m) => ({ label: METRIC_SOURCE[m.source] ?? m.source, value: <span className="text-meta text-fg-2">Read {formatDate(m.day)}</span> })),
-            { label: "Traffic and keywords", value: <span className="text-fg-2">{NOT_AVAILABLE}</span> },
+            ...(estimates.length ? [] : [{ label: "Traffic and keywords", value: <span className="text-fg-2">{NOT_AVAILABLE}</span> }]),
           ]}
         />
       </Section>
+      {estimates.length ? (
+        <Section title="Traffic, keywords and links" description={`Estimated by DataForSEO${estimatedAt ? `, ${formatDate(estimatedAt)}` : ""}; not the company's own figures.`} card>
+          <DetailsList
+            items={Object.keys(EST_LABEL)
+              .filter((k) => byMetric.has(k))
+              .map((k) => ({
+                label: EST_LABEL[k]!,
+                value: (
+                  <span className="flex items-center gap-2">
+                    <span className="tnum">{est(byMetric.get(k)!.value)}</span>
+                    <Pill>Estimated</Pill>
+                  </span>
+                ),
+              }))}
+          />
+          {topKeywords.length ? (
+            <div className="mt-3 flex flex-col gap-1">
+              <p className="text-meta font-medium text-fg-2">Top keywords (estimated)</p>
+              <ul className="flex flex-col">
+                {topKeywords.map((k) => (
+                  <li key={k.keyword} className="flex items-baseline justify-between gap-3 text-ui">
+                    <span className="min-w-0 truncate">{k.keyword}</span>
+                    <span className="shrink-0 text-meta text-fg-2 tnum">
+                      {k.position ? `#${k.position}` : ""}
+                      {k.volume !== null ? ` · ${k.volume.toLocaleString("en-GB")} searches a month` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </Section>
+      ) : null}
       <Section title="Profiles linked from their website" card>
         {socials.length ? (
           <ul className="-mx-1 flex flex-col">

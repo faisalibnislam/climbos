@@ -83,7 +83,7 @@ export type EmailFinding = {
   address: string;
   /** contacts.email_status words. */
   status: "valid" | "risky" | "invalid" | "unverified";
-  source: "website" | "pattern" | "reacher" | "bettercontact";
+  source: "website" | "pattern" | "reacher" | "hunter" | "bettercontact";
   confidence: number;
   pattern?: PatternId;
   checks?: EmailCheck["checks"];
@@ -106,6 +106,12 @@ export type PersonEmailDeps = {
   mxCache?: Map<string, Promise<MxRecord[] | null | false>>;
   /** Self-hosted Reacher (free); absent means the SMTP check is skipped. */
   reacher?: (email: string) => Promise<ReacherVerdict>;
+  /**
+   * Hunter's email finder (provider-reported), when the admin set a key and the monthly cap has room.
+   * Runs after the free steps, before BetterContact, only when nothing is verified yet. Costs the
+   * workspace nothing: the platform's Hunter credits pay for it.
+   */
+  hunter?: (input: { domain: string; first: string; last: string | null; fullName: string }) => Promise<EmailFinding | null>;
   /** Paid lookup; only used when allowPaid and the budget has room. */
   betterContact?: (input: BetterContactInput) => Promise<BetterContactResult>;
   allowPaid?: boolean;
@@ -275,6 +281,22 @@ export async function findPersonEmail(input: PersonEmailInput, deps: PersonEmail
           confidence: s.best?.confidence ?? null,
           note: (catchAll ? "The mail server accepts every address (catch-all). " : "") + tried.join("; "),
         };
+      },
+    },
+    {
+      source: "hunter",
+      costCredits: 0,
+      when: (s) => !!deps.hunter && !!s.input.domain && s.best?.status !== "valid",
+      run: async (s) => {
+        const found = await deps.hunter!({ domain: s.input.domain!.toLowerCase().replace(/^www\./, ""), first: s.input.name.first, last: s.input.name.last, fullName: s.input.fullName });
+        if (!found) return { ok: false, fields: [], confidence: null, note: "Hunter has no address for them (provider-reported)." };
+        if (found.status === "invalid") {
+          s.rejected.push(found.address);
+          if (s.best?.address === found.address) s.best = null;
+          return { ok: false, fields: [], confidence: null, note: `Hunter reports ${found.address} as undeliverable (provider-reported).` };
+        }
+        s.best = better(s.best, found);
+        return { ok: found.status === "valid", fields: ["email", "email_status"], confidence: found.confidence, note: `Found by Hunter: ${found.address}, ${found.status} (provider-reported).` };
       },
     },
     {

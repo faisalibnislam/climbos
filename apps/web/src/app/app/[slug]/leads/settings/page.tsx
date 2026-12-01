@@ -13,6 +13,7 @@ import { LeadSettingsForm } from "./settings-form";
 import { IntentSettingsSection } from "../intent/intent-settings";
 import { ScoringSettingsSection } from "../intel/scoring-settings";
 import { TopicsSection } from "../intel/topics-settings";
+import { MonitoringSection } from "../intel/monitoring-settings";
 
 export const metadata: Metadata = { title: "Lead scoring" };
 export const maxDuration = 60;
@@ -119,6 +120,10 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
       <div className="border-t border-line" />
       <Suspense fallback={null}>
         <ScoringSettingsSection slug={slug} workspaceId={ws.id} canAdmin={canAdmin} />
+      </Suspense>
+      <div className="border-t border-line" />
+      <Suspense fallback={null}>
+        <MonitoringSection slug={slug} workspaceId={ws.id} canAdmin={canAdmin} />
       </Suspense>
       <div className="border-t border-line" />
       <Suspense fallback={null}>

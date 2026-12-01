@@ -33,6 +33,8 @@ import { makeIntentDaily, makeIntentEngagement, type IntentDailyDeps } from "./i
 import { makeIntelDailyStep, makeIntelRefresh, type IntelDeps } from "./intel";
 import { makeTenderWatch, type TenderWatchDeps } from "./tender-watch";
 import { makeMentionWatch, type MentionWatchDeps } from "./mention-watch";
+import { alertDigestDepsFromEnv, makeAlertDigest, makeIntelAlerts, type AlertDigestDeps } from "./alerts";
+import { makeDigitalEstimates, type DigitalEstimatesDeps } from "./digital-estimates";
 
 export type TaskDeps = {
   db: Database;
@@ -73,6 +75,10 @@ export type TaskDeps = {
   mentions?: Omit<MentionWatchDeps, "db">;
   /** Notification emails; default to RESEND_API_KEY, NOTIFICATIONS_FROM_EMAIL and APP_URL (off without them). */
   notificationEmails?: Omit<NotificationEmailDeps, "db">;
+  /** The daily alert digest; the same sender as notification emails by default. */
+  alertDigest?: Omit<AlertDigestDeps, "db">;
+  /** DataForSEO estimates for the Digital presence tab (off without the admin's key). */
+  digitalEstimates?: Omit<DigitalEstimatesDeps, "db">;
 };
 
 type Handler = (payload: unknown, ctx: JobContext) => Promise<void>;
@@ -109,6 +115,9 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
     intel_refresh: makeIntelRefresh({ db, ...deps.intel }),
     tender_watch: makeTenderWatch({ db, ...deps.tenders }),
     mention_watch: makeMentionWatch({ db, ...deps.mentions }),
+    intel_alerts: makeIntelAlerts({ db }),
+    alert_digest: makeAlertDigest({ db, ...(deps.alertDigest ?? deps.notificationEmails ?? alertDigestDepsFromEnv()) }),
+    digital_estimates: makeDigitalEstimates({ db, ...deps.digitalEstimates }),
     intent_daily: makeIntentDaily({
       db,
       ...deps.intentDaily,

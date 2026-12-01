@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Url};
 
+mod alerts;
 mod background;
 mod mdns;
 /// Local AI models for enrichment (stage 2b); public for the models CLI (src/bin/climbos-models.rs).
@@ -357,6 +358,8 @@ fn handle_shell_request(app: AppHandle, (id, command, params): (String, String, 
     thread::spawn(move || {
         let outcome = match command.as_str() {
             "render_page" => page_reader::render(&app, &params),
+            // A macOS notification for an alert (alerts.rs, src/engine/alert-notifier.ts).
+            "notify" => alerts::notify(&app, &params),
             "mdns.announce" => mdns::announce(&params),
             "mdns.stop_announce" => mdns::stop_announce(),
             "mdns.browse" => mdns::browse(&app, &params, shell_event),
@@ -475,6 +478,8 @@ pub fn run() {
                     eprintln!("{e}");
                 }
             }
+            // Clicking an alert's notification opens its page.
+            alerts::install(app.handle());
             if let Err(e) = updates::install(app.handle()) {
                 eprintln!("Updates: {e}");
             }

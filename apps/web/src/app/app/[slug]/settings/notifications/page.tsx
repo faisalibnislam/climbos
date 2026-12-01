@@ -5,6 +5,7 @@ import { mySettings } from "@/lib/me";
 import { pushConfigured } from "@/lib/push";
 import { SettingsHeader, SettingsSkeleton } from "../section";
 import { NotificationPrefsTable } from "./prefs";
+import { AlertPrefsCard } from "./alert-prefs";
 import { PushToggle } from "./push-toggle";
 
 export const metadata: Metadata = { title: "Notification settings" };
@@ -33,6 +34,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
             <p className="text-xs text-fg-2">Browser notifications are coming soon.</p>
           )}
         </Card>
+        <AlertPrefsCard initial={settings.alert_prefs} desktop={false} />
         <NotificationPrefsTable initial={settings.notification_prefs} />
       </div>
     </>

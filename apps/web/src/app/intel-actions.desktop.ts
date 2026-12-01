@@ -7,6 +7,7 @@ export const DESKTOP_AS_IS = [
   "setSignalStatus",
   "setTenderStatus",
   "setMarketMentionStatus",
+  "saveMonitoringRules",
   "setOpportunityStatus",
   "assignOpportunity",
   "saveOpportunityNotes",

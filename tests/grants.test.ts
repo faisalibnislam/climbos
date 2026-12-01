@@ -82,6 +82,8 @@ const AUTHENTICATED = [
   "archive_intent_topic", "create_opportunity_task", "intel_overview", "intent_default_strength", "intent_search", "normalise_url", "opportunity_search", "save_intelligence_settings", "save_intent_topic", "set_opportunity_task_done", "set_signal_status", "signal_category", "signal_search", "signal_verification", "update_opportunity", "verification_confidence",
   // Intelligence step 3, website intent (20261203100000_site_intent.sql).
   "remove_workspace_site", "save_site_bands", "save_workspace_site", "site_click_id", "site_page_kinds", "site_signal_names", "site_summary", "site_visits",
+  // Intelligence steps 4 and 5, monitoring, alerts and data sources (20261202500000-20261202502000).
+  "admin_data_sources", "admin_set_mention_cap", "intent_signal_freshness", "save_monitoring_rules", "set_my_alert_prefs",
 ];
 
 const ANON = ["follow_link", "get_published_page", "get_published_page_footer", "record_page_view", "request_demo"];

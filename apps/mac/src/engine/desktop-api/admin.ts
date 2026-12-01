@@ -24,7 +24,7 @@ type DbError = { code?: string; message: string };
 const READABLE = new Set(["42501", "P0001", "P0002", "22023", "23505", "23514"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SECRET_PROVIDERS = new Set([
-  "anthropic", "openai", "google_ai", "dataforseo", "bettercontact", "reacher", "resend", "pagespeed", "serper", "brave_search", "companies_house", "spamhaus_dqs", "sam_gov",
+  "anthropic", "openai", "google_ai", "dataforseo", "bettercontact", "reacher", "resend", "pagespeed", "serper", "brave_search", "companies_house", "spamhaus_dqs", "sam_gov", "hunter", "sec_user_agent",
 ]);
 
 const str = (b: Fields, key: string, max = 500) => String(b[key] ?? "").trim().slice(0, max);

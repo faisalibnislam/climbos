@@ -76,3 +76,36 @@ export function validTimeZoneName(tz: string): boolean {
     return false;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Alerts (intelligence step 4): each person picks where alerts reach them
+// (user_settings.alert_prefs; public.set_my_alert_prefs, public.alert_channel_on).
+// ---------------------------------------------------------------------------
+
+export type AlertPrefs = { in_app: boolean; mac: boolean; digest: boolean; digest_hour: number; mute_until: string | null };
+/** Same defaults as public.alert_channel_on() and alert_digest_due(): every channel on, the digest at 8 in your time zone. */
+export const ALERT_DEFAULTS: AlertPrefs = { in_app: true, mac: true, digest: true, digest_hour: 8, mute_until: null };
+
+export function alertPrefsOf(raw: unknown): AlertPrefs {
+  const r = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const bool = (k: "in_app" | "mac" | "digest") => (typeof r[k] === "boolean" ? (r[k] as boolean) : ALERT_DEFAULTS[k]);
+  const hour = typeof r.digest_hour === "number" && Number.isInteger(r.digest_hour) && r.digest_hour >= 0 && r.digest_hour <= 23 ? r.digest_hour : ALERT_DEFAULTS.digest_hour;
+  const mute = typeof r.mute_until === "string" && Number.isFinite(Date.parse(r.mute_until)) ? r.mute_until : null;
+  return { in_app: bool("in_app"), mac: bool("mac"), digest: bool("digest"), digest_hour: hour, mute_until: mute };
+}
+
+/** Whether alerts are muted now (the Mac and the digest wait; the bell doesn't). */
+export const alertsMuted = (p: AlertPrefs, now = Date.now()) => p.mute_until !== null && Date.parse(p.mute_until) > now;
+
+/** A patch the database accepts, or null when it has anything else. */
+export function cleanAlertPatch(raw: unknown): Partial<AlertPrefs> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out: Partial<AlertPrefs> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if ((k === "in_app" || k === "mac" || k === "digest") && typeof v === "boolean") out[k] = v;
+    else if (k === "digest_hour" && typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 23) out.digest_hour = v;
+    else if (k === "mute_until" && (v === null || (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T/.test(v) && Number.isFinite(Date.parse(v))))) out.mute_until = v as string | null;
+    else return null;
+  }
+  return Object.keys(out).length ? out : null;
+}
