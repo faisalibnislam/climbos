@@ -228,6 +228,6 @@ describe("website reader: job boards and watched pages", () => {
       { href: "https://acme.test/our-fees", text: "Fees" },
       { href: "https://www.acme.test/team/jobs", text: "x" },
     ];
-    expect(watchPagesFromLinks(links, home)).toEqual({ pricing: "https://acme.test/our-fees", careers: "https://acme.test/team/jobs" });
+    expect(watchPagesFromLinks(links, home)).toEqual({ pricing: "https://acme.test/our-fees", careers: "https://acme.test/team/jobs", team: null, about: null });
   });
 });

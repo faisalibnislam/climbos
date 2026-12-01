@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel>
+  <title>Acme Robotics Blog</title>
+  <link>https://acme-robotics.test/blog</link>
+  <description>News and notes from the Acme team</description>
+  <item>
+    <title>Acme Robotics raises $12M Series A to expand into Europe</title>
+    <link>https://acme-robotics.test/blog/series-a</link>
+    <pubDate>Tue, 24 Nov 2026 09:00:00 +0000</pubDate>
+    <guid isPermaLink="false">post-301</guid>
+  </item>
+  <item>
+    <title>Five tips for cleaner warehouse floors</title>
+    <link>https://acme-robotics.test/blog/five-tips</link>
+    <pubDate>Thu, 19 Nov 2026 12:30:00 +0000</pubDate>
+  </item>
+  <item>
+    <title><![CDATA[We're opening a new office in Manchester]]></title>
+    <link>https://acme-robotics.test/blog/manchester</link>
+    <dc:date>2026-11-02T08:00:00Z</dc:date>
+  </item>
+  <item>
+    <title>Acme launches the Sweeper 2</title>
+    <link>https://acme-robotics.test/blog/sweeper-2</link>
+    <pubDate>Mon, 03 Aug 2026 10:00:00 +0000</pubDate>
+  </item>
+  <item>
+    <title>A post with no link</title>
+    <pubDate>Mon, 30 Nov 2026 10:00:00 +0000</pubDate>
+  </item>
+</channel>
+</rss>
