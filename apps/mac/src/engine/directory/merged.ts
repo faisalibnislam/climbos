@@ -103,7 +103,7 @@ export type RebuildOptions = {
 
 type RebuildState = { trust: string | null; dirty: string[]; seq: number };
 
-/** Incremental rebuilds go a block of 1M person ids at a time, in batches of up to 150k people. */
+/** Incremental rebuilds count changed people by block of 1M ids and re-merge them in id order, up to 150k a pass. */
 const INCREMENTAL_BLOCK = 1_000_000;
 const INCREMENTAL_BATCH = 150_000;
 /** Past this share of the directory (and at least 2M people) a full rebuild is quicker than re-merging people one batch at a time. */
@@ -871,7 +871,7 @@ export class DirectoryModel {
   //
   // rebuild-state.json beside the directory: the trust ranking the stored records were last merged with, and files of
   // person ids whose rows changed since (rebuild-dirty/*.parquet: each import's new and touched people, each batch of
-  // changes). An incremental rebuild re-merges just those people, by block of 1M ids, as deltas.
+  // changes). An incremental rebuild re-merges just those people (only their blocks' rows), as deltas.
 
   private get stateFile(): string {
     return join(this.store.root, "rebuild-state.json");
@@ -919,7 +919,7 @@ export class DirectoryModel {
 
   /**
    * Re-merges only the people whose rows changed since the last rebuild (and, after a trust change, those with more
-   * than one source or with changes), a block of 1M ids at a time, as deltas. Null when too many changed: a full
+   * than one source or with changes), in id order up to 150k a pass, each pass one delta. Null when too many changed: a full
    * rebuild is then quicker.
    */
   private async incrementalRebuild(opts: RebuildOptions, state: RebuildState): Promise<{ people: number; mode: "incremental"; remerged: number } | null> {
@@ -950,18 +950,22 @@ export class DirectoryModel {
         const [{ n, blocks }] = (await rows<{ n: number; blocks: number }>(c, `select count(*) as n, count(distinct id // ${INCREMENTAL_BLOCK}) as blocks from m_targets`)) as [{ n: number; blocks: number }];
         const people = this.store.manifest.totals.people;
         if (n > Math.max(INCREMENTAL_MIN_FULL, people * INCREMENTAL_MAX_SHARE)) return null;
-        const blockIds = (await rows<{ b: number }>(c, `select distinct id // ${INCREMENTAL_BLOCK} as b from m_targets order by b`)).map((r) => r.b);
+        // In id order, up to 150k people per pass: neighbouring blocks share a pass, and each pass is one delta (a pass
+        // per block would leave one delta per block for every search to overlay).
+        const all = (await rows<{ id: number }>(c, "select id from m_targets order by id")).map((r) => r.id);
         const t0 = Date.now();
         let done = 0;
-        for (const [i, b] of blockIds.entries()) {
+        for (let j = 0; j < all.length; j += INCREMENTAL_BATCH) {
           if (opts.shouldStop?.()) throw new Error("Stopped by staff.");
-          const ids = (await rows<{ id: number }>(c, `select id from m_targets where id // ${INCREMENTAL_BLOCK} = ${b} order by id`)).map((r) => r.id);
-          for (let j = 0; j < ids.length; j += INCREMENTAL_BATCH) {
-            await this.recompute(c, ids.slice(j, j + INCREMENTAL_BATCH));
-            done += Math.min(INCREMENTAL_BATCH, ids.length - j);
-          }
+          const part = all.slice(j, j + INCREMENTAL_BATCH);
+          await this.recompute(c, part);
+          done += part.length;
           const leftMs = ((Date.now() - t0) / done) * (n - done);
-          opts.onProgress("Merging records", `Block ${i + 1} of ${blocks}: ${done.toLocaleString("en-GB")} of ${n.toLocaleString("en-GB")} changed people${leftMs > 1000 ? ` · about ${Math.ceil(leftMs / 1000)} s left` : ""}`, 5 + (done / Math.max(1, n)) * 90);
+          opts.onProgress(
+            "Merging records",
+            `${done.toLocaleString("en-GB")} of ${n.toLocaleString("en-GB")} changed people in ${blocks.toLocaleString("en-GB")} block${blocks === 1 ? "" : "s"} of 1M ids${leftMs > 1000 ? ` · about ${Math.ceil(leftMs / 1000)} s left` : ""}`,
+            5 + (done / Math.max(1, n)) * 90,
+          );
         }
         await this.db.query("insert into climbos_local.directory_applied (change_id, record_key, resolved) select id, record_key, true from public.directory_changes on conflict (change_id) do update set resolved = true");
         this.resetRebuildState();
