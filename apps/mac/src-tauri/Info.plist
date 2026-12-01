@@ -28,6 +28,9 @@
   <!-- Team sync finds teammates' Macs on the local network with Bonjour (docs/Plan.md 10.8). -->
   <key>NSLocalNetworkUsageDescription</key>
   <string>climbOS finds your teammates' Macs on this network to keep your shared work in sync.</string>
+  <!-- The assistant's voice input (docs/assistant.md, "Voice"): only while the mic button is held; transcribed on this Mac. -->
+  <key>NSMicrophoneUsageDescription</key>
+  <string>climbOS listens only while you hold the assistant's mic button, and turns your words into text on this Mac. Your voice never leaves it.</string>
   <key>NSBonjourServices</key>
   <array>
     <string>_climbos._tcp</string>
