@@ -148,8 +148,9 @@ export function ruleDetails(
  * Candidate problems by rules. With offers: per offer for this company's
  * industry, the fresh evidence relevant to it (its problems, listed topics,
  * kinds or words); the problem is the offer's problem the evidence names, else
- * the evidence's problem topic, else "A possible need for <offer>". Without
- * offers: per problem topic with evidence. Strongest matches first.
+ * the evidence's problem topic when the offer is for it, else "A possible need
+ * for <offer>". Without offers: per problem topic with evidence. Strongest
+ * matches first.
  */
 export function buildCandidates(input: CandidateInput, now: Date): Candidate[] {
   const fresh = input.evidence.filter((e) => (now.getTime() - Date.parse(e.at)) / 86_400_000 <= CANDIDATE_MAX_DAYS);
@@ -170,7 +171,11 @@ export function buildCandidates(input: CandidateInput, now: Date): Candidate[] {
       if (!scored.length) continue;
       const used = scored.slice(0, 5).map((x) => x.e);
       const named = offer.problems.find((p) => used.some((e) => e.text.toLowerCase().includes(p.toLowerCase())));
-      const topic = used.map(problemTopic).find(Boolean);
+      // The evidence's problem topic, only when the offer is for it (listed, or sharing words with its
+      // problems): a hiring signal about fraud checks doesn't make "Fraud and risk" a problem recruitment solves.
+      const topic = used
+        .map(problemTopic)
+        .find((t) => t && offerRelevance(offer, { id: t.id, kind: "", text: "", topicId: t.id }, input.topicsById).value >= 0.5);
       const problem = named ?? topic?.name ?? `A possible need for ${offer.name}`;
       const dm = pickDecisionMaker(input.contacts, offer);
       const match = Math.max(...scored.map((x) => x.r.value));
