@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { lit, rows } from "./duck";
+import { lit, partitionedCopy, rows } from "./duck";
 import { dirBytes } from "./store";
 
 // Key indexes (docs/Plan.md 10.17, layer 4): one table per match key, split
@@ -52,15 +52,22 @@ export function keysSql(relation: string): string {
       norm_social('x.com', extra_of(extra, '(twitter|x)([ _-]?(url|handle|profile|link))?')),
       norm_social('facebook.com', extra_of(extra, 'facebook([ _-]?(url|page|profile|link))?')),
       norm_social('instagram.com', extra_of(extra, 'instagram([ _-]?(url|handle|profile|link))?'))]`;
+  // One pass over the people (a CTE read six times was materialised whole: 48M rows with their extras, spilled to
+  // disk); each person gives a list of (ix, k) that is unnested.
+  const kv = (ix: string, k: string) => `{'ix': '${ix}', 'k': ${k}}`;
   return `(
-  with p as (select id, email, other_emails, company_domain, phone, other_phones, linkedin_url, extra, name_key(coalesce(full_name, concat_ws(' ', first_name, last_name))) as nk,
+  select e.ix as ix, e.k as k, id from (
+    select id, unnest(list_concat(
+      list_transform(list_distinct(list_filter([email] || coalesce(other_emails, []), e -> e is not null)), x -> ${kv("email", "x")}),
+      case when company_domain is not null then [${kv("domain", "company_domain")}] else [] end,
+      list_transform(list_distinct(list_filter([phone] || coalesce(other_phones, []), x -> starts_with(x, '+'))), x -> ${kv("phone", "x")}),
+      case when linkedin_url is not null or (extra is not null and extra <> '{}') then list_transform(list_distinct(list_filter(${social}, s -> s is not null)), x -> ${kv("social", "x")}) else [] end,
+      case when nk is not null and ck is not null then [${kv("name_company", "nk || '|' || ck")}] else [] end,
+      case when nk is not null and extra is not null and extra <> '{}' and postcode_of(extra) is not null then [${kv("name_postcode", "nk || '|' || postcode_of(extra)")}] else [] end
+    )) as e
+    from (select id, email, other_emails, company_domain, phone, other_phones, linkedin_url, extra, name_key(coalesce(full_name, concat_ws(' ', first_name, last_name))) as nk,
       coalesce(company_domain, co_key(company_name)) as ck from ${relation})
-  select 'email' as ix, k, id from (select id, unnest(list_distinct(list_filter([email] || coalesce(other_emails, []), e -> e is not null))) as k from p)
-  union all select 'domain', company_domain, id from p where company_domain is not null
-  union all select 'phone', k, id from (select id, unnest(list_distinct(list_filter([phone] || coalesce(other_phones, []), x -> starts_with(x, '+')))) as k from p)
-  union all select 'social', k, id from (select id, unnest(list_distinct(list_filter(${social}, s -> s is not null))) as k from p where linkedin_url is not null or (extra is not null and extra <> '{}'))
-  union all select 'name_company', nk || '|' || ck, id from p where nk is not null and ck is not null
-  union all select 'name_postcode', nk || '|' || pc, id from (select id, nk, postcode_of(extra) as pc from p where nk is not null and extra is not null and extra <> '{}') where pc is not null
+  )
 )`;
 }
 
@@ -131,12 +138,19 @@ export class KeyIndexes {
     let i = 0;
     for (const ix of INDEXES) {
       onStep(i, INDEXES.length, ix);
-      await c.run(
-        `copy (select k, id, ${bucketOf("k", buckets)} as b from read_parquet(${lit(tmp)}) where ix = ${lit(ix)} order by b, k)
-         to ${lit(join(out, `ix=${ix}`))} (format parquet, compression zstd, partition_by (b), overwrite_or_ignore true)`,
-      );
       const [n] = await rows<{ n: number }>(c, `select count(*) as n from read_parquet(${lit(tmp)}) where ix = ${lit(ix)}`);
       counts[ix] = n!.n;
+      // Bucket files, at most 64 written at a time (memory and open files stay the same at any size).
+      await partitionedCopy(c, {
+        select: `select k, id, ${bucketOf("k", buckets)} as b from read_parquet(${lit(tmp)}) where ix = ${lit(ix)}`,
+        col: "b",
+        n: buckets,
+        out: join(out, `ix=${ix}`),
+        tmp: join(this.root, `split-${version}-${ix}`),
+        options: "format parquet, compression zstd",
+        rowBytes: 64,
+        rows: counts[ix],
+      });
       // An empty file in bucket 0 keeps every index readable, even with no keys.
       mkdirSync(join(out, `ix=${ix}`, "b=0"), { recursive: true });
       await c.run(`copy (select null::varchar as k, null::bigint as id where false) to ${lit(join(out, `ix=${ix}`, "b=0", "empty.parquet"))} (format parquet)`);
@@ -159,14 +173,20 @@ export class KeyIndexes {
     const [n] = await rows<{ n: number }>(c, `select count(*) as n from read_parquet(${lit(tmp)})`);
     const counts = { ...m.rows };
     if (n!.n) {
-        for (const ix of INDEXES) {
+      for (const ix of INDEXES) {
         const [k] = await rows<{ n: number }>(c, `select count(*) as n from read_parquet(${lit(tmp)}) where ix = ${lit(ix)}`);
         if (!k!.n) continue;
         // A file name of its own in each bucket, next to the bucket's other files.
-        await c.run(
-          `copy (select k, id, b from read_parquet(${lit(tmp)}) where ix = ${lit(ix)} order by b, k)
-           to ${lit(join(this.dir(), `ix=${ix}`))} (format parquet, compression zstd, partition_by (b), overwrite_or_ignore true, filename_pattern 'a${seq}_{i}')`,
-        );
+        await partitionedCopy(c, {
+          select: `select k, id, b from read_parquet(${lit(tmp)}) where ix = ${lit(ix)}`,
+          col: "b",
+          n: m.buckets,
+          out: join(this.dir(), `ix=${ix}`),
+          tmp: join(this.root, `split-append-${seq}-${ix}`),
+          options: `format parquet, compression zstd, filename_pattern 'a${seq}_{i}'`,
+          rowBytes: 64,
+          rows: k!.n,
+        });
         counts[ix] = (counts[ix] ?? 0) + k!.n;
       }
     }
@@ -187,7 +207,7 @@ export class KeyIndexes {
       const files = this.bucketFiles(ix as IndexName, b);
       if (!files.length) continue;
       const out = join(this.dir(), `ix=${ix}`, `b=${b}`, `data_0.parquet`);
-      await c.run(`copy (select k, id from read_parquet([${files.map(lit).join(", ")}]) where id not in (${idList})) to ${lit(`${out}.tmp`)} (format parquet, compression zstd)`);
+      await c.run(`copy (select * from read_parquet([${files.map(lit).join(", ")}], union_by_name = true, hive_partitioning = false) where id not in (${idList})) to ${lit(`${out}.tmp`)} (format parquet, compression zstd)`);
       for (const f of files) rmSync(f, { force: true });
       renameSync(`${out}.tmp`, out);
       rewritten++;
@@ -237,7 +257,8 @@ export class KeyIndexes {
       const removed = m.removed_ids.length ? `and i.id not in (${m.removed_ids.join(", ")})` : "";
       const hits = await rows<{ k: string; ids: number[] }>(
         c,
-        `select i.k, list(distinct i.id order by i.id) as ids from read_parquet([${files.map(lit).join(", ")}]) i semi join ${table} q on q.k = i.k where true ${removed} group by i.k`,
+        // One statement over the batch's buckets: each bucket is read once, whatever the batch size.
+        `select i.k, list(distinct i.id order by i.id) as ids from read_parquet([${files.map(lit).join(", ")}], union_by_name = true) i semi join ${table} q on q.k = i.k where true ${removed} group by i.k`,
       );
       for (const h of hits) out.set(h.k, h.ids);
       return out;

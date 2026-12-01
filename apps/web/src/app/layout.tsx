@@ -18,7 +18,9 @@ export const metadata: Metadata = {
 // cookie means follow the system) and whether their sidebar is collapsed, both
 // from cookies the app keeps in step with their settings. Without it a dark
 // theme or a collapsed sidebar would flash the default first.
-const BEFORE_PAINT = `try{var c=document.cookie,r=document.documentElement,t=/(?:^|; )climbos-theme=(light|dark)/.exec(c);if(t)r.dataset.theme=t[1];if(/(?:^|; )climbos-sidebar=c/.test(c))r.dataset.sidebar="c"}catch(e){}`;
+// climbOS for Mac draws no title bar: the window buttons float over the sidebar (apps/mac/src-tauri/tauri.macos.conf.json).
+const MAC_APP = process.env.NEXT_PUBLIC_CLIMBOS_LOCAL === "1" ? `if(/Macintosh/.test(navigator.userAgent))r.dataset.titlebar="overlay";` : "";
+const BEFORE_PAINT = `try{var c=document.cookie,r=document.documentElement,t=/(?:^|; )climbos-theme=(light|dark)/.exec(c);if(t)r.dataset.theme=t[1];if(/(?:^|; )climbos-sidebar=c/.test(c))r.dataset.sidebar="c";${MAC_APP}}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

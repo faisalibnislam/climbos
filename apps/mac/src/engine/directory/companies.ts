@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { dirBytes } from "./store";
 import { join } from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { lit, rows } from "./duck";
+import { lit, partitionedCopy, rows } from "./duck";
 import { COMPANY_FIELDS, COMPANY_PROV_TYPE } from "./model";
 
 // Merged companies (docs/Plan.md 10.17): one record per company, built from
@@ -135,7 +135,14 @@ where people > 0 or v_name is not null`;
     // The rows (people and change rows) once, as buildSql's input, split by key.
     const marker = "__ROWS__";
     const sql = CompanyStore.buildSql(people, changes, alias, null, marker);
-    await c.run(`copy (select *, hash(key) % ${buckets} as bucket from (${CompanyStore.rowsSql(people, changes, alias)})) to ${lit(split)} (format parquet, compression zstd, partition_by (bucket))`);
+    await partitionedCopy(c, {
+      select: `select *, hash(key) % ${buckets} as bucket from (${CompanyStore.rowsSql(people, changes, alias)})`,
+      col: "bucket",
+      n: buckets,
+      out: split,
+      tmp: `${split}.tmp`,
+      options: "format parquet, compression zstd, row_group_size 20000",
+    });
     const parts = existsSync(split) ? readdirSync(split) : [];
     for (let i = 0; i < parts.length; i++) {
       const input = `(select * from read_parquet(${lit(join(split, parts[i]!, "*.parquet"))}, hive_partitioning = false))`;
