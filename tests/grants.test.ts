@@ -84,6 +84,8 @@ const AUTHENTICATED = [
   "remove_workspace_site", "save_site_bands", "save_workspace_site", "site_click_id", "site_page_kinds", "site_signal_names", "site_summary", "site_visits",
   // Intelligence steps 4 and 5, monitoring, alerts and data sources (20261202500000-20261202502000).
   "admin_data_sources", "admin_set_mention_cap", "intent_signal_freshness", "save_monitoring_rules", "set_my_alert_prefs",
+  // Topic groups and look-alikes (20261205100000_topic_clusters.sql): editors switch look-alikes and pick example customers.
+  "lookalike_seeds", "save_lookalike_settings", "set_lookalike_seed",
 ];
 
 const ANON = ["follow_link", "get_published_page", "get_published_page_footer", "record_page_view", "request_demo"];
