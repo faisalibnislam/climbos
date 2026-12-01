@@ -81,6 +81,9 @@ importers:
       '@climbos/leads':
         specifier: workspace:*
         version: link:../../packages/leads
+      '@climbos/seo':
+        specifier: workspace:*
+        version: link:../../packages/seo
       '@electric-sql/pglite':
         specifier: 0.6.1
         version: 0.6.1

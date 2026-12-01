@@ -143,7 +143,7 @@ async function settle(rootPid, webkitPids, n = 5, gap = 1000) {
 // ---------------------------------------------------------------- the engine (stdin/stdout lines)
 
 /** Starts the engine alone, the way the shell does, and speaks its line protocol. */
-function startEngine(data, env, opts) {
+export function startEngine(data, env, opts) {
   const node = [join(MAC, "src-tauri", "binaries", `node-${process.arch === "arm64" ? "aarch64" : "x86_64"}-apple-darwin`), process.execPath].find((p) => existsSync(p));
   const t0 = Date.now();
   const child = spawn(node, [...opts.nodeFlags, opts.engine], { env, stdio: ["pipe", "pipe", "pipe"], detached: true });
@@ -178,7 +178,7 @@ function startEngine(data, env, opts) {
   return { child, t0, events, call, log: () => log };
 }
 
-async function waitFor(what, test, timeoutMs, log) {
+export async function waitFor(what, test, timeoutMs, log) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const v = await test();
@@ -193,7 +193,7 @@ async function waitFor(what, test, timeoutMs, log) {
 const PUBLISHABLE = "sb_publishable_climbos_local";
 
 /** Signs in through a one-time launch address: the session cookie for pages and the access token for REST. */
-async function signIn(baseUrl, launchUrl) {
+export async function signIn(baseUrl, launchUrl) {
   const r = await fetch(launchUrl, { redirect: "manual" });
   const set = r.headers.get("set-cookie") ?? "";
   const cookie = set.split(";")[0];
@@ -202,7 +202,7 @@ async function signIn(baseUrl, launchUrl) {
   return { cookie, token: session.access_token, baseUrl };
 }
 
-async function rest(s, method, path, body, prefer) {
+export async function rest(s, method, path, body, prefer) {
   const r = await fetch(`${s.baseUrl}${path}`, {
     method,
     headers: { apikey: PUBLISHABLE, authorization: `Bearer ${s.token}`, "content-type": "application/json", ...(prefer ? { prefer } : {}) },
@@ -213,7 +213,7 @@ async function rest(s, method, path, body, prefer) {
   return text ? JSON.parse(text) : null;
 }
 
-async function seedWorkspace(s, companies, signals = 0) {
+export async function seedWorkspace(s, companies, signals = 0) {
   const slug = "perf-check";
   const wsId = await rest(s, "POST", "/rest/v1/rpc/create_workspace", { ws_name: "Perf check", ws_slug: slug });
   for (let i = 0; i < companies; i += 500) {
@@ -300,20 +300,20 @@ function table(result) {
 
 // ---------------------------------------------------------------- the run
 
-function scratchFolder() {
+export function scratchFolder() {
   const data = realpathSync(mkdtempSync(join(tmpdir(), "climbos-perf-")));
   // Never the owner's folder, whatever the temporary folder turns out to be.
   if (data === OWNER_DATA || data.startsWith(`${OWNER_DATA}/`)) throw new Error(`Refusing to use ${data}.`);
   return data;
 }
 
-function scratchEnv(data, extra = {}) {
+export function scratchEnv(data, extra = {}) {
   const env = { ...process.env, CLIMBOS_DATA_DIR: data, CLIMBOS_DEV_USER: DEV_USER, CLIMBOS_DEV_TEAM: "start", CLIMBOS_LAN: "off", CLIMBOS_RELAY_URL: "http://127.0.0.1:9", CLIMBOS_UPDATES: "off", CLIMBOS_PERF_TRACE: "1", ...extra };
   delete env.CLIMBOS_TEAM_JSON;
   return env;
 }
 
-function stopGroup(pid) {
+export function stopGroup(pid) {
   try {
     process.kill(-pid, "SIGTERM");
   } catch {

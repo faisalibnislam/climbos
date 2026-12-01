@@ -11,6 +11,7 @@ import { modelsApi } from "./models/api";
 import type { LocalModelsService } from "./models/service";
 import type { siteIntent } from "./site";
 import { IS_TEAM_ADMIN_SQL } from "./team-roles";
+import { sharedRankStore, SITE_METRIC_SETTINGS } from "@climbos/seo";
 
 // The engine's /__climbos/ endpoints for the desktop bundle that need Node
 // (secrets, provider OAuth on a loopback port, the worker's AI runner, the
@@ -63,6 +64,36 @@ export function workerModelDeps(models: LocalModelsService | null, shellAvailabl
 export async function engineEndpoints(method: string, path: string, body: unknown, caller: Caller, deps: EngineApiDeps): Promise<Answer | null> {
   if (caller.role !== "authenticated" || !caller.claims.sub) return { status: 401, body: { message: "Sign in first." } };
   const { pg } = deps;
+  // Errors in the window (apps/web/src/desktop/runtime/report.ts), into this log: nobody sees the window's console.
+  if (path === "/__climbos/client-log") {
+    if (method !== "POST") return { status: 405, body: { message: "Use POST." } };
+    const b = (body ?? {}) as { level?: unknown; message?: unknown; path?: unknown };
+    const clean = (v: unknown, n: number) => String(v ?? "").replace(/[\r\n]+/g, " ").slice(0, n);
+    deps.log(`[window] ${clean(b.level, 8)} ${clean(b.path, 200)}: ${clean(b.message, 1000)}`);
+    return { status: 204, body: undefined };
+  }
+  // Admin › Settings › Free data sources: Common Crawl's link rank file on this Mac (the web app's
+  // app/admin/rank-file-actions.ts). Owners and Admins; the switch is saved as the person.
+  if (path === "/__climbos/admin/rank-file" || path.startsWith("/__climbos/admin/rank-file/")) {
+    const admin = await isTeamAdmin(pg, caller);
+    const store = sharedRankStore(deps.env());
+    if (method === "GET") return { status: 200, body: admin ? { available: store.enabled, status: await store.status() } : { available: false, status: { state: "missing" } } };
+    if (!admin) return { status: 403, body: { message: "Only an Owner or Admin can change the rank file." } };
+    const setSwitch = (on: boolean) => pg.as("authenticated", caller.claims as Record<string, unknown>, (tx) => tx.query("select public.admin_set_setting($1, to_jsonb($2::boolean))", [SITE_METRIC_SETTINGS.ranks, on]));
+    if (path === "/__climbos/admin/rank-file/download") {
+      if (!store.enabled) return { status: 409, body: { message: "Link ranks need the data folder." } };
+      await setSwitch(true);
+      // Progress and failures go to the status file the control reads.
+      void store.download().catch(() => undefined);
+      return { status: 200, body: { ok: "Downloading" } };
+    }
+    if (path === "/__climbos/admin/rank-file/remove") {
+      await store.remove();
+      await setSwitch(false);
+      return { status: 200, body: { ok: "Removed" } };
+    }
+    return { status: 404, body: { message: "Not found." } };
+  }
   // Leads (desktop-api/leads.ts).
   const leads = await leadsApi(method, path, body, { db: pg.db });
   if (leads) return leads;
