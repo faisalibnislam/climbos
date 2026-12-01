@@ -3,6 +3,7 @@ import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { MemfsFrontendFS } from "@electric-sql/pglite/memfs-frontend";
 import { runBench, tryBench, type BenchResult } from "./bench";
 import { ShellFilesBackend } from "./pg-files";
+import { ShellDirectFS, xhrTransport } from "./pg-direct";
 import { shell } from "./shell";
 
 // The window side of the stage-3 benchmark (bench.ts), in the hidden
@@ -43,7 +44,10 @@ function inWorker(migrations: { name: string; sql: string }[]): Promise<BenchRes
   });
 }
 
-export async function runWindowBench(status: (s: string) => void): Promise<void> {
+export async function runWindowBench(status: (s: string) => void, only: string | null = null): Promise<void> {
+  // CLIMBOS_PGLITE_BENCH=direct,files,memory runs only the variants whose names contain one of those words.
+  const words = only && only !== "1" ? only.split(",").map((w) => w.trim()).filter(Boolean) : [];
+  const wanted = (name: string) => !words.length || words.some((w) => name.includes(w));
   const log = (m: string) => {
     console.log(m);
     status(m);
@@ -59,12 +63,14 @@ export async function runWindowBench(status: (s: string) => void): Promise<void>
     const backend = new ShellFilesBackend(shellIo, dir, fsync);
     return PGlite.create({ fs: new MemfsFrontendFS(backend), extensions: { pg_trgm }, ...(relaxed ? { relaxedDurability: true } : {}) });
   };
-  results.push(await tryBench("window: shell files in the data folder", () => runBench("window: shell files in the data folder", files(`bench/files-${stamp}`, false), migrations, log)));
-  results.push(await tryBench("window: shell files, fsync every flush", () => runBench("window: shell files, fsync every flush", files(`bench/fsync-${stamp}`, false, true), migrations, log)));
-  results.push(await tryBench("window: shell files, relaxed", () => runBench("window: shell files, relaxed", files(`bench/relaxed-${stamp}`, true), migrations, log)));
-  results.push(await tryBench("window: IndexedDB (idb://)", () => runBench("window: IndexedDB (idb://)", () => PGlite.create(`idb://climbos-bench-${stamp}`, { extensions: { pg_trgm } }), migrations, log)));
+  // Stage 5: the files read and written on demand (pg-direct.ts), nothing held in the window.
+  if (wanted("window: shell files on demand")) results.push(await tryBench("window: shell files on demand", () => runBench("window: shell files on demand", async () => PGlite.create({ fs: new ShellDirectFS(xhrTransport(`bench/direct-${stamp}`)), extensions: { pg_trgm } }), migrations, log)));
+  if (wanted("window: shell files in the data folder")) results.push(await tryBench("window: shell files in the data folder", () => runBench("window: shell files in the data folder", files(`bench/files-${stamp}`, false), migrations, log)));
+  if (wanted("window: shell files, fsync every flush")) results.push(await tryBench("window: shell files, fsync every flush", () => runBench("window: shell files, fsync every flush", files(`bench/fsync-${stamp}`, false, true), migrations, log)));
+  if (wanted("window: shell files, relaxed")) results.push(await tryBench("window: shell files, relaxed", () => runBench("window: shell files, relaxed", files(`bench/relaxed-${stamp}`, true), migrations, log)));
+  if (wanted("window: IndexedDB (idb://)")) results.push(await tryBench("window: IndexedDB (idb://)", () => runBench("window: IndexedDB (idb://)", () => PGlite.create(`idb://climbos-bench-${stamp}`, { extensions: { pg_trgm } }), migrations, log)));
   let mem: PGlite | null = null;
-  results.push(
+  if (wanted("window: memory only (no saving)")) results.push(
     await tryBench("window: memory only (no saving)", () =>
       runBench(
         "window: memory only (no saving)",
@@ -81,7 +87,7 @@ export async function runWindowBench(status: (s: string) => void): Promise<void>
       ),
     ),
   );
-  results.push(await tryBench("window: OPFS in a worker (memfs2opfs)", () => inWorker(migrations)));
+  if (wanted("window: OPFS in a worker (memfs2opfs)")) results.push(await tryBench("window: OPFS in a worker (memfs2opfs)", () => inWorker(migrations)));
   const lagAfter = await timerLag();
   const report = { at: new Date().toISOString(), userAgent: navigator.userAgent, hiddenWindowTimerLagMs: { before: lagBefore, after: lagAfter }, results };
   await shell.writeFile("bench-window.json", JSON.stringify(report, null, 2));

@@ -9,8 +9,7 @@
 // arrived since the last one; a changed UIDVALIDITY starts that folder again
 // from now. Message ids are "<folder>:<uid>".
 
-import { ImapFlow } from "imapflow";
-import SMTPConnection from "nodemailer/lib/smtp-connection";
+import { createImap, createSmtp, type ImapLike, type ImapOptions, type SmtpOptions, type SmtpTransport } from "@climbos/platform/mail";
 import { ProviderError, ReconnectError, RejectedError } from "../tasks/own-mailbox";
 import type { Folder, MailClient, MessageRef } from "./providers";
 
@@ -28,21 +27,8 @@ const LOOPBACK = /^(127\.\d+\.\d+\.\d+|localhost|::1|\[::1\])$/i;
 const SPAM_FOLDERS = ["[Gmail]/Spam", "Junk", "Junk Email", "Junk E-mail", "Bulk", "Bulk Mail", "Spam"];
 const MAX_REFS = 500;
 
-/** The part of ImapFlow this file uses, so tests can stand in for a server. */
-export interface ImapLike {
-  connect(): Promise<void>;
-  logout(): Promise<void>;
-  getMailboxLock(path: string): Promise<{ release(): void }>;
-  readonly mailbox: false | { path: string; uidValidity: bigint | number; uidNext: number };
-  list(): Promise<{ path: string; specialUse?: string }[]>;
-  search(query: Record<string, unknown>, opts: { uid: true }): Promise<number[] | false>;
-  fetchOne(seq: string, query: { source: true }, opts: { uid: true }): Promise<{ source?: Buffer } | false>;
-  messageFlagsAdd(range: string, flags: string[], opts: { uid: true }): Promise<boolean>;
-  messageMove(range: string, dest: string, opts: { uid: true }): Promise<unknown>;
-}
+export type { ImapLike, ImapOptions, SmtpOptions };
 
-export type SmtpOptions = { host: string; port: number; secure: boolean; requireTLS: boolean; ignoreTLS: boolean; auth: { user: string; pass: string } };
-export type ImapOptions = { host: string; port: number; secure: boolean; auth: { user: string; pass: string } };
 
 /** What a connection uses: TLS on 465/993, STARTTLS elsewhere; plain text only to this computer (test fixtures). */
 export function connectionOptions(provider: string, address: string, secret: ImapSecret): { smtp: SmtpOptions; imap: ImapOptions } {
@@ -59,7 +45,7 @@ export function connectionOptions(provider: string, address: string, secret: Ima
   };
 }
 
-type Transport = { sendMail(m: { envelope: { from: string; to: string[] }; raw: Buffer }): Promise<unknown>; verify(): Promise<unknown>; close(): void };
+type Transport = SmtpTransport;
 
 export type SmtpImapFactories = {
   /** Replaces nodemailer's transport (tests). */
@@ -72,50 +58,13 @@ type SmtpError = Error & { code?: string; command?: string; responseCode?: numbe
 
 /**
  * Whether the server refused before the message was handed over, so it
- * certainly didn't leave: connecting and signing in (marked by smtpTransport),
+ * certainly didn't leave: connecting and signing in (marked by the transport, @climbos/platform/mail),
  * or the envelope (MAIL FROM, RCPT TO). A connection lost while sending is
  * never counted here: nodemailer reports it as "CONN" whether it happened
  * before or after DATA, and resending a delivered email is the worse mistake.
  */
 function beforeData(e: SmtpError): boolean {
   return e.beforeSend === true || e.code === "EENVELOPE";
-}
-
-/** nodemailer's SMTPConnection, one message per connection, marking errors from before the send began. */
-function smtpTransport(o: SmtpOptions): Transport {
-  const open = async () => {
-    const c = new SMTPConnection({ host: o.host, port: o.port, secure: o.secure, requireTLS: o.requireTLS, ignoreTLS: o.ignoreTLS, connectionTimeout: 30_000, greetingTimeout: 30_000, socketTimeout: 60_000 });
-    let fail: ((e: Error) => void) | null = null;
-    c.on("error", (e: Error) => fail?.(e));
-    const step = <T,>(fn: (done: (err: Error | null | undefined, v?: T) => void) => void) =>
-      new Promise<T>((resolve, reject) => {
-        fail = reject;
-        fn((err, v) => (err ? reject(err) : resolve(v as T)));
-      });
-    try {
-      await step<void>((done) => c.connect((err) => done(err ?? null)));
-      await step<boolean>((done) => c.login({ credentials: { user: o.auth.user, pass: o.auth.pass } }, (err, ok) => done(err, ok)));
-    } catch (e) {
-      c.close();
-      throw Object.assign(e as SmtpError, { beforeSend: true });
-    }
-    return { c, step };
-  };
-  return {
-    async sendMail(m) {
-      const { c, step } = await open();
-      try {
-        await step((done) => c.send(m.envelope, m.raw, (err, info) => done(err, info)));
-      } finally {
-        c.quit();
-      }
-    },
-    async verify() {
-      const { c } = await open();
-      c.quit();
-    },
-    close() {},
-  };
 }
 
 /** The first header block's recipients (To and Cc), for the SMTP envelope. */
@@ -136,7 +85,7 @@ export type SmtpImapClient = MailClient & { verify(): Promise<{ smtp: true; imap
 /** A mailbox over SMTP (sending) and IMAP (replies, bounces, warm-up and placement folders). */
 export function imapClient(provider: "yahoo" | "gmail" | "outlook", address: string, secret: ImapSecret, f: SmtpImapFactories = {}): SmtpImapClient {
   const opts = connectionOptions(provider, address, secret);
-  const makeImap = (): ImapLike => (f.imap ? f.imap(opts.imap) : (new ImapFlow({ ...opts.imap, logger: false }) as unknown as ImapLike));
+  const makeImap = (): ImapLike => (f.imap ? f.imap(opts.imap) : createImap(opts.imap));
   const connect = async () => {
     const c = makeImap();
     try {
@@ -183,7 +132,7 @@ export function imapClient(provider: "yahoo" | "gmail" | "outlook", address: str
     const m = /^(.*):(\d+)$/.exec(id);
     return m ? { folder: m[1]!, uid: Number(m[2]) } : null;
   };
-  const smtp = (): Transport => (f.smtp ? f.smtp(opts.smtp) : smtpTransport(opts.smtp));
+  const smtp = (): Transport => (f.smtp ? f.smtp(opts.smtp) : createSmtp(opts.smtp));
 
   return {
     provider,

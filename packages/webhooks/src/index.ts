@@ -10,9 +10,9 @@
 // to that same checked address (pinned.ts), so a second DNS answer can't
 // point the request into a private network.
 
-import { createHmac } from "node:crypto";
-import { lookup as dnsLookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { createHmac } from "@climbos/platform/crypto";
+import { lookup as dnsLookup } from "@climbos/platform/dns";
+import { isIP } from "@climbos/platform/net";
 import { pinnedHttpsTransport, type Transport } from "./pinned";
 
 export { pinnedHttpsTransport, pinnedLookup, PinnedAddressError, type PinnedRequest, type PinnedResponse, type Transport } from "./pinned";

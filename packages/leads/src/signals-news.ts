@@ -24,8 +24,8 @@
 // stay generic news, marked ambiguous so AI can classify them later within
 // credits.
 
-import { createHash } from "node:crypto";
-import { Agent, fetch as undiciFetch } from "undici";
+import { createHash } from "@climbos/platform/crypto";
+import { patientFetch } from "@climbos/platform/pinned-fetch";
 import { domainLabel } from "./company-names";
 import type { SignalDraft } from "./hiring";
 import { safeFetch, type FetchLike } from "./http";
@@ -400,11 +400,8 @@ export function newsSearchFor(provider: SearchProvider, apiKey: string, opts: { 
 
 // GDELT's API is slow to finish a TLS handshake (about 10 s, measured with
 // curl and Node alike), longer than Node's default 10 s connect timeout.
-let gdeltAgent: Agent | null = null;
-const gdeltFetch: FetchLike = ((url: string, init?: RequestInit) => {
-  gdeltAgent ??= new Agent({ connect: { timeout: 30_000 } });
-  return undiciFetch(url, { ...(init as object), dispatcher: gdeltAgent } as Parameters<typeof undiciFetch>[1]);
-}) as unknown as FetchLike;
+let gdelt: FetchLike | null = null;
+const gdeltFetch: FetchLike = ((url: string, init?: RequestInit) => (gdelt ??= patientFetch(30_000))(url, init)) as FetchLike;
 
 const LEGAL_SUFFIX = /[,\s]+(inc|incorporated|llc|l\.l\.c|ltd|limited|corp|corporation|co|company|lp|llp|plc|pbc|gmbh)\.?$/i;
 

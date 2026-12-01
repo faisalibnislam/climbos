@@ -30,7 +30,7 @@ async function main() {
   const config = await shell.config();
   console.log(`background window mode ${config.mode}`);
   if (config.mode === "bench") {
-    await runWindowBench(show);
+    await runWindowBench(show, config.bench);
     return;
   }
   if (config.mode !== "window") return;

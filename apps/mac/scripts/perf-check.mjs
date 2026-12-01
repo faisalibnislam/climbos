@@ -5,7 +5,8 @@
 //   node apps/mac/scripts/perf-check.mjs                       the engine alone (dist-engine/main.mjs + its helpers)
 //   node apps/mac/scripts/perf-check.mjs --app <climbOS.app>   a built app: shell, engine, helpers and the window
 // Options:
-//   --idle S        seconds to settle before the idle reading (default 30)
+//   --idle S        seconds to settle before the idle reading (default 30); the app's idle reading is then the median of
+//                   three readings 10 s apart, per part (IDLE_READINGS, IDLE_GAP_MS)
 //   --soak M        minutes of scripted navigation and background jobs (default 10; 0 skips the soak)
 //   --pages N       rounds over the main pages before the "after pages" reading (default 2)
 //   --companies N   companies seeded into the scratch workspace (default 2000, with 2 people each)
@@ -34,10 +35,13 @@ import { fileURLToPath } from "node:url";
 const MAC = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const BUDGETS_FILE = join(MAC, "perf-budgets.json");
 const OWNER_DATA = join(homedir(), "Library", "Application Support", "app.climbos.climbOS");
-const DEV_USER = "Perf Check <perf@climbos.test>";
+export const DEV_USER = "Perf Check <perf@climbos.test>";
 /** The shell's Node settings for the engine (src-tauri/src/lib.rs ENGINE_NODE_FLAGS). */
-export const ENGINE_NODE_FLAGS = ["--max-semi-space-size=4"];
+export const ENGINE_NODE_FLAGS = ["--max-semi-space-size=4", "--optimize-for-size"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** The app's idle reading: the median of this many readings, this far apart (stage 5: one early reading failed a run). */
+export const IDLE_READINGS = 3;
+export const IDLE_GAP_MS = 10_000;
 
 export function parseArgs(argv) {
   const val = (name, dflt) => {
@@ -127,6 +131,25 @@ export function footprints(pids) {
 
 const webkitNow = () => new Set([...processes()].filter(([, p]) => WEBKIT.test(p.command)).map(([pid]) => pid));
 
+/**
+ * The WebKit processes working for one app (`hostPid`, the shell): launchd runs them, not the app, so they aren't in
+ * its process tree, but launchd lists them under the app's own pid domain (`launchctl print pid/<host>`, lines like
+ * `  33743  -  com.apple.WebKit.WebContent.<uuid>`). Other apps' WebKit processes are never counted. Null when
+ * launchctl can't say (then the caller falls back to "started after launch").
+ */
+export function webkitOf(hostPid) {
+  const r = spawnSync("launchctl", ["print", `pid/${hostPid}`], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+  if (r.status !== 0 || !r.stdout) return null;
+  return webkitPidsIn(r.stdout);
+}
+
+/** The pids of running WebKit services in `launchctl print pid/…` output (0 = not running). */
+export function webkitPidsIn(text) {
+  const pids = new Set();
+  for (const m of text.matchAll(/^\s+(\d+)\s+\S+\s+com\.apple\.WebKit\.(WebContent|GPU|Networking)\b/gm)) if (Number(m[1]) > 0) pids.add(Number(m[1]));
+  return pids;
+}
+
 /** Readings over a few seconds, the median of each part (RSS jumps around while the garbage collector runs). */
 async function settle(rootPid, webkitPids, n = 5, gap = 1000) {
   const rs = [];
@@ -143,7 +166,7 @@ async function settle(rootPid, webkitPids, n = 5, gap = 1000) {
 // ---------------------------------------------------------------- the engine (stdin/stdout lines)
 
 /** Starts the engine alone, the way the shell does, and speaks its line protocol. */
-function startEngine(data, env, opts) {
+export function startEngine(data, env, opts) {
   const node = [join(MAC, "src-tauri", "binaries", `node-${process.arch === "arm64" ? "aarch64" : "x86_64"}-apple-darwin`), process.execPath].find((p) => existsSync(p));
   const t0 = Date.now();
   const child = spawn(node, [...opts.nodeFlags, opts.engine], { env, stdio: ["pipe", "pipe", "pipe"], detached: true });
@@ -178,7 +201,7 @@ function startEngine(data, env, opts) {
   return { child, t0, events, call, log: () => log };
 }
 
-async function waitFor(what, test, timeoutMs, log) {
+export async function waitFor(what, test, timeoutMs, log) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const v = await test();
@@ -193,7 +216,7 @@ async function waitFor(what, test, timeoutMs, log) {
 const PUBLISHABLE = "sb_publishable_climbos_local";
 
 /** Signs in through a one-time launch address: the session cookie for pages and the access token for REST. */
-async function signIn(baseUrl, launchUrl) {
+export async function signIn(baseUrl, launchUrl) {
   const r = await fetch(launchUrl, { redirect: "manual" });
   const set = r.headers.get("set-cookie") ?? "";
   const cookie = set.split(";")[0];
@@ -202,7 +225,7 @@ async function signIn(baseUrl, launchUrl) {
   return { cookie, token: session.access_token, baseUrl };
 }
 
-async function rest(s, method, path, body, prefer) {
+export async function rest(s, method, path, body, prefer) {
   const r = await fetch(`${s.baseUrl}${path}`, {
     method,
     headers: { apikey: PUBLISHABLE, authorization: `Bearer ${s.token}`, "content-type": "application/json", ...(prefer ? { prefer } : {}) },
@@ -213,7 +236,7 @@ async function rest(s, method, path, body, prefer) {
   return text ? JSON.parse(text) : null;
 }
 
-async function seedWorkspace(s, companies, signals = 0) {
+export async function seedWorkspace(s, companies, signals = 0) {
   const slug = "perf-check";
   const wsId = await rest(s, "POST", "/rest/v1/rpc/create_workspace", { ws_name: "Perf check", ws_slug: slug });
   for (let i = 0; i < companies; i += 500) {
@@ -285,6 +308,7 @@ function table(result) {
   lines.push(`climbOS perf check (${result.mode}${result.app ? `: ${result.app}` : ""})`);
   lines.push("");
   lines.push(`launch: first window ${result.launch.firstWindow ?? "–"} ms · engine answers ${result.launch.engineAnswers} ms · ready ${result.launch.ready} ms`);
+  if (result.interfaceUrl) lines.push(`interface: ${new URL(result.interfaceUrl).protocol}// · engine listening on ${result.engineListens?.length ? result.engineListens.join(", ") : "no TCP port"}`);
   lines.push("");
   lines.push(["Memory (MB)".padEnd(12), ...present.map((c) => c.padStart(11)), "total".padStart(8)].join(""));
   for (const [name, r] of rows) lines.push([name.padEnd(12), ...present.map((c) => String(r.parts[c] ?? "–").padStart(11)), String(r.total).padStart(8)].join(""));
@@ -300,20 +324,20 @@ function table(result) {
 
 // ---------------------------------------------------------------- the run
 
-function scratchFolder() {
+export function scratchFolder() {
   const data = realpathSync(mkdtempSync(join(tmpdir(), "climbos-perf-")));
   // Never the owner's folder, whatever the temporary folder turns out to be.
   if (data === OWNER_DATA || data.startsWith(`${OWNER_DATA}/`)) throw new Error(`Refusing to use ${data}.`);
   return data;
 }
 
-function scratchEnv(data, extra = {}) {
+export function scratchEnv(data, extra = {}) {
   const env = { ...process.env, CLIMBOS_DATA_DIR: data, CLIMBOS_DEV_USER: DEV_USER, CLIMBOS_DEV_TEAM: "start", CLIMBOS_LAN: "off", CLIMBOS_RELAY_URL: "http://127.0.0.1:9", CLIMBOS_UPDATES: "off", CLIMBOS_PERF_TRACE: "1", ...extra };
   delete env.CLIMBOS_TEAM_JSON;
   return env;
 }
 
-function stopGroup(pid) {
+export function stopGroup(pid) {
   try {
     process.kill(-pid, "SIGTERM");
   } catch {
@@ -413,6 +437,17 @@ async function soak(opts, rootPid, webkitPids, step, probe = async () => {}) {
   return { minutes: opts.soak, samples: samples.map((x) => ({ s: Math.round((x.at - t0) / 1000), total: x.total, ...x.parts })), start, end: finish, growth };
 }
 
+/** The interface rather than the launch page: the bundle on the shell's scheme, or the Node engine's local server. */
+export const isInterface = (url) => url.startsWith("climbos://") || url.startsWith("http://127.0.0.1");
+
+/** TCP ports the app's engine listens on (none in window mode with the bundle: no local web server). */
+export function engineListening(app) {
+  const pid = spawnSync("pgrep", ["-f", join(app, "Contents", "Resources", "dist-engine")], { encoding: "utf8" }).stdout.trim().split("\n")[0];
+  if (!pid) return null;
+  const out = spawnSync("lsof", ["-a", "-p", pid, "-iTCP", "-sTCP:LISTEN", "-P", "-n", "-Fn"], { encoding: "utf8" }).stdout;
+  return out.split("\n").filter((l) => l.startsWith("n")).map((l) => l.slice(1));
+}
+
 /** A built app: seeds the folder with the engine alone first, then launches the app on it and tours the pages in its window. */
 async function runApp(opts, data) {
   // A workspace with data, made by the engine on its own (the app's window would stop at onboarding).
@@ -443,18 +478,24 @@ async function runApp(opts, data) {
     log = `${log}${line}\n`.slice(-20000);
     const m = /^\[perf\] page_loaded (\d+) (\S+)/.exec(line);
     if (m) loads.push({ ms: Number(m[1]), url: m[2], at: Date.now() - t0 });
-    if (/local server at/.test(line) && result.launch.engineServer === undefined) result.launch.engineServer = Date.now() - t0;
+    if (/local server at|interface on climbos:/.test(line) && result.launch.engineServer === undefined) result.launch.engineServer = Date.now() - t0;
   });
-  // WebKit processes that started after launch are this app's (WebKit runs them under launchd, not the app).
-  const webkitPids = () => [...webkitNow()].filter((p) => !before.has(p));
+  // This app's WebKit processes, from launchd's list for the shell (other apps' never count); if launchctl can't say,
+  // the WebKit processes that started after launch, as before.
+  const webkitPids = () => [...(webkitOf(child.pid) ?? new Set([...webkitNow()].filter((p) => !before.has(p))))];
   try {
-    const first = await waitFor("the first window", () => loads.find((l) => !l.url.startsWith("http://127.0.0.1")), 60_000, () => log);
+    const first = await waitFor("the first window", () => loads.find((l) => !isInterface(l.url)), 60_000, () => log);
     result.launch.firstWindow = first.ms;
-    const baseUrl = await waitFor("the engine's local server", () => /local server at (http:\/\/127\.0\.0\.1:\d+)/.exec(log)?.[1], 120_000, () => log);
-    await waitFor("an answer", () => fetch(`${baseUrl}/__climbos/health`).then(() => true, () => false), 30_000, () => log);
+    // Window mode with the bundle (stage 5): the shell serves the interface on climbos://, and the engine answers once
+    // it has said so (no local server to ask). The Node engine (CLIMBOS_RUNTIME=node) still has its local server.
+    const answering = await waitFor("the engine", () => /interface on climbos:/.test(log) || /local server at (http:\/\/127\.0\.0\.1:\d+)/.exec(log)?.[1], 120_000, () => log);
+    if (typeof answering === "string") await waitFor("an answer", () => fetch(`${answering}/__climbos/health`).then(() => true, () => false), 30_000, () => log);
     result.launch.engineAnswers = Date.now() - t0;
-    const ready = await waitFor("the web app in the window", () => loads.find((l) => l.url.startsWith("http://127.0.0.1")), 180_000, () => log);
+    const ready = await waitFor("the interface in the window", () => loads.find((l) => isInterface(l.url)), 180_000, () => log);
     result.launch.ready = ready.at;
+    result.interfaceUrl = ready.url;
+    // No local web server in window mode: the engine listens on no TCP port (an OAuth connection opens one briefly).
+    result.engineListens = engineListening(opts.app);
     const pages = mainPages(slug, opts.signals > 0);
     // One round to warm up, then idle.
     const tourRound = async (pause) => {
@@ -465,7 +506,9 @@ async function runApp(opts, data) {
     };
     await tourRound(1500);
     await sleep(opts.idle * 1000);
-    result.idle = await settle(child.pid, webkitPids);
+    // Idle is the median of three readings 10 s apart (per part), so one process that hasn't settled yet at the first
+    // reading (the shell handing over database files, the main window's layers after the tour) doesn't fail a release.
+    result.idle = await settle(child.pid, webkitPids, IDLE_READINGS, IDLE_GAP_MS);
     for (let i = 0; i < opts.pages; i++) await tourRound(1500);
     await sleep(5000);
     result.pages = await settle(child.pid, webkitPids);

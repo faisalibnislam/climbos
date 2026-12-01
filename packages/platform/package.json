@@ -1,0 +1,60 @@
+{
+  "name": "@climbos/platform",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    "./buffer": "./src/buffer.ts",
+    "./globals": "./src/globals.ts",
+    "./crypto": {
+      "types": "./src/crypto.node.ts",
+      "node": "./src/crypto.node.ts",
+      "default": "./src/crypto.ts"
+    },
+    "./zlib": {
+      "types": "./src/zlib.node.ts",
+      "node": "./src/zlib.node.ts",
+      "default": "./src/zlib.ts"
+    },
+    "./net": "./src/net.ts",
+    "./dns": {
+      "types": "./src/dns.node.ts",
+      "node": "./src/dns.node.ts",
+      "default": "./src/dns.ts"
+    },
+    "./pinned-fetch": {
+      "types": "./src/pinned-fetch.node.ts",
+      "node": "./src/pinned-fetch.node.ts",
+      "default": "./src/pinned-fetch.ts"
+    },
+    "./backend": "./src/backend.ts",
+    "./tls": {
+      "types": "./src/tls.node.ts",
+      "node": "./src/tls.node.ts",
+      "default": "./src/tls.ts"
+    },
+    "./mail": {
+      "types": "./src/mail.node.ts",
+      "node": "./src/mail.node.ts",
+      "default": "./src/mail.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "fflate": "0.8.3",
+    "imapflow": "2.12.2",
+    "mailparser": "3.15.0",
+    "nodemailer": "10.6.1",
+    "postal-mime": "4.2.1",
+    "undici": "7.30.2"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "typescript": "5.9.3"
+  }
+}

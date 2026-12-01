@@ -1,7 +1,7 @@
 //! The hidden background window and the commands only it may call
 //! (docs/mac-architecture-plan.md stage 3: database and sync in the window).
 //!
-//! With `CLIMBOS_RUNTIME=window` the workspace database (PGlite), the local
+//! By default (stage 5; `CLIMBOS_RUNTIME=window` before) the workspace database (PGlite), the local
 //! Supabase stand-in, sync, Google sign-in and background jobs run in
 //! TypeScript in a hidden window (`background.html`, src/window/). The webview
 //! can't touch the disk or open sockets, so this module gives it exactly what
@@ -28,8 +28,8 @@
 //! app's own pages, so the Next.js interface on 127.0.0.1 (which has IPC for
 //! window dragging) can't use any of it.
 //!
-//! The default (`CLIMBOS_RUNTIME` unset) doesn't open the window at all: the
-//! Node engine owns the database as before.
+//! `CLIMBOS_RUNTIME=node` doesn't open the window at all: the Node engine owns
+//! the database as it did up to 1.1 (kept for one release as a fallback).
 
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
@@ -52,14 +52,22 @@ pub const LABEL: &str = "background";
 pub fn mode() -> &'static str {
     static MODE: OnceLock<&'static str> = OnceLock::new();
     MODE.get_or_init(|| {
-        if std::env::var_os("CLIMBOS_PGLITE_BENCH").is_some_and(|v| !v.is_empty()) {
-            "bench"
-        } else if std::env::var("CLIMBOS_RUNTIME").is_ok_and(|v| v == "window") {
-            "window"
-        } else {
-            "off"
-        }
+        pick_mode(
+            std::env::var_os("CLIMBOS_PGLITE_BENCH").is_some_and(|v| !v.is_empty()),
+            std::env::var("CLIMBOS_RUNTIME").ok().as_deref(),
+        )
     })
+}
+
+/// The window owns the database unless `CLIMBOS_RUNTIME=node` asks for the Node engine of 1.0 and 1.1.
+pub fn pick_mode(bench: bool, runtime: Option<&str>) -> &'static str {
+    if bench {
+        "bench"
+    } else if runtime == Some("node") {
+        "off"
+    } else {
+        "window"
+    }
 }
 
 static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
@@ -90,6 +98,7 @@ pub fn install(app: &AppHandle, data: PathBuf) -> Result<(), String> {
         .build()
         .map_err(|e| format!("Couldn't open the background window: {e}"))?;
     keep_running(&window);
+    heap_snapshot_later(app.clone());
     open_data_check(app)?;
     Ok(())
 }
@@ -126,6 +135,92 @@ fn keep_running(window: &tauri::WebviewWindow) {
 #[cfg(not(target_os = "macos"))]
 fn keep_running(_window: &tauri::WebviewWindow) {}
 
+/// Checks only (`CLIMBOS_HEAP_SNAPSHOT=<file>`, `CLIMBOS_HEAP_SNAPSHOT_AT=<seconds>`, default 30,
+/// `CLIMBOS_HEAP_SNAPSHOT_WINDOW=<label>`, default the background window; `main` for the interface): a JavaScriptCore heap
+/// snapshot of that window, written to <file>. Nobody can open Web Inspector on a hidden window, so the shell
+/// connects WebKit's own inspector to it (`_inspector`, WebKit SPI, called only if this WebKit has it) and asks the
+/// inspector's page for `Heap.snapshot`, the same call Web Inspector's Memory timeline makes. Never on in normal use.
+#[cfg(target_os = "macos")]
+fn heap_snapshot_later(app: AppHandle) {
+    use block2::RcBlock;
+    use objc2::runtime::{AnyObject, Sel};
+    use objc2::{msg_send, sel};
+    use objc2_foundation::{NSError, NSString};
+    // SAFETY (callers): `o` is a live Objective-C object.
+    unsafe fn responds(o: *mut AnyObject, s: Sel) -> bool {
+        let r: bool = msg_send![o, respondsToSelector: s];
+        r
+    }
+    let Some(out) = std::env::var_os("CLIMBOS_HEAP_SNAPSHOT").map(PathBuf::from) else { return };
+    let at = std::env::var("CLIMBOS_HEAP_SNAPSHOT_AT").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(30);
+    const START: &str = "(() => { if (window.__climbosHeap) return \"started\"; window.__climbosHeap = { state: \"waiting\" }; const t = setInterval(async () => { const tg = window.WI && WI.mainTarget; if (!tg || !tg.HeapAgent) return; clearInterval(t); window.__climbosHeap.state = \"taking\"; try { const r = await tg.HeapAgent.snapshot(); window.__climbosHeap = { state: \"done\", data: r.snapshotData }; } catch (e) { window.__climbosHeap = { state: \"error\", data: String(e) }; } }, 200); return \"started\"; })()";
+    const POLL: &str = "(() => { const h = window.__climbosHeap; if (!h) return \"none\"; if (h.state === \"done\" || h.state === \"error\") { const d = h.data; window.__climbosHeap = { state: \"sent\" }; return h.state + \":\" + d; } return h.state; })()";
+    let label = std::env::var("CLIMBOS_HEAP_SNAPSHOT_WINDOW").unwrap_or_else(|_| LABEL.to_string());
+    thread::spawn(move || {
+        thread::sleep(Duration::from_secs(at));
+        let Some(window) = app.get_webview_window(&label) else {
+            eprintln!("[heap] no window {label:?}");
+            return;
+        };
+        let (tx, rx) = mpsc::channel::<String>();
+        for round in 0..1200 {
+            let tx = tx.clone();
+            let _ = window.with_webview(move |webview| unsafe {
+                let wk = webview.inner() as *mut AnyObject;
+                if !responds(wk, sel!(_inspector)) {
+                    let _ = tx.send("error:this WebKit has no _inspector".into());
+                    return;
+                }
+                if round == 0 {
+                    let config: *mut AnyObject = msg_send![wk, configuration];
+                    let prefs: *mut AnyObject = msg_send![config, preferences];
+                    if responds(prefs, sel!(_setDeveloperExtrasEnabled:)) {
+                        let _: () = msg_send![prefs, _setDeveloperExtrasEnabled: true];
+                    }
+                }
+                let inspector: *mut AnyObject = msg_send![wk, _inspector];
+                if inspector.is_null() {
+                    let _ = tx.send("waiting".into());
+                    return;
+                }
+                if round == 0 {
+                    let _: () = msg_send![inspector, show];
+                }
+                if !responds(inspector, sel!(inspectorWebView)) {
+                    let _ = tx.send("error:this WebKit has no inspectorWebView".into());
+                    return;
+                }
+                let iv: *mut AnyObject = msg_send![inspector, inspectorWebView];
+                if iv.is_null() {
+                    let _ = tx.send("waiting".into());
+                    return;
+                }
+                let script = NSString::from_str(if round % 2 == 1 { START } else { POLL });
+                let done = RcBlock::new(move |result: *mut AnyObject, _error: *mut NSError| {
+                    let text = if result.is_null() { "null".to_string() } else { let s: &NSString = &*(result as *const NSString); s.to_string() };
+                    let _ = tx.send(text);
+                });
+                let _: () = msg_send![iv, evaluateJavaScript: &*script, completionHandler: &*done];
+            });
+            let answer = rx.recv_timeout(Duration::from_secs(120)).unwrap_or_else(|_| "waiting".into());
+            if let Some(data) = answer.strip_prefix("done:") {
+                let _ = fs::write(&out, data);
+                eprintln!("[heap] snapshot of the {label} window ({} bytes) written to {}", data.len(), out.display());
+                return;
+            }
+            if let Some(e) = answer.strip_prefix("error:") {
+                eprintln!("[heap] snapshot failed: {e}");
+                return;
+            }
+            thread::sleep(Duration::from_millis(250));
+        }
+        eprintln!("[heap] gave up waiting for the inspector");
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn heap_snapshot_later(_app: AppHandle) {}
+
 /// With `CLIMBOS_DATA_API_CHECK=1` (window mode, development and launch checks): a hidden page that calls the
 /// in-window data API the way stage 4's pages will (`data-check.html`, src/window/data-check.ts) and reports.
 fn open_data_check(app: &AppHandle) -> Result<(), String> {
@@ -156,7 +251,7 @@ pub fn data_check_report(webview: Webview, report: Value) -> Result<(), String> 
 }
 
 /// Only the background window, on the app's own pages, may call these commands.
-fn guard(webview: &Webview) -> Result<(), String> {
+pub(crate) fn guard(webview: &Webview) -> Result<(), String> {
     if webview.label() != LABEL {
         return Err("Not allowed here.".into());
     }
@@ -168,6 +263,16 @@ fn guard(webview: &Webview) -> Result<(), String> {
         return Err("Not allowed here.".into());
     }
     Ok(())
+}
+
+/// The data folder, for pgfs.rs.
+pub fn data_root() -> Result<&'static Path, String> {
+    data_dir()
+}
+
+/// `inside` for pgfs.rs.
+pub fn inside_root(root: &Path, rel: &str) -> Result<PathBuf, String> {
+    inside(root, rel)
 }
 
 /// A path relative to the data folder (or to one of its folders), with no way out of it.
@@ -215,6 +320,15 @@ pub fn bg_config(app: AppHandle, webview: Webview) -> Result<Value, String> {
         "lan": env("CLIMBOS_LAN").map(|v| v != "off").unwrap_or(true),
         "bench": env("CLIMBOS_PGLITE_BENCH"),
         "jobs": env("CLIMBOS_JOBS").map(|v| v != "off").unwrap_or(true),
+        // The worker's tasks in this window (stage 5); "engine" sends them all to the Node task host as before.
+        "workerTasks": env("CLIMBOS_WINDOW_TASKS").map(|v| v != "engine").unwrap_or(true),
+        // A check only (scripts/task-check.mjs): queue one job of each kind at launch.
+        "runTasks": env("CLIMBOS_RUN_TASKS"),
+        "netCheck": env("CLIMBOS_NET_CHECK"),
+        // A check only: log the database's memory and the queries that read the most (src/window/mem-trace.ts).
+        "memTrace": env("CLIMBOS_MEM_TRACE"),
+        // How PGlite reaches its files: "direct" (pgfs.rs, on demand) or "memfs" (stage 3: every file in memory).
+        "pgFs": env("CLIMBOS_PG_FS").unwrap_or_else(|| "direct".into()),
     }))
 }
 
@@ -770,40 +884,37 @@ pub async fn data_request(app: AppHandle, webview: Webview, request: Request<'_>
     if webview.label() == LABEL || !own {
         return Err("Not allowed here.".into());
     }
-    if mode() != "window" {
-        return Err("The in-window data layer is off (CLIMBOS_RUNTIME isn't window).".into());
-    }
     let meta = request.headers().get("x-climbos-request").and_then(|v| v.to_str().ok()).unwrap_or("{}").to_string();
     let body = match request.body() {
         InvokeBody::Raw(b) => b.clone(),
         InvokeBody::Json(_) => Vec::new(),
     };
+    let from = webview.label().to_string();
+    tauri::async_runtime::spawn_blocking(move || data_call(&app, &from, meta, &body, Duration::from_secs(120)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(Response::new)
+}
+
+/// One call to the background window's data layer (src/window/data-api.ts) on behalf of window `from`: `meta` is
+/// `{method, url, headers}` as JSON (or URI-encoded JSON); the answer is the window's packed response. Blocks until
+/// it answers. For `data_request` and the `climbos://` protocol (app_scheme.rs).
+pub fn data_call(app: &AppHandle, from: &str, meta: String, body: &[u8], wait: Duration) -> Result<Vec<u8>, String> {
+    use base64::Engine as _;
+    if mode() != "window" {
+        return Err("The in-window data layer is off (CLIMBOS_RUNTIME=node).".into());
+    }
     let id = format!("data-{}", NEXT.fetch_add(1, Ordering::Relaxed));
     let (tx, rx) = mpsc::channel();
     data_pending(|m| m.insert(id.clone(), tx));
-    let b64 = {
-        // base64 without a dependency: the window decodes it with atob.
-        const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        let mut out = String::with_capacity(body.len().div_ceil(3) * 4);
-        for c in body.chunks(3) {
-            let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
-            out.push(T[(n >> 18) as usize & 63] as char);
-            out.push(T[(n >> 12) as usize & 63] as char);
-            out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-            out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
-        }
-        out
-    };
-    let payload = json!({ "id": id, "from": webview.label(), "request": meta, "body": b64 });
+    let payload = json!({ "id": id, "from": from, "request": meta, "body": base64::engine::general_purpose::STANDARD.encode(body) });
     if app.emit_to(LABEL, "climbos://data", payload).is_err() {
         data_pending(|m| m.remove(&id));
         return Err("The background window isn't running.".into());
     }
-    let answer = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(120)))
-        .await
-        .map_err(|e| e.to_string())?;
+    let answer = rx.recv_timeout(wait);
     data_pending(|m| m.remove(&id));
-    answer.map(Response::new).map_err(|_| "The data layer didn't answer in time.".to_string())
+    answer.map_err(|_| "The data layer didn't answer in time.".to_string())
 }
 
 /// The background window's answer to `data_request` (`x-climbos-reply-id`; the body is the packed response).
@@ -847,6 +958,51 @@ pub fn bridge_event(app: AppHandle, webview: Webview, params: Value) -> Result<(
     Ok(())
 }
 
+/// Part of a file under `<data>/commoncrawl` (the rank index: its pointer, meta, offsets and records), as base64, or
+/// null when it isn't there. For the window's enrichment, which can't open files itself. At most 16 MB at a time.
+pub fn ranks_read(params: &Value) -> Result<Value, String> {
+    use base64::Engine as _;
+    let rel = params.get("path").and_then(Value::as_str).ok_or("Missing path.")?;
+    let rel = Path::new(rel);
+    if rel.as_os_str().is_empty() || !rel.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
+        return Err("Only files inside the rank folder.".into());
+    }
+    let path = data_dir()?.join("commoncrawl").join(rel);
+    let mut f = match fs::File::open(&path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Value::Null),
+        Err(e) => return Err(format!("Couldn't read the rank file: {e}")),
+    };
+    let size = f.metadata().map_err(|e| e.to_string())?.len();
+    let offset = params.get("offset").and_then(Value::as_u64).unwrap_or(0).min(size);
+    let length = params.get("length").and_then(Value::as_u64).unwrap_or(size - offset).min(size - offset);
+    if length > 16 << 20 {
+        return Err("At most 16 MB at a time.".into());
+    }
+    use std::io::{Read, Seek, SeekFrom};
+    f.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
+    let mut buf = vec![0u8; length as usize];
+    f.read_exact(&mut buf).map_err(|e| format!("Couldn't read the rank file: {e}"))?;
+    Ok(json!({ "base64": base64::engine::general_purpose::STANDARD.encode(buf) }))
+}
+
+/// The shell's services for this window's tasks (stage 5, step 4): the page reader, the local models and the Directory's
+/// DuckDB, exactly as the engine reaches them (lib.rs `shell_command`), so lead search, enrichment, signal watch and the
+/// model tasks run here. Streamed events (download progress) come to this window as `climbos://shell-event`. mDNS stays
+/// with sync (`bg_mdns`); the engine's `window.*` requests are never answered here.
+#[tauri::command]
+pub async fn bg_shell(app: AppHandle, webview: Webview, command: String, params: Value) -> Result<Value, String> {
+    guard(&webview)?;
+    if command.starts_with("window.") || command.starts_with("mdns.") {
+        return Err(format!("Not a shell command for this window: {command:?}."));
+    }
+    let to = app.clone();
+    let emit: climbos_directory::Emit = std::sync::Arc::new(move |event| {
+        let _ = to.emit_to(LABEL, "climbos://shell-event", event);
+    });
+    tauri::async_runtime::spawn_blocking(move || crate::shell_command(&app, &command, &params, emit)).await.map_err(|e| e.to_string())?
+}
+
 /// Brings the main window forward (after a sign-in in the browser) or back to the app's own page (signed out).
 #[tauri::command]
 pub fn bg_window_event(app: AppHandle, webview: Webview, event: String) -> Result<(), String> {
@@ -862,6 +1018,14 @@ mod tests {
     fn s(out: &mut Vec<u8>, v: &str) {
         put_u32(out, v.len() as u32);
         out.extend_from_slice(v.as_bytes());
+    }
+
+    #[test]
+    fn the_window_owns_the_database_unless_node_is_asked_for() {
+        assert_eq!(pick_mode(false, None), "window");
+        assert_eq!(pick_mode(false, Some("window")), "window");
+        assert_eq!(pick_mode(false, Some("node")), "off");
+        assert_eq!(pick_mode(true, Some("node")), "bench");
     }
 
     #[test]

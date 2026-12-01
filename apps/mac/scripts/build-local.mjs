@@ -10,8 +10,8 @@
 //   --debug          a debug build (tauri build --debug); updates stay off unless CLIMBOS_UPDATES=on
 //   --skip-web       reuse dist-web/ and migrations/ (the web build takes a few minutes)
 //   --install        copy the signed app to ~/Applications/climbOS Dev.app (not while that copy is running)
-//   --ui=<next|vite|hybrid>  the interface (default next, or CLIMBOS_UI): vite = the desktop bundle only,
-//                    hybrid = moved pages from the bundle and the rest from Next.js (docs/stage4-conversion.md)
+//   --ui=<vite|next|hybrid>  the interface (default vite, or CLIMBOS_UI): vite = the desktop bundle served by the
+//                    engine, next = the Next.js server of 1.0/1.1, hybrid = both (docs/stage4-conversion.md)
 // Environment:
 //   CLIMBOS_SIGN_IDENTITY   another identity of team 7K32QQ2FX8 (exact name or SHA-1), or "-" to sign ad hoc
 import { execFileSync, spawnSync } from "node:child_process";

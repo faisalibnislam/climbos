@@ -12,9 +12,9 @@ import {
   type DomainCheck,
   type Resolver,
 } from "@climbos/outreach";
-import { promises as dns } from "node:dns";
-import { gunzipSync, inflateRawSync } from "node:zlib";
-import { simpleParser } from "mailparser";
+import { promises as dns } from "@climbos/platform/dns";
+import { gunzipSync, inflateRawSync } from "@climbos/platform/zlib";
+import { parseMail } from "@climbos/platform/mail";
 import { open } from "../secrets";
 import { keyOf, loadMailbox, nowOf, openClient, type EngineDeps } from "./deps";
 import { buildMime, newMessageId } from "./mime";
@@ -151,9 +151,9 @@ export async function ingestDmarc(d: EngineDeps): Promise<number> {
     for (const ref of changes.refs.slice(0, 200)) {
       const raw = await client.fetchRaw(ref.providerMessageId);
       if (!raw) continue;
-      const mail = await simpleParser(raw, { skipHtmlToText: true, skipTextToHtml: true });
+      const mail = await parseMail(raw);
       for (const a of mail.attachments ?? []) {
-        const xml = unpackReport(a.filename ?? "", a.content);
+        const xml = unpackReport(a.filename ?? "", Buffer.from(a.content.buffer, a.content.byteOffset, a.content.byteLength));
         const r = xml ? parseDmarcReport(xml) : null;
         if (!r) continue;
         const sum = summariseDmarc([r]);

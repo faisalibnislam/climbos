@@ -13,6 +13,9 @@ export function NotConverted() {
   useEffect(() => {
     if (!here) window.location.assign(href);
   }, [here, href]);
+  useEffect(() => {
+    if (here) console.warn("[climbOS] not in the desktop bundle:", href);
+  }, [here, href]);
   if (!here) return null;
   const slug = /^\/app\/([^/]+)/.exec(href)?.[1];
   return (

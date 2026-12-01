@@ -4,6 +4,8 @@ import { MemfsFrontendFS } from "@electric-sql/pglite/memfs-frontend";
 import { PG_SETTINGS, prepareLocalPg, type LocalPg } from "../engine/local-supabase/pg-core";
 import type { LaunchProgress } from "../engine/protocol";
 import { ShellFilesBackend } from "./pg-files";
+import { ShellDirectFS, xhrTransport } from "./pg-direct";
+import { parkAt } from "./mem-trace";
 import { shell } from "./shell";
 
 // The workspace database in the background window: PGlite on its in-memory
@@ -14,37 +16,69 @@ import { shell } from "./shell";
 // `<data>/pg-backups/before-window-<time>` first (with progress), and records
 // that in window-runtime.json.
 
-export type WindowDb = { pg: LocalPg; backend: ShellFilesBackend; adoptedFrom: string | null };
+/** PGlite's first WebAssembly heap in the window (it grows as Postgres needs). */
+export const WINDOW_PG_INITIAL_MEMORY = 32 * 1024 * 1024;
+
+/**
+ * Postgres's buffer pool in the window: 16 MB instead of the engine's 32. The pool lives in the WebAssembly heap, which
+ * JavaScriptCore counts as live heap when it decides how much garbage to let pile up before a full collection (a heap
+ * snapshot after a page tour: 105 MB live, 80 of it this heap), so every MB here allows about one more MB of garbage.
+ * Pages missing from the pool come from the shell's read-ahead (pg-direct.ts), which keeps its own 16 MB.
+ */
+export const WINDOW_PG_SETTINGS = ["-c", "shared_buffers=16MB"];
+
+export type WindowDb = { pg: LocalPg; backend: ShellFilesBackend | null; adoptedFrom: string | null; fsStats: () => ShellDirectFS["stats"] | null };
 
 type RuntimeFile = { adoptedAt?: string; backup?: string };
 
-export async function openWindowDb(setLaunch: (p: LaunchProgress) => void): Promise<WindowDb> {
+export async function openWindowDb(setLaunch: (p: LaunchProgress) => void, pgFs: "direct" | "memfs" = "direct"): Promise<WindowDb> {
   const state = JSON.parse((await shell.readFile("window-runtime.json")) ?? "{}") as RuntimeFile;
   let adoptedFrom: string | null = null;
   if (!state.adoptedAt) {
     // A database the Node engine made: back it up before the window writes to it.
     const backup = `pg-backups/before-window-${new Date().toISOString().replace(/[:.]/g, "-")}`;
     setLaunch({ step: "opening_workspace", detail: "Backing up your database before the update" });
+    let backingUp = true;
     const off = await shell.on<{ done: number; total: number }>("climbos://backup", (p) =>
+      backingUp &&
       setLaunch({ step: "opening_workspace", detail: `Backing up your database · ${Math.round(p.done / 1e6)} of ${Math.round(p.total / 1e6)} MB`, done: p.done, total: p.total }),
     );
     try {
       const copied = await shell.pgBackup("pg", backup);
+      backingUp = false;
       adoptedFrom = backup;
       console.log(`[db] backed up ${copied.files} files (${copied.bytes} bytes) to ${backup}`);
     } catch (e) {
       // No database yet (a new Mac): nothing to back up.
       if (!/No such file|not found|cannot find/i.test(String(e))) throw new Error(`Couldn't back up your database, so climbOS didn't open it: ${String(e)}`);
     } finally {
-      off();
+      // Progress events still queued (the database opens right after, keeping this thread busy) arrive later:
+      // let them land on a live listener instead of warning once each.
+      setTimeout(off, 60_000);
     }
     await shell.writeFile("window-runtime.json", JSON.stringify({ ...state, adoptedAt: new Date().toISOString(), ...(adoptedFrom ? { backup: adoptedFrom } : {}) } satisfies RuntimeFile));
   }
 
   setLaunch({ step: "opening_workspace", detail: "Opening your database" });
-  const backend = new ShellFilesBackend({ load: shell.pgLoad, apply: shell.pgApply }, "pg");
-  backend.onLoad = (bytes) => setLaunch({ step: "opening_workspace", detail: `Opening your database · ${Math.round(bytes / 1e6)} MB` });
-  const db = await PGlite.create({ fs: new MemfsFrontendFS(backend), extensions: { pg_trgm }, startParams: [...PGlite.defaultStartParams, ...PG_SETTINGS] });
+  // Stage 5: PGlite reads and writes <data>/pg on demand through the shell (pg-direct.ts). CLIMBOS_PG_FS=memfs keeps
+  // stage 3's in-memory copy of every file (pg-files.ts), which costs the database's size in memory.
+  let backend: ShellFilesBackend | null = null;
+  let fs: ShellDirectFS | MemfsFrontendFS;
+  if (pgFs === "memfs") {
+    backend = new ShellFilesBackend({ load: shell.pgLoad, apply: shell.pgApply }, "pg");
+    backend.onLoad = (bytes) => setLaunch({ step: "opening_workspace", detail: `Opening your database · ${Math.round(bytes / 1e6)} MB` });
+    fs = new MemfsFrontendFS(backend);
+  } else {
+    fs = new ShellDirectFS(xhrTransport("pg"));
+  }
+  // PGlite's WebAssembly heap starts at 128 MB unless told otherwise. JavaScriptCore counts that whole buffer as live
+  // heap and runs a full collection only when the heap has doubled since the last one, so 128 MB of mostly untouched
+  // database memory let ~150 MB of the window's garbage pile up between collections (a heap snapshot at 30 s: 154 MB
+  // live, 128 MB of it this buffer). Starting small, the heap grows in place to what Postgres uses (shared_buffers
+  // 32 MB plus its caches, ~50-70 MB), and the collector runs that much sooner.
+  const db = await PGlite.create({ fs, extensions: { pg_trgm }, initialMemory: WINDOW_PG_INITIAL_MEMORY, startParams: [...PGlite.defaultStartParams, ...PG_SETTINGS, ...WINDOW_PG_SETTINGS] });
+  console.log(`[db] files: ${pgFs}`);
+  await parkAt("migrations");
   const migrations = await shell.migrations();
   const sql = new Map(migrations.map((m) => [m.name, m.sql]));
   const pg = await prepareLocalPg(db, [...sql.keys()], (n) => sql.get(n)!, (done, total, name) => {
@@ -57,5 +91,5 @@ export async function openWindowDb(setLaunch: (p: LaunchProgress) => void): Prom
       created_at timestamptz not null default now(), attempts int not null default 0, rejected_reason text
     );
   `);
-  return { pg, backend, adoptedFrom };
+  return { pg, backend, adoptedFrom, fsStats: () => (fs instanceof ShellDirectFS ? fs.stats : null) };
 }

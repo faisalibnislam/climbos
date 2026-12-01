@@ -3,7 +3,7 @@
 
 import { reacherClient, type ReacherConfig, type ReacherVerdict } from "@climbos/leads";
 import { loadReacherConfig } from "../platform-keys";
-import { promises as dns } from "node:dns";
+import { promises as dns } from "@climbos/platform/dns";
 import type { Database, Queryable } from "../db";
 import type { Log } from "../log";
 import { open, parseKey, seal } from "../secrets";

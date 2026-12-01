@@ -6,7 +6,7 @@
 // Built for a Next.js server action or Vercel function: plain fetch, no
 // browser, everything in memory.
 
-import { createHash } from "node:crypto";
+import { createHash } from "@climbos/platform/crypto";
 import { classifyFetch } from "./classify-fetch";
 import type { CrawledPage, DetectedIssue } from "./crawled-page";
 import {

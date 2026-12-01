@@ -1,7 +1,8 @@
-// The engine's own endpoints (/__climbos/…) on the local server: work that
-// needs secrets, the sign-in service, the file system or other server-only
-// powers. The session cookie authenticates the call (the local server reads
-// it for /__climbos/ paths).
+// The engine's own endpoints (/__climbos/…): work that needs secrets, the
+// sign-in service, the file system or other server-only powers. On climbos://
+// (window mode) the shell passes them to the engine as the person signed in on
+// this Mac (apps/mac/src-tauri/src/app_scheme.rs); on 127.0.0.1 (the Node
+// engine) the session cookie authenticates the call.
 
 export class EngineError extends Error {
   constructor(

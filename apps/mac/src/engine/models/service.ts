@@ -1,7 +1,5 @@
 import type { ProfileModels } from "@climbos/leads/business-profile";
 import { existsSync, mkdirSync, statfsSync, statSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
-import { pathToFileURL } from "node:url";
 import type { StepLog, WebsiteFacts } from "@climbos/leads";
 import {
   companySummary,
@@ -101,12 +99,21 @@ export type ModelsView = {
   usedBytes: number;
 };
 
+/** Paths on the Mac (posix), without node:path so the background window can use this module too. */
+const join = (...parts: string[]) => parts.map((p, i) => (i === 0 ? p.replace(/\/+$/, "") : p.replace(/^\/+|\/+$/g, ""))).filter(Boolean).join("/");
+
+/**
+ * How the service sees the models folder. The engine stats files itself (the default); the background window asks the
+ * shell (`models.sizes`) and keeps the answers, refreshed before each use, because `installed()` is synchronous.
+ */
+export type ModelFiles = { sizes(paths: string[]): Promise<(number | null)[]> };
+
 /** Where models download from: CLIMBOS_MODELS_URL (https, http on this computer, file://, or a folder path), else updates.climbos.app. */
 export function modelsBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
   const v = env.CLIMBOS_MODELS_URL?.trim();
   if (!v) return MODELS_BASE_URL;
   if (/^(https?|file):\/\//i.test(v)) return v.replace(/\/+$/, "");
-  if (isAbsolute(v)) return pathToFileURL(v).href.replace(/\/+$/, "");
+  if (v.startsWith("/")) return `file://${v.split("/").map(encodeURIComponent).join("/")}`.replace(/\/+$/, "");
   return MODELS_BASE_URL;
 }
 
@@ -128,7 +135,10 @@ export class LocalModelsService {
   catalog: ModelCatalog = SHIPPED_CATALOG;
   readonly baseUrl: string;
 
-  constructor(private opts: { shell: ShellClient; dataDir: string; query: Query; env?: NodeJS.ProcessEnv; log?: (m: string) => void; maxConcurrent?: number; freeBytes?: () => number | null }) {
+  /** File sizes from `opts.files` (the window), path → bytes or null. */
+  private sizeCache = new Map<string, number | null>();
+
+  constructor(private opts: { shell: ShellClient; dataDir: string; query: Query; env?: NodeJS.ProcessEnv; log?: (m: string) => void; maxConcurrent?: number; files?: ModelFiles; freeBytes?: () => number | null }) {
     this.baseUrl = modelsBaseUrl(opts.env);
     opts.shell.on("models.progress", (e) => {
       if (this.installing && e.dest === this.installing.file) {
@@ -172,6 +182,7 @@ export class LocalModelsService {
   /** Every file there at its pinned size (a download or a copy). */
   present(m: ModelEntry): boolean {
     return m.files.every((f) => {
+      if (this.opts.files) return this.sizeCache.get(this.path(m, f)) === f.size;
       try {
         return statSync(this.path(m, f)).size === f.size;
       } catch {
@@ -185,12 +196,14 @@ export class LocalModelsService {
    * SHA-256 matched). Files without one are never loaded (the shell refuses them too); Re-check records it.
    */
   installed(m: ModelEntry): boolean {
-    return this.present(m) && m.files.every((f) => existsSync(`${this.path(m, f)}.sha256`));
+    return this.present(m) && m.files.every((f) => (this.opts.files ? (this.sizeCache.get(`${this.path(m, f)}.sha256`) ?? null) !== null : existsSync(`${this.path(m, f)}.sha256`)));
   }
 
   /** Free space on the data folder's disk, or null when it can't be read. */
   freeBytes(): number | null {
     if (this.opts.freeBytes) return this.opts.freeBytes();
+    // The window has no node:fs (and downloads are started from the engine's Admin endpoint).
+    if (this.opts.files) return null;
     try {
       const s = statfsSync(this.opts.dataDir);
       return Number(s.bavail) * Number(s.bsize);
@@ -288,7 +301,17 @@ export class LocalModelsService {
     return new Set(this.forTierEntries(tier).map((m) => m.name));
   }
 
+  /** With `opts.files`: what's in the models folder now (one shell call), before `installed()` is asked. */
+  private async refreshSizes(): Promise<void> {
+    if (!this.opts.files) return;
+    // Each file and its checksum record (`<file>.sha256`, written by the shell once the SHA-256 matched).
+    const paths = this.entries().flatMap((m) => m.files.flatMap((f) => [this.path(m, f), `${this.path(m, f)}.sha256`]));
+    const sizes = await this.opts.files.sizes(paths).catch(() => paths.map(() => null));
+    this.sizeCache = new Map(paths.map((p, i) => [p, sizes[i] ?? null]));
+  }
+
   async view(): Promise<ModelsView> {
+    await this.refreshSizes();
     const s = await this.readStatus(5_000);
     const tier = s?.tier ?? "8gb";
     const mine = this.forTier(tier);
@@ -356,6 +379,7 @@ export class LocalModelsService {
     if (!this.opts.shell.available) throw new Error("Models download in the climbOS app only.");
     if (o.files.some((f) => !/^[0-9a-f]{64}$/.test(f.sha256) || !f.size)) throw new Error(`${o.label} has a file without a recorded SHA-256, so it isn't downloaded.`);
     const missing = o.files.filter((f) => {
+      if (this.opts.files) return this.sizeCache.get(f.dest) !== f.size;
       try {
         return statSync(f.dest).size !== f.size;
       } catch {
@@ -370,7 +394,8 @@ export class LocalModelsService {
     this.installing = { name: o.name, label: o.label, received: 0, total, startedAt: Date.now(), file: "", staging: o.staging };
     return (async () => {
       try {
-        mkdirSync(join(this.opts.dataDir, "models"), { recursive: true });
+        // The shell makes the folder itself when it saves the first file (the window has no node:fs).
+        if (!this.opts.files) mkdirSync(join(this.opts.dataDir, "models"), { recursive: true });
         this.installedBefore = 0;
         for (const f of o.files) {
           this.installing!.file = f.dest;
@@ -455,6 +480,7 @@ export class LocalModelsService {
 
   /** The models as the enrichment steps use them, through the shell. */
   async models(llm?: ModelEntry | null): Promise<LocalModels> {
+    await this.refreshSizes();
     const tier = await this.tier();
     const mine = this.forTierEntries(tier);
     const pick = (kind: ModelEntry["kind"]) => (kind === "llm" && llm !== undefined ? (llm && this.installed(llm) ? llm : undefined) : mine.find((x) => x.kind === kind && this.installed(x)));

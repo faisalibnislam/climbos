@@ -12,7 +12,7 @@
 import { verifyUnsubscribeToken } from "@climbos/journeys";
 import type { Database } from "../db";
 import type { Log } from "../log";
-import { markItem } from "../outreach/engine";
+import { markItem } from "../outreach/items";
 
 export interface UnsubscribeRelay {
   pull(limit: number): Promise<{ items: { id: number; token: string; at: number }[]; more: boolean }>;

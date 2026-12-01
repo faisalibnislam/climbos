@@ -9,6 +9,8 @@ import type { Caller, Gateway } from "./gateway";
 
 /** The address supabase-js is given; it is never fetched over the network. */
 export const LOCAL_SUPABASE_URL = "http://supabase.climbos.internal";
+/** What SUPABASE_URL and APP_URL are for the worker's tasks with no local server (stage 5): the engine answers it in-process, and so does the background window for its own tasks. */
+export const ENGINE_INTERNAL_URL = "http://engine.climbos.internal";
 export const LOCAL_PUBLISHABLE_KEY = "sb_publishable_climbos_local";
 
 /** Who calls: the signed-in person (their claims), or the service role for the app's own work. */

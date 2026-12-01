@@ -14,7 +14,7 @@
 // register's number for the company (never stored), so a change of who
 // holds a role can be noticed without keeping who they are.
 
-import { createHash } from "node:crypto";
+import { createHash } from "@climbos/platform/crypto";
 import { nameSimilarity } from "./company-names";
 import { countryCode, legalNameKey } from "./gleif";
 import type { SignalDraft } from "./hiring";

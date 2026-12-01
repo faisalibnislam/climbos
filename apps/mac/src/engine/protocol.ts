@@ -47,8 +47,14 @@ export type EngineEvent =
   /** The shell brings the window back to its own page (the sign-in screen), away from the web app. */
   | { event: "show_launch" }
   /** The shell brings the climbOS window to the front (after signing in in the browser). */
-  | { event: "focus" };
+  | { event: "focus" }
+  /**
+   * For the shell only (window mode with the desktop bundle, stage 5 step 1): where the bundle is, its pages' Content
+   * Security Policy, and the RPCs this engine answers itself; the shell serves the bundle on climbos:// with these.
+   */
+  | { event: "app_ui"; root: string; csp: string; rpc: string[] };
 
+/** Ids are numbers from the launch page; the shell's own requests (`app.request`) use strings starting "app-", answered alike. */
 export type EngineRequest = { id: number; method: string; params?: unknown };
 export type EngineResponse = { id: number; result?: unknown; error?: string };
 

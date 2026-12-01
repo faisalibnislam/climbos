@@ -17,7 +17,6 @@
 // length: plain VACUUM (never FULL, which rewrites and locks the table) skips
 // pages it knows are clean, which keeps that short.
 
-import { performance } from "node:perf_hooks";
 
 type Db = { query: <T>(sql: string, params?: unknown[]) => Promise<{ rows: T[] }>; exec: (sql: string) => Promise<unknown> };
 
@@ -74,7 +73,7 @@ export async function vacuumDead(db: Db, opts: VacuumOptions = {}): Promise<Vacu
     out.tables.push({ name, dead: Number(dead), ms, freedBytes: freed });
     out.maxMs = Math.max(out.maxMs, ms);
     out.freedBytes += freed;
-    await (opts.yieldEach ?? (() => new Promise<void>((r) => setImmediate(r))))();
+    await (opts.yieldEach ?? (() => new Promise<void>((r) => (typeof setImmediate === "function" ? setImmediate(r) : setTimeout(r, 0)))))();
   }
   out.ms = Math.round(performance.now() - t0);
   return out;
@@ -90,7 +89,20 @@ export async function vacuumDue(db: Db, minDead = 1000): Promise<boolean> {
  * (no screens being used, no big job running).
  */
 export async function eventLoopQuiet(windowMs = 30_000, maxBusy = 0.15): Promise<boolean> {
-  const start = performance.eventLoopUtilization();
-  await new Promise((r) => setTimeout(r, windowMs).unref?.());
-  return performance.eventLoopUtilization(start).utilization < maxBusy;
+  // Node has the event loop's utilisation; the background window (no such API) samples how late a 50 ms timer
+  // fires over the same window instead.
+  const perf = globalThis.performance as typeof globalThis.performance & { eventLoopUtilization?: (since?: unknown) => { utilization: number } };
+  if (typeof perf.eventLoopUtilization === "function") {
+    const start = perf.eventLoopUtilization();
+    await new Promise((r) => (setTimeout(r, windowMs) as { unref?: () => void }).unref?.());
+    return perf.eventLoopUtilization(start).utilization < maxBusy;
+  }
+  let late = 0;
+  const end = Date.now() + windowMs;
+  while (Date.now() < end) {
+    const t0 = performance.now();
+    await new Promise((r) => setTimeout(r, 50));
+    late += Math.max(0, performance.now() - t0 - 50);
+  }
+  return late / windowMs < maxBusy;
 }

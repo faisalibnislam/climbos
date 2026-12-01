@@ -4,7 +4,7 @@ import { applyTeamRole, linkLocalPerson } from "../engine/account/local-person";
 import { teamApi } from "../engine/account/team-api";
 import { bundleOf } from "../engine/account/team-setup";
 import { SIGNED_OUT_NOTICE } from "../engine/account/account-core";
-import { JobRunnerCore, type Task } from "../engine/jobs-core";
+import { JobRunnerCore, queueTaskCheck, type Task } from "../engine/jobs-core";
 import { LocalAuthCore } from "../engine/local-supabase/auth-core";
 import { createGateway, type Caller, type Gateway } from "../engine/local-supabase/gateway";
 import type { LocalPg } from "../engine/local-supabase/pg-core";
@@ -17,13 +17,30 @@ import { installSync, pendingCount } from "../engine/sync/store";
 import { newDeviceId, newTeam, randomBytes, toBase64, toBase64Url, type Team } from "../engine/sync/team-core";
 import { admitToTeam, IS_TEAM_ADMIN_SQL } from "../engine/team-roles";
 import { CRONTAB, QUEUES } from "../../../worker/src/crontab";
+import { startAnalyzer } from "../engine/analyze";
+import { startupStep } from "../engine/startup-steps";
 import { windowAccount } from "./account";
 import { openWindowDb } from "./db";
 import { WindowLan } from "./lan";
 import { netFetch } from "./net";
 import { shell, type BgConfig } from "./shell";
 import { WindowObjectStore } from "./storage";
-import { windowTasks } from "./tasks";
+import { windowDatabase, windowTasks } from "./tasks";
+import { createLog } from "../../../worker/src/log";
+import { setRunGate } from "../../../worker/src/run-gate";
+import { controlsFor } from "../engine/compute/controls";
+import { siteIntent } from "../engine/site";
+import { HttpSiteRelay } from "../engine/site/relay";
+import { outreachLinks } from "../engine/outreach-links";
+import type { ShellServices } from "./worker-tasks";
+import { RelayBudget } from "../engine/compute/budget";
+import { setTeamBudget, teamCap } from "../../../worker/src/team-budget";
+import { setProcessEnv } from "@climbos/platform/globals";
+import { netCheck, useWindowNet } from "./platform-net";
+import { routeInternal } from "./node-globals";
+import { traceMemory, parkAt, setParkPoint } from "./mem-trace";
+import { ENGINE_INTERNAL_URL } from "../engine/local-supabase/client";
+import { TASK_NEEDS } from "../engine/task-needs";
 
 // The background window's climbOS (CLIMBOS_RUNTIME=window,
 // docs/mac-architecture-plan.md stage 3): the workspace database, the local
@@ -53,7 +70,7 @@ export type Runtime = {
   cancelSignIn(): void;
   signOut(): Promise<void>;
   /** Tasks and crontab lines the Node engine runs for the window (engine jobs: the worker's task list, Admin › Data, the Directory). */
-  registerEngineJobs(tasks: string[], crontab: string[], run: (name: string, payload: unknown, job: Record<string, unknown>, signal: AbortSignal) => Promise<void>): Promise<void>;
+  registerEngineJobs(tasks: string[], crontab: string[], run: (name: string, payload: unknown, job: Record<string, unknown>, signal: AbortSignal) => Promise<void>, env?: Record<string, string>): Promise<void>;
   jobs(): JobRunnerCore | null;
   stop(): Promise<void>;
 };
@@ -61,6 +78,9 @@ export type Runtime = {
 type LocalKeys = { secretKey: string; storageSecret: string; connectionsKey: string; unsubscribeSecret: string };
 
 const log = (area: string) => (m: string) => console.log(`[${area}] ${m}`);
+const MINUTE = 60_000;
+/** A start-up step, timed and logged like the Node engine's (startup-steps.ts); a stuck step fails start-up with a message the launch screen shows. */
+const step = async <T>(name: string, limitMs: number, run: () => Promise<T> | T) => (await parkAt(name), startupStep(name, limitMs, run, (line) => console.log(line)));
 
 export async function startRuntime(config: BgConfig, events: { launch(p: LaunchProgress): void; sync(s: SyncState): void; user(u: LocalUser | null): void }): Promise<Runtime> {
   let launch: LaunchProgress = { step: "starting", detail: "Starting climbOS" };
@@ -69,10 +89,14 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     events.launch(p);
   };
 
+  const parking = setParkPoint(config.memTrace);
   // ------------------------------------------------------------ database and the local Supabase stand-in
-  const { pg } = await openWindowDb(setLaunch);
+  const { pg, fsStats } = await step("opening_database", 10 * MINUTE, () => openWindowDb(setLaunch, config.pgFs === "memfs" ? "memfs" : "direct"));
+  // CLIMBOS_MEM_TRACE (checks only): where this window's memory goes (mem-trace.ts).
+  let runningJobs: () => string[] = () => [];
+  if (config.memTrace && !parking) traceMemory(pg.db, fsStats, { running: () => runningJobs(), log: (line) => console.log(line) });
   const db = pg.db;
-  let schema = await loadSchema(db);
+  let schema = await step("loading_schema", 2 * MINUTE, () => loadSchema(db));
 
   const savedKeys = JSON.parse((await shell.readFile("local-keys.json")) ?? "{}") as Partial<LocalKeys>;
   const keys: LocalKeys = {
@@ -83,7 +107,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   };
   if (JSON.stringify(savedKeys) !== JSON.stringify(keys)) await shell.writeFile("local-keys.json", JSON.stringify(keys));
 
-  const auth = await LocalAuthCore.openWith(pg, { read: () => shell.readFile("auth-key.json"), write: (k) => shell.writeFile("auth-key.json", k) }, "climbos-local");
+  const auth = await step("opening_sign_in", MINUTE, () => LocalAuthCore.openWith(pg, { read: () => shell.readFile("auth-key.json"), write: (k) => shell.writeFile("auth-key.json", k) }, "climbos-local"));
   const savedUser = (await db.query<{ value: string }>("select value from climbos_local.settings where key = 'local_user'")).rows[0];
   let user: LocalUser | null = savedUser ? (JSON.parse(savedUser.value) as LocalUser) : null;
   const setUser = (u: LocalUser | null) => {
@@ -103,6 +127,9 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     sessionAllowed: (sub) => user?.id === sub,
     log: log("local-supabase"),
   });
+  // The worker's tasks here get the engine's SUPABASE_URL (ENGINE_INTERNAL_URL, no local server): answer it with this
+  // gateway (their secret key in the headers makes them the service role), as the engine does for its own tasks.
+  routeInternal(ENGINE_INTERNAL_URL, (request) => gateway.handle(request));
 
   // ------------------------------------------------------------ team, device and sync
   const deviceFile = JSON.parse((await shell.readFile("device.json")) ?? "null") as { deviceId: string } | null;
@@ -115,7 +142,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   const relayUrl = () => team?.relayUrl ?? config.relayUrl ?? DEFAULT_RELAY;
   const saveTeam = (t: Team) => shell.writeFile("team.json", JSON.stringify(t));
   const freshSync = !(await db.query("select 1 from pg_namespace where nspname = 'climbos_sync'")).rows.length;
-  await installSync(db, deviceId);
+  await step("installing_sync", 2 * MINUTE, () => installSync(db, deviceId!));
   if (freshSync && team) await db.exec("delete from climbos_sync.changes; delete from climbos_sync.versions; update climbos_sync.state set baseline_done = true");
 
   let pending = 0;
@@ -127,8 +154,8 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   let center: SyncCenter | null = null;
   const lan = new WindowLan(db, team, config.deviceName, { mdns: config.lan, log: log("sync"), paused: () => center?.paused() ?? false });
   const cloud = new CloudRelay(db, () => team, relayUrl, netFetch);
-  await cloud.install();
-  if (config.lan) await lan.start().catch((e: unknown) => console.error(`[sync] local network sync is off: ${String(e)}`));
+  await step("installing_cloud_sync", MINUTE, () => cloud.install());
+  if (config.lan) await step("finding_teammates", MINUTE, () => lan.start()).catch((e: unknown) => console.error(`[sync] local network sync is off: ${String(e)}`));
 
   if (!team && config.devTeam === "start") {
     team = newTeam(deviceId, keys.connectionsKey, keys.unsubscribeSecret, config.relayUrl ?? DEFAULT_RELAY);
@@ -252,6 +279,8 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     retryNow: () => sync.retryNow(),
     isAdmin: async (caller) => (await pg.as("authenticated", caller.claims, (tx) => tx.query<{ ok: boolean }>(IS_TEAM_ADMIN_SQL))).rows[0]?.ok === true,
     userId: () => (stopped ? null : (user?.id ?? null)),
+    // A problem lasting 15 minutes also shows as a Mac notification: through the engine, which posts it as main.ts does.
+    notify: (n) => shell.bridgeEvent({ topic: "notify", title: n.title, body: n.body, link: n.link }),
     log: log("sync"),
   });
   await center.install();
@@ -278,7 +307,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   // ------------------------------------------------------------ sign-in at launch
   if (account) {
     if (account.identity) setLaunch({ step: "opening_workspace", detail: "Checking your sign-in" });
-    const checked = await account.checkAtLaunch();
+    const checked = await step("checking_sign_in", MINUTE, () => account.checkAtLaunch());
     const id = account.identity;
     if (id && team) {
       if (!user || user.email.toLowerCase() !== id.email.toLowerCase()) setUser(await linkLocalPerson(db, auth, user, id));
@@ -299,8 +328,48 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   center.start();
   void leaseTick();
 
+  // PGlite has no autovacuum: keep the planner's statistics fresh (analyze.ts), as the Node engine does.
+  const stopAnalyzer = startAnalyzer({ db: db as never, log: log("database"), stopped: () => stopped });
+
   // ------------------------------------------------------------ background jobs
-  const native = windowTasks(db, log("jobs"));
+  // The worker's packages reach DNS and the pinned fetch through the shell (platform-net.ts, net.rs), and read their
+  // settings from process.env (node-globals.ts): this window's keys now, the engine's settings when it registers.
+  useWindowNet();
+  if (config.netCheck) void netCheck((line) => console.log(line));
+  // Journeys' settings (SUPABASE_URL, its key, UNSUBSCRIBE_SECRET, APP_URL) go together, so they come with the engine's.
+  const workerEnv = (): Record<string, string> => ({ CONNECTIONS_KEY: team?.connectionsKey ?? keys.connectionsKey, CLIMBOS_DATA_DIR: config.dataDir });
+  const workerTasks = config.workerTasks !== false;
+  // The team budget for paid calls made here (local compute phase 1, compute/budget.ts): the engine has its own
+  // client for its share; both reserve from the same ledger in the relay.
+  const budget = new RelayBudget({ team: () => team, relayUrl, capOf: (p) => windowDatabase(db).asService((q) => teamCap(q, p)), fetchImpl: netFetch, log: log("budget") });
+  setTeamBudget(budget);
+  // Manual runs (enrich_now, intent_check_now) wait while this Mac's background work is paused in Admin › Devices (as
+  // the engine's compute/index.ts does for its own).
+  setRunGate({
+    paused: async () => {
+      const id = team?.deviceId;
+      if (!id) return null;
+      const c = await controlsFor((sql, params) => db.query(sql, params) as never, id).catch(() => null);
+      if (!c?.paused) return null;
+      return c.teamPaused ? "Background work is paused for the whole team in Admin › Devices." : "Background work is paused on this Mac in Admin › Devices.";
+    },
+  });
+  const budgetRetry = setInterval(() => void budget.retryUndelivered(), 60_000);
+  // The page reader, the local models and DuckDB through the shell (step 4), built once on first use.
+  let services: Promise<ShellServices> | null = null;
+  const shellServices = () => (services ??= import("./services").then((m) => m.windowShellServices({ db, dataDir: config.dataDir, env: () => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {}, log: (line) => console.log(line), relay: () => budget, deviceId: () => team?.deviceId ?? null, notify: async (n) => void (await shell.bridgeEvent({ topic: "notify", title: n.title, body: n.body, link: n.link })) })));
+  // Website events and outreach unsubscribes from the relay (stage 5): pulled here, by the runner's cron on the Mac
+  // holding the sending lease; Admin › Websites' endpoints answer here too (localApi), so there is one puller.
+  const jobLog = createLog({ level: "info", write: (line) => console.log(`[jobs] ${line}`) });
+  const sites = siteIntent({ db: windowDatabase(db), relay: new HttpSiteRelay(() => team, relayUrl, netFetch), log: jobLog, pulls: () => holdsLease, relayUrl });
+  const links = outreachLinks({ db: windowDatabase(db), log: jobLog, team: () => team, relayUrl, fetchImpl: netFetch });
+  // The links outreach email carries; worked out now and again every few minutes (the pull refreshes them too).
+  void links.refresh().catch(() => null);
+  const linksTimer = setInterval(() => void links.refresh().catch(() => null), 5 * 60_000);
+  const ownTasks = (): Record<string, Task> => ({ ...(sites.tasks as Record<string, Task>), ...(links.tasks as Record<string, Task>) });
+  await parkAt("worker_tasks");
+  let native = { ...(await windowTasks(db, log("jobs"), { env: workerEnv(), worker: workerTasks, services: shellServices, unsubscribeLinks: links.links })), ...ownTasks() };
+  if (workerTasks) setProcessEnv(workerEnv());
   const engineJobs = { tasks: new Set<string>(), run: null as null | ((name: string, payload: unknown, job: Record<string, unknown>, signal: AbortSignal) => Promise<void>) };
   const tasks = new Proxy({} as Record<string, Task>, {
     get(_t, name: string) {
@@ -313,13 +382,19 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     },
   });
   let jobs: JobRunnerCore | null = null;
+  runningJobs = () => jobs?.list().map((j) => j.task) ?? [];
   let extraCrontab: string[] = [];
+  let taskCheckQueued = false;
   const startJobs = async () => {
     await jobs?.stop().catch(() => {});
     jobs = new JobRunnerCore(db, tasks, { info: (m, meta) => console.log(`[jobs] ${m} ${JSON.stringify(meta ?? {})}`), warn: (m, meta) => console.warn(`[jobs] ${m} ${JSON.stringify(meta ?? {})}`), error: (m, meta) => console.error(`[jobs] ${m} ${JSON.stringify(meta ?? {})}`) }, {
       // CRONTAB is one string of lines.
-      crontab: [...CRONTAB.split("\n"), ...extraCrontab],
+      crontab: [...CRONTAB.split("\n"), ...sites.crontab, ...links.crontab, ...extraCrontab],
       concurrency: 4,
+      // What fell due while climbOS was closed starts one at a time over the first minute, not all at launch.
+      launch: { forMs: 60_000, gapMs: 1_500 },
+      // Only kinds someone here can run: this window's own, and the engine's once it has registered them.
+      claimable: () => [...new Set([...Object.keys(native), ...engineJobs.tasks])],
       cronEnabled: async () => {
         await leaseTick();
         return holdsLease;
@@ -328,6 +403,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     await jobs.start();
     await jobs.add("sweep_job_requests", {}, { jobKey: "sweep_job_requests", queue: QUEUES.maintenance });
   };
+  await parkAt("jobs");
   if (config.jobs) await startJobs();
 
   // ------------------------------------------------------------ what the Node engine's /__climbos/ endpoints ask for
@@ -340,6 +416,11 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     if (method === "POST" && path === "/__climbos/session/signout") {
       setTimeout(() => void account?.signOut(), 50);
       return { status: 200, body: { ok: true } };
+    }
+    // Admin › Websites: relay status and "Check now" (Owner and Admins; only the sending Mac pulls).
+    if (path.startsWith("/__climbos/sites/")) {
+      const r = await sites.api(method, path, body, async () => (await pg.as("authenticated", caller.claims, (tx) => tx.query<{ ok: boolean }>(IS_TEAM_ADMIN_SQL))).rows[0]?.ok === true);
+      if (r) return r;
     }
     const sc = await syncCenterApi(center, method, path, body, caller);
     if (sc) return sc;
@@ -396,6 +477,8 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
       launch,
       user,
       team: team ? { teamId: team.teamId, deviceId: team.deviceId, isSender } : null,
+      // For the engine's relay calls (website events, unsubscribe links): the whole team, over the bridge only.
+      relayTeam: team ? { ...team, relayUrl: relayUrl() } : null,
       sync: sync.current,
       pending,
       sendingHere: holdsLease,
@@ -411,18 +494,35 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     startSignIn: () => account?.start(),
     cancelSignIn: () => account?.cancel(),
     signOut: async () => account?.signOut(),
-    async registerEngineJobs(names, crontab, run) {
+    async registerEngineJobs(names, crontab, run, env) {
       for (const n of names) engineJobs.tasks.add(n);
       engineJobs.run = run;
+      if (env) {
+        // The engine's worker settings (APP_URL, provider keys…): the window's tasks are rebuilt with the same.
+        const merged = { ...env, ...workerEnv() };
+        native = { ...(await windowTasks(db, log("jobs"), { env: merged, worker: workerTasks, services: shellServices, unsubscribeLinks: links.links })), ...ownTasks() };
+        if (workerTasks) setProcessEnv(merged);
+      }
+      const here = Object.keys(native).sort();
+      const there = names.filter((n) => !native[n]).sort();
+      console.log(`[jobs] ${here.length} kinds run in this window, ${there.length} in the engine: ${there.map((n) => `${n} (${(TASK_NEEDS[n] as { why?: string } | undefined)?.why ?? "not moved yet"})`).join("; ")}`);
       const before = extraCrontab.join("\n");
       extraCrontab = crontab;
       if (config.jobs && before !== crontab.join("\n")) await startJobs();
       // Reloaded so RPC calls see functions the engine's modules created.
       schema = await loadSchema(db);
+      if (config.runTasks && jobs && !taskCheckQueued) {
+        taskCheckQueued = true;
+        await queueTaskCheck(jobs, config.runTasks, [...new Set([...Object.keys(native), ...names])], (line) => console.log(line));
+      }
     },
     jobs: () => jobs,
     async stop() {
       stopped = true;
+      clearInterval(budgetRetry);
+      clearInterval(linksTimer);
+      setTeamBudget(null);
+      stopAnalyzer();
       clearInterval(syncTimer);
       clearInterval(leaseTimer);
       center?.stop();

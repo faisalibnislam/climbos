@@ -30,7 +30,7 @@ tauri-plugin-http = "=2.9.0"
 tauri-plugin-notification = "=2.8.1"
 tauri-plugin-opener = "=2.7.3"
 tauri-plugin-single-instance = "=2.5.5"
-# Added but not switched on: Sparkle stays the updater until stage 5 (lib.rs registers it without a feed).
+# Updates from climbOS's own feed (src/updates.rs, stage 5); Sparkle stays bundled, dormant, for the transition release.
 tauri-plugin-updater = "=2.14.1"
 # Finding teammates on the local network (src/mdns.rs), replacing the engine's bonjour-service.
 mdns-sd = "=0.22.0"
@@ -45,6 +45,24 @@ base64 = "0.22"
 # Value-vector stores for smart search (src/models/values.rs), mapped rather than read; already in the tree through Tantivy.
 memmap2 = "0.9"
 regex = "1"
+# The updater's launch and daily checks (src/updates.rs); already in the tree through Tauri.
+tokio = { version = "1", features = ["time", "net"] }
+# DNS for the background window's shims (src/net.rs, stage 5): MX, TXT, CNAME, A and AAAA queries from /etc/resolv.conf,
+# as Node's dns.resolve* does. 0.26.3: the newest release at least two weeks old (2026-09-10).
+# The infrastructure check's TLS handshake (src/net_tls.rs): the rustls reqwest already brings, Mozilla's roots (the
+# list Node ships) and RustCrypto's X.509 parser for the certificate's fields.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+webpki-roots = "1"
+x509-cert = { version = "=0.2.5", default-features = false, features = ["std"] }
+# The outreach engine's own mailboxes over SMTP and IMAP in the background window (src/mail.rs): lettre's SMTP
+# connection (the most used Rust SMTP client; driven step by step so a refusal before DATA is told apart from one after)
+# and async-imap on tokio (maintained, used by Delta Chat; UID SEARCH/FETCH/STORE/MOVE and LIST's special-use flags,
+# what the engine reads). Both on the rustls above.
+lettre = { version = "=0.11.24", default-features = false, features = ["smtp-transport", "rustls", "ring", "webpki-roots"] }
+async-imap = { version = "=0.12.0", default-features = false, features = ["runtime-tokio"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+hickory-resolver = { version = "=0.26.3", default-features = false, features = ["system-config", "tokio"] }
 # The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
 climbos-directory = { path = "directory" }
 
@@ -57,7 +75,7 @@ libc = "0.2"
 llama-cpp-2 = { version = "=0.1.161", default-features = false, features = ["metal", "common"] }
 block2 = "0.6"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSString", "NSError"] }
+objc2-foundation = { version = "0.3", features = ["NSString", "NSError", "NSUserDefaults"] }
 objc2-web-kit = { version = "0.3", features = ["block2", "WKContentRuleList", "WKContentRuleListStore", "WKPreferences", "WKUserContentController", "WKWebView", "WKWebViewConfiguration"] }
 
 # The models over stdin/stdout without the app, for the quality gate (packages/leads/quality/evaluate.ts).
@@ -86,3 +104,7 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.climbos-directory]
 opt-level = 3
+
+[dev-dependencies]
+# net.rs tests run the async DNS and fetch on a multi-threaded runtime.
+tokio = { version = "1", features = ["rt-multi-thread"] }

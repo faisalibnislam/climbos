@@ -10,7 +10,7 @@
 // on different areas never edit a shared list. `(group)` folders are pathless,
 // `[x]` is a parameter, `[...x]` a catch-all, `@slot` and `_private` folders
 // are skipped (a layout renders its slots itself).
-import { createRootRoute, createRoute, isRedirect, Outlet, useRouter, useRouterState, type AnyRoute } from "@tanstack/react-router";
+import { createRootRoute, createRoute, isNotFound, isRedirect, Outlet, useRouter, useRouterState, type AnyRoute } from "@tanstack/react-router";
 import { Component, useEffect, useLayoutEffect, type ComponentType, type ErrorInfo, type ReactNode } from "react";
 import { PageSkeleton } from "@/components/ui/page";
 import { loadConnectionEnv } from "@/lib/connect-account";
@@ -150,7 +150,8 @@ function errorComponent(Boundary: Boundary | undefined) {
     const redirect = isRedirect(error) ? error : null;
     useLayoutEffect(() => {
       if (redirect) void router.navigate({ ...redirect.options, replace: true } as never);
-      else console.error("[climbOS] This page failed:", error);
+      // A page that called notFound() shows its not-found page; that's not a failure.
+      else if (!isNotFound(error)) console.error("[climbOS] This page failed:", error);
     }, [redirect, router, error]);
     if (redirect) return null;
     const B = Boundary ?? DefaultError;

@@ -20,12 +20,16 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost",
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost pgfs: http://pgfs.localhost",
       "devCsp": null
     }
   },
   "plugins": {
-    "updater": { "pubkey": "", "endpoints": [] }
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDZBQ0Q4QUYzMzEwQ0RDM0IKUldRNzNBd3g4NHJOYXRBRHJ6THpwNGVGWTAzUWUwS3l1SXFPTEd6emV0ZDU2OVdyMERGOEpIRHcK",
+      "endpoints": ["https://updates.climbos.app/tauri/latest.json"],
+      "requireSignedVersion": true
+    }
   },
   "bundle": {
     "active": true,

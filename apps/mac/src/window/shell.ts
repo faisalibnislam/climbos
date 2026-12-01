@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { count, jsonBytes, tracing } from "./mem-trace";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 // The background window's line to the Tauri shell (src-tauri/src/background.rs):
@@ -17,6 +18,16 @@ export type BgConfig = {
   lan: boolean;
   bench: string | null;
   jobs: boolean;
+  /** The worker's tasks run here (CLIMBOS_WINDOW_TASKS, default on); off sends them all to the engine as in 1.1.x. */
+  workerTasks?: boolean;
+  /** CLIMBOS_RUN_TASKS: queue one job of each kind once the engine has registered (scripts/task-check.mjs). */
+  runTasks?: string | null;
+  /** CLIMBOS_NET_CHECK: try DNS and the pinned fetch through the shell at launch and log what happened (platform-net.ts). */
+  netCheck?: string | null;
+  /** CLIMBOS_MEM_TRACE: log the database's memory, reads through the shell and the queries behind them (mem-trace.ts). */
+  memTrace?: string | null;
+  /** How PGlite reaches its files (CLIMBOS_PG_FS): "direct" (on demand, pg-direct.ts) or "memfs" (all in memory, pg-files.ts). */
+  pgFs: "direct" | "memfs";
 };
 
 export type HttpEvent = { id: string; port: number; method: string; path: string; body: string };
@@ -51,11 +62,15 @@ export const shell = {
   mdns: (command: string, params: unknown) => invoke<unknown>("bg_mdns", { command, params }),
 
   bridgeReply: (requestId: string, outcome: { result: unknown } | { error: string }) =>
-    invoke<void>("bridge_reply", { requestId, result: "result" in outcome ? (outcome.result ?? null) : null, error: "error" in outcome ? outcome.error : null }),
+    (tracing && count("reply bridge", jsonBytes(outcome)),
+    invoke<void>("bridge_reply", { requestId, result: "result" in outcome ? (outcome.result ?? null) : null, error: "error" in outcome ? outcome.error : null })),
   bridgeEvent: (params: Record<string, unknown>) => invoke<void>("bridge_event", { params }),
   windowEvent: (event: "show_launch" | "focus") => invoke<void>("bg_window_event", { event }),
 
   on<T>(event: string, fn: (payload: T) => void): Promise<UnlistenFn> {
-    return listen<T>(event, (e) => fn(e.payload));
+    return listen<T>(event, (e) => {
+      count(`event ${event}`, jsonBytes(e.payload));
+      fn(e.payload);
+    });
   },
 };

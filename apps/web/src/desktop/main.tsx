@@ -6,6 +6,10 @@ import { createRoot } from "react-dom/client";
 import { attachRouter, navigationStarted } from "./data/cache";
 import { buildTree, createRouteTree, type DesktopLayoutModule, type DesktopPageModule } from "./routes";
 import "./styles.css";
+import { installErrorReports } from "./runtime/report";
+
+// Errors go to the engine's log too (nobody sees this window's console).
+installErrorReports();
 
 const tree = buildTree({
   pages: import.meta.glob<DesktopPageModule>("../app/**/page.desktop.tsx"),

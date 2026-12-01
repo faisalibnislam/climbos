@@ -2,34 +2,18 @@
 // the Fly worker (main.ts, on Graphile Worker and Postgres) and the climbOS
 // Mac app's engine (apps/mac, on its local Postgres).
 import type { ProfileSuggestDeps } from "./tasks/business-profile-suggest";
-import {
-  latestOvertureRelease,
-  licenceApplies,
-  mergeCompanies,
-  npiApplies,
-  NPI_ATTRIBUTION,
-  OSM_ATTRIBUTION,
-  OVERTURE_ATTRIBUTION,
-  resolveSearchArea,
-  searchOpenStreetMap,
-  searchLicences,
-  searchNpi,
-  searchOverture,
-  discoverCompaniesOnWeb,
-  WEB_ATTRIBUTION,
-} from "@climbos/leads";
+import { OSM_ATTRIBUTION } from "@climbos/leads";
+import { makeFindBusinesses } from "./lead-find";
 import { auditSite, pageSpeed } from "@climbos/seo";
 import type { TaskList } from "graphile-worker";
 import { makeBlueskyOpener } from "./bluesky";
 import type { Config } from "./config";
 import type { Database } from "./db";
 import { makeRunDue } from "./journeys";
-import { makeCombinedFind, OVERTURE_TIMEOUT_MS } from "./lead-sources";
 import type { Log } from "./log";
 import { makeOvertureQuery } from "./overture";
 import { makeBrowserRenderer, type BrowserLauncher } from "./browser-render";
 import type { OvertureQuery, PageRenderer } from "@climbos/leads";
-import { searchFor } from "./search";
 import { enrichDepsFromEnv, knownWebsite, type EnrichEnvOptions } from "./tasks/enrich-company";
 import { intentWatchDepsFromEnv, type IntentWatchDeps } from "./tasks/intent-watch";
 import type { IntelDeps } from "./tasks/intel";
@@ -67,7 +51,6 @@ export type BuildWorkerOptions = {
 };
 
 export function buildWorker(config: Config, db: Database, log: Log, options: BuildWorkerOptions = {}): { taskList: TaskList; close: () => void } {
-  const searches = searchFor(db);
   // Pages that build themselves in the browser: the Mac app passes its own page reader (options.render);
   // elsewhere they're read through an installed Chrome/Edge/Brave/Chromium when CLIMBOS_RENDER says so (config.render).
   const render = options.render !== undefined
@@ -87,56 +70,7 @@ export function buildWorker(config: Config, db: Database, log: Log, options: Bui
       memoryLimit: `${config.overture.memoryLimitMb}MB`,
       threads: config.overture.threads,
     });
-const findBusinesses = makeCombinedFind({
-  area: (input) => resolveSearchArea(input),
-  osm: (category, area, limit) => searchOpenStreetMap(category, area, limit),
-  ...(overtureQuery
-    ? {
-        overture: async (category, boxes, limit) =>
-          (
-            await searchOverture(category, boxes, limit, {
-              query: overtureQuery,
-              release: () => latestOvertureRelease(),
-              deadlineMs: OVERTURE_TIMEOUT_MS,
-            })
-          ).companies,
-      }
-    : {}),
-  // Web search through the one search service (Serper, Brave or DataForSEO from the admin console),
-  // counted on the searching workspace's meter.
-  web: async (category, place, limit, workspaceId) => {
-    const search = await searches(workspaceId ?? null);
-    return search.available
-      ? discoverCompaniesOnWeb(category, place, search.forPurpose("discovery"), limit)
-      : [];
-  },
-  // US public registers, asked only when they cover the search.
-  npi: {
-    label: "the NPI registry",
-    applies: npiApplies,
-    search: async (category, area, limit) => ({
-      companies: await searchNpi(category, area, limit),
-      attributions: [NPI_ATTRIBUTION],
-    }),
-  },
-  licences: {
-    label: "city licences",
-    applies: licenceApplies,
-    search: (category, area, limit) =>
-      searchLicences(category, area, limit, {
-        socrataAppToken: config.socrataAppToken,
-      }),
-  },
-  merge: mergeCompanies,
-  attributions: {
-    openstreetmap: OSM_ATTRIBUTION,
-    overture: OVERTURE_ATTRIBUTION,
-    web: WEB_ATTRIBUTION,
-  },
-  overtureMaxBoxes: config.overture.maxBoxes,
-  onSourceError: (source, error) =>
-    log.warn("lead source failed", { source, error }),
-});
+const findBusinesses = makeFindBusinesses(config, db, log, overtureQuery);
 
 const taskList = buildTaskList({
   db,

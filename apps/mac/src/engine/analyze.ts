@@ -39,7 +39,8 @@ export async function analyzeStale(db: Db, opts: { max?: number; yieldEach?: () 
     // Names come from the catalog, quoted by format('%I.%I').
     await db.exec(`analyze ${name}`);
     done.push(name);
-    await (opts.yieldEach ?? (() => new Promise<void>((r) => setImmediate(r))))();
+    // Between tables the thread is free (setImmediate in Node; a zero timer in the background window).
+    await (opts.yieldEach ?? (() => new Promise<void>((r) => (typeof setImmediate === "function" ? setImmediate(r) : setTimeout(r, 0)))))();
   }
   return { tables: done, ms: Math.round(performance.now() - t0) };
 }

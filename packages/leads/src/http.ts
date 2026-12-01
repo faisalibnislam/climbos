@@ -5,8 +5,8 @@
 // (we only record their profile URLs, never fetch them), caps the body size
 // and aborts slow requests.
 
-import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { lookup } from "@climbos/platform/dns";
+import { isIP } from "@climbos/platform/net";
 import { pinnedFetch } from "./pinned-fetch";
 
 export const BOT_USER_AGENT = "ClimbosBot/1.0 (+https://climbos.app/bot)";

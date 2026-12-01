@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes } from "@climbos/platform/crypto";
 import type { OvertureQuery, OvertureRow } from "@climbos/leads";
 import { dirHost, type DirHost } from "./host";
 

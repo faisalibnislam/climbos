@@ -150,11 +150,25 @@ export type JobRunnerOptions = {
   cronEnabled?: () => boolean | Promise<boolean>;
   /** A job used up its attempts (error reports). */
   onGaveUp?: (error: unknown, tags: Record<string, string | number>) => void;
+  /**
+   * The kinds this runner may claim now (its own tasks, those its Mac can run: task-needs.ts canRun);
+   * null claims any. Others stay queued for a runner that can (docs/local-compute-plan.md).
+   */
+  claimable?: () => string[] | null;
+  /** How long a cancelled run has to stop before it is let go and its job handed back (default 1 s). */
+  cancelGraceMs?: number;
+  /**
+   * The launch backlog, spread out: for `forMs` after start() one job at a time, at least `gapMs` apart, so what
+   * fell due while climbOS was closed doesn't all start in the first seconds beside the window's own start-up.
+   */
+  launch?: { forMs: number; gapMs: number };
 };
 
 export class JobRunnerCore {
-  private running = new Map<string, { queue: string | null; abort: AbortController; done: Promise<void> }>();
+  private running = new Map<string, { queue: string | null; task: string; abort: AbortController; done: Promise<void>; detached: boolean }>();
   private stopped = false;
+  /** Paused: takes no new jobs (a Mac whose person came back, docs/local-compute-plan.md "Idle rule"). */
+  private paused = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private cronTimer: ReturnType<typeof setTimeout> | null = null;
   private wake: (() => void) | null = null;
@@ -172,7 +186,23 @@ export class JobRunnerCore {
     const lines = opts.crontab ?? [];
     this.cron = parseCrontab(typeof lines === "string" ? lines.split("\n") : lines);
     this.concurrency = opts.concurrency ?? 4;
+    this.claimable = opts.claimable ?? (() => null);
+    this.cancelGraceMs = opts.cancelGraceMs ?? 1000;
+    this.launch = opts.launch ?? null;
   }
+
+  private readonly launch: { forMs: number; gapMs: number } | null;
+  private startedAt = 0;
+  private lastStart = 0;
+
+  /** Whether another job may start now: the concurrency, and during the launch window one at a time, spaced out. */
+  private mayStart(now = Date.now()): boolean {
+    if (this.launch && now - this.startedAt < this.launch.forMs) return this.running.size === 0 && now - this.lastStart >= this.launch.gapMs;
+    return this.running.size < this.concurrency;
+  }
+
+  private readonly claimable: () => string[] | null;
+  private readonly cancelGraceMs: number;
 
   private readonly concurrency: number;
   private readonly onGaveUp: (error: unknown, tags: Record<string, string | number>) => void;
@@ -183,6 +213,7 @@ export class JobRunnerCore {
     await this.db.exec(JOBS_SCHEMA);
     // A crash may have left jobs marked as running; nothing else runs them, so release them.
     await this.db.query("update graphile_worker.local_jobs set locked_at = null where locked_at is not null");
+    this.startedAt = Date.now();
     this.unlisten = await this.db.listen("climbos_jobs", () => this.poke());
     this.scheduleCron();
     void this.loop();
@@ -194,7 +225,49 @@ export class JobRunnerCore {
   }
 
   list(): { id: string; task: string; queue: string | null }[] {
-    return [...this.running.entries()].map(([id, r]) => ({ id, task: id, queue: r.queue }));
+    return [...this.running.entries()].map(([id, r]) => ({ id, task: r.task, queue: r.queue }));
+  }
+
+  /**
+   * Stops runs now (all, or those `which` picks): their signal is aborted; a run that hasn't
+   * settled within cancelGraceMs is let go, its job handed back unchanged (no attempt used, due
+   * at once) and its slot freed, so the runner never waits on a run that ignores its signal.
+   * Whatever such a run does later can't touch its job. Resolves once every picked run is
+   * settled or let go.
+   */
+  async cancel(which: (job: { id: string; task: string; queue: string | null }) => boolean = () => true): Promise<number> {
+    const picked = [...this.running.entries()].filter(([id, r]) => !r.detached && which({ id, task: r.task, queue: r.queue }));
+    for (const [, r] of picked) r.abort.abort();
+    await Promise.all(
+      picked.map(async ([id, r]) => {
+        const settled = await Promise.race([r.done.then(() => true), new Promise<false>((res) => setTimeout(() => res(false), this.cancelGraceMs))]);
+        if (settled || r.detached) return;
+        r.detached = true;
+        this.running.delete(id);
+        await this.release(id, "Cancelled; handed back").catch(() => {});
+        this.log.info("job let go after cancel", { task: r.task });
+        this.poke();
+      }),
+    );
+    return picked.length;
+  }
+
+  /** Hands a job back unchanged: unlocked, due now, without using an attempt. */
+  private release(id: string, message: string) {
+    return this.db.query(
+      "update graphile_worker.local_jobs set locked_at = null, last_error = $2, attempts = greatest(attempts - 1, 0), run_at = now(), updated_at = now() where id = $1::bigint",
+      [id, message],
+    );
+  }
+
+  /** Takes no new jobs until resume(); runs in flight carry on unless cancelled. */
+  pause(): void {
+    this.paused = true;
+  }
+
+  resume(): void {
+    this.paused = false;
+    this.poke();
   }
 
   private poke() {
@@ -204,9 +277,10 @@ export class JobRunnerCore {
   private async loop(): Promise<void> {
     while (!this.stopped) {
       let started = false;
-      if (this.running.size < this.concurrency) {
+      if (!this.paused && this.mayStart()) {
         const job = await this.claim();
         if (job) {
+          this.lastStart = Date.now();
           this.run(job);
           started = true;
         }
@@ -224,23 +298,26 @@ export class JobRunnerCore {
 
   private async claim(): Promise<JobRow | null> {
     const busyQueues = [...this.running.values()].map((r) => r.queue).filter((q): q is string => q !== null);
+    const kinds = this.claimable();
     const r = await this.db.query<JobRow>(
       `update graphile_worker.local_jobs set locked_at = now(), attempts = attempts + 1, updated_at = now()
         where id = (
           select id from graphile_worker.local_jobs
            where locked_at is null and run_at <= now() and attempts < max_attempts
              and (queue_name is null or not (queue_name = any($1::text[])))
+             and ($2::text[] is null or task_identifier = any($2::text[]))
            order by run_at, id limit 1
         )
         returning id::text, task_identifier, payload, queue_name, run_at::text, attempts, max_attempts, key`,
-      [busyQueues],
+      [busyQueues, kinds],
     );
     return r.rows[0] ?? null;
   }
 
   private run(job: JobRow): void {
     const abort = new AbortController();
-    const done = (async () => {
+    const entry = { queue: job.queue_name, task: job.task_identifier, abort, done: Promise.resolve(), detached: false };
+    entry.done = (async () => {
       const task = this.tasks[job.task_identifier];
       const t0 = Date.now();
       try {
@@ -251,17 +328,17 @@ export class JobRunnerCore {
           logger: { info: (m: string) => this.log.info(m), warn: (m: string) => this.log.warn(m), error: (m: string) => this.log.error(m), debug: () => {} },
           addJob: (identifier: string, payload: object, spec?: { queueName?: string; jobKey?: string }) => this.add(identifier, payload, { queue: spec?.queueName, jobKey: spec?.jobKey }),
         });
+        // Let go after a cancel: the job was handed back; a late finish mustn't touch it.
+        if (entry.detached) return;
         await this.db.query("delete from graphile_worker.local_jobs where id = $1::bigint", [job.id]);
         this.log.info("job done", { task: job.task_identifier, ms: Date.now() - t0 });
       } catch (e) {
+        if (entry.detached) return;
         const message = e instanceof Error ? e.message : String(e);
         if (abort.signal.aborted) {
-          // Stopped because climbOS is closing: not a failure. It runs again at the next launch without using up an attempt.
-          await this.db.query(
-            "update graphile_worker.local_jobs set locked_at = null, last_error = $2, attempts = greatest(attempts - 1, 0), run_at = now(), updated_at = now() where id = $1::bigint",
-            [job.id, message],
-          );
-          this.log.info("job paused for shutdown", { task: job.task_identifier });
+          // Cancelled (climbOS closing, or its Mac needed back): not a failure. It runs again without using up an attempt.
+          await this.release(job.id, message);
+          this.log.info("job paused", { task: job.task_identifier });
           return;
         }
         // Graphile Worker's back-off: exp(min(attempts, 10)) seconds.
@@ -274,11 +351,11 @@ export class JobRunnerCore {
         // Reported once, when it has used up its attempts (earlier failures often recover on retry).
         if (job.attempts >= job.max_attempts) this.onGaveUp(e, { task: job.task_identifier, attempts: job.attempts });
       } finally {
-        this.running.delete(job.id);
+        if (!entry.detached) this.running.delete(job.id);
         this.poke();
       }
     })();
-    this.running.set(job.id, { queue: job.queue_name, abort, done });
+    this.running.set(job.id, entry);
   }
 
   private scheduleCron(): void {
@@ -304,13 +381,39 @@ export class JobRunnerCore {
     }, next.getTime() - now.getTime());
   }
 
+  private async cancelWithin(ms: number): Promise<void> {
+    const runs = [...this.running.entries()];
+    for (const [, r] of runs) r.abort.abort();
+    await Promise.race([Promise.allSettled(runs.map(([, r]) => r.done)), new Promise((res) => setTimeout(res, ms))]);
+    for (const [id, r] of runs) {
+      if (!this.running.has(id) || r.detached) continue;
+      r.detached = true;
+      this.running.delete(id);
+      await this.release(id, "Stopped; handed back").catch(() => {});
+    }
+  }
+
   /** Stops taking jobs, asks running ones to stop, and waits up to `graceMs`. */
   async stop(graceMs = 5000): Promise<void> {
     this.stopped = true;
     if (this.cronTimer) clearTimeout(this.cronTimer);
     this.poke();
-    for (const r of this.running.values()) r.abort.abort();
-    await Promise.race([Promise.allSettled([...this.running.values()].map((r) => r.done)), new Promise((r) => setTimeout(r, graceMs))]);
+    // Each run gets its signal and at most graceMs; one that ignores it is let go and its job handed back.
+    await this.cancelWithin(graceMs);
     await this.unlisten?.().catch(() => {});
   }
+}
+
+/**
+ * CLIMBOS_RUN_TASKS (a check, never set in use): queues one job of each named kind ("all": every
+ * kind `known`, except those the Directory and Admin › Data run on files), with the payload cron
+ * gives, so a scratch data folder can run the whole list once in either runtime (scripts/task-check.mjs).
+ */
+export async function queueTaskCheck(runner: JobRunnerCore, setting: string | null | undefined, known: string[], log: (m: string) => void): Promise<string[]> {
+  if (!setting) return [];
+  const kinds = setting === "all" ? known.filter((k) => !/^(directory|data)_/.test(k)) : setting.split(",").map((k) => k.trim()).filter((k) => known.includes(k));
+  const ts = new Date().toISOString();
+  for (const k of kinds) await runner.add(k, { _cron: { ts } }, { jobKey: `task_check_${k}` });
+  log(`[jobs] task check: queued ${kinds.length} kinds: ${kinds.join(",")}`);
+  return kinds;
 }

@@ -14,7 +14,8 @@
     "lint": "pnpm -r --if-present lint",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:window-mail": "vitest run -c vitest.window-mail.config.mts"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.1",

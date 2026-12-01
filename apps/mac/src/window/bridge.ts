@@ -5,6 +5,8 @@ import { createDbBridge, DB_COMMANDS } from "../engine/db-bridge";
 import { encodeWire } from "../engine/wire";
 import type { Runtime } from "./runtime";
 import { shell, type BridgeEvent } from "./shell";
+import { engineAnswered } from "./engine-ask";
+import { count, jsonBytes, tracing } from "./mem-trace";
 
 // The Node engine's requests to this window (CLIMBOS_RUNTIME=window), while
 // the engine still serves the Next.js interface: it forwards each Supabase
@@ -27,7 +29,10 @@ export function serveBridge(ready: Promise<Runtime>, early: { status: () => Reco
     const rt = await ready;
     if ((DB_COMMANDS as readonly string[]).includes(command)) {
       dbBridge ??= createDbBridge(rt.pg.db, { log: (m) => console.error(`[bridge] ${m}`) });
-      return dbBridge.handle(command, params);
+      if (!tracing) return dbBridge.handle(command, params);
+      const out = await dbBridge.handle(command, params);
+      count(`engine ${command} ${String((params as { sql?: string }).sql ?? "").replace(/\s+/g, " ").slice(0, 90)}`, jsonBytes(out));
+      return out;
     }
     switch (command) {
       case "window.fetch": {
@@ -53,8 +58,8 @@ export function serveBridge(ready: Promise<Runtime>, early: { status: () => Reco
         rt.retrySync();
         return rt.syncState();
       case "window.jobs.register": {
-        const p = params as { tasks: string[]; crontab: string[] };
-        await rt.registerEngineJobs(p.tasks, p.crontab, (task, payload, job, signal) => runInEngine(task, payload, job, signal));
+        const p = params as { tasks: string[]; crontab: string[]; env?: Record<string, string> };
+        await rt.registerEngineJobs(p.tasks, p.crontab, (task, payload, job, signal) => runInEngine(task, payload, job, signal), p.env);
         return null;
       }
       case "window.job.done": {
@@ -65,6 +70,10 @@ export function serveBridge(ready: Promise<Runtime>, early: { status: () => Reco
         else run?.resolve();
         return null;
       }
+      // The engine's answer to one of this window's questions (engine-ask.ts).
+      case "window.answer":
+        engineAnswered(params as { id: string; result?: unknown; error?: string | null });
+        return null;
       default:
         throw new Error(`The background window doesn't know ${command}.`);
     }
