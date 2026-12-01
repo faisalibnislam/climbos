@@ -14,6 +14,7 @@ import { NotificationBell } from "./notification-bell";
 import { MobileUnreadBadge, SidebarSlugGuard } from "./sidebar-guard";
 import { ThemeSync } from "./theme-sync";
 import { WorkspaceSwitcher } from "./workspace-switcher";
+import { BILLING_HIDDEN } from "@/lib/billing-hidden";
 
 /**
  * The workspace's own parts of the sidebar, rendered by the @sidebar slot:
@@ -35,7 +36,8 @@ export async function SidebarData({ slug }: { slug: string }) {
   const [profile, oldCredits] = shell.me
     ? [null, null]
     : await Promise.all([myProfile(), (await createClient()).rpc("credit_balance", { ws: current.id }).then((r) => (r.error ? null : Number(r.data)))]);
-  const credits = typeof shell.credits === "number" ? shell.credits : oldCredits;
+  // The Mac app shows no credit counts (lib/billing-hidden.ts).
+  const credits = BILLING_HIDDEN ? null : typeof shell.credits === "number" ? shell.credits : oldCredits;
   const me = shell.me
     ? { full_name: shell.me.name, email: shell.me.email, avatar_path: shell.me.avatar_path, avatar_url: shell.me.avatar_url }
     : { full_name: profile?.full_name ?? null, email: profile?.email ?? user?.email ?? "", avatar_path: profile?.avatar_path ?? null, avatar_url: profile?.avatar_url ?? null };

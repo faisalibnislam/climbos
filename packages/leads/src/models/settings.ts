@@ -37,9 +37,11 @@ export const DEFAULT_SWITCHES: ModelSwitches = {
   duplicates: false,
   summaries: false,
   learned_scoring: false,
-  // Intelligence step 1 (2026-12-02), not through the quality gate yet: topics only fill in where the rules found a
-  // category alone, and are recorded as e5's; Qwen's problems stay off like the other Qwen steps.
-  topics: true,
+  // Intelligence gate (2026-12-01, packages/leads/quality/intel.ts; 94 companies, 273 real headlines labelled by hand):
+  // e5 placed 1 of the 169 headlines the rules left at a category, wrongly (placement precision 24.1 to 23.8%, recall
+  // 26 to 26%), and no threshold from 0.78 to 0.84 placed more right than wrong. Qwen's problems lifted recall 51.9 to
+  // 75.9% (1.7B) / 83.3% (4B) but dropped precision 63.6 to 17.6 / 20.5% (about 250 false opportunities). Both off.
+  topics: false,
   problems: false,
 };
 

@@ -94,6 +94,19 @@ export function alertPrefsOf(raw: unknown): AlertPrefs {
   return { in_app: bool("in_app"), mac: bool("mac"), digest: bool("digest"), digest_hour: hour, mute_until: mute };
 }
 
+/** Alert channels a person can filter by type (user_settings.alert_types_off; public.set_my_alert_type). */
+export const ALERT_CHANNELS = ["in_app", "mac", "digest"] as const;
+export type AlertChannel = (typeof ALERT_CHANNELS)[number];
+/** The alert types each person turned off, per channel. Empty (the default) keeps every type the workspace has on. */
+export type AlertTypesOff = Record<AlertChannel, string[]>;
+export const NO_TYPES_OFF: AlertTypesOff = { in_app: [], mac: [], digest: [] };
+
+export function alertTypesOffOf(raw: unknown): AlertTypesOff {
+  const r = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const list = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && /^[a-z_]{1,40}$/.test(x)))].sort() : []);
+  return { in_app: list(r.in_app), mac: list(r.mac), digest: list(r.digest) };
+}
+
 /** Whether alerts are muted now (the Mac and the digest wait; the bell doesn't). */
 export const alertsMuted = (p: AlertPrefs, now = Date.now()) => p.mute_until !== null && Date.parse(p.mute_until) > now;
 

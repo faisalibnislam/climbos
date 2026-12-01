@@ -7,6 +7,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { IconSpark } from "@/components/icons";
 import { AI_FEATURES, type AiFeature } from "@/lib/ai-features";
 import { PendingProgress } from "@/components/progress";
+import { BILLING_HIDDEN } from "@/lib/billing-hidden";
 
 // What each AI feature does while the page waits, and roughly how long it takes.
 const AI_STAGES: Record<ButtonFeature, { stages: string[]; ms: number }> = {
@@ -30,6 +31,8 @@ export type AiMode = "own" | "included" | "off";
 
 /** What a run costs, shown before it runs. */
 export function costLabel(feature: AiFeature, mode: AiMode): string {
+  // The Mac app shows no prices (lib/billing-hidden.ts); credits still gate the run.
+  if (BILLING_HIDDEN) return mode === "own" ? "Uses your own AI key" : "";
   if (mode === "own") return "Uses your own AI key · no credits";
   const n = AI_FEATURES[feature].credits;
   return `${n} ${n === 1 ? "credit" : "credits"}`;
@@ -66,7 +69,7 @@ export function AiButton({
       <SubmitButton size="sm" variant={variant} icon={<IconSpark />} pendingLabel={pendingLabel}>
         {text}
       </SubmitButton>
-      <span className="text-xs text-fg-2">{costLabel(feature, mode)}</span>
+      {costLabel(feature, mode) ? <span className="text-xs text-fg-2">{costLabel(feature, mode)}</span> : null}
       {pending ? (
         <div className="basis-full sm:max-w-sm">
           <PendingProgress pending stages={AI_STAGES[feature].stages} expectedMs={AI_STAGES[feature].ms} title={text} />

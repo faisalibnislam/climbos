@@ -1,6 +1,7 @@
 // The Mac side of website intent: the relay client (team token, addresses,
 // errors) against the relay's real queue code, and Admin › Websites'
-// endpoints (Owner and Admins only; only the pulling Mac pulls).
+// endpoints (Owner and Admins only; only the pulling Mac pulls), in the Node
+// engine and in the experimental window runtime (CLIMBOS_RUNTIME=window).
 import { DatabaseSync } from "node:sqlite";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
@@ -12,6 +13,8 @@ import { newTeam, relayToken } from "../apps/mac/src/engine/sync/team-core";
 import { parseCrontab } from "../apps/mac/src/engine/jobs-core";
 import { siteIntent } from "../apps/mac/src/engine/site/index";
 import { HttpSiteRelay } from "../apps/mac/src/engine/site/relay";
+import { windowLocalApi } from "../apps/mac/src/engine/site/window-api";
+import { IS_TEAM_ADMIN_SQL } from "../apps/mac/src/engine/team-roles";
 
 const team = newTeam("abcdef0123456789", "k".repeat(44), "u".repeat(32));
 const sqlite = (): SqlLike => {
@@ -112,5 +115,41 @@ describe("Admin › Websites endpoints", () => {
     expect(Object.keys(s.tasks).sort()).toEqual(["site_events_pull", "site_prune"]);
     expect(parseCrontab(s.crontab).map((l) => l.task)).toEqual(["site_events_pull", "site_prune"]);
     void member;
+  });
+});
+
+describe("Admin › Websites in the window runtime", () => {
+  it("the engine answers /__climbos/sites/ with the window's sending lease and the caller's role; the rest goes to the window", async () => {
+    let sendingHere = false;
+    const forwarded: string[] = [];
+    const refreshed: number[] = [];
+    const sites = siteIntent({ db: workerDb(), relay: new HttpSiteRelay(() => team, () => "https://relay.example", fakeFetch), log: quiet, pulls: () => sendingHere, relayUrl: () => "https://relay.example" });
+    let ready = false;
+    const api = windowLocalApi({
+      sites: () => (ready ? sites : null),
+      // As window-main.ts: the team role checked as the caller.
+      isAdmin: async (caller) => (await as(db, { userId: caller.claims.sub }, (tx) => tx.query<{ ok: boolean }>(IS_TEAM_ADMIN_SQL))).rows[0]?.ok === true,
+      refresh: async () => {
+        refreshed.push(1);
+        sendingHere = true; // the window says this Mac now holds the sending lease
+      },
+      forward: async (_m, path) => (forwarded.push(path), { status: 200, body: { from: "window" } }),
+    });
+    const caller = (uid: string) => ({ role: "authenticated", claims: { sub: uid } });
+    expect(await api("GET", "/__climbos/sync", null, caller(owner))).toEqual({ status: 200, body: { from: "window" } });
+    expect(forwarded).toEqual(["/__climbos/sync"]);
+    // Before background jobs have started, and without a session.
+    expect(await api("POST", "/__climbos/sites/status", { siteId }, caller(owner))).toMatchObject({ status: 503 });
+    ready = true;
+    expect(await api("POST", "/__climbos/sites/status", { siteId }, { role: "anon", claims: {} })).toMatchObject({ status: 401 });
+    expect(await api("POST", "/__climbos/sites/status", { siteId }, caller(member))).toMatchObject({ status: 403 });
+    const st = await api("POST", "/__climbos/sites/status", { siteId }, caller(owner));
+    expect(st).toMatchObject({ status: 200, body: { base: "https://relay.example", pulls: true } });
+    // Check now pulls here once the window reports the lease.
+    queues.get(siteKey)!.collect("https://fixture-mac.test", JSON.stringify({ a: "abcdefghij0123456789", e: [{ t: "pv", p: "/pricing" }] }), "US");
+    expect(await api("POST", "/__climbos/sites/check", { siteId }, caller(owner))).toEqual({ status: 200, body: { pulled: 1, pulls: true, errors: [] } });
+    expect(refreshed.length).toBeGreaterThanOrEqual(2);
+    expect(await api("POST", "/__climbos/sites/nope", { siteId }, caller(owner))).toMatchObject({ status: 404 });
+    expect(forwarded).toEqual(["/__climbos/sync"]);
   });
 });

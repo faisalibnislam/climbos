@@ -13,12 +13,12 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, ty
 import { IconLogout, IconSettings, IconUsers } from "@/components/icons";
 import { Avatar } from "@/components/avatar";
 import { settingsHref } from "@/lib/settings-routes";
+import { BILLING_HIDDEN } from "@/lib/billing-hidden";
 import { personName, type Person } from "@/lib/user-settings";
 import { IconCard, IconHelp, IconShield, IconUser } from "./nav-icons";
 import { useSidebar } from "./sidebar-frame";
 import { SideTip } from "./sidebar-tooltip";
 
-const DESKTOP = process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1";
 
 export const HELP_EMAIL = "support@climbos.app";
 
@@ -147,8 +147,8 @@ export function AccountMenu({ slug, me, credits, showAdmin }: { slug: string; me
           <div className="my-1 h-px bg-line" role="separator" />
           {link(settingsHref(slug, "profile"), "Your profile", <IconUser />)}
           {link(settingsHref(slug, "business"), "Settings", <IconSettings />)}
-          {/* The Mac app has no billing (no Polar); its Settings hide the tab too (lib/settings-routes.ts). */}
-          {DESKTOP
+          {/* The Mac app has no billing (no Polar, prices hidden; lib/billing-hidden.ts); its Settings hide the tab too. */}
+          {BILLING_HIDDEN
             ? null
             : link(
                 settingsHref(slug, "billing"),

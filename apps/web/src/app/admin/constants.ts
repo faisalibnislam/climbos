@@ -46,7 +46,7 @@ export const PROVIDER_POWERS: { provider: Provider; powers: string; env: string[
   },
   {
     provider: "hunter",
-    powers: "Email finder after the free guesses and Reacher, labelled provider-reported, within the monthly credit cap (Admin › Data sources).",
+    powers: "Email verifier when Reacher can't tell (catch-all or unknown), and finder after the free guesses and Reacher, labelled provider-reported, within the monthly credit cap (Admin › Data sources).",
     env: ["HUNTER_API_KEY"],
   },
   {

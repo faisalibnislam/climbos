@@ -74,7 +74,7 @@ import { detectStack } from "@climbos/leads/tools";
 import { isUuid, type Database, type Queryable } from "../db";
 import { loadBetterContactKey, loadReacherConfig, numberSetting, platformSecret } from "../platform-keys";
 import { addProviderSpend, loadHunterKey, loadSecUserAgent, providerSpend, settingOn } from "../intel-sources";
-import { SourceError, hunterClient, hunterFindEmail, hunterFits, type SourceClient } from "@climbos/leads/intel-sources";
+import { HUNTER_VERIFY_CREDITS, SourceError, hunterClient, hunterFindEmail, hunterFits, hunterVerifyEmail, type SourceClient } from "@climbos/leads/intel-sources";
 import { DEFAULT_WEB_SEARCH_MONTHLY_CAP, searchFor, searchesLeft } from "../search";
 import { PermanentError, runRequest, type JobContext, type ProgressUpdate } from "./context";
 import { insertSignals, loadIntentContext, markChecked } from "../intent";
@@ -104,6 +104,8 @@ export type EnrichOptions = {
   betterContactKey?: string | null;
   /** Hunter's email finder (provider-reported), when the admin set a key and the month's credits allow. */
   hunter?: (input: { domain: string; first: string; last: string | null; fullName: string }) => Promise<EmailFinding | null>;
+  /** Hunter's verifier (provider-reported) for an address Reacher couldn't settle, under the same cap. */
+  hunterVerify?: (email: string) => Promise<EmailFinding | null>;
   /** The SEC's User-Agent from Admin › Data sources (else SEC_USER_AGENT). */
   secUserAgent?: string | null;
   /** Earlier paid answers for this workspace, so nothing is paid for twice. */
@@ -180,6 +182,7 @@ export function enrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env, extra: E
             })
           : undefined,
         ...(opts.hunter ? { hunter: opts.hunter } : {}),
+        ...(opts.hunterVerify ? { hunterVerify: opts.hunterVerify } : {}),
         betterContactBatch: opts.betterContactKey ? (requests) => betterContactBatch(requests, { apiKey: opts.betterContactKey!, cache: opts.paidCache ?? null }) : undefined,
         enrichPhone: opts.enrichPhone ?? false,
         phoneCostCredits: opts.phoneCostCredits ?? 10,
@@ -219,18 +222,19 @@ export function enrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env, extra: E
 }
 
 /**
- * Hunter's finder for one run: checks the month's credits before each call (platform setting
- * hunter_monthly_cap_credits), records what Hunter charged, and stops for the run once Hunter
- * refuses (no credits, rate limited, bad key). A failed call just means no Hunter answer.
+ * Hunter's finder and verifier for one run: each checks the month's credits before its call
+ * (platform setting hunter_monthly_cap_credits), records what Hunter charged, and both stop for
+ * the run once Hunter refuses (no credits, rate limited, bad key). A failed call just means no
+ * Hunter answer.
  */
-export function hunterFinder(db: Database, key: string, capCredits: number, client: SourceClient = hunterClient()) {
+export function hunterSteps(db: Database, key: string, capCredits: number, client: SourceClient = hunterClient()) {
   let refused = false;
-  return async (input: { domain: string; first: string; last: string | null; fullName: string }): Promise<EmailFinding | null> => {
+  const call = async (credits: number, run: () => Promise<{ finding: EmailFinding | null; credits: number }>): Promise<EmailFinding | null> => {
     if (refused) return null;
     const spent = await db.asService((q) => providerSpend(q, "hunter"));
-    if (!hunterFits(spent.credits, capCredits)) return null;
+    if (!hunterFits(spent.credits, capCredits, credits)) return null;
     try {
-      const r = await hunterFindEmail(input, { key, client });
+      const r = await run();
       await db.asService((q) => addProviderSpend(q, "hunter", { requests: 1, credits: r.credits }));
       return r.finding;
     } catch (e) {
@@ -238,7 +242,14 @@ export function hunterFinder(db: Database, key: string, capCredits: number, clie
       return null;
     }
   };
+  return {
+    find: (input: { domain: string; first: string; last: string | null; fullName: string }) => call(1, () => hunterFindEmail(input, { key, client })),
+    verify: (email: string) => call(HUNTER_VERIFY_CREDITS, () => hunterVerifyEmail(email, { key, client })),
+  };
 }
+
+/** Hunter's finder alone (see hunterSteps). */
+export const hunterFinder = (db: Database, key: string, capCredits: number, client: SourceClient = hunterClient()) => hunterSteps(db, key, capCredits, client).find;
 
 /** The newest active Companies House key from the admin console, else COMPANIES_HOUSE_API_KEY; null skips Companies House. */
 export async function loadCompaniesHouseKey(q: Queryable, env: NodeJS.ProcessEnv = process.env): Promise<string | null> {
@@ -647,7 +658,7 @@ export async function enrichOneCompany(
       ...(setup.chKey ? { companiesHouseKey: setup.chKey } : {}),
       reacher: setup.reacher,
       betterContactKey: setup.bcKey ?? null,
-      ...(setup.hunterKey ? { hunter: hunterFinder(deps.db, setup.hunterKey, setup.hunterCap) } : {}),
+      ...(setup.hunterKey ? (({ find, verify }) => ({ hunter: find, hunterVerify: verify }))(hunterSteps(deps.db, setup.hunterKey, setup.hunterCap)) : {}),
       ...(setup.secUserAgent ? { secUserAgent: setup.secUserAgent } : {}),
       paidCache: dbPaidCache(deps.db, ws),
       enrichPhone: setup.enrichPhone,

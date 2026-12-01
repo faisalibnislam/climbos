@@ -101,6 +101,8 @@ export type EnrichCompanyDeps = {
   reacher?: (email: string) => Promise<ReacherVerdict>;
   /** Hunter's email finder (provider-reported), when the admin set a key; see findPersonEmail. */
   hunter?: PersonEmailDeps["hunter"];
+  /** Hunter's verifier for addresses Reacher couldn't settle (catch-all or unknown); see findPersonEmail. */
+  hunterVerify?: PersonEmailDeps["hunterVerify"];
   betterContact?: (input: BetterContactInput) => Promise<BetterContactResult>;
   /**
    * Paid lookups for many people at once (preferred over betterContact): every
@@ -377,6 +379,7 @@ export async function enrichCompanyPeople(
         mxCache,
         reacher: deps.reacher,
         hunter: deps.hunter,
+        hunterVerify: deps.hunterVerify,
         // With the batch lookup, paid lookups wait until every person's free steps are done.
         betterContact: deps.betterContactBatch ? undefined : deps.betterContact,
         allowPaid: deps.allowPaid && budget > 0,

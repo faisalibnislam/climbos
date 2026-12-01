@@ -33,6 +33,8 @@ import { DEFAULT_RELAY } from "./sync/cloud";
 import { siteIntent } from "./site";
 import { HttpSiteRelay } from "./site/relay";
 import { outreachLinks } from "./outreach-links";
+import { windowLocalApi } from "./site/window-api";
+import { IS_TEAM_ADMIN_SQL } from "./team-roles";
 import { decodeWire } from "./wire";
 
 // The engine when the background window owns the data (CLIMBOS_RUNTIME=window,
@@ -79,6 +81,8 @@ let pg: LocalPg | null = null;
 let directory: LocalDirectory | null = null;
 let data: LocalData | null = null;
 let closeWorker: (() => void) | null = null;
+/** Website events (site/): the tasks the window's runner calls here, and Admin › Websites' endpoints. */
+let sites: ReturnType<typeof siteIntent> | null = null;
 let started = false;
 const jobAborts = new Map<string, AbortController>();
 
@@ -276,12 +280,13 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
   const tasks = worker.taskList as Record<string, (payload: unknown, helpers: unknown) => Promise<unknown>>;
   if (directory) Object.assign(tasks, directory.tasks);
   if (data) Object.assign(tasks, data.tasks);
-  // Website events (site/): the window's runner decides where cron runs; Admin › Websites' endpoints aren't wired in this runtime yet.
-  const sites = siteIntent({
+  // Website events (site/): the window's runner decides where cron runs (the sending Mac); "Check now" in
+  // Admin › Websites pulls only where the window holds the sending lease (site/window-api.ts).
+  sites = siteIntent({
     db: workerDatabase(),
     relay: new HttpSiteRelay(() => (windowStatus.team as Team | null) ?? null, () => (windowStatus.team as Team | null)?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY),
     log,
-    pulls: () => true,
+    pulls: () => windowStatus.sendingHere === true,
     relayUrl: () => (windowStatus.team as Team | null)?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY,
   });
   Object.assign(tasks, sites.tasks);
@@ -382,7 +387,15 @@ async function start(): Promise<void> {
       const noBody = out.status === 204 || out.status === 304 || req.method === "HEAD";
       return new Response(noBody || !out.body ? null : (fromBase64(out.body) as Uint8Array<ArrayBuffer>), { status: out.status, headers: out.headers });
     },
-    localApi: (method, path, body, caller) => shell.request("window.local-api", { method, path, body, caller }, 60_000),
+    // Admin › Websites here (the engine has the relay client and the website tasks); everything else in the window.
+    localApi: windowLocalApi({
+      sites: () => sites,
+      isAdmin: async (caller) => (await pg!.as("authenticated", caller.claims, (tx) => tx.query<{ ok: boolean }>(IS_TEAM_ADMIN_SQL))).rows[0]?.ok === true,
+      refresh: async () => {
+        windowStatus = await shell.request<Record<string, unknown>>("window.status", {}, 10_000);
+      },
+      forward: (method, path, body, caller) => shell.request("window.local-api", { method, path, body, caller }, 60_000),
+    }),
   });
 
   process.stderr.write(`[engine] window mode: local server at ${server.baseUrl}\n`);

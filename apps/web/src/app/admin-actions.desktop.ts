@@ -22,6 +22,8 @@ export const DESKTOP_AS_IS = [
   "allowSignup",
   "removeAllowedSignup",
   "setMentionCap",
+  "runSourceNow",
+  "sourceRuns",
 ] as const;
 
 /** Posts a form's fields to an engine endpoint; its { ok } / { error } answer is the form state. */

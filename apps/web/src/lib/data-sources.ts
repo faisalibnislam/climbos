@@ -50,7 +50,7 @@ export const DATA_SOURCES: DataSource[] = [
     id: "hunter",
     name: "Hunter",
     group: "paid",
-    supplies: "Email finder after the free guesses and Reacher, labelled provider-reported.",
+    supplies: "Email verifier when Reacher can't tell (catch-all or unknown) and finder after the free guesses, labelled provider-reported.",
     switchKey: "source_hunter",
     key: { provider: "hunter", required: true, hint: "The API key from hunter.io › API." },
     spendProvider: "hunter",
@@ -128,6 +128,13 @@ export const DATA_SOURCES: DataSource[] = [
   { id: "common_crawl", name: "Common Crawl", group: "free", supplies: "An archived copy of a company's site when it's down or blocks our reader.", switchKey: "source_common_crawl", cost: "Free.", rateLimit: "Polite, page by page.", terms: "Common Crawl terms of use." },
 ];
 
+/** Every platform setting Data sources edits (switches and caps): shown only there, never twice. */
+export const DATA_SOURCE_SETTINGS: readonly string[] = [
+  ...DATA_SOURCES.flatMap((s) => (s.switchKey ? [s.switchKey] : [])),
+  "dataforseo_monthly_cap_usd",
+  "hunter_monthly_cap_credits",
+];
+
 export const GROUP_TITLE: Record<SourceGroup, string> = {
   paid: "Pay-per-use providers",
   intel: "Buying-signal sources",
@@ -157,3 +164,71 @@ export function sourceState(s: DataSource, opts: { switchOn: boolean; hasKey: bo
 }
 
 export const STATE_LABEL: Record<SourceState, string> = { on: "On", off: "Off", needs_key: "Needs a key", error: "Last run failed" };
+
+// ---------- Run now (migration 20261204100000_intel_source_run_now.sql) ----------
+
+/** The scheduled task that reads each source; sources not listed run inside enrichment (no Run now). */
+export type SourceRunTask = "tender_watch" | "mention_watch" | "digital_estimates" | "intent_watch";
+export const RUN_TASK: Readonly<Record<string, SourceRunTask>> = {
+  dataforseo: "digital_estimates",
+  serper: "mention_watch",
+  sam_gov: "tender_watch",
+  ted: "tender_watch",
+  find_a_tender: "tender_watch",
+  contracts_finder: "tender_watch",
+  sec_edgar: "intent_watch",
+  companies_house: "intent_watch",
+  team_pages: "intent_watch",
+  compliance: "intent_watch",
+  dns: "intent_watch",
+  rss: "intent_watch",
+  wayback: "intent_watch",
+  crtsh: "intent_watch",
+  gov_contracts: "intent_watch",
+  github: "intent_watch",
+  hacker_news: "intent_watch",
+};
+
+/** What each task is called on the page. */
+export const TASK_LABEL: Record<SourceRunTask, string> = {
+  tender_watch: "tender check",
+  mention_watch: "mention search",
+  digital_estimates: "DataForSEO estimates",
+  intent_watch: "company checks",
+};
+
+/** Why a run waits before it starts: each task shares a queue with others and runs one job at a time. */
+export const TASK_QUEUE_NOTE: Record<SourceRunTask, string> = {
+  tender_watch: "Waiting for the tender queue (one run at a time)",
+  mention_watch: "Waiting for the mentions queue (one run at a time)",
+  digital_estimates: "Waiting behind the website and company checks (they share a queue)",
+  intent_watch: "Waiting behind the website checks and estimates (they share a queue)",
+};
+
+/** One run of a source's task (admin_source_runs). */
+export type SourceRun = {
+  id: string;
+  task: SourceRunTask;
+  /** The Data sources id a person ran; null for a scheduled run. */
+  source: string | null;
+  status: "queued" | "running" | "done" | "failed";
+  stage: string | null;
+  detail: string | null;
+  percent: number | null;
+  error: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  updated_at: string;
+};
+
+export const runGoing = (r: SourceRun | null | undefined): r is SourceRun => !!r && (r.status === "queued" || r.status === "running");
+
+/** Why Run now can't start (the database refuses the same cases), or null when it can. */
+export function runBlocked(s: DataSource, opts: { switchOn: boolean; hasKey: boolean; running: SourceRun | null | undefined }): string | null {
+  if (!RUN_TASK[s.id]) return "Runs during enrichment, not on its own.";
+  if (s.switchKey && !opts.switchOn) return "Switched off. Turn it on to run it.";
+  if (s.key?.required && !opts.hasKey) return "Needs its key before it can run.";
+  if (runGoing(opts.running)) return "A run is already going.";
+  return null;
+}

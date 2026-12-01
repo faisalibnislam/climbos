@@ -2,11 +2,11 @@
 // that now redirect into them. next.config.ts turns LEGACY_SETTINGS into
 // redirects, so links in old emails, bookmarks and OAuth returns keep working.
 
+import { BILLING_HIDDEN } from "@/lib/billing-hidden";
+
 export type SettingsTab = "profile" | "notifications" | "security" | "business" | "team" | "billing" | "connections" | "danger";
 
-// The desktop app has no billing (no plans, checkout or invoices): its tab is left out there.
-const DESKTOP = process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1";
-
+// The Mac app has no billing (no plans, checkout, invoices or prices): its tab is left out there.
 export const SETTINGS_GROUPS: { label: string; tabs: { id: SettingsTab; label: string; keywords: string }[] }[] = [
   {
     label: "Account",
@@ -21,7 +21,7 @@ export const SETTINGS_GROUPS: { label: string; tabs: { id: SettingsTab; label: s
     tabs: [
       { id: "business", label: "Business profile", keywords: "settings brand logo colours sender address website" },
       { id: "team", label: "Team", keywords: "members invite people roles" },
-      ...(DESKTOP ? [] : [{ id: "billing" as const, label: "Billing & credits", keywords: "plan credits invoices usage" }]),
+      ...(BILLING_HIDDEN ? [] : [{ id: "billing" as const, label: "Billing & credits", keywords: "plan credits invoices usage" }]),
       { id: "connections", label: "Connected accounts", keywords: "connections integrations accounts social store ads google" },
       { id: "danger", label: "Danger zone", keywords: "delete workspace export data" },
     ],

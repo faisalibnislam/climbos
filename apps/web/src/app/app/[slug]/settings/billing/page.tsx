@@ -12,6 +12,7 @@ import {
 } from "@/lib/plans";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
+import { BILLING_HIDDEN } from "@/lib/billing-hidden";
 import { SettingsHeader, SettingsSkeleton, Tag } from "../section";
 import { CheckoutButton, PortalButton } from "./billing-buttons";
 
@@ -71,6 +72,8 @@ const day = (iso: string | null) =>
     : null;
 
 async function BillingContent({ params, searchParams }: Props) {
+  // The Mac app has no billing (lib/billing-hidden.ts): the page isn't there.
+  if (BILLING_HIDDEN) notFound();
   const { slug } = await params;
   const sp = await searchParams;
   const ws = await workspaceBySlug(slug);
