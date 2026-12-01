@@ -75,3 +75,4 @@ export {
   type RankLookup,
   type RankStatus,
 } from "./cc-ranks";
+export { checkSite, describeRank, SITE_METRIC_SETTINGS, siteDomain, type CruxRow, type RankRow, type SiteCheck, type SiteCheckDeps, type SiteMetricFlags } from "./site-metrics";

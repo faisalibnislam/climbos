@@ -359,12 +359,24 @@ async function readFromApi(start: string, pages: string[], opts: CruxOptions): P
 async function readFromPageSpeed(start: string, pages: string[], opts: CruxOptions): Promise<CruxReport> {
   const report = empty("pagespeed", start);
   // Each PageSpeed run returns the page's and the origin's field data; the home page's run gives the origin's.
+  // One slow or failed run (PageSpeed sometimes takes over a minute) leaves its form factor empty, not the report.
+  const failures: unknown[] = [];
+  const none = { url: null, origin: null };
   const runs = await Promise.all(
     pages.slice(0, 2).map(async (url) => {
-      const [phone, desktop] = await Promise.all(ffs.map((f) => pageSpeedField(url, f, opts)));
+      const [phone, desktop] = await Promise.all(
+        ffs.map((f) =>
+          pageSpeedField(url, f, opts).catch((e: unknown) => {
+            failures.push(e);
+            return none;
+          }),
+        ),
+      );
       return { url, phone: phone!, desktop: desktop! };
     }),
   );
+  if (failures.length === runs.length * 2) throw failures[0];
+  if (failures.length) report.notes.push(`PageSpeed didn't answer for ${failures.length} of ${runs.length * 2} readings; they're tried again tomorrow.`);
   const homeRun = runs[0];
   if (homeRun) {
     report.originRecords = { phone: homeRun.phone.origin, desktop: homeRun.desktop.origin };
