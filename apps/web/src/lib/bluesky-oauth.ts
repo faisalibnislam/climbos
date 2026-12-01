@@ -6,8 +6,9 @@ import {
   type NodeSavedSession,
   type NodeSavedState,
 } from "@atproto/oauth-client-node";
-import { BLUESKY_OAUTH_KID, blueskyClientMetadata, blueskyOriginOk } from "@climbos/social";
+import { BLUESKY_OAUTH_KID, blueskyClientMetadata } from "@climbos/social";
 import { safeFetchWrap } from "@atproto-labs/fetch-node";
+import { blueskyConfigured, blueskyOrigin } from "./bluesky-config";
 
 // Bluesky sign-in (AT Protocol OAuth) with the official client,
 // @atproto/oauth-client-node: it resolves the handle or server, does PAR,
@@ -25,12 +26,7 @@ import { safeFetchWrap } from "@atproto-labs/fetch-node";
 
 const env = (n: string) => process.env[n]?.trim() || "";
 
-/** The public https origin climbOS's client_id lives on (APP_URL). */
-export const blueskyOrigin = () => env("APP_URL").replace(/\/+$/, "");
-
-export function blueskyConfigured(): boolean {
-  return Boolean(env("BLUESKY_OAUTH_PRIVATE_KEY") && env("CONNECTIONS_KEY")) && blueskyOriginOk(blueskyOrigin());
-}
+export { blueskyConfigured, blueskyOrigin };
 
 // Handles, DID documents and the account's server are named by whoever signs in, so
 // every request the client makes (and every redirect hop) goes through the
