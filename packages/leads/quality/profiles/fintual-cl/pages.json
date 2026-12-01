@@ -1,0 +1,30 @@
+[
+  {
+    "url": "https://fintual.cl/",
+    "finalUrl": "https://fintual.cl/",
+    "kind": "home",
+    "file": "../../companies/fintual-cl/pages/01-home.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://fintual.cl/equipo-inversiones/",
+    "finalUrl": "https://fintual.cl/equipo-inversiones/",
+    "kind": "other",
+    "file": "../../companies/fintual-cl/pages/02-page.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://fintual.cl/fondos-mutuos/",
+    "finalUrl": "https://fintual.cl/fondos-mutuos/",
+    "kind": "products",
+    "file": "pages/01-products.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://fintual.cl/sociedades/",
+    "finalUrl": "https://fintual.cl/sociedades/",
+    "kind": "products",
+    "file": "pages/02-products.html.gz",
+    "recorded": "2026-12-01"
+  }
+]

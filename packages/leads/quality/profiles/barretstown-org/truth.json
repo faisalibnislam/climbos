@@ -1,0 +1,31 @@
+{
+  "slug": "barretstown-org",
+  "name": "Barretstown",
+  "domain": "barretstown.org",
+  "industry": "nonprofit",
+  "lang": ["en"],
+  "sells": ["psychosocial care", "residential therapeutic camps", "family camps", "sibling camps", "bereavement camps", "hospital outreach programmes", "community and schools outreach", "psychosocial research"],
+  "sellsTo": {
+    "customerTypes": ["children with serious illnesses", "young people with serious illnesses", "families"],
+    "industries": [],
+    "audience": "b2c",
+    "sizes": ["consumers"]
+  },
+  "businessModel": "nonprofit",
+  "locations": ["Ballymore Eustace, Ireland"],
+  "markets": ["Ireland", "United Kingdom", "Europe", "USA"],
+  "certifications": ["Triple Lock status (Charities Institute Ireland)", "Charities Regulator Governance Code"],
+  "evidence": {
+    "industry": "Barretstown is Ireland's leading provider of psychosocial care for children, young people and families affected by cancer and other serious illness.",
+    "lang": "LANG HINTS: html lang=en-GB",
+    "sells": "Through our residential camps, outreach programmes in hospitals, schools and communities, and cutting-edge research",
+    "customerTypes": "psychosocial care for children, young people and families affected by cancer and other serious illness.",
+    "audience": "At Barretstown, we deliver this care through our therapeutic recreation programmes for children, teens and families.",
+    "sizes": "At Barretstown, we deliver this care through our therapeutic recreation programmes for children, teens and families.",
+    "businessModel": "© Copyright 2026 Barretstown, Charity no. CHY10715, RCN 20027759",
+    "locations": "Address: Barretstown, Barretstown Castle, Ballymore Eustace, Co. Kildare, Ireland, W91 RDX 6",
+    "markets": "For UK, Europe and USA: We cater for oncology and haematology-related diseases only.",
+    "certifications": "We are also proud to hold Triple Lock status from Charities Institute Ireland"
+  },
+  "notes": "All camps free of charge. Markets come from who-can-attend text (Ireland; UK, Europe and USA for oncology/haematology only). Registered charity with the Charities Regulatory Authority; audited by PwC. Part of SeriousFun Children's Network (nav only)."
+}

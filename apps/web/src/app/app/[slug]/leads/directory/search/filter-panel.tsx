@@ -5,6 +5,7 @@
 
 import { useState, type ReactNode } from "react";
 import { Checkbox, Disclosure, NumberInput } from "@/components/ui";
+import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 import {
   COMMON_TITLES,
   DEPARTMENTS,
@@ -298,6 +299,8 @@ export function FilterPanel({ filters, onChange, facets, inSheet = false }: Prop
           />
         </div>
         {p.personalEmailOnly ? <p className="text-meta text-amber">Outreach to personal emails is limited in the UK, EU and Canada.</p> : null}
+        {/* The Mac app's AI clean-up hides junk and team-inbox rows unless asked. */}
+        {CLIMBOS_LOCAL ? <CheckRow label="Show flagged rows" checked={p.showFlagged === true} onChange={(on) => setPerson({ showFlagged: on || undefined })} /> : null}
         <Label>Email status</Label>
         <CheckList options={withFacet(EMAIL_STATUSES, facet("email_status"), emailStatusLabel)} values={p.emailStatus} onChange={(emailStatus) => setPerson({ emailStatus })} />
       </Section>

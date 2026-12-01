@@ -1,0 +1,37 @@
+[
+  {
+    "url": "https://www.barrinsurance.com",
+    "finalUrl": "https://www.barrinsurance.com/",
+    "kind": "home",
+    "file": "../../companies/barrinsurance-com/pages/01-home.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.barrinsurance.com/blog",
+    "finalUrl": "https://www.barrinsurance.com/blog",
+    "kind": "other",
+    "file": "../../companies/barrinsurance-com/pages/02-news.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.barrinsurance.com/auto-insurance",
+    "finalUrl": "https://www.barrinsurance.com/auto-insurance",
+    "kind": "products",
+    "file": "pages/01-products.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://www.barrinsurance.com/contact",
+    "finalUrl": "https://www.barrinsurance.com/contact",
+    "kind": "contact",
+    "file": "pages/02-contact.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://www.barrinsurance.com/home-insurance",
+    "finalUrl": "https://www.barrinsurance.com/home-insurance",
+    "kind": "products",
+    "file": "pages/03-products.html.gz",
+    "recorded": "2026-12-01"
+  }
+]

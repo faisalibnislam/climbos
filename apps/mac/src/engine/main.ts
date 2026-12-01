@@ -13,6 +13,7 @@ import { startAlertNotifier } from "./alert-notifier";
 import { createDatabase, type Queryable } from "../../../worker/src/db";
 import { createLog } from "../../../worker/src/log";
 import { buildWorker } from "../../../worker/src/setup";
+import { setProfileModels } from "../../../worker/src/profiles";
 import { loadReacherConfig } from "../../../worker/src/platform-keys";
 import { searchFor } from "../../../worker/src/search";
 import { reacherVerify } from "@climbos/leads";
@@ -32,9 +33,12 @@ import { LanSync } from "./sync/lan";
 import { shellMdns } from "./sync/mdns";
 import { makeShellRenderer, runPageReaderCheck } from "./page-reader";
 import { createShellClient } from "./shell";
+import { MODELS } from "@climbos/leads/models";
 import { LocalModelsService } from "./models/service";
 import { topicsRpc } from "./topics-rpc";
 import { modelsApi } from "./models/api";
+import { startAiRouter } from "./models/router-start";
+import { aiAdminView, saveAiSettings } from "./models/ai-admin";
 import { installSync, pendingCount } from "./sync/store";
 import { loadTeam, newDeviceId, newTeam, PairingCodes, saveTeam, type Team } from "./sync/team";
 import { LocalAuth } from "./local-supabase/auth";
@@ -63,6 +67,9 @@ import { siteIntent } from "./site";
 import { HttpSiteRelay } from "./site/relay";
 import { outreachLinks } from "./outreach-links";
 import { startLocalCompute } from "./compute";
+import { searchRpc } from "./search/rpc";
+import { ValueIndexer, ValueVectors } from "./search/values";
+import { directoryTitles } from "./search/directory-titles";
 
 // The climbOS engine: one Node process that owns the local database (Postgres
 // in-process, with the web app's migrations), a local stand-in for Supabase,
@@ -230,6 +237,21 @@ async function joinTeam(bundle: TeamBundle): Promise<void> {
 const shell = createShellClient((line) => process.stdout.write(line), process.env.CLIMBOS_SHELL === "tauri");
 /** The local AI models for enrichment (stage 2b), once the database is open. */
 let localModels: LocalModelsService | null = null;
+const MODEL_KIND: Record<string, string> = Object.fromEntries(MODELS.map((m) => [m.name, m.kind]));
+
+/**
+ * Why the Directory's AI clean-up waits before its next model batch: the models' own rules (battery below 20%, memory
+ * pressure), then the person using the Mac (input in the last 5 seconds, from the shell's idle monitor).
+ */
+async function aiCleanPausedBecause(): Promise<string | null> {
+  const why = (await localModels?.pausedBecause().catch(() => null)) ?? null;
+  if (why) return why;
+  const live = await localCompute?.compute.live().catch(() => null);
+  const idle = live?.reading.hidIdleMs;
+  return typeof idle === "number" && idle < 5000 ? "You're using the Mac: model work waits until it's quiet for a few seconds." : null;
+}
+// Smart search's value vectors (search/values.ts), filled in the background.
+let valueIndexer: ValueIndexer | null = null;
 // The Directory's DuckDB, readers and search index are the shell's too (directory/host.ts, stage 2).
 useShell(shell);
 // The app closed its end (it quit or crashed): nothing more can be sent, and the engine is stopping anyway.
@@ -440,6 +462,8 @@ async function startJobs(keys: LocalKeys): Promise<void> {
   const models = localModels;
   // Overture runs on the Rust DuckDB (no @duckdb/node-api in the Mac app).
   const overtureQuery = config.overture.enabled ? makeRustOvertureQuery({ memoryLimit: `${config.overture.memoryLimitMb}MB`, threads: config.overture.threads }) : null;
+  // feat/ai-profiles: company profiles and job-post needs use the Mac's models through this provider (rules only without it).
+  if (models && shell.available) setProfileModels({ profile: models.profileModels, needs: models.needsModels, slot: models.runInSlot });
   const worker = buildWorker(config, db, log, {
     render,
     overtureQuery,
@@ -627,7 +651,12 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
   // Admin › Settings › Local AI models: what's installed, downloads, removal and the step switches (Owners and Admins change them).
   if (path === "/__climbos/models" || path.startsWith("/__climbos/models/")) {
     if (!localModels) return { status: 503, body: { message: "Still starting." } };
-    return modelsApi(localModels, method, path, body, { canManage: isOwner });
+    const query = (sql: string, params?: unknown[]) => pg!.db.query(sql, params) as Promise<{ rows: Record<string, unknown>[] }>;
+    const models = localModels;
+    return modelsApi(models, method, path, body, {
+      canManage: isOwner,
+      ai: { view: () => aiAdminView({ query, models, relay: () => localCompute?.budget ?? null }), save: (b) => saveAiSettings(query, b, user?.id ?? null) },
+    });
   }
   if (method === "POST" && path === "/__climbos/sync/retry") {
     sync.retryNow();
@@ -744,6 +773,8 @@ async function start(): Promise<void> {
     query: (text, params) => pg!.db.query(text, params) as Promise<{ rows: Record<string, unknown>[] }>,
     log: (m) => process.stderr.write(`[models] ${m}\n`),
   });
+  // The AI router (stage 2b, "Local AI for every feature"): local models first, cloud AI held to the team's limits.
+  startAiRouter({ shell, models: localModels, dataDir: DATA_DIR, db: db.db, relay: () => localCompute?.budget ?? null, notify: shell.available ? (n) => shell.request("notify", n, 10_000).then(() => undefined) : undefined });
   const keys = localKeys();
   const localAuth = await startupStep("opening_sign_in", MINUTE, () => LocalAuth.open(db, join(DATA_DIR, "auth-key.json"), "climbos-local"));
   auth = localAuth;
@@ -763,6 +794,21 @@ async function start(): Promise<void> {
         return cfg ? (email: string) => reacherVerify(email, cfg) : null;
       },
       searchService: async () => searchFor(workerDatabase(), { ...process.env, ...appEnv(localKeys()) })(null),
+    },
+    // The AI clean-up after imports (directory/ai-clean/): local models through the shell, waiting while the Mac is in
+    // use, on battery below 20% or short of memory.
+    aiClean: {
+      models: async () => (localModels && shell.available ? localModels.cleanModels() : null),
+      throttle: { pausedBecause: () => aiCleanPausedBecause() },
+      // Smart search's title store gets the title vectors the pass works out (one e5 pass for both).
+      shareTitleVectors: (titles, vectors) =>
+        shell.available ? new ValueVectors({ shell, dataDir: DATA_DIR, embed: async () => null }).addEmbedded("title", titles, vectors) : Promise.resolve(0),
+      modelsInstalled: async () => {
+        const v = await localModels?.view().catch(() => null);
+        if (!v) return null;
+        const has = (kind: string) => v.models.some((m) => m.installed && m.forThisMac && MODEL_KIND[m.name] === kind);
+        return { embed: has("embed"), entities: has("entities"), llm: has("llm") };
+      },
     },
   }));
   // Release launch checks: import a file into the Directory and search it (directory/check.ts).
@@ -788,6 +834,37 @@ async function start(): Promise<void> {
   const saved = (await pg.db.query<{ value: string }>("select value from climbos_local.settings where key = 'local_user'")).rows[0];
   user = saved ? (JSON.parse(saved.value) as LocalUser) : null;
 
+  // Smart search (docs/intelligence-reference.md "Search"): meaning and Qwen for the search boxes and ⌘K.
+  const models = localModels;
+  const values = new ValueVectors({ shell, dataDir: DATA_DIR, embed: (t) => models.embedForSearch(t) });
+  const smartSearch = searchRpc({
+    pg: db,
+    values: shell.available ? values : null,
+    embed: shell.available ? (t) => models.embedForSearch(t) : null,
+    generate: shell.available ? (p, s, o) => models.generateForSearch(p, s, o) : null,
+    directorySearch: dir.rpc.get("climbos_directory_search"),
+    log: (m) => process.stderr.write(`[search] ${m}\n`),
+  });
+  if (shell.available) {
+    const background = new ValueVectors({ shell, dataDir: DATA_DIR, embed: (t) => models.embedValues(t) });
+    const titles = directoryTitles(dir, DATA_DIR);
+    valueIndexer = new ValueIndexer(
+      background,
+      {
+        ...titles,
+        small: async () => {
+          const q = async (sql: string) => (await pg!.db.query<{ v: string }>(sql)).rows.map((r) => r.v);
+          return {
+            title: await q("select distinct role as v from public.contacts where role is not null and length(role) between 2 and 120 limit 200000"),
+            signal: await q("select distinct title as v from public.company_signals limit 200000"),
+            tender: await q("select distinct title as v from public.tenders limit 200000"),
+          };
+        },
+      },
+      { canRun: async () => !(await models.pausedBecause()) && (await models.switches()).search && (await models.models()).has.embed, log: (m) => process.stderr.write(`[search] ${m}\n`) },
+    );
+    valueIndexer.start();
+  }
   const localData = data;
   server = await startupStep("starting_local_server", MINUTE, () => startLocalServer({
     pg: db,
@@ -803,7 +880,7 @@ async function start(): Promise<void> {
     startupStatus: () => launch.detail ?? "Starting",
     localApi,
     // Admin › Data's calls, and its wrapper round the Directory's erase (an erasure reaches every layer and is logged).
-    rpcOverrides: new Map([...dir.rpc, ...localData.rpc, ...topicsRpc(db)]),
+    rpcOverrides: new Map([...dir.rpc, ...localData.rpc, ...topicsRpc(db), ...smartSearch]),
   }));
 
   process.stderr.write(`[engine] local server at ${server.baseUrl}\n`);
@@ -920,6 +997,7 @@ async function shutdown(code: number): Promise<void> {
   await lan?.stop().catch(() => {});
   await jobs?.stop().catch(() => {});
   closeWorker?.();
+  valueIndexer?.stop();
   localCompute?.stop();
   data?.close();
   await directory?.close().catch(() => {});

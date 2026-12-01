@@ -1,0 +1,72 @@
+{
+  "slug": "cybozu-co-jp",
+  "name": "サイボウズ (Cybozu)",
+  "domain": "cybozu.co.jp",
+  "industry": "software",
+  "lang": ["ja", "en"],
+  "sells": [
+    "ai no-code business improvement platform (kintone)",
+    "groupware for small businesses (cybozu office)",
+    "groupware for mid-sized and large organizations (garoon)",
+    "team email management software (mailwise)",
+    "community development through dx and sports"
+  ],
+  "sellsTo": {
+    "customerTypes": [
+      "small and medium-sized businesses",
+      "mid-sized and large organizations",
+      "local governments",
+      "nonprofits"
+    ],
+    "industries": [
+      "public_sector",
+      "healthcare",
+      "logistics_transport",
+      "energy_utilities",
+      "agriculture_food",
+      "construction_property",
+      "media_entertainment",
+      "education",
+      "nonprofit"
+    ],
+    "audience": "b2b",
+    "sizes": ["small", "mid_market", "enterprise", "public_bodies"]
+  },
+  "businessModel": "saas",
+  "locations": [
+    "Tokyo, Japan",
+    "Sapporo, Japan",
+    "Sendai, Japan",
+    "Nagoya, Japan",
+    "Osaka, Japan",
+    "Matsuyama, Japan",
+    "Hiroshima, Japan",
+    "Fukuoka, Japan",
+    "Naha, Japan",
+    "San Francisco, United States",
+    "Shanghai, China",
+    "Shenzhen, China",
+    "Chengdu, China",
+    "Taipei, Taiwan",
+    "Ho Chi Minh City, Vietnam",
+    "Bangkok, Thailand",
+    "Kuala Lumpur, Malaysia",
+    "Sydney, Australia"
+  ],
+  "markets": ["Japan", "United States", "Greater China", "Asia-Pacific"],
+  "certifications": ["SOC 1 Type 2"],
+  "evidence": {
+    "industry": "サイボウズは、kintoneなどのソフトウェアとまちづくりの2事業を展開するIT企業です。",
+    "lang": "英語版Webサイト（English）",
+    "sells": "AI×ノーコードの業務改善プラットフォーム",
+    "customerTypes": "中小企業向けかんたんらくらくグループウェア",
+    "industries": "埼玉県庁、全庁の情報共有基盤として全職員13,000人でkintoneを活用",
+    "audience": "業種や規模を問わず多くの企業やチームの皆様に、「kintone」「サイボウズ Office」「Garoon」「メールワイズ」の4製品をご利用いただいています。",
+    "sizes": "中堅・大規模向け実績豊富な",
+    "businessModel": "2011年にクラウド事業を開始し",
+    "locations": "国内（9拠点）： 東京、札幌、仙台、名古屋、大阪、松山、広島、福岡、那覇",
+    "markets": "米国、中華圏、APACを中心に、地域ごとの市場やパートナーと向き合いながら、kintoneを世界へ広げています。",
+    "certifications": "内部統制を評価するSOC1 Type2保証報告書を受領"
+  },
+  "notes": "HQ Tokyo (Nihonbashi); page lists 9 domestic + 9 overseas offices, all included (over the ~12 cap). Industries come from named customer cases in the 2026 news list (Saitama Prefecture, Kitakyushu hospital, Seibu/Keikyu railways, Okinawa/Hokuriku Electric, JA Zen-Noh, construction firm, Nikkei BP, a kindergarten) plus nonprofit licences. 'Japan' market inferred from domestic offices/partner network. SOC 1 Type 2 is an assurance report, not a certificate. Also runs a pro basketball team (Ehime Orange Vikings)."
+}

@@ -1,0 +1,38 @@
+{
+  "slug": "schloss-elmau-de",
+  "name": "Schloss Elmau",
+  "domain": "schloss-elmau.de",
+  "industry": "hospitality",
+  "lang": ["de", "en", "zh"],
+  "sells": [
+    "luxury hotel stays",
+    "spa and wellness treatments",
+    "yoga and longevity retreats",
+    "fine dining restaurants",
+    "concerts and cultural events",
+    "sports and family programmes",
+    "meetings, incentives, conferences and events"
+  ],
+  "sellsTo": {
+    "customerTypes": ["families", "adults", "kids and teens"],
+    "industries": [],
+    "audience": "both",
+    "sizes": ["consumers"]
+  },
+  "businessModel": "hospitality_venue",
+  "locations": ["Elmau, Germany"],
+  "markets": [],
+  "certifications": ["The Leading Hotels of the World"],
+  "evidence": {
+    "industry": "5* Luxury Spa Retreat & Hideaway in den Bayerischen Alpen.",
+    "lang": "hreflang=x-default,de-DE,en-US,zh-CN",
+    "sells": "Sechs Adults-Only und Family-Friendly Spas mit neun Pools.",
+    "customerTypes": "Entspannte und spannende Ferien mit und von der Familie.",
+    "audience": "exklusive Meetings, Incentives, Konferenzen und Events mit höchsten Ansprüchen.",
+    "sizes": "Entspannte und spannende Ferien mit und von der Familie.",
+    "businessModel": "Zwei Hotels. Ein Resort.",
+    "locations": "82493 Elmau",
+    "certifications": "Mitglied der Leading Hotels of the World"
+  },
+  "notes": "Two hotels (Retreat, Hideaway) on one site. Mainly B2C leisure guests; 'both' because a MICE offer (meetings, incentives, conferences) is stated. Leading Hotels of the World membership counted as a membership-with-standards; Michelin stars treated as awards. Sister properties (Kuzikus, Namibia; Orania.Berlin) under 'Visit our family' not listed as own locations."
+}

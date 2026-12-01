@@ -123,7 +123,7 @@ where people > 0 or v_name is not null`;
    * own, so memory stays within the cap at any size (the aggregates per
    * company hold text and don't spill well).
    */
-  async build(c: DuckDBConnection, people: string, changes: string, alias: string, peopleCount = 0): Promise<number> {
+  async build(c: DuckDBConnection, people: string, changes: string, alias: string, peopleCount = 0, perBucket = 1_500_000): Promise<number> {
     const version = this.manifest.version + 1;
     const rel = `v${version}`;
     const out = join(this.root, rel);
@@ -131,7 +131,7 @@ where people > 0 or v_name is not null`;
     rmSync(out, { recursive: true, force: true });
     rmSync(split, { recursive: true, force: true });
     mkdirSync(out, { recursive: true });
-    const buckets = Math.max(1, Math.ceil(peopleCount / 1_500_000));
+    const buckets = Math.max(1, Math.ceil(peopleCount / perBucket));
     // The rows (people and change rows) once, as buildSql's input, split by key.
     const marker = "__ROWS__";
     const sql = CompanyStore.buildSql(people, changes, alias, null, marker);
@@ -158,19 +158,36 @@ where people > 0 or v_name is not null`;
     return n!.n;
   }
 
-  /** Recomputes only the companies with these keys (a table with column key) into a delta file. */
-  async update(c: DuckDBConnection, people: string, changes: string, alias: string, keys: string): Promise<number> {
+  /**
+   * Recomputes only the companies with these keys (a table with column key) into a delta file: in batches of keys by
+   * hash when `people` holds more than `perBucket` rows (a batch of 20,000 merges touched 800,000 people at 40,000
+   * companies, out of memory at 488 MB in one go), each batch built once.
+   */
+  async update(c: DuckDBConnection, people: string, changes: string, alias: string, keys: string, perBucket = 1_500_000): Promise<number> {
     if (!this.manifest.base) return 0;
     const seq = this.manifest.delta_seq;
     const rel = join("delta", `d${String(seq).padStart(6, "0")}.parquet`);
     const out = join(this.root, rel);
-    // Keys that end up with nobody (and no edits) are deleted; keys merged into another go too.
-    await c.run(`copy (
-        select *, false as deleted, ${seq} as seq from (${CompanyStore.buildSql(people, changes, alias, keys)})
-        union all by name
-        select k.key, true as deleted, ${seq} as seq from ${keys} k
-        anti join (${CompanyStore.buildSql(people, changes, alias, keys)}) b on b.key = k.key
-      ) to ${lit(`${out}.tmp`)} (format parquet, compression zstd)`);
+    const [rowsIn] = await rows<{ n: number }>(c, `select count(*) as n from ${people}`);
+    const buckets = Math.max(1, Math.ceil(rowsIn!.n / perBucket));
+    const parts: string[] = [];
+    try {
+      for (let b = 0; b < buckets; b++) {
+        const part = `${out}.part-${b}`;
+        const k = buckets === 1 ? keys : `(select key from ${keys} where hash(key) % ${buckets} = ${b})`;
+        await c.run(`copy (select *, false as deleted, ${seq} as seq from (${CompanyStore.buildSql(people, changes, alias, k)})) to ${lit(part)} (format parquet, compression zstd)`);
+        parts.push(part);
+      }
+      const built = `read_parquet([${parts.map(lit).join(", ")}])`;
+      // Keys that end up with nobody (and no edits) are deleted; keys merged into another go too.
+      await c.run(`copy (
+          select * from ${built}
+          union all by name
+          select k.key, true as deleted, ${seq} as seq from ${keys} k anti join ${built} b on b.key = k.key
+        ) to ${lit(`${out}.tmp`)} (format parquet, compression zstd)`);
+    } finally {
+      for (const p of parts) rmSync(p, { force: true });
+    }
     renameSync(`${out}.tmp`, out);
     const [n] = await rows<{ n: number }>(c, `select count(*) as n from read_parquet(${lit(out)})`);
     if (!n!.n) {

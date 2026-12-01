@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://www.manufactum.de/",
+    "finalUrl": "https://www.manufactum.de/",
+    "kind": "home",
+    "file": "../../companies/manufactum-de/pages/01-home.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.manufactum.de/ueber-manufactum-c199340/",
+    "finalUrl": "https://www.manufactum.de/ueber-manufactum-c199340/",
+    "kind": "other",
+    "file": "../../companies/manufactum-de/pages/02-page.html.gz",
+    "recorded": "existing"
+  }
+]

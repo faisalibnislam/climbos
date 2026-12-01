@@ -135,7 +135,8 @@ export function cleanTitle(raw: string): CleanTitle {
  * (apps/mac/src/engine/directory/taxonomy.ts, from TITLE_RULE_SQL()).
  */
 export type TitleRule<T extends string> = { value: T; any: string[]; none?: string[] };
-const wordsRe = (words: readonly string[]) => `(^|[^a-z])(${words.join("|")})([^a-z]|$)`;
+// Word edges are any non-letter: an accented letter belongs to the word ("président" is not "pr", public relations).
+const wordsRe = (words: readonly string[]) => `(^|[^\\p{L}])(${words.join("|")})([^\\p{L}]|$)`;
 
 /** Titles of people who work for a partner, not partners of the firm. */
 const NOT_A_PARTNER = [
@@ -250,7 +251,7 @@ export const DEPARTMENT_RULES: TitleRule<Department>[] = [
 const compiled = new Map<readonly string[], RegExp>();
 const test = (words: readonly string[], t: string) => {
   let re = compiled.get(words);
-  if (!re) compiled.set(words, (re = new RegExp(wordsRe(words))));
+  if (!re) compiled.set(words, (re = new RegExp(wordsRe(words), "u")));
   return re.test(t);
 };
 function firstRule<T extends string>(rules: TitleRule<T>[], title: string): T | null {

@@ -4,6 +4,7 @@ import type { DuckDBConnection } from "./duck";
 import { lit, partitionBudgetSql, rows } from "./duck";
 import { dirBytes } from "./store";
 import { dirHost } from "./host";
+import { BLOCKED_LIST_SQL, COMPANY_VALUE_KEY_SQL, type OverlaySql } from "./ai-clean/overlay";
 
 // The search table (docs/Plan.md 10.17, "searches across the whole database
 // in a few seconds"): one narrow row per visible person with everything
@@ -48,26 +49,46 @@ export const SEARCH_COLUMNS = [
 ] as const;
 const COLS = SEARCH_COLUMNS.join(", ");
 
-/** The search rows of `people` (people columns), with company facts from `companies`. */
-export function searchRowsSql(people: string, companies: string | null): string {
+/**
+ * The search rows of `people` (people columns), with company facts from `companies`. With `clean` (the AI clean-up's
+ * applied suggestions, ai-clean/overlay.ts) a cleaned title's seniority and department, a cleaned place, a company name's
+ * group name and a cleaned industry replace what the rules worked out; the merged records themselves never change. A
+ * cleaned place in a blocked region hides the person (it never shows anyone the import blocked).
+ */
+export function searchRowsSql(people: string, companies: string | null, clean: OverlaySql | null = null): string {
+  const t = clean?.title ?? null;
+  const cn = clean?.company ?? null;
+  const pl = clean?.place ?? null;
+  const ind = clean?.industry ?? null;
+  // A place with a street was cleaned under a hash of its key (ai-clean/job.ts streetKey()): only those rows compute it.
+  const place = (col: "city" | "state" | "country") => (pl ? `case when op.key is not null then op.${col} when oh.key is not null then oh.${col} else p.${col} end` : `p.${col}`);
+  const company = cn ? "coalesce(oc.name, p.company_name)" : "p.company_name";
   return `(
-  select p.id, p.full_name, p.title, p.company_name, p.company_domain, p.city, p.state, p.country, p.email, p.email_domain, p.email_status,
+  select p.id, p.full_name, p.title, ${company} as company_name, p.company_domain, ${place("city")} as city, ${place("state")} as state, ${place("country")} as country,
+    p.email, p.email_domain, p.email_status,
     p.phone is not null as has_phone, p.linkedin_url, len(p.dataset_ids) as sources, p.updated_at,
-    seniority_of(p.title) as seniority, department_of(p.title) as department,
+    ${t ? "coalesce(ot.seniority, seniority_of(p.title))" : "seniority_of(p.title)"} as seniority, ${t ? "coalesce(ot.department, department_of(p.title))" : "department_of(p.title)"} as department,
     coalesce(email_class(p.email, p.company_domain, p.company_name), case when p.other_emails is not null then 'role' end) as email_class,
     coalesce(list_bool_or(list_transform(p.emails, e -> e.kind = 'work')), email_class(p.email, p.company_domain, p.company_name) = 'work', false) as has_work_email,
     technologies_of(p.extra) as technologies,
     ${companies ? "co.industry, co.employees_n, co.revenue_n, co.founded_y" : "null::varchar as industry, null::bigint as employees_n, null::bigint as revenue_n, null::integer as founded_y"},
-    ${words("p.full_name")} as kn, ${words("p.title")} as kt, ${words("p.company_name")} as kc
+    ${words("p.full_name")} as kn, ${words("p.title")} as kt, ${words(company)} as kc
   from ${people} p
-  ${companies ? `left join (select key, industry_std(industry) as industry, employees_num(employees) as employees_n, revenue_num(revenue) as revenue_n, founded_year(founded) as founded_y from ${companies}) co on co.key = 'd:' || p.company_domain` : ""}
-  where not p.region_blocked and p.email_status <> 'invalid'
+  ${companies ? `left join (select c.key, ${ind ? "coalesce(oi.industry, industry_std(c.industry))" : "industry_std(c.industry)"} as industry, employees_num(c.employees) as employees_n, revenue_num(c.revenue) as revenue_n, founded_year(c.founded) as founded_y
+    from ${companies} c ${ind ? `left join ${ind} oi on oi.key = aic_key(c.industry)` : ""}) co on co.key = 'd:' || p.company_domain` : ""}
+  ${t ? `left join ${t} ot on ot.key = aic_key(p.title)` : ""}
+  ${cn ? `left join ${cn} oc on oc.key = ${COMPANY_VALUE_KEY_SQL("p")}` : ""}
+  ${pl ? `left join ${pl} op on op.key = aic_place_key(p.city, p.state, p.country)` : ""}
+  ${pl ? `left join (select * from ${pl} where starts_with(key, 'h:')) oh on oh.key = case when regexp_matches(coalesce(p.city, '') || coalesce(p.state, ''), '[0-9]') then 'h:' || sha256(aic_place_key(p.city, p.state, p.country)) end` : ""}
+  where not p.region_blocked and p.email_status <> 'invalid'${pl ? ` and (coalesce(op.country, oh.country) is null or not list_contains(${BLOCKED_LIST_SQL}, coalesce(op.country, oh.country)))` : ""}
 )`;
 }
 
 export class SearchTable {
   manifest: Manifest;
   private file: string;
+  /** The AI clean-up's applied suggestions, joined when rows are built (ai-clean/overlay.ts). */
+  overlay: (() => OverlaySql | null) | null = null;
 
   constructor(readonly root: string) {
     mkdirSync(join(root, "delta"), { recursive: true });
@@ -149,9 +170,15 @@ export class SearchTable {
     mkdirSync(out, { recursive: true });
     await c.run(partitionBudgetSql(16));
     await run(
-      `copy (select ${COLS}, coalesce(country, 'none') as part from ${searchRowsSql(people, companies)})
+      `copy (select ${COLS}, coalesce(country, 'none') as part from ${searchRowsSql(people, companies, this.overlay?.() ?? null)})
        to ${lit(join(out, "rows"))} (format parquet, compression zstd, partition_by (part), row_group_size 50000)`,
     );
+    // Nobody to show (everyone region-blocked or invalid): an empty file, so the rows can still be read.
+    const rowsDir = join(out, "rows");
+    if (!existsSync(rowsDir) || !(readdirSync(rowsDir, { recursive: true }) as string[]).some((f) => f.endsWith(".parquet"))) {
+      mkdirSync(join(rowsDir, "part=none"), { recursive: true });
+      await c.run(`copy (select ${COLS} from ${searchRowsSql(people, companies)} where false) to ${lit(join(rowsDir, "part=none", "empty.parquet"))} (format parquet)`);
+    }
     const [{ n }] = (await rows<{ n: number }>(c, `select count(*) as n from read_parquet(${lit(join(out, "rows", "**", "*.parquet"))})`)) as [{ n: number }];
     const sampleRows = Math.min(3_000_000, Math.max(50_000, Math.ceil(n * 0.01)));
     let sample = 0;
@@ -183,12 +210,15 @@ export class SearchTable {
     const seq = this.manifest.delta_seq;
     const rel = join("delta", `d${String(seq).padStart(6, "0")}.parquet`);
     const file = join(this.root, rel);
+    // The rows first: a person no longer visible (blocked, invalid, or hidden by a cleaned place) is marked deleted.
+    await c.run(`create or replace temp table st_rows as select ${COLS}, false as deleted, ${seq} as seq
+      from ${searchRowsSql(`(select * from ${people} where id in (select id from ${ids}))`, companies, this.overlay?.() ?? null)}`);
     await c.run(`copy (
-        select ${COLS}, false as deleted, ${seq} as seq from ${searchRowsSql(`(select * from ${people} where id in (select id from ${ids}))`, companies)}
+        select * from st_rows
         union all by name
-        select i.id, true as deleted, ${seq} as seq from (select distinct id from ${ids}) i
-        anti join (select id from ${people} where id in (select id from ${ids}) and not region_blocked and email_status <> 'invalid') v on v.id = i.id
+        select i.id, true as deleted, ${seq} as seq from (select distinct id from ${ids}) i anti join st_rows v on v.id = i.id
       ) to ${lit(`${file}.tmp`)} (format parquet, compression zstd)`);
+    await c.run("drop table if exists st_rows");
     renameSync(`${file}.tmp`, file);
     const [{ n }] = (await rows<{ n: number }>(c, `select count(*) as n from read_parquet(${lit(file)})`)) as [{ n: number }];
     if (!n) {

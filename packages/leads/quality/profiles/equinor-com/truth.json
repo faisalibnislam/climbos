@@ -1,0 +1,49 @@
+{
+  "slug": "equinor-com",
+  "name": "Equinor",
+  "domain": "equinor.com",
+  "industry": "energy",
+  "lang": [
+    "en",
+    "no"
+  ],
+  "sells": [
+    "oil",
+    "natural gas",
+    "power",
+    "energy trading",
+    "methanol"
+  ],
+  "sellsTo": {
+    "customerTypes": [
+      "energy companies"
+    ],
+    "industries": [
+      "energy_utilities"
+    ],
+    "audience": "b2b",
+    "sizes": []
+  },
+  "businessModel": "other",
+  "locations": [
+    "Stavanger, Norway"
+  ],
+  "markets": [
+    "Europe",
+    "Germany",
+    "United States"
+  ],
+  "certifications": [],
+  "evidence": {
+    "industry": "We are an international energy company headquartered in Norway",
+    "lang": "hreflang=en-GB,nb-NO,x-default",
+    "sells": "we combine a strong oil and gas business with a growing power business, supported by trading and market expertise",
+    "customerTypes": "Equinor will supply natural gas to the German energy company VNG until the end of 2044.",
+    "industries": "Equinor will supply natural gas to the German energy company VNG until the end of 2044.",
+    "audience": "Equinor and Eneco sign five-year gas agreement with verified emissions data",
+    "businessModel": "We aim to grow across oil, gas, power and trading",
+    "locations": "Headquarters: Equinor ASA +47 51 99 00 00 Forusbeen 50, 4035 Stavanger, Norway",
+    "markets": "Expanding Troll: more gas to Europe"
+  },
+  "notes": "Integrated energy producer; no businessModel option fits, so \"other\". Offices in 20+ countries not named; operated fields (Bacalhau in Brazil, Troll, Johan Castberg etc.) not listed as locations. Markets: gas supply agreements for Germany, \"more gas to Europe\", \"US power market\". Norwegian version is hreflang nb-NO (switcher shows \"Norwegian no\")."
+}

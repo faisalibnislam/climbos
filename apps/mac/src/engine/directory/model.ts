@@ -163,8 +163,11 @@ create or replace macro email_name_fit(e, first, last) as
   (case when name_part(coalesce(last, '')) <> '' and contains(regexp_replace(split_part(e, '@', 1), '[^a-z]', '', 'g'), name_part(last)) then 0.6 else 0 end)
   + (case when name_part(coalesce(first, '')) <> '' and contains(regexp_replace(split_part(e, '@', 1), '[^a-z]', '', 'g'), name_part(first)) then 0.4
           when name_part(coalesce(first, '')) <> '' and starts_with(split_part(e, '@', 1), left(name_part(first), 1)) then 0.1 else 0 end);
--- Distinct values of a list, first occurrence first (list_distinct doesn't keep the order).
-create or replace macro list_ordered_distinct(l) as list_filter(l, (x, i) -> x is not null and list_position(l, x) = i);
+-- Distinct values of a list, first occurrence first (list_distinct doesn't keep the order): sorted by value and place, the
+-- first of each run kept, back in place order. No lambda reads the list itself (that copied it for every entry: 10,000 rows
+-- of one person took 5 GB).
+create or replace macro lod_runs(s) as list_transform(list_filter(list_zip(s, list_prepend(null, s)[1:len(s)]), p -> p[2] is null or p[1].x is distinct from p[2].x), p -> {'i': p[1].i, 'x': p[1].x});
+create or replace macro list_ordered_distinct(l) as list_transform(list_sort(lod_runs(list_sort(list_filter(list_transform(l, (x, i) -> {'x': x, 'i': i}), y -> y.x is not null)))), y -> y.x);
 create or replace macro trust_of(s) as case s ${cases} else (case when starts_with(s, 'email:') then ${Math.round(all.from_email ?? 20)} when starts_with(s, 'ds:') then ${Math.round(all.dataset ?? 50)} else ${OTHER_TRUST} end) end;
 -- Free and consumer mail providers (public.is_free_mail()): their domain is never a company's.
 create or replace macro free_mail_domain(d) as list_contains([${freeMail.length ? freeMail.map(lit).join(", ") : "''"}], d);
@@ -272,9 +275,12 @@ from (
     from (
       select g.*, case when len(extras) is null or len(extras) = 0 then '{}' when len(extras) = 1 then extras[1]
           else list_reduce(extras, (a, x) -> json_merge_patch(x, a)::varchar) end as extra_all,
-        -- Every address once, the best-sourced first.
-        list_filter(em_sorted, (x, i) -> list_position(list_transform(em_sorted, y -> y.email), x.email) = i) as em
-      from (
+        -- Every address once, the best-sourced first: sorted by address, each one's best entry starts its run, found by pairing
+        -- each entry with the one before (the old way built a list of every address for each address: 10 addresses on 10,000 rows
+        -- each took 29 s; no lambda reads the list itself either, see list_ordered_distinct).
+        list_sort(list_transform(list_filter(list_zip(em_by, list_prepend(null, em_by)[1:len(em_by)]), p -> p[2] is null or p[1].email is distinct from p[2].email),
+          p -> {'r': p[1].r, 'email': p[1].email, 'source': p[1].source}), 'DESC', 'NULLS LAST') as em
+      from (select *, list_sort(list_transform(em_sorted, y -> {'email': y.email, 'r': y.r, 'source': y.source}), 'DESC', 'NULLS LAST') as em_by from (
         select g,
           coalesce(min(id) filter (where src = 'record'), min(id) filter (where src = 'row')) as old_id,
           min(sk) filter (where src <> 'record') as first_row,
@@ -298,7 +304,7 @@ from (
           ${extra.map(([e, n]) => `, ${e} as ${n}`).join("")}
         from ${input}
         group by g
-      ) g
+      )) g
     ) e
   ) m
 )))`;
@@ -324,7 +330,7 @@ export function recordCandidates(relation: string, gExpr = "'i:' || id"): string
  */
 export const DIRECTORY_JOB_KINDS_SQL = `
 alter table public.directory_jobs drop constraint if exists directory_jobs_kind_check;
-alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete', 'directory_rebuild', 'directory_company_import', 'directory_bulk_decide') or kind ~ '^data_[a-z_]{1,40}$');
+alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete', 'directory_rebuild', 'directory_company_import', 'directory_bulk_decide', 'directory_ai_clean') or kind ~ '^data_[a-z_]{1,40}$');
 `;
 
 export const MODEL_SQL = `

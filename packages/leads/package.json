@@ -10,6 +10,7 @@
     "./outreach": "./src/outreach.ts",
     "./directory": "./src/directory.ts",
     "./clean": "./src/clean/index.ts",
+    "./directory-clean": "./src/directory-clean/index.ts",
     "./form-d-options": "./src/form-d-options.ts",
     "./score": "./src/score.ts",
     "./intent": "./src/intent/index.ts",
@@ -19,8 +20,11 @@
     "./intel-sources": "./src/intel-sources/index.ts",
     "./site": "./src/site/index.ts",
     "./topics": "./src/topics/index.ts",
+    "./search": "./src/search/index.ts",
     "./infra": "./src/infra.ts",
-    "./manual-run": "./src/manual-run.ts"
+    "./manual-run": "./src/manual-run.ts",
+    "./profile": "./src/profile/index.ts",
+    "./profile-types": "./src/profile/types.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

@@ -1,0 +1,44 @@
+[
+  {
+    "url": "https://toybox.org.uk/",
+    "finalUrl": "https://toybox.org.uk/",
+    "kind": "home",
+    "file": "../../companies/toybox-org-uk/pages/01-home.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://toybox.org.uk/about/leadership",
+    "finalUrl": "https://toybox.org.uk/about/leadership",
+    "kind": "team",
+    "file": "../../companies/toybox-org-uk/pages/02-team.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://toybox.org.uk/about/trustees",
+    "finalUrl": "https://toybox.org.uk/about/trustees",
+    "kind": "about",
+    "file": "../../companies/toybox-org-uk/pages/03-about.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://toybox.org.uk/news",
+    "finalUrl": "https://toybox.org.uk/news",
+    "kind": "other",
+    "file": "../../companies/toybox-org-uk/pages/04-news.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://toybox.org.uk/our-work",
+    "finalUrl": "https://toybox.org.uk/our-work",
+    "kind": "services",
+    "file": "pages/01-services.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://toybox.org.uk/contact",
+    "finalUrl": "https://toybox.org.uk/contact",
+    "kind": "contact",
+    "file": "pages/02-contact.html.gz",
+    "recorded": "2026-12-01"
+  }
+]

@@ -71,9 +71,9 @@ export function LiveDirectoryJob({
           router.refresh();
         }
       }),
-    [id, router],
+    [id, router, onEnd],
   );
-  const progress = (row?.progress ?? initial) as JobProgressInfo;
+  const progress = (row?.progress ?? initial) as JobProgressInfo & { paused?: string | null; slow?: string | null };
   const status = row?.status ?? "running";
   if (status === "done" || status === "failed") return null;
   return (
@@ -84,6 +84,8 @@ export function LiveDirectoryJob({
         stages={stages}
         job={{ state: "waiting", status, retrying: false, progress: progress.stage ? progress : null, startedAt: row?.started_at ? Date.parse(row.started_at) : undefined }}
       />
+      {/* Why it waits, or what is slow (the AI clean-up says so). */}
+      {progress.paused ? <p className="mt-1 text-meta text-amber">Paused: {progress.paused}</p> : progress.slow ? <p className="mt-1 text-meta text-fg-2">{progress.slow}</p> : null}
     </div>
   );
 }

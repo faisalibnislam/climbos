@@ -7,7 +7,7 @@ import type { Entity, LocalModels, ModelTier } from "../src/models";
 // LocalModels over the climbos-models CLI (apps/mac/src-tauri/src/bin), the
 // same Rust code the app's shell runs, for the quality gate.
 
-export type CliModels = LocalModels & { status(): Promise<Record<string, unknown>>; close(): void; calls: Record<string, { n: number; ms: number }> };
+export type CliModels = LocalModels & { status(): Promise<Record<string, unknown>>; close(): void; calls: Record<string, { n: number; ms: number }>; request<T>(command: string, params: unknown): Promise<T>; pid: number | undefined };
 
 /** The file `<root>/<name>/<sha256>/<file>`, whichever sha folder holds it. */
 export function modelFile(root: string, name: string, file: string): string | null {
@@ -18,9 +18,18 @@ export function modelFile(root: string, name: string, file: string): string | nu
 }
 
 export function cliModels(bin: string, root: string, tier: ModelTier, env: Record<string, string> = {}): CliModels {
+  const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
   const child: ChildProcessWithoutNullStreams = spawn(bin, [], { env: { ...process.env, ...env, CLIMBOS_MODELS_TIER: tier }, stdio: ["pipe", "pipe", "pipe"] });
   child.stderr.on("data", () => undefined);
-  const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+  // A CLI that dies (a missing library, a crash) fails every call instead of leaving them waiting.
+  child.on("exit", (code, sig) => {
+    for (const p of pending.values()) p.reject(new Error(`climbos-models exited (${code ?? sig})`));
+    pending.clear();
+  });
+  child.on("error", (e) => {
+    for (const p of pending.values()) p.reject(e);
+    pending.clear();
+  });
   let next = 1;
   createInterface({ input: child.stdout }).on("line", (line) => {
     const msg = JSON.parse(line) as { id?: number; result?: unknown; error?: string };
@@ -49,7 +58,8 @@ export function cliModels(bin: string, root: string, tier: ModelTier, env: Recor
   };
   const e5 = { onnx: modelFile(root, "e5-small", "model.onnx"), tokenizer: modelFile(root, "e5-small", "tokenizer.json") };
   const gl = { onnx: modelFile(root, "gliner-multi", "model.onnx"), tokenizer: modelFile(root, "gliner-multi", "tokenizer.json") };
-  const llmName = tier === "24gb" ? "qwen3-4b" : tier === "16gb" ? "qwen3-1.7b" : null;
+  // CLIMBOS_GATE_LLM=<manifest name> tries another language model (the AI features' bigger ones) in the same steps.
+  const llmName = env.CLIMBOS_GATE_LLM ?? process.env.CLIMBOS_GATE_LLM ?? (tier === "24gb" || tier === "32gb" ? "qwen3-4b" : tier === "16gb" ? "qwen3-1.7b" : null);
   const gguf = llmName ? modelFile(root, llmName, "model.gguf") : null;
   return {
     has: { embed: Boolean(e5.onnx && e5.tokenizer), entities: Boolean(gl.onnx && gl.tokenizer), llm: Boolean(gguf) },
@@ -74,6 +84,8 @@ export function cliModels(bin: string, root: string, tier: ModelTier, env: Recor
       }
     },
     status: () => ask("models.status", {}),
+    request: (command, params) => ask(command, params),
+    pid: child.pid,
     close: () => child.stdin.end(),
   };
 }

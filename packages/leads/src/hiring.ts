@@ -60,7 +60,7 @@ export type HiringSummary = {
 };
 
 /** One open role. `text` is a short plain-text excerpt of the description, when the feed has one (never stored). */
-export type Job = { title: string; department: string | null; location: string | null; text?: string | null };
+export type Job = { title: string; department: string | null; location: string | null; text?: string | null; /** The post's own page, when the feed gives one (feat/ai-profiles cites it). */ url?: string | null };
 
 export const PROVIDER_LABEL: Record<AtsProvider, string> = {
   greenhouse: "Greenhouse",
@@ -212,6 +212,8 @@ const decodeEntities = (s: string) =>
   });
 
 const withText = (text: string | null): { text?: string } => (text ? { text } : {});
+/** The post's own page, when it is an http(s) link. */
+const withUrl = (v: unknown): { url?: string } => (typeof v === "string" && /^https?:\/\//i.test(v.trim()) ? { url: v.trim().slice(0, 500) } : {});
 
 /** Plain text from a description (HTML, possibly entity-escaped), capped. */
 export function plainText(v: unknown, max = 1500): string | null {
@@ -238,7 +240,7 @@ export function parseGreenhouse(jobsBody: unknown, departmentsBody?: unknown): J
       const title = str(r.title);
       if (!title) return null;
       const dept = typeof r.id === "number" ? (deptOf.get(r.id) ?? null) : null;
-      return { title, department: dept && dept !== "No Department" ? dept : null, location: str(rec(r.location).name), ...withText(plainText(r.content)) };
+      return { title, department: dept && dept !== "No Department" ? dept : null, location: str(rec(r.location).name), ...withText(plainText(r.content)), ...withUrl(r.absolute_url) };
     })
     .filter((j): j is Job => !!j);
 }
@@ -250,7 +252,7 @@ export function parseLever(body: unknown): Job[] {
       const r = rec(p);
       const c = rec(r.categories);
       const title = str(r.text);
-      return title ? { title, department: str(c.department) ?? str(c.team), location: str(c.location), ...withText(plainText(r.descriptionPlain)) } : null;
+      return title ? { title, department: str(c.department) ?? str(c.team), location: str(c.location), ...withText(plainText(r.descriptionPlain)), ...withUrl(r.hostedUrl) } : null;
     })
     .filter((j): j is Job => !!j);
 }
@@ -262,7 +264,7 @@ export function parseAshby(body: unknown): Job[] {
       const r = rec(p);
       if (r.isListed === false) return null;
       const title = str(r.title);
-      return title ? { title, department: str(r.department) ?? str(r.team), location: str(r.location), ...withText(plainText(r.descriptionPlain)) } : null;
+      return title ? { title, department: str(r.department) ?? str(r.team), location: str(r.location), ...withText(plainText(r.descriptionPlain)), ...withUrl(r.jobUrl) } : null;
     })
     .filter((j): j is Job => !!j);
 }
@@ -274,7 +276,7 @@ export function parseWorkable(body: unknown): Job[] {
       const r = rec(p);
       const title = str(r.title);
       const place = [str(r.city), str(r.state), str(r.country)].filter(Boolean).join(", ") || (r.telecommuting === true ? "Remote" : null);
-      return title ? { title, department: str(r.department), location: place } : null;
+      return title ? { title, department: str(r.department), location: place, ...withUrl(r.url ?? r.shortlink) } : null;
     })
     .filter((j): j is Job => !!j);
 }
@@ -302,7 +304,7 @@ export function parseRecruitee(body: unknown): Job[] {
       if (r.status !== undefined && r.status !== "published") return null;
       const title = str(r.title) ?? str(r.sharing_title);
       const place = str(r.location) ?? ([str(r.city), str(r.country)].filter(Boolean).join(", ") || (r.remote === true ? "Remote" : null));
-      return title ? { title, department: str(r.department), location: place, ...withText(plainText(r.description)) } : null;
+      return title ? { title, department: str(r.department), location: place, ...withText(plainText(r.description)), ...withUrl(r.careers_url) } : null;
     })
     .filter((j): j is Job => !!j);
 }
@@ -335,7 +337,7 @@ export function parseTeamtailorRss(xml: string): Job[] {
       const title = str(xmlText(item, "title"));
       const city = str(xmlText(item, "tt:city")) ?? str(xmlText(item, "tt:name"));
       const remote = xmlText(item, "remoteStatus") === "fully" ? "Remote" : null;
-      return title ? { title, department: str(xmlText(item, "tt:department")), location: city ?? remote, text: plainText(xmlText(item, "description")) } : null;
+      return title ? { title, department: str(xmlText(item, "tt:department")), location: city ?? remote, text: plainText(xmlText(item, "description")), ...withUrl(xmlText(item, "link")) } : null;
     })
     .filter((j): j is Job => !!j);
 }
@@ -388,7 +390,7 @@ export function parsePinpoint(body: unknown): Job[] {
       const r = rec(p);
       const title = str(r.title);
       const dept = str(rec(r.department).name) ?? str(rec(rec(r.job).department).name);
-      return title ? { title, department: dept, location: str(rec(r.location).name), ...withText(plainText(r.description)) } : null;
+      return title ? { title, department: dept, location: str(rec(r.location).name), ...withText(plainText(r.description)), ...withUrl(r.url) } : null;
     })
     .filter((j): j is Job => !!j);
 }
@@ -448,7 +450,7 @@ export function parseJobPostingsJsonLd(html: string, now: Date = new Date()): Jo
     if (seen.has(key)) continue;
     seen.add(key);
     const department = str(r.department) ?? str(rec(r.hiringOrganization).department) ?? (typeof r.occupationalCategory === "string" ? str(r.occupationalCategory) : null);
-    jobs.push({ title, department, location, ...withText(plainText(r.description)) });
+    jobs.push({ title, department, location, ...withText(plainText(r.description)), ...withUrl(r.url) });
   }
   return jobs;
 }

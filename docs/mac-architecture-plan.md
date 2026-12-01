@@ -79,6 +79,61 @@ Each stage ships as a normal update (patch or big update per the version rules) 
   50M searches are medians of three on the same directory without the bench's deltas (with two deltas from the incremental rebuild: 514–884 ms); everything else is one bench run. Searches need 1 GB from 20M people (512 MB ran out of memory on keyword searches at 50M); a search past its cap retries with the heavy cap. A 10,000-row import still rewrites the whole people version (22 s at 10M, 344 s at 50M): folding small imports in as deltas is next. The engine (Node + PGlite) is about 1.3 GB of each peak. DuckDB's own buffers stay within the cap; the rest is Parquet buffers per thread and memory macOS hasn't reclaimed yet. Getting the whole app under 2 GB needs stage 3's PGlite move and a lower heavy cap (1 GB) measured at 50M.
   - Size: shell binary 9.6 → 55.4 MB (DuckDB, Tantivy, calamine, SQLite); engine resources 188.8 → 80 MB (no node-api).
 
+#### AI clean-up (branch `feat/directory-ai-clean`, 2026-12-01, not merged)
+
+Owner's decisions (2026-12-01): right after each import, in the background; the import finishes at today's speed with the rules, then a pass improves what they couldn't, with a bar that says what is happening and what is slow, and searches improve as it runs. Sure fixes apply on their own (originals kept, undoable); unsure ones go to a review list. Local AI only, the smallest model that is good enough, never slowing the Mac.
+
+- **What it cleans** (`packages/leads/src/directory-clean/`): (a) job titles to seniority and department, plus a region (EMEA, DACH, a country) taken out of the title; German, French and Spanish levels and areas, German compounds included ("Vertriebsleiterin"); (b) company names: the ways one company is written grouped under its most used name without the legal ending, **only with evidence** (the same domain, or the same city and country for names without a domain) and only when the names agree (the same name without legal ending and noise, one inside the other, or initials); a similar name alone never groups; (c) industry text in other languages or combined ("Software & IT Services") to the climbOS list; messy places (an address in the city column, "Greater Munich Area", a postcode, a country in another language, a state that names the country) to city, region and country; (d) junk and team-inbox rows the import kept: a team inbox with or without a name (info@, kontakt@, ventas@), test and demo names, digits in a name, no letters, repeated letters, no vowels. The import already refuses test addresses, throwaway inboxes and exact placeholder names.
+- **The job** (`directory_ai_clean`, `apps/mac/src/engine/directory/ai-clean/job.ts`, on the Directory's queue through `DIRECTORY_JOB_KINDS_SQL`): queued by every finished import for its dataset (and by Run in Admin › Directory). Phases: collect the **distinct** values the rules left unresolved (DuckDB group-bys over the dataset's people, never per row; titles with no department or a region, places without a country or with an address, industry text not on the list, company names written more than one way per domain or place, and the junk candidates of the whole directory) → rules → apply → e5 / GLiNER on the rest, most-used first, in batches → apply → Qwen on the few most-used values still without an answer (switch, off by default) → apply. Each value's row is its own checkpoint (its stage), so a stopped or interrupted run carries on where it was; Stop keeps what is done. Model batches wait while the Mac is in use (input in the last 5 s, from the shell's idle monitor), on battery below 20% and under memory pressure, and go through the models service's slots (two at a time, one on battery); the bar says "Paused: …" or what is slow.
+- **Cache and provenance** (`public.directory_clean_values`, synced to the team, value-level facts with no personal data): one row per distinct value with the suggestion, `cleaned_by` (rule, e5, gliner, qwen), confidence, the model's pinned version, the pipeline it was worked out with (rules version and the installed models' versions), the status (applied on its own, waiting for review, accepted, rejected, undone), the first dataset, run and batch, rows seen and up to two example company names. A later import reuses every value worked out with at least today's models; a person's decision always stands. A place with a street or house number is stored under a hash of its key with only the cleaned place, never the address. Junk patterns and their decisions are person-level and stay on this Mac (`climbos_local.directory_clean_junk`); the flags are a Parquet file of person ids.
+- **Applying** (`ai-clean/overlay.ts`): the merged records never change. The applied suggestions (auto or accepted, field switched on) are written as small Parquet files per field; the search table joins them when it builds rows (`searchRowsSql`), so seniority, department, industry, place and company name filters see the cleaned values, and only the people whose values changed are refreshed (a delta; a rebuild past 30% of the table). A cleaned place in a blocked region hides the person; it never shows anyone the import blocked. Undo is a status change and the same apply. Junk rows are left out of every search unless **Show flagged rows** is on (Leads › Directory › Contact).
+- **Admin › Directory › AI clean-up** (`apps/web/src/app/admin/directory/ai-cleanup.tsx`, its own section so the duplicates work stays separate): a switch per field (and Qwen) that saves at once; counts per field (fixed automatically, accepted, waiting for review, rows affected) with Undo all; each dataset's last run with Run again and Undo its fixes; the review list (original → suggestion, confidence, method and reason, example companies, rows) with Accept and Reject on chosen values, accept all above a confidence, and Undo of applied values; a live bar per job. Every action is an engine RPC (`climbos_directory_ai_clean_*`), so the desktop bundle runs the page unchanged (no server action to twin).
+- **Shared with smart search:** every e5 title vector the pass works out also goes to smart search's title store (`ValueVectors.addEmbedded`), which uses the same model, text and int8 scale, so a title is embedded once.
+- **Models behind a small interface** (`CleanModels`, from `LocalModelsService.cleanModels()`): the shell's `models.embed`, `models.extract_entities` and `models.generate_json` for now. When the local AI router (`feat/local-ai`) lands, `cleanModels()` returns the router's handle; nothing else changes.
+
+**Quality gate** (`node packages/leads/quality/run.mjs --gate directory-clean [--tiers none,8gb,16gb]`, results `packages/leads/quality/results-directory-clean.json`). Labelled values: 679 titles the import's rules leave without a department or with a region (real team-page titles from the 2b gate, plus German, French, Spanish and English ones written for this gate), 68 industry texts the import can't match, 69 messy places, 69 company name pairs (same or not, with their evidence) and 129 rows for junk, in English, German, French and Spanish. Each value goes to the tuning or the held-out half by a hash of its text; a method applies on its own from the lowest confidence at which the tuning half was 95% precise (5 suggestions or more), and the rules were improved only from the tuning half's mistakes. Held-out half:
+
+| Field | Method | Suggestions | Precision % | Recall % | Applies on its own |
+|---|---|---|---|---|---|
+| Titles (department) | rules | 86 | 96.5 | 26.2 | yes, from 0.8 |
+| Titles (department) | e5 (nearest of ~4,600 labelled titles) | 254 | 43.7 (66 at ≥ 0.96 on the tuning half) | – | no; review from 0.94 |
+| Titles (department) | Qwen3-1.7B, on 60 titles e5 was unsure of | 2 placed, 58 "other" | – | – | no; switch off |
+| Titles (level) | rules / e5 | 86 / 254 | 86.0 / 62.2 right | – | with the department |
+| Industries | rules | 26 | 96.2 | 96.2 | yes, from 0.7 |
+| Industries | e5 / Qwen | 0 left after the rules (tuning: 1 of 3) | – | – | no; review from 0.86 |
+| Places | rules | 30 | 100 | 96.8 | yes, from 0.7 |
+| Places | GLiNER / Qwen | 1 / 1 left after the rules | – | – | no; review |
+| Company names | rules (same domain or place) | 13 at ≥ 0.87 | 100 | 61.9 | yes, from 0.87 (one name inside the other, 0.86: review) |
+| Company names | e5 on same-domain pairs the rules couldn't call | 9 | 22.2 | – | not used |
+| Junk | team inbox, no name / with a name | 9 / 6 | 100 / 100 | – | yes |
+| Junk | test or demo name / digits | 15 / 6 | 86.7 / 100 | – | yes |
+| Junk | no letters / repeated letters / no vowels | 4 / 7 / 2 | 100 / 100 / 100 | – | yes / yes / review (tuning 1 of 3) |
+| Junk | GLiNER letting a flagged name go | 3 let go, all junk | – | – | off |
+
+What it says: the rules carry this pass. e5's nearest labelled title is right for under half of the titles the rules leave (many of them have no department at all, and e5 always gives one), so it only fills the review list, and only near-certain matches; Qwen answered "other" for almost every unsure title. Company names never group on a similar name: with the same domain, the rules' "same name" and "initials" calls were all right; e5 on the rest was worse than chance. Recall of junk is per rule (the junk set has team inboxes, test names and garbage in roughly equal parts); German and Spanish placeholder names ("Max Mustermann", "Nombre Apellido") aren't caught yet. Defaults follow the numbers: every field on, Qwen off, e5 and GLiNER to review only. Found on the way and fixed (2026-12-02): the import's title rules read "Président" as "pr" (public relations) because an accented letter ended a word in their pattern; word edges are now any non-letter, in TypeScript, Rust and SQL alike.
+
+**Measured at 1M rows** (`bench-ai-clean.ts`; M5 Pro 48 GB **shared with other builders at a load average of 37–47**, so times are pessimistic; heavy cap 2 GB; e5 and GLiNER loaded through the `climbos-models` CLI, Qwen off as by default; a synthetic file with English, German, French and Spanish titles, a long tail of odd titles, combined industry texts, messy places and street addresses, three spellings per company domain and 0.2% junk; then a second file of 200,000 new people with the same kinds of values):
+
+| | First import (1M rows) | Second import (200k rows) |
+|---|---|---|
+| Import itself | 44 s | 44 s |
+| Distinct values found | 18,120 titles, 648 industry texts, 7,063 places, 98,777 company name variants, 22 junk patterns | 3,722 titles, 648 industry texts, 1,463 places, 98,753 company name variants |
+| Fixed automatically | 114 titles (149,090 rows), 637 industries (24,803 rows), 7,063 places (90,800 rows), 98,777 company names (856,489 rows), 5,160 rows flagged | (cache) |
+| To review | 19 titles, 3 industries | – |
+| Clean-up, total | 176 s | 64 s |
+| Finding values (DuckDB) | 3.1 s | 3.6 s |
+| Rules | 17 s | 12 s |
+| Updating searches (first apply: the search table rebuilt, company names touch 86% of people) | 25 s | 21 s |
+| e5 on the 18,004 titles the rules left (~6.6 ms a title) | 120 s | 20 s |
+| Updating searches again | 8.5 s | 5.4 s |
+| Cache hits | – | company names 99.9%, industries 100%, titles 3.3% (all 121 repeated titles; the other 3,601 are new long-tail titles), places 1.6% (postcodes make most place texts new) |
+| Peak footprint while cleaning (engine + DuckDB + models) | 1.2 GB + 1.37 GB + 0.52 GB = 3.1 GB | 1.4 + 1.0 + 0.5 = 2.9 GB |
+| Searches during the pass (p50 / p95; before it: 101 / 213 ms) | 219 / 570 ms, 77 searches | |
+| Engine event loop during the pass (p50 / p99 / max) | 23 / 175 / 820 ms | |
+
+DuckDB stays inside its 2 GB cap; the import itself peaks higher (3.4–4.4 GB of DuckDB's process, as stage 2 measured). The first 1M-row run held the engine's thread for up to 6 s (rules over 176,000 company names in one go, and e5's nearest-title search for 256 titles at a time); rules now go 1,000 values (or company groups) at a time and the nearest search pauses every 16 titles, which brought p99 from 740 to 175 ms. The 0.8 s that remains is a single PGlite statement or a result read; worth a look with `CLIMBOS_PERF_TRACE=1` in the app. In the app the pass also waits while the Mac is in use, so these times are the floor, not what a person at the Mac sees.
+
+
 ### 2b. Local AI models for enrichment (built 2026-12-01, branch `mac/stage2b-models`)
 
 Small models that run on the Mac (and later Windows) to fix where rules are weakest. Free per use, offline, and contact data never leaves the computer. The AI provider (Claude or OpenAI) stays for writing, planning and Ask climbOS.
@@ -148,6 +203,74 @@ Small models that run on the Mac (and later Windows) to fix where rules are weak
 
   Tuning half (101 companies, 8 GB): people precision 86.9 → 87.8%, recall 38.0 → 46.7%; titles both right 39.0 → 49.0%; industry fair 38.6 → 51.5%. **On by default:** people by GLiNER, titles, industry. **Off:** Qwen for people (precision drops), signals (model alone misses most signals; rules-then-model loses precision on the held-out half), duplicates, summaries and learned scoring (nothing to compare against yet). Re-run: `node packages/leads/quality/run.mjs [--split odd|even|all] [--tiers …]`.
 - Not done: look-alike search at 1M companies (waits for stage 2's Directory; the index module is ready), learned scores in the interface, Windows.
+
+#### Local AI for every feature (built 2026-12-01, branch `feat/local-ai`)
+
+Owner's decisions (2026-12-01): every AI feature runs on a Mac first and the cloud only when no Mac can run it or the local answer fails its checks, with the reason logged; each feature uses the **smallest model that passes its quality bar** (the memory tier is only a ceiling); bigger models only where a smaller one fails and the gain is meaningful; speed budgets per feature; reuse a loaded model rather than swapping; weak Macs hand work to a capable team Mac once the shared work network exists (cloud with the reason until then); the cloud fallback is a chain (Anthropic → OpenAI → Gemini by default) held to team-wide spending limits.
+
+**Models** (all Apache-2.0, GGUF Q4_K_M, pinned to a Hugging Face commit with SHA-256 and size in `packages/leads/src/models/manifest.ts`; architectures `qwen35`/`qwen35moe` are in the pinned `llama-cpp-2` 0.1.161):
+
+| Model | Source | Size | Params (active) | Ceiling tier |
+|---|---|---|---|---|
+| Qwen3.5 2B | unsloth/Qwen3.5-2B-GGUF @f6d5376b | 1.28 GB | 2B | 16 GB |
+| Qwen3.5 4B | unsloth/Qwen3.5-4B-GGUF @e87f1764 | 2.74 GB | 4B | 16 GB |
+| Qwen3.5 9B | unsloth/Qwen3.5-9B-GGUF @3885219b | 5.68 GB | 9B | 24 GB |
+| Qwen3.6 35B-A3B | ggml-org/Qwen3.6-35B-A3B-GGUF @52f9f9b8 | 20.54 GB | 35B (3B) | 32 GB |
+
+Qwen3-1.7B and Qwen3-4B stay for enrichment exactly as gated in stage 2b (`defaultFor`). Tiers: 8 GB (< 12 GiB, no language model), 16 GB (12–20), 24 GB (20–30), 32 GB (≥ 30; `src-tauri/src/models/system.rs`). `llmsWithin(tier)` lists what a Mac may load; the feature's gate decides which it does load. A load still has to fit the memory macOS reports free with 1 GB headroom (`ensure_room`; the 35B model needs ~22.4 GB), one language model at a time, idle unload after 5 minutes (30 s under memory pressure), every model unloaded on quit.
+
+**Router** (`packages/plan/src/ai/run.ts` `runAiWith`, shared by the web app, the worker and the engine; route choice `local/route.ts`, local model `local/model.ts`, checks `local/checks.ts`, cloud chain and limits `cloud.ts`, prices `prices.ts`):
+1. Local first when a local port is registered (the Mac engine, `apps/mac/src/engine/models/ai-local.ts`, started by `router-start.ts`). The feature's own call (`generateText` + `Output.object`) runs unchanged on a `LocalLanguageModel`: the zod schema becomes a llama.cpp grammar and is also shown to the model with its field descriptions; Qwen's thinking is off. The feature's checks (citations, uncited claims, invented numbers, safety) run as on the cloud; then the router's: format, length, refusal, language.
+2. Choice (`routeAi`): Balanced = smallest approved model within the tier; Faster = quickest approved; Higher quality = a bigger approved model only when it scores ≥ 0.05 better; an approved model already loaded is reused instead of swapping. One answer at a time (`LlmQueue`), a person waiting ahead of background work; background work waits on battery below 20% or under memory pressure (route "paused").
+3. Cloud only when: no model passed the gate (`not_approved`), the model needs a bigger Mac (`no_capable_model`, with the tier need; hand-off returns `handoff` once phase 2 offers it), not downloaded (`not_installed`), paused, the local answer failed its checks (`local_failed_checks`) or the model couldn't run (`local_error`). Each fallback and each cloud attempt goes to `public.ai_route_events` (feature, reason, tier, provider, model, outcome, latency, tokens, cost).
+4. Cloud chain: providers in the team's order (`ai_cloud_chain`), each switched on and holding a key (the workspace's own, else the platform's; Gemini's platform slot is `google_ai`, its own-key slot `ai_google`). An auth, quota, rate-limit, server or timeout error, or the provider's own spending limit, moves to the next; a refusal or a failed check does not. No provider at all: "No cloud AI is set up…".
+5. Accounting: local runs are `start_ai_run(provider 'local')`: no credits, outside the daily and failed-run caps (`20261214100000_local_ai.sql`). Each cloud attempt is its own run, charged and refunded by the existing rules, so only the answering attempt keeps its credits.
+6. Task needs: `aiTaskNeeds()` / `jobTierNeed()` (`local/needs.ts`) give every AI feature and AI job kind its model-tier need from the gate, for the work network (stage 5's `TASK_NEEDS` `model`).
+
+**Cloud AI spending** (`apps/mac/src/engine/models/cloud-budget.ts`): every cloud call holds its estimate (prompt size and maximum output at the model's price) from the relay ledger's buckets `ai_cloud` (team total, $10 a month by default), `ai_<provider>` (only when set) and `ai_day_<yyyymmdd>` (only when set), settles from the provider's reported usage, releases on failure. Own-key runs count too. A provider over its limit is skipped; over the total, cloud stops ("Cloud AI limit reached for December: $10 of $10. Raise it in Admin › Local AI models."); no relay or no team, no reservation, no cloud call. 80% and 100% of any limit notify Owners and Admins once a month (bell, `ai.spend_limit`, plus a Mac notification). Limits are in Admin › Local AI models and in Admin › Data sources › Monthly caps (0 for a provider or the day means no limit of its own). Prices (`packages/plan/src/ai/prices.ts`, checked 2026-12-01 on the providers' pages): Haiku 5.5 $0.10/$0.50 (≤ 100k prompt), Sonnet 5.5 $2/$10, GPT-5.4 mini $0.75/$4.50, GPT-5.4 $2.50/$15, Gemini 3.5 Flash-Lite $0.30/$2.50; Gemini 3.5 Flash had no row on Google's page, so it is held at the table's highest price ($2.50/$15) until checked.
+
+**Admin › Local AI models** (`apps/web/src/app/admin/settings/local-ai.tsx`, engine `ai-admin.ts`): "Use cloud only when needed" (features local, runs local vs cloud this month, what local saved), the mode (Balanced, Faster, Higher quality), each feature's state (Local / Local-approved / Cloud-backed) with the model, why, and every model's score, speed and memory, the language models by tier with this Mac's tier, the cloud chain (up/down, on/off, key set, last success and failure, runs and spend this month), spending (limits with autosave, spent and left, by provider, feature and day), and the fallback log. Members see it; only Owners and Admins change it.
+
+**Quality gate** (`packages/plan/quality/`: `cases.ts` 63 labelled examples, ≥ 3 per feature, inputs from the repository's fixtures, references hand-written from them; `ai-gate.ts` writes `src/ai/local/approvals.ts` and `results-ai.json`). Each case runs the feature's real production call on the local model through the app's Rust code (climbos-models CLI), then the router's checks. Bar: 90% of cases pass every check, mean rubric score ≥ 0.8 (failed cases score 0), and the speed budget (interactive: first token ≤ 1 s, answer ≤ 8 s; background: ≤ 15 s and ≤ 120 s). **No cloud key was configured on this Mac**, so the baselines are the hand-written fixture references, not live cloud outputs; no cloud call was made ($0).
+
+Gate results (2026-12-01/02, M5 Pro 48 GB; `packages/plan/quality/results-ai.json`). Cells: share of cases passing every check / mean score (failed cases 0) / median seconds per case; ✓ = approved. **Speeds were measured while other sessions ran their own model gates on the same Mac (load average 25–110)**, so they are pessimistic; the perf table below is a quieter run.
+
+| Feature | Kind | 2B: pass / score / s | 4B: pass / score / s | 9B: pass / score / s | 35B-A3B: pass / score / s | Runs on (Balanced) | Why |
+|---|---|---|---|---|---|---|---|
+| plan_explain | interactive | 80% / 0.58 / 17.5 | 100% / 0.58 / 24.9 | 100% / 0.63 / 47.0 | 100% / 0.57 / 34.6 | cloud | scored 0.63 (needs 0.8) (best: 9B) |
+| plan_howto | interactive | 80% / 0.60 / 3.5 | 100% / 1.00 / 4.5 ✓ | 100% / 1.00 / 8.7 | 100% / 0.93 / 10.3 | 4B | smallest that passed; 3.1 GB peak |
+| insights_themes | interactive | 60% / 0.45 / 0.9 | 60% / 0.60 / 1.8 | 60% / 0.60 / 3.0 | 60% / 0.60 / 2.7 | cloud | passed 60% of checks (needs 90%) (best: 4B) |
+| strategist_brief | background | 100% / 0.82 / 4.9 ✓ | 100% / 0.95 / 7.8 ✓ | 100% / 0.95 / 16.7 ✓ | 100% / 0.95 / 11.8 ✓ | 2B | smallest that passed; 1.7 GB peak |
+| advisor_ask | interactive | 100% / 0.78 / 26.2 | 75% / 0.75 / 128.3 | 100% / 0.94 / 134.4 | 100% / 1.00 / 76.2 | cloud | first words after 4656 ms (budget 1000) (best: 35B-A3B) |
+| advisor_refine | interactive | 100% / 0.84 / 26.9 | 33% / 0.33 / 93.9 | 100% / 1.00 / 79.9 | 100% / 1.00 / 63.4 | cloud | first words after 5338 ms (budget 1000) (best: 9B) |
+| playbook_plan | interactive | 100% / 0.75 / 2.1 | 100% / 0.88 / 3.0 ✓ | 100% / 0.63 / 5.8 | 100% / 0.88 / 11.1 | 4B | smallest that passed; 3.1 GB peak |
+| playbook_draft | background | 100% / 0.73 / 3.0 | 80% / 0.53 / 6.4 | 100% / 0.80 / 8.8 ✓ | 100% / 0.73 / 10.2 | 9B | smallest that passed; 5.7 GB peak |
+| playbook_titles | background | 0% / 0.00 / 2.1 | 0% / 0.00 / 4.3 | 0% / 0.00 / 6.4 | 40% / 0.40 / 4.5 | cloud | passed 40% of checks (needs 90%) (best: 35B-A3B) |
+| outreach_label | interactive | 100% / 0.75 / 0.1 | 100% / 1.00 / 0.3 ✓ | 100% / 1.00 / 0.4 ✓ | 100% / 1.00 / 0.5 ✓ | 4B | smallest that passed; 3.1 GB peak |
+| outreach_draft | background | 100% / 0.44 / 0.4 | 100% / 0.83 / 1.4 ✓ | 100% / 1.00 / 1.5 ✓ | 100% / 0.83 / 1.9 ✓ | 4B | smallest that passed; 3.1 GB peak |
+| outreach_first_line | interactive | 100% / 1.00 / 0.2 ✓ | 100% / 1.00 / 0.4 ✓ | 100% / 1.00 / 0.8 ✓ | 100% / 1.00 / 0.6 ✓ | 2B | smallest that passed; 1.7 GB peak |
+| intent_match | background | 100% / 0.85 / 3.5 ✓ | 100% / 0.96 / 4.2 ✓ | 83% / 0.67 / 7.8 | 100% / 1.00 / 5.4 ✓ | 2B | smallest that passed; 1.7 GB peak |
+| opportunity_explain | background | 100% / 0.77 / 10.9 | 50% / 0.35 / 19.1 | 100% / 1.00 / 30.6 ✓ | 100% / 1.00 / 21.8 ✓ | 9B | smallest that passed; 5.7 GB peak |
+
+**9 of 14 features run locally** with Balanced: outreach first lines, intent ("likely need") and the weekly brief on Qwen3.5 2B; reply labels, reply drafts, how-to steps and Make it happen's planner on 4B; Make it happen drafts and opportunity explanations on 9B. Higher quality moves the brief and the likely need to 4B (score +0.13 / +0.11) and drafts of replies to 9B (+0.17); Faster moves opportunity explanations to the 35B-A3B on 32 GB Macs (21.8 s against 30.6 s, same score). **Cloud-backed** until a model passes: Explain this plan (best 0.63; the rewrites miss the reference points), Summarise themes (60% pass: invented numbers and multipliers caught by the checks), Ask climbOS and Refine (the 35B-A3B scores 1.0 but takes 60–76 s, far over the interactive budget), page titles (the models can't hit 50–60 and 120–160 characters).
+
+Speed and memory per model (`packages/plan/quality/perf.ts`, `results-perf.json`: a 1,012-token prompt, ~150-word answer, second call, model already loaded):
+
+| Model | Load | First token | Tokens/s | Peak memory | Free memory while loaded (of 48 GB) |
+|---|---|---|---|---|---|
+| Qwen3 1.7B | 0.9 s | 275 ms | 78 | 1.3 GB | 35.5 GB |
+| Qwen3.5 2B | 1.7 s | 418 ms | 76 | 1.4 GB | 35.5 GB |
+| Qwen3 4B | 1.3 s | 686 ms | 50 | 2.6 GB | 34.6 GB |
+| Qwen3.5 4B | 2.3 s | 831 ms | 45 | 2.8 GB | 35.0 GB |
+| Qwen3.5 9B | 4.4 s | 1,302 ms | 30 | 5.5 GB | 31.7 GB |
+| Qwen3.6 35B-A3B | 14.7 s | 726 ms | 40 | 18.2 GB | 12.5 GB (33.1 GB after unload) |
+
+The mixture of experts reads a prompt faster than the 9B and writes faster (3B active), at four times the memory; the 9B is Balanced's pick where both pass because it is the smaller. Every model was unloaded on request and the process exited cleanly; one language model is loaded at a time.
+
+**Intel gate with the bigger models** (topics and Qwen problems, `node packages/leads/quality/run.mjs --gate intel --tiers 24gb` with `CLIMBOS_GATE_LLM=<model>`): e5 placed no headline the rules left at a category (0 of 0), so "Signal topics by meaning" stays off. Qwen problems, against the rules alone (35 candidates, 94.3% precise, 61.1% recall): Qwen3.5 4B 196 candidates, 29.1% precise, 74.1% recall, 6.5 s a company; Qwen3.5 9B 84, 63.1%, 74.1%, 7.5 s; Qwen3.6 35B-A3B 113, 52.2%, 77.8%, 2.1 s. Recall rises but precision falls far below the rules, so "Opportunity problems by Qwen" stays off.
+
+**Not done here:** the Next.js server in the Mac app (a separate process) has no local port, so its own server actions go to the cloud; the desktop window's tasks and the engine's jobs route locally (stage 4 retires that server). The hand-off to a capable team Mac waits for local compute phase 2 (`Handoff` in `route.ts`). Live cloud calls weren't made (no key); the chain, limits and providers are tested with mocks. A local retry with the checks' feedback (for page titles' lengths) would likely move more features local.
+
 
 ### 2c. More free and open sources (owner, 2026-12-01)
 

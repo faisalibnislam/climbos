@@ -10,6 +10,7 @@ import {
   industryQuery,
   joinedText,
   LOCAL_MODELS_SETTING,
+  llmsWithin,
   modelBytes,
   modelFilePath,
   modelFileUrl,
@@ -34,7 +35,9 @@ import {
   type SignalKind,
 } from "@climbos/leads/models";
 import { fromBase64, qwenGroupLabel, toBase64, type Knn } from "@climbos/leads/topics";
+import type { CleanModels } from "@climbos/leads/directory-clean";
 import type { ShellClient } from "../shell";
+import type { TextModels } from "@climbos/leads/profile";
 
 // The local AI models in the Mac app (docs/mac-architecture-plan.md 2b).
 //
@@ -58,7 +61,7 @@ type Status = {
   memoryPressure: "normal" | "warning" | "critical";
   onBattery: boolean;
   batteryPercent: number | null;
-  loaded: { kind: string }[];
+  loaded: { kind: string; key?: string }[];
 };
 
 export type Install = { name: string; received: number; total: number; startedAt: number; file: string; error?: string };
@@ -69,7 +72,7 @@ export type ModelsView = {
   paused: string | null;
   installing: Install | null;
   source: string;
-  models: { name: string; label: string; purpose: string; licence: string; bytes: number; installed: boolean; forThisMac: boolean; memory: number; source: string }[];
+  models: { name: string; label: string; purpose: string; licence: string; bytes: number; installed: boolean; forThisMac: boolean; memory: number; source: string; sha256: string; kind: string }[];
   steps: { step: ModelStep; label: string; description: string; on: boolean; ready: boolean }[];
   usedBytes: number;
 };
@@ -179,7 +182,9 @@ export class LocalModelsService {
     const mine = this.forTier(tier);
     const sw = await this.switches();
     const has = this.has(tier);
-    const models = MODELS.map((m) => ({ name: m.name, label: m.label, purpose: m.purpose, licence: m.licence, bytes: modelBytes(m), installed: this.installed(m), forThisMac: mine.has(m.name) || m.kind === "speech", memory: m.memory, source: m.source }));
+    // The enrichment models of this tier, and every language model up to its ceiling (the AI features choose among them).
+    const within = new Set(llmsWithin(tier).map((m) => m.name));
+    const models = MODELS.map((m) => ({ name: m.name, label: m.label, purpose: m.purpose, licence: m.licence, bytes: modelBytes(m), installed: this.installed(m), forThisMac: mine.has(m.name) || within.has(m.name) || m.kind === "speech", memory: m.memory, source: m.source, sha256: m.files[0]!.sha256, kind: m.kind }));
     return {
       tier,
       totalMemory: s?.totalMemory ?? 0,
@@ -193,10 +198,11 @@ export class LocalModelsService {
   }
 
   /** The download running now, for the sync center's downloads (no shell call: cheap enough for every poll). */
-  installProgress(): { name: string; label: string; received: number; total: number; startedAt: number } | null {
+  installProgress(): { name: string; label: string; received: number; total: number; startedAt: number; sha256: string | null } | null {
     const i = this.installing;
     if (!i) return null;
-    return { name: i.name, label: MODELS.find((m) => m.name === i.name)?.label ?? i.name, received: i.received, total: i.total, startedAt: i.startedAt };
+    const m = MODELS.find((x) => x.name === i.name);
+    return { name: i.name, label: m?.label ?? i.name, received: i.received, total: i.total, startedAt: i.startedAt, sha256: m?.files[0]?.sha256 ?? null };
   }
 
   /** Downloads a model in the background (one at a time); progress shows in view().installing. */
@@ -317,6 +323,32 @@ export class LocalModelsService {
     };
   }
 
+  /**
+   * The models as the Directory's AI clean-up uses them (directory/ai-clean/job.ts), with each installed model's pinned
+   * version for the cache, and every call through the same slots as enrichment (two at a time, one on battery). Null
+   * without the shell.
+   *
+   * For now this calls the shell's models.* commands directly. When the local AI router (branch feat/local-ai: local-first
+   * routing and balanced model choice) lands, return the router's handle here instead; the clean-up only needs this
+   * CleanModels shape, so nothing else changes.
+   */
+  async cleanModels(): Promise<CleanModels | null> {
+    if (!this.opts.shell.available) return null;
+    const m = await this.models();
+    const mine = modelsForTier(await this.tier());
+    const ver = (kind: ModelEntry["kind"]) => {
+      const e = mine.find((x) => x.kind === kind && this.installed(x));
+      return e ? `${e.name}@${(e.files[0]?.hf?.revision ?? e.files[0]?.sha256 ?? "").slice(0, 7)}` : null;
+    };
+    return {
+      has: m.has,
+      versions: { embed: ver("embed"), entities: ver("entities"), llm: ver("llm") },
+      embed: (texts) => this.slot(() => m.embed(texts)),
+      extractEntities: (text, labels, threshold) => this.slot(() => m.extractEntities(text, labels, threshold)),
+      generateJson: (prompt, schema, o) => this.slot(() => m.generateJson(prompt, schema, o)),
+    };
+  }
+
   /** Companies whose model work may run at once: one on battery (it stays cooler and lasts longer), else two. */
   concurrency(): number {
     return this.status.value?.onBattery ? 1 : (this.opts.maxConcurrent ?? 2);
@@ -397,7 +429,7 @@ export class LocalModelsService {
       if (sw.summaries && models.has.llm) {
         await step("local_summary", async () => {
           const s = await companySummary(models, { name: company.name ?? facts.title ?? "", title: facts.title, description: facts.description, text });
-          if (s) facts.model = { ...facts.model, summary: s, summarySource: (await this.tier()) === "24gb" ? "qwen3-4b" : "qwen3-1.7b" };
+          if (s) facts.model = { ...facts.model, summary: s, summarySource: (await this.tier()) === "16gb" ? "qwen3-1.7b" : "qwen3-4b" };
           return { fields: s ? ["summary"] : [], confidence: s ? 0.6 : null, note: s ?? "Not enough text for a summary." };
         });
       }
@@ -405,6 +437,38 @@ export class LocalModelsService {
       return log;
     });
   };
+
+  /**
+   * feat/ai-profiles: the models for company profiles (switches profile_models, profile_qwen), as the worker's
+   * ProfileModelProvider wants them (apps/worker/src/profiles.ts). Null when both are off, the Mac can't spare
+   * the work, or nothing is installed. When the AI router (feat/local-ai) lands, build TextModels from it here.
+   */
+  profileModels = async (): Promise<{ models: TextModels; steps: { e5: boolean; gliner: boolean; qwen: boolean } } | null> => {
+    const sw = await this.switches();
+    if ((!sw.profile_models && !sw.profile_qwen) || (await this.pausedBecause())) return null;
+    const models = await this.textModels();
+    const steps = { e5: sw.profile_models && models.has.embed, gliner: sw.profile_models && models.has.entities, qwen: sw.profile_qwen && models.has.llm };
+    return steps.e5 || steps.gliner || steps.qwen ? { models, steps } : null;
+  };
+
+  /** feat/ai-profiles: the models for job-post needs (switches needs_models, needs_qwen). */
+  needsModels = async (): Promise<{ models: TextModels; steps: { e5: boolean; qwen: boolean } } | null> => {
+    const sw = await this.switches();
+    if ((!sw.needs_models && !sw.needs_qwen) || (await this.pausedBecause())) return null;
+    const models = await this.textModels();
+    const steps = { e5: sw.needs_models && models.has.embed, qwen: sw.needs_qwen && models.has.llm };
+    return steps.e5 || steps.qwen ? { models, steps } : null;
+  };
+
+  /** Model work in the background slots (two companies at a time, one on battery). */
+  runInSlot = <T>(run: () => Promise<T>): Promise<T> => this.slot(run);
+
+  private async textModels(): Promise<TextModels> {
+    const tier = await this.tier();
+    const m = await this.models();
+    const llm = tier === "24gb" ? "qwen3-4b" : tier === "16gb" ? "qwen3-1.7b" : null;
+    return Object.assign(m, { tier, versions: { embed: "e5-small", entities: "gliner-multi", llm } });
+  }
 
   /** News headlines by meaning, for the signals the rules can't place (null where neither can). */
   classifyHeadlines = async (headlines: string[]): Promise<(SignalKind | null)[]> => {
@@ -429,6 +493,32 @@ export class LocalModelsService {
     const models = await this.models();
     if (!models.has.embed) return null;
     return this.slot(() => models.embed(texts));
+  };
+
+  /**
+   * e5 vectors for smart search (switch "search"): someone is waiting, so no enrichment slot, but nothing while the
+   * models are paused (battery, memory pressure). Null when off, paused or not installed.
+   */
+  embedForSearch = async (texts: string[]): Promise<number[][] | null> => {
+    if (!texts.length || !(await this.switches()).search || (await this.pausedBecause())) return null;
+    const models = await this.models();
+    return models.has.embed ? models.embed(texts) : null;
+  };
+
+  /** Background embedding of distinct values for smart search: the enrichment slot, so it waits its turn. */
+  embedValues = async (texts: string[]): Promise<number[][] | null> => {
+    if (!texts.length || !(await this.switches()).search || (await this.pausedBecause())) return null;
+    const models = await this.models();
+    if (!models.has.embed) return null;
+    return this.slot(() => models.embed(texts));
+  };
+
+  /** Qwen for a search's leftover words (switch "search_qwen"); null when off, paused, not installed or too slow. */
+  generateForSearch = async <T>(prompt: string, schema: Record<string, unknown>, o: { system?: string; maxTokens?: number }): Promise<T | null> => {
+    if (!(await this.switches()).search_qwen || (await this.pausedBecause())) return null;
+    const models = await this.models();
+    if (!models.has.llm) return null;
+    return models.generateJson<T>(prompt, schema, o);
   };
 
   /** Each row's k nearest rows of int8 vectors, by the shell's exact search (src-tauri/src/models/knn.rs). */

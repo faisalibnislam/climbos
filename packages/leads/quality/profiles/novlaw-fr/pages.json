@@ -1,0 +1,37 @@
+[
+  {
+    "url": "https://novlaw.fr/",
+    "finalUrl": "https://novlaw.fr/",
+    "kind": "home",
+    "file": "../../companies/novlaw-fr/pages/01-home.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://novlaw.fr/equipe/",
+    "finalUrl": "https://novlaw.fr/nos-avocats",
+    "kind": "other",
+    "file": "../../companies/novlaw-fr/pages/02-page.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://novlaw.fr/droit-des-services-publics/",
+    "finalUrl": "https://novlaw.fr/droit-des-services-publics/",
+    "kind": "services",
+    "file": "pages/01-services.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://novlaw.fr/contact",
+    "finalUrl": "https://novlaw.fr/contact",
+    "kind": "contact",
+    "file": "pages/02-contact.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://novlaw.fr/offre-de-service",
+    "finalUrl": "https://novlaw.fr/offre-de-service",
+    "kind": "services",
+    "file": "pages/03-services.html.gz",
+    "recorded": "2026-12-01"
+  }
+]

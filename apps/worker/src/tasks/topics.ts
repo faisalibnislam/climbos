@@ -85,7 +85,10 @@ async function companyPage(q: Queryable, ws: string, after: string | null, limit
   return (
     await q.query<CompanyText & { text_hash: string | null }>(
       `select c.id, c.name, c.category, c.facts -> 'industry' ->> 'value' as industry,
-         c.enrichment -> 'summary' ->> 'value' as summary, c.enrichment -> 'site_text' ->> 'value' as site_text, e.text_hash
+         -- feat/ai-profiles: the profile's summary and what they sell (from their own site, cited) read better than the site text alone.
+         coalesce(c.profile #>> '{fields,summary,items,0,value}', c.enrichment -> 'summary' ->> 'value') as summary,
+         nullif(concat_ws('. ', (select string_agg(x ->> 'value', ', ') from jsonb_array_elements(case when jsonb_typeof(c.profile #> '{fields,sells,items}') = 'array' then c.profile #> '{fields,sells,items}' end) x),
+           c.enrichment -> 'site_text' ->> 'value'), '') as site_text, e.text_hash
        from public.companies c left join public.company_embeddings e on e.company_id = c.id
        where c.workspace_id = $1 and ($2::uuid is null or c.id > $2::uuid)
        order by c.id limit $3`,

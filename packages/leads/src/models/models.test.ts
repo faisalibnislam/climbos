@@ -14,6 +14,7 @@ import {
   modelFilePath,
   modelFileUrl,
   modelsForTier,
+  llmsWithin,
   nameLikeCount,
   nearest,
   pageText,
@@ -56,6 +57,28 @@ describe("manifest", () => {
     expect(modelsForTier("8gb").map((m) => m.name)).toEqual(["e5-small", "gliner-multi"]);
     expect(modelsForTier("16gb").map((m) => m.name)).toEqual(["e5-small", "gliner-multi", "qwen3-1.7b"]);
     expect(modelsForTier("24gb").map((m) => m.name)).toEqual(["e5-small", "gliner-multi", "qwen3-4b"]);
+    expect(modelsForTier("32gb").map((m) => m.name)).toEqual(["e5-small", "gliner-multi", "qwen3-4b"]);
+  });
+  it("lets each tier load language models up to its ceiling only, smallest first", () => {
+    expect(llmsWithin("8gb")).toEqual([]);
+    expect(llmsWithin("16gb").map((m) => m.name)).toEqual(["qwen3-1.7b", "qwen3.5-2b", "qwen3-4b", "qwen3.5-4b"]);
+    expect(llmsWithin("24gb").map((m) => m.name)).toEqual(["qwen3-1.7b", "qwen3.5-2b", "qwen3-4b", "qwen3.5-4b", "qwen3.5-9b"]);
+    expect(llmsWithin("32gb").at(-1)!.name).toBe("qwen3.6-35b-a3b");
+    const moe = MODELS.find((m) => m.name === "qwen3.6-35b-a3b")!;
+    expect(moe.activeParams).toBeLessThan(moe.params / 10);
+  });
+  it("pins every file to a Hugging Face commit with its size and checksum", () => {
+    for (const m of MODELS) {
+      expect(m.source).toContain(m.files[0]!.hf.revision);
+      for (const f of m.files) {
+        expect(f.hf.revision).toMatch(/^[0-9a-f]{40}$/);
+        // Model weights are big; the speech model also has a small preprocessor graph and a vocabulary.
+        expect(f.size).toBeGreaterThan(m.kind === "speech" && /^(preprocessor|vocab)/.test(f.path) ? 50_000 : 1_000_000);
+        expect(modelFileUrl("https://huggingface.co", m, f)).toBe(`https://huggingface.co/${f.hf.repo}/resolve/${f.hf.revision}/${f.hf.file}`);
+      }
+    }
+    const moe = MODELS.find((m) => m.name === "qwen3.6-35b-a3b")!.files[0]!;
+    expect([moe.sha256, moe.size]).toEqual(["f4ffe03c9139e6a905a5d346f77d9fabdd179367c3280dfd005d1e75ca5ed8c8", 20_542_732_576]);
   });
   it("addresses files by model and checksum, and only uses MIT or Apache-2.0 models (the speech model is CC-BY-4.0, credited in NOTICE)", () => {
     const e5 = MODELS[0]!;

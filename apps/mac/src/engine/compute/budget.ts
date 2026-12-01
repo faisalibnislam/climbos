@@ -24,7 +24,7 @@ export class RelayBudget implements TeamBudget {
   private undelivered: { action: "budget_settle" | "budget_release"; body: Record<string, unknown> }[] = [];
 
   constructor(
-    private readonly deps: {
+    readonly deps: {
       team: () => Team | null;
       relayUrl: () => string;
       capOf: CapOf;
@@ -34,7 +34,8 @@ export class RelayBudget implements TeamBudget {
     },
   ) {}
 
-  private async call(action: string, body: unknown): Promise<Out> {
+  /** One relay call (also used by reserveBucket). */
+  async call(action: string, body: unknown): Promise<Out & { cap?: number; spent?: number; held?: number; month?: string }> {
     const team = this.deps.team();
     if (!team) throw new Error("No team");
     const res = await (this.deps.fetchImpl ?? fetch)(`${this.deps.relayUrl().replace(/\/$/, "")}/v1/teams/${await teamTag(team.teamId)}/${action}`, {
@@ -120,4 +121,22 @@ export class RelayBudget implements TeamBudget {
       return null;
     }
   }
+}
+
+/** What the relay says about one bucket after a reservation: granted or why not, and its month so far. */
+export type BucketAnswer = { granted: boolean; token: string; reason: string | null; cap: number; spent: number; held: number; remaining: number; month: string | null };
+
+/**
+ * Holds `amount` (dollars) from a bucket of the team's ledger with the cap the Mac knows: the cloud AI limits
+ * (apps/mac/src/engine/models/cloud-budget.ts) use buckets "ai_cloud", "ai_<provider>" and "ai_day_<yyyymmdd>".
+ * Throws when the relay can't be reached; never spends anything itself.
+ */
+export async function reserveBucket(relay: RelayBudget, bucket: string, amount: number, cap: { cap: number; setAt: number }): Promise<BucketAnswer> {
+  const r = relay;
+  const team = r.deps.team();
+  if (!team) throw new Error("No team");
+  await r.retryUndelivered();
+  const token = hex(randomBytes(16));
+  const out = await r.call("budget_reserve", { provider: bucket, amount, token, device: team.deviceId, cap: { cap: cap.cap, unit: "usd", setAt: cap.setAt } });
+  return { granted: Boolean(out.granted), token, reason: out.reason ?? null, cap: Number(out.cap ?? cap.cap), spent: Number(out.spent ?? 0), held: Number(out.held ?? 0), remaining: Number(out.remaining ?? 0), month: out.month ?? null };
 }

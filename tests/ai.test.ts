@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { AI_FEATURES, DEFAULT_DAILY_CAP, verifyAiKey } from "../apps/web/src/lib/ai-features";
+import { AI_FEATURES, DEFAULT_DAILY_CAP, last4, OWN_KEY_PROVIDERS, pickOwnKey, verifyAiKey } from "../apps/web/src/lib/ai-features";
 import { as, createUser, freshDatabase, joinTeam } from "./db";
 
 let db: PGlite;
@@ -183,5 +183,20 @@ describe("verifyAiKey", () => {
     expect(none.calls).toHaveLength(0);
     const offline = (async () => { throw new Error("offline"); }) as unknown as typeof fetch;
     expect(await verifyAiKey("ai_openai", key, offline)).toMatch(/couldn't reach/);
+  });
+
+  it("checks a Gemini key in a header, never in the address, and seals it like the others", async () => {
+    const g = fake(200);
+    const gkey = "AIzaSyTest000000000000000000000000000";
+    expect(await verifyAiKey("ai_google", gkey, g.impl)).toBeNull();
+    expect(g.calls[0]!.url).toBe("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1");
+    expect(g.calls[0]!.url).not.toContain(gkey);
+    expect(g.calls[0]!.headers["x-goog-api-key"]).toBe(gkey);
+    expect(await verifyAiKey("ai_google", gkey, fake(403).impl)).toMatch(/Google Gemini didn.t accept/);
+    expect(OWN_KEY_PROVIDERS.ai_google).toMatchObject({ provider: "google", label: "Google Gemini" });
+    expect(last4(gkey)).toBe("0000");
+    // A workspace with several own keys uses Anthropic's, then OpenAI's, then Gemini's.
+    expect(pickOwnKey([{ provider: "ai_google" }, { provider: "ai_openai" }])!.provider).toBe("ai_openai");
+    expect(pickOwnKey([{ provider: "ai_google" }])!.provider).toBe("ai_google");
   });
 });

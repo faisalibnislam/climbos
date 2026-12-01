@@ -14,6 +14,8 @@ Sections:
 8. Data sources.
 9. Technology: detection, versions, filters, gaps and infrastructure.
 10. Manual runs: Enrich / Re-enrich and Check buying intent.
+11. Search: plain language read as filter chips on the Leads pages and in ⌘K.
+12. Company profiles from websites and job posts into needs, with the quality gate and speed.
 
 ## 1. Evidence
 
@@ -241,6 +243,7 @@ Roles are team-wide: Owner, Admin, Member.
 | Local AI steps "Signal topics by meaning", "Opportunity problems by Qwen" | Admin › Settings › Local AI models | platform setting `local_models` | On, off | Owner, Admin |
 | Run Enrich or Check buying intent (free sources) | Lists and records (section 10) | `job_requests` | | Anyone who can edit |
 | Include paid lookups in a manual run | The run's dialog (section 10) | `job_requests.payload.include_paid` | Off | Owner, Admin |
+| Local AI steps for profiles and job posts (section 12): "Company profiles: e5 and GLiNER", "Company profiles: Qwen", "Job posts: team by meaning", "Job posts: initiatives by Qwen" | Admin › Settings › Local AI models | platform setting `local_models` | Off, on, off, off | Owner, Admin |
 
 The database enforces each "Owner, Admin" row: a guard trigger on `intent_settings` and checks in the save functions refuse Members. "Anyone who can edit" means any team member in a workspace that isn't suspended.
 
@@ -395,3 +398,206 @@ Everyone on the team (Owner, Admin, Member) may run free sources in a workspace 
 ### Measured
 
 500 companies (1,500 people), "all matching", free sources only, every network call stubbed, PGlite in Node (`tests/manual-runs-perf.test.ts`): Enrich 1.7 s (3.4 ms a company), the same run again with everything fresh 0.5 s, Check buying intent 0.4 s (0.8 ms a company); heap growth at most about 30 MB, result 190-280 KB. Real runs are bounded by the websites, mail servers and providers, not by climbOS.
+## 11. Search
+
+Plain language in the search boxes of Leads › Find (the Directory), Companies, People, Lists, Signals, Intent, Opportunities and Tenders, and in ⌘K (branch `feat/smart-search`, 2026-12-01; owner's decisions of 2026-12-01). What's typed becomes **editable filter chips** showing how climbOS read it; the results are exactly those filters, plus meaning-based matching for job titles and industries. Predictable and explainable: a chip is only ever a filter the page already has.
+
+### How a query is read
+
+1. **Rules, as you type** (`packages/leads/src/search/parse.ts`, `lexicon.ts`; browser-safe, about 0.1 ms a query). Patterns first: company size ("more than 50 employees", "50-200 staff", "500+", "small businesses", "mid-sized", "large companies"), revenue ("revenue over $10M", "$5M+ revenue"), founding years ("founded after 2015", "in the last 5 years"), dates for Signals ("this month", "last 90 days", snapped up to 7/30/90/180/365), scores ("score above 70", "intent over 60", "strength over 80"), "at <Company>" (capitalised words or a domain), "using/on/with <tool>" and lists of tools, "without/not using/no <tool>", email/phone/LinkedIn flags, intent tiers and trends, statuses, tender sources. Then the longest known phrases: seniorities and departments (with "decision makers", "leadership"), job-title acronyms (CEO, CTO, SDR…, kept as a Title chip; the Directory writes abbreviations out), the standard industries and every spelling of them (section 9's list plus words in seven other languages), countries in ten languages (the platform's own region names, so no list to keep), regions (DACH, Nordics, Benelux, EU, Europe, LATAM, Middle East), US states and Canadian and Australian provinces, ~190 business cities with their local spellings (München, Wien, Lisboa), ~200 technologies plus the workspace's own, signal kinds, and the workspace's topics.
+2. **Context decides between readings.** "marketing managers" is a department, "marketing agencies" an industry; "at hospitals" is an industry; "Jordan" alone is asked (a name or a country?), "in Jordan" is the country; "New York" is asked (city or state); "startups" is asked (small or young?); everyday words ("saved", "hot", "lost") only mean a filter on a page that has it. A word that is a filter but not on this page leaves a note and stays a keyword.
+3. **Confidence.** Each chip has one. At 0.8 and above it applies; between 0.5 and 0.8 it's **asked**: "Did you mean industry = Transportation, Logistics…, or records that mention logistics?", best guess first, one click each, and the words stay in the keyword search meanwhile. Below 0.5 the words are keywords.
+4. **Meaning (the Mac).** e5 vectors of **distinct values**, never one per Directory person. A role in words ("people who run IT", "who's in charge of procurement") becomes the nearest job titles above a floor, one chip "Title like: IT leadership (14 titles)" that is an exact `in (...)` filter on titles (`person.titleValues` in the Directory search; People's `roles`), and can be opened to untick titles. It replaces the rules' reading (leadership levels and a department) only when at least two titles clear the floor. Words the rules didn't know ("Klempner", "restaurantes") are offered as titles or the nearest industry by meaning, and asked. Multilingual (e5 is).
+5. **The small Qwen (the Mac, 16 GB and up; off by default, see the gate).** Only the words nothing else placed, with a JSON schema whose values are the page's own (it can't invent a seniority or an industry); the answer is checked again (a known value, words that are in the text, not already a chip). What it finds is **always asked, never applied**. It waits at most 2.5 s; a late answer lands in the cache for the next identical search.
+6. **Caching.** Parses are cached by page, words and the workspace's vocabulary (the window's LRU of 500 and the engine's of 500), so typing back and forth costs nothing and the model is never asked twice.
+
+### Each page's filters
+
+| Page | Chips it takes | Where they go |
+|---|---|---|
+| Find (Directory) | title, title like, seniority, department, industry, country, state, city, company, technology, employees, revenue, founded, email, verified email, phone, LinkedIn | The Directory search body (`DirectorySearchFilters`); the text and its chips are kept with the filters (`sq`, `sc` in the address; saved searches keep them) |
+| Companies, Lists | industry (as `category`), city, company and words (`q`), uses/doesn't use (`tech_any`, `tech_none`), signal, topic group, intent tier, score, email, verified email, enriched | The address. Lists: Enter opens Companies with them (Save as list keeps them) |
+| People | title (`role`), title like (`roles`), level (`seniority`: owner, director, manager, staff), company and words, email, verified email | The address; `contact_search(…, f)` (migration `20261217100000`) |
+| Signals | kind, topic, when (`since_days`), strength, status, company and words | The address |
+| Intent | band, trend, topic, intent at least, company and words | The address |
+| Opportunities | status, score, company and words | The address |
+| Tenders | open only, status, source, words | The address |
+
+On the address pages `sq` keeps the words as typed and `sk` the parameters the reading set, so a new reading clears only those and the page's other filters stay. A chip taken off stays off for that text; a chip the filters popover has since changed stops showing. Nothing is re-read when a search is opened from the address or a saved search.
+
+### Value-vector stores
+
+One folder per kind under `<data>/search/values/<kind>/` (titles, industries, signals, tenders): `vectors.i8` (rows of 384 int8 numbers, e5 "query:" vectors x127, like the topic groups) and `values.txt` (one value a line). The shell maps the vectors file rather than reading it (`src-tauri/src/models/values.rs`), so a big store costs page cache macOS can take back, not the app's memory; the nearest-value scan is `models.knn`'s query mode (`knn.rs search`: the SDOT kernel, four queries a row load, half the cores up to four). Commands: `models.values_append|search|has|stats|close`. A torn append is cut back on the next open.
+
+Filled in the background (`apps/mac/src/engine/search/values.ts`, `ValueIndexer`): the standard industries and ~4,600 labelled titles first, then the Directory's distinct titles (most common first, paged through a Parquet file under the heavy-job cap, `search/directory-titles.ts`), the contacts' titles, signal and tender titles, again when the Directory's search table changes. Batches of 64 through the enrichment slot with a pause as long as the batch took (about half of a few cores), never while the models are paused (battery under 20%, memory pressure) or the step is off.
+
+**Compatible with `feat/directory-ai-clean`'s value cache:** same model, text (`query: <value>`, trimmed) and int8 scale, so its cache can be appended here with `models.values_append`, or this store read in its place.
+
+### ⌘K
+
+One box over everything: the workspace search (`search_workspace`, now also signals, opportunities, tenders, lists and topics), the Directory's people by name, the Mac's meaning results (companies by what their websites say, from the topic groups' `company_embeddings`; signals and tenders by meaning; pages and settings by meaning), and the static pages, settings, actions and workspaces. Keyword hits show at once; meaning hits join a few hundred milliseconds later. All are ranked together (`palette.ts rankPalette`: reciprocal rank fusion, a boost for names that start with what was typed, meaning weighted by its score) and grouped (Companies, People, Directory, Signals, Opportunities, Tenders, Lists, …, Go to, Settings), the group with the best result first. A query that reads like a search for leads ("VPs of sales at logistics companies") offers **Search it in Find** with its chips.
+
+### Settings
+
+Admin › Settings › Local AI models: **Search by meaning** (`search`, on) and **Qwen for search words the rules can't place** (`search_qwen`, off: in the gate its questions were mostly wrong). Without the models (or on the web) the rules are the whole reading.
+
+### Quality gate
+
+`node packages/leads/quality/run.mjs --gate search --bin <climbos-models> [--tier 16gb|24gb] [--bench 2000000]` (`packages/leads/quality/search/gate.ts`). 156 labelled queries (`queries.json`: 86 Find, 25 Companies, 14 Signals, 8 People, 6 each Intent, Opportunities and Tenders, 5 Lists; English 127, German 9, French 7, Spanish 6, Dutch, Italian and Portuguese 2 each, Swedish 1), each with the chips a careful reader would apply and the readings that should be asked. The even half tuned the rules; the **odd half is held out**. Run on 2026-12-01 on the M5 Pro (48 GB) while other gates were loading it; results in `results-search.json`.
+
+| | Held-out precision % | Held-out recall % | With one click % | Asked % | All 156: precision / recall % |
+|---|---|---|---|---|---|
+| Rules only (the web, a Mac without e5) | 93.4 | 94.5 | 95.2 | 9.0 | 94.5 / 96.9 |
+| Rules and meaning (e5) | **99.4** | **96.4** | 97.6 | 12.8 | 99.7 / 98.3 |
+
+Per chip, rules and meaning, all 156 (precision / recall %): seniority 100 / 98.5 (66 values), industry 100 / 96.4 (56; 98.2 with one click), city 100 / 97.6 (41), department 100 / 97 (33), country 100 / 100 (31), title 100 / 100 (17), signal kind 100 / 93.3 (15), technology 100 / 100 (13), employees, when, status, intent, company, title like, score, verified email, trend, source, revenue, founded, doesn't use, enriched, email, open only, phone all 100 / 100 (1 to 10 each), state 85.7 / 100 (6: "Victoria" read as the Australian state). Without meaning, seniority precision is 80%: a role in words falls back to "leadership" levels. Held-out misses: German compounds the rules can't split ("Vertriebsleiter", "Finanzierungsrunden"), "cybersecurity" (not a known spelling), "vets", and "Singapore" (asked city or country).
+
+**Title expansion** (`titles.json`: 22 role phrases in English, German, French, Spanish and Italian against a pool of 4,677 titles, judged by a domain word and, for leadership phrases, a level word; strict: "Rechtsanwalt" counts wrong for "legal"):
+
+| Text embedded, floor, band | Precision % | Titles per role | Roles with 2+ |
+|---|---|---|---|
+| As written, 0.86, none | 64.8 | 57.4 | 22/22 |
+| As written, 0.90, none | 85.7 | 18.1 | 22/22 |
+| As written, 0.92, none | 95.2 | 6.6 | 17/22 |
+| "Head of X", 0.86, 0.05 | 91.3 | 15.1 | 21/22 |
+| **"Head of X", 0.90, 0.05 (shipped)** | **95.6** | **10.3** | **21/22** |
+| "Head of X", 0.90, 0.03 | 97.1 | 4.7 | 14/22 |
+
+"Head of X": a leadership phrase ("IT leadership", from "people who run IT") is embedded as "Head of IT", which reads like the titles. Band: only titles within 0.05 of the best one.
+
+**Qwen for leftover words** (only ever asks; schema of the page's own values, free-text fields left out because both models used them for any word): Qwen3-1.7B asked 4 questions on 17 calls, 1 right (25%); Qwen3-4B 6, 2 right (33%). Neither passes, so the switch is off; the rules and meaning stand alone.
+
+### Speed and memory
+
+| Step | Measured |
+|---|---|
+| Query to chips, rules (in the window) | p50 0.14 ms, p95 0.34 ms (first call per process builds the word lists, 20-70 ms; the engine warms them 3 s after start) |
+| Keyword results | Unchanged and instant: the box still searches its words 300 ms after the last key; ⌘K's `search_workspace` over 2,000 companies and 4,000 people (PGlite, `tests/smart_search.test.ts`): median 12.9 ms, slowest 134 ms; meaning results follow about 200 ms later |
+| Meaning (embed the phrase, scan the title store, 4,677 titles) | p50 7.2 ms, p95 55 ms; with the rules and the round trip, chips land well inside 300-500 ms after a pause |
+| Qwen (if switched on) | 1.7B p50 285 ms, p95 9.4 s (the first call loads it); 4B p50 503 ms, p95 6.3 s: the 2.5 s cap keeps searches from waiting |
+| Embedding throughput (background, batches of 64, with the appends) | 232-249 titles a second on the loaded M5 Pro: 2M distinct titles is about 2.5 hours at full speed, about 5 at the indexer's half duty |
+| Value store at 2M distinct titles | 815 MB on disk (768 MB vectors, 47 MB text); built from vectors in 33 s; search p50 19-24 ms, p95 31-48 ms (four threads, k 60) |
+| Memory at 2M | Searching, a fresh shell process: **14 MB footprint** (the vectors are mapped: 799 MB resident but clean, macOS takes it back first). Adding values: about 260 MB more while a pass runs (the hashes of every stored value, JSON buffers), let go after each pass (`models.values_close`). e5 itself is ~245 MB while loaded (stage 2b) |
+
+### Files
+
+`packages/leads/src/search/` (library and tests), `packages/leads/quality/search/` (gate and labels), `apps/mac/src-tauri/src/models/values.rs` and `knn.rs`, `apps/mac/src/engine/search/` (RPCs, stores, indexer, Directory titles), `apps/web/src/components/smart-search/`, `apps/web/src/lib/smart-search.ts`, `apps/web/src/app/app/[slug]/leads/smart-url-search.tsx`, `.../leads/directory/search/smart-bar.tsx`, `.../command-palette-dialog.tsx`, `supabase/migrations/20261217100000_smart_search.sql`, `tests/smart_search.test.ts`.
+
+## 12. Company profiles and job-post needs
+
+Branch `feat/ai-profiles` (2026-12-01). Code: `packages/leads/src/profile/` (browser-safe types in `types.ts`), the worker side `apps/worker/src/profiles.ts` and `tasks/company-profile.ts`, migration `20261216100000_ai_profiles.sql`.
+
+**The rule for every value:** it cites the page or post it came from and a short quote that is on that page (`SourcedItem`: value, url, quote). A value without both is dropped before anything is stored (`sourcedField`). A model's quote must be found in the page text (case, spacing and quote marks ignored), or the value goes. Values are labelled **From their website** when the page says them outright (rules on literal text, a self-description like "we are a…") and **AI-inferred** otherwise.
+
+### Company profile from its website
+
+| Field | What | Rules | Models |
+|---|---|---|---|
+| `summary` | One sentence: what they do, for whom | The site's own meta description (50-300 characters) | Qwen (JSON schema), its quote checked, English summaries of English sites must reuse the page's words, every number must be on the page |
+| `sells` | Products and services | Headings on products, services and solutions pages | Qwen list, each item with its quote |
+| `customer_types` | Who buys | "for / we help / trusted by …" phrases | Qwen list |
+| `industries_served` | From 16 industries (`SERVED_INDUSTRIES`) | Industry words in a serving context ("industries", "clients in", "für", "secteurs"…) or on an industries or customers page | Qwen (enum), e5 against industry descriptions |
+| `audience` | B2B, B2C or both | Cue phrases ("request a quote", "for homeowners", "Privatkunden"…) | |
+| `sizes` | Small, mid-market, enterprise, consumers, public bodies | Cue phrases in several languages | |
+| `business_model` | 18 models (`BUSINESS_MODELS`): manufacturer, distributor, retailer, online shop, SaaS, agency, consultancy, professional firm, IT services, contractor, clinic, hotel or venue, logistics, marketplace, financial services, education, nonprofit… | Weighted cue words; customer and industry pages don't count (they describe clients); needs a clear lead | Qwen (enum), e5 nearest model description |
+| `locations` | Offices and sites | The postal address the page shows, quoted from a visible line | GLiNER (city, country) on contact and location pages |
+| `markets` | Countries and regions served | Places named next to "across", "nationwide", "bundesweit"… | |
+| `certifications` | ISO 9001/14001/27001/45001/13485…, SOC 2, PCI DSS, Cyber Essentials, B Corp, IATF 16949, TISAX, HACCP… | Only when the line says they hold it (not "we help you get certified"); footers count | |
+| `languages` | Site languages | `<html lang>` and `hreflang` links; else the home page's words | |
+
+**Pages:** the home page, then up to four same-site pages chosen by link text or path, one per kind, in this order: products, services, solutions, industries, customers, locations, contact, about, certifications (`pickProfileLinks`, English, German, French, Spanish, Dutch, Italian, Nordic words). robots.txt and its crawl delay are obeyed, at least half a second between pages, ClimbosBot's user agent, 1.5 MB and 8 s per page, 25 s per site, the site's own host only.
+
+**Order:** rules first; the models fill fields the rules leave empty (a list with one item gives way to Qwen's fuller list). The quality gate (`PROFILE_GATE` in `profile.ts`) decides, per field and per step, what may be shown; a field found only by a step that failed it is stored in `held`, not shown and not used.
+
+**Stored:** `companies.profile` (jsonb: version, date, pages read, fields, held, tier, ms) and `profile_at`, and the public fact `site_profile` (subject: the domain; 30 days; verification `inferred` when any field is a model's). Each field keeps its method (`rules`, `e5`, `gliner`, `qwen`), the model version (`e5-small`, `gliner-multi`, `qwen3-1.7b`, `qwen3-4b`) and a confidence.
+
+**When it runs** (job `company_profile`, payload `{ company_id, force? }`):
+- after every successful enrichment (manual, bulk, import, automatic, and Enrich on lists), unless the profile is fresh (30 days, the same `PROFILE_VERSION`) or it is already waiting. These background runs are batched: a stale company joins the workspace's waiting run (payload `company_ids`, at most 100), so a bulk enrichment of 500 makes five requests and leaves the hourly job allowance (200) to people;
+- from the weekly signal watch and Check buying intent (`makeWatchOne`), for companies whose profile has gone stale;
+- **Refresh profile** on the company page's Company data tab (anyone who can edit the workspace), which reads the site even when fresh.
+- A fresh `site_profile` fact from another workspace or Mac is reused without reading the site.
+- Progress shows in the panel (reading pages, the steps, saving). **Cancel** (`cancel_profile_request()`, anyone in the workspace) ends a queued run at once and stops a running one before its next step; nothing is written then. `job_requests.cancel_requested_at` is shared with the manual runs (`feat/manual-actions`).
+
+**On screen:** Overview shows the summary, business model, what they sell and industries served; Company data shows every field, when it was read, and which fields were held back. Each value's **Sources** button opens its quotes, each with a link to its page and the step and model that read it.
+
+**Where it's used:**
+- **Fit score** (`scoreLead`): when the category doesn't match a target category, the business model can (full points, "Their website shows a business of type "contractor", matching "contractors" (company profile)"), else an industry they serve (60%). The company is re-scored when its profile is saved.
+- **Topics and similar companies:** the profile's summary replaces Qwen's old one-line summary in the text e5 reads, and what they sell leads it (`tasks/topics.ts`).
+- **Offers:** the business model, industries served, what they sell and the summary count as the company's industry words for an offer's industries (`tasks/intel.ts`).
+
+### Job posts into needs
+
+For each post climbOS already collects (career pages and the job boards they link through the weekly signal watch, so also Check buying intent; Remote OK and USAJOBS through the daily job board watch), `extractJobNeeds`:
+
+| Need | How |
+|---|---|
+| Tools and technologies | The tech list (`tech-list.ts`): 102 tools job posts name, each with its area (CRM, ERP, cloud, data, security…), plus climbOS's own detection names that aren't ordinary words. Names that are also words (Excel, Swift, React, Slack, Notion, Workday…) must be written with their capital. The employer's own product isn't counted. |
+| Initiatives | 14 rules (`INITIATIVES`): migrating to the cloud, an ERP or CRM project, modernising legacy systems, a new team or a data team, a new site, new markets, digital transformation, automation, adopting AI, scaling operations, a new product, preparing for a certification. Qwen (when on) may add up to three per post, each quoting the post; everyday duties are dropped. |
+| Team, level | The title rules (`clean/titles.ts`), with German, French, Spanish, Dutch and Swedish words; e5's nearest known title when the rules can't place it |
+| Place, remote | The post's location; remote, hybrid or on-site from the location or the text |
+| Budget | The published pay or budget (the feed's compensation field, else a currency range in the text) |
+
+- **The same post once:** a post from the company's careers board and the same post on a job board or its careers page's JobPosting data are one (`dedupePosts`): the same title (gender markers, remote and full-time tags ignored) in the same city or with a city on one side only, and when both have text, 80% of their words shared. One employer's posts share their "about us", and one title in two cities stays two posts.
+- **Stored:** each post's needs as the public fact `job_needs` (subject: the domain, key: the post's title and city; 7 days). A post whose fact is fresh isn't read again. Quotes have emails and phone numbers removed; no person's name is kept.
+- **Signals** (`needSignals`): per tool named in two posts or more (or in one post's title), "Hiring 5 engineers mentioning Salesforce: CRM investment likely"; per initiative, "A new site: stated in a job post (Site Manager)". Kind by area: `tool_change` (Technology), `expansion` (Growth: sites, markets, operations) or `hiring`. Each carries `detail.change = "hiring_need"`, `classified_by = "model"` (so it is **AI-inferred**), the posts with their quotes and links, the teams and any published pay, `source = "job_needs"`, the first post as its link, and a dedupe key per need and month. At most five per company per run.
+- **To opportunities:** the signals take the usual path: the hourly `intel_refresh` gives them a topic and a relevance to the team's offers, and the opportunity pipeline makes candidates from the relevant ones (`tests` in `profile/needs.test.ts` show a CRM need reaching a Salesforce offer).
+
+### Local models and switches
+
+The models come through a small interface, `TextModels` (`profile/models.ts`): the Mac engine's shell commands today (`LocalModelsService.profileModels()` and `needsModels()`), registered with the worker by `setProfileModels()` in `engine/main.ts`. Servers have none and run the rules. **When the AI router (`feat/local-ai`) lands**, build `TextModels` from it in `service.ts`; nothing else changes. Model work goes through the service's background slots (two companies at a time, one on battery), skips with the Mac on battery below 20% or under memory pressure, and the shell keeps its rules (one language model loaded, idle unload after five minutes, unload under memory pressure).
+
+Admin › Settings › Local AI models has four new switches: "Company profiles: e5 and GLiNER" (`profile_models`), "Company profiles: Qwen" (`profile_qwen`), "Job posts: team by meaning" (`needs_models`), "Job posts: initiatives by Qwen" (`needs_qwen`). Defaults and the gate's verdict per field are below.
+
+### Quality gate (2026-12-01)
+
+`node packages/leads/quality/run.mjs --gate profiles [--tiers rules,8gb,16gb,24gb] [--only profiles|needs|shipped]` (`packages/leads/quality/profiles.ts`). **Profiles:** 48 real sites (`quality/profiles/`: 14 industries, 11 main languages; 244 pages, 120 of them recorded for this gate by link text, robots.txt obeyed), labelled by hand from the page text. **Needs:** 71 real job posts (`quality/job-posts/`: 17 employers, 13 industries, 7 languages, 8 sources; 3 cross-source duplicates), labelled by hand. Even positions are the tuning half (where the rules and the gate were set), odd positions the **held-out half**. Each step is scored alone: precision (its values that are right) / recall (labelled values it found), in %. Tiers: 8 GB adds e5 and GLiNER, 16 GB Qwen3-1.7B, 24 GB Qwen3-4B (the rules are the same in every tier). **A step is shown for a field only at 80% or more on the tuning half and 75% or more on the held-out half.**
+
+Profiles, held-out half (tuning half in brackets):
+
+| Field | Rules | e5 (8 GB+) | GLiNER (8 GB+) | Qwen 1.7B (16 GB) | Qwen 4B (24 GB) | Shown |
+|---|---|---|---|---|---|---|
+| Summary | the home or about page's own description: 36 of 48 sites | | | 21 of 48 kept after the checks (quote on the page, its words, an English sentence); 17 read right by hand | 32 of 48 kept; 31 read right by hand | **Yes** |
+| What they sell | 34.1 / 25.1 (28.6 / 23.6) | | | 71.4 / 19.8 (88.2 / 12.7) | 83.3 / 25.7 (79.2 / 20.0) | No |
+| Customer types | 27.5 / 19.4 (22.4 / 18.3) | | | 23.8 / 6.9 (54.2 / 26.7) | 47.8 / 16.7 (33.3 / 18.3) | No |
+| Industries served | 34.9 / 35.7 (47.7 / 35.6) | 62.5 / 11.9 (66.7 / 3.4) | | 38.1 / 19.0 (52.6 / 16.9) | 31.3 / 11.9 (83.3 / 16.9) | No |
+| B2B or B2C | 53.3 / 33.3 (71.4 / 41.7) | | | | | No |
+| Customer sizes | 75.0 / 63.6 (78.9 / 60.0) | | | | | No (just under) |
+| Business model | 64.7 / 45.8 (78.9 / 62.5) | 50.0 / 8.3 (60.0 / 12.5) | | 25.0 / 12.5 (27.3 / 12.5) | 46.7 / 29.2 (43.8 / 29.2) | No |
+| Locations | 55.6 / 8.1 (70.6 / 13.3) | | 63.0 / 24.2 (52.4 / 29.3) | | | No |
+| Markets | 61.5 / 14.0 (32.0 / 11.9) | | | | | No |
+| Certifications | 100 / 11.1, 1 value (0 / 0, 2 values: both are on the pages, ISO 27001 at fintual.cl and Cyber Essentials at toybox.org.uk, and the labels left them out) | | | | | **Yes** |
+| Site languages | 100 / 88.5 (100 / 98.6) | | | | | **Yes** |
+
+Labels count partner badges and memberships as certifications (an HVAC firm's "Rheem Pro Partner"), which the rules don't: certification recall is low by design.
+
+Job posts, held-out half (tuning half in brackets), rules unless named:
+
+| Need | Precision / recall | Shown |
+|---|---|---|
+| Tools | 80.8 / 62.9 (87.5 / 48.3) | **Yes** (as hiring-need signals) |
+| Published pay | 100 / 100 (90.9 / 90.9) | **Yes** (in the signal's detail) |
+| Initiatives | rules 50.0 / 23.1 (60.0 / 50.0); Qwen 1.7B 9.4 / 38.5 (21.4 / 57.1); Qwen 4B 18.8 / 76.9 (20.8 / 85.7) | No: stored with each post, no signals |
+| Team | rules 61.8 / 61.8 (85.3 / 85.3); e5 for titles the rules can't place 33.3 (0) | No (signals name people only from their titles: "engineers") |
+| Level | 70.6 / 70.6 (97.1 / 97.1) | No |
+| Remote, hybrid or on-site | 72.7 / 47.1 (75.0 / 52.9) | No |
+| Same post across sources | 3 of 3 duplicates folded, 0 false merges (71 records) | Yes |
+
+Held back means: stored (on the company's profile as `held`, in the post's `job_needs` fact), not shown, not used by scores or signals. The model switches follow: "Company profiles: Qwen" on (the summary alone, one short call), the other three off.
+
+### Speed and memory (this Mac: M5 Pro, 48 GB; tiers simulated)
+
+Measured with the shipped recipe (`--only shipped`: the gate as above, Qwen for the summary alone), one company at a time (one background slot; the app runs two, one on battery), on the 48 recorded sites. Another session was running its own model gate on this Mac at the same time, so these are on the slow side.
+
+| | Per company, average | Median | 95th percentile | Peak memory (CLI) |
+|---|---|---|---|---|
+| Rules only (servers, 8 GB Macs: e5 and GLiNER pass for no field yet, so they don't run) | 18 ms | 9 ms | 57 ms | – |
+| 16 GB: rules + Qwen3-1.7B summary | 5.2 s | 5.2 s | 8.1 s | 1.45 GB |
+| 24 GB: rules + Qwen3-4B summary | 4.5 s | 4.1 s | 7.3 s | 2.9 GB |
+
+Plus the page reads (network): the home page and up to four more, at least half a second apart (robots.txt's crawl delay when longer).
+
+With Qwen writing lists too (the full JSON answer, not shipped), a company took 8.9 s on 16 GB (95th percentile 14.8 s) and 18.7 s on 24 GB (36 s). e5 added 50-160 ms and GLiNER 0.5-1.9 s on contact and location pages.
+
+Job posts: rules only (what ships) 2 ms a post; e5 for titles 67 ms; Qwen initiatives 5.1 s (1.7B) and 13.7 s (4B) a post, one reason they stay off.
+
+The smallest model that passes for the one model step on (summaries) is Qwen3-1.7B; on 24 GB Macs the 4B is the tier's language model (one LLM loaded at a time) and kept more summaries (32 against 24 of 48 after the checks).

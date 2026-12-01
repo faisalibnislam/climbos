@@ -170,6 +170,8 @@ describe("climbos_directory_search", () => {
   it("include means any of, exclude means none of; ranges and bands narrow by company", async () => {
     expect(names(await search({ person: { titles: { include: ["chief", "vp"] } } }))).toEqual(["Amy Ash", "Ben Birch", "Kit Kale"]);
     expect(names(await search({ person: { titles: { include: ["chief", "vp"], exclude: ["financial"] } } }))).toEqual(["Amy Ash", "Ben Birch"]);
+    // Smart search's "Title like" chip: exact titles, any case, not words inside them.
+    expect(names(await search({ person: { titleValues: ["chief executive officer", "VP Sales", "Chief"] } }))).toEqual(["Amy Ash", "Ben Birch"]);
     expect(names(await search({ person: { seniority: ["founder"] } }))).toEqual(["Fay Fir"]);
     expect(names(await search({ person: { seniority: ["head", "vp"] } }))).toEqual(["Ben Birch", "Dee Dale"]);
     expect(names(await search({ person: { department: ["marketing"] } }))).toEqual(["Dee Dale", "Eve Elm"]);

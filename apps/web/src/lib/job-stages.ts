@@ -12,6 +12,7 @@ export const JOB_STAGES = {
   topic_rebuild: ["Reading what each company does", "Grouping companies by topic", "Naming the groups", "Saving the groups", "Comparing with your customers"],
   site_audit: ["Reading your website", "Building your plan", "Saving your plan"],
   infra_check: ["Reading their home page", "Checking the certificate and HTTPS", "Saving"],
+  company_profile: ["Reading their website", "Reading what the pages say", "Writing the summary and lists (Qwen)", "Saving the profile"],
   commerce_sync: ["Connecting to your store", "Reading recent orders", "Building customer segments"],
   livoform_import: ["Importing Livoform responses"],
 } as const satisfies Record<string, readonly string[]>;

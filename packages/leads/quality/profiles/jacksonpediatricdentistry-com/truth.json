@@ -1,0 +1,31 @@
+{
+  "slug": "jacksonpediatricdentistry-com",
+  "name": "Jackson Pediatric Dentistry",
+  "domain": "jacksonpediatricdentistry.com",
+  "industry": "healthcare",
+  "lang": ["en"],
+  "sells": ["dental cleanings and exams", "fillings", "dental crowns", "dental sealants", "sedation dentistry", "emergency dental care", "pediatric endodontics", "orthodontic care"],
+  "sellsTo": {
+    "customerTypes": ["infants", "children", "teens", "patients with special healthcare needs", "families"],
+    "industries": [],
+    "audience": "b2c",
+    "sizes": ["consumers"]
+  },
+  "businessModel": "clinic_practice",
+  "locations": ["Jackson, Michigan"],
+  "markets": ["Jackson County, Michigan", "south-central Michigan", "Spring Arbor, Michigan", "Michigan Center, Michigan", "Vandercook Lake, Michigan", "Parma, Michigan", "Grass Lake, Michigan", "Napoleon, Michigan", "Brooklyn, Michigan", "Concord, Michigan"],
+  "certifications": ["board-certified pediatric dentists"],
+  "evidence": {
+    "industry": "We are a team of experienced and dedicated pediatric dentists",
+    "lang": "LANG HINTS: html lang=en",
+    "sells": "We offer a wide range of pediatric dental services, including routine cleanings and exams, fillings, crowns, and sealants.",
+    "customerTypes": "We see children from their first dental visit (typically age one) through teens, including patients with special healthcare needs.",
+    "audience": "families across south-central Michigan choose Jackson Pediatric Dentistry for their kids",
+    "sizes": "families across south-central Michigan choose Jackson Pediatric Dentistry for their kids",
+    "businessModel": "Brooklyn families welcome at our pediatric dental practice in Jackson.",
+    "locations": "3386 Spring Arbor Road, Suite 2, Jackson, MI 49203",
+    "markets": "We see families from across Jackson County and the surrounding 30-mile radius, including Spring Arbor, Michigan Center, Vandercook Lake, Parma, Grass Lake, Napoleon, Brooklyn, and Concord.",
+    "certifications": "Our Board-Certified Pediatric Dentists."
+  },
+  "notes": "Board certification belongs to the individual pediatric dentists, not the practice. Areas page also names Hillsdale, Lenawee, Calhoun, Eaton, Ingham, Washtenaw and Branch counties. Accepts Healthy Kids Dental, Delta Dental, MetLife."
+}

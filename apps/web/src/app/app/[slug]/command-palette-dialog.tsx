@@ -4,13 +4,17 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType, type SVGProps } from "react";
 import { IconCalendar, IconChat, IconFlask, IconLayout, IconMail, IconPlus, IconSearch, IconSpark, IconTarget, IconUsers } from "@/components/icons";
 import { SETTINGS_GROUPS, settingsHref } from "@/lib/settings-routes";
+import { applyToDirectory, chipText, FIELD_LABEL, GROUP_OF, looksLikeLeadSearch, parseCached, rankPalette, type PaletteItem } from "@climbos/leads/search";
+import { filtersToQuery, normaliseFilters } from "@/lib/directory-search";
+import { createSmartClient, hasEngine } from "@/lib/smart-search";
+import { createClient } from "@/lib/supabase/client";
 import { NAV_SECTIONS } from "./nav-links";
 import { IconBuilding, IconDeal, IconGrid, IconSettings2, IconShield, IconUser } from "./nav-icons";
 import { WorkspaceTile } from "@/components/workspace-tile";
 import { Spinner } from "@/components/ui/spinner";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
-type Entry = { id: string; group: string; label: string; hint?: string; href: string; icon: Icon; keywords?: string };
+type Entry = { id: string; group: string; label: string; hint?: string; href: string; icon: Icon; keywords?: string; kind?: string };
 type Hit = { kind: string; id: string; title: string; subtitle: string | null; parent_id: string | null };
 type W = { name: string; slug: string; logo?: string | null };
 
@@ -25,6 +29,13 @@ const KIND: Record<string, { label: string; icon: Icon; href: (h: Hit) => string
   page: { label: "Landing page", icon: IconLayout, href: (h) => `/pages/${h.id}` },
   experiment: { label: "Experiment", icon: IconFlask, href: (h) => `/experiments/${h.id}` },
   plan_item: { label: "Plan item", icon: IconSpark, href: (h) => `/plan/${h.id}` },
+  // Smart search (migration 20261217100000 and the Mac's meaning results).
+  signal: { label: "Signal", icon: IconSpark, href: (h) => `/leads/signals?q=${encodeURIComponent(h.title.slice(0, 100))}` },
+  opportunity: { label: "Opportunity", icon: IconTarget, href: (h) => `/leads/opportunities/${h.id}` },
+  tender: { label: "Tender", icon: IconLayout, href: (h) => `/leads/tenders?q=${encodeURIComponent(h.title.slice(0, 100))}` },
+  list: { label: "List", icon: IconUsers, href: (h) => `/leads/companies?list=${h.id}` },
+  topic: { label: "Topic", icon: IconSpark, href: (h) => `/leads/signals?topic=${h.id}` },
+  directory: { label: "Directory", icon: IconUser, href: (h) => `/leads/directory?q=${encodeURIComponent(h.title.slice(0, 100))}` },
 };
 
 /** A workspace's logo (or initial) in the 16px icon slot. */
@@ -39,16 +50,6 @@ function tileIcon(w: W): Icon {
     tileIcons.set(key, icon);
   }
   return icon;
-}
-
-/** Matches when every word typed appears in the label or keywords. */
-function matches(e: Entry, q: string) {
-  if (!q) return true;
-  const hay = `${e.label} ${e.keywords ?? ""} ${e.group}`.toLowerCase();
-  return q
-    .toLowerCase()
-    .split(/\s+/)
-    .every((w) => hay.includes(w));
 }
 
 export type CommandPaletteProps = {
@@ -122,6 +123,48 @@ export default function CommandPaletteDialog({
     };
   }, [term, workspaceId]);
 
+  // Meaning results from the Mac (companies by what they do, the Directory's people by name, signals and tenders
+  // by meaning, pages and settings by meaning): they join a few hundred milliseconds after the keyword hits.
+  const smart = useMemo(() => createSmartClient(createClient()), []);
+  const [meaning, setMeaning] = useState<{ q: string; items: PaletteItem[] }>({ q: "", items: [] });
+  const pageList = useMemo(
+    () => [
+      ...NAV_SECTIONS.flatMap((s) => s.items.map((i) => ({ id: `n-${i.href || "home"}`, label: i.label, kind: "nav", hint: `${s.label ?? ""} ${i.keywords ?? ""}`.trim() }))),
+      ...SETTINGS_GROUPS.flatMap((g) => g.tabs.map((t) => ({ id: `s-${t.id}`, label: t.label, kind: "setting", hint: `${g.label} ${t.keywords}` }))),
+    ],
+    [],
+  );
+  useEffect(() => {
+    if (!smart.available || term.length < 3) return;
+    const ctl = new AbortController();
+    const t = setTimeout(async () => {
+      const items = await smart.palette(workspaceId, term, pageList, ctl.signal).catch(() => [] as PaletteItem[]);
+      if (!ctl.signal.aborted) setMeaning({ q: term, items });
+    }, 200);
+    return () => {
+      clearTimeout(t);
+      ctl.abort();
+    };
+  }, [smart, term, workspaceId, pageList]);
+
+  // "Search this in Find": a query that reads like a search for leads opens Find with the filters read from it.
+  const findAction = useMemo((): Entry | null => {
+    if (!hasEngine() || term.length < 3) return null;
+    const r = parseCached(term, { page: "find" });
+    if (!looksLikeLeadSearch(term, r.chips.length)) return null;
+    const f = normaliseFilters(applyToDirectory({}, { text: term, chips: r.chips, keywords: r.keywords }));
+    return {
+      id: "a-find-search",
+      group: "Actions",
+      kind: "action",
+      label: `Search “${term}” in Find`,
+      hint: r.chips.map((c) => chipText(c, FIELD_LABEL[c.field])).join(" · "),
+      href: `${base}/leads/directory?${filtersToQuery(f)}`,
+      icon: IconSearch,
+      keywords: term,
+    };
+  }, [term, base]);
+
   const entries = useMemo(() => {
     const actions: Entry[] = [
       { id: "a-leads", group: "Actions", label: "Find leads", hint: "Search businesses by type and place", href: `${base}/leads`, icon: IconTarget, keywords: "prospects companies" },
@@ -157,17 +200,35 @@ export default function CommandPaletteDialog({
           keywords: "workspace client",
         })),
     ];
-    const local = [...actions, ...nav, ...settings, ...spaces].filter((e) => matches(e, term));
-    const records: Entry[] =
-      term.length >= 2 && hits.q === term
-        ? hits.rows.map((h) => {
-            const k = KIND[h.kind] ?? KIND.company!;
-            return { id: `r-${h.kind}-${h.id}`, group: "Records", label: h.title, hint: [k.label, h.subtitle].filter(Boolean).join(" · "), href: base + k.href(h), icon: k.icon };
-          })
-        : [];
-    // With a query, matching records come first; otherwise actions lead.
-    return term ? [...records, ...local] : local;
-  }, [base, canEdit, showAdmin, workspaces, slug, term, hits]);
+    const all = [...actions, ...nav, ...settings, ...spaces];
+    if (!term) return all;
+    // With a query: keyword hits, meaning hits and the static entries ranked together (rankPalette), in groups
+    // (Companies, People, Directory, Signals, Opportunities, Tenders, Lists, …, Go to, Settings), best group first.
+    const byId = new Map<string, Entry>();
+    const kindOf = (e: Entry) => (e.id.startsWith("a-") ? "action" : e.id.startsWith("n-") ? "nav" : e.id.startsWith("s-") ? "setting" : "workspace");
+    const local: PaletteItem[] = [...(findAction ? [findAction] : []), ...all].map((e) => {
+      byId.set(`${kindOf(e)}:${e.id}`, e);
+      return { kind: kindOf(e), id: e.id, title: e.label, subtitle: e.hint ?? null, keywords: `${e.keywords ?? ""} ${e.group}`, source: "static" };
+    });
+    const record = (h: Hit, source: "keyword" | "meaning", rank: number, score?: number): PaletteItem => {
+      const k = KIND[h.kind] ?? KIND.company!;
+      byId.set(`${h.kind}:${h.id}`, { id: `r-${h.kind}-${h.id}`, group: GROUP_OF[h.kind] ?? "Records", label: h.title, hint: [k.label, h.subtitle].filter(Boolean).join(" · "), href: base + k.href(h), icon: k.icon });
+      return { kind: h.kind, id: h.id, title: h.title, subtitle: h.subtitle, rank, score, source };
+    };
+    const keyword = term.length >= 2 && hits.q === term ? hits.rows.map((h, i) => record(h, "keyword", i)) : [];
+    const fromMac = meaning.q === term ? meaning.items : [];
+    const meaningItems = fromMac
+      .filter((m) => m.kind !== "nav" && m.kind !== "setting")
+      .map((m, i) => (m.source === "keyword" ? { ...record({ kind: m.kind, id: m.id, title: m.title, subtitle: m.subtitle ?? null, parent_id: null }, "keyword", m.rank ?? i) } : record({ kind: m.kind, id: m.id, title: m.title, subtitle: m.subtitle ?? null, parent_id: null }, "meaning", i, m.score)));
+    // Pages and settings the Mac matched by meaning: the same static entries, scored.
+    const staticMeaning = fromMac.filter((m) => (m.kind === "nav" || m.kind === "setting") && byId.has(`${m.kind}:${m.id}`)).map((m) => ({ ...m, source: "meaning" as const }));
+    const keywordOnly = meaningItems.filter((m) => m.source === "keyword");
+    const groups = rankPalette(term, { keyword: [...keyword, ...keywordOnly], meaning: [...meaningItems.filter((m) => m.source === "meaning"), ...staticMeaning], local });
+    return groups.flatMap((g) => g.items.flatMap((it) => {
+      const e = byId.get(`${it.kind}:${it.id}`);
+      return e ? [{ ...e, group: g.label }] : [];
+    }));
+  }, [base, canEdit, showAdmin, workspaces, slug, term, hits, meaning, findAction]);
 
   const current = Math.min(active, Math.max(entries.length - 1, 0));
 

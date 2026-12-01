@@ -62,11 +62,11 @@ export function failureMessage(ownKey: boolean, providerError: boolean, cost: nu
 export const providerFailed = (reasons: string) => /\bcall failed\b/.test(reasons);
 
 /**
- * The own key a run uses. A workspace normally has one, but if it has both,
- * Anthropic's is always chosen, so runs don't switch provider at random.
+ * The own key a run uses. A workspace normally has one, but if it has several,
+ * Anthropic's is chosen, then OpenAI's, then Gemini's, so runs don't switch provider at random.
  */
 export function pickOwnKey<T extends { provider: string }>(rows: readonly T[]): (T & { provider: OwnKeyProvider }) | null {
-  for (const p of ["ai_anthropic", "ai_openai"] as const) {
+  for (const p of ["ai_anthropic", "ai_openai", "ai_google"] as const) {
     const row = rows.find((r) => r.provider === p);
     if (row) return row as T & { provider: OwnKeyProvider };
   }
@@ -77,6 +77,7 @@ export function pickOwnKey<T extends { provider: string }>(rows: readonly T[]): 
 export const OWN_KEY_PROVIDERS = {
   ai_anthropic: { label: "Anthropic (Claude)", provider: "anthropic", placeholder: "sk-ant-…" },
   ai_openai: { label: "OpenAI", provider: "openai", placeholder: "sk-…" },
+  ai_google: { label: "Google Gemini", provider: "google", placeholder: "AIza…" },
 } as const;
 
 export type OwnKeyProvider = keyof typeof OWN_KEY_PROVIDERS;
@@ -91,10 +92,13 @@ export const isOwnKeyProvider = (v: string): v is OwnKeyProvider => v in OWN_KEY
 export async function verifyAiKey(provider: OwnKeyProvider, key: string, fetchImpl: typeof fetch = fetch): Promise<string | null> {
   const k = key.trim();
   if (k.length < 20 || /\s/.test(k)) return "That doesn't look like an API key. Copy the whole key and paste it again.";
+  // The key goes in a header, never in the address.
   const req: { url: string; headers: Record<string, string> } =
     provider === "ai_anthropic"
       ? { url: "https://api.anthropic.com/v1/models?limit=1", headers: { "x-api-key": k, "anthropic-version": "2023-06-01" } }
-      : { url: "https://api.openai.com/v1/models", headers: { authorization: `Bearer ${k}` } };
+      : provider === "ai_google"
+        ? { url: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", headers: { "x-goog-api-key": k } }
+        : { url: "https://api.openai.com/v1/models", headers: { authorization: `Bearer ${k}` } };
   try {
     const res = await fetchImpl(req.url, { headers: req.headers, signal: AbortSignal.timeout(10_000) });
     if (res.ok) return null;

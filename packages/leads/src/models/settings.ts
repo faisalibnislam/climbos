@@ -4,7 +4,7 @@
 // no drop in precision (packages/leads/quality/evaluate.ts; the latest table is
 // in docs/mac-architecture-plan.md 2b).
 
-export type ModelStep = "people" | "people_qwen" | "titles" | "industry" | "signals" | "duplicates" | "summaries" | "learned_scoring" | "topics" | "problems" | "topic_groups" | "topic_labels";
+export type ModelStep = "people" | "people_qwen" | "titles" | "industry" | "signals" | "duplicates" | "summaries" | "learned_scoring" | "topics" | "problems" | "topic_groups" | "topic_labels" | "search" | "search_qwen" | "profile_models" | "profile_qwen" | "needs_models" | "needs_qwen";
 
 export const MODEL_STEPS: { step: ModelStep; label: string; description: string; needs: ("embed" | "entities" | "llm")[] }[] = [
   { step: "people", label: "People on thin team pages", description: "GLiNER reads team pages the rules found too few people on.", needs: ["entities"] },
@@ -18,6 +18,13 @@ export const MODEL_STEPS: { step: ModelStep; label: string; description: string;
   { step: "problems", label: "Opportunity problems by Qwen", description: "Qwen suggests problems from a company's evidence, each citing it, next to the rules' (16 GB Macs and up).", needs: ["llm"] },
   { step: "topic_groups", label: "Companies grouped by topic", description: "Groups companies by what their websites say they do, finds similar companies and look-alikes of your customers.", needs: ["embed"] },
   { step: "topic_labels", label: "Topic names by Qwen", description: "Qwen names each topic group in a few words, kept only when the name matches the group's own words (16 GB Macs and up).", needs: ["llm"] },
+  { step: "search", label: "Search by meaning", description: "Search boxes and ⌘K understand job titles and industries by meaning (\"people who run IT\" finds Head of IT, CIO…).", needs: ["embed"] },
+  { step: "search_qwen", label: "Qwen for search words the rules can't place", description: "Qwen suggests a filter for leftover words; climbOS always asks before using it (16 GB Macs and up).", needs: ["llm"] },
+  // feat/ai-profiles (packages/leads/src/profile): which fields each step may fill is the quality gate's PROFILE_GATE.
+  { step: "profile_models", label: "Company profiles: e5 and GLiNER", description: "Business types, industries served and places from the company's own pages, where the rules find none.", needs: ["embed"] },
+  { step: "profile_qwen", label: "Company profiles: Qwen", description: "Qwen writes the one-line summary and lists what they sell, each quoting the page (16 GB Macs and up).", needs: ["llm"] },
+  { step: "needs_models", label: "Job posts: team by meaning", description: "Job titles the rules can't place take the team of the nearest known title.", needs: ["embed"] },
+  { step: "needs_qwen", label: "Job posts: initiatives by Qwen", description: "Qwen reads each job post for projects it describes (a migration, a new site), quoting the post (16 GB Macs and up).", needs: ["llm"] },
   { step: "learned_scoring", label: "Lead scoring that learns", description: "After about 50 replies or wins, a score learned from your outcomes appears next to the fixed one.", needs: [] },
 ];
 
@@ -49,6 +56,18 @@ export const DEFAULT_SWITCHES: ModelSwitches = {
   // similar-company precision 64% against 56% without centring); Qwen's names off (see the plan's table).
   topic_groups: true,
   topic_labels: false,
+  // Smart search (packages/leads/quality/search, docs/intelligence-reference.md section 11): meaning on (held-out parse
+  // precision 93.4 to 99.4% with it, title expansion 95.6% precise). Qwen for leftover words off: it only ever asks, but
+  // its questions were right 1 time in 4 (Qwen3-1.7B) and 2 in 6 (Qwen3-4B) on the 156 queries, so it would mostly ask the
+  // wrong thing.
+  search: true,
+  search_qwen: false,
+  // feat/ai-profiles quality gate (packages/leads/quality/profiles.ts; docs/intelligence-reference.md section 12).
+  // Only the summary passed for Qwen; e5 and GLiNER passed for no field; e5 titles for posts 0-33% right; Qwen initiatives 9-21%.
+  profile_models: false,
+  profile_qwen: true,
+  needs_models: false,
+  needs_qwen: false,
 };
 
 export const LOCAL_MODELS_SETTING = "local_models";
