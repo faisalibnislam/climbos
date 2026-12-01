@@ -60,6 +60,8 @@ export type AiEngineStatus = {
   usedToday: number;
   cap: number;
   balance: number;
+  /** Features this Mac answers with a local model now (free; no key or credits needed). */
+  localFeatures?: string[];
 };
 
 /** GET /__climbos/ai/status: whether this Mac has a platform AI key (a workspace's own key needs the POST form). */

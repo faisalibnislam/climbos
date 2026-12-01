@@ -408,6 +408,16 @@ mod tests {
     }
 
     #[test]
+    fn the_35b_model_waits_for_room_on_a_busy_mac() {
+        // Qwen3.6 35B-A3B (20.5 GB file): its need, with the context and buffers, is refused with 16 GB free and loads
+        // with 26 GB free (the 1 GB headroom kept for macOS, the window and the engine).
+        let file: u64 = 20_542_732_576;
+        let need = file + (512 << 20) + file / 16;
+        assert!(ensure_room("language model", need, &|| 16 << 30).unwrap_err().contains("Not enough free memory"));
+        assert!(ensure_room("language model", need, &|| 26 << 30).is_ok());
+    }
+
+    #[test]
     fn memory_needed_follows_the_files() {
         let f = std::env::temp_dir().join(format!("climbos-model-size-{}", std::process::id()));
         std::fs::write(&f, vec![0u8; 1 << 20]).unwrap();
@@ -468,6 +478,16 @@ mod tests {
             let r = handle("models.generate_json", &json!({ "gguf": gguf, "prompt": "List the people and their job titles.\n\nText: Jane Roe is our CEO. John Doe leads sales as Head of Sales.", "schema": schema, "maxTokens": 128 }), &|_| {}).unwrap();
             let people = r["json"]["people"].as_array().unwrap();
             assert!(people.iter().any(|p| p["name"] == "Jane Roe"), "{r}");
+        }
+        // A chat answer with timings from a Qwen3.5 model, then unloading gives the slot back.
+        #[cfg(target_os = "macos")]
+        if let Some(gguf) = find("qwen3.5-2b", "model.gguf") {
+            let r = handle("models.generate", &json!({ "gguf": gguf, "messages": [{ "role": "user", "content": "Name one colour." }], "maxTokens": 16 }), &|_| {}).unwrap();
+            assert!(!r["text"].as_str().unwrap().trim().is_empty(), "{r}");
+            assert!(r["firstTokenMs"].as_u64().unwrap() > 0 && r["tokens"].as_u64().unwrap() > 0, "{r}");
+            assert!(loaded().iter().any(|l| l["kind"] == "llm"));
+            unload(&json!({ "kind": "llm" }));
+            assert!(!loaded().iter().any(|l| l["kind"] == "llm"));
         }
         // As the app does on quit (lib.rs): with a model still loaded, the process aborts as it exits.
         unload_all();
