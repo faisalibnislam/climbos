@@ -5,7 +5,8 @@
 //   node apps/mac/scripts/perf-check.mjs                       the engine alone (dist-engine/main.mjs + its helpers)
 //   node apps/mac/scripts/perf-check.mjs --app <climbOS.app>   a built app: shell, engine, helpers and the window
 // Options:
-//   --idle S        seconds to settle before the idle reading (default 30)
+//   --idle S        seconds to settle before the idle reading (default 30); the app's idle reading is then the median of
+//                   three readings 10 s apart, per part (IDLE_READINGS, IDLE_GAP_MS)
 //   --soak M        minutes of scripted navigation and background jobs (default 10; 0 skips the soak)
 //   --pages N       rounds over the main pages before the "after pages" reading (default 2)
 //   --companies N   companies seeded into the scratch workspace (default 2000, with 2 people each)
@@ -38,6 +39,9 @@ export const DEV_USER = "Perf Check <perf@climbos.test>";
 /** The shell's Node settings for the engine (src-tauri/src/lib.rs ENGINE_NODE_FLAGS). */
 export const ENGINE_NODE_FLAGS = ["--max-semi-space-size=4", "--optimize-for-size"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** The app's idle reading: the median of this many readings, this far apart (stage 5: one early reading failed a run). */
+export const IDLE_READINGS = 3;
+export const IDLE_GAP_MS = 10_000;
 
 export function parseArgs(argv) {
   const val = (name, dflt) => {
@@ -502,7 +506,9 @@ async function runApp(opts, data) {
     };
     await tourRound(1500);
     await sleep(opts.idle * 1000);
-    result.idle = await settle(child.pid, webkitPids);
+    // Idle is the median of three readings 10 s apart (per part), so one process that hasn't settled yet at the first
+    // reading (the shell handing over database files, the main window's layers after the tour) doesn't fail a release.
+    result.idle = await settle(child.pid, webkitPids, IDLE_READINGS, IDLE_GAP_MS);
     for (let i = 0; i < opts.pages; i++) await tourRound(1500);
     await sleep(5000);
     result.pages = await settle(child.pid, webkitPids);
