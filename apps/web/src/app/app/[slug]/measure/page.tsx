@@ -29,7 +29,7 @@ type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ error?
 
 export default function Measure(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton tiles={3} rows={0} />}>
+    <Suspense fallback={<PageSkeleton tiles={3} rows={0} title="Measure" label="Loading your traffic and search numbers" />}>
       <MeasureContent {...props} />
     </Suspense>
   );

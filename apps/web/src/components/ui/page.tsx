@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
+import { PendingProgress } from "@/components/progress";
 import { Tooltip } from "./tooltip";
 
 /*
@@ -273,17 +274,41 @@ export function Skeleton({ className = "", style }: { className?: string; style?
 }
 
 /**
- * The loading state for a page's content: a header, a row of tiles and a
- * list, in the page's real layout. It shows only after 300ms, so quick
- * loads don't flash. The shell and sidebar stay in place around it.
+ * The loading state for a page's content: the title (or a placeholder), a
+ * progress bar with what's loading (and, after a couple of seconds, what's
+ * slow), then a row of tiles and a list in the page's real layout. It shows
+ * only after 300ms, so quick loads don't flash. The shell and sidebar stay
+ * in place around it. Pages under a section header (Leads, Outreach) pass
+ * `header={false}`.
  */
-export function PageSkeleton({ tiles = 3, rows = 5, tabs = false }: { tiles?: number; rows?: number; tabs?: boolean }) {
+export function PageSkeleton({
+  tiles = 3,
+  rows = 5,
+  tabs = false,
+  header = true,
+  title,
+  label = "Loading this page",
+  slow = "Taking longer than usual. Workspaces with a lot of data take a few seconds.",
+}: {
+  tiles?: number;
+  rows?: number;
+  tabs?: boolean;
+  header?: boolean;
+  /** The page's title, shown while the rest loads. */
+  title?: string;
+  /** What's loading, in words ("Loading your ads"). */
+  label?: string;
+  /** What's slow, shown when the load runs long. */
+  slow?: string;
+}) {
   return (
-    <div className="skeleton-delay flex flex-col" aria-busy="true" aria-label="Loading">
-      <div className="flex flex-col gap-2 border-b border-line px-gutter pb-4 pt-6">
-        <Skeleton className="h-7 w-56" />
-        <Skeleton className="h-4 w-96 max-w-full" />
-      </div>
+    <div className="skeleton-delay flex flex-col" aria-busy="true" aria-label={label}>
+      {header ? (
+        <div className="flex flex-col gap-2 border-b border-line px-gutter pb-4 pt-6">
+          {title ? <p className="text-page-title">{title}</p> : <Skeleton className="h-7 w-56" />}
+          <Skeleton className="h-4 w-96 max-w-full" />
+        </div>
+      ) : null}
       {tabs ? (
         <div className="flex gap-4 border-b border-line px-gutter py-2.5">
           {[64, 80, 56, 72].map((w) => (
@@ -292,6 +317,9 @@ export function PageSkeleton({ tiles = 3, rows = 5, tabs = false }: { tiles?: nu
         </div>
       ) : null}
       <div className="flex flex-col gap-section p-gutter">
+        <div className="max-w-md">
+          <PendingProgress pending stages={[label, slow]} expectedMs={4_000} title={label} />
+        </div>
         {tiles ? (
           <div className={`grid gap-3 ${tiles >= 4 ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-1 sm:grid-cols-3"}`}>
             {Array.from({ length: tiles }, (_, i) => (

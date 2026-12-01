@@ -21,7 +21,7 @@ type Search = Promise<SearchParams>;
 
 export default function Contacts({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Search }) {
   return (
-    <Suspense fallback={<PageSkeleton tiles={0} />}>
+    <Suspense fallback={<PageSkeleton tiles={0} header={false} label="Loading people" />}>
       <ContactsContent params={params} searchParams={searchParams} />
     </Suspense>
   );

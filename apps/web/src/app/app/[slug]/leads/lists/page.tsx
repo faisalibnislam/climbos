@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "Lead lists" };
 
 export default function LeadLists({ params }: { params: Promise<{ slug: string }> }) {
   return (
-    <Suspense fallback={<PageSkeleton tiles={0} />}>
+    <Suspense fallback={<PageSkeleton tiles={0} header={false} label="Loading your lists" />}>
       <Content params={params} />
     </Suspense>
   );

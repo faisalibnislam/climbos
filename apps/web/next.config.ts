@@ -23,8 +23,13 @@ const nextConfig: NextConfig = {
   },
   // Billing, Team, Business profile and Connected accounts moved under Settings.
   // The Strategist's weekly brief is now "This week" on the Overview.
+  // Outreach opens on Campaigns before rendering, so the nav link doesn't wait on a page that only redirects.
   async redirects() {
-    return [...legacySettingsRedirects(), { source: "/app/:slug/strategist", destination: "/app/:slug#this-week", permanent: false }];
+    return [
+      ...legacySettingsRedirects(),
+      { source: "/app/:slug/strategist", destination: "/app/:slug#this-week", permanent: false },
+      { source: "/app/:slug/outreach", destination: "/app/:slug/outreach/campaigns", permanent: false },
+    ];
   },
   partialPrefetching: true,
   turbopack: {

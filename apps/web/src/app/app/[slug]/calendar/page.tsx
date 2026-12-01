@@ -23,7 +23,7 @@ type Search = Promise<Record<string, string | string[] | undefined>>;
 
 export default function Calendar({ params, searchParams }: { params: Params; searchParams: Search }) {
   return (
-    <Suspense fallback={<PageSkeleton tiles={0} rows={6} />}>
+    <Suspense fallback={<PageSkeleton tiles={0} rows={6} title="Content calendar" label="Loading your content calendar" />}>
       <CalendarContent params={params} searchParams={searchParams} />
     </Suspense>
   );

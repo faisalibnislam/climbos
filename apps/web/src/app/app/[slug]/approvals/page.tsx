@@ -19,7 +19,7 @@ type Search = Promise<Record<string, string | string[] | undefined>>;
 
 export default function Approvals({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Search }) {
   return (
-    <Suspense fallback={<PageSkeleton tiles={0} rows={3} />}>
+    <Suspense fallback={<PageSkeleton tiles={0} rows={3} title="Approvals" label="Loading what's waiting for approval" />}>
       <ApprovalsContent params={params} searchParams={searchParams} />
     </Suspense>
   );

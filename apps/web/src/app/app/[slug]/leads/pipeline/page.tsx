@@ -23,7 +23,7 @@ const CLOSED_DAYS = 90;
 
 export default function Pipeline({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<SearchParams> }) {
   return (
-    <Suspense fallback={<PageSkeleton tiles={0} rows={3} />}>
+    <Suspense fallback={<PageSkeleton tiles={0} rows={3} header={false} label="Loading your pipeline" />}>
       <PipelineContent params={params} searchParams={searchParams} />
     </Suspense>
   );

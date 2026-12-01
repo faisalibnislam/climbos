@@ -42,7 +42,7 @@ type Search = Promise<SearchParams>;
 
 export default function Companies({ params, searchParams }: { params: Params; searchParams: Search }) {
   return (
-    <Suspense fallback={<PageSkeleton tiles={0} />}>
+    <Suspense fallback={<PageSkeleton tiles={0} header={false} label="Loading companies" />}>
       <CompaniesContent params={params} searchParams={searchParams} />
     </Suspense>
   );

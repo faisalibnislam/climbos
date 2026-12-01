@@ -20,7 +20,7 @@ type Row = PageSummary & { slug: string; title: string; theme_color: string; vie
 
 export default function LandingPages({ params, searchParams }: Props) {
   return (
-    <Suspense fallback={<PageSkeleton tiles={0} />}>
+    <Suspense fallback={<PageSkeleton tiles={0} title="Landing pages" label="Loading your landing pages" />}>
       <PagesContent params={params} searchParams={searchParams} />
     </Suspense>
   );

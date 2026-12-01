@@ -33,7 +33,7 @@ type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: 
 
 export default function Insights(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton tiles={4} />}>
+    <Suspense fallback={<PageSkeleton tiles={4} title="Customer insights" label="Loading customer insights" />}>
       <InsightsContent {...props} />
     </Suspense>
   );

@@ -463,7 +463,7 @@ export function PeopleSearch({ ws, slug, canEdit, client, lists, remaining, quer
                   {loaded.error}
                 </Banner>
               </div>
-            ) : !loaded ? (
+            ) : !loaded || (loading && people.length === 0) ? (
               <ResultsSkeleton />
             ) : people.length === 0 && !loading ? (
               <EmptyState

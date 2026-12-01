@@ -27,7 +27,7 @@ const FIELDS = ["q", "company", "title", "city", "state", "country"] as const;
 
 export default function DirectoryPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: SP }) {
   return (
-    <Suspense fallback={<PageSkeleton tiles={0} rows={4} />}>
+    <Suspense fallback={<PageSkeleton tiles={0} rows={4} header={false} label="Loading the Directory" />}>
       {/* The Mac app gets the Apollo-style people search; the website keeps this page. */}
       {CLIMBOS_LOCAL ? <LocalDirectory params={params} /> : <Content params={params} searchParams={searchParams} />}
     </Suspense>

@@ -25,7 +25,7 @@ export const maxDuration = 60;
 
 export default function PlanPage({ params }: { params: Promise<{ slug: string }> }) {
   return (
-    <Suspense fallback={<PageSkeleton tiles={0} />}>
+    <Suspense fallback={<PageSkeleton tiles={0} title="Growth plan" label="Loading your growth plan" />}>
       <PlanContent params={params} />
     </Suspense>
   );

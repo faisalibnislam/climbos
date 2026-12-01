@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Journeys" };
 
 export default function Journeys({ params }: { params: Promise<{ slug: string }> }) {
   return (
-    <Suspense fallback={<PageSkeleton tiles={0} />}>
+    <Suspense fallback={<PageSkeleton tiles={0} title="Journeys" label="Loading your journeys" />}>
       <JourneysContent params={params} />
     </Suspense>
   );

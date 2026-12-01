@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: "Notifications" };
 
 export default function NotificationsPage({ params }: { params: Promise<{ slug: string }> }) {
   return (
-    <Suspense fallback={<PageSkeleton tiles={0} />}>
+    <Suspense fallback={<PageSkeleton tiles={0} title="Notifications" label="Loading your notifications" />}>
       <NotificationsContent params={params} />
     </Suspense>
   );

@@ -17,7 +17,7 @@ const THREAD_COLUMNS: string =
 
 export default function UniboxPage(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton header={false} label="Loading replies" />}>
       <Content {...props} />
     </Suspense>
   );

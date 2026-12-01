@@ -16,7 +16,7 @@ type Props = { params: Promise<{ slug: string }> };
 
 export default function Campaigns(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton header={false} label="Loading your campaigns" />}>
       <Content {...props} />
     </Suspense>
   );

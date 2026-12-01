@@ -45,7 +45,7 @@ type Question = { id: string; question: string; stage: FunnelStage | null; follo
 
 export default function AskPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: SP }) {
   return (
-    <Suspense fallback={<PageSkeleton tiles={0} rows={3} />}>
+    <Suspense fallback={<PageSkeleton tiles={0} rows={3} title="Ask climbOS" label="Loading your questions and answers" />}>
       <AskContent params={params} searchParams={searchParams} />
     </Suspense>
   );

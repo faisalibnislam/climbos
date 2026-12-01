@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Experiments" };
 
 export default function Experiments({ params }: { params: Promise<{ slug: string }> }) {
   return (
-    <Suspense fallback={<PageSkeleton tiles={0} />}>
+    <Suspense fallback={<PageSkeleton tiles={0} title="Experiments" label="Loading your experiments" />}>
       <ExperimentsContent params={params} />
     </Suspense>
   );

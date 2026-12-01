@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "Ads" };
 
 export default function Ads(props: { params: Promise<{ slug: string }> }) {
   return (
-    <Suspense fallback={<PageSkeleton tiles={0} />}>
+    <Suspense fallback={<PageSkeleton tiles={0} title="Ads" label="Loading your ads and spend" />}>
       <AdsContent {...props} />
     </Suspense>
   );

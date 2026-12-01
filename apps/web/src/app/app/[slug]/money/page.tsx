@@ -47,7 +47,7 @@ const CONNECT_ERRORS: Record<string, string> = {
 
 export default function Money(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton tiles={4} rows={0} />}>
+    <Suspense fallback={<PageSkeleton tiles={4} rows={0} title="Money" label="Loading orders and revenue" />}>
       <MoneyContent {...props} />
     </Suspense>
   );

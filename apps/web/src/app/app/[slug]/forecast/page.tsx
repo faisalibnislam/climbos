@@ -20,7 +20,7 @@ type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ metric
 
 export default function ForecastPage(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton tiles={2} rows={0} tabs />}>
+    <Suspense fallback={<PageSkeleton tiles={2} rows={0} tabs title="Forecast" label="Loading your forecast" />}>
       <ForecastContent {...props} />
     </Suspense>
   );

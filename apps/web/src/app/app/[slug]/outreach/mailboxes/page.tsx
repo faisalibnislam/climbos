@@ -14,7 +14,7 @@ type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ mailbo
 
 export default function Mailboxes(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton header={false} label="Loading your mailboxes" />}>
       <Content {...props} />
     </Suspense>
   );

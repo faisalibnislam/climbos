@@ -16,7 +16,7 @@ type Props = { params: Promise<{ slug: string }> };
 
 export default function Deliverability(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton tiles={4} rows={4} />}>
+    <Suspense fallback={<PageSkeleton tiles={4} rows={4} header={false} label="Loading deliverability" />}>
       <Content {...props} />
     </Suspense>
   );
