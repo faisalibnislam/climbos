@@ -17,7 +17,9 @@
 --    their current definitions; with no rules set they behave exactly as before.
 -- 3. intel_alerts: one row per event (unique per workspace and event key, so
 --    a rerun never alerts twice), written by the worker's intel_alerts task
---    from evidence, scores and score history, tender matches and so on, with a
+--    from evidence, scores and score history, tender matches and website visits
+--    (step 3's engagement signals with source 'site' in the High or Very High
+--    band: a demo, quote or contact request, pricing visits), with a
 --    strength (0..1) and its level. record_intel_alerts() inserts them and
 --    adds a bell notification (kind alert.<type>) for each member who keeps
 --    in-app alerts on.
@@ -139,7 +141,7 @@ begin
       raise exception 'Alert types must be an object.' using errcode = '22023';
     end if;
     for t, v in select * from jsonb_each(r -> 'types') loop
-      if t not in ('high_value_signal', 'intent_band', 'tender', 'funding', 'leadership', 'job_post', 'tech_replacement', 'expansion', 'score_jump') then
+      if t not in ('high_value_signal', 'intent_band', 'tender', 'funding', 'leadership', 'job_post', 'tech_replacement', 'expansion', 'score_jump', 'website_intent') then
         raise exception 'Unknown alert type "%".', t using errcode = '22023';
       end if;
       if jsonb_typeof(v) <> 'object'
@@ -341,7 +343,7 @@ select pg_temp.intel4_patch_function('public.intent_watch_targets(text, integer,
 create table public.intel_alerts (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces (id) on delete cascade,
-  type text not null check (type in ('high_value_signal', 'intent_band', 'tender', 'funding', 'leadership', 'job_post', 'tech_replacement', 'expansion', 'score_jump')),
+  type text not null check (type in ('high_value_signal', 'intent_band', 'tender', 'funding', 'leadership', 'job_post', 'tech_replacement', 'expansion', 'score_jump', 'website_intent')),
   -- One event, one alert: signal:<id>, tender:<id>, intent:<company>:<day the streak began>, jump:<company>:<day>.
   event_key text not null check (char_length(event_key) between 1 and 200),
   strength real not null check (strength >= 0 and strength <= 1),
