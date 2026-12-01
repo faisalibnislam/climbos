@@ -22,11 +22,12 @@ R2 can serve a bucket on a public `https://pub-<hash>.r2.dev` address without a 
 
 ## Releasing
 
+Versions are MAJOR.UPDATE.PATCH with a two-digit patch (`1.0.00`), kept in `apps/mac/VERSION` and changed only by a release (owner rules, `scripts/version.mjs`): `--bump patch` (1.0.05 → 1.0.06, small updates and fixes), `--bump update` (1.0.05 → 1.1.05, big updates; the patch stays), `--bump major --major-approved` (→ 2.0.00, only when the owner asks), `--bump current` (release VERSION as it is, e.g. the first 1.0.00). `--bump` commits the version files and tags `mac-v<version>`, with `--notes FILE` or the commit subjects since the last release as the notes. Tauri, npm and Cargo get the semver form (1.0.5); the app, appcast, tag and Sentry show 1.0.05.
+
 ```bash
-git tag -a mac-v0.2.0 -m "- What changed"              # the tag's message is the release notes
-node apps/mac/scripts/release.mjs                         # dry run: builds, signs, writes the appcast, prints the uploads
-node apps/mac/scripts/release.mjs --release               # also notarizes; still uploads nothing
-node apps/mac/scripts/release.mjs --publish               # the real thing
+node apps/mac/scripts/release.mjs                              # dry run: builds, signs, writes the appcast, prints the uploads
+node apps/mac/scripts/release.mjs --release --bump patch       # new version + tag, notarizes; still uploads nothing
+node apps/mac/scripts/release.mjs --publish                    # the real thing, from the tagged HEAD (add --bump to tag in the same run)
 ```
 
 `--publish`:

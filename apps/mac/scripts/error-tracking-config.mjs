@@ -29,6 +29,10 @@ export function sentryEnvironment() {
 
 /** "climbos-mac@<version>", the release every part of the app reports under. */
 export function sentryRelease() {
-  const conf = JSON.parse(readFileSync(join(MAC, "src-tauri", "tauri.conf.json"), "utf8"));
-  return `climbos-mac@${process.env.CLIMBOS_VERSION?.trim() || conf.version}`;
+  return `climbos-mac@${appVersion()}`;
+}
+
+/** The version people see (apps/mac/VERSION, scripts/version.mjs); release.mjs passes its own in CLIMBOS_VERSION. */
+export function appVersion() {
+  return process.env.CLIMBOS_VERSION?.trim() || readFileSync(join(MAC, "VERSION"), "utf8").trim();
 }

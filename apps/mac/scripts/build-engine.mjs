@@ -6,7 +6,7 @@
 import { cpSync, existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { context, build } from "esbuild";
-import { sentryDsn, sentryEnvironment, sentryRelease } from "./error-tracking-config.mjs";
+import { appVersion, sentryDsn, sentryEnvironment, sentryRelease } from "./error-tracking-config.mjs";
 
 const options = {
   entryPoints: ["src/engine/main.ts"],
@@ -24,6 +24,8 @@ const options = {
     __CLIMBOS_SENTRY_DSN__: JSON.stringify(sentryDsn()),
     __CLIMBOS_SENTRY_ENVIRONMENT__: JSON.stringify(sentryEnvironment()),
     __CLIMBOS_SENTRY_RELEASE__: JSON.stringify(sentryRelease()),
+    // The version people see (1.0.05); the shell's CLIMBOS_VERSION is Tauri's semver form.
+    __CLIMBOS_APP_VERSION__: JSON.stringify(appVersion()),
   },
   // playwright-core loads its own files at run time (the headless-browser driver for JavaScript-built pages).
   external: ["@electric-sql/pglite", "@electric-sql/pglite/*", "@duckdb/*", "playwright-core"],

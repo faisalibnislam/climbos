@@ -36,6 +36,7 @@ import { prepareNode, NODE_MAJOR } from "./prepare-node.mjs";
 import { ACCOUNT, SPARKLE_BIN, checkSparkleKey, keychainKey } from "./check-sparkle-key.mjs";
 import { DEVELOPER_ID, TEAM, findIdentity, machOFiles, signApp } from "./signing.mjs";
 import { FEED_URL, KEEP, dmgKey, nextBuild, renderItem, uploadPlan, writeAppcast } from "./appcast.mjs";
+import { bumpVersion, readVersion, toSemver, writeVersion } from "./version.mjs";
 
 export { TEAM };
 export const IDENTITY_NAME = `Developer ID Application: Abu Mohammad Faisal (${TEAM})`;
@@ -64,6 +65,9 @@ export function parseArgs(argv) {
   const release = publish || argv.includes("--release");
   const build = value("--build");
   if (build !== undefined && !/^[1-9][0-9]*$/.test(build)) throw new Error(`--build takes a whole number (got ${build}).`);
+  const bump = value("--bump");
+  if (argv.includes("--bump") && !["patch", "update", "major", "current"].includes(bump ?? "")) throw new Error("--bump takes patch, update, major or current.");
+  if (bump && !release) throw new Error("--bump changes the version, so it goes with --release or --publish.");
   const notes = value("--notes");
   if (argv.includes("--notes") && (!notes || notes.startsWith("--"))) throw new Error("--notes takes a file.");
   return {
@@ -74,13 +78,15 @@ export function parseArgs(argv) {
     skipWeb: argv.includes("--skip-web"),
     launchCheck: argv.includes("--launch-check"),
     build,
+    bump,
+    majorApproved: argv.includes("--major-approved"),
     out: value("--out"),
   };
 }
 
-/** The version: the mac-v<version> tag on HEAD, else tauri.conf.json's (dry runs). */
+/** The version: the mac-v<version> tag on HEAD, else apps/mac/VERSION (dry runs). */
 export function versionInfo() {
-  const conf = JSON.parse(readFileSync(join(TAURI, "tauri.conf.json"), "utf8")).version;
+  const conf = readVersion();
   const tags = git("tag", "--points-at", "HEAD").stdout.split("\n").filter((t) => /^mac-v\d+\.\d+(\.\d+)?(-beta\.\d+)?$/.test(t));
   const tag = tags[0];
   if (!tag) return { version: conf, tag: null, notes: "" };
@@ -196,6 +202,9 @@ export async function launchCheck(app, out) {
       break;
     }
   }
+  // A new data folder stops at the welcome screen (start or join a team), where the engine doesn't start the web
+  // server yet. Then start the bundled server directly, the way the engine would, and check it answers.
+  if (result.engine && !result.web && child.exitCode === null) result.web = await webServerAnswers(app, node);
   result.alive = child.exitCode === null;
   // Quit like the app does: the shell, then the engine's process group (on TERM it stops its helpers), then
   // anything still listed.
@@ -207,6 +216,32 @@ export async function launchCheck(app, out) {
   result.log = log.split("\n").filter((l) => !l.startsWith("[jobs]")).slice(-15).join("\n");
   rmSync(data, { recursive: true, force: true });
   return result;
+}
+
+/** Starts the app's bundled web server on its bundled Node (as the engine does) and waits up to 60 s for an answer. */
+async function webServerAnswers(app, node) {
+  const res = join(app, "Contents", "Resources");
+  const server = join(res, "dist-web", "apps", "web", "server.js");
+  const port = 40000 + Math.floor(Math.random() * 20000);
+  const web = spawn(node, [server], {
+    cwd: dirname(server),
+    env: { ...process.env, NODE_ENV: "production", PORT: String(port), HOSTNAME: "127.0.0.1", CLIMBOS_LOCAL_SUPABASE_URL: "http://127.0.0.1:9", NEXT_TELEMETRY_DISABLED: "1", NODE_PATH: join(res, "dist-web", "node_modules", ".pnpm", "node_modules") },
+    stdio: "ignore",
+  });
+  try {
+    const deadline = Date.now() + 60_000;
+    while (Date.now() < deadline && web.exitCode === null) {
+      try {
+        await fetch(`http://127.0.0.1:${port}/`, { redirect: "manual", signal: AbortSignal.timeout(5000) });
+        return true;
+      } catch {
+        await new Promise((r) => setTimeout(r, 500));
+      }
+    }
+    return false;
+  } finally {
+    web.kill("SIGTERM");
+  }
 }
 
 /** macloving-release (for DMG Designer): MACLOVING_RELEASE_DIR, else beside this repository's main checkout. */
@@ -321,8 +356,33 @@ export async function publish(plan) {
   run(cmd, [...pre, ...appcast.args]);
 }
 
+/**
+ * --bump: sets the release's version (scripts/version.mjs: patch, update, or major with --major-approved; "current"
+ * releases VERSION as it is), commits the version files and tags HEAD mac-v<version> with the release notes (--notes
+ * FILE, else the commit subjects since the previous mac-v tag). Versions change only here, never in development.
+ */
+export function prepareRelease(opts) {
+  if (git("status", "--porcelain").stdout.trim()) throw new Error("--bump needs a clean working tree (commit first).");
+  const current = readVersion();
+  const version = opts.bump === "current" ? current : bumpVersion(current, opts.bump, { majorApproved: opts.majorApproved });
+  const tag = `mac-v${version}`;
+  if (git("tag", "-l", tag).stdout.trim()) throw new Error(`${tag} already exists.`);
+  if (version !== current) {
+    const files = writeVersion(version).map((f) => join(MAC, f));
+    run("git", ["add", ...files]);
+    run("git", ["commit", "-q", "-m", `climbOS for Mac ${version}`]);
+  }
+  const previous = git("describe", "--tags", "--abbrev=0", "--match", "mac-v*", "HEAD^").stdout.trim();
+  const subjects = git("log", "--format=- %s", "--no-merges", ...(previous ? [`${previous}..HEAD`] : ["-20"]), "--", MAC, join(MAC, "..", "web"), join(MAC, "..", "..", "packages")).stdout.trim();
+  const notes = opts.notes ? readFileSync(opts.notes, "utf8").trim() : subjects || "- Fixes and improvements";
+  run("git", ["tag", "-a", tag, "-m", notes]);
+  console.log(`Version ${current} → ${version}, tagged ${tag}`);
+  return version;
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
+  if (opts.bump) prepareRelease(opts);
   const mode = opts.publish ? "release and publish" : opts.release ? "release, not published" : opts.notarize ? "dry run with notarization" : "dry run";
 
   step(`Checking (${mode})`);
@@ -376,7 +436,8 @@ async function main() {
   step("tauri build (release, arm64, unsigned)");
   const config = join(out, "tauri.release.json");
   // beforeBuildCommand is null: the step above built everything. Signing happens below, not in Tauri.
-  writeFileSync(config, JSON.stringify({ version, build: { beforeBuildCommand: null }, bundle: { macOS: { bundleVersion: String(build), signingIdentity: null } } }));
+  // Tauri needs semver (1.0.5); the app shows the release's own form (1.0.05), set in Info.plist below before signing.
+  writeFileSync(config, JSON.stringify({ version: toSemver(version), build: { beforeBuildCommand: null }, bundle: { macOS: { bundleVersion: String(build), signingIdentity: null } } }));
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (/^APPLE_|^TAURI_SIGNING_/.test(k)) delete env[k];
   run("npx", ["tauri", "build", "--target", TARGET, "--bundles", "app", "--no-sign", "--config", config], { cwd: MAC, env });
@@ -384,6 +445,7 @@ async function main() {
   if (!existsSync(built)) throw new Error(`tauri build made no ${built}`);
   const app = join(out, `${NAME}.app`);
   run("ditto", [built, app]);
+  run("/usr/libexec/PlistBuddy", ["-c", `Set :CFBundleShortVersionString ${version}`, join(app, "Contents", "Info.plist")]);
 
   step("Signing with Developer ID, inside out");
   signApp(app, id);
