@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SelectRow, SelectionRunBar } from "@/components/manual-run/selection";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Banner, DataTable, DataTableToolbar, EmptyState, FilterTag, PageBody, Pill, Tooltip, buttonClass, type Column } from "@/components/ui";
@@ -65,7 +66,10 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
   const base = `/app/${slug}/leads/contacts`;
   const nextHref = rows.length === PAGE_SIZE && total > PAGE_SIZE ? withParams(base, sp, { after: encodeCursor(rows.at(-1)!) }) : null;
 
+  const canEdit = ws.role !== "viewer";
   const columns: Column<PersonRow>[] = [
+    // Tick people to Enrich them or check their companies' buying intent (SelectionRunBar below).
+    ...(canEdit ? [{ key: "select", header: <span className="sr-only">Select</span>, width: "w-8", cell: (p: PersonRow) => <SelectRow scope="people" id={p.id} value={p.id} label={p.full_name || p.email || "this person"} /> }] : []),
     {
       key: "name",
       header: "Name",
@@ -207,6 +211,7 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
           }
         />
       </div>
+      {canEdit ? <SelectionRunBar scope="people" slug={slug} canPay={ws.role === "owner"} noun={["person", "people"]} of="contact" total={total} /> : null}
       <ScrollToHash />
     </PageBody>
   );

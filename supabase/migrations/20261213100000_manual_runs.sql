@@ -125,7 +125,7 @@ $$;
 -- ---------------------------------------------------------------------------
 
 -- kind: 'enrich_now' or 'intent_check_now'. payload: the targets (company_ids or contact_ids,
--- at most 150 ids; or filter, the Companies page's filters, or list_id), include_paid, force,
+-- at most 150 ids; or filter, the Companies page's filters; or opportunity_filter, the Opportunities page's; or list_id), include_paid, force,
 -- dry_run (an estimate only: nothing is read from the web or paid for).
 create function public.start_manual_run(ws uuid, kind text, payload jsonb)
 returns uuid
@@ -152,7 +152,7 @@ begin
   if ids > 150 then
     raise exception 'Pick at most 150 at a time, or use "all matching".' using errcode = '22023';
   end if;
-  if ids = 0 and not (payload ? 'filter' or payload ? 'list_id') then
+  if ids = 0 and not (payload ? 'filter' or payload ? 'list_id' or payload ? 'opportunity_filter') then
     raise exception 'Pick at least one company or person.' using errcode = '22023';
   end if;
   return public.enqueue_job(ws, kind, payload);

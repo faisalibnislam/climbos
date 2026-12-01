@@ -6,6 +6,7 @@
 // work) and wait 300ms after the last change before searching.
 
 import Link from "next/link";
+import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
 import { useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
 import { Banner, Button, DropdownMenu, EmptyState, MenuItem, MenuLink, MenuSeparator, toast, useConfirm } from "@/components/ui";
 import { ChevronDown } from "@/components/ui/glyphs";
@@ -45,11 +46,19 @@ import { PersonSheet } from "./person-sheet";
 import { ResultsSkeleton, ResultsTable } from "./results-table";
 import { SavedSearches } from "./saved-searches";
 
+/** A Find search's filters as climbos_directory_enrich_now takes them (as add-matching does, without its own fields). */
+function directoryFilters(ws: string, searched: Parameters<typeof addMatchingBody>[1]): Record<string, unknown> {
+  const { ws: _w, max: _m, list_id: _l, ...f } = addMatchingBody(ws, searched, 1) as Record<string, unknown>;
+  return f;
+}
+
 export type PeopleSearchProps = {
   ws: string;
   slug: string;
   /** Owners and editors add people and change saved searches; viewers search. */
   canEdit: boolean;
+  /** Owner or Admin: Enrich may include paid lookups. */
+  canPay?: boolean;
   client: DirectoryClient;
   /** Hand-picked lists people's companies can go into. */
   lists: LeadList[];
@@ -88,7 +97,7 @@ function searchStages(f: DirectorySearchFilters): string[] {
   ];
 }
 
-export function PeopleSearch({ ws, slug, canEdit, client, lists, remaining, query, onQueryChange, JobView = LiveJob, pageSize = 25, debounceMs = 300 }: PeopleSearchProps) {
+export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists, remaining, query, onQueryChange, JobView = LiveJob, pageSize = 25, debounceMs = 300 }: PeopleSearchProps) {
   const confirm = useConfirm();
 
   // ---- Filters: edited here, then written to the URL after a pause ----
@@ -555,6 +564,15 @@ export function PeopleSearch({ ws, slug, canEdit, client, lists, remaining, quer
                   Add to my leads
                 </Button>
                 {listMenu((l) => void (allMatching ? addAllMatching(l) : addPeople([...picked.values()], l)))}
+                {/* Enrich updates the Directory records themselves (the whole team sees it); it doesn't add them to leads. */}
+                <ManualRunButtons
+                  slug={slug}
+                  kinds={["enrich"]}
+                  target={allMatching ? { directory_filters: directoryFilters(ws, searched) } : { person_ids: [...picked.keys()] }}
+                  what={allMatching && data ? `all ${lower(formatTotal(data.total, data.totalIsEstimate))} matching` : `${formatNumber(selectedCount)} ${selectedCount === 1 ? "person" : "people"}`}
+                  count={allMatching ? (data?.total ?? null) : picked.size}
+                  canPay={canPay}
+                />
                 <Button type="button" size="sm" variant="ghost" onClick={clearSelection} disabled={busyAdding}>
                   Clear
                 </Button>
@@ -590,6 +608,7 @@ export function PeopleSearch({ ws, slug, canEdit, client, lists, remaining, quer
         canAdd={canEdit}
         adding={!!adding}
         onAdd={() => sheet && void addPeople([sheet])}
+        extraActions={sheet && canEdit ? <ManualRunButtons slug={slug} kinds={["enrich"]} target={{ person_ids: [sheet.id] }} what={sheet.full_name ?? "this person"} count={1} canPay={canPay} /> : null}
         onCompanySearch={({ domain, name }) => {
           setSheet(null);
           const c = filters.company ?? {};

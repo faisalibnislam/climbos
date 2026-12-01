@@ -113,8 +113,14 @@ const ITEMS_KEPT = 1000;
 // Targets
 // ---------------------------------------------------------------------------
 
-async function companyIdsFor(q: Queryable, ws: string, t: ManualTargets): Promise<string[]> {
+async function companyIdsFor(q: Queryable, ws: string, t: ManualTargets, requestedBy: string | null): Promise<string[]> {
   if ("company_ids" in t) return t.company_ids;
+  if ("opportunity_filter" in t) {
+    // opportunity_search answers as the person (membership, "assigned to me"): their identity for this transaction.
+    await q.query("select set_config('request.jwt.claim.sub', $1, true)", [requestedBy ?? ""]);
+    const rows = (await q.query<{ company_id: string }>("select company_id from public.opportunity_search($1, $2::jsonb, 'score', $3, 0)", [ws, JSON.stringify(t.opportunity_filter), MANUAL_RUN_MAX * 2])).rows;
+    return [...new Set(rows.map((r) => r.company_id))].slice(0, MANUAL_RUN_MAX + 1);
+  }
   if ("list_id" in t) {
     const list = (await q.query<{ kind: string; filters: Record<string, unknown> | null }>("select kind, filters from public.lead_lists where id = $1 and workspace_id = $2", [t.list_id, ws])).rows[0];
     if (!list) throw new PermanentError("That list wasn't found.");
@@ -137,7 +143,7 @@ async function matching(q: Queryable, ws: string, f: Record<string, unknown>): P
   ).rows.map((r) => r.id);
 }
 
-async function resolveTargets(q: Queryable, ws: string, t: ManualTargets, kind: ManualKind): Promise<Target[]> {
+async function resolveTargets(q: Queryable, ws: string, t: ManualTargets, kind: ManualKind, requestedBy: string | null): Promise<Target[]> {
   if ("contact_ids" in t) {
     const rows = (
       await q.query<{ id: string; company_id: string | null; label: string; domain: string | null; website: string | null; company: string | null }>(
@@ -158,7 +164,7 @@ async function resolveTargets(q: Queryable, ws: string, t: ManualTargets, kind: 
     }
     return out;
   }
-  const ids = await companyIdsFor(q, ws, t);
+  const ids = await companyIdsFor(q, ws, t, requestedBy);
   if (ids.length > MANUAL_RUN_MAX) throw new PermanentError(`Run this on up to ${MANUAL_RUN_MAX.toLocaleString("en-GB")} at a time. Add a filter to narrow them down.`);
   if (!ids.length) return [];
   return (
@@ -313,7 +319,7 @@ function makeManualTask(kind: ManualKind, jobKind: "enrich_now" | "intent_check_
       const p = planner(deps);
       progress.report({ stage: "Finding the records", percent: 1 });
       const setupAndTargets = await deps.db.asService(async (q) => {
-        const targets = await resolveTargets(q, ws, read.targets, kind);
+        const targets = await resolveTargets(q, ws, read.targets, kind, request.requestedBy);
         // Paid lookups: the tick, and the requester an Owner or Admin (as start_manual_run checks).
         const role = request.requestedBy ? (await q.query<{ role: string | null }>("select public.team_role_of($1) as role", [request.requestedBy])).rows[0]?.role : null;
         const mayPay = role === "owner" || role === "admin";

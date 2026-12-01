@@ -28,6 +28,7 @@ export function PersonSheet({
   adding,
   onAdd,
   onCompanySearch,
+  extraActions,
 }: {
   person: DirectoryPerson | null;
   onOpenChange: (open: boolean) => void;
@@ -36,6 +37,8 @@ export function PersonSheet({
   adding: boolean;
   onAdd: () => void;
   onCompanySearch: (domainOrName: { domain?: string; name?: string }) => void;
+  /** More buttons for the footer (Enrich). */
+  extraActions?: React.ReactNode;
 }) {
   const p = person;
   const co = p?.company ?? null;
@@ -60,6 +63,7 @@ export function PersonSheet({
                 Add to my leads
               </Button>
             ) : null}
+            {extraActions}
           </>
         ) : null
       }

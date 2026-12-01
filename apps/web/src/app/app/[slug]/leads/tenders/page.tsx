@@ -220,7 +220,7 @@ async function TendersContent({ params, searchParams }: { params: Params; search
           rows={rows}
           rowKey={(r) => r.tender_id}
           count={total ? `${n(total)} ${total === 1 ? "tender" : "tenders"}` : undefined}
-          actions={canEdit ? (r) => <TenderRowMenu slug={slug} id={r.tender_id} status={r.status} title={r.title} /> : undefined}
+          actions={canEdit ? (r) => <TenderRowMenu slug={slug} id={r.tender_id} status={r.status} title={r.title} company={r.company_id ? { id: r.company_id, name: r.company_name ?? r.buyer ?? "this company" } : null} canPay={ws.role === "owner"} /> : undefined}
           empty={
             filtered || page > 1 ? (
               <EmptyState

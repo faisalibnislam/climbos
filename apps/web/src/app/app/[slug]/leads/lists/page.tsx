@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { DataTable, EmptyState, PageBody, Pill, buttonClass, type Column } from "@/components/ui";
@@ -86,7 +87,13 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
         rows={lists}
         rowKey={(l) => l.id}
         count={lists.length ? `${lists.length} ${lists.length === 1 ? "list" : "lists"}` : undefined}
-        actions={(l) => <ListRowMenu slug={slug} id={l.id} name={l.name} canEdit={canEdit} />}
+        actions={(l) => (
+          <span className="flex items-center gap-1">
+            {/* Enrich or check buying intent for every company on the list. */}
+            {canEdit && l.companies ? <ManualRunButtons slug={slug} target={{ list_id: l.id }} what={l.name} count={l.companies} canPay={ws.role === "owner"} variant="ghost" /> : null}
+            <ListRowMenu slug={slug} id={l.id} name={l.name} canEdit={canEdit} />
+          </span>
+        )}
         empty={
           <EmptyState
             icon={<IconUsers />}

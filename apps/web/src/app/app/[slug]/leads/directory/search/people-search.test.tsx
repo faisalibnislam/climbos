@@ -2,12 +2,16 @@
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useCallback, useEffect, useState } from "react";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { UIProvider } from "@/components/ui/provider";
 import { filtersFromQuery, searchBody, type SearchRequest } from "@/lib/directory-search";
 import { createFakeDirectoryClient, samplePeople, type FakeDirectory } from "@/lib/directory-search-fake";
 import { makeFakeJob } from "./job-view";
 import { PeopleSearch } from "./people-search";
+
+// Enrich (the manual run dialog) is a server action; these tests don't start runs.
+vi.mock("@/app/manual-run-actions", () => ({ startManualRun: async () => ({ error: "not in tests" }), cancelManualRun: async () => ({}) }));
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
 
 beforeAll(() => {
   // jsdom lacks a few browser APIs the popups use for positioning and animation.

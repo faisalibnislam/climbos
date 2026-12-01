@@ -370,7 +370,9 @@ export type ManualTargets =
   | { company_ids: string[] }
   | { contact_ids: string[] }
   | { filter: Record<string, unknown> }
-  | { list_id: string };
+  | { list_id: string }
+  /** The Opportunities page's filters (opportunity_search): the companies behind every matching opportunity. */
+  | { opportunity_filter: Record<string, unknown> };
 
 export type ManualOptions = { include_paid: boolean; force: boolean };
 
@@ -391,5 +393,6 @@ export function readManualPayload(p: Record<string, unknown>): { targets: Manual
   if (contacts.length) return { targets: { contact_ids: contacts }, options, dryRun };
   if (typeof p.list_id === "string" && UUID.test(p.list_id)) return { targets: { list_id: p.list_id }, options, dryRun };
   if (p.filter && typeof p.filter === "object" && !Array.isArray(p.filter)) return { targets: { filter: p.filter as Record<string, unknown> }, options, dryRun };
+  if (p.opportunity_filter && typeof p.opportunity_filter === "object" && !Array.isArray(p.opportunity_filter)) return { targets: { opportunity_filter: p.opportunity_filter as Record<string, unknown> }, options, dryRun };
   return null;
 }

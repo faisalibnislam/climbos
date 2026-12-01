@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SelectRow, SelectionRunBar } from "@/components/manual-run/selection";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { DataTable, DataTableToolbar, Field, FilterTag, NumberInput, PageBody, Select, Tooltip, buttonClass, type Column } from "@/components/ui";
@@ -94,7 +95,10 @@ async function OpportunitiesContent({ params, searchParams }: { params: Params; 
     }
   };
 
+  const canEdit = ws.role !== "viewer";
   const columns: Column<OppRow>[] = [
+    // Tick opportunities to Enrich or re-check the companies behind them (SelectionRunBar below).
+    ...(canEdit ? [{ key: "select", header: <span className="sr-only">Select</span>, width: "w-8", cell: (o: OppRow) => <SelectRow scope="opportunities" id={o.id} value={o.company_id} label={o.company_name ?? "this opportunity"} /> }] : []),
     {
       key: "opportunity",
       header: "Opportunity",
@@ -248,6 +252,17 @@ async function OpportunitiesContent({ params, searchParams }: { params: Params; 
           }
         />
       </div>
+      {canEdit ? (
+        <SelectionRunBar
+          scope="opportunities"
+          slug={slug}
+          canPay={ws.role === "owner"}
+          noun={["company", "companies"]}
+          of="company"
+          total={total}
+          allTarget={{ opportunity_query: new URLSearchParams(pairsOf(sp)).toString() }}
+        />
+      ) : null}
     </PageBody>
   );
 }
