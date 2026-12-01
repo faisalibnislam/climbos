@@ -46,7 +46,7 @@ import { readInfra, recordInfra, type InfraDeps } from "../infra";
 import { recordTechFact } from "../facts";
 import { insertSignals, loadIntentContext, markChecked, type IntentContext } from "../intent";
 import { recordTechGaps } from "../tech-gaps";
-import { jobPosts, prepareJobNeeds, ruleJobNeeds, writeJobNeeds } from "../profiles";
+import { jobPosts, prepareJobNeeds, queueProfile, ruleJobNeeds, writeJobNeeds } from "../profiles";
 import type { JobNeeds } from "@climbos/leads/profile";
 import { stopping, type JobContext } from "./context";
 
@@ -314,7 +314,10 @@ export function makeWatchSignals(deps: WatchDeps) {
         // feat/ai-profiles hook: each post's needs with the Mac's models, outside the transaction (fresh ones reused).
         const needs = hiring && jobs?.length ? (await prepareJobNeeds(deps.db, t, jobPosts(jobs, hiring), { signal: ctx.signal }).catch(() => null))?.needs : undefined;
         // Without a snapshot the company is still marked checked, so a broken site isn't retried every run.
-        return (await deps.db.asService((q) => recordWatch(q, t, snap, hiring, { jobs, tools: snap?.pages.length ? tools : undefined, infra, intent, ...(needs ? { needs } : {}) }))).length;
+        const added = (await deps.db.asService((q) => recordWatch(q, t, snap, hiring, { jobs, tools: snap?.pages.length ? tools : undefined, infra, intent, ...(needs ? { needs } : {}) }))).length;
+        // feat/ai-profiles hook: the watched company's profile on a schedule, when it has gone stale (30 days).
+        if (snap?.pages.length) await deps.db.asService((q) => queueProfile(q, t.workspace_id, t.company_id)).catch(() => undefined);
+        return added;
       },
       {
         concurrency: deps.concurrency ?? WATCH_CONCURRENCY,
