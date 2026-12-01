@@ -186,18 +186,18 @@ Status (new, saved, reviewed, dismissed, won, lost), assignee, notes and tasks a
 
 `intel_alerts`, hourly (:51, after `intel_refresh`). It looks at what is new since the last run, plus a six-hour overlap so evidence committed late or synced from another Mac is still seen. Each event alerts once per workspace (its event key).
 
-| Type | Event key | Default |
+| Type | Event key | Default (on or off, lowest level) |
 |---|---|---|
 | High-value signal | `signal:<id>` | On, High and above |
-| Newly High or Very High intent | `intent:<company>:<day the streak began>` | On |
-| Tender match | `tender:<id>` | On |
-| Funding | `signal:<id>` | On |
-| Leadership change | `signal:<id>` | On |
-| Relevant job post (relevance or a keyword) | `signal:<id>` | On |
-| Technology replaced | `signal:<id>` | On |
-| Expansion | `signal:<id>` | On |
-| Opportunity score jump (20 points within a week, once a week) | `jump:<company>:<day>` | On |
-| Website intent (High or Very High) | `signal:<id>` | On |
+| Newly High or Very High intent | `intent:<company>:<day the streak began>` | On, High and above |
+| Tender match | `tender:<id>` | On, Medium and above |
+| Funding | `signal:<id>` | On, Medium and above |
+| Leadership change | `signal:<id>` | On, Medium and above |
+| Relevant job post (relevance or a keyword) | `signal:<id>` | On, Medium and above |
+| Technology replaced | `signal:<id>` | On, Medium and above |
+| Expansion | `signal:<id>` | On, Medium and above |
+| Opportunity score jump (20 points within a week, once a week) | `jump:<company>:<day>` | On, Medium and above |
+| Website intent | `signal:<id>` | On, High and above |
 
 Only monitored companies, watched categories and kinds that are on alert. Channels:
 
