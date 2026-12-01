@@ -1,0 +1,75 @@
+{
+  "at": "2026-12-01T12:50:32.851Z",
+  "machine": "Apple M5 Pro",
+  "load": "{ 35.61 36.92 28.84 }",
+  "embed": {
+    "texts": 1005,
+    "perSecond": 82,
+    "cliPeakMb": 855,
+    "estimatedMinutes": {
+      "10000": 2,
+      "50000": 10.2
+    }
+  },
+  "sizes": [
+    {
+      "companies": 10000,
+      "knnRustMs": 128,
+      "knnRustInsideMs": 111,
+      "knnRustPeakMb": 378,
+      "knnTypeScriptMs": 28064,
+      "seedMs": 667,
+      "firstRunMs": 2363,
+      "firstRunSteps": {
+        "load": 181,
+        "centre": 38,
+        "knn": 114,
+        "cluster": 230,
+        "terms": 552,
+        "label": 44,
+        "save": 119
+      },
+      "groups": 200,
+      "groupedPct": 99.6,
+      "jobPeakMb": 1180,
+      "jobGrowthMb": 155,
+      "incrementalMs": 303,
+      "incrementalAssigned": 100,
+      "similarColdMs": 218,
+      "similarWarmMs": 6,
+      "lookalikesMs": 1099,
+      "lookalikesRescored": 10100,
+      "jobPeakAfterAllMb": 1180,
+      "cliPeakMb": 360
+    },
+    {
+      "companies": 50000,
+      "knnRustMs": 2450,
+      "knnRustInsideMs": 2400,
+      "knnRustPeakMb": 415,
+      "seedMs": 3445,
+      "firstRunMs": 15417,
+      "firstRunSteps": {
+        "load": 932,
+        "centre": 204,
+        "knn": 2418,
+        "cluster": 2078,
+        "terms": 4234,
+        "label": 55,
+        "save": 542
+      },
+      "groups": 200,
+      "groupedPct": 99.6,
+      "jobPeakMb": 1709,
+      "jobGrowthMb": 5,
+      "incrementalMs": 2713,
+      "incrementalAssigned": 100,
+      "similarColdMs": 1128,
+      "similarWarmMs": 28,
+      "lookalikesMs": 5349,
+      "lookalikesRescored": 50100,
+      "jobPeakAfterAllMb": 2635,
+      "cliPeakMb": 440
+    }
+  ]
+}

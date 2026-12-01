@@ -5,8 +5,9 @@ import { RestError, type RpcCaller, type RpcOverride } from "./local-supabase/re
 // Similar companies and look-alikes for the window (docs/mac-architecture-plan.md
 // stage 2c item 12): the RPC climbos_similar_companies(ws, seeds, lim), answered
 // here because it is an exact scan over the workspace's vectors, which SQL
-// can't do quickly. Runs as the caller, so row-level security decides what is
-// read; no Node-only APIs (it moves into the window with the engine).
+// can't do quickly. The caller's membership is checked as the caller, then the
+// workspace's rows are read directly; no Node-only APIs (it moves into the
+// window with the engine).
 //
 //   rpc climbos_similar_companies { ws, seeds: uuid[], lim?: 1..200 } -> [{ id, score, seed }]
 //
@@ -24,9 +25,10 @@ export function topicsRpc(pg: LocalPg): Map<string, RpcOverride> {
     const seeds = (Array.isArray(a.seeds) ? a.seeds : []).map(String).filter((s) => UUID.test(s)).slice(0, 200);
     if (!seeds.length) throw new RestError(400, "22023", "Choose at least one company.");
     const lim = Math.min(Math.max(Math.floor(Number(a.lim ?? 50)) || 50, 1), 200);
-    return pg.as("authenticated", caller.claims, async (tx) => {
-      const member = (await tx.query<{ ok: boolean }>("select public.is_workspace_member($1::uuid) as ok", [ws])).rows[0]?.ok;
-      if (!member) throw new RestError(404, "P0002", "Workspace not found.");
+    const member = await pg.as("authenticated", caller.claims, async (tx) => (await tx.query<{ ok: boolean }>("select public.is_workspace_member($1::uuid) as ok", [ws])).rows[0]?.ok);
+    if (!member) throw new RestError(404, "P0002", "Workspace not found.");
+    // Membership checked once; the vectors are read without row-level security's per-row check (seconds at 50,000).
+    return pg.as("service_role", caller.claims, async (tx) => {
       const head = (
         await tx.query<{ n: number; newest: string | null; built: string | null }>(
           `select (select count(*)::integer from public.company_embeddings where workspace_id = $1) as n,

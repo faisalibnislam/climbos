@@ -24,6 +24,10 @@ create table public.company_embeddings (
   embedded_at timestamptz not null default now()
 );
 create index company_embeddings_workspace_idx on public.company_embeddings (workspace_id, embedded_at desc);
+create index company_embeddings_workspace_company_idx on public.company_embeddings (workspace_id, company_id);
+-- The jobs page through a workspace's companies in id order (50 pages at 50,000 companies): without this
+-- each page sorted the whole workspace.
+create index if not exists companies_workspace_id_idx on public.companies (workspace_id, id);
 
 create table public.topic_clusters (
   id uuid primary key default gen_random_uuid(),

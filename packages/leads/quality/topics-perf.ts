@@ -98,11 +98,26 @@ function realCompanies(): { name: string; text: string }[] {
     .filter((c) => companyTopicText({ siteText: c.text }));
 }
 
-/** Samples this process's resident memory every 100 ms; returns the peak since the last reset. */
+/** Samples this process's resident memory and JavaScript heap every 50 ms; peaks since the last reset. */
 function selfMemory() {
   let peak = process.memoryUsage().rss;
-  const t = setInterval(() => (peak = Math.max(peak, process.memoryUsage().rss)), 100);
-  return { peak: () => Math.max(peak, process.memoryUsage().rss), reset: () => (peak = process.memoryUsage().rss), stop: () => clearInterval(t) };
+  let heap = process.memoryUsage().heapUsed + process.memoryUsage().arrayBuffers;
+  const sample = () => {
+    const m = process.memoryUsage();
+    peak = Math.max(peak, m.rss);
+    heap = Math.max(heap, m.heapUsed + m.arrayBuffers);
+  };
+  const t = setInterval(sample, 50);
+  return {
+    peak: () => (sample(), peak),
+    heap: () => (sample(), heap),
+    reset: () => {
+      const m = process.memoryUsage();
+      peak = m.rss;
+      heap = m.heapUsed + m.arrayBuffers;
+    },
+    stop: () => clearInterval(t),
+  };
 }
 
 async function main() {
@@ -168,13 +183,14 @@ async function main() {
     const user = await createUser(db, "perf-synthetic@example.test");
     const ws = await as(db, { userId: user }, async (tx) => (await tx.query<{ id: string }>("select public.create_workspace('Perf synthetic', 'perf-synthetic') as id")).rows[0]!.id);
     t0 = performance.now();
-    const textOf = new Map<string, number[]>();
+    // Text -> its row's int8 vector (a view, so the harness itself holds no extra copy).
+    const textOf = new Map<string, Int8Array>();
     for (let i = 0; i < n; i += 2000) {
       const batch = [];
       for (let j = i; j < Math.min(n, i + 2000); j++) {
         const text = `${real[src[j]!]!.text} (synthetic ${j})`;
         batch.push({ name: `Synthetic perf company ${j}`, e: { site_text: { source: "website", value: text } } });
-        textOf.set(topicQuery(companyTopicText({ siteText: text })!), Array.from(data.subarray(j * TOPIC_DIMS, (j + 1) * TOPIC_DIMS), (x) => x / 127));
+        textOf.set(topicQuery(companyTopicText({ siteText: text })!), data.subarray(j * TOPIC_DIMS, (j + 1) * TOPIC_DIMS));
       }
       await db.query("insert into public.companies (workspace_id, name, enrichment) select $1, x.name, x.e from jsonb_to_recordset($2::jsonb) as x(name text, e jsonb)", [ws, JSON.stringify(batch)]);
     }
@@ -184,21 +200,31 @@ async function main() {
       const res = await c.ask<{ neighbours: string; scores: string; k: number }>("models.knn", { vectors: toBase64(new Uint8Array(d.buffer, d.byteOffset, d.byteLength)), dims, k: kk });
       return { k: res.k, idx: new Uint32Array(fromBase64(res.neighbours).slice().buffer), score: new Float32Array(fromBase64(res.scores).slice().buffer) };
     };
-    const deps = { db: wdb, embed: async (ts: string[]) => ts.map((t) => textOf.get(t) ?? new Array(TOPIC_DIMS).fill(0).map((_, d) => (d === 0 ? 1 : 0))), knn };
+    const vec = (t: string) => {
+      const v = textOf.get(t);
+      return v ? Array.from(v, (x) => x / 127) : new Array(TOPIC_DIMS).fill(0).map((_, d) => (d === 0 ? 1 : 0));
+    };
+    const deps = { db: wdb, embed: async (ts: string[]) => ts.map(vec), knn };
     const ctx = { log: { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined, child: () => ctx.log } as never, attempts: 1, maxAttempts: 1 };
+    (globalThis as { gc?: () => void }).gc?.();
     const mem = selfMemory();
-    const before = process.memoryUsage().rss;
+    const before = process.memoryUsage();
+    row.rssBeforeJobMb = MB(before.rss);
+    row.jsBeforeJobMb = MB(before.heapUsed + before.arrayBuffers);
     t0 = performance.now();
     const first = await refreshTopics(deps as never, ws, ctx, { budgetMs: 3_600_000 });
     row.firstRunMs = Math.round(performance.now() - t0);
     row.firstRunSteps = first.ms;
     row.groups = first.groups;
     row.groupedPct = Math.round(((first.grouped ?? 0) / n) * 1000) / 10;
-    row.jobPeakMb = MB(mem.peak());
-    row.jobGrowthMb = MB(mem.peak() - before);
+    row.jobPeakRssMb = MB(mem.peak());
+    row.jobRssGrowthMb = MB(mem.peak() - before.rss);
+    row.jobJsPeakGrowthMb = MB(mem.heap() - before.heapUsed - before.arrayBuffers);
+    mem.reset();
+    const beforeLook = process.memoryUsage();
     // 100 new companies between rebuilds.
     const extra = Array.from({ length: 100 }, (_, j) => ({ name: `Synthetic perf company new ${j}`, e: { site_text: { source: "website", value: `${real[j % real.length]!.text} (synthetic new ${j})` } } }));
-    for (const x of extra) textOf.set(topicQuery(companyTopicText({ siteText: x.e.site_text.value })!), realVectors[extra.indexOf(x) % real.length]!);
+    for (const x of extra) textOf.set(topicQuery(companyTopicText({ siteText: x.e.site_text.value })!), quantize(realVectors[extra.indexOf(x) % real.length]!));
     await db.query("insert into public.companies (workspace_id, name, enrichment) select $1, x.name, x.e from jsonb_to_recordset($2::jsonb) as x(name text, e jsonb)", [ws, JSON.stringify(extra)]);
     t0 = performance.now();
     const inc = await refreshTopics(deps as never, ws, ctx);
@@ -221,7 +247,8 @@ async function main() {
     const look = await refreshLookalikes(deps as never, ws, { force: true });
     row.lookalikesMs = Math.round(performance.now() - t0);
     row.lookalikesRescored = look.rescored;
-    row.jobPeakAfterAllMb = MB(mem.peak());
+    row.lookalikesRssGrowthMb = MB(mem.peak() - beforeLook.rss);
+    row.lookalikesJsPeakGrowthMb = MB(mem.heap() - beforeLook.heapUsed - beforeLook.arrayBuffers);
     mem.stop();
     row.cliPeakMb = MB(c.peak());
     await db.close();

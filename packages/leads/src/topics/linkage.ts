@@ -10,9 +10,10 @@ import type { Knn } from "./vectors";
 // half-similar companies swallows everything.
 //
 // With unit vectors the average similarity of two groups is the dot product
-// of their vector sums over the product of their sizes, so each update is one
-// 384-number dot product. Only groups joined by a kNN edge are compared, so
-// memory stays O(n k).
+// of their vector sums over the product of their sizes, so each check is one
+// 384-number dot product. Only groups joined by a kNN edge are compared, and
+// pairs are re-checked lazily when they reach the top of the heap, so time is
+// O(n k log(n k)) dot products and memory O(n k).
 
 export type LinkageOptions = {
   /** Groups join while their average similarity is at least this (cosine of e5 vectors). */
@@ -67,36 +68,14 @@ class Heap {
 
 export function averageLinkage(data: Int8Array, dims: number, knn: Knn, opts: LinkageOptions): LinkageResult {
   const n = Math.floor(data.length / dims);
-  const sums: Float64Array[] = [];
+  // Each group's vector sum (float) and size; a group is named by one of its rows (union-find root).
+  const sums: (Float64Array | null)[] = [];
   const size = new Int32Array(n).fill(1);
-  const alive = new Uint8Array(n).fill(1);
-  const adj: Set<number>[] = [];
   for (let i = 0; i < n; i++) {
     const s = new Float64Array(dims);
     for (let d = 0; d < dims; d++) s[d] = data[i * dims + d]! / 127;
     sums.push(s);
-    adj.push(new Set());
   }
-  const heap = new Heap();
-  for (let i = 0; i < n; i++) {
-    for (let j = 0; j < knn.k; j++) {
-      const t = knn.idx[i * knn.k + j]!;
-      if (t === 0xffffffff) break;
-      if (adj[i]!.has(t)) continue;
-      adj[i]!.add(t);
-      adj[t]!.add(i);
-      const sim = knn.score[i * knn.k + j]!;
-      if (sim >= opts.threshold) heap.push(sim, Math.min(i, t), Math.max(i, t));
-    }
-  }
-  const avg = (a: number, b: number) => {
-    const x = sums[a]!;
-    const y = sums[b]!;
-    let s = 0;
-    for (let d = 0; d < dims; d++) s += x[d]! * y[d]!;
-    return s / (size[a]! * size[b]!);
-  };
-  // Union-find from rows to the group (a surviving row id) they're in.
   const owner = new Int32Array(n);
   for (let i = 0; i < n; i++) owner[i] = i;
   const find = (x: number) => {
@@ -106,36 +85,45 @@ export function averageLinkage(data: Int8Array, dims: number, knn: Knn, opts: Li
     }
     return x;
   };
+  const avg = (a: number, b: number) => {
+    const x = sums[a]!;
+    const y = sums[b]!;
+    let s = 0;
+    for (let d = 0; d < dims; d++) s += x[d]! * y[d]!;
+    return s / (size[a]! * size[b]!);
+  };
+  // Every kNN edge once, at its similarity.
+  const heap = new Heap();
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < knn.k; j++) {
+      const t = knn.idx[i * knn.k + j]!;
+      if (t === 0xffffffff) break;
+      const sim = knn.score[i * knn.k + j]!;
+      if (sim >= opts.threshold) heap.push(sim, i, t);
+    }
+  }
+  // Lazy: an entry's similarity is an upper bound of its two groups' current average (average linkage
+  // is reducible: joining A and B never makes A+B more alike to C than the more alike of A and B was).
+  // So the top entry, once re-checked and unchanged, is the most alike pair; if it changed it goes back
+  // with its true value, or is dropped below the threshold (it can only fall further).
   while (heap.size) {
-    const [sim, a, b] = heap.pop();
-    if (!alive[a] || !alive[b] || sim < opts.threshold) continue;
-    // Stale entry: the pair's similarity changed since it was pushed.
+    const [sim, x, y] = heap.pop();
+    if (sim < opts.threshold) break;
+    const a = find(x);
+    const b = find(y);
+    if (a === b) continue;
     const now = avg(a, b);
-    if (Math.abs(now - sim) > 1e-9) {
+    if (now < sim - 1e-9) {
       if (now >= opts.threshold) heap.push(now, a, b);
       continue;
     }
-    // Join b into a (the bigger keeps its id).
     const [keep, gone] = size[a]! >= size[b]! ? [a, b] : [b, a];
     const sk = sums[keep]!;
     const sg = sums[gone]!;
     for (let d = 0; d < dims; d++) sk[d]! += sg[d]!;
     size[keep]! += size[gone]!;
-    alive[gone] = 0;
     owner[gone] = keep;
-    sums[gone] = new Float64Array(0);
-    for (const c of adj[gone]!) {
-      if (c === keep) continue;
-      adj[c]!.delete(gone);
-      adj[c]!.add(keep);
-      adj[keep]!.add(c);
-    }
-    adj[keep]!.delete(gone);
-    adj[gone] = new Set();
-    for (const c of adj[keep]!) {
-      const s = avg(keep, c);
-      if (s >= opts.threshold) heap.push(s, Math.min(keep, c), Math.max(keep, c));
-    }
+    sums[gone] = null;
   }
   const labels = new Int32Array(n).fill(-1);
   const strength = new Float32Array(n);
@@ -146,7 +134,7 @@ export function averageLinkage(data: Int8Array, dims: number, knn: Knn, opts: Li
     let id = ids.get(g);
     if (id === undefined) ids.set(g, (id = ids.size));
     labels[i] = id;
-    // Strength: the row's similarity to its group's mean direction, relative to a perfect fit.
+    // Strength: the row's similarity to its group's mean direction.
     const s = sums[g]!;
     let dot = 0;
     let norm = 0;
