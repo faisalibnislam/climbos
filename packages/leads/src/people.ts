@@ -39,6 +39,8 @@ import { EXTRA_GUESSES, betterFinding, findPersonEmail, type EmailFinding, type 
 import { enrichFromWebsite, type StackDetector } from "./website";
 import { siteInfoFromFacts, type SiteInfo, type SourcesOutcome } from "./company-sources";
 import { mergeDnsTech } from "./dns-tools";
+import { mergeGithubTech } from "./github-org";
+import { describeArchive, type ArchivedSite } from "./commoncrawl";
 import { checkPhone, checkPhones, describePhoneCheck, phoneRegion, type PhoneType } from "./phones";
 
 export type FoundPerson = {
@@ -82,7 +84,7 @@ export type CompanyEnrichment = {
   registry?: RegistryOutcome;
   /** No website could be found: only what needs none (registries, known people) was enriched. */
   websiteNotFound?: boolean;
-  /** The free public sources (DNS records, feeds, the Wayback Machine, crt.sh): their signals and state for next time. */
+  /** The free public sources (DNS records, feeds, the Wayback Machine, crt.sh, government awards, GitHub, Hacker News): their signals and state for next time. */
   sources?: SourcesOutcome;
 };
 
@@ -131,6 +133,8 @@ export type EnrichCompanyDeps = {
   checkPhones?: boolean;
   /** The free public sources (company-sources.ts runCompanySources), run alongside the people search; off when not given. */
   sources?: (site: SiteInfo) => Promise<SourcesOutcome>;
+  /** Common Crawl's copy of the site (commoncrawl.ts readArchivedSite), for when the live site can't be read; off when not given. */
+  archive?: (website: string, reason: "down" | "blocked") => Promise<ArchivedSite | null>;
   now?: () => number;
 };
 
@@ -203,6 +207,20 @@ export async function enrichCompanyPeople(
     log.push({ source: "website", ok: false, fields: [], confidence: null, costCredits: 0, ms: now() - t0, error: e instanceof Error ? e.message.slice(0, 300) : "Couldn't read the website" });
     return { facts: null, pattern: null, companyEmail: null, people: [], log, costCredits: 0 };
   }
+  // The live site is down or turns bots away: Common Crawl's copy of it, when there is one.
+  if (facts.unreachable && deps.archive) {
+    progress({ stage: "Reading an archived copy of their website", detail: "Common Crawl", percent: 20 });
+    const ta = now();
+    try {
+      const archived = await deps.archive(company.website, facts.unreachable);
+      if (archived) {
+        facts = archived.facts;
+        log.push({ source: "commoncrawl", ok: true, fields: [...(facts.emails.length ? ["email"] : []), ...(facts.phones.length ? ["phone"] : []), ...(facts.people.length ? ["people"] : []), ...(facts.tech.length ? ["tech"] : [])], confidence: 0.7, costCredits: 0, ms: now() - ta, note: describeArchive(archived.archive) });
+      } else log.push({ source: "commoncrawl", ok: true, fields: [], confidence: null, costCredits: 0, ms: now() - ta, note: "Common Crawl has no copy of the site in its last three crawls." });
+    } catch (e) {
+      log.push({ source: "commoncrawl", ok: false, fields: [], confidence: null, costCredits: 0, ms: now() - ta, error: e instanceof Error ? e.message.slice(0, 300) : "Common Crawl didn't answer." });
+    }
+  }
 
   const domain = hostOf(company.domain || new URL(facts.url).hostname);
   // Phones, checked locally with the company's country as the default region.
@@ -222,7 +240,7 @@ export async function enrichCompanyPeople(
     });
   }
   // The free public sources run alongside everything below; they're read at the end.
-  const sourcesRun = deps.sources ? deps.sources(siteInfoFromFacts(facts, domain)).catch(() => undefined) : Promise.resolve(undefined);
+  const sourcesRun = deps.sources ? deps.sources(siteInfoFromFacts(facts, domain, { name: company.name, country: company.country ?? null })).catch(() => undefined) : Promise.resolve(undefined);
   const atDomain = (e: string) => e.toLowerCase().endsWith(`@${domain}`);
   const personal = facts.emails.filter((e) => e.kind === "personal" && atDomain(e.address)).map((e) => e.address);
   const byName = matchEmailToPerson(facts.people, personal);
@@ -431,11 +449,12 @@ export async function enrichCompanyPeople(
   }
   let sources: SourcesOutcome | undefined;
   if (deps.sources) {
-    progress({ stage: "Checking public records", detail: "DNS, feeds, web archive and certificate logs", percent: 96 });
+    progress({ stage: "Checking public records", detail: "DNS, feeds, web archive, certificate logs, government awards, GitHub and Hacker News", percent: 96 });
     sources = await sourcesRun;
     if (sources) {
       log.push(...sources.log);
       if (sources.dnsTools) facts.tech = mergeDnsTech(facts.tech, sources.dnsTools);
+      if (sources.githubTech) facts.tech = mergeGithubTech(facts.tech, sources.githubTech);
     }
   }
   return {

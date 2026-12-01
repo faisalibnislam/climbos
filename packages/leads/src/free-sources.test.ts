@@ -248,7 +248,8 @@ describe("Wayback Machine", () => {
     expect(h.dynamic).toBe(true);
     expect(h.text).toMatchObject({ at: newest, since: days[days.length - 31] });
     expect(h.text!.changed!.after).toMatch(/£49/);
-    expect(calls).toHaveLength(3);
+    // The CDX history, two archived copies, and (their texts differing) the home page archived at each moment, which this archive lacks.
+    expect(calls).toHaveLength(5);
     const signals = waybackSignals(r.histories, { now: NOW });
     expect(signals.map((s) => [s.reason, s.dedupeKey])).toEqual([["Pricing page changed", `wayback:pricing:text:${newest}`]]);
     // Next week, compared with the copy compared last time: unchanged text is no signal.
@@ -306,7 +307,7 @@ describe("the sources together", () => {
   it("runs each switched-on source within its time limit; a failure is logged and keeps its last state", async () => {
     const site: SiteInfo = { domain: "basecamp.com", homeUrl: null, pages: {} };
     const out = await runCompanySources(site, {
-      enabled: { dns: true, crtsh: true, feeds: true, wayback: true },
+      enabled: { dns: true, crtsh: true, feeds: true, wayback: true, gov_contracts: false, github: false, hackernews: false },
       prev: { dns: { tools: ["Mailchimp", "Zoom"], at: "2026-11-01T00:00:00Z" } },
       deps: { resolver: resolverFor(recorded), now: () => NOW, fetch: fakeFetch({}).fetch, crtshRetries: 0, sleep: async () => {} },
     });
@@ -319,7 +320,7 @@ describe("the sources together", () => {
     expect(out.states.crtsh).toBeUndefined();
     expect(out.signals.map((s) => s.reason)).toEqual(expect.arrayContaining(["Started using Atlassian (Productivity)"]));
     expect(out.dnsTools?.length).toBe(6);
-    const slow = await runCompanySources(site, { enabled: { dns: true, crtsh: false }, prev: {}, deps: { resolver: { resolveTxt: () => new Promise(() => {}), resolveMx: async () => [] } }, limits: { dns: 20 } });
+    const slow = await runCompanySources(site, { enabled: { dns: true, crtsh: false, gov_contracts: false, hackernews: false }, prev: {}, deps: { resolver: { resolveTxt: () => new Promise(() => {}), resolveMx: async () => [] } }, limits: { dns: 20 } });
     expect(slow.log[0]).toMatchObject({ source: "dns", ok: false, error: "The DNS lookup took too long; tried again next time." });
   });
 

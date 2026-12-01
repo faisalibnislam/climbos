@@ -2,7 +2,7 @@
 // (public.worker_cache), their switches (platform settings, default on) and
 // what each saw last time for a company (public.company_intent_checks).
 
-import { mergeDnsTech, SOURCE_IDS, SOURCE_SETTING, type DnsTool, type SourceCache, type SourceFlags, type SourceStates, type Tech } from "@climbos/leads";
+import { mergeDnsTech, mergeGithubTech, SOURCE_IDS, SOURCE_SETTING, type DnsTool, type SourceCache, type SourceFlags, type SourceStates, type Tech } from "@climbos/leads";
 import type { Database, Queryable } from "./db";
 import { getCache, setCache } from "./store";
 
@@ -38,5 +38,13 @@ export async function saveDnsTech(q: Queryable, workspaceId: string, companyId: 
   const row = (await q.query<{ tech: Tech[] | null }>("select tech from public.companies where id = $1 and workspace_id = $2", [companyId, workspaceId])).rows[0];
   if (!row) return;
   const tech = mergeDnsTech(Array.isArray(row.tech) ? row.tech : [], tools);
+  await q.query("update public.companies set tech = $3::jsonb where id = $1 and workspace_id = $2", [companyId, workspaceId, JSON.stringify(tech)]);
+}
+
+/** companies.tech with today's GitHub languages in place of the last ones. */
+export async function saveGithubTech(q: Queryable, workspaceId: string, companyId: string, languages: readonly Tech[]): Promise<void> {
+  const row = (await q.query<{ tech: Tech[] | null }>("select tech from public.companies where id = $1 and workspace_id = $2", [companyId, workspaceId])).rows[0];
+  if (!row) return;
+  const tech = mergeGithubTech(Array.isArray(row.tech) ? row.tech : [], languages);
   await q.query("update public.companies set tech = $3::jsonb where id = $1 and workspace_id = $2", [companyId, workspaceId, JSON.stringify(tech)]);
 }

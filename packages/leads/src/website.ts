@@ -89,7 +89,12 @@ export function watchPagesFromLinks(links: PageLink[], home: URL): { pricing: st
   return { pricing, careers, team, about };
 }
 
-export type Robots = { isAllowed: (url: string) => boolean; crawlDelayMs: number };
+export type Robots = {
+  isAllowed: (url: string) => boolean;
+  crawlDelayMs: number;
+  /** Set when everything is disallowed only because robots.txt couldn't be read (the site is down or turning bots away), not by its rules. */
+  unavailable?: "down" | "blocked";
+};
 
 const ALLOW_ALL: Robots = { isAllowed: () => true, crawlDelayMs: 0 };
 const DISALLOW_ALL: Robots = { isAllowed: () => false, crawlDelayMs: 0 };
@@ -100,7 +105,7 @@ export async function loadRobots(origin: string, fetchImpl: FetchLike | undefine
     const res = await safeFetch(robotsUrl, { fetch: fetchImpl, timeoutMs, maxBytes: 500_000, accept: "text/plain,*/*;q=0.5" });
     // RFC 9309: 4xx means no rules; 5xx means assume everything is disallowed.
     if (res.status >= 400 && res.status < 500) return ALLOW_ALL;
-    if (res.status >= 500) return DISALLOW_ALL;
+    if (res.status >= 500) return { ...DISALLOW_ALL, unavailable: res.status === 503 ? "blocked" : "down" };
     const robots = robotsParser(robotsUrl, res.body);
     const delay = Math.min(MAX_CRAWL_DELAY_S, robots.getCrawlDelay(BOT_TOKEN) ?? 0);
     return {
@@ -110,7 +115,7 @@ export async function loadRobots(origin: string, fetchImpl: FetchLike | undefine
     };
   } catch (err) {
     if (err instanceof BlockedUrlError) throw err;
-    return DISALLOW_ALL; // unreachable robots.txt: be conservative
+    return { ...DISALLOW_ALL, unavailable: "down" }; // unreachable robots.txt: be conservative
   }
 }
 
@@ -166,6 +171,13 @@ export function isHtml(headers: Record<string, string>, body: string): boolean {
   return /<html|<body|<!doctype html/i.test(body.slice(0, 2000));
 }
 
+/** A firewall's challenge page in place of the site ("Just a moment...", "Attention Required!", a captcha), which holds no facts. */
+export function looksLikeBotWall(status: number, html: string): boolean {
+  if (html.length > 60_000) return false;
+  const head = html.slice(0, 6_000);
+  return /<title>\s*(just a moment|attention required|access denied|checking your browser|please wait|security check|ddos-guard)/i.test(head) || (status === 202 && /captcha|challenge/i.test(head)) || /cf-browser-verification|_cf_chl_opt|perimeterx|px-captcha|datadome/i.test(head);
+}
+
 export async function enrichFromWebsite(
   url: string,
   opts: {
@@ -187,7 +199,10 @@ export async function enrichFromWebsite(
 
   const facts = emptyFacts(start.href);
   let robots = await loadRobots(start.origin, opts.fetch, timeout());
-  if (!robots.isAllowed(start.href)) return facts;
+  if (!robots.isAllowed(start.href)) {
+    if (robots.unavailable) facts.unreachable = robots.unavailable;
+    return facts;
+  }
 
   // Homepage first; its redirects decide the canonical host (http -> https, apex <-> www).
   let home;
@@ -195,6 +210,7 @@ export async function enrichFromWebsite(
     home = await safeFetch(start.href, { fetch: opts.fetch, timeoutMs: timeout(), maxBytes: MAX_PAGE_BYTES });
   } catch (err) {
     if (err instanceof BlockedUrlError) throw err;
+    facts.unreachable = "down";
     return facts;
   }
   const homeUrl = new URL(home.url);
@@ -204,7 +220,10 @@ export async function enrichFromWebsite(
     if (!robots.isAllowed(homeUrl.href)) return facts;
   }
   facts.url = homeUrl.href;
-  if (home.status >= 400 || !isHtml(home.headers, home.body)) return facts;
+  if (home.status >= 400 || !isHtml(home.headers, home.body) || looksLikeBotWall(home.status, home.body)) {
+    facts.unreachable = home.status >= 500 && home.status !== 503 ? "down" : "blocked";
+    return facts;
+  }
 
   const country = countryFromHost(homeUrl.hostname);
   const emails = new Map<string, WebsiteFacts["emails"][number]>();
@@ -231,8 +250,11 @@ export async function enrichFromWebsite(
     return html;
   };
 
+  // github.com links (profiles and repositories), for finding their GitHub account later.
+  const githubLinks = new Set<string>();
   const absorb = (pageUrl: string, html: string, headers: Record<string, string>) => {
     const page = extractPage(html, pageUrl, pageCountry ?? country);
+    for (const l of page.links) if (githubLinks.size < 20 && /^https?:\/\/(www\.)?github\.com\/[^/?#]+/i.test(l.href)) githubLinks.add(l.href);
     pageCountry ??= page.country;
     if (!facts.title && page.title) facts.title = page.title;
     if (!facts.description && page.description) facts.description = page.description;
@@ -360,6 +382,7 @@ export async function enrichFromWebsite(
   }
   facts.tech = [...tech.values()];
   facts.atsBoards = [...boards.values()];
+  if (githubLinks.size) facts.githubLinks = [...githubLinks];
   if (opts.detectStack) facts.tools = [...tools.values()];
   if (jobPostings) facts.jobPostings = jobPostings;
   if (renders) facts.rendered = renders;
