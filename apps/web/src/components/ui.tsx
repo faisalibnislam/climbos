@@ -86,7 +86,7 @@ const tones: Record<Tone, string> = {
 };
 
 export function Pill({ children, tone = "neutral" }: { children: ReactNode; tone?: Tone }) {
-  return <span className={`inline-flex h-5 w-fit shrink-0 items-center gap-1 rounded-chip px-1.5 text-meta font-medium ${tones[tone]}`}>{children}</span>;
+  return <span className={`inline-flex h-5 w-fit shrink-0 items-center gap-1 whitespace-nowrap rounded-chip px-1.5 text-meta font-medium ${tones[tone]}`}>{children}</span>;
 }
 
 export function Kbd({ children }: { children: ReactNode }) {

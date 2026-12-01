@@ -260,7 +260,7 @@ export function StackedBarChart({
     rows: [...[...series].reverse().map((s) => ({ name: s.name, value: format(s.values[i] ?? 0), colour: s.colour })), { name: totalName, value: format(totals[i]!), colour: "transparent" }],
   }));
   return (
-    <ChartFrame scale={scale} format={format} xs={xLabels(n, at, (i) => shortDate(periods[i]!), n <= 12 ? 12 : 6)} tips={tips} label={label}>
+    <ChartFrame scale={scale} format={format} xs={xLabels(n, at, (i) => shortDate(periods[i]!), 6)} tips={tips} label={label}>
       <div aria-hidden="true" className="absolute inset-0 flex items-end">
         {periods.map((p, i) => (
           <div key={p} className="flex h-full items-end justify-center" style={{ width: `${100 / n}%` }}>

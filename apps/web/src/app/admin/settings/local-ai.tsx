@@ -5,6 +5,7 @@ import { Button, Pill } from "@/components/ui";
 import { Switch } from "@/components/ui/choices";
 import { NumberInput } from "@/components/ui/number-input";
 import { Segmented } from "@/components/ui/segmented";
+import { Tooltip } from "@/components/ui/tooltip";
 
 // Admin › Settings › Local AI models, the AI router's part (docs/mac-architecture-plan.md stage 2b, "Local AI for
 // every feature"): the model choice (Balanced, Faster, Higher quality), each feature's state with its gate scores,
@@ -131,10 +132,12 @@ export function LocalAiSection({ ai, canManage, save }: { ai: AiView; canManage:
                   <td className="tnum py-2 pr-3 text-fg-2">
                     {f.models.length
                       ? f.models.map((m) => (
-                          <span key={m.name} className={`block ${m.approved ? "text-fg" : ""}`} title={m.why}>
-                            {m.name}: {m.score.toFixed(2)} · {secs(m.totalMs)} · {m.memoryMb ? `${(m.memoryMb / 1024).toFixed(1)} GB` : size(m.bytes)}
-                            {m.approved ? " ✓" : ""}
-                          </span>
+                          <Tooltip key={m.name} content={m.why} className="flex">
+                            <span className={`block ${m.approved ? "text-fg" : ""}`}>
+                              {m.name}: {m.score.toFixed(2)} · {secs(m.totalMs)} · {m.memoryMb ? `${(m.memoryMb / 1024).toFixed(1)} GB` : size(m.bytes)}
+                              {m.approved ? " (approved)" : ""}
+                            </span>
+                          </Tooltip>
                         ))
                       : "Not tested yet"}
                   </td>
@@ -277,7 +280,9 @@ function SpendBreakdown({ month }: { month: AiView["spending"]["month"] }) {
       <p className="tnum">By feature: {rows(month.byFeature)}</p>
       <div className="flex h-12 items-end gap-0.5" role="img" aria-label={`Spend by day: ${month.byDay.map((d) => `${d.day} ${usd(d.usd)}`).join(", ")}`}>
         {month.byDay.map((d) => (
-          <span key={d.day} className="w-2 rounded-sm bg-accent" style={{ height: `${Math.max(4, (100 * d.usd) / max)}%` }} title={`${d.day}: ${usd(d.usd)}`} />
+          <Tooltip key={d.day} content={`${d.day}: ${usd(d.usd)}`} className="flex h-full items-end">
+            <span className="w-2 rounded-sm bg-accent" style={{ height: `${Math.max(4, (100 * d.usd) / max)}%` }} />
+          </Tooltip>
         ))}
       </div>
     </div>

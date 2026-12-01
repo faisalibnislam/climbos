@@ -71,7 +71,7 @@ function Figure({ label, value, href }: { label: string; value: number; href: st
   return (
     <Link href={href} className="flex min-w-0 flex-col gap-0.5 rounded-control px-3 py-2 hover:bg-hover">
       <span className="figure tnum text-figure">{n(value)}</span>
-      <span className="truncate text-meta text-fg-2">{label}</span>
+      <span className="text-meta text-fg-2">{label}</span>
     </Link>
   );
 }
@@ -91,7 +91,7 @@ export function IntelSummaryCard({ slug, data, now = new Date(), whys = {} }: { 
       link={{ href: `${base}/opportunities`, label: "All opportunities" }}
     >
       <div className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4">
-        <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-1">
           <Figure label="Open opportunities" value={data.open_opportunities} href={`${base}/opportunities`} />
           <Figure label="New opportunities" value={data.new_opportunities} href={`${base}/opportunities?status=new`} />
           <Figure label="Signals this week" value={data.signals_week} href={`${base}/signals?since_days=7`} />

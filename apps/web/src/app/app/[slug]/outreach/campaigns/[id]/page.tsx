@@ -44,8 +44,8 @@ export default async function Overview({ params }: { params: Promise<{ slug: str
     return (
       <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-4 p-4 sm:p-6">
         <Card className="p-6">
-          <h3 className="text-[15px] font-semibold">No emails sent yet</h3>
-          <p className="mt-1 max-w-[60ch] text-[13px] text-fg-2">
+          <h3 className="text-title font-semibold">No emails sent yet</h3>
+          <p className="mt-1 max-w-[60ch] text-ui text-fg-2">
             {t?.people
               ? `${fmt(t.people)} ${t.people === 1 ? "person is" : "people are"} in this campaign. Results show here once the first emails go out.`
               : "Write the emails on Sequence, add people on People, then send it for your approval."}
@@ -76,7 +76,7 @@ export default async function Overview({ params }: { params: Promise<{ slug: str
         {funnel.map((f) => (
           <Card key={f.label} className="flex flex-col gap-1 p-4">
             <span className="text-xs text-fg-2">{f.label}</span>
-            <span className="tnum text-[28px] font-semibold leading-tight tracking-tight">{fmt(f.value)}</span>
+            <span className="tnum text-figure font-semibold leading-tight tracking-tight">{fmt(f.value)}</span>
             {f.of !== undefined && f.value !== null ? <span className="tnum text-xs text-fg-2">{pct(f.value, f.of)}</span> : null}
           </Card>
         ))}
@@ -90,15 +90,15 @@ export default async function Overview({ params }: { params: Promise<{ slug: str
           ["Opportunities", t.opportunities],
         ].map(([label, n]) => (
           <div key={label as string} className="flex items-baseline justify-between rounded-card border border-line px-4 py-3">
-            <span className="text-[13px] text-fg-2">{label}</span>
-            <span className="tnum text-[14px] font-semibold">{fmt(n as number)}</span>
+            <span className="text-ui text-fg-2">{label}</span>
+            <span className="tnum text-body font-semibold">{fmt(n as number)}</span>
           </div>
         ))}
       </div>
 
       <Card className="flex flex-col gap-3 p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-[14px] font-semibold">Last 30 days</h3>
+          <h3 className="text-body font-semibold">Last 30 days</h3>
           <span className="flex items-center gap-3 text-xs text-fg-2">
             <span className="flex items-center gap-1">
               <span className="size-2 rounded-full bg-fg-3" aria-hidden /> Sent
@@ -112,7 +112,7 @@ export default async function Overview({ params }: { params: Promise<{ slug: str
       </Card>
 
       <Card className="overflow-hidden">
-        <h3 className="px-4 pb-2 pt-4 text-[14px] font-semibold">By step and version</h3>
+        <h3 className="px-4 pb-2 pt-4 text-body font-semibold">By step and version</h3>
         <ResultsTable
           head={["Step", "Version", "Sent", "Replies", "Interested", ...(a!.tracking.opens ? ["Opened"] : []), ...(a!.tracking.clicks ? ["Clicked"] : [])]}
           rows={a!.steps.map((s) => [
@@ -131,7 +131,7 @@ export default async function Overview({ params }: { params: Promise<{ slug: str
       </Card>
 
       <Card className="overflow-hidden">
-        <h3 className="px-4 pb-2 pt-4 text-[14px] font-semibold">By mailbox</h3>
+        <h3 className="px-4 pb-2 pt-4 text-body font-semibold">By mailbox</h3>
         <ResultsTable head={["Mailbox", "Sent", "Replies", "Bounced"]} rows={a!.mailboxes.map((m) => [m.address, fmt(m.sent), `${fmt(m.replies)} (${pct(m.replies, m.sent)})`, fmt(m.bounced)])} />
       </Card>
     </div>
@@ -139,10 +139,10 @@ export default async function Overview({ params }: { params: Promise<{ slug: str
 }
 
 function ResultsTable({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
-  if (!rows.length) return <p className="px-4 pb-4 text-[13px] text-fg-2">Nothing yet.</p>;
+  if (!rows.length) return <p className="px-4 pb-4 text-ui text-fg-2">Nothing yet.</p>;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[480px] text-[13px]">
+      <table className="w-full min-w-[480px] text-ui">
         <thead className="bg-surface-2 text-left text-xs text-fg-2">
           <tr>
             {head.map((h, i) => (

@@ -5,8 +5,8 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import { useRouter } from "next/navigation";
-import { startTransition, useEffect, useState } from "react";
-import { addCompany, enrichCompany } from "@/app/leads-actions";
+import { useState } from "react";
+import { addCompany } from "@/app/leads-actions";
 import { saveFilterList } from "@/app/leads-enrich-actions";
 import type { FormState } from "@/app/actions";
 import { FormMessage, useActionForm } from "@/components/action-form";
@@ -14,8 +14,8 @@ import { SubmitButton } from "@/components/submit-button";
 import { DropdownMenu, Field, MenuItem, MenuSeparator, buttonClass, inputClass, toast } from "@/components/ui";
 import { dialogBackdropClass, dialogPopupClass } from "@/components/ui/confirm-dialog";
 import { IconChevronDown, IconPlus, IconSpark } from "@/components/icons";
-import { useJobRequest } from "@/lib/use-job-request";
-import type { JobFormState } from "@/lib/use-job-form";
+import type { ManualKind } from "@/lib/manual-run";
+import { ManualRunDialog } from "@/components/manual-run/manual-run-dialog";
 import { MoreGlyph } from "../toolbar";
 
 // Forms are 560px wide (DESIGN.md Dialogs); confirmations stay at 440px.
@@ -119,46 +119,10 @@ export function SaveListDialog({ slug, query }: { slug: string; query: string })
   );
 }
 
-/** Refreshes the page and says so when a row's enrich job ends. */
-function EnrichWatcher({ requestId, name, onEnd }: { requestId: string; name: string; onEnd: () => void }) {
-  const job = useJobRequest(requestId);
+/** The "⋯" menu on a company row: open it, enrich it, or check its buying intent (the same dialog as the bulk bar). */
+export function CompanyRowMenu({ slug, id, name, enriched, canEdit, canPay = false }: { slug: string; id: string; name: string; enriched: boolean; canEdit: boolean; canPay?: boolean }) {
   const router = useRouter();
-  useEffect(() => {
-    if (job.state === "done") {
-      const r = job.result as { people_found?: number; emails_found?: number } | null;
-      toast(`Enriched ${name}`, { tone: "success", description: r ? `${r.people_found ?? 0} people and ${r.emails_found ?? 0} emails found.` : undefined });
-      router.refresh();
-      onEnd();
-    } else if (job.state === "failed") {
-      toast(`Couldn't enrich ${name}`, { tone: "error", description: job.error });
-      onEnd();
-    }
-    // Only when the job's state changes, so the toast shows once.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [job.state]);
-  return null;
-}
-
-/** The "⋯" menu on a company row: open it, or find its people and emails. */
-export function CompanyRowMenu({ slug, id, name, enriched, canEdit }: { slug: string; id: string; name: string; enriched: boolean; canEdit: boolean }) {
-  const router = useRouter();
-  const [requestId, setRequestId] = useState<string | null>(null);
-  const enrich = () => {
-    const fd = new FormData();
-    fd.set("slug", slug);
-    fd.set("id", id);
-    startTransition(async () => {
-      const r: JobFormState = await enrichCompany(undefined, fd);
-      if (r?.error) return void toast(r.error, { tone: "error" });
-      if (r?.requestId) {
-        toast(`Finding people and emails at ${name}`, { description: "This takes about a minute. The list updates when it's done." });
-        setRequestId(r.requestId);
-      } else {
-        toast(r?.ok ?? `Enriched ${name}`, { tone: "success" });
-        router.refresh();
-      }
-    });
-  };
+  const [open, setOpen] = useState<ManualKind | null>(null);
   return (
     <>
       <DropdownMenu
@@ -173,13 +137,14 @@ export function CompanyRowMenu({ slug, id, name, enriched, canEdit }: { slug: st
         {canEdit ? (
           <>
             <MenuSeparator />
-            <MenuItem icon={<IconSpark />} disabled={!!requestId} onClick={enrich}>
-              {requestId ? "Enriching…" : enriched ? "Enrich again" : "Find people and emails"}
+            <MenuItem icon={<IconSpark />} onClick={() => setOpen("enrich")}>
+              {enriched ? "Re-enrich" : "Enrich"}
             </MenuItem>
+            <MenuItem onClick={() => setOpen("intent")}>Check buying intent</MenuItem>
           </>
         ) : null}
       </DropdownMenu>
-      {requestId ? <EnrichWatcher requestId={requestId} name={name} onEnd={() => setRequestId(null)} /> : null}
+      {open ? <ManualRunDialog open onOpenChange={(o) => !o && setOpen(null)} slug={slug} kind={open} target={{ company_ids: [id] }} what={name} count={1} canPay={canPay} /> : null}
     </>
   );
 }

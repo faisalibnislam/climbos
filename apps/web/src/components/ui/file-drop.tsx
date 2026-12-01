@@ -129,7 +129,7 @@ export function FileDrop({
         }}
         onDragLeave={() => setOver(false)}
         onDrop={onDrop}
-        className={`relative flex min-w-0 items-center rounded-card border border-dashed text-[13px] transition-colors duration-100 ${
+        className={`relative flex min-w-0 items-center rounded-card border border-dashed text-ui transition-colors duration-100 ${
           compact ? "gap-2.5 px-3 py-2" : "flex-col justify-center gap-2 px-4 py-5 text-center"
         } ${over ? "border-leaf bg-lime-soft/50" : error ? "border-red/60 bg-red-soft/30" : "border-line-3 bg-surface-2"} ${disabled ? "opacity-55" : ""}`}
       >

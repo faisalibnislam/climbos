@@ -33,11 +33,11 @@ async function Content() {
         <Card className="grid gap-4 p-5 sm:grid-cols-2">
           <div className="flex flex-col gap-0.5">
             <span className="text-xs text-fg-2">Sign-in email</span>
-            <span className="truncate text-[13px] font-medium">{user.email}</span>
+            <span className="truncate text-ui font-medium">{user.email}</span>
           </div>
           <div className="flex flex-col gap-0.5">
             <span className="text-xs text-fg-2">Signs in with</span>
-            <span className="text-[13px] font-medium">{method}</span>
+            <span className="text-ui font-medium">{method}</span>
           </div>
           <p className="text-xs text-fg-2 sm:col-span-2">To use a different email, sign in with that Google account and ask an owner to invite it.</p>
         </Card>

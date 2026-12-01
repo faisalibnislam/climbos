@@ -54,7 +54,7 @@ export function EmailClassTag({ value }: { value: string | null | undefined }) {
   );
 }
 
-const dash = <span className="text-fg-3">-</span>;
+const dash = <span className="text-fg-3">–</span>;
 
 export function ResultsTable({
   people,

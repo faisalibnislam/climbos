@@ -126,7 +126,7 @@ describe("PageHeader, EmptyState and DataTable", () => {
     expect(screen.getByText("No companies match these filters")).toBeTruthy();
     rerender(<DataTable caption="Companies" columns={columns} rows={[{ name: "Acme", city: "" }]} rowKey={(r) => r.name} count="1 company" />);
     expect(screen.getByText("1 company")).toBeTruthy();
-    expect(screen.getAllByText("-").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("–").length).toBeGreaterThan(0);
   });
 });
 

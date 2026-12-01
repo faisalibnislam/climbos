@@ -26,7 +26,7 @@ export type Column<Row> = {
 
 const HIDE: Record<1 | 2 | 3, string> = { 1: "", 2: "hidden md:table-cell", 3: "hidden xl:table-cell" };
 
-const dash = <span className="text-fg-3">-</span>;
+const dash = <span className="text-fg-3">–</span>;
 const filled = (v: ReactNode) => (v === null || v === undefined || v === "" ? dash : v);
 
 /** The row above the table: search on the left, then filters and sort, the primary action at the far right. */
@@ -88,7 +88,8 @@ export function DataTable<Row>({
   const [primary, ...rest] = columns;
   return (
     <div className="flex flex-col gap-2">
-      <div className="overflow-hidden rounded-card border border-line bg-surface">
+      {/* Scrolls sideways rather than clipping a wide cell (full emails and phones are never cut). */}
+      <div className="overflow-x-auto rounded-card border border-line bg-surface">
         {count ? <div className="border-b border-line px-4 py-2.5 text-meta font-medium text-fg-2 tnum">{count}</div> : null}
 
         {/* 768px and up: a real table. */}

@@ -14,7 +14,7 @@ export default function NotFound() {
         </div>
         <div className="flex flex-col gap-1">
           <h1 className="text-xl">We couldn&apos;t find that page</h1>
-          <p className="text-[13px] text-fg-2">The link may be old, or the page may have moved. Here are two ways back.</p>
+          <p className="text-ui text-fg-2">The link may be old, or the page may have moved. Here are two ways back.</p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
           <ButtonLink href="/app">

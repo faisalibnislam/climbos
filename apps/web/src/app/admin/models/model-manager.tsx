@@ -7,6 +7,7 @@ import { Switch } from "@/components/ui/choices";
 import { useConfirm } from "@/components/ui/confirm";
 import { Select } from "@/components/ui/select";
 import { ProgressBar } from "@/components/progress";
+import { Tooltip } from "@/components/ui/tooltip";
 
 // Admin › Local AI models, the model manager (Mac app only; docs/mac-architecture-plan.md stage 2b, "Model manager"):
 // the catalogue on this Mac (status, version, size, memory, licence, last used, what each model runs and why), the
@@ -205,9 +206,9 @@ export function ModelManagerPanel({ m, download, post, busy }: { m: ManagerView;
                 <p className="tnum text-meta text-fg-2">
                   {ROLE[x.role] ?? x.role} · {size(x.bytes)} on disk · about {size(x.memory)} memory · {x.licence} · {tierText(x.minTier)} Macs and up · last used {ago(x.lastUsed)}
                 </p>
-                <p className="truncate font-mono text-caption text-fg-2" title={x.version}>
-                  {x.version}
-                </p>
+                <Tooltip content={x.version} className="flex min-w-0 max-w-full">
+                  <p className="truncate font-mono text-caption text-fg-2">{x.version}</p>
+                </Tooltip>
                 {x.statusWhy ? <p className={`text-meta ${x.status === "failed" ? "text-red" : "text-fg-2"}`}>{x.statusWhy}</p> : null}
                 {x.uses.length ? (
                   <ul className="mt-1 flex flex-col gap-0.5 text-meta text-fg-2">

@@ -83,7 +83,7 @@ export function ProfileForm({
           {text("offerings", "What you sell", { hint: "Main products or services, and roughly what they cost.", multiline: true, maxLength: 1000 })}
         </div>
         <div className="sm:col-span-2">
-          {text("customers", "Who buys from you", { hint: "A sentence for your plan; Who buys below decides what's suggested.", multiline: true, maxLength: 1000 })}
+          {text("customers", "Your customers, in a sentence", { hint: "Used to write your growth plan. Who buys, further down, decides which leads are suggested.", multiline: true, maxLength: 1000 })}
         </div>
         {text("locations", "Where you sell", { hint: "Separate with commas: Leeds, Manchester, UK-wide." })}
         {text("channels", "Channels you use now", { hint: "Separate with commas: Google, Instagram, email." })}
@@ -92,7 +92,7 @@ export function ProfileForm({
       <BrandFields slug={slug} workspaceId={workspaceId} logo={logo} colors={colors} disabled={readOnly} />
       <Card className="grid gap-4 p-5 sm:grid-cols-2">
         <div className="flex flex-col gap-0.5 sm:col-span-2">
-          <h2 className="text-[13px] font-medium">Emails you send</h2>
+          <h2 className="text-ui font-medium">Emails you send</h2>
           <p className="text-xs text-fg-2">Every marketing email needs a sender and a postal address. Journeys, outreach and pages use these.</p>
         </div>
         {text("sender_name", "Sender name", { hint: `Leave empty to use ${defaultSenderName}.`, maxLength: 120, placeholder: defaultSenderName })}
@@ -108,7 +108,7 @@ export function ProfileForm({
           })}
         </div>
       </Card>
-      {readOnly ? <p className="text-[13px] text-fg-2">You have view access. Ask an owner or editor to make changes.</p> : null}
+      {readOnly ? <p className="text-ui text-fg-2">You have view access. Ask an owner or editor to make changes.</p> : null}
     </div>
   );
 }
@@ -117,7 +117,7 @@ function ReadOnlyName({ name }: { name: string }) {
   const id = useId();
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-[13px] font-medium">
+      <label htmlFor={id} className="text-ui font-medium">
         Business name
       </label>
       <input id={id} defaultValue={name} readOnly aria-readonly="true" className={`${inputClass} bg-surface-2 text-fg-2`} />

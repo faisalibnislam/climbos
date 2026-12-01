@@ -64,7 +64,7 @@ describe("Local AI models: the AI router", () => {
     const table = screen.getByRole("table");
     expect(within(table).getByText("Local")).toBeTruthy();
     expect(within(table).getByText("Cloud-backed")).toBeTruthy();
-    expect(within(table).getByText(/qwen3.5-4b: 0.94 · 0.9 s · 3.2 GB ✓/)).toBeTruthy();
+    expect(within(table).getByText(/qwen3.5-4b: 0.94 · 0.9 s · 3.2 GB \(approved\)/)).toBeTruthy();
     expect(screen.getByText(/Ask climbOS: No local model has passed/)).toBeTruthy();
     expect(screen.getByText(/35B, 3B active/)).toBeTruthy();
   });

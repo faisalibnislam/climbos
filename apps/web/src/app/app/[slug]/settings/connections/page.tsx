@@ -84,7 +84,7 @@ async function Content({ params }: { params: Params }) {
       />
       <div className="flex max-w-3xl flex-col gap-5 p-6">
         {needsAttention ? (
-          <p className="rounded-md bg-red-soft px-3 py-2 text-[13px] text-red">
+          <p className="rounded-md bg-red-soft px-3 py-2 text-ui text-red">
             {needsAttention === 1 ? "One account needs" : `${needsAttention} accounts need`} reconnecting. Open it and connect it again.
           </p>
         ) : null}
@@ -101,7 +101,7 @@ async function Content({ params }: { params: Params }) {
         ) : (
           groups.map(({ g, items }) => (
             <section key={g} className="flex flex-col gap-2">
-              <h2 className="text-[13px] font-medium text-fg-2">{g}</h2>
+              <h2 className="text-ui font-medium text-fg-2">{g}</h2>
               <Card className="divide-y divide-line">
                 {items.map((r) => (
                   <Link
@@ -111,7 +111,7 @@ async function Content({ params }: { params: Params }) {
                   >
                     <span className="flex min-w-0 flex-col">
                       <span className="flex flex-wrap items-center gap-2">
-                        <span className="text-[13px] font-medium">{r.name}</span>
+                        <span className="text-ui font-medium">{r.name}</span>
                         <Tag tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Tag>
                       </span>
                       <span className="truncate text-xs text-fg-2">

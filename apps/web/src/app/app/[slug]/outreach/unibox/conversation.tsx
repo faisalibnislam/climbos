@@ -77,7 +77,7 @@ export function Conversation({
             <IconChevronLeft className="size-4" />
           </Link>
           <div className="min-w-0">
-            <h2 className="truncate text-[15px] font-semibold">{name}</h2>
+            <h2 className="truncate text-title font-semibold">{name}</h2>
             <p className="truncate text-xs text-fg-2">
               {t.counterpart}
               {t.contact?.company?.name ? `, ${t.contact.company.name}` : ""}
@@ -168,7 +168,7 @@ export function Conversation({
         ) : null}
       </header>
 
-      {optedOut ? <p className="mx-4 mt-3 rounded-card bg-surface-2 px-3 py-2 text-[13px] text-fg-2 sm:mx-5">They asked to stop. climbOS stopped all email to them and won&apos;t contact them again.</p> : null}
+      {optedOut ? <p className="mx-4 mt-3 rounded-card bg-surface-2 px-3 py-2 text-ui text-fg-2 sm:mx-5">They asked to stop. climbOS stopped all email to them and won&apos;t contact them again.</p> : null}
       {t.remind_at ? <p className="mx-4 mt-3 text-xs text-fg-2 sm:mx-5">Reminder set for {when(t.remind_at)}.</p> : null}
 
       <ol className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4 sm:px-5" aria-label="Messages">
@@ -205,8 +205,8 @@ function MessageCard({ m }: { m: Message }) {
         {m.kind === "campaign" || m.kind === "subsequence" ? <span>Campaign email</span> : null}
         <span className="ml-auto" suppressHydrationWarning>{when(time)}</span>
       </div>
-      {m.subject && m.kind !== "reply" ? <p className="text-[13px] font-medium text-fg">{m.subject}</p> : null}
-      <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-fg [overflow-wrap:anywhere]">{body || "–"}</p>
+      {m.subject && m.kind !== "reply" ? <p className="text-ui font-medium text-fg">{m.subject}</p> : null}
+      <p className="whitespace-pre-wrap text-ui leading-relaxed text-fg [overflow-wrap:anywhere]">{body || "–"}</p>
       {line ? <p className={`text-xs ${m.status === "queued" || m.status === "sending" ? "text-fg-2" : "text-red"}`}>{line}</p> : null}
     </li>
   );
@@ -221,7 +221,7 @@ function Composer({ slug, thread: t, canSend, disabled, reason }: { slug: string
   const [pending, start] = useTransition();
   const auto = useAutosave<string>({ initial: t.draft_body ?? "", delay: 1000, save: (v) => saveDraft(slug, t.id, v) });
   if (disabled) {
-    return <p className="border-t border-line px-4 py-3 text-[13px] text-fg-2 sm:px-5">{reason}</p>;
+    return <p className="border-t border-line px-4 py-3 text-ui text-fg-2 sm:px-5">{reason}</p>;
   }
   return (
     <form

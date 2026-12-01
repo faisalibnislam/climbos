@@ -97,7 +97,7 @@ export function SettingsForm({ slug, id, settings, customLabels, readOnly }: { s
 
       <Card className="flex flex-col gap-3 p-4">
         <div className="flex items-baseline justify-between gap-2">
-          <h3 className="text-[14px] font-semibold">Pick a winner automatically</h3>
+          <h3 className="text-body font-semibold">Pick a winner automatically</h3>
           <SaveStatus state={winnerAuto.state} onRetry={() => void winnerAuto.retry()} />
         </div>
         <Switch
@@ -109,7 +109,7 @@ export function SettingsForm({ slug, id, settings, customLabels, readOnly }: { s
         />
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-medium">Better at</span>
+            <span className="text-ui font-medium">Better at</span>
             <Select
               aria-label="Winner is picked on"
               value={winner.metric}
@@ -122,7 +122,7 @@ export function SettingsForm({ slug, id, settings, customLabels, readOnly }: { s
             />
           </label>
           <label className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-medium">After at least (emails per version)</span>
+            <span className="text-ui font-medium">After at least (emails per version)</span>
             <NumberInput aria-label="Minimum emails per version" value={winner.min_sample} min={20} max={10000} disabled={readOnly || !winner.enabled} onValueChange={(v) => setW({ min_sample: v ?? 100 })} />
           </label>
         </div>
@@ -131,7 +131,7 @@ export function SettingsForm({ slug, id, settings, customLabels, readOnly }: { s
 
       <Card className="flex flex-col gap-3 p-4">
         <div className="flex items-baseline justify-between gap-2">
-          <h3 className="text-[14px] font-semibold">Follow-on emails after a reply</h3>
+          <h3 className="text-body font-semibold">Follow-on emails after a reply</h3>
           <SaveStatus state={subsAuto.state} onRetry={() => void subsAuto.retry()} />
         </div>
         <p className="text-xs text-fg-2">
@@ -141,7 +141,7 @@ export function SettingsForm({ slug, id, settings, customLabels, readOnly }: { s
           <div key={i} className="flex flex-col gap-3 rounded-chip bg-surface-2 p-3">
             <div className="flex flex-wrap items-end justify-between gap-2">
               <label className="flex min-w-48 flex-col gap-1.5">
-                <span className="text-[13px] font-medium">When a reply is labelled</span>
+                <span className="text-ui font-medium">When a reply is labelled</span>
                 <Select aria-label="Reply label" value={sub.label} disabled={readOnly} options={labelOptions} onValueChange={(v) => setS(subs.map((x, j) => (j === i ? { ...x, label: v } : x)))} />
               </label>
               {!readOnly ? (
@@ -152,7 +152,7 @@ export function SettingsForm({ slug, id, settings, customLabels, readOnly }: { s
             </div>
             {sub.steps.map((st, k) => (
               <div key={k} className="flex flex-col gap-2">
-                <div className="flex flex-wrap items-center gap-2 text-[13px] text-fg-2">
+                <div className="flex flex-wrap items-center gap-2 text-ui text-fg-2">
                   <span>Email {k + 1}, wait</span>
                   <NumberInput
                     aria-label={`Days before follow-on email ${k + 1}`}

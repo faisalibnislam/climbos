@@ -121,7 +121,7 @@ export function Combobox({
         <Base.Portal>
           <Base.Positioner className={layerClass} sideOffset={4} collisionPadding={8}>
             <Base.Popup className={`${popupClass} w-[var(--anchor-width)] min-w-56 max-w-[var(--available-width)]`}>
-              <Base.Empty className="px-3 py-6 text-center text-[13px] text-fg-3 empty:hidden">{emptyText}</Base.Empty>
+              <Base.Empty className="px-3 py-6 text-center text-ui text-fg-3 empty:hidden">{emptyText}</Base.Empty>
               <Base.List className="max-h-[min(18rem,var(--available-height))] overflow-y-auto p-1 outline-none empty:p-0">
                 {(o: ComboboxOption) => (
                   <Base.Item key={o.value} value={o} disabled={o.disabled} className={`${itemClass} pr-7`}>

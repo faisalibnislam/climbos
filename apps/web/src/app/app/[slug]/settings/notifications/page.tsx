@@ -29,7 +29,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
       <SettingsHeader title="Notifications" subtitle="Choose what reaches you by email or browser push. The bell always shows everything." />
       <div className="flex max-w-2xl flex-col gap-4 p-6 pt-4">
         <Card className="flex flex-col gap-2 p-5">
-          <p className="text-[13px] font-medium">Browser notifications on this device</p>
+          <p className="text-ui font-medium">Browser notifications on this device</p>
           {publicKey && pushConfigured() ? (
             <PushToggle slug={slug} publicKey={publicKey} />
           ) : (

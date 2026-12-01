@@ -155,14 +155,14 @@ export function MailboxesView({
   return (
     <div className="flex min-w-0 flex-col gap-4 p-4 sm:p-6">
       {banner ? (
-        <div role={banner.tone === "bad" ? "alert" : "status"} className={`flex items-start justify-between gap-3 rounded-card px-3 py-2.5 text-[13px] ${banner.tone === "bad" ? "bg-red-soft text-red" : "bg-lime-soft text-sage"}`}>
+        <div role={banner.tone === "bad" ? "alert" : "status"} className={`flex items-start justify-between gap-3 rounded-card px-3 py-2.5 text-ui ${banner.tone === "bad" ? "bg-red-soft text-red" : "bg-lime-soft text-sage"}`}>
           <span>{banner.text}</span>
           <button type="button" onClick={() => setBanner(null)} className="shrink-0 text-xs font-medium underline underline-offset-2">
             Dismiss
           </button>
         </div>
       ) : null}
-      {error ? <p className="rounded-card bg-red-soft px-3 py-2.5 text-[13px] text-red">{error}</p> : null}
+      {error ? <p className="rounded-card bg-red-soft px-3 py-2.5 text-ui text-red">{error}</p> : null}
 
       {mailboxes.length === 0 ? (
         <div className={`grid gap-4 ${managed?.enabled ? "md:grid-cols-2" : ""}`}>
@@ -195,7 +195,7 @@ export function MailboxesView({
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Card className="flex min-w-0 flex-1 flex-col gap-0.5 px-4 py-3">
-              <p className="text-[13px] font-medium text-fg">
+              <p className="text-ui font-medium text-fg">
                 {sending.length === 0
                   ? "No mailbox is sending right now."
                   : `${sending.length} ${sending.length === 1 ? "mailbox sends" : "mailboxes rotate"}. About ${perDay.toLocaleString("en-GB")} emails a day in total.`}
@@ -266,7 +266,7 @@ function MailboxTable({ mailboxes, slug, role, onOpen }: { mailboxes: MailboxRow
         <span>{mailboxes.length === 1 ? "1 mailbox" : `${mailboxes.length} mailboxes`}</span>
       </div>
       {/* Desktop table; stacked row cards below 768px. */}
-      <table className="hidden w-full table-fixed text-[13px] md:table">
+      <table className="hidden w-full table-fixed text-ui md:table">
         <thead className="bg-surface-2 text-left text-xs font-medium text-fg-2">
           <tr className="border-b border-line">
             <th scope="col" className="w-[26%] px-4 py-2 font-medium">Mailbox</th>
@@ -376,7 +376,7 @@ export function HealthCell({ score }: { score: number | null }) {
   const t = healthTone(score);
   return (
     <span className="inline-flex items-center gap-2">
-      <span className={`w-7 text-right text-[13px] font-semibold tabular-nums ${t.text}`}>{score ?? "–"}</span>
+      <span className={`w-7 text-right text-ui font-semibold tabular-nums ${t.text}`}>{score ?? "–"}</span>
       <span className="h-1.5 w-12 overflow-hidden rounded-full bg-hover" aria-hidden>
         <span className={`block h-full rounded-full ${t.bar}`} style={{ width: `${score ?? 0}%` }} />
       </span>

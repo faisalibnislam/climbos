@@ -117,11 +117,11 @@ export function AutoFieldFrame({
     <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2">
         {htmlFor ? (
-          <label htmlFor={htmlFor} className="text-[13px] font-medium text-fg">
+          <label htmlFor={htmlFor} className="text-ui font-medium text-fg">
             {label}
           </label>
         ) : (
-          <span className="text-[13px] font-medium text-fg">{label}</span>
+          <span className="text-ui font-medium text-fg">{label}</span>
         )}
         <SaveStatus state={state} onRetry={onRetry} />
       </div>

@@ -38,7 +38,7 @@ export function AlertPrefsCard({ initial, desktop }: { initial: AlertPrefs; desk
         {CHANNELS.filter((c) => desktop || !c.macOnly).map((c) => (
           <li key={c.id} className="grid grid-cols-[1fr_auto] items-center gap-x-6 border-b border-line px-5 pb-5 pt-3">
             <div className="min-w-0">
-              <p className="text-[13px] font-medium">{c.label}</p>
+              <p className="text-ui font-medium">{c.label}</p>
               <p className="text-xs text-fg-2">{c.hint}</p>
             </div>
             <ChannelSwitch channel={c.id} label={`Alerts: ${c.label}`} initial={initial[c.id]} />
@@ -46,7 +46,7 @@ export function AlertPrefsCard({ initial, desktop }: { initial: AlertPrefs; desk
         ))}
         <li className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
           <div className="min-w-0">
-            <p className="text-[13px] font-medium">Digest time</p>
+            <p className="text-ui font-medium">Digest time</p>
             <p className="text-xs text-fg-2">In your time zone.</p>
           </div>
           <span className="flex items-center gap-2">
@@ -66,7 +66,7 @@ export function AlertPrefsCard({ initial, desktop }: { initial: AlertPrefs; desk
         </li>
         <li className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
           <div className="min-w-0">
-            <p className="text-[13px] font-medium">Mute</p>
+            <p className="text-ui font-medium">Mute</p>
             <p className="text-xs text-fg-2">{muted ? `Muted until ${new Date(muteUntil!).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}. The bell still shows alerts.` : "Pause Mac notifications and the digest for a while."}</p>
           </div>
           <span className="flex items-center gap-2">

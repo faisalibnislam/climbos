@@ -107,7 +107,7 @@ export function MailboxSheet({
             <HealthCell score={m.health_score} />
           </div>
           {m.status === "error" ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-red-soft px-3 py-2.5 text-[13px] text-red">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-red-soft px-3 py-2.5 text-ui text-red">
               <span>{m.status_reason ?? `${m.provider === "gmail" ? "Gmail" : "Outlook"} needs you to sign in again.`}</span>
               {role === "owner" && !managed ? (
                 <ButtonLink href={`/api/connections/mailbox/${m.provider}/start?ws=${encodeURIComponent(slug)}`} variant="secondary" size="sm">
@@ -116,10 +116,10 @@ export function MailboxSheet({
               ) : null}
             </div>
           ) : m.status_reason ? (
-            <p className="rounded-card bg-amber-soft px-3 py-2.5 text-[13px] text-amber">{m.status_reason}</p>
+            <p className="rounded-card bg-amber-soft px-3 py-2.5 text-ui text-amber">{m.status_reason}</p>
           ) : null}
           {m.status !== "error" && !managed && !m.capabilities.includes("read") ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-surface-2 px-3 py-2.5 text-[13px] text-fg-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-surface-2 px-3 py-2.5 text-ui text-fg-2">
               <span>Sign in again to see replies in the Unibox.</span>
               {role === "owner" ? (
                 <ButtonLink href={`/api/connections/mailbox/${m.provider}/start?ws=${encodeURIComponent(slug)}`} variant="secondary" size="sm">
@@ -132,7 +132,7 @@ export function MailboxSheet({
         </section>
 
         <section className="flex flex-col gap-4">
-          <h2 className="text-[13px] font-semibold text-fg">Sending</h2>
+          <h2 className="text-ui font-semibold text-fg">Sending</h2>
           <NumberField label="Cold emails a day" hint={`At most ${dailyMax} at launch. Follow-ups count too.`} initial={m.daily_limit} min={1} max={dailyMax} save={save("daily_limit")} disabled={!canEdit} />
           <div className="grid gap-4 sm:grid-cols-2">
             <NumberField label="Minutes between emails" initial={m.min_gap_minutes} min={1} max={240} save={save("min_gap_minutes")} disabled={!canEdit} />
@@ -166,7 +166,7 @@ function HealthBreakdown({ m }: { m: MailboxRow }) {
   return (
     <div className="rounded-card bg-surface-2 px-3 py-2.5">
       <p className="mb-1.5 text-xs font-medium text-fg-2">What lowers the score</p>
-      <dl className="flex flex-col gap-1 text-[13px]">
+      <dl className="flex flex-col gap-1 text-ui">
         {parts.map((p) => (
           <div key={p.key} className="flex items-center justify-between gap-3">
             <dt className="text-fg">{p.label}</dt>
@@ -273,8 +273,8 @@ function WarmupSection({ slug, role, m, stats }: { slug: string; role: "owner" |
   if (!stats?.available) {
     return (
       <section className="flex flex-col gap-1">
-        <h2 className="text-[13px] font-semibold text-fg">Warm-up</h2>
-        <p className="text-[13px] text-fg-2">Warm-up is coming soon.</p>
+        <h2 className="text-ui font-semibold text-fg">Warm-up</h2>
+        <p className="text-ui text-fg-2">Warm-up is coming soon.</p>
       </section>
     );
   }
@@ -301,12 +301,12 @@ function WarmupSection({ slug, role, m, stats }: { slug: string; role: "owner" |
   return (
     <section className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-[13px] font-semibold text-fg">Warm-up</h2>
+        <h2 className="text-ui font-semibold text-fg">Warm-up</h2>
         <Pill tone={warmState.tone}>{warmState.label}</Pill>
       </div>
       {!m.warmup_enabled ? (
         <>
-          <p className="text-[13px] text-fg-2">Warm-up builds your mailbox&apos;s reputation before and while it sends campaigns.</p>
+          <p className="text-ui text-fg-2">Warm-up builds your mailbox&apos;s reputation before and while it sends campaigns.</p>
           {owner ? (
             <Button variant="secondary" className="self-start" disabled={pending} onClick={() => setAsking(true)}>
               Switch on warm-up
@@ -325,10 +325,10 @@ function WarmupSection({ slug, role, m, stats }: { slug: string; role: "owner" |
         </>
       ) : (
         <>
-          {warmState.reason ? <p className="rounded-card bg-amber-soft px-3 py-2.5 text-[13px] text-amber">{warmState.reason}</p> : null}
+          {warmState.reason ? <p className="rounded-card bg-amber-soft px-3 py-2.5 text-ui text-amber">{warmState.reason}</p> : null}
           <StepTrack day={p.day} of={p.of} ready={p.ready} readyAt={p.readyAt} />
           <WarmupChart daily={stats.daily} />
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-[13px]">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-ui">
             <dt className="text-fg-2">Sent (14 days)</dt>
             <dd className="text-right tabular-nums">{stats.sent_14d}</dd>
             <dt className="text-fg-2">Landed in inbox</dt>
@@ -369,7 +369,7 @@ function StepTrack({ day, of, ready, readyAt }: { day: number; of: number; ready
   const when = readyAt ? readyAt.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : null;
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-[13px] text-fg">{ready ? "Warmed up. It's ready to send campaigns." : `Warming up: ${day} of ${of} days.${when ? ` Ready to send around ${when}.` : ""}`}</p>
+      <p className="text-ui text-fg">{ready ? "Warmed up. It's ready to send campaigns." : `Warming up: ${day} of ${of} days.${when ? ` Ready to send around ${when}.` : ""}`}</p>
       <div className="flex gap-[3px]" role="img" aria-label={`Day ${Math.min(day, of)} of ${of}`}>
         {Array.from({ length: of }, (_, i) => (
           <span

@@ -36,7 +36,7 @@ export function AlertTypesCard({ types, initial, channelsOn, desktop }: { types:
         {types.map(({ type, on }) => (
           <li key={type} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line px-5 py-3 last:border-b-0">
             <div className="min-w-0 flex-1 basis-56">
-              <p className="text-[13px] font-medium">{ALERT_TYPE_LABEL[type]}</p>
+              <p className="text-ui font-medium">{ALERT_TYPE_LABEL[type]}</p>
               <p className="truncate text-xs text-fg-2">{on ? ALERT_TYPE_HELP[type] : "Off for this workspace (Leads › Scoring › Monitoring and alerts)."}</p>
             </div>
             <span className="flex gap-6">

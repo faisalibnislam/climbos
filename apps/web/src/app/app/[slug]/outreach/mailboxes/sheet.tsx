@@ -34,7 +34,7 @@ export function Sheet({
         >
           <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
             <div className="min-w-0">
-              <Dialog.Title className="truncate text-[15px] font-semibold leading-snug">{title}</Dialog.Title>
+              <Dialog.Title className="truncate text-title font-semibold leading-snug">{title}</Dialog.Title>
               {description ? <Dialog.Description className="mt-0.5 truncate text-xs text-fg-2">{description}</Dialog.Description> : null}
             </div>
             <Dialog.Close aria-label="Close" className="-mr-1 grid size-8 shrink-0 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg">

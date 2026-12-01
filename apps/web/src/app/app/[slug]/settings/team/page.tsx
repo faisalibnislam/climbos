@@ -103,7 +103,7 @@ async function TeamContent({ params }: { params: Promise<{ slug: string }> }) {
                 <li key={p.user_id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-hover">
                   <Avatar person={person} size={28} />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-medium">
+                    <p className="truncate text-ui font-medium">
                       {name}
                       {p.user_id === me?.id ? <span className="font-normal text-fg-2"> (you)</span> : null}
                     </p>
@@ -121,7 +121,7 @@ async function TeamContent({ params }: { params: Promise<{ slug: string }> }) {
               <li key={i.email} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-hover">
                 <span className="grid size-7 place-items-center rounded-full border border-dashed border-line-3 text-xs text-fg-2">@</span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px]">{i.email}</p>
+                  <p className="truncate text-ui">{i.email}</p>
                   <p className="text-xs text-fg-2">Joins as {ROLE_LABEL[i.role]} when they first sign in</p>
                 </div>
                 <Tag tone="warn">Not signed in yet</Tag>

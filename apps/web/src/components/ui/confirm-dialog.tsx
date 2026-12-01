@@ -25,8 +25,8 @@ export function ConfirmDialog({
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={dialogBackdropClass} />
         <AlertDialog.Popup className={dialogPopupClass}>
-          <AlertDialog.Title className="text-[15px] font-semibold leading-snug">{title}</AlertDialog.Title>
-          {body ? <AlertDialog.Description className="mt-1.5 text-[13px] leading-relaxed text-fg-2">{body}</AlertDialog.Description> : null}
+          <AlertDialog.Title className="text-title font-semibold leading-snug">{title}</AlertDialog.Title>
+          {body ? <AlertDialog.Description className="mt-1.5 text-ui leading-relaxed text-fg-2">{body}</AlertDialog.Description> : null}
           <div className="mt-5 flex flex-wrap justify-end gap-2">
             <AlertDialog.Close className={buttonClass("secondary")}>{cancelLabel}</AlertDialog.Close>
             <button

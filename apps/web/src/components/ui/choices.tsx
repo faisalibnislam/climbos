@@ -43,7 +43,7 @@ export function Checkbox({ label, description, className = "", value, ...props }
   );
   if (!label) return box;
   return (
-    <label className={`flex cursor-pointer items-start gap-2 text-[13px] text-fg has-[[data-disabled]]:cursor-not-allowed has-[[data-disabled]]:opacity-60 ${className}`}>
+    <label className={`flex cursor-pointer items-start gap-2 text-ui text-fg has-[[data-disabled]]:cursor-not-allowed has-[[data-disabled]]:opacity-60 ${className}`}>
       {box}
       <span className="min-w-0">
         {label}
@@ -125,7 +125,7 @@ export function Radio({
   );
   if (!label) return dot;
   return (
-    <label className={`flex cursor-pointer items-start gap-2 text-[13px] text-fg has-[[data-disabled]]:cursor-not-allowed has-[[data-disabled]]:opacity-60 ${className}`}>
+    <label className={`flex cursor-pointer items-start gap-2 text-ui text-fg has-[[data-disabled]]:cursor-not-allowed has-[[data-disabled]]:opacity-60 ${className}`}>
       {dot}
       <span className="min-w-0">
         {label}
@@ -175,7 +175,7 @@ export function Switch({
   );
   if (!label) return sw;
   return (
-    <label className={`flex cursor-pointer items-start gap-2.5 text-[13px] text-fg ${className}`}>
+    <label className={`flex cursor-pointer items-start gap-2.5 text-ui text-fg ${className}`}>
       {sw}
       <span className="min-w-0">
         {label}

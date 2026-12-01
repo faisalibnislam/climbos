@@ -15,7 +15,7 @@ export default function WorkspaceNotFound() {
         <IconSearch />
       </div>
       <h1 className="text-xl tracking-tight">This page isn&apos;t here</h1>
-      <p className="max-w-sm text-[13px] text-fg-2">
+      <p className="max-w-sm text-ui text-fg-2">
         It may have been deleted, or the link is from another workspace. Head back to your overview, or pick a workspace.
       </p>
       <div className="mt-1 flex flex-wrap justify-center gap-2">

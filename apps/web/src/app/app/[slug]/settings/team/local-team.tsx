@@ -126,7 +126,7 @@ function PersonRow({ person: p, me, canManage, change }: { person: Person; me: s
         {initials(p)}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[13px] font-medium">
+        <p className="truncate text-ui font-medium">
           {name}
           {isMe ? <span className="font-normal text-fg-2"> (you)</span> : null}
         </p>

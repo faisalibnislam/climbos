@@ -11,6 +11,7 @@ import { chipText, FIELD_LABEL, type Chip, type PageId } from "@climbos/leads/se
 import { profileSearchChips, type ProfileChips } from "@climbos/leads/business-profile";
 import { createClient } from "@/lib/supabase/client";
 import { fetchProfileTargets } from "@/lib/business-profile-targets";
+import { Tooltip } from "@/components/ui/tooltip";
 
 const cache = new Map<string, Promise<ProfileChips>>();
 
@@ -40,19 +41,19 @@ export function ProfileChipsRow({ chips, inForce, onAdd }: { chips: ProfileChips
       {offered.map((c) => {
         const not = c.field === "industry_not" || c.field === "company_not";
         return (
-          <button
-            key={c.id}
-            type="button"
-            onClick={() => onAdd([c])}
-            className={`max-w-64 truncate rounded-full border px-2.5 py-0.5 text-meta [@media(hover:hover)]:hover:border-line-3 ${not ? "border-transparent bg-red-soft text-red" : "border-line bg-surface text-fg-2 [@media(hover:hover)]:hover:text-fg"}`}
-            title={`Add ${chipText(c, FIELD_LABEL[c.field])}`}
-          >
-            + {chipText(c, FIELD_LABEL[c.field])}
-          </button>
+          <Tooltip key={c.id} content={`Add ${chipText(c, FIELD_LABEL[c.field])}`} className="inline-flex min-w-0 max-w-64">
+            <button
+              type="button"
+              onClick={() => onAdd([c])}
+              className={`max-w-64 truncate rounded-chip border px-2.5 py-0.5 text-meta [@media(hover:hover)]:hover:border-line-3 ${not ? "border-transparent bg-red-soft text-red" : "border-line bg-surface text-fg-2 [@media(hover:hover)]:hover:text-fg"}`}
+            >
+              + {chipText(c, FIELD_LABEL[c.field])}
+            </button>
+          </Tooltip>
         );
       })}
       {offered.length > 1 ? (
-        <button type="button" onClick={() => onAdd(offered)} className="rounded-full px-2 py-0.5 text-meta font-medium text-fg-2 underline-offset-2 [@media(hover:hover)]:hover:text-fg [@media(hover:hover)]:hover:underline">
+        <button type="button" onClick={() => onAdd(offered)} className="rounded-chip px-2 py-0.5 text-meta font-medium text-fg-2 underline-offset-2 [@media(hover:hover)]:hover:text-fg [@media(hover:hover)]:hover:underline">
           Use all
         </button>
       ) : null}

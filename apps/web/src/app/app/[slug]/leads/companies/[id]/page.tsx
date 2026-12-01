@@ -163,16 +163,17 @@ async function CompanyContent({ params, searchParams }: { params: Params; search
         actions={
           canEdit ? (
             <>
-              <CompanyActions slug={slug} company={values} people={personOptions} symbol={currencySymbol(currency)} />
               {/* Enrich / Re-enrich and Check buying intent: free sources first, paid lookups as a choice (Owner or Admin). */}
               <ManualRunButtons slug={slug} target={{ company_ids: [c.id] }} what={c.name} count={1} canPay={ws.role === "owner"} enrichedAt={c.enriched_at} />
+              {/* Create deal, then the ⋯ menu last. */}
+              <CompanyActions slug={slug} company={values} people={personOptions} symbol={currencySymbol(currency)} />
             </>
           ) : null
         }
         tabs={<LinkTabs aria-label="Company" items={COMPANY_TABS.map((t) => ({ href: tabHref(base, c.id, t.key), label: t.label, active: t.key === tab }))} />}
       />
       <PageBody>
-        {canEdit && !c.website ? <Banner tone="info">Add their website (Edit details) so climbOS can find people and emails.</Banner> : null}
+        {canEdit && !c.website && !c.domain ? <Banner tone="info">Add their website under Edit details in the ⋯ menu, so climbOS can find people and emails.</Banner> : null}
         <Suspense key={`${tab}:${page}`} fallback={<PageSkeleton tiles={0} rows={4} header={false} label={LOADING[tab]} />}>
           {body}
         </Suspense>

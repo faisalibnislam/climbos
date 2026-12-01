@@ -208,7 +208,7 @@ export function DetailsList({ items, className = "" }: { items: { label: ReactNo
       {items.map((it, i) => (
         <div key={i} className="contents">
           <dt className="flex min-h-8 items-center text-meta text-fg-2">{it.label}</dt>
-          <dd className="flex min-h-8 min-w-0 items-center text-ui text-fg [overflow-wrap:anywhere]">{it.value ?? <span className="text-fg-3">-</span>}</dd>
+          <dd className="flex min-h-8 min-w-0 items-center text-ui text-fg [overflow-wrap:anywhere]">{it.value ?? <span className="text-fg-3">–</span>}</dd>
         </div>
       ))}
     </dl>
