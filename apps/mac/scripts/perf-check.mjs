@@ -13,6 +13,9 @@
 //                   which is then kept)
 //   --keep          keep the scratch data folder
 //   --json FILE     also write the readings as JSON
+//   --engine FILE   another build's dist-engine/main.mjs (comparisons; seeding and the engine-alone run use it)
+//   --node-flags S  the engine's Node flags instead of the shell's (src-tauri/src/lib.rs ENGINE_NODE_FLAGS)
+//   --log FILE      append the engine's (or the app's) log to FILE
 //   --no-budget     print the table only, never fail
 //
 // It never touches /Applications/climbOS.app or the owner's data folder: everything runs on a new folder under the
@@ -20,7 +23,7 @@
 // and the relay pointed at a closed port, so nothing reaches the team or the cloud. The app runs as its own copy
 // beside an installed climbOS (a scratch data folder turns single-instance off). Exits 1 when a budget is exceeded.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createWriteStream, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -30,6 +33,8 @@ const MAC = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const BUDGETS_FILE = join(MAC, "perf-budgets.json");
 const OWNER_DATA = join(homedir(), "Library", "Application Support", "app.climbos.climbOS");
 const DEV_USER = "Perf Check <perf@climbos.test>";
+/** The shell's Node settings for the engine (src-tauri/src/lib.rs ENGINE_NODE_FLAGS). */
+export const ENGINE_NODE_FLAGS = ["--max-semi-space-size=4"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function parseArgs(argv) {
@@ -47,6 +52,9 @@ export function parseArgs(argv) {
     keep: argv.includes("--keep") || argv.includes("--heap"),
     json: val("--json", null),
     budget: !argv.includes("--no-budget"),
+    log: argv.includes("--log") ? resolve(val("--log")) : null,
+    engine: argv.includes("--engine") ? resolve(val("--engine")) : join(MAC, "dist-engine", "main.mjs"),
+    nodeFlags: argv.includes("--node-flags") ? val("--node-flags", "").split(" ").filter(Boolean) : ENGINE_NODE_FLAGS,
   };
 }
 
@@ -69,7 +77,8 @@ const WEBKIT = /com\.apple\.WebKit\.(WebContent|GPU|Networking)/;
 export function classify(command) {
   if (/dist-engine\/(window-)?main\.mjs/.test(command)) return "engine";
   if (/next-server|apps\/web\/server\.js|desktop-server\.mjs/.test(command)) return "interface";
-  if (/duck-child\.mjs/.test(command)) return "duckdb";
+  // DuckDB: its own process before stage 2, the Directory's Rust host when the engine runs without the shell.
+  if (/duck-child\.mjs|climbos-dirhost/.test(command)) return "duckdb";
   if (/climbos-mac(\s|$)/.test(command)) return "shell";
   if (/WebKit\.WebContent/.test(command)) return "webcontent";
   if (WEBKIT.test(command)) return "webkit";
@@ -129,15 +138,16 @@ async function settle(rootPid, webkitPids, n = 5, gap = 1000) {
 // ---------------------------------------------------------------- the engine (stdin/stdout lines)
 
 /** Starts the engine alone, the way the shell does, and speaks its line protocol. */
-function startEngine(data, env) {
+function startEngine(data, env, opts) {
   const node = [join(MAC, "src-tauri", "binaries", `node-${process.arch === "arm64" ? "aarch64" : "x86_64"}-apple-darwin`), process.execPath].find((p) => existsSync(p));
   const t0 = Date.now();
-  const child = spawn(node, [join(MAC, "dist-engine", "main.mjs")], { env, stdio: ["pipe", "pipe", "pipe"], detached: true });
+  const child = spawn(node, [...opts.nodeFlags, opts.engine], { env, stdio: ["pipe", "pipe", "pipe"], detached: true });
   const waiting = new Map();
   const events = [];
   let nextId = 1;
   let log = "";
   child.stderr.on("data", (d) => (log = (log + d).slice(-20000)));
+  if (opts.log) child.stderr.pipe(createWriteStream(opts.log, { flags: "a" }));
   createInterface({ input: child.stdout }).on("line", (line) => {
     let m;
     try {
@@ -259,7 +269,8 @@ function table(result) {
   lines.push(["Memory (MB)".padEnd(12), ...present.map((c) => c.padStart(11)), "total".padStart(8)].join(""));
   for (const [name, r] of rows) lines.push([name.padEnd(12), ...present.map((c) => String(r.parts[c] ?? "–").padStart(11)), String(r.total).padStart(8)].join(""));
   if (result.soak?.growth) lines.push(["growth".padEnd(12), ...present.map((c) => String(result.soak.growth[c] ?? "–").padStart(11)), String(result.soak.growth.total).padStart(8)].join(""));
-  for (const [at, m] of Object.entries(result.engineMemory ?? {})) lines.push(`engine ${at}: rss ${m.rss} MB, V8 heap ${m.heapUsed}/${m.heapTotal} MB, external ${m.external} MB (array buffers ${m.arrayBuffers} MB)`);
+  for (const [at, m] of Object.entries(result.engineMemory ?? {})) lines.push(`engine ${at}: rss ${m.rss} MB, V8 heap ${m.heapUsed}/${m.heapTotal} MB, external ${m.external} MB (array buffers ${m.arrayBuffers} MB)${m.loopMax !== null ? `, event loop held up p99 ${m.loopP99} ms, longest ${m.loopMax} ms` : ""}`);
+  if (result.soak?.loopMaxMs !== undefined) lines.push(`engine event loop during the soak: longest hold-up ${result.soak.loopMaxMs} ms`);
   if (result.heap?.idle !== undefined) lines.push("", `engine V8 heap used: idle ${result.heap.idle} MB, after pages ${result.heap.pages} MB${result.heap.soak !== undefined ? `, after soak ${result.heap.soak} MB` : ""}`);
   if (result.slowPages?.length) lines.push("", `slowest pages: ${result.slowPages.map((p) => `${p.path} ${p.ms} ms`).join(", ")}`);
   return lines.join("\n");
@@ -290,7 +301,7 @@ function stopGroup(pid) {
 
 /** The engine alone: launch, seed, idle, pages over HTTP, soak over HTTP. */
 async function runEngine(opts, data) {
-  const e = startEngine(data, scratchEnv(data));
+  const e = startEngine(data, scratchEnv(data), opts);
   const result = { mode: "engine", launch: {}, heap: {} };
   try {
     const baseUrl = await waitFor("the engine's local server", () => /local server at (http:\/\/127\.0\.0\.1:\d+)/.exec(e.log())?.[1], 120_000, e.log);
@@ -303,17 +314,20 @@ async function runEngine(opts, data) {
     const pages = mainPages(slug);
     // Warm each page once (Next.js compiles nothing at run time, but its caches and the engine's fill up).
     for (const p of pages) await visit(s, p);
-    const toMB = (m) => ({ rss: Math.round(m.rss / 1048576), heapUsed: Math.round(m.heap.used_heap_size / 1048576), heapTotal: Math.round(m.heapTotal / 1048576), external: Math.round(m.external / 1048576), arrayBuffers: Math.round(m.arrayBuffers / 1048576) });
+    const toMB = (m) => ({ rss: Math.round(m.rss / 1048576), heapUsed: Math.round(m.heap.used_heap_size / 1048576), heapTotal: Math.round(m.heapTotal / 1048576), external: Math.round(m.external / 1048576), arrayBuffers: Math.round(m.arrayBuffers / 1048576), loopP99: m.loop ? Math.round(m.loop.p99) : null, loopMax: m.loop ? Math.round(m.loop.max) : null });
     result.engineMemory = {};
     const heapMB = async (at) => {
-      const m = toMB(await e.call("perf.memory"));
+      // An engine from before perf.memory (comparisons with --engine) has no figures.
+      const raw = await e.call("perf.memory").catch(() => null);
+      if (!raw) return undefined;
+      const m = toMB(raw);
       result.engineMemory[at] = m;
       return m.heapUsed;
     };
     await sleep(opts.idle * 1000);
     result.idle = await settle(e.child.pid, () => []);
     result.heap.idle = await heapMB("idle");
-    if (opts.heap) result.heap.idleSnapshot = await e.call("perf.snapshot");
+    if (opts.heap) result.heap.idleSnapshot = await e.call("perf.snapshot").catch(() => null);
     const timings = [];
     for (let i = 0; i < opts.pages; i++) for (const p of pages) timings.push(await visit(s, p));
     await sleep(5000);
@@ -322,13 +336,20 @@ async function runEngine(opts, data) {
     result.slowPages = [...timings].sort((a, b) => b.ms - a.ms).slice(0, 3);
     const bad = timings.filter((t) => t.status >= 400);
     if (bad.length) result.pageErrors = [...new Set(bad.map((t) => `${t.path} ${t.status}`))];
-    if (opts.soak > 0) result.soak = await soak(opts, e.child.pid, () => [], async (round) => {
-      for (const p of pages) await visit(s, p);
-      await backgroundWork(s, wsId, round).catch((err) => console.error(`  background work: ${err.message}`));
-    });
+    if (opts.soak > 0) {
+      let loopMax = 0;
+      result.soak = await soak(opts, e.child.pid, () => [], async (round) => {
+        for (const p of pages) await visit(s, p);
+        await backgroundWork(s, wsId, round).catch((err) => console.error(`  background work: ${err.message}`));
+      }, async () => {
+        const m = await e.call("perf.memory").catch(() => null);
+        loopMax = Math.max(loopMax, Math.round(m?.loop?.max ?? 0));
+      });
+      result.soak.loopMaxMs = loopMax;
+    }
     if (opts.soak > 0) {
       result.heap.soak = await heapMB("soak");
-      if (opts.heap) result.heap.soakSnapshot = await e.call("perf.snapshot");
+      if (opts.heap) result.heap.soakSnapshot = await e.call("perf.snapshot").catch(() => null);
     }
     return result;
   } finally {
@@ -339,7 +360,7 @@ async function runEngine(opts, data) {
 }
 
 /** Soak: `step(round)` about once a minute (it also visits pages), RSS every 15 s; growth = last minute against the second. */
-async function soak(opts, rootPid, webkitPids, step) {
+async function soak(opts, rootPid, webkitPids, step, probe = async () => {}) {
   const end = Date.now() + opts.soak * 60_000;
   const samples = [];
   let round = 0;
@@ -350,6 +371,7 @@ async function soak(opts, rootPid, webkitPids, step) {
       nextStep += 60_000;
     }
     samples.push({ at: Date.now(), ...readTree(rootPid, webkitPids()) });
+    await probe();
     await sleep(15_000);
   }
   const t0 = samples[0].at;
@@ -372,7 +394,7 @@ async function soak(opts, rootPid, webkitPids, step) {
 /** A built app: seeds the folder with the engine alone first, then launches the app on it and tours the pages in its window. */
 async function runApp(opts, data) {
   // A workspace with data, made by the engine on its own (the app's window would stop at onboarding).
-  const seed = startEngine(data, scratchEnv(data));
+  const seed = startEngine(data, scratchEnv(data), opts);
   let slug;
   try {
     const baseUrl = await waitFor("the engine's local server", () => /local server at (http:\/\/127\.0\.0\.1:\d+)/.exec(seed.log())?.[1], 120_000, seed.log);
@@ -391,6 +413,7 @@ async function runApp(opts, data) {
   const before = webkitNow();
   const t0 = Date.now();
   const child = spawn(exe, [], { env: scratchEnv(data, { CLIMBOS_PERF_NAV: tour }), stdio: ["ignore", "ignore", "pipe"], detached: true });
+  if (opts.log) child.stderr.pipe(createWriteStream(opts.log, { flags: "a" }));
   const result = { mode: "app", app: opts.app, launch: {}, heap: {} };
   let log = "";
   const loads = [];
@@ -440,7 +463,9 @@ async function runApp(opts, data) {
   }
 }
 
-export async function perfCheck(opts) {
+/** Runs the check; options as parseArgs gives them (missing ones take its defaults). */
+export async function perfCheck(options) {
+  const opts = { ...parseArgs([]), ...options };
   const data = scratchFolder();
   console.log(`Scratch data folder: ${data}`);
   try {
@@ -456,7 +481,7 @@ async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.app && !existsSync(join(opts.app, "Contents", "MacOS", "climbos-mac"))) throw new Error(`${opts.app} isn't a climbOS app.`);
   if (opts.app && realpathSync(opts.app) === "/Applications/climbOS.app") console.log("Measuring the installed app on a scratch folder (it runs as a separate copy; the running one is left alone).");
-  if (!opts.app && !existsSync(join(MAC, "dist-engine", "main.mjs"))) throw new Error("Build the engine first: pnpm --filter @climbos/mac engine:build (and web:build).");
+  if (!opts.app && !existsSync(opts.engine)) throw new Error("Build the engine first: pnpm --filter @climbos/mac engine:build (and web:build).");
   const result = await perfCheck(opts);
   console.log(`\n${table(result)}`);
   if (result.pageErrors?.length) console.log(`\npages that failed: ${result.pageErrors.join(", ")}`);

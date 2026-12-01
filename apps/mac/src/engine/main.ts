@@ -6,6 +6,7 @@ import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getHeapStatistics, writeHeapSnapshot } from "node:v8";
+import { monitorEventLoopDelay } from "node:perf_hooks";
 import { readConfig } from "../../../worker/src/config";
 import { CRONTAB, QUEUES } from "../../../worker/src/crontab";
 import { createDatabase, type Queryable } from "../../../worker/src/db";
@@ -20,6 +21,7 @@ import { makeRustOvertureQuery } from "./directory/overture";
 import { runDirectoryCheck } from "./directory/check";
 import { openLocalData, type LocalData } from "./data";
 import { HelperRegistry } from "./helpers";
+import { traceSlowStatements } from "./perf-trace";
 import { JobRunner } from "./jobs";
 import { CloudRelay, DEFAULT_RELAY } from "./sync/cloud";
 import { LanSync } from "./sync/lan";
@@ -214,6 +216,10 @@ useShell(shell);
 // The app closed its end (it quit or crashed): nothing more can be sent, and the engine is stopping anyway.
 process.stdout.on("error", () => shell.close("The app has closed."));
 
+/** With CLIMBOS_PERF_TRACE=1: how long the event loop is held up (a held-up loop is a stuttering window). */
+const loopDelay = process.env.CLIMBOS_PERF_TRACE === "1" ? monitorEventLoopDelay({ resolution: 10 }) : null;
+loopDelay?.enable();
+
 const pickRequests = new Map<string, (path: string | null) => void>();
 
 /** Asks the Tauri shell for its native Open panel; resolves with the chosen path, or null when cancelled. */
@@ -276,8 +282,12 @@ const rpc = serveRpc(
       const next = String((p as { next?: string } | undefined)?.next ?? process.env.CLIMBOS_DEV_NEXT ?? "/app");
       return `${server.baseUrl}/__climbos/launch?token=${server.newLaunchToken()}&next=${encodeURIComponent(next)}`;
     },
-    /** Memory figures for scripts/perf-check.mjs (process and V8 heap). */
-    "perf.memory": () => ({ ...process.memoryUsage(), heap: getHeapStatistics() }),
+    /** Memory figures for scripts/perf-check.mjs (process and V8 heap), and how long the event loop was held up since the last call. */
+    "perf.memory": () => {
+      const loop = loopDelay ? { p50: loopDelay.percentile(50) / 1e6, p99: loopDelay.percentile(99) / 1e6, max: loopDelay.max / 1e6 } : null;
+      loopDelay?.reset();
+      return { ...process.memoryUsage(), heap: getHeapStatistics(), loop };
+    },
     /** A V8 heap snapshot in the data folder, for scripts/perf-check.mjs --heap (CLIMBOS_PERF_TRACE=1 only: it pauses the engine for seconds). */
     "perf.snapshot": () => {
       if (process.env.CLIMBOS_PERF_TRACE !== "1") throw new Error("Heap snapshots need CLIMBOS_PERF_TRACE=1.");
@@ -641,6 +651,8 @@ async function start(): Promise<void> {
   pg = await openLocalPg(join(DATA_DIR, "pg"), MIGRATIONS, (done, total, name) => {
     if (total > 0) setLaunch({ step: "updating_database", detail: name ? `Updating your database · ${name.replace(/\.sql$/, "")}` : "Database up to date", done, total });
   });
+  // scripts/perf-check.mjs: statements that hold up the engine (PGlite runs on its thread).
+  if (process.env.CLIMBOS_PERF_TRACE === "1") traceSlowStatements(pg.db as never, (line) => process.stderr.write(`${line}\n`));
   await pg.db.exec(`
     create table if not exists climbos_local.settings (key text primary key, value text not null);
     create table if not exists climbos_local.outbox (
