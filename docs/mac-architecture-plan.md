@@ -224,6 +224,75 @@ Order: 1, 4, 8, 2, 3 first (cheap, high value for leads and intent), then 5, 9, 
 - The same update feed through Tauri's updater, and the data folder under `%APPDATA%`.
 - **Done when:** a Windows PC signs in with Google, joins the team and syncs with a Mac.
 
+## Performance and memory (pass of 2026-12-01, branch `perf`)
+
+The aim: fast, smooth and stable on the team's 8 GB and 16 GB Macs as well as larger ones, with the models on top. Everything below was measured on an M5 Pro (48 GB) that was heavily loaded at the time (load average 13-20, 16 GB of swap in use), so absolute times are pessimistic; comparisons were run back to back on the same machine.
+
+**How it's measured:** `node apps/mac/scripts/perf-check.mjs [--app <climbOS.app>] [--soak 10]`. It runs the app (or the engine alone) on a new scratch data folder with a seeded workspace (2,000 companies, 4,000 people; dev sign-in, local network off, relay on a closed port), and records time to the first window, time until the engine answers, time until the web app shows, memory per process at idle (after 30 s), after two rounds of 15 main pages, and over a 10-minute soak of page tours plus background jobs (new companies and a re-score every minute). Memory is **physical footprint** (what Activity Monitor shows: dirty and compressed pages, no shared libraries), not RSS. It never touches `/Applications/climbOS.app` or the owner's data folder. With `CLIMBOS_PERF_TRACE=1` (set by the script) the engine also reports how long its event loop was held up and logs database statements over 80 ms; the shell prints `[perf]` timings and follows a page-tour file. Budgets are in `apps/mac/perf-budgets.json`; `release.mjs` runs the check on the signed app and refuses a build over budget (`--skip-perf` only for dry runs).
+
+**Before and after (app, scratch data, footprint MB):**
+
+Before: a build of main from before stage 2 (DuckDB still in its own Node process). After: this branch with stage 2 merged (DuckDB in the shell). Same scratch workspace, tour ending on the Overview, medians of two runs; soak over 10 minutes (one run each).
+
+| | shell | engine | interface (Next.js) | DuckDB process | window (WebContent) | WebKit GPU/network | **total** |
+|---|---|---|---|---|---|---|---|
+| idle, before | 30 | 423 | 183 | 34 | 170 | 30 | **870** |
+| idle, after | 39 | 266 | 156 | – | 194 | 31 | **686** |
+| after pages, before | 30 | 504 | 235 | 34 | 195 | 41 | **1,039** |
+| after pages, after | 40 | 255 | 195 | – | 186 | 41 | **715** |
+| 10-minute soak growth, before | +2 | +10 | +31 | 0 | +207 | +10 | **+199** |
+| 10-minute soak growth, after | +3 | +9 | +50 | – | −24 | +6 | **+31** |
+
+| Launch (ms) | first window | engine answers | web app ready |
+|---|---|---|---|
+| before | 372-668 | 1,228-1,436 | 2,343-2,539 |
+| after | 332-342 | 1,017-1,224 | 2,018-2,245 |
+
+The window's memory swings by about 100 MB between runs (75-265 MB across seven runs of the same build) with what WebKit has collected; the engine and the interface server are steady to within ~20 MB. The owner's earlier 620 MB was RSS and left out the Next.js server; in footprint the installed 1.0.01 app was engine 356 + interface 150 + window 82 + shell 36 MB at idle. The ~450 MB idle target isn't reached while the Next.js server and the window's ~190 MB remain: engine plus shell are now about 300 MB.
+
+**Engine alone, same code base before and after this pass (stage 2 merged), 5-minute soak:**
+
+| MB | engine | interface (Next.js) | total |
+|---|---|---|---|
+| idle, before | 413 | 156 | 581 |
+| idle, after | 264 | 142 | 418 |
+| after pages, before | 453 | 158 | 623 |
+| after pages, after | 271 | 210 | 493 |
+| end of soak, before | 604 | 303 | 919 |
+| end of soak, after | 345 | 221 | 578 |
+| soak growth, before | +45 | +68 | +113 |
+| soak growth, after | +25 | +13 | +38 |
+
+**What was done**
+
+| Change | Where | Measured effect |
+|---|---|---|
+| PGlite buffer pool 32 MB instead of Postgres's 128 MB (its WebAssembly memory never shrinks) | `local-supabase/pg-core.ts` `PG_SETTINGS`, both runtimes | engine external memory 235 → 172 MB; pages no slower |
+| Node young generation capped at 4 MB per half (`--max-semi-space-size=4`) for the engine and the Next.js server | `src-tauri/src/lib.rs` `ENGINE_NODE_FLAGS`, `main.ts` `startWeb` | engine about 55 MB lower at idle (heap was mostly empty young space: 50-60 MB used of 116-183 MB) |
+| Duplicates checks planned without nested loops | migration `20261201140000_duplicates_hash_joins.sql` | `has_duplicates` 554 → 50 ms on every Companies and People page (it grew with the square of the list and held up the whole engine); Duplicates page scan 830 → 340 ms |
+| Local models: ONNX Runtime without its arena or memory pattern | `models/mod.rs` `session_builder` | e5 655 → 561 MB; e5 + GLiNER 1,268 → 1,030 MB; e5 + GLiNER + Qwen3-4B 1,444 → 1,129 MB, peak 2,120 → 1,567 MB |
+| Language model context sized to the call (prompt + answer, rounded to 256), not 4,096 | `models/llm.rs` `fitted_ctx` | part of the peak drop above; KV cache ~110-140 MB per 1,000 tokens |
+| A load is refused when macOS hasn't the memory (idle models let go first), with a message saying how much is needed and free | `models/mod.rs` `ensure_room`, `system.rs` `available_memory` | – |
+| Under memory pressure, models unused for 30 s are let go (5 minutes otherwise); unload returns the memory (1,444 → 147 MB measured) | `models/mod.rs` reaper | – |
+| Every model unloaded before the app quits: llama.cpp's Metal teardown aborted (SIGABRT, a crash report) when a language model was still loaded | `lib.rs` `RunEvent::Exit`, models CLI | bug fix |
+| Model work runs one company at a time on battery (two on power; it already waits below 20% and under pressure) | `engine/models/service.ts` | – |
+| The sidebar's sync indicator (every page, every 2 s) and the Devices and Local AI models pages poll only while the window is visible, never overlap, re-render only on change | `apps/web/src/lib/visible-poll.ts` | no polling while minimised or hidden |
+| The desktop bundle's async-component stores are let go once their load is (they kept every page's props for the life of the window) | `apps/web/src/desktop/runtime/async-server.ts` | bounded at 400 plus what's on screen |
+
+**Budgets** (`apps/mac/perf-budgets.json`, a little above what the loaded machine measured; every after run passes them and every before run fails): app launch 1 s to the first window, 4 s until the engine answers, 6 s until the web app shows; idle shell 60, engine 320, interface 220, total 850 MB; after pages engine 340, interface 280, total 950 MB; soak growth engine 40, interface 80, total 150 MB. The engine-alone run has its own (idle total 560 MB, soak growth 100 MB). Tighten them after measuring on an unloaded Mac.
+
+**Checked and fine:** only one language model is ever loaded (the slot drops the previous one before loading); idle models are dropped after 5 minutes and the memory comes back; ONNX sessions use half the cores, at most 4, one inter-op thread; the job runner runs 4 jobs at a time and polls the queue once a second when idle; Next.js's in-memory caches are small (a heap snapshot of the interface server after a soak: 97 MB of heap, of which 33 MB is the server's own source code and 25 MB compiled code, almost nothing cached); every listener and observer in the interface is cleaned up; lists are paged (100 rows) rather than virtualised, which is fine at that size; DuckDB no longer has its own process (stage 2).
+
+**Left, with reasons**
+
+- **The two multilingual tokenizers hold ~340 MB each** (Hugging Face `tokenizers`' Unigram model builds a trie of hash maps for 250,000 pieces; measured: e5's tokenizer alone 337 MB of the 561 MB). A compact tokenizer (a sorted vocabulary and Viterbi over it) would roughly halve the models' memory, but it must reproduce the normaliser and pre-tokeniser exactly; worth doing before the 8 GB tier turns GLiNER on by default for everyone.
+- **The Next.js server (~150-220 MB)** is mostly its own code; it goes when the `vite` interface becomes the default (stage 4), which is the real win for the interface.
+- **PGlite runs on the engine's thread**, so any long statement stalls every request. `CLIMBOS_PERF_TRACE=1` now logs them; after the duplicates fix the slowest page statement is `contact_search` (~145 ms with 4,000 people). Bulk inserts of 500 contacts take 0.2-0.6 s and should stay in background jobs.
+- **PGlite's WebAssembly memory can't start below 128 MB** (smaller `initialMemory` fails to start), so the engine's floor is about 250 MB until stage 5.
+- **The window (WebContent, 75-265 MB)** depends on the page shown and on when WebKit last collected; the perf check's full-page navigations sometimes leave a second WebContent process for the back-forward cache (the before build's +207 MB soak growth). It levels off; in-app (client-side) navigation doesn't swap processes. The `vite` interface (stage 4) is where the window's own memory gets worked on.
+- **Pausing background enrichment when the window is hidden** isn't done: the engine doesn't know whether the window is visible; the shell could tell it on focus and blur events.
+- **The event loop's longest hold-ups (0.5-0.7 s)** lined up with the duplicates check and big inserts; p99 is 12-23 ms. Re-measure on an unloaded Mac before giving them a budget.
+
 ## Languages (owner, 2026-12-01)
 
 - **No Python in the app.** It would add a runtime of 100 MB or more and more signing and packaging on both platforms.

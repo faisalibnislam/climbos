@@ -32,6 +32,13 @@ afterAll(async () => {
   await pg.close();
 });
 
+describe("the database's settings", () => {
+  it("keeps a small buffer pool (PGlite's memory never shrinks)", async () => {
+    const r = await pg.db.query<{ shared_buffers: string }>("show shared_buffers");
+    expect(r.rows[0]!.shared_buffers).toBe("32MB");
+  });
+});
+
 describe("supabase-js on the in-process gateway", () => {
   it("runs .rpc(), .from() and inserts as the caller, with row-level security", async () => {
     const asA = createLocalClient(gateway, personCaller(a));

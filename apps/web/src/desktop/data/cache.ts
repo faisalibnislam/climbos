@@ -129,6 +129,11 @@ export function useLoad<T>(key: readonly unknown[] | string, fn: () => Promise<T
   return entry.value as T;
 }
 
+/** Whether a useLoad() value for `key` is still kept (runtime/async-server.ts lets its props go when not). */
+export function hasLoad(key: string): boolean {
+  return entries.has(key);
+}
+
 function subscribe(l: () => void) {
   listeners.add(l);
   return () => listeners.delete(l);

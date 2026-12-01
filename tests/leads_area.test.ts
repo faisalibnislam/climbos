@@ -314,6 +314,12 @@ describe("has_duplicates", () => {
     expect((await one<{ v: boolean }>({ userId: me }, "select public.has_duplicates($1, 'companies') as v", [dupWs])).v).toBe(false);
   });
 
+  it("plans the checks with hash joins (nested loops compared every company with every other)", async () => {
+    const rows = await q<{ proname: string; proconfig: string[] | null }>(svc, "select proname, proconfig from pg_proc where proname in ('has_duplicates', 'duplicate_companies', 'duplicate_contacts') order by proname");
+    expect(rows.map((r) => r.proname)).toEqual(["duplicate_companies", "duplicate_contacts", "has_duplicates"]);
+    for (const r of rows) expect(r.proconfig).toContain("enable_nestloop=off");
+  });
+
   it("finds people with the same name at the same company", async () => {
     const has = async () => (await one<{ v: boolean }>({ userId: me }, "select public.has_duplicates($1, 'people') as v", [dupWs])).v;
     const [{ id: co }] = await q<{ id: string }>(svc, "select id from public.companies where workspace_id = $1 and name = 'Beta'", [dupWs]);

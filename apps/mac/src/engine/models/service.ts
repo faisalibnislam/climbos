@@ -41,7 +41,7 @@ import type { ShellClient } from "../shell";
 // local folder or file:// for testing). Enrichment calls refineFacts() after it
 // reads a website; every step checks its switch, this Mac's tier and whether
 // the Mac can spare the work (not on battery below 20%, not under memory
-// pressure), and runs at most two companies at a time.
+// pressure), and runs at most two companies at a time (one on battery).
 
 export type Query = (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
 
@@ -269,8 +269,13 @@ export class LocalModelsService {
     };
   }
 
+  /** Companies whose model work may run at once: one on battery (it stays cooler and lasts longer), else two. */
+  concurrency(): number {
+    return this.status.value?.onBattery ? 1 : (this.opts.maxConcurrent ?? 2);
+  }
+
   private async slot<T>(run: () => Promise<T>): Promise<T> {
-    const max = this.opts.maxConcurrent ?? 2;
+    const max = this.concurrency();
     if (this.active >= max) await new Promise<void>((r) => this.waiters.push(r));
     this.active++;
     try {

@@ -18,6 +18,9 @@
 //   --skip-web       reuse dist-web/ and migrations/ (the web build takes a few minutes)
 //   --launch-check   open the signed app once on a scratch data folder (updates off) and check the engine runs
 //                    on the bundled Node
+//   --skip-perf      skip the performance check (dry runs only). By default the signed app is opened on a scratch
+//                    data folder and its launch time and memory are checked against apps/mac/perf-budgets.json
+//                    (scripts/perf-check.mjs); a build over budget isn't fit to release
 //   --out DIR        where the app, DMG and appcast go (default apps/mac/release/<version>-<build>, gitignored)
 //
 // Steps: Node 24 sidecar → engine + web + UI → `tauri build` (arm64, release, unsigned) → sign inside out: native
@@ -38,6 +41,7 @@ import { ACCOUNT, SPARKLE_BIN, checkSparkleKey, keychainKey } from "./check-spar
 import { DEVELOPER_ID, TEAM, findIdentity, machOFiles, signApp } from "./signing.mjs";
 import { FEED_URL, KEEP, dmgKey, nextBuild, renderItem, uploadPlan, writeAppcast } from "./appcast.mjs";
 import { bumpVersion, readVersion, toSemver, writeVersion } from "./version.mjs";
+import { BUDGETS_FILE, overBudget, perfCheck } from "./perf-check.mjs";
 
 export { TEAM };
 export const IDENTITY_NAME = `Developer ID Application: Abu Mohammad Faisal (${TEAM})`;
@@ -71,6 +75,7 @@ export function parseArgs(argv) {
   if (bump && !release) throw new Error("--bump changes the version, so it goes with --release or --publish.");
   const notes = value("--notes");
   if (argv.includes("--notes") && (!notes || notes.startsWith("--"))) throw new Error("--notes takes a file.");
+  if (argv.includes("--skip-perf") && release) throw new Error("A release always runs the performance check (--skip-perf is for dry runs).");
   return {
     publish,
     release,
@@ -78,6 +83,7 @@ export function parseArgs(argv) {
     notes,
     skipWeb: argv.includes("--skip-web"),
     launchCheck: argv.includes("--launch-check"),
+    perfCheck: !argv.includes("--skip-perf"),
     build,
     bump,
     majorApproved: argv.includes("--major-approved"),
@@ -464,6 +470,16 @@ async function main() {
     if (!r.engine) problems.push("the engine didn't start on the bundled Node");
     if (!r.web) problems.push(`the web app's server didn't start on the bundled Node:\n${r.log}`);
     if (r.alive && r.engine && r.web) console.log("  ok  opens; engine and web server run on Contents/MacOS/node (scratch data, updates off)");
+  }
+  if (opts.perfCheck) {
+    // Launch time and memory against the budgets: idle, then after a round of the main pages. No soak here; run
+    // scripts/perf-check.mjs --app <app> for the 10-minute leak check.
+    step("Checking launch time and memory (perf-budgets.json)");
+    const result = await perfCheck({ app, idle: 30, soak: 0, pages: 1, companies: 2000, heap: false, keep: false });
+    const over = overBudget(result, JSON.parse(readFileSync(BUDGETS_FILE, "utf8")));
+    console.log(`  launch: first window ${result.launch.firstWindow} ms, ready ${result.launch.ready} ms; memory idle ${result.idle.total} MB, after pages ${result.pages.total} MB`);
+    if (over.length) problems.push(`over the performance budget (${BUDGETS_FILE}):\n    ${over.join("\n    ")}`);
+    else console.log("  ok  within the launch time and memory budgets");
   }
   if (problems.length) throw new Error(`The app isn't fit to release:\n  ${problems.join("\n  ")}`);
 

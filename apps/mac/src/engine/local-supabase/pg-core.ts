@@ -7,6 +7,14 @@ import { SUPABASE_SHIM } from "./shim";
 // No Node APIs here: the Node engine (pg.ts) and the background window
 // (src/window/db.ts) open PGlite their own way and both finish with this.
 
+/**
+ * Postgres settings for the Mac app's PGlite, added to PGlite's own start parameters by pg.ts and
+ * src/window/db.ts. PGlite's WebAssembly memory only grows, so Postgres's 128 MB default buffer pool
+ * was memory the engine held for good: 32 MB keeps a workspace's hot pages and leaves the rest to
+ * the system's file cache (engine at idle about 60 MB smaller, pages no slower; scripts/perf-check.mjs).
+ */
+export const PG_SETTINGS = ["-c", "shared_buffers=32MB"];
+
 export type Role = "anon" | "authenticated" | "service_role";
 
 export type Claims = { sub?: string; email?: string; role?: Role; [k: string]: unknown };

@@ -61,6 +61,20 @@ pub fn total_memory() -> u64 {
     }
 }
 
+/// Memory macOS could hand out now without paging: the share of memory it reports as available
+/// (`kern.memorystatus_level`, what `memory_pressure` prints as "System-wide memory free percentage") of the total.
+pub fn available_memory() -> u64 {
+    #[cfg(target_os = "macos")]
+    {
+        let percent = sysctl_u64("kern.memorystatus_level").unwrap_or(50).min(100);
+        total_memory() / 100 * percent
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        total_memory() / 2
+    }
+}
+
 /// "normal", "warning" or "critical" (macOS's memory pressure level).
 pub fn memory_pressure() -> &'static str {
     #[cfg(target_os = "macos")]
@@ -155,6 +169,7 @@ mod tests {
     #[test]
     fn this_mac_has_memory() {
         assert!(total_memory() >= 4 << 30);
+        assert!(available_memory() > 0 && available_memory() <= total_memory());
         assert!(["normal", "warning", "critical"].contains(&memory_pressure()));
     }
 }

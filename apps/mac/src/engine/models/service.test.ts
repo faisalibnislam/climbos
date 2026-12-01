@@ -141,6 +141,16 @@ describe("local models in the engine", () => {
     expect(await charging.pausedBecause()).toBeNull();
   });
 
+  it("works on one company at a time on battery, two on power", async () => {
+    const db = fakeDb();
+    const battery = new LocalModelsService({ shell: fakeShell({ onBattery: true, batteryPercent: 80 }).shell, dataDir: dataDir(), query: db.query, env: {} });
+    expect(await battery.pausedBecause()).toBeNull();
+    expect(battery.concurrency()).toBe(1);
+    const power = new LocalModelsService({ shell: fakeShell().shell, dataDir: dataDir(), query: db.query, env: {} });
+    await power.pausedBecause();
+    expect(power.concurrency()).toBe(2);
+  });
+
   it("runs the switched-on steps with the installed models and records their sources", async () => {
     const dir = dataDir();
     fakeInstall(dir, "e5-small");

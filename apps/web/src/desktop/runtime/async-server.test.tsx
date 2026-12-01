@@ -4,7 +4,7 @@ import { Suspense, type ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { refreshData, resetDesktopCache } from "../data/cache";
 import { resolved } from "../routes";
-import { asyncServer, isAsyncComponent, stableKey } from "./async-server";
+import { asyncServer, isAsyncComponent, limitStores, stableKey, storeCount } from "./async-server";
 
 afterEach(() => {
   cleanup();
@@ -69,5 +69,36 @@ describe("async server components in the window", () => {
 
     rerender(view("two", "Grace"));
     expect(await screen.findByText(/Hello Grace #3/)).toBeTruthy();
+  });
+
+  it("lets go of the props of pages it no longer keeps", async () => {
+    async function Row({ n }: { n: number }) {
+      return <p>row {n}</p>;
+    }
+    const R = asyncServer(Row);
+    const before = storeCount();
+    limitStores(before + 5);
+    for (let n = 0; n < 12; n++) {
+      cleanup();
+      render(
+        <Suspense fallback={null}>
+          <R n={n} />
+        </Suspense>,
+      );
+      await screen.findByText(`row ${n}`);
+    }
+    // Every new load is still cached, so its store stays (older tests' stores, whose loads were reset, went).
+    expect(storeCount()).toBeGreaterThanOrEqual(12);
+    // Once the cache has let the loads go, the next new store drops the old ones down to the limit.
+    resetDesktopCache();
+    cleanup();
+    render(
+      <Suspense fallback={null}>
+        <R n={9999} />
+      </Suspense>,
+    );
+    expect(await screen.findByText("row 9999")).toBeTruthy();
+    expect(storeCount()).toBeLessThanOrEqual(before + 5);
+    limitStores(400);
   });
 });

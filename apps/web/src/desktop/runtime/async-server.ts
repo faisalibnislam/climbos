@@ -12,7 +12,7 @@
 // the component as stable "holes" that always render or call the current
 // value, so an async layout keeps showing the current page.
 import { createElement, isValidElement, useLayoutEffect, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
-import { useLoad } from "../data/cache";
+import { hasLoad, useLoad } from "../data/cache";
 
 const AsyncFunction = (async () => {}).constructor;
 
@@ -22,6 +22,25 @@ export function isAsyncComponent(type: unknown): type is (props: Record<string, 
 
 type Store = { props: Record<string, unknown>; listeners: Set<() => void> };
 const stores = new Map<string, Store>();
+/**
+ * Each distinct set of props (every company page, filter or cursor visited) makes a store holding its props, page
+ * elements included. Past this many, stores whose load the cache has let go and that nothing on screen reads are
+ * dropped (oldest first), so a long session doesn't keep every page it ever showed.
+ */
+let maxStores = 400;
+
+function pruneStores(): void {
+  for (const [k, s] of stores) {
+    if (stores.size <= maxStores) break;
+    if (s.listeners.size === 0 && !hasLoad(k)) stores.delete(k);
+  }
+}
+
+/** For tests: how many stores there are, and a smaller limit. */
+export const storeCount = (): number => stores.size;
+export function limitStores(n: number): void {
+  maxStores = n;
+}
 const wrappers = new WeakMap<object, ComponentType<Record<string, unknown>>>();
 const fnIds = new WeakMap<object, number>();
 let nextFnId = 0;
@@ -98,7 +117,10 @@ export function asyncServer<T>(type: T): T {
     }
     const key = `${fnId}|${fn.name}|${holes.map((h) => `${h}=${shapeOf(props[h])}`).join(",")}|${stableKey(keyed)}`;
     let store = stores.get(key);
-    if (!store) stores.set(key, (store = { props, listeners: new Set() }));
+    if (!store) {
+      stores.set(key, (store = { props, listeners: new Set() }));
+      if (stores.size > maxStores) pruneStores();
+    }
     // The holes read the latest props; set here so the first render already has them.
     store.props = props;
     const s = store;

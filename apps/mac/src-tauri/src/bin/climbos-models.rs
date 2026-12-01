@@ -28,4 +28,6 @@ fn main() {
             Err(error) => json!({ "id": id, "error": error }),
         });
     }
+    // Before exiting: llama.cpp aborts at exit while a model is loaded.
+    climbos_mac_lib::models::unload_all();
 }
