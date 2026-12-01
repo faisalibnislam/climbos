@@ -4,6 +4,7 @@ import type { RpcOverride } from "../local-supabase/rest";
 import { DbConnections } from "./databases";
 import { makeLocalDirectoryDelete } from "./delete-job";
 import { openDuck, type Duck } from "./duck";
+import { makeLocalBulkDecide } from "./bulk";
 import { makeLocalCompanyImport } from "./company-import";
 import { makeLocalDirectoryImport, type ImportLog, type ImportTask } from "./import";
 import { makeLocalDirectoryEnrich, makeLocalDirectoryRebuild, type LocalEnrichDeps } from "./enrich";
@@ -102,6 +103,8 @@ export async function openLocalDirectory(opts: {
       directory_rebuild: thenRecycle(makeLocalDirectoryRebuild({ db: opts.pg.db, model })),
       // A company-only dataset (People Data Labs' free company dataset): download, unpack, read, build companies.
       directory_company_import: thenRecycle(makeLocalCompanyImport({ db: opts.pg.db, store, model, log: opts.log })),
+      // A bulk "Merge" or "Not the same" too big to decide in the request (bulk.ts).
+      directory_bulk_decide: thenRecycle(makeLocalBulkDecide({ pg: opts.pg, model })),
       directory_add_matching: rpcs.addMatchingTask,
     },
     close: async () => {

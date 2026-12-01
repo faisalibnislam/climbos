@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
@@ -16,6 +16,7 @@ import { stampKeys } from "./links";
 import { MERGE_FIELDS, COMPANY_FIELDS, DEFAULT_TRUST } from "./model";
 import { searchOverrides, type AddMatchingTask } from "./search";
 import { personKey, type DirectoryModel } from "./merged";
+import { auditBatch, BULK_INLINE_MAX, BULK_MAX, bulkSummary, filterWhere, groupsOf, parseFilter, PCT_SQL, runBulkDecide } from "./bulk";
 import { PDL_DATASET_URL, PDL_LICENCE, pdlCheck } from "./company-import";
 
 // The Directory's RPCs in the Mac app (supabase/migrations/20261130140000_directory.sql),
@@ -631,38 +632,140 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     return { ready: m.indexes.ready, results: out };
   };
 
-  const candidates: RpcOverride = async (a, caller) => {
-    await requireAdmin(caller);
-    const m = needModel();
-    const lim = Math.min(Math.max(Number(a.lim ?? 50) || 50, 1), 200);
-    const list = (
-      await pg.db.query<{ id: string; record_type: string; a_key: string; b_key: string; a_id: string | null; b_id: string | null; score: number; reasons: string[]; created_at: string }>(
-        `select id, record_type, a_key, b_key, a_id::text, b_id::text, score, reasons, created_at from public.directory_match_candidates
-          where status = 'open' order by score desc, created_at limit $1`,
-        [lim],
-      )
-    ).rows;
-    const total = (await pg.db.query<{ n: number }>("select count(*)::int as n from public.directory_match_candidates where status = 'open'")).rows[0]!.n;
+  /** Both sides of these pairs, as the list shows them. */
+  const withSides = async <R extends { record_type: string; a_key: string; b_key: string; a_id: string | null; b_id: string | null }>(m: DirectoryModel, list: R[]) => {
     const ids = [...new Set(list.flatMap((r) => [r.a_id, r.b_id]).filter((x): x is string => !!x).map(Number))];
-    const people = ids.length
+    const people = ids.length && store.manifest.people
       ? await duckRows<Record<string, unknown>>(
           `select id, full_name, title, company_name, company_domain, city, state, country, email, phone, linkedin_url from ${store.visibleSql()} where id in (${ids.join(", ")})`,
         )
       : [];
     const byId = new Map(people.map((p) => [Number(p.id), p]));
     const companyKeys = list.filter((r) => r.record_type === "company").flatMap((r) => [r.a_key, r.b_key]);
-    const companies = companyKeys.length
+    const companies = companyKeys.length && m.companies.manifest.base
       ? await duckRows<Record<string, unknown>>(`select key, name, domain, website, city, state, country, people from ${m.companies.sql()} where key in (${companyKeys.map(() => "?").join(", ")})`, companyKeys)
       : [];
     const byKey = new Map(companies.map((x) => [String(x.key), x]));
-    return {
-      total,
-      candidates: list.map((r) => ({
-        ...r,
-        a: r.record_type === "person" ? (byId.get(Number(r.a_id)) ?? null) : (byKey.get(r.a_key) ?? null),
-        b: r.record_type === "person" ? (byId.get(Number(r.b_id)) ?? null) : (byKey.get(r.b_key) ?? null),
-      })),
-    };
+    return list.map((r) => ({
+      ...r,
+      a: r.record_type === "person" ? (byId.get(Number(r.a_id)) ?? null) : (byKey.get(r.a_key) ?? null),
+      b: r.record_type === "person" ? (byId.get(Number(r.b_id)) ?? null) : (byKey.get(r.b_key) ?? null),
+    }));
+  };
+
+  type CandidateRow = { id: string; record_type: string; a_key: string; b_key: string; a_id: string | null; b_id: string | null; score: number; pct: number; reasons: string[]; created_at: string };
+  const CANDIDATE_COLUMNS = `id::text, record_type, a_key, b_key, a_id::text, b_id::text, score, ${PCT_SQL} as pct, reasons, created_at`;
+
+  /**
+   * Open pairs, a page at a time (lim, offset), optionally filtered (record_type, min_pct, max_pct, reasons: any of).
+   * total: every open pair; matching: those the filter keeps; pcts: how many at each similarity under the type and
+   * reason filter (for the bands and "Select all X% alike or more"); reasons: how many per reason under the type and
+   * band filter.
+   */
+  const candidates: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    const m = needModel();
+    const lim = Math.min(Math.max(Number(a.lim ?? 50) || 50, 1), 200);
+    const offset = Math.min(Math.max(Math.floor(Number(a.offset ?? 0)) || 0, 0), BULK_MAX);
+    const f = parseFilter(a);
+    const p1: unknown[] = [];
+    const where = filterWhere(f, p1);
+    const list = (
+      await pg.db.query<CandidateRow>(
+        `select ${CANDIDATE_COLUMNS} from public.directory_match_candidates where ${where} order by score desc, created_at, id limit ${lim} offset ${offset}`,
+        p1,
+      )
+    ).rows;
+    const total = (await pg.db.query<{ n: number }>("select count(*)::int as n from public.directory_match_candidates where status = 'open'")).rows[0]!.n;
+    const matching = (await pg.db.query<{ n: number }>(`select count(*)::int as n from public.directory_match_candidates where ${where}`, p1)).rows[0]!.n;
+    const p2: unknown[] = [];
+    const pcts = (
+      await pg.db.query<{ pct: number; n: number }>(
+        `select ${PCT_SQL} as pct, count(*)::int as n from public.directory_match_candidates where ${filterWhere(f, p2, { pct: true })} group by 1 order by 1 desc`,
+        p2,
+      )
+    ).rows;
+    const p3: unknown[] = [];
+    const reasons = (
+      await pg.db.query<{ reason: string; n: number }>(
+        `select r as reason, count(*)::int as n from public.directory_match_candidates, jsonb_array_elements_text(reasons) r
+          where ${filterWhere(f, p3, { reasons: true })} group by 1 order by 2 desc, 1`,
+        p3,
+      )
+    ).rows;
+    return { total, matching, pcts, reasons, candidates: await withSides(m, list) };
+  };
+
+  /** The pairs a bulk decision names: `ids`, or every open pair matching `filter` but those in `except`. Sorted. */
+  const selectedPairs = async (a: Record<string, unknown>): Promise<string[]> => {
+    const valid = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && UUID.test(x)) : []);
+    if (Array.isArray(a.ids)) {
+      const ids = [...new Set(valid(a.ids))];
+      if (ids.length > BULK_MAX) throw new RestError(400, "22023", `Choose at most ${BULK_MAX.toLocaleString("en-GB")} pairs at a time.`);
+      return ids.sort();
+    }
+    if (!a.filter || typeof a.filter !== "object") throw new RestError(400, "22023", "Choose some pairs.");
+    const params: unknown[] = [];
+    const where = filterWhere(parseFilter(a.filter), params);
+    params.push(valid(a.except));
+    return (
+      await pg.db.query<{ id: string }>(
+        `select id::text from public.directory_match_candidates where ${where} and not (id = any($${params.length}::uuid[])) order by id limit ${BULK_MAX}`,
+        params,
+      )
+    ).rows.map((r) => r.id);
+  };
+
+  /**
+   * Merge or "Not the same" for many pairs (bulk.ts). dry_run: the count, how the records join up and three
+   * examples, for the confirmation. Up to BULK_INLINE_MAX pairs are decided in the request; more become a
+   * directory_bulk_decide job (one bar under the list). Platform owners and admins, as the single buttons.
+   */
+  const bulk: RpcOverride = async (a, caller) => {
+    const me = await requireAdmin(caller);
+    const m = needModel();
+    const decision = a.decision === "merge" ? "merge" : a.decision === "separate" ? "separate" : null;
+    if (!decision) throw new RestError(400, "22023", "Choose Merge or Not the same.");
+    const ids = await selectedPairs(a);
+    if (a.dry_run === true) {
+      const pairs = ids.length
+        ? (await pg.db.query<CandidateRow>(`select ${CANDIDATE_COLUMNS} from public.directory_match_candidates where id = any($1::uuid[]) and status = 'open' order by score desc, created_at, id`, [ids])).rows
+        : [];
+      const people = pairs.filter((p) => p.record_type === "person");
+      return {
+        count: pairs.length,
+        people: people.length,
+        companies: pairs.length - people.length,
+        ...groupsOf(pairs),
+        inline: ids.length <= BULK_INLINE_MAX,
+        examples: await withSides(m, pairs.slice(0, 3)),
+      };
+    }
+    if (!ids.length) throw new RestError(400, "22023", "None of the chosen pairs is still waiting for a decision.");
+    if (ids.length <= BULK_INLINE_MAX) {
+      const batch = randomUUID();
+      const result = await runBulkDecide({ db: pg.db, model: m }, { ids, decision, me, batch });
+      await auditBatch(pg, me, { type: "directory_match_batch", id: batch }, result);
+      return { mode: "inline", result, summary: bulkSummary(result) };
+    }
+    // A job: the pairs go in a local list (a job payload holds 64 kB), then the job, its audit and its dispatch.
+    const job = randomUUID();
+    for (let i = 0; i < ids.length; i += 5000)
+      await pg.db.query("insert into climbos_local.directory_bulk_items (job_id, candidate_id) select $1, unnest($2::uuid[]) on conflict do nothing", [job, ids.slice(i, i + 5000)]);
+    try {
+      await asChecker(caller, async (tx) => {
+        const who = (await tx.query<{ me: string }>("select public.require_platform_admin() as me")).rows[0]!.me;
+        await tx.query(
+          "insert into public.directory_jobs (id, kind, requested_by, payload, progress) values ($1, 'directory_bulk_decide', $2, $3::jsonb, $4::jsonb)",
+          [job, who, JSON.stringify({ decision, count: ids.length }), JSON.stringify({ stage: "Waiting to start", detail: `${ids.length.toLocaleString("en-GB")} pairs to ${decision === "merge" ? "merge" : "mark not the same"}` })],
+        );
+        await tx.query("select public.dispatch_directory_job($1::uuid)", [job]);
+      });
+    } catch (e) {
+      await pg.db.query("delete from climbos_local.directory_bulk_items where job_id = $1", [job]);
+      throw e;
+    }
+    return { mode: "job", job_id: job, count: ids.length };
   };
 
   const decide: RpcOverride = async (a, caller) => {
@@ -754,6 +857,7 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     ["climbos_directory_lookup", lookup],
     ["climbos_directory_candidates", candidates],
     ["climbos_directory_decide", decide],
+    ["climbos_directory_bulk_decide", bulk],
     ["climbos_directory_trust", trust],
     ["climbos_directory_save_trust", saveTrust],
     ["climbos_directory_company", company],
