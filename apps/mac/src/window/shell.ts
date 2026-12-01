@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { count } from "./mem-trace";
+import { count, jsonBytes, tracing } from "./mem-trace";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 // The background window's line to the Tauri shell (src-tauri/src/background.rs):
@@ -62,13 +62,14 @@ export const shell = {
   mdns: (command: string, params: unknown) => invoke<unknown>("bg_mdns", { command, params }),
 
   bridgeReply: (requestId: string, outcome: { result: unknown } | { error: string }) =>
-    invoke<void>("bridge_reply", { requestId, result: "result" in outcome ? (outcome.result ?? null) : null, error: "error" in outcome ? outcome.error : null }),
+    (tracing && count("reply bridge", jsonBytes(outcome)),
+    invoke<void>("bridge_reply", { requestId, result: "result" in outcome ? (outcome.result ?? null) : null, error: "error" in outcome ? outcome.error : null })),
   bridgeEvent: (params: Record<string, unknown>) => invoke<void>("bridge_event", { params }),
   windowEvent: (event: "show_launch" | "focus") => invoke<void>("bg_window_event", { event }),
 
   on<T>(event: string, fn: (payload: T) => void): Promise<UnlistenFn> {
     return listen<T>(event, (e) => {
-      count(`event ${event}`);
+      count(`event ${event}`, jsonBytes(e.payload));
       fn(e.payload);
     });
   },

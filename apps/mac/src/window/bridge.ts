@@ -6,6 +6,7 @@ import { encodeWire } from "../engine/wire";
 import type { Runtime } from "./runtime";
 import { shell, type BridgeEvent } from "./shell";
 import { engineAnswered } from "./engine-ask";
+import { count, jsonBytes, tracing } from "./mem-trace";
 
 // The Node engine's requests to this window (CLIMBOS_RUNTIME=window), while
 // the engine still serves the Next.js interface: it forwards each Supabase
@@ -28,7 +29,10 @@ export function serveBridge(ready: Promise<Runtime>, early: { status: () => Reco
     const rt = await ready;
     if ((DB_COMMANDS as readonly string[]).includes(command)) {
       dbBridge ??= createDbBridge(rt.pg.db, { log: (m) => console.error(`[bridge] ${m}`) });
-      return dbBridge.handle(command, params);
+      if (!tracing) return dbBridge.handle(command, params);
+      const out = await dbBridge.handle(command, params);
+      count(`engine ${command} ${String((params as { sql?: string }).sql ?? "").replace(/\s+/g, " ").slice(0, 90)}`, jsonBytes(out));
+      return out;
     }
     switch (command) {
       case "window.fetch": {

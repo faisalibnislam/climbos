@@ -36,7 +36,7 @@ export const BUDGETS_FILE = join(MAC, "perf-budgets.json");
 const OWNER_DATA = join(homedir(), "Library", "Application Support", "app.climbos.climbOS");
 export const DEV_USER = "Perf Check <perf@climbos.test>";
 /** The shell's Node settings for the engine (src-tauri/src/lib.rs ENGINE_NODE_FLAGS). */
-export const ENGINE_NODE_FLAGS = ["--max-semi-space-size=4"];
+export const ENGINE_NODE_FLAGS = ["--max-semi-space-size=4", "--optimize-for-size"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function parseArgs(argv) {

@@ -3,6 +3,7 @@ import { LOCAL_SUPABASE_URL } from "../engine/local-supabase/client";
 import { fromBase64 } from "../engine/sync/team-core";
 import { invoke } from "@tauri-apps/api/core";
 import { shell } from "./shell";
+import { count, tracing } from "./mem-trace";
 
 // The data layer for the app's own pages (stage 4): Supabase calls from
 // client.ts arrive through the shell's data_request, and the desktop bundle's
@@ -47,6 +48,7 @@ export function serveDataApi(gateway: () => Gateway | null, person: () => Caller
       } catch (err) {
         reply = packReply(503, { "content-type": "application/json" }, te.encode(JSON.stringify({ message: err instanceof Error ? err.message : String(err) })));
       }
+      if (tracing) count(`reply data ${e.request.slice(0, 90)}`, reply.length);
       await invoke("data_reply", reply.buffer as ArrayBuffer, { headers: { "x-climbos-reply-id": e.id } });
     })();
   });

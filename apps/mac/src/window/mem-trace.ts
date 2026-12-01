@@ -33,6 +33,17 @@ export function heapBytes(db: PGlite): number {
 
 /** Calls and bytes by kind since the last line (IPC commands, events, queries). */
 const counters = new Map<string, { n: number; bytes: number }>();
+/** On while tracing: then events and replies are also measured (JSON length), which costs a little. */
+export let tracing = false;
+/** Bytes of a value as JSON, only while tracing. */
+export const jsonBytes = (v: unknown): number => {
+  if (!tracing) return 0;
+  try {
+    return JSON.stringify(v)?.length ?? 0;
+  } catch {
+    return 0;
+  }
+};
 export function count(name: string, bytes = 0): void {
   const c = counters.get(name) ?? { n: 0, bytes: 0 };
   c.n++;
@@ -83,6 +94,7 @@ export function traceMemory(db: PGlite, stats: () => FsStats | null, opts: { run
       if (read >= big || grew > 0) opts.log(`[mem] query read ${(read / MB).toFixed(1)} MB, heap +${(grew / MB).toFixed(1)} MB, ${Math.round(performance.now() - t0)} ms: ${lastSql}`);
     }
   };
+  tracing = true;
   countInvokes();
   let last = stats() ?? { requests: 0, readBytes: 0, writeBytes: 0, chunkHits: 0 };
   const timer = setInterval(() => {
@@ -92,7 +104,7 @@ export function traceMemory(db: PGlite, stats: () => FsStats | null, opts: { run
       `[mem] heap ${(heapBytes(db) / MB).toFixed(0)} MB, read +${((now.readBytes - last.readBytes) / MB).toFixed(1)} MB in ${now.requests - last.requests} requests (${now.chunkHits - last.chunkHits} cached), written +${((now.writeBytes - last.writeBytes) / MB).toFixed(1)} MB; running: ${opts.running().join(", ") || "nothing"}`,
     );
     last = { ...now };
-    const top = [...counters.entries()].sort((a, b) => b[1].bytes - a[1].bytes || b[1].n - a[1].n).slice(0, 8);
+    const top = [...counters.entries()].sort((a, b) => b[1].bytes - a[1].bytes || b[1].n - a[1].n).slice(0, 12);
     if (top.length) opts.log(`[mem] calls: ${top.map(([k, c]) => `${k} ×${c.n} ${(c.bytes / 1024).toFixed(0)} KB`).join("; ")}`);
     counters.clear();
   }, opts.everyMs ?? 2000);

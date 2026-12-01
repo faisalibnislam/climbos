@@ -157,8 +157,9 @@ fn engine_script(app: &AppHandle) -> PathBuf {
 
 /// Node settings for the engine. A young generation of 4 MB per half instead of V8's default (up to 16-32 MB):
 /// the engine's heap was mostly empty young space, so this keeps about 55 MB less at idle for slightly more
-/// frequent, very short collections (scripts/perf-check.mjs passes the same).
-const ENGINE_NODE_FLAGS: &[&str] = &["--max-semi-space-size=4"];
+/// frequent, very short collections (scripts/perf-check.mjs passes the same). Since stage 5 the engine is a task host
+/// (the busy kinds run in the background window), so V8 also favours size over speed (--optimize-for-size).
+const ENGINE_NODE_FLAGS: &[&str] = &["--max-semi-space-size=4", "--optimize-for-size"];
 
 fn start_engine(app: &AppHandle) -> Result<(), String> {
     let state = app.state::<Engine>();
