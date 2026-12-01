@@ -29,14 +29,18 @@ export class TitleE5 {
     if (!titles.length) return [];
     this.vectors ??= await this.models.embed(this.labels.map((l) => `query: ${l.title}`));
     const asked = await this.models.embed(titles.map((t) => `query: ${t}`));
-    return asked.map((v) => {
+    const out: TitleGuess[] = [];
+    for (const [i, v] of asked.entries()) {
+      // ~4,600 labelled titles a query: a pause every 16 queries, so the engine's thread answers what's waiting.
+      if (i && i % 16 === 0) await pause();
       const top = nearest(v, this.vectors!, 8);
       const best = top[0]!;
       const label = this.labels[best.index]!;
       // How far ahead of the nearest title of another department.
       const other = top.find((t) => this.labels[t.index]!.department !== label.department);
-      return { department: label.department, seniority: label.seniority, score: round(best.score), margin: round(best.score - (other?.score ?? 0)), nearest: label.title };
-    });
+      out.push({ department: label.department, seniority: label.seniority, score: round(best.score), margin: round(best.score - (other?.score ?? 0)), nearest: label.title });
+    }
+    return out;
   }
 }
 
@@ -151,6 +155,8 @@ export async function placeByQwen(models: CleanModels, text: string): Promise<Pl
   return { city, state: st?.code ?? null, country };
 }
 
+/** Gives the event loop a turn (works in Node and in a window). */
+const pause = () => new Promise<void>((r) => setTimeout(r, 0));
 const round = (x: number) => Math.round(x * 1000) / 1000;
 const dot = (a: ArrayLike<number>, b: ArrayLike<number>) => {
   let s = 0;

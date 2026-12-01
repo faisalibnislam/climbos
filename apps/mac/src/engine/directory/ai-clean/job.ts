@@ -206,7 +206,7 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
   const db = deps.db;
   const dm = deps.model;
   const layer = dm.clean;
-  const chunk = deps.chunk ?? 5_000;
+  const chunk = deps.chunk ?? 1_000;
   return async (payload: unknown, helpers: { job: { attempts: number; max_attempts: number }; abortSignal?: AbortSignal }): Promise<void> => {
     const id = (payload as { directory_job_id?: unknown } | null)?.directory_job_id;
     if (typeof id !== "string" || !UUID.test(id)) return;
@@ -353,7 +353,8 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
           await c.run(`copy (select * from read_parquet(${lit(layer.candidatesFile + ".tmp")})) to ${lit(layer.candidatesFile)} (format parquet)`);
           rmSync(layer.candidatesFile + ".tmp", { force: true });
         }
-        for (const f of fieldsOn) {
+        // (Company names are counted by the rules: only names they have something to say about are values to work on.)
+        for (const f of fieldsOn.filter((x) => x !== "company")) {
           const file = join(work, `${f}.parquet`);
           counts(f).found = existsSync(file) ? Number((await rows<{ n: number }>(c, `select count(*) as n from read_parquet(${lit(file)})`))[0]!.n) : 0;
         }
@@ -478,10 +479,10 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
       type G = { evidence: "domain" | "place"; grp: string };
       const total = Number((await withConn((c) => rows<{ n: number | null }>(c, `select max(gi) as n from read_parquet(${lit(file)})`)))[0]?.n ?? 0) || 1;
       const k = counts("company");
-      for (let i = 1; i <= total; i += 5000) {
+      for (let i = 1; i <= total; i += 1000) {
         if (stop()) return;
         const got = await withConn((c) =>
-          rows<G & { key: string; value: string; n: number }>(c, `select evidence, grp, key, value, n from read_parquet(${lit(file)}) where gi between ${i} and ${i + 4999}`),
+          rows<G & { key: string; value: string; n: number }>(c, `select evidence, grp, key, value, n from read_parquet(${lit(file)}) where gi between ${i} and ${i + 999}`),
         );
         const groups = new Map<string, CleanItem>();
         for (const r of got) {
@@ -508,7 +509,7 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
         if (THRESHOLDS.company.e5)
           for (const it of r.rest) if (!hit.has(it.key)) out.push({ ...toRow({ key: it.key, field: "company", suggestion: null, method: "rule", confidence: 0, model: "", reason: "" } as Verdict, it, 1, 1, contextOf("company", it, [])), cleaned_by: "none" });
         await upsertValues(db, out);
-        stage(AI_CLEAN_STAGES[1]!, `${short(Math.min(i + 4999, total))} of ${short(total)} company name groups through the rules`, 15 + (Math.min(i + 4999, total) / total) * 15);
+        stage(AI_CLEAN_STAGES[1]!, `${short(Math.min(i + 999, total))} of ${short(total)} company name groups through the rules`, 15 + (Math.min(i + 999, total) / total) * 15);
         await breathe();
       }
     };

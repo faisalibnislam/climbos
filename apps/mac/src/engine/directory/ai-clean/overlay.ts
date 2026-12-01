@@ -113,14 +113,14 @@ export class AiCleanLayer {
         for (;;) {
           const r = await db.query<{ value_key: string; suggestion: Record<string, unknown> }>(
             `select value_key, suggestion from public.directory_clean_values
-              where field = $1 and status in ('auto', 'accepted') and suggestion is not null and value_key > $2 order by value_key limit 20000`,
+              where field = $1 and status in ('auto', 'accepted') and suggestion is not null and value_key > $2 order by value_key limit 5000`,
             [f, after],
           );
           for (const row of r.rows) {
             const s = row.suggestion;
             lines.push(JSON.stringify({ key: row.value_key, ...Object.fromEntries(cols.map(([c]) => [c, s[c] ?? null])) }));
           }
-          if (r.rows.length < 20000) break;
+          if (r.rows.length < 5000) break;
           after = r.rows[r.rows.length - 1]!.value_key;
           // The engine answers what's waiting between pages.
           await new Promise<void>((res) => setImmediate(res));

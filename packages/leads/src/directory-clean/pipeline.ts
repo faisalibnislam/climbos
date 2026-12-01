@@ -24,6 +24,7 @@ const verdict = <F extends CleanField>(field: F, key: string, suggestion: Verdic
 
 export const status = (v: Verdict) => statusFor(v.field, v.method, v.confidence);
 
+/** Rules over many values hold the thread: callers pass a few thousand at a time (the Directory pauses between chunks). */
 export function rulesPhase(field: CleanField, items: readonly CleanItem[], partial: PartialAnswers = new Map()): Phased {
   const verdicts: Verdict[] = [];
   const rest: CleanItem[] = [];
