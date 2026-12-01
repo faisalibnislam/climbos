@@ -306,17 +306,20 @@ export function partitionBudgetSql(partitions: number, threads = 8, rowBytes = 3
 
 const PARTITION_BUDGET_BYTES = 512 * 1024 * 1024;
 
-/** At most this many partitions are written by one statement (DuckDB keeps 100 files open; past that it closes and reopens, file after file). */
-export const MAX_PARTITIONS_PER_WRITE = 64;
+/**
+ * At most this many partitions are written by one statement. Wider writes with many threads and small flushes slowed
+ * down sharply with size (64 buckets: 22 s at 50M, 856 s at 100M); 16 keep each flush thousands of rows.
+ */
+export const MAX_PARTITIONS_PER_WRITE = 16;
 
 /**
- * COPY ... PARTITION_BY (col) with memory that doesn't grow with the number of partitions: up to 64 partitions are
- * written directly; more go through a first pass into groups of 64 neighbouring values (col // 64; at most 64
- * groups up to 4,096 partitions), then each group is split into its partitions. `col` is an integer expression
- * column of `select` (kept in the output as the folder name, like PARTITION_BY), `n` the number of partitions
- * expected, `options` the COPY options (format, compression, filename pattern...), `rowBytes` about how big a row
- * is in memory (index keys ~64, people ~350) and `rows` how many there are, when known. Calls `onPass(done, total)`
- * as groups finish.
+ * COPY ... PARTITION_BY (col) with memory that doesn't grow with the number of partitions: up to 16 partitions are
+ * written directly; more are first split into up to 16 groups of neighbouring values (col // per), and each group is
+ * split the same way in turn, until a write has 16 partitions or fewer. `col` is an integer expression column of
+ * `select` (kept in the output as the folder name, like PARTITION_BY), `n` the number of partitions expected (values
+ * 0 to n-1), `options` the COPY options (format, compression, filename pattern...), `rowBytes` about how big a row is
+ * in memory (index keys ~64, people ~350) and `rows` how many there are, when known. Calls `onPass(done, total)` as
+ * top-level groups finish.
  */
 export async function partitionedCopy(
   c: DuckDBConnection,
@@ -330,31 +333,43 @@ export async function partitionedCopy(
     threads?: number;
     rowBytes?: number;
     rows?: number;
+    /** The first value of `col` (inner levels of the split). */
+    base?: number;
     onPass?: (done: number, total: number) => void;
     run?: (sql: string) => Promise<void>;
   },
 ): Promise<void> {
   const run = o.run ?? ((sql: string) => c.run(sql).then(() => undefined));
   mkdirSync(o.out, { recursive: true });
+  const base = o.base ?? 0;
   if (o.n <= MAX_PARTITIONS_PER_WRITE) {
     await c.run(partitionBudgetSql(o.n, o.threads, o.rowBytes, o.rows));
     await run(`copy (${o.select}) to ${lit(o.out)} (${o.options}, partition_by (${o.col}), overwrite_or_ignore true)`);
     return;
   }
-  // Groups of 64 neighbouring values: few groups, each written with at most 64 partitions.
-  const per = MAX_PARTITIONS_PER_WRITE;
-  const groupCount = Math.ceil(o.n / per);
+  // Up to 16 groups of `per` neighbouring values.
+  const per = Math.ceil(o.n / MAX_PARTITIONS_PER_WRITE);
   const { rmSync: rm, readdirSync: ls } = await import("node:fs");
   rm(o.tmp, { recursive: true, force: true });
-  await c.run(partitionBudgetSql(groupCount, o.threads, o.rowBytes, o.rows));
-  await run(`copy (select *, (${o.col}) // ${per} as pgroup from (${o.select})) to ${lit(o.tmp)} (format parquet, compression zstd, row_group_size 100000, partition_by (pgroup))`);
+  await c.run(partitionBudgetSql(MAX_PARTITIONS_PER_WRITE, o.threads, o.rowBytes, o.rows));
+  await run(`copy (select *, ((${o.col}) - ${base}) // ${per} as pgroup from (${o.select})) to ${lit(o.tmp)} (format parquet, compression zstd, row_group_size 100000, partition_by (pgroup))`);
   const groups = ls(o.tmp).filter((d) => d.startsWith("pgroup="));
   for (let i = 0; i < groups.length; i++) {
+    const g = Number(groups[i]!.slice("pgroup=".length));
     const files = lit(`${o.tmp}/${groups[i]}/*.parquet`);
     // The group's own row count (from the file footers) lets a small group keep the full flush threshold.
-    const [g] = await rows<{ n: number }>(c, `select coalesce(sum(num_rows), 0)::bigint as n from parquet_file_metadata(${files})`);
-    await c.run(partitionBudgetSql(per, o.threads, o.rowBytes, g?.n ?? Infinity));
-    await c.run(`copy (select * from read_parquet(${files}, hive_partitioning = false)) to ${lit(o.out)} (${o.options}, partition_by (${o.col}), overwrite_or_ignore true)`);
+    const [cnt] = await rows<{ n: number }>(c, `select coalesce(sum(num_rows), 0)::bigint as n from parquet_file_metadata(${files})`);
+    // Values base+g*per .. base+g*per+per-1 (the column keeps its value), split again if there are more than 16.
+    await partitionedCopy(c, {
+      ...o,
+      select: `select * from read_parquet(${files}, hive_partitioning = false)`,
+      n: per,
+      base: base + g * per,
+      tmp: `${o.tmp}-${g}`,
+      rows: cnt?.n,
+      onPass: undefined,
+      run: undefined,
+    });
     rm(`${o.tmp}/${groups[i]}`, { recursive: true, force: true });
     o.onPass?.(i + 1, groups.length);
   }
