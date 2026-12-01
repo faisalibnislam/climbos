@@ -29,7 +29,7 @@ import {
   type MemoryTier,
   type Route,
 } from "../../../../../packages/plan/src/ai";
-import { llmsWithin, modelBytes, MODELS } from "@climbos/leads/models";
+import { modelBytes } from "@climbos/leads/models";
 import type { RelayBudget } from "../compute/budget";
 import { LOCAL_AI_SETTING, readLocalAiMode } from "./ai-local";
 import { CLOUD_SPEND_SETTINGS, DEFAULT_CLOUD_MONTHLY_USD, readSpendLimits } from "./cloud-budget";
@@ -90,8 +90,11 @@ export async function aiAdminView(o: { query: Query; models: LocalModelsService;
   const tier = (status?.tier ?? "8gb") as MemoryTier;
   const mode = await readLocalAiMode(query);
   const paused = await o.models.pausedBecause();
-  const within = new Set(llmsWithin(tier).map((m) => m.name));
-  const llms = MODELS.filter((m) => m.kind === "llm").map((m) => ({
+  const within = new Set(o.models.llmsWithin(tier).map((m) => m.name));
+  // The gate in force on this Mac: the shipped results with this Mac's own measurements and switches (model manager).
+  const gate = o.models.catalog.gate(LOCAL_AI_GATE);
+  const overrides = (await o.models.policy()).overrides;
+  const llms = o.models.entries().filter((m) => m.kind === "llm").map((m) => ({
     name: m.name,
     label: m.label,
     tier: m.minTier as MemoryTier,
@@ -104,8 +107,8 @@ export async function aiAdminView(o: { query: Query; models: LocalModelsService;
   const installed = llms.filter((m) => m.installed && m.withinTier).map((m) => m.name);
 
   const features: FeatureRow[] = (Object.keys(LOCAL_FEATURES) as LocalAiFeature[]).map((feature) => {
-    const g = LOCAL_AI_GATE.features[feature];
-    const route = routeAi({ feature, mode, runtime: { tier, paused, installed, loaded: null }, gate: LOCAL_AI_GATE });
+    const g = gate.features[feature];
+    const route = routeAi({ feature, mode, runtime: { tier, paused, installed, loaded: null }, gate, override: overrides[feature] ?? null });
     const models = Object.entries(g?.models ?? {}).map(([name, m]) => ({ name, score: m.score, passRate: m.passRate, firstTokenMs: m.firstTokenMs, totalMs: m.totalMs, memoryMb: m.memoryMb, bytes: m.bytes, approved: m.approved, why: m.why }));
     return {
       feature,

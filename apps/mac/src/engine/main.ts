@@ -38,6 +38,8 @@ import { MODELS } from "@climbos/leads/models";
 import { LocalModelsService } from "./models/service";
 import { topicsRpc } from "./topics-rpc";
 import { modelsApi } from "./models/api";
+import { ModelManager } from "./models/manager";
+import { HfClient } from "../../../../packages/plan/src/ai/manager";
 import { startAiRouter } from "./models/router-start";
 import { aiAdminView, saveAiSettings } from "./models/ai-admin";
 import { installSync, pendingCount } from "./sync/store";
@@ -238,6 +240,8 @@ async function joinTeam(bundle: TeamBundle): Promise<void> {
 const shell = createShellClient((line) => process.stdout.write(line), process.env.CLIMBOS_SHELL === "tauri");
 /** The local AI models for enrichment (stage 2b), once the database is open. */
 let localModels: LocalModelsService | null = null;
+/** The model manager (Admin › Local AI models): versions, update checks, gates on this Mac, switches and rollbacks. */
+let modelManager: ModelManager | null = null;
 const MODEL_KIND: Record<string, string> = Object.fromEntries(MODELS.map((m) => [m.name, m.kind]));
 
 /**
@@ -655,13 +659,15 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
       body: { canManage: await isOwner(), thisDevice: team?.deviceId ?? null, devices: r.rows.map((d) => ({ ...d, online: d.device_id === team?.deviceId || online.has(d.device_id) })) },
     };
   }
-  // Admin › Settings › Local AI models: what's installed, downloads, removal and the step switches (Owners and Admins change them).
+  // Admin › Local AI models: the catalogue, downloads, checks, updates, rollbacks, overrides and the step switches (Owners and Admins change them).
   if (path === "/__climbos/models" || path.startsWith("/__climbos/models/")) {
     if (!localModels) return { status: 503, body: { message: "Still starting." } };
     const query = (sql: string, params?: unknown[]) => pg!.db.query(sql, params) as Promise<{ rows: Record<string, unknown>[] }>;
     const models = localModels;
     return modelsApi(models, method, path, body, {
       canManage: isOwner,
+      actor: () => caller.claims.sub ?? null,
+      manager: modelManager,
       ai: { view: () => aiAdminView({ query, models, relay: () => localCompute?.budget ?? null }), save: (b) => saveAiSettings(query, b, user?.id ?? null) },
     });
   }
@@ -780,6 +786,20 @@ async function start(): Promise<void> {
     query: (text, params) => pg!.db.query(text, params) as Promise<{ rows: Record<string, unknown>[] }>,
     log: (m) => process.stderr.write(`[models] ${m}\n`),
   });
+  // The model manager: this Mac's model versions (pinned, checksummed), the daily update check, gates on this Mac,
+  // automatic switches with rollback, and the report the team's Admins see. The service reads its catalogue.
+  modelManager = new ModelManager({
+    models: localModels,
+    shell,
+    query: (text, params) => pg!.db.query(text, params) as Promise<{ rows: Record<string, unknown>[] }>,
+    hf: new HfClient((url, init) => fetch(url, init)),
+    deviceId: () => team?.deviceId ?? null,
+    notify: shell.available ? (n) => shell.request("notify", n, 10_000).then(() => undefined) : undefined,
+    log: (m) => process.stderr.write(`[models] ${m}\n`),
+  });
+  await modelManager.load();
+  localModels.catalog = modelManager;
+  if (shell.available) modelManager.start();
   // The AI router (stage 2b, "Local AI for every feature"): local models first, cloud AI held to the team's limits.
   startAiRouter({ shell, models: localModels, dataDir: DATA_DIR, db: db.db, relay: () => localCompute?.budget ?? null, notify: shell.available ? (n) => shell.request("notify", n, 10_000).then(() => undefined) : undefined });
   const keys = localKeys();
@@ -997,6 +1017,7 @@ async function shutdown(code: number): Promise<void> {
   shuttingDown = true;
   account.cancel();
   account.stopChecks();
+  await modelManager?.stop().catch(() => {});
   sync.stop();
   center?.stop();
   // No more requests to the shell: it withdraws this Mac's mDNS announcement itself when the engine stops (mdns.rs reset).

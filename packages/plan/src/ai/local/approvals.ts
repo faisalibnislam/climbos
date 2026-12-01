@@ -978,6 +978,72 @@ export const LOCAL_AI_GATE: GateResults = {
           "why": "passed: 100% checks, score 1.00, 21801 ms"
         }
       }
+    },
+    "profile_suggest": {
+      "baseline": "fixture",
+      "baselineScore": 1,
+      "models": {
+        "qwen3.5-2b": {
+          "tier": "16gb",
+          "bytes": 1280835840,
+          "params": 2,
+          "activeParams": 2,
+          "examples": 3,
+          "passRate": 0,
+          "score": 0,
+          "firstTokenMs": 142,
+          "totalMs": 16486,
+          "tokensPerSecond": 42,
+          "memoryMb": 1645,
+          "approved": false,
+          "why": "passed 0% of checks (needs 90%); scored 0.00 (needs 0.8)"
+        },
+        "qwen3.5-4b": {
+          "tier": "16gb",
+          "bytes": 2740937888,
+          "params": 4,
+          "activeParams": 4,
+          "examples": 3,
+          "passRate": 1,
+          "score": 0.589,
+          "firstTokenMs": 280,
+          "totalMs": 21447,
+          "tokensPerSecond": 33,
+          "memoryMb": 3098,
+          "approved": false,
+          "why": "scored 0.59 (needs 0.8)"
+        },
+        "qwen3.5-9b": {
+          "tier": "24gb",
+          "bytes": 5680522464,
+          "params": 9,
+          "activeParams": 9,
+          "examples": 3,
+          "passRate": 1,
+          "score": 0.522,
+          "firstTokenMs": 462,
+          "totalMs": 24658,
+          "tokensPerSecond": 25.8,
+          "memoryMb": 5855,
+          "approved": false,
+          "why": "scored 0.52 (needs 0.8)"
+        },
+        "qwen3.6-35b-a3b": {
+          "tier": "32gb",
+          "bytes": 20542732576,
+          "params": 35,
+          "activeParams": 3,
+          "examples": 3,
+          "passRate": 1,
+          "score": 0.589,
+          "firstTokenMs": 322,
+          "totalMs": 19830,
+          "tokensPerSecond": 31.9,
+          "memoryMb": 19231,
+          "approved": false,
+          "why": "scored 0.59 (needs 0.8)"
+        }
+      }
     }
   }
 };

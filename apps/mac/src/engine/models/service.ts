@@ -1,5 +1,5 @@
 import type { ProfileModels } from "@climbos/leads/business-profile";
-import { existsSync, mkdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, statfsSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { StepLog, WebsiteFacts } from "@climbos/leads";
@@ -11,13 +11,11 @@ import {
   industryQuery,
   joinedText,
   LOCAL_MODELS_SETTING,
-  llmsWithin,
   modelBytes,
   modelFilePath,
   modelFileUrl,
   MODELS,
   MODELS_BASE_URL,
-  modelsForTier,
   MODEL_STEPS,
   SPEECH_MODEL,
   pageText,
@@ -39,6 +37,31 @@ import { fromBase64, qwenGroupLabel, toBase64, type Knn } from "@climbos/leads/t
 import type { CleanModels } from "@climbos/leads/directory-clean";
 import type { ShellClient } from "../shell";
 import type { TextModels } from "@climbos/leads/profile";
+import { LOCAL_AI_GATE, routeAi, tierRank, type AiRouteEvent, type GateResults, type MemoryTier, type Route } from "../../../../../packages/plan/src/ai";
+import { diskAllows, MODEL_JOB_GATE, MODEL_POLICY_SETTING, parsePolicy, type ModelJobFeature, type TeamModelPolicy } from "../../../../../packages/plan/src/ai/manager";
+import { readLocalAiMode } from "./ai-local";
+
+/**
+ * The catalogue the service reads (the model manager, manager.ts): every model with its active pinned version, the gate
+ * the router reads on this Mac, and notes of use. Without a manager: the shipped manifest as is.
+ */
+export type ModelCatalog = {
+  entries(): ModelEntry[];
+  /** The gate in force on this Mac: this Mac's measurements and switches over `base`. */
+  gate<G extends Pick<GateResults, "bar" | "features">>(base: G): G;
+  noteUsed(name: string): void;
+  noteError(name: string, error: string): void;
+  /** Why a model's files can't be removed right now (being gated, checked or switched), or null. */
+  busy(name: string): string | null;
+};
+
+export const SHIPPED_CATALOG: ModelCatalog = { entries: () => [...MODELS], gate: (b) => b, noteUsed: () => undefined, noteError: () => undefined, busy: () => null };
+
+/** The model features whose language model the service picks through the router: the three outside the router, and the business profile's suggestions. */
+type ModelFeature = ModelJobFeature | "profile_suggest";
+
+/** One file to download: from where, its checksum and size, and where it goes. */
+export type DownloadFile = { url: string; sha256: string; size: number; dest: string };
 
 // The local AI models in the Mac app (docs/mac-architecture-plan.md 2b).
 //
@@ -65,7 +88,7 @@ type Status = {
   loaded: { kind: string; key?: string }[];
 };
 
-export type Install = { name: string; received: number; total: number; startedAt: number; file: string; error?: string };
+export type Install = { name: string; received: number; total: number; startedAt: number; file: string; error?: string; label?: string; staging?: boolean };
 
 export type ModelsView = {
   tier: ModelTier;
@@ -73,7 +96,7 @@ export type ModelsView = {
   paused: string | null;
   installing: Install | null;
   source: string;
-  models: { name: string; label: string; purpose: string; licence: string; bytes: number; installed: boolean; forThisMac: boolean; memory: number; source: string; sha256: string; kind: string }[];
+  models: { name: string; label: string; purpose: string; licence: string; bytes: number; installed: boolean; forThisMac: boolean; memory: number; source: string; sha256: string; kind: string; minTier: ModelTier; params: number; activeParams: number; version: string; present: boolean }[];
   steps: { step: ModelStep; label: string; description: string; on: boolean; ready: boolean }[];
   usedBytes: number;
 };
@@ -97,9 +120,15 @@ export class LocalModelsService {
   private titles: TitleClassifier | null = null;
   private industries: IndustryClassifier | null = null;
   private signals: SignalClassifier | null = null;
+  private policyCache: { at: number; value: TeamModelPolicy | null } = { at: 0, value: null };
+  /** Model calls running now, by model name (Remove waits for them). */
+  private inFlight = new Map<string, number>();
+  /** Fallbacks already logged, by feature and reason, so a run of companies logs one line every 10 minutes. */
+  private fallbackLogged = new Map<string, number>();
+  catalog: ModelCatalog = SHIPPED_CATALOG;
   readonly baseUrl: string;
 
-  constructor(private opts: { shell: ShellClient; dataDir: string; query: Query; env?: NodeJS.ProcessEnv; log?: (m: string) => void; maxConcurrent?: number }) {
+  constructor(private opts: { shell: ShellClient; dataDir: string; query: Query; env?: NodeJS.ProcessEnv; log?: (m: string) => void; maxConcurrent?: number; freeBytes?: () => number | null }) {
     this.baseUrl = modelsBaseUrl(opts.env);
     opts.shell.on("models.progress", (e) => {
       if (this.installing && e.dest === this.installing.file) {
@@ -110,12 +139,38 @@ export class LocalModelsService {
 
   private installedBefore = 0;
 
-  private path(m: ModelEntry, file: ModelEntry["files"][number]): string {
+  get dataDir() {
+    return this.opts.dataDir;
+  }
+
+  path(m: ModelEntry, file: ModelEntry["files"][number]): string {
     return join(this.opts.dataDir, modelFilePath(m, file));
   }
 
-  /** Every file there at its manifest size (the checksum was checked when it downloaded). */
-  installed(m: ModelEntry): boolean {
+  /** Every model the catalogue knows, each with its active pinned version. */
+  entries(): ModelEntry[] {
+    return this.catalog.entries();
+  }
+
+  entry(name: string): ModelEntry | null {
+    return this.entries().find((m) => m.name === name) ?? null;
+  }
+
+  /** The tier's enrichment models (embeddings and GLiNER everywhere, one Qwen by tier), at their active versions. */
+  forTierEntries(tier: ModelTier): ModelEntry[] {
+    return this.entries().filter((m) => m.defaultFor.includes(tier));
+  }
+
+  /** Every language model this tier may load (the ceiling), smallest first. */
+  llmsWithin(tier: ModelTier): ModelEntry[] {
+    const t = tierRank(tier as MemoryTier);
+    return this.entries()
+      .filter((m) => m.kind === "llm" && tierRank(m.minTier as MemoryTier) <= t)
+      .sort((a, b) => modelBytes(a) - modelBytes(b));
+  }
+
+  /** Every file there at its pinned size (a download or a copy). */
+  present(m: ModelEntry): boolean {
     return m.files.every((f) => {
       try {
         return statSync(this.path(m, f)).size === f.size;
@@ -123,6 +178,62 @@ export class LocalModelsService {
         return false;
       }
     });
+  }
+
+  /**
+   * Every file there at its pinned size with its checksum recorded (`<file>.sha256`, written by the shell after the
+   * SHA-256 matched). Files without one are never loaded (the shell refuses them too); Re-check records it.
+   */
+  installed(m: ModelEntry): boolean {
+    return this.present(m) && m.files.every((f) => existsSync(`${this.path(m, f)}.sha256`));
+  }
+
+  /** Free space on the data folder's disk, or null when it can't be read. */
+  freeBytes(): number | null {
+    if (this.opts.freeBytes) return this.opts.freeBytes();
+    try {
+      const s = statfsSync(this.opts.dataDir);
+      return Number(s.bavail) * Number(s.bsize);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Runs one call on a model, counted so Remove waits, and notes its use for "last used". */
+  async track<T>(name: string, run: () => Promise<T>): Promise<T> {
+    this.inFlight.set(name, (this.inFlight.get(name) ?? 0) + 1);
+    this.catalog.noteUsed(name);
+    try {
+      return await run();
+    } catch (e) {
+      this.catalog.noteError(name, e instanceof Error ? e.message : String(e));
+      throw e;
+    } finally {
+      const n = (this.inFlight.get(name) ?? 1) - 1;
+      if (n > 0) this.inFlight.set(name, n);
+      else this.inFlight.delete(name);
+    }
+  }
+
+  inUse(name: string): boolean {
+    return (this.inFlight.get(name) ?? 0) > 0;
+  }
+
+  /** The team's model policy (auto-update, download pauses, per-feature overrides), read at most every 30 seconds. */
+  async policy(): Promise<TeamModelPolicy> {
+    if (this.policyCache.value && Date.now() - this.policyCache.at < 30_000) return this.policyCache.value;
+    let value: unknown = null;
+    try {
+      value = (await this.opts.query("select value from public.platform_settings where key = $1", [MODEL_POLICY_SETTING])).rows[0]?.value ?? null;
+    } catch {
+      // No settings table yet: the defaults.
+    }
+    this.policyCache = { at: Date.now(), value: parsePolicy(value) };
+    return this.policyCache.value!;
+  }
+
+  forgetPolicy(): void {
+    this.policyCache = { at: 0, value: null };
   }
 
   async readStatus(maxAgeMs = 30_000): Promise<Status | null> {
@@ -174,7 +285,7 @@ export class LocalModelsService {
   }
 
   private forTier(tier: ModelTier) {
-    return new Set(modelsForTier(tier).map((m) => m.name));
+    return new Set(this.forTierEntries(tier).map((m) => m.name));
   }
 
   async view(): Promise<ModelsView> {
@@ -184,8 +295,25 @@ export class LocalModelsService {
     const sw = await this.switches();
     const has = this.has(tier);
     // The enrichment models of this tier, and every language model up to its ceiling (the AI features choose among them).
-    const within = new Set(llmsWithin(tier).map((m) => m.name));
-    const models = MODELS.map((m) => ({ name: m.name, label: m.label, purpose: m.purpose, licence: m.licence, bytes: modelBytes(m), installed: this.installed(m), forThisMac: mine.has(m.name) || within.has(m.name) || m.kind === "speech", memory: m.memory, source: m.source, sha256: m.files[0]!.sha256, kind: m.kind }));
+    const within = new Set(this.llmsWithin(tier).map((m) => m.name));
+    const models = this.entries().map((m) => ({
+      name: m.name,
+      label: m.label,
+      purpose: m.purpose,
+      licence: m.licence,
+      bytes: modelBytes(m),
+      installed: this.installed(m),
+      present: this.present(m),
+      forThisMac: mine.has(m.name) || within.has(m.name) || m.kind === "speech",
+      memory: m.memory,
+      source: m.source,
+      sha256: m.files[0]!.sha256,
+      kind: m.kind,
+      minTier: m.minTier,
+      params: m.params,
+      activeParams: m.activeParams,
+      version: `${m.files[0]?.hf.repo ?? m.name}@${(m.files[0]?.hf.revision ?? m.files[0]?.sha256 ?? "").slice(0, 8)}`,
+    }));
     return {
       tier,
       totalMemory: s?.totalMemory ?? 0,
@@ -202,48 +330,81 @@ export class LocalModelsService {
   installProgress(): { name: string; label: string; received: number; total: number; startedAt: number; sha256: string | null } | null {
     const i = this.installing;
     if (!i) return null;
-    const m = MODELS.find((x) => x.name === i.name);
-    return { name: i.name, label: m?.label ?? i.name, received: i.received, total: i.total, startedAt: i.startedAt, sha256: m?.files[0]?.sha256 ?? null };
+    const m = this.entry(i.name);
+    return { name: i.name, label: i.label ?? m?.label ?? i.name, received: i.received, total: i.total, startedAt: i.startedAt, sha256: m?.files[0]?.sha256 ?? null };
   }
 
   /** Downloads a model in the background (one at a time); progress shows in view().installing. */
   install(name: string): void {
-    const m = MODELS.find((x) => x.name === name);
+    const m = this.entry(name);
     if (!m) throw new Error("No such model.");
-    if (this.installing) throw new Error(`${this.installing.name} is downloading; wait for it to finish.`);
+    const files = m.files.map((f) => ({ url: modelFileUrl(this.baseUrl, m, f), sha256: f.sha256, size: f.size, dest: this.path(m, f) }));
+    const run = this.download({ name, label: m.label, files });
+    void run.then(
+      () => this.opts.log?.(`installed ${name}`),
+      () => undefined,
+    );
+  }
+
+  /**
+   * Downloads files one at a time through the shell, each checked against its size and SHA-256 (the shell records the
+   * checksum next to each file). One download at a time, and none that would leave less than 10 GB free. Resolves when
+   * every file is in place; the error is also kept for view().installing.
+   */
+  download(o: { name: string; label: string; files: DownloadFile[]; staging?: boolean }): Promise<void> {
+    if (this.installing) throw new Error(`${this.installing.label ?? this.installing.name} is downloading; wait for it to finish.`);
     if (!this.opts.shell.available) throw new Error("Models download in the climbOS app only.");
+    if (o.files.some((f) => !/^[0-9a-f]{64}$/.test(f.sha256) || !f.size)) throw new Error(`${o.label} has a file without a recorded SHA-256, so it isn't downloaded.`);
+    const missing = o.files.filter((f) => {
+      try {
+        return statSync(f.dest).size !== f.size;
+      } catch {
+        return true;
+      }
+    });
+    const need = missing.reduce((n, f) => n + f.size, 0);
+    const disk = diskAllows(this.freeBytes(), need);
+    if (!disk.ok) throw new Error(`${o.label} isn't downloaded: ${disk.why}`);
     this.lastError = null;
-    const total = modelBytes(m);
-    this.installing = { name, received: 0, total, startedAt: Date.now(), file: "" };
-    void (async () => {
+    const total = o.files.reduce((n, f) => n + f.size, 0);
+    this.installing = { name: o.name, label: o.label, received: 0, total, startedAt: Date.now(), file: "", staging: o.staging };
+    return (async () => {
       try {
         mkdirSync(join(this.opts.dataDir, "models"), { recursive: true });
         this.installedBefore = 0;
-        for (const f of m.files) {
-          const dest = this.path(m, f);
-          this.installing!.file = dest;
-          await this.opts.shell.request("models.install", { url: modelFileUrl(this.baseUrl, m, f), sha256: f.sha256, size: f.size, dest }, 6 * 3600_000);
+        for (const f of o.files) {
+          this.installing!.file = f.dest;
+          await this.opts.shell.request("models.install", { url: f.url, sha256: f.sha256, size: f.size, dest: f.dest }, 6 * 3600_000);
           this.installedBefore += f.size;
           this.installing!.received = this.installedBefore;
         }
-        this.opts.log?.(`installed ${name}`);
       } catch (e) {
-        this.lastError = `${m.label}: ${e instanceof Error ? e.message : String(e)}`;
-        this.opts.log?.(`install ${name} failed: ${this.lastError}`);
+        this.lastError = `${o.label}: ${e instanceof Error ? e.message : String(e)}`;
+        this.opts.log?.(`download ${o.name} failed: ${this.lastError}`);
+        throw e;
       } finally {
         this.installing = null;
       }
     })();
   }
 
+  /** The download running now, if any. */
+  downloading(): Install | null {
+    return this.installing ? { ...this.installing } : null;
+  }
+
   async cancel(): Promise<void> {
     if (this.installing?.file) await this.opts.shell.request("models.cancel", { dest: this.installing.file }, 10_000);
   }
 
+  /** Deletes a model's files (every version on this Mac). Refused while it answers, downloads, or is being checked or switched. */
   async remove(name: string): Promise<number> {
-    const m = MODELS.find((x) => x.name === name);
+    const m = this.entry(name);
     if (!m) throw new Error("No such model.");
     if (this.installing?.name === name) throw new Error("It's downloading; stop the download first.");
+    if (this.inUse(name)) throw new Error(`${m.label} is answering right now; remove it when it's done.`);
+    const busy = this.catalog.busy(name);
+    if (busy) throw new Error(busy);
     await this.opts.shell.request("models.unload", {}, 10_000).catch(() => undefined);
     const r = await this.opts.shell.request<{ freed: number }>("models.remove", { path: join(this.opts.dataDir, "models", m.name) }, 60_000);
     if (m.kind === "embed") [this.titles, this.industries, this.signals] = [null, null, null];
@@ -257,7 +418,7 @@ export class LocalModelsService {
 
   /** Whether voice works here, whether the speech model is installed, and its download's progress. */
   speechStatus(): { available: boolean; installed: boolean; download: { received: number; total: number } | null; size: number; error: string | null } {
-    const m = MODELS.find((x) => x.name === SPEECH_MODEL)!;
+    const m = this.entry(SPEECH_MODEL)!;
     const i = this.installing?.name === SPEECH_MODEL ? this.installing : null;
     return {
       available: this.opts.shell.available,
@@ -270,35 +431,40 @@ export class LocalModelsService {
 
   /** Starts the speech model's download (progress and checksums as every model). Does nothing when it's there. */
   installSpeech(): void {
-    const m = MODELS.find((x) => x.name === SPEECH_MODEL)!;
+    const m = this.entry(SPEECH_MODEL)!;
     if (this.installed(m) || this.installing?.name === SPEECH_MODEL) return;
     this.install(SPEECH_MODEL);
   }
 
   /** Text from 16 kHz mono PCM16 (base64), on this Mac. The audio goes to the shell and nowhere else. */
   async transcribe(audio: string): Promise<{ text: string; ms: number; audioMs: number }> {
-    const m = MODELS.find((x) => x.name === SPEECH_MODEL)!;
-    if (!this.installed(m)) throw new Error("The speech model isn't downloaded yet.");
+    const m = this.entry(SPEECH_MODEL)!;
+    // Installed means downloaded with its checksum recorded (the shell loads nothing else); older downloads are
+    // checked once at start (the model manager's adopt).
+    if (!this.installed(m)) throw new Error(this.present(m) ? "The speech model's checksum is being checked; try again in a moment." : "The speech model isn't downloaded yet.");
     if (typeof audio !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(audio) || audio.length > MAX_SPEECH_BASE64) throw new Error("That recording can't be read (two minutes at most).");
     const file = (path: string) => this.path(m, m.files.find((f) => f.path === path)!);
-    return this.opts.shell.request("models.transcribe", { preprocessor: file("preprocessor.onnx"), encoder: file("encoder.onnx"), decoder: file("decoder.onnx"), vocab: file("vocab.txt"), audio }, 120_000);
+    return this.track(SPEECH_MODEL, () => this.opts.shell.request("models.transcribe", { preprocessor: file("preprocessor.onnx"), encoder: file("encoder.onnx"), decoder: file("decoder.onnx"), vocab: file("vocab.txt"), audio }, 120_000));
   }
 
   private has(tier: ModelTier) {
-    const mine = modelsForTier(tier);
+    const mine = this.forTierEntries(tier);
     const ok = (kind: ModelEntry["kind"]) => mine.some((m) => m.kind === kind && this.installed(m));
     return { embed: ok("embed"), entities: ok("entities"), llm: ok("llm") };
   }
 
   /** The models as the enrichment steps use them, through the shell. */
-  async models(): Promise<LocalModels> {
+  async models(llm?: ModelEntry | null): Promise<LocalModels> {
     const tier = await this.tier();
-    const mine = modelsForTier(tier);
+    const mine = this.forTierEntries(tier);
+    const pick = (kind: ModelEntry["kind"]) => (kind === "llm" && llm !== undefined ? (llm && this.installed(llm) ? llm : undefined) : mine.find((x) => x.kind === kind && this.installed(x)));
     const file = (kind: ModelEntry["kind"], name: string) => {
-      const m = mine.find((x) => x.kind === kind && this.installed(x));
+      const m = pick(kind);
       const f = m?.files.find((x) => x.path === name);
       return m && f ? this.path(m, f) : null;
     };
+    const names = { embed: pick("embed")?.name ?? "e5", entities: pick("entities")?.name ?? "gliner", llm: pick("llm")?.name ?? "llm" };
+    const track = <T>(kind: keyof typeof names, run: () => Promise<T>) => this.track(names[kind], run);
     const shell = this.opts.shell;
     const e5 = { onnx: file("embed", "model.onnx"), tokenizer: file("embed", "tokenizer.json") };
     const gl = { onnx: file("entities", "model.onnx"), tokenizer: file("entities", "tokenizer.json") };
@@ -307,16 +473,16 @@ export class LocalModelsService {
       has: { embed: Boolean(e5.onnx && e5.tokenizer), entities: Boolean(gl.onnx && gl.tokenizer), llm: Boolean(gguf) },
       async embed(texts) {
         const out: number[][] = [];
-        for (let i = 0; i < texts.length; i += 256) out.push(...(await shell.request<{ vectors: number[][] }>("models.embed", { ...e5, texts: texts.slice(i, i + 256), maxTokens: 256 }, 120_000)).vectors);
+        for (let i = 0; i < texts.length; i += 256) out.push(...(await track("embed", () => shell.request<{ vectors: number[][] }>("models.embed", { ...e5, texts: texts.slice(i, i + 256), maxTokens: 256 }, 120_000))).vectors);
         return out;
       },
       async extractEntities(text, labels, threshold = 0.5) {
-        return (await shell.request<{ entities: Entity[] }>("models.extract_entities", { ...gl, text, labels, threshold }, 180_000)).entities;
+        return (await track("entities", () => shell.request<{ entities: Entity[] }>("models.extract_entities", { ...gl, text, labels, threshold }, 180_000))).entities;
       },
       async generateJson<T>(prompt: string, schema: Record<string, unknown>, o: { system?: string; maxTokens?: number } = {}) {
         if (!gguf) return null;
         try {
-          return (await shell.request<{ json: T }>("models.generate_json", { gguf, prompt, schema, ...o, ctx: 4096 }, 300_000)).json;
+          return (await track("llm", () => shell.request<{ json: T }>("models.generate_json", { gguf, prompt, schema, ...o, ctx: 4096 }, 300_000))).json;
         } catch {
           return null;
         }
@@ -325,29 +491,73 @@ export class LocalModelsService {
   }
 
   /**
-   * The models as the Directory's AI clean-up uses them (directory/ai-clean/job.ts), with each installed model's pinned
-   * version for the cache, and every call through the same slots as enrichment (two at a time, one on battery). Null
-   * without the shell.
-   *
-   * For now this calls the shell's models.* commands directly. When the local AI router (branch feat/local-ai: local-first
-   * routing and balanced model choice) lands, return the router's handle here instead; the clean-up only needs this
-   * CleanModels shape, so nothing else changes.
+   * The models as the Directory's AI clean-up uses them (directory/ai-clean/job.ts), with each model's pinned version for
+   * the cache, and every call through the same slots as enrichment (two at a time, one on battery). Null without the
+   * shell. Its language model is the router's choice for the feature "directory_clean" (the smallest model that passed
+   * its gate, within this Mac's tier; none until one passes), and each Qwen call is logged in ai_route_events.
    */
   async cleanModels(): Promise<CleanModels | null> {
     if (!this.opts.shell.available) return null;
-    const m = await this.models();
-    const mine = modelsForTier(await this.tier());
-    const ver = (kind: ModelEntry["kind"]) => {
-      const e = mine.find((x) => x.kind === kind && this.installed(x));
-      return e ? `${e.name}@${(e.files[0]?.hf?.revision ?? e.files[0]?.sha256 ?? "").slice(0, 7)}` : null;
-    };
+    const llm = await this.llmFor("directory_clean");
+    const m = await this.models(llm.entry);
+    const mine = this.forTierEntries(await this.tier());
+    const ver = (e: ModelEntry | undefined | null) => (e ? `${e.name}@${(e.files[0]?.hf?.revision ?? e.files[0]?.sha256 ?? "").slice(0, 7)}` : null);
+    const pick = (kind: ModelEntry["kind"]) => mine.find((x) => x.kind === kind && this.installed(x));
     return {
       has: m.has,
-      versions: { embed: ver("embed"), entities: ver("entities"), llm: ver("llm") },
+      versions: { embed: ver(pick("embed")), entities: ver(pick("entities")), llm: m.has.llm ? ver(llm.entry) : null },
       embed: (texts) => this.slot(() => m.embed(texts)),
       extractEntities: (text, labels, threshold) => this.slot(() => m.extractEntities(text, labels, threshold)),
-      generateJson: (prompt, schema, o) => this.slot(() => m.generateJson(prompt, schema, o)),
+      generateJson: (prompt, schema, o) => this.slot(() => this.logged("directory_clean", llm.entry, () => m.generateJson(prompt, schema, o))),
     };
+  }
+
+  /**
+   * The language model for a model feature outside the router's 14 (company profiles, job needs, the Directory clean-up),
+   * chosen by the router's rules: the smallest model that passed the feature's gate (or the mode's or an Admin's choice),
+   * within this Mac's tier, downloaded, and not while the Mac is on low battery or short of memory.
+   */
+  async llmFor(feature: ModelFeature): Promise<{ route: Route; entry: ModelEntry | null }> {
+    const status = await this.readStatus(5_000);
+    const tier = (status?.tier ?? "8gb") as MemoryTier;
+    const installed = this.llmsWithin(tier).filter((m) => this.installed(m)).map((m) => m.name);
+    const loadedKey = status?.loaded?.find((l) => l.kind === "llm")?.key;
+    const loaded = loadedKey ? (this.entries().find((m) => m.kind === "llm" && this.path(m, m.files[0]!) === loadedKey)?.name ?? null) : null;
+    const route = routeAi({
+      feature,
+      mode: await readLocalAiMode(this.opts.query),
+      runtime: { tier, paused: await this.pausedBecause(), installed, loaded },
+      gate: feature === "profile_suggest" ? this.catalog.gate(LOCAL_AI_GATE) : this.catalog.gate(MODEL_JOB_GATE),
+      override: (await this.policy()).overrides[feature] ?? null,
+    });
+    return { route, entry: route.route === "local" ? this.entry(route.model) : null };
+  }
+
+  /** Writes one line of the AI route log. Never throws. */
+  async record(e: AiRouteEvent): Promise<void> {
+    try {
+      await this.opts.query("select public.record_ai_route_event($1::jsonb)", [JSON.stringify(e)]);
+    } catch (err) {
+      this.opts.log?.(`route log not written: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /** Logs why a model feature runs without its language model (once per feature and reason every 10 minutes). */
+  private async logFallback(feature: ModelFeature, route: Route): Promise<void> {
+    if (route.route !== "cloud") return;
+    const key = `${feature}:${route.reason}`;
+    const last = this.fallbackLogged.get(key) ?? 0;
+    if (Date.now() - last < 600_000) return;
+    this.fallbackLogged.set(key, Date.now());
+    await this.record({ kind: "fallback", feature, reason: route.reason, detail: `${route.detail}; the rules run without it`, tier: await this.tier(), outcome: "skipped" });
+  }
+
+  /** One language-model call of a model feature, logged as a local run (its time, and whether it answered). */
+  private async logged<T>(feature: ModelFeature, entry: ModelEntry | null, run: () => Promise<T | null>): Promise<T | null> {
+    const t0 = Date.now();
+    const out = await run();
+    await this.record({ kind: "local", feature, model: entry?.name ?? null, tier: await this.tier(), outcome: out === null ? "failed" : "succeeded", ms: Date.now() - t0, reason: out === null ? "local_error" : null });
+    return out;
   }
 
   /** Companies whose model work may run at once: one on battery (it stays cooler and lasts longer), else two. */
@@ -441,22 +651,23 @@ export class LocalModelsService {
 
   /**
    * feat/ai-profiles: the models for company profiles (switches profile_models, profile_qwen), as the worker's
-   * ProfileModelProvider wants them (apps/worker/src/profiles.ts). Null when both are off, the Mac can't spare
-   * the work, or nothing is installed. When the AI router (feat/local-ai) lands, build TextModels from it here.
+   * ProfileModelProvider wants them (apps/worker/src/profiles.ts). Null when both are off, the Mac can't spare the work,
+   * or nothing is installed. Qwen is the router's choice for "company_profile" (Balanced: the smallest model that
+   * passed its gate, Qwen3 1.7B on every Mac with 16 GB or more), logged in ai_route_events.
    */
   profileModels = async (): Promise<{ models: TextModels; steps: { e5: boolean; gliner: boolean; qwen: boolean } } | null> => {
     const sw = await this.switches();
     if ((!sw.profile_models && !sw.profile_qwen) || (await this.pausedBecause())) return null;
-    const models = await this.textModels();
+    const models = await this.textModels(sw.profile_qwen ? "company_profile" : null);
     const steps = { e5: sw.profile_models && models.has.embed, gliner: sw.profile_models && models.has.entities, qwen: sw.profile_qwen && models.has.llm };
     return steps.e5 || steps.gliner || steps.qwen ? { models, steps } : null;
   };
 
-  /** feat/ai-profiles: the models for job-post needs (switches needs_models, needs_qwen). */
+  /** feat/ai-profiles: the models for job-post needs (switches needs_models, needs_qwen); Qwen is the router's choice for "job_needs". */
   needsModels = async (): Promise<{ models: TextModels; steps: { e5: boolean; qwen: boolean } } | null> => {
     const sw = await this.switches();
     if ((!sw.needs_models && !sw.needs_qwen) || (await this.pausedBecause())) return null;
-    const models = await this.textModels();
+    const models = await this.textModels(sw.needs_qwen ? "job_needs" : null);
     const steps = { e5: sw.needs_models && models.has.embed, qwen: sw.needs_qwen && models.has.llm };
     return steps.e5 || steps.qwen ? { models, steps } : null;
   };
@@ -464,11 +675,20 @@ export class LocalModelsService {
   /** Model work in the background slots (two companies at a time, one on battery). */
   runInSlot = <T>(run: () => Promise<T>): Promise<T> => this.slot(run);
 
-  private async textModels(): Promise<TextModels> {
+  /** The enrichment models plus the router's language model for `feature` (none when it isn't asked for or can't run here). */
+  private async textModels(feature: ModelJobFeature | null): Promise<TextModels> {
     const tier = await this.tier();
-    const m = await this.models();
-    const llm = tier === "24gb" ? "qwen3-4b" : tier === "16gb" ? "qwen3-1.7b" : null;
-    return Object.assign(m, { tier, versions: { embed: "e5-small", entities: "gliner-multi", llm } });
+    const llm = feature ? await this.llmFor(feature) : null;
+    if (feature && llm) await this.logFallback(feature, llm.route);
+    const m = await this.models(llm?.entry ?? null);
+    const generateJson = m.generateJson.bind(m);
+    const versions = { embed: m.has.embed ? "e5-small" : null, entities: m.has.entities ? "gliner-multi" : null, llm: m.has.llm ? (llm?.entry?.name ?? null) : null };
+    return Object.assign(m, {
+      tier,
+      versions,
+      generateJson: <T>(prompt: string, schema: Record<string, unknown>, o?: { system?: string; maxTokens?: number }) =>
+        feature && llm?.entry ? this.logged<T>(feature, llm.entry, () => generateJson<T>(prompt, schema, o)) : generateJson<T>(prompt, schema, o),
+    });
   }
 
   /** News headlines by meaning, for the signals the rules can't place (null where neither can). */
@@ -496,9 +716,16 @@ export class LocalModelsService {
         const m = await ready();
         return m?.has.embed ? this.slot(() => m.embed(texts)) : null;
       },
+      // Qwen: the router's choice for profile_suggest (the smallest model that passed its gate), logged.
       json: async (prompt, schema) => {
-        const m = await ready();
-        return m?.has.llm ? this.slot(() => m.generateJson(prompt, schema, { maxTokens: 1_500 })) : null;
+        if (await this.pausedBecause()) return null;
+        const llm = await this.llmFor("profile_suggest");
+        if (!llm.entry) {
+          await this.logFallback("profile_suggest", llm.route);
+          return null;
+        }
+        const m = await this.models(llm.entry);
+        return m.has.llm ? this.slot(() => this.logged("profile_suggest", llm.entry, () => m.generateJson(prompt, schema, { maxTokens: 1_500 }))) : null;
       },
     };
   };

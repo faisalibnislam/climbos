@@ -2,6 +2,13 @@
 //! stopped), checked against the manifest's size and SHA-256, then moved into
 //! place. Progress is reported as it goes. Only https (and http on this
 //! computer, for tests) or a `file://` folder (the CLIMBOS_MODELS_URL override).
+//!
+//! Every verified file gets its pin next to it (`<file>.sha256`: its SHA-256
+//! and size), written only after the checksum matched (a download, or
+//! `models.verify` for Re-check). Model files live in a folder named by their
+//! SHA-256 (`models/<name>/<sha256>/<file>`), and the app loads none whose pin
+//! is missing or disagrees (`check_pinned`): a file whose checksum isn't
+//! recorded is never loaded.
 
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
@@ -58,6 +65,73 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Where a verified file's pin is kept.
+pub fn pin_path(path: &Path) -> PathBuf {
+    PathBuf::from(format!("{}.sha256", path.display()))
+}
+
+/// Records that `path` matched `sha256` and `size`.
+pub fn write_pin(path: &Path, sha256: &str, size: u64) -> Result<(), String> {
+    fs::write(pin_path(path), json!({ "sha256": sha256.to_ascii_lowercase(), "size": size }).to_string()).map_err(|e| format!("Couldn't record the model's checksum: {e}"))
+}
+
+fn is_sha256(s: &str) -> bool {
+    s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// Ok when `path` is a model file whose checksum was recorded: it sits in a folder named by its SHA-256, its pin says
+/// the same SHA-256, and its size hasn't changed since. Anything else is refused before it is loaded.
+pub fn check_pinned(path: &Path) -> Result<(), String> {
+    let dir = path.parent().and_then(Path::file_name).and_then(|n| n.to_str()).unwrap_or("");
+    if !is_sha256(dir) {
+        return Err(format!("{} isn't a pinned model file (it must be in a folder named by its SHA-256), so it isn't loaded.", path.display()));
+    }
+    let pin: Value = fs::read_to_string(pin_path(path))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .ok_or_else(|| format!("{} has no recorded checksum, so it isn't loaded. Re-check it in Admin › Local AI models.", path.display()))?;
+    if pin.get("sha256").and_then(Value::as_str).map(str::to_ascii_lowercase).as_deref() != Some(&dir.to_ascii_lowercase()) {
+        return Err(format!("{}'s recorded checksum doesn't match its folder, so it isn't loaded.", path.display()));
+    }
+    if pin.get("size").and_then(Value::as_u64) != fs::metadata(path).ok().map(|m| m.len()) {
+        return Err(format!("{} changed since its checksum was checked, so it isn't loaded. Re-check it in Admin › Local AI models.", path.display()));
+    }
+    Ok(())
+}
+
+/// Re-check: hashes the file again; on a match records its pin, otherwise removes the pin (it won't load) and says so.
+pub fn verify(path: &Path, size: u64, sha256: &str, progress: &dyn Fn(u64, u64)) -> Result<Value, String> {
+    if !is_sha256(sha256) {
+        return Err("The model's checksum isn't a SHA-256.".into());
+    }
+    let mut f = File::open(path).map_err(|e| format!("The model file isn't there: {e}"))?;
+    let mut h = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    let mut n = 0u64;
+    let mut last = Instant::now();
+    loop {
+        let read = f.read(&mut buf).map_err(|e| e.to_string())?;
+        if read == 0 {
+            break;
+        }
+        h.update(&buf[..read]);
+        n += read as u64;
+        if last.elapsed() >= Duration::from_millis(250) {
+            progress(n, size);
+            last = Instant::now();
+        }
+    }
+    progress(n, size);
+    let got = hex(&h.finalize());
+    let ok = n == size && got == sha256.to_ascii_lowercase();
+    if ok {
+        write_pin(path, &got, n)?;
+    } else {
+        fs::remove_file(pin_path(path)).ok();
+    }
+    Ok(json!({ "ok": ok, "sha256": got, "bytes": n }))
+}
+
 /// Whether `path` already holds exactly this file.
 pub fn verified(path: &Path, size: u64, sha256: &str) -> bool {
     if fs::metadata(path).map(|m| m.len()).ok() != Some(size) {
@@ -74,6 +148,7 @@ pub fn install(req: &Request, progress: &dyn Fn(u64, u64)) -> Result<Value, Stri
         return Err("The model's checksum in the manifest isn't a SHA-256.".into());
     }
     if verified(&req.dest, req.size, &req.sha256) {
+        write_pin(&req.dest, &req.sha256, req.size)?;
         progress(req.size, req.size);
         return Ok(json!({ "path": req.dest, "bytes": req.size, "downloaded": false }));
     }
@@ -147,6 +222,7 @@ pub fn install(req: &Request, progress: &dyn Fn(u64, u64)) -> Result<Value, Stri
         return Err(format!("The model download didn't match its checksum ({have} of {} bytes); it was deleted.", req.size));
     }
     fs::rename(&part, &req.dest).map_err(|e| e.to_string())?;
+    write_pin(&req.dest, &got, have)?;
     progress(have, req.size);
     Ok(json!({ "path": req.dest, "bytes": have, "downloaded": true }))
 }
@@ -200,6 +276,7 @@ mod tests {
         let r = install(&Request { url: url.clone(), sha256: sha(&data), size: data.len() as u64, dest: dest.clone() }, &|a, b| seen.lock().unwrap().push((a, b))).unwrap();
         assert_eq!(r["downloaded"], true);
         assert_eq!(fs::read(&dest).unwrap(), data);
+        assert!(pin_path(&dest).is_file(), "the checksum is recorded next to the file");
         assert_eq!(*seen.lock().unwrap().last().unwrap(), (data.len() as u64, data.len() as u64));
         // Already there: not fetched again.
         let again = install(&Request { url, sha256: sha(&data), size: data.len() as u64, dest }, &|_, _| {}).unwrap();
@@ -230,6 +307,41 @@ mod tests {
         let e = install(&Request { url, sha256: "0".repeat(64), size: 13, dest: dest.clone() }, &|_, _| {}).unwrap_err();
         assert!(e.contains("checksum"), "{e}");
         assert!(!dest.exists() && !PathBuf::from(format!("{}.part", dest.display())).exists());
+    }
+
+    #[test]
+    fn loads_only_files_whose_checksum_is_recorded() {
+        let d = temp("pins");
+        let data = b"weights".to_vec();
+        let sum = sha(&data);
+        let file = d.join("models/m").join(&sum).join("model.gguf");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, &data).unwrap();
+        // Downloaded or copied in without a check: refused.
+        let e = check_pinned(&file).unwrap_err();
+        assert!(e.contains("no recorded checksum"), "{e}");
+        // Re-check records it.
+        let r = verify(&file, data.len() as u64, &sum, &|_, _| {}).unwrap();
+        assert_eq!(r["ok"], true);
+        assert!(check_pinned(&file).is_ok());
+        // Changed afterwards: refused again.
+        fs::write(&file, b"weights, edited").unwrap();
+        assert!(check_pinned(&file).unwrap_err().contains("changed since"));
+        // Re-check of a wrong file drops its pin.
+        let r = verify(&file, data.len() as u64, &sum, &|_, _| {}).unwrap();
+        assert_eq!(r["ok"], false);
+        assert!(!pin_path(&file).exists());
+        // Not in a folder named by a checksum: refused whatever its pin says.
+        let loose = d.join("models/m/model.gguf");
+        fs::write(&loose, &data).unwrap();
+        write_pin(&loose, &sum, data.len() as u64).unwrap();
+        assert!(check_pinned(&loose).unwrap_err().contains("isn't a pinned model file"));
+        // A pin with another checksum than the folder: refused.
+        let other = d.join("models/m").join("a".repeat(64)).join("model.gguf");
+        fs::create_dir_all(other.parent().unwrap()).unwrap();
+        fs::write(&other, &data).unwrap();
+        write_pin(&other, &sum, data.len() as u64).unwrap();
+        assert!(check_pinned(&other).unwrap_err().contains("doesn't match its folder"));
     }
 
     #[test]

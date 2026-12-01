@@ -55,8 +55,8 @@ function dataDir() {
   return d;
 }
 
-/** Writes a model's files at their manifest sizes (sparse), as if downloaded. */
-function fakeInstall(dir: string, name: string) {
+/** Writes a model's files at their manifest sizes (sparse), as if downloaded; with their checksum recorded as the shell does. */
+function fakeInstall(dir: string, name: string, pinned = true) {
   const m = MODELS.find((x) => x.name === name)!;
   for (const f of m.files) {
     const p = join(dir, modelFilePath(m, f));
@@ -64,6 +64,7 @@ function fakeInstall(dir: string, name: string) {
     writeFileSync(p, "");
     // Truncate up to the size without writing it all.
     truncateSync(p, f.size);
+    if (pinned) writeFileSync(`${p}.sha256`, JSON.stringify({ sha256: f.sha256, size: f.size }));
   }
 }
 
@@ -98,6 +99,7 @@ describe("local models in the engine", () => {
         mkdirSync(dirname(f), { recursive: true });
         writeFileSync(f, "");
         truncateSync(f, Number(p.size));
+        writeFileSync(`${f}.sha256`, JSON.stringify({ sha256: p.sha256, size: p.size }));
       }
       return {};
     });
@@ -179,6 +181,43 @@ describe("local models in the engine", () => {
     expect(f.model?.industries?.length).toBe(3);
   });
 
+  it("uses no model file whose checksum isn't recorded", async () => {
+    const dir = dataDir();
+    fakeInstall(dir, "e5-small", false);
+    const svc = new LocalModelsService({ shell: fakeShell().shell, dataDir: dir, query: fakeDb().query, env: {} });
+    const e5 = svc.entry("e5-small")!;
+    expect(svc.present(e5)).toBe(true);
+    expect(svc.installed(e5)).toBe(false);
+    expect((await svc.models()).has.embed).toBe(false);
+    const v = (await svc.view()).models.find((m) => m.name === "e5-small")!;
+    expect(v).toMatchObject({ present: true, installed: false });
+  });
+
+  it("refuses a download that would leave less than 10 GB free", async () => {
+    const { shell, asked } = fakeShell();
+    const svc = new LocalModelsService({ shell, dataDir: dataDir(), query: fakeDb().query, env: {}, freeBytes: () => 15e9 });
+    // Qwen3.5 9B is 5.7 GB: 15 GB free would leave 9.3 GB.
+    expect(() => svc.install("qwen3.5-9b")).toThrow(/would leave 9\.3 GB free; climbOS keeps at least 10\.0 GB free/);
+    expect(asked.some((a) => a.command === "models.install")).toBe(false);
+    // e5 (135 MB) still fits.
+    expect(() => svc.install("e5-small")).not.toThrow();
+  });
+
+  it("refuses to remove a model while it answers", async () => {
+    const dir = dataDir();
+    fakeInstall(dir, "e5-small");
+    let release!: () => void;
+    const { shell } = fakeShell({}, (command) => (command === "models.embed" ? new Promise((r) => (release = () => r({ vectors: [[1]] }))) : { freed: 1 }));
+    const svc = new LocalModelsService({ shell, dataDir: dir, query: fakeDb().query, env: {} });
+    const m = await svc.models();
+    const running = m.embed(["query: x"]);
+    await new Promise((r) => setTimeout(r, 5));
+    await expect(svc.remove("e5-small")).rejects.toThrow(/answering right now/);
+    release();
+    await running;
+    await expect(svc.remove("e5-small")).resolves.toBe(1);
+  });
+
   it("lets only Owners and Admins change models", async () => {
     const svc = new LocalModelsService({ shell: fakeShell().shell, dataDir: dataDir(), query: fakeDb().query, env: {} });
     expect((await modelsApi(svc, "GET", "/__climbos/models", null, { canManage: async () => false })).status).toBe(200);
@@ -212,6 +251,8 @@ describe("voice input (the speech model)", () => {
         mkdirSync(dirname(dest), { recursive: true });
         writeFileSync(dest, "");
         truncateSync(dest, Number(p.size));
+        // As the shell does once the checksum matched: without it the file is never loaded.
+        writeFileSync(`${dest}.sha256`, JSON.stringify({ sha256: p.sha256, size: p.size }));
         return { downloaded: true };
       }
       if (command === "models.transcribe") return { text: "find dentists in austin", ms: 180, audioMs: 2000 };
