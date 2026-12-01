@@ -19,5 +19,10 @@ describe("Mac app sync indicator", () => {
 
   it("says when this is the only Mac", () => {
     expect(describeSync({ ...base, teammates: 0 }, now).text).toBe("Only this Mac");
+    expect(describeSync({ ...base, teammates: 0, cloud: { ok: true, lastOk: now, error: null } }, now)).toMatchObject({ text: "Only this Mac", tone: "quiet" });
+  });
+
+  it("says the cloud can't be reached even with no teammates", () => {
+    expect(describeSync({ ...base, teammates: 0, cloud: { ok: false, lastOk: null, error: "fetch failed" } }, now)).toMatchObject({ text: "Cloud sync can't connect", tone: "warn", retry: true });
   });
 });

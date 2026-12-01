@@ -23,7 +23,11 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
 
 /** What to say, given the engine's state and who's online. */
 export function describeSync(info: SyncInfo, now: number): { text: string; detail: string; tone: SyncTone; retry: boolean } {
-  if (info.teammates === 0) return { text: "Only this Mac", detail: "Add a teammate's Mac in Admin › Devices to share your work.", tone: "quiet", retry: false };
+  if (info.teammates === 0) {
+    // Say so when the cloud relay can't be reached, even with no teammates yet.
+    if (info.cloud && !info.cloud.ok && info.cloud.error) return { text: "Cloud sync can't connect", detail: "Your work is saved on this Mac. climbOS keeps trying the cloud in the background.", tone: "warn", retry: true };
+    return { text: "Only this Mac", detail: "Add a teammate's Mac in Admin › Devices to share your work.", tone: "quiet", retry: false };
+  }
   // The cloud relay keeps teammates in sync when they aren't on this network.
   if (info.cloud?.ok && info.state.kind !== "retrying") {
     const via = info.teammatesOnline > 0 ? `${plural(info.teammatesOnline, "teammate")} nearby and the climbOS cloud` : "the climbOS cloud";
