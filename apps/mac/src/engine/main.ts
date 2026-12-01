@@ -5,6 +5,7 @@ import { createServer } from "node:net";
 import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { getHeapStatistics, writeHeapSnapshot } from "node:v8";
 import { readConfig } from "../../../worker/src/config";
 import { CRONTAB, QUEUES } from "../../../worker/src/crontab";
 import { createDatabase, type Queryable } from "../../../worker/src/db";
@@ -269,6 +270,13 @@ const rpc = serveRpc(
       // CLIMBOS_DEV_NEXT (development only) opens another page first.
       const next = String((p as { next?: string } | undefined)?.next ?? process.env.CLIMBOS_DEV_NEXT ?? "/app");
       return `${server.baseUrl}/__climbos/launch?token=${server.newLaunchToken()}&next=${encodeURIComponent(next)}`;
+    },
+    /** Memory figures for scripts/perf-check.mjs (process and V8 heap). */
+    "perf.memory": () => ({ ...process.memoryUsage(), heap: getHeapStatistics() }),
+    /** A V8 heap snapshot in the data folder, for scripts/perf-check.mjs --heap (CLIMBOS_PERF_TRACE=1 only: it pauses the engine for seconds). */
+    "perf.snapshot": () => {
+      if (process.env.CLIMBOS_PERF_TRACE !== "1") throw new Error("Heap snapshots need CLIMBOS_PERF_TRACE=1.");
+      return writeHeapSnapshot(join(DATA_DIR, `engine-${Date.now()}.heapsnapshot`));
     },
     shutdown: () => {
       setImmediate(() => void shutdown(0));

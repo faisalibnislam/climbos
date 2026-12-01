@@ -31,6 +31,7 @@ mod mdns;
 /// Local AI models for enrichment (stage 2b); public for the models CLI (src/bin/climbos-models.rs).
 pub mod models;
 mod page_reader;
+mod perf;
 mod updates;
 
 struct Running {
@@ -387,6 +388,7 @@ fn engine_restart(app: AppHandle) -> Result<(), String> {
 }
 
 pub fn run() {
+    perf::started();
     let mut builder = tauri::Builder::default();
     // One running copy per data folder: launching climbOS again brings the open window forward instead of starting
     // a second engine on the same database. Registered first, as the plugin requires. A scratch data folder
@@ -410,6 +412,7 @@ pub fn run() {
         // Signed out: whatever page the web app loads next, the window goes back to the sign-in screen.
         .on_page_load(|webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Finished && webview.label() == "main" {
+                perf::page_loaded(webview, payload.url());
                 go_to_launch_page(webview);
             }
         })
@@ -460,6 +463,7 @@ pub fn run() {
             if let Err(e) = updates::install(app.handle()) {
                 eprintln!("Updates: {e}");
             }
+            perf::mark("setup");
             if let Err(e) = start_engine(app.handle()) {
                 eprintln!("{e}");
             }
