@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Disclosure, PageBody, PageHeader, PageSkeleton, Pill, Section, inputClass } from "@/components/ui";
 import { getDataSources, getSettings, getSourceRuns, listSecrets, type AdminSecret } from "@/lib/admin";
-import { CREDIT_CAPS, DATA_SOURCES, GROUP_TITLE, RUN_TASK, STATE_LABEL, maskedKey, runBlocked, sourceState, type DataSource, type DataSourcesData, type SourceGroup, type SourceState } from "@/lib/data-sources";
+import { AI_SPEND_CAPS, CREDIT_CAPS, DATA_SOURCES, GROUP_TITLE, RUN_TASK, STATE_LABEL, maskedKey, runBlocked, sourceState, type DataSource, type DataSourcesData, type SourceGroup, type SourceState } from "@/lib/data-sources";
 import { addSecret, rotateSecret } from "@/app/admin-actions";
 import { ActionForm } from "../action-form";
 import { num, when } from "../format";
@@ -155,7 +155,7 @@ async function Sources() {
         ))}
 
         <div id="sources-caps" data-filter-section className="scroll-mt-28">
-        <Section title="Monthly caps" description="Paid lookups stop for the month once a cap is reached." card flush>
+        <Section title="Monthly caps" description="Paid lookups and cloud AI stop for the month once a cap is reached." card flush>
           <ul className="flex flex-col divide-y divide-line">
             <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-4" data-filter-text="DataForSEO monthly cap dollars spend budget paid">
               <span className="flex min-w-0 flex-col gap-0.5">
@@ -171,6 +171,15 @@ async function Sources() {
                   <span className="text-meta text-fg-2 tnum">{num(Number(data.spend.find((x) => x.provider === c.provider)?.credits ?? 0))} credits used this month. {c.free}</span>
                 </span>
                 <NumberSetting settingKey={c.key} value={capOf(c.key, c.fallback)} label={`${c.name} monthly cap in credits`} max={100_000} disabled={!canChange} />
+              </li>
+            ))}
+            {AI_SPEND_CAPS.map((c) => (
+              <li key={c.key} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4" data-filter-text={`${c.name} cloud ai monthly daily cap dollars spend budget limit`}>
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-ui font-medium">{c.name}</span>
+                  <span className="text-meta text-fg-2">{c.note}</span>
+                </span>
+                <NumberSetting settingKey={c.key} value={capOf(c.key, c.fallback)} label={c.name} max={100_000} disabled={!canChange} />
               </li>
             ))}
           </ul>

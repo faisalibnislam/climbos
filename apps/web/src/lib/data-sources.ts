@@ -272,11 +272,25 @@ export const CREDIT_CAPS: readonly { provider: "hunter" | "tomba" | "snov" | "pd
   { provider: "pdl", name: "People Data Labs", key: "pdl_monthly_cap_credits", fallback: 100, free: "The free plan has 100 person and 100 company matches." },
 ];
 
+/**
+ * Cloud AI spending limits in dollars (the AI router holds each cloud AI call against them through the team's
+ * budget ledger; docs/mac-architecture-plan.md stage 2b, "Cloud AI spending"). Also in Admin › Local AI models.
+ * 0 for a provider or the daily limit means no limit of its own; 0 for the total stops cloud AI.
+ */
+export const AI_SPEND_CAPS: readonly { key: string; name: string; fallback: number; note: string }[] = [
+  { key: "ai_cloud_monthly_cap_usd", name: "Cloud AI, all providers, dollars a month", fallback: 10, note: "Every Mac in the team shares it; own-key runs count too. 0 keeps AI local." },
+  { key: "ai_cloud_daily_cap_usd", name: "Cloud AI, dollars a day", fallback: 0, note: "0 means no daily limit." },
+  { key: "ai_anthropic_monthly_cap_usd", name: "Anthropic (Claude), dollars a month", fallback: 0, note: "0 means only the total applies." },
+  { key: "ai_openai_monthly_cap_usd", name: "OpenAI, dollars a month", fallback: 0, note: "0 means only the total applies." },
+  { key: "ai_google_monthly_cap_usd", name: "Google Gemini, dollars a month", fallback: 0, note: "0 means only the total applies." },
+];
+
 /** Every platform setting Data sources edits (switches and caps): shown only there, never twice. */
 export const DATA_SOURCE_SETTINGS: readonly string[] = [
   ...DATA_SOURCES.flatMap((s) => (s.switchKey ? [s.switchKey] : [])),
   "dataforseo_monthly_cap_usd",
   ...CREDIT_CAPS.map((c) => c.key),
+  ...AI_SPEND_CAPS.map((c) => c.key),
 ];
 
 export const GROUP_TITLE: Record<SourceGroup, string> = {

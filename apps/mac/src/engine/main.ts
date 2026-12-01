@@ -36,6 +36,7 @@ import { LocalModelsService } from "./models/service";
 import { topicsRpc } from "./topics-rpc";
 import { modelsApi } from "./models/api";
 import { startAiRouter } from "./models/router-start";
+import { aiAdminView, saveAiSettings } from "./models/ai-admin";
 import { installSync, pendingCount } from "./sync/store";
 import { loadTeam, newDeviceId, newTeam, PairingCodes, saveTeam, type Team } from "./sync/team";
 import { LocalAuth } from "./local-supabase/auth";
@@ -628,7 +629,12 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
   // Admin › Settings › Local AI models: what's installed, downloads, removal and the step switches (Owners and Admins change them).
   if (path === "/__climbos/models" || path.startsWith("/__climbos/models/")) {
     if (!localModels) return { status: 503, body: { message: "Still starting." } };
-    return modelsApi(localModels, method, path, body, { canManage: isOwner });
+    const query = (sql: string, params?: unknown[]) => pg!.db.query(sql, params) as Promise<{ rows: Record<string, unknown>[] }>;
+    const models = localModels;
+    return modelsApi(models, method, path, body, {
+      canManage: isOwner,
+      ai: { view: () => aiAdminView({ query, models, relay: () => localCompute?.budget ?? null }), save: (b) => saveAiSettings(query, b, user?.id ?? null) },
+    });
   }
   if (method === "POST" && path === "/__climbos/sync/retry") {
     sync.retryNow();

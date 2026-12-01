@@ -7,6 +7,7 @@ import { useVisiblePoll } from "@/lib/visible-poll";
 import { Switch } from "@/components/ui/choices";
 import { useConfirm } from "@/components/ui/confirm";
 import { ProgressBar } from "@/components/progress";
+import { LocalAiSection, type AiView } from "./local-ai";
 
 // Admin › Settings › Local AI models (Mac app only, docs/mac-architecture-plan.md 2b):
 // which models this Mac uses for its memory, what's downloaded and its size, a
@@ -16,7 +17,7 @@ import { ProgressBar } from "@/components/progress";
 type Model = { name: string; label: string; purpose: string; licence: string; bytes: number; installed: boolean; forThisMac: boolean; memory: number };
 type Step = { step: string; label: string; description: string; on: boolean; ready: boolean };
 type View = {
-  tier: "8gb" | "16gb" | "24gb";
+  tier: "8gb" | "16gb" | "24gb" | "32gb";
   totalMemory: number;
   paused: string | null;
   installing: { name: string; received: number; total: number; startedAt: number; error?: string } | null;
@@ -25,12 +26,15 @@ type View = {
   steps: Step[];
   usedBytes: number;
   canManage: boolean;
+  /** The AI router (engines from this branch on). */
+  ai?: AiView;
 };
 
 const TIER: Record<View["tier"], string> = {
   "8gb": "This Mac gets the embedding and entity models (8 GB tier).",
   "16gb": "This Mac also gets Qwen3 1.7B (16 GB tier).",
-  "24gb": "This Mac gets Qwen3 4B, the larger language model (24 GB or more).",
+  "24gb": "This Mac gets Qwen3 4B for enrichment and may load models up to 9B for the AI features (24 GB tier).",
+  "32gb": "This Mac gets Qwen3 4B for enrichment and may load every model, up to the 35B mixture of experts, for the AI features (32 GB or more).",
 };
 
 const size = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.round(b / 1e6)} MB`);
@@ -169,6 +173,8 @@ export function LocalModelsPanel() {
           <Switch checked={s.on} disabled={!view.canManage || busy === `switch:${s.step}`} aria-label={s.label} onCheckedChange={(on: boolean) => void post("switches", { [s.step]: on }, `switch:${s.step}`)} />
         </div>
       ))}
+
+      {view.ai ? <LocalAiSection ai={view.ai} canManage={view.canManage} save={(body, what) => post("ai", body, what)} /> : null}
     </div>
   );
 }

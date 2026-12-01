@@ -44,9 +44,14 @@ export async function readSpendLimits(query: Query): Promise<SpendLimits> {
     const n = Number(r?.n);
     return r && Number.isFinite(n) && n >= 0 ? { cap: n, setAt: Number(r.at ?? 0) } : null;
   };
-  const out: SpendLimits = { total: get(CLOUD_SPEND_SETTINGS.total) ?? { cap: DEFAULT_CLOUD_MONTHLY_USD, setAt: 0 }, daily: get(CLOUD_SPEND_SETTINGS.daily) };
+  // A daily or provider limit of 0 means none of its own (Admin › Data sources says so); a total of 0 stops cloud AI.
+  const optional = (k: string) => {
+    const c = get(k);
+    return c && c.cap > 0 ? c : null;
+  };
+  const out: SpendLimits = { total: get(CLOUD_SPEND_SETTINGS.total) ?? { cap: DEFAULT_CLOUD_MONTHLY_USD, setAt: 0 }, daily: optional(CLOUD_SPEND_SETTINGS.daily) };
   for (const p of ["anthropic", "openai", "google"] as const) {
-    const c = get(CLOUD_SPEND_SETTINGS[p]);
+    const c = optional(CLOUD_SPEND_SETTINGS[p]);
     if (c) out[p] = c;
   }
   return out;
