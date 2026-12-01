@@ -98,6 +98,21 @@ describe("profileTargets on every worker path", () => {
     expect(scores[0]?.opportunity ?? 0).toBe(0);
   });
 
+  it("opportunities: industry only by default; the buyers-only switch also needs the buyers' places (one switch)", async () => {
+    const uk = (await svc<{ id: string }>("insert into public.companies (workspace_id, name, category, address, country) values ($1, 'Fixture UK Haulage', 'Logistics', 'Leeds, England', 'United Kingdom') returning id", [ws]))[0]!.id;
+    await signal(uk, "news", "Fixture UK Haulage drivers still plan on spreadsheets for routes");
+    await refreshWorkspace({ db: workerDb() }, ws, ctx, { companyIds: [uk] });
+    const opps = async () => (await svc<{ n: number }>("select count(*)::int as n from public.opportunities where company_id = $1", [uk]))[0]!.n;
+    expect(await opps()).toBeGreaterThan(0);
+    await save({ requireBuyerFit: true });
+    await refreshWorkspace({ db: workerDb() }, ws, ctx, { companyIds: [uk, ids["Fixture Haulage"]!] });
+    expect(await opps()).toBe(0);
+    expect((await svc<{ n: number }>("select count(*)::int as n from public.opportunities where company_id = $1", [ids["Fixture Haulage"]]))[0]!.n).toBeGreaterThan(0);
+    await save({ requireBuyerFit: false });
+    await svc("delete from public.companies where id = $1", [uk]);
+    await svc("update public.job_requests set status = 'done' where workspace_id = $1 and kind = 'profile_rerank' and status = 'queued'", [ws]);
+  });
+
   it("intent terms (tenders, mentions, news, job boards) and competitors come from the profile", async () => {
     const intent = await workerDb().asService((q) => loadIntentContext(q, ws));
     expect(intent.terms.map((t) => t.phrase)).toEqual(expect.arrayContaining(["route planning", "spreadsheets for routes"]));

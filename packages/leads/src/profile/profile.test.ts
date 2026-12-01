@@ -373,3 +373,31 @@ describe("smart search defaults from the profile", () => {
     expect(back.company?.names).toBeUndefined();
   });
 });
+
+describe("Strategist and Growth plan read the same profile", () => {
+  it("v2 first, the first profile's text where v2 is empty", async () => {
+    const { planProfileFields } = await import("./plan");
+    expect(planProfileFields({ profile: LOGISTICS, offerings: "Old text", customers: "old customers", locations: ["Leeds"] })).toEqual({
+      offerings: "Fixture route planning for regional fleets",
+      customers: "logistics, Freight forwarding; 51–500 staff; Operations Director",
+      locations: ["Canada"],
+    });
+    expect(planProfileFields({ profile: {}, offerings: "Old text", customers: "old customers", locations: ["Leeds"] })).toEqual({ offerings: "Old text", customers: "old customers", locations: ["Leeds"] });
+    expect(planProfileFields(null)).toEqual({ offerings: null, customers: null, locations: [] });
+  });
+});
+
+describe("opportunities: the buyers-only switch", () => {
+  it("off: everyone passes; on: places and sizes too, unknown facts never block", async () => {
+    const { buyerFitForOpportunities } = await import("./targets");
+    const off = profileTargets({ profile: LOGISTICS });
+    expect(buyerFitForOpportunities(off, { country: "UK", employees: 5 }).ok).toBe(true);
+    const on = profileTargets({ profile: { ...LOGISTICS, requireBuyerFit: true } });
+    expect(buyerFitForOpportunities(on, { address: "Leeds, England", country: "UK" })).toEqual({ ok: false, why: "outside your buyers' places" });
+    expect(buyerFitForOpportunities(on, { country: "Canada", employees: 5 })).toEqual({ ok: false, why: "outside your buyers' sizes" });
+    expect(buyerFitForOpportunities(on, { country: "Canada", employees: 120 }).ok).toBe(true);
+    expect(buyerFitForOpportunities(on, {}).ok).toBe(true);
+    expect(on.hashes.opportunities).not.toBe(off.hashes.opportunities);
+    expect(on.hashes.fit).toBe(off.hashes.fit);
+  });
+});

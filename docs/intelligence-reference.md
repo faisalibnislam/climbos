@@ -514,7 +514,11 @@ Stored in `business_profiles.profile` (migration `20261218100000_business_profil
 - **Relevance** (`signalRelevance`): the best of the team's own offers' relevance, a pain or keyword the signal names (1), a competitor it names (0.9 for competitor and mention signals, else 0.6). A trigger it fulfils lifts it to at least 0.8 (with the trigger's words) or 0.6 (the kind alone), plus 0.2 when it also matches what the team sells; when the team chose triggers, other kinds count three quarters (engagement always counts in full). Capped at 1.
 - **Opportunities:** offers as the profile fills them in (an offer with no industries, buyer titles or signals takes who buys and the triggers); with no offers, the pains make one ("What you solve", `offer_id` null).
 - **Terms** for tenders, mentions, news and job boards (`loadIntentContext`): keywords, pains, offers and their problems, the intent keywords and the first profile's offerings.
-- **Find:** the kind of business and place start from who buys, with the other industries and places one click away; results the exclusions cover are left out and counted. The Directory search (Mac app) opens with who buys as its filters (titles, seniority, department, industries, countries, technologies; exclusions as "not" filters) once per visit.
+- **Find:** the kind of business and place start from who buys, with the other industries and places one click away; results the exclusions cover are left out and counted.
+- **Smart search defaults** (`profileSearchChips` in `profile/search-chips.ts`, `components/smart-search/profile-chips.tsx`): under every search box a "From your profile" row offers who buys as the page's own chips, read through smart search's rules so values are the codes and standard names the page filters by (Companies and Lists: the first industry and technologies they use; People: titles and seniority; Find: industries, countries as ISO codes, titles, seniority, department, technologies, staff range). Exclusions become "not" chips where the page has a "not" filter: Find's new Not industry and Not company (the Directory's exclude lists). One click adds a chip (Use all adds them all); added, they are ordinary chips. The Directory (Find) applies them all once when it opens with no filters; cleared chips stay cleared. Pages without such filters (Signals, Intent, Opportunities, Tenders) get none; there the profile already ranks what they show.
+- **Directory countries:** the Directory filters on cleaned two-letter codes and drops anything else, so profile countries are mapped by smart search's country lexicon (`countryCode`: "Canada" CA, "UK"/"UK-wide" GB, "Deutschland" DE); `directoryBuyersQuery` uses the same.
+- **Strategist and Growth plan** (`planProfileFields` in `profile/plan.ts`, `toBusinessProfile` in `lib/strategist.ts`, both site audits): offerings = the one-line description, customers = who buys in a sentence, locations = countries, regions and markets; each falls back to the first profile's text when v2 is empty.
+- **Opportunities and who buys:** by default a candidate needs the buyers' industry only. The profile's switch "Opportunities only for buyers in your places and sizes" (`requireBuyerFit`, off) also requires the company to be in one of the profile's places and sizes (unknown facts don't block; untouched new ones outside are removed). Either answer is that one switch.
 
 ### Why suggested
 
@@ -554,9 +558,9 @@ Every suggestion keeps its source (page address or "pasted") and the snippet; a 
 | Intent keywords and watch (`intent_settings`) | Keywords were the terms; watch is the team's on/off per kind | Keywords join the profile's keywords; a change re-ranks; watch unchanged |
 | Overview's top opportunities | No explanation | Why line per opportunity |
 | Companies, Signals, Opportunities lists and detail, company page | No | Why lines |
-| Smart search defaults (`feat/smart-search`, not on main) | – | `profileTargets().find` and `lib/profile-targets.ts` ready for its default chips |
+| Smart search defaults (every Leads search box, Find's Directory) | No: empty box | "From your profile" chips per page (who buys; exclusions as Not industry / Not company on Find); Find applies them when it opens empty |
 | Monitoring rules, alerts | Monitoring scope is the team's (tracked, lists, all); alerts on any monitored company | Scope unchanged; excluded companies never alert (signal and score alerts skip `profile_excluded`) |
-| Strategist and Growth plan (`packages/plan`) | First profile's text | Unchanged (still the first profile's customers and locations); see HANDOFF next steps |
+| Strategist and Growth plan (`packages/plan`, brief, both site audits) | First profile's text | v2 first (one-liner, who buys, places), the first profile's text as fallback |
 
 ### Quality gate
 
@@ -566,11 +570,11 @@ Every suggestion keeps its source (page address or "pasted") and the snippet; a 
 |---|---|---|---|
 | Leads by fit | 45.5% | 96.7% | 5 → 0 |
 | Signals by relevance | 55.0% | 100% | 12 → 0 |
-| Opportunities by score | 8.5% | 43.3% | 3 → 0 |
+| Opportunities by score | 8.5% | 43.3% (94.6% with "buyers only" on) | 3 → 0 |
 | Tenders by match | 29.2% | 41.7% | 0 → 0 |
 | Find's default filters | 0% (none) | 100% | – |
 
-Opportunities stay lowest: a candidate needs the company's industry and relevant evidence, but not its country or size, so a logistics firm in the wrong country with a dispatcher job still gets one (ranked lower by fit). Tenders: three per seller and a short pain ("maintenance") also matches "grounds maintenance". Per seller: `PROFILE_GATE=<file> npx vitest run packages/leads/src/profile/relevance-gate.test.ts`.
+Opportunities stay lowest by default: a candidate needs the company's industry and relevant evidence, but not its country or size, so a logistics firm in the wrong country with a dispatcher job still gets one (ranked lower by fit). With the profile's "buyers only" switch on, 94.6%. Tenders: three per seller and a short pain ("maintenance") also matches "grounds maintenance". Per seller: `PROFILE_GATE=<file> npx vitest run packages/leads/src/profile/relevance-gate.test.ts`.
 
 ### Performance
 

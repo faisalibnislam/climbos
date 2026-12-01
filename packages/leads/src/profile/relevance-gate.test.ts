@@ -18,7 +18,7 @@ import { intentTerms, termMatches } from "../intent/terms";
 import { buildCandidates, candidateScore, cleanBands, cleanProfiles, cleanScoreWeights, offersFromProfile, scoreCompany, type Evidence, type Offer, type ScoreSettings } from "../intel";
 import { matchTender, type Tender } from "../intel-sources/tenders";
 import { placeMatches } from "../score";
-import { profileTargets, signalRelevance } from "./targets";
+import { buyerFitForOpportunities, profileTargets, signalRelevance } from "./targets";
 import { companyPool, signalPool, SELLERS, TENDERS, type PoolCompany, type PoolSignal, type Seller } from "./relevance-gate.fixtures";
 
 const NOW = new Date("2026-12-01T12:00:00Z");
@@ -45,6 +45,8 @@ const input = (c: PoolCompany): ScoreInput => ({
 type Mode = {
   /** The offers opportunities are matched to. */
   offers: Offer[];
+  /** The profile's "buyers only" switch for opportunities (true: everyone may get one). */
+  oppAllowed: (c: PoolCompany) => boolean;
   fit: (c: PoolCompany) => { score: number; excluded: boolean };
   relevance: (s: PoolSignal) => number;
   terms: ReturnType<typeof intentTerms>;
@@ -57,6 +59,7 @@ function before(s: Seller): Mode {
   return {
     // Generous to the old way: the team pressed "Add from your profile", so its offerings and keywords became offers.
     offers: offersFromProfile(s.v1.offerings, s.v1.keywords).map((o, i) => ({ ...o, id: `o${i}` })),
+    oppAllowed: () => true,
     fit: (c) => ({ score: scoreLead(input(c), profile).score, excluded: false }),
     // mapTopics before: no offers, so the offerings and keywords stand in (1 on a match, else 0).
     relevance: (sig) => (terms.some((t) => termMatches(t, sig.text)) ? 1 : 0),
@@ -66,14 +69,15 @@ function before(s: Seller): Mode {
   };
 }
 
-function after(s: Seller): Mode {
-  const t = profileTargets({ profile: s.v2, legacy: s.v1, intentKeywords: s.v1.keywords });
+function after(s: Seller, buyersOnly = false): Mode {
+  const t = profileTargets({ profile: { ...s.v2, requireBuyerFit: buyersOnly }, legacy: s.v1, intentKeywords: s.v1.keywords });
   const fit = (c: PoolCompany) => {
     const r = scoreLead(input(c), t.score);
     return { score: r.score, excluded: !!r.excluded };
   };
   return {
     offers: t.offers,
+    oppAllowed: (c) => buyerFitForOpportunities(t, { country: c.country, address: c.address, employees: c.employees }).ok,
     fit,
     relevance: (sig) => (fit(byId.get(sig.companyId)!).excluded ? 0 : signalRelevance(t, { id: sig.id, kind: sig.kind, text: sig.text, topicId: null }, new Map()).value),
     terms: t.terms,
@@ -118,7 +122,7 @@ function evaluate(s: Seller, m: Mode, hardFilter: boolean) {
   const opp: { c: PoolCompany; id: string; score: number; evidence: string[] }[] = [];
   for (const c of pool) {
     const f = m.fit(c);
-    if (hardFilter && f.excluded) continue;
+    if ((hardFilter && f.excluded) || !m.oppAllowed(c)) continue;
     const ev = evidenceOf.get(c.id) ?? [];
     const sc = scoreCompany({ fit: { score: f.score, reasons: [] }, evidence: ev, history: [], hasOffers: true }, SETTINGS, NOW);
     const evidence = (sigsOf.get(c.id) ?? []).map((sig) => ({ id: sig.id, kind: sig.kind, text: sig.text, verification: "verified", confidence: 0.9, at: new Date(NOW.getTime() - sig.daysAgo * 86_400_000).toISOString(), url: null, topicId: null, weight: 1 - sig.daysAgo / 100 }));
@@ -146,7 +150,9 @@ function evaluate(s: Seller, m: Mode, hardFilter: boolean) {
 const PATHS = ["leads", "signals", "opportunities", "tenders", "find"] as const;
 type Report = Record<(typeof PATHS)[number], PathResult>;
 const pct = (r: PathResult) => (r.k ? r.right / r.k : 0);
-const results = SELLERS.map((s) => ({ seller: s.key, before: evaluate(s, before(s), false) as Report, after: evaluate(s, after(s), true) as Report }));
+const results = SELLERS.map((s) => ({ seller: s.key, before: evaluate(s, before(s), false) as Report, after: evaluate(s, after(s), true) as Report, buyersOnly: evaluate(s, after(s, true), true) as Report }));
+/** Opportunities with the profile's "buyers only" switch on (places and sizes too, not just industry). */
+const buyersOnlyOpp = results.reduce((n, r) => n + pct(r.buyersOnly.opportunities), 0) / results.length;
 const macro = (which: "before" | "after", path: (typeof PATHS)[number]) => results.reduce((n, r) => n + pct(r[which][path]), 0) / results.length;
 
 if (process.env.PROFILE_GATE) {
@@ -154,6 +160,7 @@ if (process.env.PROFILE_GATE) {
   const rows = results.map((r) => ({ seller: r.seller, ...Object.fromEntries(PATHS.map((p) => [p, `${Math.round(pct(r.before[p]) * 100)} → ${Math.round(pct(r.after[p]) * 100)}% (k=${r.after[p].k}, excl ${r.before[p].violations}→${r.after[p].violations})`])) }));
   console.table(rows);
   const summary = PATHS.map((p) => ({ path: p, before: `${(macro("before", p) * 100).toFixed(1)}%`, after: `${(macro("after", p) * 100).toFixed(1)}%`, exclusionsBefore: results.reduce((n, r) => n + r.before[p].violations, 0), exclusionsAfter: results.reduce((n, r) => n + r.after[p].violations, 0) }));
+  summary.push({ path: "opportunities, buyers only", before: `${(macro("before", "opportunities") * 100).toFixed(1)}%`, after: `${(buyersOnlyOpp * 100).toFixed(1)}%`, exclusionsBefore: 0, exclusionsAfter: results.reduce((n, r) => n + r.buyersOnly.opportunities.violations, 0) });
   console.table(summary);
   if (process.env.PROFILE_GATE !== "1") writeFileSync(process.env.PROFILE_GATE, JSON.stringify({ sellers: rows, summary }, null, 2));
 }
@@ -168,6 +175,11 @@ describe("profile relevance gate", () => {
 
   it("never suggests anything the profile excludes, on any path", () => {
     for (const r of results) for (const p of PATHS) expect(r.after[p].violations, `${r.seller} ${p}`).toBe(0);
+    for (const r of results) expect(r.buyersOnly.opportunities.violations, r.seller).toBe(0);
+  });
+
+  it("the buyers-only switch for opportunities is at least as precise as industry only", () => {
+    expect(buyersOnlyOpp).toBeGreaterThanOrEqual(macro("after", "opportunities"));
   });
 
   it("is clearly more precise after, on every path (macro average over the eight sellers)", () => {

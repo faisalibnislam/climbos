@@ -1,4 +1,5 @@
 import "server-only";
+import { planProfileFields } from "@climbos/leads/profile";
 import { analyseFeedback } from "@climbos/insights";
 import type { BriefInput, BriefModule } from "@climbos/plan/ai";
 import type { BusinessProfile, PlanItem } from "@climbos/plan";
@@ -72,15 +73,14 @@ export async function loadBriefInput(supabase: Supabase, workspaceId: string, no
   };
 }
 
-type ProfileRow = { website_url: string | null; business_model: string | null; offerings: string | null; customers: string | null; locations: string[] | null; channels: string[] | null; goal: string | null };
+type ProfileRow = { website_url: string | null; business_model: string | null; offerings: string | null; customers: string | null; locations: string[] | null; channels: string[] | null; goal: string | null; profile?: unknown };
 
 export function toBusinessProfile(p: ProfileRow | null): BusinessProfile {
   return {
     websiteUrl: p?.website_url ?? null,
     businessModel: (p?.business_model as BusinessProfile["businessModel"]) ?? null,
-    offerings: p?.offerings ?? null,
-    customers: p?.customers ?? null,
-    locations: p?.locations ?? [],
+    // The same profile as the suggestions: v2 first, the first profile's text where it's empty.
+    ...planProfileFields(p),
     channels: p?.channels ?? [],
     goal: p?.goal ?? null,
   };

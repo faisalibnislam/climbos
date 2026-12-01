@@ -72,6 +72,8 @@ export type ProfileTargets = {
   score: ScoreProfile;
   /** Leads › Find and smart search's default filters. */
   find: { category: string | null; place: string | null; industries: string[]; places: string[]; sizes: EmployeeBand[]; titles: string[]; seniorities: string[]; departments: string[] };
+  /** Opportunities only for buyers in the profile's places and sizes (the profile's switch), not just its industries. */
+  requireBuyerFit: boolean;
   /** Hashes of what each stage depends on, so a profile change re-ranks only what it affects. */
   hashes: { fit: string; relevance: string; opportunities: string; terms: string };
 };
@@ -183,10 +185,11 @@ export function profileTargets(input: TargetsInput): ProfileTargets {
     terms,
     score,
     find,
+    requireBuyerFit: profile.requireBuyerFit,
     hashes: {
       fit: hashOf([score, icp.models]),
       relevance: hashOf([offers, profile.pains, keywords, profile.triggers, competitors, exclusions]),
-      opportunities: hashOf([offers, profile.pains, profile.triggers, buyerTitles, exclusions, industriesRaw]),
+      opportunities: hashOf([offers, profile.pains, profile.triggers, buyerTitles, exclusions, industriesRaw, profile.requireBuyerFit, profile.requireBuyerFit ? [places, sizes] : null]),
       terms: hashOf(terms.map((t) => t.words)),
     },
   };
@@ -329,3 +332,17 @@ export function buyerRoleMatch(t: Pick<ProfileTargets, "roles" | "buyerTitles">,
   return hit ? (t.roles.find((r) => r.title === hit) ?? null) : null;
 }
 
+
+/**
+ * Whether a company may get opportunities under the profile's "buyers only" switch: in one of its places and
+ * sizes when the profile names them. Unknown facts don't block (as with exclusions). Always true when the switch
+ * is off: then opportunities need only the buyers' industry (offers.ts offerFitsIndustry).
+ */
+export function buyerFitForOpportunities(t: Pick<ProfileTargets, "requireBuyerFit" | "places" | "sizes">, c: CompanyFacts): { ok: boolean; why: string } {
+  if (!t.requireBuyerFit) return { ok: true, why: "" };
+  const known = [c.city, c.region, c.country, c.address].some(Boolean);
+  if (t.places.length && known && !t.places.some((p) => placeMatches(p, c.city, c.region, c.country, c.address))) return { ok: false, why: "outside your buyers' places" };
+  const n = c.employees ?? null;
+  if (t.sizes.length && n && n > 0 && !EMPLOYEE_BANDS.some((b) => t.sizes.includes(b.id) && n >= b.min && (b.max === null || n <= b.max))) return { ok: false, why: "outside your buyers' sizes" };
+  return { ok: true, why: "" };
+}

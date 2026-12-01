@@ -57,7 +57,7 @@ import { workspaceAiPorts } from "../ai";
 import type { Database, Queryable } from "../db";
 import { stopping, type JobContext } from "./context";
 import { LOOKALIKE_SQL } from "./rescore";
-import { signalRelevance, PAIN_OFFER_ID } from "@climbos/leads/profile";
+import { buyerFitForOpportunities, signalRelevance, PAIN_OFFER_ID } from "@climbos/leads/profile";
 import { COMPANY_PROFILE_SQL, loadTargets } from "../profile";
 import { isUuid } from "../db";
 
@@ -345,8 +345,10 @@ export async function generateOpportunities(deps: IntelDeps, ws: string, company
     const chunk = companyIds.slice(i, i + SCORE_PAGE);
     const data = await deps.db.asService(async (q) => {
       const [companies, signals, contacts] = await Promise.all([
-        q.query<{ id: string; name: string; category: string | null; city: string | null; industries: unknown; opportunity: number | null }>(
-          `select c.id, c.name, c.category, c.city, c.enrichment -> 'industries' as industries, cs.opportunity
+        q.query<{ id: string; name: string; category: string | null; city: string | null; country: string | null; address: string | null; employees: number | null; industries: unknown; opportunity: number | null }>(
+          `select c.id, c.name, c.category, c.city, c.country, c.address,
+             case when (c.facts -> 'employees' ->> 'count') ~ '^[0-9]{1,9}([.][0-9]+)?$' then (c.facts -> 'employees' ->> 'count')::numeric::integer end as employees,
+             c.enrichment -> 'industries' as industries, cs.opportunity
            from public.companies c join public.company_scores cs on cs.company_id = c.id
            where c.workspace_id = $1 and c.id = any($2::uuid[]) and cs.opportunity is not null and c.profile_excluded is null`,
           [ws, chunk],
@@ -367,7 +369,19 @@ export async function generateOpportunities(deps: IntelDeps, ws: string, company
       ]);
       return { companies: companies.rows, signals: signals.rows, contacts: contacts.rows };
     });
+    // The profile's "buyers only" switch: outside its places or sizes, no candidates and untouched new ones go.
+    const outside = data.companies.filter((c) => !buyerFitForOpportunities(targets, { city: c.city, country: c.country, address: c.address, employees: c.employees }).ok).map((c) => c.id);
+    if (outside.length) {
+      await deps.db.asService((q) =>
+        q.query(
+          `delete from public.opportunities o where o.workspace_id = $1 and o.company_id = any($2::uuid[]) and o.status = 'new' and o.assignee is null and coalesce(o.notes, '') = ''
+             and not exists (select 1 from public.opportunity_tasks t where t.opportunity_id = o.id)`,
+          [ws, outside],
+        ),
+      );
+    }
     for (const c of data.companies) {
+      if (outside.includes(c.id)) continue;
       const evidence: OppEvidence[] = data.signals
         .filter((s) => s.company_id === c.id)
         .map((s) => ({

@@ -23,7 +23,7 @@ import { SIGNAL_KINDS, type SignalKind } from "@climbos/leads/intent";
 import { acceptAllSuggestions, decideSuggestion, latestProfileRerank, requestProfileSuggestions, saveProfileField } from "@/app/profile-actions";
 import { AutoFieldFrame, AutoText, useAutosave } from "@/components/autosave";
 import { JobProgressPanel, PendingProgress } from "@/components/progress";
-import { Button, Card, inputClass, textareaClass, toast } from "@/components/ui";
+import { Button, Card, Switch, inputClass, textareaClass, toast } from "@/components/ui";
 import { JOB_STAGES } from "@/lib/job-stages";
 import { useJobRequest } from "@/lib/use-job-request";
 import type { SaveResult } from "@/lib/autosave";
@@ -153,6 +153,26 @@ function TriggerWords({ trigger, onChange, disabled }: { trigger: Trigger; onCha
   );
 }
 
+/** "Buyers only" for opportunities: a switch, saved at once. */
+function BuyerFitSwitch({ slug, initial, disabled }: { slug: string; initial: boolean; disabled: boolean }) {
+  const [on, setOn] = useState(initial);
+  const auto = useAutosave({ initial: String(initial), save: saver(slug, "requireBuyerFit") });
+  const id = useId();
+  return (
+    <AutoFieldFrame label={FIELD_LABEL.requireBuyerFit} htmlFor={id} hint="Off: any company in your buyers' industries can get one." state={auto.state} onRetry={() => void auto.retry()}>
+      <Switch
+        aria-label={FIELD_LABEL.requireBuyerFit}
+        checked={on}
+        disabled={disabled}
+        onCheckedChange={(v: boolean) => {
+          setOn(v);
+          void auto.commit(String(v));
+        }}
+      />
+    </AutoFieldFrame>
+  );
+}
+
 const list = (v: string[]) => v.join(", ");
 const lines = (v: string[]) => v.join("\n");
 
@@ -187,6 +207,9 @@ export function ProfileV2Editor({ slug, profile, readOnly }: { slug: string; pro
         </div>
         {text("icp.techUses", FIELD_LABEL["icp.techUses"], list(icp.techUses), { hint: "A fit when their site shows it: Shopify, HubSpot." })}
         {text("icp.techLacks", FIELD_LABEL["icp.techLacks"], list(icp.techLacks), { hint: "A need when their site doesn't: analytics, live chat." })}
+        <div className="sm:col-span-2">
+          <BuyerFitSwitch slug={slug} initial={profile.requireBuyerFit} disabled={readOnly} />
+        </div>
       </Section>
       <Section title="What you solve" subtitle="Pains in your customers' words; signals and tenders that name them rank first.">
         <div className="sm:col-span-2">{text("pains", FIELD_LABEL.pains, lines(profile.pains), { multiline: true, rows: 4, hint: "One per line: spreadsheets for routes, missed deliveries." })}</div>

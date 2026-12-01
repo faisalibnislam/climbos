@@ -201,6 +201,7 @@ as $$
   select case
     when field = 'oneLiner' then jsonb_typeof(v) = 'string' and char_length(v #>> '{}') <= 300
     when field = 'description' then jsonb_typeof(v) = 'string' and char_length(v #>> '{}') <= 4000
+    when field = 'requireBuyerFit' then jsonb_typeof(v) = 'boolean'
     when field in ('keywords', 'icp.industries', 'icp.sizes', 'icp.revenue', 'icp.regions', 'icp.countries', 'icp.models', 'icp.roles',
       'icp.techUses', 'icp.techLacks', 'pains', 'triggers', 'competitors', 'exclusions.industries', 'exclusions.companies',
       'exclusions.regions', 'exclusions.sizes', 'markets', 'languages') then

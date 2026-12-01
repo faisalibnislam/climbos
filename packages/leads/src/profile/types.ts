@@ -90,6 +90,11 @@ export type BusinessProfileV2 = {
   exclusions: Exclusions;
   markets: string[];
   languages: string[];
+  /**
+   * Opportunities only for companies in the buyers' countries or regions and sizes, not just their industry
+   * (unknown facts don't block). Off by default; the owner decides (HANDOFF next steps).
+   */
+  requireBuyerFit: boolean;
 };
 
 /** Every editable field, as the editor, the save function and the suggestions name it. */
@@ -115,6 +120,7 @@ export const PROFILE_FIELDS = [
   "exclusions.sizes",
   "markets",
   "languages",
+  "requireBuyerFit",
 ] as const;
 export type ProfileField = (typeof PROFILE_FIELDS)[number];
 export const isProfileField = (v: unknown): v is ProfileField => typeof v === "string" && (PROFILE_FIELDS as readonly string[]).includes(v);
@@ -145,6 +151,7 @@ export const FIELD_LABEL: Record<ProfileField | "offers", string> = {
   "exclusions.sizes": "Never suggest: sizes",
   markets: "Markets",
   languages: "Languages",
+  requireBuyerFit: "Opportunities only for buyers in your places and sizes",
   offers: "What you sell",
 };
 
@@ -164,6 +171,7 @@ export const EMPTY_PROFILE: BusinessProfileV2 = {
   exclusions: EMPTY_EXCLUSIONS,
   markets: [],
   languages: [],
+  requireBuyerFit: false,
 };
 
 const EMPLOYEE_IDS = new Set<string>(EMPLOYEE_BANDS.map((b) => b.id));
@@ -275,6 +283,7 @@ export function cleanProfile(v: unknown): BusinessProfileV2 {
     },
     markets: cleanList(p.markets),
     languages: cleanList(p.languages, 12),
+    requireBuyerFit: p.requireBuyerFit === true || p.requireBuyerFit === "true",
   };
 }
 
