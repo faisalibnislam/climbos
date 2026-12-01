@@ -35,6 +35,7 @@ import { createShellClient } from "./shell";
 import { LocalModelsService } from "./models/service";
 import { topicsRpc } from "./topics-rpc";
 import { modelsApi } from "./models/api";
+import { startAiRouter } from "./models/router-start";
 import { installSync, pendingCount } from "./sync/store";
 import { loadTeam, newDeviceId, newTeam, PairingCodes, saveTeam, type Team } from "./sync/team";
 import { LocalAuth } from "./local-supabase/auth";
@@ -744,6 +745,8 @@ async function start(): Promise<void> {
     query: (text, params) => pg!.db.query(text, params) as Promise<{ rows: Record<string, unknown>[] }>,
     log: (m) => process.stderr.write(`[models] ${m}\n`),
   });
+  // The AI router (stage 2b, "Local AI for every feature"): local models first, cloud AI held to the team's limits.
+  startAiRouter({ shell, models: localModels, dataDir: DATA_DIR, db: db.db, relay: () => localCompute?.budget ?? null, notify: shell.available ? (n) => shell.request("notify", n, 10_000).then(() => undefined) : undefined });
   const keys = localKeys();
   const localAuth = await startupStep("opening_sign_in", MINUTE, () => LocalAuth.open(db, join(DATA_DIR, "auth-key.json"), "climbos-local"));
   auth = localAuth;

@@ -54,7 +54,7 @@ type Status = {
   memoryPressure: "normal" | "warning" | "critical";
   onBattery: boolean;
   batteryPercent: number | null;
-  loaded: { kind: string }[];
+  loaded: { kind: string; key?: string }[];
 };
 
 export type Install = { name: string; received: number; total: number; startedAt: number; file: string; error?: string };
