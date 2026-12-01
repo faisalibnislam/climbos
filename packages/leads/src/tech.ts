@@ -1,4 +1,4 @@
-import { TECH_RULES, type TechRule } from "./tech-rules";
+import { TECH_RULES, TECH_VENDOR, type TechRule } from "./tech-rules";
 import type { Tech } from "./types";
 
 const MAX_HTML = 2_000_000;
@@ -30,13 +30,60 @@ function cookieNames(setCookie: string | undefined): string[] {
   return [...setCookie.matchAll(/(?:^|,\s*)([^=;,\s]+)=/g)].map((m) => m[1]!);
 }
 
+/** Where a rule matched (the evidence and how sure a match of that kind is), or null. */
+function matchEvidence(rule: TechRule, html: string, scripts: string[], meta: Map<string, string[]>, headers: Record<string, string>, cookies: string[]): { evidence: string; confidence: number } | null {
+  for (const re of rule.scripts ?? []) {
+    const s = scripts.find((x) => re.test(x));
+    if (s) return { evidence: `script ${s.slice(0, 200)}`, confidence: 0.9 };
+  }
+  for (const re of rule.html ?? []) {
+    const m = re.exec(html);
+    if (m) return { evidence: `page contains ${m[0].slice(0, 120)}`, confidence: 0.75 };
+  }
+  for (const [k, re] of Object.entries(rule.meta ?? {})) {
+    const v = meta.get(k)?.find((x) => re.test(x));
+    if (v !== undefined) return { evidence: `meta ${k}="${v.slice(0, 120)}"`, confidence: 0.9 };
+  }
+  for (const [k, re] of Object.entries(rule.headers ?? {})) {
+    if (headers[k] !== undefined && re.test(headers[k]!)) return { evidence: `header ${k}: ${headers[k]!.slice(0, 120)}`, confidence: 0.9 };
+  }
+  for (const re of rule.cookies ?? []) {
+    const c = cookies.find((x) => re.test(x));
+    if (c) return { evidence: `cookie ${c.slice(0, 80)}`, confidence: 0.85 };
+  }
+  return null;
+}
+
 function matches(rule: TechRule, html: string, scripts: string[], meta: Map<string, string[]>, headers: Record<string, string>, cookies: string[]): boolean {
-  if (rule.scripts?.some((re) => scripts.some((s) => re.test(s)))) return true;
-  if (rule.html?.some((re) => re.test(html))) return true;
-  if (rule.meta && Object.entries(rule.meta).some(([k, re]) => meta.get(k)?.some((v) => re.test(v)))) return true;
-  if (rule.headers && Object.entries(rule.headers).some(([k, re]) => headers[k] !== undefined && re.test(headers[k]!))) return true;
-  if (rule.cookies?.some((re) => cookies.some((c) => re.test(c)))) return true;
-  return false;
+  return matchEvidence(rule, html, scripts, meta, headers, cookies) !== null;
+}
+
+/** A detection with what it rests on: the matched script, markup, meta tag, header or cookie. */
+export type TechEvidence = Tech & { vendor: string | null; evidence: string; confidence: number };
+
+/** detectTech() with the evidence for each technology (implied ones say what implied them). */
+export function detectTechEvidence(html: string, headers: Record<string, string> = {}): TechEvidence[] {
+  const page = html.length > MAX_HTML ? html.slice(0, MAX_HTML) : html;
+  const lowerHeaders: Record<string, string> = {};
+  for (const [k, v] of Object.entries(headers)) lowerHeaders[k.toLowerCase()] = String(v);
+  const scripts = collectScripts(page);
+  const meta = collectMeta(page);
+  const cookies = cookieNames(lowerHeaders["set-cookie"]);
+  const found = new Map<string, TechEvidence>();
+  const byName = new Map(TECH_RULES.map((r) => [r.name, r]));
+  const add = (rule: TechRule, ev: { evidence: string; confidence: number }) => {
+    if (found.has(rule.name)) return;
+    found.set(rule.name, { name: rule.name, category: rule.category, vendor: TECH_VENDOR[rule.name] ?? null, ...ev });
+    for (const implied of rule.implies ?? []) {
+      const r = byName.get(implied);
+      if (r) add(r, { evidence: `implied by ${rule.name}`, confidence: Math.min(ev.confidence, 0.7) });
+    }
+  };
+  for (const rule of TECH_RULES) {
+    const ev = matchEvidence(rule, page, scripts, meta, lowerHeaders, cookies);
+    if (ev) add(rule, ev);
+  }
+  return [...found.values()];
 }
 
 /** Detects common small-business website technologies from a page's HTML and response headers. */

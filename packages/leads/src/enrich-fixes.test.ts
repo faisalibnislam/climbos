@@ -410,6 +410,8 @@ describe("one technology detector", () => {
   it("maps stored tech back to tools and tools to tech", () => {
     expect(toolsFromTech([{ name: "HubSpot", category: "CRM" }, { name: "WordPress", category: "CMS" }, { name: "Meta Pixel", category: "Analytics" }])).toEqual([
       { name: "HubSpot", group: "crm", source: "climbos" },
+      // Step 2: the website platform is a tracked group too (technology history).
+      { name: "WordPress", group: "cms", source: "climbos" },
       { name: "Meta Pixel", group: "ads", source: "climbos" },
     ]);
     expect(stackTech([], [{ name: "Calendly", group: "booking", source: "webappanalyzer" }])).toEqual([{ name: "Calendly", category: "Scheduling" }]);
