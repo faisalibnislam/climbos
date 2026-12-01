@@ -112,3 +112,20 @@ Several areas use these; ask before editing them in an area branch:
 - `next`: today's Next.js server.
 - `vite`: the bundle only. `dist-web/apps/web/server.js` is a small static server (`src/desktop/server/serve.mjs`) that the engine starts exactly as it starts Next.js (same path, `PORT`, `/api/health`), so the engine doesn't change. Pages that haven't moved show "This page hasn't moved to the desktop app yet" inside their layout.
 - `hybrid`: both. Moved pages (`routes.json`) come from the bundle; everything else (other pages, `/api`, `/auth`, actions) is proxied to Next.js's server, renamed `next-server.js` and started beside it. A link from a moved page to one that hasn't moved loads it as a full page, and back. This is the build to ship once areas start landing.
+
+## Appendix: AI in the window (`/__climbos/ai/*`)
+
+The window can't hold AI keys, so a desktop action gathers the feature's input with the signed-in person's own client (as the server action does) and the engine runs the model call, its checks and the accounting (key choice, credits, daily cap, refunds: the worker's ports around `runAiWith`, as the web's `runAi`). Engine: `apps/mac/src/engine/desktop-api/ai.ts` (one hook in `localApi`). Features, inputs and outputs: `apps/web/src/lib/ai-engine-features.ts`. Window helpers: `apps/web/src/lib/desktop-ai.ts`.
+
+```ts
+import { runAiInEngine, aiStatusFromEngine } from "@/lib/desktop-ai";
+const r = await runAiInEngine({ feature: "plan_howto", workspaceId: ws.id, target: item.id, input: { item, profile } });
+if (!r.ok) return { error: r.error };   // already in the owner's words
+refresh();                              // the page reads the saved run (latestRun) back
+```
+
+- `POST /__climbos/ai/run` `{ feature, workspaceId, target: string | null, input }` → `200 { ok: true, output, runId }` or `200 { ok: false, error }` (AI off, daily cap, failed-run cap, not enough credits, provider error or failed checks, with the refund wording of `failureMessage`). `400` bad request or unknown feature, `401` not signed in, `403` "Only owners and editors can use AI." (checked with `can_edit_workspace` as the caller before anything is charged).
+- `POST /__climbos/ai/status` `{ workspaceId }` → `200 { access: { kind: "own", provider, connectionId, last4, label } | { kind: "included", provider } | { kind: "off" }, usedToday, cap, balance }` (what `aiStatus` answers on the server; the engine can see which platform keys are active).
+- Features (`AiEngineFeatures`): `plan_explain { plan, profile }` → `{ summary, items }`; `plan_howto { item, profile }` → `{ steps }`; `insights_themes { themes, context }` → `{ text }`; `strategist_brief { brief, business, goal }` → `{ brief, points }`; `advisor_ask` / `advisor_refine` (`AdvisorInput`) → `{ answer }`; `playbook_plan { recipe, defaults, facts }` → `{ answer }` (the recipe's planner spec comes from `recipeFor(recipe)` in the engine). A new feature: add its types and its `call` (the server action's closure, unchanged) to `ai-engine-features.ts`, and its cost to `ai-features.ts` as on the web.
+- Already converted with it: `ai-actions.desktop.ts` (all four AiButton actions), `advisor-actions.desktop.ts` (Ask climbOS), `run-actions.desktop.ts` (`makeItHappen` only; the run screen's actions go in the same file).
+- `apps/web/src/lib/ai.desktop.ts` is the window's `@/lib/ai` (status from the engine, `runAi` refuses with a hint, `latestRun`, a synchronous sha256 `fingerprint`). **Needs one line in `vite.desktop.config.ts` SHIMS (shared file):** `"@/lib/ai": join(src, "lib/ai.desktop.ts")`. Until then pages that call `aiStatus` see only a workspace's own key, so AI buttons are hidden on a Mac with platform keys only.
