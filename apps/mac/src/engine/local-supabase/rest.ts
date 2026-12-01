@@ -507,7 +507,8 @@ async function handleInsert(tx: Tx, schema: SchemaCache, req: RestRequest, table
   const rows = bodyRows(req.body);
   if (rows.length === 0) return { status: 201, headers: {}, body: prefer(req.headers).get("return") === "representation" ? [] : null };
   const known = new Set(cols.map((c) => c.name));
-  const keys = req.query.get("columns")?.split(",") ?? [...new Set(rows.flatMap((r) => Object.keys(r)))];
+  // supabase-js quotes each name in ?columns= ("a","b") for multi-row inserts.
+  const keys = req.query.get("columns")?.split(",").map((c) => c.trim().replace(/^"(.*)"$/, "$1")) ?? [...new Set(rows.flatMap((r) => Object.keys(r)))];
   for (const k of keys) if (!known.has(k)) throw new RestError(400, "PGRST204", `Could not find the '${k}' column of '${table}' in the schema cache`);
   const list = keys.map(q).join(", ");
   const p = prefer(req.headers);
