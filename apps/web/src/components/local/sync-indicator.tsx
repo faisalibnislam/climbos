@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ago, syncLabel, type SyncState, type SyncTone } from "@/lib/local-sync-label";
+import { useVisiblePoll } from "@/lib/visible-poll";
 
 // The Mac app's sync status in the sidebar (docs/Plan.md 10.5): always
 // visible, written out in words, with a details panel and Retry. It asks the
-// app's engine (/__climbos/sync) every two seconds. Mac app only.
+// app's engine (/__climbos/sync) every two seconds while the window is
+// visible (not while it is minimised or hidden). Mac app only.
 
 /** The climbOS cloud relay's status, as the engine reports it. */
 export type CloudStatus = { ok: boolean; lastOk: number | null; error: string | null };
@@ -61,23 +63,17 @@ export function LocalSyncIndicator() {
   const [now, setNow] = useState(() => Date.now());
   const box = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    let alive = true;
-    const load = () =>
-      fetch("/__climbos/sync", { cache: "no-store" })
-        .then((r) => (r.ok ? (r.json() as Promise<SyncInfo>) : null))
-        .then((v) => alive && v && setInfo(v))
-        .catch(() => {});
-    void load();
-    const t = setInterval(() => {
-      setNow(Date.now());
-      void load();
-    }, 2000);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
-  }, []);
+  const last = useRef("");
+  useVisiblePoll(async () => {
+    setNow(Date.now());
+    const r = await fetch("/__climbos/sync", { cache: "no-store" }).catch(() => null);
+    if (!r?.ok) return;
+    const text = await r.text();
+    // Only a changed answer re-renders with new facts (the "· 5 s ago" text follows `now`).
+    if (text === last.current) return;
+    last.current = text;
+    setInfo(JSON.parse(text) as SyncInfo);
+  }, 2000);
 
   useEffect(() => {
     if (!open) return;

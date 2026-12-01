@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Button, Pill } from "@/components/ui";
+import { useVisiblePoll } from "@/lib/visible-poll";
 import { DOT, describeCloud, type SyncInfo } from "@/components/local/sync-indicator";
 
 // Admin › Devices in the Mac app: the climbOS cloud relay's status, the
@@ -28,15 +29,8 @@ export function DevicesPanel() {
     if (s?.ok) setRelay({ cloud: ((await s.json()) as SyncInfo).cloud, at: Date.now() });
   }, []);
 
-  useEffect(() => {
-    // First load right after mount (not synchronously in the effect), then every 3 s.
-    const first = setTimeout(() => void load(), 0);
-    const t = setInterval(() => void load(), 3000);
-    return () => {
-      clearTimeout(first);
-      clearInterval(t);
-    };
-  }, [load]);
+  // Every 3 s while the window is visible.
+  useVisiblePoll(load, 3000);
 
   const post = async (path: string, body: object, what: string) => {
     setBusy(what);

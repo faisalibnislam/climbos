@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 // Direct imports, not the @/components/ui barrel (see setting-fields.tsx).
 import { Button, Pill } from "@/components/ui";
+import { useVisiblePoll } from "@/lib/visible-poll";
 import { Switch } from "@/components/ui/choices";
 import { useConfirm } from "@/components/ui/confirm";
 import { ProgressBar } from "@/components/progress";
@@ -51,15 +52,8 @@ export function LocalModelsPanel() {
   }, []);
 
   const downloading = Boolean(view?.installing && !view.installing.error);
-  useEffect(() => {
-    const first = setTimeout(() => void load(), 0);
-    // Every second while downloading (the bar), else every 5 s.
-    const t = setInterval(() => void load(), downloading ? 1000 : 5000);
-    return () => {
-      clearTimeout(first);
-      clearInterval(t);
-    };
-  }, [load, downloading]);
+  // Every second while downloading (the bar), else every 5 s; only while the window is visible.
+  useVisiblePoll(load, downloading ? 1000 : 5000);
 
   const post = async (path: string, body: object, what: string) => {
     setBusy(what);
