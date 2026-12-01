@@ -7,6 +7,19 @@ import type { PGlite } from "@electric-sql/pglite";
 // through the shell is a synchronous request whose answer (a string, then bytes) is garbage once
 // copied into Postgres, so bytes read is the best measure of the window's short-lived memory.
 
+/** CLIMBOS_MEM_TRACE=park:<point> (checks only): start-up stops for good before that point (a start-up step's name,
+ * "migrations", "worker_tasks" or "jobs"), so the window's memory there can be read with footprint(1). */
+let parkPoint: string | null = null;
+export function setParkPoint(memTrace: string | null | undefined): boolean {
+  parkPoint = memTrace?.startsWith("park:") ? memTrace.slice(5) : null;
+  return parkPoint !== null;
+}
+export async function parkAt(point: string): Promise<void> {
+  if (parkPoint !== point) return;
+  console.log(`[mem] parked before ${point}`);
+  await new Promise<never>(() => {});
+}
+
 export type FsStats = { requests: number; readBytes: number; writeBytes: number; chunkHits: number };
 
 type Raw = (message: Uint8Array, options?: unknown) => Promise<unknown>;

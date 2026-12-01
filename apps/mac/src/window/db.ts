@@ -5,6 +5,7 @@ import { PG_SETTINGS, prepareLocalPg, type LocalPg } from "../engine/local-supab
 import type { LaunchProgress } from "../engine/protocol";
 import { ShellFilesBackend } from "./pg-files";
 import { ShellDirectFS, xhrTransport } from "./pg-direct";
+import { parkAt } from "./mem-trace";
 import { shell } from "./shell";
 
 // The workspace database in the background window: PGlite on its in-memory
@@ -14,6 +15,9 @@ import { shell } from "./shell";
 // database the Node engine made, it copies `<data>/pg` to
 // `<data>/pg-backups/before-window-<time>` first (with progress), and records
 // that in window-runtime.json.
+
+/** PGlite's first WebAssembly heap in the window (it grows as Postgres needs). */
+export const WINDOW_PG_INITIAL_MEMORY = 32 * 1024 * 1024;
 
 export type WindowDb = { pg: LocalPg; backend: ShellFilesBackend | null; adoptedFrom: string | null; fsStats: () => ShellDirectFS["stats"] | null };
 
@@ -59,8 +63,14 @@ export async function openWindowDb(setLaunch: (p: LaunchProgress) => void, pgFs:
   } else {
     fs = new ShellDirectFS(xhrTransport("pg"));
   }
-  const db = await PGlite.create({ fs, extensions: { pg_trgm }, startParams: [...PGlite.defaultStartParams, ...PG_SETTINGS] });
+  // PGlite's WebAssembly heap starts at 128 MB unless told otherwise. JavaScriptCore counts that whole buffer as live
+  // heap and runs a full collection only when the heap has doubled since the last one, so 128 MB of mostly untouched
+  // database memory let ~150 MB of the window's garbage pile up between collections (a heap snapshot at 30 s: 154 MB
+  // live, 128 MB of it this buffer). Starting small, the heap grows in place to what Postgres uses (shared_buffers
+  // 32 MB plus its caches, ~50-70 MB), and the collector runs that much sooner.
+  const db = await PGlite.create({ fs, extensions: { pg_trgm }, initialMemory: WINDOW_PG_INITIAL_MEMORY, startParams: [...PGlite.defaultStartParams, ...PG_SETTINGS] });
   console.log(`[db] files: ${pgFs}`);
+  await parkAt("migrations");
   const migrations = await shell.migrations();
   const sql = new Map(migrations.map((m) => [m.name, m.sql]));
   const pg = await prepareLocalPg(db, [...sql.keys()], (n) => sql.get(n)!, (done, total, name) => {

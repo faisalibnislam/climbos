@@ -32,7 +32,7 @@ import { setTeamBudget, teamCap } from "../../../worker/src/team-budget";
 import { setProcessEnv } from "@climbos/platform/globals";
 import { netCheck, useWindowNet } from "./platform-net";
 import { routeInternal } from "./node-globals";
-import { traceMemory } from "./mem-trace";
+import { traceMemory, parkAt, setParkPoint } from "./mem-trace";
 import { ENGINE_INTERNAL_URL } from "../engine/local-supabase/client";
 import { TASK_NEEDS } from "../engine/task-needs";
 
@@ -74,7 +74,7 @@ type LocalKeys = { secretKey: string; storageSecret: string; connectionsKey: str
 const log = (area: string) => (m: string) => console.log(`[${area}] ${m}`);
 const MINUTE = 60_000;
 /** A start-up step, timed and logged like the Node engine's (startup-steps.ts); a stuck step fails start-up with a message the launch screen shows. */
-const step = <T>(name: string, limitMs: number, run: () => Promise<T> | T) => startupStep(name, limitMs, run, (line) => console.log(line));
+const step = async <T>(name: string, limitMs: number, run: () => Promise<T> | T) => (await parkAt(name), startupStep(name, limitMs, run, (line) => console.log(line)));
 
 export async function startRuntime(config: BgConfig, events: { launch(p: LaunchProgress): void; sync(s: SyncState): void; user(u: LocalUser | null): void }): Promise<Runtime> {
   let launch: LaunchProgress = { step: "starting", detail: "Starting climbOS" };
@@ -83,11 +83,12 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     events.launch(p);
   };
 
+  const parking = setParkPoint(config.memTrace);
   // ------------------------------------------------------------ database and the local Supabase stand-in
   const { pg, fsStats } = await step("opening_database", 10 * MINUTE, () => openWindowDb(setLaunch, config.pgFs === "memfs" ? "memfs" : "direct"));
   // CLIMBOS_MEM_TRACE (checks only): where this window's memory goes (mem-trace.ts).
   let runningJobs: () => string[] = () => [];
-  if (config.memTrace) traceMemory(pg.db, fsStats, { running: () => runningJobs(), log: (line) => console.log(line) });
+  if (config.memTrace && !parking) traceMemory(pg.db, fsStats, { running: () => runningJobs(), log: (line) => console.log(line) });
   const db = pg.db;
   let schema = await step("loading_schema", 2 * MINUTE, () => loadSchema(db));
 
@@ -340,6 +341,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   // The page reader, the local models and DuckDB through the shell (step 4), built once on first use.
   let services: Promise<ShellServices> | null = null;
   const shellServices = () => (services ??= import("./services").then((m) => m.windowShellServices({ db, dataDir: config.dataDir, env: () => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {}, log: (line) => console.log(line) })));
+  await parkAt("worker_tasks");
   let native = await windowTasks(db, log("jobs"), { env: workerEnv(), worker: workerTasks, services: shellServices });
   if (workerTasks) setProcessEnv(workerEnv());
   const engineJobs = { tasks: new Set<string>(), run: null as null | ((name: string, payload: unknown, job: Record<string, unknown>, signal: AbortSignal) => Promise<void>) };
@@ -375,6 +377,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     await jobs.start();
     await jobs.add("sweep_job_requests", {}, { jobKey: "sweep_job_requests", queue: QUEUES.maintenance });
   };
+  await parkAt("jobs");
   if (config.jobs) await startJobs();
 
   // ------------------------------------------------------------ what the Node engine's /__climbos/ endpoints ask for

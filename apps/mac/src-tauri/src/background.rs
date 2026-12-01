@@ -98,6 +98,7 @@ pub fn install(app: &AppHandle, data: PathBuf) -> Result<(), String> {
         .build()
         .map_err(|e| format!("Couldn't open the background window: {e}"))?;
     keep_running(&window);
+    heap_snapshot_later(window.clone());
     open_data_check(app)?;
     Ok(())
 }
@@ -133,6 +134,86 @@ fn keep_running(window: &tauri::WebviewWindow) {
 
 #[cfg(not(target_os = "macos"))]
 fn keep_running(_window: &tauri::WebviewWindow) {}
+
+/// Checks only (`CLIMBOS_HEAP_SNAPSHOT=<file>`, `CLIMBOS_HEAP_SNAPSHOT_AT=<seconds>`, default 30): a JavaScriptCore heap
+/// snapshot of the background window, written to <file>. Nobody can open Web Inspector on a hidden window, so the shell
+/// connects WebKit's own inspector to it (`_inspector`, WebKit SPI, called only if this WebKit has it) and asks the
+/// inspector's page for `Heap.snapshot`, the same call Web Inspector's Memory timeline makes. Never on in normal use.
+#[cfg(target_os = "macos")]
+fn heap_snapshot_later(window: tauri::WebviewWindow) {
+    use block2::RcBlock;
+    use objc2::runtime::{AnyObject, Sel};
+    use objc2::{msg_send, sel};
+    use objc2_foundation::{NSError, NSString};
+    // SAFETY (callers): `o` is a live Objective-C object.
+    unsafe fn responds(o: *mut AnyObject, s: Sel) -> bool {
+        let r: bool = msg_send![o, respondsToSelector: s];
+        r
+    }
+    let Some(out) = std::env::var_os("CLIMBOS_HEAP_SNAPSHOT").map(PathBuf::from) else { return };
+    let at = std::env::var("CLIMBOS_HEAP_SNAPSHOT_AT").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(30);
+    const START: &str = "(() => { if (window.__climbosHeap) return \"started\"; window.__climbosHeap = { state: \"waiting\" }; const t = setInterval(async () => { const tg = window.WI && WI.mainTarget; if (!tg || !tg.HeapAgent) return; clearInterval(t); window.__climbosHeap.state = \"taking\"; try { const r = await tg.HeapAgent.snapshot(); window.__climbosHeap = { state: \"done\", data: r.snapshotData }; } catch (e) { window.__climbosHeap = { state: \"error\", data: String(e) }; } }, 200); return \"started\"; })()";
+    const POLL: &str = "(() => { const h = window.__climbosHeap; if (!h) return \"none\"; if (h.state === \"done\" || h.state === \"error\") { const d = h.data; window.__climbosHeap = { state: \"sent\" }; return h.state + \":\" + d; } return h.state; })()";
+    thread::spawn(move || {
+        thread::sleep(Duration::from_secs(at));
+        let (tx, rx) = mpsc::channel::<String>();
+        for round in 0..1200 {
+            let tx = tx.clone();
+            let _ = window.with_webview(move |webview| unsafe {
+                let wk = webview.inner() as *mut AnyObject;
+                if !responds(wk, sel!(_inspector)) {
+                    let _ = tx.send("error:this WebKit has no _inspector".into());
+                    return;
+                }
+                if round == 0 {
+                    let config: *mut AnyObject = msg_send![wk, configuration];
+                    let prefs: *mut AnyObject = msg_send![config, preferences];
+                    if responds(prefs, sel!(_setDeveloperExtrasEnabled:)) {
+                        let _: () = msg_send![prefs, _setDeveloperExtrasEnabled: true];
+                    }
+                }
+                let inspector: *mut AnyObject = msg_send![wk, _inspector];
+                if inspector.is_null() {
+                    let _ = tx.send("waiting".into());
+                    return;
+                }
+                if round == 0 {
+                    let _: () = msg_send![inspector, show];
+                }
+                if !responds(inspector, sel!(inspectorWebView)) {
+                    let _ = tx.send("error:this WebKit has no inspectorWebView".into());
+                    return;
+                }
+                let iv: *mut AnyObject = msg_send![inspector, inspectorWebView];
+                if iv.is_null() {
+                    let _ = tx.send("waiting".into());
+                    return;
+                }
+                let script = NSString::from_str(if round % 2 == 1 { START } else { POLL });
+                let done = RcBlock::new(move |result: *mut AnyObject, _error: *mut NSError| {
+                    let text = if result.is_null() { "null".to_string() } else { let s: &NSString = &*(result as *const NSString); s.to_string() };
+                    let _ = tx.send(text);
+                });
+                let _: () = msg_send![iv, evaluateJavaScript: &*script, completionHandler: &*done];
+            });
+            let answer = rx.recv_timeout(Duration::from_secs(120)).unwrap_or_else(|_| "waiting".into());
+            if let Some(data) = answer.strip_prefix("done:") {
+                let _ = fs::write(&out, data);
+                eprintln!("[heap] snapshot of the background window ({} bytes) written to {}", data.len(), out.display());
+                return;
+            }
+            if let Some(e) = answer.strip_prefix("error:") {
+                eprintln!("[heap] snapshot failed: {e}");
+                return;
+            }
+            thread::sleep(Duration::from_millis(250));
+        }
+        eprintln!("[heap] gave up waiting for the inspector");
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn heap_snapshot_later(_window: tauri::WebviewWindow) {}
 
 /// With `CLIMBOS_DATA_API_CHECK=1` (window mode, development and launch checks): a hidden page that calls the
 /// in-window data API the way stage 4's pages will (`data-check.html`, src/window/data-check.ts) and reports.
