@@ -1,5 +1,5 @@
 import { cpus, totalmem } from "node:os";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, statfsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { dirHost, type DirHost } from "./host";
@@ -110,6 +110,71 @@ export function everydayLimitFor(people: number, heavy: string): string {
   return parseBytes(want) > parseBytes(heavy) ? heavy : want;
 }
 
+/** The most DuckDB may spill (max_temp_directory_size), however much disk is free. */
+export const MAX_TEMP_CAP = 64e9;
+
+/**
+ * The spill limit, in bytes, for a database opening now: half the free disk where it spills, at most MAX_TEMP_CAP
+ * (and at least 256 MB), so a runaway query can never fill the disk (DuckDB's own default is 90% of the free disk,
+ * and one such query once wrote 50 GB). DuckDB gets it as max_temp_directory_size, and openDuck() holds the spill
+ * folder to it as well. CLIMBOS_DUCK_MAX_TEMP overrides it (tests, benches).
+ */
+export function maxTempFor(dir: string, free = freeBytes(dir)): number {
+  const env = process.env.CLIMBOS_DUCK_MAX_TEMP;
+  if (env && parseBytes(env) > 0) return parseBytes(env);
+  return Math.max(256e6, Math.min(MAX_TEMP_CAP, Math.floor(free / 2)));
+}
+
+function freeBytes(dir: string): number {
+  try {
+    const s = statfsSync(dir);
+    return Number(s.bavail) * Number(s.bsize);
+  } catch {
+    return MAX_TEMP_CAP * 2;
+  }
+}
+
+/** What the files under `dir` take on disk (allocated blocks, so sparse files count only what they hold). */
+export function diskUsed(dir: string): number {
+  let n = 0;
+  let names: string[];
+  try {
+    names = readdirSync(dir, { recursive: true }) as string[];
+  } catch {
+    return 0;
+  }
+  for (const name of names) {
+    try {
+      const st = statSync(join(dir, name));
+      if (st.isFile()) n += st.blocks * 512;
+    } catch {
+      // Removed while counting.
+    }
+  }
+  return n;
+}
+
+const gb = (b: number) => `${(b / 1e9).toFixed(b < 1e10 ? 1 : 0)} GB`;
+
+/**
+ * DuckDB's resource errors in plain words, for the job's error and the log. Out of memory keeps "Out of memory" at the
+ * start (callers retry on it). `spillLimit` is set when climbOS stopped the statement because its temporary files
+ * passed the limit. Anything else comes back as it was.
+ */
+export function plainDuckError(e: unknown, memoryCap: string, spillLimit: number | null): Error {
+  const msg = e instanceof Error ? e.message : String(e);
+  const first = msg.split("\n")[0]!;
+  if (spillLimit !== null && /interrupt/i.test(msg))
+    return new Error(
+      `Not enough disk space: this step needed more than ${gb(spillLimit)} of temporary files, the most the Directory may use on this Mac (half the free disk, at most ${gb(MAX_TEMP_CAP)}), so climbOS stopped it and deleted them.`,
+    );
+  if (/max_temp_directory_size|could not (?:write|offload).*temp|No space left on device/i.test(msg))
+    return new Error(`Not enough disk space for temporary files: this step stopped and its temporary files were deleted. (${first})`);
+  if (/^Out of Memory Error/i.test(msg))
+    return new Error(`Out of memory: this step needed more than the Directory's memory cap (${memoryCap.replace(/(\d)([KMGT]i?B)$/i, "$1 $2")}) and stopped. (${first})`);
+  return e instanceof Error ? e : new Error(msg);
+}
+
 type Progress = { percentage: number; rows_processed: number; total_rows_to_process: number } | null;
 type ReadResult = { names: string[]; types: DuckDBType[]; rows: unknown[][] };
 
@@ -141,6 +206,28 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; ev
   let heavyJobs = 0;
   let recycleWanted = false;
   let spill = "";
+  // DuckDB's max_temp_directory_size alone doesn't hold the folder to its size (measured: 46 GB of spill files under
+  // a 5 GB limit, DuckDB 1.5.6), so every second while a statement runs the folder is measured, and past the limit
+  // every running statement is interrupted and the process restarted (which deletes the folder) once they end.
+  let spillLimit = 0;
+  let spillHit: number | null = null;
+  const running = new Set<string>();
+  let watching: ReturnType<typeof setInterval> | null = null;
+  const watchSpill = () => {
+    if (watching) return;
+    watching = setInterval(() => {
+      if (!running.size) {
+        clearInterval(watching!);
+        watching = null;
+        return;
+      }
+      if (spillHit !== null || diskUsed(spill) <= spillLimit) return;
+      spillHit = spillLimit;
+      recycleWanted = true;
+      for (const conn of running) void call("interrupt", { conn }).catch(() => {});
+    }, 1000);
+    watching.unref?.();
+  };
   const cap = () => (heavyJobs > 0 ? memoryLimit : everydayLimit);
   const call = <T = unknown>(op: string, params: Record<string, unknown> = {}) => host.request<T>(`duck.${op}`, { db: id, ...params });
 
@@ -151,7 +238,9 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; ev
       // A spill folder of its own each time it opens (an old one finishing must not remove the new one's spill files).
       spill = join(opts.tempDir, `p${++generation}-${process.pid}`);
       mkdirSync(spill, { recursive: true });
-      await call("open", { config: { ...config, memory_limit: cap(), temp_directory: spill } });
+      spillLimit = maxTempFor(spill);
+      spillHit = null;
+      await call("open", { config: { ...config, memory_limit: cap(), temp_directory: spill, max_temp_directory_size: `${Math.floor(spillLimit / 1e6)}MB` } });
       const c = `${id}:setup-${++seq}`;
       await call("connect", { conn: c });
       try {
@@ -220,14 +309,29 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; ev
       queue = next.catch(() => {});
       return next;
     };
+    // A statement: watched for spill while it runs, DuckDB's resource errors put plainly.
+    const statement = <T>(op: string, sql: string, params: unknown) =>
+      inTurn(async () => {
+        running.add(conn);
+        watchSpill();
+        try {
+          return await call<T>(op, { conn, sql, params: params ?? null });
+        } catch (e) {
+          throw plainDuckError(e, cap(), spillHit);
+        } finally {
+          running.delete(conn);
+          // Once the stopped statements have all ended, later ones are on their own again (the process restarts when idle).
+          if (!running.size) spillHit = null;
+        }
+      });
     const proxy: DuckDBConnection = {
       id: conn,
       db: id,
       run: async (sql, params) => {
-        await inTurn(() => call("run", { conn, sql, params: params ?? null }));
+        await statement("run", sql, params);
       },
       runAndReadAll: async (sql, params) => {
-        const got = await inTurn(() => call<ReadResult>("read", { conn, sql, params: params ?? null }));
+        const got = await statement<ReadResult>("read", sql, params);
         let objects: Record<string, unknown>[] | null = null;
         return {
           getRowObjectsJS: () => (objects ??= got.rows.map((r) => Object.fromEntries(got.names.map((n, i) => [n, r[i]])))),
