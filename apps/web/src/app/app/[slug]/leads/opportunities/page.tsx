@@ -11,7 +11,8 @@ import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
 import { StatusPill } from "../intel/badges";
-import { FiltersPopover, LinkMenu, MoreGlyph, UrlSearch } from "../toolbar";
+import { FiltersPopover, LinkMenu, MoreGlyph } from "../toolbar";
+import { SmartUrlSearch } from "../smart-url-search";
 import { OpportunitiesEmpty } from "./empty";
 import {
   OPP_FILTER_KEYS,
@@ -149,7 +150,6 @@ async function OpportunitiesContent({ params, searchParams }: { params: Params; 
     { label: "Offers (Business profile)", href: `/app/${slug}/settings/business#offers` },
     { label: "Scoring settings", href: `/app/${slug}/leads/settings` },
   ];
-  const keepForSearch = pairsOf(sp, ["q"]);
   const keepForFilters: [string, string][] = [
     ["q", filters.q ?? ""],
     ["sort", param(sp, "sort")],
@@ -166,7 +166,7 @@ async function OpportunitiesContent({ params, searchParams }: { params: Params; 
     <PageBody>
       <div className="flex flex-col gap-3">
         <DataTableToolbar
-          search={<UrlSearch q={filters.q ?? ""} keep={keepForSearch} placeholder="Search opportunities" label="Search opportunities by company or problem" />}
+          search={<SmartUrlSearch ws={ws.id} page="opportunities" placeholder="Try “saved, score above 70”" label="Search opportunities in plain language, or by company or problem" />}
           filters={
             <FiltersPopover count={filterCount} keep={keepForFilters}>
               <Field label="Status">

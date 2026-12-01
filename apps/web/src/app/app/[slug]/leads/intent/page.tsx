@@ -15,7 +15,8 @@ import { BandBadge, TrendBadge } from "../intel/badges";
 import { INTEL_PAGE, day, pageLinks, pageOf, topicOptions, type TopicRow } from "../intel/list-params";
 import { PageNav } from "../intel/page-nav";
 import { RefreshIntelButton } from "../intel/refresh-button";
-import { FiltersPopover, LinkMenu, UrlSearch } from "../toolbar";
+import { FiltersPopover, LinkMenu } from "../toolbar";
+import { SmartUrlSearch } from "../smart-url-search";
 import { WebsiteIntentPanel } from "./website-activity";
 
 // Leads › Intent: companies by buying intent in what the team sells, with
@@ -94,8 +95,6 @@ async function IntentContent({ params, searchParams }: { params: Params; searchP
   const canEdit = ws.role !== "viewer";
   const filtered = Object.keys(filters).length > 0;
 
-  const keep = (drop: string[]): [string, string][] =>
-    Object.entries(sp).flatMap(([k, v]) => (k === "page" || drop.includes(k) || v === undefined ? [] : (Array.isArray(v) ? v : [v]).map((x) => [k, x] as [string, string])));
   const keepForFilters: [string, string][] = [
     ["q", filters.q ?? ""],
     ["sort", param(sp, "sort")],
@@ -168,7 +167,7 @@ async function IntentContent({ params, searchParams }: { params: Params; searchP
     <PageBody>
       <div className="flex flex-col gap-3">
         <DataTableToolbar
-          search={<UrlSearch q={filters.q ?? ""} keep={keep(["q"])} placeholder="Search companies" label="Search companies by name" />}
+          search={<SmartUrlSearch ws={ws.id} page="intent" vocab={{ topics: topics.map((t) => ({ id: t.id, name: t.name })) }} placeholder="Try “high intent, rising, payments”" label="Search intent in plain language, or companies by name" />}
           filters={
             <FiltersPopover count={filterCount} keep={keepForFilters}>
               <Field label="Band">

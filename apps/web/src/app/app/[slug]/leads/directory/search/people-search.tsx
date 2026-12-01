@@ -9,7 +9,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
 import { Banner, Button, DropdownMenu, EmptyState, MenuItem, MenuLink, MenuSeparator, toast, useConfirm } from "@/components/ui";
 import { ChevronDown } from "@/components/ui/glyphs";
-import { buttonClass, inputClass } from "@/components/ui/styles";
+import { buttonClass } from "@/components/ui/styles";
 import { IconSearch } from "@/components/icons";
 import {
   ADD_BATCH,
@@ -44,6 +44,8 @@ import { CountBadge, Sheet, ValueChip, WaitProgress } from "./parts";
 import { PersonSheet } from "./person-sheet";
 import { ResultsSkeleton, ResultsTable } from "./results-table";
 import { SavedSearches } from "./saved-searches";
+import { FindSmartBar } from "./smart-bar";
+import { rulesOnly, type SmartClient } from "@/lib/smart-search";
 
 export type PeopleSearchProps = {
   ws: string;
@@ -61,6 +63,8 @@ export type PeopleSearchProps = {
   JobView?: ComponentType<JobViewProps>;
   pageSize?: number;
   debounceMs?: number;
+  /** Smart search's engine (the Mac app); the rules alone without it. */
+  smart?: SmartClient;
 };
 
 type Loaded = { key: string; data: SearchResponse | null; people: DirectoryPerson[]; nextCursor: string | null; error: string | null };
@@ -88,7 +92,7 @@ function searchStages(f: DirectorySearchFilters): string[] {
   ];
 }
 
-export function PeopleSearch({ ws, slug, canEdit, client, lists, remaining, query, onQueryChange, JobView = LiveJob, pageSize = 25, debounceMs = 300 }: PeopleSearchProps) {
+export function PeopleSearch({ ws, slug, canEdit, client, lists, remaining, query, onQueryChange, JobView = LiveJob, pageSize = 25, debounceMs = 300, smart = rulesOnly }: PeopleSearchProps) {
   const confirm = useConfirm();
 
   // ---- Filters: edited here, then written to the URL after a pause ----
@@ -361,31 +365,13 @@ export function PeopleSearch({ ws, slug, canEdit, client, lists, remaining, quer
 
   return (
     <div className="flex min-w-0 flex-col gap-4 p-gutter">
-      {/* Keywords, saved searches and, on narrow screens, the filters button */}
-      <div className="flex flex-wrap items-center gap-2">
-        <form
-          role="search"
-          className="relative min-w-0 flex-1 basis-64"
-          onSubmit={(e) => {
-            e.preventDefault();
-            commit(filters);
-          }}
-        >
-          <IconSearch className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-3" />
-          <input
-            aria-label="Search people by name, job title or company"
-            placeholder="Search names, job titles or companies"
-            value={filters.keywords ?? ""}
-            maxLength={200}
-            onChange={(e) => setFilters({ ...filters, keywords: e.target.value })}
-            className={`${inputClass} pl-8`}
-          />
-        </form>
+      {/* The plain-language search (smart-bar.tsx), saved searches and, on narrow screens, the filters button */}
+      <FindSmartBar ws={ws} filters={filters} onFilters={setFilters} onCommit={commit} smart={smart}>
         <Button type="button" variant="secondary" className="lg:hidden" onClick={() => setFiltersOpen(true)}>
           Filters {active ? <CountBadge label={`${active} active`}>{active}</CountBadge> : null}
         </Button>
         <SavedSearches ws={ws} client={client} canEdit={canEdit} filters={filters} onOpenSearch={(s) => commit({ ...s.filters })} />
-      </div>
+      </FindSmartBar>
 
       {/* Active filters as removable tags when the panel is folded away */}
       {active ? (

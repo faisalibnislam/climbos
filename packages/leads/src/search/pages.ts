@@ -192,7 +192,8 @@ export function applyToDirectory(filters: DirectoryFilters, next: { text: string
   const keywords = next.keywords.trim();
   if (keywords) f.keywords = keywords;
   else delete f.keywords;
-  if (next.text.trim()) f.smart = { text: next.text.trim().slice(0, 300), chips: next.chips.map(storeChip) };
+  // Only worth keeping when it read something: plain keywords are just the keywords.
+  if (next.text.trim() && (next.chips.length || keywords !== next.text.trim().replace(/\s+/g, " "))) f.smart = { text: next.text.trim().slice(0, 300), chips: next.chips.map(storeChip) };
   else delete f.smart;
   return tidy(f);
 }
@@ -231,6 +232,7 @@ export function chipWords(text: string, c: Chip): string {
   return words.join(" ").trim();
 }
 
+const CONTACT_LEVEL: Record<string, string> = { owner: "owner", founder: "owner", c_suite: "director", partner: "director", vp: "director", head: "director", director: "director", manager: "manager" };
 const COMPANY_INTENT: Record<string, string> = { very_high: "hot", high: "hot", medium: "warm", low: "cold", very_low: "cold" };
 
 /** A reading as this page's URL parameters (only the ones it set; the caller keeps the rest). */
@@ -289,7 +291,8 @@ export function toParams(page: Exclude<PageId, "find">, text: string, chips: Chi
         out.roles = c.values.slice(0, 60).join("|");
         break;
       case "people:seniority":
-        out.seniority = [...new Set([...(out.seniority?.split(",") ?? []), ...c.values])].join(",");
+        // A contact keeps a coarse level (owner, director, manager, staff).
+        out.seniority = [...new Set([...(out.seniority?.split(",") ?? []), ...c.values.map((v) => CONTACT_LEVEL[v] ?? "staff")])].join(",");
         break;
       case "signals:signal_kind":
         out.kind = one(c);
@@ -352,4 +355,10 @@ export function applyToParams(page: Exclude<PageId, "find">, current: URLSearchP
   if (keys.length) next.set("sk", keys.join(","));
   else next.delete("sk");
   return next;
+}
+
+/** Whether a saved chip is still in force (the filter panel may have taken its values off since). */
+export function inDirectory(filters: DirectoryFilters, chip: StoredChip): boolean {
+  const strip = (f: DirectoryFilters) => JSON.stringify({ ...f, smart: undefined });
+  return strip(removeFromDirectory(filters, chip)) !== strip(filters);
 }
