@@ -36,7 +36,7 @@ export async function loadSamGovKey(q: Queryable, env: NodeJS.ProcessEnv = proce
   return (await platformSecret(q, "sam_gov", env)) ?? (env.SAM_GOV_API_KEY?.trim() || null);
 }
 
-export type SourceRunRecord = { source: string; ok: boolean; error?: string | null; cursor?: Record<string, unknown>; usage?: Partial<SourceUsage> & { items?: number; kept?: number } };
+export type SourceRunRecord = { source: string; ok: boolean; error?: string | null; cursor?: Record<string, unknown>; usage?: Partial<SourceUsage> & { items?: number; kept?: number; truncated?: boolean; total?: number | null } };
 
 /** Where a source left off last time. */
 export async function sourceCursor(q: Queryable, source: string): Promise<Record<string, unknown>> {

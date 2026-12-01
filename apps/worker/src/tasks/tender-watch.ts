@@ -186,10 +186,12 @@ export function makeTenderWatch(deps: TenderWatchDeps) {
                 ? await readFindATender(client, { fromIso, maxPages: TENDER_PAGES.find_a_tender })
                 : await readContractsFinder(client, { fromIso });
         const stored = await storeMatches(deps.db, read.tenders, workspaces, ctx);
-        // A run that stopped at its page limit carries on from where the notices it read end, not from now.
-        const full = read.pages >= TENDER_PAGES[source] && "total" in read && typeof read.total === "number" && read.tenders.length < read.total;
-        const since = full ? (read.tenders.map((t) => t.publishedAt).filter((d): d is string => !!d).sort().at(-1) ?? fromIso) : started;
-        await deps.db.asService((q) => recordSourceRun(q, { source, ok: true, cursor: { since }, usage: { ...client.usage(), items: read.tenders.length, kept: stored.kept } }));
+        // Stopping at the page limit leaves the rest of that window unread: it is recorded (usage.truncated), and
+        // the limits are set well above a normal day's volume.
+        const total = "total" in read && typeof read.total === "number" ? read.total : null;
+        const truncated = total !== null && read.tenders.length < total;
+        await deps.db.asService((q) => recordSourceRun(q, { source, ok: true, cursor: { since: started }, usage: { ...client.usage(), items: read.tenders.length, kept: stored.kept, ...(truncated ? { truncated: true, total } : {}) } }));
+        if (truncated) ctx.log.warn("tender watch: page limit reached", { source, read: read.tenders.length, total });
         totals[source] = { read: read.tenders.length, ...stored };
       } catch (e) {
         const message = e instanceof Error ? e.message : "failed";
