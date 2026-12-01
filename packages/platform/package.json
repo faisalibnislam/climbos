@@ -33,6 +33,11 @@
       "types": "./src/tls.node.ts",
       "node": "./src/tls.node.ts",
       "default": "./src/tls.ts"
+    },
+    "./mail": {
+      "types": "./src/mail.node.ts",
+      "node": "./src/mail.node.ts",
+      "default": "./src/mail.ts"
     }
   },
   "scripts": {
@@ -42,6 +47,10 @@
     "@noble/ciphers": "2.4.0",
     "@noble/hashes": "2.4.0",
     "fflate": "0.8.3",
+    "imapflow": "2.12.2",
+    "mailparser": "3.15.0",
+    "nodemailer": "10.6.1",
+    "postal-mime": "4.2.1",
     "undici": "7.30.2"
   },
   "devDependencies": {

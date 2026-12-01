@@ -28,6 +28,9 @@ const base64 = (s: string) => {
 };
 
 export const windowNet: NetBackend = {
+  // SMTP and IMAP for the outreach engine (src-tauri/src/mail.rs); errors stay JSON for @climbos/platform/mail.
+  mailSmtp: (request) => invoke("mail_smtp", { request }),
+  mailImap: (request) => invoke("mail_imap", { request }),
   async tlsPeer(host, port, timeoutMs) {
     try {
       return await invoke<PeerCertificateResult>("net_tls_peer", { host, port, timeoutMs });

@@ -363,9 +363,12 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   const jobLog = createLog({ level: "info", write: (line) => console.log(`[jobs] ${line}`) });
   const sites = siteIntent({ db: windowDatabase(db), relay: new HttpSiteRelay(() => team, relayUrl, netFetch), log: jobLog, pulls: () => holdsLease, relayUrl });
   const links = outreachLinks({ db: windowDatabase(db), log: jobLog, team: () => team, relayUrl, fetchImpl: netFetch });
+  // The links outreach email carries; worked out now and again every few minutes (the pull refreshes them too).
+  void links.refresh().catch(() => null);
+  const linksTimer = setInterval(() => void links.refresh().catch(() => null), 5 * 60_000);
   const ownTasks = (): Record<string, Task> => ({ ...(sites.tasks as Record<string, Task>), ...(links.tasks as Record<string, Task>) });
   await parkAt("worker_tasks");
-  let native = { ...(await windowTasks(db, log("jobs"), { env: workerEnv(), worker: workerTasks, services: shellServices })), ...ownTasks() };
+  let native = { ...(await windowTasks(db, log("jobs"), { env: workerEnv(), worker: workerTasks, services: shellServices, unsubscribeLinks: links.links })), ...ownTasks() };
   if (workerTasks) setProcessEnv(workerEnv());
   const engineJobs = { tasks: new Set<string>(), run: null as null | ((name: string, payload: unknown, job: Record<string, unknown>, signal: AbortSignal) => Promise<void>) };
   const tasks = new Proxy({} as Record<string, Task>, {
@@ -497,7 +500,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
       if (env) {
         // The engine's worker settings (APP_URL, provider keys…): the window's tasks are rebuilt with the same.
         const merged = { ...env, ...workerEnv() };
-        native = { ...(await windowTasks(db, log("jobs"), { env: merged, worker: workerTasks, services: shellServices })), ...ownTasks() };
+        native = { ...(await windowTasks(db, log("jobs"), { env: merged, worker: workerTasks, services: shellServices, unsubscribeLinks: links.links })), ...ownTasks() };
         if (workerTasks) setProcessEnv(merged);
       }
       const here = Object.keys(native).sort();
@@ -517,6 +520,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     async stop() {
       stopped = true;
       clearInterval(budgetRetry);
+      clearInterval(linksTimer);
       setTeamBudget(null);
       stopAnalyzer();
       clearInterval(syncTimer);

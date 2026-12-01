@@ -38,6 +38,7 @@ mod background;
 mod compute;
 mod datalock;
 mod mdns;
+mod mail;
 mod net;
 mod net_tls;
 /// Local AI models for enrichment (stage 2b); public for the models CLI (src/bin/climbos-models.rs).
@@ -566,6 +567,8 @@ pub fn run() {
             net::net_dns,
             net::net_fetch_pinned,
             net_tls::net_tls_peer,
+            mail::mail_smtp,
+            mail::mail_imap,
             // The page reader, the local models and DuckDB for the window's tasks (background.rs bg_shell, stage 5).
             background::bg_shell,
         ])

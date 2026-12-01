@@ -1,9 +1,8 @@
-// Building and reading email: nodemailer's MailComposer (MIT-0) writes the
-// MIME we send, mailparser (MIT) reads what arrives.
+// Building and reading email through @climbos/platform/mail: nodemailer's MailComposer (MIT-0) and mailparser (MIT)
+// in Node; postal-mime and a small writer in the Mac app's background window.
 
 import { randomUUID } from "@climbos/platform/crypto";
-import { simpleParser, type AddressObject, type ParsedMail } from "mailparser";
-import MailComposer from "nodemailer/lib/mail-composer/index";
+import { composeMail, parseMail } from "@climbos/platform/mail";
 
 export type Outgoing = {
   fromName: string;
@@ -39,7 +38,7 @@ export async function buildMime(m: Outgoing): Promise<Buffer> {
     headers["List-Unsubscribe"] = `<${m.unsubscribeUrl}>`;
     headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click";
   }
-  const composer = new MailComposer({
+  const raw = await composeMail({
     from: { name: m.fromName.replace(/[\r\n]+/g, " ").slice(0, 160), address: m.fromAddress },
     to: m.to,
     subject: m.subject.replace(/[\r\n]+/g, " "),
@@ -50,10 +49,8 @@ export async function buildMime(m: Outgoing): Promise<Buffer> {
     ...(m.references?.length ? { references: m.references } : {}),
     date: m.date ?? new Date(),
     headers,
-    // No X-Mailer: the email looks like it came from the person's own mailbox.
-    xMailer: false,
   });
-  return composer.compile().build();
+  return Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength);
 }
 
 export type Inbound = {
@@ -82,35 +79,34 @@ export function parseFeedbackReport(text: string): { type: string; recipient: st
   return { type: (field("Feedback-Type") ?? "abuse").toLowerCase().slice(0, 40), recipient: rcpt ? rcpt.replace(/^rfc822;\s*/i, "").replace(/[<>]/g, "").toLowerCase().slice(0, 320) : null };
 }
 
-const first = (a: AddressObject | AddressObject[] | undefined) => (Array.isArray(a) ? a[0] : a)?.value?.[0];
-const all = (a: AddressObject | AddressObject[] | undefined) => (Array.isArray(a) ? a : a ? [a] : []).flatMap((x) => x.value.map((v) => (v.address ?? "").toLowerCase())).filter(Boolean);
+const td = new TextDecoder();
 
 /** Reads one raw message. Attachments are not kept, except a bounce's report part. */
 export async function parseMime(raw: Buffer): Promise<Inbound> {
-  const p: ParsedMail = await simpleParser(raw, { skipHtmlToText: false, skipTextToHtml: true, skipImageLinks: true, maxHtmlLengthToParse: 2_000_000 });
-  const headers: Record<string, string> = {};
-  for (const [k, v] of p.headers) headers[k] = typeof v === "string" ? v : Array.isArray(v) ? v.join(", ") : typeof v === "object" && v && "value" in (v as object) ? String((v as { value: unknown }).value) : String(v);
-  const refs = Array.isArray(p.references) ? p.references : p.references ? [p.references] : [];
+  const p = await parseMail(raw, { htmlToText: true });
+  const headers = p.headers;
+  const refs = p.references;
   let deliveryStatus: string | null = null;
   let returnedMessageId: string | null = null;
   let feedback: Inbound["feedback"] = null;
   for (const a of p.attachments ?? []) {
     const type = a.contentType.toLowerCase();
-    if (type === "message/feedback-report") feedback = parseFeedbackReport(a.content.toString("utf8").slice(0, 20_000));
-    if (type === "message/delivery-status" || type === "message/global-delivery-status") deliveryStatus = a.content.toString("utf8").slice(0, 20_000);
+    const text = (n: number) => td.decode(a.content.subarray(0, n));
+    if (type === "message/feedback-report") feedback = parseFeedbackReport(text(20_000));
+    if (type === "message/delivery-status" || type === "message/global-delivery-status") deliveryStatus = text(20_000);
     if (type === "message/rfc822" || type === "text/rfc822-headers" || type === "message/rfc822-headers") {
-      const m = /^Message-ID:\s*(<[^>]+>)/im.exec(a.content.toString("utf8").slice(0, 50_000));
+      const m = /^Message-ID:\s*(<[^>]+>)/im.exec(text(50_000));
       if (m) returnedMessageId = m[1]!;
     }
   }
-  const sender = first(p.from);
+  const sender = p.from;
   return {
     rfcMessageId: p.messageId ?? null,
     inReplyTo: p.inReplyTo ?? null,
     references: refs,
     from: (sender?.address ?? "").toLowerCase(),
     fromName: sender?.name || null,
-    to: all(p.to),
+    to: p.to.map((a) => a.address.toLowerCase()).filter(Boolean),
     subject: p.subject ?? "",
     text: (p.text ?? "").slice(0, 100_000),
     date: p.date ?? null,

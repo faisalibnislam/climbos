@@ -4,6 +4,8 @@ import { readConfig } from "../../../worker/src/config";
 import type { Database } from "../../../worker/src/db";
 import { makeRunDue } from "../../../worker/src/journeys";
 import { buildCoreHandlers } from "../../../worker/src/tasks/handlers";
+import { makeOutreachTasks, outreachDepsFromEnv } from "../../../worker/src/tasks/outreach";
+import type { PublicLinks } from "../../../worker/src/outreach/deps";
 import { makeFindBusinesses } from "../../../worker/src/lead-find";
 import { enrichDepsFromEnv, knownWebsite, type EnrichEnvOptions } from "../../../worker/src/tasks/enrich-company";
 import { intentWatchDepsFromEnv, type IntentWatchDeps } from "../../../worker/src/tasks/intent-watch";
@@ -17,7 +19,7 @@ import { asTask, windowLog } from "./task-wrap";
 // (docs/mac-architecture-plan.md stage 5, step 3): every kind task-needs.ts places in
 // the window, built from the same code the Fly worker and the 1.1 engine run, with the
 // @climbos/platform shims for Node's crypto, zlib and DNS and the shell's HTTP plugin
-// for outside requests. The other kinds still run in the engine (its `job.run`), with
+// for outside requests, and the outreach engine with @climbos/platform/mail. The other kinds still run in the engine (its `job.run`), with
 // the reason next to each in task-needs.ts.
 
 export type WorkerEnv = Record<string, string | undefined>;
@@ -41,7 +43,7 @@ export type ShellServices = {
  * The window's share of the worker's task list. `env` is what the engine's worker reads
  * (settings, keys, APP_URL); deps that read it are built here, so call again when it changes.
  */
-export function windowWorkerTasks(db: Database, env: WorkerEnv, write: (line: string) => void, kinds: readonly string[] = WINDOW_TASK_KINDS, services: ShellServices | null = null): Record<string, Task> {
+export function windowWorkerTasks(db: Database, env: WorkerEnv, write: (line: string) => void, kinds: readonly string[] = WINDOW_TASK_KINDS, services: ShellServices | null = null, unsubscribeLinks: (() => PublicLinks | null) | null = null): Record<string, Task> {
   const config = readConfig({ DATABASE_URL: "postgres://localhost/climbos-window", ...env } as NodeJS.ProcessEnv);
   const log = windowLog(write, "worker");
   const handlers = buildCoreHandlers({
@@ -66,9 +68,11 @@ export function windowWorkerTasks(db: Database, env: WorkerEnv, write: (line: st
     ...(services?.intel ? { intel: services.intel } : {}),
     ...(services?.topics ? { topics: services.topics } : {}),
   });
+  // The outreach engine (stage 5): mail through @climbos/platform/mail; unsubscribe links from the window's team.
+  const outreach = makeOutreachTasks(db, { ...outreachDepsFromEnv(db, env as NodeJS.ProcessEnv), ...(unsubscribeLinks ? { unsubscribe: unsubscribeLinks } : {}) }) as Record<string, (typeof handlers)[string]>;
   const out: Record<string, Task> = {};
   for (const kind of kinds) {
-    const h = handlers[kind];
+    const h = handlers[kind] ?? outreach[kind];
     if (h) out[kind] = asTask(kind, h, write);
   }
   return out;

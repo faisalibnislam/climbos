@@ -35,6 +35,10 @@ export type NetBackend = DnsBackend & {
   fetchPinned(req: PinnedRequest, signal?: AbortSignal): Promise<PinnedResponse>;
   /** A TLS handshake with a public host, reading its certificate (tls.ts); optional for hosts without one. */
   tlsPeer?(host: string, port: number, timeoutMs: number): Promise<import("./tls-types").PeerCertificateResult>;
+  /** One SMTP send or sign-in check (mail.ts); errors are JSON with nodemailer's fields. */
+  mailSmtp?(req: Record<string, unknown>): Promise<unknown>;
+  /** One IMAP operation on a session the shell keeps (mail.ts). */
+  mailImap?(req: Record<string, unknown>): Promise<unknown>;
 };
 
 let backend: NetBackend | null = null;

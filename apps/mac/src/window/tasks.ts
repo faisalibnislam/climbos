@@ -45,6 +45,8 @@ export type WindowTaskOptions = {
   worker?: boolean;
   /** The page reader, the local models and DuckDB through the shell (shell-services.ts, built once by runtime.ts). */
   services?: () => Promise<import("./worker-tasks").ShellServices | null>;
+  /** The outreach engine's unsubscribe links (the team's relay), from runtime.ts's outreachLinks. */
+  unsubscribeLinks?: () => import("../../../worker/src/outreach/deps").PublicLinks | null;
 };
 
 /** The window's tasks. The worker's share loads here, on first use, after Node's globals are in (node-globals.ts). */
@@ -58,5 +60,5 @@ export async function windowTasks(db: PGlite, write: (line: string) => void, opt
   installWorkerGlobals();
   const { windowWorkerTasks } = await import("./worker-tasks");
   const services = (await opts.services?.()) ?? null;
-  return { ...windowWorkerTasks(database, opts.env ?? {}, write, undefined, services), ...base };
+  return { ...windowWorkerTasks(database, opts.env ?? {}, write, undefined, services, opts.unsubscribeLinks ?? null), ...base };
 }

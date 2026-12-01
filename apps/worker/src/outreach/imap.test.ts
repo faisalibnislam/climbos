@@ -87,7 +87,8 @@ afterEach(async () => {
 
 const mail = () => buildMime({ fromName: "Ann at Acme", fromAddress: "box@send.example.com", to: "ann@smile.co.uk", subject: "Hello", text: "Hi Ann", messageId: "<m1@send.example.com>", unsubscribeUrl: "https://sync.example/o/abc/u/v1.x" });
 
-describe("SMTP over the wire", () => {
+// nodemailer against a local SMTP server; in the window the shell sends (src-tauri/src/mail.rs has the same checks).
+describe.skipIf(!!process.env.CLIMBOS_TEST_WINDOW_MAIL)("SMTP over the wire", () => {
   it("signs in and hands over exactly the engine's message with its envelope", async () => {
     const srv = await smtpServer({ password: "app-pw" });
     closers.push(srv.close);

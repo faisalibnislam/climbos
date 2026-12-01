@@ -11,7 +11,7 @@
 export type Needs = {
   /** Reaches the internet (any outside request). */
   network: boolean;
-  /** Sends or reads email over SMTP/IMAP (managed pool, seeds): raw TCP the window doesn't have yet. */
+  /** Sends or reads email over SMTP/IMAP (managed pool, seeds): through the shell's Rust in the window (mail.rs). */
   mail?: boolean;
   /** A local model it can't run without (e5, Qwen); tasks that only use one when it's there don't list it. */
   model?: "e5" | "qwen" | "any";
@@ -38,7 +38,6 @@ type Entry = Needs & Placement;
 const W = { runsIn: "window" } as const;
 const engine = (why: string) => ({ runsIn: "engine", why }) as const;
 
-const MAIL = "IMAP and SMTP (imapflow, nodemailer) need raw TCP and TLS, and inbound mail is parsed with mailparser on Node streams";
 const DIRECTORY = "the Directory's and Admin › Data's TypeScript uses node:fs and the shell's stdio (stage 5 step 4)";
 
 export const TASK_NEEDS: Record<string, Entry> = {
@@ -93,14 +92,27 @@ export const TASK_NEEDS: Record<string, Entry> = {
   // Manual Enrich and Check buying intent (main 1.1.03): the enrichment and intent steps above, one company at a time.
   enrich_now: { network: true, pageReader: true, paid: true, expectedMs: 60_000, ...W },
   intent_check_now: { network: true, pageReader: true, expectedMs: 60_000, ...W },
+  // Stage 5: the outreach engine (apps/worker/src/tasks/outreach.ts). Own Gmail and Outlook mailboxes over their HTTP
+  // APIs; IMAP/SMTP mailboxes (seeds, the managed pool) through the shell's Rust (src-tauri/src/mail.rs); mail read and
+  // written with @climbos/platform/mail. Sends and syncs run on the Mac holding the sending lease.
+  outreach_tick: { network: true, single: true, expectedMs: 10_000, ...W },
+  outreach_send: { network: true, mail: true, single: true, expectedMs: 15_000, ...W },
+  outreach_sync: { network: true, mail: true, single: true, expectedMs: 30_000, ...W },
+  outreach_health: { network: true, expectedMs: 30_000, ...W },
+  outreach_managed_check: { network: true, mail: true, expectedMs: 60_000, ...W },
+  outreach_warmup_tick: { network: true, single: true, expectedMs: 10_000, ...W },
+  outreach_warmup_send: { network: true, mail: true, single: true, expectedMs: 15_000, ...W },
+  outreach_seeds: { network: true, mail: true, single: true, expectedMs: 60_000, ...W },
+  outreach_dmarc: { network: true, mail: true, expectedMs: 60_000, ...W },
+  outreach_domains_daily: { network: true, expectedMs: 60_000, ...W },
+  outreach_domain_check: { network: true, expectedMs: 30_000, ...W },
+  outreach_placement_test: { network: true, mail: true, single: true, expectedMs: 120_000, ...W },
+  outreach_personalise: { network: true, expectedMs: 30_000, ...W },
   // Still in the Node task host.
   publish_due_posts: { network: true, single: true, expectedMs: 60_000, ...engine("Bluesky signs in with @atproto/oauth-client-node, and media comes from Storage through the engine's local server") },
   directory_import: { network: false, directory: true, expectedMs: 600_000, ...engine(DIRECTORY) },
   directory_enrich: { network: true, directory: true, expectedMs: 600_000, ...engine(DIRECTORY) },
 };
-
-/** The outreach engine's kinds (apps/worker/src/tasks/outreach.ts): all in the engine for now. */
-export const OUTREACH_ENGINE_REASON = MAIL;
 
 /** Kinds the window's runtime builds itself (they need its team and sending lease: window/runtime.ts), not windowTasks. */
 export const WINDOW_RUNTIME_KINDS = ["site_events_pull", "site_prune", "outreach_unsubscribes_pull"];
