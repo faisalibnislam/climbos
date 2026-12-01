@@ -74,6 +74,7 @@ import { detectStack } from "@climbos/leads/tools";
 import { isUuid, type Database, type Queryable } from "../db";
 import { loadBetterContactKey, loadReacherConfig, numberSetting, platformSecret } from "../platform-keys";
 import { addProviderSpend, loadHunterKey, loadSecUserAgent, providerSpend, settingOn } from "../intel-sources";
+import { BudgetRefused, paidCall } from "../team-budget";
 import { HUNTER_VERIFY_CREDITS, SourceError, hunterClient, hunterFindEmail, hunterFits, hunterVerifyEmail, type SourceClient } from "@climbos/leads/intel-sources";
 import { DEFAULT_WEB_SEARCH_MONTHLY_CAP, searchFor, searchesLeft } from "../search";
 import { PermanentError, runRequest, type JobContext, type ProgressUpdate } from "./context";
@@ -227,19 +228,26 @@ export function enrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env, extra: E
  * Hunter's finder and verifier for one run: each checks the month's credits before its call
  * (platform setting hunter_monthly_cap_credits), records what Hunter charged, and both stop for
  * the run once Hunter refuses (no credits, rate limited, bad key). A failed call just means no
- * Hunter answer.
+ * Hunter answer. On the Mac app each call first reserves from the team's budget in the relay
+ * (team-budget.ts); when it can't (offline, the team cap reached) Hunter stops for the run and
+ * `onRefused` gets the reason. The local cap above stays as a second guard.
  */
-export function hunterSteps(db: Database, key: string, capCredits: number, client: SourceClient = hunterClient()) {
+export function hunterSteps(db: Database, key: string, capCredits: number, client: SourceClient = hunterClient(), opts: { onRefused?: (message: string) => void } = {}) {
   let refused = false;
   const call = async (credits: number, run: () => Promise<{ finding: EmailFinding | null; credits: number }>): Promise<EmailFinding | null> => {
     if (refused) return null;
     const spent = await db.asService((q) => providerSpend(q, "hunter"));
     if (!hunterFits(spent.credits, capCredits, credits)) return null;
     try {
-      const r = await run();
+      const r = await paidCall("hunter", credits, run, (x) => x.credits);
       await db.asService((q) => addProviderSpend(q, "hunter", { requests: 1, credits: r.credits }));
       return r.finding;
     } catch (e) {
+      if (e instanceof BudgetRefused) {
+        refused = true;
+        opts.onRefused?.(e.message);
+        return null;
+      }
       if (e instanceof SourceError && e.refused) refused = true;
       return null;
     }
@@ -663,7 +671,7 @@ export async function enrichOneCompany(
       ...(setup.chKey ? { companiesHouseKey: setup.chKey } : {}),
       reacher: setup.reacher,
       betterContactKey: setup.bcKey ?? null,
-      ...(setup.hunterKey ? (({ find, verify }) => ({ hunter: find, hunterVerify: verify }))(hunterSteps(deps.db, setup.hunterKey, setup.hunterCap)) : {}),
+      ...(setup.hunterKey ? (({ find, verify }) => ({ hunter: find, hunterVerify: verify }))(hunterSteps(deps.db, setup.hunterKey, setup.hunterCap, undefined, { onRefused: (detail) => opts.onProgress?.({ stage: "Finding each person's email", detail }) })) : {}),
       ...(setup.secUserAgent ? { secUserAgent: setup.secUserAgent } : {}),
       paidCache: dbPaidCache(deps.db, ws),
       enrichPhone: setup.enrichPhone,
