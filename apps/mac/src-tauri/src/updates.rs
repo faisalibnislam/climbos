@@ -13,6 +13,13 @@ pub const FEED_URL: &str = "https://updates.climbos.app/appcast.xml";
 const CHECK_ID: &str = "check-for-updates";
 const BETA_ID: &str = "get-beta-updates";
 
+/// The identifier local Dev builds get (scripts/build-local.mjs): their own data folder beside the installed app's.
+pub const DEV_IDENTIFIER_SUFFIX: &str = ".dev";
+
+pub fn is_dev_identifier(identifier: &str) -> bool {
+    identifier.ends_with(DEV_IDENTIFIER_SUFFIX)
+}
+
 /// Release builds check for updates; development builds only with CLIMBOS_UPDATES=on. CLIMBOS_UPDATES=off turns
 /// them off in a release build (launch checks).
 pub fn wanted(release: bool, setting: Option<&str>) -> bool {
@@ -61,7 +68,9 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     use tauri::menu::{CheckMenuItem, Menu, MenuItem, MenuItemKind};
 
     let setting = std::env::var("CLIMBOS_UPDATES").ok();
-    let running = wanted(!cfg!(debug_assertions), setting.as_deref()) && native::start();
+    // Dev builds (build-local.mjs, their own identifier and data folder) never update themselves into a release.
+    let release = !cfg!(debug_assertions) && !is_dev_identifier(&app.config().identifier);
+    let running = wanted(release, setting.as_deref()) && native::start();
 
     let menu = Menu::default(app)?;
     if let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() {
@@ -108,6 +117,12 @@ mod tests {
         assert!(!wanted(false, None));
         assert!(wanted(false, Some("on")));
         assert!(wanted(true, Some("anything else")));
+    }
+
+    #[test]
+    fn dev_builds_are_told_apart_by_identifier() {
+        assert!(is_dev_identifier("app.climbos.climbOS.dev"));
+        assert!(!is_dev_identifier("app.climbos.climbOS"));
     }
 
     #[test]

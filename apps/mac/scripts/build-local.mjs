@@ -25,6 +25,11 @@ import { APPLE_DEVELOPMENT, TEAM, findIdentity, signApp, signatureOf, verifyStri
 const MAC = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TAURI = join(MAC, "src-tauri");
 export const INSTALLED = join(homedir(), "Applications", "climbOS Dev.app");
+// Dev builds are their own app: identifier app.climbos.climbOS.dev, so their own data folder
+// (~/Library/Application Support/app.climbos.climbOS.dev) and no updates. They never open the installed app's data
+// (two engines on one database corrupted it on 2026-12-01; datalock.rs also refuses that now).
+export const DEV_IDENTIFIER = "app.climbos.climbOS.dev";
+export const DEV_NAME = "climbOS Dev";
 
 const step = (s) => console.log(`\n\x1b[1m▸ ${s}\x1b[0m`);
 const run = (cmd, args, o = {}) => execFileSync(cmd, args, { stdio: "inherit", maxBuffer: 256 * 1024 * 1024, ...o });
@@ -66,8 +71,9 @@ async function main() {
   step(`tauri build (${profile}, unsigned; signed below)`);
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (/^APPLE_|^TAURI_SIGNING_/.test(k)) delete env[k];
-  run("npx", ["tauri", "build", ...(debug ? ["--debug"] : []), "--bundles", "app", "--no-sign", "--config", JSON.stringify({ build: { beforeBuildCommand: null } })], { cwd: MAC, env });
-  const app = join(TAURI, "target", profile, "bundle", "macos", "climbOS.app");
+  const config = { build: { beforeBuildCommand: null }, identifier: DEV_IDENTIFIER, productName: DEV_NAME };
+  run("npx", ["tauri", "build", ...(debug ? ["--debug"] : []), "--bundles", "app", "--no-sign", "--config", JSON.stringify(config)], { cwd: MAC, env });
+  const app = join(TAURI, "target", profile, "bundle", "macos", `${DEV_NAME}.app`);
   if (!existsSync(app)) throw new Error(`tauri build made no ${app}`);
 
   step("Signing inside out (hardened runtime, the release entitlements)");

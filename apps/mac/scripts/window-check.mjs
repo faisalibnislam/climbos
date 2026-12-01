@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const args = process.argv.slice(2);
-const bin = args.find((a) => !a.startsWith("--")) ?? "src-tauri/target/release/bundle/macos/climbOS.app/Contents/MacOS/climbos-mac";
+const bin = args.find((a) => !a.startsWith("--")) ?? "src-tauri/target/release/bundle/macos/climbOS Dev.app/Contents/MacOS/climbos-mac";
 const lan = !args.includes("--no-lan");
 const relay = process.env.CLIMBOS_RELAY_URL ?? "http://127.0.0.1:8787";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
