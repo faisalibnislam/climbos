@@ -112,6 +112,12 @@ export type PersonEmailDeps = {
    * workspace nothing: the platform's Hunter credits pay for it.
    */
   hunter?: (input: { domain: string; first: string; last: string | null; fullName: string }) => Promise<EmailFinding | null>;
+  /**
+   * Hunter's verifier (provider-reported): asked about the address Reacher couldn't settle (the
+   * server accepts every address, or Reacher's answer was unknown). Null when the monthly cap has no
+   * room or Hunter refused; the platform's Hunter credits pay for it, not the workspace.
+   */
+  hunterVerify?: (email: string) => Promise<EmailFinding | null>;
   /** Paid lookup; only used when allowPaid and the budget has room. */
   betterContact?: (input: BetterContactInput) => Promise<BetterContactResult>;
   allowPaid?: boolean;
@@ -138,6 +144,8 @@ type PersonState = {
   phone: string | null;
   /** Extra patterns checked after every first guess was refused. */
   extraTried: number;
+  /** Addresses Reacher couldn't settle: a catch-all server or an unknown answer. */
+  inconclusive: Set<string>;
 };
 
 /** The better of two findings: higher status, then higher confidence. */
@@ -155,11 +163,13 @@ const better = (a: EmailFinding | null, b: EmailFinding): EmailFinding => {
  * 2. pattern: addresses built from the company's inferred pattern (free);
  * 3. checks: syntax, throwaway domain, role address, MX (free);
  * 4. reacher: SMTP check on a self-hosted Reacher, trying up to 3 guesses (free);
+ *    hunter_verify: Hunter's verifier on the address Reacher couldn't settle (catch-all or unknown);
+ *    hunter: Hunter's finder when nothing is verified yet (both provider-reported, platform credits);
  * 5. bettercontact: paid lookup, only if allowed, in budget and still nothing valid.
  * Stops at the first verified ("valid") address.
  */
 export async function findPersonEmail(input: PersonEmailInput, deps: PersonEmailDeps) {
-  const state: PersonState = { input, candidates: [], best: null, rejected: [], phone: null, extraTried: 0 };
+  const state: PersonState = { input, candidates: [], best: null, rejected: [], phone: null, extraTried: 0, inconclusive: new Set() };
   const maxGuesses = deps.maxGuesses ?? 3;
   const steps: WaterfallStep<PersonState>[] = [
     {
@@ -233,6 +243,7 @@ export async function findPersonEmail(input: PersonEmailInput, deps: PersonEmail
           tried.push(`${c.address}: ${v.reachable}`);
           if (v.catchAll) catchAll = true;
           if (v.status !== "invalid") allRefused = false;
+          if (v.status !== "invalid" && v.status !== "valid" && (v.catchAll || v.status === "unknown")) s.inconclusive.add(c.address);
           return v;
         };
         for (const c of s.candidates.slice(0, maxGuesses)) {
@@ -280,6 +291,32 @@ export async function findPersonEmail(input: PersonEmailInput, deps: PersonEmail
           fields: s.best ? ["email", "email_status"] : [],
           confidence: s.best?.confidence ?? null,
           note: (catchAll ? "The mail server accepts every address (catch-all). " : "") + tried.join("; "),
+        };
+      },
+    },
+    {
+      // Reacher couldn't tell (catch-all or unknown): ask Hunter's verifier about the same address.
+      source: "hunter_verify",
+      costCredits: 0,
+      when: (s) => !!deps.hunterVerify && !!s.best && s.best.status !== "valid" && s.inconclusive.has(s.best.address) && !s.rejected.includes(s.best.address),
+      run: async (s) => {
+        const address = s.best!.address;
+        const v = await deps.hunterVerify!(address);
+        if (!v) return { ok: false, fields: [], confidence: null, note: "Hunter couldn't check it this time (monthly credits used or Hunter refused)." };
+        if (v.status === "invalid") {
+          s.rejected.push(address);
+          s.best = null;
+          return { ok: false, fields: [], confidence: null, note: `Hunter reports ${address} as undeliverable (provider-reported).` };
+        }
+        const prev = s.best!;
+        if (v.status === "valid" || (v.status === "risky" && prev.status === "unverified")) {
+          s.best = { ...prev, status: v.status, source: "hunter", confidence: Math.max(prev.confidence, v.confidence), catchAll: v.catchAll ?? prev.catchAll ?? null };
+        }
+        return {
+          ok: v.status === "valid",
+          fields: ["email_status"],
+          confidence: v.confidence,
+          note: `Hunter reports ${address} as ${v.status === "risky" ? (v.catchAll ? "accept-all" : "risky") : v.status} (provider-reported).`,
         };
       },
     },

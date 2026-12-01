@@ -114,4 +114,56 @@ describe("Hunter", () => {
     await findPersonEmail(person, { pattern: null, resolveMx, reacher: valid as never, hunter });
     expect(asked).toEqual([]);
   });
+
+  it("asks Hunter's verifier only when Reacher can't settle the address (catch-all or unknown)", async () => {
+    const person = { name: { first: "Sam", last: "Fixture" }, fullName: "Sam Fixture", websiteEmail: null, linkedin: null, companyName: "Fixture Co", domain: "fixture-co.example" };
+    const resolveMx = async () => [{ exchange: "mx.fixture-co.example", priority: 10 }];
+    const verified: string[] = [];
+    // The verifier's answer is the hand-written-from-docs accept-all fixture, then a valid one.
+    const hunterVerify = (status: "valid" | "risky" | "invalid") => async (email: string) => {
+      verified.push(email);
+      return { address: email, status, source: "hunter" as const, confidence: 0.9, catchAll: status === "risky" ? true : null };
+    };
+    const catchAll = async (email: string) => ({ email, status: "risky" as const, reachable: "risky", catchAll: true });
+    const unknown = async (email: string) => ({ email, status: "unknown" as const, reachable: "unknown", catchAll: null });
+
+    // Catch-all: the first guess goes to Hunter; a valid verdict settles it, labelled Hunter's.
+    let r = await findPersonEmail(person, { pattern: null, resolveMx, reacher: catchAll as never, hunterVerify: hunterVerify("valid") });
+    expect(verified).toEqual(["sam.fixture@fixture-co.example"]);
+    expect(r.email).toMatchObject({ address: "sam.fixture@fixture-co.example", status: "valid", source: "hunter" });
+    expect(r.log.map((l) => l.source)).toEqual(["pattern", "checks", "reacher", "hunter_verify"]);
+    expect(r.log.at(-1)!.note).toContain("provider-reported");
+
+    // Unknown: Hunter's accept-all answer moves an unverified address to risky, nothing more.
+    verified.length = 0;
+    r = await findPersonEmail(person, { pattern: null, resolveMx, reacher: unknown as never, hunterVerify: hunterVerify("risky") });
+    expect(verified).toEqual(["sam.fixture@fixture-co.example"]);
+    expect(r.email).toMatchObject({ status: "risky", source: "hunter" });
+
+    // Undeliverable per Hunter: the address is dropped and the finder may still look.
+    verified.length = 0;
+    const found: string[] = [];
+    r = await findPersonEmail(person, {
+      pattern: null,
+      resolveMx,
+      reacher: catchAll as never,
+      hunterVerify: hunterVerify("invalid"),
+      hunter: async (i) => (found.push(i.domain), null),
+    });
+    expect(r.rejected).toContain("sam.fixture@fixture-co.example");
+    expect(r.email).toBeNull();
+    expect(found).toEqual(["fixture-co.example"]);
+
+    // Cap reached or Hunter refused (null): the Reacher answer stands.
+    r = await findPersonEmail(person, { pattern: null, resolveMx, reacher: catchAll as never, hunterVerify: async () => null });
+    expect(r.email).toMatchObject({ status: "risky", source: "reacher", catchAll: true });
+
+    // Reacher settled it (valid, or a clear answer): Hunter isn't asked.
+    verified.length = 0;
+    const valid = async (email: string) => ({ email, status: "valid" as const, reachable: "safe", catchAll: false });
+    await findPersonEmail(person, { pattern: null, resolveMx, reacher: valid as never, hunterVerify: hunterVerify("valid") });
+    const refused = async (email: string) => ({ email, status: "invalid" as const, reachable: "invalid", catchAll: false });
+    await findPersonEmail(person, { pattern: null, resolveMx, reacher: refused as never, hunterVerify: hunterVerify("valid") });
+    expect(verified).toEqual([]);
+  });
 });

@@ -50,7 +50,7 @@ export const DATA_SOURCES: DataSource[] = [
     id: "hunter",
     name: "Hunter",
     group: "paid",
-    supplies: "Email finder after the free guesses and Reacher, labelled provider-reported.",
+    supplies: "Email verifier when Reacher can't tell (catch-all or unknown) and finder after the free guesses, labelled provider-reported.",
     switchKey: "source_hunter",
     key: { provider: "hunter", required: true, hint: "The API key from hunter.io › API." },
     spendProvider: "hunter",
