@@ -26,8 +26,10 @@ describe("desktop build helpers", () => {
       twin: "/src/app/x-actions.desktop.ts",
       twinCode: `export const DESKTOP_AS_IS = ["same"];\nexport async function moved() {}`,
     });
-    expect(out).toContain(`export { moved } from "/src/app/x-actions.desktop.ts";`);
-    expect(out).toContain(`export { same } from "/src/app/x-actions.ts?climbos-original";`);
+    expect(out).toContain(`import { moved as __twin_moved } from "/src/app/x-actions.desktop.ts";`);
+    expect(out).toContain(`export const moved = desktopAction(__twin_moved);`);
+    expect(out).toContain(`import { same as __orig_same } from "/src/app/x-actions.ts?climbos-original";`);
+    expect(out).toContain(`export const same = desktopAction(__orig_same);`);
     expect(out).toContain(`export const later = notConverted("app/x-actions.ts", "later");`);
     expect(out).not.toContain("DESKTOP_AS_IS");
   });

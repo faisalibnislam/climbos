@@ -10,12 +10,18 @@
 //   the new data arrives.
 import { useSyncExternalStore } from "react";
 
-type Router = { invalidate: () => Promise<unknown> };
+type Router = { invalidate: () => Promise<unknown>; navigate?: (options: never) => Promise<unknown> };
 let router: Router | null = null;
 
 /** Called once by the app (src/desktop/main.tsx). */
 export function attachRouter(r: Router): void {
   router = r;
+}
+
+/** Follows a redirect an action threw (its TanStack redirect options), replacing the current entry unless it asks for a push. */
+export function followRedirect(options: Record<string, unknown>): void {
+  if (router?.navigate) void router.navigate({ replace: true, ...options } as never);
+  else if (typeof options.href === "string") window.location.assign(options.href);
 }
 
 // ---- cache(): per navigation ----

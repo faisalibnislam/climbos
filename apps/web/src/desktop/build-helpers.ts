@@ -29,10 +29,11 @@ export function asIsNames(twinCode: string): string[] {
 export function actionsModule(opts: { file: string; rel: string; code: string; twin: string; twinCode: string }): string {
   const twinExports = exportedNames(opts.twinCode).filter((n) => n !== "DESKTOP_AS_IS");
   const asIs = asIsNames(opts.twinCode);
-  const lines = [`import { notConverted } from "@/desktop/data/actions";`];
+  // Moved actions go through desktopAction(), which turns a redirect() into a quiet navigation.
+  const lines = [`import { desktopAction, notConverted } from "@/desktop/data/actions";`];
   for (const name of exportedNames(opts.code)) {
-    if (twinExports.includes(name)) lines.push(`export { ${name} } from ${JSON.stringify(opts.twin)};`);
-    else if (asIs.includes(name)) lines.push(`export { ${name} } from ${JSON.stringify(`${opts.file}?climbos-original`)};`);
+    if (twinExports.includes(name)) lines.push(`import { ${name} as __twin_${name} } from ${JSON.stringify(opts.twin)};`, `export const ${name} = desktopAction(__twin_${name});`);
+    else if (asIs.includes(name)) lines.push(`import { ${name} as __orig_${name} } from ${JSON.stringify(`${opts.file}?climbos-original`)};`, `export const ${name} = desktopAction(__orig_${name});`);
     else lines.push(`export const ${name} = notConverted(${JSON.stringify(opts.rel)}, ${JSON.stringify(name)});`);
   }
   return lines.join("\n");
