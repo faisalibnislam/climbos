@@ -3,6 +3,7 @@
 Cloudflare Worker for the Mac app's cloud fallback (docs/Plan.md 10.8a), which is always on:
 
 - **Sync relay** (`src/index.ts`, `TeamLog` Durable Object, one per team): stores each team's change log, sealed with the team key on the Macs, and serves pushes and pulls; also one-time pairing offers and the **sending lease** (only its holder sends scheduled work).
+- **Website events** (`src/site.ts`, `src/site-script.ts`, `SiteQueue` Durable Object, one per site key): serves the `climbos-site.js` script with each site's settings and queues consenting visitors' events from the team's own websites for the sending Mac, at most 30 days, deleted once pulled. Origin checks, size limit, rate limits per site and visitor, country only (never an IP). See `docs/site-intent.md` (what is collected, deploy steps). Tests: `src/site.test.ts` (node:sqlite) and `src/site-script.test.ts` (jsdom).
 - **Cloud device** (`Dockerfile`): the engine headless as a standby team member that takes the sending lease when the chosen sending Mac is away. Not deployed yet: building the image needs Docker (or a CI build), and running it needs Cloudflare Containers.
 
 ```bash

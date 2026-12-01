@@ -609,7 +609,13 @@ async function sendStep(ctx: SendContext, c: CampaignRow, it: ItemRow, step: num
   const idem = kind === "campaign" ? `${it.id}:${step}` : `${it.id}:sub:${it.sub_label}:${step}`;
   const tracking = trackingOf(d);
   let html: string | null = null;
-  if (tracking && s.trackClicks) text = rewriteLinks(text, { secret: tracking.secret, messageId: rfc, base: tracking.base, keep: (u) => u === unsubscribeUrl });
+  if (tracking && s.trackClicks) {
+    // Tracked links to the team's own websites carry a click id, so the site script can tie the visit to this person once they consent (docs/site-intent.md).
+    const siteDomains = (
+      await d.db.asService((q) => q.query<{ d: string }>("select distinct unnest(domains) as d from public.workspace_sites where workspace_id = $1 and removed_at is null", [ws]))
+    ).rows.map((r) => r.d);
+    text = rewriteLinks(text, { secret: tracking.secret, messageId: rfc, base: tracking.base, keep: (u) => u === unsubscribeUrl, siteDomains });
+  }
   if (tracking && s.trackOpens) html = `${textToHtml(text)}${openPixel({ secret: tracking.secret, messageId: rfc, base: tracking.base })}`;
 
   // Claim: the item (send_token) and the message row (unique idempotency key), together.

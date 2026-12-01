@@ -16,6 +16,7 @@ import { INTEL_PAGE, day, pageLinks, pageOf, topicOptions, type TopicRow } from 
 import { PageNav } from "../intel/page-nav";
 import { RefreshIntelButton } from "../intel/refresh-button";
 import { FiltersPopover, LinkMenu, UrlSearch } from "../toolbar";
+import { WebsiteIntentPanel } from "./website-activity";
 
 // Leads › Intent: companies by buying intent in what the team sells, with
 // the band, the trend, the other scores and the topics behind them.
@@ -197,6 +198,11 @@ async function IntentContent({ params, searchParams }: { params: Params; searchP
           ) : null}
         </DataTableToolbar>
 
+        {page === 1 && !filtered ? (
+          <Suspense fallback={null}>
+            <WebsiteIntentPanel slug={slug} workspaceId={ws.id} />
+          </Suspense>
+        ) : null}
         <DataTable
           caption="Companies by buying intent"
           columns={columns}
