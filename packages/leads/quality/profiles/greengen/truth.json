@@ -1,0 +1,60 @@
+{
+  "slug": "greengen",
+  "name": "GreenGen",
+  "domain": "greengen.com",
+  "industry": "professional_services",
+  "lang": [
+    "en"
+  ],
+  "sells": [
+    "sustainability strategy",
+    "energy audits",
+    "reporting and compliance",
+    "green building certifications",
+    "engineering",
+    "implementation",
+    "project financing"
+  ],
+  "sellsTo": {
+    "customerTypes": [
+      "real estate investors",
+      "real estate owners",
+      "real estate operators",
+      "governments",
+      "private equity firms"
+    ],
+    "industries": [
+      "construction_property",
+      "public_sector"
+    ],
+    "audience": "b2b",
+    "sizes": [
+      "enterprise",
+      "public_bodies"
+    ]
+  },
+  "businessModel": "consultancy",
+  "locations": [
+    "Bethesda, Maryland",
+    "London, United Kingdom"
+  ],
+  "markets": [
+    "Americas",
+    "Europe",
+    "Asia-Pacific"
+  ],
+  "certifications": [],
+  "evidence": {
+    "industry": "Energy Efficiency Consulting for Sustainable Real Estate",
+    "lang": "html lang=en-US",
+    "sells": "Sustainability Strategy | Energy Audits | Reporting & Compliance | Certifications | Engineering | Implementation | Financing",
+    "customerTypes": "DELIVERING VALUE FOR THE WORLD'S LEADING REAL ESTATE INVESTORS, OWNERS, OPERATORS AND GOVERNMENTS:",
+    "industries": "DELIVERING VALUE FOR THE WORLD'S LEADING REAL ESTATE INVESTORS, OWNERS, OPERATORS AND GOVERNMENTS:",
+    "audience": "GreenGen partners with global real estate leaders to drive portfolio value through better building performance.",
+    "sizes": "GreenGen has delivered portfolio-wide programs for leading real estate and private equity firms managing more than $4 trillion in AUM",
+    "businessModel": "Connect with Green Generation’s decarbonization consulting experts.",
+    "locations": "Bethesda, Maryland 20814",
+    "markets": "Americas | Europe | Asia-Pacific"
+  },
+  "notes": "Energy-efficiency/sustainability consultancy for real estate that also does engineering, financing and turnkey implementation (industry could arguably be energy). Sector pages (commercial, industrial, residential, data centers) are real-estate asset types, not mapped to customer industries. 'enterprise' inferred from 'leading'/'institutional scale' real estate and PE firms."
+}

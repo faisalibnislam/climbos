@@ -15,6 +15,8 @@ import { buildWorker } from "../../../worker/src/setup";
 import { topicsRpc } from "./topics-rpc";
 import { MODELS } from "@climbos/leads/models";
 import { searchRpc } from "./search/rpc";
+import { startAiRouter } from "./models/router-start";
+import { setProfileModels } from "../../../worker/src/profiles";
 import { ValueIndexer, ValueVectors } from "./search/values";
 import { directoryTitles } from "./search/directory-titles";
 import { reacherVerify } from "@climbos/leads";
@@ -488,6 +490,10 @@ async function start(): Promise<void> {
     query: (text, params) => pg!.db.query(text, params) as Promise<{ rows: Record<string, unknown>[] }>,
     log: (m) => process.stderr.write(`[models] ${m}\n`),
   });
+  // The AI router (main's local AI): local models first, cloud AI held to the team's limits, as main.ts starts it, for
+  // the AI this engine still runs (engine-api.ts's /__climbos/ai/). The window starts its own for its tasks (services.ts).
+  startAiRouter({ shell, models: localModels, dataDir: DATA_DIR, db: pg.db, relay: () => localCompute?.budget ?? null, notify: shell.available ? (n) => shell.request("notify", n, 10_000).then(() => undefined) : undefined });
+  if (shell.available) setProfileModels({ profile: localModels.profileModels, needs: localModels.needsModels, slot: localModels.runInSlot });
   // Release launch checks: import a file into the Directory and search it (directory/check.ts).
   if (process.env.CLIMBOS_DIRECTORY_CHECK) {
     const d = directory;

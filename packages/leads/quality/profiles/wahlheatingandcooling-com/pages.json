@@ -1,0 +1,44 @@
+[
+  {
+    "url": "https://wahlheatingandcooling.com",
+    "finalUrl": "https://wahlheatingandcooling.com/",
+    "kind": "home",
+    "file": "../../companies/wahlheatingandcooling-com/pages/01-home.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://wahlheatingandcooling.com/about-us/",
+    "finalUrl": "https://wahlheatingandcooling.com/about-us/",
+    "kind": "about",
+    "file": "../../companies/wahlheatingandcooling-com/pages/02-about.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://wahlheatingandcooling.com/blog/",
+    "finalUrl": "https://wahlheatingandcooling.com/blog/",
+    "kind": "other",
+    "file": "../../companies/wahlheatingandcooling-com/pages/03-news.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://wahlheatingandcooling.com/plumbing-services/",
+    "finalUrl": "https://wahlheatingandcooling.com/plumbing-services/",
+    "kind": "services",
+    "file": "pages/01-services.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://wahlheatingandcooling.com/indoor-air-quality/",
+    "finalUrl": "https://wahlheatingandcooling.com/indoor-air-quality/",
+    "kind": "services",
+    "file": "pages/02-services.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://wahlheatingandcooling.com/contact-us/",
+    "finalUrl": "https://wahlheatingandcooling.com/contact-us/",
+    "kind": "contact",
+    "file": "pages/03-contact.html.gz",
+    "recorded": "2026-12-01"
+  }
+]

@@ -8,6 +8,7 @@ import { outreachApi } from "./desktop-api/outreach";
 import type { LocalPg } from "./local-supabase/pg-core";
 import { LocalStorage } from "./local-supabase/storage";
 import { modelsApi } from "./models/api";
+import { aiAdminView, saveAiSettings } from "./models/ai-admin";
 import type { LocalModelsService } from "./models/service";
 import type { siteIntent } from "./site";
 import type { startLocalCompute } from "./compute";
@@ -125,7 +126,12 @@ export async function engineEndpoints(method: string, path: string, body: unknow
   if (path === "/__climbos/models" || path.startsWith("/__climbos/models/")) {
     const models = deps.models();
     if (!models) return { status: 503, body: { message: "Still starting." } };
-    return modelsApi(models, method, path, body, { canManage: () => isTeamAdmin(pg, caller) });
+    // Admin › Settings › AI (local AI router, main 1.1.03): the view and its settings, as main.ts had them.
+    const query = (sql: string, params?: unknown[]) => pg.db.query(sql, params) as Promise<{ rows: Record<string, unknown>[] }>;
+    return modelsApi(models, method, path, body, {
+      canManage: () => isTeamAdmin(pg, caller),
+      ai: { view: () => aiAdminView({ query, models, relay: () => deps.compute?.()?.budget ?? null }), save: (b) => saveAiSettings(query, b, typeof caller.claims.sub === "string" ? caller.claims.sub : null) },
+    });
   }
   return null;
 }

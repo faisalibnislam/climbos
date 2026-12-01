@@ -1,0 +1,50 @@
+{
+  "slug": "ramsayhealth-com",
+  "name": "Ramsay Health Care",
+  "domain": "ramsayhealth.com",
+  "industry": "healthcare",
+  "lang": [
+    "en"
+  ],
+  "sells": [
+    "private health care",
+    "hospital care",
+    "clinic services",
+    "specialist health and care services"
+  ],
+  "sellsTo": {
+    "customerTypes": [
+      "patients"
+    ],
+    "industries": [],
+    "audience": "b2c",
+    "sizes": [
+      "consumers"
+    ]
+  },
+  "businessModel": "clinic_practice",
+  "locations": [
+    "St Leonards, Australia",
+    "London, United Kingdom",
+    "Borehamwood, United Kingdom",
+    "Paris, France"
+  ],
+  "markets": [
+    "Australia",
+    "United Kingdom",
+    "Europe"
+  ],
+  "certifications": [],
+  "evidence": {
+    "industry": "Ramsay Health Care is known for its excellent hospitals and clinics",
+    "lang": "html lang=en",
+    "sells": "Ramsay provides high quality healthcare to millions of people each year through a network of hospitals, clinics and services",
+    "customerTypes": "Every year, millions of patients put their trust in Ramsay",
+    "audience": "providing a wide range of high-quality services and outstanding patient care",
+    "sizes": "Every year, millions of patients put their trust in Ramsay",
+    "businessModel": "Ramsay Health Care is known for its excellent hospitals and clinics",
+    "locations": "St Leonards NSW 2065 Australia",
+    "markets": "Ramsay Health Care provides high-quality private health care across Australia, the UK and Europe."
+  },
+  "notes": "Large hospital group; locations are only the head office and regional offices on the contact page (St Leonards HQ, London UK, Elysium Healthcare in Borehamwood, Ramsay Santé in Paris), not individual hospitals. Pages say 'All our hospitals and facilities are accredited' but name no specific accreditation, so certifications left empty. Bengali Google Translate text ignored for lang."
+}

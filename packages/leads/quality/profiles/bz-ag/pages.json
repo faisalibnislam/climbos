@@ -1,0 +1,51 @@
+[
+  {
+    "url": "https://www.bz.ag/de",
+    "finalUrl": "https://www.bz.ag/de",
+    "kind": "other",
+    "file": "../../companies/bz-ag/pages/01-page.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.bz.ag/de/about-us2",
+    "finalUrl": "https://www.bz.ag/de/about-us2",
+    "kind": "about",
+    "file": "../../companies/bz-ag/pages/02-about.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.bz.ag/de/impressum",
+    "finalUrl": "https://www.bz.ag/de/impressum",
+    "kind": "other",
+    "file": "../../companies/bz-ag/pages/03-news.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.bz.ag/de/news",
+    "finalUrl": "https://www.bz.ag/de/news",
+    "kind": "other",
+    "file": "../../companies/bz-ag/pages/04-news.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.bz.ag/de/products-and-services",
+    "finalUrl": "https://www.bz.ag/de/products-and-services",
+    "kind": "products",
+    "file": "pages/01-products.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://www.bz.ag/de/references",
+    "finalUrl": "https://www.bz.ag/de/references",
+    "kind": "customers",
+    "file": "pages/02-customers.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://www.bz.ag/de/contact",
+    "finalUrl": "https://www.bz.ag/de/contact",
+    "kind": "contact",
+    "file": "pages/03-contact.html.gz",
+    "recorded": "2026-12-01"
+  }
+]

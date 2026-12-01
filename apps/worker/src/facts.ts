@@ -33,6 +33,9 @@ export const FACT_KINDS = [
   "robots",
   "seo_metrics",
   "firmographics",
+  // feat/ai-profiles (20261216100000_ai_profiles.sql): the company profile from its website, each job post's needs.
+  "site_profile",
+  "job_needs",
 ] as const;
 export type FactKind = (typeof FACT_KINDS)[number];
 

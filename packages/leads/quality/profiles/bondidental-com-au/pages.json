@@ -1,0 +1,44 @@
+[
+  {
+    "url": "https://bondidental.com.au/",
+    "finalUrl": "https://bondidental.com.au/",
+    "kind": "home",
+    "file": "../../companies/bondidental-com-au/pages/01-home.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://bondidental.com.au/about-us/",
+    "finalUrl": "https://bondidental.com.au/about-us/",
+    "kind": "about",
+    "file": "../../companies/bondidental-com-au/pages/02-about.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://bondidental.com.au/our-team/",
+    "finalUrl": "https://bondidental.com.au/our-team/",
+    "kind": "team",
+    "file": "../../companies/bondidental-com-au/pages/03-team.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://bondidental.com.au/dental-treatments-in-bondi/",
+    "finalUrl": "https://bondidental.com.au/dental-treatments-in-bondi/",
+    "kind": "services",
+    "file": "pages/01-services.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://bondidental.com.au/contact/",
+    "finalUrl": "https://bondidental.com.au/contact/",
+    "kind": "contact",
+    "file": "pages/02-contact.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://bondidental.com.au/lip-and-tongue-tie-treatment/",
+    "finalUrl": "https://bondidental.com.au/lip-and-tongue-tie-treatment/",
+    "kind": "services",
+    "file": "pages/03-services.html.gz",
+    "recorded": "2026-12-01"
+  }
+]

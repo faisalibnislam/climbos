@@ -8,6 +8,7 @@ import {
   industryQuery,
   joinedText,
   LOCAL_MODELS_SETTING,
+  llmsWithin,
   modelBytes,
   modelFilePath,
   modelFileUrl,
@@ -33,6 +34,7 @@ import {
 import { fromBase64, qwenGroupLabel, toBase64, type Knn } from "@climbos/leads/topics";
 import type { CleanModels } from "@climbos/leads/directory-clean";
 import type { ShellClient } from "../shell";
+import type { TextModels } from "@climbos/leads/profile";
 
 // The local AI models in the Mac app (docs/mac-architecture-plan.md 2b).
 //
@@ -53,7 +55,7 @@ type Status = {
   memoryPressure: "normal" | "warning" | "critical";
   onBattery: boolean;
   batteryPercent: number | null;
-  loaded: { kind: string }[];
+  loaded: { kind: string; key?: string }[];
 };
 
 export type Install = { name: string; received: number; total: number; startedAt: number; file: string; error?: string };
@@ -64,7 +66,7 @@ export type ModelsView = {
   paused: string | null;
   installing: Install | null;
   source: string;
-  models: { name: string; label: string; purpose: string; licence: string; bytes: number; installed: boolean; forThisMac: boolean; memory: number; source: string }[];
+  models: { name: string; label: string; purpose: string; licence: string; bytes: number; installed: boolean; forThisMac: boolean; memory: number; source: string; sha256: string; kind: string }[];
   steps: { step: ModelStep; label: string; description: string; on: boolean; ready: boolean }[];
   usedBytes: number;
 };
@@ -196,7 +198,9 @@ export class LocalModelsService {
     const mine = this.forTier(tier);
     const sw = await this.switches();
     const has = this.has(tier);
-    const models = MODELS.map((m) => ({ name: m.name, label: m.label, purpose: m.purpose, licence: m.licence, bytes: modelBytes(m), installed: this.installed(m), forThisMac: mine.has(m.name), memory: m.memory, source: m.source }));
+    // The enrichment models of this tier, and every language model up to its ceiling (the AI features choose among them).
+    const within = new Set(llmsWithin(tier).map((m) => m.name));
+    const models = MODELS.map((m) => ({ name: m.name, label: m.label, purpose: m.purpose, licence: m.licence, bytes: modelBytes(m), installed: this.installed(m), forThisMac: mine.has(m.name) || within.has(m.name), memory: m.memory, source: m.source, sha256: m.files[0]!.sha256, kind: m.kind }));
     return {
       tier,
       totalMemory: s?.totalMemory ?? 0,
@@ -210,10 +214,11 @@ export class LocalModelsService {
   }
 
   /** The download running now, for the sync center's downloads (no shell call: cheap enough for every poll). */
-  installProgress(): { name: string; label: string; received: number; total: number; startedAt: number } | null {
+  installProgress(): { name: string; label: string; received: number; total: number; startedAt: number; sha256: string | null } | null {
     const i = this.installing;
     if (!i) return null;
-    return { name: i.name, label: MODELS.find((m) => m.name === i.name)?.label ?? i.name, received: i.received, total: i.total, startedAt: i.startedAt };
+    const m = MODELS.find((x) => x.name === i.name);
+    return { name: i.name, label: m?.label ?? i.name, received: i.received, total: i.total, startedAt: i.startedAt, sha256: m?.files[0]?.sha256 ?? null };
   }
 
   /** Downloads a model in the background (one at a time); progress shows in view().installing. */
@@ -408,7 +413,7 @@ export class LocalModelsService {
       if (sw.summaries && models.has.llm) {
         await step("local_summary", async () => {
           const s = await companySummary(models, { name: company.name ?? facts.title ?? "", title: facts.title, description: facts.description, text });
-          if (s) facts.model = { ...facts.model, summary: s, summarySource: (await this.tier()) === "24gb" ? "qwen3-4b" : "qwen3-1.7b" };
+          if (s) facts.model = { ...facts.model, summary: s, summarySource: (await this.tier()) === "16gb" ? "qwen3-1.7b" : "qwen3-4b" };
           return { fields: s ? ["summary"] : [], confidence: s ? 0.6 : null, note: s ?? "Not enough text for a summary." };
         });
       }
@@ -416,6 +421,38 @@ export class LocalModelsService {
       return log;
     });
   };
+
+  /**
+   * feat/ai-profiles: the models for company profiles (switches profile_models, profile_qwen), as the worker's
+   * ProfileModelProvider wants them (apps/worker/src/profiles.ts). Null when both are off, the Mac can't spare
+   * the work, or nothing is installed. When the AI router (feat/local-ai) lands, build TextModels from it here.
+   */
+  profileModels = async (): Promise<{ models: TextModels; steps: { e5: boolean; gliner: boolean; qwen: boolean } } | null> => {
+    const sw = await this.switches();
+    if ((!sw.profile_models && !sw.profile_qwen) || (await this.pausedBecause())) return null;
+    const models = await this.textModels();
+    const steps = { e5: sw.profile_models && models.has.embed, gliner: sw.profile_models && models.has.entities, qwen: sw.profile_qwen && models.has.llm };
+    return steps.e5 || steps.gliner || steps.qwen ? { models, steps } : null;
+  };
+
+  /** feat/ai-profiles: the models for job-post needs (switches needs_models, needs_qwen). */
+  needsModels = async (): Promise<{ models: TextModels; steps: { e5: boolean; qwen: boolean } } | null> => {
+    const sw = await this.switches();
+    if ((!sw.needs_models && !sw.needs_qwen) || (await this.pausedBecause())) return null;
+    const models = await this.textModels();
+    const steps = { e5: sw.needs_models && models.has.embed, qwen: sw.needs_qwen && models.has.llm };
+    return steps.e5 || steps.qwen ? { models, steps } : null;
+  };
+
+  /** Model work in the background slots (two companies at a time, one on battery). */
+  runInSlot = <T>(run: () => Promise<T>): Promise<T> => this.slot(run);
+
+  private async textModels(): Promise<TextModels> {
+    const tier = await this.tier();
+    const m = await this.models();
+    const llm = tier === "24gb" ? "qwen3-4b" : tier === "16gb" ? "qwen3-1.7b" : null;
+    return Object.assign(m, { tier, versions: { embed: "e5-small", entities: "gliner-multi", llm } });
+  }
 
   /** News headlines by meaning, for the signals the rules can't place (null where neither can). */
   classifyHeadlines = async (headlines: string[]): Promise<(SignalKind | null)[]> => {

@@ -5,6 +5,9 @@ import { LocalModelsService } from "../engine/models/service";
 import { workerModelDeps } from "../engine/models/worker-deps";
 import { makeShellRenderer } from "../engine/page-reader";
 import { askEngine } from "./engine-ask";
+import { startAiRouter } from "../engine/models/router-start";
+import type { RelayBudget } from "../engine/compute/budget";
+import { setProfileModels } from "../../../worker/src/profiles";
 import { windowShellClient } from "./shell-services";
 import type { ShellServices } from "./worker-tasks";
 
@@ -12,7 +15,7 @@ import type { ShellServices } from "./worker-tasks";
 // the local models (their own LocalModelsService, the files seen through `models.sizes`) and
 // Overture on the shell's DuckDB, as window-main.ts builds them for the engine.
 
-export function windowShellServices(o: { db: PGlite; dataDir: string; env: () => Record<string, string | undefined>; log: (line: string) => void }): ShellServices {
+export function windowShellServices(o: { db: PGlite; dataDir: string; env: () => Record<string, string | undefined>; log: (line: string) => void; relay?: () => RelayBudget | null; notify?: (n: { title: string; body: string; link: string }) => Promise<void> }): ShellServices {
   const shell = windowShellClient();
   const config = readConfig({ DATABASE_URL: "postgres://localhost/climbos-window", ...o.env() } as NodeJS.ProcessEnv);
   const models = new LocalModelsService({
@@ -23,6 +26,11 @@ export function windowShellServices(o: { db: PGlite; dataDir: string; env: () =>
     files: { sizes: async (paths) => (await shell.request<{ sizes: (number | null)[] }>("models.sizes", { paths }, 10_000)).sizes },
     log: (m) => o.log(`[models] ${m}`),
   });
+  // The AI router's local side in this window (main's local AI): the worker's AI calls made by this window's tasks use
+  // the Mac's models first, cloud AI within the team's limits (the window's own relay budget). Company profiles and
+  // job-post needs use the models through the same provider as in the engine.
+  startAiRouter({ shell, models, dataDir: o.dataDir, db: { query: (sql, params) => o.db.query(sql, params) as Promise<{ rows: Record<string, unknown>[] }> }, relay: o.relay ?? (() => null), notify: o.notify, log: (m) => o.log(`[ai] ${m}`) });
+  setProfileModels({ profile: models.profileModels, needs: models.needsModels, slot: models.runInSlot });
   return {
     render: makeShellRenderer(shell, { onError: (error) => o.log(`[jobs] page reader unavailable: ${error}`) }),
     overtureQuery: config.overture.enabled

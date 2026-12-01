@@ -204,6 +204,74 @@ Small models that run on the Mac (and later Windows) to fix where rules are weak
   Tuning half (101 companies, 8 GB): people precision 86.9 → 87.8%, recall 38.0 → 46.7%; titles both right 39.0 → 49.0%; industry fair 38.6 → 51.5%. **On by default:** people by GLiNER, titles, industry. **Off:** Qwen for people (precision drops), signals (model alone misses most signals; rules-then-model loses precision on the held-out half), duplicates, summaries and learned scoring (nothing to compare against yet). Re-run: `node packages/leads/quality/run.mjs [--split odd|even|all] [--tiers …]`.
 - Not done: look-alike search at 1M companies (waits for stage 2's Directory; the index module is ready), learned scores in the interface, Windows.
 
+#### Local AI for every feature (built 2026-12-01, branch `feat/local-ai`)
+
+Owner's decisions (2026-12-01): every AI feature runs on a Mac first and the cloud only when no Mac can run it or the local answer fails its checks, with the reason logged; each feature uses the **smallest model that passes its quality bar** (the memory tier is only a ceiling); bigger models only where a smaller one fails and the gain is meaningful; speed budgets per feature; reuse a loaded model rather than swapping; weak Macs hand work to a capable team Mac once the shared work network exists (cloud with the reason until then); the cloud fallback is a chain (Anthropic → OpenAI → Gemini by default) held to team-wide spending limits.
+
+**Models** (all Apache-2.0, GGUF Q4_K_M, pinned to a Hugging Face commit with SHA-256 and size in `packages/leads/src/models/manifest.ts`; architectures `qwen35`/`qwen35moe` are in the pinned `llama-cpp-2` 0.1.161):
+
+| Model | Source | Size | Params (active) | Ceiling tier |
+|---|---|---|---|---|
+| Qwen3.5 2B | unsloth/Qwen3.5-2B-GGUF @f6d5376b | 1.28 GB | 2B | 16 GB |
+| Qwen3.5 4B | unsloth/Qwen3.5-4B-GGUF @e87f1764 | 2.74 GB | 4B | 16 GB |
+| Qwen3.5 9B | unsloth/Qwen3.5-9B-GGUF @3885219b | 5.68 GB | 9B | 24 GB |
+| Qwen3.6 35B-A3B | ggml-org/Qwen3.6-35B-A3B-GGUF @52f9f9b8 | 20.54 GB | 35B (3B) | 32 GB |
+
+Qwen3-1.7B and Qwen3-4B stay for enrichment exactly as gated in stage 2b (`defaultFor`). Tiers: 8 GB (< 12 GiB, no language model), 16 GB (12–20), 24 GB (20–30), 32 GB (≥ 30; `src-tauri/src/models/system.rs`). `llmsWithin(tier)` lists what a Mac may load; the feature's gate decides which it does load. A load still has to fit the memory macOS reports free with 1 GB headroom (`ensure_room`; the 35B model needs ~22.4 GB), one language model at a time, idle unload after 5 minutes (30 s under memory pressure), every model unloaded on quit.
+
+**Router** (`packages/plan/src/ai/run.ts` `runAiWith`, shared by the web app, the worker and the engine; route choice `local/route.ts`, local model `local/model.ts`, checks `local/checks.ts`, cloud chain and limits `cloud.ts`, prices `prices.ts`):
+1. Local first when a local port is registered (the Mac engine, `apps/mac/src/engine/models/ai-local.ts`, started by `router-start.ts`). The feature's own call (`generateText` + `Output.object`) runs unchanged on a `LocalLanguageModel`: the zod schema becomes a llama.cpp grammar and is also shown to the model with its field descriptions; Qwen's thinking is off. The feature's checks (citations, uncited claims, invented numbers, safety) run as on the cloud; then the router's: format, length, refusal, language.
+2. Choice (`routeAi`): Balanced = smallest approved model within the tier; Faster = quickest approved; Higher quality = a bigger approved model only when it scores ≥ 0.05 better; an approved model already loaded is reused instead of swapping. One answer at a time (`LlmQueue`), a person waiting ahead of background work; background work waits on battery below 20% or under memory pressure (route "paused").
+3. Cloud only when: no model passed the gate (`not_approved`), the model needs a bigger Mac (`no_capable_model`, with the tier need; hand-off returns `handoff` once phase 2 offers it), not downloaded (`not_installed`), paused, the local answer failed its checks (`local_failed_checks`) or the model couldn't run (`local_error`). Each fallback and each cloud attempt goes to `public.ai_route_events` (feature, reason, tier, provider, model, outcome, latency, tokens, cost).
+4. Cloud chain: providers in the team's order (`ai_cloud_chain`), each switched on and holding a key (the workspace's own, else the platform's; Gemini's platform slot is `google_ai`, its own-key slot `ai_google`). An auth, quota, rate-limit, server or timeout error, or the provider's own spending limit, moves to the next; a refusal or a failed check does not. No provider at all: "No cloud AI is set up…".
+5. Accounting: local runs are `start_ai_run(provider 'local')`: no credits, outside the daily and failed-run caps (`20261214100000_local_ai.sql`). Each cloud attempt is its own run, charged and refunded by the existing rules, so only the answering attempt keeps its credits.
+6. Task needs: `aiTaskNeeds()` / `jobTierNeed()` (`local/needs.ts`) give every AI feature and AI job kind its model-tier need from the gate, for the work network (stage 5's `TASK_NEEDS` `model`).
+
+**Cloud AI spending** (`apps/mac/src/engine/models/cloud-budget.ts`): every cloud call holds its estimate (prompt size and maximum output at the model's price) from the relay ledger's buckets `ai_cloud` (team total, $10 a month by default), `ai_<provider>` (only when set) and `ai_day_<yyyymmdd>` (only when set), settles from the provider's reported usage, releases on failure. Own-key runs count too. A provider over its limit is skipped; over the total, cloud stops ("Cloud AI limit reached for December: $10 of $10. Raise it in Admin › Local AI models."); no relay or no team, no reservation, no cloud call. 80% and 100% of any limit notify Owners and Admins once a month (bell, `ai.spend_limit`, plus a Mac notification). Limits are in Admin › Local AI models and in Admin › Data sources › Monthly caps (0 for a provider or the day means no limit of its own). Prices (`packages/plan/src/ai/prices.ts`, checked 2026-12-01 on the providers' pages): Haiku 5.5 $0.10/$0.50 (≤ 100k prompt), Sonnet 5.5 $2/$10, GPT-5.4 mini $0.75/$4.50, GPT-5.4 $2.50/$15, Gemini 3.5 Flash-Lite $0.30/$2.50; Gemini 3.5 Flash had no row on Google's page, so it is held at the table's highest price ($2.50/$15) until checked.
+
+**Admin › Local AI models** (`apps/web/src/app/admin/settings/local-ai.tsx`, engine `ai-admin.ts`): "Use cloud only when needed" (features local, runs local vs cloud this month, what local saved), the mode (Balanced, Faster, Higher quality), each feature's state (Local / Local-approved / Cloud-backed) with the model, why, and every model's score, speed and memory, the language models by tier with this Mac's tier, the cloud chain (up/down, on/off, key set, last success and failure, runs and spend this month), spending (limits with autosave, spent and left, by provider, feature and day), and the fallback log. Members see it; only Owners and Admins change it.
+
+**Quality gate** (`packages/plan/quality/`: `cases.ts` 63 labelled examples, ≥ 3 per feature, inputs from the repository's fixtures, references hand-written from them; `ai-gate.ts` writes `src/ai/local/approvals.ts` and `results-ai.json`). Each case runs the feature's real production call on the local model through the app's Rust code (climbos-models CLI), then the router's checks. Bar: 90% of cases pass every check, mean rubric score ≥ 0.8 (failed cases score 0), and the speed budget (interactive: first token ≤ 1 s, answer ≤ 8 s; background: ≤ 15 s and ≤ 120 s). **No cloud key was configured on this Mac**, so the baselines are the hand-written fixture references, not live cloud outputs; no cloud call was made ($0).
+
+Gate results (2026-12-01/02, M5 Pro 48 GB; `packages/plan/quality/results-ai.json`). Cells: share of cases passing every check / mean score (failed cases 0) / median seconds per case; ✓ = approved. **Speeds were measured while other sessions ran their own model gates on the same Mac (load average 25–110)**, so they are pessimistic; the perf table below is a quieter run.
+
+| Feature | Kind | 2B: pass / score / s | 4B: pass / score / s | 9B: pass / score / s | 35B-A3B: pass / score / s | Runs on (Balanced) | Why |
+|---|---|---|---|---|---|---|---|
+| plan_explain | interactive | 80% / 0.58 / 17.5 | 100% / 0.58 / 24.9 | 100% / 0.63 / 47.0 | 100% / 0.57 / 34.6 | cloud | scored 0.63 (needs 0.8) (best: 9B) |
+| plan_howto | interactive | 80% / 0.60 / 3.5 | 100% / 1.00 / 4.5 ✓ | 100% / 1.00 / 8.7 | 100% / 0.93 / 10.3 | 4B | smallest that passed; 3.1 GB peak |
+| insights_themes | interactive | 60% / 0.45 / 0.9 | 60% / 0.60 / 1.8 | 60% / 0.60 / 3.0 | 60% / 0.60 / 2.7 | cloud | passed 60% of checks (needs 90%) (best: 4B) |
+| strategist_brief | background | 100% / 0.82 / 4.9 ✓ | 100% / 0.95 / 7.8 ✓ | 100% / 0.95 / 16.7 ✓ | 100% / 0.95 / 11.8 ✓ | 2B | smallest that passed; 1.7 GB peak |
+| advisor_ask | interactive | 100% / 0.78 / 26.2 | 75% / 0.75 / 128.3 | 100% / 0.94 / 134.4 | 100% / 1.00 / 76.2 | cloud | first words after 4656 ms (budget 1000) (best: 35B-A3B) |
+| advisor_refine | interactive | 100% / 0.84 / 26.9 | 33% / 0.33 / 93.9 | 100% / 1.00 / 79.9 | 100% / 1.00 / 63.4 | cloud | first words after 5338 ms (budget 1000) (best: 9B) |
+| playbook_plan | interactive | 100% / 0.75 / 2.1 | 100% / 0.88 / 3.0 ✓ | 100% / 0.63 / 5.8 | 100% / 0.88 / 11.1 | 4B | smallest that passed; 3.1 GB peak |
+| playbook_draft | background | 100% / 0.73 / 3.0 | 80% / 0.53 / 6.4 | 100% / 0.80 / 8.8 ✓ | 100% / 0.73 / 10.2 | 9B | smallest that passed; 5.7 GB peak |
+| playbook_titles | background | 0% / 0.00 / 2.1 | 0% / 0.00 / 4.3 | 0% / 0.00 / 6.4 | 40% / 0.40 / 4.5 | cloud | passed 40% of checks (needs 90%) (best: 35B-A3B) |
+| outreach_label | interactive | 100% / 0.75 / 0.1 | 100% / 1.00 / 0.3 ✓ | 100% / 1.00 / 0.4 ✓ | 100% / 1.00 / 0.5 ✓ | 4B | smallest that passed; 3.1 GB peak |
+| outreach_draft | background | 100% / 0.44 / 0.4 | 100% / 0.83 / 1.4 ✓ | 100% / 1.00 / 1.5 ✓ | 100% / 0.83 / 1.9 ✓ | 4B | smallest that passed; 3.1 GB peak |
+| outreach_first_line | interactive | 100% / 1.00 / 0.2 ✓ | 100% / 1.00 / 0.4 ✓ | 100% / 1.00 / 0.8 ✓ | 100% / 1.00 / 0.6 ✓ | 2B | smallest that passed; 1.7 GB peak |
+| intent_match | background | 100% / 0.85 / 3.5 ✓ | 100% / 0.96 / 4.2 ✓ | 83% / 0.67 / 7.8 | 100% / 1.00 / 5.4 ✓ | 2B | smallest that passed; 1.7 GB peak |
+| opportunity_explain | background | 100% / 0.77 / 10.9 | 50% / 0.35 / 19.1 | 100% / 1.00 / 30.6 ✓ | 100% / 1.00 / 21.8 ✓ | 9B | smallest that passed; 5.7 GB peak |
+
+**9 of 14 features run locally** with Balanced: outreach first lines, intent ("likely need") and the weekly brief on Qwen3.5 2B; reply labels, reply drafts, how-to steps and Make it happen's planner on 4B; Make it happen drafts and opportunity explanations on 9B. Higher quality moves the brief and the likely need to 4B (score +0.13 / +0.11) and drafts of replies to 9B (+0.17); Faster moves opportunity explanations to the 35B-A3B on 32 GB Macs (21.8 s against 30.6 s, same score). **Cloud-backed** until a model passes: Explain this plan (best 0.63; the rewrites miss the reference points), Summarise themes (60% pass: invented numbers and multipliers caught by the checks), Ask climbOS and Refine (the 35B-A3B scores 1.0 but takes 60–76 s, far over the interactive budget), page titles (the models can't hit 50–60 and 120–160 characters).
+
+Speed and memory per model (`packages/plan/quality/perf.ts`, `results-perf.json`: a 1,012-token prompt, ~150-word answer, second call, model already loaded):
+
+| Model | Load | First token | Tokens/s | Peak memory | Free memory while loaded (of 48 GB) |
+|---|---|---|---|---|---|
+| Qwen3 1.7B | 0.9 s | 275 ms | 78 | 1.3 GB | 35.5 GB |
+| Qwen3.5 2B | 1.7 s | 418 ms | 76 | 1.4 GB | 35.5 GB |
+| Qwen3 4B | 1.3 s | 686 ms | 50 | 2.6 GB | 34.6 GB |
+| Qwen3.5 4B | 2.3 s | 831 ms | 45 | 2.8 GB | 35.0 GB |
+| Qwen3.5 9B | 4.4 s | 1,302 ms | 30 | 5.5 GB | 31.7 GB |
+| Qwen3.6 35B-A3B | 14.7 s | 726 ms | 40 | 18.2 GB | 12.5 GB (33.1 GB after unload) |
+
+The mixture of experts reads a prompt faster than the 9B and writes faster (3B active), at four times the memory; the 9B is Balanced's pick where both pass because it is the smaller. Every model was unloaded on request and the process exited cleanly; one language model is loaded at a time.
+
+**Intel gate with the bigger models** (topics and Qwen problems, `node packages/leads/quality/run.mjs --gate intel --tiers 24gb` with `CLIMBOS_GATE_LLM=<model>`): e5 placed no headline the rules left at a category (0 of 0), so "Signal topics by meaning" stays off. Qwen problems, against the rules alone (35 candidates, 94.3% precise, 61.1% recall): Qwen3.5 4B 196 candidates, 29.1% precise, 74.1% recall, 6.5 s a company; Qwen3.5 9B 84, 63.1%, 74.1%, 7.5 s; Qwen3.6 35B-A3B 113, 52.2%, 77.8%, 2.1 s. Recall rises but precision falls far below the rules, so "Opportunity problems by Qwen" stays off.
+
+**Not done here:** the Next.js server in the Mac app (a separate process) has no local port, so its own server actions go to the cloud; the desktop window's tasks and the engine's jobs route locally (stage 4 retires that server). The hand-off to a capable team Mac waits for local compute phase 2 (`Handoff` in `route.ts`). Live cloud calls weren't made (no key); the chain, limits and providers are tested with mocks. A local retry with the checks' feedback (for page titles' lengths) would likely move more features local.
+
+
 ### 2c. More free and open sources (owner, 2026-12-01)
 
 All free or open, added to the existing enrichment, signals and SEO jobs (which already use Greenhouse, Lever, Ashby, Workable and SmartRecruiters job boards, SEC Form D, MX lookups, PageSpeed, Search Console and Bluesky). Each records its source per fact, respects the site's or API's limits and terms, caches like the web-search cache, and becomes a signal only when something changes.

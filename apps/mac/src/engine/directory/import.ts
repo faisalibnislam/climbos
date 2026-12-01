@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import type { DuckDBConnection } from "./duck";
 import type { DirectoryMapping } from "@climbos/leads/directory";
-import { lit, partitionedCopy, rows, runWithProgress } from "./duck";
+import { lit, parseBytes, partitionedCopy, rows, runWithProgress } from "./duck";
 import { CLEAN_RULE_KEYS, cleanupSummary } from "@climbos/leads/clean";
 import { freeMailFromDefinition, normaliseChunk, planColumns, prepareLookups, rejectReasonSql } from "./normalise";
 import type { DbConnections } from "./databases";
@@ -295,10 +295,15 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
           // chunk k+1 (a chunk alone keeps only part of DuckDB's threads busy; a multi-line CSV is read on one).
           // Chunk k+1's place in the file needs only chunk k's row count, known as soon as chunk k is read; the
           // counts and the checkpoint still move in file order, once a chunk's results are on disk.
-          const second = await store.duck.connect();
+          // Normalising a chunk is one wide query: each DuckDB thread on it holds about 250 MB of working rows,
+          // whatever the chunk's size (measured on a 9-column CSV). Under a small cap fewer threads and one lane;
+          // at 488 MB, 8 threads on two lanes ran out of memory on any file over about 200,000 rows.
+          const par = readParallelism(store.duck.memoryLimit, store.duck.threads);
+          if (par.threads < store.duck.threads) await conn.run(`set threads = ${par.threads}`);
+          const second = par.lanes > 1 ? await store.duck.connect() : null;
           // (preserve_insertion_order is a global setting, set above: rows keep their place in the file.)
-          const lanes: DuckDBConnection[] = [conn, second];
-          const busy: Promise<unknown>[] = [Promise.resolve(), Promise.resolve()];
+          const lanes: DuckDBConnection[] = second ? [conn, second] : [conn];
+          const busy: Promise<unknown>[] = lanes.map(() => Promise.resolve());
           let geoLock: Promise<unknown> = Promise.resolve();
           let rowsBefore: Promise<number> = Promise.resolve(cp.rows_before);
           let inOrder: Promise<void> = Promise.resolve();
@@ -309,7 +314,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
             check();
             if (failed) throw failed;
             const index = nextIndex++;
-            const lane = index % 2;
+            const lane = index % lanes.length;
             const lc = lanes[lane]!;
             // That connection's previous chunk must be finished first (at most two chunks in flight).
             await busy[lane]!.catch(() => {});
@@ -371,7 +376,8 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
               const g = geoLock.then(() => normaliseChunk(lc, "rawv", plan));
               geoLock = g.catch(() => {});
               const people = await g;
-              await lc.run(`copy (${people}) to ${lit(join(work, `stage-${pad}.parquet`))} (format parquet, compression zstd)`);
+              // Row groups of 20,000: the writer holds a row group per thread in memory (122,880 rows of every column by default).
+              await lc.run(`copy (${people}) to ${lit(join(work, `stage-${pad}.parquet`))} (format parquet, compression zstd, row_group_size 20000)`);
               const stageFile = lit(join(work, `stage-${pad}.parquet`));
               const [st] = await rows<{ n: number; invalid: number; suppressed: number }>(
                 lc,
@@ -420,7 +426,8 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
           check();
           } finally {
             await Promise.allSettled(busy);
-            second.closeSync();
+            second?.closeSync();
+            if (par.threads < store.duck.threads) await conn.run(`set threads = ${store.duck.threads}`).catch(() => {});
           }
         } finally {
           clearInterval(progressTimer);
@@ -486,7 +493,9 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
             const onKeys = phaseTimer("dedupe", `Finding people already in the directory or listed twice: ${fresh} new rows, ${short(existing)} people stored`, 61, 2);
             await runWithProgress(conn, plan.findDups, (q) => void onKeys(q), { everyMs: every, shouldStop: halt });
             check();
-            const [{ n: dupKeys }] = (await rows<{ n: number }>(conn, "select count(*) as n from dup_keys")) as [{ n: number }];
+            const [{ n: dupKeys, r: dupRows }] = (await rows<{ n: number; r: number }>(conn, "select count(*) as n, coalesce(sum(n), 0) as r from dup_keys")) as [
+              { n: number; r: number },
+            ];
             const onSingles = phaseTimer("dedupe", `Copying people found once (${short(dupKeys)} found more than once are merged next)`, 63, 3);
             // In batches of about 2M rows (stored people by id, new ones by place in the file), so memory stays bounded at any size.
             const [range] = await rows<{ hi_id: number | null; hi_ord: number | null }>(
@@ -505,8 +514,11 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
               check();
             }
             if (dupKeys > 0) {
-              // People found more than once are merged in buckets of about 100k, so memory stays within the cap at any size (a 2 GB cap on a 16 GB Mac).
-              const buckets = Math.max(1, Math.ceil(dupKeys / 100_000));
+              // People found more than once are merged in buckets of about 100k, so memory stays within the cap at any size (a 2 GB cap on a 16 GB Mac),
+              // and of at most about 250,000 of their rows at 2 GB, fewer under a smaller cap: a person's rows are merged as lists, which don't
+              // spill (1,000 addresses on 100 rows each ran out of memory at 488 MB in one bucket).
+              const rowsPerBucket = Math.max(20_000, Math.floor((250_000 * parseBytes(store.duck.memoryLimit)) / 2 ** 31));
+              const buckets = Math.max(1, Math.ceil(dupKeys / 100_000), Math.ceil(dupRows / rowsPerBucket));
               const onSplit = phaseTimer("dedupe", `Sorting ${short(dupKeys)} people found more than once into ${buckets} batches`, 66, 2);
               await partitionedCopy(conn, {
                 select: plan.splitDupsSelect(buckets),
@@ -651,7 +663,10 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
     } catch (e) {
       clearInterval(tick);
       await lastWrite;
-      const message = e instanceof Error ? e.message : String(e);
+      const raw = e instanceof Error ? e.message : String(e);
+      // Out of memory or disk (put plainly by duck.ts): say at which step.
+      const step = p.detail.replace(/ · .*$/, "");
+      const message = /^(Out of memory|Not enough disk space)/.test(raw) && step ? `${step}: ${raw}` : raw;
       if (e instanceof Stopped || (stopped && /interrupt/i.test(message))) {
         // Staff stopped it (the row already says so): drop the work files.
         rmSync(work, { recursive: true, force: true });
@@ -714,6 +729,15 @@ export async function* oneAhead<T>(gen: AsyncGenerator<T>): AsyncGenerator<T> {
   } finally {
     await gen.return(undefined).catch(() => {});
   }
+}
+
+/**
+ * DuckDB threads and connections (lanes) for reading and normalising chunks under the heavy cap `cap`: about 250 MB
+ * per thread after 300 MB for the lookups and the chunk itself; two lanes from four threads.
+ */
+export function readParallelism(cap: string, threads: number): { threads: number; lanes: number } {
+  const t = Math.max(1, Math.min(threads, Math.floor((parseBytes(cap) - 300 * 1024 ** 2) / (250 * 1024 ** 2))));
+  return { threads: t, lanes: t >= 4 ? 2 : 1 };
 }
 
 function freeDisk(dir: string): number {
@@ -797,7 +821,7 @@ export function mergeSql(
     findDups: `
 create or replace temp table dup_keys as
 with nk as (select g, count(*) as n from ${nw} group by g)
-select g from nk where n > 1 or starts_with(g, 'i:')`,
+select g, n from nk where n > 1 or starts_with(g, 'i:')`,
     /** People stored and not in this file (unchanged), ids lo..hi; then new people listed once, rows lo..hi (batches bound the memory). */
     singlesStored: (out: string, lo: number, hi: number) =>
       copyTo(

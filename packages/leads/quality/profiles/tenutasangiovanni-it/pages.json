@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.tenutasangiovanni.it/",
+    "finalUrl": "https://www.tenutasangiovanni.it/",
+    "kind": "home",
+    "file": "../../companies/tenutasangiovanni-it/pages/01-home.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.tenutasangiovanni.it/le-camere/",
+    "finalUrl": "https://www.tenutasangiovanni.it/le-camere/",
+    "kind": "products",
+    "file": "pages/01-products.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://www.tenutasangiovanni.it/contatti/",
+    "finalUrl": "https://www.tenutasangiovanni.it/contatti/",
+    "kind": "contact",
+    "file": "pages/02-contact.html.gz",
+    "recorded": "2026-12-01"
+  }
+]

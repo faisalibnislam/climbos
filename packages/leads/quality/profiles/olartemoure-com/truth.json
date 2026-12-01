@@ -1,0 +1,44 @@
+{
+  "slug": "olartemoure-com",
+  "name": "OlarteMoure",
+  "domain": "olartemoure.com",
+  "industry": "professional_services",
+  "lang": ["es", "en"],
+  "sells": [
+    "patents",
+    "trademarks",
+    "copyright and entertainment law",
+    "competition and consumer protection law",
+    "litigation and alternative dispute resolution",
+    "privacy and personal data protection",
+    "compliance",
+    "regulatory affairs"
+  ],
+  "sellsTo": {
+    "customerTypes": [],
+    "industries": ["healthcare", "media_entertainment", "finance_insurance", "energy_utilities"],
+    "audience": "b2b",
+    "sizes": []
+  },
+  "businessModel": "professional_firm",
+  "locations": [
+    "Bogotá, Colombia",
+    "Medellín, Colombia",
+    "Barranquilla, Colombia",
+    "Bucaramanga, Colombia",
+    "Cali, Colombia"
+  ],
+  "markets": ["Colombia"],
+  "certifications": [],
+  "evidence": {
+    "industry": "OlarteMoure, es una firma experta en propiedad intelectual, moderna y dinámica",
+    "lang": "hreflang=en-US,es-ES,x-default",
+    "sells": "Propiedad Intelectual y Derecho de los Mercados",
+    "industries": "Industrias Life Sciences Media & Entertainment Capital de Riesgo y Emprendimiento Publicidad Oil & Gas",
+    "audience": "procuramos acercarnos a los complejos y continuos cambios en el negocio de nuestros clientes",
+    "businessModel": "integrada por talentosos profesionales reconocidos en sus áreas de ejercicio",
+    "locations": "Cuenta con oficinas locales en Bogotá, Medellín, Barranquilla, Bucaramanga y Cali.",
+    "markets": "nos permiten reclamar los primeros lugares como proveedores de servicios de PI en Colombia"
+  },
+  "notes": "IP and markets law firm. Industries list (menu) mapped: Life Sciences->healthcare, Media & Entertainment and Publicidad->media_entertainment, Capital de Riesgo y Emprendimiento->finance_insurance, Oil & Gas->energy_utilities. Also offers plant varieties, corporate law, language center and legal design. Mentions a regional (Latin America) patent programme but no explicit country list beyond Colombia."
+}

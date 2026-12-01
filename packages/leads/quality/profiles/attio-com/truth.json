@@ -1,0 +1,49 @@
+{
+  "slug": "attio-com",
+  "name": "Attio",
+  "domain": "attio.com",
+  "industry": "software",
+  "lang": [
+    "en"
+  ],
+  "sells": [
+    "crm",
+    "custom ai agents",
+    "workflow automations",
+    "lead enrichment",
+    "pipeline management",
+    "revenue reporting"
+  ],
+  "sellsTo": {
+    "customerTypes": [
+      "revenue teams",
+      "startups"
+    ],
+    "industries": [
+      "technology_software",
+      "finance_insurance"
+    ],
+    "audience": "b2b",
+    "sizes": [
+      "small"
+    ]
+  },
+  "businessModel": "saas",
+  "locations": [],
+  "markets": [],
+  "certifications": [
+    "ISO 27001"
+  ],
+  "evidence": {
+    "industry": "Attio: The CRM for agentic revenue",
+    "lang": "html lang=en",
+    "sells": "The always-on revenue engine, where custom agents and automations help accelerate every motion your team runs.",
+    "customerTypes": "The system for revenue teams to build pipeline, accelerate deals, and grow accounts around the clock.",
+    "industries": "Cloud infrastructure magic. How Railway turned usage data into revenue with Attio.",
+    "audience": "Discover how thousands of companies use Attio to scale their business.",
+    "sizes": "The real-time CRM for scaling startups.",
+    "businessModel": "Attio is the platform that builds pipeline, advances deals, and grows accounts around the clock.",
+    "certifications": "Attio uses world-class security and is fully GDPR & ISO 27001 compliant."
+  },
+  "notes": "Industries from customer case labels (SaaS, Artificial Intelligence, Venture Capital/USV). ISO 27001 stated as \"compliant\", not \"certified\". \"Attio began in London\" is origin, not a stated office, so locations empty. \"From first agent to enterprise scale\" too vague for enterprise size."
+}

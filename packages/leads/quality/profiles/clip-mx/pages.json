@@ -1,0 +1,37 @@
+[
+  {
+    "url": "https://clip.mx/",
+    "finalUrl": "https://www.clip.mx/",
+    "kind": "home",
+    "file": "../../companies/clip-mx/pages/01-home.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://clip.mx/acerca-de-clip/sobre-nosotros",
+    "finalUrl": "https://www.clip.mx/acerca-de-clip/sobre-nosotros",
+    "kind": "other",
+    "file": "../../companies/clip-mx/pages/02-page.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.clip.mx/soluciones/pago-servicios",
+    "finalUrl": "https://www.clip.mx/soluciones/pago-servicios",
+    "kind": "products",
+    "file": "pages/01-products.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://www.clip.mx/acerca-de-clip/contacto",
+    "finalUrl": "https://www.clip.mx/acerca-de-clip/contacto",
+    "kind": "contact",
+    "file": "pages/02-contact.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://www.clip.mx/clip-para-empresas",
+    "finalUrl": "https://www.clip.mx/clip-para-empresas",
+    "kind": "solutions",
+    "file": "pages/03-solutions.html.gz",
+    "recorded": "2026-12-01"
+  }
+]

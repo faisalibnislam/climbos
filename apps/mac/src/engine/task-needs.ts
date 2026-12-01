@@ -108,10 +108,16 @@ export const TASK_NEEDS: Record<string, Entry> = {
   outreach_domain_check: { network: true, expectedMs: 30_000, ...W },
   outreach_placement_test: { network: true, mail: true, single: true, expectedMs: 120_000, ...W },
   outreach_personalise: { network: true, expectedMs: 30_000, ...W },
+  // Company profiles from websites and job posts into needs (main's feat/ai-profiles): the Mac's models through the window's own provider (window/services.ts setProfileModels); rules only without them.
+  company_profile: { network: true, expectedMs: 60_000, ...W },
   // Still in the Node task host.
   publish_due_posts: { network: true, single: true, expectedMs: 60_000, ...engine("Bluesky signs in with @atproto/oauth-client-node, and media comes from Storage through the engine's local server") },
   directory_import: { network: false, directory: true, expectedMs: 600_000, ...engine(DIRECTORY) },
   directory_enrich: { network: true, directory: true, expectedMs: 600_000, ...engine(DIRECTORY) },
+  // main 1.1.03: the Directory's AI clean-up, bulk Merge/Not the same, Enrich on Directory people (the Directory stays in the engine).
+  directory_ai_clean: { network: false, directory: true, expectedMs: 600_000, ...engine(DIRECTORY) },
+  directory_bulk_decide: { network: false, directory: true, expectedMs: 120_000, ...engine(DIRECTORY) },
+  directory_enrich_now: { network: true, directory: true, expectedMs: 60_000, ...engine(DIRECTORY) },
 };
 
 /** Kinds the window's runtime builds itself (they need its team and sending lease: window/runtime.ts), not windowTasks. */

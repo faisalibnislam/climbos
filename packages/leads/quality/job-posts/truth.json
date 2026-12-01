@@ -1,0 +1,918 @@
+{
+  "gh-gitlab-1": {
+    "tools": [],
+    "initiatives": [],
+    "department": "sales",
+    "seniority": "staff",
+    "location": "Ireland, Spain, United Kingdom",
+    "remote": "remote",
+    "budget": null
+  },
+  "gh-gitlab-2": {
+    "tools": [],
+    "initiatives": [],
+    "department": "finance",
+    "seniority": "director",
+    "location": "United States",
+    "remote": "remote",
+    "budget": "$168,000 — $285,600 USD"
+  },
+  "gh-gitlab-3": {
+    "tools": [
+      "PostgreSQL",
+      "Redis",
+      "OpenSearch",
+      "ClickHouse"
+    ],
+    "initiatives": [
+      {
+        "what": "reducing infrastructure costs and standardizing database services",
+        "quote": "The work includes reducing infrastructure costs, improving data growth controls and saturation detection, standardizing database services, rebuilding the self-managed upgrade experience"
+      },
+      {
+        "what": "company-wide datastore strategy including Cells partitioning",
+        "quote": "contributing to GitLab's company-wide datastore strategy, including Cells partitioning"
+      }
+    ],
+    "department": "engineering",
+    "seniority": "director",
+    "location": "Canada, United States",
+    "remote": "remote",
+    "budget": "$230,400 — $345,600 USD"
+  },
+  "gh-gitlab-4": {
+    "tools": [],
+    "initiatives": [],
+    "department": "human_resources",
+    "seniority": "staff",
+    "location": "United States",
+    "remote": "remote",
+    "budget": null
+  },
+  "gh-wikimedia-1": {
+    "tools": [
+      "Puppet",
+      "Kubernetes",
+      "Python",
+      "Go",
+      "Bash",
+      "Ruby",
+      "Ansible",
+      "Linux",
+      "Debian"
+    ],
+    "initiatives": [],
+    "department": "engineering",
+    "seniority": "senior",
+    "location": null,
+    "remote": "remote",
+    "budget": "US$ 116,633 to US$ 181,243"
+  },
+  "gh-wikimedia-2": {
+    "tools": [],
+    "initiatives": [
+      {
+        "what": "building a new product marketing function",
+        "quote": "help establish and oversee a new function responsible for product and integrated marketing"
+      }
+    ],
+    "department": "marketing",
+    "seniority": "head",
+    "location": null,
+    "remote": "remote",
+    "budget": "US$ 143,478 to US$ 217,585"
+  },
+  "gh-wikimedia-3": {
+    "tools": [],
+    "initiatives": [],
+    "department": "other",
+    "seniority": "senior",
+    "location": "Sub-Saharan Africa",
+    "remote": "remote",
+    "budget": "US$ 85,761 to US$ 130,513"
+  },
+  "gh-wikimedia-4": {
+    "tools": [
+      "Kafka",
+      "Flink",
+      "Hadoop",
+      "Spark",
+      "Airflow",
+      "Iceberg",
+      "Kubernetes",
+      "Superset",
+      "dbt",
+      "OpenSearch"
+    ],
+    "initiatives": [],
+    "department": "product",
+    "seniority": "manager",
+    "location": null,
+    "remote": "remote",
+    "budget": "US$ 131,926 to US$ 206,302"
+  },
+  "gh-coursera-1": {
+    "tools": [],
+    "initiatives": [
+      {
+        "what": "automating the revenue share process with AI",
+        "quote": "identify opportunities to automate the revenue share process using AI tools"
+      }
+    ],
+    "department": "finance",
+    "seniority": "senior",
+    "location": "San Francisco, CA",
+    "remote": "hybrid",
+    "budget": "$103,600 - $129,500"
+  },
+  "gh-coursera-2": {
+    "tools": [],
+    "initiatives": [],
+    "department": "human_resources",
+    "seniority": "senior",
+    "location": "United States",
+    "remote": "remote",
+    "budget": "$114,400 - $143,000"
+  },
+  "gh-coursera-3": {
+    "tools": [
+      "LinkedIn"
+    ],
+    "initiatives": [],
+    "department": "sales",
+    "seniority": "staff",
+    "location": "Singapore",
+    "remote": "unknown",
+    "budget": null
+  },
+  "gh-coursera-4": {
+    "tools": [],
+    "initiatives": [],
+    "department": "engineering",
+    "seniority": "senior",
+    "location": "Mexico City, Mexico",
+    "remote": "unknown",
+    "budget": null
+  },
+  "gh-oscar-1": {
+    "tools": [
+      "Google Sheets",
+      "Google Docs",
+      "Google Slides",
+      "SQL",
+      "BigQuery",
+      "NetSuite",
+      "Adaptive Planning"
+    ],
+    "initiatives": [],
+    "department": "finance",
+    "seniority": "staff",
+    "location": "Dallas, TX",
+    "remote": "remote",
+    "budget": "$96,876 - $127,149 per year"
+  },
+  "gh-oscar-2": {
+    "tools": [],
+    "initiatives": [],
+    "department": "medical",
+    "seniority": "staff",
+    "location": "United States",
+    "remote": "remote",
+    "budget": "$62-$75 per hour"
+  },
+  "gh-oscar-3": {
+    "tools": [],
+    "initiatives": [
+      {
+        "what": "building a personalization platform",
+        "quote": "This role will help build Oscar Health’s personalization platform."
+      }
+    ],
+    "department": "engineering",
+    "seniority": "senior",
+    "location": "New York City",
+    "remote": "hybrid",
+    "budget": "$180,504 - $236,912 per year"
+  },
+  "gh-oscar-4": {
+    "tools": [],
+    "initiatives": [
+      {
+        "what": "expanding the provider network",
+        "quote": "This effort will expand and improve the payer network, specifically driving the recruitment of non-anchor providers"
+      }
+    ],
+    "department": "operations",
+    "seniority": "head",
+    "location": "New York",
+    "remote": "hybrid",
+    "budget": "$198,720 - $260,820 per year"
+  },
+  "gh-flexport-1": {
+    "tools": [],
+    "initiatives": [
+      {
+        "what": "operating its inaugural (new) fulfillment centers",
+        "quote": "operating one of our inaugural fulfillment centers in San Bernardino, CA"
+      }
+    ],
+    "department": "operations",
+    "seniority": "manager",
+    "location": "San Bernardino, CA",
+    "remote": "onsite",
+    "budget": "$71,280 — $89,000 USD"
+  },
+  "gh-flexport-2": {
+    "tools": [
+      "AEB"
+    ],
+    "initiatives": [],
+    "department": "operations",
+    "seniority": "staff",
+    "location": "Antwerp, Belgium",
+    "remote": "unknown",
+    "budget": null
+  },
+  "gh-flexport-3": {
+    "tools": [],
+    "initiatives": [
+      {
+        "what": "automating customs classification, compliance and filings",
+        "quote": "Design scalable systems that automate classification, compliance, and filings"
+      }
+    ],
+    "department": "engineering",
+    "seniority": "manager",
+    "location": "Amsterdam, Netherlands",
+    "remote": "unknown",
+    "budget": null
+  },
+  "gh-flexport-4": {
+    "tools": [],
+    "initiatives": [],
+    "department": "finance",
+    "seniority": "staff",
+    "location": "Guadalajara, Mexico",
+    "remote": "unknown",
+    "budget": null
+  },
+  "gh-hellofresh-1": {
+    "tools": [],
+    "initiatives": [
+      {
+        "what": "opened a new production site in Verden",
+        "quote": "Unser neuer Produktionsstandort in Verden ist erst seit diesem Frühjahr in Betrieb"
+      }
+    ],
+    "department": "operations",
+    "seniority": "staff",
+    "location": "Verden",
+    "remote": "onsite",
+    "budget": null
+  },
+  "gh-hellofresh-2": {
+    "tools": [],
+    "initiatives": [
+      {
+        "what": "opened a production site in France",
+        "quote": "En 2023 nous avons ouvert un site de production en France"
+      }
+    ],
+    "department": "operations",
+    "seniority": "entry",
+    "location": "Lisses",
+    "remote": "onsite",
+    "budget": null
+  },
+  "gh-hellofresh-3": {
+    "tools": [],
+    "initiatives": [],
+    "department": "operations",
+    "seniority": "head",
+    "location": "Bleiswijk, Netherlands",
+    "remote": "onsite",
+    "budget": null
+  },
+  "gh-hellofresh-4": {
+    "tools": [
+      "Go",
+      "Python",
+      "AWS",
+      "Azure",
+      "Google Cloud",
+      "Docker",
+      "Kubernetes"
+    ],
+    "initiatives": [
+      {
+        "what": "migrating services from a monolith to microservices",
+        "quote": "Lead the migration of critical services from a monolithic architecture to a microservices framework"
+      },
+      {
+        "what": "launching core products in new markets",
+        "quote": "growing our global footprint by launching our core products in new markets"
+      }
+    ],
+    "department": "engineering",
+    "seniority": "staff",
+    "location": "Toronto, Ontario, Canada",
+    "remote": "unknown",
+    "budget": "$100,000 — $120,000 CAD"
+  },
+  "gh-cabify-1": {
+    "tools": [
+      "Microsoft Office",
+      "Excel",
+      "Claude",
+      "Python"
+    ],
+    "initiatives": [],
+    "department": "finance",
+    "seniority": "staff",
+    "location": "Santiago",
+    "remote": "unknown",
+    "budget": null
+  },
+  "gh-cabify-2": {
+    "tools": [],
+    "initiatives": [
+      {
+        "what": "evolving operations toward a predictive model with automation and AI",
+        "quote": "utilizas la automatización y la Inteligencia Artificial como herramientas clave para evolucionar la operación hacia un modelo predictivo"
+      }
+    ],
+    "department": "operations",
+    "seniority": "director",
+    "location": "Santiago de Chile",
+    "remote": "unknown",
+    "budget": null
+  },
+  "gh-cabify-3": {
+    "tools": [
+      "Google Sheets"
+    ],
+    "initiatives": [],
+    "department": "operations",
+    "seniority": "intern",
+    "location": "Bogotá",
+    "remote": "unknown",
+    "budget": null
+  },
+  "gh-cabify-4": {
+    "tools": [
+      "Windows",
+      "macOS",
+      "Jira Service Management",
+      "Zendesk",
+      "ServiceNow"
+    ],
+    "initiatives": [],
+    "department": "information_technology",
+    "seniority": "staff",
+    "location": "Chile",
+    "remote": "unknown",
+    "budget": null
+  },
+  "gh-n26-1": {
+    "tools": [
+      "AWS",
+      "Go",
+      "Python",
+      "Linux",
+      "Docker",
+      "Kubernetes",
+      "Istio",
+      "Git",
+      "Terraform",
+      "Vault",
+      "Consul",
+      "Salt",
+      "Ansible"
+    ],
+    "initiatives": [],
+    "department": "engineering",
+    "seniority": "senior",
+    "location": "Berlin",
+    "remote": "unknown",
+    "budget": null
+  },
+  "gh-n26-2": {
+    "tools": [
+      "Salesforce",
+      "Metabase"
+    ],
+    "initiatives": [
+      {
+        "what": "strengthening compliance in customer complaint handling",
+        "quote": "Im Rahmen unseres ambitionierten Vorhabens, den Bereich Compliance in diesen Interaktionen weiter zu stärken"
+      }
+    ],
+    "department": "legal",
+    "seniority": "manager",
+    "location": "Berlin",
+    "remote": "unknown",
+    "budget": null
+  },
+  "gh-n26-3": {
+    "tools": [],
+    "initiatives": [
+      {
+        "what": "scaling trading and crypto offerings and entering new European markets",
+        "quote": "from scaling our banking, trading, and crypto offerings to entering new European markets"
+      }
+    ],
+    "department": "legal",
+    "seniority": "senior",
+    "location": "Berlin",
+    "remote": "unknown",
+    "budget": null
+  },
+  "gh-n26-4": {
+    "tools": [],
+    "initiatives": [],
+    "department": "engineering",
+    "seniority": "staff",
+    "location": "Barcelona",
+    "remote": "unknown",
+    "budget": null
+  },
+  "ashby-notion-1": {
+    "tools": [
+      "Pigment"
+    ],
+    "initiatives": [],
+    "department": "finance",
+    "seniority": "staff",
+    "location": "San Francisco",
+    "remote": "hybrid",
+    "budget": "$120,000 - $150,000"
+  },
+  "ashby-notion-2": {
+    "tools": [
+      "JavaScript",
+      "TypeScript",
+      "React"
+    ],
+    "initiatives": [],
+    "department": "engineering",
+    "seniority": "entry",
+    "location": "San Francisco or New York City",
+    "remote": "hybrid",
+    "budget": "$150,000 - $168,000"
+  },
+  "ashby-notion-3": {
+    "tools": [],
+    "initiatives": [
+      {
+        "what": "building a new go-to-market motion",
+        "quote": "You will also help build a new GTM motion at the intersection of AI, workflow design, enterprise transformation, and customer outcomes"
+      }
+    ],
+    "department": "human_resources",
+    "seniority": "staff",
+    "location": "San Francisco, CA",
+    "remote": "hybrid",
+    "budget": "$136,000 - $170,000"
+  },
+  "ashby-notion-4": {
+    "tools": [],
+    "initiatives": [
+      {
+        "what": "shifting from a traditional sales model to a builder-led model",
+        "quote": "Notion is shifting from a traditional sales model toward a builder-led model with fewer handoffs"
+      },
+      {
+        "what": "scaling France into a standalone high-growth business",
+        "quote": "with significant room to scale into a standalone, high-growth business"
+      }
+    ],
+    "department": "sales",
+    "seniority": "head",
+    "location": "Paris",
+    "remote": "hybrid",
+    "budget": "€350,000 - €408,000"
+  },
+  "lever-swile-1": {
+    "tools": [
+      "Salv"
+    ],
+    "initiatives": [
+      {
+        "what": "automating AML compliance processes",
+        "quote": "optimiser/automatiser nos processus de conformité dans un environnement multi-produits"
+      }
+    ],
+    "department": "legal",
+    "seniority": "senior",
+    "location": "Paris",
+    "remote": "unknown",
+    "budget": null
+  },
+  "lever-swile-2": {
+    "tools": [
+      "Amadeus"
+    ],
+    "initiatives": [],
+    "department": "customer_success",
+    "seniority": "staff",
+    "location": "Montpellier",
+    "remote": "unknown",
+    "budget": null
+  },
+  "lever-swile-3": {
+    "tools": [
+      "Salesforce",
+      "Apex",
+      "Visualforce",
+      "Ruby on Rails"
+    ],
+    "initiatives": [],
+    "department": "engineering",
+    "seniority": "senior",
+    "location": "Montpellier",
+    "remote": "unknown",
+    "budget": null
+  },
+  "lever-swile-4": {
+    "tools": [
+      "Salesforce"
+    ],
+    "initiatives": [
+      {
+        "what": "growing to 1.0M covered lives in Brazil",
+        "quote": "com foco em atingir resultado de 1.0M de vidas no Brasil"
+      }
+    ],
+    "department": "sales",
+    "seniority": "staff",
+    "location": "São Paulo",
+    "remote": "hybrid",
+    "budget": null
+  },
+  "personio-1komma5grad-1": {
+    "tools": [],
+    "initiatives": [],
+    "department": "operations",
+    "seniority": "entry",
+    "location": "Hamburg",
+    "remote": "hybrid",
+    "budget": null
+  },
+  "personio-1komma5grad-2": {
+    "tools": [
+      "DATEV",
+      "Personio"
+    ],
+    "initiatives": [],
+    "department": "human_resources",
+    "seniority": "manager",
+    "location": "Hamburg",
+    "remote": "unknown",
+    "budget": null
+  },
+  "personio-1komma5grad-3": {
+    "tools": [],
+    "initiatives": [],
+    "department": "operations",
+    "seniority": "staff",
+    "location": "Dortmund",
+    "remote": "onsite",
+    "budget": null
+  },
+  "personio-1komma5grad-4": {
+    "tools": [],
+    "initiatives": [],
+    "department": "sales",
+    "seniority": "entry",
+    "location": "Berlin",
+    "remote": "unknown",
+    "budget": null
+  },
+  "personio-schuettflix-1": {
+    "tools": [],
+    "initiatives": [],
+    "department": "operations",
+    "seniority": "staff",
+    "location": "Krefeld, Nordrhein-Westfalen",
+    "remote": "onsite",
+    "budget": null
+  },
+  "personio-schuettflix-2": {
+    "tools": [],
+    "initiatives": [],
+    "department": "operations",
+    "seniority": "manager",
+    "location": "Gütersloh",
+    "remote": "onsite",
+    "budget": null
+  },
+  "personio-schuettflix-3": {
+    "tools": [
+      "DATEV",
+      "LucaNet",
+      "Excel"
+    ],
+    "initiatives": [],
+    "department": "finance",
+    "seniority": "staff",
+    "location": "Krefeld",
+    "remote": "unknown",
+    "budget": null
+  },
+  "personio-schuettflix-4": {
+    "tools": [],
+    "initiatives": [],
+    "department": "operations",
+    "seniority": "staff",
+    "location": "Hannover",
+    "remote": "onsite",
+    "budget": null
+  },
+  "recruitee-greenchoice-1": {
+    "tools": [
+      "AutoCAD"
+    ],
+    "initiatives": [],
+    "department": "engineering",
+    "seniority": "staff",
+    "location": "Rosmalen",
+    "remote": "unknown",
+    "budget": "€ 45.000 tot € 65.000"
+  },
+  "recruitee-greenchoice-2": {
+    "tools": [],
+    "initiatives": [],
+    "department": "operations",
+    "seniority": "staff",
+    "location": "Rotterdam",
+    "remote": "hybrid",
+    "budget": "€ 37.000 tot € 53.000"
+  },
+  "recruitee-greenchoice-3": {
+    "tools": [
+      "AFAS"
+    ],
+    "initiatives": [
+      {
+        "what": "automating payroll administration and the AFAS setup",
+        "quote": "denkt mee over verdere automatisering van de salarisadministratie en de inrichting van AFAS"
+      }
+    ],
+    "department": "human_resources",
+    "seniority": "staff",
+    "location": "Rotterdam",
+    "remote": "unknown",
+    "budget": "EUR 3300-4600 per month"
+  },
+  "recruitee-greenchoice-4": {
+    "tools": [],
+    "initiatives": [],
+    "department": "sales",
+    "seniority": "manager",
+    "location": "Rotterdam",
+    "remote": "unknown",
+    "budget": "EUR 3800-6000 per month"
+  },
+  "sr-boschgroup-1": {
+    "tools": [
+      "SAP",
+      "Excel"
+    ],
+    "initiatives": [
+      {
+        "what": "migrating from SAP R/3 to SAP S/4HANA",
+        "quote": "Aktive Begleitung der anstehenden Migration von SAP R/3 auf SAP S/4HANA in Ihrem Aufgabenbereich"
+      },
+      {
+        "what": "introducing new IT and AI tools in controlling",
+        "quote": "begleiten aktiv die anstehende Umstellung Ihrer Aufgaben auf S/4HANA und die Einführung von neuen IT-/KI-Tools"
+      }
+    ],
+    "department": "finance",
+    "seniority": "staff",
+    "location": "München",
+    "remote": "unknown",
+    "budget": null
+  },
+  "sr-boschgroup-2": {
+    "tools": [],
+    "initiatives": [],
+    "department": "operations",
+    "seniority": "staff",
+    "location": "Lohr am Main",
+    "remote": "onsite",
+    "budget": null
+  },
+  "sr-boschgroup-3": {
+    "tools": [
+      "EPLAN"
+    ],
+    "initiatives": [],
+    "department": "operations",
+    "seniority": "staff",
+    "location": "Homburg/Saar",
+    "remote": "onsite",
+    "budget": null
+  },
+  "sr-boschgroup-4": {
+    "tools": [],
+    "initiatives": [
+      {
+        "what": "automating manufacturing with robot cells and welding systems",
+        "quote": "entwickelst sowie implementierst hierfür Konzepte für unsere Fertigung und übernimmst die Auslegung und Projektierung automatisierter Fertigungsanlagen, Roboterzellen und Schweißsysteme"
+      }
+    ],
+    "department": "engineering",
+    "seniority": "staff",
+    "location": "Gunzenhausen",
+    "remote": "unknown",
+    "budget": null
+  },
+  "sr-ubisoft2-1": {
+    "tools": [
+      "Excel"
+    ],
+    "initiatives": [
+      {
+        "what": "strengthening the social-relations organization to support group transformation",
+        "quote": "la Direction des Relations Sociales France renforce son organisation afin d'accompagner les transformations du Groupe"
+      }
+    ],
+    "department": "human_resources",
+    "seniority": "manager",
+    "location": "Paris",
+    "remote": "unknown",
+    "budget": null
+  },
+  "sr-ubisoft2-2": {
+    "tools": [],
+    "initiatives": [
+      {
+        "what": "group operational transformation projects",
+        "quote": "Participer aux projets de transformation opérationnelle du Groupe."
+      }
+    ],
+    "department": "finance",
+    "seniority": "staff",
+    "location": "Carentoir",
+    "remote": "unknown",
+    "budget": null
+  },
+  "sr-ubisoft2-3": {
+    "tools": [
+      "Kubernetes",
+      "Go",
+      "Argo CD"
+    ],
+    "initiatives": [],
+    "department": "engineering",
+    "seniority": "staff",
+    "location": "Paris",
+    "remote": "unknown",
+    "budget": null
+  },
+  "sr-ubisoft2-4": {
+    "tools": [
+      "Salesforce Marketing Cloud",
+      "HTML"
+    ],
+    "initiatives": [],
+    "department": "marketing",
+    "seniority": "intern",
+    "location": "Paris",
+    "remote": "unknown",
+    "budget": null
+  },
+  "tt-apotea-1": {
+    "tools": [
+      "Microsoft Office"
+    ],
+    "initiatives": [],
+    "department": "human_resources",
+    "seniority": "staff",
+    "location": "Morgongåva",
+    "remote": "onsite",
+    "budget": null
+  },
+  "tt-apotea-2": {
+    "tools": [],
+    "initiatives": [
+      {
+        "what": "growing the business in the Norwegian market",
+        "quote": "Vi söker en affärsdriven och handlingskraftig Affärsområdesansvarig Norge som vill driva vår tillväxt på den norska marknaden"
+      }
+    ],
+    "department": "executive",
+    "seniority": "head",
+    "location": "Stockholm",
+    "remote": "onsite",
+    "budget": null
+  },
+  "tt-apotea-3": {
+    "tools": [],
+    "initiatives": [],
+    "department": "product",
+    "seniority": "head",
+    "location": "Stockholm",
+    "remote": "unknown",
+    "budget": null
+  },
+  "tt-apotea-4": {
+    "tools": [],
+    "initiatives": [],
+    "department": "medical",
+    "seniority": "staff",
+    "location": "Morgongåva",
+    "remote": "onsite",
+    "budget": null
+  },
+  "sr-deloitte6-1": {
+    "tools": [],
+    "initiatives": [],
+    "department": "legal",
+    "seniority": "staff",
+    "location": "Nairobi, Kenya",
+    "remote": "unknown",
+    "budget": null
+  },
+  "sr-deloitte6-2": {
+    "tools": [
+      "Microsoft Office"
+    ],
+    "initiatives": [],
+    "department": "finance",
+    "seniority": "manager",
+    "location": "Midrand, South Africa",
+    "remote": "unknown",
+    "budget": null
+  },
+  "sr-deloitte6-3": {
+    "tools": [],
+    "initiatives": [],
+    "department": "finance",
+    "seniority": "senior",
+    "location": "Durban",
+    "remote": "unknown",
+    "budget": null
+  },
+  "sr-deloitte6-4": {
+    "tools": [],
+    "initiatives": [],
+    "department": "information_technology",
+    "seniority": "staff",
+    "location": "Accra, Ghana",
+    "remote": "unknown",
+    "budget": null
+  },
+  "cp-n26-1": {
+    "tools": [
+      "AWS",
+      "Go",
+      "Python",
+      "Linux",
+      "Docker",
+      "Kubernetes",
+      "Istio",
+      "Git",
+      "Terraform",
+      "Vault",
+      "Consul",
+      "Salt",
+      "Ansible"
+    ],
+    "initiatives": [],
+    "department": "engineering",
+    "seniority": "senior",
+    "location": "Berlin",
+    "remote": "unknown",
+    "budget": null
+  },
+  "cp-oscar-1": {
+    "tools": [
+      "Google Sheets",
+      "Google Docs",
+      "Google Slides",
+      "SQL",
+      "BigQuery",
+      "NetSuite",
+      "Adaptive Planning"
+    ],
+    "initiatives": [],
+    "department": "finance",
+    "seniority": "staff",
+    "location": "Dallas, TX",
+    "remote": "remote",
+    "budget": "$96,876 - $127,149 per year"
+  },
+  "cp-greenchoice-1": {
+    "tools": [
+      "AutoCAD"
+    ],
+    "initiatives": [],
+    "department": "engineering",
+    "seniority": "staff",
+    "location": "Rosmalen",
+    "remote": "unknown",
+    "budget": "€ 45.000 tot € 65.000"
+  }
+}

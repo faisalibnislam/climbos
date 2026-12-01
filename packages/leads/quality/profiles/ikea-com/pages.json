@@ -1,0 +1,44 @@
+[
+  {
+    "url": "https://www.ikea.com/us/en/",
+    "finalUrl": "https://www.ikea.com/us/en/",
+    "kind": "other",
+    "file": "../../companies/ikea-com/pages/01-page.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.ikea.com/us/en/cat/furniture-fu001/",
+    "finalUrl": "https://www.ikea.com/us/en/cat/furniture-fu001/",
+    "kind": "other",
+    "file": "../../companies/ikea-com/pages/02-page.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.ikea.com/us/en/customer-service/",
+    "finalUrl": "https://www.ikea.com/us/en/customer-service/",
+    "kind": "other",
+    "file": "../../companies/ikea-com/pages/03-page.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.ikea.com/us/en/rooms/",
+    "finalUrl": "https://www.ikea.com/us/en/rooms/",
+    "kind": "products",
+    "file": "pages/01-products.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://www.ikea.com/us/en/customer-service/services/",
+    "finalUrl": "https://www.ikea.com/us/en/customer-service/services/",
+    "kind": "services",
+    "file": "pages/02-services.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://www.ikea.com/us/en/stores/",
+    "finalUrl": "https://www.ikea.com/us/en/stores/",
+    "kind": "locations",
+    "file": "pages/03-locations.html.gz",
+    "recorded": "2026-12-01"
+  }
+]

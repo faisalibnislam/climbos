@@ -1,0 +1,29 @@
+{
+  "slug": "qcl-org-uk",
+  "name": "Queen's College London",
+  "domain": "qcl.org.uk",
+  "industry": "education",
+  "lang": ["en"],
+  "sells": ["preparatory school education", "secondary school education", "sixth form", "sixth form boarding", "pre-school"],
+  "sellsTo": {
+    "customerTypes": ["girls aged 3-11", "girls aged 11-18", "families"],
+    "industries": [],
+    "audience": "b2c",
+    "sizes": ["consumers"]
+  },
+  "businessModel": "education_provider",
+  "locations": ["London, United Kingdom"],
+  "markets": [],
+  "certifications": [],
+  "evidence": {
+    "industry": "Discover our Preparatory School for girls aged 3–11 and our College for girls aged 11–18, each offering an outstanding education in the heart of London.",
+    "lang": "LANG HINTS: html lang=en",
+    "sells": "Sixth Form Boarding",
+    "customerTypes": "Discover our Preparatory School for girls aged 3–11 and our College for girls aged 11–18",
+    "audience": "To find out more about the Bus Service available to Queen's families",
+    "sizes": "To find out more about the Bus Service available to Queen's families",
+    "businessModel": "Prep School 3 - 11",
+    "locations": "Located in Marylebone in central London"
+  },
+  "notes": "Two sites in London: Queen's College (43-49 Harley Street, W1G 8BT) and Queen's College Preparatory School (61 Portland Place, W1B 1QP, footer only). Little Corgis Pre-School is listed in the menu. ISI inspection report quoted, not treated as a certification."
+}

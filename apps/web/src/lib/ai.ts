@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { runAiWith, type AiRunOutcome, type AiRunResult, type LanguageModel, type ModelTier, type Provider } from "@climbos/plan/ai";
+import { chainOrder, CLOUD_CHAIN_SETTING, parseCloudChain, runAiWith, type AiRunOutcome, type AiRunResult, type LanguageModel, type ModelTier, type Provider } from "@climbos/plan/ai";
 import { AI_FEATURES, DEFAULT_DAILY_CAP, OWN_KEY_PROVIDERS, failureMessage, pickOwnKey, type AiFeature, type OwnKeyProvider } from "@/lib/ai-features";
 import { open } from "@/lib/secrets";
 import { activePlatformProviders } from "@/lib/platform-cache";
@@ -21,8 +21,8 @@ import type { createClient } from "@/lib/supabase/server";
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 export type AiAccess =
-  | { kind: "own"; provider: "anthropic" | "openai"; connectionId: string; last4: string | null; label: string }
-  | { kind: "included"; provider: "anthropic" | "openai" | "gateway" }
+  | { kind: "own"; provider: "anthropic" | "openai" | "google"; connectionId: string; last4: string | null; label: string }
+  | { kind: "included"; provider: "anthropic" | "openai" | "google" | "gateway" }
   | { kind: "off" };
 
 const PLATFORM_PROVIDERS = ["anthropic", "openai"] as const;
@@ -52,6 +52,33 @@ export async function aiAccess(supabase: Supabase, workspaceId: string): Promise
   return { kind: "off" };
 }
 
+
+type Keyed = Exclude<AiAccess, { kind: "off" }>;
+
+/**
+ * The cloud providers a run tries, in the team's chain order (Admin › Local AI models: Anthropic, OpenAI, then
+ * Gemini by default), each switched on and holding a key: the workspace's own key for it, else the platform's
+ * (Gemini's platform slot is google_ai). The AI Gateway, when configured, comes last.
+ */
+export async function aiChain(supabase: Supabase, workspaceId: string): Promise<Keyed[]> {
+  const admin = createAdminClient();
+  const [{ data: owned }, active, setting] = await Promise.all([
+    supabase.from("connections").select("id, provider, settings, status").eq("workspace_id", workspaceId).in("provider", Object.keys(OWN_KEY_PROVIDERS)).eq("status", "connected"),
+    activePlatformProviders(),
+    admin ? admin.from("platform_settings").select("value").eq("key", CLOUD_CHAIN_SETTING).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  const out: Keyed[] = [];
+  for (const p of chainOrder(parseCloudChain(setting.data?.value ?? null), () => true)) {
+    const own = (owned ?? []).find((o) => OWN_KEY_PROVIDERS[o.provider as OwnKeyProvider]?.provider === p);
+    if (own) {
+      const k = own.provider as OwnKeyProvider;
+      out.push({ kind: "own", provider: p, connectionId: own.id, last4: (own.settings as { last4?: string } | null)?.last4 ?? null, label: OWN_KEY_PROVIDERS[k].label });
+    } else if (active.includes(p === "google" ? "google_ai" : p)) out.push({ kind: "included", provider: p });
+  }
+  if (process.env.AI_GATEWAY_API_KEY?.trim()) out.push({ kind: "included", provider: "gateway" });
+  return out;
+}
+
 async function apiKeyFor(supabase: Supabase, access: Exclude<AiAccess, { kind: "off" }>): Promise<string | null> {
   if (access.kind === "own") {
     const { data, error } = await supabase.rpc("connection_secret", { conn: access.connectionId });
@@ -63,7 +90,7 @@ async function apiKeyFor(supabase: Supabase, access: Exclude<AiAccess, { kind: "
   const { data } = await admin
     .from("platform_secrets")
     .select("ciphertext, created_at, rotated_at")
-    .eq("provider", access.provider)
+    .eq("provider", access.provider === "google" ? "google_ai" : access.provider)
     .eq("active", true)
     .order("created_at", { ascending: false })
     .limit(5);
@@ -142,6 +169,7 @@ export async function runAi<T>(opts: {
   if (!admin) return { ok: false, error: AI_UNAVAILABLE_MESSAGE };
 
   let chosen: Exclude<AiAccess, { kind: "off" }> | null = null;
+  let chain: Exclude<AiAccess, { kind: "off" }>[] = [];
   return runAiWith<T>(
     {
       access: async () => {
@@ -150,7 +178,19 @@ export async function runAi<T>(opts: {
         chosen = a;
         return { kind: a.kind, provider: a.provider as Provider };
       },
-      apiKey: async () => (chosen ? apiKeyFor(supabase, chosen) : null),
+      // The cloud chain: providers in the team's order, each tried when the one before failed for a provider reason.
+      chain: async () => {
+        chain = await aiChain(supabase, workspaceId);
+        return chain.map((c) => ({ kind: c.kind, provider: c.provider as Provider }));
+      },
+      apiKey: async (c) => {
+        const pick = chain.find((x) => x.provider === c.provider && x.kind === c.kind) ?? chosen;
+        return pick ? apiKeyFor(supabase, pick) : null;
+      },
+      workspaceId,
+      record: async (e) => {
+        await admin.rpc("record_ai_route_event", { e }).then(() => undefined, () => undefined);
+      },
       start: async (run) => {
         const { data: runId, error } = await admin.rpc("start_ai_run", {
           ws: workspaceId,
