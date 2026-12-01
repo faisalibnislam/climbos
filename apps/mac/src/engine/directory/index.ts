@@ -11,6 +11,8 @@ import { DirectoryModel } from "./merged";
 import { DIRECTORY_JOB_KINDS_SQL } from "./model";
 import { directoryRpc, macFilePicker } from "./rpc";
 import { platformSecrets, type SecretStore } from "./secrets";
+import type { CleanModels } from "@climbos/leads/directory-clean";
+import { makeLocalDirectoryAiClean, queueAiClean, type CleanThrottle } from "./ai-clean/job";
 import { DirectoryStore } from "./store";
 
 // The climbOS Directory in the Mac app: people in Parquet under
@@ -59,6 +61,8 @@ export async function openLocalDirectory(opts: {
   secrets?: SecretStore;
   /** Mailbox checks and web search for enrichment (from the worker's settings). */
   enrich?: Omit<LocalEnrichDeps, "db" | "model">;
+  /** The AI clean-up's local models and throttle (ai-clean/job.ts); without them it runs the rules only. */
+  aiClean?: { models?: () => Promise<CleanModels | null>; throttle?: CleanThrottle; modelsInstalled?: () => Promise<{ embed: boolean; entities: boolean; llm: boolean } | null> };
 }): Promise<LocalDirectory> {
   await opts.pg.db.exec(LOCAL_DIRECTORY_SQL);
   const root = join(opts.dataDir, "directory");
@@ -73,8 +77,17 @@ export async function openLocalDirectory(opts: {
   void model.ensureText().catch((e: unknown) => opts.log.warn("search index build failed", { error: String(e) }));
   // Saved database connections: details in a file, passwords in the Keychain.
   const connections = new DbConnections(join(root, "connections.json"), opts.secrets ?? platformSecrets());
-  const rpcs = directoryRpc({ pg: opts.pg, store, model, pickFile: opts.pickFile ?? macFilePicker, connections });
-  const importTask = makeLocalDirectoryImport({ db: opts.pg.db, store, storageRoot: opts.storageRoot, log: opts.log, connections, model });
+  const rpcs = directoryRpc({ pg: opts.pg, store, model, pickFile: opts.pickFile ?? macFilePicker, connections, modelsInstalled: opts.aiClean?.modelsInstalled });
+  // Every finished import queues the AI clean-up of its dataset (it runs after, in the background, with its own bar).
+  const importTask = makeLocalDirectoryImport({
+    db: opts.pg.db,
+    store,
+    storageRoot: opts.storageRoot,
+    log: opts.log,
+    connections,
+    model,
+    onDone: (datasetId) => queueAiClean(opts.pg.db, { dataset_id: datasetId, mode: "run" }),
+  });
   const deleteTask = makeLocalDirectoryDelete({ pg: opts.pg, store, log: opts.log });
   // Heavy jobs get the larger memory cap (searches keep the everyday one); afterwards DuckDB closes once nothing else
   // is using it, so its memory goes back to the Mac.
@@ -103,6 +116,8 @@ export async function openLocalDirectory(opts: {
       // A company-only dataset (People Data Labs' free company dataset): download, unpack, read, build companies.
       directory_company_import: thenRecycle(makeLocalCompanyImport({ db: opts.pg.db, store, model, log: opts.log })),
       directory_add_matching: rpcs.addMatchingTask,
+      // The AI clean-up after each import and on demand (ai-clean/job.ts).
+      directory_ai_clean: thenRecycle(makeLocalDirectoryAiClean({ db: opts.pg.db, model, models: opts.aiClean?.models, throttle: opts.aiClean?.throttle, log: opts.log })),
     },
     close: async () => {
       await model.stop().catch(() => {});

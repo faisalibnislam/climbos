@@ -17,14 +17,14 @@ import { RULES_MODEL, type CleanField, type CleanItem, type CleanModels, type Co
 export type Phased = { verdicts: Verdict[]; rest: CleanItem[] };
 
 /** Partial answers the rules gave (a title's level or region, a place's country) that a later phase builds on. */
-export type Partial = Map<string, Verdict>;
+export type PartialAnswers = Map<string, Verdict>;
 
 const verdict = <F extends CleanField>(field: F, key: string, suggestion: Verdict<F>["suggestion"], method: Verdict["method"], confidence: number, model: string, reason: string): Verdict<F> =>
   ({ key, field, suggestion, method, confidence: Math.round(confidence * 1000) / 1000, model, reason }) as Verdict<F>;
 
 export const status = (v: Verdict) => statusFor(v.field, v.method, v.confidence);
 
-export function rulesPhase(field: CleanField, items: readonly CleanItem[], partial: Partial = new Map()): Phased {
+export function rulesPhase(field: CleanField, items: readonly CleanItem[], partial: PartialAnswers = new Map()): Phased {
   const verdicts: Verdict[] = [];
   const rest: CleanItem[] = [];
   for (const it of items) {
@@ -67,7 +67,7 @@ export type ModelOptions = { batch?: number; shouldStop?: () => boolean; between
 export type ModelCache = { titles?: TitleE5; industries?: IndustryE5 };
 
 /** e5 or GLiNER on what the rules left; returns verdicts with any partial answer folded in, and what's still unsure. */
-export async function modelPhase(field: CleanField, items: readonly CleanItem[], models: CleanModels, partial: Partial, cache: ModelCache = {}, o: ModelOptions = {}): Promise<Phased> {
+export async function modelPhase(field: CleanField, items: readonly CleanItem[], models: CleanModels, partial: PartialAnswers, cache: ModelCache = {}, o: ModelOptions = {}): Promise<Phased> {
   const verdicts: Verdict[] = [];
   const batch = o.batch ?? (field === "place" ? 16 : 256);
   const rest: CleanItem[] = [];
@@ -149,7 +149,7 @@ export async function cleanField(
   opts: { qwenMax?: number; phases?: ("rules" | "models" | "qwen")[]; cache?: ModelCache } = {},
 ): Promise<Map<string, Verdict & { status: CleanStatus }>> {
   const phases = opts.phases ?? ["rules", "models", "qwen"];
-  const partial: Partial = new Map();
+  const partial: PartialAnswers = new Map();
   const out = new Map<string, Verdict & { status: CleanStatus }>();
   const put = (v: Verdict) => out.set(v.key, { ...v, status: status(v) });
   let rest: readonly CleanItem[] = items;

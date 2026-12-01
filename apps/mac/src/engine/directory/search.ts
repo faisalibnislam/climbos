@@ -36,6 +36,8 @@ export type SearchBody = {
     hasLinkedin?: boolean;
     hasWorkEmail?: boolean;
     personalEmailOnly?: boolean;
+    /** Show rows the AI clean-up flagged as junk or team inboxes (left out by default). */
+    showFlagged?: boolean;
   };
   company?: { names?: StrList; domains?: StrList; industries?: StrList; employees?: Range; revenue?: Range; technologies?: string[]; founded?: Range };
   sort?: { field?: SortField; dir?: "asc" | "desc" };
@@ -206,7 +208,7 @@ function decodeCursor(s: unknown): Cursor | null {
  * companies, when a filter, sort or facet needs them), plus `score` for the
  * keywords: a name match counts 3, title 2, company 1.
  */
-export function searchBase(store: DirectoryStore, model: DirectoryModel | null, words: string[], company: boolean, opts: { sample?: boolean } = {}): string {
+export function searchBase(store: DirectoryStore, model: DirectoryModel | null, words: string[], company: boolean, opts: { sample?: boolean; showFlagged?: boolean } = {}): string {
   const score = words.length
     ? words.map((w) => `(case when contains(kn, ${lit(` ${w}`)}) then 3 else 0 end + case when contains(kt, ${lit(` ${w}`)}) then 2 else 0 end + case when contains(kc, ${lit(` ${w}`)}) then 1 else 0 end)`).join(" + ")
     : "0";
@@ -215,7 +217,13 @@ export function searchBase(store: DirectoryStore, model: DirectoryModel | null, 
   const erased = store.manifest.pending_erase;
   const ids = store.manifest.pending_erase_ids ?? [];
   // People erased but not yet removed from the files stay out.
-  const hide = [erased.length ? `(email is null or email not in (${erased.map(lit).join(", ")}))` : "", ids.length ? `id not in (${ids.join(", ")})` : ""].filter(Boolean);
+  // Rows the AI clean-up flagged as junk or a team inbox stay out unless someone asks to see them.
+  const flags = !opts.showFlagged && model?.search.ready ? model.clean.flagsSql() : null;
+  const hide = [
+    erased.length ? `(email is null or email not in (${erased.map(lit).join(", ")}))` : "",
+    ids.length ? `id not in (${ids.join(", ")})` : "",
+    flags ? `id not in (select id from ${flags})` : "",
+  ].filter(Boolean);
   return `(select *, ${score} as score from ${rel} ${hide.length ? `where ${hide.join(" and ")}` : ""})`;
 }
 
@@ -287,7 +295,7 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
   async function page(ws: string, b: SearchBody, lim: number, cursor: Cursor | null, sortField: SortField, dir: "asc" | "desc") {
     const { conds, words, wordQueries, needsCompany } = compile(b);
     const sort = SORTS[sortField];
-    const base = searchBase(store, model, words, needsCompany || !!sort.company);
+    const base = searchBase(store, model, words, needsCompany || !!sort.company, { showFlagged: b.person?.showFlagged === true });
     const where = conds.map((x) => `(${x.sql})`);
     const out: Row[] = [];
     let after = cursor;
@@ -336,7 +344,7 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
     const { conds, words, wordQueries, needsCompany } = compile(b);
 
     // The page, the total and each facet run side by side, each on its own connection.
-    const countBase = searchBase(store, model, words, needsCompany);
+    const countBase = searchBase(store, model, words, needsCompany, { showFlagged: b.person?.showFlagged === true });
     const totalQ = withConn((c) => rows<{ n: number }>(c, `select count(*) as n from ${countBase} where true ${conds.map((x) => `and (${x.sql})`).join(" ")}`), wordQueries);
     // On a very large directory facet counts come from the 1% sample, scaled up and marked as estimates.
     const sampled = !!model?.search.ready && !!model.search.sampleSql() && model.search.manifest.rows > SAMPLE_FACETS_ABOVE;
@@ -344,7 +352,7 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
     const facetQ = facets.map((f) =>
       withConn(async (c) => {
         const others = conds.filter((x) => x.group !== f);
-        const fb = searchBase(store, model, words, others.some((x) => x.company) || COMPANY_FACETS.has(f), { sample: sampled });
+        const fb = searchBase(store, model, words, others.some((x) => x.company) || COMPANY_FACETS.has(f), { sample: sampled, showFlagged: b.person?.showFlagged === true });
         const got = await rows<{ value: string; count: number }>(
           c,
           `select value, count(*) as count from (select ${FACET_EXPR[f]} as value from ${fb} where true ${others.map((x) => `and (${x.sql})`).join(" ")})
@@ -375,12 +383,19 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
     }
     const domains = [...new Set(people.flatMap((p) => (p.company_domain ? [`d:${p.company_domain}`] : [])))];
     const companies = new Map<string, Record<string, unknown>>();
+    const ov = model?.clean.sql() ?? null;
     if (model && domains.length)
       for (const co of await withConn((c) =>
         rows<Record<string, unknown>>(
           c,
-          `select key, name, domain, industry_std(industry) as industry, employees_num(employees) as employees, revenue_num(revenue) as revenue, city, country
-           from ${model.companies.sql()} where key in (${domains.map(lit).join(", ")})`,
+          // The AI clean-up's company name (a domain's names grouped under one, without its legal ending) and industry.
+          `select c.key, ${ov?.company ? "coalesce(oc.name, c.name)" : "c.name"} as name, c.domain,
+             ${ov?.industry ? "coalesce(oi.industry, industry_std(c.industry))" : "industry_std(c.industry)"} as industry,
+             employees_num(c.employees) as employees, revenue_num(c.revenue) as revenue, c.city, c.country
+           from ${model.companies.sql()} c
+           ${ov?.company ? `left join ${ov.company} oc on oc.key = aic_key(c.domain || '|' || c.name)` : ""}
+           ${ov?.industry ? `left join ${ov.industry} oi on oi.key = aic_key(c.industry)` : ""}
+           where c.key in (${domains.map(lit).join(", ")})`,
         ),
       ))
         companies.set(String(co.key), co);
