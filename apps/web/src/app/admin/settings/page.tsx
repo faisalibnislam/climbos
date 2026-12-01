@@ -8,6 +8,8 @@ import { ActionForm } from "../action-form";
 import { when } from "../format";
 import { isOwner } from "../gate";
 import { SendingLimitsForm } from "./limits-form";
+import { LocalModelsPanel } from "./local-models";
+import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 import { BooleanSetting, EmailListSetting, NumberSetting, PlanNumbersSetting, SettingRow } from "./setting-fields";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -28,7 +30,7 @@ const KNOWN: Record<string, { label: string; description: string; group: "access
 };
 
 // Edited in the Sending limits card (and on the Directory page), so not listed twice.
-const ELSEWHERE = new Set(["journey_daily_cap", "outreach_daily_default", "outreach_daily_max", "quiet_hours_default", "directory_enabled", "directory_monthly_reveal_cap"]);
+const ELSEWHERE = new Set(["journey_daily_cap", "outreach_daily_default", "outreach_daily_max", "quiet_hours_default", "directory_enabled", "directory_monthly_reveal_cap", "local_models"]);
 
 const MANAGED_ON = {
   title: "Turn on managed outreach sending?",
@@ -108,6 +110,11 @@ async function SettingsContent() {
     <div className="grid items-start gap-section p-gutter lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="flex min-w-0 flex-col gap-section">
         {owner ? null : <p className="text-ui text-fg-2">Only platform owners can change settings.</p>}
+        {CLIMBOS_LOCAL ? (
+          <Section title="Local AI models" description="Small models on this Mac read team pages, titles, industries and news where the rules fall short." card flush>
+            <LocalModelsPanel />
+          </Section>
+        ) : null}
         {groups.map((g) => (
           <Section key={g.id} title={g.title} card flush>
             <Rows settings={g.rows} owner={owner} />
