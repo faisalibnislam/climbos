@@ -34,6 +34,7 @@ import {
   type LanguageModel,
 } from "../../../../web/src/lib/ai-engine-features";
 import type { Claims, LocalPg } from "../local-supabase/pg";
+import { assistantApi } from "./assistant";
 
 export type AiApiDeps = {
   pg: Pick<LocalPg, "as">;
@@ -55,6 +56,9 @@ const refuse = (status: number, text: string): Reply => ({ status, body: { error
 
 /** The /__climbos/ai/ endpoints. Returns null for other paths. */
 export async function aiApi(method: string, path: string, body: unknown, caller: Caller, deps: AiApiDeps): Promise<Reply | null> {
+  // The assistant's model steps (assistant.ts): same deps, its own paths.
+  const assistant = await assistantApi(method, path, body, caller, deps);
+  if (assistant) return assistant;
   if (path === "/__climbos/ai/run") return method === "POST" ? runTask(body, caller, deps) : refuse(405, "Use POST.");
   if (path === "/__climbos/ai/status") {
     if (method === "GET") return platformStatus(deps);

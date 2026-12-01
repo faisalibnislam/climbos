@@ -144,3 +144,20 @@ export async function runAssistantStep(
   const costUsd = stepCostUsd(opts.provider, opts.modelId, usage);
   return { ok: true, usage, output: { text, toolCalls, finishReason, usage, costUsd, provider: opts.provider, model: opts.modelId } };
 }
+
+/** The provider family and model id of an AI SDK model ("anthropic.messages" → "anthropic"), for the cost. */
+export function modelIdentity(model: LanguageModel): { provider: string; modelId: string } {
+  if (typeof model === "string") return { provider: model.includes("/") ? "gateway" : "unknown", modelId: model };
+  const m = model as { provider?: string; modelId?: string };
+  const p = String(m.provider ?? "unknown").split(".")[0]!;
+  return { provider: p === "google" || p === "google-generative-ai" ? "google" : p, modelId: String(m.modelId ?? "unknown") };
+}
+
+/** The `call` an accounted run (runAiWith, runAi) gives the model: one assistant step. */
+export function assistantCall(request: StepRequest, opts: { onText?: (delta: string) => void; abortSignal?: AbortSignal } = {}) {
+  return (model: LanguageModel) => runAssistantStep(model, request, { ...modelIdentity(model), ...opts });
+}
+
+/** What the person is told when there is no cloud AI for the assistant (no key, AI off, or no credits). */
+export const ASSISTANT_OFF_MESSAGE =
+  "The assistant needs cloud AI, and none is available for this workspace yet. An Owner or Admin can add an AI key in Settings › AI (keys are always entered by a person, never by the assistant).";
