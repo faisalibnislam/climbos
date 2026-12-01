@@ -27,6 +27,8 @@ import { shell, type BgConfig } from "./shell";
 import { WindowObjectStore } from "./storage";
 import { windowDatabase, windowTasks } from "./tasks";
 import { createLog } from "../../../worker/src/log";
+import { setRunGate } from "../../../worker/src/run-gate";
+import { controlsFor } from "../engine/compute/controls";
 import { siteIntent } from "../engine/site";
 import { HttpSiteRelay } from "../engine/site/relay";
 import { outreachLinks } from "../engine/outreach-links";
@@ -341,6 +343,17 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   // client for its share; both reserve from the same ledger in the relay.
   const budget = new RelayBudget({ team: () => team, relayUrl, capOf: (p) => windowDatabase(db).asService((q) => teamCap(q, p)), fetchImpl: netFetch, log: log("budget") });
   setTeamBudget(budget);
+  // Manual runs (enrich_now, intent_check_now) wait while this Mac's background work is paused in Admin › Devices (as
+  // the engine's compute/index.ts does for its own).
+  setRunGate({
+    paused: async () => {
+      const id = team?.deviceId;
+      if (!id) return null;
+      const c = await controlsFor((sql, params) => db.query(sql, params) as never, id).catch(() => null);
+      if (!c?.paused) return null;
+      return c.teamPaused ? "Background work is paused for the whole team in Admin › Devices." : "Background work is paused on this Mac in Admin › Devices.";
+    },
+  });
   const budgetRetry = setInterval(() => void budget.retryUndelivered(), 60_000);
   // The page reader, the local models and DuckDB through the shell (step 4), built once on first use.
   let services: Promise<ShellServices> | null = null;

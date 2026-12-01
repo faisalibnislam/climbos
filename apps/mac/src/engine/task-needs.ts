@@ -90,6 +90,9 @@ export const TASK_NEEDS: Record<string, Entry> = {
   outreach_unsubscribes_pull: { network: true, single: true, expectedMs: 5_000, ...W },
   // Stage 5: each site's TLS certificate through the shell's Rust (net_tls.rs, @climbos/platform/tls).
   infra_check: { network: true, expectedMs: 120_000, ...W },
+  // Manual Enrich and Check buying intent (main 1.1.03): the enrichment and intent steps above, one company at a time.
+  enrich_now: { network: true, pageReader: true, paid: true, expectedMs: 60_000, ...W },
+  intent_check_now: { network: true, pageReader: true, expectedMs: 60_000, ...W },
   // Still in the Node task host.
   publish_due_posts: { network: true, single: true, expectedMs: 60_000, ...engine("Bluesky signs in with @atproto/oauth-client-node, and media comes from Storage through the engine's local server") },
   directory_import: { network: false, directory: true, expectedMs: 600_000, ...engine(DIRECTORY) },
