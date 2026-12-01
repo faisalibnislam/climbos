@@ -99,6 +99,10 @@ Each stage ships as a normal update (patch or big update per the version rules) 
 | Background jobs only run while the app is open | Already true of the Mac app; the cloud standby device (Cloudflare Containers, owner's OK needed) covers scheduled sends |
 | Moving from Sparkle to Tauri's updater | One transition release signed with both; tested on a second Mac before publishing |
 
+## Open: encryption on disk (owner, 2026-12-01, revisit later)
+
+Imported contacts, the workspace database, backups and exports are stored unencrypted by climbOS today (sync traffic is encrypted). Don't rely on FileVault: climbOS ships for Windows too. When revisited, the likely shape is app-level encryption with a per-device key in the OS credential store (macOS Keychain, Windows Credential Manager): DuckDB's AES-256 for the directory and its spill files (fits stage 2), the same key for import files, backups and exports, and a decision for PGlite in stage 3. Nothing is planned until the owner reopens it.
+
 ## After the plan: dependencies
 
 - **In the app:** Tauri (Rust) with the system webview, React and TypeScript, PGlite, and DuckDB (Rust).
