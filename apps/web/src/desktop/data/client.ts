@@ -13,7 +13,30 @@ import { supabaseEnv } from "@/lib/supabase/env";
 /** HTTP to the engine's local server, with @supabase/ssr's cookie session (the same cookie the Next.js pages use). */
 function httpClient(): SupabaseClient {
   const { url, key } = supabaseEnv();
-  return createBrowserClient(url, key);
+  return withoutRealtime(createBrowserClient(url, key));
+}
+
+type ChannelStatus = "SUBSCRIBED" | "CHANNEL_ERROR" | "TIMED_OUT" | "CLOSED";
+
+/**
+ * The engine's local server has no realtime socket (/realtime/v1/websocket answered 404 on every
+ * subscribe). Here no socket is opened: every channel reports CLOSED straight away, so job progress
+ * (lib/use-job-request.ts) and the notification bell poll, exactly as they do when realtime drops.
+ */
+export function withoutRealtime(c: SupabaseClient): SupabaseClient {
+  const channel = () => {
+    const ch = {
+      on: () => ch,
+      subscribe: (cb?: (status: ChannelStatus, err?: Error) => void) => {
+        if (cb) queueMicrotask(() => cb("CLOSED"));
+        return ch;
+      },
+      unsubscribe: async () => "ok" as const,
+      send: async () => "ok" as const,
+    };
+    return ch;
+  };
+  return Object.assign(c, { channel, removeChannel: async () => "ok" as const, removeAllChannels: async () => [] });
 }
 
 // Stage 3: `const TRANSPORT = inProcessClient;` (one line).

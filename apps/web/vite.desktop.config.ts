@@ -53,6 +53,7 @@ const SHIMS: Record<string, string> = {
   // Server-side data access becomes the browser data layer.
   "@/lib/supabase/server": join(desktop, "data/server-shim.ts"),
   "@/lib/supabase/admin": join(desktop, "data/admin-shim.ts"),
+  "@/lib/supabase/client": join(desktop, "data/browser-shim.ts"),
   // AI status and runs come from the engine (POST /__climbos/ai/status, /ai/run), so AI buttons show with platform keys only.
   "@/lib/ai": join(src, "lib/ai.desktop.ts"),
   // Async server components render in the window (src/desktop/runtime/async-server.ts).
