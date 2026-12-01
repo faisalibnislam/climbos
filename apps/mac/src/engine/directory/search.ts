@@ -1,7 +1,7 @@
 import type { DuckDBConnection } from "./duck";
 import type { LocalPg } from "../local-supabase/pg";
 import { RestError, type RpcCaller, type RpcOverride } from "../local-supabase/rest";
-import { lit, rows } from "./duck";
+import { everydayLimitFor, lit, rows } from "./duck";
 import { dirHost } from "./host";
 import type { DirectoryModel } from "./merged";
 import type { DirectoryStore } from "./store";
@@ -261,7 +261,7 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
   // The search index on disk, when the search table has one (keywords then come from it, not from a scan).
   const textPath = () => (model?.search.ready ? model.search.textPath() : null);
   const compile = (b: SearchBody) => compileFilters(b, { text: !!textPath() });
-  const withConn = async <T>(fn: (c: DuckDBConnection) => Promise<T>, words: readonly WordQuery[] = []): Promise<T> => {
+  const once = async <T>(fn: (c: DuckDBConnection) => Promise<T>, words: readonly WordQuery[]): Promise<T> => {
     const c = model ? await model.connect() : await store.duck.connect();
     try {
       const path = textPath();
@@ -269,6 +269,17 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
       return await fn(c);
     } finally {
       c.closeSync();
+    }
+  };
+  const withConn = async <T>(fn: (c: DuckDBConnection) => Promise<T>, words: readonly WordQuery[] = []): Promise<T> => {
+    // The search cap follows the directory's size (512 MB, 1 GB from 20M people).
+    await store.duck.setEverydayLimit(everydayLimitFor(model?.search.manifest.rows || store.manifest.totals.people, store.duck.memoryLimit));
+    try {
+      return await once(fn, words);
+    } catch (e) {
+      // Past the search cap anyway: once more with the heavy-job cap rather than failing the search.
+      if (!/out of memory/i.test(String((e as Error)?.message))) throw e;
+      return store.duck.heavy(() => once(fn, words));
     }
   };
 

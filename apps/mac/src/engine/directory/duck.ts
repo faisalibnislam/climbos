@@ -67,7 +67,9 @@ export type Duck = {
   /** The cap for imports, rebuilds and other heavy jobs (heavy()). */
   memoryLimit: string;
   /** The everyday cap for searches and small changes. */
-  everydayLimit: string;
+  readonly everydayLimit: string;
+  /** Changes the search cap (applied at once unless a heavy job is running). */
+  setEverydayLimit(limit: string): Promise<void>;
   threads: number;
   /** Runs `sql` now and again whenever DuckDB restarts (macros), replacing what was defined under `key`. */
   define(key: string, sql: string): Promise<void>;
@@ -99,6 +101,15 @@ export function defaultMemoryLimit(total = totalmem()): string {
 /** Everyday searches and small changes (docs/mac-architecture-plan.md stage 2: about 512 MB). */
 export const EVERYDAY_LIMIT = "512MB";
 
+/**
+ * The search cap for a directory of this many people: 512 MB, and 1 GB from 20M people, where a keyword search's
+ * parallel queries (page, total, facets) ran out of memory at 512 MB (50M people). Never above the heavy cap.
+ */
+export function everydayLimitFor(people: number, heavy: string): string {
+  const want = people >= 20_000_000 ? "1GB" : EVERYDAY_LIMIT;
+  return parseBytes(want) > parseBytes(heavy) ? heavy : want;
+}
+
 type Progress = { percentage: number; rows_processed: number; total_rows_to_process: number } | null;
 type ReadResult = { names: string[]; types: DuckDBType[]; rows: unknown[][] };
 
@@ -107,7 +118,7 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; ev
   const host = opts.host ?? dirHost();
   const memoryLimit = opts.memoryLimit || defaultMemoryLimit();
   // Never above the heavy cap (tests run with small caps).
-  const everydayLimit = opts.everydayLimit || (parseBytes(memoryLimit) < parseBytes(EVERYDAY_LIMIT) ? memoryLimit : EVERYDAY_LIMIT);
+  let everydayLimit = opts.everydayLimit || (parseBytes(memoryLimit) < parseBytes(EVERYDAY_LIMIT) ? memoryLimit : EVERYDAY_LIMIT);
   // Leave a core or two for the interface and the rest of the engine.
   // At most 8: each thread keeps its own Parquet read and write buffers, which DuckDB's memory cap doesn't count.
   const threads = opts.threads ?? Math.min(8, Math.max(1, cpus().length - 2));
@@ -276,7 +287,14 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; ev
     connect,
     close: () => stop(),
     memoryLimit,
-    everydayLimit,
+    get everydayLimit() {
+      return everydayLimit;
+    },
+    setEverydayLimit: async (limit) => {
+      if (limit === everydayLimit) return;
+      everydayLimit = limit;
+      if (heavyJobs === 0) await setCap().catch(() => {});
+    },
     threads,
     define: async (key, sql) => {
       defs.set(key, sql);
