@@ -19,12 +19,22 @@ export function openDownload(href: string): void {
 async function downloadInWindow(href: string): Promise<void> {
   const { downloadExport, exportTarget } = await import("./route.desktop");
   const target = exportTarget(href);
-  if (!target) {
-    window.location.assign(href);
-    return;
+  let work: Promise<void>;
+  let what: string;
+  if (target) {
+    what = target.kind === "people" ? "people" : "companies";
+    work = downloadExport(target);
+  } else {
+    // Leads › Opportunities has its own export (opportunities/export/route.desktop.ts).
+    const opp = await import("../opportunities/export/route.desktop");
+    const o = opp.opportunitiesExportTarget(href);
+    if (!o) {
+      window.location.assign(href);
+      return;
+    }
+    what = "opportunities";
+    work = opp.downloadOpportunitiesExport(o);
   }
-  const what = target.kind === "people" ? "people" : "companies";
-  const work = downloadExport(target);
   // Quick exports just download; a slow one shows what is happening (the progress rule).
   const slow = setTimeout(() => toast(`Exporting ${what}`, { description: <ExportProgress work={work} what={what} />, timeout: 120_000 }), 500);
   try {
@@ -50,5 +60,11 @@ function ExportProgress({ work, what }: { work: Promise<void>; what: string }) {
   }, [work]);
   if (state === "done") return <span>Saved the {what} file.</span>;
   if (state === "failed") return null;
-  return <PendingProgress pending stages={[`Reading your ${what}`, "Leaving out the do-not-contact list", "Writing the file"]} expectedMs={4_000} />;
+  return (
+    <PendingProgress
+      pending
+      stages={what === "opportunities" ? ["Reading your opportunities", "Writing the file"] : [`Reading your ${what}`, "Leaving out the do-not-contact list", "Writing the file"]}
+      expectedMs={4_000}
+    />
+  );
 }
