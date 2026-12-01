@@ -295,7 +295,7 @@ async function deleteAccount(b: Fields, caller: Caller, deps: DesktopApiDeps): P
   }
   if (blockers.length) return fail("You're the team's Owner. Hand ownership to someone else in Settings › Team first.");
   try {
-    const photos = deps.listFiles("avatars", id);
+    const photos = await deps.listFiles("avatars", id);
     if (photos.length) deps.removeFiles("avatars", photos.map((f) => `${id}/${f.name}`));
     await deps.pg.db.query("delete from auth.users where id = $1", [id]);
   } catch (e) {

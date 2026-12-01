@@ -17,10 +17,29 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "~2.12", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+url = "2"
 tauri-plugin-dialog = "=2.8.4"
+# Tauri's official plugins (docs/mac-architecture-plan.md stage 1), pinned to the last releases that work with Tauri 2.12.
+tauri-plugin-autostart = "=2.7.0"
+tauri-plugin-fs = "=2.7.1"
+tauri-plugin-http = "=2.9.0"
+tauri-plugin-notification = "=2.8.1"
+tauri-plugin-opener = "=2.7.3"
+tauri-plugin-single-instance = "=2.5.5"
+# Added but not switched on: Sparkle stays the updater until stage 5 (lib.rs registers it without a feed).
+tauri-plugin-updater = "=2.14.1"
+# Finding teammates on the local network (src/mdns.rs), replacing the engine's bonjour-service.
+mdns-sd = "=0.22.0"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+# The page reader's request blocking on macOS (src/page_reader.rs, WKContentRuleList); the same crates wry already uses.
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSString", "NSError"] }
+objc2-web-kit = { version = "0.3", features = ["block2", "WKContentRuleList", "WKContentRuleListStore", "WKPreferences", "WKUserContentController", "WKWebView", "WKWebViewConfiguration"] }
 
 [profile.release]
 codegen-units = 1

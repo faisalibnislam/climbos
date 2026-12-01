@@ -11,7 +11,7 @@ export type DesktopApiDeps = {
   /** Removes files from the engine's storage (account deletion takes the person's photos). */
   removeFiles: (bucket: string, paths: string[]) => void;
   /** Lists a storage folder (names only). */
-  listFiles: (bucket: string, prefix: string) => { name: string }[];
+  listFiles: (bucket: string, prefix: string) => { name: string }[] | Promise<{ name: string }[]>;
   /** What the web app and the worker read from their environment on this computer: CONNECTIONS_KEY, provider clients… Never sent to the window. */
   env: () => Record<string, string | undefined>;
   /** Signs this Mac out (the window goes to the sign-in screen). */

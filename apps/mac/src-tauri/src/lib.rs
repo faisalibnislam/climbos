@@ -4,6 +4,14 @@
 //! and helper processes), passes messages between the UI and the engine over
 //! the engine's stdin and stdout (no local port is opened), and stops the
 //! engine's whole process group when the app quits (docs/Plan.md 10.4a).
+//!
+//! The engine can also ask the shell for things only the app can do, on the
+//! same lines (`{"event":"shell",…}`, answered with `shell.result`): read a
+//! JavaScript-built page in a hidden window (page_reader.rs) and find
+//! teammates on the local network (mdns.rs). Tauri's official plugins (HTTP,
+//! fs, opener, notification, single instance, autostart; the updater is added
+//! but off) are registered for the window's later use
+//! (docs/mac-architecture-plan.md stage 1).
 
 use std::io::{BufRead, BufReader, Write};
 #[cfg(unix)]
@@ -17,6 +25,9 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Url};
 
+mod background;
+mod mdns;
+mod page_reader;
 mod updates;
 
 struct Running {
@@ -116,13 +127,15 @@ fn node_path() -> PathBuf {
 /// The engine inside the app's resources; development runs without bundled
 /// resources fall back to the source tree.
 fn engine_script(app: &AppHandle) -> PathBuf {
+    // CLIMBOS_RUNTIME=window: the engine is a client of the background window's database (background.rs).
+    let entry = if background::mode() == "window" { "dist-engine/window-main.mjs" } else { "dist-engine/main.mjs" };
     let bundled = app
         .path()
         .resource_dir()
-        .map(|d| d.join("dist-engine/main.mjs"))
+        .map(|d| d.join(entry))
         .ok()
         .filter(|p| p.exists());
-    bundled.unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../dist-engine/main.mjs"))
+    bundled.unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join(entry))
 }
 
 fn start_engine(app: &AppHandle) -> Result<(), String> {
@@ -165,6 +178,12 @@ fn start_engine(app: &AppHandle) -> Result<(), String> {
         for line in BufReader::new(stdout).lines() {
             match line {
                 Ok(l) => {
+                    if l.contains("\"event\":\"shell\"") {
+                        if let Some(request) = shell_request(&l) {
+                            handle_shell_request(handle.clone(), request);
+                            continue;
+                        }
+                    }
                     if l.contains("\"pick_file\"") {
                         if let Some(request) = pick_file_request(&l) {
                             pick_file(handle.clone(), request);
@@ -225,6 +244,8 @@ fn stop_engine(app: &AppHandle) {
     let Some(Running { mut child, mut stdin }) = running else {
         return;
     };
+    // Whatever it announced on the network goes with it.
+    mdns::reset();
     let pid = child.id();
     let _ = writeln!(stdin, "{{\"id\":0,\"method\":\"shutdown\"}}");
     let _ = stdin.flush();
@@ -287,6 +308,65 @@ fn pick_file(app: AppHandle, (id, title, exts): (String, String, Vec<String>)) {
     });
 }
 
+/// Writes one message to the engine's input, if it's running.
+fn send_to_engine(app: &AppHandle, message: &serde_json::Value) {
+    let state = app.state::<Engine>();
+    let mut guard = state.running.lock().unwrap();
+    if let Some(running) = guard.as_mut() {
+        let _ = writeln!(running.stdin, "{message}");
+        let _ = running.stdin.flush();
+    }
+}
+
+/// A streamed event for the engine (mDNS found/lost), as the `shell.event` method.
+fn shell_event(app: &AppHandle, params: serde_json::Value) {
+    send_to_engine(app, &serde_json::json!({ "id": 0, "method": "shell.event", "params": params }));
+}
+
+/// A request from the engine: `{"event":"shell","requestId":…,"command":…,"params":{…}}` (src/engine/shell.ts).
+fn shell_request(line: &str) -> Option<(String, String, serde_json::Value)> {
+    let v: serde_json::Value = serde_json::from_str(line).ok()?;
+    if v.get("event")?.as_str()? != "shell" {
+        return None;
+    }
+    let id = v.get("requestId")?.as_str()?.to_string();
+    let command = v.get("command")?.as_str()?.to_string();
+    Some((id, command, v.get("params").cloned().unwrap_or(serde_json::Value::Null)))
+}
+
+/// Runs the engine's request on its own thread (a page render takes seconds) and sends back `shell.result`.
+fn handle_shell_request(app: AppHandle, (id, command, params): (String, String, serde_json::Value)) {
+    // Requests for the background window's database, sign-in and sync (stage 3); it answers with bridge_reply.
+    if command.starts_with("window.") {
+        background::forward_from_engine(&app, id, command, params);
+        return;
+    }
+    thread::spawn(move || {
+        let outcome = match command.as_str() {
+            "render_page" => page_reader::render(&app, &params),
+            "mdns.announce" => mdns::announce(&params),
+            "mdns.stop_announce" => mdns::stop_announce(),
+            "mdns.browse" => mdns::browse(&app, &params, shell_event),
+            "mdns.stop_browse" => mdns::stop_browse(&params),
+            other => Err(format!("The app doesn't know {other:?}.")),
+        };
+        let params = match outcome {
+            Ok(result) => serde_json::json!({ "requestId": id, "result": result }),
+            Err(error) => serde_json::json!({ "requestId": id, "error": error }),
+        };
+        send_to_engine(&app, &serde_json::json!({ "id": 0, "method": "shell.result", "params": params }));
+    });
+}
+
+/// Brings the climbOS window forward (a second launch, see single-instance below).
+fn show_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
 #[tauri::command]
 fn engine_send(app: AppHandle, line: String) -> Result<(), String> {
     let state = app.state::<Engine>();
@@ -303,8 +383,25 @@ fn engine_restart(app: AppHandle) -> Result<(), String> {
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    // One running copy per data folder: launching climbOS again brings the open window forward instead of starting
+    // a second engine on the same database. Registered first, as the plugin requires. A scratch data folder
+    // (CLIMBOS_DATA_DIR, release launch checks and development) runs as its own copy beside the installed app.
+    if std::env::var_os("CLIMBOS_DATA_DIR").is_none_or(|d| d.is_empty()) {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main_window(app)));
+    }
+    builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_http::init())
+        // Start at login: off until someone turns it on (nothing here enables it). macOS uses a LaunchAgent;
+        // Windows a Run registry entry (the launcher argument is ignored there).
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
+        // Registered but not switched on: no feed and no key (tauri.conf.json plugins.updater), nothing calls it, and
+        // the window has no updater permission. Sparkle stays the updater until stage 5.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Engine::default())
         // Signed out: whatever page the web app loads next, the window goes back to the sign-in screen.
         .on_page_load(|webview, payload| {
@@ -312,11 +409,50 @@ pub fn run() {
                 go_to_launch_page(webview);
             }
         })
-        .invoke_handler(tauri::generate_handler![engine_send, engine_restart])
+        .invoke_handler(tauri::generate_handler![
+            engine_send,
+            engine_restart,
+            // The background window's commands (background.rs, stage 3); each checks it's called from that window.
+            background::bg_config,
+            background::bg_log,
+            background::pgfs_load,
+            background::pgfs_apply,
+            background::pgfs_backup,
+            background::data_file_read,
+            background::data_file_write,
+            background::data_file_remove,
+            background::storage_put,
+            background::storage_get,
+            background::storage_list,
+            background::storage_remove,
+            background::migrations,
+            background::http_reply,
+            background::loopback_start,
+            background::loopback_stop,
+            background::lan_listen,
+            background::lan_stop,
+            background::bg_mdns,
+            background::bridge_reply,
+            background::bridge_event,
+            background::bg_window_event,
+            background::data_request,
+            background::data_reply,
+            background::data_check_report,
+        ])
         .setup(|app| {
             // The window's first page; if the webview can't say yet, the dev server's or the bundled page's address.
             let reported = app.get_webview_window("main").and_then(|w| w.url().ok());
             let _ = LAUNCH_URL.set(launch_url(reported, app.config().build.dev_url.clone(), tauri::is_dev()));
+            // The hidden background window (stage 3), when CLIMBOS_RUNTIME=window or a PGlite benchmark asks for it.
+            let data = match std::env::var_os("CLIMBOS_DATA_DIR") {
+                Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
+                _ => app.path().app_data_dir().ok(),
+            };
+            if let Some(data) = data {
+                if let Err(e) = background::install(app.handle(), data) {
+                    eprintln!("{e}");
+                }
+            }
             if let Err(e) = updates::install(app.handle()) {
                 eprintln!("Updates: {e}");
             }

@@ -1,21 +1,20 @@
-import { createHash, hkdfSync } from "node:crypto";
 import type { PGlite } from "@electric-sql/pglite";
 import { applyChanges, myVector, type Change } from "./store";
-import { normaliseCode, open, pairingKey, seal, syncKey, teamTag, type Team } from "./team";
+import { hex, normaliseCode, open, pairingKey, relayToken, seal, sha256, syncKey, teamTag, type Team } from "./team-core";
 
 // The cloud path for team sync (always on, owner rule): every round this Mac
 // pushes changes the relay doesn't have yet and pulls ones it doesn't have,
 // alongside the local network. Bodies are sealed with the team key; the relay
 // (apps/relay, a Cloudflare Durable Object per team) only stores and forwards.
+// Plain Web Crypto and fetch, so the background window runs it too (with the
+// HTTP plugin's fetch).
 
 export const DEFAULT_RELAY = "https://sync.climbos.app";
 
 type Sealed = { origin: string; hlc: string; blob: string };
 type Body = Pick<Change, "tbl" | "pk" | "op" | "row">;
 
-export function relayToken(team: Team): string {
-  return Buffer.from(hkdfSync("sha256", Buffer.from(team.teamKey, "base64"), team.teamId, "climbos-relay-auth-v1", 32)).toString("base64url");
-}
+export { relayToken };
 
 export class CloudRelay {
   lastOk: number | null = null;
@@ -34,9 +33,9 @@ export class CloudRelay {
 
   private async call<T>(action: "push" | "pull" | "lease", body: unknown): Promise<T> {
     const team = this.team()!;
-    const res = await this.fetchImpl(`${this.relayUrl().replace(/\/$/, "")}/v1/teams/${teamTag(team.teamId)}/${action}`, {
+    const res = await this.fetchImpl(`${this.relayUrl().replace(/\/$/, "")}/v1/teams/${await teamTag(team.teamId)}/${action}`, {
       method: "POST",
-      headers: { authorization: `Bearer ${relayToken(team)}`, "content-type": "application/json" },
+      headers: { authorization: `Bearer ${await relayToken(team)}`, "content-type": "application/json" },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(20_000),
     });
@@ -55,7 +54,7 @@ export class CloudRelay {
   async round(): Promise<{ pushed: number; applied: number }> {
     const team = this.team();
     if (!team) return { pushed: 0, applied: 0 };
-    const key = syncKey(team);
+    const key = await syncKey(team);
     try {
       let pushed = 0;
       for (let i = 0; i < 100; i++) {
@@ -64,7 +63,7 @@ export class CloudRelay {
         );
         if (!batch.rows.length) break;
         const out = await this.call<{ vector: Record<string, string> }>("push", {
-          changes: batch.rows.map((c): Sealed => ({ origin: c.origin, hlc: c.hlc, blob: seal(key, { tbl: c.tbl, pk: c.pk, op: c.op, row: c.row } satisfies Body) })),
+          changes: await Promise.all(batch.rows.map(async (c): Promise<Sealed> => ({ origin: c.origin, hlc: c.hlc, blob: await seal(key, { tbl: c.tbl, pk: c.pk, op: c.op, row: c.row } satisfies Body) }))),
         });
         await this.db.query("update climbos_sync.state set cloud_seq = $1::bigint where id = 1", [batch.rows[batch.rows.length - 1]!.seq]);
         const mine = out.vector[team.deviceId];
@@ -74,7 +73,7 @@ export class CloudRelay {
       let applied = 0;
       for (let i = 0; i < 1000; i++) {
         const { changes, more } = await this.call<{ changes: Sealed[]; more: boolean }>("pull", { vector: await myVector(this.db), limit: 500 });
-        const opened = changes.map((c): Change => ({ origin: c.origin, hlc: c.hlc, ...open<Body>(key, c.blob) }));
+        const opened = await Promise.all(changes.map(async (c): Promise<Change> => ({ origin: c.origin, hlc: c.hlc, ...(await open<Body>(key, c.blob)) })));
         applied += await applyChanges(this.db, opened);
         if (!more) break;
       }
@@ -90,15 +89,15 @@ export class CloudRelay {
 
 // ---------------------------------------------------------------- pairing across networks
 
-const offerHash = (code: string) => createHash("sha256").update(`climbos-pair-relay:${normaliseCode(code)}`).digest("hex");
+const offerHash = async (code: string) => hex(await sha256(`climbos-pair-relay:${normaliseCode(code)}`));
 const OFFER_SALT = "climbos-relay-offer";
 
 /** Leaves the team's shared settings on the relay, sealed with a key only `code` opens, for a Mac on another network. */
 export async function offerPairing(relayUrl: string, code: string, expiresAt: number, shared: Omit<Team, "deviceId">, fetchImpl: typeof fetch = fetch): Promise<void> {
-  const res = await fetchImpl(`${relayUrl.replace(/\/$/, "")}/v1/pair/${offerHash(code)}/offer`, {
+  const res = await fetchImpl(`${relayUrl.replace(/\/$/, "")}/v1/pair/${await offerHash(code)}/offer`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ blob: seal(pairingKey(code, OFFER_SALT), shared), expiresAt }),
+    body: JSON.stringify({ blob: await seal(await pairingKey(code, OFFER_SALT), shared), expiresAt }),
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`climbOS cloud answered ${res.status}`);
@@ -106,9 +105,9 @@ export async function offerPairing(relayUrl: string, code: string, expiresAt: nu
 
 /** Takes (once) the team settings an owner's Mac left on the relay for `code`. */
 export async function takePairing(relayUrl: string, code: string, fetchImpl: typeof fetch = fetch): Promise<Omit<Team, "deviceId">> {
-  const res = await fetchImpl(`${relayUrl.replace(/\/$/, "")}/v1/pair/${offerHash(code)}/take`, { method: "POST", body: "{}", signal: AbortSignal.timeout(10_000) });
+  const res = await fetchImpl(`${relayUrl.replace(/\/$/, "")}/v1/pair/${await offerHash(code)}/take`, { method: "POST", body: "{}", signal: AbortSignal.timeout(10_000) });
   if (res.status === 404) throw new Error("That code didn't work. Check it, or ask for a new one.");
   if (!res.ok) throw new Error(`climbOS cloud answered ${res.status}`);
   const { blob } = (await res.json()) as { blob: string };
-  return open<Omit<Team, "deviceId">>(pairingKey(code, OFFER_SALT), blob);
+  return open<Omit<Team, "deviceId">>(await pairingKey(code, OFFER_SALT), blob);
 }

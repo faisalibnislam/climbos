@@ -45,11 +45,15 @@ Each stage ships as a normal update (patch or big update per the version rules) 
 - Signed, notarized, published to updates.climbos.app after the owner's OK.
 - **Baseline:** record size, memory and launch time.
 
-### 1. Foundations and the easy wins
-- Add Tauri's official plugins (HTTP, fs, opener, notification, single-instance, autostart, updater) to the shell.
-- **Page reader:** a hidden Tauri window renders JavaScript-built sites for enrichment. Remove playwright-core and the Chrome lookup.
-- **mDNS in Rust:** announce and browse commands. Remove `bonjour-service`.
+### 1. Foundations and the easy wins (built 2026-12-01, branch `mac/stage1-foundations`)
+- ✅ Add Tauri's official plugins (HTTP, fs, opener, notification, single-instance, autostart, updater) to the shell. Pinned for Tauri 2.12; allowed for the main window's own pages only. Autostart is never switched on by the app; the updater is registered with no feed, key or window permission, so Sparkle stays until stage 5.
+- ✅ **Page reader:** a hidden Tauri window renders JavaScript-built sites for enrichment (`src-tauri/src/page_reader.rs`, asked for by the engine over stdio). Throwaway data store per page, three at a time, public http(s) only, no downloads or pop-ups, a hard deadline, and on macOS a content rule list blocking requests to private addresses and images, fonts and media. playwright-core and the Chrome lookup are out of the Mac app; the worker on servers keeps them.
+- ✅ **mDNS in Rust:** announce, stop-announce and browse commands with found/lost events (`src-tauri/src/mdns.rs`, mdns-sd). `bonjour-service` removed; same service type and TXT records, so 1.0 and stage-1 builds find each other.
 - **Done when:** enrichment reads JavaScript-built sites without Chrome installed, and two Macs find each other on the local network.
+  - Page reader: the same visible text as the old Chrome path on 8 sites (TodoMVC React, Ashby, Workable, Workday, Excalidraw, angular.dev, wix.com, example.com), at similar speed.
+  - mDNS: checked on one Mac (found the installed 1.0 app, seen by `dns-sd`, found and lost a `dns-sd` peer); still to check on two Macs.
+  - Size: 525.0 → 515.8 MB (playwright-core −13.6 MB; the shell grows 4.9 → 9.6 MB with the plugins).
+  - Windows notes: the page reader's request blocking needs WebView2's `WebResourceRequested` (noted in the module); everything else is cross-platform Tauri API or plain Rust.
 
 ### 2. Directory, imports and clean-up in Rust
 - DuckDB through `duckdb-rs`, with the current Parquet layout, search table and facets.
@@ -128,6 +132,29 @@ Order: 1, 4, 8, 2, 3 first (cheap, high value for leads and intent), then 5, 9, 
 - Sync (HLC, last writer wins, sending lease) runs in TypeScript in the background window, with Web Crypto for encryption, the HTTP plugin for the relay and Rust mDNS for the local network.
 - Google sign-in (Convex) moves into the window too: a loopback callback via the opener and HTTP plugins.
 - **Done when:** sync between two Macs, over the local network and over the relay, matches today's tests.
+### 3. Database and sync in the window (built 2026-12-01, branch `mac/stage3-window`, behind `CLIMBOS_RUNTIME=window`)
+- ✅ **PGlite in a hidden background window** (`background.html`, `src/window/`), saved to `<data>/pg` through the shell (`src-tauri/src/background.rs`): PGlite runs on its in-memory filesystem (`MemfsFrontendFS`) and after every query the shell writes what changed, WAL first, then data files, then `pg_control`. These are the Node engine's own files (tested both ways), so an existing database opens as it is; the first window launch copies `<data>/pg` to `<data>/pg-backups/before-window-<time>` with progress first. Same migrations (bundled), same `climbos_local` tables.
+- ✅ **The local Supabase stand-in without Node** (`local-supabase/gateway.ts`, Request → Response for `/rest/v1`, `/auth/v1`, `/storage/v1`), called in-process by supabase-js through a fetch shim (`local-supabase/client.ts`), row-level security per call. The app's own pages get it as `createAppClient()` (`src/window/client.ts`, through the shell's `data_request`, which checks the caller is a bundled page); see HANDOFF for the API.
+- ✅ **Sync in the window** with Web Crypto (`sync/team-core.ts`, wire formats unchanged and tested against 1.0's code), the HTTP plugin for the relay and LAN pulls, stage 1's Rust mDNS, and a small Rust HTTP server for teammates' pulls (a webview can't listen on a port). LAN protocol shared with the Node engine (`sync/lan-core.ts`), so 1.0 Macs and windows sync together.
+- ✅ **Google sign-in in the window**: the same flow (`account/signin-core.ts`, PKCE in Web Crypto), the shell's loopback listener on 127.0.0.1, the opener plugin, `identity.json` unchanged.
+- ✅ **Jobs in the window**: the job queue, crontab and sending lease run there, with the worker's database-only tasks (`sweep_job_requests`, `worker_cleanup`); the rest of the worker's task list, the Directory's and Admin › Data's still run in Node, which the window asks (`job.run`). Moving them is stage 4/5 work (they need `node:net`/`node:dns` pinned fetches, DuckDB, `node:crypto`).
+- ✅ **Coexistence**: by default nothing changes (the background window isn't opened). With `CLIMBOS_RUNTIME=window` the engine runs `window-main.mjs`: it still serves the Next.js interface, forwards every Supabase call to the window, and reaches the database through the window (`remote-pg.ts`) for the Directory, Admin › Data and the worker's tasks.
+- **Benchmark** (`src/window/bench.ts`; M-series Mac, release build; ms): same workload, 81 migrations.
+
+  | | first open | reopen | 1000 point reads | 200 list pages | 200 calls as a person (RLS) | 20k-row import (1 tx) | 1000 single-statement updates | 200 small transactions |
+  |---|---|---|---|---|---|---|---|---|
+  | Node, NodeFS (1.0 engine) | 1343 | 56 | 61 | 49 | 22 | 142 | 57 | 84 |
+  | Node, memory + file writes | 1051 | 112 | 55 | 37 | 20 | 130 | 121 | 82 |
+  | **Window, shell files (chosen)** | 3582 | 503 | 198 | 149 | 61 | 593 | 1162 | 566 |
+  | Window, shell files, fsync each flush | 10959 | 288 | 310 | 77 | 50 | 288 | 7762 | 1231 |
+  | Window, shell files, relaxed (unawaited) | 2600 | 216 | 86 | 82 | 65 | 316 | 98 | 195 |
+  | Window, memory only (no saving) | 3068 | 5 | 137 | 101 | 73 | 352 | 145 | 217 |
+  | Window, OPFS in a worker | 6907 | 3507 | 246 | 104 | 187 | 567 | 567 | 557 |
+  | Window, IndexedDB (`idb://`) | 23146 | 2805 | 279926 | 44685 | 55015 | 597 | 402052 | 67811 |
+
+  WebKit runs PGlite about 2-3 times slower than Node (memory-only rows); saving through the shell adds about 1 ms per write statement (one IPC round trip). IndexedDB is unusable (it rewrites whole WAL files), OPFS is mid-way and lives outside the data folder. A hidden window was throttled until its WebKit "hidden page" timer throttling was turned off (a 0 ms timer took 800 ms). Verdict: slower but well inside interactive needs (a page's data call ≈ 0.3 ms; a 20k-row import 0.6 s), so no Rust-hosted PGlite; write-heavy jobs should batch in transactions, and big imports are DuckDB/Rust work (stage 2) anyway. Durability matches 1.0 (written to the system after each query, no fsync; NodeFS never fsyncs either).
+- **Not done:** switching callers by default (the Next.js interface still goes through Node; stage 4 moves pages to `createAppClient`), moving the worker's remaining tasks, a Windows check of the shell commands.
+- **Done when:** sync between two Macs, over the local network and over the relay, matches today's tests. Status: two scratch copies on one Mac sync both ways in window mode over the local network and the relay, each alone, and with a 1.0-style Node-engine copy (`scripts/window-check.mjs`, results in HANDOFF); still to do on two physical Macs and with a real Google sign-in.
 
 ### 4. Pages from server to client
 - Convert Next.js server components and server actions to client pages and functions that use the in-window data layer, in batches by area: Leads, Outreach, Plan, Ads/Social/SEO, Settings, Admin.
@@ -177,7 +204,7 @@ As fast as possible. Stages 2 and 3 are built in parallel, each in its own branc
 | Risk | Handling |
 |---|---|
 | Server-to-client conversion touches most pages | Done by area, behind tests, with a click-through after each batch; the Next.js server stays until the last page moves |
-| PGlite in a webview performs differently from Node | Benchmark in stage 3 before switching; fall back to keeping PGlite in a Rust-hosted worker if needed |
+| PGlite in a webview performs differently from Node | Benchmarked in stage 3 (table above): 2-3× slower reads, ~1 ms per write statement; acceptable, no Rust-hosted worker. Hidden-window throttling turned off |
 | The hidden-window page reader misses sites that Chrome handled | Compare on the enrichment test sites before removing Playwright |
 | Background jobs only run while the app is open | Already true of the Mac app; the cloud standby device (Cloudflare Containers, owner's OK needed) covers scheduled sends |
 | Moving from Sparkle to Tauri's updater | One transition release signed with both; tested on a second Mac before publishing |
