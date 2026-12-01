@@ -22,6 +22,8 @@ export type SiteDeps = {
   log: Log;
   /** Whether this Mac pulls (holds the sending lease); others only register and read status. */
   pulls: () => boolean;
+  /** The relay's address, for the snippet (sync.climbos.app unless the team uses another). */
+  relayUrl: () => string;
 };
 
 export type ApiResult = { status: number; body: unknown };
@@ -58,27 +60,38 @@ export function siteIntent(deps: SiteDeps) {
     if (typeof siteId !== "string" || !/^[0-9a-f-]{36}$/i.test(siteId)) return { status: 400, body: { message: "Which website?" } };
     const site = await deps.db.asService(
       async (q) =>
-        (await q.query<{ site_key: string; relay_synced_at: string | null; relay_error: string | null; last_pulled_at: string | null }>(
-          "select site_key, relay_synced_at, relay_error, last_pulled_at from public.workspace_sites where id = $1 and removed_at is null",
+        (await q.query<{ site_key: string; relay_synced_at: string | null; relay_error: string | null; last_pulled_at: string | null; stale: boolean }>(
+          "select site_key, relay_synced_at, relay_error, last_pulled_at, (relay_synced_at is null or relay_synced_at < updated_at) as stale from public.workspace_sites where id = $1 and removed_at is null",
           [siteId],
         )).rows[0],
     );
     if (!site) return { status: 404, body: { message: "Website not found." } };
+    // Register only: the sending Mac pulls (two Macs pulling one queue would race).
+    const r0 = deps.relay;
+    const registerOnly = () =>
+      runSitePull(
+        deps.db,
+        { register: (k, c) => r0.register(k, c), pull: async () => ({ events: [], more: false }), ack: async () => undefined, status: (k) => r0.status(k), remove: (k) => r0.remove(k) },
+        deps.log,
+        { only: siteId },
+      );
     if (path === "/__climbos/sites/check") {
       const pulls = deps.pulls();
-      const r = pulls ? await round(siteId) : null;
-      if (!pulls) {
-        // Register only: the sending Mac pulls (two Macs pulling one queue would race).
-        await runSitePull(deps.db, { ...deps.relay, pull: async () => ({ events: [], more: false }) }, deps.log, { only: siteId });
-      }
-      return { status: 200, body: { pulled: r?.events ?? 0, pulls, errors: r?.errors ?? [] } };
+      const r = pulls ? await round(siteId) : await registerOnly();
+      return { status: 200, body: { pulled: pulls ? r.events : 0, pulls, errors: r.errors } };
     }
     if (path === "/__climbos/sites/status") {
+      const base = deps.relayUrl().replace(/\/$/, "");
+      // A new or changed site goes to the relay as soon as Admin › Websites looks at it.
+      if (site.stale) await registerOnly().catch(() => undefined);
+      const fresh = site.stale
+        ? (await deps.db.asService((q) => q.query<{ relay_synced_at: string | null; relay_error: string | null }>("select relay_synced_at, relay_error from public.workspace_sites where id = $1", [siteId]))).rows[0]
+        : site;
       try {
         const relay = await deps.relay.status(site.site_key);
-        return { status: 200, body: { relay, synced: site.relay_synced_at, error: site.relay_error, pulledAt: site.last_pulled_at, pulls: deps.pulls() } };
+        return { status: 200, body: { relay, base, synced: fresh?.relay_synced_at ?? null, error: fresh?.relay_error ?? null, pulledAt: site.last_pulled_at, pulls: deps.pulls() } };
       } catch (e) {
-        return { status: 200, body: { relay: null, relayError: e instanceof Error ? e.message : String(e), synced: site.relay_synced_at, error: site.relay_error, pulledAt: site.last_pulled_at, pulls: deps.pulls() } };
+        return { status: 200, body: { relay: null, base, relayError: e instanceof Error ? e.message : String(e), synced: fresh?.relay_synced_at ?? null, error: fresh?.relay_error ?? null, pulledAt: site.last_pulled_at, pulls: deps.pulls() } };
       }
     }
     return { status: 404, body: { message: "Not found." } };

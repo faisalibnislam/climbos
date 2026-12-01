@@ -4,14 +4,14 @@
 import { DatabaseSync } from "node:sqlite";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { as, createUser, freshDatabase, joinTeam } from "../../../../../tests/db";
-import { createDatabase, type Queryable } from "../../../../worker/src/db";
-import { createLog } from "../../../../worker/src/log";
-import { SiteQueueCore, type SqlLike } from "../../../../relay/src/site";
-import { newTeam, relayToken } from "../sync/team-core";
-import { parseCrontab } from "../jobs-core";
-import { siteIntent } from "./index";
-import { HttpSiteRelay } from "./relay";
+import { as, createUser, freshDatabase, joinTeam } from "./db";
+import { createDatabase, type Queryable } from "../apps/worker/src/db";
+import { createLog } from "../apps/worker/src/log";
+import { SiteQueueCore, type SqlLike } from "../apps/relay/src/site";
+import { newTeam, relayToken } from "../apps/mac/src/engine/sync/team-core";
+import { parseCrontab } from "../apps/mac/src/engine/jobs-core";
+import { siteIntent } from "../apps/mac/src/engine/site/index";
+import { HttpSiteRelay } from "../apps/mac/src/engine/site/relay";
 
 const team = newTeam("abcdef0123456789", "k".repeat(44), "u".repeat(32));
 const sqlite = (): SqlLike => {
@@ -71,7 +71,7 @@ describe("relay client", () => {
 });
 
 describe("Admin › Websites endpoints", () => {
-  const make = (pulls: boolean) => siteIntent({ db: workerDb(), relay: new HttpSiteRelay(() => team, () => "https://relay.example", fakeFetch), log: quiet, pulls: () => pulls });
+  const make = (pulls: boolean) => siteIntent({ db: workerDb(), relay: new HttpSiteRelay(() => team, () => "https://relay.example", fakeFetch), log: quiet, pulls: () => pulls, relayUrl: () => "https://relay.example" });
   const yes = async () => true;
   const no = async () => false;
 
@@ -96,6 +96,15 @@ describe("Admin › Websites endpoints", () => {
     expect(st.relay.lastEventAt).toBeGreaterThan(0);
     expect(st.pulledAt).not.toBeNull();
     expect((await db.query("select views from public.site_page_views where site_id = $1", [siteId])).rows).toEqual([{ views: 1 }]);
+  });
+
+  it("status registers a new or changed site straight away and gives the relay's address for the snippet", async () => {
+    await as(db, { userId: owner }, (tx) => tx.query("select public.save_workspace_site($1, $2, 'Fixture', '{fixture-mac.test}', 'banner', false, '[]', true, 90)", [ws, siteId]));
+    const r = (await make(false).api("POST", "/__climbos/sites/status", { siteId }, yes))!.body as { base: string; synced: string | null; error: string | null };
+    expect(r.base).toBe("https://relay.example");
+    expect(r.synced).not.toBeNull();
+    expect(r.error).toBeNull();
+    expect(queues.get(siteKey)!.config()).toMatchObject({ consent: "banner", strict: false });
   });
 
   it("cron tasks are listed with their schedule", () => {

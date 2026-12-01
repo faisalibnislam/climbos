@@ -277,6 +277,7 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
     relay: new HttpSiteRelay(() => (windowStatus.team as Team | null) ?? null, () => (windowStatus.team as Team | null)?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY),
     log,
     pulls: () => true,
+    relayUrl: () => (windowStatus.team as Team | null)?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY,
   });
   Object.assign(tasks, sites.tasks);
   shell.on("job.run", (e: ShellEvent) => {

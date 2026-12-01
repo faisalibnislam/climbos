@@ -427,7 +427,7 @@ async function startJobs(keys: LocalKeys): Promise<void> {
   // Admin › Data's jobs (data/) and its hourly housekeeping.
   if (data) Object.assign(worker.taskList as Record<string, unknown>, data.tasks);
   // Website events: only the Mac holding the sending lease runs cron, so one Mac pulls each site's queue.
-  sites = siteIntent({ db, relay: new HttpSiteRelay(() => team, relayUrl), log, pulls: () => holdsLease });
+  sites = siteIntent({ db, relay: new HttpSiteRelay(() => team, relayUrl), log, pulls: () => holdsLease, relayUrl });
   Object.assign(worker.taskList as Record<string, unknown>, sites.tasks);
   jobs = new JobRunner(pg!.db, worker.taskList as never, log, { crontab: [...CRONTAB.split("\n"), ...(data?.crontab ?? []), ...sites.crontab], concurrency: config.concurrency, cronEnabled: async () => {
     await leaseTick();
