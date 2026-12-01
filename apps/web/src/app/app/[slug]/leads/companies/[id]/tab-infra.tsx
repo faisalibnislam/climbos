@@ -127,7 +127,7 @@ export async function InfrastructureTab({ slug, workspaceId, c, canEdit }: TabPr
       <div className="flex flex-col gap-section">
         <Section title="Redirects" description="From the address on file to their home page." card>
           {row.redirects.length ? (
-            <ol className="flex flex-col divide-y divide-border">
+            <ol className="flex flex-col divide-y divide-line">
               {row.redirects.map((h, i) => (
                 <li key={`${h.url}-${i}`} className="flex items-baseline justify-between gap-3 py-1.5">
                   <span className="min-w-0 truncate text-ui">{h.url}</span>
@@ -141,7 +141,7 @@ export async function InfrastructureTab({ slug, workspaceId, c, canEdit }: TabPr
         </Section>
         <Section title="Subdomains" description="From certificate logs, DNS records, the Wayback Machine and their certificate." card>
           {row.subdomains.length ? (
-            <ul className="flex flex-col divide-y divide-border">
+            <ul className="flex flex-col divide-y divide-line">
               {row.subdomains.map((s) => (
                 <li key={s.name} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-1.5">
                   <span className="min-w-0 truncate text-ui">{s.name}</span>

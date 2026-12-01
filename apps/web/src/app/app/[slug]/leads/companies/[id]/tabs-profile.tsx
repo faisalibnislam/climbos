@@ -300,7 +300,7 @@ const DETECTED_BY: Record<string, string> = { website: "On their website", webap
 
 function ToolHistory({ tools }: { tools: ToolRow[] }) {
   return (
-    <ul className="flex flex-col divide-y divide-border">
+    <ul className="flex flex-col divide-y divide-line">
       {tools.map((t) => (
         <li key={t.name} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2">
           <span className="flex min-w-0 flex-col">

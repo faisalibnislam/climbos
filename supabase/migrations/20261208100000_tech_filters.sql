@@ -69,6 +69,15 @@ as $$
     limit 20), '{}')
 $$;
 
+-- The groups a comma-separated list of gap keys means; null when any key is unknown (then nothing matches).
+create function public.tech_gap_groups(v text)
+returns text[]
+language sql immutable set search_path = ''
+as $$
+  select case when bool_and(public.tech_gap_group(g) is not null) then array_agg(public.tech_gap_group(g)) end
+  from unnest(public.tech_filter_list(v)) g
+$$;
+
 -- ---------------------------------------------------------------------------
 -- 2. When the site was read, and the summaries
 -- ---------------------------------------------------------------------------
@@ -187,9 +196,8 @@ declare
     || E'        select t.company_id from public.company_tools t\n'
     || E'        where t.workspace_id = ws and t.removed_at is null and lower(t.name) = any (public.tech_filter_list(v_f ->> ''tech_none'')))))\n'
     -- Missing every chosen category: only companies whose site was read (unread is not missing).
-    || E'      and (coalesce(v_f ->> ''tech_missing'', '''') = '''' or (c.tech_read_at is not null and not exists (\n'
-    || E'        select 1 from unnest(public.tech_filter_list(v_f ->> ''tech_missing'')) gap\n'
-    || E'        where public.tech_gap_group(gap) is null or public.tech_gap_group(gap) = any (c.tech_groups))))\n'
+    || E'      and (coalesce(v_f ->> ''tech_missing'', '''') = '''' or (c.tech_read_at is not null\n'
+    || E'        and public.tech_gap_groups(v_f ->> ''tech_missing'') is not null and not (c.tech_groups && public.tech_gap_groups(v_f ->> ''tech_missing''))))\n'
     -- A version outdated (or past its end of life).
     || E'      and (coalesce(v_f ->> ''tech_outdated'', '''') not in (''any'', ''eol'') or (c.tech_outdated is not null\n'
     || E'        and (v_f ->> ''tech_outdated'' = ''any'' or c.tech_outdated = ''eol'')))\n';
