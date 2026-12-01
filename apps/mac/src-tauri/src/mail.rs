@@ -76,7 +76,7 @@ pub struct SmtpRequest {
 }
 
 fn smtp_error(e: &lettre::transport::smtp::Error, code: &str, command: Option<&str>, before_send: bool) -> String {
-    let status = e.status().map(|c| u16::from(c));
+    let status = e.status().map(u16::from);
     let code = if status == Some(535) || status == Some(534) { "EAUTH" } else if e.is_timeout() { "ETIMEDOUT" } else { code };
     fail(code, e, json!({ "responseCode": status, "command": command, "beforeSend": before_send }))
 }
