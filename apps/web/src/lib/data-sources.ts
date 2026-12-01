@@ -223,6 +223,32 @@ export const DATA_SOURCES: DataSource[] = [
     terms: "Your own alert feeds, read like a feed reader. Google's robots.txt disallows /alerts/ for crawlers; turn this off if you'd rather not.",
     checked: "2026-12-01",
   },
+  // Public job boards (1.1.02), the daily job board watch.
+  {
+    id: "remoteok",
+    name: "Remote OK",
+    group: "intel",
+    supplies: "New remote job posts by your companies (matched by exact name, shown as unverified), daily; each links the job on Remote OK.",
+    switchKey: "source_remoteok",
+    statusIds: ["remoteok"],
+    cost: "Free, no key.",
+    rateLimit: "The newest ~100 jobs, read once a day.",
+    terms: "Link back to the job on Remote OK and name it as the source; no logo. Titles, places and tags only.",
+    checked: "2026-12-01",
+  },
+  {
+    id: "usajobs",
+    name: "USAJOBS",
+    group: "intel",
+    supplies: "US federal job posts by government agencies you track (a .gov or .mil website), weekly per agency.",
+    switchKey: "source_usajobs",
+    key: { provider: "usajobs", required: true, hint: "The email you requested the key with and the key, pasted as you@example.com:KEY." },
+    statusIds: ["usajobs"],
+    cost: "Free with a USAJOBS API key.",
+    rateLimit: "No published limit; climbOS sends one request every 2 seconds, 20 agencies a workspace a day.",
+    terms: "Public data, commercial use allowed; no implied OPM endorsement; each post links the official announcement.",
+    checked: "2026-12-01",
+  },
   { id: "team_pages", name: "Team page changes", group: "intel", supplies: "Executives joining or leaving a company's own team page, weekly. Roles only.", switchKey: "source_team_pages", cost: "Free.", rateLimit: "robots.txt, a second between pages, four pages a company a week.", terms: "The company's own public pages." },
   { id: "compliance", name: "Compliance and competitors", group: "intel", supplies: "Certifications, security.txt, cookie consent and your competitors on a company's site, weekly.", switchKey: "source_compliance", cost: "Free.", rateLimit: "Same as team pages.", terms: "The company's own public pages; all observed, not checked with the certifier." },
   // The older free sources.
@@ -286,7 +312,7 @@ export const STATE_LABEL: Record<SourceState, string> = { on: "On", off: "Off", 
 // ---------- Run now (migration 20261204100000_intel_source_run_now.sql) ----------
 
 /** The scheduled task that reads each source; sources not listed run inside enrichment (no Run now). */
-export type SourceRunTask = "tender_watch" | "mention_watch" | "digital_estimates" | "intent_watch" | "news_watch";
+export type SourceRunTask = "tender_watch" | "mention_watch" | "digital_estimates" | "intent_watch" | "news_watch" | "job_board_watch";
 export const RUN_TASK: Readonly<Record<string, SourceRunTask>> = {
   dataforseo: "digital_estimates",
   serper: "mention_watch",
@@ -302,6 +328,8 @@ export const RUN_TASK: Readonly<Record<string, SourceRunTask>> = {
   abr: "intent_watch",
   gdelt: "news_watch",
   google_alerts: "news_watch",
+  remoteok: "job_board_watch",
+  usajobs: "job_board_watch",
   team_pages: "intent_watch",
   compliance: "intent_watch",
   dns: "intent_watch",
@@ -320,6 +348,7 @@ export const TASK_LABEL: Record<SourceRunTask, string> = {
   digital_estimates: "DataForSEO estimates",
   intent_watch: "company checks",
   news_watch: "news check",
+  job_board_watch: "job board check",
 };
 
 /** Why a run waits before it starts: each task shares a queue with others and runs one job at a time. */
@@ -329,6 +358,7 @@ export const TASK_QUEUE_NOTE: Record<SourceRunTask, string> = {
   digital_estimates: "Waiting behind the website and company checks (they share a queue)",
   intent_watch: "Waiting behind the website checks and estimates (they share a queue)",
   news_watch: "Waiting for the news queue (one run at a time)",
+  job_board_watch: "Waiting for the job board queue (one run at a time)",
 };
 
 /** One run of a source's task (admin_source_runs). */

@@ -11,6 +11,7 @@ import { createLog } from "../apps/worker/src/log";
 import { ALL_INTEL_ON, loadNationalRegisters } from "../apps/worker/src/intel-sources";
 import { makeIntentWatch } from "../apps/worker/src/tasks/intent-watch";
 import { makeNewsWatch } from "../apps/worker/src/tasks/news-watch";
+import { makeJobBoardWatch } from "../apps/worker/src/tasks/job-board-watch";
 import { cappedProvider, loadEmailProviders } from "../apps/worker/src/email-providers";
 import { SourceError } from "../packages/leads/src/intel-sources";
 
@@ -161,5 +162,37 @@ describe("the daily news watch", () => {
     expect(calls.every((u) => u.startsWith("https://api.gdeltproject.org/api/v2/doc/doc?"))).toBe(true);
     const checked = await svc<{ n: number }>("select count(*)::int n from public.company_intent_checks where detector = 'gdelt'");
     expect(checked[0]!.n).toBe(calls.length);
+  });
+});
+
+describe("the daily job board watch", () => {
+  it("records Remote OK posts once for the company named exactly (unverified), and USAJOBS posts for .gov agencies (verified)", async () => {
+    const vonage = await addCompany("Vonage Inc", { domain: "vonage.com" });
+    const va = await addCompany("Department of Veterans Affairs", { domain: "va.gov" });
+    const calls: string[] = [];
+    const fetch = (async (input: string | URL | Request) => {
+      const url = urlOf(input);
+      calls.push(url);
+      if (url === "https://remoteok.com/api") return res(fixture("jobs/remoteok-api-2026-12-01.trimmed.json"));
+      if (url.startsWith("https://data.usajobs.gov/api/Search?")) return res(fixture("jobs/usajobs-search.handwritten.json"));
+      return res("not found", 404, "text/plain");
+    }) as typeof globalThis.fetch;
+    const run = () => makeJobBoardWatch({ db: workerDb(), fetch, sleep: async () => {}, usajobsKey: async () => "ops@example.test:fixture-key-123", now: () => Date.parse("2026-12-01T10:00:00Z") })({}, ctx);
+    await run();
+    await run();
+    const rows = await svc<{ company_id: string; source: string; verification: string; source_url: string }>(
+      "select company_id, source, verification, source_url from public.company_signals where source in ('remoteok', 'usajobs') order by source",
+    );
+    expect(rows).toEqual([
+      { company_id: vonage, source: "remoteok", verification: "unverified", source_url: expect.stringMatching(/^https:\/\/remoteok\.com\//) },
+      { company_id: va, source: "usajobs", verification: "verified", source_url: "https://www.usajobs.gov/job/800000001" },
+    ]);
+    // Remote OK's feed is read once (cached), USAJOBS once per agency per week.
+    expect(calls.filter((u) => u === "https://remoteok.com/api")).toHaveLength(1);
+    expect(calls.filter((u) => u.startsWith("https://data.usajobs.gov/"))).toHaveLength(1);
+    expect((await svc<{ source: string; last_error: string | null }>("select source, last_error from public.intel_source_status where source in ('remoteok', 'usajobs') order by source"))).toEqual([
+      { source: "remoteok", last_error: null },
+      { source: "usajobs", last_error: null },
+    ]);
   });
 });

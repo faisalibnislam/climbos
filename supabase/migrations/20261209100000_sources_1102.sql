@@ -211,3 +211,22 @@ select pg_temp.s1102_extend_check('public.intel_source_runs', 'intel_source_runs
 select pg_temp.s1102_add_cases('public.admin_run_source(text)'::regprocedure, 'case src',
   '{"gdelt": "run_task := ''news_watch''; run_queue := ''news''; switch_key := ''source_gdelt''; payload := ''{\"only\": [\"gdelt\"]}'';",
     "google_alerts": "run_task := ''news_watch''; run_queue := ''news''; switch_key := ''source_google_alerts''; payload := ''{\"only\": [\"google_alerts\"]}'';"}');
+
+-- 7. Public job boards: the daily job_board_watch task (queue "jobs") --------------------------
+--
+-- Remote OK (no key) and USAJOBS (key slot usajobs). USAJOBS is asked per government agency
+-- (a .gov or .mil website), at most weekly each: the "usajobs" detector in company_intent_checks.
+
+select pg_temp.s1102_extend_check('public.company_intent_checks', 'company_intent_checks_detector_check', 'detector', array['usajobs'], 19);
+
+select pg_temp.s1102_add_cases('public.intent_detector_kinds(text)'::regprocedure, 'case detector',
+  '{"usajobs": "array[''hiring'']"}');
+
+insert into public.platform_settings (key, value) values
+  ('source_remoteok', 'true'::jsonb),
+  ('source_usajobs', 'true'::jsonb)
+on conflict (key) do nothing;
+
+select pg_temp.s1102_add_cases('public.admin_run_source(text)'::regprocedure, 'case src',
+  '{"remoteok": "run_task := ''job_board_watch''; run_queue := ''jobs''; switch_key := ''source_remoteok''; payload := ''{\"only\": [\"remoteok\"]}'';",
+    "usajobs": "run_task := ''job_board_watch''; run_queue := ''jobs''; switch_key := ''source_usajobs''; key_provider := ''usajobs''; payload := ''{\"only\": [\"usajobs\"]}'';"}');

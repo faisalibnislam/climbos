@@ -95,6 +95,7 @@ export const CRONTAB = [
   line("19 8 * * 2", "digital_estimates", QUEUES.signals),
   // 1.1.02: free news (GDELT, Google Alerts) and public job boards, daily, each on its own queue.
   line("13 9 * * *", "news_watch", QUEUES.news),
+  line("31 9 * * *", "job_board_watch", QUEUES.jobs),
   // Topic groups and look-alikes: new and changed companies embedded, grouped, compared with the example customers (Mac only).
   line("47 * * * *", "topic_refresh", QUEUES.topics),
   // Make it happen: weekly repeats that are due, and runs that stopped reporting.

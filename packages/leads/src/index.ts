@@ -207,6 +207,8 @@ export {
   type SecHit,
   type SecOptions,
 } from "./signals-registers";
+// 1.1.02: public job boards (Remote OK, USAJOBS) as hiring signals.
+export { BOARD_LABEL, REMOTE_OK, USAJOBS, boardSignals, matchPostings, parseRemoteOk, parseUsajobs, parseUsajobsKey, readRemoteOk, remoteOkClient, searchUsajobs, usajobsClient, type BoardCompany, type BoardPosting } from "./job-boards";
 // 1.1.02: GDELT for monitored topics and the team's Google Alerts feeds (the daily news watch).
 export { alertArticles, cleanAlertFeeds, signalsForCompanies, unwrapGoogleLink, GOOGLE_ALERTS_FEED, MAX_ALERT_FEEDS, type WatchedCompany } from "./news-watch";
 export { detectNews, askGdelt, gdeltQueryUrl, newsSignals, newsClassSignal, parseGdelt, gdeltUrl, gdeltDate, articleMatch, headlineNames, newsworthy, newsQueryName, classifyHeadline, newsDate, serperNews, braveNews, newsSearchFor, GDELT_ATTRIBUTION, GDELT_GAP_MS, GDELT_RETRY_MS, NEWS_SEARCH_GAP_MS, NEWS_MAX_AGE_DAYS, CORROBORATING_PUBLISHERS, type GdeltArticle, type NewsArticle, type NewsSearch, type NewsSource, type NewsClass, type DetectNewsOptions } from "./signals-news";
