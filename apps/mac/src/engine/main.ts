@@ -16,6 +16,7 @@ import { reacherVerify } from "@climbos/leads";
 import { openLocalDirectory, type LocalDirectory } from "./directory";
 import { useShell } from "./directory/host";
 import { makeRustOvertureQuery } from "./directory/overture";
+import { runDirectoryCheck } from "./directory/check";
 import { openLocalData, type LocalData } from "./data";
 import { HelperRegistry } from "./helpers";
 import { JobRunner } from "./jobs";
@@ -613,6 +614,12 @@ async function start(): Promise<void> {
       searchService: async () => searchFor(workerDatabase(), { ...process.env, ...appEnv(localKeys()) })(null),
     },
   });
+  // Release launch checks: import a file into the Directory and search it (directory/check.ts).
+  if (process.env.CLIMBOS_DIRECTORY_CHECK) {
+    const file = process.env.CLIMBOS_DIRECTORY_CHECK;
+    const d = directory;
+    void runDirectoryCheck(d, pg, file, DATA_DIR).catch((e: unknown) => process.stderr.write(`[directory] check failed: ${String(e)}\n`));
+  }
   data = await openLocalData({
     pg,
     directory,
