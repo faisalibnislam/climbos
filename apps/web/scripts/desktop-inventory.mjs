@@ -7,7 +7,8 @@
 //
 // The marks come from reading the source, so treat "needs engine" as "look
 // here first", not a verdict:
-//   moved      a page.desktop.tsx / layout.desktop.tsx exists, or the action has a twin
+//   moved      a page.desktop.tsx / layout.desktop.tsx / route.desktop.ts (the window's
+//              version of a route handler) exists, or the action has a twin
 //   as-is      nothing server-only found: opt the page in, give its actions twins
 //   engine     uses the service role, secrets, Node modules, other websites or
 //              background work inline: needs an engine endpoint or a queued job
@@ -99,7 +100,7 @@ for (const f of files) {
   if (rel.includes("@sidebar")) continue;
   const kind = base === "page.tsx" ? "page" : base === "layout.tsx" ? "layout" : "route";
   const area = areaOf(rel);
-  const twin = join(dir, kind === "page" ? "page.desktop.tsx" : kind === "layout" ? "layout.desktop.tsx" : "-");
+  const twin = join(dir, kind === "page" ? "page.desktop.tsx" : kind === "layout" ? "layout.desktop.tsx" : "route.desktop.ts");
   const reasons = folderReasons(dir);
   let mark;
   if (area === "Web-only") mark = "web-only";
