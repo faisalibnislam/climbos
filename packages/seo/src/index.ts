@@ -31,3 +31,47 @@ export {
 } from "./pagespeed-report";
 export { checkLinkStatus, type LinkCheckOptions } from "./link-check";
 export { isCrawlableUrl } from "./url-policy";
+// Real visitors' Core Web Vitals (Chrome UX Report) and Common Crawl's link rank (plan stage 2c items 6 and 7).
+export {
+  CRUX_CACHE_MS,
+  CruxError,
+  cruxHistory,
+  cruxQuery,
+  formatVital,
+  originCandidates,
+  pageSpeedField,
+  parseCruxHistory,
+  parseCruxRecord,
+  parsePageSpeedField,
+  passesCoreWebVitals,
+  readCrux,
+  siteOrigin,
+  VITAL_LABEL,
+  VITAL_METRICS,
+  VITAL_THRESHOLDS,
+  vitalRating,
+  type CruxCache,
+  type CruxRecord,
+  type CruxReport,
+  type CruxTrend,
+  type FormFactor,
+  type VitalMetric,
+  type VitalReading,
+} from "./crux";
+export {
+  buildRankIndex,
+  DEFAULT_WEBGRAPH_RELEASE,
+  fingerprint,
+  newestRelease,
+  rankCandidates,
+  rankDirFromEnv,
+  rankFileUrl,
+  RankIndex,
+  RankStore,
+  reverseHost,
+  sharedRankStore,
+  type HostRank,
+  type RankLevel,
+  type RankLookup,
+  type RankStatus,
+} from "./cc-ranks";
