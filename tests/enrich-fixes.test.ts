@@ -139,6 +139,8 @@ describe("companies.tech and company_tools agree", () => {
     expect(await rows(viewer, "select name, grp, missing, removed_at from public.company_tools where company_id = $1 order by name", [c])).toEqual([
       { name: "HubSpot", grp: "crm", missing: 0, removed_at: null },
       { name: "Meta Pixel", grp: "ads", missing: 0, removed_at: null },
+      // Intelligence step 2: every technology has a history, the website platform included.
+      { name: "WordPress", grp: "cms", missing: 0, removed_at: null },
     ]);
     // The weekly watch saw Calendly too, and HubSpot is still there: companies.tech lists both.
     await asService((q) =>

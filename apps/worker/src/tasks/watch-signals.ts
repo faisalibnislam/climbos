@@ -127,20 +127,40 @@ export async function recordWatch(q: Queryable, t: Target, snap: SiteSnapshot | 
 export async function recordTools(q: Queryable, t: Target, tools: readonly DetectedTool[], url: string | null): Promise<SignalDraft[]> {
   const stored = (
     await q.query<StoredTool>(
-      "select name, grp, first_seen::text, last_seen::text, missing, removed_at::text from public.company_tools where company_id = $1 and workspace_id = $2",
+      // The site's own tools only: DNS records and GitHub keep their own history (intent watch).
+      `select name, grp, first_seen::text, last_seen::text, missing, removed_at::text, category, vendor, evidence, evidence_url, confidence, detected_by
+       from public.company_tools where company_id = $1 and workspace_id = $2 and detected_by in ('website', 'webappanalyzer')`,
       [t.company_id, t.workspace_id],
     )
   ).rows;
   const checked = (await q.query("select 1 from public.company_intent_checks where company_id = $1 and detector = 'tools'", [t.company_id])).rows.length > 0;
   const at = new Date().toISOString();
-  const change = diffTools(stored, tools, { at, firstCheck: !checked });
+  const evidenceUrl = url && /^https?:\/\//.test(url) ? url.slice(0, 2000) : null;
+  const change = diffTools(stored, tools, { at, firstCheck: !checked, url: evidenceUrl });
   for (const r of change.rows) {
     await q.query(
-      `insert into public.company_tools (company_id, workspace_id, name, grp, first_seen, last_seen, missing, removed_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $8)
+      `insert into public.company_tools (company_id, workspace_id, name, grp, first_seen, last_seen, missing, removed_at, category, vendor, evidence, evidence_url, confidence, detected_by)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        on conflict (company_id, name) do update set grp = excluded.grp, first_seen = excluded.first_seen, last_seen = excluded.last_seen,
-         missing = excluded.missing, removed_at = excluded.removed_at`,
-      [t.company_id, t.workspace_id, r.name.slice(0, 120), r.grp, r.first_seen, r.last_seen, r.missing, r.removed_at],
+         missing = excluded.missing, removed_at = excluded.removed_at, category = excluded.category, vendor = excluded.vendor,
+         evidence = excluded.evidence, evidence_url = excluded.evidence_url, confidence = excluded.confidence, detected_by = excluded.detected_by
+       where company_tools.detected_by in ('website', 'webappanalyzer') or excluded.removed_at is null`,
+      [
+        t.company_id,
+        t.workspace_id,
+        r.name.slice(0, 120),
+        r.grp,
+        r.first_seen,
+        r.last_seen,
+        r.missing,
+        r.removed_at,
+        r.category?.slice(0, 60) ?? null,
+        r.vendor?.slice(0, 80) ?? null,
+        r.evidence?.slice(0, 300) ?? null,
+        r.evidence_url ?? null,
+        r.confidence ?? null,
+        r.detected_by === "webappanalyzer" ? "webappanalyzer" : "website",
+      ],
     );
   }
   // companies.tech agrees with company_tools: tools seen now are listed, tools now gone aren't.

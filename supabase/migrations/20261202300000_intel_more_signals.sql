@@ -16,8 +16,9 @@
 -- 4. company_financials: figures as reported (SEC EDGAR XBRL, Companies House
 --    inline XBRL accounts), never estimates.
 -- 5. The SAM.gov key slot (admin only), the "mentions" web-search purpose and
---    each workspace's daily cap for it, and intel_source_status (each
---    source's last run, cursor and usage, for Admin › Data sources later).
+--    each workspace's daily cap for it, intel_source_status (each source's
+--    last run, cursor and usage, for Admin › Data sources later), and one
+--    platform switch per new source (default on).
 --
 -- Merging with other branches: every list below (check constraints, the
 -- default strengths, the detector kinds, save_intent_settings()'s known
@@ -263,6 +264,18 @@ create table public.intel_source_status (
 alter table public.intel_source_status enable row level security;
 create policy intel_source_status_select on public.intel_source_status for select to authenticated
   using (public.platform_admin_role() in ('owner', 'admin'));
+
+-- One switch per new source (Admin › Settings › Sources), default on. SAM.gov also needs its key.
+insert into public.platform_settings (key, value) values
+  ('source_tenders_sam_gov', 'true'::jsonb),
+  ('source_tenders_ted', 'true'::jsonb),
+  ('source_tenders_find_a_tender', 'true'::jsonb),
+  ('source_tenders_contracts_finder', 'true'::jsonb),
+  ('source_financials', 'true'::jsonb),
+  ('source_team_pages', 'true'::jsonb),
+  ('source_social_mentions', 'true'::jsonb),
+  ('source_compliance', 'true'::jsonb)
+on conflict (key) do nothing;
 
 -- Privileges --------------------------------------------------------------------
 revoke all on public.company_financials, public.intel_source_status from anon, authenticated;

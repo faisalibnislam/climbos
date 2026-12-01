@@ -27,6 +27,7 @@ import type { Tech } from "./types";
 import type { StepLog } from "./waterfall";
 import { describeHistories, readWayback, waybackSignals, waybackState, type WatchedPage, type WaybackState } from "./wayback";
 import { isHtml, loadRobots, sameSite, watchPagesFromLinks } from "./website";
+import { teamExecs, type TeamExec } from "./intel/leadership";
 
 export const SOURCE_IDS = ["dns", "feeds", "wayback", "crtsh", "gov_contracts", "github", "hackernews"] as const;
 export type SourceId = (typeof SOURCE_IDS)[number];
@@ -59,6 +60,8 @@ export type SiteInfo = {
   pages: Partial<Record<WatchedPage, string | null>>;
   /** People listed on the team page today (for "team page grew"). */
   teamPeopleNow?: number | null;
+  /** Executives on the team page today, names hashed (leadership changes; intel/leadership.ts). Undefined when the page wasn't read. */
+  teamExecs?: TeamExec[];
   /** robots.txt's answer for the company's own site. */
   isAllowed?: (url: string) => boolean;
   /** github.com links on their site (profiles and repositories), for finding their GitHub account. */
@@ -78,7 +81,7 @@ export type SourceDeps = {
   crtshRetries?: number;
 };
 
-export type SourceRun = { signals: SignalDraft[]; state: Record<string, unknown>; log: StepLog; dnsTools?: DnsTool[]; githubTech?: Tech[] };
+export type SourceRun = { signals: SignalDraft[]; state: Record<string, unknown>; log: StepLog; dnsTools?: DnsTool[]; dnsRecords?: number; githubTech?: Tech[] };
 
 const ok = (source: SourceId, ms: number, fields: string[], note: string, signals: number): StepLog => ({
   source,
@@ -102,6 +105,7 @@ export async function runDnsSource(site: SiteInfo, prev: Record<string, unknown>
     // A reading with no records keeps the last set (a lookup that came back empty isn't news).
     state: { tools: reading.records > 0 || !before ? reading.tools.map((t) => t.name) : before, at },
     dnsTools: reading.tools,
+    dnsRecords: reading.records,
     log: ok("dns", (deps.now ?? Date.now)() - t0, reading.tools.length ? ["tech"] : [], describeDnsTools(reading.tools), signals.length),
   };
 }
@@ -290,10 +294,11 @@ export async function readSitePages(website: string, deps: { fetch?: FetchLike; 
   const domain = bareDomain(website);
   if (!domain) throw new Error("No website to read.");
   const timeoutMs = deps.timeoutMs ?? 10_000;
-  const { value } = await cachedLookup(deps.cache, `site:v2:${domain}`, 7 * DAY_MS, async () => {
+  // v3: the team page's executives too (hashed names and roles).
+  const { value } = await cachedLookup(deps.cache, `site:v3:${domain}`, 7 * DAY_MS, async () => {
     const start = new URL(/^https?:\/\//i.test(website) ? website : `https://${website}`);
     let robots = await loadRobots(start.origin, deps.fetch, timeoutMs);
-    const empty = { homeUrl: null as string | null, homeHtml: null as string | null, feeds: [] as string[], pages: {} as SiteInfo["pages"], teamPeopleNow: null as number | null, disallowed: [] as string[], github: [] as string[] };
+    const empty = { homeUrl: null as string | null, homeHtml: null as string | null, feeds: [] as string[], pages: {} as SiteInfo["pages"], teamPeopleNow: null as number | null, teamExecs: null as TeamExec[] | null, disallowed: [] as string[], github: [] as string[] };
     if (!robots.isAllowed(start.href)) return empty;
     let home;
     try {
@@ -309,11 +314,16 @@ export async function readSitePages(website: string, deps: { fetch?: FetchLike; 
     const w = watchPagesFromLinks(page.links, homeUrl);
     const pages: SiteInfo["pages"] = { pricing: w.pricing, careers: w.careers, team: w.team, about: w.about };
     let teamPeopleNow: number | null = null;
+    let execs: TeamExec[] | null = null;
     if (w.team && robots.isAllowed(w.team)) {
       await (deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms))))(Math.max(1_000, robots.crawlDelayMs));
       try {
         const t = await safeFetch(w.team, { fetch: deps.fetch, timeoutMs, maxBytes: 1_500_000 });
-        if (t.status < 400 && isHtml(t.headers, t.body)) teamPeopleNow = extractPage(t.body, t.url, null).people.length;
+        if (t.status < 400 && isHtml(t.headers, t.body)) {
+          const people = extractPage(t.body, t.url, null).people;
+          teamPeopleNow = people.length;
+          execs = teamExecs(people, domain);
+        }
       } catch {
         // The team page didn't answer: no growth comparison this time.
       }
@@ -321,7 +331,7 @@ export async function readSitePages(website: string, deps: { fetch?: FetchLike; 
     // Common feed paths robots.txt disallows, remembered so the cached answer can still say no.
     const disallowed = ["/feed", "/rss.xml", "/feed.xml", "/blog/feed", "/atom.xml"].filter((p) => !robots.isAllowed(`${homeUrl.origin}${p}`));
     // Only the head of the home page is kept: enough for its feed links.
-    return { homeUrl: homeUrl.href, homeHtml: home.body.slice(0, 20_000), feeds: feedLinksFromHtml(home.body, homeUrl.href), pages, teamPeopleNow, disallowed, github: githubLinksIn(page.links) };
+    return { homeUrl: homeUrl.href, homeHtml: home.body.slice(0, 20_000), feeds: feedLinksFromHtml(home.body, homeUrl.href), pages, teamPeopleNow, teamExecs: execs, disallowed, github: githubLinksIn(page.links) };
   });
   const origin = value.homeUrl ? new URL(value.homeUrl).origin : null;
   return {
@@ -331,6 +341,7 @@ export async function readSitePages(website: string, deps: { fetch?: FetchLike; 
     feeds: value.feeds,
     pages: value.pages,
     teamPeopleNow: value.teamPeopleNow,
+    ...(value.teamExecs ? { teamExecs: value.teamExecs } : {}),
     githubLinks: value.github ?? [],
     isAllowed: (url) => !origin || !url.startsWith(origin) || !value.disallowed.some((p) => url === `${origin}${p}`),
   };

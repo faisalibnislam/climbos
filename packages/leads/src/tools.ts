@@ -261,8 +261,14 @@ export function detectStack(html: string, headers: Record<string, string> = {}, 
 export function stackTech(own: readonly Tech[], tools: readonly DetectedTool[]): Tech[] {
   const tech = new Map<string, Tech>();
   for (const t of own) tech.set(canonicalTool(t.name).toLowerCase(), { name: canonicalTool(t.name), category: t.category });
-  for (const t of tools) if (!tech.has(t.name.toLowerCase())) tech.set(t.name.toLowerCase(), { name: t.name, category: GROUP_CATEGORY[t.group] });
+  for (const t of tools) if (!tech.has(t.name.toLowerCase())) tech.set(t.name.toLowerCase(), { name: t.name, category: t.group === "other" && t.category ? t.category : GROUP_CATEGORY[t.group] });
   return [...tech.values()];
+}
+
+/** The group for a technology by its category (the same mapping as public.tech_tool_group()). */
+export function toolGroupFor(name: string, category: string): ToolGroup {
+  if (AD_TAGS[name.toLowerCase()]) return "ads";
+  return OWN_GROUP[category] ?? (category === "Reservations" ? "booking" : "other");
 }
 
 /** The signal-group tools in a stored companies.tech list (for deriving company_tools from older rows). */

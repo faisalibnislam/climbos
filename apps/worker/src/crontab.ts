@@ -29,6 +29,10 @@ export const QUEUES = {
   signals: "signals",
   /** Buying intent: hourly engagement and the daily rescoring, learning, AI match and notifications. */
   intent: "intent",
+  /** Open tenders, daily: four public sources read once for every workspace (see tasks/tender-watch.ts). */
+  tenders: "tenders",
+  /** Reddit and LinkedIn mentions, daily within each workspace's search cap (see tasks/mention-watch.ts). */
+  mentions: "mentions",
   /** SEC EDGAR Form D searches (funding_search) for every workspace, one at a time: the SEC allows 10 requests a second per client. */
   sec: "sec",
   /** climbOS Directory imports and enrichment, one at a time (dispatch_directory_job). */
@@ -71,6 +75,9 @@ export const CRONTAB = [
   // Buying intent: new engagement every hour; decay, learning, AI match and notifications daily (see tasks/intent-daily.ts).
   line("11 * * * *", "intent_engagement", QUEUES.intent),
   line("37 6 * * *", "intent_daily", QUEUES.intent),
+  // Intelligence step 2: open tenders (after the US and EU overnight publications) and mentions, daily.
+  line("7 7 * * *", "tender_watch", QUEUES.tenders),
+  line("43 7 * * *", "mention_watch", QUEUES.mentions),
   // Make it happen: weekly repeats that are due, and runs that stopped reporting.
   line("*/15 * * * *", "playbook_schedules", QUEUES.maintenance),
 ].join("\n");

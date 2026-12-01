@@ -31,6 +31,8 @@ import { makeWatchSignals, type WatchDeps } from "./watch-signals";
 import { intentWatchDepsFromEnv, makeIntentWatch, type IntentWatchDeps } from "./intent-watch";
 import { makeIntentDaily, makeIntentEngagement, type IntentDailyDeps } from "./intent-daily";
 import { makeIntentMatchStep } from "./intent-match";
+import { makeTenderWatch, type TenderWatchDeps } from "./tender-watch";
+import { makeMentionWatch, type MentionWatchDeps } from "./mention-watch";
 
 export type TaskDeps = {
   db: Database;
@@ -63,6 +65,10 @@ export type TaskDeps = {
   playbooks?: Omit<PlaybookRunDeps, "db">;
   /** The outreach engine (mailboxes, campaigns, Unibox, warm-up, deliverability); defaults to REACHER_*, DNS and the shared AI runner. */
   outreach?: OutreachTaskDeps;
+  /** Open tenders (SAM.gov with the admin's key, TED, Find a Tender, Contracts Finder), daily. */
+  tenders?: Omit<TenderWatchDeps, "db">;
+  /** Reddit and LinkedIn mentions through web search, daily within each workspace's cap. */
+  mentions?: Omit<MentionWatchDeps, "db">;
   /** Notification emails; default to RESEND_API_KEY, NOTIFICATIONS_FROM_EMAIL and APP_URL (off without them). */
   notificationEmails?: Omit<NotificationEmailDeps, "db">;
 };
@@ -98,6 +104,8 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
     watch_signals: makeWatchSignals({ db, ...deps.watch }),
     intent_watch: makeIntentWatch({ db, ...(deps.intentWatch ?? intentWatchDepsFromEnv()) }),
     intent_engagement: makeIntentEngagement({ db }),
+    tender_watch: makeTenderWatch({ db, ...deps.tenders }),
+    mention_watch: makeMentionWatch({ db, ...deps.mentions }),
     intent_daily: makeIntentDaily({
       db,
       ...deps.intentDaily,

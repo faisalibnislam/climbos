@@ -9,7 +9,7 @@
 //   - search results for Reddit and LinkedIn are written inline below and are labelled as
 //     constructed: Serper answers cost money per query and weren't recorded.
 import { describe, expect, it } from "vitest";
-import { fakeFetch, fixture } from "./test-helpers";
+import { fakeFetch, fixture, type FakeRoute } from "./test-helpers";
 import { intentTerms } from "./intent/terms";
 import { directorResignations, directorAppointments } from "./signals-registers";
 import { diffTools, toolSignals, type StoredTool } from "./tools";
@@ -92,7 +92,7 @@ describe("source adapter: rate limit, retry, usage", () => {
   it("retries 429 after Retry-After and 503 with growing waits, then answers", async () => {
     const clock = fakeClock();
     let n = 0;
-    const f = fakeFetch({ "https://api.example.test/b": () => (++n === 1 ? { status: 429, headers: { "retry-after": "3" } } : n === 2 ? { status: 503 } : { body: '{"ok":1}', headers: { "content-type": "application/json" } }) });
+    const f = fakeFetch({ "https://api.example.test/b": (): FakeRoute => (++n === 1 ? { status: 429, headers: { "retry-after": "3" } } : n === 2 ? { status: 503 } : { body: '{"ok":1}', headers: { "content-type": "application/json" } }) });
     const c = sourceClient(INFO, { fetch: f.fetch, ...clock });
     const r = await c.json<{ ok: number }>({ url: "https://api.example.test/b" });
     expect(r.body).toEqual({ ok: 1 });
