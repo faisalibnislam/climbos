@@ -211,12 +211,88 @@ Order: 1, 4, 8, 2, 3 first (cheap, high value for leads and intent), then 5, 9, 
 - Keep every page's look identical.
 - Then remove the Next.js server and the local web server.
 - **Done when:** every page loads from the bundle; the full test suite and a click-through of every area pass.
-- **Status (2026-12-01):** integrated in `mac/stage4-integration` (foundation plus Leads, Outreach, Grow, Engage and Understand, Settings and Admin; not merged). Every area's pages load from the bundle and the suite and a headless click-through of every area pass. Left: OAuth for ad, commerce, social and Livoform connections in the engine; billing and web push stay out of the Mac app. Next: ship `CLIMBOS_UI=hybrid`, then `vite` once those connections move and the Next.js server can go.
+- **Status (2026-12-01):** integrated in `mac/stage4-integration` (foundation plus Leads, Outreach, Grow, Engage and Understand, Settings and Admin; not merged). Every area's pages load from the bundle and the suite and a headless click-through of every area pass. Left: OAuth for ad, commerce, social and Livoform connections in the engine; billing and web push stay out of the Mac app. Next: ship `CLIMBOS_UI=hybrid`, then `vite` once those connections move and the Next.js server can go. **Stage 5 made `vite` the Mac default** (Google Ads and Meta Ads moved to the engine; the other connections are listed in stage 5).
 
-### 5. Remove Node
+### 5. Remove Node (in progress, branch `mac/stage5`, 2026-12-01)
 - Nothing runs in Node any more; drop the bundled binary and the engine process.
 - Move updates to Tauri's updater, on the same R2 feed with a new signing key. The last Sparkle release points Macs at it.
 - **Done when:** the app is one process; download and memory are measured and recorded.
+
+**Built on `mac/stage5` (not merged):**
+- ✅ **The window runtime is the default.** The background window owns the database, the local Supabase stand-in, sync, the sending lease, Google sign-in and the job queue on every launch (`background.rs` `pick_mode`; `CLIMBOS_RUNTIME=node` brings back the 1.1 engine for one release as a fallback). Every `/__climbos/` endpoint now answers in window mode: the ones that need Node live in `src/engine/engine-api.ts`, shared by `main.ts` and `window-main.ts` (before, window mode forwarded them to the window, which answered 404 for leads, Admin › Websites, engage, admin, connections, outreach, AI and models). `window-main.ts` also runs the local models in enrichment, macOS alert notifications, `perf.memory` and the launch checks.
+- ✅ **The vite interface is the default and Next.js is out of the Mac app.** `CLIMBOS_UI` defaults to `vite` (`build-web.mjs`, `build-local.mjs`); `next` and `hybrid` still build. The engine's local server serves the bundle itself (`local-supabase/static-ui.ts`): no interface process. Pages carry a Content Security Policy: the bundle's scripts, the before-paint script by its hash, `'wasm-unsafe-eval'`, connections to the local server and the error-tracking host only, images from `https:` (company logos), no framing. Errors in the window go to Sentry's browser SDK (`desktop/shims/sentry.ts`, `@sentry/browser` 11.12.0, the web app's scrubbing, no sessions) when the build has a DSN.
+- ✅ **OAuth in the engine:** Google Ads and Meta Ads join Google, Gmail, Outlook and the seed mailboxes in `desktop-api/connections.ts` (loopback redirect, sealed with the team's key, saved as the person). Meta only accepts listed redirect addresses: a development Meta app takes loopback addresses; a live one needs the exact address (see "Left").
+- ✅ **Tauri updater** (`src-tauri/src/updates.rs`), the transition below, and `release.mjs` publishing both feeds.
+- ✅ **Data:** a data folder made and used by main's Node engine (2,000 companies, 4,000 people, 6,135 sync changes, 94 migrations) opened in the window runtime unchanged: backed up first to `pg-backups/before-window-<time>`, same counts and the same checksum of every company id and name when read back with Node's PGlite afterwards, no errors in the log. A second copy started on the same folder was refused by the data-folder lock ("in use by another climbOS") and never opened the database.
+- ✅ The engine builds into a clean folder (old content-hashed chunks were piling up and shipping: 77 → 110 MB).
+- ✗ **Node is still in the bundle**, now as a task host only (one process, no database, no interface). See "Left".
+
+**Inventory: what the 1.1 Node engine does, and where it runs now**
+
+| Job | Node engine (1.1) | Window runtime (stage 5 default) | Needs Node today? |
+|---|---|---|---|
+| Workspace database (PGlite, 94 migrations) | ✓ | ✅ window (`window/db.ts`, files through `pgfs_*`) | no |
+| Local Supabase stand-in (REST, RPC, auth, storage) | ✓ HTTP | ✅ window gateway; the local server forwards to it | the HTTP origin only |
+| RPC overrides: Directory (`climbos_directory_*`) and Admin › Data (`climbos_data_*`) | ✓ | ✅ answered by the engine against the window's database (`remote-pg.ts`) | **yes** (TS SQL builders over `node:fs`, stdio to the shell) |
+| `/__climbos/team`, `/sync`, `/sync/retry`, `/devices`, `/devices/sender`, `/devices/cloud-setup`, `/session/signout` | ✓ | ✅ window | no |
+| `/__climbos/leads/*`, `/sites/*`, `/engage/*`, `/admin/*`, `/account/delete`, `/connections/*`, `/outreach/*`, `/ai/*`, `/models*` | ✓ | ✅ engine (`engine-api.ts`), database in the window | **yes** (secrets sealing with `node:crypto`, loopback `node:http`, the worker's AI runner, models service) |
+| Cron (worker crontab, Admin › Data housekeeping, website events) | ✓ | ✅ window's job runner, only on the Mac holding the sending lease | no |
+| Jobs: `sweep_job_requests`, `worker_cleanup` | ✓ | ✅ window | no |
+| Jobs: the rest of the worker's task list (enrichment, lead search, outreach sending and Unibox, warm-up, deliverability, intent, signals, intel, tenders, mentions, ads, commerce, journeys, publishing, playbooks, site audit, notifications, webhooks, digests) | ✓ | ✅ queued and scheduled by the window, run by the engine (`job.run`) | **yes** (pinned fetch over `node:net`, `node:dns` MX/TXT, `node:crypto` HMAC/AES, `node:zlib`, imapflow/mailparser/nodemailer for IMAP seeds, `@atproto/oauth-client-node`) |
+| Jobs: Directory (imports, rebuilds, enrichment, deletions) and Admin › Data (backups, exports, imports, trash, privacy) | ✓ | ✅ run by the engine | **yes** (`node:fs` file layout, `child_process` for pg_restore) |
+| Sync relay client, LAN pulls, LAN server | ✓ | ✅ window (HTTP plugin, Rust LAN server) | no |
+| Sending lease | ✓ | ✅ window | no |
+| mDNS | Rust (stage 1) | ✅ Rust | no |
+| Google sign-in, loopback callback | ✓ | ✅ window + shell loopback | no |
+| Storage (`<data>/storage`) | ✓ | ✅ window (`storage_*`) | no |
+| Backups (`pg-backups`) | ✓ | ✅ engine (Admin › Data) | **yes** |
+| Directory hooks (DuckDB, Tantivy, imports in Rust) | stdio to the shell | ✅ same | the TS side, **yes** |
+| Local AI models (service, enrichment steps, Admin › Settings) | ✓ | ✅ engine, inference in Rust | **yes** (download bookkeeping with `node:fs`) |
+| Alerts (macOS notifications) | ✓ | ✅ engine → shell | **yes** (small; moves with the engine) |
+| Site intent (relay pulls, Admin › Websites) | ✓ | ✅ engine | **yes** (worker database interface) |
+| Outreach sending (own Gmail/Outlook) | ✓ | ✅ engine tasks | **yes** |
+| Interface | Next.js server | ✅ bundle served by the engine's local server | the HTTP origin only |
+| OAuth: Google, Gmail, Outlook, seed mailboxes, Google Ads, Meta Ads | Google/Gmail/Outlook/seeds | ✅ engine loopback | **yes** (`node:http`) |
+| OAuth: Shopify, Stripe, WooCommerce, Livoform, Bluesky, LinkedIn/X/Threads | Next.js only | ✗ "isn't available in the Mac app yet" | see "Left" |
+| Error tracking | `@sentry/node` | ✅ engine (Node) + window (browser SDK) | the engine's, **yes** |
+| Launch checks (page reader, Directory) | ✓ | ✅ engine | **yes** |
+
+**Left before Node can go (in order):**
+1. **Main window from the bundle, no local server:** load the desktop bundle from `tauri://` and switch `apps/web/src/desktop/data/client.ts` `TRANSPORT` to the in-window client (`src/window/client.ts`, through the shell's `data_request`); `engineApi()` and `connect-account.tsx` call `/__climbos/*` through the same channel instead of `fetch`. Then the local HTTP server and its cookie sign-in go.
+2. **Node built-ins in the window:** a `node:crypto` shim (sync HMAC, SHA, AES-GCM seal/open with `@noble/hashes`/`@noble/ciphers`, `randomBytes`, `timingSafeEqual`), `node:zlib` (fflate), a Rust `net.dns` command (MX, TXT, A/AAAA with hickory-resolver) and a Rust `net.fetch_pinned` (resolve, refuse private addresses, connect to the checked address) for the leads, SEO and webhooks packages' pinned fetch. Every outside request goes through the HTTP plugin (no CORS).
+3. **The worker's task list in the background window** (bundle `apps/worker/src/tasks` with those shims; `windowTasks` grows from 2 tasks to all of them). IMAP seed mailboxes (imapflow, mailparser, nodemailer) need raw TCP+TLS: a Rust IMAP/SMTP command pair or a socket bridge; Bluesky's `@atproto/oauth-client-node` needs its browser client.
+4. **The Directory's and Admin › Data's TypeScript in the window:** their file layout moves from `node:fs` to the fs plugin (async), and their `duck.*`/`dir.*` requests go to the shell by `invoke` instead of stdio (nothing changes in Rust).
+5. **Engine endpoints in the window:** `engine-api.ts`'s modules with the shims above; connections use the shell's loopback listener (as Google sign-in does).
+6. **OAuth for Shopify, Stripe, WooCommerce, Livoform, Bluesky and LinkedIn/X/Threads:** Stripe live mode and Shopify want HTTPS redirect addresses, WooCommerce posts its keys server to server, so these need a small redirect page on climbos.app that hands the code to the Mac's loopback address (a web change: the web app is frozen to fixes, so this needs the owner's OK).
+7. Then drop `binaries/node`, `dist-engine`, `prepare-node.mjs`, the Node launch code in `lib.rs` (`start_engine`, `node_path`, `ENGINE_NODE_FLAGS`, the stdio protocol), `entitlements/node.entitlements` and Node's signing in `signing.mjs`, the Node checks in `release.mjs`, `remote-pg.ts`, `db-bridge.ts`, `window-main.ts` and `main.ts`.
+
+**Measured** (M5 Pro, 48 GB, other builders loading the machine; `perf-check.mjs --app … --soak 10`, scratch data seeded with 2,000 companies and 4,000 people by main's Node engine; before = main at 85260d6 built with `build-local.mjs`, after = this branch; footprint MB):
+
+  | | shell | engine (Node) | interface (Next.js) | windows (WebContent) | WebKit GPU/network | **total** |
+  |---|---|---|---|---|---|---|
+  | idle, before | 48 | 244 | 155 | 211 | 27 | **685** |
+  | idle, after | 49 | 159 | – | 490 (background 347 + main 132 + 8) | 30 | **728** |
+  | after pages, before | 43 | 230 | 204 | 184 | 39 | **700** |
+  | after pages, after | 49 | 116 | – | 472 | 40 | **677** |
+  | 10-minute soak growth, before | +1 | +17 | +29 | +67 | +6 | **+120** |
+  | 10-minute soak growth, after | 0 | +7 | – | −43 | +24 | **−24** |
+
+  | Launch (ms) | first window | engine answers | ready |
+  |---|---|---|---|
+  | before | 505 | 2,999 | 3,885 |
+  | after | 733 | 2,558 | 2,760 |
+
+  Size on disk: 481 → 304 MB (the Next.js server and its packages are out: `dist-web` 199 → 25 MB; the engine stays at 77 MB once old chunks stopped shipping).
+
+  **What the numbers say.** The Next.js process is gone (−155 MB at idle) and the engine is lighter without PGlite (244 → 159 MB idle, 116 after pages); pages are ready a second sooner and the soak no longer grows. But idle memory is flat (685 → 728 MB), because the database moved into the background window and costs more there: its WebContent process is ~347 MB with a 98 MB database. PGlite in the window runs on an in-memory filesystem (stage 3's choice), so **the whole database lives in memory**, on top of PGlite's WebAssembly heap (128 MB minimum). That grows with the database, so it needs fixing before stage 5 ships to people with large workspaces. Options, cheapest first: the shell serves PGlite's files on demand (a Rust-backed filesystem the window reads with synchronous calls from a worker, pages cached, instead of memfs holding every file); OPFS in a worker (2× slower reads in stage 3's benchmark, outside the data folder); or PGlite hosted in Rust (rejected in stage 3 for complexity). Removing Node takes the remaining 110-160 MB engine away: roughly 570 MB idle at this database size.
+
+**Update transition (owner rule: silent installs, ask to relaunch, beta toggle):**
+1. **Key:** `scripts/updater-key.mjs --generate` (done 2026-12-01 on the releasing Mac): a password-protected minisign key; private key and password in the login Keychain (service "climbOS Tauri updater"), public key in `tauri.conf.json`, version bound into every signature (`requireSignedVersion`). Back the two Keychain items up.
+2. **1.2.00 is the transition release.** `release.mjs` publishes it twice: the DMG and an appcast entry (EdDSA, Sparkle key) for 1.0.x and 1.1.x copies, and `tauri/climbOS-1.2.00-<build>-aarch64.app.tar.gz` with `tauri/latest.json` and `tauri/beta.json` for Tauri's updater. Downloads go up first and are checked as served; then the three feeds.
+3. Sparkle installs 1.2.00 on old copies; from then on 1.2.00 runs Tauri's updater (launch + 1 minute, then daily; silent download and verification; "Relaunch Now" or "Later", installed at quit). Sparkle.framework is still inside 1.2.00, dormant, as a per-Mac fallback (`defaults write app.climbos.climbOS climbos.updater sparkle`).
+4. **Before publishing 1.2.00:** on a second Mac with 1.1.00, publish 1.2.00 and watch Sparkle install it; then publish a 1.2.01 and watch Tauri's updater install it. Only then announce.
+5. **Remove Sparkle from the app** in the first release after 1.2.00 has done step 4 (Swift glue, `build_updates`, `vendor/Sparkle`, the framework entry, Info.plist's `SU*` keys, Sparkle's signing and checks in `release.mjs`). Safe because nothing in 1.2.00 or later needs Sparkle to update.
+6. **Keep writing appcast entries** for every release until Admin › Devices shows no Mac below 1.2.00 or 60 days after 1.2.00, whichever is later, so a copy that skipped 1.2.00 still updates; then stop and leave the last appcast in place.
 
 ### 6. Windows
 - Build with WebView2 and make an MSI or setup.exe with Tauri.
@@ -326,7 +402,8 @@ As fast as possible. Stages 2 and 3 are built in parallel, each in its own branc
 | PGlite in a webview performs differently from Node | Benchmarked in stage 3 (table above): 2-3× slower reads, ~1 ms per write statement; acceptable, no Rust-hosted worker. Hidden-window throttling turned off |
 | The hidden-window page reader misses sites that Chrome handled | Compare on the enrichment test sites before removing Playwright |
 | Background jobs only run while the app is open | Already true of the Mac app; the cloud standby device (Cloudflare Containers, owner's OK needed) covers scheduled sends |
-| Moving from Sparkle to Tauri's updater | One transition release signed with both; tested on a second Mac before publishing |
+| Moving from Sparkle to Tauri's updater | One transition release (1.2.00) published to both feeds, Sparkle kept dormant inside it as a fallback; tested on a second Mac (1.1.00 → 1.2.00 through Sparkle, then 1.2.00 → 1.2.01 through Tauri) before announcing (stage 5) |
+| The database in the background window keeps every file in memory | Measured in stage 5 (~347 MB for a 98 MB database); a shell-backed filesystem read on demand is the planned fix before large workspaces move |
 
 ## Open: encryption on disk (owner, 2026-12-01, revisit later)
 

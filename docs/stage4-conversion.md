@@ -108,9 +108,9 @@ Several areas use these; ask before editing them in an area branch:
 
 ## Mac build
 
-`CLIMBOS_UI` (or `build-local.mjs --ui=`) picks the interface; the default stays `next` until every page has moved:
-- `next`: today's Next.js server.
-- `vite`: the bundle only. `dist-web/apps/web/server.js` is a small static server (`src/desktop/server/serve.mjs`) that the engine starts exactly as it starts Next.js (same path, `PORT`, `/api/health`), so the engine doesn't change. Pages that haven't moved show "This page hasn't moved to the desktop app yet" inside their layout.
+`CLIMBOS_UI` (or `build-local.mjs --ui=`) picks the interface; since stage 5 the default is `vite`:
+- `vite`: the bundle only, served by the engine's local server itself (`apps/mac/src/engine/local-supabase/static-ui.ts`, with a Content Security Policy): no interface process. Pages that haven't moved show "This page hasn't moved to the desktop app yet" inside their layout.
+- `next`: the Next.js server of 1.0 and 1.1.
 - `hybrid`: both. Moved pages (`routes.json`) come from the bundle; everything else (other pages, `/api`, `/auth`, actions) is proxied to Next.js's server, renamed `next-server.js` and started beside it. A link from a moved page to one that hasn't moved loads it as a full page, and back. This is the build to ship once areas start landing.
 
 ## Appendix: AI in the window (`/__climbos/ai/*`)
