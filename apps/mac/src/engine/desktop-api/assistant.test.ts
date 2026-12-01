@@ -65,7 +65,8 @@ beforeAll(async () => {
   owner = (await auth.ensureUser("owner@example.com", "Owner")).id;
   member = (await auth.ensureUser("member@example.com", "Member")).id;
   await admitToTeam(pg.db, owner);
-  await admitToTeam(pg.db, member, "member");
+  // The first person admitted is the Owner; later ones are Members.
+  expect(await admitToTeam(pg.db, member)).toBe("member");
   ws = (await pg.as("authenticated", { sub: owner }, (tx) => tx.query<{ id: string }>("select public.create_workspace('Assist', 'assist') as id"))).rows[0]!.id;
   await pg.db.query("insert into public.credit_ledger (workspace_id, delta, reason, reference) values ($1, 20, 'test', 'start')", [ws]);
 }, 60_000);
