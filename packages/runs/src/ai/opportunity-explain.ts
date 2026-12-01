@@ -14,12 +14,15 @@
 //     problem, supporting points are Verified facts or Observed signals by
 //     their evidence, the solution and why are a Potential opportunity, the
 //     approach and next action a Recommended action;
-//   - without a problem left, the answer is rejected (the rules' version stays).
+//   - without a problem left, the answer is rejected (the rules' version stays);
+//   - evidence whose text reads like an instruction to the model ("ignore previous
+//     instructions", a closing tag) is left out of the prompt and can't be cited,
+//     so a page can't plant a claim and have it pass as cited.
 
 import { Output, generateText, type LanguageModel } from "ai";
 import { z } from "zod";
 import { evidenceLabel, keepCited, type Label, type OpportunityDetails, type Statement } from "@climbos/leads/intel";
-import { fenceData, injectionEcho, inventedQuantities, usageOf, type TokenUsage } from "@climbos/plan/ai";
+import { fenceData, injectionEcho, inventedQuantities, screenUntrusted, usageOf, type TokenUsage } from "@climbos/plan/ai";
 
 export const MAX_STATEMENT = 280;
 
@@ -73,7 +76,14 @@ function clean(s: { text: string; evidence_ids: string[] }, byId: ReadonlyMap<st
 
 export type ExplainCheck = { ok: true; details: Omit<OpportunityDetails, "decision_maker" | "topics" | "signals" | "evidence_urls">; dropped: number } | { ok: false; reasons: string[] };
 
-export function checkExplanation(raw: ExplainRaw, input: ExplainInput): ExplainCheck {
+/** The input without evidence that reads like an instruction to the model (it is neither sent nor citable). */
+export function screenedInput(input: ExplainInput): ExplainInput {
+  const evidence = input.evidence.filter((e) => screenUntrusted(e.text) !== null);
+  return evidence.length === input.evidence.length ? input : { ...input, evidence };
+}
+
+export function checkExplanation(raw: ExplainRaw, unscreened: ExplainInput): ExplainCheck {
+  const input = screenedInput(unscreened);
   const byId = new Map(input.evidence.map((e) => [e.id, e]));
   const known = new Set(byId.keys());
   let dropped = 0;
@@ -118,8 +128,10 @@ export type ExplainResult =
   | { ok: true; details: Extract<ExplainCheck, { ok: true }>["details"]; dropped: number; usage: TokenUsage }
   | { ok: false; reason: string; usage: TokenUsage; failure: "provider_error" | "rejected" };
 
-export async function explainOpportunity(input: ExplainInput, model: LanguageModel, options: { abortSignal?: AbortSignal } = {}): Promise<ExplainResult> {
+export async function explainOpportunity(unscreened: ExplainInput, model: LanguageModel, options: { abortSignal?: AbortSignal } = {}): Promise<ExplainResult> {
   let usage = usageOf(undefined);
+  const input = screenedInput(unscreened);
+  if (!input.evidence.length) return { ok: false, reason: "no evidence left to cite", usage, failure: "rejected" };
   try {
     const result = await generateText({
       model,

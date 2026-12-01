@@ -2,7 +2,7 @@
 // embeddings on the Mac when the local model is on), and how relevant it is
 // to what the team sells. Safe in the browser.
 
-import { intentTerms, stem, termMatches, type Term } from "../intent/terms";
+import { stem, type Term } from "../intent/terms";
 import { categoryOf, type SignalCategory } from "./taxonomy";
 
 export const TOPIC_KINDS = ["category", "industry", "competitor", "product", "service", "problem"] as const;
@@ -44,28 +44,119 @@ export const CATEGORY_TOPIC: Partial<Record<SignalCategory, string>> = {
 /** More specific kinds win a tie: a named problem or competitor says more than a whole category. */
 const SPECIFICITY: Record<TopicKind, number> = { competitor: 3, product: 3, service: 2.5, problem: 2.5, industry: 1, category: 0.5 };
 
+// Words a topic phrase can drop. The offer matcher's stop list (../intent/terms)
+// also drops "new", "online", "it", "help" and the like, which is right for
+// what a team sells but empties topic phrases: "new site" became "site" (every
+// site manager), "online store" "store", "new director" "director", "it
+// support" "support", "help desk" "desk".
+const FUNCTION_WORDS = new Set("a an and or the of for to in on at by with from our your we you us its is are be as that this these those".split(" "));
+/** Too general to place a signal alone; they still count inside a phrase ("new site", "online store"). */
+const GENERIC_ALONE = new Set(
+  "new more most other others all any etc plus per via service solution small business company help helping people team local software platform app tool consulting consultancy agency system product online digital it".split(" "),
+);
+
+function topicTerm(raw: string): Term | null {
+  const phrase = raw.replace(/\s+/g, " ").replace(/^[\s\-–•*·:]+|[\s.;:,]+$/g, "").trim().slice(0, 60);
+  if (phrase.length < 2) return null;
+  const words: string[] = [];
+  let acronyms = 0;
+  for (const tok of phrase.match(/[\p{L}\p{N}][\p{L}\p{N}+#&.-]*/gu) ?? []) {
+    const t = tok.replace(/[.-]+$/, "");
+    const w = t.toLowerCase();
+    if (t.length >= 2 && t.length <= 5 && t === t.toUpperCase() && /\p{L}/u.test(t)) {
+      acronyms += 1;
+      words.push(w);
+    } else if (w.length >= 2 && !FUNCTION_WORDS.has(w)) words.push(stem(w));
+  }
+  const unique = [...new Set(words)];
+  if (!unique.length || unique.length > 4) return null;
+  if (unique.length === 1 && !acronyms && (unique[0]!.length < 3 || GENERIC_ALONE.has(unique[0]!))) return null;
+  return { phrase, words: unique };
+}
+
 const termCache = new WeakMap<Topic, Term[]>();
 /** A topic's phrases: its keywords, then its name. */
 export function topicTerms(t: Topic): Term[] {
   let terms = termCache.get(t);
   if (!terms) {
-    terms = intentTerms({ keywords: [...t.keywords, t.name] });
+    const seen = new Set<string>();
+    terms = [];
+    for (const raw of [...t.keywords, t.name]) {
+      const term = topicTerm(raw);
+      if (!term || seen.has(term.words.join(" "))) continue;
+      seen.add(term.words.join(" "));
+      terms.push(term);
+    }
     termCache.set(t, terms);
   }
   return terms;
 }
 
 /**
+ * Built-in keywords too general to place a signal on their own outside a
+ * technology signal: "replacing windows" is not a legacy system, "patient
+ * data" is not a reporting gap, "post-merger integration" is not tools that
+ * don't work together. They still count next to another of the topic's phrases,
+ * and alone for a tool change ("Replaced X with Y", "Switched ...").
+ */
+export const WEAK_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
+  "replacing-legacy-system": ["replace", "replacing", "switch", "removed"],
+  "tool-integration": ["integration", "integrate", "automation", "workflow"],
+  "data-reporting-gaps": ["data", "reporting"],
+  technology: ["implementation"],
+};
+
+/** A text word's forms: as stemmed, and without a past-tense "-d" or "-ed" ("replaced" ~ "replace", "switched" ~ "switch"). */
+const formsOf = (w: string) => (w.length > 4 && w.endsWith("ed") ? [w, w.slice(0, -1), w.slice(0, -2)] : [w]);
+
+/** Where each word (in each of its forms) appears in a text. */
+function wordPositions(text: string): Map<string, number[]> {
+  const at = new Map<string, number[]>();
+  (text.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}+#&.-]*/gu) ?? []).forEach((tok, i) => {
+    for (const f of formsOf(stem(tok.replace(/[.-]+$/, "")))) {
+      const list = at.get(f);
+      if (list) list.push(i);
+      else at.set(f, [i]);
+    }
+  });
+  return at;
+}
+
+/**
+ * True when every word of the phrase is in the text and, for a phrase of
+ * several words, close together (at most two other words in between, any
+ * order): "new site" matches "opens a new site", not "site managers for new
+ * housing".
+ */
+function phraseIn(term: Term, at: ReadonlyMap<string, number[]>): boolean {
+  const lists = term.words.map((w) => at.get(w));
+  if (lists.some((l) => !l)) return false;
+  if (lists.length === 1) return true;
+  const span = term.words.length + 1;
+  return lists.some((l) => l!.some((start) => lists.every((other) => other!.some((p) => p >= start && p - start <= span))));
+}
+
+/**
  * The best topic for a signal's text by keyword rules: the most phrases
- * matched, then the most specific kind; a workspace's own topic beats a
- * built-in one on a tie. Without a match, the category's built-in topic.
+ * matched, then the most specific kind (an industry's own problem first when
+ * the text names that industry too); a workspace's own topic beats a built-in
+ * one on a tie. Without a match, the category's built-in topic.
  */
 export function matchTopicRules(text: string, topics: readonly Topic[], kind: string): TopicMatch | null {
-  let best: { t: Topic; n: number; s: number } | null = null;
+  const tech = categoryOf(kind) === "technology";
+  const at = wordPositions(text);
+  const matched = new Map<string, { t: Topic; n: number }>();
   for (const t of topics) {
-    const n = topicTerms(t).filter((term) => termMatches(term, text)).length;
-    if (!n) continue;
-    const s = n + SPECIFICITY[t.kind] + (t.workspaceId ? 0.25 : 0);
+    const hits = topicTerms(t).filter((term) => phraseIn(term, at));
+    if (!hits.length) continue;
+    const weak = t.workspaceId === null ? WEAK_KEYWORDS[t.slug] : undefined;
+    if (weak && !tech && hits.every((h) => weak.includes(h.phrase.toLowerCase()))) continue;
+    matched.set(t.id, { t, n: hits.length });
+  }
+  let best: { t: Topic; n: number; s: number } | null = null;
+  for (const { t, n } of matched.values()) {
+    const parent = t.parentId ? matched.get(t.parentId)?.t : undefined;
+    const s = n + SPECIFICITY[t.kind] + (t.workspaceId ? 0.25 : 0) + (parent?.kind === "industry" ? 0.1 : 0);
     if (!best || s > best.s) best = { t, n, s };
   }
   if (best) return { topicId: best.t.id, by: "rules", score: Math.min(1, 0.5 + 0.15 * best.n) };
