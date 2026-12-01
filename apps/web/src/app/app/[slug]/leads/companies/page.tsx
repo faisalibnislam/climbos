@@ -41,6 +41,7 @@ import { TopicGroups } from "./topic-groups";
 import { TechFilterFields } from "./tech-filters";
 import { TECH_GAP_LABEL, isTechGap } from "@climbos/leads/intel";
 import { techList } from "@/lib/leads-filters";
+import { CopyValue } from "@/components/ui/copy-value";
 
 export const metadata: Metadata = { title: "Companies" };
 export const maxDuration = 120;
@@ -226,9 +227,18 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
       priority: 2,
       cell: (c) =>
         c.email || c.phone || c.domain ? (
-          <span className="flex min-w-0 max-w-56 flex-col">
-            <span className="truncate">{c.email ?? c.phone ?? c.domain}</span>
-            {c.domain && (c.email || c.phone) ? <span className="truncate text-meta text-fg-2">{c.domain}</span> : null}
+          <span className="flex min-w-0 max-w-72 flex-col">
+            {c.email ? (
+              <CopyValue value={c.email} label={`email for ${c.name}`}>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{c.email}</span>
+              </CopyValue>
+            ) : null}
+            {c.phone ? (
+              <CopyValue value={c.phone} label={`phone for ${c.name}`}>
+                <span className="tnum min-w-0 whitespace-nowrap">{c.phone}</span>
+              </CopyValue>
+            ) : null}
+            {c.domain ? <span className={`min-w-0 [overflow-wrap:anywhere] ${c.email || c.phone ? "text-meta text-fg-2" : ""}`}>{c.domain}</span> : null}
           </span>
         ) : null,
     },
@@ -391,7 +401,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
           rowKey={(c) => c.id}
           count={total ? `${n(total)} ${total === 1 ? "company" : "companies"}${activeList ? ` in ${activeList.name}` : ""}` : undefined}
           selection={canEdit ? { header: <SelectAll />, cell: (c) => <RowCheck id={c.id} label={c.name} /> } : undefined}
-          actions={(c) => <CompanyRowMenu slug={slug} id={c.id} name={c.name} enriched={!!c.enriched_at} canEdit={canEdit} />}
+          actions={(c) => <CompanyRowMenu slug={slug} id={c.id} name={c.name} enriched={!!c.enriched_at} canEdit={canEdit} canPay={ws.role === "owner"} />}
           empty={
             after ? (
               <EmptyState

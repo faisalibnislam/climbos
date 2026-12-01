@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { DetailsList, PageBody, PageHeader, Pill, Section, Tooltip } from "@/components/ui";
+import { CopyValue } from "@/components/ui/copy-value";
 import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
 import { lastRunLine } from "@/lib/manual-run";
 import { must, mustRows } from "@/lib/must";
@@ -95,7 +96,9 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
                   label: "Email",
                   value: p.email ? (
                     <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <span className="truncate">{p.email}</span>
+                      <CopyValue value={p.email} label="email">
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{p.email}</span>
+                      </CopyValue>
                       {badge ? (
                         <Tooltip content={badge.title}>
                           <span>
@@ -111,10 +114,12 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
                   label: "LinkedIn",
                   value: p.linkedin_url ? (
                     <span className="flex flex-col">
-                      <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="text-sage hover:underline">
-                        {likely ? "Likely profile" : "Profile"}
-                      </a>
-                      {likely ? <span className="text-meta text-fg-2">Found by web search. Check it&apos;s them.</span> : null}
+                      <CopyValue value={p.linkedin_url} label="LinkedIn address">
+                        <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="min-w-0 text-sage [overflow-wrap:anywhere] hover:underline">
+                          {p.linkedin_url.replace(/^https?:\/\/(www\.)?/, "")}
+                        </a>
+                      </CopyValue>
+                      {likely ? <span className="text-meta text-fg-2">Likely profile, found by web search. Check it&apos;s them.</span> : null}
                     </span>
                   ) : null,
                 },
@@ -144,7 +149,9 @@ function PhoneValue({ phone, check }: { phone: string; check: PhoneCheck | null 
   const note = check?.valid === false ? "Didn't pass the phone check" : check?.phone_type ? (PHONE_TYPE[check.phone_type] ?? null) : null;
   return (
     <span className="flex flex-col">
-      <span>{check?.display ?? phone}</span>
+      <CopyValue value={check?.display ?? phone} label="phone">
+        <span className="min-w-0 tnum">{check?.display ?? phone}</span>
+      </CopyValue>
       {note ? <span className="text-meta text-fg-2">{note}</span> : null}
     </span>
   );

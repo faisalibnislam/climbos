@@ -44,12 +44,12 @@ export function OpportunitiesEmpty({ kind, slug, clearHref, refresh }: { kind: E
       title="No opportunities yet"
       body="They appear once your offers are set and buying signals arrive for companies on a deal or in a list."
       action={
-        <div className="flex flex-col items-center gap-3">
-          <Link href={`/app/${slug}/settings/business#offers`} className={buttonClass("secondary")}>
+        <>
+          <Link href={`/app/${slug}/settings/business#offers`} className={buttonClass("primary")}>
             Set your offers
           </Link>
           {refresh}
-        </div>
+        </>
       }
     />
   );

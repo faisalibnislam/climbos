@@ -6,6 +6,7 @@ import { describeRank, type RankRow } from "@climbos/seo/vitals";
 import Link from "next/link";
 import { Suspense } from "react";
 import { DetailsList, Pill, Section, Tooltip } from "@/components/ui";
+import { CopyValue } from "@/components/ui/copy-value";
 import { IconArrowUpRight } from "@/components/icons";
 import { companyMatches, type CompanyMatches } from "@/lib/directory";
 import { formatDate } from "@/lib/format";
@@ -123,7 +124,7 @@ export async function ContactsTab({ slug, workspaceId, c, canEdit, base }: TabPr
   const people = mustRows(
     await supabase
       .from("contacts")
-      .select("id, full_name, role, seniority, email, email_status, email_check, linkedin_url, consent, consent_source, source, enrichment")
+      .select("id, full_name, role, seniority, email, phone, email_status, email_check, linkedin_url, consent, consent_source, source, enrichment")
       .eq("company_id", c.id)
       .eq("workspace_id", workspaceId)
       .order("created_at"),
@@ -168,9 +169,11 @@ export async function ContactsTab({ slug, workspaceId, c, canEdit, base }: TabPr
                       </Link>
                       {p.linkedin_url ? (
                         <Tooltip content={likely ? "Found by web search: likely this person. Check before you rely on it." : null}>
-                          <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="shrink-0 text-meta font-normal text-sage hover:underline">
-                            {likely ? "LinkedIn (likely)" : "LinkedIn"}
-                          </a>
+                          <CopyValue value={p.linkedin_url} label={`LinkedIn address for ${p.full_name ?? "this person"}`}>
+                            <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="shrink-0 text-meta font-normal text-sage hover:underline">
+                              {likely ? "LinkedIn (likely)" : "LinkedIn"}
+                            </a>
+                          </CopyValue>
                         </Tooltip>
                       ) : null}
                     </p>
@@ -178,7 +181,13 @@ export async function ContactsTab({ slug, workspaceId, c, canEdit, base }: TabPr
                   </div>
                   <div className="flex min-w-0 flex-col items-start gap-0.5 sm:items-end">
                     <div className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate text-ui">{p.email ?? "No email yet"}</span>
+                      {p.email ? (
+                        <CopyValue value={p.email} label={`email for ${p.full_name ?? "this person"}`}>
+                          <span className="min-w-0 text-ui [overflow-wrap:anywhere]">{p.email}</span>
+                        </CopyValue>
+                      ) : (
+                        <span className="text-ui text-fg-2">No email yet</span>
+                      )}
                       {badge ? (
                         <Tooltip content={badge.title}>
                           <span className="shrink-0">
@@ -187,6 +196,11 @@ export async function ContactsTab({ slug, workspaceId, c, canEdit, base }: TabPr
                         </Tooltip>
                       ) : null}
                     </div>
+                    {p.phone ? (
+                      <CopyValue value={p.phone} label={`phone for ${p.full_name ?? "this person"}`}>
+                        <span className="tnum min-w-0 text-ui">{p.phone}</span>
+                      </CopyValue>
+                    ) : null}
                     <p className="text-meta text-fg-2">
                       {src ? `${sourceLabel(src)}${check?.confidence !== undefined ? `, ${Math.round(check.confidence * 100)}% sure` : ""}${check?.catch_all ? ", accepts any address" : ""}` : null}
                       {src ? " · " : null}

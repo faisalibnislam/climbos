@@ -62,7 +62,7 @@ export function ColumnGuide() {
           <Columns title="Companies" rows={COMPANY_COLUMNS} />
           <Columns title="People" rows={PEOPLE_COLUMNS} />
         </div>
-        <p className="text-meta text-fg-2">Selling to businesses? One Website column is enough. Then use Find people and emails on Companies.</p>
+        <p className="text-meta text-fg-2">Selling to businesses? One Website column is enough. Then tick them on Companies and choose Enrich.</p>
         <div className="flex flex-wrap gap-2">
           <a href={csvHref(SAMPLE_COMPANIES)} download="climbos-companies-sample.csv" className={buttonClass("secondary", "sm")}>
             Sample companies CSV

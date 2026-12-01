@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Banner, DataTable, DataTableToolbar, EmptyState, FilterTag, PageBody, Pill, Tooltip, buttonClass, type Column } from "@/components/ui";
 import { IconUsers } from "@/components/icons";
+import { CopyValue } from "@/components/ui/copy-value";
 import { PAGE_SIZE, decodeCursor, encodeCursor, param, peopleFilter, sqlCursor, withParams, type SearchParams } from "@/lib/leads-filters";
 import { must } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
@@ -37,6 +38,8 @@ type PersonRow = {
   full_name: string | null;
   role: string | null;
   email: string | null;
+  phone?: string | null;
+  linkedin_url?: string | null;
   email_status: string | null;
   email_check: unknown;
   consent: string;
@@ -65,7 +68,11 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
   // Smart search's chips (role, roles, seniority, has_email; migration 20261217100000).
   const people = peopleFilter(sp);
   const res = await supabase.rpc("contact_search", { ws: ws.id, q: q || null, sort, after: sqlCursor(after), lim: PAGE_SIZE, f: people.f });
-  const rows = (must(res, "people", []) as PersonRow[]).map((r) => ({ ...r, total: Number(r.total) }));
+  const found = (must(res, "people", []) as PersonRow[]).map((r) => ({ ...r, total: Number(r.total) }));
+  // Phone and LinkedIn for this page's people (contact_search doesn't return them): nothing about a person is hidden.
+  const extra = found.length ? await supabase.from("contacts").select("id, phone, linkedin_url").in("id", found.map((r) => r.id)) : null;
+  const more = new Map(((extra?.data ?? []) as { id: string; phone: string | null; linkedin_url: string | null }[]).map((x) => [x.id, x]));
+  const rows = found.map((r) => ({ ...r, phone: more.get(r.id)?.phone ?? null, linkedin_url: more.get(r.id)?.linkedin_url ?? null }));
   const total = rows[0]?.total ?? 0;
   const base = `/app/${slug}/leads/contacts`;
   const nextHref = rows.length === PAGE_SIZE && total > PAGE_SIZE ? withParams(base, sp, { after: encodeCursor(rows.at(-1)!) }) : null;
@@ -83,6 +90,13 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
             {p.full_name || p.email || "Unnamed"}
           </Link>
           {p.role ? <span className="truncate text-meta font-normal text-fg-2">{p.role}</span> : null}
+          {p.linkedin_url ? (
+            <CopyValue value={p.linkedin_url} label={`LinkedIn address for ${p.full_name || "this person"}`}>
+              <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="text-meta font-normal text-sage hover:underline">
+                LinkedIn
+              </a>
+            </CopyValue>
+          ) : null}
         </span>
       ),
     },
@@ -115,8 +129,10 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
         if (!p.email) return null;
         const b = emailBadge(p.email_status, p.email_check);
         return (
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="max-w-56 truncate">{p.email}</span>
+          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <CopyValue value={p.email} label={`email for ${p.full_name || "this person"}`}>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{p.email}</span>
+            </CopyValue>
             <Tooltip content={b.title}>
               <span className="shrink-0">
                 <Pill tone={b.tone}>{b.label}</Pill>
@@ -127,8 +143,19 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
       },
     },
     {
+      key: "phone",
+      header: "Phone",
+      priority: 2,
+      cell: (p) =>
+        p.phone ? (
+          <CopyValue value={p.phone} label={`phone for ${p.full_name || "this person"}`}>
+            <span className="tnum whitespace-nowrap">{p.phone}</span>
+          </CopyValue>
+        ) : null,
+    },
+    {
       key: "consent",
-      header: "Permission to email",
+      header: "Permission",
       priority: 3,
       cell: (p) => {
         const [label, tone] = consentLabel[p.consent as keyof typeof consentLabel] ?? consentLabel.none;

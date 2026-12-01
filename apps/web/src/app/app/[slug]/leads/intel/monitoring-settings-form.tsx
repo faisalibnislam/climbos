@@ -234,7 +234,7 @@ export function MonitoringForm({
                 <span className="text-ui">{ALERT_TYPE_LABEL[t]}</span>
                 <span className="text-meta text-fg-2">{ALERT_TYPE_HELP[t]}</span>
               </span>
-              <span className="flex items-center gap-3">
+              <span className="flex max-w-full flex-wrap items-center gap-3">
                 {t === "score_jump" ? (
                   <span className="flex items-center gap-1.5 text-meta text-fg-2">
                     Jump of

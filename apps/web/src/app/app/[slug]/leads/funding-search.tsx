@@ -72,7 +72,7 @@ function people(f: FundedCompany["formD"]): string {
 }
 
 export function FundingSearch({ slug, ready, linked }: { slug: string; ready: boolean; linked: string | null }) {
-  const { state, pending: submitting, form } = useActionForm<FoundState>(searchFunding, { onSubmit: () => setPicked(new Set()) });
+  const { state, pending: submitting, form } = useActionForm<FoundState>(searchFunding, { resetOnSuccess: false, onSubmit: () => setPicked(new Set()) });
   // The ticks are cleared once the companies are added; after an error they stay, to try again.
   const { state: addState, form: addForm } = useActionForm<FormState>(addCompanies, {
     onResult: (s) => {
