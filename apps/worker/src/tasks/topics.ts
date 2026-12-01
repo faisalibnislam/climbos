@@ -72,6 +72,8 @@ const EMBED_BATCH = 64;
 export const TS_KNN_MAX = 3000;
 /** Qwen names at most this many groups a run (about a second each). */
 const LABELS_PER_RUN = 40;
+const RESCORE_PAGE = 250;
+const WRITE_CHUNK = 1000;
 
 type CompanyText = { id: string; name: string; category: string | null; industry: string | null; summary: string | null; site_text: string | null };
 
@@ -321,9 +323,9 @@ export async function rebuildGroups(deps: TopicsDeps, ws: string, ctx: JobContex
     await q.query("delete from public.company_topics t where t.workspace_id = $1 and not exists (select 1 from public.company_embeddings e where e.company_id = t.company_id)", [ws]);
   });
   // Each company's group, in chunks; rows that didn't change aren't rewritten (fewer changes to sync).
-  for (let i = 0; i < n; i += 2000) {
+  for (let i = 0; i < n; i += WRITE_CHUNK) {
     const chunk: { id: string; g: string | null; f: number | null }[] = [];
-    for (let r = i; r < Math.min(n, i + 2000); r++) chunk.push({ id: v.ids[r]!, g: labels[r]! >= 0 ? rows[labels[r]!]!.id : null, f: labels[r]! >= 0 ? Math.round(fit[r]! * 1000) / 1000 : null });
+    for (let r = i; r < Math.min(n, i + WRITE_CHUNK); r++) chunk.push({ id: v.ids[r]!, g: labels[r]! >= 0 ? rows[labels[r]!]!.id : null, f: labels[r]! >= 0 ? Math.round(fit[r]! * 1000) / 1000 : null });
     await deps.db.asService((q) =>
       q.query(
         `insert into public.company_topics (company_id, workspace_id, cluster_id, fit, assigned, updated_at)
@@ -442,14 +444,14 @@ export async function refreshLookalikes(deps: TopicsDeps, ws: string, opts: { fo
     if (old === null || Math.abs(old - l.score) > 0.005 || st?.params?.lookalikeKey !== key) rows.push({ id, s: l.score, n: l.nearest });
     if (old === null || lookalikePoints(old) !== lookalikePoints(l.score) || st?.params?.lookalikeKey !== key) changed.push(id);
   }
-  for (let i = 0; i < rows.length; i += 2000) {
+  for (let i = 0; i < rows.length; i += WRITE_CHUNK) {
     await deps.db.asService((q) =>
       q.query(
         `insert into public.company_topics (company_id, workspace_id, lookalike, lookalike_nearest, updated_at)
          select x.id, $1, x.s, x.n, now() from jsonb_to_recordset($2::jsonb) as x(id uuid, s real, n uuid)
          join public.companies c on c.id = x.id and c.workspace_id = $1
          on conflict (company_id) do update set lookalike = excluded.lookalike, lookalike_nearest = excluded.lookalike_nearest`,
-        [ws, JSON.stringify(rows.slice(i, i + 2000))],
+        [ws, JSON.stringify(rows.slice(i, i + WRITE_CHUNK))],
       ),
     );
   }
@@ -468,14 +470,15 @@ export async function rescoreIds(db: Database, ws: string, ids: string[]): Promi
   if (!ids.length) return 0;
   let updated = 0;
   const profile = await db.asService((q) => loadProfile(q, ws));
-  for (let i = 0; i < ids.length; i += 1000) {
+  // Small pages: the engine's database never gives back memory it grew to for one big statement.
+  for (let i = 0; i < ids.length; i += RESCORE_PAGE) {
     updated += await db.asService(async (q) => {
       const { rows } = await q.query<StoredCompany & { id: string; lookalike_row: unknown }>(
         `select c.id, c.category, c.city, c.country, c.address, c.website, c.email, c.phone, c.tech, c.facts, c.hiring,
            coalesce((select jsonb_agg(jsonb_build_object('email_status', p.email_status)) from public.contacts p where p.company_id = c.id and p.workspace_id = c.workspace_id), '[]') as contacts,
            ${LOOKALIKE_SQL}
          from public.companies c where c.workspace_id = $1 and c.id = any($2::uuid[])`,
-        [ws, ids.slice(i, i + 1000)],
+        [ws, ids.slice(i, i + RESCORE_PAGE)],
       );
       const scores = rows.map((c) => ({ id: c.id, ...scoreStoredCompany({ ...c, lookalike: readLookalike(c.lookalike_row) }, profile) }));
       return Number((await q.query<{ n: number }>("select public.apply_fit_scores($1, $2::jsonb) as n", [ws, JSON.stringify(scores)])).rows[0]?.n ?? 0);

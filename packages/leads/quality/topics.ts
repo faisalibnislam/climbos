@@ -237,8 +237,11 @@ async function main() {
       bucket[1]! += hits.length;
       p5.fineAll[0]! += sameFine;
       p5.fineAll[1]! += hits.length;
+      // Per sector: precision at min(5, peers), so a sector with 3 other companies can still reach 100%.
+      const kk = Math.min(5, peers);
+      const top = hits.slice(0, kk).filter((h) => companies[ids.indexOf(h.id)]!.sector === c.sector).length;
       const sec = bySector.get(c.sector) ?? [0, 0];
-      bySector.set(c.sector, [sec[0] + sameSector, sec[1] + hits.length]);
+      bySector.set(c.sector, [sec[0] + top, sec[1] + kk]);
     }
     const row = {
       recipe,

@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-01T12:33:19.777Z",
+  "at": "2026-12-01T12:55:45.709Z",
   "companies": 201,
   "languages": {
     "en": 168,
@@ -25,7 +25,53 @@
       "sectorP5": 58.1,
       "sectorP5English": 57.9,
       "sectorP5Other": 59.4,
-      "industryP5": 39.3
+      "industryP5": 39.3,
+      "sectorP5BySector": {
+        "construction": {
+          "p5": 47.1,
+          "companies": 14
+        },
+        "education": {
+          "p5": 25,
+          "companies": 4
+        },
+        "finance": {
+          "p5": 52.6,
+          "companies": 19
+        },
+        "healthcare": {
+          "p5": 75.6,
+          "companies": 18
+        },
+        "hospitality": {
+          "p5": 34.3,
+          "companies": 7
+        },
+        "logistics": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "manufacturing": {
+          "p5": 36.8,
+          "companies": 19
+        },
+        "other": {
+          "p5": 20,
+          "companies": 8
+        },
+        "professional-services": {
+          "p5": 63.5,
+          "companies": 57
+        },
+        "retail": {
+          "p5": 16.7,
+          "companies": 4
+        },
+        "technology-industry": {
+          "p5": 78.7,
+          "companies": 47
+        }
+      }
     },
     {
       "recipe": "site, name kept, centred",
@@ -33,7 +79,53 @@
       "sectorP5": 63.4,
       "sectorP5English": 63.8,
       "sectorP5Other": 61.2,
-      "industryP5": 44.5
+      "industryP5": 44.5,
+      "sectorP5BySector": {
+        "construction": {
+          "p5": 62.9,
+          "companies": 14
+        },
+        "education": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "finance": {
+          "p5": 54.7,
+          "companies": 19
+        },
+        "healthcare": {
+          "p5": 84.4,
+          "companies": 18
+        },
+        "hospitality": {
+          "p5": 25.7,
+          "companies": 7
+        },
+        "logistics": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "manufacturing": {
+          "p5": 46.3,
+          "companies": 19
+        },
+        "other": {
+          "p5": 32.5,
+          "companies": 8
+        },
+        "professional-services": {
+          "p5": 74.4,
+          "companies": 57
+        },
+        "retail": {
+          "p5": 16.7,
+          "companies": 4
+        },
+        "technology-industry": {
+          "p5": 74.9,
+          "companies": 47
+        }
+      }
     },
     {
       "recipe": "site, name kept, centred by language",
@@ -41,7 +133,53 @@
       "sectorP5": 64.4,
       "sectorP5English": 64.8,
       "sectorP5Other": 62.4,
-      "industryP5": 44.6
+      "industryP5": 44.6,
+      "sectorP5BySector": {
+        "construction": {
+          "p5": 62.9,
+          "companies": 14
+        },
+        "education": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "finance": {
+          "p5": 52.6,
+          "companies": 19
+        },
+        "healthcare": {
+          "p5": 83.3,
+          "companies": 18
+        },
+        "hospitality": {
+          "p5": 31.4,
+          "companies": 7
+        },
+        "logistics": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "manufacturing": {
+          "p5": 53.7,
+          "companies": 19
+        },
+        "other": {
+          "p5": 30,
+          "companies": 8
+        },
+        "professional-services": {
+          "p5": 74.7,
+          "companies": 57
+        },
+        "retail": {
+          "p5": 25,
+          "companies": 4
+        },
+        "technology-industry": {
+          "p5": 75.7,
+          "companies": 47
+        }
+      }
     },
     {
       "recipe": "site, name out, centred by language",
@@ -49,7 +187,53 @@
       "sectorP5": 61.9,
       "sectorP5English": 61.7,
       "sectorP5Other": 63,
-      "industryP5": 42.5
+      "industryP5": 42.5,
+      "sectorP5BySector": {
+        "construction": {
+          "p5": 57.1,
+          "companies": 14
+        },
+        "education": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "finance": {
+          "p5": 42.1,
+          "companies": 19
+        },
+        "healthcare": {
+          "p5": 84.4,
+          "companies": 18
+        },
+        "hospitality": {
+          "p5": 22.9,
+          "companies": 7
+        },
+        "logistics": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "manufacturing": {
+          "p5": 47.4,
+          "companies": 19
+        },
+        "other": {
+          "p5": 25,
+          "companies": 8
+        },
+        "professional-services": {
+          "p5": 74.7,
+          "companies": 57
+        },
+        "retail": {
+          "p5": 16.7,
+          "companies": 4
+        },
+        "technology-industry": {
+          "p5": 75.3,
+          "companies": 47
+        }
+      }
     },
     {
       "recipe": "site+industries, centred by language",
@@ -57,7 +241,53 @@
       "sectorP5": 58.9,
       "sectorP5English": 57.9,
       "sectorP5Other": 64.2,
-      "industryP5": 40
+      "industryP5": 40,
+      "sectorP5BySector": {
+        "construction": {
+          "p5": 60,
+          "companies": 14
+        },
+        "education": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "finance": {
+          "p5": 48.4,
+          "companies": 19
+        },
+        "healthcare": {
+          "p5": 75.6,
+          "companies": 18
+        },
+        "hospitality": {
+          "p5": 22.9,
+          "companies": 7
+        },
+        "logistics": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "manufacturing": {
+          "p5": 50.5,
+          "companies": 19
+        },
+        "other": {
+          "p5": 17.5,
+          "companies": 8
+        },
+        "professional-services": {
+          "p5": 73,
+          "companies": 57
+        },
+        "retail": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "technology-industry": {
+          "p5": 64.7,
+          "companies": 47
+        }
+      }
     },
     {
       "recipe": "site, passage prefix",
@@ -65,7 +295,53 @@
       "sectorP5": 55.3,
       "sectorP5English": 55.4,
       "sectorP5Other": 55.2,
-      "industryP5": 39.1
+      "industryP5": 39.1,
+      "sectorP5BySector": {
+        "construction": {
+          "p5": 45.7,
+          "companies": 14
+        },
+        "education": {
+          "p5": 41.7,
+          "companies": 4
+        },
+        "finance": {
+          "p5": 49.5,
+          "companies": 19
+        },
+        "healthcare": {
+          "p5": 67.8,
+          "companies": 18
+        },
+        "hospitality": {
+          "p5": 20,
+          "companies": 7
+        },
+        "logistics": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "manufacturing": {
+          "p5": 30.5,
+          "companies": 19
+        },
+        "other": {
+          "p5": 25,
+          "companies": 8
+        },
+        "professional-services": {
+          "p5": 64.2,
+          "companies": 57
+        },
+        "retail": {
+          "p5": 25,
+          "companies": 4
+        },
+        "technology-industry": {
+          "p5": 74,
+          "companies": 47
+        }
+      }
     }
   ],
   "chosenRecipe": "site, name kept, centred by language",
@@ -1200,14 +1476,14 @@
     "rankingPrecision": 59.2
   },
   "ms": {
-    "textsAndIndustries": 11035,
+    "textsAndIndustries": 15116,
     "embed": {
-      "site, name kept": 3498,
-      "site, name kept, centred": 3141,
-      "site, name kept, centred by language": 3224,
-      "site, name out, centred by language": 3096,
-      "site+industries, centred by language": 3030,
-      "site, passage prefix": 2620
+      "site, name kept": 4064,
+      "site, name kept, centred": 4678,
+      "site, name kept, centred by language": 4961,
+      "site, name out, centred by language": 6280,
+      "site+industries, centred by language": 6323,
+      "site, passage prefix": 6332
     }
   }
 }

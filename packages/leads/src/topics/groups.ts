@@ -223,7 +223,8 @@ export function checkGroupLabel(label: unknown, terms: readonly string[]): strin
   if (typeof label !== "string") return null;
   const l = label.replace(/\s+/g, " ").replace(/^["'“”]+|["'“”.]+$/g, "").trim();
   const words = topicTokens(l);
-  if (l.length < 3 || l.length > 40 || l.split(" ").length > 5 || !words.length) return null;
+  // The prompt asks for 2 to 4 words; longer answers were half-sentences cut at the length limit.
+  if (l.length < 3 || l.length > 40 || l.split(" ").length > 4 || !words.length) return null;
   const stems = new Set(terms.flatMap((t) => t.split(" ").map(stemOf)));
   return words.some((w) => stems.has(stemOf(w))) ? l.charAt(0).toUpperCase() + l.slice(1) : null;
 }

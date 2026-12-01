@@ -68,11 +68,12 @@ class Heap {
 
 export function averageLinkage(data: Int8Array, dims: number, knn: Knn, opts: LinkageOptions): LinkageResult {
   const n = Math.floor(data.length / dims);
-  // Each group's vector sum (float) and size; a group is named by one of its rows (union-find root).
-  const sums: (Float64Array | null)[] = [];
+  // Each group's vector sum and size; a group is named by one of its rows (union-find root). Float32 is
+  // plenty for sums of unit vectors and halves the memory (77 MB at 50,000 companies).
+  const sums: (Float32Array | null)[] = [];
   const size = new Int32Array(n).fill(1);
   for (let i = 0; i < n; i++) {
-    const s = new Float64Array(dims);
+    const s = new Float32Array(dims);
     for (let d = 0; d < dims; d++) s[d] = data[i * dims + d]! / 127;
     sums.push(s);
   }
