@@ -1,3 +1,5 @@
+// First: Node's globals for the worker's packages, before any of them load (stage 5).
+import "./node-globals";
 import { invoke } from "@tauri-apps/api/core";
 import { runWindowBench } from "./bench-window";
 import { serveBridge } from "./bridge";

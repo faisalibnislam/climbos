@@ -81,6 +81,9 @@ importers:
       '@climbos/leads':
         specifier: workspace:*
         version: link:../../packages/leads
+      '@climbos/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
       '@climbos/seo':
         specifier: workspace:*
         version: link:../../packages/seo

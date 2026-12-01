@@ -164,7 +164,7 @@ pub fn data_check_report(webview: Webview, report: Value) -> Result<(), String> 
 }
 
 /// Only the background window, on the app's own pages, may call these commands.
-fn guard(webview: &Webview) -> Result<(), String> {
+pub(crate) fn guard(webview: &Webview) -> Result<(), String> {
     if webview.label() != LABEL {
         return Err("Not allowed here.".into());
     }
@@ -233,6 +233,8 @@ pub fn bg_config(app: AppHandle, webview: Webview) -> Result<Value, String> {
         "lan": env("CLIMBOS_LAN").map(|v| v != "off").unwrap_or(true),
         "bench": env("CLIMBOS_PGLITE_BENCH"),
         "jobs": env("CLIMBOS_JOBS").map(|v| v != "off").unwrap_or(true),
+        // The worker's tasks in this window (stage 5); "engine" sends them all to the Node task host as before.
+        "workerTasks": env("CLIMBOS_WINDOW_TASKS").map(|v| v != "engine").unwrap_or(true),
         // How PGlite reaches its files: "direct" (pgfs.rs, on demand) or "memfs" (stage 3: every file in memory).
         "pgFs": env("CLIMBOS_PG_FS").unwrap_or_else(|| "direct".into()),
     }))

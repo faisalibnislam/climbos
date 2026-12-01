@@ -346,7 +346,9 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
       },
     ).catch(() => {}).finally(() => jobAborts.delete(runId));
   });
-  await shell.request("window.jobs.register", { tasks: Object.keys(tasks), crontab: [...(data?.crontab ?? []), ...sites.crontab, ...links.crontab] });
+  // The worker's settings go with the list: the window builds its own share of the tasks (stage 5) with the same.
+  const workerEnv = Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => typeof e[1] === "string"));
+  await shell.request("window.jobs.register", { tasks: Object.keys(tasks), crontab: [...(data?.crontab ?? []), ...sites.crontab, ...links.crontab], env: workerEnv });
 }
 
 /** Starts once the window's database is open. */

@@ -1,15 +1,14 @@
 import type { PGlite } from "@electric-sql/pglite";
 import type { Database, Queryable } from "../../../worker/src/db";
-import type { Log } from "../../../worker/src/log";
-import type { JobContext } from "../../../worker/src/tasks/context";
 import { makeCleanup, makeSweepJobRequests } from "../../../worker/src/tasks/maintenance";
 import type { Task } from "../engine/jobs-core";
+import { asTask, windowWorkerTasks, type WorkerEnv } from "./worker-tasks";
 
 // Jobs the background window runs itself, from the worker's own task code
-// (apps/worker/src/tasks). These need only the database. The rest of the
-// worker's task list still runs in the Node engine (asked by the window, see
-// runtime.ts registerEngineJobs) until stage 4 and 5 move it here
-// (docs/mac-architecture-plan.md).
+// (apps/worker/src/tasks): the two housekeeping tasks since stage 3 and, since
+// stage 5, every kind engine/task-needs.ts places in the window
+// (worker-tasks.ts). The rest still runs in the Node engine (asked by the
+// window, see runtime.ts registerEngineJobs), with the reason in task-needs.ts.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -36,20 +35,19 @@ export function windowDatabase(db: PGlite): Database {
   };
 }
 
-type WorkerTask = (payload: unknown, ctx: JobContext) => Promise<unknown>;
+export type WindowTaskOptions = {
+  /** What the worker reads from its environment (the engine sends it with its tasks; keys from this window otherwise). */
+  env?: WorkerEnv;
+  /** The worker's tasks here (default); false keeps only the two housekeeping tasks (CLIMBOS_WINDOW_TASKS=engine). */
+  worker?: boolean;
+};
 
-export function windowTasks(db: PGlite, write: (line: string) => void): Record<string, Task> {
+export function windowTasks(db: PGlite, write: (line: string) => void, opts: WindowTaskOptions = {}): Record<string, Task> {
   const database = windowDatabase(db);
-  const logFor = (task: string): Log => {
-    const line = (level: string) => (msg: string, meta?: Record<string, unknown>) => write(`${level} ${task}: ${msg}${meta ? ` ${JSON.stringify(meta)}` : ""}`);
-    return { debug: () => {}, info: line("info"), warn: line("warn"), error: line("error"), child: () => logFor(task) } as unknown as Log;
+  const base: Record<string, Task> = {
+    sweep_job_requests: asTask("sweep_job_requests", makeSweepJobRequests({ db: database }), write),
+    worker_cleanup: asTask("worker_cleanup", makeCleanup({ db: database }), write),
   };
-  const wrap = (name: string, task: WorkerTask): Task => (payload, helpers) => {
-    const h = helpers as { job: { attempts: number; max_attempts: number }; abortSignal?: AbortSignal };
-    return task(payload, { log: logFor(name), attempts: h.job.attempts, maxAttempts: h.job.max_attempts, ...(h.abortSignal ? { signal: h.abortSignal } : {}) });
-  };
-  return {
-    sweep_job_requests: wrap("sweep_job_requests", makeSweepJobRequests({ db: database })),
-    worker_cleanup: wrap("worker_cleanup", makeCleanup({ db: database })),
-  };
+  if (opts.worker === false) return base;
+  return { ...windowWorkerTasks(database, opts.env ?? {}, write), ...base };
 }

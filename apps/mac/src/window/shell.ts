@@ -17,6 +17,8 @@ export type BgConfig = {
   lan: boolean;
   bench: string | null;
   jobs: boolean;
+  /** The worker's tasks run here (CLIMBOS_WINDOW_TASKS, default on); off sends them all to the engine as in 1.1.x. */
+  workerTasks?: boolean;
   /** How PGlite reaches its files (CLIMBOS_PG_FS): "direct" (on demand, pg-direct.ts) or "memfs" (all in memory, pg-files.ts). */
   pgFs: "direct" | "memfs";
 };

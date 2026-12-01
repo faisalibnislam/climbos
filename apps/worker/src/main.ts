@@ -5,7 +5,8 @@ import { once } from "node:events";
 import { Logger, run, type LogLevel, type Runner } from "graphile-worker";
 import { ConfigError, readConfig } from "./config";
 import { CRONTAB, QUEUES } from "./crontab";
-import { createDatabase, createPool, pgTransact } from "./db";
+import { createDatabase } from "./db";
+import { createPool, pgTransact } from "./db-pg";
 import { startErrorTracking } from "./errors";
 import { buildWorker } from "./setup";
 import {

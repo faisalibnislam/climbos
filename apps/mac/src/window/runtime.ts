@@ -25,6 +25,9 @@ import { netFetch } from "./net";
 import { shell, type BgConfig } from "./shell";
 import { WindowObjectStore } from "./storage";
 import { windowTasks } from "./tasks";
+import { setProcessEnv } from "@climbos/platform/globals";
+import { useWindowNet } from "./platform-net";
+import { TASK_NEEDS } from "../engine/task-needs";
 
 // The background window's climbOS (CLIMBOS_RUNTIME=window,
 // docs/mac-architecture-plan.md stage 3): the workspace database, the local
@@ -54,7 +57,7 @@ export type Runtime = {
   cancelSignIn(): void;
   signOut(): Promise<void>;
   /** Tasks and crontab lines the Node engine runs for the window (engine jobs: the worker's task list, Admin › Data, the Directory). */
-  registerEngineJobs(tasks: string[], crontab: string[], run: (name: string, payload: unknown, job: Record<string, unknown>, signal: AbortSignal) => Promise<void>): Promise<void>;
+  registerEngineJobs(tasks: string[], crontab: string[], run: (name: string, payload: unknown, job: Record<string, unknown>, signal: AbortSignal) => Promise<void>, env?: Record<string, string>): Promise<void>;
   jobs(): JobRunnerCore | null;
   stop(): Promise<void>;
 };
@@ -280,7 +283,18 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   const stopAnalyzer = startAnalyzer({ db: db as never, log: log("database"), stopped: () => stopped });
 
   // ------------------------------------------------------------ background jobs
-  const native = windowTasks(db, log("jobs"));
+  // The worker's packages reach DNS and the pinned fetch through the shell (platform-net.ts, net.rs), and read their
+  // settings from process.env (node-globals.ts): this window's keys now, the engine's settings when it registers.
+  useWindowNet();
+  const workerEnv = (): Record<string, string> => ({
+    SUPABASE_SECRET_KEY: keys.secretKey,
+    CONNECTIONS_KEY: team?.connectionsKey ?? keys.connectionsKey,
+    UNSUBSCRIBE_SECRET: team?.unsubscribeSecret ?? keys.unsubscribeSecret,
+    CLIMBOS_DATA_DIR: config.dataDir,
+  });
+  setProcessEnv(workerEnv());
+  const workerTasks = config.workerTasks !== false;
+  let native = windowTasks(db, log("jobs"), { env: workerEnv(), worker: workerTasks });
   const engineJobs = { tasks: new Set<string>(), run: null as null | ((name: string, payload: unknown, job: Record<string, unknown>, signal: AbortSignal) => Promise<void>) };
   const tasks = new Proxy({} as Record<string, Task>, {
     get(_t, name: string) {
@@ -389,9 +403,18 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     startSignIn: () => account?.start(),
     cancelSignIn: () => account?.cancel(),
     signOut: async () => account?.signOut(),
-    async registerEngineJobs(names, crontab, run) {
+    async registerEngineJobs(names, crontab, run, env) {
       for (const n of names) engineJobs.tasks.add(n);
       engineJobs.run = run;
+      if (env) {
+        // The engine's worker settings (APP_URL, provider keys…): the window's tasks are rebuilt with the same.
+        const merged = { ...env, ...workerEnv() };
+        setProcessEnv(merged);
+        native = windowTasks(db, log("jobs"), { env: merged, worker: workerTasks });
+      }
+      const here = Object.keys(native).sort();
+      const there = names.filter((n) => !native[n]).sort();
+      console.log(`[jobs] ${here.length} kinds run in this window, ${there.length} in the engine: ${there.map((n) => `${n} (${(TASK_NEEDS[n] as { why?: string } | undefined)?.why ?? "not moved yet"})`).join("; ")}`);
       const before = extraCrontab.join("\n");
       extraCrontab = crontab;
       if (config.jobs && before !== crontab.join("\n")) await startJobs();
