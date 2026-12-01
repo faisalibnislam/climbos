@@ -30,7 +30,7 @@ tauri-plugin-http = "=2.9.0"
 tauri-plugin-notification = "=2.8.1"
 tauri-plugin-opener = "=2.7.3"
 tauri-plugin-single-instance = "=2.5.5"
-# Added but not switched on: Sparkle stays the updater until stage 5 (lib.rs registers it without a feed).
+# Updates from climbOS's own feed (src/updates.rs, stage 5); Sparkle stays bundled, dormant, for the transition release.
 tauri-plugin-updater = "=2.14.1"
 # Finding teammates on the local network (src/mdns.rs), replacing the engine's bonjour-service.
 mdns-sd = "=0.22.0"
@@ -41,6 +41,8 @@ tokenizers = { version = "=0.23.2", default-features = false, features = ["fancy
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
 sha2 = "0.10"
 regex = "1"
+# The updater's launch and daily checks (src/updates.rs); already in the tree through Tauri.
+tokio = { version = "1", features = ["time"] }
 # The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
 climbos-directory = { path = "directory" }
 
@@ -53,7 +55,7 @@ libc = "0.2"
 llama-cpp-2 = { version = "=0.1.161", default-features = false, features = ["metal", "common"] }
 block2 = "0.6"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSString", "NSError"] }
+objc2-foundation = { version = "0.3", features = ["NSString", "NSError", "NSUserDefaults"] }
 objc2-web-kit = { version = "0.3", features = ["block2", "WKContentRuleList", "WKContentRuleListStore", "WKPreferences", "WKUserContentController", "WKWebView", "WKWebViewConfiguration"] }
 
 # The models over stdin/stdout without the app, for the quality gate (packages/leads/quality/evaluate.ts).

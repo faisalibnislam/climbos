@@ -910,6 +910,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tokenizers",
+ "tokio",
  "url",
 ]
 

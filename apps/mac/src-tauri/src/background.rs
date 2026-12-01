@@ -1,7 +1,7 @@
 //! The hidden background window and the commands only it may call
 //! (docs/mac-architecture-plan.md stage 3: database and sync in the window).
 //!
-//! With `CLIMBOS_RUNTIME=window` the workspace database (PGlite), the local
+//! By default (stage 5; `CLIMBOS_RUNTIME=window` before) the workspace database (PGlite), the local
 //! Supabase stand-in, sync, Google sign-in and background jobs run in
 //! TypeScript in a hidden window (`background.html`, src/window/). The webview
 //! can't touch the disk or open sockets, so this module gives it exactly what
@@ -28,8 +28,8 @@
 //! app's own pages, so the Next.js interface on 127.0.0.1 (which has IPC for
 //! window dragging) can't use any of it.
 //!
-//! The default (`CLIMBOS_RUNTIME` unset) doesn't open the window at all: the
-//! Node engine owns the database as before.
+//! `CLIMBOS_RUNTIME=node` doesn't open the window at all: the Node engine owns
+//! the database as it did up to 1.1 (kept for one release as a fallback).
 
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
@@ -52,14 +52,22 @@ pub const LABEL: &str = "background";
 pub fn mode() -> &'static str {
     static MODE: OnceLock<&'static str> = OnceLock::new();
     MODE.get_or_init(|| {
-        if std::env::var_os("CLIMBOS_PGLITE_BENCH").is_some_and(|v| !v.is_empty()) {
-            "bench"
-        } else if std::env::var("CLIMBOS_RUNTIME").is_ok_and(|v| v == "window") {
-            "window"
-        } else {
-            "off"
-        }
+        pick_mode(
+            std::env::var_os("CLIMBOS_PGLITE_BENCH").is_some_and(|v| !v.is_empty()),
+            std::env::var("CLIMBOS_RUNTIME").ok().as_deref(),
+        )
     })
+}
+
+/// The window owns the database unless `CLIMBOS_RUNTIME=node` asks for the Node engine of 1.0 and 1.1.
+pub fn pick_mode(bench: bool, runtime: Option<&str>) -> &'static str {
+    if bench {
+        "bench"
+    } else if runtime == Some("node") {
+        "off"
+    } else {
+        "window"
+    }
 }
 
 static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
@@ -771,7 +779,7 @@ pub async fn data_request(app: AppHandle, webview: Webview, request: Request<'_>
         return Err("Not allowed here.".into());
     }
     if mode() != "window" {
-        return Err("The in-window data layer is off (CLIMBOS_RUNTIME isn't window).".into());
+        return Err("The in-window data layer is off (CLIMBOS_RUNTIME=node).".into());
     }
     let meta = request.headers().get("x-climbos-request").and_then(|v| v.to_str().ok()).unwrap_or("{}").to_string();
     let body = match request.body() {
@@ -862,6 +870,14 @@ mod tests {
     fn s(out: &mut Vec<u8>, v: &str) {
         put_u32(out, v.len() as u32);
         out.extend_from_slice(v.as_bytes());
+    }
+
+    #[test]
+    fn the_window_owns_the_database_unless_node_is_asked_for() {
+        assert_eq!(pick_mode(false, None), "window");
+        assert_eq!(pick_mode(false, Some("window")), "window");
+        assert_eq!(pick_mode(false, Some("node")), "off");
+        assert_eq!(pick_mode(true, Some("node")), "bench");
     }
 
     #[test]

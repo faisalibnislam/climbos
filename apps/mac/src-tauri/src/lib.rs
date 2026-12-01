@@ -424,8 +424,7 @@ pub fn run() {
         // Start at login: off until someone turns it on (nothing here enables it). macOS uses a LaunchAgent;
         // Windows a Run registry entry (the launcher argument is ignored there).
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
-        // Registered but not switched on: no feed and no key (tauri.conf.json plugins.updater), nothing calls it, and
-        // the window has no updater permission. Sparkle stays the updater until stage 5.
+        // Updates (updates.rs, stage 5): driven from Rust only; no window has an updater permission.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Engine::default())
         // Signed out: whatever page the web app loads next, the window goes back to the sign-in screen.
@@ -519,6 +518,10 @@ pub fn run() {
             if let RunEvent::Exit = event {
                 stop_engine(app);
                 models::unload_all();
+                // A downloaded update the person chose to take "Later" goes in now, after everything has stopped.
+                if let Err(e) = updates::install_ready(app) {
+                    eprintln!("Updates: couldn't install the downloaded update: {e}");
+                }
             }
         });
 }
