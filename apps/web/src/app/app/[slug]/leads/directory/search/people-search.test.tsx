@@ -23,7 +23,7 @@ afterEach(cleanup);
 
 const FastJob = makeFakeJob({ stepMs: 30, result: { added: 60, already: 0, skipped: 0, limited: 0 } });
 
-function setup({ query = "", canEdit = true, fake = createFakeDirectoryClient({ people: samplePeople(60, 5) }), debounceMs = 300, pageSize = 25 }: { query?: string; canEdit?: boolean; fake?: FakeDirectory; debounceMs?: number; pageSize?: number } = {}) {
+function setup({ query = "", canEdit = true, fake = createFakeDirectoryClient({ people: samplePeople(60, 5) }), debounceMs = 300, pageSize = 25, urlLagMs = 0 }: { query?: string; canEdit?: boolean; fake?: FakeDirectory; debounceMs?: number; pageSize?: number; urlLagMs?: number } = {}) {
   const urls: string[] = [];
   const controls: { go?: (q: string) => void } = {};
   function Harness() {
@@ -33,7 +33,8 @@ function setup({ query = "", canEdit = true, fake = createFakeDirectoryClient({ 
     }, []);
     const onQueryChange = useCallback((next: string) => {
       urls.push(next);
-      setQ(next);
+      if (urlLagMs) setTimeout(() => setQ(next), urlLagMs);
+      else setQ(next);
     }, []);
     return (
       <UIProvider>
@@ -80,6 +81,21 @@ describe("Directory people search", () => {
     await waitFor(() => expect(urls).toEqual(["q=acme"]));
     await waitFor(() => expect(searches()).toHaveLength(2));
     expect(searches()[1].keywords).toBe("acme");
+  });
+
+  it("keeps what's typed when an older URL update lands after a newer push", async () => {
+    const user = userEvent.setup();
+    const { urls } = setup({ debounceMs: 20, urlLagMs: 400 });
+    await waitFor(() => expect(heading().textContent).toContain("60 people"));
+    const box = screen.getByRole("textbox", { name: /Search people/ }) as HTMLInputElement;
+    await user.type(box, "marketin");
+    await waitFor(() => expect(urls).toEqual(["q=marketin"]));
+    await user.type(box, "g director");
+    await waitFor(() => expect(urls.at(-1)).toBe("q=marketing+director"));
+    // Both URL updates land, the older one first, while the newer is still pending.
+    await new Promise((r) => setTimeout(r, 900));
+    expect(box.value).toBe("marketing director");
+    expect(urls.at(-1)).toBe("q=marketing+director");
   });
 
   it("adds and removes include and exclude chips", async () => {

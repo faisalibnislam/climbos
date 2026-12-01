@@ -96,21 +96,35 @@ export function PeopleSearch({ ws, slug, canEdit, client, lists, remaining, quer
   const current = useMemo(() => filtersToQuery(filtersFromQuery(query)), [query]);
   const [filters, setFilters] = useState(() => filtersFromQuery(query));
   const [seen, setSeen] = useState(current);
-  const [pushed, setPushed] = useState<string | null>(null);
+  // Every query we've written that the URL hasn't caught up with yet, oldest
+  // first. URL updates land late and can arrive after a newer push, so one
+  // of ours never overwrites what's being typed.
+  const [pushed, setPushed] = useState<string[]>([]);
   if (current !== seen) {
     setSeen(current);
-    // Back, forward or a link: the URL wins over what's being edited.
-    if (current !== pushed) setFilters(filtersFromQuery(current));
+    const ours = pushed.lastIndexOf(current);
+    if (ours >= 0) setPushed(pushed.slice(ours + 1));
+    else {
+      // Back, forward or a link: the URL wins over what's being edited.
+      setPushed([]);
+      setFilters(filtersFromQuery(current));
+    }
   }
+  const push = useCallback(
+    (q: string) => {
+      setPushed((p) => [...p, q]);
+      onQueryChange(q);
+    },
+    [onQueryChange],
+  );
   const draft = filtersToQuery(filters);
+  // Compared with our latest push, not the URL, so a late URL update doesn't push again.
+  const latest = pushed.at(-1) ?? current;
   useEffect(() => {
-    if (draft === current) return;
-    const t = setTimeout(() => {
-      setPushed(draft);
-      onQueryChange(draft);
-    }, debounceMs);
+    if (draft === latest) return;
+    const t = setTimeout(() => push(draft), debounceMs);
     return () => clearTimeout(t);
-  }, [draft, current, onQueryChange, debounceMs]);
+  }, [draft, latest, push, debounceMs]);
 
   const edit = (next: DirectorySearchFilters) => setFilters(normaliseFilters(next));
   /** Changes that don't need the pause (saved search, sort, a removed tag). */
@@ -118,10 +132,7 @@ export function PeopleSearch({ ws, slug, canEdit, client, lists, remaining, quer
     const f = normaliseFilters(next);
     const q = filtersToQuery(f);
     setFilters(f);
-    if (q !== current) {
-      setPushed(q);
-      onQueryChange(q);
-    }
+    if (q !== (pushed.at(-1) ?? current)) push(q);
   };
 
   // ---- Search: runs for each URL ----
