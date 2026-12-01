@@ -17,7 +17,8 @@
     "./models": "./src/models/index.ts",
     "./intel": "./src/intel/index.ts",
     "./intel-sources": "./src/intel-sources/index.ts",
-    "./site": "./src/site/index.ts"
+    "./site": "./src/site/index.ts",
+    "./topics": "./src/topics/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
