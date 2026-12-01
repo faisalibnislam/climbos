@@ -5,6 +5,7 @@ import { createDbBridge, DB_COMMANDS } from "../engine/db-bridge";
 import { encodeWire } from "../engine/wire";
 import type { Runtime } from "./runtime";
 import { shell, type BridgeEvent } from "./shell";
+import { engineAnswered } from "./engine-ask";
 
 // The Node engine's requests to this window (CLIMBOS_RUNTIME=window), while
 // the engine still serves the Next.js interface: it forwards each Supabase
@@ -65,6 +66,10 @@ export function serveBridge(ready: Promise<Runtime>, early: { status: () => Reco
         else run?.resolve();
         return null;
       }
+      // The engine's answer to one of this window's questions (engine-ask.ts).
+      case "window.answer":
+        engineAnswered(params as { id: string; result?: unknown; error?: string | null });
+        return null;
       default:
         throw new Error(`The background window doesn't know ${command}.`);
     }

@@ -38,8 +38,6 @@ type Entry = Needs & Placement;
 const W = { runsIn: "window" } as const;
 const engine = (why: string) => ({ runsIn: "engine", why }) as const;
 
-const PAGE_READER = "the page reader and the local models are reached through the engine's stdio";
-const MODELS = "the local models (e5, Qwen) are reached through the engine's stdio, and their download bookkeeping uses node:fs";
 const MAIL = "IMAP and SMTP (imapflow, nodemailer) need raw TCP and TLS, and inbound mail is parsed with mailparser on Node streams";
 const DIRECTORY = "the Directory's and Admin › Data's TypeScript uses node:fs and the shell's stdio (stage 5 step 4)";
 
@@ -74,18 +72,19 @@ export const TASK_NEEDS: Record<string, Entry> = {
   // 1.1.02: free news (GDELT, Google Alerts) and public job boards (Remote OK, USAJOBS), daily.
   news_watch: { network: true, expectedMs: 120_000, ...W },
   job_board_watch: { network: true, expectedMs: 120_000, ...W },
+  // Step 4: the page reader, the local models and DuckDB through the shell (bg_shell, window/services.ts).
+  lead_search: { network: true, paid: true, expectedMs: 90_000, ...W },
+  enrich_company: { network: true, pageReader: true, paid: true, expectedMs: 30_000, ...W },
+  bulk_enrich: { network: true, pageReader: true, paid: true, expectedMs: 600_000, ...W },
+  watch_signals: { network: true, pageReader: true, expectedMs: 300_000, ...W },
+  intent_watch: { network: true, expectedMs: 300_000, ...W },
+  rescore_companies: { network: false, expectedMs: 60_000, ...W },
+  intel_refresh: { network: false, expectedMs: 60_000, ...W },
+  intent_daily: { network: true, expectedMs: 120_000, ...W },
+  topic_refresh: { network: false, model: "e5", expectedMs: 60_000, ...W },
+  topic_rebuild: { network: false, model: "e5", expectedMs: 600_000, ...W },
+  playbook_run: { network: true, paid: true, expectedMs: 300_000, ...W },
   // Still in the Node task host.
-  lead_search: { network: true, paid: true, expectedMs: 90_000, ...engine("Overture runs on the shell's DuckDB, reached through the engine's stdio") },
-  enrich_company: { network: true, pageReader: true, paid: true, expectedMs: 30_000, ...engine(`${PAGE_READER}; the rank file is read with node:fs streams`) },
-  bulk_enrich: { network: true, pageReader: true, paid: true, expectedMs: 600_000, ...engine(`${PAGE_READER}; the rank file is read with node:fs streams`) },
-  watch_signals: { network: true, pageReader: true, expectedMs: 300_000, ...engine(PAGE_READER) },
-  intent_watch: { network: true, expectedMs: 300_000, ...engine(MODELS) },
-  rescore_companies: { network: false, expectedMs: 60_000, ...engine(MODELS) },
-  intel_refresh: { network: false, expectedMs: 60_000, ...engine(MODELS) },
-  intent_daily: { network: true, expectedMs: 120_000, ...engine(MODELS) },
-  topic_refresh: { network: false, model: "e5", expectedMs: 60_000, ...engine(MODELS) },
-  topic_rebuild: { network: false, model: "e5", expectedMs: 600_000, ...engine(MODELS) },
-  playbook_run: { network: true, paid: true, expectedMs: 300_000, ...engine("it runs lead search and enrichment, which are still in the engine") },
   publish_due_posts: { network: true, single: true, expectedMs: 60_000, ...engine("Bluesky signs in with @atproto/oauth-client-node, and media comes from Storage through the engine's local server") },
   directory_import: { network: false, directory: true, expectedMs: 600_000, ...engine(DIRECTORY) },
   directory_enrich: { network: true, directory: true, expectedMs: 600_000, ...engine(DIRECTORY) },

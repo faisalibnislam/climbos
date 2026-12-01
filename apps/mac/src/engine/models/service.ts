@@ -1,6 +1,4 @@
 import { existsSync, mkdirSync, statSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
-import { pathToFileURL } from "node:url";
 import type { StepLog, WebsiteFacts } from "@climbos/leads";
 import {
   companySummary,
@@ -70,12 +68,21 @@ export type ModelsView = {
   usedBytes: number;
 };
 
+/** Paths on the Mac (posix), without node:path so the background window can use this module too. */
+const join = (...parts: string[]) => parts.map((p, i) => (i === 0 ? p.replace(/\/+$/, "") : p.replace(/^\/+|\/+$/g, ""))).filter(Boolean).join("/");
+
+/**
+ * How the service sees the models folder. The engine stats files itself (the default); the background window asks the
+ * shell (`models.sizes`) and keeps the answers, refreshed before each use, because `installed()` is synchronous.
+ */
+export type ModelFiles = { sizes(paths: string[]): Promise<(number | null)[]> };
+
 /** Where models download from: CLIMBOS_MODELS_URL (https, http on this computer, file://, or a folder path), else updates.climbos.app. */
 export function modelsBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
   const v = env.CLIMBOS_MODELS_URL?.trim();
   if (!v) return MODELS_BASE_URL;
   if (/^(https?|file):\/\//i.test(v)) return v.replace(/\/+$/, "");
-  if (isAbsolute(v)) return pathToFileURL(v).href.replace(/\/+$/, "");
+  if (v.startsWith("/")) return `file://${v.split("/").map(encodeURIComponent).join("/")}`.replace(/\/+$/, "");
   return MODELS_BASE_URL;
 }
 
@@ -91,7 +98,10 @@ export class LocalModelsService {
   private signals: SignalClassifier | null = null;
   readonly baseUrl: string;
 
-  constructor(private opts: { shell: ShellClient; dataDir: string; query: Query; env?: NodeJS.ProcessEnv; log?: (m: string) => void; maxConcurrent?: number }) {
+  /** File sizes from `opts.files` (the window), path → bytes or null. */
+  private sizeCache = new Map<string, number | null>();
+
+  constructor(private opts: { shell: ShellClient; dataDir: string; query: Query; env?: NodeJS.ProcessEnv; log?: (m: string) => void; maxConcurrent?: number; files?: ModelFiles }) {
     this.baseUrl = modelsBaseUrl(opts.env);
     opts.shell.on("models.progress", (e) => {
       if (this.installing && e.dest === this.installing.file) {
@@ -109,6 +119,7 @@ export class LocalModelsService {
   /** Every file there at its manifest size (the checksum was checked when it downloaded). */
   installed(m: ModelEntry): boolean {
     return m.files.every((f) => {
+      if (this.opts.files) return this.sizeCache.get(this.path(m, f)) === f.size;
       try {
         return statSync(this.path(m, f)).size === f.size;
       } catch {
@@ -169,7 +180,16 @@ export class LocalModelsService {
     return new Set(modelsForTier(tier).map((m) => m.name));
   }
 
+  /** With `opts.files`: what's in the models folder now (one shell call), before `installed()` is asked. */
+  private async refreshSizes(): Promise<void> {
+    if (!this.opts.files) return;
+    const paths = MODELS.flatMap((m) => m.files.map((f) => this.path(m, f)));
+    const sizes = await this.opts.files.sizes(paths).catch(() => paths.map(() => null));
+    this.sizeCache = new Map(paths.map((p, i) => [p, sizes[i] ?? null]));
+  }
+
   async view(): Promise<ModelsView> {
+    await this.refreshSizes();
     const s = await this.readStatus(5_000);
     const tier = s?.tier ?? "8gb";
     const mine = this.forTier(tier);
@@ -206,7 +226,8 @@ export class LocalModelsService {
     this.installing = { name, received: 0, total, startedAt: Date.now(), file: "" };
     void (async () => {
       try {
-        mkdirSync(join(this.opts.dataDir, "models"), { recursive: true });
+        // The shell makes the folder itself when it saves the first file (the window has no node:fs).
+        if (!this.opts.files) mkdirSync(join(this.opts.dataDir, "models"), { recursive: true });
         this.installedBefore = 0;
         for (const f of m.files) {
           const dest = this.path(m, f);
@@ -247,6 +268,7 @@ export class LocalModelsService {
 
   /** The models as the enrichment steps use them, through the shell. */
   async models(): Promise<LocalModels> {
+    await this.refreshSizes();
     const tier = await this.tier();
     const mine = modelsForTier(tier);
     const file = (kind: ModelEntry["kind"], name: string) => {

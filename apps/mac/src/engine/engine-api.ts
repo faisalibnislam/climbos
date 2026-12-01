@@ -50,19 +50,7 @@ export async function isTeamAdmin(pg: LocalPg, caller: Caller): Promise<boolean>
   return r.rows[0]?.ok === true;
 }
 
-/**
- * What the local models give the worker's tasks (stage 2b, topic clustering), the same in both runtimes so they
- * can't drift apart: nothing without the shell (no Rust models).
- */
-export function workerModelDeps(models: LocalModelsService | null, shellAvailable: boolean) {
-  if (!models || !shellAvailable) return {};
-  return {
-    refineFacts: models.refineFacts,
-    classifyHeadlines: models.classifyHeadlines,
-    intel: { embed: models.embedForTopics, localProblems: models.suggestProblems },
-    topics: { embed: models.embedForCompanies, knn: models.knn, label: models.labelGroup },
-  };
-}
+export { workerModelDeps } from "./models/worker-deps";
 
 export async function engineEndpoints(method: string, path: string, body: unknown, caller: Caller, deps: EngineApiDeps): Promise<Answer | null> {
   if (caller.role !== "authenticated" || !caller.claims.sub) return { status: 401, body: { message: "Sign in first." } };

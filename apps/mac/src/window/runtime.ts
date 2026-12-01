@@ -26,11 +26,13 @@ import { netFetch } from "./net";
 import { shell, type BgConfig } from "./shell";
 import { WindowObjectStore } from "./storage";
 import { windowDatabase, windowTasks } from "./tasks";
+import type { ShellServices } from "./worker-tasks";
 import { RelayBudget } from "../engine/compute/budget";
 import { setTeamBudget, teamCap } from "../../../worker/src/team-budget";
 import { setProcessEnv } from "@climbos/platform/globals";
 import { netCheck, useWindowNet } from "./platform-net";
 import { routeInternal } from "./node-globals";
+import { traceMemory } from "./mem-trace";
 import { ENGINE_INTERNAL_URL } from "../engine/local-supabase/client";
 import { TASK_NEEDS } from "../engine/task-needs";
 
@@ -82,7 +84,10 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   };
 
   // ------------------------------------------------------------ database and the local Supabase stand-in
-  const { pg } = await step("opening_database", 10 * MINUTE, () => openWindowDb(setLaunch, config.pgFs === "memfs" ? "memfs" : "direct"));
+  const { pg, fsStats } = await step("opening_database", 10 * MINUTE, () => openWindowDb(setLaunch, config.pgFs === "memfs" ? "memfs" : "direct"));
+  // CLIMBOS_MEM_TRACE (checks only): where this window's memory goes (mem-trace.ts).
+  let runningJobs: () => string[] = () => [];
+  if (config.memTrace) traceMemory(pg.db, fsStats, { running: () => runningJobs(), log: (line) => console.log(line) });
   const db = pg.db;
   let schema = await step("loading_schema", 2 * MINUTE, () => loadSchema(db));
 
@@ -332,7 +337,10 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   const budget = new RelayBudget({ team: () => team, relayUrl, capOf: (p) => windowDatabase(db).asService((q) => teamCap(q, p)), fetchImpl: netFetch, log: log("budget") });
   setTeamBudget(budget);
   const budgetRetry = setInterval(() => void budget.retryUndelivered(), 60_000);
-  let native = await windowTasks(db, log("jobs"), { env: workerEnv(), worker: workerTasks });
+  // The page reader, the local models and DuckDB through the shell (step 4), built once on first use.
+  let services: Promise<ShellServices> | null = null;
+  const shellServices = () => (services ??= import("./services").then((m) => m.windowShellServices({ db, dataDir: config.dataDir, env: () => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {}, log: (line) => console.log(line) })));
+  let native = await windowTasks(db, log("jobs"), { env: workerEnv(), worker: workerTasks, services: shellServices });
   if (workerTasks) setProcessEnv(workerEnv());
   const engineJobs = { tasks: new Set<string>(), run: null as null | ((name: string, payload: unknown, job: Record<string, unknown>, signal: AbortSignal) => Promise<void>) };
   const tasks = new Proxy({} as Record<string, Task>, {
@@ -346,6 +354,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     },
   });
   let jobs: JobRunnerCore | null = null;
+  runningJobs = () => jobs?.list().map((j) => j.task) ?? [];
   let extraCrontab: string[] = [];
   let taskCheckQueued = false;
   const startJobs = async () => {
@@ -455,7 +464,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
       if (env) {
         // The engine's worker settings (APP_URL, provider keys…): the window's tasks are rebuilt with the same.
         const merged = { ...env, ...workerEnv() };
-        native = await windowTasks(db, log("jobs"), { env: merged, worker: workerTasks });
+        native = await windowTasks(db, log("jobs"), { env: merged, worker: workerTasks, services: shellServices });
         if (workerTasks) setProcessEnv(merged);
       }
       const here = Object.keys(native).sort();

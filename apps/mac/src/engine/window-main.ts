@@ -224,6 +224,21 @@ shell.on("user", (e: ShellEvent) => {
 });
 shell.on("error", (e: ShellEvent) => rpc.emit({ event: "error", message: String(e.message ?? "The background window stopped.") }));
 shell.on("runtime", () => void start().catch((err: unknown) => rpc.emit({ event: "error", message: `climbOS couldn't start: ${err instanceof Error ? err.message : String(err)}` })));
+// Questions from the background window about what only this engine holds (window/engine-ask.ts).
+const ENGINE_ANSWERS: Record<string, (p: Record<string, unknown>) => Promise<unknown>> = {
+  // The Directory's domain for a company name, for enrichment's website lookup in the window.
+  "directory.companyDomain": async (p) => (directory ? directory.model.companyDomain(String(p.name ?? "")) : null),
+};
+shell.on("engine.ask", (e: ShellEvent) => {
+  const id = String(e.id);
+  const answer = ENGINE_ANSWERS[String(e.method)];
+  void (answer ? answer((e.params as Record<string, unknown>) ?? {}) : Promise.reject(new Error(`No such question: ${String(e.method)}`)))
+    .then(
+      (result) => shell.request("window.answer", { id, result }, 10_000),
+      (err: unknown) => shell.request("window.answer", { id, error: err instanceof Error ? err.message : String(err) }, 10_000),
+    )
+    .catch(() => {});
+});
 // The sync center's Mac notifications (window runtime.ts), posted by the shell as main.ts posts its own.
 shell.on("notify", (e: ShellEvent) => void shell.request("notify", { title: String(e.title ?? ""), body: String(e.body ?? ""), link: String(e.link ?? "") }, 10_000).catch(() => {}));
 shell.on("job.abort", (e: ShellEvent) => jobAborts.get(String(e.runId))?.abort());

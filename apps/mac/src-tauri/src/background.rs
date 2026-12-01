@@ -238,6 +238,8 @@ pub fn bg_config(app: AppHandle, webview: Webview) -> Result<Value, String> {
         // A check only (scripts/task-check.mjs): queue one job of each kind at launch.
         "runTasks": env("CLIMBOS_RUN_TASKS"),
         "netCheck": env("CLIMBOS_NET_CHECK"),
+        // A check only: log the database's memory and the queries that read the most (src/window/mem-trace.ts).
+        "memTrace": env("CLIMBOS_MEM_TRACE"),
         // How PGlite reaches its files: "direct" (pgfs.rs, on demand) or "memfs" (stage 3: every file in memory).
         "pgFs": env("CLIMBOS_PG_FS").unwrap_or_else(|| "direct".into()),
     }))
@@ -867,6 +869,51 @@ pub fn bridge_event(app: AppHandle, webview: Webview, params: Value) -> Result<(
     guard(&webview)?;
     crate::send_to_engine(&app, &json!({ "id": 0, "method": "shell.event", "params": params }));
     Ok(())
+}
+
+/// Part of a file under `<data>/commoncrawl` (the rank index: its pointer, meta, offsets and records), as base64, or
+/// null when it isn't there. For the window's enrichment, which can't open files itself. At most 16 MB at a time.
+pub fn ranks_read(params: &Value) -> Result<Value, String> {
+    use base64::Engine as _;
+    let rel = params.get("path").and_then(Value::as_str).ok_or("Missing path.")?;
+    let rel = Path::new(rel);
+    if rel.as_os_str().is_empty() || !rel.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
+        return Err("Only files inside the rank folder.".into());
+    }
+    let path = data_dir()?.join("commoncrawl").join(rel);
+    let mut f = match fs::File::open(&path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Value::Null),
+        Err(e) => return Err(format!("Couldn't read the rank file: {e}")),
+    };
+    let size = f.metadata().map_err(|e| e.to_string())?.len();
+    let offset = params.get("offset").and_then(Value::as_u64).unwrap_or(0).min(size);
+    let length = params.get("length").and_then(Value::as_u64).unwrap_or(size - offset).min(size - offset);
+    if length > 16 << 20 {
+        return Err("At most 16 MB at a time.".into());
+    }
+    use std::io::{Read, Seek, SeekFrom};
+    f.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
+    let mut buf = vec![0u8; length as usize];
+    f.read_exact(&mut buf).map_err(|e| format!("Couldn't read the rank file: {e}"))?;
+    Ok(json!({ "base64": base64::engine::general_purpose::STANDARD.encode(buf) }))
+}
+
+/// The shell's services for this window's tasks (stage 5, step 4): the page reader, the local models and the Directory's
+/// DuckDB, exactly as the engine reaches them (lib.rs `shell_command`), so lead search, enrichment, signal watch and the
+/// model tasks run here. Streamed events (download progress) come to this window as `climbos://shell-event`. mDNS stays
+/// with sync (`bg_mdns`); the engine's `window.*` requests are never answered here.
+#[tauri::command]
+pub async fn bg_shell(app: AppHandle, webview: Webview, command: String, params: Value) -> Result<Value, String> {
+    guard(&webview)?;
+    if command.starts_with("window.") || command.starts_with("mdns.") {
+        return Err(format!("Not a shell command for this window: {command:?}."));
+    }
+    let to = app.clone();
+    let emit: climbos_directory::Emit = std::sync::Arc::new(move |event| {
+        let _ = to.emit_to(LABEL, "climbos://shell-event", event);
+    });
+    tauri::async_runtime::spawn_blocking(move || crate::shell_command(&app, &command, &params, emit)).await.map_err(|e| e.to_string())?
 }
 
 /// Brings the main window forward (after a sign-in in the browser) or back to the app's own page (signed out).

@@ -433,23 +433,14 @@ fn handle_shell_request(app: AppHandle, (id, command, params): (String, String, 
     }
     thread::spawn(move || {
         let outcome = match command.as_str() {
-            "render_page" => page_reader::render(&app, &params),
-            // A macOS notification for an alert (alerts.rs, src/engine/alert-notifier.ts).
-            "notify" => alerts::notify(&app, &params),
             "mdns.announce" => mdns::announce(&params),
             "mdns.stop_announce" => mdns::stop_announce(),
             "mdns.browse" => mdns::browse(&app, &params, shell_event),
             "mdns.stop_browse" => mdns::stop_browse(&params),
-            c if c.starts_with("models.") => models::handle(c, &params, &|event| shell_event(&app, event)),
-            // Local compute (compute.rs): capability, idle detection and the may-work-now rule.
-            c if compute::handles(c) => compute::handle(c, &params),
-            // The Directory (stage 2): DuckDB, import readers, clean-up rules and the search index (directory/).
-            c if climbos_directory::handles(c) => {
-                let app = app.clone();
-                let emit: climbos_directory::Emit = std::sync::Arc::new(move |event| shell_event(&app, event));
-                climbos_directory::handle(c, &params, &emit)
+            c => {
+                let to = app.clone();
+                shell_command(&app, c, &params, std::sync::Arc::new(move |event| shell_event(&to, event)))
             }
-            other => Err(format!("The app doesn't know {other:?}.")),
         };
         let params = match outcome {
             Ok(result) => serde_json::json!({ "requestId": id, "result": result }),
@@ -457,6 +448,25 @@ fn handle_shell_request(app: AppHandle, (id, command, params): (String, String, 
         };
         send_to_engine(&app, &serde_json::json!({ "id": 0, "method": "shell.result", "params": params }));
     });
+}
+
+/// The shell's services, the same for the engine (`{"event":"shell"}` lines) and the background window (`bg_shell`,
+/// stage 5): the page reader, alerts, the local models, local compute and the Directory's DuckDB. `emit` sends streamed
+/// events (download and import progress) to whichever asked. Blocking: call it off the main thread.
+pub(crate) fn shell_command(app: &AppHandle, command: &str, params: &serde_json::Value, emit: climbos_directory::Emit) -> Result<serde_json::Value, String> {
+    match command {
+        "render_page" => page_reader::render(app, params),
+        // A macOS notification for an alert (alerts.rs, src/engine/alert-notifier.ts).
+        "notify" => alerts::notify(app, params),
+        c if c.starts_with("models.") => models::handle(c, params, &|event| emit(event)),
+        // Common Crawl's rank file, read in place by the window's enrichment (src/window/shims/cc-ranks.ts).
+        "ranks.read" => background::ranks_read(params),
+        // Local compute (compute.rs): capability, idle detection and the may-work-now rule.
+        c if compute::handles(c) => compute::handle(c, params),
+        // The Directory (stage 2): DuckDB, import readers, clean-up rules and the search index (directory/).
+        c if climbos_directory::handles(c) => climbos_directory::handle(c, params, &emit),
+        other => Err(format!("The app doesn't know {other:?}.")),
+    }
 }
 
 /// Brings the climbOS window forward (a second launch, see single-instance below).
@@ -553,6 +563,8 @@ pub fn run() {
             // DNS and pinned HTTP for the window's worker tasks (net.rs, stage 5).
             net::net_dns,
             net::net_fetch_pinned,
+            // The page reader, the local models and DuckDB for the window's tasks (background.rs bg_shell, stage 5).
+            background::bg_shell,
         ])
         .setup(|app| {
             // The window's first page; if the webview can't say yet, the dev server's or the bundled page's address.

@@ -310,6 +310,23 @@ fn nearest_rows(params: &Value) -> Result<Value, String> {
     Ok(json!({ "neighbours": b64.encode(idx_bytes), "scores": b64.encode(score_bytes), "k": k, "rows": data.len() / dims, "ms": started.elapsed().as_millis() as u64 }))
 }
 
+/// Each path's size in bytes, or null when there's no such file (the window's check that a model is installed;
+/// the engine stats the files itself). Only files under a models folder.
+fn sizes(params: &Value) -> Result<Value, String> {
+    let paths = params.get("paths").and_then(Value::as_array).ok_or("Missing paths.")?;
+    let out: Vec<Value> = paths
+        .iter()
+        .map(|p| {
+            let path = Path::new(p.as_str().unwrap_or(""));
+            if !path.is_absolute() || !path.components().any(|c| c.as_os_str() == "models") {
+                return Value::Null;
+            }
+            std::fs::metadata(path).ok().filter(|m| m.is_file()).map(|m| json!(m.len())).unwrap_or(Value::Null)
+        })
+        .collect();
+    Ok(json!({ "sizes": out }))
+}
+
 /// Runs one models.* command; `emit` sends streamed events (download progress) to the engine.
 pub fn handle(command: &str, params: &Value, emit: &dyn Fn(Value)) -> Result<Value, String> {
     match command {
@@ -317,6 +334,7 @@ pub fn handle(command: &str, params: &Value, emit: &dyn Fn(Value)) -> Result<Val
         "models.extract_entities" => extract_entities(params),
         "models.generate_json" => generate_json(params),
         "models.status" => Ok(status()),
+        "models.sizes" => sizes(params),
         "models.knn" => nearest_rows(params),
         "models.unload" => Ok(unload(params)),
         "models.install" => install(params, emit),
