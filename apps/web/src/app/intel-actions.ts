@@ -24,9 +24,9 @@ function said(error: { message?: string } | null, fallback: string): string {
   return /^(Only|Assign|Say what|Give the|At most|Unknown|The four|Each decay|Decay|Bands|Notes are|Weights are|That parent|Signal not found|Opportunity not found|Task not found)/.test(m) ? m : fallback;
 }
 
-async function workspace(slug: string) {
+async function workspace(slug: string): Promise<{ ws: NonNullable<Awaited<ReturnType<typeof workspaceBySlug>>>; error?: undefined } | { ws?: undefined; error: string }> {
   const ws = await workspaceBySlug(slug);
-  return ws ? { ws } : { error: "Workspace not found." as const };
+  return ws ? { ws } : { error: "Workspace not found." };
 }
 
 const list = (v: FormDataEntryValue | null, max: number, len = 160) =>
@@ -42,7 +42,7 @@ const list = (v: FormDataEntryValue | null, max: number, len = 160) =>
 
 export async function setSignalStatus(slug: string, signalId: string, status: string, note?: string): Promise<SaveResult> {
   const r = await workspace(slug);
-  if ("error" in r) return { error: r.error };
+  if (!r.ws) return { error: r.error };
   if (!isUuid(signalId) || !isSignalStatus(status)) return { error: "That signal can't be changed." };
   const { error } = await (await createClient()).rpc("set_signal_status", { signal: signalId, status_in: status, note_in: note?.slice(0, 300) ?? null });
   if (error) return { error: said(error, "We couldn't change the signal.") };
@@ -56,7 +56,7 @@ export async function setSignalStatus(slug: string, signalId: string, status: st
 
 async function updateOpportunity(slug: string, id: string, args: { status_in?: string; assignee_in?: string; notes_in?: string; clear_assignee?: boolean }, refreshPage = true): Promise<SaveResult> {
   const r = await workspace(slug);
-  if ("error" in r) return { error: r.error };
+  if (!r.ws) return { error: r.error };
   if (!isUuid(id)) return { error: "Opportunity not found." };
   const { error } = await (await createClient()).rpc("update_opportunity", { opp: id, ...args });
   if (error) return { error: said(error, "We couldn't save the opportunity.") };
@@ -84,7 +84,7 @@ export async function saveOpportunityNotes(slug: string, id: string, notes: stri
 /** "Create outreach task": a task for the team. It never sends anything. */
 export async function createOpportunityTask(_: FormState, fd: FormData): Promise<FormState> {
   const r = await workspace(String(fd.get("slug") ?? ""));
-  if ("error" in r) return { error: r.error };
+  if (!r.ws) return { error: r.error };
   const id = String(fd.get("id") ?? "");
   const contact = String(fd.get("contact") ?? "");
   const assignee = String(fd.get("assignee") ?? "");
@@ -104,7 +104,7 @@ export async function createOpportunityTask(_: FormState, fd: FormData): Promise
 
 export async function setOpportunityTaskDone(slug: string, taskId: string, done: boolean): Promise<SaveResult> {
   const r = await workspace(slug);
-  if ("error" in r) return { error: r.error };
+  if (!r.ws) return { error: r.error };
   if (!isUuid(taskId)) return { error: "Task not found." };
   const { error } = await (await createClient()).rpc("set_opportunity_task_done", { task: taskId, done });
   if (error) return { error: said(error, "We couldn't update the task.") };
@@ -121,7 +121,7 @@ export type OfferFields = { name: string; problems: string; industries: string; 
 /** Autosaves one field of an offer. */
 export async function saveOfferField(slug: string, id: string, field: keyof OfferFields, value: string): Promise<SaveResult> {
   const r = await workspace(slug);
-  if ("error" in r) return { error: r.error };
+  if (!r.ws) return { error: r.error };
   if (!isUuid(id)) return { error: "Offer not found." };
   let patch: Record<string, unknown>;
   if (field === "name") {
@@ -140,7 +140,7 @@ export async function saveOfferField(slug: string, id: string, field: keyof Offe
 
 export async function addOffer(slug: string): Promise<{ id: string } | { error: string }> {
   const r = await workspace(slug);
-  if ("error" in r) return { error: r.error };
+  if (!r.ws) return { error: r.error };
   const supabase = await createClient();
   const { count } = await supabase.from("workspace_offers").select("id", { count: "exact", head: true }).eq("workspace_id", r.ws.id);
   if ((count ?? 0) >= 30) return { error: "At most 30 offers." };
@@ -152,7 +152,7 @@ export async function addOffer(slug: string): Promise<{ id: string } | { error: 
 
 export async function deleteOffer(slug: string, id: string): Promise<SaveResult> {
   const r = await workspace(slug);
-  if ("error" in r) return { error: r.error };
+  if (!r.ws) return { error: r.error };
   if (!isUuid(id)) return { error: "Offer not found." };
   const { error } = await (await createClient()).from("workspace_offers").delete().eq("id", id).eq("workspace_id", r.ws.id);
   if (error) return { error: "We couldn't remove the offer." };
@@ -163,7 +163,7 @@ export async function deleteOffer(slug: string, id: string): Promise<SaveResult>
 /** Adds offers from the business profile's "What you sell" and the intent keywords, skipping names already there. */
 export async function importOffers(_: FormState, fd: FormData): Promise<FormState> {
   const r = await workspace(String(fd.get("slug") ?? ""));
-  if ("error" in r) return { error: r.error };
+  if (!r.ws) return { error: r.error };
   const supabase = await createClient();
   const [profile, settings, existing] = await Promise.all([
     supabase.from("business_profiles").select("offerings").eq("workspace_id", r.ws.id).maybeSingle(),
@@ -187,7 +187,7 @@ export async function importOffers(_: FormState, fd: FormData): Promise<FormStat
 
 export async function saveTopic(_: FormState, fd: FormData): Promise<FormState> {
   const r = await workspace(String(fd.get("slug") ?? ""));
-  if ("error" in r) return { error: r.error };
+  if (!r.ws) return { error: r.error };
   const id = String(fd.get("id") ?? "");
   const parent = String(fd.get("parent") ?? "");
   const kind = String(fd.get("kind") ?? "");
@@ -208,7 +208,7 @@ export async function saveTopic(_: FormState, fd: FormData): Promise<FormState> 
 
 export async function archiveTopic(slug: string, id: string, archive = true): Promise<SaveResult> {
   const r = await workspace(slug);
-  if ("error" in r) return { error: r.error };
+  if (!r.ws) return { error: r.error };
   if (!isUuid(id)) return { error: "Topic not found." };
   const { error } = await (await createClient()).rpc("archive_intent_topic", { topic: id, archive });
   if (error) return { error: said(error, "We couldn't archive the topic.") };
@@ -224,7 +224,7 @@ const KIND_KEY = /^[a-z_]{1,40}$/;
 
 export async function saveIntelligenceSettings(_: FormState, fd: FormData): Promise<FormState> {
   const r = await workspace(String(fd.get("slug") ?? ""));
-  if ("error" in r) return { error: r.error };
+  if (!r.ws) return { error: r.error };
   const num = (k: string) => {
     const v = String(fd.get(k) ?? "").trim();
     return v === "" ? null : Number(v);
@@ -270,7 +270,7 @@ export async function saveIntelligenceSettings(_: FormState, fd: FormData): Prom
 /** Topics, the four scores and opportunities now, in the background (the rescore job). */
 export async function refreshIntelligence(_: JobFormState, fd: FormData): Promise<JobFormState> {
   const r = await workspace(String(fd.get("slug") ?? ""));
-  if ("error" in r) return { error: r.error };
+  if (!r.ws) return { error: r.error };
   const company = String(fd.get("company") ?? "");
   const { data, error } = await (await createClient()).rpc("enqueue_job", {
     ws: r.ws.id,
