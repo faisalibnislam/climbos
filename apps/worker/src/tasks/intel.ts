@@ -27,7 +27,7 @@ import {
   cleanBands,
   cleanProfiles,
   cleanScoreWeights,
-  decayFactor,
+  signalFreshness,
   keepCited,
   matchTopicRules,
   nearestTopic,
@@ -209,6 +209,7 @@ type SignalRow = {
   detected_at: string;
   source_url: string | null;
   topic_id: string | null;
+  fresh_until?: string | null;
 };
 
 const toEvidence = (s: SignalRow): Evidence => ({
@@ -225,6 +226,7 @@ const toEvidence = (s: SignalRow): Evidence => ({
   detectedAt: s.detected_at,
   sourceUrl: s.source_url,
   topicId: s.topic_id,
+  freshUntil: s.fresh_until ?? null,
 });
 
 /** Scores the companies given (or those due) and returns the ids scored. */
@@ -250,7 +252,8 @@ export async function refreshScores(deps: IntelDeps, ws: string, opts: { company
           [ws, chunk],
         ),
         q.query<SignalRow>(
-          `select id, company_id, kind, title, reason, strength, confidence, relevance, verification, status, event_at::text, detected_at::text, source_url, topic_id
+          `select id, company_id, kind, title, reason, strength, confidence, relevance, verification, status, event_at::text, detected_at::text, source_url, topic_id,
+             case when kind = 'tender' then detail ->> 'deadline' end as fresh_until
            from public.company_signals where workspace_id = $1 and company_id = any($2::uuid[]) and status = 'active'`,
           [ws, chunk],
         ),
@@ -291,7 +294,7 @@ export async function refreshScores(deps: IntelDeps, ws: string, opts: { company
 // 3. Opportunities
 // ---------------------------------------------------------------------------
 
-type OppSignal = { id: string; company_id: string; kind: string; title: string; reason: string | null; verification: string; confidence: number | null; strength: number | null; at: string; source_url: string | null; topic_id: string | null };
+type OppSignal = { id: string; company_id: string; kind: string; title: string; reason: string | null; verification: string; confidence: number | null; strength: number | null; at: string; source_url: string | null; topic_id: string | null; fresh_until?: string | null };
 
 const strengthOf = (kind: string, s: number | null) => s ?? (isSignalKind(kind) ? DEFAULT_STRENGTH[kind] : 0.5);
 
@@ -313,7 +316,8 @@ export async function generateOpportunities(deps: IntelDeps, ws: string, company
           [ws, chunk],
         ),
         q.query<OppSignal>(
-          `select id, company_id, kind, title, reason, verification, confidence, strength, coalesce(event_at, detected_at)::text as at, source_url, topic_id
+          `select id, company_id, kind, title, reason, verification, confidence, strength, coalesce(event_at, detected_at)::text as at, source_url, topic_id,
+             case when kind = 'tender' then detail ->> 'deadline' end as fresh_until
            from public.company_signals
            where workspace_id = $1 and company_id = any($2::uuid[]) and status = 'active' and coalesce(event_at, detected_at) > now() - interval '180 days'`,
           [ws, chunk],
@@ -337,7 +341,7 @@ export async function generateOpportunities(deps: IntelDeps, ws: string, company
           at: s.at,
           url: s.source_url,
           topicId: s.topic_id,
-          weight: strengthOf(s.kind, s.strength) * decayFactor(s.at, now, profileFor(s.kind, settings.profiles)),
+          weight: strengthOf(s.kind, s.strength) * signalFreshness(s.at, now, profileFor(s.kind, settings.profiles), s.fresh_until),
         }))
         .sort((a, b) => b.weight - a.weight);
       if (!evidence.length) continue;

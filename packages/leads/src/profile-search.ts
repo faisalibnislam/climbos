@@ -11,7 +11,8 @@
 
 import { safeFetch, type FetchLike } from "./http";
 
-export type SearchResult = { title: string; url: string; snippet: string };
+/** `date` is the date the engine shows for the page, when it shows one ("Mar 10, 2022", "3 days ago"). */
+export type SearchResult = { title: string; url: string; snippet: string; date?: string };
 export type WebSearch = (query: string) => Promise<SearchResult[]>;
 export type SearchProvider = "serper" | "brave";
 
@@ -34,8 +35,8 @@ export function serperSearch(apiKey: string, opts: { fetch?: FetchLike; timeoutM
     if (res.status === 401 || res.status === 403) throw new Error("The search key was refused. Check it in the admin console.");
     if (res.status === 429) throw new Error("Search limit reached; try again later.");
     if (res.status !== 200) throw new Error(`Search returned ${res.status}`);
-    const data = JSON.parse(res.body) as { organic?: { title?: unknown; link?: unknown; snippet?: unknown }[] };
-    return (data.organic ?? []).map((r) => ({ title: asText(r.title), url: asText(r.link), snippet: asText(r.snippet) })).filter((r) => r.url);
+    const data = JSON.parse(res.body) as { organic?: { title?: unknown; link?: unknown; snippet?: unknown; date?: unknown }[] };
+    return (data.organic ?? []).map((r) => ({ title: asText(r.title), url: asText(r.link), snippet: asText(r.snippet), ...(asText(r.date) ? { date: asText(r.date) } : {}) })).filter((r) => r.url);
   };
 }
 

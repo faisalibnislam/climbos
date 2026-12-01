@@ -19,10 +19,12 @@
 // "\;confidence:" tags dropped.
 
 import technologies from "../data/webappanalyzer/technologies.json" with { type: "json" };
-import { detectTech } from "./tech";
+import { detectTechEvidence } from "./tech";
 import type { Tech } from "./types";
 
-export const TOOL_GROUPS = ["crm", "ecommerce", "booking", "analytics", "ads", "email", "chat", "hosting"] as const;
+// Step 2 (technology history) adds cms, payments, cdn, security, consent and support, and "other" for every
+// other technology climbOS's rules name: kept in the history (first and last seen), never a tool_change signal.
+export const TOOL_GROUPS = ["crm", "ecommerce", "booking", "analytics", "ads", "email", "chat", "hosting", "cms", "payments", "cdn", "security", "consent", "support", "other"] as const;
 export type ToolGroup = (typeof TOOL_GROUPS)[number];
 
 export const TOOL_GROUP_LABEL: Record<ToolGroup, string> = {
@@ -34,9 +36,32 @@ export const TOOL_GROUP_LABEL: Record<ToolGroup, string> = {
   email: "email marketing",
   chat: "live chat",
   hosting: "hosting",
+  cms: "website platform",
+  payments: "payments",
+  cdn: "CDN",
+  security: "security",
+  consent: "cookie consent",
+  support: "helpdesk",
+  other: "technology",
 };
 
-export type DetectedTool = { name: string; group: ToolGroup; source: "climbos" | "webappanalyzer" };
+/** The groups the webappanalyzer subset was made for (scripts/webappanalyzer-subset.py); its other technologies are left out. */
+export const WEBAPPANALYZER_GROUPS: readonly ToolGroup[] = ["crm", "ecommerce", "booking", "analytics", "ads", "email", "chat", "hosting"];
+
+/** Groups whose changes are signals; "other" is history only. */
+export const SIGNAL_GROUPS: ReadonlySet<ToolGroup> = new Set(TOOL_GROUPS.filter((g) => g !== "other"));
+
+export type DetectedTool = {
+  name: string;
+  group: ToolGroup;
+  source: "climbos" | "webappanalyzer";
+  /** The rule's own category ("Cookie consent", "Payments"), when known. */
+  category?: string;
+  vendor?: string | null;
+  /** What the detection rests on: the matched script URL, markup, meta tag, header or cookie. */
+  evidence?: string;
+  confidence?: number;
+};
 
 /** climbOS's own rule categories, in the signal groups. */
 const OWN_GROUP: Record<string, ToolGroup> = {
@@ -50,6 +75,14 @@ const OWN_GROUP: Record<string, ToolGroup> = {
   "Marketing automation": "email",
   "Live chat": "chat",
   Hosting: "hosting",
+  CMS: "cms",
+  "Website builder": "cms",
+  "Page builder": "cms",
+  Payments: "payments",
+  CDN: "cdn",
+  Security: "security",
+  "Cookie consent": "consent",
+  Helpdesk: "support",
 };
 
 /**
@@ -117,7 +150,7 @@ let loaded: Rule[] | null = null;
 export function buildRules(data: { technologies: Record<string, RawTech> }): Rule[] {
   const rules: Rule[] = [];
   for (const [name, t] of Object.entries(data.technologies)) {
-    const group = (t.groups ?? []).find((g): g is ToolGroup => (TOOL_GROUPS as readonly string[]).includes(g));
+    const group = (t.groups ?? []).find((g): g is ToolGroup => (WEBAPPANALYZER_GROUPS as readonly string[]).includes(g));
     if (!group) continue;
     rules.push({ name, group, html: list(t.html), scriptSrc: list(t.scriptSrc), scripts: list(t.scripts), meta: pairs(t.meta), headers: pairs(t.headers), cookies: pairs(t.cookies) });
   }
@@ -149,14 +182,21 @@ function pageParts(html: string, headers: Record<string, string>) {
   return { page, scriptSrc, inline, meta, headers: lower, cookies };
 }
 
-function matchesRule(r: Rule, p: ReturnType<typeof pageParts>): boolean {
-  if (r.scriptSrc?.some((re) => p.scriptSrc.some((s) => re.test(s)))) return true;
-  if (r.html?.some((re) => re.test(p.page))) return true;
-  if (p.inline && r.scripts?.some((re) => re.test(p.inline))) return true;
-  if (r.meta?.some(([k, re]) => p.meta.get(k)?.some((v) => re.test(v)))) return true;
-  if (r.headers?.some(([k, re]) => p.headers[k] !== undefined && re.test(p.headers[k]!))) return true;
-  if (r.cookies?.some(([k, re]) => p.cookies.has(k) && re.test(p.cookies.get(k)!))) return true;
-  return false;
+/** What a webappanalyzer rule matched on the page, or null. */
+function matchesRule(r: Rule, p: ReturnType<typeof pageParts>): { evidence: string; confidence: number } | null {
+  for (const re of r.scriptSrc ?? []) {
+    const s = p.scriptSrc.find((x) => re.test(x));
+    if (s) return { evidence: `script ${s.slice(0, 200)}`, confidence: 0.85 };
+  }
+  for (const re of r.html ?? []) {
+    const m = re.exec(p.page);
+    if (m) return { evidence: `page contains ${m[0].slice(0, 120)}`, confidence: 0.7 };
+  }
+  if (p.inline && r.scripts?.some((re) => re.test(p.inline))) return { evidence: "inline script", confidence: 0.65 };
+  for (const [k, re] of r.meta ?? []) if (p.meta.get(k)?.some((v) => re.test(v))) return { evidence: `meta ${k}`, confidence: 0.85 };
+  for (const [k, re] of r.headers ?? []) if (p.headers[k] !== undefined && re.test(p.headers[k]!)) return { evidence: `header ${k}`, confidence: 0.85 };
+  for (const [k, re] of r.cookies ?? []) if (p.cookies.has(k) && re.test(p.cookies.get(k)!)) return { evidence: `cookie ${k}`, confidence: 0.8 };
+  return null;
 }
 
 /**
@@ -177,6 +217,13 @@ const GROUP_CATEGORY: Record<ToolGroup, string> = {
   email: "Email marketing",
   chat: "Live chat",
   hosting: "Hosting",
+  cms: "CMS",
+  payments: "Payments",
+  cdn: "CDN",
+  security: "Security",
+  consent: "Cookie consent",
+  support: "Helpdesk",
+  other: "Other",
 };
 
 export type SiteStack = {
@@ -193,19 +240,19 @@ export type SiteStack = {
  * so they always agree.
  */
 export function detectStack(html: string, headers: Record<string, string> = {}, rules: Rule[] = webappanalyzerRules()): SiteStack {
-  const own = detectTech(html, headers);
+  const own = detectTechEvidence(html, headers);
   const found = new Map<string, DetectedTool>();
-  const add = (name: string, group: ToolGroup, source: DetectedTool["source"]) => {
+  const add = (name: string, group: ToolGroup, source: DetectedTool["source"], extra: Omit<DetectedTool, "name" | "group" | "source">) => {
     const canonical = canonicalTool(name);
     const key = canonical.toLowerCase();
-    if (!found.has(key)) found.set(key, { name: canonical, group: AD_TAGS[name.toLowerCase()] ? "ads" : group, source });
+    if (!found.has(key)) found.set(key, { name: canonical, group: AD_TAGS[name.toLowerCase()] ? "ads" : group, source, ...extra });
   };
-  for (const t of own) {
-    const g = OWN_GROUP[t.category];
-    if (g) add(t.name, g, "climbos");
-  }
+  for (const t of own) add(t.name, OWN_GROUP[t.category] ?? "other", "climbos", { category: t.category, vendor: t.vendor, evidence: t.evidence, confidence: t.confidence });
   const parts = pageParts(html, headers);
-  for (const r of rules) if (matchesRule(r, parts)) add(r.name, r.group, "webappanalyzer");
+  for (const r of rules) {
+    const ev = matchesRule(r, parts);
+    if (ev) add(r.name, r.group, "webappanalyzer", { category: GROUP_CATEGORY[r.group], vendor: null, ...ev });
+  }
   const tools = [...found.values()].sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name));
   return { tools, tech: stackTech(own, tools) };
 }
@@ -214,8 +261,14 @@ export function detectStack(html: string, headers: Record<string, string> = {}, 
 export function stackTech(own: readonly Tech[], tools: readonly DetectedTool[]): Tech[] {
   const tech = new Map<string, Tech>();
   for (const t of own) tech.set(canonicalTool(t.name).toLowerCase(), { name: canonicalTool(t.name), category: t.category });
-  for (const t of tools) if (!tech.has(t.name.toLowerCase())) tech.set(t.name.toLowerCase(), { name: t.name, category: GROUP_CATEGORY[t.group] });
+  for (const t of tools) if (!tech.has(t.name.toLowerCase())) tech.set(t.name.toLowerCase(), { name: t.name, category: t.group === "other" && t.category ? t.category : GROUP_CATEGORY[t.group] });
   return [...tech.values()];
+}
+
+/** The group for a technology by its category (the same mapping as public.tech_tool_group()). */
+export function toolGroupFor(name: string, category: string): ToolGroup {
+  if (AD_TAGS[name.toLowerCase()]) return "ads";
+  return OWN_GROUP[category] ?? (category === "Reservations" ? "booking" : "other");
 }
 
 /** The signal-group tools in a stored companies.tech list (for deriving company_tools from older rows). */
@@ -238,12 +291,29 @@ export function toolsFromTech(tech: readonly Tech[]): DetectedTool[] {
 // ---------------------------------------------------------------------------
 
 /** A tool as stored per company (public.company_tools). */
-export type StoredTool = { name: string; grp: ToolGroup; first_seen: string; last_seen: string; missing: number; removed_at: string | null };
+export type StoredTool = {
+  name: string;
+  grp: ToolGroup;
+  first_seen: string;
+  last_seen: string;
+  missing: number;
+  removed_at: string | null;
+  category?: string | null;
+  vendor?: string | null;
+  evidence?: string | null;
+  evidence_url?: string | null;
+  confidence?: number | null;
+  detected_by?: string | null;
+};
+
+/** A tool that took another one's place: same group, one stopped while the other started (within REPLACE_WINDOW_DAYS). */
+export type Replacement = { from: StoredTool; to: { name: string; group: ToolGroup } };
+export const REPLACE_WINDOW_DAYS = 45;
 
 /** A tool is "stopped" only after this many checks in a row without it (pages vary; one miss isn't news). */
 export const STOP_AFTER_MISSES = 2;
 
-const STRENGTH: Partial<Record<ToolGroup, number>> = { hosting: 0.35, analytics: 0.5 };
+const STRENGTH: Partial<Record<ToolGroup, number>> = { hosting: 0.35, analytics: 0.5, cdn: 0.3, security: 0.4, consent: 0.35 };
 
 /**
  * What changed between the stored tools and what the site shows now. The
@@ -251,7 +321,7 @@ const STRENGTH: Partial<Record<ToolGroup, number>> = { hosting: 0.35, analytics:
  * STOP_AFTER_MISSES checks in a row has stopped. A tool that comes back after
  * being stopped has started again.
  */
-export function diffTools(stored: readonly StoredTool[], now: readonly DetectedTool[], opts: { at: string; firstCheck: boolean }) {
+export function diffTools(stored: readonly StoredTool[], now: readonly DetectedTool[], opts: { at: string; firstCheck: boolean; url?: string | null }) {
   const byName = new Map(stored.map((t) => [t.name.toLowerCase(), t]));
   const seen = new Set(now.map((t) => t.name.toLowerCase()));
   const started = opts.firstCheck ? [] : now.filter((t) => {
@@ -262,7 +332,20 @@ export function diffTools(stored: readonly StoredTool[], now: readonly DetectedT
   const rows: StoredTool[] = [];
   for (const t of now) {
     const s = byName.get(t.name.toLowerCase());
-    rows.push({ name: t.name, grp: t.group, first_seen: s && s.removed_at === null ? s.first_seen : opts.at, last_seen: opts.at, missing: 0, removed_at: null });
+    rows.push({
+      name: t.name,
+      grp: t.group,
+      first_seen: s && s.removed_at === null ? s.first_seen : opts.at,
+      last_seen: opts.at,
+      missing: 0,
+      removed_at: null,
+      category: t.category ?? s?.category ?? null,
+      vendor: t.vendor ?? s?.vendor ?? null,
+      evidence: t.evidence ?? s?.evidence ?? null,
+      evidence_url: opts.url ?? s?.evidence_url ?? null,
+      confidence: t.confidence ?? s?.confidence ?? null,
+      detected_by: t.source === "webappanalyzer" ? "webappanalyzer" : "website",
+    });
   }
   for (const s of stored) {
     if (seen.has(s.name.toLowerCase())) continue;
@@ -275,7 +358,28 @@ export function diffTools(stored: readonly StoredTool[], now: readonly DetectedT
     if (gone) stopped.push(s);
     rows.push({ ...s, missing, removed_at: gone ? opts.at : null });
   }
-  return { started, stopped, rows };
+  // Replacements, in one group: a tool stopping now while another started within the window (it usually
+  // appears the week the old one first goes missing), or a tool starting now soon after another stopped.
+  const replaced: Replacement[] = [];
+  const within = (iso: string | null | undefined) => !!iso && Date.parse(opts.at) - Date.parse(iso) <= REPLACE_WINDOW_DAYS * 86_400_000;
+  const used = new Set<string>();
+  for (const s of stopped) {
+    if (!SIGNAL_GROUPS.has(s.grp)) continue;
+    const to = rows.find((r) => r.grp === s.grp && r.removed_at === null && r.missing === 0 && r.name.toLowerCase() !== s.name.toLowerCase() && within(r.first_seen) && !used.has(r.name.toLowerCase()));
+    if (to) {
+      used.add(to.name.toLowerCase());
+      replaced.push({ from: s, to: { name: to.name, group: to.grp } });
+    }
+  }
+  for (const t of started) {
+    if (!SIGNAL_GROUPS.has(t.group) || used.has(t.name.toLowerCase())) continue;
+    const from = stored.find((s) => s.grp === t.group && s.removed_at !== null && within(s.removed_at) && s.name.toLowerCase() !== t.name.toLowerCase());
+    if (from) {
+      used.add(t.name.toLowerCase());
+      replaced.push({ from, to: { name: t.name, group: t.group } });
+    }
+  }
+  return { started, stopped, replaced, rows };
 }
 
 type ToolSignal = {
@@ -291,11 +395,28 @@ type ToolSignal = {
 };
 
 /** Signals for tools that started or stopped: an ad tag appearing means the company started advertising. */
-export function toolSignals(change: { started: readonly DetectedTool[]; stopped: readonly StoredTool[] }, opts: { at: string; url: string | null }): ToolSignal[] {
+export function toolSignals(change: { started: readonly DetectedTool[]; stopped: readonly StoredTool[]; replaced?: readonly Replacement[] }, opts: { at: string; url: string | null }): ToolSignal[] {
   const day = opts.at.slice(0, 10);
   const url = opts.url && /^https?:\/\//.test(opts.url) ? opts.url : null;
   const out: ToolSignal[] = [];
+  const replacedFrom = new Set((change.replaced ?? []).map((r) => r.from.name.toLowerCase()));
+  const replacedTo = new Set((change.replaced ?? []).map((r) => r.to.name.toLowerCase()));
+  for (const r of change.replaced ?? []) {
+    out.push({
+      kind: "tool_change",
+      title: `Replaced ${r.from.name} with ${r.to.name} (${TOOL_GROUP_LABEL[r.to.group]})`,
+      reason: `Switched ${TOOL_GROUP_LABEL[r.to.group]}: ${r.from.name} to ${r.to.name}`,
+      detail: { tool: r.to.name, previous_tool: r.from.name, group: r.to.group, change: "replaced", previous_first_seen: r.from.first_seen, previous_last_seen: r.from.last_seen },
+      strength: Math.max(0.5, Math.min(0.85, (STRENGTH[r.to.group] ?? 0.65) + 0.15)),
+      eventAt: opts.at,
+      source: "website",
+      sourceUrl: url,
+      dedupeKey: `tool:replace:${r.from.name.toLowerCase()}:${r.to.name.toLowerCase()}`,
+    });
+  }
   for (const t of change.started) {
+    // History only for "other"; a replacement already said it.
+    if (!SIGNAL_GROUPS.has(t.group) || replacedTo.has(t.name.toLowerCase())) continue;
     if (ADVERTISING_TAGS.has(t.name)) {
       out.push({
         kind: "advertising",
@@ -314,7 +435,7 @@ export function toolSignals(change: { started: readonly DetectedTool[]; stopped:
       kind: "tool_change",
       title: `Started using ${t.name} (${TOOL_GROUP_LABEL[t.group]})`,
       reason: `Started using ${t.name} (${TOOL_GROUP_LABEL[t.group]})`,
-      detail: { tool: t.name, group: t.group, change: "started", detected_by: t.source },
+      detail: { tool: t.name, group: t.group, change: "started", detected_by: t.source, category: t.category ?? null, vendor: t.vendor ?? null, evidence: t.evidence ?? null, confidence: t.confidence ?? null },
       strength: STRENGTH[t.group] ?? 0.65,
       eventAt: opts.at,
       source: t.source === "webappanalyzer" ? "webappanalyzer" : "website",
@@ -323,6 +444,7 @@ export function toolSignals(change: { started: readonly DetectedTool[]; stopped:
     });
   }
   for (const t of change.stopped) {
+    if (!SIGNAL_GROUPS.has(t.grp) || replacedFrom.has(t.name.toLowerCase())) continue;
     out.push({
       kind: "tool_change",
       title: `Stopped using ${t.name} (${TOOL_GROUP_LABEL[t.grp]})`,

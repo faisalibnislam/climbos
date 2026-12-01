@@ -12,8 +12,8 @@
 // - Leadership (US): 8-K filings with Item 5.02 (officers or directors
 //   changed), from the same search. Only the fact and the filing link are
 //   kept.
-// - Leadership (UK): Companies House officer appointments, company-level
-//   only: "New director appointed" and the date. No names are stored
+// - Leadership (UK): Companies House officer appointments and resignations,
+//   company-level only: "New director appointed" / "A director resigned" and the date. No names are stored
 //   (climbOS keeps no UK or EU personal data).
 // - Expansion (US healthcare): new NPI registrations under the company's
 //   name in a city it wasn't known in.
@@ -325,6 +325,35 @@ export function directorAppointments(body: unknown, number: string, now: Date, d
     }));
 }
 
+/**
+ * Directors who resigned in the window, as one signal per resignation date
+ * (Companies House officers). Only the date and how many: no names.
+ */
+export function directorResignations(body: unknown, number: string, now: Date, days = REGISTER_WINDOW_DAYS): SignalDraft[] {
+  const since = isoDay(new Date(now.getTime() - days * DAY_MS));
+  const today = isoDay(now);
+  const counts = new Map<string, number>();
+  for (const o of ((body as { items?: ChOfficer[] })?.items ?? [])) {
+    if (o.officer_role !== "director" || !o.resigned_on || !/^\d{4}-\d{2}-\d{2}$/.test(o.resigned_on)) continue;
+    if (o.resigned_on < since || o.resigned_on > today) continue;
+    counts.set(o.resigned_on, (counts.get(o.resigned_on) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .slice(0, 3)
+    .map(([day, n]) => ({
+      kind: "leadership" as const,
+      title: `${n === 1 ? "A director resigned" : `${n} directors resigned`} (Companies House, ${day})`,
+      reason: n === 1 ? "A director resigned" : `${n} directors resigned`,
+      detail: { resigned_on: day, count: n, role: "director", change: "left", company_number: number },
+      strength: 0.7,
+      eventAt: `${day}T00:00:00Z`,
+      source: "companies_house",
+      sourceUrl: `${companiesHouseUrl(number)}/officers`,
+      dedupeKey: `ch_director_left:${day}`,
+    }));
+}
+
 export async function detectDirectorChanges(number: string, opts: { apiKey: string; fetch?: FetchLike; now?: () => Date }): Promise<SignalDraft[]> {
   if (!/^[A-Z0-9]{8}$/i.test(number)) return [];
   const auth = { authorization: `Basic ${Buffer.from(`${opts.apiKey}:`).toString("base64")}` };
@@ -340,7 +369,9 @@ export async function detectDirectorChanges(number: string, opts: { apiKey: stri
   if (res.status === 429) throw new Error("Companies House asked us to slow down.");
   if (res.status === 404) return [];
   if (res.status !== 200) throw new Error(`Companies House answered ${res.status}.`);
-  return directorAppointments(JSON.parse(res.body), number.toUpperCase(), opts.now?.() ?? new Date());
+  const body = JSON.parse(res.body);
+  const now = opts.now?.() ?? new Date();
+  return [...directorAppointments(body, number.toUpperCase(), now), ...directorResignations(body, number.toUpperCase(), now)];
 }
 
 // ---------------------------------------------------------------------------

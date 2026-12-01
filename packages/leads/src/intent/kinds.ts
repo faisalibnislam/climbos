@@ -24,6 +24,12 @@ export const SIGNAL_KINDS = [
   "news",
   "website_change",
   "registry",
+  // Step 2 (docs/intelligence-plan.md): tenders, reported financials, public mentions, compliance and competitors.
+  "tender",
+  "financials",
+  "mention",
+  "compliance",
+  "competitor",
 ] as const;
 
 export type SignalKind = (typeof SIGNAL_KINDS)[number];
@@ -44,6 +50,11 @@ export const DEFAULT_STRENGTH: Record<SignalKind, number> = {
   news: 0.45,
   website_change: 0.4,
   registry: 0.3,
+  tender: 0.9,
+  financials: 0.5,
+  mention: 0.45,
+  compliance: 0.35,
+  competitor: 0.6,
 };
 
 export const KIND_LABEL: Record<SignalKind, string> = {
@@ -59,12 +70,17 @@ export const KIND_LABEL: Record<SignalKind, string> = {
   news: "News",
   website_change: "Website change",
   registry: "Registry change",
+  tender: "Tender",
+  financials: "Reported financials",
+  mention: "Public mention",
+  compliance: "Compliance",
+  competitor: "Competitor",
 };
 
 /** One line per kind for the settings page. */
 export const KIND_HELP: Record<SignalKind, string> = {
   funding: "SEC Form D and S-1 filings by the company.",
-  leadership: "New directors (UK, company-level only) and SEC 8-K officer changes.",
+  leadership: "Directors appointed or resigned (UK, company-level only), SEC 8-K officer changes, executives joining or leaving their team page, and appointment news.",
   expansion: "New locations, registrations and job posts in new cities.",
   budget: "Government contracts and grants they won (USAspending.gov, Contracts Finder).",
   hiring: "Open roles on their public job board, surges and roles that mention your offer.",
@@ -75,6 +91,11 @@ export const KIND_HELP: Record<SignalKind, string> = {
   news: "Headlines about them in the news (a news search when one is set up, else GDELT).",
   website_change: "Changes to their home, pricing or careers page.",
   registry: "Changes in their public registry record.",
+  tender: "Tenders and RFPs they published (SAM.gov, TED, Find a Tender, Contracts Finder).",
+  financials: "Revenue, profit and assets growth or decline in their reported accounts (SEC EDGAR, Companies House).",
+  mention: "Public Reddit and LinkedIn posts about them, including complaints (Google search through Serper).",
+  compliance: "Certifications (ISO 27001, SOC 2, ISO 9001...), security.txt and cookie consent tools on their site.",
+  competitor: "Your competitors named on their site, or a competitor's product in their stack.",
 };
 
 /** Kinds a workspace can turn off as detectors (engagement is first-party and always kept). */

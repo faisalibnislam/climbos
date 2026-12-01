@@ -27,8 +27,8 @@ import { safeFetch, type FetchLike } from "./http";
 import { braveSearch, serperSearch, type SearchResult, type WebSearch } from "./profile-search";
 import { braveNews, serperNews, type NewsArticle, type NewsSearch, type NewsSource } from "./signals-news";
 
-export type SearchPurpose = "website" | "profile" | "company_page" | "news" | "discovery" | "directory";
-export const SEARCH_PURPOSES: readonly SearchPurpose[] = ["website", "profile", "company_page", "news", "discovery", "directory"];
+export type SearchPurpose = "website" | "profile" | "company_page" | "news" | "discovery" | "directory" | "mentions";
+export const SEARCH_PURPOSES: readonly SearchPurpose[] = ["website", "profile", "company_page", "news", "discovery", "directory", "mentions"];
 
 /** What each purpose is, in words (usage view, admin help). */
 export const SEARCH_PURPOSE_LABEL: Record<SearchPurpose, string> = {
@@ -38,10 +38,11 @@ export const SEARCH_PURPOSE_LABEL: Record<SearchPurpose, string> = {
   news: "News for buying signals",
   discovery: "Find: businesses on the web",
   directory: "Directory LinkedIn lookups",
+  mentions: "Reddit and LinkedIn mentions and appointment news",
 };
 
 /** How long a cached answer is good for, per purpose. */
-export const SEARCH_TTL_DAYS: Record<SearchPurpose, number> = { news: 1, profile: 30, company_page: 30, directory: 30, discovery: 30, website: 90 };
+export const SEARCH_TTL_DAYS: Record<SearchPurpose, number> = { news: 1, profile: 30, company_page: 30, directory: 30, discovery: 30, website: 90, mentions: 6 };
 
 export type SearchProviderId = "serper" | "brave" | "dataforseo";
 export const SEARCH_PROVIDER_LABEL: Record<SearchProviderId, string> = { serper: "Serper", brave: "Brave Search", dataforseo: "DataForSEO" };

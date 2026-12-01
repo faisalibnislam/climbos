@@ -1,0 +1,22 @@
+{
+  "company_number": "11624419",
+  "barcode": "XEXAMPLE",
+  "significant_date": "2025-03-31T00:00:00Z",
+  "significant_date_type": "made-up-date",
+  "category": "accounts",
+  "pages": 3,
+  "filename": "11624419_aa_2025-11-14",
+  "created_at": "2025-11-14T00:00:00Z",
+  "links": {
+    "self": "https://document-api.company-information.service.gov.uk/document/example-ixbrl-document-id",
+    "document": "https://document-api.company-information.service.gov.uk/document/example-ixbrl-document-id/content"
+  },
+  "resources": {
+    "application/pdf": {
+      "content_length": 71840
+    },
+    "application/xhtml+xml": {
+      "content_length": 61884
+    }
+  }
+}

@@ -3,7 +3,8 @@
 //
 // Keep categoryOf in step with public.signal_category() and verificationOf
 // with public.signal_verification() in
-// supabase/migrations/20261202100000_intelligence.sql (tests/intel-taxonomy.test.ts checks).
+// supabase/migrations/20261202100000_intelligence.sql and 20261202302000_intel_step2_evidence.sql
+// (tests/intelligence.test.ts checks).
 
 export const SIGNAL_CATEGORIES = [
   "funding",
@@ -18,6 +19,11 @@ export const SIGNAL_CATEGORIES = [
   "news",
   "web",
   "registry",
+  // Step 2: reported accounts, public posts, compliance and competitors.
+  "financials",
+  "social",
+  "compliance",
+  "competition",
   "other",
 ] as const;
 export type SignalCategory = (typeof SIGNAL_CATEGORIES)[number];
@@ -35,6 +41,10 @@ export const CATEGORY_LABEL: Record<SignalCategory, string> = {
   news: "News",
   web: "Website",
   registry: "Registry",
+  financials: "Reported financials",
+  social: "Reddit and LinkedIn",
+  compliance: "Compliance",
+  competition: "Competitors",
   other: "Other",
 };
 
@@ -51,6 +61,11 @@ const KIND_CATEGORY: Record<string, SignalCategory> = {
   news: "news",
   website_change: "web",
   registry: "registry",
+  tender: "procurement",
+  financials: "financials",
+  mention: "social",
+  compliance: "compliance",
+  competitor: "competition",
 };
 
 /** A kind's category; kinds this list doesn't know yet are "other". */
@@ -91,8 +106,12 @@ const REGISTERS_AND_OWN = new Set([
   "github",
   "wayback",
   "rss",
+  "sam_gov",
+  "ted",
+  "find_a_tender",
+  "team_page",
 ]);
-const REPORTED = new Set(["gdelt", "serper_news", "brave_news", "dataforseo_news", "hackernews"]);
+const REPORTED = new Set(["gdelt", "serper_news", "brave_news", "dataforseo_news", "hackernews", "serper_reddit", "serper_linkedin"]);
 
 /** How sure climbOS can be of a signal, from where it came from (the database fills it the same way). */
 export function verificationOf(source: string | null, kind: string, detail: Record<string, unknown> | null, reason: string | null): Verification {
