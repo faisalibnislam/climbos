@@ -562,15 +562,28 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
   };
 }
 
-/** Mac-only: the job_requests kind for adding matching people (the web database keeps its own list). */
+/**
+ * Mac-only: the job_requests kind for adding matching people (the web database keeps its own list).
+ * The constraint reads "kind = any ('{a,b}'::text[])" since 20261129330000_performance.sql (before:
+ * "kind in ('a', 'b')"); both forms are read, plus the kinds enqueue_job accepts, which puts back the
+ * kinds an earlier version of this statement dropped (it read only the older form).
+ */
 export const SEARCH_SQL = `
 do $$
-declare kinds text[];
+declare
+  def text;
+  fn text;
+  kinds text[];
 begin
+  select pg_catalog.pg_get_constraintdef(c.oid) into def
+  from pg_catalog.pg_constraint c where c.conname = 'job_requests_kind_check' and c.conrelid = 'public.job_requests'::regclass;
+  fn := coalesce((regexp_match(pg_catalog.pg_get_functiondef('public.enqueue_job(uuid, text, jsonb)'::regprocedure), 'kind not in \\(([^)]*)\\)'))[1], '');
   select array_agg(distinct k order by k) into kinds from (
-    select (regexp_matches(pg_catalog.pg_get_constraintdef(c.oid), '''([a-z_]+)''', 'g'))[1] as k
-    from pg_catalog.pg_constraint c where c.conname = 'job_requests_kind_check' and c.conrelid = 'public.job_requests'::regclass
-    union select 'directory_add_matching') x;
+    select (regexp_matches(def, '''([a-z_]+)''', 'g'))[1] as k
+    union select unnest(string_to_array((regexp_match(def, '''\\{([a-z_,]*)\\}'''))[1], ','))
+    union select (regexp_matches(fn, '''([a-z_]+)''', 'g'))[1]
+    union select 'directory_add_matching') x
+  where k <> '';
   alter table public.job_requests drop constraint job_requests_kind_check;
   execute format('alter table public.job_requests add constraint job_requests_kind_check check (kind = any (%L::text[]))', kinds);
 end;
