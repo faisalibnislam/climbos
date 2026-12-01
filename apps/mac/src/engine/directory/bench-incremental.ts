@@ -34,6 +34,15 @@ async function main() {
   const overrides = directoryRpcOverrides({ pg, store, model });
   const call = async (path: string, body: unknown) => (await handleRest(pg, () => schema, { method: "POST", path, query: new URLSearchParams(), headers: {}, body, ...caller }, overrides)).body;
   const ws = (await call("rpc/create_workspace", { ws_name: "Bench", ws_slug: "bench" })) as string;
+  if (process.env.FULL) {
+    // FULL=1: only a full rebuild (it also folds every delta into a new version).
+    const t = Date.now();
+    await duck.heavy(() => model.rebuild({ mode: "full", onProgress: () => {} }));
+    console.log(`full rebuild: ${((Date.now() - t) / 1000).toFixed(2)} s`);
+    duck.close();
+    await pg.close();
+    process.exit(0);
+  }
   const small = join(work, "people-small-10000.csv");
   const pv = (await call("rpc/climbos_directory_preview", { path: small })) as { headers: string[] };
   const { job_id } = (await call("rpc/climbos_directory_import_local", { name: "Small", path: small, mapping: guessDirectoryMapping(pv.headers) })) as { job_id: string };
