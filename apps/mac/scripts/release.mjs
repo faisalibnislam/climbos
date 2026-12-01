@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Builds a climbOS for Mac release and publishes it to climbOS's own update feed: Developer ID (team 7K32QQ2FX8),
-// hardened runtime, the designed DMG, notarized and stapled, signed for Sparkle, then the DMG and a new appcast
-// uploaded to the climbos-updates R2 bucket (https://updates.climbos.app, apps/mac/updates/README.md).
+// hardened runtime, the designed DMG, notarized and stapled; the app as a .app.tar.gz signed for Tauri's updater
+// (stage 5) and the DMG signed for Sparkle (the transition: 1.0.x and 1.1.x copies only know Sparkle); then the
+// downloads and both feeds (tauri/latest.json, tauri/beta.json, appcast.xml) uploaded to the climbos-updates R2
+// bucket (https://updates.climbos.app, apps/mac/updates/README.md).
 // A DRY RUN BY DEFAULT: without --publish nothing is uploaded; it prints exactly what --publish would upload.
 //
 //   node apps/mac/scripts/release.mjs                    dry run: build, sign, DMG, appcast, checks; no notarization
@@ -27,8 +29,10 @@
 // addons and other Mach-O files in Resources, the Node sidecar (node.entitlements), Sparkle's XPC services,
 // Autoupdate, Updater.app and framework, then the app (climbOS.entitlements) → checks → DMG (DMG Designer from
 // macloving-release when it's installed locally, else hdiutil) → sign the DMG → notarize + staple → Sparkle EdDSA
-// signature (sign_update --account climbos) → appcast (the live feed's items + this one, newest 10) → with
-// --publish: `wrangler r2 object put` the DMG, check it's served, then the appcast.
+// signature (sign_update --account climbos) → appcast (the live feed's items + this one, newest 10) → the stapled
+// app as climbOS-<version>-<build>-aarch64.app.tar.gz, signed with the Keychain's Tauri updater key
+// (scripts/updater-key.mjs) → tauri/latest.json and tauri/beta.json → with --publish: `wrangler r2 object put` the
+// DMG and the tarball, check both are served, then the appcast and the manifests.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -42,6 +46,8 @@ import { DEVELOPER_ID, TEAM, findIdentity, machOFiles, signApp } from "./signing
 import { FEED_URL, KEEP, dmgKey, nextBuild, renderItem, uploadPlan, writeAppcast } from "./appcast.mjs";
 import { bumpVersion, readVersion, toSemver, writeVersion } from "./version.mjs";
 import { BUDGETS_FILE, overBudget, perfCheck } from "./perf-check.mjs";
+import { checkUpdaterKey, updaterSecrets } from "./updater-key.mjs";
+import { BETA_URL, feedsFor, renderManifest, semverOf, tarballKey, tauriUploadPlan } from "./tauri-feed.mjs";
 
 export { TEAM };
 export const IDENTITY_NAME = `Developer ID Application: Abu Mohammad Faisal (${TEAM})`;
@@ -178,8 +184,9 @@ export function verifyApp(app, { version, build, notarized = false }) {
 const executableOf = (pid) => /^n(.*)$/m.exec(read("lsof", ["-a", "-p", String(pid), "-d", "txt", "-Fn"]).stdout)?.[1] ?? "";
 const alive = (pid) => spawnSync("kill", ["-0", String(pid)]).status === 0;
 
-/** Opens the signed app on a scratch data folder with updates off; checks the shell stays up, and that the engine
- * and the web app's server (the engine's helper, listed in helpers.json) run on the bundled Node. */
+/** Opens the signed app on a scratch data folder with updates off; checks the shell stays up, the background window
+ * opens the database (the engine's local server answers), the engine runs on the bundled Node, and the interface is
+ * the desktop bundle served by the local server (no interface process of its own, stage 5). */
 export async function launchCheck(app, out) {
   const data = mkdtempSync(join(out, "launch-check-"));
   const exe = join(app, "Contents", "MacOS", plist(join(app, "Contents", "Info.plist"), "CFBundleExecutable"));
@@ -187,7 +194,7 @@ export async function launchCheck(app, out) {
   const child = spawn(exe, [], { env: { ...process.env, CLIMBOS_DATA_DIR: data, CLIMBOS_UPDATES: "off", CLIMBOS_NODE: "/nonexistent" }, stdio: ["ignore", "ignore", "pipe"] });
   let log = "";
   child.stderr.on("data", (d) => (log += d));
-  const result = { alive: false, engine: false, web: false, log: "" };
+  const result = { alive: false, engine: false, web: false, interfaceProcesses: 0, log: "" };
   const helpers = () => {
     try {
       return JSON.parse(readFileSync(join(data, "helpers.json"), "utf8"));
@@ -196,25 +203,30 @@ export async function launchCheck(app, out) {
     }
   };
   let engine = null;
-  const deadline = Date.now() + 60_000;
+  const deadline = Date.now() + 90_000;
   while (Date.now() < deadline && child.exitCode === null) {
     await new Promise((r) => setTimeout(r, 1000));
-    engine ??= read("pgrep", ["-f", join(app, "Contents", "Resources", "dist-engine", "main.mjs")]).stdout.trim().split("\n")[0] || null;
+    engine ??= read("pgrep", ["-f", join(app, "Contents", "Resources", "dist-engine")]).stdout.trim().split("\n")[0] || null;
     result.engine = Boolean(engine) && executableOf(engine) === node;
-    result.web = helpers().some((pid) => alive(pid) && executableOf(pid) === node && read("ps", ["-p", String(pid), "-o", "command="]).stdout.includes("next-server"));
+    const base = /local server at (http:\/\/127\.0\.0\.1:\d+)/.exec(log)?.[1];
+    if (base && !result.web) {
+      try {
+        const health = await (await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(5000) })).json();
+        const page = await fetch(`${base}/app`, { redirect: "manual", signal: AbortSignal.timeout(5000) });
+        result.web = health.ui === "vite" && page.status === 200 && Boolean(page.headers.get("content-security-policy"));
+      } catch {
+        result.web = false;
+      }
+    }
     if (result.engine && result.web) {
-      // Still up a few seconds later?
+      // Still up a few seconds later, with no interface server beside the engine?
       await new Promise((r) => setTimeout(r, 5000));
-      result.web = helpers().some((pid) => alive(pid));
+      result.interfaceProcesses = helpers().filter((pid) => alive(pid)).length;
       break;
     }
   }
-  // A new data folder stops at the welcome screen (start or join a team), where the engine doesn't start the web
-  // server yet. Then start the bundled server directly, the way the engine would, and check it answers.
-  if (result.engine && !result.web && child.exitCode === null) result.web = await webServerAnswers(app, node);
   result.alive = child.exitCode === null;
-  // Quit like the app does: the shell, then the engine's process group (on TERM it stops its helpers), then
-  // anything still listed.
+  // Quit like the app does: the shell, then the engine's process group, then anything still listed.
   child.kill("SIGTERM");
   if (engine) spawnSync("kill", ["-TERM", `-${engine}`]);
   await new Promise((r) => setTimeout(r, 3000));
@@ -223,32 +235,6 @@ export async function launchCheck(app, out) {
   result.log = log.split("\n").filter((l) => !l.startsWith("[jobs]")).slice(-15).join("\n");
   rmSync(data, { recursive: true, force: true });
   return result;
-}
-
-/** Starts the app's bundled web server on its bundled Node (as the engine does) and waits up to 60 s for an answer. */
-async function webServerAnswers(app, node) {
-  const res = join(app, "Contents", "Resources");
-  const server = join(res, "dist-web", "apps", "web", "server.js");
-  const port = 40000 + Math.floor(Math.random() * 20000);
-  const web = spawn(node, [server], {
-    cwd: dirname(server),
-    env: { ...process.env, NODE_ENV: "production", PORT: String(port), HOSTNAME: "127.0.0.1", CLIMBOS_LOCAL_SUPABASE_URL: "http://127.0.0.1:9", NEXT_TELEMETRY_DISABLED: "1", NODE_PATH: join(res, "dist-web", "node_modules", ".pnpm", "node_modules") },
-    stdio: "ignore",
-  });
-  try {
-    const deadline = Date.now() + 60_000;
-    while (Date.now() < deadline && web.exitCode === null) {
-      try {
-        await fetch(`http://127.0.0.1:${port}/`, { redirect: "manual", signal: AbortSignal.timeout(5000) });
-        return true;
-      } catch {
-        await new Promise((r) => setTimeout(r, 500));
-      }
-    }
-    return false;
-  } finally {
-    web.kill("SIGTERM");
-  }
 }
 
 /** macloving-release (for DMG Designer): MACLOVING_RELEASE_DIR, else beside this repository's main checkout. */
@@ -339,28 +325,59 @@ function wrangler() {
   return existsSync(local) ? [local, []] : ["npx", ["--yes", "wrangler@4"]];
 }
 
-/** Uploads the DMG, checks updates.climbos.app serves it at the right size, then uploads the appcast. */
+/** The order uploads go in: the downloads (DMG, the Tauri tarball) first, then the feeds that point at them. */
+export function publishOrder(plan) {
+  const isFeed = (p) => p.cacheControl === "no-cache";
+  return { downloads: plan.filter((p) => !isFeed(p)), feeds: plan.filter(isFeed) };
+}
+
+/**
+ * Uploads the DMG and the Tauri tarball, checks updates.climbos.app serves each at the right size, then uploads the
+ * feeds: the Sparkle appcast (for 1.0.x and 1.1.x copies, during the transition) and the Tauri manifests.
+ */
 export async function publish(plan) {
   const [cmd, pre] = wrangler();
-  const [dmg, appcast] = plan;
-  console.log(`Uploading ${dmg.key} (${(statSync(dmg.file).size / 1e6).toFixed(1)} MB)`);
-  run(cmd, [...pre, ...dmg.args]);
-  // Don't point the feed at a DMG Macs can't download: wait until the custom domain serves it whole.
-  const size = statSync(dmg.file).size;
-  let served = null;
-  for (let i = 0; i < 10 && served !== size; i++) {
-    if (i) await new Promise((r) => setTimeout(r, 3000));
-    try {
-      const res = await fetch(`${dmg.url}?release=${Date.now()}`, { method: "HEAD", cache: "no-store" });
-      served = res.ok ? Number(res.headers.get("content-length")) : null;
-    } catch {
-      served = null;
-    }
+  const { downloads, feeds } = publishOrder(plan);
+  for (const d of downloads) {
+    console.log(`Uploading ${d.key} (${(statSync(d.file).size / 1e6).toFixed(1)} MB)`);
+    run(cmd, [...pre, ...d.args]);
   }
-  if (served !== size) throw new Error(`${dmg.url} isn't served at ${size} bytes (got ${served ?? "nothing"}); the appcast was NOT uploaded. Check the custom domain (apps/mac/updates/README.md), then run --publish again (the feed still has the old latest build, so it reuses this number).`);
-  console.log(`  ok  ${dmg.url} serves ${size} bytes`);
-  console.log(`Uploading ${appcast.key}`);
-  run(cmd, [...pre, ...appcast.args]);
+  // Don't point a feed at a file Macs can't download: wait until the custom domain serves each whole.
+  for (const d of downloads) {
+    const size = statSync(d.file).size;
+    let served = null;
+    for (let i = 0; i < 10 && served !== size; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 3000));
+      try {
+        const res = await fetch(`${d.url}?release=${Date.now()}`, { method: "HEAD", cache: "no-store" });
+        served = res.ok ? Number(res.headers.get("content-length")) : null;
+      } catch {
+        served = null;
+      }
+    }
+    if (served !== size) throw new Error(`${d.url} isn't served at ${size} bytes (got ${served ?? "nothing"}); no feed was uploaded. Check the custom domain (apps/mac/updates/README.md), then run --publish again (the feed still has the old latest build, so it reuses this number).`);
+    console.log(`  ok  ${d.url} serves ${size} bytes`);
+  }
+  for (const f of feeds) {
+    console.log(`Uploading ${f.key}`);
+    run(cmd, [...pre, ...f.args]);
+  }
+}
+
+/** The signed app as the Tauri updater's package: <out>/<name>.app.tar.gz with climbOS.app at its root. */
+export function makeTarball(app, file) {
+  rmSync(file, { force: true });
+  // No AppleDouble (._*) files; symlinks inside frameworks stay symlinks.
+  run("tar", ["-czf", file, "-C", dirname(app), basename(app)], { env: { ...process.env, COPYFILE_DISABLE: "1" } });
+  return file;
+}
+
+/** Signs the tarball with the Keychain's Tauri updater key, the version bound in; returns the signature (base64). */
+export function updaterSignature(file, version) {
+  const r = spawnSync("npx", ["tauri", "signer", "sign", "--app-version", semverOf(version), file], { cwd: MAC, env: { ...process.env, ...updaterSecrets() }, encoding: "utf8" });
+  // Never echo the command's output: it could carry the key's comment lines.
+  if (r.status !== 0 || !existsSync(`${file}.sig`)) throw new Error(`tauri signer sign failed (exit ${r.status}).`);
+  return readFileSync(`${file}.sig`, "utf8").trim();
 }
 
 /**
@@ -419,6 +436,9 @@ async function main() {
   );
   const key = checkSparkleKey();
   (opts.release ? blockers : warnings).push(...key.problems);
+  // The Tauri updater (stage 5): an app shipped with the wrong public key could never update again.
+  (opts.release ? blockers : warnings).push(...checkUpdaterKey());
+  const liveBeta = await fetchFeed(BETA_URL);
   for (const w of warnings) console.log(`  warning: ${w}`);
   if (blockers.length) throw new Error(`Not releasable:\n  ${blockers.join("\n  ")}`);
   console.log(`${NAME} ${version} (build ${build}: ${next.source}), signing as ${IDENTITY_NAME}`);
@@ -468,8 +488,9 @@ async function main() {
     const r = await launchCheck(app, out);
     if (!r.alive) problems.push(`the app quit during the launch check:\n${r.log}`);
     if (!r.engine) problems.push("the engine didn't start on the bundled Node");
-    if (!r.web) problems.push(`the web app's server didn't start on the bundled Node:\n${r.log}`);
-    if (r.alive && r.engine && r.web) console.log("  ok  opens; engine and web server run on Contents/MacOS/node (scratch data, updates off)");
+    if (!r.web) problems.push(`the local server didn't serve the desktop bundle (with its Content Security Policy):\n${r.log}`);
+    if (r.interfaceProcesses) problems.push(`${r.interfaceProcesses} interface process(es) beside the engine (the bundle is served by the engine)`);
+    if (r.alive && r.engine && r.web && !r.interfaceProcesses) console.log("  ok  opens; the window owns the database, the engine runs on Contents/MacOS/node and serves the desktop bundle (scratch data, updates off)");
   }
   if (opts.perfCheck) {
     // Launch time and memory against the budgets: idle, then after a round of the main pages. No soak here; run
@@ -498,18 +519,40 @@ async function main() {
     console.log(`  app: ${/source=([^\n]*)/.exec(gate)?.[1] ?? gate.trim()}`);
   } else console.log("\nNot notarized (dry run). Add --notarize to notarize and staple.");
 
-  step("Signing for Sparkle");
+  step("Packaging for the Tauri updater");
+  // The app inside the notarized DMG is notarized too; stapling it lets the tarball's copy open offline.
+  if (notarized) run("xcrun", ["stapler", "staple", "-q", app]);
+  const tarKey = tarballKey(version, build);
+  const tarball = makeTarball(app, join(out, basename(tarKey)));
+  let updaterSig = null;
+  try {
+    updaterSig = updaterSignature(tarball, version);
+    console.log(`Signed ${basename(tarball)} (${(statSync(tarball).size / 1e6).toFixed(1)} MB) with the Keychain's Tauri updater key, version ${semverOf(version)} bound in.`);
+  } catch (e) {
+    if (opts.release) throw e;
+    console.log(`Skipped the updater signature: ${e.message}`);
+  }
+  const notesText = releaseNotes({ file: opts.notes, tagNotes });
+  const manifest = renderManifest({ version, notes: notesText, signature: updaterSig ?? "MISSING", url: `https://updates.climbos.app/${tarKey}` });
+  const feeds = feedsFor({ manifest, liveBeta: liveBeta.feed ?? null });
+  const latestPath = feeds.latest ? join(out, "latest.json") : null;
+  const betaPath = join(out, "beta.json");
+  if (latestPath) writeFileSync(latestPath, `${JSON.stringify(feeds.latest, null, 2)}\n`);
+  writeFileSync(betaPath, `${JSON.stringify(feeds.beta, null, 2)}\n`);
+  console.log(`${latestPath ?? "(beta release: latest.json unchanged)"}\n${betaPath}`);
+
+  step("Signing for Sparkle (the transition: 1.0.x and 1.1.x copies update through the appcast)");
   const signature = sparkleSignature(dmg);
   if (signature) console.log(`EdDSA signature made with the Keychain's "${ACCOUNT}" key.`);
   else console.log(`Skipped: no Sparkle key for "${ACCOUNT}" in the Keychain yet (the owner runs apps/mac/vendor/Sparkle/bin/generate_keys --account ${ACCOUNT}).`);
 
   step(`Writing the appcast (newest ${KEEP} items)`);
-  const notes = releaseNotes({ file: opts.notes, tagNotes });
+  const notes = notesText;
   const item = renderItem({ version, build, signature: signature ?? "MISSING-NO-CLIMBOS-SPARKLE-KEY", length: statSync(dmg).size, notes });
   const appcastPath = join(out, "appcast.xml");
   writeFileSync(appcastPath, writeAppcast({ existing: live.feed ?? null, item }));
   console.log(`${appcastPath}\n${item}`);
-  const plan = uploadPlan({ dmgPath: dmg, dmgFile: file, appcastPath });
+  const plan = [...uploadPlan({ dmgPath: dmg, dmgFile: file, appcastPath }), ...tauriUploadPlan({ tarPath: tarball, tarKey, latestPath, betaPath })];
   const [wcmd, wpre] = wrangler();
   const commands = plan.map((p) => [wcmd, ...wpre, ...p.args].map((a) => (/[\s;]/.test(a) ? JSON.stringify(a) : a)).join(" "));
   writeFileSync(
@@ -525,13 +568,13 @@ async function main() {
   } else {
     step("Upload: NOT sent (dry run). --publish would run, in this order:");
     for (const c of commands) console.log(`  ${c}`);
-    console.log(`  then check ${plan[0].url} is served at ${statSync(dmg).size} bytes before uploading the appcast.`);
+    console.log(`  uploads go in this order: ${publishOrder(plan).downloads.map((d) => d.key).join(", ")} first, checked as served at their sizes, then ${publishOrder(plan).feeds.map((d) => d.key).join(", ")}.`);
   }
 
   const ls = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
   for (const a of [built, app]) spawnSync(ls, ["-u", a], { stdio: "ignore" });
   console.log(`\n\x1b[32m✓ ${NAME} ${version} (${build}): ${notarized ? "signed, notarized and stapled" : "signed, not notarized"}. ${opts.publish ? `Published to ${FEED_URL}.` : "Nothing was uploaded."}\x1b[0m`);
-  console.log(`  app      ${app}\n  dmg      ${dmg}\n  appcast  ${appcastPath}\n  log      ${join(out, "release.json")}`);
+  console.log(`  app      ${app}\n  dmg      ${dmg}\n  appcast  ${appcastPath}\n  tarball  ${tarball}\n  manifest ${latestPath ?? betaPath}\n  log      ${join(out, "release.json")}`);
 }
 
 if (fileURLToPath(import.meta.url) === process.argv[1]) {
