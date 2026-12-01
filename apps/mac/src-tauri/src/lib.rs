@@ -28,6 +28,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, Url};
 
 mod alerts;
 mod background;
+mod datalock;
 mod mdns;
 /// Local AI models for enrichment (stage 2b); public for the models CLI (src/bin/climbos-models.rs).
 pub mod models;
@@ -473,6 +474,29 @@ pub fn run() {
                 Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
                 _ => app.path().app_data_dir().ok(),
             };
+            // One climbOS per data folder (datalock.rs): before anything opens the database. A second copy says
+            // which app has the folder open and quits without starting an engine.
+            if let Some(data) = &data {
+                match datalock::hold(data) {
+                    Ok(()) => {}
+                    Err(datalock::LockError::Held(holder)) => {
+                        use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+                        eprintln!("Data folder {} is in use by another climbOS ({holder:?})", data.display());
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.hide();
+                        }
+                        let handle = app.handle().clone();
+                        app.dialog()
+                            .message(datalock::message(&holder))
+                            .title("climbOS is already open")
+                            .kind(MessageDialogKind::Warning)
+                            .show(move |_| handle.exit(0));
+                        return Ok(());
+                    }
+                    // A lock that can't be taken at all (permissions, disk): say so, but don't stop climbOS opening.
+                    Err(datalock::LockError::Io(e)) => eprintln!("Data folder lock: {e}"),
+                }
+            }
             if let Some(data) = data {
                 if let Err(e) = background::install(app.handle(), data) {
                     eprintln!("{e}");
