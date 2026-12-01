@@ -12,7 +12,7 @@ afterEach(() => {
   vi.resetModules();
 });
 
-const load = async (env: Record<string, string>) => {
+const load = async (env: { NEXT_PUBLIC_CLIMBOS_LOCAL?: string; NEXT_PUBLIC_CLIMBOS_DESKTOP?: string }) => {
   vi.resetModules();
   vi.stubEnv("NEXT_PUBLIC_CLIMBOS_LOCAL", env.NEXT_PUBLIC_CLIMBOS_LOCAL ?? "");
   vi.stubEnv("NEXT_PUBLIC_CLIMBOS_DESKTOP", env.NEXT_PUBLIC_CLIMBOS_DESKTOP ?? "");
