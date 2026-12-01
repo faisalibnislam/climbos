@@ -37,6 +37,11 @@ export function nameFromAddress(address: string): string | null {
 import { checkEmail, type EmailCheck, type MxRecord, type MxResolver } from "./verify";
 import { EXTRA_GUESSES, betterFinding, findPersonEmail, type EmailFinding, type StepLog } from "./waterfall";
 import { enrichFromWebsite, type StackDetector } from "./website";
+import { siteInfoFromFacts, type SiteInfo, type SourcesOutcome } from "./company-sources";
+import { mergeDnsTech } from "./dns-tools";
+import { mergeGithubTech } from "./github-org";
+import { describeArchive, type ArchivedSite } from "./commoncrawl";
+import { checkPhone, checkPhones, describePhoneCheck, phoneRegion, type PhoneType } from "./phones";
 
 export type FoundPerson = {
   name: string;
@@ -60,6 +65,8 @@ export type FoundPerson = {
   appointedOn?: string | null;
   email: EmailFinding | null;
   phone: string | null;
+  /** The phone check (phones.ts) for a phone found for them: its display form and type, or invalid (kept, never shown as checked). */
+  phoneCheck?: { valid: true; display: string; type: PhoneType | null } | { valid: false; reason: string };
   /** The waterfall for this person's email. */
   log: StepLog[];
   costCredits: number;
@@ -82,6 +89,8 @@ export type CompanyEnrichment = {
   registry?: RegistryOutcome;
   /** No website could be found: only what needs none (registries, known people) was enriched. */
   websiteNotFound?: boolean;
+  /** The free public sources (DNS records, feeds, the Wayback Machine, crt.sh, government awards, GitHub, Hacker News): their signals and state for next time. */
+  sources?: SourcesOutcome;
 };
 
 export type EnrichCompanyDeps = {
@@ -131,6 +140,12 @@ export type EnrichCompanyDeps = {
    * couldn't, and add facts.model. Returns its steps for the log. Off when not given.
    */
   refineFacts?: (facts: WebsiteFacts, company: { name: string | null; website: string; domain?: string | null; country?: string | null }) => Promise<StepLog[]>;
+  /** Check every phone found (libphonenumber, local): valid ones formatted, invalid ones dropped. Default on. */
+  checkPhones?: boolean;
+  /** The free public sources (company-sources.ts runCompanySources), run alongside the people search; off when not given. */
+  sources?: (site: SiteInfo) => Promise<SourcesOutcome>;
+  /** Common Crawl's copy of the site (commoncrawl.ts readArchivedSite), for when the live site can't be read; off when not given. */
+  archive?: (website: string, reason: "down" | "blocked") => Promise<ArchivedSite | null>;
   now?: () => number;
 };
 
@@ -204,6 +219,20 @@ export async function enrichCompanyPeople(
     log.push({ source: "website", ok: false, fields: [], confidence: null, costCredits: 0, ms: now() - t0, error: e instanceof Error ? e.message.slice(0, 300) : "Couldn't read the website" });
     return { facts: null, pattern: null, companyEmail: null, people: [], log, costCredits: 0 };
   }
+  // The live site is down or turns bots away: Common Crawl's copy of it, when there is one.
+  if (facts.unreachable && deps.archive) {
+    progress({ stage: "Reading an archived copy of their website", detail: "Common Crawl", percent: 20 });
+    const ta = now();
+    try {
+      const archived = await deps.archive(company.website, facts.unreachable);
+      if (archived) {
+        facts = archived.facts;
+        log.push({ source: "commoncrawl", ok: true, fields: [...(facts.emails.length ? ["email"] : []), ...(facts.phones.length ? ["phone"] : []), ...(facts.people.length ? ["people"] : []), ...(facts.tech.length ? ["tech"] : [])], confidence: 0.7, costCredits: 0, ms: now() - ta, note: describeArchive(archived.archive) });
+      } else log.push({ source: "commoncrawl", ok: true, fields: [], confidence: null, costCredits: 0, ms: now() - ta, note: "Common Crawl has no copy of the site in its last three crawls." });
+    } catch (e) {
+      log.push({ source: "commoncrawl", ok: false, fields: [], confidence: null, costCredits: 0, ms: now() - ta, error: e instanceof Error ? e.message.slice(0, 300) : "Common Crawl didn't answer." });
+    }
+  }
 
   if (deps.refineFacts) {
     const t1 = now();
@@ -217,6 +246,24 @@ export async function enrichCompanyPeople(
   delete facts.pages;
 
   const domain = hostOf(company.domain || new URL(facts.url).hostname);
+  // Phones, checked locally with the company's country as the default region.
+  const region = phoneRegion(company.country, domain);
+  if (deps.checkPhones !== false && facts.phones.length) {
+    const checked = checkPhones(facts.phones.map((p) => p.number), region);
+    const where = new Map(facts.phones.map((p) => [p.number, p.foundOn]));
+    facts.phones = checked.valid.map((p) => ({ number: p.e164, foundOn: where.get(p.raw) ?? facts!.url, display: p.display, type: p.type, country: p.country }));
+    log.push({
+      source: "phones",
+      ok: checked.valid.length > 0,
+      fields: checked.valid.length ? ["phone"] : [],
+      confidence: checked.valid.length ? 0.95 : null,
+      costCredits: 0,
+      ms: 0,
+      note: `${describePhoneCheck(checked)}${checked.invalid.length ? ` Dropped: ${checked.invalid.slice(0, 3).map((x) => `${x.raw} (${x.reason})`).join(", ")}.` : ""}${region ? "" : " No country known, so only numbers with a country code count."}`.slice(0, 900),
+    });
+  }
+  // The free public sources run alongside everything below; they're read at the end.
+  const sourcesRun = deps.sources ? deps.sources(siteInfoFromFacts(facts, domain, { name: company.name, country: company.country ?? null })).catch(() => undefined) : Promise.resolve(undefined);
   const atDomain = (e: string) => e.toLowerCase().endsWith(`@${domain}`);
   const personal = facts.emails.filter((e) => e.kind === "personal" && atDomain(e.address)).map((e) => e.address);
   const byName = matchEmailToPerson(facts.people, personal);
@@ -414,6 +461,27 @@ export async function enrichCompanyPeople(
     spent += paid;
     budget -= paid;
   }
+  // People's phones (paid lookups): kept in E.164 when valid, kept but flagged when not.
+  if (deps.checkPhones !== false) {
+    for (const p of people) {
+      if (!p.phone) continue;
+      const v = checkPhone(p.phone, region);
+      if (v.valid) {
+        p.phone = v.e164;
+        p.phoneCheck = { valid: true, display: v.display, type: v.type };
+      } else p.phoneCheck = { valid: false, reason: v.reason };
+    }
+  }
+  let sources: SourcesOutcome | undefined;
+  if (deps.sources) {
+    progress({ stage: "Checking public records", detail: "DNS, feeds, web archive, certificate logs, government awards, GitHub and Hacker News", percent: 96 });
+    sources = await sourcesRun;
+    if (sources) {
+      log.push(...sources.log);
+      if (sources.dnsTools) facts.tech = mergeDnsTech(facts.tech, sources.dnsTools);
+      if (sources.githubTech) facts.tech = mergeGithubTech(facts.tech, sources.githubTech);
+    }
+  }
   return {
     facts,
     pattern,
@@ -424,6 +492,7 @@ export async function enrichCompanyPeople(
     searches,
     ...(hiring !== undefined ? { hiring } : {}),
     ...(registry ? { registry } : {}),
+    ...(sources ? { sources } : {}),
   };
 }
 

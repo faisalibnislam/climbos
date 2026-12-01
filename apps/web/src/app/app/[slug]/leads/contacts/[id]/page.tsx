@@ -92,7 +92,7 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
                     </span>
                   ) : null,
                 },
-                { label: "Phone", value: p.phone },
+                { label: "Phone", value: p.phone ? <PhoneValue phone={p.phone} check={(p.enrichment as Record<string, PhoneCheck> | null)?.phone ?? null} /> : null },
                 {
                   label: "LinkedIn",
                   value: p.linkedin_url ? (
@@ -119,5 +119,19 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
         </div>
       </PageBody>
     </>
+  );
+}
+
+type PhoneCheck = { display?: string; phone_type?: string | null; valid?: boolean };
+const PHONE_TYPE: Record<string, string> = { mobile: "Mobile", fixed_line: "Landline", fixed_line_or_mobile: "Landline or mobile", toll_free: "Toll-free", voip: "Internet phone" };
+
+/** The phone as checked (display form and line type), or marked when it failed the check. */
+function PhoneValue({ phone, check }: { phone: string; check: PhoneCheck | null }) {
+  const note = check?.valid === false ? "Didn't pass the phone check" : check?.phone_type ? (PHONE_TYPE[check.phone_type] ?? null) : null;
+  return (
+    <span className="flex flex-col">
+      <span>{check?.display ?? phone}</span>
+      {note ? <span className="text-meta text-fg-2">{note}</span> : null}
+    </span>
   );
 }

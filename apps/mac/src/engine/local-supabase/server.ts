@@ -2,21 +2,23 @@ import { randomBytes } from "node:crypto";
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { sessionCookie, type LocalAuth, type LocalUser } from "./auth";
+import { createGateway, type Gateway } from "./gateway";
 import type { Claims, LocalPg, Role } from "./pg";
-import { handleRest, pgError, RestError, type RpcOverrides } from "./rest";
+import { RestError, type RpcOverrides } from "./rest";
 import type { SchemaCache } from "./schema";
-import type { LocalStorage } from "./storage";
+import type { ObjectStore } from "./storage-core";
 
 // One HTTP server on 127.0.0.1 (a random port) that is the web app's whole
 // world on this computer: /rest/v1, /auth/v1 and /storage/v1 stand in for
-// Supabase, and every other path goes to the web app's own Next.js server.
+// Supabase (answered by gateway.ts, which the background window also runs
+// in-process), and every other path goes to the web app's own Next.js server.
 // The window opens /__climbos/launch with a one-time token, which signs the
 // local user in with a session cookie.
 
 export type LocalServerDeps = {
   pg: LocalPg;
   auth: LocalAuth;
-  storage: LocalStorage;
+  storage: ObjectStore;
   schema: () => SchemaCache;
   publishableKey: string;
   secretKey: string;
@@ -31,6 +33,8 @@ export type LocalServerDeps = {
   localApi?: (method: string, path: string, body: unknown, caller: { role: Role; claims: Claims }) => Promise<{ status: number; body: unknown }>;
   /** RPCs the engine answers itself (the Directory's Parquet search, the local file chooser). */
   rpcOverrides?: RpcOverrides;
+  /** Answers /rest/v1, /auth/v1 and /storage/v1 elsewhere (the background window, CLIMBOS_RUNTIME=window); null means answer here. */
+  supabase?: (request: Request) => Promise<Response | null>;
 };
 
 export type LocalServer = { port: number; baseUrl: string; newLaunchToken(): string; close(): Promise<void> };
@@ -60,17 +64,24 @@ export async function startLocalServer(deps: LocalServerDeps): Promise<LocalServ
   const launchTokens = new Set<string>();
   let baseUrl = "";
 
+  const gateway: Gateway = createGateway({
+    pg: deps.pg,
+    auth: deps.auth,
+    storage: deps.storage,
+    schema: deps.schema,
+    publishableKey: deps.publishableKey,
+    secretKey: deps.secretKey,
+    sessionAllowed: deps.sessionAllowed,
+    rpcOverrides: deps.rpcOverrides,
+    log: (line) => process.stderr.write(`${line}\n`),
+  });
+
   async function who(req: IncomingMessage): Promise<{ role: Role; claims: Claims }> {
-    const apikey = String(req.headers["apikey"] ?? "");
-    let bearer = String(req.headers["authorization"] ?? "").replace(/^Bearer\s+/i, "");
+    const headers = new Headers();
+    for (const [k, v] of Object.entries(req.headers)) if (v !== undefined) headers.set(k, Array.isArray(v) ? v.join(",") : v);
     // The web UI's own fetches to /__climbos/ carry the session cookie instead of a header.
-    if (!bearer && req.url?.startsWith("/__climbos/")) bearer = sessionFromCookie(String(req.headers.cookie ?? "")) ?? "";
-    if (bearer && bearer !== deps.publishableKey && bearer !== deps.secretKey) {
-      const claims = await deps.auth.verify(bearer);
-      if (claims?.sub && (deps.sessionAllowed?.(claims.sub) ?? true)) return { role: "authenticated", claims };
-    }
-    if (apikey === deps.secretKey || bearer === deps.secretKey) return { role: "service_role", claims: { role: "service_role" } };
-    return { role: "anon", claims: { role: "anon" } };
+    const fallback = req.url?.startsWith("/__climbos/") ? sessionFromCookie(String(req.headers.cookie ?? "")) : null;
+    return gateway.who(headers, fallback);
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -112,38 +123,17 @@ export async function startLocalServer(deps: LocalServerDeps): Promise<LocalServ
       return;
     }
 
-    if (path.startsWith("/rest/v1/")) {
-      const caller = await who(req);
-      const headers: Record<string, string | undefined> = {};
-      for (const [k, v] of Object.entries(req.headers)) headers[k] = Array.isArray(v) ? v.join(",") : v;
-      try {
-        const out = await handleRest(deps.pg, deps.schema, {
-          method,
-          path: decodeURIComponent(path.slice("/rest/v1/".length)),
-          query: url.searchParams,
-          headers,
-          body: method === "GET" || method === "HEAD" ? undefined : parseJson(await readBody(req)),
-          role: caller.role,
-          claims: caller.claims,
-        }, deps.rpcOverrides);
-        if (out.status === 204 || method === "HEAD") {
-          res.writeHead(out.status, out.headers);
-          res.end();
-        } else json(res, out.status, out.body, out.headers);
-      } catch (e) {
-        const err = e instanceof RestError ? e : pgError(e, caller.role);
-        // Gaps in the local stand-in show up here (expected "no row" answers aside).
-        if (err.code !== "PGRST116") process.stderr.write(`[local-supabase] ${method} ${path}${url.search} -> ${err.status} ${err.code} ${err.message}\n`);
-        json(res, err.status, err.body());
-      }
-      return;
-    }
-
-    if (path.startsWith("/auth/v1/")) return handleAuth(req, res, url, method);
-    if (path.startsWith("/storage/v1/")) return handleStorage(req, res, url, method);
-    if (path.startsWith("/realtime/v1/")) {
-      // Live updates aren't served locally yet; screens fall back to refreshing.
-      json(res, 404, { message: "Realtime isn't available in the Mac app yet" });
+    if (path.startsWith("/rest/v1/") || path.startsWith("/auth/v1/") || path.startsWith("/storage/v1/") || path.startsWith("/realtime/v1/")) {
+      const headers = new Headers();
+      for (const [k, v] of Object.entries(req.headers)) if (v !== undefined) headers.set(k, Array.isArray(v) ? v.join(",") : v);
+      const body = method === "GET" || method === "HEAD" ? undefined : await readBody(req);
+      const request = new Request(url, { method, headers, ...(body?.length ? { body: new Uint8Array(body) } : {}) });
+      const out = (deps.supabase ? await deps.supabase(request.clone()) : null) ?? (await gateway.handle(request));
+      const outHeaders: Record<string, string> = {};
+      out.headers.forEach((v, k) => (outHeaders[k] = v));
+      const data = out.body ? Buffer.from(await out.arrayBuffer()) : null;
+      res.writeHead(out.status, outHeaders);
+      res.end(method === "HEAD" ? undefined : (data ?? undefined));
       return;
     }
 
@@ -154,121 +144,6 @@ export async function startLocalServer(deps: LocalServerDeps): Promise<LocalServ
       return;
     }
     proxy(req, res, port, baseUrl);
-  }
-
-  async function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL, method: string) {
-    const sub = url.pathname.slice("/auth/v1/".length);
-    if (sub === ".well-known/jwks.json") return json(res, 200, deps.auth.jwks());
-    if (sub === "settings") return json(res, 200, { external: {}, disable_signup: true, mailer_autoconfirm: true });
-    if (sub === "user" && method === "GET") {
-      const caller = await who(req);
-      const user = caller.claims.sub ? await deps.auth.userRecord(caller.claims.sub) : null;
-      return user ? json(res, 200, user) : json(res, 401, { code: 401, error_code: "bad_jwt", msg: "Invalid or expired session" });
-    }
-    if (sub === "token" && method === "POST") {
-      const body = parseJson(await readBody(req)) as { refresh_token?: string } | undefined;
-      if (url.searchParams.get("grant_type") === "refresh_token" && body?.refresh_token) {
-        const s = await deps.auth.refresh(body.refresh_token);
-        if (s) return json(res, 200, s);
-      }
-      return json(res, 400, { code: 400, error_code: "refresh_token_not_found", msg: "Invalid Refresh Token" });
-    }
-    if (sub === "logout") {
-      const caller = await who(req);
-      if (caller.claims.sub) await deps.auth.signOut(caller.claims.sub);
-      return json(res, 204, undefined);
-    }
-    if (sub === "authorize") {
-      // Google sign-in isn't used locally: the window signs people in on launch.
-      res.writeHead(302, { location: "/app" });
-      res.end();
-      return;
-    }
-    const admin = /^admin\/users\/([0-9a-f-]{36})$/.exec(sub);
-    if (admin && method === "DELETE") {
-      const caller = await who(req);
-      if (caller.role !== "service_role") return json(res, 403, { msg: "Not allowed" });
-      await deps.pg.db.query("delete from auth.users where id = $1", [admin[1]]);
-      return json(res, 200, {});
-    }
-    return json(res, 404, { code: 404, msg: `Not available in the Mac app: /auth/v1/${sub}` });
-  }
-
-  async function handleStorage(req: IncomingMessage, res: ServerResponse, url: URL, method: string) {
-    const rest = decodeURIComponent(url.pathname.slice("/storage/v1/object/".length));
-    const caller = await who(req);
-    const signedIn = caller.role !== "anon";
-    const split = (s: string) => {
-      const i = s.indexOf("/");
-      return i < 0 ? [s, ""] : [s.slice(0, i), s.slice(i + 1)];
-    };
-    try {
-      if (rest.startsWith("list/") && method === "POST") {
-        if (!signedIn) return json(res, 401, { message: "Sign in first" });
-        const body = (parseJson(await readBody(req)) ?? {}) as { prefix?: string; limit?: number; offset?: number };
-        const items = deps.storage.list(rest.slice(5), body.prefix ?? "");
-        return json(res, 200, items.slice(body.offset ?? 0, (body.offset ?? 0) + (body.limit ?? 100)));
-      }
-      if (rest.startsWith("upload/sign/")) {
-        const [bucket, path] = split(rest.slice("upload/sign/".length));
-        if (method === "POST") {
-          if (!signedIn) return json(res, 401, { message: "Sign in first" });
-          const token = deps.storage.sign(bucket!, path!, 7200, "upload");
-          return json(res, 200, { url: `/object/upload/sign/${bucket}/${path}?token=${token}`, token });
-        }
-        if (method === "PUT" || method === "POST") {
-          if (!deps.storage.checkSigned(bucket!, path!, url.searchParams.get("token") ?? "", "upload")) return json(res, 400, { message: "Invalid or expired upload link" });
-          const out = deps.storage.put(bucket!, path!, await readBody(req), String(req.headers["content-type"] ?? "application/octet-stream"), true);
-          return json(res, 200, { Key: out.Key });
-        }
-      }
-      if (rest.startsWith("sign/")) {
-        const target = rest.slice(5);
-        if (method === "GET") {
-          const [bucket, path] = split(target);
-          if (!deps.storage.checkSigned(bucket!, path!, url.searchParams.get("token") ?? "", "read")) return json(res, 400, { message: "Invalid or expired link" });
-          return sendFile(res, deps.storage.get(bucket!, path!));
-        }
-        if (!signedIn) return json(res, 401, { message: "Sign in first" });
-        const body = (parseJson(await readBody(req)) ?? {}) as { expiresIn?: number; paths?: string[] };
-        const expires = body.expiresIn ?? 3600;
-        if (body.paths) {
-          return json(
-            res,
-            200,
-            body.paths.map((p) => ({ error: null, path: p, signedURL: `/object/sign/${target}/${p}?token=${deps.storage.sign(target, p, expires, "read")}` })),
-          );
-        }
-        const [bucket, path] = split(target);
-        return json(res, 200, { signedURL: `/object/sign/${bucket}/${path}?token=${deps.storage.sign(bucket!, path!, expires, "read")}` });
-      }
-      if (rest.startsWith("public/") && method === "GET") {
-        const [bucket, path] = split(rest.slice(7));
-        const pub = await deps.pg.db.query<{ public: boolean }>("select public from storage.buckets where id = $1", [bucket]);
-        if (!pub.rows[0]?.public) return json(res, 404, { message: "Not found" });
-        return sendFile(res, deps.storage.get(bucket!, path!));
-      }
-      if (rest.startsWith("authenticated/") && method === "GET") {
-        if (!signedIn) return json(res, 401, { message: "Sign in first" });
-        const [bucket, path] = split(rest.slice("authenticated/".length));
-        return sendFile(res, deps.storage.get(bucket!, path!));
-      }
-      if (!signedIn) return json(res, 401, { message: "Sign in first" });
-      const [bucket, path] = split(rest);
-      if (method === "DELETE") {
-        const body = (parseJson(await readBody(req)) ?? {}) as { prefixes?: string[] };
-        return json(res, 200, deps.storage.remove(bucket!, body.prefixes ?? []));
-      }
-      if (method === "POST" || method === "PUT") {
-        const out = deps.storage.put(bucket!, path!, await readBody(req), String(req.headers["content-type"] ?? "application/octet-stream"), method === "PUT" || req.headers["x-upsert"] === "true");
-        return json(res, 200, { Key: out.Key, Id: out.Key });
-      }
-      if (method === "GET") return sendFile(res, deps.storage.get(bucket!, path!));
-      return json(res, 405, { message: "Not supported" });
-    } catch (e) {
-      const status = (e as { status?: number }).status ?? 400;
-      return json(res, status, { statusCode: String(status), error: "Error", message: (e as Error).message });
-    }
   }
 
   const server = createServer((req, res) => {
@@ -307,12 +182,6 @@ function sessionFromCookie(header: string): string | null {
   } catch {
     return null;
   }
-}
-
-function sendFile(res: ServerResponse, file: { data: Buffer; contentType: string } | null) {
-  if (!file) return json(res, 404, { statusCode: "404", error: "not_found", message: "Object not found" });
-  res.writeHead(200, { "content-type": file.contentType, "content-length": String(file.data.length), "cache-control": "private, max-age=60" });
-  res.end(file.data);
 }
 
 function proxy(req: IncomingMessage, res: ServerResponse, port: number, baseUrl: string) {

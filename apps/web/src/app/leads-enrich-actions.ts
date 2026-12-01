@@ -13,6 +13,7 @@ import type { JobFormState } from "@/lib/use-job-form";
 import { userMessage } from "@/lib/db-errors";
 import { IMPORT_ATTESTATION, type LeadImportResult } from "@/lib/lead-import";
 import { readCompanyFilters, sqlFilter } from "@/lib/leads-filters";
+import { activePlatformProviders } from "@/lib/platform-cache";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The worker's bulk_enrich takes this many per job (apps/worker/src/tasks/bulk-enrich.ts). */
@@ -209,6 +210,14 @@ export async function markSignalsSeen(fd: FormData): Promise<void> {
 }
 
 // ---------- settings ----------
+
+/**
+ * Whether paid contact lookups can run: the platform has an active BetterContact
+ * key (only whether, never the key). Lead settings shows the paid options when it does.
+ */
+export async function paidLookupsAvailable(): Promise<boolean> {
+  return (await activePlatformProviders()).includes("bettercontact");
+}
 
 const listField = (fd: FormData, name: string) =>
   String(fd.get(name) ?? "")

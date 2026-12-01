@@ -1,0 +1,61 @@
+import { PGlite } from "@electric-sql/pglite";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
+import { MemfsFrontendFS } from "@electric-sql/pglite/memfs-frontend";
+import { prepareLocalPg, type LocalPg } from "../engine/local-supabase/pg-core";
+import type { LaunchProgress } from "../engine/protocol";
+import { ShellFilesBackend } from "./pg-files";
+import { shell } from "./shell";
+
+// The workspace database in the background window: PGlite on its in-memory
+// filesystem, saved to `<data>/pg` by the shell after every query (pg-files.ts),
+// with the bundled migrations. These are the Node engine's own files, so an
+// existing Mac's database opens as it is. The first time the window opens a
+// database the Node engine made, it copies `<data>/pg` to
+// `<data>/pg-backups/before-window-<time>` first (with progress), and records
+// that in window-runtime.json.
+
+export type WindowDb = { pg: LocalPg; backend: ShellFilesBackend; adoptedFrom: string | null };
+
+type RuntimeFile = { adoptedAt?: string; backup?: string };
+
+export async function openWindowDb(setLaunch: (p: LaunchProgress) => void): Promise<WindowDb> {
+  const state = JSON.parse((await shell.readFile("window-runtime.json")) ?? "{}") as RuntimeFile;
+  let adoptedFrom: string | null = null;
+  if (!state.adoptedAt) {
+    // A database the Node engine made: back it up before the window writes to it.
+    const backup = `pg-backups/before-window-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+    setLaunch({ step: "opening_workspace", detail: "Backing up your database before the update" });
+    const off = await shell.on<{ done: number; total: number }>("climbos://backup", (p) =>
+      setLaunch({ step: "opening_workspace", detail: `Backing up your database · ${Math.round(p.done / 1e6)} of ${Math.round(p.total / 1e6)} MB`, done: p.done, total: p.total }),
+    );
+    try {
+      const copied = await shell.pgBackup("pg", backup);
+      adoptedFrom = backup;
+      console.log(`[db] backed up ${copied.files} files (${copied.bytes} bytes) to ${backup}`);
+    } catch (e) {
+      // No database yet (a new Mac): nothing to back up.
+      if (!/No such file|not found|cannot find/i.test(String(e))) throw new Error(`Couldn't back up your database, so climbOS didn't open it: ${String(e)}`);
+    } finally {
+      off();
+    }
+    await shell.writeFile("window-runtime.json", JSON.stringify({ ...state, adoptedAt: new Date().toISOString(), ...(adoptedFrom ? { backup: adoptedFrom } : {}) } satisfies RuntimeFile));
+  }
+
+  setLaunch({ step: "opening_workspace", detail: "Opening your database" });
+  const backend = new ShellFilesBackend({ load: shell.pgLoad, apply: shell.pgApply }, "pg");
+  backend.onLoad = (bytes) => setLaunch({ step: "opening_workspace", detail: `Opening your database · ${Math.round(bytes / 1e6)} MB` });
+  const db = await PGlite.create({ fs: new MemfsFrontendFS(backend), extensions: { pg_trgm } });
+  const migrations = await shell.migrations();
+  const sql = new Map(migrations.map((m) => [m.name, m.sql]));
+  const pg = await prepareLocalPg(db, [...sql.keys()], (n) => sql.get(n)!, (done, total, name) => {
+    if (total > 0) setLaunch({ step: "updating_database", detail: name ? `Updating your database · ${name.replace(/\.sql$/, "")}` : "Database up to date", done, total });
+  });
+  await db.exec(`
+    create table if not exists climbos_local.settings (key text primary key, value text not null);
+    create table if not exists climbos_local.outbox (
+      id bigserial primary key, idempotency_key text not null unique, kind text not null, payload jsonb not null,
+      created_at timestamptz not null default now(), attempts int not null default 0, rejected_reason text
+    );
+  `);
+  return { pg, backend, adoptedFrom };
+}

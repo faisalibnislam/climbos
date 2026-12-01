@@ -14,6 +14,27 @@
 //                    GDELT. With DataForSEO as the provider the week's news
 //                    searches are queued first in its cheaper Standard queue.
 //
+//   dns              tools in the domain's SPF, verification TXT and MX
+//                    records (free; a change is a tool_change signal, and
+//                    companies.tech keeps the DNS tools current)
+//   feeds            new posts on their own blog or press feed
+//   wayback          the Wayback Machine's history of their team, about,
+//                    careers and pricing pages (and team page growth)
+//   crtsh            new subdomains in certificate logs (crt.sh). crt.sh is
+//                    often slow or answers 502: a company it fails for is
+//                    backed off on its own (skipped for 2, 4, then 8 weeks
+//                    after repeated failures) and the run carries on; only
+//                    CRTSH_DOWN_AFTER failures in a row stop it for the run.
+//   gov_contracts    government contracts and grants won (USAspending.gov for
+//                    US companies, Contracts Finder for UK ones): budget signals
+//   github           their public GitHub (linked from their site): new
+//                    repositories, activity jumps, languages into tech
+//   hackernews       Show HN and Launch HN posts and "Who is hiring?" posts
+//                    These seven (plan stage 2c) run when the worker sets them up
+//                    (intentWatchDepsFromEnv) and their platform switch is on;
+//                    enrichment writes the same check rows, so a company
+//                    enriched this week isn't asked again.
+//
 // Each detector looks at a company at most once a week
 // (company_intent_checks), at most INTENT_PER_WORKSPACE companies per
 // workspace and INTENT_PER_RUN per detector per run, the least recently
@@ -42,6 +63,18 @@ import {
   type RegisterCompany,
   type SignalDraft,
   type NewsClass,
+  CRTSH_GAP_MS,
+  GITHUB_GAP_MS,
+  GOV_GAP_MS,
+  HN_GAP_MS,
+  readSitePages,
+  SOURCE_RUNNERS,
+  WAYBACK_GAP_MS,
+  type DnsTool,
+  type Tech,
+  type SiteInfo,
+  type SourceDeps,
+  type SourceFlags,
 } from "@climbos/leads";
 import type { Database } from "../db";
 import { insertSignals, loadIntentContext, markChecked, type IntentContext } from "../intent";
@@ -49,14 +82,28 @@ import { stopping, type JobContext } from "./context";
 import { loadSearchKeys } from "../platform-keys";
 import { dbSearchCache, dbSearchMeter, searchesLeft } from "../search";
 import { loadCompaniesHouseKey } from "./enrich-company";
+import { loadSourceFlags, saveDnsTech, saveGithubTech, workerSourceCache } from "../sources";
 
 export const INTENT_PER_WORKSPACE = 100;
 export const INTENT_PER_RUN = 400;
 export const INTENT_STALE = "6 days";
 export const INTENT_TIME_BUDGET_MS = 40 * 60_000;
 
-export type IntentDetector = "sec" | "companies_house" | "npi" | "news";
-export const DETECTORS: readonly IntentDetector[] = ["sec", "companies_house", "npi", "news"];
+type SourceDetector = "dns" | "feeds" | "wayback" | "crtsh" | "gov_contracts" | "github" | "hackernews";
+export type IntentDetector = "sec" | "companies_house" | "npi" | "news" | SourceDetector;
+export const DETECTORS: readonly IntentDetector[] = ["sec", "companies_house", "npi", "news", "dns", "feeds", "wayback", "crtsh", "gov_contracts", "github", "hackernews"];
+/** The free public sources among the detectors (plan stage 2c). */
+const SOURCE_DETECTORS = new Set<IntentDetector>(["dns", "feeds", "wayback", "crtsh", "gov_contracts", "github", "hackernews"]);
+
+/** Detectors whose failures are about one company (a slow or failing answer for that domain), backed off per company. */
+const PER_COMPANY_BACKOFF = new Set<IntentDetector>(["crtsh"]);
+/** This many failures in a row means the service itself is down: the detector stops for the run. */
+export const CRTSH_DOWN_AFTER = 5;
+/** Weeks a company is skipped after its nth failure in a row (1: tried again next week as usual). */
+export const backoffWeeks = (failures: number) => (failures <= 1 ? 0 : Math.min(8, 2 ** (failures - 1)));
+const TRANSIENT = /is busy|took too long|having trouble|didn't answer|isn't JSON|overloaded|fetch failed|ECONNRESET|socket/i;
+
+type DetectResult = { signals: SignalDraft[]; state?: Record<string, unknown>; dnsTools?: DnsTool[]; githubTech?: Tech[] };
 
 export type IntentTarget = {
   workspace_id: string;
@@ -69,7 +116,7 @@ export type IntentTarget = {
   postcode: string | null;
   country: string | null;
   category: string | null;
-  facts: { registry_ids?: { value?: Record<string, string> }; country?: { value?: string } } | null;
+  facts: { registry_ids?: { value?: Record<string, string> }; country?: { value?: string }; legal_name?: { value?: string } } | null;
   state: Record<string, unknown>;
   known_cities: string[];
 };
@@ -89,7 +136,9 @@ export type IntentWatchDeps = {
   /** The Mac app's local model for headlines the rules can't place (stage 2b signals switch). */
   classifyHeadlines?: (titles: string[]) => Promise<(NewsClass | "hiring" | null)[]>;
   /** Detector overrides for tests. */
-  detect?: Partial<Record<IntentDetector, (t: IntentTarget, ctx: { pace: () => Promise<void> }) => Promise<{ signals: SignalDraft[]; state?: Record<string, unknown> }>>>;
+  detect?: Partial<Record<IntentDetector, (t: IntentTarget, ctx: { pace: () => Promise<void> }) => Promise<DetectResult>>>;
+  /** The free public sources (dns, feeds, wayback, crtsh, gov_contracts, github, hackernews): set up by intentWatchDepsFromEnv; without it they don't run. */
+  sources?: Omit<SourceDeps, "cache" | "pace"> & { flags?: () => Promise<SourceFlags>; site?: (website: string) => Promise<SiteInfo> };
   perWorkspace?: number;
   perRun?: number;
   timeBudgetMs?: number;
@@ -99,7 +148,19 @@ export type IntentWatchDeps = {
   gaps?: Partial<Record<IntentDetector, number>>;
 };
 
-const GAPS: Record<IntentDetector, number> = { sec: 150, companies_house: 600, npi: 1_000, news: GDELT_GAP_MS };
+const GAPS: Record<IntentDetector, number> = {
+  sec: 150,
+  companies_house: 600,
+  npi: 1_000,
+  news: GDELT_GAP_MS,
+  dns: 50,
+  feeds: 1_000,
+  wayback: WAYBACK_GAP_MS,
+  crtsh: CRTSH_GAP_MS,
+  gov_contracts: GOV_GAP_MS,
+  github: GITHUB_GAP_MS,
+  hackernews: HN_GAP_MS,
+};
 
 function pacer(gapMs: number, sleep: (ms: number) => Promise<void>) {
   let next = 0;
@@ -133,11 +194,31 @@ export function applies(detector: IntentDetector, t: IntentTarget): boolean {
       return mayBeUsCompany(c) && !!t.category && npiKindFor(t.category) !== null;
     case "news":
       return t.name.trim().length >= 3;
+    case "dns":
+    case "crtsh":
+      return !!(t.domain || t.website);
+    case "feeds":
+    case "wayback":
+    case "github":
+      return !!t.website;
+    case "hackernews":
+      return !!(t.domain || t.website);
+    case "gov_contracts": {
+      // USAspending for the US, Contracts Finder for the UK, both when the country isn't known.
+      const country = (c.country ?? "").toUpperCase();
+      return t.name.trim().length >= 3 && (!country || ["US", "USA", "GB", "UK"].includes(country));
+    }
   }
 }
 
+/** A source's last reading without the backoff fields. */
+function stripBackoff(state: Record<string, unknown>): Record<string, unknown> | undefined {
+  const { failures: _f, retry_after: _r, ...rest } = state;
+  return Object.keys(rest).length ? rest : undefined;
+}
+
 export function intentWatchDepsFromEnv(env: NodeJS.ProcessEnv = process.env): Omit<IntentWatchDeps, "db"> {
-  return { secUserAgent: env.SEC_USER_AGENT?.trim() || null };
+  return { secUserAgent: env.SEC_USER_AGENT?.trim() || null, sources: {} };
 }
 
 export function makeIntentWatch(deps: IntentWatchDeps) {
@@ -166,7 +247,29 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
       if (!contexts.has(ws)) contexts.set(ws, deps.db.asService((q) => loadIntentContext(q, ws)));
       return contexts.get(ws)!;
     };
-    const run: Record<IntentDetector, ((t: IntentTarget, c: { pace: () => Promise<void> }) => Promise<{ signals: SignalDraft[]; state?: Record<string, unknown> }>) | null> = {
+    // The free public sources: on when set up and their platform switch is on.
+    const flags = deps.sources ? await (deps.sources.flags ?? (() => deps.db.asService((q) => loadSourceFlags(q))))() : null;
+    const sourceCache = deps.sources ? workerSourceCache(deps.db) : null;
+    const siteOf = (website: string) => (deps.sources?.site ?? ((w: string) => readSitePages(w, { cache: sourceCache, ...(deps.sources?.fetch ? { fetch: deps.sources.fetch } : {}) })))(website);
+    const source = (id: SourceDetector) =>
+      deps.detect?.[id] ??
+      (deps.sources && flags?.[id]
+        ? async (t: IntentTarget, c: { pace: () => Promise<void> }): Promise<DetectResult> => {
+            // A company backed off after failures is left alone until its time comes (its last state kept).
+            const until = typeof t.state.retry_after === "string" ? Date.parse(t.state.retry_after) : NaN;
+            if (Number.isFinite(until) && until > now()) return { signals: [], state: t.state };
+            const domain = (t.domain ?? t.website ?? "").replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0]!;
+            const company = { name: t.name, legalName: t.facts?.legal_name?.value ?? null, country: t.country ?? t.facts?.country?.value ?? null };
+            // DNS, crt.sh, government awards and Hacker News need only the domain and name; feeds, the archive and GitHub need the site's pages.
+            const site: SiteInfo = id === "feeds" || id === "wayback" || id === "github" ? { ...(await siteOf(t.website!)), company } : { domain, homeUrl: null, pages: {}, company };
+            if (id === "wayback" && !Object.values(site.pages).some(Boolean)) return { signals: [], state: { pages: {}, at: new Date(now()).toISOString() } };
+            // A state that only records failures isn't a reading to compare against.
+            const prev = typeof t.state.failures === "number" && t.state.retry_after !== undefined ? stripBackoff(t.state) : t.state;
+            const r = await SOURCE_RUNNERS[id](site, prev, { ...deps.sources, cache: sourceCache, sleep, pace: { [id]: c.pace } });
+            return { signals: r.signals, state: r.state, ...(r.dnsTools ? { dnsTools: r.dnsTools } : {}), ...(r.githubTech ? { githubTech: r.githubTech } : {}) };
+          }
+        : null);
+    const run: Record<IntentDetector, ((t: IntentTarget, c: { pace: () => Promise<void> }) => Promise<DetectResult>) | null> = {
       sec:
         deps.detect?.sec ??
         (ua
@@ -180,6 +283,13 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
         (chKey ? async (t) => ({ signals: await detectDirectorChanges(t.facts!.registry_ids!.value!.companies_house!, { apiKey: chKey }) }) : null),
       npi: deps.detect?.npi ?? (async (t) => ({ signals: await detectNpiExpansion(companyOf(t), t.known_cities, {}) })),
       news: deps.detect?.news ?? (async (t, c) => ({ signals: await detectNews({ ...companyOf(t), category: t.category }, { news: await newsFor(t.workspace_id), pace: c.pace, sleep, ...(deps.classifyHeadlines ? { classifyTitles: deps.classifyHeadlines } : {}) }) })),
+      dns: source("dns"),
+      feeds: source("feeds"),
+      wayback: source("wayback"),
+      crtsh: source("crtsh"),
+      gov_contracts: source("gov_contracts"),
+      github: source("github"),
+      hackernews: source("hackernews"),
     };
     const totals: Record<string, { companies: number; signals: number; failed: number }> = {};
     for (const detector of DETECTORS) {
@@ -216,6 +326,7 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
       }
       const pace = pacer(gaps[detector], sleep);
       const tally = { companies: 0, signals: 0, failed: 0 };
+      let failedInARow = 0;
       for (const t of targets) {
         if (stopping(ctx) || now() > deadline) break;
         const where = { workspaceId: t.workspace_id, companyId: t.company_id };
@@ -229,15 +340,31 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
           const r = await fn(t, { pace });
           await deps.db.asService(async (q) => {
             tally.signals += (await insertSignals(q, { workspaceId: t.workspace_id, companyId: t.company_id }, r.signals, intent.off)).length;
-            await markChecked(q, where, detector, { ...t.state, ...(r.state ?? {}) });
+            if (r.dnsTools) await saveDnsTech(q, t.workspace_id, t.company_id, r.dnsTools);
+            if (r.githubTech) await saveGithubTech(q, t.workspace_id, t.company_id, r.githubTech);
+            // A source's state replaces the last one whole (old feeds, names and pages aren't merged back in).
+            await markChecked(q, where, detector, SOURCE_DETECTORS.has(detector) ? (r.state ?? t.state) : { ...t.state, ...(r.state ?? {}) });
           });
+          failedInARow = 0;
         } catch (e) {
           tally.failed += 1;
           const message = e instanceof Error ? e.message : "failed";
+          if (PER_COMPANY_BACKOFF.has(detector) && !/refused|slow down|limit reached/i.test(message)) {
+            // Slow or failing for this company: back it off on its own and carry on with the next one.
+            const failures = (typeof t.state.failures === "number" ? t.state.failures : 0) + 1;
+            const state = { ...t.state, failures, retry_after: new Date(now() + backoffWeeks(failures) * 7 * 86_400_000).toISOString() };
+            await deps.db.asService((q) => markChecked(q, where, detector, state, message));
+            failedInARow = TRANSIENT.test(message) ? failedInARow + 1 : 0;
+            if (failedInARow >= CRTSH_DOWN_AFTER) {
+              ctx.log.warn("intent watch: source failing for every company, stopping this detector", { detector, failures: failedInARow, error: message.slice(0, 200) });
+              break;
+            }
+            continue;
+          }
           // A failed check is still a check: the company is tried again next week, not in a loop.
           await deps.db.asService((q) => markChecked(q, where, detector, t.state, message));
           // The source refusing us (a bad key, rate limit) stops this detector for the run.
-          if (/refused|slow down|limit reached/i.test(message)) {
+          if (/refused|slow down|limit reached|is busy|took too long|having trouble/i.test(message)) {
             ctx.log.warn("intent watch: source refused, stopping this detector", { detector, error: message.slice(0, 200) });
             break;
           }

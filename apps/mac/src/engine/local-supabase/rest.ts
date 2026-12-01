@@ -507,7 +507,8 @@ async function handleInsert(tx: Tx, schema: SchemaCache, req: RestRequest, table
   const rows = bodyRows(req.body);
   if (rows.length === 0) return { status: 201, headers: {}, body: prefer(req.headers).get("return") === "representation" ? [] : null };
   const known = new Set(cols.map((c) => c.name));
-  const keys = req.query.get("columns")?.split(",") ?? [...new Set(rows.flatMap((r) => Object.keys(r)))];
+  // supabase-js quotes each name in ?columns= ("a","b") for multi-row inserts.
+  const keys = req.query.get("columns")?.split(",").map((c) => c.trim().replace(/^"(.*)"$/, "$1")) ?? [...new Set(rows.flatMap((r) => Object.keys(r)))];
   for (const k of keys) if (!known.has(k)) throw new RestError(400, "PGRST204", `Could not find the '${k}' column of '${table}' in the schema cache`);
   const list = keys.map(q).join(", ");
   const p = prefer(req.headers);
@@ -600,7 +601,10 @@ async function handleRpc(tx: Tx, schema: SchemaCache, req: RestRequest, name: st
   const rowsSql = new Sql();
   rowsSql.params = [...sql.params];
   const nodes: SelectNode[] = fn.returnsRow ? pq.select : [{ kind: "col", path: "v", alias: "v" }];
-  const built = buildRows(rowsSql, { ...schema, columns: new Map(schema.columns) }, `__fn_${name}`, nodes, pq, "", { source });
+  // A function returning a table's rows (`setof public.contacts`) embeds that table's relations, as PostgREST does.
+  const rowTable = fn.returnType.replace(/^public\./, "").replace(/^"(.*)"$/, "$1");
+  const table = fn.returnsRow && schema.columns.has(rowTable) ? rowTable : `__fn_${name}`;
+  const built = buildRows(rowsSql, { ...schema, columns: new Map(schema.columns) }, table, nodes, pq, "", { source });
   const rows = (await runRows(tx, built.sql, rowsSql.params)) as unknown[];
   return finish(req, fn.returnsRow ? rows : rows.map((r) => (r as { v: unknown }).v), null);
 }

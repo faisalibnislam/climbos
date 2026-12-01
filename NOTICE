@@ -123,6 +123,50 @@ Data read at run time (not stored in this repository):
   NYC Department of Consumer and Worker Protection, Issued Licenses (no licence stated on the
   dataset); City and County of Denver, Active Business Licenses (provided as is under its use
   constraints).
+- The Internet Archive's Wayback Machine CDX API and archived copies, https://archive.org/help/wayback_api.php
+  (packages/leads/src/wayback.ts): capture dates and digests of a company's team, about, careers and pricing
+  pages, and the text of at most a few archived copies, cached. Credited on each signal as "Wayback Machine".
+  The fixture packages/leads/src/fixtures/sources/cdx-plausible.io-about.json is a recorded CDX answer.
+- crt.sh Certificate Transparency search, https://crt.sh (Sectigo), (packages/leads/src/crtsh.ts): names in
+  public TLS certificates. The fixture packages/leads/src/fixtures/sources/crtsh-plausible.io.json is a
+  recorded answer.
+- Public DNS records (SPF, verification TXT and MX) read with Node's resolver (packages/leads/src/dns-tools.ts);
+  the vendor values in its table come from each vendor's own setup guides. The fixture
+  packages/leads/src/fixtures/sources/dns-records.json holds two companies' recorded public records.
+- Companies' own RSS and Atom feeds, read where robots.txt allows (packages/leads/src/feeds.ts); only a post's
+  title, link and date are kept.
+- USAspending.gov API, U.S. Department of the Treasury, US government data in the public domain,
+  https://api.usaspending.gov (packages/leads/src/gov-awards.ts): federal contract and grant awards by recipient.
+  The fixtures packages/leads/src/fixtures/sources/usaspending-*.json are recorded answers.
+- Contracts Finder, UK Cabinet Office and Crown Commercial Service, Crown copyright under the Open Government
+  Licence v3.0, https://www.contractsfinder.service.gov.uk (packages/leads/src/gov-awards.ts): awarded
+  contract notices. Contains public sector information licensed under the Open Government Licence v3.0. The
+  fixtures packages/leads/src/fixtures/sources/contracts-finder-*.json are recorded answers.
+- GitHub REST API, https://docs.github.com/en/rest (packages/leads/src/github-org.ts): public account and
+  repository metadata (names, languages, dates, star and contributor counts), unauthenticated and cached,
+  under GitHub's Terms of Service. The fixtures packages/leads/src/fixtures/sources/github-*.json are recorded
+  answers about the public plausible organisation.
+- Hacker News Search by Algolia, https://hn.algolia.com/api (packages/leads/src/hackernews.ts): story titles,
+  links, points and dates, and the first line of a company's own "Who is hiring?" post. The fixtures
+  packages/leads/src/fixtures/sources/hn-*.json are recorded answers.
+- The fixtures packages/leads/src/fixtures/sources/wayback-buffer-pricing-*.html are buffer.com's pricing page
+  as archived by the Wayback Machine on 2026-10-29 and 2026-11-28, trimmed (scripts, styles, images and
+  attributes removed), kept to test that menu edits aren't read as pricing changes.
+- Chrome UX Report (CrUX), Google, data licensed CC BY 4.0, https://developer.chrome.com/docs/crux
+  (packages/seo/src/crux.ts): real visitors' Core Web Vitals through the CrUX API and History API, or through
+  PageSpeed Insights' field data. Credited as "Chrome UX Report". The fixture
+  packages/seo/src/__fixtures__/crux/psi-field-basecamp-mobile.json is a recorded PageSpeed answer.
+- Common Crawl, https://commoncrawl.org, used under its Terms of Use (https://commoncrawl.org/terms-of-use):
+  the CDX index and WARC records of a company's pages when its live site can't be read
+  (packages/leads/src/commoncrawl.ts), and the web graph's domain ranks (packages/seo/src/cc-ranks.ts).
+  Credited as "Common Crawl". The fixtures under packages/leads/src/fixtures/commoncrawl/ and
+  packages/seo/src/__fixtures__/crux/domain-ranks-head.txt.gz are recorded answers and the first 399 lines of
+  cc-main-2026-sep-oct-nov-domain-ranks.txt.gz.
+
+Libraries used as dependencies (npm), listed for their metadata:
+- libphonenumber-js, MIT, Copyright (c) 2016 @catamphetamine, https://gitlab.com/catamphetamine/libphonenumber-js,
+  which includes phone number metadata from Google's libphonenumber (Apache-2.0,
+  https://github.com/google/libphonenumber). Used by packages/leads/src/phones.ts.
 
 Planned sources (see docs/Plan.md, section 4.3):
 - Postiz, AGPL-3.0, https://github.com/gitroomhq/postiz-app

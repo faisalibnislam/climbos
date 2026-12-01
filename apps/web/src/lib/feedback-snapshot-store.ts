@@ -1,5 +1,5 @@
 import "server-only";
-import { fingerprint } from "@/lib/ai";
+import { fingerprint } from "@/lib/sha256";
 import { isMissingDbObject } from "@/lib/missing-db-object";
 import { ANALYSIS_ROWS } from "@/lib/insights";
 import { selectAll } from "@/lib/supabase/paginate";

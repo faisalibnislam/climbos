@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
+import { presenceEnv } from "@/lib/deployment-env";
 
 // One-click "Connect Gmail" / "Connect Outlook" for outreach from the
 // customer's own mailboxes (as many as they like per workspace). Each option
@@ -38,14 +39,16 @@ const REQUIRED: Record<MailboxProvider, string[]> = {
 };
 
 function client(provider: MailboxProvider): { id: string; secret: string } | null {
-  const id = (provider === "gmail" ? process.env.GOOGLE_CLIENT_ID : process.env.MICROSOFT_CLIENT_ID)?.trim();
-  const secret = (provider === "gmail" ? process.env.GOOGLE_CLIENT_SECRET : process.env.MICROSOFT_CLIENT_SECRET)?.trim();
+  // Presence only in the desktop window (lib/deployment-env.ts); the real values on the server.
+  const env = presenceEnv();
+  const id = (provider === "gmail" ? env.GOOGLE_CLIENT_ID : env.MICROSOFT_CLIENT_ID)?.trim();
+  const secret = (provider === "gmail" ? env.GOOGLE_CLIENT_SECRET : env.MICROSOFT_CLIENT_SECRET)?.trim();
   return id && secret ? { id, secret } : null;
 }
 
 /** Which one-click mailbox options this server can offer. */
 export function mailboxOptions(): Record<MailboxProvider, boolean> {
-  const key = Boolean(process.env.CONNECTIONS_KEY);
+  const key = Boolean(presenceEnv().CONNECTIONS_KEY);
   return { gmail: key && client("gmail") !== null, outlook: key && client("outlook") !== null };
 }
 

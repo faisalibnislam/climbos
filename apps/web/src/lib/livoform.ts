@@ -14,6 +14,7 @@ import {
   refreshLivoformTokens,
   type LivoformClient,
 } from "@climbos/insights/livoform";
+import { presenceEnv } from "@/lib/deployment-env";
 
 // Livoform (forms and surveys) over OAuth: the sign-in start and callback.
 // The API client and the response import are in @climbos/insights/livoform,
@@ -56,7 +57,8 @@ export function livoformRedirectUri(origin: string): string {
 
 /** True when there's a client id and the token-sealing key is configured. */
 export function livoformConfigured(): boolean {
-  return Boolean(livoformClientId() && process.env.CONNECTIONS_KEY);
+  const env = presenceEnv();
+  return Boolean((livoformClientId() || env.LIVOFORM_CLIENT_ID?.trim()) && env.CONNECTIONS_KEY);
 }
 
 /** The JSON served at metadataDocumentUrl(). client_id must equal the document's own address. */

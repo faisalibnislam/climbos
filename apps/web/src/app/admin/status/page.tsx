@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { DataTable, PageBody, PageHeader, PageSkeleton, Pill, Section, Stat, StatGrid, type Column } from "@/components/ui";
 import { listSecrets } from "@/lib/admin";
-import { evaluate, INTEGRATIONS, type CheckResult, type IntegrationCheck } from "@/lib/platform-status";
+import { envIsSet, evaluate, INTEGRATIONS, type CheckResult, type IntegrationCheck } from "@/lib/platform-status";
 import { PROVIDER_POWERS, providerLabel, providerName } from "../constants";
 import { num } from "../format";
 
@@ -14,7 +14,7 @@ const TONE = { ok: "good", partial: "warn", missing: "bad" } as const;
 const LABEL = { ok: "Set up", partial: "Partly set", missing: "Not set" } as const;
 const KEY_PROVIDERS = ["anthropic", "openai", "google_ai", "resend", "pagespeed"];
 
-type DataRow = (typeof PROVIDER_POWERS)[number] & { keys: number; envSet: boolean };
+type DataRow = (typeof PROVIDER_POWERS)[number] & { keys: number; envSet: boolean; fallbackSet: boolean };
 
 const dataColumns: Column<DataRow>[] = [
   {
@@ -32,7 +32,15 @@ const dataColumns: Column<DataRow>[] = [
     header: "Status",
     width: "w-36",
     cell: (r) =>
-      r.keys ? <Pill tone="good">{`${r.keys} key on`}</Pill> : r.envSet ? <Pill tone="good">From the environment</Pill> : <Pill tone="neutral">Not set</Pill>,
+      r.keys ? (
+        <Pill tone="good">{`${r.keys} key on`}</Pill>
+      ) : r.envSet ? (
+        <Pill tone="good">From the environment</Pill>
+      ) : r.fallbackSet && r.fallback ? (
+        <Pill tone="good">{r.fallback.label}</Pill>
+      ) : (
+        <Pill tone="neutral">Not set</Pill>
+      ),
   },
 ];
 
@@ -118,7 +126,12 @@ async function StatusContent() {
           dense
           caption="Data providers"
           columns={dataColumns}
-          rows={PROVIDER_POWERS.map((p) => ({ ...p, keys: activeKeys.get(p.provider) ?? 0, envSet: p.env.every((n) => Boolean(process.env[n]?.trim())) }))}
+          rows={PROVIDER_POWERS.map((p) => ({
+            ...p,
+            keys: activeKeys.get(p.provider) ?? 0,
+            envSet: p.env.every((n) => envIsSet(n)),
+            fallbackSet: !!p.fallback && ((activeKeys.get(p.fallback.provider) ?? 0) > 0 || p.fallback.env.every((n) => envIsSet(n))),
+          }))}
           rowKey={(r) => r.provider}
         />
       </Section>

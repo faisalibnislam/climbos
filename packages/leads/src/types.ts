@@ -32,7 +32,9 @@ export type Company = {
 
 export type SocialNetwork = "linkedin" | "facebook" | "instagram" | "x" | "youtube" | "tiktok";
 
-export type Tech = { name: string; category: string };
+/** A technology a company uses; `source` is "dns" when its DNS records show it (else the website does). */
+/** A tool or language they use; `source` says where it was seen when not on their website (DNS records, their GitHub). */
+export type Tech = { name: string; category: string; source?: "dns" | "github" };
 
 import type { AtsBoard } from "./hiring";
 
@@ -41,7 +43,8 @@ export type WebsiteFacts = {
   title: string | null;
   description: string | null;
   emails: { address: string; kind: "generic" | "personal"; foundOn: string }[];
-  phones: { number: string; foundOn: string }[];
+  /** Numbers it publishes; after the phone check (phones.ts) `number` is E.164 with a display form and type, and invalid numbers are gone. */
+  phones: { number: string; foundOn: string; display?: string; type?: "mobile" | "fixed_line" | "fixed_line_or_mobile" | "toll_free" | "voip" | "shared_cost" | "premium_rate" | "other" | null; country?: string | null }[];
   socials: { network: SocialNetwork; url: string }[];
   people: {
     name: string;
@@ -65,6 +68,13 @@ export type WebsiteFacts = {
   /** The site's own careers and pricing pages, when it links them. */
   careersPage?: string | null;
   pricingPage?: string | null;
+  /** The team and about pages it links (or the team-like page listing most people), for their archived history. */
+  teamPage?: string | null;
+  aboutPage?: string | null;
+  /** RSS or Atom feeds the home page links (<link rel="alternate">). */
+  feeds?: string[];
+  /** github.com links on the pages read (profiles and repositories), for finding their GitHub account. */
+  githubLinks?: string[];
   /** Tools in the signal groups (tools.ts detectStack), when the shared detector read the pages. */
   tools?: DetectedToolLike[];
   /** schema.org JobPosting data found on the site (its careers page), with the page it was on. */
@@ -75,6 +85,10 @@ export type WebsiteFacts = {
   pages?: { url: string; html: string }[];
   /** What the local models added (stage 2b): top industries by meaning and a one-line summary, with their sources. */
   model?: { industries?: { name: string; score: number }[]; summary?: string | null; summarySource?: string };
+  /** The live home page couldn't be read: it didn't answer ("down") or turned the reader away ("blocked"). Not set for robots.txt refusals. */
+  unreachable?: "down" | "blocked";
+  /** Read from Common Crawl's copy instead of the live site (commoncrawl.ts). */
+  archived?: { source: "commoncrawl"; crawl: string; crawlName: string; capturedAt: string; pages: { url: string; capturedAt: string }[]; reason: "blocked" | "down" };
 };
 
 /** A detected tool (tools.ts DetectedTool), kept structural so the browser-safe types don't import the detector. */

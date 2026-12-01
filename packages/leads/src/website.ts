@@ -14,6 +14,7 @@ import { detectTech } from "./tech";
 import { classifyEmail } from "./emails";
 import { countryFromHost, extractPage, type PageLink } from "./extract";
 import { detectAtsBoards, parseJobPostingsJsonLd, type AtsBoard, type Job } from "./hiring";
+import { feedLinksFromHtml } from "./feeds";
 import { looksClientRendered, type PageRenderer } from "./render";
 import { BOT_TOKEN, BlockedUrlError, assertPublicUrl, safeFetch, type FetchLike } from "./http";
 import type { DetectedToolLike, Tech, WebsiteFacts } from "./types";
@@ -38,6 +39,11 @@ const CAREERS_SEGMENT = /^(careers?|jobs|join-us|join-our-team|work-with-us|work
 const CAREERS_TEXT = /^\s*(careers?|jobs|join (us|our team)|work with us|we'?re hiring|vacancies|open (positions|roles))\s*$/i;
 const PRICING_SEGMENT = /^(pricing|prices|plans|plans-and-pricing|plans-pricing|price-list|pricelist|fees|our-fees|rates|tariffs?)$/i;
 const PRICING_TEXT = /^\s*(pricing|prices|plans( (and|&) pricing)?|price list|fees|our fees|rates)\s*$/i;
+// Team and about pages, for the Wayback Machine's history of them (wayback.ts).
+const TEAM_SEGMENT = /^(team|our-team|the-team|meet-the-team|meet-us|people|our-people|staff|leadership|founders?|management)$/i;
+const TEAM_TEXT = /^\s*((meet )?(the |our )?team|our people|people|leadership|founders?|staff)\s*$/i;
+const ABOUT_SEGMENT = /^(about|about-us|aboutus|our-story|story|who-we-are|company)$/i;
+const ABOUT_TEXT = /^\s*(about( us)?|our story|who we are|company)\s*$/i;
 
 const segments = (path: string) => path.split("/").filter(Boolean).map((s) => s.replace(/\.(html?|php|aspx?)$/i, ""));
 const isLikelyPath = (path: string) => segments(path).some((s) => LIKELY_SEGMENT.test(s));
@@ -58,9 +64,11 @@ function pageKind(path: string): string {
  * The site's own pricing and careers pages among a page's links (first match
  * wins; only pages on the same site).
  */
-export function watchPagesFromLinks(links: PageLink[], home: URL): { pricing: string | null; careers: string | null } {
+export function watchPagesFromLinks(links: PageLink[], home: URL): { pricing: string | null; careers: string | null; team: string | null; about: string | null } {
   let pricing: string | null = null;
   let careers: string | null = null;
+  let team: string | null = null;
+  let about: string | null = null;
   for (const l of links) {
     let u: URL;
     try {
@@ -73,11 +81,20 @@ export function watchPagesFromLinks(links: PageLink[], home: URL): { pricing: st
     const at = `${home.origin}${u.pathname}`;
     if (!pricing && (segs.some((s) => PRICING_SEGMENT.test(s)) || PRICING_TEXT.test(l.text))) pricing = at;
     if (!careers && (segs.some((s) => CAREERS_SEGMENT.test(s)) || CAREERS_TEXT.test(l.text))) careers = at;
+    // The page itself must be the team or about page (its last segment), not a page under it ("/team/jobs").
+    const last = segs[segs.length - 1] ?? "";
+    if (!team && (TEAM_SEGMENT.test(last) || TEAM_TEXT.test(l.text))) team = at;
+    if (!about && (ABOUT_SEGMENT.test(last) || ABOUT_TEXT.test(l.text))) about = at;
   }
-  return { pricing, careers };
+  return { pricing, careers, team, about };
 }
 
-export type Robots = { isAllowed: (url: string) => boolean; crawlDelayMs: number };
+export type Robots = {
+  isAllowed: (url: string) => boolean;
+  crawlDelayMs: number;
+  /** Set when everything is disallowed only because robots.txt couldn't be read (the site is down or turning bots away), not by its rules. */
+  unavailable?: "down" | "blocked";
+};
 
 const ALLOW_ALL: Robots = { isAllowed: () => true, crawlDelayMs: 0 };
 const DISALLOW_ALL: Robots = { isAllowed: () => false, crawlDelayMs: 0 };
@@ -88,7 +105,7 @@ export async function loadRobots(origin: string, fetchImpl: FetchLike | undefine
     const res = await safeFetch(robotsUrl, { fetch: fetchImpl, timeoutMs, maxBytes: 500_000, accept: "text/plain,*/*;q=0.5" });
     // RFC 9309: 4xx means no rules; 5xx means assume everything is disallowed.
     if (res.status >= 400 && res.status < 500) return ALLOW_ALL;
-    if (res.status >= 500) return DISALLOW_ALL;
+    if (res.status >= 500) return { ...DISALLOW_ALL, unavailable: res.status === 503 ? "blocked" : "down" };
     const robots = robotsParser(robotsUrl, res.body);
     const delay = Math.min(MAX_CRAWL_DELAY_S, robots.getCrawlDelay(BOT_TOKEN) ?? 0);
     return {
@@ -98,7 +115,7 @@ export async function loadRobots(origin: string, fetchImpl: FetchLike | undefine
     };
   } catch (err) {
     if (err instanceof BlockedUrlError) throw err;
-    return DISALLOW_ALL; // unreachable robots.txt: be conservative
+    return { ...DISALLOW_ALL, unavailable: "down" }; // unreachable robots.txt: be conservative
   }
 }
 
@@ -154,6 +171,13 @@ export function isHtml(headers: Record<string, string>, body: string): boolean {
   return /<html|<body|<!doctype html/i.test(body.slice(0, 2000));
 }
 
+/** A firewall's challenge page in place of the site ("Just a moment...", "Attention Required!", a captcha), which holds no facts. */
+export function looksLikeBotWall(status: number, html: string): boolean {
+  if (html.length > 60_000) return false;
+  const head = html.slice(0, 6_000);
+  return /<title>\s*(just a moment|attention required|access denied|checking your browser|please wait|security check|ddos-guard)/i.test(head) || (status === 202 && /captcha|challenge/i.test(head)) || /cf-browser-verification|_cf_chl_opt|perimeterx|px-captcha|datadome/i.test(head);
+}
+
 export async function enrichFromWebsite(
   url: string,
   opts: {
@@ -177,7 +201,10 @@ export async function enrichFromWebsite(
 
   const facts = emptyFacts(start.href);
   let robots = await loadRobots(start.origin, opts.fetch, timeout());
-  if (!robots.isAllowed(start.href)) return facts;
+  if (!robots.isAllowed(start.href)) {
+    if (robots.unavailable) facts.unreachable = robots.unavailable;
+    return facts;
+  }
 
   // Homepage first; its redirects decide the canonical host (http -> https, apex <-> www).
   let home;
@@ -185,6 +212,7 @@ export async function enrichFromWebsite(
     home = await safeFetch(start.href, { fetch: opts.fetch, timeoutMs: timeout(), maxBytes: MAX_PAGE_BYTES });
   } catch (err) {
     if (err instanceof BlockedUrlError) throw err;
+    facts.unreachable = "down";
     return facts;
   }
   const homeUrl = new URL(home.url);
@@ -194,7 +222,10 @@ export async function enrichFromWebsite(
     if (!robots.isAllowed(homeUrl.href)) return facts;
   }
   facts.url = homeUrl.href;
-  if (home.status >= 400 || !isHtml(home.headers, home.body)) return facts;
+  if (home.status >= 400 || !isHtml(home.headers, home.body) || looksLikeBotWall(home.status, home.body)) {
+    facts.unreachable = home.status >= 500 && home.status !== 503 ? "down" : "blocked";
+    return facts;
+  }
 
   const country = countryFromHost(homeUrl.hostname);
   const emails = new Map<string, WebsiteFacts["emails"][number]>();
@@ -222,12 +253,15 @@ export async function enrichFromWebsite(
   };
 
   const kept: { url: string; html: string }[] = [];
+  // github.com links (profiles and repositories), for finding their GitHub account later.
+  const githubLinks = new Set<string>();
   const absorb = (pageUrl: string, html: string, headers: Record<string, string>) => {
     if (opts.keepPages && kept.length < 6) {
       const kind = pageKind(new URL(pageUrl).pathname);
       if (pageUrl === homeUrl.href || kind === "team" || kind === "about" || kind === "impressum") kept.push({ url: pageUrl, html: html.slice(0, 600_000) });
     }
     const page = extractPage(html, pageUrl, pageCountry ?? country);
+    for (const l of page.links) if (githubLinks.size < 20 && /^https?:\/\/(www\.)?github\.com\/[^/?#]+/i.test(l.href)) githubLinks.add(l.href);
     pageCountry ??= page.country;
     if (!facts.title && page.title) facts.title = page.title;
     if (!facts.description && page.description) facts.description = page.description;
@@ -258,7 +292,9 @@ export async function enrichFromWebsite(
     return page.links;
   };
 
-  const homeLinks = absorb(homeUrl.href, await rendered(homeUrl.href, home.body), home.headers);
+  const homeHtml = await rendered(homeUrl.href, home.body);
+  const homeLinks = absorb(homeUrl.href, homeHtml, home.headers);
+  facts.feeds = feedLinksFromHtml(homeHtml, homeUrl.href);
 
   // Pick the next pages: linked likely pages first, then the standard guesses.
   const visited = new Set<string>([pageKey(homeUrl)]);
@@ -291,6 +327,8 @@ export async function enrichFromWebsite(
   const watch = watchPagesFromLinks(homeLinks, homeUrl);
   facts.pricingPage = watch.pricing;
   facts.careersPage = watch.careers;
+  facts.teamPage = watch.team;
+  facts.aboutPage = watch.about;
   // The careers page, when the homepage doesn't link a job board itself: that's where one usually is.
   if (watch.careers && !boards.size) enqueue(new URL(watch.careers));
   // Guess the standard paths only for page kinds the homepage doesn't already link to,
@@ -342,8 +380,16 @@ export async function enrichFromWebsite(
   facts.phones = [...phones.values()];
   facts.socials = [...socials.values()];
   facts.people = [...people.values()];
+  // No team page linked from the home page: the team-like page where most people were listed.
+  if (!facts.teamPage) {
+    const counts = new Map<string, number>();
+    for (const p of facts.people) if (segments(new URL(p.foundOn).pathname).some((s) => TEAM_SEGMENT.test(s))) counts.set(p.foundOn, (counts.get(p.foundOn) ?? 0) + 1);
+    const best = [...counts].sort((a, b) => b[1] - a[1])[0];
+    if (best && best[1] >= 2) facts.teamPage = best[0];
+  }
   facts.tech = [...tech.values()];
   facts.atsBoards = [...boards.values()];
+  if (githubLinks.size) facts.githubLinks = [...githubLinks];
   if (opts.detectStack) facts.tools = [...tools.values()];
   if (jobPostings) facts.jobPostings = jobPostings;
   if (renders) facts.rendered = renders;

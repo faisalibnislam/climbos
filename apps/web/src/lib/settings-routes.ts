@@ -4,6 +4,9 @@
 
 export type SettingsTab = "profile" | "notifications" | "security" | "business" | "team" | "billing" | "connections" | "danger";
 
+// The desktop app has no billing (no plans, checkout or invoices): its tab is left out there.
+const DESKTOP = process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1";
+
 export const SETTINGS_GROUPS: { label: string; tabs: { id: SettingsTab; label: string; keywords: string }[] }[] = [
   {
     label: "Account",
@@ -18,7 +21,7 @@ export const SETTINGS_GROUPS: { label: string; tabs: { id: SettingsTab; label: s
     tabs: [
       { id: "business", label: "Business profile", keywords: "settings brand logo colours sender address website" },
       { id: "team", label: "Team", keywords: "members invite people roles" },
-      { id: "billing", label: "Billing & credits", keywords: "plan credits invoices usage" },
+      ...(DESKTOP ? [] : [{ id: "billing" as const, label: "Billing & credits", keywords: "plan credits invoices usage" }]),
       { id: "connections", label: "Connected accounts", keywords: "connections integrations accounts social store ads google" },
       { id: "danger", label: "Danger zone", keywords: "delete workspace export data" },
     ],

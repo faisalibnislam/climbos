@@ -1,6 +1,6 @@
 [package]
 name = "climbos-mac"
-version = "1.0.0"
+version = "1.0.1"
 description = "climbOS for Mac"
 license = "AGPL-3.0-or-later"
 edition = "2021"
@@ -48,7 +48,7 @@ llama-cpp-2 = { version = "=0.1.161", default-features = false, features = ["met
 block2 = "0.6"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSString", "NSError"] }
-objc2-web-kit = { version = "0.3", features = ["block2", "WKContentRuleList", "WKContentRuleListStore", "WKUserContentController", "WKWebView", "WKWebViewConfiguration"] }
+objc2-web-kit = { version = "0.3", features = ["block2", "WKContentRuleList", "WKContentRuleListStore", "WKPreferences", "WKUserContentController", "WKWebView", "WKWebViewConfiguration"] }
 
 # The models over stdin/stdout without the app, for the quality gate (packages/leads/quality/evaluate.ts).
 # Never part of the app: built only with --features models-cli.

@@ -1,5 +1,6 @@
 import "server-only";
 import type { FetchLike, OAuthClient, OAuthNetwork } from "@climbos/social";
+import { presenceEnv } from "@/lib/deployment-env";
 
 // Which social OAuth apps are set up on this server. Each network needs a
 // developer app registered by the owner; until its env is set the
@@ -18,8 +19,11 @@ const first = (names: string[]) => names.map((n) => process.env[n]?.trim()).find
 /** The env names a network needs, for the "needs setup" note. */
 export const oauthEnvNames = (network: OAuthNetwork) => [ENV[network].id[0]!, ENV[network].secret[0]!];
 
+/** Presence only (presenceEnv: the server's environment, or the names the desktop engine reports). */
 export function oauthConfigured(network: OAuthNetwork): boolean {
-  return Boolean(first(ENV[network].id) && first(ENV[network].secret) && process.env.CONNECTIONS_KEY);
+  const env = presenceEnv();
+  const has = (names: string[]) => names.some((n) => env[n]?.trim());
+  return Boolean(has(ENV[network].id) && has(ENV[network].secret) && env.CONNECTIONS_KEY);
 }
 
 export const socialRedirectUri = (origin: string, network: OAuthNetwork) => `${origin}/api/connections/social/${network}/callback`;

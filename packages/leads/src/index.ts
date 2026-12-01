@@ -1,7 +1,7 @@
 // @climbos/leads: free lead discovery and website enrichment, the first step
 // of the enrichment waterfall (paid lookups come later, elsewhere).
 
-export type { Company, WebsiteFacts } from "./types";
+export type { Company, Tech, WebsiteFacts } from "./types";
 export { braveSearch, findLinkedInCompany, findLinkedInProfile, linkedInCompanyUrl, linkedInProfileUrl, pickProfile, serperSearch, webSearchFor, type ProfileMatch, type SearchProvider, type SearchResult, type WebSearch } from "./profile-search";
 export {
   findLocalBusinesses,
@@ -251,3 +251,55 @@ export {
 
 export { flagProspects, publicFlag, flagFromOsmTags, flagFromOverture, isLikelyProspect, CHAIN_REPEAT } from "./prospect-flags";
 export { BOT_USER_AGENT, assertPublicUrl } from "./http";
+// Free public sources (plan stage 2c): DNS records, phone checks, feeds, the Wayback Machine, crt.sh,
+// government awards, GitHub and Hacker News.
+export { memorySourceCache, cachedLookup, bareDomain, type SourceCache } from "./source-cache";
+export { DNS_RULES, detectDnsTools, dnsToolNames, dnsToolSignals, lookupDnsRecords, mergeDnsTech, nodeDnsResolver, readDnsTools, spfDomains, type DnsResolver, type DnsRule, type DnsTool } from "./dns-tools";
+export { checkPhone, checkPhones, describePhoneCheck, phoneRegion, PHONE_TYPE_LABEL, type CheckedPhone, type PhoneCheck, type PhoneType } from "./phones";
+export { discoverFeeds, feedLinksFromHtml, feedSignals, feedState, parseFeed, readFeed, type Feed, type FeedPost } from "./feeds";
+export { cdxUrl, contentText, parseCdx, pageHistory, readWayback, summariseCaptures, waybackSignals, withoutSiteWide, WaybackRefusedError, WAYBACK_GAP_MS, type PageHistory, type PageText, type WatchedPage } from "./wayback";
+export { CRTSH_GAP_MS, CrtShError, crtShSignals, crtShState, parseCrtSh, readCrtSh, subdomainMeaning, type CertName } from "./crtsh";
+// Batch 2: government contracts and grants, GitHub and Hacker News.
+export { formatAmount, GOV_GAP_MS, GovRefusedError, govNameKeys, govSignals, govState, matchQuality, readGovAwards, readUkAwards, readUsAwards, sameCompanyName, type GovAward, type GovState, type MatchQuality } from "./gov-awards";
+export { GITHUB_GAP_MS, GitHubLimitError, githubCandidates, githubSignals, githubState, githubTech, mergeGithubTech, readGitHub, type GitHubReading, type GitHubState } from "./github-org";
+export { HN_GAP_MS, HackerNewsError, hackerNewsSignals, hackerNewsState, readHackerNews, type HnReading, type HnState } from "./hackernews";
+export {
+  ALL_SOURCES_ON,
+  applies as sourceApplies,
+  ENRICH_SOURCE_LIMIT_MS,
+  githubLinksIn,
+  readSitePages,
+  RUNNERS as SOURCE_RUNNERS,
+  runCompanySources,
+  siteInfoFromFacts,
+  SOURCE_IDS,
+  SOURCE_SETTING,
+  type SiteInfo,
+  type SourceDeps,
+  type SourceFlags,
+  type SourceId,
+  type SourceRun,
+  type SourcesOutcome,
+  type SourceStates,
+} from "./company-sources";
+// Common Crawl's copy of a site, when the live one can't be read (plan stage 2c item 7).
+export {
+  archiveFetch,
+  ccDate,
+  cdxQueryUrl,
+  COMMON_CRAWL_SETTING,
+  CommonCrawlError,
+  describeArchive,
+  fetchCapture,
+  findCaptures,
+  latestCrawls,
+  parseCdxLines,
+  parseCollinfo,
+  parseWarcRecord,
+  readArchivedSite,
+  type ArchivedSite,
+  type ArchiveInfo,
+  type Capture as CcCapture,
+  type Crawl as CcCrawl,
+} from "./commoncrawl";
+export { looksLikeBotWall } from "./website";

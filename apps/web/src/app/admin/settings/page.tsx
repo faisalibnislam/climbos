@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import { Field, PageHeader, PageSkeleton, Section, inputClass } from "@/components/ui";
 import { getSettings, type PlatformSetting } from "@/lib/admin";
 import { PLANS } from "@/lib/plans";
@@ -10,13 +10,15 @@ import { isOwner } from "../gate";
 import { SendingLimitsForm } from "./limits-form";
 import { LocalModelsPanel } from "./local-models";
 import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
+import { RankFileControl } from "./rank-file";
+import { rankFileState } from "../rank-file-actions";
 import { BooleanSetting, EmailListSetting, NumberSetting, PlanNumbersSetting, SettingRow } from "./setting-fields";
 
 export const metadata: Metadata = { title: "Settings" };
 
 // Plain names and one line of help for the settings staff know. The raw key
 // stays visible, small, for support.
-const KNOWN: Record<string, { label: string; description: string; group: "access" | "allowances" | "admins" }> = {
+const KNOWN: Record<string, { label: string; description: string; group: "access" | "allowances" | "sources" | "admins" }> = {
   signups_open: { label: "Anyone can sign up", description: "Off keeps climbOS invite-only: invitees, approved demo requests and allowed emails only.", group: "access" },
   outreach_managed_enabled: { label: "Managed outreach sending", description: "Stays off until the legal review. Customers send from their own Gmail or Outlook.", group: "access" },
   monthly_credits: { label: "Monthly credits per plan", description: "Credits each plan gets every month.", group: "allowances" },
@@ -26,11 +28,25 @@ const KNOWN: Record<string, { label: string; description: string; group: "access
     group: "allowances",
   },
   bettercontact_phone_cost_credits: { label: "Credits per phone number", description: "What one phone number found by BetterContact costs a workspace that turned phone lookups on.", group: "allowances" },
+  source_dns_records: { label: "DNS records", description: "Tools a company uses, from its SPF and verification records. Free, no key.", group: "sources" },
+  source_phone_numbers: { label: "Phone number checks", description: "Checks and formats every phone found, by the company's country (libphonenumber, on this server).", group: "sources" },
+  source_rss_feeds: { label: "Blog and press feeds", description: "New posts on a company's own blog or newsroom become signals.", group: "sources" },
+  source_wayback_machine: { label: "Wayback Machine", description: "History of a company's team, careers and pricing pages from the Internet Archive.", group: "sources" },
+  source_certificate_logs: { label: "Certificate logs", description: "New subdomains (shop., careers., app.) from crt.sh certificate logs.", group: "sources" },
+  source_government_contracts: { label: "Government contracts", description: "Contracts and grants a US or UK company won, from USAspending.gov and Contracts Finder.", group: "sources" },
+  source_github: { label: "GitHub", description: "Public repositories, languages and activity of the GitHub account a company links from its site.", group: "sources" },
+  source_hacker_news: { label: "Hacker News", description: "Show HN and Launch HN posts and \"Who is hiring?\" posts by a company.", group: "sources" },
+  source_chrome_ux_report: { label: "Chrome UX Report", description: "Real visitors' Core Web Vitals in the growth plan, read once a day. Needs a Google key (Chrome UX Report or PageSpeed) under API keys.", group: "sources" },
+  source_common_crawl: {
+    label: "Common Crawl",
+    description: "An archived copy of a company's site when it's down or blocks our reader, read page by page. Link ranks are separate, below.",
+    group: "sources",
+  },
   bootstrap_admin_emails: { label: "First admin emails", description: "Emails that may claim the first owner seat while there are no admins.", group: "admins" },
 };
 
 // Edited in the Sending limits card (and on the Directory page), so not listed twice.
-const ELSEWHERE = new Set(["journey_daily_cap", "outreach_daily_default", "outreach_daily_max", "quiet_hours_default", "directory_enabled", "directory_monthly_reveal_cap", "local_models"]);
+const ELSEWHERE = new Set(["source_common_crawl_ranks", "journey_daily_cap", "outreach_daily_default", "outreach_daily_max", "quiet_hours_default", "directory_enabled", "directory_monthly_reveal_cap", "local_models"]);
 
 const MANAGED_ON = {
   title: "Turn on managed outreach sending?",
@@ -95,13 +111,14 @@ function Rows({ settings, owner }: { settings: PlatformSetting[]; owner: boolean
 
 async function SettingsContent() {
   // A failure throws to admin/error.tsx.
-  const [settings, owner] = await Promise.all([getSettings(), isOwner()]);
+  const [settings, owner, rankFile] = await Promise.all([getSettings(), isOwner(), rankFileState()]);
   const listed = settings.filter((s) => !ELSEWHERE.has(s.key));
-  const group = (g: "access" | "allowances" | "admins") => listed.filter((s) => KNOWN[s.key]?.group === g);
+  const group = (g: "access" | "allowances" | "sources" | "admins") => listed.filter((s) => KNOWN[s.key]?.group === g);
   const other = listed.filter((s) => !KNOWN[s.key]);
   const groups = [
     { id: "access", title: "Access and sending", rows: group("access") },
     { id: "allowances", title: "Credits and allowances", rows: group("allowances") },
+    { id: "sources", title: "Free data sources", rows: group("sources") },
     { id: "admins", title: "Admins", rows: group("admins") },
     { id: "other", title: "Other settings", rows: other },
   ].filter((g) => g.rows.length);
@@ -110,15 +127,28 @@ async function SettingsContent() {
     <div className="grid items-start gap-section p-gutter lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="flex min-w-0 flex-col gap-section">
         {owner ? null : <p className="text-ui text-fg-2">Only platform owners can change settings.</p>}
-        {CLIMBOS_LOCAL ? (
+        {CLIMBOS_LOCAL && !groups.some((g) => g.id === "sources") ? (
           <Section title="Local AI models" description="Small models on this Mac read team pages, titles, industries and news where the rules fall short." card flush>
             <LocalModelsPanel />
           </Section>
         ) : null}
         {groups.map((g) => (
-          <Section key={g.id} title={g.title} card flush>
-            <Rows settings={g.rows} owner={owner} />
-          </Section>
+          <Fragment key={g.id}>
+            <Section title={g.title} card flush>
+              <Rows settings={g.rows} owner={owner} />
+              {g.id === "sources" ? (
+                <div className="border-t border-line">
+                  <RankFileControl initial={rankFile} canChange={owner} />
+                </div>
+              ) : null}
+            </Section>
+            {/* Right after the free data sources: the Mac app's local models and their step switches. */}
+            {g.id === "sources" && CLIMBOS_LOCAL ? (
+              <Section title="Local AI models" description="Small models on this Mac read team pages, titles, industries and news where the rules fall short." card flush>
+                <LocalModelsPanel />
+              </Section>
+            ) : null}
+          </Fragment>
         ))}
       </div>
       {owner ? (

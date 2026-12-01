@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import type { CommerceApps } from "@climbos/commerce/sync";
+import { presenceEnv } from "@/lib/deployment-env";
 
 // Which one-click store connections this server offers, and the small pieces
 // the start and callback routes share. The app credentials are the climbOS
@@ -41,7 +42,12 @@ export function wooAvailable(origin = env("APP_URL")): boolean {
 
 export type CommerceAvailability = { shopify: boolean; woocommerce: boolean; stripe: boolean };
 
-export const commerceAvailability = (): CommerceAvailability => ({ shopify: Boolean(shopifyApp()), woocommerce: wooAvailable(), stripe: Boolean(stripeApp()) });
+/** Presence only (presenceEnv: the server's environment, or the names the desktop engine reports), for the Connect buttons. */
+export const commerceAvailability = (): CommerceAvailability => {
+  const set = presenceEnv();
+  const has = (...names: string[]) => names.every((n) => Boolean(set[n]?.trim()));
+  return { shopify: has("SHOPIFY_API_KEY", "SHOPIFY_API_SECRET", "CONNECTIONS_KEY"), woocommerce: wooAvailable(), stripe: has("STRIPE_CLIENT_ID", "STRIPE_SECRET_KEY", "CONNECTIONS_KEY") };
+};
 
 export const newState = () => randomBytes(24).toString("base64url");
 export const sha256Hex = (s: string) => createHash("sha256").update(s).digest("hex");
