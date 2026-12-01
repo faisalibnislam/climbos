@@ -445,8 +445,9 @@ async function directoryFindings(c: import("./duck").DuckDBConnection, model: Di
 }
 
 /**
- * The directory_rebuild job: every merged record from all source and change
- * rows (after the owner changes the trust ranking), with a live bar.
+ * The directory_rebuild job: the merged records rebuilt from source and change rows (after the owner changes the
+ * trust ranking), with a live bar. Only the people whose rows changed since the last rebuild, plus after a trust
+ * change those with more than one source or with changes, unless the payload says {"full": true}.
  */
 export function makeLocalDirectoryRebuild(deps: { db: PGlite; model: DirectoryModel; progressEveryMs?: number }) {
   return async (payload: unknown, helpers: { job: { attempts: number; max_attempts: number }; abortSignal?: AbortSignal }): Promise<void> => {
@@ -454,9 +455,9 @@ export function makeLocalDirectoryRebuild(deps: { db: PGlite; model: DirectoryMo
     if (typeof id !== "string" || !UUID.test(id)) return;
     const db = deps.db;
     const job = (
-      await db.query<{ id: string }>(
+      await db.query<{ id: string; payload: { full?: boolean } | null }>(
         `update public.directory_jobs set status = 'running', attempts = attempts + 1, started_at = coalesce(started_at, now()), updated_at = now()
-          where id = $1 and kind = 'directory_rebuild' and status in ('queued', 'running') returning id`,
+          where id = $1 and kind = 'directory_rebuild' and status in ('queued', 'running') returning id, payload`,
         [id],
       )
     ).rows[0];
@@ -472,6 +473,7 @@ export function makeLocalDirectoryRebuild(deps: { db: PGlite; model: DirectoryMo
     const t0 = Date.now();
     try {
       const r = await deps.model.rebuild({
+        mode: job.payload?.full ? "full" : "auto",
         every: deps.progressEveryMs,
         shouldStop: () => stopped || !!helpers.abortSignal?.aborted,
         onProgress: (stage, detail, percent) => {
@@ -484,7 +486,14 @@ export function makeLocalDirectoryRebuild(deps: { db: PGlite; model: DirectoryMo
       });
       clearInterval(tick);
       await lastWrite;
-      const done = { ...p, stage: "Done", percent: 100, detail: `${short(r.people)} merged people rebuilt with the new trust ranking`, people: r.people };
+      const done = { ...p, stage: "Done", percent: 100, detail:
+          r.mode === "full"
+            ? `${short(r.people)} merged people rebuilt with the new trust ranking`
+            : `${short(r.remerged)} changed people rebuilt with the new trust ranking (the other ${short(Math.max(0, r.people - r.remerged))} couldn't change)`,
+        people: r.people,
+        mode: r.mode,
+        remerged: r.remerged,
+      };
       await db.query(
         "update public.directory_jobs set status = 'done', result = $2::jsonb, progress = $2::jsonb, finished_at = now(), updated_at = now() where id = $1 and status = 'running'",
         [job.id, JSON.stringify(done)],

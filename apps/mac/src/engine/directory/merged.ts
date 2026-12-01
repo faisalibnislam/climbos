@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import type { DuckDBConnection } from "./duck";
@@ -92,6 +92,23 @@ const changeCandidates = (table: string) => `(select g, 0::bigint as sk, 'change
   from ${table})`;
 
 const EMPTY_CHANGES = "(select null::varchar as g, null::varchar as field, null::varchar as value, null::varchar as tok where false)";
+
+export type RebuildOptions = {
+  onProgress: (stage: string, detail: string, percent: number) => void;
+  shouldStop?: () => boolean;
+  every?: number;
+  /** "full" re-merges everyone; by default only the people whose rows changed since the last rebuild. */
+  mode?: "auto" | "full";
+};
+
+type RebuildState = { trust: string | null; dirty: string[]; seq: number };
+
+/** Incremental rebuilds go a block of 1M person ids at a time, in batches of up to 150k people. */
+const INCREMENTAL_BLOCK = 1_000_000;
+const INCREMENTAL_BATCH = 150_000;
+/** Past this share of the directory (and at least 2M people) a full rebuild is quicker than re-merging people one batch at a time. */
+const INCREMENTAL_MAX_SHARE = 0.3;
+const INCREMENTAL_MIN_FULL = 2_000_000;
 
 export type ModelLog = { info(msg: string, meta?: object): void; warn(msg: string, meta?: object): void };
 
@@ -439,6 +456,8 @@ export class DirectoryModel {
           await c.run(`insert into m_sids select id from ${this.store.visibleSql()} where company_domain in (select substr(key, 3) from m_ck where starts_with(key, 'd:'))`);
         await this.search.refresh(c, "m_sids", this.store.visibleSql(), this.companies.sql());
       }
+      // The people these changes touched are re-merged by the next rebuild.
+      if (touched.length) await this.markDirty(c, `(select unnest([${touched.join(", ")}]::bigint[]) as id)`);
       res.unresolved = unresolved.size;
       await this.markApplied(pend, unresolved);
       return res;
@@ -570,6 +589,9 @@ export class DirectoryModel {
         await c.run(scopeSql);
         const [{ n: scopeN }] = (await rows<{ n: number }>(c, "select count(*) as n from m_scope")) as [{ n: number }];
         const total = this.store.manifest.totals.people;
+        // The next rebuild re-merges these people only (a first import starts the rebuild state as merged now).
+        if (this.rebuildState().trust === null && scopeN >= total) this.resetRebuildState();
+        else await this.markDirty(c, "m_scope");
         const people = this.store.visibleSql();
         const watch = (what: string, from: number, span: number) => (q: QueryProgress) =>
           opts.onProgress(`${what}${q.percent !== null ? ` · ${Math.round(q.percent)}%` : ""}`, from + ((q.percent ?? 0) / 100) * span);
@@ -723,8 +745,22 @@ export class DirectoryModel {
    * buckets so memory stays within the cap, then the indexes and companies,
    * and refreshes linked contacts. For a change of trust ranking.
    */
-  async rebuild(opts: { onProgress: (stage: string, detail: string, percent: number) => void; shouldStop?: () => boolean; every?: number }): Promise<{ people: number }> {
+  async rebuild(opts: RebuildOptions): Promise<{ people: number; mode: "full" | "incremental"; remerged: number }> {
     await this.loadTrust();
+    const state = this.rebuildState();
+    // Incremental when there was a rebuild (or a first import) to start from: only the people whose rows changed since,
+    // plus, after a change of trust ranking, the people with more than one source or with changes (one source row and
+    // nothing else can't be ranked differently).
+    if (opts.mode !== "full" && state.trust !== null && this.store.manifest.people && this.search.ready) {
+      const r = await this.incrementalRebuild(opts, state);
+      if (r) return r;
+    }
+    const full = await this.fullRebuild(opts);
+    return { ...full, mode: "full", remerged: full.people };
+  }
+
+  /** Every merged person from all source and change rows (a first rebuild, or when most people changed). */
+  private async fullRebuild(opts: RebuildOptions): Promise<{ people: number }> {
     const result = await this.store.withLock(async () => {
       let c = await this.connect();
       // Between phases: a fresh connection and, past its cap, a fresh DuckDB process (macOS keeps what a phase freed).
@@ -818,6 +854,7 @@ export class DirectoryModel {
           runWithProgress(c, sql, (q) => opts.onProgress("Building indexes", `Search table${q.percent !== null ? ` · ${Math.round(q.percent)}%` : ""}`, 93 + ((q.percent ?? 0) / 100) * 3)),
         );
         await this.db.query("insert into climbos_local.directory_applied (change_id, record_key, resolved) select id, record_key, true from public.directory_changes on conflict (change_id) do update set resolved = true");
+        this.resetRebuildState();
         return { people: this.store.manifest.totals.people, linked: await allLinkedIds(this.db) };
       } finally {
         rmSync(work, { recursive: true, force: true });
@@ -827,6 +864,112 @@ export class DirectoryModel {
     opts.onProgress("Updating linked contacts", `${result.linked.length.toLocaleString("en-GB")} linked people`, 96);
     await this.propagateIds(result.linked);
     return { people: result.people };
+  }
+
+  // ------------------------------------------------------------------ incremental rebuild
+  //
+  // rebuild-state.json beside the directory: the trust ranking the stored records were last merged with, and files of
+  // person ids whose rows changed since (rebuild-dirty/*.parquet: each import's new and touched people, each batch of
+  // changes). An incremental rebuild re-merges just those people, by block of 1M ids, as deltas.
+
+  private get stateFile(): string {
+    return join(this.store.root, "rebuild-state.json");
+  }
+
+  private get dirtyDir(): string {
+    return join(this.store.root, "rebuild-dirty");
+  }
+
+  rebuildState(): RebuildState {
+    try {
+      return { trust: null, dirty: [], seq: 1, ...(JSON.parse(readFileSync(this.stateFile, "utf8")) as Partial<RebuildState>) };
+    } catch {
+      return { trust: null, dirty: [], seq: 1 };
+    }
+  }
+
+  private saveRebuildState(st: RebuildState): void {
+    writeFileSync(`${this.stateFile}.tmp`, JSON.stringify(st, null, 2));
+    renameSync(`${this.stateFile}.tmp`, this.stateFile);
+  }
+
+  /** The trust ranking as a stable string (what the stored records were merged with). */
+  private trustKey(): string {
+    return JSON.stringify(Object.entries(this.trust).sort(([a], [b]) => a.localeCompare(b)));
+  }
+
+  /** After a full rebuild or a first import: everything is merged with today's ranking, nothing is dirty. */
+  private resetRebuildState(): void {
+    rmSync(this.dirtyDir, { recursive: true, force: true });
+    this.saveRebuildState({ trust: this.trustKey(), dirty: [], seq: 1 });
+  }
+
+  /** Notes these people (a relation with column id) as changed since the last rebuild. */
+  async markDirty(c: DuckDBConnection, ids: string): Promise<void> {
+    const st = this.rebuildState();
+    mkdirSync(this.dirtyDir, { recursive: true });
+    const rel = `d${String(st.seq).padStart(6, "0")}.parquet`;
+    const file = join(this.dirtyDir, rel);
+    await c.run(`copy (select distinct id from ${ids} where id is not null) to ${lit(`${file}.tmp`)} (format parquet)`);
+    renameSync(`${file}.tmp`, file);
+    // A first rebuild state: the records as they are now were merged with today's ranking.
+    this.saveRebuildState({ trust: st.trust ?? this.trustKey(), dirty: [...st.dirty, rel], seq: st.seq + 1 });
+  }
+
+  /**
+   * Re-merges only the people whose rows changed since the last rebuild (and, after a trust change, those with more
+   * than one source or with changes), a block of 1M ids at a time, as deltas. Null when too many changed: a full
+   * rebuild is then quicker.
+   */
+  private async incrementalRebuild(opts: RebuildOptions, state: RebuildState): Promise<{ people: number; mode: "incremental"; remerged: number } | null> {
+    const trustChanged = state.trust !== this.trustKey();
+    const out = await this.store.withLock(async () => {
+      const c = await this.connect();
+      try {
+        opts.onProgress("Reading source rows", "Finding the people whose rows changed", 2);
+        const alias = await this.personAlias(c);
+        await c.run("create or replace temp table m_alias (id bigint, root bigint)");
+        for (let i = 0; i < alias.length; i += 5000) await c.run(`insert into m_alias values ${alias.slice(i, i + 5000).map((a) => `(${a.id}, ${a.root})`).join(", ")}`);
+        const files = state.dirty.map((f) => join(this.dirtyDir, f)).filter((f) => existsSync(f));
+        const parts = [files.length ? `select id from read_parquet([${files.map(lit).join(", ")}])` : "select null::bigint as id where false"];
+        if (trustChanged) {
+          // More than one source row, or any change row: the ranking can pick a different value for them.
+          parts.push(`select coalesce(a.root, s.person_id) as id from ${this.sourcesSql()} s left join m_alias a on a.id = s.person_id group by 1 having count(*) > 1`);
+          const changed = await this.db.query<{ person_id: string | null; record_key: string }>(
+            "select distinct person_id::text as person_id, record_key from public.directory_changes where record_type = 'person' and kind in ('edit', 'finding')",
+          );
+          const resolved = await this.resolvePeople(c, [...new Set(changed.rows.map((r) => r.record_key))]);
+          const ids = [...new Set(changed.rows.map((r) => resolved.get(r.record_key) ?? (r.person_id ? Number(r.person_id) : null)).filter((x): x is number => x !== null))];
+          await c.run("create or replace temp table m_chg_ids (id bigint)");
+          for (let i = 0; i < ids.length; i += 5000) await c.run(`insert into m_chg_ids values ${ids.slice(i, i + 5000).map((x) => `(${x})`).join(", ")}`);
+          parts.push("select id from m_chg_ids");
+        }
+        // Roots only (a merged-away id is rebuilt with its root).
+        await c.run(`create or replace temp table m_targets as select distinct coalesce(a.root, t.id) as id from (${parts.join(" union all ")}) t left join m_alias a on a.id = t.id where t.id is not null`);
+        const [{ n, blocks }] = (await rows<{ n: number; blocks: number }>(c, `select count(*) as n, count(distinct id // ${INCREMENTAL_BLOCK}) as blocks from m_targets`)) as [{ n: number; blocks: number }];
+        const people = this.store.manifest.totals.people;
+        if (n > Math.max(INCREMENTAL_MIN_FULL, people * INCREMENTAL_MAX_SHARE)) return null;
+        const blockIds = (await rows<{ b: number }>(c, `select distinct id // ${INCREMENTAL_BLOCK} as b from m_targets order by b`)).map((r) => r.b);
+        const t0 = Date.now();
+        let done = 0;
+        for (const [i, b] of blockIds.entries()) {
+          if (opts.shouldStop?.()) throw new Error("Stopped by staff.");
+          const ids = (await rows<{ id: number }>(c, `select id from m_targets where id // ${INCREMENTAL_BLOCK} = ${b} order by id`)).map((r) => r.id);
+          for (let j = 0; j < ids.length; j += INCREMENTAL_BATCH) {
+            await this.recompute(c, ids.slice(j, j + INCREMENTAL_BATCH));
+            done += Math.min(INCREMENTAL_BATCH, ids.length - j);
+          }
+          const leftMs = ((Date.now() - t0) / done) * (n - done);
+          opts.onProgress("Merging records", `Block ${i + 1} of ${blocks}: ${done.toLocaleString("en-GB")} of ${n.toLocaleString("en-GB")} changed people${leftMs > 1000 ? ` · about ${Math.ceil(leftMs / 1000)} s left` : ""}`, 5 + (done / Math.max(1, n)) * 90);
+        }
+        await this.db.query("insert into climbos_local.directory_applied (change_id, record_key, resolved) select id, record_key, true from public.directory_changes on conflict (change_id) do update set resolved = true");
+        this.resetRebuildState();
+        return { people: this.store.manifest.totals.people, mode: "incremental" as const, remerged: n };
+      } finally {
+        c.closeSync();
+      }
+    });
+    return out;
   }
 
   /** Copies the merged values of these people into their linked contacts. */

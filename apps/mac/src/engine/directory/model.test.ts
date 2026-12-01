@@ -142,6 +142,25 @@ describe("field rules", () => {
     const max = await one<{ title: string; company_name: string; phone: string | null }>("select * from $people where email = 'max@rules.com'");
     expect(max.title).toBe("Chair"); // verified
     expect(max.phone).toBe("+15128675309");
+    // Only Max can be ranked differently (two sources and changes): the rest weren't re-merged.
+    const res = (await pg.db.query<{ result: { mode: string; remerged: number; people: number } }>("select result from public.directory_jobs where id = $1", [r.job_id])).rows[0]!.result;
+    expect(res.mode).toBe("incremental");
+    expect(res.remerged).toBe(1);
+  });
+
+  it("re-merges only the people a later import touched, and gives what a full rebuild gives", async () => {
+    await importCsv(["Email,Name,Title,Company,Country", "max@rules.com,Max Rule,Board member,Rules Inc,US", "new@rules.com,New Person,CFO,Rules Inc,US"], "Rules C");
+    const dirty = model.rebuildState().dirty.length;
+    expect(dirty).toBeGreaterThan(0);
+    const seen: string[] = [];
+    const inc = await model.rebuild({ onProgress: (_s, d) => seen.push(d) });
+    expect(inc.mode).toBe("incremental");
+    expect(inc.remerged).toBe(2);
+    expect(model.rebuildState().dirty).toEqual([]);
+    const after = await q("select id, email, full_name, title, phone, company_name, company_domain, country from $people order by id");
+    const full = await model.rebuild({ onProgress: () => {}, mode: "full" });
+    expect(full.mode).toBe("full");
+    expect(await q("select id, email, full_name, title, phone, company_name, company_domain, country from $people order by id")).toEqual(after);
   });
 });
 
