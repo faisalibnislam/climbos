@@ -385,3 +385,17 @@ export class JobRunnerCore {
     await this.unlisten?.().catch(() => {});
   }
 }
+
+/**
+ * CLIMBOS_RUN_TASKS (a check, never set in use): queues one job of each named kind ("all": every
+ * kind `known`, except those the Directory and Admin › Data run on files), with the payload cron
+ * gives, so a scratch data folder can run the whole list once in either runtime (scripts/task-check.mjs).
+ */
+export async function queueTaskCheck(runner: JobRunnerCore, setting: string | null | undefined, known: string[], log: (m: string) => void): Promise<string[]> {
+  if (!setting) return [];
+  const kinds = setting === "all" ? known.filter((k) => !/^(directory|data)_/.test(k)) : setting.split(",").map((k) => k.trim()).filter((k) => known.includes(k));
+  const ts = new Date().toISOString();
+  for (const k of kinds) await runner.add(k, { _cron: { ts } }, { jobKey: `task_check_${k}` });
+  log(`[jobs] task check: queued ${kinds.length} kinds: ${kinds.join(",")}`);
+  return kinds;
+}

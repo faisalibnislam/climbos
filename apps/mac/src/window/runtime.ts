@@ -4,7 +4,7 @@ import { applyTeamRole, linkLocalPerson } from "../engine/account/local-person";
 import { teamApi } from "../engine/account/team-api";
 import { bundleOf } from "../engine/account/team-setup";
 import { SIGNED_OUT_NOTICE } from "../engine/account/account-core";
-import { JobRunnerCore, type Task } from "../engine/jobs-core";
+import { JobRunnerCore, queueTaskCheck, type Task } from "../engine/jobs-core";
 import { LocalAuthCore } from "../engine/local-supabase/auth-core";
 import { createGateway, type Caller, type Gateway } from "../engine/local-supabase/gateway";
 import type { LocalPg } from "../engine/local-supabase/pg-core";
@@ -26,7 +26,7 @@ import { shell, type BgConfig } from "./shell";
 import { WindowObjectStore } from "./storage";
 import { windowTasks } from "./tasks";
 import { setProcessEnv } from "@climbos/platform/globals";
-import { useWindowNet } from "./platform-net";
+import { netCheck, useWindowNet } from "./platform-net";
 import { TASK_NEEDS } from "../engine/task-needs";
 
 // The background window's climbOS (CLIMBOS_RUNTIME=window,
@@ -286,6 +286,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   // The worker's packages reach DNS and the pinned fetch through the shell (platform-net.ts, net.rs), and read their
   // settings from process.env (node-globals.ts): this window's keys now, the engine's settings when it registers.
   useWindowNet();
+  if (config.netCheck) void netCheck((line) => console.log(line));
   // Journeys' settings (SUPABASE_URL, its key, UNSUBSCRIBE_SECRET, APP_URL) go together, so they come with the engine's.
   const workerEnv = (): Record<string, string> => ({ CONNECTIONS_KEY: team?.connectionsKey ?? keys.connectionsKey, CLIMBOS_DATA_DIR: config.dataDir });
   setProcessEnv(workerEnv());
@@ -304,6 +305,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   });
   let jobs: JobRunnerCore | null = null;
   let extraCrontab: string[] = [];
+  let taskCheckQueued = false;
   const startJobs = async () => {
     await jobs?.stop().catch(() => {});
     jobs = new JobRunnerCore(db, tasks, { info: (m, meta) => console.log(`[jobs] ${m} ${JSON.stringify(meta ?? {})}`), warn: (m, meta) => console.warn(`[jobs] ${m} ${JSON.stringify(meta ?? {})}`), error: (m, meta) => console.error(`[jobs] ${m} ${JSON.stringify(meta ?? {})}`) }, {
@@ -386,6 +388,8 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
       launch,
       user,
       team: team ? { teamId: team.teamId, deviceId: team.deviceId, isSender } : null,
+      // For the engine's relay calls (website events, unsubscribe links): the whole team, over the bridge only.
+      relayTeam: team ? { ...team, relayUrl: relayUrl() } : null,
       sync: sync.current,
       pending,
       sendingHere: holdsLease,
@@ -418,6 +422,10 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
       if (config.jobs && before !== crontab.join("\n")) await startJobs();
       // Reloaded so RPC calls see functions the engine's modules created.
       schema = await loadSchema(db);
+      if (config.runTasks && jobs && !taskCheckQueued) {
+        taskCheckQueued = true;
+        await queueTaskCheck(jobs, config.runTasks, [...new Set([...Object.keys(native), ...names])], (line) => console.log(line));
+      }
     },
     jobs: () => jobs,
     async stop() {

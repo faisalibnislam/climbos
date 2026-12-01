@@ -86,7 +86,7 @@ fn resolver(timeout_ms: u64, tries: u32) -> Result<TokioResolver, String> {
     opts.attempts = tries.clamp(1, 5) as usize;
     // Node's resolve* doesn't cache; neither do we beyond a single answer's lifetime.
     opts.cache_size = 0;
-    Ok(builder.build().map_err(|e| err("ECONNREFUSED", e))?)
+    builder.build().map_err(|e| err("ECONNREFUSED", e))
 }
 
 fn dns_error(e: hickory_resolver::net::NetError, name: &str, kind: &str) -> String {

@@ -295,7 +295,8 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
   // Overture runs on the Rust DuckDB (no @duckdb/node-api in the Mac app).
   const overtureQuery = config.overture.enabled ? makeRustOvertureQuery({ memoryLimit: `${config.overture.memoryLimitMb}MB`, threads: config.overture.threads }) : null;
   // Outreach unsubscribe links point at the team's relay, so they work while every Mac is off (outreach-links.ts).
-  const teamNow = () => (windowStatus.team as Team | null) ?? null;
+  // The window's whole team (status relayTeam): its key signs relay calls, its secret signs unsubscribe links.
+  const teamNow = () => (windowStatus.relayTeam as Team | null) ?? null;
   const links = outreachLinks({ db: workerDatabase(), log, team: teamNow, relayUrl: () => teamNow()?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY });
   await links.refresh().catch(() => null);
   const models = localModels;
@@ -315,10 +316,10 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
   // Admin › Websites pulls only where the window holds the sending lease (site/window-api.ts).
   sites = siteIntent({
     db: workerDatabase(),
-    relay: new HttpSiteRelay(() => (windowStatus.team as Team | null) ?? null, () => (windowStatus.team as Team | null)?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY),
+    relay: new HttpSiteRelay(teamNow, () => teamNow()?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY),
     log,
     pulls: () => windowStatus.sendingHere === true,
-    relayUrl: () => (windowStatus.team as Team | null)?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY,
+    relayUrl: () => teamNow()?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY,
   });
   Object.assign(tasks, sites.tasks);
   Object.assign(tasks, links.tasks);

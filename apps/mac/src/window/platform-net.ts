@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import { resolveMx, resolveTxt, lookup } from "@climbos/platform/dns";
+import { BlockedAddressError, pinnedFetch } from "@climbos/platform/pinned-fetch";
 import { setNetBackend, type LookupAddress, type NetBackend, type PinnedResponse } from "@climbos/platform/backend";
 
 // The shims' network backend in the background window (packages/platform
@@ -57,4 +59,39 @@ export const windowNet: NetBackend = {
 
 export function useWindowNet(): void {
   setNetBackend(windowNet);
+}
+
+const PRIVATE = /^(0\.|10\.|127\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|::1$|f[cd]|fe80)/i;
+
+/** CLIMBOS_NET_CHECK: the shims' DNS and pinned fetch through the shell, once, into the log. */
+export async function netCheck(log: (line: string) => void): Promise<void> {
+  const step = async (name: string, run: () => Promise<string>) => {
+    const t0 = performance.now();
+    try {
+      log(`[net] check ${name}: ${await run()} (${Math.round(performance.now() - t0)} ms)`);
+    } catch (e) {
+      log(`[net] check ${name}: ${e instanceof Error ? `${e.name} ${(e as { code?: string }).code ?? ""} ${e.message}` : String(e)} (${Math.round(performance.now() - t0)} ms)`);
+    }
+  };
+  const publicOnly = (ip: string) => !PRIVATE.test(ip);
+  await step("lookup", async () => JSON.stringify(await lookup("example.com", { all: true })));
+  await step("mx", async () => (await resolveMx("gmail.com")).map((m) => m.exchange).sort().join(","));
+  await step("txt", async () => String((await resolveTxt("gmail.com")).some((t) => t.join("").startsWith("v=spf1"))));
+  await step("nxdomain", async () => JSON.stringify(await resolveMx("no-such-name-climbos.invalid")));
+  await step("pinned", async () => {
+    const r = await pinnedFetch(publicOnly)("https://example.com/");
+    return `${r.status} ${(await r.text()).length} bytes`;
+  });
+  await step("redirect", async () => {
+    const r = await pinnedFetch(publicOnly)("http://github.com/");
+    return `${r.status} ${r.url} redirected=${r.redirected}`;
+  });
+  await step("private refused", async () => {
+    try {
+      await pinnedFetch(publicOnly)("http://localhost:9/");
+      return "NOT refused";
+    } catch (e) {
+      return e instanceof BlockedAddressError ? "refused" : `other error: ${String(e)}`;
+    }
+  });
 }
