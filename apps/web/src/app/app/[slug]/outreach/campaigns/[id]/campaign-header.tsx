@@ -30,7 +30,7 @@ export function CampaignTabs({ slug, id }: { slug: string; id: string }) {
               key={t.label}
               href={to}
               aria-current={active ? "page" : undefined}
-              className={`flex h-9 items-center border-b-2 px-2 text-[13px] transition-colors duration-150 ${active ? "border-fg text-fg" : "border-transparent text-fg-2 hover:text-fg"}`}
+              className={`flex h-9 items-center border-b-2 px-2 text-ui transition-colors duration-150 ${active ? "border-fg text-fg" : "border-transparent text-fg-2 hover:text-fg"}`}
             >
               {t.label}
             </Link>
@@ -77,8 +77,8 @@ export function CampaignActions({ slug, id, status, paused, hasSteps }: { slug: 
     <div className="flex flex-col items-end gap-1.5">
       <div className="flex flex-wrap items-center justify-end gap-2">
         {open ? (
-          <Button type="button" variant="ghost" onClick={() => void cancel()} disabled={busy}>
-            Cancel
+          <Button type="button" variant="danger" onClick={() => void cancel()} disabled={busy}>
+            Cancel campaign
           </Button>
         ) : null}
         {running ? (
@@ -90,12 +90,13 @@ export function CampaignActions({ slug, id, status, paused, hasSteps }: { slug: 
           <form action={action}>
             <input type="hidden" name="slug" value={slug} />
             <input type="hidden" name="batch_id" value={id} />
-            <Button type="submit" disabled={pending || !hasSteps}>
-              {pending ? "Sending…" : status === "pending" ? "Ask again for approval" : "Send for approval"}
+            <Button type="submit" pending={pending} disabled={pending || !hasSteps}>
+              {status === "pending" ? "Ask again for approval" : "Send for approval"}
             </Button>
           </form>
         ) : null}
       </div>
+      {!hasSteps && (status === "draft" || status === "pending") && !(state?.error || error) ? <p className="text-meta text-fg-2">Write the first email to send it for approval.</p> : null}
       {state?.error || error ? (
         <p role="alert" className="max-w-md text-right text-xs text-red">
           {state?.error ?? error}

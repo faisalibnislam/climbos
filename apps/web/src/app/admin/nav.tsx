@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ComponentType, SVGProps } from "react";
-import { IconArrowUpRight, IconBuilding, IconChart, IconDatabase, IconHome, IconInbox, IconKey, IconList, IconMail, IconSettings, IconShieldCheck, IconUsers } from "@/components/icons";
+import { IconArrowUpRight, IconBoxArchive, IconBuilding, IconChart, IconDatabase, IconGlobe, IconHome, IconInbox, IconKey, IconLaptop, IconList, IconMicrochip, IconPlug, IconSend, IconServer, IconSettings, IconShieldCheck, IconUsers } from "@/components/icons";
 import { LinkTabs } from "@/components/ui/link-tabs";
 import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 
@@ -18,8 +18,8 @@ export const ADMIN_NAV: NavItem[] = [
   { href: "/admin/directory", label: "Directory", icon: IconDatabase },
   { href: "/admin/keys", label: "API keys", icon: IconKey },
   { href: "/admin/status", label: "Platform status", icon: IconChart },
-  { href: "/admin/outreach-engine", label: "Outreach engine", icon: IconMail },
-  { href: "/admin/outreach", label: "Managed sending", icon: IconMail },
+  { href: "/admin/outreach-engine", label: "Outreach engine", icon: IconServer },
+  { href: "/admin/outreach", label: "Managed sending", icon: IconSend },
   { href: "/admin/settings", label: "Settings", icon: IconSettings },
   { href: "/admin/audit", label: "Audit log", icon: IconList },
   // People and roles live in Settings › Team; this opens it.
@@ -27,14 +27,14 @@ export const ADMIN_NAV: NavItem[] = [
   // The Mac app only: data management (docs/Plan.md 10.20) and the team's Macs.
   ...(CLIMBOS_LOCAL
     ? [
-        { href: "/admin/data", label: "Data", icon: IconDatabase },
-        { href: "/admin/devices", label: "Devices", icon: IconSettings },
+        { href: "/admin/data", label: "Data", icon: IconBoxArchive },
+        { href: "/admin/devices", label: "Devices", icon: IconLaptop },
         // The local AI models on this Mac and the team's Macs: versions, updates, rollback, per-feature models.
-        { href: "/admin/models", label: "Local AI models", icon: IconChart },
+        { href: "/admin/models", label: "Local AI models", icon: IconMicrochip },
         // First-party website intent (docs/site-intent.md): the team's sites, their snippet and consent.
-        { href: "/admin/websites", label: "Websites", icon: IconChart },
+        { href: "/admin/websites", label: "Websites", icon: IconGlobe },
         // Every source climbOS reads: status, use and cost this month, switches, keys and caps (intelligence step 5).
-        { href: "/admin/sources", label: "Data sources", icon: IconDatabase },
+        { href: "/admin/sources", label: "Data sources", icon: IconPlug },
       ]
     : []),
 ];
