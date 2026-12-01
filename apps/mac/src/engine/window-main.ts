@@ -536,7 +536,7 @@ async function start(): Promise<void> {
   // The window may have reached "ready" (or the sign-in screen) while the interface started.
   windowStatus = await shell.request<Record<string, unknown>>("window.status");
   user = (windowStatus.user as LocalUser | null) ?? user;
-  if (webPort) setLaunch((windowStatus.launch as LaunchProgress | undefined) ?? launch);
+  if (uiReady) setLaunch((windowStatus.launch as LaunchProgress | undefined) ?? launch);
 }
 
 // A launch check of the page reader (page-reader.ts), when asked for.
