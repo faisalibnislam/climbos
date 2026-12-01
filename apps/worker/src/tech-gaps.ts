@@ -9,7 +9,7 @@ import type { SignalKind } from "@climbos/leads/intent";
 import { VERSION_SURE } from "@climbos/leads/tools";
 import type { Queryable } from "./db";
 import { insertSignals } from "./intent";
-import { loadOffers } from "./tasks/intel";
+import { loadTargets } from "./business-profile";
 
 type Row = { tech_read_at: string | null; tech_pages: number | null; tech_groups: string[]; website: string | null };
 
@@ -38,7 +38,8 @@ export async function recordTechGaps(q: Queryable, workspaceId: string, companyI
   );
   await q.query("select set_config('climbos.signal_note', '', true)");
   if (off.has("tool_change")) return [];
-  const offers = await loadOffers(q, workspaceId);
+  // The offers as the profile fills them in; with none, the pains the team solves stand in (profileTargets).
+  const offers = (await loadTargets(q, workspaceId)).offers;
   if (!offers.length) return [];
   const drafts = techGapSignals({
     readAt: c.tech_read_at,

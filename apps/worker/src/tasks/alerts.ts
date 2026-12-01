@@ -69,6 +69,8 @@ export async function gatherAlertCandidates(q: Queryable, ws: string, since: str
        where s.workspace_id = $1 and s.status = 'active' and s.detected_at > $2 and s.detected_at <= $3
          and coalesce(s.event_at, s.detected_at) > $3::timestamptz - make_interval(days => $4)
          and not exists (select 1 from public.intel_alerts a where a.workspace_id = s.workspace_id and a.event_key = 'signal:' || s.id::text)
+         -- The business profile's exclusions: never alerted on.
+         and c.profile_excluded is null
          and ${MONITORED}
        order by s.detected_at
        limit 2000`,
@@ -83,7 +85,7 @@ export async function gatherAlertCandidates(q: Queryable, ws: string, since: str
       `select cs.company_id, c.name, cs.band, cs.intent, cs.opportunity
        from public.company_scores cs
        join public.companies c on c.id = cs.company_id and c.workspace_id = cs.workspace_id
-       where cs.workspace_id = $1 and cs.computed_at > $2 and cs.computed_at <= $3 and ${MONITORED}
+       where cs.workspace_id = $1 and cs.computed_at > $2 and cs.computed_at <= $3 and c.profile_excluded is null and ${MONITORED}
        limit 5000`,
       [ws, since, until],
     )

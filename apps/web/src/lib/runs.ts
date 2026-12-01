@@ -7,6 +7,7 @@ import { aiAccess, runAi } from "@/lib/ai";
 import { providerFailed } from "@/lib/ai-features";
 import type { createClient } from "@/lib/supabase/server";
 import { moneyPlanData, pagesPlanData } from "@/lib/runs-pages";
+import { loadProfileTargets } from "@/lib/business-profile-targets";
 
 // "Make it happen" on the web: the workspace facts and read-only lookups the
 // planner works from (with the member's own session, so row-level security
@@ -55,9 +56,10 @@ const CONNECTIONS: Record<string, ConnectionProvider> = {
 };
 
 export async function loadPlanFacts(supabase: Supabase, ws: { id: string; name: string; slug: string }, rec: RecRow | null): Promise<PlanFacts> {
-  const [{ data: profile }, { data: targets }, { data: conns }, access, { data: question }, { data: audit }, companies, contacts, deals] = await Promise.all([
+  const [{ data: profile }, targets, { data: conns }, access, { data: question }, { data: audit }, companies, contacts, deals] = await Promise.all([
     supabase.from("business_profiles").select("website_url, business_model, offerings, customers, locations, goal, sender_name, postal_address").eq("workspace_id", ws.id).maybeSingle(),
-    supabase.from("lead_settings").select("target_categories, target_locations").eq("workspace_id", ws.id).maybeSingle(),
+    // Who buys, from the business profile (older lead targets where it's empty): the playbooks' kinds and places.
+    loadProfileTargets(supabase, ws.id),
     supabase.from("connections").select("provider, status").eq("workspace_id", ws.id).in("provider", Object.keys(CONNECTIONS)),
     aiAccess(supabase, ws.id),
     rec ? supabase.from("advisor_questions").select("question").eq("id", rec.question_id).maybeSingle() : Promise.resolve({ data: null }),
@@ -92,7 +94,7 @@ export async function loadPlanFacts(supabase: Supabase, ws: { id: string; name: 
       address: (profile?.postal_address as string | null) ?? null,
     },
     audit: planAudit(audit),
-    leadTargets: { categories: list(targets?.target_categories), locations: list(targets?.target_locations) },
+    leadTargets: { categories: targets.find.industries, locations: targets.find.places },
     connections,
     ownAiKey: access.kind === "own",
     recommendation: rec ? { title: rec.title, why: rec.why, steps: rec.steps, question: (question?.question as string | null) ?? null } : null,

@@ -3,6 +3,8 @@
 // top open opportunities. From real records only (public.intel_overview);
 // with nothing recorded yet the card stays out of the way.
 
+import { WhyLine } from "@/components/why-line";
+import { whyForCompanies } from "@/lib/why-suggested";
 import Link from "next/link";
 import { ChartLegend, StackedBarChart } from "@/components/charts";
 import { BAND_LABEL, CATEGORY_LABEL, isBand, isCategory, type Band } from "@/lib/intel";
@@ -28,7 +30,10 @@ export async function IntelSummary({ slug, workspaceId }: { slug: string; worksp
   const { data, error } = await supabase.rpc("intel_overview", { ws: workspaceId });
   // The rest of Overview still loads if this read fails.
   if (error || !data) return null;
-  return <IntelSummaryCard slug={slug} data={data as IntelOverview} />;
+  const overview = data as IntelOverview;
+  // Why each top opportunity is suggested (the business profile parts its company matches).
+  const whys = overview.top?.length ? await whyForCompanies(supabase, workspaceId, overview.top.map((o) => o.company_id)).catch(() => new Map<string, string>()) : new Map<string, string>();
+  return <IntelSummaryCard slug={slug} data={overview} whys={Object.fromEntries(whys)} />;
 }
 
 /** The Mondays (YYYY-MM-DD, UTC) of the 12 weeks up to and including this one. */
@@ -71,7 +76,7 @@ function Figure({ label, value, href }: { label: string; value: number; href: st
   );
 }
 
-export function IntelSummaryCard({ slug, data, now = new Date() }: { slug: string; data: IntelOverview; now?: Date }) {
+export function IntelSummaryCard({ slug, data, now = new Date(), whys = {} }: { slug: string; data: IntelOverview; now?: Date; whys?: Record<string, string> }) {
   if (!Number(data.signals_total) && !Number(data.open_opportunities) && !data.top.length) return null;
   const base = `/app/${slug}/leads`;
   const periods = lastWeeks(now);
@@ -123,9 +128,12 @@ export function IntelSummaryCard({ slug, data, now = new Date() }: { slug: strin
               {data.top.map((o) => (
                 <li key={o.id}>
                   <Link href={`${base}/opportunities/${o.id}`} className="flex items-center gap-2 rounded-chip px-1 py-1.5 hover:bg-hover">
-                    <span className="min-w-0 flex-1 truncate text-ui">
-                      <span className="font-medium">{o.company_name}</span>
-                      <span className="text-fg-2"> · {o.problem}</span>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate text-ui">
+                        <span className="font-medium">{o.company_name}</span>
+                        <span className="text-fg-2"> · {o.problem}</span>
+                      </span>
+                      <WhyLine text={whys[o.company_id]} />
                     </span>
                     {o.score !== null ? <span className="tnum shrink-0 text-meta text-fg-2">{o.score}</span> : null}
                     <StatusPill status={o.status} />

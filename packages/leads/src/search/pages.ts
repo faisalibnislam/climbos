@@ -21,7 +21,7 @@ export const PAGE_LABEL: Record<PageId, string> = {
 const COMPANY_FIELDS: Field[] = ["industry", "city", "company", "technology", "technology_not", "signal_kind", "topic", "intent", "min_score", "has_email", "email_verified", "enriched"];
 
 const PAGE_FIELDS: Record<PageId, Field[]> = {
-  find: ["title", "title_like", "seniority", "department", "industry", "country", "state", "city", "company", "technology", "employees", "revenue", "founded", "has_email", "email_verified", "has_phone", "has_linkedin"],
+  find: ["title", "title_like", "seniority", "department", "industry", "industry_not", "country", "state", "city", "company", "company_not", "technology", "employees", "revenue", "founded", "has_email", "email_verified", "has_phone", "has_linkedin"],
   companies: COMPANY_FIELDS,
   lists: COMPANY_FIELDS,
   people: ["title", "title_like", "seniority", "company", "has_email", "email_verified"],
@@ -116,6 +116,12 @@ function dirSlot(f: DirectoryFilters, c: Pick<Chip, "field" | "values" | "range"
     if (!include) delete next.include;
     set(next.include || next.exclude ? next : undefined);
   };
+  const excl = (o: IncEx | undefined, set: (v: IncEx | undefined) => void, vs = c.values) => {
+    const exclude = add ? withAll(o?.exclude, vs) : without(o?.exclude, vs);
+    const next = { ...(o ?? {}), exclude };
+    if (!exclude) delete next.exclude;
+    set(next.include || next.exclude ? next : undefined);
+  };
   const range = (get: () => NumRange | undefined, set: (v: NumRange | undefined) => void) => {
     if (add) set(c.range ? { ...(c.range.min !== undefined ? { min: c.range.min } : {}), ...(c.range.max !== undefined ? { max: c.range.max } : {}) } : undefined);
     else if (sameRange(get(), c.range)) set(undefined);
@@ -142,6 +148,10 @@ function dirSlot(f: DirectoryFilters, c: Pick<Chip, "field" | "values" | "range"
       return list(() => p.cities, (v) => (p.cities = v));
     case "industry":
       return incl(co.industries, (v) => (co.industries = v));
+    case "industry_not":
+      return excl(co.industries, (v) => (co.industries = v));
+    case "company_not":
+      return excl(co.names, (v) => (co.names = v));
     case "company": {
       const domains = c.values.filter((v) => DOMAIN.test(v));
       const names = c.values.filter((v) => !DOMAIN.test(v));
@@ -192,8 +202,9 @@ export function applyToDirectory(filters: DirectoryFilters, next: { text: string
   const keywords = next.keywords.trim();
   if (keywords) f.keywords = keywords;
   else delete f.keywords;
-  // Only worth keeping when it read something: plain keywords are just the keywords.
-  if (next.text.trim() && (next.chips.length || keywords !== next.text.trim().replace(/\s+/g, " "))) f.smart = { text: next.text.trim().slice(0, 300), chips: next.chips.map(storeChip) };
+  // Only worth keeping when it read something: plain keywords are just the keywords. Chips added without words
+  // (the business profile's, "From your profile") are kept too, so they show and come off as chips.
+  if (next.chips.length || (next.text.trim() && keywords !== next.text.trim().replace(/\s+/g, " "))) f.smart = { text: next.text.trim().slice(0, 300), chips: next.chips.map(storeChip) };
   else delete f.smart;
   return tidy(f);
 }

@@ -14,7 +14,8 @@ import type { FormState } from "./actions";
 
 export const DESKTOP_AS_IS = ["setAdviceStatus"] as const;
 
-const PROFILE_COLUMNS = "website_url, business_model, offerings, customers, locations, channels, goal";
+// profile: the v2 business profile, read first by toBusinessProfile (lib/strategist.ts).
+const PROFILE_COLUMNS = "website_url, business_model, offerings, customers, locations, channels, goal, profile";
 const text = (fd: FormData, k: string, max: number) => String(fd.get(k) ?? "").trim().slice(0, max);
 
 async function editable(fd: FormData) {

@@ -90,6 +90,8 @@ const AUTHENTICATED = [
   "admin_run_source", "admin_source_runs", "set_my_alert_type",
   // Topic groups and look-alikes (20261205100000_topic_clusters.sql): editors switch look-alikes and pick example customers.
   "lookalike_seeds", "save_lookalike_settings", "set_lookalike_seed",
+  // Business profile v2 (20261218100000).
+  "save_business_profile",
   // 1.1.02: the daily limit on people added from a website's forms (20261207101000_site_form_cap.sql).
   "set_site_form_cap",
   // Technology filters (20261208100000_tech_filters.sql): the autocomplete's known technologies.

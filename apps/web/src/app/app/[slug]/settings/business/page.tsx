@@ -9,6 +9,8 @@ import { workspaceBySlug } from "@/lib/workspaces";
 import { SettingsHeader, SettingsSkeleton } from "../section";
 import { ProfileForm } from "./profile-form";
 import { OffersEditor, type OfferValues } from "./offers-editor";
+import { ProfileSuggestions, ProfileV2Editor, RerankStatus, type SuggestionRow } from "./profile-v2";
+import { cleanProfile, isProfileField } from "@climbos/leads/business-profile";
 import { BILLING_HIDDEN } from "@/lib/billing-hidden";
 
 export const metadata: Metadata = { title: "Business profile" };
@@ -26,12 +28,25 @@ async function SettingsContent({ params }: { params: Promise<{ slug: string }> }
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const [data, ai, offersRes] = await Promise.all([
+  const [data, ai, offersRes, v2, suggestionsRes, jobsRes] = await Promise.all([
     loadProfile(supabase, ws.id),
     aiStatus(supabase, ws.id),
-    supabase.from("workspace_offers").select("id, name, problems, industries, signals, buyer_titles").eq("workspace_id", ws.id).is("archived_at", null).order("position").order("created_at"),
+    supabase.from("workspace_offers").select("id, name, problems, industries, signals, buyer_titles, price_band").eq("workspace_id", ws.id).is("archived_at", null).order("position").order("created_at"),
+    supabase.from("business_profiles").select("profile").eq("workspace_id", ws.id).maybeSingle(),
+    supabase
+      .from("business_profile_suggestions")
+      .select("id, field, value, source_url, source_snippet, method, confidence")
+      .eq("workspace_id", ws.id)
+      .eq("status", "pending")
+      .order("confidence", { ascending: false })
+      .limit(120),
+    supabase.from("job_requests").select("id, kind").eq("workspace_id", ws.id).in("kind", ["profile_suggest", "profile_rerank"]).in("status", ["queued", "running"]).order("created_at", { ascending: false }).limit(4),
   ]);
   const offers = (offersRes.data ?? []) as OfferValues[];
+  const profileV2 = cleanProfile(v2.data?.profile ?? {});
+  const suggestions = ((suggestionsRes.data ?? []) as SuggestionRow[]).filter((s) => s.field === "offers" || isProfileField(s.field));
+  const jobs = (jobsRes.data ?? []) as { id: string; kind: string }[];
+  const readOnly = ws.role === "viewer";
   const logo = data?.logo_path ? logoUrl(data.logo_path) : null;
 
   return (
@@ -64,8 +79,13 @@ async function SettingsContent({ params }: { params: Promise<{ slug: string }> }
           }}
           defaultSenderName={ws.name}
         />
+        <div className="mt-6 flex flex-col gap-4">
+          <RerankStatus slug={slug} initialId={jobs.find((j) => j.kind === "profile_rerank")?.id ?? null} />
+          <ProfileSuggestions slug={slug} suggestions={suggestions} hasWebsite={!!data?.website_url} readOnly={readOnly} runningId={jobs.find((j) => j.kind === "profile_suggest")?.id ?? null} />
+          <ProfileV2Editor slug={slug} profile={profileV2} readOnly={readOnly} />
+        </div>
         <div className="mt-6">
-          <OffersEditor slug={slug} offers={offers} readOnly={ws.role === "viewer"} />
+          <OffersEditor slug={slug} offers={offers} readOnly={readOnly} />
         </div>
         <Card className="mt-6 flex max-w-2xl flex-col gap-1 p-4">
           <h2 className="text-[13px] font-medium">AI</h2>

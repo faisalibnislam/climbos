@@ -16,7 +16,8 @@ import type { FormState } from "./actions";
 // save_advisor_answer (migration 20261129370000), which only accepts a finished
 // advisor run of this workspace by this member, once.
 
-const PROFILE_COLUMNS = "website_url, business_model, offerings, customers, locations, channels, goal";
+// profile: the v2 business profile, read first by toBusinessProfile (lib/strategist.ts).
+const PROFILE_COLUMNS = "website_url, business_model, offerings, customers, locations, channels, goal, profile";
 const text = (fd: FormData, k: string, max: number) => String(fd.get(k) ?? "").trim().slice(0, max);
 
 async function editable(fd: FormData) {

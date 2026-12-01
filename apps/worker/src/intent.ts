@@ -4,7 +4,9 @@
 
 import type { SignalDraft } from "@climbos/leads";
 import { intentTerms, isSignalKind, type SignalKind, type Term } from "@climbos/leads/intent";
+import type { ProfileTargets } from "@climbos/leads/business-profile";
 import type { Queryable } from "./db";
+import { loadTargets } from "./business-profile";
 
 export type IntentContext = {
   /** Kinds the workspace turned off. */
@@ -13,6 +15,8 @@ export type IntentContext = {
   keywords: string[];
   offerings: string | null;
   aiMatch: boolean;
+  /** The business profile's targets (profileTargets): terms come from them. */
+  targets: ProfileTargets;
 };
 
 export async function loadIntentContext(q: Queryable, workspaceId: string): Promise<IntentContext> {
@@ -28,7 +32,11 @@ export async function loadIntentContext(q: Queryable, workspaceId: string): Prom
   const off = new Set<SignalKind>();
   for (const [k, v] of Object.entries(row?.watch ?? {})) if (isSignalKind(k) && v === false) off.add(k);
   const keywords = row?.keywords ?? [];
-  return { off, keywords, offerings: row?.offerings ?? null, terms: intentTerms({ offerings: row?.offerings, keywords }), aiMatch: row?.ai_match ?? true };
+  // The words for what the team sells: the profile's keywords and pains, its offers and their problems, the
+  // intent keywords and the first profile's offerings (tenders, mentions, news and job posts match on them).
+  const targets = await loadTargets(q, workspaceId);
+  const terms = targets.terms.length ? targets.terms : intentTerms({ offerings: row?.offerings, keywords });
+  return { off, keywords, offerings: row?.offerings ?? null, terms, aiMatch: row?.ai_match ?? true, targets };
 }
 
 /**

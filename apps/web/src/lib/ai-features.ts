@@ -28,6 +28,8 @@ export const AI_FEATURES = {
   // Buying intent, on the worker (apps/worker/src/tasks/intent-match.ts): the hottest companies' likely need, capped weekly.
   intent_match: { label: "Suggest a likely need", credits: 1, tier: "analysis" },
   opportunity_explain: { label: "Explain an opportunity", credits: 1, tier: "analysis" },
+  // Business profile suggestions, on the worker (apps/worker/src/tasks/business-profile-suggest.ts): only when the local models' answer fails its checks.
+  profile_suggest: { label: "Suggest your business profile", credits: 1, tier: "analysis" },
 } as const satisfies Record<string, { label: string; credits: number; tier: ModelTier }>;
 
 export type AiFeature = keyof typeof AI_FEATURES;

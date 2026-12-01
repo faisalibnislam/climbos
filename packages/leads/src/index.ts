@@ -313,3 +313,6 @@ export {
   type Crawl as CcCrawl,
 } from "./commoncrawl";
 export { looksLikeBotWall } from "./website";
+// Reading the team's own website for its business profile suggestions (apps/worker/src/tasks/business-profile-suggest.ts).
+export { loadRobots, sameSite, normaliseStart, isHtml, type Robots } from "./website";
+export { safeFetch, BlockedUrlError } from "./http";

@@ -16,6 +16,7 @@ Sections:
 10. Manual runs: Enrich / Re-enrich and Check buying intent.
 11. Search: plain language read as filter chips on the Leads pages and in ⌘K.
 12. Company profiles from websites and job posts into needs, with the quality gate and speed.
+13. The business profile and relevance: what every suggestion is matched to.
 
 ## 1. Evidence
 
@@ -94,7 +95,7 @@ The keyword rules are mostly English, with a few French, German and Spanish word
 
 ### Relevance
 
-Each signal also gets a relevance from 0 to 1 to the team's offers (`relevanceToOffers` in `offers.ts`). An offer lists the problems it solves, the industries it is for, signals that suggest a need, and buyer titles. Without offers, the business profile's offerings and the intent keywords stand in.
+Each signal also gets a relevance from 0 to 1 to what the team sells, read from its business profile (`signalRelevance` in `packages/leads/src/business-profile/targets.ts`, section 13): its offers (`offerRelevance` in `offers.ts`: the problems an offer solves, the industries it is for, signals that suggest a need, buyer titles), the pains it solves, its keywords and competitors, weighted by its buying triggers. A company the profile excludes has relevance 0. Without offers or pains, the first profile's offerings text stands in.
 
 ## 3. Scores
 
@@ -124,7 +125,7 @@ The effective strength is the signal's strength scaled by its kind's weight. The
 
 | Score | What it measures | How |
 |---|---|---|
-| Fit | How well the company matches the team's targets | `scoreLead` in `packages/leads/src/score.ts`: industry, location, size, contact details, technology. Missing facts are listed. |
+| Fit | How well the company matches who buys (section 13) | `scoreLead` in `packages/leads/src/score.ts`: industry, location, size, contact details, technology. Missing facts are listed. A company the profile excludes scores 0 and says why. |
 | Signal | How strong and fresh its buying signals are | Stacked values of every active signal except first-party engagement. |
 | Intent | Interest in what the team sells | Each value times its relevance to the offers (engagement counts in full), then stacked. |
 | Timing | Whether now is the moment | The freshness of the strongest signal (effective strength 0.5 or more), plus 15 for a spike, 10 for rising, 5 for new or renewed, minus 15 for falling. |
@@ -229,7 +230,8 @@ Roles are team-wide: Owner, Admin, Member.
 | Monitoring rules: scope (tracked, lists, all), companies, industries, locations, technologies (any, all, none), missing categories, outdated versions, topics, categories, competitors, frequency | Leads › Scoring › Monitoring and alerts | `intent_settings.monitor` | Tracked companies, weekly, as before | Owner, Admin |
 | Alert types on or off, minimum level, score-jump points | Leads › Scoring › Monitoring and alerts | `intent_settings.alert_rules` | Section 5, 20 points | Owner, Admin |
 | My alert channels (in-app, Mac, digest), digest hour, mute | Settings › Notifications | `user_settings.alert_prefs` | All on, 8:00 | Each person, for themselves |
-| Offers (problems, industries, signals, buyer titles) | Settings › Business profile | `workspace_offers` | None | Anyone who can edit |
+| Offers (problems, price band, industries, signals, buyer titles) | Settings › Business profile | `workspace_offers` | None | Anyone who can edit |
+| Business profile v2 (descriptions, keywords, who buys, pains, triggers, competitors, exclusions, markets, languages) | Settings › Business profile | `business_profiles.profile` (`save_business_profile()`) | From the first profile (section 10) | Anyone who can edit |
 | Own topics | Leads › Scoring › Topics | `intent_topics` | None | Anyone who can edit |
 | Websites (domains, consent mode, strict mode, page rules, add people from forms, retention, banner text, privacy link) | Admin › Websites | `workspace_sites` | Banner, strict, add people, 90 days | Owner, Admin |
 | Website signal bands | Admin › Websites › Signal strength | `intent_settings.site_bands` | site-intent.md | Owner, Admin |
@@ -601,3 +603,100 @@ With Qwen writing lists too (the full JSON answer, not shipped), a company took 
 Job posts: rules only (what ships) 2 ms a post; e5 for titles 67 ms; Qwen initiatives 5.1 s (1.7B) and 13.7 s (4B) a post, one reason they stay off.
 
 The smallest model that passes for the one model step on (summaries) is Qwen3-1.7B; on 24 GB Macs the 4B is the tier's language model (one LLM loaded at a time) and kept more summaries (32 against 24 of 48 after the checks).
+
+## 13. The business profile and relevance
+
+Every suggestion climbOS makes reads the workspace's own business profile (Settings › Business profile), through one function: `profileTargets()` in `packages/leads/src/business-profile/targets.ts`. The worker reads it with `loadTargets()` (`apps/worker/src/business-profile.ts`); the web app and the desktop window with `loadProfileTargets()` (`apps/web/src/lib/business-profile-targets.ts`). Smart search's default chips should read the same (`targets.find`).
+
+### The profile
+
+Stored in `business_profiles.profile` (migration `20261218100000_business_profile_v2.sql`), saved field by field with `save_business_profile(ws, fields, edited, decisions)` (anyone who can edit; one transaction with any decisions on suggestions). The first profile's columns stay as they were.
+
+| Part | Field | Used for |
+|---|---|---|
+| One-line description, description | `oneLiner`, `description` | How climbOS describes the team |
+| Keywords | `keywords` | Tender, mention, news and job-post matching; signal relevance |
+| What you sell | `workspace_offers` (name, problems, price band, industries, signals, buyer titles) | Opportunities, relevance |
+| Who buys | `icp.industries`, `sizes` (employee bands), `revenue` (bands), `regions`, `countries`, `models`, `roles` (title, seniority, department), `techUses`, `techLacks` | The fit score, Find and Directory defaults, offers' empty parts |
+| Pains you solve | `pains` | Relevance, opportunities, tenders, mentions, news, job posts |
+| Buying triggers | `triggers` (signal kind and optional words) | Weight signal relevance |
+| Competitors | `competitors` (plus the growth plan's competitor sites) | Mentions, competitor signals |
+| Exclusions | `exclusions.industries`, `companies`, `regions`, `sizes` | A hard filter everywhere |
+| Markets, languages | `markets`, `languages` | Places (markets), descriptions |
+
+**Migration, nothing lost:** customers (split into words) and Leads › Settings' target categories became industries; locations and target locations split into countries and regions; the team-size range became employee bands; target tech became "they use"; the intent keywords stayed keywords. `legacyToV2()` is the same rule in TypeScript (`tests/profile-v2.test.ts` compares them).
+
+**Fallbacks:** a part the profile leaves empty falls back to Leads › Settings' scoring targets, then the first profile's customers and locations, so nothing typed before is ignored.
+
+### How each part is read
+
+- **Fit** (`scoreLead`): industries match the company's category or enrichment industries, by words or the same standard industry ("SaaS" and "Software Development"); places word by word with country aliases (UK, England, Scotland…); sizes as a set of bands; a technology the buyers lack counts as a fit only when the company's site was read and doesn't show it (unread is not missing).
+- **Exclusions** (`excludedBy` in `score.ts`, `exclusionOf`): a company by name or site; an industry by its own words, or every way of writing a standard industry when the exclusion is that industry's own name ("Moving company" doesn't exclude all logistics); a region word by word; a size band. Unknown facts never exclude. An excluded company scores 0 with the reason (`companies.profile_excluded`), its signals have relevance 0, it gets no intent, no opportunity score and no candidates (its untouched new ones are removed), and Find, the playbook's find leads and alerts leave it out.
+- **Relevance** (`signalRelevance`): the best of the team's own offers' relevance, a pain or keyword the signal names (1), a competitor it names (0.9 for competitor and mention signals, else 0.6). A trigger it fulfils lifts it to at least 0.8 (with the trigger's words) or 0.6 (the kind alone), plus 0.2 when it also matches what the team sells; when the team chose triggers, other kinds count three quarters (engagement always counts in full). Capped at 1.
+- **Opportunities:** offers as the profile fills them in (an offer with no industries, buyer titles or signals takes who buys and the triggers); with no offers, the pains make one ("What you solve", `offer_id` null).
+- **Terms** for tenders, mentions, news and job boards (`loadIntentContext`): keywords, pains, offers and their problems, the intent keywords and the first profile's offerings.
+- **Find:** the kind of business and place start from who buys, with the other industries and places one click away; results the exclusions cover are left out and counted.
+- **Smart search defaults** (`profileSearchChips` in `business-profile/search-chips.ts`, `components/smart-search/profile-chips.tsx`): under every search box a "From your profile" row offers who buys as the page's own chips, read through smart search's rules so values are the codes and standard names the page filters by (Companies and Lists: the first industry and technologies they use; People: titles and seniority; Find: industries, countries as ISO codes, titles, seniority, department, technologies, staff range). Exclusions become "not" chips where the page has a "not" filter: Find's new Not industry and Not company (the Directory's exclude lists). One click adds a chip (Use all adds them all); added, they are ordinary chips. The Directory (Find) applies them all once when it opens with no filters; cleared chips stay cleared. Pages without such filters (Signals, Intent, Opportunities, Tenders) get none; there the profile already ranks what they show.
+- **Directory countries:** the Directory filters on cleaned two-letter codes and drops anything else, so profile countries are mapped by smart search's country lexicon (`countryCode`: "Canada" CA, "UK"/"UK-wide" GB, "Deutschland" DE); `directoryBuyersQuery` uses the same.
+- **Strategist and Growth plan** (`planProfileFields` in `business-profile/plan.ts`, `toBusinessProfile` in `lib/strategist.ts`, both site audits): offerings = the one-line description, customers = who buys in a sentence, locations = countries, regions and markets; each falls back to the first profile's text when v2 is empty.
+- **Opportunities and who buys:** a candidate needs the buyers' industry, one of the profile's places and one of its sizes (owner, 2026-12-02). Unknown facts don't block; untouched new ones outside are removed. The switch "Opportunities match your buyers' industry, place and size" (`requireBuyerFit`) is on for every workspace, including profiles that never set it; a workspace can turn it off to need the industry only.
+
+### Why suggested
+
+One line built only from what matched (`packages/leads/src/business-profile/why.ts`), at most three parts, for example: "Matches your buyers: logistics, 51–200 staff, Canada · Hiring: operations (a trigger you chose) · Mentions "spreadsheets for routes" (a pain you solve)". Shown in Leads › Find results, Companies, Signals, Opportunities (list and detail), the company page and the Overview's top opportunities (`WhyLine`, `lib/why-suggested.ts`). An excluded company reads "Not suggested: Excluded industry: Casinos".
+
+### AI suggestions for the profile
+
+Settings › Business profile › Suggest from my website / Suggest again queues `profile_suggest` (`apps/worker/src/tasks/business-profile-suggest.ts`): the home page and up to five same-site pages about what the team does, who it serves and what it sells (robots.txt respected, its crawl delay or at least a second between pages, one page at a time), plus any pasted text (7,000 characters). Then, in order (`suggestProfile` in `suggest.ts`):
+
+1. Rules (always): meta description, about-page lines, sizes and business models from wording, countries, "for/serving …" phrases, roles, "alternative to …" competitors, pain sentences, triggers, the page language, service-page headings as offers with any price.
+2. GLiNER (Mac): industries, countries, regions, job titles, competitors, software, each with its sentence.
+3. e5 (Mac): industries the rules can't name mapped to the nearest standard industry (cosine 0.84 or more).
+4. The language model through the AI router (`runAiWith`, `packages/plan/src/ai/run.ts`), local AI feature `profile_suggest` (`suggestBusinessProfile` in `packages/runs/src/ai/profile-suggest.ts`): this Mac's model first when one has passed the feature's gate (`packages/plan/quality/cases.ts` has three cases; until the gate approves a model it stays cloud-backed), then the cloud chain as the logged fallback inside the spending limits (1 credit). The call refuses an answer that keeps no suggestion quoting its page, or drops more than it keeps, so the router falls back. Descriptions, keywords, who buys, pains, competitors, offers.
+5. The team's own site is read by these rules and models; `fromCompanyProfile()` adapts the company-profile extractor (section 12, for lead companies) if it is ever used for the team's own site too. The two are separate: section 12 is what a lead company does, this section is what the team sells and who it sells to.
+
+Every suggestion keeps its source (page address or "pasted") and the snippet; a model's suggestion is dropped unless its quote is on the cited page word for word and a list item's words are on that page, or it reads like an instruction. Suggestions already in the profile aren't shown. Each one is Accepted (a list item is added, a text replaces the text, an offer becomes an offer), Edited or Dismissed; Accept all adds every list item and offer but leaves a text the person wrote for its own Accept. Nothing changes the profile by itself; Suggest again replaces only pending suggestions. `fromCompanyProfile()` adapts `feat/ai-profiles`' extractor (its `truth.json` shape, evidence quotes) so it can join the rules for the team's own site when it lands.
+
+### Re-ranking after a change
+
+`save_business_profile()` (and a change to offers, intent keywords or scoring targets, by trigger) queues `profile_rerank` unless one is already waiting. The job (`apps/worker/src/tasks/business-profile-rerank.ts`) waits until the profile has been quiet for 8 seconds (at most a minute), waits while this Mac's background work is paused (Admin › Devices), then runs only the stages the change affects, by hashes stored after the last run (`rerankPlan`): fit (who buys, exclusions), relevance (offers, pains, keywords, triggers, competitors, exclusions; signals keep their topics), scores, opportunities. Only changed rows are written. The page shows a bar, the step and the slowest step so far.
+
+### Every path, before and after (audit, 2026-12-01)
+
+| Path | Read the profile before? | Now |
+|---|---|---|
+| Fit score (`score.ts`; enrichment, rescore, re-rank, topics, playbooks) | Partly: Leads › Settings' targets, else the first profile's customers and locations; no exclusions | Who buys (industries with standard names and enrichment industries, countries and regions with aliases, size bands as a set, technologies used and lacked), exclusions score 0 with the reason; old targets only for empty parts |
+| Leads › Find (map search) | No: empty fields with generic placeholders; no ranking or filtering | Starts from who buys, with the other industries and places as one-click choices; excluded results left out and counted; a why line on each |
+| Leads › Find › Directory (Mac) | No | Opens with who buys as filters (titles, seniority, department, industries, countries, technologies; exclusions as "not" filters) |
+| Playbook "find leads" (`packages/runs` `leads.find`, plan facts) | Partly: lead targets, else customers | Kinds and places from who buys; excluded businesses left out and counted |
+| Signal relevance (`mapTopics`) | Partly: offers only, else offerings and intent keywords; no triggers, pains or exclusions | `signalRelevance`: offers, pains, keywords, competitors, weighted by triggers; 0 for excluded companies |
+| Intent and opportunity scores (`refreshScores`) | Through relevance only | Through relevance and fit; an excluded company gets no intent, no opportunity score |
+| Opportunity candidates (`generateOpportunities`) | Offers only (none: problem topics) | Offers filled in from who buys and the triggers; the pains make an offer when there are none; none for excluded companies (untouched new ones removed) |
+| Technology gaps (`tech-gaps.ts`) | Offers only | Offers as filled in, and the pains' offer; "technologies they lack" also count in fit |
+| Tenders (`tender-watch`) | Offerings text and intent keywords | Keywords, pains, offers and their problems (`loadIntentContext`) |
+| Mentions (`mention-watch`) | Offerings text, intent keywords, growth-plan competitor sites | The same terms, plus the profile's competitors (by name when there is no site) |
+| News and job boards (`news-watch`, `job-board-watch`, `watch-signals`, `intent-watch`) | Offerings text and intent keywords | The same terms as tenders |
+| Intent keywords and watch (`intent_settings`) | Keywords were the terms; watch is the team's on/off per kind | Keywords join the profile's keywords; a change re-ranks; watch unchanged |
+| Overview's top opportunities | No explanation | Why line per opportunity |
+| Companies, Signals, Opportunities lists and detail, company page | No | Why lines |
+| Smart search defaults (every Leads search box, Find's Directory) | No: empty box | "From your profile" chips per page (who buys; exclusions as Not industry / Not company on Find); Find applies them when it opens empty |
+| Monitoring rules, alerts | Monitoring scope is the team's (tracked, lists, all); alerts on any monitored company | Scope unchanged; excluded companies never alert (signal and score alerts skip `profile_excluded`) |
+| Strategist and Growth plan (`packages/plan`, brief, both site audits) | First profile's text | v2 first (one-liner, who buys, places), the first profile's text as fallback |
+
+### Quality gate
+
+`packages/leads/src/business-profile/relevance-gate.test.ts` (fixtures in `relevance-gate.fixtures.ts`): eight fixture sellers (manufacturing, agency, clinic, logistics, SaaS, construction, hospitality, education), each with the free text it had before and a v2 profile; one pool of 1,080 companies (12 industries, each written six ways, 5 countries, 5 sizes), 1,600+ signals (each industry's need in three wordings, other industries' needs, and noise) and 30 tenders. Labels are each item's hidden truth, never its wording. R-precision: the share of the top k that are right, k = min(20, right answers in the pool). "Before" is how the paths read the first profile (and, for opportunities, offers made with "Add from your profile").
+
+| Path | Before | After | Excluded items shown, before → after |
+|---|---|---|---|
+| Leads by fit | 45.5% | 96.7% | 5 → 0 |
+| Signals by relevance | 55.0% | 100% | 12 → 0 |
+| Opportunities by score | 8.5% | 94.6% (43.3% with the switch off: industry only) | 3 → 0 |
+| Tenders by match | 29.2% | 41.7% | 0 → 0 |
+| Find's default filters | 0% (none) | 100% | – |
+
+Opportunities: by default a candidate needs the buyers' industry, place and size, 94.6%. With the switch off (industry only) a logistics firm in the wrong country with a dispatcher job still gets one, 43.3%. Tenders: three per seller and a short pain ("maintenance") also matches "grounds maintenance". Per seller: `PROFILE_GATE=<file> npx vitest run packages/leads/src/business-profile/relevance-gate.test.ts`.
+
+### Performance
+
+`PROFILE_PERF=<file> npx vitest run tests/profile-perf.test.ts` (5,000 fixture companies, 15,000 signals, PGlite, loaded M5 Pro, 2026-12-02): the first re-rank (all four stages) 6.8 s; a pains change (relevance, scores, opportunities; no fit) 4.5 s; a who-buys change (fit, scores, opportunities; no relevance) 9.7 s. Each page of 500 is its own transaction, so the event loop and the screens stay free. `profileTargets()` 0.05 ms a call; `signalRelevance()` 9 µs a signal. The why lines cost three small reads for the rows on screen (at most 100).
