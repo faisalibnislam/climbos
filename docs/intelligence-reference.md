@@ -13,6 +13,7 @@ Sections:
 7. Keys and environment variables.
 8. Data sources.
 9. Technology: detection, versions, filters, gaps and infrastructure.
+10. Search: plain language read as filter chips on the Leads pages and in ⌘K.
 
 ## 1. Evidence
 
@@ -323,3 +324,88 @@ After a read (`apps/worker/src/tech-gaps.ts`), each missing category and each ou
 ### Infrastructure (company page › Infrastructure)
 
 From the home page the weekly watch already reads (address after redirects, headers, the redirect chain), one TLS handshake on port 443 (the certificate is read even when it doesn't verify; nothing is sent), one HEAD request to `http://` (skipped when the chain began there), and subdomains from the stored crt.sh, DNS (MX and SPF hosts) and Wayback readings plus the certificate's names. Public addresses only, ClimbosBot's user agent, robots.txt and the site's crawl delay respected. Saved in `company_infra`; Check now queues the `infra_check` job. Signals (`tool_change`): a certificate expiring within 21 days or expired, no working HTTPS (once a month at most), a CDN change (keyed like a tool replacement, so recorded once). TypeScript only (`packages/leads/src/infra.ts`).
+
+## 10. Search
+
+Plain language in the search boxes of Leads › Find (the Directory), Companies, People, Lists, Signals, Intent, Opportunities and Tenders, and in ⌘K (branch `feat/smart-search`, 2026-12-01; owner's decisions of 2026-12-01). What's typed becomes **editable filter chips** showing how climbOS read it; the results are exactly those filters, plus meaning-based matching for job titles and industries. Predictable and explainable: a chip is only ever a filter the page already has.
+
+### How a query is read
+
+1. **Rules, as you type** (`packages/leads/src/search/parse.ts`, `lexicon.ts`; browser-safe, about 0.1 ms a query). Patterns first: company size ("more than 50 employees", "50-200 staff", "500+", "small businesses", "mid-sized", "large companies"), revenue ("revenue over $10M", "$5M+ revenue"), founding years ("founded after 2015", "in the last 5 years"), dates for Signals ("this month", "last 90 days", snapped up to 7/30/90/180/365), scores ("score above 70", "intent over 60", "strength over 80"), "at <Company>" (capitalised words or a domain), "using/on/with <tool>" and lists of tools, "without/not using/no <tool>", email/phone/LinkedIn flags, intent tiers and trends, statuses, tender sources. Then the longest known phrases: seniorities and departments (with "decision makers", "leadership"), job-title acronyms (CEO, CTO, SDR…, kept as a Title chip; the Directory writes abbreviations out), the standard industries and every spelling of them (section 9's list plus words in seven other languages), countries in ten languages (the platform's own region names, so no list to keep), regions (DACH, Nordics, Benelux, EU, Europe, LATAM, Middle East), US states and Canadian and Australian provinces, ~190 business cities with their local spellings (München, Wien, Lisboa), ~200 technologies plus the workspace's own, signal kinds, and the workspace's topics.
+2. **Context decides between readings.** "marketing managers" is a department, "marketing agencies" an industry; "at hospitals" is an industry; "Jordan" alone is asked (a name or a country?), "in Jordan" is the country; "New York" is asked (city or state); "startups" is asked (small or young?); everyday words ("saved", "hot", "lost") only mean a filter on a page that has it. A word that is a filter but not on this page leaves a note and stays a keyword.
+3. **Confidence.** Each chip has one. At 0.8 and above it applies; between 0.5 and 0.8 it's **asked**: "Did you mean industry = Transportation, Logistics…, or records that mention logistics?", best guess first, one click each, and the words stay in the keyword search meanwhile. Below 0.5 the words are keywords.
+4. **Meaning (the Mac).** e5 vectors of **distinct values**, never one per Directory person. A role in words ("people who run IT", "who's in charge of procurement") becomes the nearest job titles above a floor, one chip "Title like: IT leadership (14 titles)" that is an exact `in (...)` filter on titles (`person.titleValues` in the Directory search; People's `roles`), and can be opened to untick titles. It replaces the rules' reading (leadership levels and a department) only when at least two titles clear the floor. Words the rules didn't know ("Klempner", "restaurantes") are offered as titles or the nearest industry by meaning, and asked. Multilingual (e5 is).
+5. **The small Qwen (the Mac, 16 GB and up; off by default, see the gate).** Only the words nothing else placed, with a JSON schema whose values are the page's own (it can't invent a seniority or an industry); the answer is checked again (a known value, words that are in the text, not already a chip). What it finds is **always asked, never applied**. It waits at most 2.5 s; a late answer lands in the cache for the next identical search.
+6. **Caching.** Parses are cached by page, words and the workspace's vocabulary (the window's LRU of 500 and the engine's of 500), so typing back and forth costs nothing and the model is never asked twice.
+
+### Each page's filters
+
+| Page | Chips it takes | Where they go |
+|---|---|---|
+| Find (Directory) | title, title like, seniority, department, industry, country, state, city, company, technology, employees, revenue, founded, email, verified email, phone, LinkedIn | The Directory search body (`DirectorySearchFilters`); the text and its chips are kept with the filters (`sq`, `sc` in the address; saved searches keep them) |
+| Companies, Lists | industry (as `category`), city, company and words (`q`), uses/doesn't use (`tech_any`, `tech_none`), signal, topic group, intent tier, score, email, verified email, enriched | The address. Lists: Enter opens Companies with them (Save as list keeps them) |
+| People | title (`role`), title like (`roles`), level (`seniority`: owner, director, manager, staff), company and words, email, verified email | The address; `contact_search(…, f)` (migration `20261217100000`) |
+| Signals | kind, topic, when (`since_days`), strength, status, company and words | The address |
+| Intent | band, trend, topic, intent at least, company and words | The address |
+| Opportunities | status, score, company and words | The address |
+| Tenders | open only, status, source, words | The address |
+
+On the address pages `sq` keeps the words as typed and `sk` the parameters the reading set, so a new reading clears only those and the page's other filters stay. A chip taken off stays off for that text; a chip the filters popover has since changed stops showing. Nothing is re-read when a search is opened from the address or a saved search.
+
+### Value-vector stores
+
+One folder per kind under `<data>/search/values/<kind>/` (titles, industries, signals, tenders): `vectors.i8` (rows of 384 int8 numbers, e5 "query:" vectors x127, like the topic groups) and `values.txt` (one value a line). The shell maps the vectors file rather than reading it (`src-tauri/src/models/values.rs`), so a big store costs page cache macOS can take back, not the app's memory; the nearest-value scan is `models.knn`'s query mode (`knn.rs search`: the SDOT kernel, four queries a row load, half the cores up to four). Commands: `models.values_append|search|has|stats|close`. A torn append is cut back on the next open.
+
+Filled in the background (`apps/mac/src/engine/search/values.ts`, `ValueIndexer`): the standard industries and ~4,600 labelled titles first, then the Directory's distinct titles (most common first, paged through a Parquet file under the heavy-job cap, `search/directory-titles.ts`), the contacts' titles, signal and tender titles, again when the Directory's search table changes. Batches of 64 through the enrichment slot with a pause as long as the batch took (about half of a few cores), never while the models are paused (battery under 20%, memory pressure) or the step is off.
+
+**Compatible with `feat/directory-ai-clean`'s value cache:** same model, text (`query: <value>`, trimmed) and int8 scale, so its cache can be appended here with `models.values_append`, or this store read in its place.
+
+### ⌘K
+
+One box over everything: the workspace search (`search_workspace`, now also signals, opportunities, tenders, lists and topics), the Directory's people by name, the Mac's meaning results (companies by what their websites say, from the topic groups' `company_embeddings`; signals and tenders by meaning; pages and settings by meaning), and the static pages, settings, actions and workspaces. Keyword hits show at once; meaning hits join a few hundred milliseconds later. All are ranked together (`palette.ts rankPalette`: reciprocal rank fusion, a boost for names that start with what was typed, meaning weighted by its score) and grouped (Companies, People, Directory, Signals, Opportunities, Tenders, Lists, …, Go to, Settings), the group with the best result first. A query that reads like a search for leads ("VPs of sales at logistics companies") offers **Search it in Find** with its chips.
+
+### Settings
+
+Admin › Settings › Local AI models: **Search by meaning** (`search`, on) and **Qwen for search words the rules can't place** (`search_qwen`, off: in the gate its questions were mostly wrong). Without the models (or on the web) the rules are the whole reading.
+
+### Quality gate
+
+`node packages/leads/quality/run.mjs --gate search --bin <climbos-models> [--tier 16gb|24gb] [--bench 2000000]` (`packages/leads/quality/search/gate.ts`). 156 labelled queries (`queries.json`: 86 Find, 25 Companies, 14 Signals, 8 People, 6 each Intent, Opportunities and Tenders, 5 Lists; English 127, German 9, French 7, Spanish 6, Dutch, Italian and Portuguese 2 each, Swedish 1), each with the chips a careful reader would apply and the readings that should be asked. The even half tuned the rules; the **odd half is held out**. Run on 2026-12-01 on the M5 Pro (48 GB) while other gates were loading it; results in `results-search.json`.
+
+| | Held-out precision % | Held-out recall % | With one click % | Asked % | All 156: precision / recall % |
+|---|---|---|---|---|---|
+| Rules only (the web, a Mac without e5) | 93.4 | 94.5 | 95.2 | 9.0 | 94.5 / 96.9 |
+| Rules and meaning (e5) | **99.4** | **96.4** | 97.6 | 12.8 | 99.7 / 98.3 |
+
+Per chip, rules and meaning, all 156 (precision / recall %): seniority 100 / 98.5 (66 values), industry 100 / 96.4 (56; 98.2 with one click), city 100 / 97.6 (41), department 100 / 97 (33), country 100 / 100 (31), title 100 / 100 (17), signal kind 100 / 93.3 (15), technology 100 / 100 (13), employees, when, status, intent, company, title like, score, verified email, trend, source, revenue, founded, doesn't use, enriched, email, open only, phone all 100 / 100 (1 to 10 each), state 85.7 / 100 (6: "Victoria" read as the Australian state). Without meaning, seniority precision is 80%: a role in words falls back to "leadership" levels. Held-out misses: German compounds the rules can't split ("Vertriebsleiter", "Finanzierungsrunden"), "cybersecurity" (not a known spelling), "vets", and "Singapore" (asked city or country).
+
+**Title expansion** (`titles.json`: 22 role phrases in English, German, French, Spanish and Italian against a pool of 4,677 titles, judged by a domain word and, for leadership phrases, a level word; strict: "Rechtsanwalt" counts wrong for "legal"):
+
+| Text embedded, floor, band | Precision % | Titles per role | Roles with 2+ |
+|---|---|---|---|
+| As written, 0.86, none | 64.8 | 57.4 | 22/22 |
+| As written, 0.90, none | 85.7 | 18.1 | 22/22 |
+| As written, 0.92, none | 95.2 | 6.6 | 17/22 |
+| "Head of X", 0.86, 0.05 | 91.3 | 15.1 | 21/22 |
+| **"Head of X", 0.90, 0.05 (shipped)** | **95.6** | **10.3** | **21/22** |
+| "Head of X", 0.90, 0.03 | 97.1 | 4.7 | 14/22 |
+
+"Head of X": a leadership phrase ("IT leadership", from "people who run IT") is embedded as "Head of IT", which reads like the titles. Band: only titles within 0.05 of the best one.
+
+**Qwen for leftover words** (only ever asks; schema of the page's own values, free-text fields left out because both models used them for any word): Qwen3-1.7B asked 4 questions on 17 calls, 1 right (25%); Qwen3-4B 6, 2 right (33%). Neither passes, so the switch is off; the rules and meaning stand alone.
+
+### Speed and memory
+
+| Step | Measured |
+|---|---|
+| Query to chips, rules (in the window) | p50 0.14 ms, p95 0.34 ms (first call per process builds the word lists, 20-70 ms; the engine warms them 3 s after start) |
+| Keyword results | Unchanged and instant: the box still searches its words 300 ms after the last key; ⌘K's `search_workspace` over 2,000 companies and 4,000 people: see `tests/smart_search.test.ts` |
+| Meaning (embed the phrase, scan the title store, 4,677 titles) | p50 7.2 ms, p95 55 ms; with the rules and the round trip, chips land well inside 300-500 ms after a pause |
+| Qwen (if switched on) | 1.7B p50 285 ms, p95 9.4 s (the first call loads it); 4B p50 503 ms, p95 6.3 s: the 2.5 s cap keeps searches from waiting |
+| Embedding throughput (background, batches of 64, with the appends) | 232-249 titles a second on the loaded M5 Pro: 2M distinct titles is about 2.5 hours at full speed, about 5 at the indexer's half duty |
+| Value store at 2M distinct titles | 815 MB on disk (768 MB vectors, 47 MB text); built from vectors in 33 s; search p50 19-24 ms, p95 31-48 ms (four threads, k 60) |
+| Memory at 2M | Searching, a fresh shell process: **14 MB footprint** (the vectors are mapped: 799 MB resident but clean, macOS takes it back first). Adding values: about 260 MB more while a pass runs (the hashes of every stored value, JSON buffers), let go after each pass (`models.values_close`). e5 itself is ~245 MB while loaded (stage 2b) |
+
+### Files
+
+`packages/leads/src/search/` (library and tests), `packages/leads/quality/search/` (gate and labels), `apps/mac/src-tauri/src/models/values.rs` and `knn.rs`, `apps/mac/src/engine/search/` (RPCs, stores, indexer, Directory titles), `apps/web/src/components/smart-search/`, `apps/web/src/lib/smart-search.ts`, `apps/web/src/app/app/[slug]/leads/smart-url-search.tsx`, `.../leads/directory/search/smart-bar.tsx`, `.../command-palette-dialog.tsx`, `supabase/migrations/20261217100000_smart_search.sql`, `tests/smart_search.test.ts`.
