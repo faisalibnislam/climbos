@@ -68,7 +68,8 @@ async function writeCsv(file: string, n: number): Promise<void> {
 
 async function main() {
   mkdirSync(work, { recursive: true });
-  const csv = join(work, `people-v2-${ROWS}${process.env.MULTILINE === "0" ? "-oneline" : ""}.csv`);
+  // CSV=<file> imports that file instead of the generated one.
+  const csv = process.env.CSV ?? join(work, `people-v2-${ROWS}${process.env.MULTILINE === "0" ? "-oneline" : ""}.csv`);
   if (!existsSync(csv)) {
     const t = Date.now();
     await writeCsv(csv, ROWS);
@@ -134,7 +135,7 @@ async function main() {
   console.log(`DuckDB: memory_limit ${duck.memoryLimit} for heavy jobs, ${duck.everydayLimit} for searches, ${duck.threads} threads; engine RSS before import ${(baseline / 1e6).toFixed(0)} MB`);
 
   const pv = (await call("rpc/climbos_directory_preview", { path: csv }, overrides)) as { headers: string[] };
-  const task = makeLocalDirectoryImport({ db: pg.db, store, storageRoot: join(work, "storage"), log: { info: () => {}, warn: console.warn }, model });
+  const task = makeLocalDirectoryImport({ db: pg.db, store, storageRoot: join(work, "storage"), log: { info: () => {}, warn: console.warn }, model, chunkBytes: process.env.CHUNK_MB ? Number(process.env.CHUNK_MB) * 1024 * 1024 : undefined });
   // TWICE=1 imports the same file again as a second dataset: every row then matches someone stored (the worst case for merging).
   for (let pass = 1; pass <= (process.env.REBUILD_ONLY ? 0 : process.env.TWICE ? 2 : 1); pass++) {
   console.log(`-- import ${pass}${pass === 2 ? " (same file again: every row matches someone stored)" : ""}`);
