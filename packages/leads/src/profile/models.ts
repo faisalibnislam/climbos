@@ -254,11 +254,22 @@ export function parseQwenProfile(raw: unknown, pages: readonly ProfilePage[], mo
   return out;
 }
 
-/** One Qwen call for the summary and lists, checked. Empty when there's no language model or the answer fails. */
-export async function qwenProfile(m: TextModels, pages: readonly ProfilePage[], name: string | null): Promise<Fields> {
+const QWEN_SUMMARY_SCHEMA = { type: "object", properties: { summary: QWEN_PROFILE_SCHEMA.properties.summary }, required: ["summary"] };
+const QWEN_SUMMARY_SYSTEM =
+  "You read a company's own website text and write one plain English sentence (at most 25 words) saying what the company does and for whom. Use only the text; no marketing words, no facts that aren't in the text. Add a quote copied word for word from the text (5 to 25 words) that shows it. Answer only with JSON.";
+
+/**
+ * One Qwen call for the summary and lists, checked. Empty when there's no language model or the answer fails.
+ * `only: ["summary"]` asks for the summary alone (a shorter prompt and answer: what the gate lets Qwen do today).
+ */
+export async function qwenProfile(m: TextModels, pages: readonly ProfilePage[], name: string | null, opts: { only?: readonly ProfileFieldKey[] } = {}): Promise<Fields> {
   if (!m.has.llm || !pages.length) return {};
-  const text = qwenText(pages);
+  const summaryOnly = opts.only?.length === 1 && opts.only[0] === "summary";
+  const text = qwenText(pages, summaryOnly ? 2500 : 4500);
   if (text.length < 120) return {};
-  const raw = await m.generateJson(`Company: ${name ?? "(unknown)"}\n\nWebsite text:\n${text}`, QWEN_PROFILE_SCHEMA, { system: QWEN_SYSTEM, maxTokens: 700 });
+  const prompt = `Company: ${name ?? "(unknown)"}\n\nWebsite text:\n${text}`;
+  const raw = summaryOnly
+    ? await m.generateJson(prompt, QWEN_SUMMARY_SCHEMA, { system: QWEN_SUMMARY_SYSTEM, maxTokens: 160 })
+    : await m.generateJson(prompt, QWEN_PROFILE_SCHEMA, { system: QWEN_SYSTEM, maxTokens: 700 });
   return parseQwenProfile(raw, pages, m.versions.llm ?? "qwen");
 }

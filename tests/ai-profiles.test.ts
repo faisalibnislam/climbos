@@ -8,7 +8,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { as, createUser, freshDatabase } from "./db";
 import { createDatabase, type Database, type Queryable } from "../apps/worker/src/db";
 import { createLog } from "../apps/worker/src/log";
-import { prepareJobNeeds, queueProfile, runCompanyProfile, writeJobNeeds } from "../apps/worker/src/profiles";
+import { prepareJobNeeds, queueProfile, rescoreOne, runCompanyProfile, writeJobNeeds } from "../apps/worker/src/profiles";
 import { makeCompanyProfile } from "../apps/worker/src/tasks/company-profile";
 import { MIGRATION_JOB_KINDS } from "../apps/mac/src/engine/directory/search";
 import { Cancelled, type CompanyProfile } from "../packages/leads/src/profile";
@@ -71,10 +71,18 @@ describe("a profile", () => {
     expect(r.skipped).toBeUndefined();
     expect(r.pages).toBe(3);
     const [c] = await svc<{ profile: CompanyProfile; fit_score: number; score_reasons: { factor: string; text: string }[] }>("select profile, fit_score, score_reasons from public.companies where id = $1", [ids.a]);
-    expect(c!.profile.fields.business_model?.items[0]).toMatchObject({ value: "contractor_trades", url: "https://roofline.test/" });
+    // The business model didn't pass the gate: read, held back, not used.
+    expect(c!.profile.fields.business_model).toBeUndefined();
+    expect(c!.profile.held).toContain("business_model");
     expect(c!.profile.fields.certifications?.items[0]).toMatchObject({ value: "ISO 9001", quote: "Roofline is ISO 9001 certified for quality management." });
     for (const f of Object.values(c!.profile.fields)) for (const i of f!.items) expect(i.url).toMatch(/^https:\/\/roofline\.test\//);
-    expect(c!.score_reasons.find((x) => x.factor === "category")!.text).toMatch(/type "contractor", matching "contractors" \(company profile\)/);
+    expect(c!.score_reasons.find((x) => x.factor === "category")!.text).toBe("Category unknown.");
+    // Once a business model is shown (a later gate), re-scoring reads it from the stored profile.
+    const shown = { ...c!.profile, fields: { ...c!.profile.fields, business_model: { items: [{ value: "contractor_trades", url: "https://roofline.test/", quote: "We are a roofing contractor." }], confidence: 0.8, method: "rules", model: null, stated: true } } };
+    await svc("update public.companies set profile = $2::jsonb where id = $1", [ids.a, JSON.stringify(shown)]);
+    await as(db, { role: "service_role" }, (tx) => rescoreOne(tx as unknown as Queryable, ws, ids.a!));
+    const [after] = await svc<{ score_reasons: { factor: string; text: string }[] }>("select score_reasons from public.companies where id = $1", [ids.a]);
+    expect(after!.score_reasons.find((x) => x.factor === "category")!.text).toMatch(/type "contractor", matching "contractors" \(company profile\)/);
     const [fact] = await svc<{ subject: string; value: CompanyProfile }>("select subject, value from public.public_facts where kind = 'site_profile'");
     expect(fact!.subject).toBe("roofline.test");
     expect(fact!.value.version).toBe(c!.profile.version);
@@ -97,7 +105,7 @@ describe("a profile", () => {
     const r = await runCompanyProfile(workerDb(), wsB, ids.b!, { fetch: site, now: () => new Date("2026-12-06T10:00:00Z") });
     expect(r.skipped).toBe("shared");
     expect(fetches).toBe(0);
-    expect((await svc<{ profile: CompanyProfile | null }>("select profile from public.companies where id = $1", [ids.b]))[0]!.profile?.fields.business_model).toBeTruthy();
+    expect((await svc<{ profile: CompanyProfile | null }>("select profile from public.companies where id = $1", [ids.b]))[0]!.profile?.fields.certifications).toBeTruthy();
   });
 
   it("enrichment queues a run when the profile is stale, once", async () => {

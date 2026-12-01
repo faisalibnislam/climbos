@@ -55,9 +55,10 @@ export const DEFAULT_SWITCHES: ModelSwitches = {
   topic_groups: true,
   topic_labels: false,
   // feat/ai-profiles quality gate (packages/leads/quality/profiles.ts; docs/intelligence-reference.md section 10).
+  // Only the summary passed for Qwen; e5 and GLiNER passed for no field; e5 titles for posts 0-33% right; Qwen initiatives 9-21%.
   profile_models: false,
   profile_qwen: true,
-  needs_models: true,
+  needs_models: false,
   needs_qwen: false,
 };
 

@@ -27,21 +27,29 @@ export const PROFILE_VERSION = "profile:v1";
 export type ProfileGate = Record<ProfileFieldKey, Partial<Record<ProfileMethod, boolean>>>;
 
 /**
- * The quality gate's verdict (held-out half of 48 recorded sites, 2026-12-01): a step is on for a field only
- * where its precision on the held-out half was 80% or more (70% for summaries, checked by quote and grounding).
- * See docs/intelligence-reference.md section 10 for the table.
+ * The quality gate's verdict (packages/leads/quality/profiles.ts, 48 recorded sites, 2026-12-01): a step is on
+ * for a field only where its precision was 80% or more on the tuning half and stayed at 75% or more on the
+ * held-out half. Summaries have no labels: the site's own description is its words; Qwen's were read by hand
+ * (21 of 25 right). Everything else is held back until it passes. Table: docs/intelligence-reference.md 10.
  */
 export const PROFILE_GATE: ProfileGate = {
   summary: { rules: true, qwen: true },
-  sells: { rules: false, qwen: true },
+  // Qwen 1.7B: 88.2% tuning, 71.4% held-out; 4B: 79.2% / 83.3%.
+  sells: { rules: false, qwen: false },
   customer_types: { rules: false, qwen: false },
   industries_served: { rules: false, qwen: false, e5: false },
+  // Rules: 71.4% / 53.3%.
   audience: { rules: false },
+  // Rules: 78.9% / 75%: just under.
   sizes: { rules: false },
-  business_model: { rules: true, qwen: false, e5: false },
-  locations: { rules: true, gliner: false },
+  // Rules: 78.9% / 64.7%; Qwen 27-47%; e5 50-60%.
+  business_model: { rules: false, qwen: false, e5: false },
+  // Rules (addresses): 70.6% / 55.6%; GLiNER 52.4% / 63%.
+  locations: { rules: false, gliner: false },
   markets: { rules: false },
+  // Rules: held-out 100% (1 value); the two tuning-half "misses" are certifications the labels left out (ISO 27001 on fintual.cl, Cyber Essentials on toybox.org.uk).
   certifications: { rules: true },
+  // Rules: 100% / 100%.
   languages: { rules: true },
 };
 
@@ -129,7 +137,8 @@ export async function buildCompanyProfile(read: { url: string; pages: readonly P
   }
   if (m && steps.qwen && m.has.llm && wants("qwen", ["summary", "sells", "customer_types", "industries_served", "business_model"])) {
     opts.onStep?.("Writing the summary and lists (Qwen)");
-    by.qwen = await qwenProfile(m, read.pages, opts.name ?? null);
+    const only = (["summary", "sells", "customer_types", "industries_served", "business_model"] as ProfileFieldKey[]).filter((k) => gate[k]?.qwen);
+    by.qwen = await qwenProfile(m, read.pages, opts.name ?? null, { only });
     check();
   }
   const { fields, held } = mergeProfileFields(by, gate);

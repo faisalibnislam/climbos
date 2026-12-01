@@ -167,8 +167,16 @@ describe("building a profile", () => {
   const pages = [page(["Acme runs payroll and HR software for dental practices across the UK.", "We help small businesses pay their staff on time, every time."], { description: "Acme runs payroll and HR software for dental practices across the United Kingdom since 2009." })];
   const answer = { summary: { text: "Acme sells payroll software to UK dental practices.", quote: "Acme runs payroll and HR software for dental practices" }, sells: [{ item: "payroll software", quote: "Acme runs payroll and HR software for dental practices" }, { item: "HR software", quote: "Acme runs payroll and HR software" }], customer_types: [], industries_served: [], business_model: { value: "saas", quote: "Acme runs payroll and HR software" } };
 
+  it("by default Qwen only writes the summary (the lists didn't pass the gate), in one short call", async () => {
+    const m = fakeModels({ summary: answer.summary });
+    const p = await buildCompanyProfile({ url: "https://acme.test/", pages }, { models: m });
+    expect(p.fields.summary).toMatchObject({ method: "qwen", model: "qwen3-1.7b" });
+    expect(p.fields.sells).toBeUndefined();
+    expect(m.calls).toEqual(["generate_json"]);
+  });
+
   it("rules first, Qwen for the summary and lists, the gate deciding; versioned and dated", async () => {
-    const p = await buildCompanyProfile({ url: "https://acme.test/", pages }, { models: fakeModels(answer), now: new Date("2026-12-01T10:00:00Z") });
+    const p = await buildCompanyProfile({ url: "https://acme.test/", pages }, { models: fakeModels(answer), gate: OPEN_GATE, now: new Date("2026-12-01T10:00:00Z") });
     expect(p.version).toBe(PROFILE_VERSION);
     expect(p.tier).toBe("16gb");
     expect(p.fields.summary).toMatchObject({ method: "qwen", stated: false });
@@ -234,5 +242,17 @@ describe("reading the pages", () => {
     const r = await readProfilePages("acme.test", { fetch: fetchFake, minGapMs: 0 });
     expect(r.pages.map((p) => p.kind)).toEqual(["home", "products"]);
     expect(seen).not.toContain("https://acme.test/services");
+  });
+});
+
+describe("the fit score reads the profile", () => {
+  it("a business model or an industry served can match a target category, citing the profile", async () => {
+    const { scoreLead } = await import("../score");
+    const base = { category: null, city: null, country: null, address: null, website: "https://a.test/", email: null, phone: null, tech: [], peopleCount: 0, bestEmailStatus: null };
+    const targets = { categories: ["contractors", "healthcare"], locations: [], tech: [] };
+    const cat = (profile: { businessModel: string | null; industriesServed: string[] } | null) => scoreLead({ ...base, profile }, targets).reasons.find((r) => r.factor === "category")!;
+    expect(cat({ businessModel: "contractor_trades", industriesServed: [] })).toMatchObject({ points: 25, text: 'Their website shows a business of type "contractor", matching "contractors" (company profile).' });
+    expect(cat({ businessModel: "saas", industriesServed: ["healthcare"] })).toMatchObject({ points: 15, text: 'They serve healthcare, matching "healthcare" (company profile).' });
+    expect(cat(null)).toMatchObject({ points: 0, text: "Category unknown.", missing: true });
   });
 });

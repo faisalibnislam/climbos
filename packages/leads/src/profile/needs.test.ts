@@ -97,13 +97,17 @@ describe("aggregates", () => {
     expect(aggregateNeeds([need("AWS Cloud Engineer", ["AWS"])]).map((a) => a.need)).toEqual(["Cloud investment likely"]);
   });
 
+  it("initiatives are held back from signals by default (they didn't pass the gate)", () => {
+    expect(needSignals([need("Site Manager", [], { initiatives: [{ what: "a new site", area: "operations", quote: "We are opening a new warehouse in Leeds", method: "rules" }] })], { at: "2026-12-01T10:00:00Z" })).toEqual([]);
+  });
+
   it("initiatives become signals of their area: a new site is growth, a migration technology", () => {
     const s = needSignals(
       [
         need("Site Manager", [], { initiatives: [{ what: "a new site", area: "operations", quote: "We are opening a new warehouse in Leeds", method: "rules" }] }),
         need("SAP Consultant", [], { initiatives: [{ what: "an ERP project", area: "technology", quote: "migrating from SAP R/3 to S/4HANA", method: "rules" }] }),
       ],
-      { at: "2026-12-01T10:00:00Z" },
+      { at: "2026-12-01T10:00:00Z", gate: { tools: true, initiatives: true } },
     );
     expect(s.map((x) => [x.kind, x.title])).toEqual([
       ["expansion", "A new site: stated in a job post (Site Manager)"],

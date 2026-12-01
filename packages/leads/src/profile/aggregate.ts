@@ -27,14 +27,28 @@ const PEOPLE: Partial<Record<Department, [string, string]>> = {
   medical: ["clinical role", "clinical roles"],
 };
 
+/** Titles that name the people outright, for the signal's words (the department field didn't pass the gate). */
+const TITLE_PEOPLE: [RegExp, Department][] = [
+  [/engineer|developer|entwickler|ingénieur|ingeniero|programmer|devops|\bsre\b/i, "engineering"],
+  [/\b(sales|account executive|business development|vertrieb|commercial)\b/i, "sales"],
+  [/\bmarketing\b/i, "marketing"],
+  [/\bdesigner\b/i, "design"],
+];
+
 const who = (posts: readonly JobNeeds[]) => {
-  const counts = new Map<string, number>();
-  for (const p of posts) if (p.department) counts.set(p.department.value, (counts.get(p.department.value) ?? 0) + 1);
-  const [top] = [...counts].sort((a, b) => b[1] - a[1]);
   const n = posts.length;
-  const words = top && top[1] * 2 > n ? PEOPLE[top[0] as Department] : null;
-  return words ? (n === 1 ? words[0] : words[1]) : n === 1 ? "role" : "roles";
+  for (const [re, d] of TITLE_PEOPLE) {
+    if (posts.filter((p) => re.test(p.title)).length * 2 > n) return n === 1 ? PEOPLE[d]![0] : PEOPLE[d]![1];
+  }
+  return n === 1 ? "role" : "roles";
 };
+
+/**
+ * Which needs may become signals (packages/leads/quality/profiles.ts, 68 real posts, 2026-12-01): tools (rules
+ * 87.5% tuning, 80.8% held-out) and published pay (90.9% / 100%). Initiatives (rules 60% / 50%, Qwen 9-21%)
+ * are stored with each post but held back from signals until they pass.
+ */
+export const NEEDS_GATE = { tools: true, initiatives: false } as const;
 
 const KIND: Record<InitiativeArea, SignalDraft["kind"]> = { technology: "tool_change", operations: "expansion", hiring: "hiring" };
 
@@ -77,9 +91,11 @@ export function aggregateNeeds(needs: readonly JobNeeds[]): NeedAggregate[] {
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The signals for a company's aggregates (at most `max`), each citing its posts. */
-export function needSignals(needs: readonly JobNeeds[], opts: { at: string; max?: number }): SignalDraft[] {
+export function needSignals(needs: readonly JobNeeds[], opts: { at: string; max?: number; gate?: { tools: boolean; initiatives: boolean } }): SignalDraft[] {
   const month = opts.at.slice(0, 7);
+  const gate = opts.gate ?? NEEDS_GATE;
   return aggregateNeeds(needs)
+    .filter((a) => (a.kind === "tool" ? gate.tools : gate.initiatives))
     .slice(0, opts.max ?? 5)
     .map((a) => {
       const n = a.posts.length;
@@ -104,7 +120,6 @@ export function needSignals(needs: readonly JobNeeds[], opts: { at: string; max?
           ...(a.kind === "tool" ? { tool: a.label } : { initiative: a.label }),
           roles: n,
           posts: a.quotes.slice(0, 5),
-          departments: [...new Set(a.posts.map((p) => p.department?.value).filter(Boolean))],
           ...(budgets.length ? { budgets } : {}),
         },
         strength: Math.min(0.8, (a.kind === "tool" ? 0.45 : 0.55) + 0.05 * n),
