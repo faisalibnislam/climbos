@@ -361,6 +361,7 @@ async function start(): Promise<void> {
     localApi: (method, path, body, caller) => shell.request("window.local-api", { method, path, body, caller }, 60_000),
   });
 
+  process.stderr.write(`[engine] window mode: local server at ${server.baseUrl}\n`);
   await startWeb(keys);
   await serveJobs(keys).catch((e: unknown) => rpc.emit({ event: "error", message: `Background jobs couldn't start: ${e instanceof Error ? e.message : String(e)}` }));
   // The window may have reached "ready" (or the sign-in screen) while the interface started.

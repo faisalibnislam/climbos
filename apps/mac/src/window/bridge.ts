@@ -1,8 +1,8 @@
-import type { Transaction } from "@electric-sql/pglite";
 import { LOCAL_SUPABASE_URL } from "../engine/local-supabase/client";
 import type { Caller } from "../engine/local-supabase/gateway";
 import { fromBase64, toBase64 } from "../engine/sync/team-core";
-import { decodeWire, encodeWire } from "../engine/wire";
+import { createDbBridge, DB_COMMANDS } from "../engine/db-bridge";
+import { encodeWire } from "../engine/wire";
 import type { Runtime } from "./runtime";
 import { shell, type BridgeEvent } from "./shell";
 
@@ -15,26 +15,9 @@ import { shell, type BridgeEvent } from "./shell";
 // answered with bridge_reply. Jobs the window wants the engine to run go the
 // other way as `job.run` events.
 
-type OpenTx = { tx: Transaction; finish: (commit: boolean) => void; idle: ReturnType<typeof setTimeout> };
-
-/** A transaction the engine left open this long is rolled back, so it can't block the database. */
-const TX_IDLE_MS = 60_000;
-
 export function serveBridge(ready: Promise<Runtime>, early: { status: () => Record<string, unknown> }) {
-  const txs = new Map<string, OpenTx>();
   const jobRuns = new Map<string, { resolve: () => void; reject: (e: Error) => void }>();
-  let nextTx = 1;
-
-  const touch = (id: string) => {
-    const t = txs.get(id);
-    if (!t) throw new Error("That transaction has ended.");
-    clearTimeout(t.idle);
-    t.idle = setTimeout(() => {
-      console.error(`[bridge] rolled back transaction ${id}: the engine left it open for a minute`);
-      t.finish(false);
-    }, TX_IDLE_MS);
-    return t.tx;
-  };
+  let dbBridge: ReturnType<typeof createDbBridge> | null = null;
 
   async function handle(command: string, params: Record<string, unknown>): Promise<unknown> {
     if (command === "window.status") {
@@ -42,7 +25,10 @@ export function serveBridge(ready: Promise<Runtime>, early: { status: () => Reco
       return rt ? rt.status() : early.status();
     }
     const rt = await ready;
-    const db = rt.pg.db;
+    if ((DB_COMMANDS as readonly string[]).includes(command)) {
+      dbBridge ??= createDbBridge(rt.pg.db, { log: (m) => console.error(`[bridge] ${m}`) });
+      return dbBridge.handle(command, params);
+    }
     switch (command) {
       case "window.fetch": {
         const p = params as { method: string; url: string; headers: Record<string, string>; body: string | null };
@@ -52,51 +38,6 @@ export function serveBridge(ready: Promise<Runtime>, early: { status: () => Reco
         res.headers.forEach((v, k) => (headers[k] = v));
         const out = new Uint8Array(await res.arrayBuffer());
         return { status: res.status, headers, body: out.length ? toBase64(out) : null };
-      }
-      case "window.db.query": {
-        const p = params as { sql: string; params?: unknown[]; tx?: string };
-        const target = p.tx ? touch(p.tx) : db;
-        const r = await target.query(p.sql, (decodeWire(p.params ?? []) as unknown[]) ?? []);
-        return encodeWire({ rows: r.rows, fields: r.fields, affectedRows: r.affectedRows ?? 0 });
-      }
-      case "window.db.exec": {
-        const p = params as { sql: string; tx?: string };
-        const target = p.tx ? touch(p.tx) : db;
-        const r = await target.exec(p.sql);
-        return encodeWire(r.map((x) => ({ rows: x.rows, fields: x.fields, affectedRows: x.affectedRows ?? 0 })));
-      }
-      case "window.db.begin": {
-        const id = `tx${nextTx++}`;
-        await new Promise<void>((opened, failed) => {
-          db.transaction(
-            (tx) =>
-              new Promise<void>((done, abort) => {
-                const finish = (commit: boolean) => {
-                  const t = txs.get(id);
-                  if (t) clearTimeout(t.idle);
-                  txs.delete(id);
-                  if (commit) done();
-                  else abort(new Error("rolled back"));
-                };
-                txs.set(id, { tx, finish, idle: setTimeout(() => finish(false), TX_IDLE_MS) });
-                opened();
-              }),
-          ).catch((e: unknown) => {
-            if (!(e instanceof Error && e.message === "rolled back")) console.error(`[bridge] transaction ${id}: ${String(e)}`);
-            failed(e);
-          });
-        });
-        return { tx: id };
-      }
-      case "window.db.commit":
-      case "window.db.rollback": {
-        const id = String((params as { tx?: string }).tx ?? "");
-        const t = txs.get(id);
-        if (!t) throw new Error("That transaction has ended.");
-        t.finish(command === "window.db.commit");
-        // Let PGlite finish the commit before the engine's next query.
-        await db.query("select 1");
-        return null;
       }
       case "window.local-api": {
         const p = params as { method: string; path: string; body: unknown; caller: Caller };
