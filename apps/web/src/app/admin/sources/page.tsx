@@ -10,6 +10,7 @@ import { isOwner } from "../gate";
 import { BooleanSetting, NumberSetting } from "../settings/setting-fields";
 import { MentionCapInput } from "./mention-cap";
 import { RunNow, SourceRunsProvider } from "./run-now";
+import { SourcesFilter } from "./sources-filter";
 
 export const metadata: Metadata = { title: "Data sources" };
 
@@ -98,7 +99,7 @@ function SourceRow({ s, data, settings, keys, canChange }: { s: DataSource; data
   const error = data.status.find((r) => s.statusIds?.includes(r.source) && r.last_error)?.last_error;
   const usage = usageLine(s, data);
   return (
-    <li className="flex flex-col gap-2 px-4 py-4">
+    <li className="flex flex-col gap-2 px-4 py-4" data-filter-text={`${s.name} ${s.supplies} ${STATE_LABEL[state]} ${GROUP_TITLE[s.group]} ${s.key ? "key" : ""}`}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-1 basis-72 flex-col gap-0.5">
           <p className="flex flex-wrap items-center gap-2 text-ui font-medium text-fg">
@@ -140,20 +141,23 @@ async function Sources() {
   const capOf = (key: string, fallback: number) => (typeof settings.get(key) === "number" ? (settings.get(key) as number) : fallback);
   return (
     <SourceRunsProvider initial={runs}>
-      <div className="flex flex-col gap-section">
+      <SourcesFilter nav={[...groups.map((g) => ({ id: `sources-${g}`, label: GROUP_TITLE[g] })), { id: "sources-caps", label: "Monthly caps" }, { id: "sources-mentions", label: "Daily search caps" }]}>
         {groups.map((g) => (
-          <Section key={g} title={GROUP_TITLE[g]} card flush>
-            <ul className="flex flex-col divide-y divide-line">
-              {DATA_SOURCES.filter((s) => s.group === g).map((s) => (
-                <SourceRow key={s.id} s={s} data={data} settings={settings} keys={keys} canChange={canChange} />
-              ))}
-            </ul>
-          </Section>
+          <div key={g} id={`sources-${g}`} data-filter-section className="scroll-mt-28">
+            <Section title={GROUP_TITLE[g]} card flush>
+              <ul className="flex flex-col divide-y divide-line">
+                {DATA_SOURCES.filter((s) => s.group === g).map((s) => (
+                  <SourceRow key={s.id} s={s} data={data} settings={settings} keys={keys} canChange={canChange} />
+                ))}
+              </ul>
+            </Section>
+          </div>
         ))}
 
+        <div id="sources-caps" data-filter-section className="scroll-mt-28">
         <Section title="Monthly caps" description="Paid lookups stop for the month once a cap is reached." card flush>
           <ul className="flex flex-col divide-y divide-line">
-            <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
+            <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-4" data-filter-text="DataForSEO monthly cap dollars spend budget paid">
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="text-ui font-medium">DataForSEO, dollars a month</span>
                 <span className="text-meta text-fg-2 tnum">{usd(Number(data.spend.find((x) => x.provider === "dataforseo")?.cost_usd ?? 0))} spent this month, as DataForSEO reports each call.</span>
@@ -161,7 +165,7 @@ async function Sources() {
               <NumberSetting settingKey="dataforseo_monthly_cap_usd" value={capOf("dataforseo_monthly_cap_usd", 10)} label="DataForSEO monthly cap in dollars" max={10_000} disabled={!canChange} />
             </li>
             {CREDIT_CAPS.map((c) => (
-              <li key={c.key} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
+              <li key={c.key} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4" data-filter-text={`${c.name} monthly cap credits budget paid`}>
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-ui font-medium">{c.name}, credits a month</span>
                   <span className="text-meta text-fg-2 tnum">{num(Number(data.spend.find((x) => x.provider === c.provider)?.credits ?? 0))} credits used this month. {c.free}</span>
@@ -171,11 +175,13 @@ async function Sources() {
             ))}
           </ul>
         </Section>
+        </div>
 
+        <div id="sources-mentions" data-filter-section className="scroll-mt-28">
         <Section title="Reddit and LinkedIn searches a day" description="Each workspace's daily cap for mention searches, inside its monthly search cap." card flush>
           <ul className="flex flex-col divide-y divide-line">
             {data.mention_caps.map((w) => (
-              <li key={w.workspace_id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <li key={w.workspace_id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3" data-filter-text={`${w.name} reddit linkedin mentions searches daily cap serper`}>
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-ui font-medium">{w.name}</span>
                   <span className="text-meta text-fg-2 tnum">{num(w.used_today)} used today</span>
@@ -183,10 +189,15 @@ async function Sources() {
                 <MentionCapInput workspaceId={w.workspace_id} name={w.name} initial={w.cap} disabled={!canChange} />
               </li>
             ))}
-            {data.mention_caps.length === 0 ? <li className="px-4 py-3 text-meta text-fg-2">No workspaces yet.</li> : null}
+            {data.mention_caps.length === 0 ? (
+              <li className="px-4 py-3 text-meta text-fg-2" data-filter-text="reddit linkedin mentions searches daily cap no workspaces">
+                No workspaces yet.
+              </li>
+            ) : null}
           </ul>
         </Section>
-      </div>
+        </div>
+      </SourcesFilter>
     </SourceRunsProvider>
   );
 }
