@@ -54,12 +54,16 @@ export function makeMentionWatch(deps: MentionWatchDeps) {
     const keys = deps.searchKeys ? await deps.searchKeys() : await deps.db.asService((q) => loadSearchKeys(q));
     if (!on || !(keys.serper || keys.brave || keys.dataforseo)) {
       ctx.log.info("mention watch: off (switch off or no search key)");
+      ctx.report?.({ stage: "Nothing to do", detail: on ? "No web search key is set." : "Reddit and LinkedIn mentions are switched off." });
       return;
     }
     const cache = dbSearchCache(deps.db);
     const totals = { workspaces: 0, searches_left_at_end: 0, topic_posts: 0, companies: 0, signals: 0, stopped_by_cap: 0 };
-    for (const ws of await deps.db.asService((q) => mentionWorkspaces(q))) {
+    const workspaces = await deps.db.asService((q) => mentionWorkspaces(q));
+    for (const [wi, ws] of workspaces.entries()) {
       if (stopping(ctx)) break;
+      const share = 100 / Math.max(1, workspaces.length);
+      ctx.report?.({ stage: "Searching Reddit and LinkedIn for your topics", detail: `Workspace ${wi + 1} of ${workspaces.length}; each search waits for Google's answer`, percent: wi * share });
       const intent = await deps.db.asService((q) => loadIntentContext(q, ws));
       const wantCompanies = !(intent.off.has("mention") && intent.off.has("hiring") && intent.off.has("leadership"));
       if ((await deps.db.asService((q) => mentionSearchesLeft(q, ws))) < 1) {
@@ -110,8 +114,9 @@ export function makeMentionWatch(deps: MentionWatchDeps) {
       const targets = await deps.db.asService(async (q) =>
         (await q.query<Target>("select workspace_id, company_id, name, state from public.intent_watch_targets('social', $1, $1, $2::interval) where workspace_id = $3", [MENTION_COMPANIES_PER_WORKSPACE, MENTION_STALE, ws])).rows,
       );
-      for (const t of targets) {
+      for (const [ti, t] of targets.entries()) {
         if (capped || stopping(ctx)) break;
+        ctx.report?.({ stage: "Searching for mentions of watched companies", detail: `${t.name}, ${ti + 1} of ${targets.length} (four searches a company, within the daily cap)`, percent: (wi + (ti + 1) / Math.max(1, targets.length)) * share });
         if (t.name.trim().length < 3) {
           await deps.db.asService((q) => markChecked(q, { workspaceId: ws, companyId: t.company_id }, "social", t.state));
           continue;

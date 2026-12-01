@@ -1,4 +1,6 @@
-# climbOS managed sending (OpenOutreach)
+# climbOS managed sending (OpenOutreach) — retired
+
+> **Retired (2026-12-01).** climbOS is a local Mac app and managed sending now goes through the outreach engine (SMTP and IMAP from the worker, no Python): see `docs/outreach.md` "Managed sending". This bridge was never deployed; it remains only for reference and for batches made before the engine, which the Mac app never has.
 
 One private copy of [OpenOutreach](https://github.com/eracle/OpenOutreach)'s sending half for the whole platform, with a small bridge in front so the climbOS worker can hand it approved outreach batches from every workspace and read back what happened. Customers never see any of this: on their Outreach page it is just "climbOS managed sending". A workspace can instead connect its own Gmail or Outlook with one click; then the worker sends through the Gmail API or Microsoft Graph and this service isn't involved (`apps/worker/src/tasks/own-mailbox.ts`).
 

@@ -8,9 +8,9 @@ import { seal } from "@/lib/secrets";
 import { createClient, currentUser } from "@/lib/supabase/server";
 
 // Staff actions for climbOS managed sending. Each calls a database function in
-// the signed-in person's own session; the database checks they are staff (an
-// owner for anything that configures sending) and writes the platform audit
-// log. Secrets (the bridge token, mailbox app passwords) are sealed here with
+// the signed-in person's own session; the database checks they are an Owner or
+// Admin and writes the platform audit log. Secrets (pool mailbox app passwords;
+// the old OpenOutreach bridge token, no longer used) are sealed here with
 // CONNECTIONS_KEY before they leave the server, and never come back to a page.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -104,7 +104,7 @@ export async function savePoolMailbox(_: FormState, fd: FormData): Promise<FormS
       warmup_stage_in: stage,
       status_in: text(fd, "status", 20) || "active",
     },
-    id ? (ciphertext ? "Saved. The worker hands the new password to the bridge on its next run." : "Saved.") : "Mailbox added. The bridge connects it on the worker's next run.",
+    id ? (ciphertext ? "Saved. Press Check now to sign in with the new password (nothing is sent)." : "Saved.") : "Mailbox added. Press Check now to sign in to it (nothing is sent).",
   );
 }
 
@@ -121,5 +121,5 @@ export async function checkOutreachNow(): Promise<FormState> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("admin_outreach_check_now");
   if (error) return { error: error.code && READABLE.has(error.code) ? error.message : "That didn't work. Please try again." };
-  return data === true ? { ok: "Asked the worker to check. Refresh in a minute." } : { error: "The background worker hasn't started yet, so nothing can check the bridge." };
+  return data === true ? { ok: "Checking sign-ins and DNS (nothing is sent). Refresh in a minute." } : { error: "The background worker hasn't started yet, so nothing can check the mailboxes." };
 }

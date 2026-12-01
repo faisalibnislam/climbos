@@ -52,6 +52,7 @@ import { openInBrowser } from "./account/google-signin";
 import { siteIntent } from "./site";
 import { engineEndpoints, isTeamAdmin } from "./engine-api";
 import { HttpSiteRelay } from "./site/relay";
+import { outreachLinks } from "./outreach-links";
 
 // The climbOS engine: one Node process that owns the local database (Postgres
 // in-process, with the web app's migrations), a local stand-in for Supabase,
@@ -404,6 +405,9 @@ async function startJobs(keys: LocalKeys): Promise<void> {
   const config = readConfig(env);
   const log = createLog({ level: config.logLevel, write: (line) => process.stderr.write(`[jobs] ${line}\n`) });
   const db = workerDatabase();
+  // Outreach unsubscribe links point at the team's relay, so they work while every Mac is off (outreach-links.ts).
+  const links = outreachLinks({ db, log, team: () => team, relayUrl });
+  await links.refresh().catch(() => null);
   // Pages that scripts build: a hidden app window renders them (the shell's page reader); without the shell, plain reads only.
   const render = shell.available ? makeShellRenderer(shell, { onError: (error) => log.warn("page reader unavailable", { error }) }) : null;
   // Enrichment's website lookup asks the Parquet Directory (merged companies) instead of directory_people.
@@ -414,6 +418,7 @@ async function startJobs(keys: LocalKeys): Promise<void> {
   const worker = buildWorker(config, db, log, {
     render,
     overtureQuery,
+    outreachLinks: links.links,
     ...(directory ? { directoryDomain: (name: string) => directory!.model.companyDomain(name) } : {}),
     ...(models && shell.available
       ? { refineFacts: models.refineFacts, classifyHeadlines: models.classifyHeadlines, intel: { embed: models.embedForTopics, localProblems: models.suggestProblems } }
@@ -428,7 +433,8 @@ async function startJobs(keys: LocalKeys): Promise<void> {
   // Website events: only the Mac holding the sending lease runs cron, so one Mac pulls each site's queue.
   sites = siteIntent({ db, relay: new HttpSiteRelay(() => team, relayUrl), log, pulls: () => holdsLease, relayUrl });
   Object.assign(worker.taskList as Record<string, unknown>, sites.tasks);
-  jobs = new JobRunner(pg!.db, worker.taskList as never, log, { crontab: [...CRONTAB.split("\n"), ...(data?.crontab ?? []), ...sites.crontab], concurrency: config.concurrency, cronEnabled: async () => {
+  Object.assign(worker.taskList as Record<string, unknown>, links.tasks);
+  jobs = new JobRunner(pg!.db, worker.taskList as never, log, { crontab: [...CRONTAB.split("\n"), ...(data?.crontab ?? []), ...sites.crontab, ...links.crontab], concurrency: config.concurrency, cronEnabled: async () => {
     await leaseTick();
     return holdsLease;
   } });

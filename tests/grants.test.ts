@@ -72,6 +72,8 @@ const AUTHENTICATED = [
   "update_outreach_thread", "outreach_unibox_counts",
   "outreach_warmup_stats", "set_outreach_warmup",
   "outreach_campaign_analytics", "outreach_overview", "run_outreach_domain_check", "start_outreach_placement_test",
+  // Managed sending (20261206100000): what Mailboxes offers, lending pool mailboxes (Owners), staff's checklist.
+  "outreach_managed_options", "use_managed_mailboxes", "admin_managed_sending",
   // One team, three roles (20261201060000).
   "is_team_admin", "is_team_owner", "remind_approvers", "team_add", "team_cancel_invite", "team_list", "team_remove",
   "team_role", "team_set_role", "team_transfer_ownership",
@@ -84,6 +86,8 @@ const AUTHENTICATED = [
   "remove_workspace_site", "save_site_bands", "save_workspace_site", "site_click_id", "site_page_kinds", "site_signal_names", "site_summary", "site_visits",
   // Intelligence steps 4 and 5, monitoring, alerts and data sources (20261202500000-20261202502000).
   "admin_data_sources", "admin_set_mention_cap", "intent_signal_freshness", "save_monitoring_rules", "set_my_alert_prefs",
+  // Intelligence leftovers: Data sources Run now, per-person alert types (20261204100000-20261204101000).
+  "admin_run_source", "admin_source_runs", "set_my_alert_type",
 ];
 
 const ANON = ["follow_link", "get_published_page", "get_published_page_footer", "record_page_view", "request_demo"];

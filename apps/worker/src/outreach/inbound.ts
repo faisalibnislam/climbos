@@ -29,14 +29,14 @@ import { parseMime, type Inbound } from "./mime";
 import type { MailClient, MessageRef } from "./providers";
 import { onWarmupMail } from "./warmup";
 
-export type SyncSummary = { fetched: number; replies: number; autoReplies: number; bounces: number; warmup: number; skipped: number };
+export type SyncSummary = { fetched: number; replies: number; autoReplies: number; bounces: number; complaints: number; warmup: number; skipped: number };
 
 const MAX_PER_SYNC = 200;
 
 export async function syncMailbox(d: EngineDeps, mailboxId: string): Promise<SyncSummary> {
-  const s: SyncSummary = { fetched: 0, replies: 0, autoReplies: 0, bounces: 0, warmup: 0, skipped: 0 };
+  const s: SyncSummary = { fetched: 0, replies: 0, autoReplies: 0, bounces: 0, complaints: 0, warmup: 0, skipped: 0 };
   const m = await d.db.asService((q) => loadMailbox(q, mailboxId));
-  if (!m || m.status === "error" || !m.connection_id || !m.capabilities.includes("read")) return s;
+  if (!m || m.status === "error" || !(m.connection_id || m.pool_mailbox_id) || !m.capabilities.includes("read")) return s;
   const now = nowOf(d);
   let client: MailClient;
   try {
@@ -108,6 +108,53 @@ async function matchThread(q: Queryable, m: MailboxRow, ref: MessageRef, mail: I
 export async function handleInbound(d: EngineDeps, m: MailboxRow, ref: MessageRef, mail: Inbound, client: MailClient): Promise<keyof SyncSummary> {
   if (mail.from === m.address) return "skipped";
   if (await onWarmupMail(d, m, ref, mail, client)) return "warmup";
+
+  // A feedback-loop report: the recipient marked our email as spam. They never hear from this
+  // workspace again (and, from a climbOS pool mailbox, from any workspace), and it counts towards the pause.
+  if (mail.feedback) {
+    const match = await d.db.asService(async (q) => {
+      const byId = mail.returnedMessageId ? await matchThread(q, m, ref, mail, [mail.returnedMessageId]) : null;
+      if (byId) return byId;
+      const rcpt = mail.feedback?.recipient;
+      if (!rcpt) return null;
+      const r = (
+        await q.query<{ thread_id: string; item_id: string | null; batch_id: string | null; contact_id: string | null; id: string }>(
+          "select thread_id, item_id, batch_id, contact_id, id from public.outreach_messages where mailbox_id = $1 and direction = 'out' and lower(to_address) = $2 and thread_id is not null order by created_at desc limit 1",
+          [m.id, rcpt],
+        )
+      ).rows[0];
+      return r ? { threadId: r.thread_id, itemId: r.item_id, batchId: r.batch_id, contactId: r.contact_id, outId: r.id, counterpart: rcpt } : null;
+    });
+    if (!match) return "skipped";
+    const fresh = await d.db.asService(async (q) => {
+      const ins = await q.query<{ id: string }>(
+        `insert into public.outreach_messages (workspace_id, mailbox_id, thread_id, batch_id, item_id, contact_id, direction, kind, status, rfc_message_id,
+           provider_message_id, provider_thread_id, from_address, to_address, subject, snippet, received_at)
+         values ($1, $2, $3, $4, $5, $6, 'in', 'complaint', 'received', $7, $8, $9, $10, $11, $12, $13, $14)
+         on conflict (mailbox_id, provider_message_id) do nothing returning id`,
+        [m.workspace_id, m.id, match.threadId, match.batchId, match.itemId, match.contactId, mail.rfcMessageId?.slice(0, 500) ?? null, ref.providerMessageId, ref.providerThreadId,
+         mail.from.slice(0, 320), m.address, mail.subject.slice(0, 400), `Marked as spam (${mail.feedback!.type})`.slice(0, 300), (mail.date ?? nowOf(d)).toISOString()],
+      );
+      if (!ins.rows.length) return false;
+      if (match.itemId) await markItem(q, m.workspace_id, match.itemId, "opted_out", "complaint");
+      const to = match.counterpart?.toLowerCase();
+      if (to) await q.query("insert into public.suppressions (workspace_id, value, reason) values ($1, $2, 'marked an outreach email as spam') on conflict (workspace_id, value) do nothing", [m.workspace_id, to]);
+      // From a climbOS pool mailbox: no workspace emails them through the pool again.
+      if (to && m.source === "managed")
+        await q.query("insert into public.outreach_platform_suppressions (value, reason, source, workspace_id) values ($1, 'marked an email as spam', 'opt_out', $2) on conflict (value) do nothing", [to, m.workspace_id]);
+      return true;
+    });
+    if (fresh)
+      await d.db.asService((q) =>
+        q.query("select public.notify($1, 'outreach.complaint', $2, $3, public.workspace_path($1, $4), 'owners')", [
+          m.workspace_id,
+          `${match.counterpart ?? "Someone"} marked your email as spam`,
+          "climbOS stopped all email to them. Several of these pause the mailbox to protect it.",
+          `outreach/unibox?thread=${match.threadId}`,
+        ]),
+      );
+    return fresh ? "complaints" : "skipped";
+  }
 
   if (looksLikeBounce(mail.from, mail.subject, mail.contentType)) {
     const b = parseBounce(mail.deliveryStatus ?? mail.text);

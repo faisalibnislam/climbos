@@ -16,6 +16,7 @@ import { RunAuditForm } from "./plan/run-audit-form";
 import { ThisWeek } from "./this-week";
 import { HotThisWeek } from "./leads/intent/hot-this-week";
 import { IntelSummary } from "./intel-summary";
+import { BILLING_HIDDEN } from "@/lib/billing-hidden";
 
 // The weekly brief's AI action and the first website check run from this page.
 export const maxDuration = 60;
@@ -117,9 +118,10 @@ async function OverviewContent({ params }: { params: Promise<{ slug: string }> }
             <RefreshWhileRunning />
           </Section>
         ) : (
-          <StatGrid count={3}>
+          <StatGrid count={BILLING_HIDDEN ? 2 : 3}>
             <Stat label="Waiting for your yes" icon={<IconInbox />} value={waitingCount.toLocaleString("en-GB")} href={`/app/${slug}/approvals`} />
-            <Stat label="Credits" icon={<IconCoins />} value={Number(balance ?? 0).toLocaleString("en-GB")} href={`/app/${slug}/settings/billing`} />
+            {/* The Mac app shows no credit counts (lib/billing-hidden.ts). */}
+            {BILLING_HIDDEN ? null : <Stat label="Credits" icon={<IconCoins />} value={Number(balance ?? 0).toLocaleString("en-GB")} href={`/app/${slug}/settings/billing`} />}
             <Stat
               label="Site health"
               icon={<IconSpark />}

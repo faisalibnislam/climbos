@@ -89,6 +89,7 @@ import {
   type ReportedFigure,
   type TeamState,
 } from "@climbos/leads/intel-sources";
+import { sourceRunOnly } from "./source-runs";
 type FetchLike = typeof fetch;
 import type { Database } from "../db";
 import { loadIntelFlags, loadSecUserAgent, recordDnsHistory, saveFinancials, storedFinancials, workspaceCompetitors, type IntelFlags } from "../intel-sources";
@@ -109,6 +110,41 @@ type SourceDetector = "dns" | "feeds" | "wayback" | "crtsh" | "gov_contracts" | 
 type IntelDetector = "financials" | "team_page" | "compliance";
 export type IntentDetector = "sec" | "companies_house" | "npi" | "news" | SourceDetector | IntelDetector;
 export const DETECTORS: readonly IntentDetector[] = ["sec", "companies_house", "npi", "news", "dns", "feeds", "wayback", "crtsh", "gov_contracts", "github", "hackernews", "financials", "team_page", "compliance"];
+/** Plain names for Admin › Data sources' progress. */
+const DETECTOR_LABEL: Record<IntentDetector, string> = {
+  sec: "SEC filings",
+  companies_house: "Companies House",
+  npi: "NPI registry",
+  news: "news",
+  dns: "DNS records",
+  feeds: "blog and press feeds",
+  wayback: "Wayback Machine",
+  crtsh: "certificate logs",
+  gov_contracts: "government contracts",
+  github: "GitHub",
+  hackernews: "Hacker News",
+  financials: "reported financials",
+  team_page: "team pages",
+  compliance: "compliance pages",
+};
+/** Why each check takes the time it does, said while it runs. */
+const DETECTOR_SLOW: Record<IntentDetector, string> = {
+  sec: "the SEC allows 10 requests a second, so checks are spaced",
+  companies_house: "Companies House allows 600 requests in 5 minutes",
+  npi: "one registry query a company",
+  news: "one search a company, spaced out",
+  dns: "one lookup a company",
+  feeds: "reads the company's site first",
+  wayback: "the Internet Archive answers slowly",
+  crtsh: "crt.sh is often slow to answer",
+  gov_contracts: "two public APIs a company",
+  github: "60 GitHub requests an hour without a token",
+  hackernews: "one search a company",
+  financials: "filings are downloaded only when new, spaced for the SEC and Companies House",
+  team_page: "robots.txt and a second between pages",
+  compliance: "robots.txt and a second between pages",
+};
+
 /** The free public sources among the detectors (plan stage 2c). */
 const SOURCE_DETECTORS = new Set<IntentDetector>(["dns", "feeds", "wayback", "crtsh", "gov_contracts", "github", "hackernews"]);
 /** Detectors whose new state replaces the last one whole. */
@@ -254,7 +290,9 @@ export function intentWatchDepsFromEnv(env: NodeJS.ProcessEnv = process.env): Om
 export function makeIntentWatch(deps: IntentWatchDeps) {
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  return async (_payload: unknown, ctx: JobContext) => {
+  return async (payload: unknown, ctx: JobContext) => {
+    // "Run now" in Admin › Data sources runs only that source's detectors.
+    const only = sourceRunOnly(payload);
     const deadline = now() + (deps.timeBudgetMs ?? INTENT_TIME_BUDGET_MS);
     // The environment's SEC_USER_AGENT, else the one set in Admin › Data sources.
     const uaRaw = deps.secUserAgent || (await deps.db.asService((q) => loadSecUserAgent(q)));
@@ -383,12 +421,15 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
         : null,
     };
     const totals: Record<string, { companies: number; signals: number; failed: number }> = {};
-    for (const detector of DETECTORS) {
+    const detectors = DETECTORS.filter((d) => !only || only.includes(d));
+    for (const [di, detector] of detectors.entries()) {
       const fn = run[detector];
       if (!fn) {
         ctx.log.info("intent watch: detector not set up", { detector });
+        if (only) ctx.report?.({ stage: "Nothing to do", detail: "This source is off or isn't set up (its key or contact)." });
         continue;
       }
+      ctx.report?.({ stage: `Finding companies due a ${DETECTOR_LABEL[detector]} check`, percent: (di / detectors.length) * 100 });
       if (stopping(ctx) || now() > deadline) break;
       const targets = await deps.db.asService(async (q) =>
         (
@@ -418,8 +459,14 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
       const pace = pacer(gaps[detector], sleep);
       const tally = { companies: 0, signals: 0, failed: 0 };
       let failedInARow = 0;
-      for (const t of targets) {
+      if (!targets.length) ctx.report?.({ stage: `No company is due a ${DETECTOR_LABEL[detector]} check`, detail: "Each company rests for its workspace's monitoring frequency (weekly by default)", percent: ((di + 1) / detectors.length) * 100 });
+      for (const [ti, t] of targets.entries()) {
         if (stopping(ctx) || now() > deadline) break;
+        ctx.report?.({
+          stage: `Checking ${DETECTOR_LABEL[detector]}`,
+          detail: `${t.name}, ${ti + 1} of ${targets.length}; ${DETECTOR_SLOW[detector]}`,
+          percent: ((di + ti / targets.length) / detectors.length) * 100,
+        });
         const where = { workspaceId: t.workspace_id, companyId: t.company_id };
         if (!applies(detector, t)) {
           await deps.db.asService((q) => markChecked(q, where, detector, t.state));

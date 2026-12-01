@@ -13,6 +13,7 @@ import { PageHeader, PageSkeleton } from "../../page-header";
 import { HowTo, PLAN_ITEM_COLUMNS, confidenceLabel, effortLabel, impactText, type Item } from "../plan-item-parts";
 import { PlanStatusActions, PlanStatusTag } from "../plan-status";
 import { StatusScope } from "../status-scope";
+import { BILLING_HIDDEN } from "@/lib/billing-hidden";
 
 export const metadata: Metadata = { title: "Plan item" };
 export const maxDuration = 60;
@@ -139,7 +140,7 @@ async function PlanItemContent({ params }: { params: Promise<{ slug: string; ite
                 { label: "Likely impact", value: impactText(it) },
                 { label: "Effort", value: effortLabel[it.effort] },
                 { label: "Confidence", value: confidenceLabel[it.confidence] },
-                { label: "If climbOS does it", value: it.cost_credits ? <span className="tnum">{it.cost_credits} credits</span> : "Free" },
+                ...(BILLING_HIDDEN ? [] : [{ label: "If climbOS does it", value: it.cost_credits ? <span className="tnum">{it.cost_credits} credits</span> : "Free" }]),
                 ...(it.needs_approval ? [{ label: "Approval", value: "Waits for your yes" }] : []),
                 ...(audit ? [{ label: "Checked site", value: <span className="font-mono text-code">{audit.url.replace(/^https?:\/\//, "")}</span> }] : []),
               ]}

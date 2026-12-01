@@ -34,6 +34,9 @@ import { fromBase64, toBase64, type Team } from "./sync/team-core";
 import { DEFAULT_RELAY } from "./sync/cloud";
 import { siteIntent } from "./site";
 import { HttpSiteRelay } from "./site/relay";
+import { outreachLinks } from "./outreach-links";
+import { windowLocalApi } from "./site/window-api";
+import { IS_TEAM_ADMIN_SQL } from "./team-roles";
 import { decodeWire } from "./wire";
 import { engineEndpoints } from "./engine-api";
 import { openInBrowser } from "./account/google-signin";
@@ -88,11 +91,11 @@ let pg: LocalPg | null = null;
 let directory: LocalDirectory | null = null;
 let data: LocalData | null = null;
 let closeWorker: (() => void) | null = null;
+/** Website events (site/): the tasks the window's runner calls here, and Admin › Websites' endpoints. */
+let sites: ReturnType<typeof siteIntent> | null = null;
 let started = false;
 /** The local AI models for enrichment (stage 2b), once the window's database is reachable. */
 let localModels: LocalModelsService | null = null;
-/** First-party website intent (site/): its tasks and Admin › Websites' endpoints. */
-let sites: ReturnType<typeof siteIntent> | null = null;
 let stopAlerts: (() => void) | null = null;
 const jobAborts = new Map<string, AbortController>();
 
@@ -288,10 +291,15 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
   const render = shell.available ? makeShellRenderer(shell, { onError: (error) => log.warn("page reader unavailable", { error }) }) : null;
   // Overture runs on the Rust DuckDB (no @duckdb/node-api in the Mac app).
   const overtureQuery = config.overture.enabled ? makeRustOvertureQuery({ memoryLimit: `${config.overture.memoryLimitMb}MB`, threads: config.overture.threads }) : null;
+  // Outreach unsubscribe links point at the team's relay, so they work while every Mac is off (outreach-links.ts).
+  const teamNow = () => (windowStatus.team as Team | null) ?? null;
+  const links = outreachLinks({ db: workerDatabase(), log, team: teamNow, relayUrl: () => teamNow()?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY });
+  await links.refresh().catch(() => null);
   const models = localModels;
   const worker = buildWorker(config, workerDatabase(), log, {
     render,
     overtureQuery,
+    outreachLinks: links.links,
     ...(directory ? { directoryDomain: (name: string) => directory!.model.companyDomain(name) } : {}),
     // The local AI models (stage 2b), as main.ts gives them.
     ...(models && shell.available
@@ -302,8 +310,8 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
   const tasks = worker.taskList as Record<string, (payload: unknown, helpers: unknown) => Promise<unknown>>;
   if (directory) Object.assign(tasks, directory.tasks);
   if (data) Object.assign(tasks, data.tasks);
-  // Website events (site/): the window's runner decides where cron runs (the sending lease); "Check now" pulls only on
-  // the Mac holding the lease, as in main.ts.
+  // Website events (site/): the window's runner decides where cron runs (the sending Mac); "Check now" in
+  // Admin › Websites pulls only where the window holds the sending lease (site/window-api.ts).
   sites = siteIntent({
     db: workerDatabase(),
     relay: new HttpSiteRelay(() => (windowStatus.team as Team | null) ?? null, () => (windowStatus.team as Team | null)?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY),
@@ -312,6 +320,7 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
     relayUrl: () => (windowStatus.team as Team | null)?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY,
   });
   Object.assign(tasks, sites.tasks);
+  Object.assign(tasks, links.tasks);
   shell.on("job.run", (e: ShellEvent) => {
     const runId = String(e.runId);
     const name = String(e.task);
@@ -336,7 +345,7 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
       },
     ).catch(() => {}).finally(() => jobAborts.delete(runId));
   });
-  await shell.request("window.jobs.register", { tasks: Object.keys(tasks), crontab: [...(data?.crontab ?? []), ...sites.crontab] });
+  await shell.request("window.jobs.register", { tasks: Object.keys(tasks), crontab: [...(data?.crontab ?? []), ...sites.crontab, ...links.crontab] });
 }
 
 /** Starts once the window's database is open. */
@@ -420,22 +429,30 @@ async function start(): Promise<void> {
       const noBody = out.status === 204 || out.status === 304 || req.method === "HEAD";
       return new Response(noBody || !out.body ? null : (fromBase64(out.body) as Uint8Array<ArrayBuffer>), { status: out.status, headers: out.headers });
     },
-    // The endpoints that need Node answer here (engine-api.ts); team, sync, devices and sign-out are the window's.
-    localApi: async (method, path, body, caller) =>
-      (await engineEndpoints(method, path, body, caller, {
-        pg: pg!,
-        workerDb: workerDatabase,
-        env: () => ({ ...process.env, ...appEnv(keys) }),
-        dataDir: DATA_DIR,
-        // Only removal and listing use the folder here; the window signs storage links with its own secret.
-        storageSecret: () => "unused-signing-secret",
-        sites: () => sites,
-        models: () => localModels,
-        signOut: () => void shell.request("window.local-api", { method: "POST", path: "/__climbos/session/signout", body: {}, caller }).catch(() => {}),
-        openUrl: (url) => void openInBrowser(url).catch((e: unknown) => process.stderr.write(`[connections] couldn't open the browser: ${e instanceof Error ? e.message : String(e)}\n`)),
-        connectServed: () => true,
-        log: (line) => process.stderr.write(`${line}\n`),
-      })) ?? shell.request("window.local-api", { method, path, body, caller }, 60_000),
+    // Admin › Websites with the sending lease read fresh (site/window-api.ts); the other endpoints that need Node
+    // answer here (engine-api.ts); team, sync, devices and sign-out are the window's.
+    localApi: windowLocalApi({
+      sites: () => sites,
+      isAdmin: async (caller) => (await pg!.as("authenticated", caller.claims, (tx) => tx.query<{ ok: boolean }>(IS_TEAM_ADMIN_SQL))).rows[0]?.ok === true,
+      refresh: async () => {
+        windowStatus = await shell.request<Record<string, unknown>>("window.status", {}, 10_000);
+      },
+      forward: async (method, path, body, caller) =>
+        (await engineEndpoints(method, path, body, caller, {
+          pg: pg!,
+          workerDb: workerDatabase,
+          env: () => ({ ...process.env, ...appEnv(keys) }),
+          dataDir: DATA_DIR,
+          // Only removal and listing use the folder here; the window signs storage links with its own secret.
+          storageSecret: () => "unused-signing-secret",
+          sites: () => sites,
+          models: () => localModels,
+          signOut: () => void shell.request("window.local-api", { method: "POST", path: "/__climbos/session/signout", body: {}, caller }).catch(() => {}),
+          openUrl: (url) => void openInBrowser(url).catch((e: unknown) => process.stderr.write(`[connections] couldn't open the browser: ${e instanceof Error ? e.message : String(e)}\n`)),
+          connectServed: () => true,
+          log: (line) => process.stderr.write(`${line}\n`),
+        })) ?? shell.request("window.local-api", { method, path, body, caller }, 60_000),
+    }),
   });
 
   process.stderr.write(`[engine] window mode: local server at ${server.baseUrl}\n`);

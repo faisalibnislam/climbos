@@ -9,6 +9,7 @@ import { workspaceBySlug } from "@/lib/workspaces";
 import { SettingsHeader, SettingsSkeleton } from "../section";
 import { ProfileForm } from "./profile-form";
 import { OffersEditor, type OfferValues } from "./offers-editor";
+import { BILLING_HIDDEN } from "@/lib/billing-hidden";
 
 export const metadata: Metadata = { title: "Business profile" };
 
@@ -70,11 +71,16 @@ async function SettingsContent({ params }: { params: Promise<{ slug: string }> }
           <h2 className="text-[13px] font-medium">AI</h2>
           <p className="text-xs text-fg-2">
             {ai.access.kind === "own"
-              ? `AI runs on your own ${ai.access.label} key, so it uses no credits.`
+              ? BILLING_HIDDEN
+                ? `AI runs on your own ${ai.access.label} key.`
+                : `AI runs on your own ${ai.access.label} key, so it uses no credits.`
               : ai.access.kind === "included"
-                ? "AI is included and paid with credits. Each button shows its cost before it runs."
+                ? BILLING_HIDDEN
+                  ? "AI is included."
+                  : "AI is included and paid with credits. Each button shows its cost before it runs."
                 : "AI features are coming soon for your workspace."}{" "}
-            {ai.access.kind === "off"
+            {/* The Mac app shows no credit counts (lib/billing-hidden.ts). */}
+            {ai.access.kind === "off" || BILLING_HIDDEN
               ? null
               : `Today: ${ai.usedToday.toLocaleString("en-GB")} of ${ai.cap.toLocaleString("en-GB")} credits' worth used · ${ai.balance.toLocaleString("en-GB")} credits left.`}
           </p>

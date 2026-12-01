@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Disclosure, PageBody, PageHeader, PageSkeleton, Pill, Section, inputClass } from "@/components/ui";
-import { getDataSources, getSettings, listSecrets, type AdminSecret } from "@/lib/admin";
-import { DATA_SOURCES, GROUP_TITLE, STATE_LABEL, maskedKey, sourceState, type DataSource, type DataSourcesData, type SourceGroup, type SourceState } from "@/lib/data-sources";
+import { getDataSources, getSettings, getSourceRuns, listSecrets, type AdminSecret } from "@/lib/admin";
+import { DATA_SOURCES, GROUP_TITLE, RUN_TASK, STATE_LABEL, maskedKey, runBlocked, sourceState, type DataSource, type DataSourcesData, type SourceGroup, type SourceState } from "@/lib/data-sources";
 import { addSecret, rotateSecret } from "@/app/admin-actions";
 import { ActionForm } from "../action-form";
 import { num, when } from "../format";
 import { isOwner } from "../gate";
 import { BooleanSetting, NumberSetting } from "../settings/setting-fields";
 import { MentionCapInput } from "./mention-cap";
+import { RunNow, SourceRunsProvider } from "./run-now";
 
 export const metadata: Metadata = { title: "Data sources" };
 
@@ -109,6 +110,9 @@ function SourceRow({ s, data, settings, keys, canChange }: { s: DataSource; data
         {s.switchKey ? <BooleanSetting settingKey={s.switchKey} value={switchOn} label={`${s.name} on`} disabled={!canChange} /> : null}
       </div>
       <KeySlot source={s} secret={secret} canChange={canChange} />
+      {RUN_TASK[s.id] ? (
+        <RunNow sourceId={s.id} name={s.name} canChange={canChange} blocked={runBlocked(s, { switchOn, hasKey: Boolean(secret), running: null })} />
+      ) : null}
       <Disclosure summary="Cost, limits and terms" summaryClassName="w-fit! rounded-chip px-1 text-meta font-normal text-fg-2 hover:bg-hover hover:text-fg">
         <dl className="mt-2 grid gap-x-4 gap-y-1 text-meta text-fg-2 sm:grid-cols-[8rem_1fr]">
           <dt className="font-medium text-fg">Cost</dt>
@@ -128,56 +132,58 @@ function SourceRow({ s, data, settings, keys, canChange }: { s: DataSource; data
 
 async function Sources() {
   // A failure (including a Member, refused by admin_data_sources) throws to admin/error.tsx.
-  const [data, settingsRows, secrets, canChange] = await Promise.all([getDataSources(), getSettings(), listSecrets(), isOwner()]);
+  const [data, settingsRows, secrets, canChange, runs] = await Promise.all([getDataSources(), getSettings(), listSecrets(), isOwner(), getSourceRuns()]);
   const settings = new Map(settingsRows.map((s) => [s.key, s.value]));
   const keys = keysByProvider(secrets);
   const groups: SourceGroup[] = ["paid", "intel", "free"];
   const capOf = (key: string, fallback: number) => (typeof settings.get(key) === "number" ? (settings.get(key) as number) : fallback);
   return (
-    <div className="flex flex-col gap-section">
-      {groups.map((g) => (
-        <Section key={g} title={GROUP_TITLE[g]} card flush>
+    <SourceRunsProvider initial={runs}>
+      <div className="flex flex-col gap-section">
+        {groups.map((g) => (
+          <Section key={g} title={GROUP_TITLE[g]} card flush>
+            <ul className="flex flex-col divide-y divide-line">
+              {DATA_SOURCES.filter((s) => s.group === g).map((s) => (
+                <SourceRow key={s.id} s={s} data={data} settings={settings} keys={keys} canChange={canChange} />
+              ))}
+            </ul>
+          </Section>
+        ))}
+
+        <Section title="Monthly caps" description="Paid lookups stop for the month once a cap is reached." card flush>
           <ul className="flex flex-col divide-y divide-line">
-            {DATA_SOURCES.filter((s) => s.group === g).map((s) => (
-              <SourceRow key={s.id} s={s} data={data} settings={settings} keys={keys} canChange={canChange} />
-            ))}
+            <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-ui font-medium">DataForSEO, dollars a month</span>
+                <span className="text-meta text-fg-2 tnum">{usd(Number(data.spend.find((x) => x.provider === "dataforseo")?.cost_usd ?? 0))} spent this month, as DataForSEO reports each call.</span>
+              </span>
+              <NumberSetting settingKey="dataforseo_monthly_cap_usd" value={capOf("dataforseo_monthly_cap_usd", 10)} label="DataForSEO monthly cap in dollars" max={10_000} disabled={!canChange} />
+            </li>
+            <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-ui font-medium">Hunter, credits a month</span>
+                <span className="text-meta text-fg-2 tnum">{num(Number(data.spend.find((x) => x.provider === "hunter")?.credits ?? 0))} credits used this month. The free plan has 50.</span>
+              </span>
+              <NumberSetting settingKey="hunter_monthly_cap_credits" value={capOf("hunter_monthly_cap_credits", 50)} label="Hunter monthly cap in credits" max={100_000} disabled={!canChange} />
+            </li>
           </ul>
         </Section>
-      ))}
 
-      <Section title="Monthly caps" description="Paid lookups stop for the month once a cap is reached." card flush>
-        <ul className="flex flex-col divide-y divide-line">
-          <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-ui font-medium">DataForSEO, dollars a month</span>
-              <span className="text-meta text-fg-2 tnum">{usd(Number(data.spend.find((x) => x.provider === "dataforseo")?.cost_usd ?? 0))} spent this month, as DataForSEO reports each call.</span>
-            </span>
-            <NumberSetting settingKey="dataforseo_monthly_cap_usd" value={capOf("dataforseo_monthly_cap_usd", 10)} label="DataForSEO monthly cap in dollars" max={10_000} disabled={!canChange} />
-          </li>
-          <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-ui font-medium">Hunter, credits a month</span>
-              <span className="text-meta text-fg-2 tnum">{num(Number(data.spend.find((x) => x.provider === "hunter")?.credits ?? 0))} credits used this month. The free plan has 50.</span>
-            </span>
-            <NumberSetting settingKey="hunter_monthly_cap_credits" value={capOf("hunter_monthly_cap_credits", 50)} label="Hunter monthly cap in credits" max={100_000} disabled={!canChange} />
-          </li>
-        </ul>
-      </Section>
-
-      <Section title="Reddit and LinkedIn searches a day" description="Each workspace's daily cap for mention searches, inside its monthly search cap." card flush>
-        <ul className="flex flex-col divide-y divide-line">
-          {data.mention_caps.map((w) => (
-            <li key={w.workspace_id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="text-ui font-medium">{w.name}</span>
-                <span className="text-meta text-fg-2 tnum">{num(w.used_today)} used today</span>
-              </span>
-              <MentionCapInput workspaceId={w.workspace_id} name={w.name} initial={w.cap} disabled={!canChange} />
-            </li>
-          ))}
-          {data.mention_caps.length === 0 ? <li className="px-4 py-3 text-meta text-fg-2">No workspaces yet.</li> : null}
-        </ul>
-      </Section>
-    </div>
+        <Section title="Reddit and LinkedIn searches a day" description="Each workspace's daily cap for mention searches, inside its monthly search cap." card flush>
+          <ul className="flex flex-col divide-y divide-line">
+            {data.mention_caps.map((w) => (
+              <li key={w.workspace_id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-ui font-medium">{w.name}</span>
+                  <span className="text-meta text-fg-2 tnum">{num(w.used_today)} used today</span>
+                </span>
+                <MentionCapInput workspaceId={w.workspace_id} name={w.name} initial={w.cap} disabled={!canChange} />
+              </li>
+            ))}
+            {data.mention_caps.length === 0 ? <li className="px-4 py-3 text-meta text-fg-2">No workspaces yet.</li> : null}
+          </ul>
+        </Section>
+      </div>
+    </SourceRunsProvider>
   );
 }

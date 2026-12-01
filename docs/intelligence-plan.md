@@ -89,14 +89,14 @@ Each step lands with tests and passes the release memory budget. 1.1.00 ships af
 | Evidence columns (`category`, `topic_id`, `verification`, `first_seen_at`, `last_seen_at`, `status`, `confidence`, `relevance`), backfilled | migration `20261202100000_intelligence.sql`; `packages/leads/src/intel/taxonomy.ts` mirrors the SQL | Done. Categories come from the kind (`signal_category`); a kind it doesn't know is `other` until mapped there. The kind check constraint is untouched. |
 | Dedupe | trigger `company_signals_evidence`; `insertSignals` keeps `on conflict do nothing` | Done: a repeat without a dedupe key (same kind and subject, same normalised link or same words, within 30 days; engagement excepted) only moves `last_seen_at`. Scores also count duplicate reports once. |
 | Status history | `company_signal_history` (append only), `set_signal_status()` | Done. |
-| Topics | `intent_topics`: 13 categories, 10 industries (manufacturing, retail, professional services, healthcare, finance, logistics, construction, hospitality, technology, education), 54 problems and services; workspace topics via `save_intent_topic()` | Done. Mapping: keyword rules, then e5 (Admin › Local AI models › "Signal topics by meaning", default on) only where the rules found just a category. |
+| Topics | `intent_topics`: 13 categories, 10 industries (manufacturing, retail, professional services, healthcare, finance, logistics, construction, hospitality, technology, education), 54 problems and services; workspace topics via `save_intent_topic()` | Done. Mapping: keyword rules, then e5 (Admin › Local AI models › "Signal topics by meaning"; default off since the leftovers' quality gate) only where the rules found just a category. |
 | Four scores and timing, explanations, decay profiles, bands, trends | `packages/leads/src/intel/scores.ts`, `decay.ts`, `bands.ts`; `company_scores`, `company_score_history`; `intent_settings.score_weights`, `decay_profiles`, `bands` | Done. SQL `intent_recency` now uses the default profile (100/85/65/40/20/5). Owner and Admins only change weights, profiles and bands (a trigger on `intent_settings`, so the older `save_intent_settings` is covered too). |
 | Recompute | `apps/worker/src/tasks/intel.ts`: hourly `intel_refresh` (new evidence only), the daily intent pass (decay and AI), and the `rescore_companies` job (Refresh now) | Done, incremental via `intel_due_companies()`. No new job kinds. |
 | Offers | `workspace_offers`; editor on Settings › Business profile; "Add from your profile" reads What you sell and the intent keywords | Done. |
 | Opportunities | candidates by rules (and Qwen, Admin › Local AI models › "Opportunity problems by Qwen", default off); decision-maker by buyer title and seniority; cloud `opportunity_explain` (1 credit, `opportunity_weekly_cap`, default 10); uncited statements dropped in code; labels set in code | Done. Supersedes intent_match's "Likely need" in the daily pass; old answers still show where no opportunity exists. Status, assignee, notes, history, tasks (never send), CSV export. |
 | Screens | Leads › Opportunities (list and detail), Signals, Intent; company page tabs; Overview "Intelligence" card; Leads › Scoring "Opportunity scoring" and "Topics" | Done, each with its desktop twin. |
 
-**Left from step 1:** ~~the Companies list's Hot/Warm/Cold pill~~ (done on `intel/step4`: the band pill with the evidence on hover, Hot/Warm/Cold only while a company has no intelligence score); the quality of e5 topic placement and Qwen problems hasn't been through the quality gate (`packages/leads/quality/`); the step-2 kinds are now mapped (see Step 2 as built).
+**Left from step 1:** ~~the Companies list's Hot/Warm/Cold pill~~ (done on `intel/step4`: the band pill with the evidence on hover, Hot/Warm/Cold only while a company has no intelligence score); ~~the quality of e5 topic placement and Qwen problems hasn't been through the quality gate~~ (done on `intel/leftovers`, see Leftovers as built); the step-2 kinds are now mapped (see Step 2 as built).
 
 ## Step 2 as built (branch `intel/step2`, 2026-12-01)
 
@@ -131,7 +131,7 @@ Details, the privacy wording and the relay's deploy steps: `docs/site-intent.md`
 | Screens | Admin › Websites (Mac app): setup, snippet, live status ("We received an event 12 s ago", polled only while visible), settings, signal strength. Leads › Intent "From your website"; company and person pages "Website visits" | Done, desktop twins (actions `DESKTOP_AS_IS`) |
 | Privacy | Deleting or erasing a person deletes their website rows (also email-only matches); retention pruning; audit entries | Done |
 
-**Left from step 3:** the relay isn't deployed; Admin › Websites' engine endpoints aren't wired in the experimental window runtime (`CLIMBOS_RUNTIME=window`; its cron tasks are); not tried in a built app with a real site (the Worker was exercised with `wrangler dev --local` and curl, and the whole path in tests with the relay's queue code on node:sqlite); the `/t/c` click redirect itself still runs on the web app.
+**Left from step 3:** the relay isn't deployed; ~~Admin › Websites' engine endpoints aren't wired in the experimental window runtime~~ (done on `intel/leftovers`); not tried in a built app with a real site (the Worker was exercised with `wrangler dev --local` and curl, and the whole path in tests with the relay's queue code on node:sqlite); the `/t/c` click redirect itself still runs on the web app (checked on `intel/leftovers`: it has to stay on a public host, see `docs/site-intent.md`).
 
 ## Steps 4 and 5 as built (branch `intel/step4`, 2026-12-01)
 
@@ -147,7 +147,41 @@ Details, the privacy wording and the relay's deploy steps: `docs/site-intent.md`
 
 Tests: `packages/leads/src/intel/alerts.test.ts`, `packages/leads/src/intel-sources/providers.test.ts` (fixtures hand-written from the docs, named `*-handwritten-from-docs`), `tests/intel-alerts.test.ts`, `apps/mac/src/engine/alert-notifier.test.ts`, `apps/web/src/app/app/[slug]/leads/intent/intent-band.test.tsx`, and a Rust unit test for the notification link check.
 
-**Left:** live runs of DataForSEO and Hunter once keys exist; Hunter's verifier in the waterfall (after Reacher says catch-all); per-person alert type filters (types are per workspace today); a "Run now" for Data sources; the old Admin › Settings › Free data sources list still shows the same switches (same settings, so they agree).
+**Left:** live runs of DataForSEO and Hunter once keys exist; ~~Hunter's verifier in the waterfall; per-person alert type filters; a "Run now" for Data sources; the old Admin › Settings › Free data sources list~~ (all done on `intel/leftovers`, see below).
+
+## Leftovers as built (branch `intel/leftovers`, 2026-12-01)
+
+| Piece | Where | Status |
+|---|---|---|
+| Hunter's verifier | `packages/leads/src/waterfall.ts` step `hunter_verify` right after Reacher; `hunterSteps()` in `apps/worker/src/tasks/enrich-company.ts` | Done. Asked only about the address Reacher couldn't settle (catch-all or unknown); 0.5 credit within `hunter_monthly_cap_credits`; finder and verifier stop together once Hunter refuses; verdicts labelled provider-reported. Tested on hand-written-from-docs answers only (no key). |
+| Data sources "Run now" | migration `20261204100000_intel_source_run_now.sql` (`intel_source_runs`, `admin_run_source()`, `admin_source_runs()`); `apps/worker/src/tasks/source-runs.ts` (`trackSourceRun`, `ctx.report`); `apps/web/src/app/admin/sources/run-now.tsx` | Done for the 17 sources with a scheduled task (tenders, mentions, DataForSEO, the weekly company checks per detector). Queues the task once on its own queue (one attempt); refuses a second run while one is queued or going (scheduled runs count), a switched-off source, a missing key, and enrichment-only sources (Hunter, phones, CrUX, Common Crawl). Every run, scheduled too, keeps its stage, detail and percent current; the page polls every 2 s only while one is going and the window is visible, with the progress bar, what is happening and why it is slow (each source says what slows it). A run that stops reporting for an hour shows as failed. No new job kinds. Desktop twin: `DESKTOP_AS_IS`. |
+| One list of switches | `apps/web/src/app/admin/settings/page.tsx`, `DATA_SOURCE_SETTINGS` in `apps/web/src/lib/data-sources.ts` | Done. Settings › "Free data sources" is gone; a Data sources card links there and keeps Common Crawl's rank file. Settings hides every switch and cap Data sources edits; a test checks every switch the worker reads is on Data sources. Both pages wrote the same `platform_settings` keys, so nothing else needed moving. |
+| Per-person alert types | migration `20261204101000_alert_type_prefs.sql` (`user_settings.alert_types_off`, `alert_type_on()`, `set_my_alert_type()`; `record_intel_alerts()` and `alert_digest_items()` patched from their definitions); Mac notifier; Settings › Notifications › Alert types | Done. Per type and channel (in the app, Mac, digest), within the workspace's types; stored as what was turned off, so nothing changes until someone unticks a box. Each box autosaves. |
+| Websites in the window runtime | `apps/mac/src/engine/site/window-api.ts`, `window-main.ts` | Done. The engine answers `/__climbos/sites/` itself with the caller's role and the window's sending lease (read fresh per call); everything else goes to the window. |
+| `/t/c` redirect | `docs/site-intent.md` | Left on the web app on purpose: the recipient opens it from their mail, and the Mac answers only 127.0.0.1. The Mac's outreach adds no tracking (it needs a public https address) and holds campaign sends until unsubscribe links have one. The relay could host both later. |
+| Billing in the Mac app | `apps/web/src/lib/billing-hidden.ts` (`NEXT_PUBLIC_CLIMBOS_LOCAL` or the desktop bundle) | Done. No Billing entry or credit count in the account menu, no Billing tab or page, no Credits tile, no credit prices or balances on AI buttons, Ask, Business profile, scoring and intent settings, enrichment history, plan items and runs. Credits still gate AI runs (an empty balance says "allowance used up"). Web unchanged. |
+| Quality gate for topics and problems | `packages/leads/quality/intel.ts` (`node packages/leads/quality/run.mjs --gate intel`), hand labels `intel-labels.json`, results `results-intel.json` | Done. 94 companies in 35 industries; their 273 real headlines (own news and blog posts) labelled by hand with the built-in topics that fit (77 have one). Problems use one fixture seller with six offers; a candidate is right when its offer fits a headline it cites (by kind or labelled topic). Defaults set by the numbers: "Signal topics by meaning" now **off**, "Opportunity problems by Qwen" stays **off**. |
+
+Gate results (2026-12-01, `climbos-models` CLI, e5 threshold 0.84, margin 0.01):
+
+| Step | Metric | Rules | Models (8gb) | Models (16gb) | Models (24gb) |
+|---|---|---|---|---|---|
+| Topics | placed under a specific topic | 83 | 84 | 84 | 84 |
+| Topics | placement precision % | 24.1 | 23.8 | 23.8 | 23.8 |
+| Topics | wrong placements | 63 | 64 | 64 | 64 |
+| Topics | recall % (of labelled) | 26 | 26 | 26 | 26 |
+| Topics | by e5 (right / all) | n/a | 0 / 1 | 0 / 1 | 0 / 1 |
+| Problems | candidates (companies) | 44 (42) | 44 (42) | 301 (91) | 303 (94) |
+| Problems | precision % | 63.6 | 63.6 | 17.6 | 20.5 |
+| Problems | false opportunities (no offer) | 16 (0) | 16 (0) | 248 (2) | 241 (6) |
+| Problems | recall % (company and offer) | 51.9 | 51.9 | 75.9 | 83.3 |
+| Problems | Qwen's own: added (right) | n/a | no language model | 257 (25) | 259 (34) |
+| Problems | Qwen ms per company | n/a | no language model | 3655 | 4618 |
+
+What the numbers say: e5 placed one of the 169 headlines the rules left at a category, and that one wrongly; a sweep from 0.78 to 0.84 never placed more right than wrong. Qwen adds about 2.7 candidates a company, of which about 1 in 10 (1.7B) or 1 in 8 (4B) fits; recall rises but precision falls from 64% to 18-21%. The rules themselves place only 24% of headlines under the right specific topic (63 wrong: "launches" read as entering a new market, "data" as reporting gaps): worth a pass on the topic keywords before anything else.
+
+**Left from the leftovers:** live Hunter verifier calls (no key yet); Run now and the alert-type matrix not clicked through in the Mac app; the topic keyword rules' precision (above).
+
 
 ## 5. Data sources
 

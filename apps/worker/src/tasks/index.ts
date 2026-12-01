@@ -35,6 +35,7 @@ import { makeTenderWatch, type TenderWatchDeps } from "./tender-watch";
 import { makeMentionWatch, type MentionWatchDeps } from "./mention-watch";
 import { alertDigestDepsFromEnv, makeAlertDigest, makeIntelAlerts, type AlertDigestDeps } from "./alerts";
 import { makeDigitalEstimates, type DigitalEstimatesDeps } from "./digital-estimates";
+import { trackSourceRun } from "./source-runs";
 
 export type TaskDeps = {
   db: Database;
@@ -110,14 +111,14 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
     ads_sync: makeAdsSync({ db, ...deps.ads }),
     ads_guard: makeAdsGuard({ db, ...deps.ads }),
     watch_signals: makeWatchSignals({ db, ...deps.watch }),
-    intent_watch: makeIntentWatch({ db, ...(deps.intentWatch ?? intentWatchDepsFromEnv()) }),
+    intent_watch: trackSourceRun(db, "intent_watch", makeIntentWatch({ db, ...(deps.intentWatch ?? intentWatchDepsFromEnv()) })),
     intent_engagement: makeIntentEngagement({ db }),
     intel_refresh: makeIntelRefresh({ db, ...deps.intel }),
-    tender_watch: makeTenderWatch({ db, ...deps.tenders }),
-    mention_watch: makeMentionWatch({ db, ...deps.mentions }),
+    tender_watch: trackSourceRun(db, "tender_watch", makeTenderWatch({ db, ...deps.tenders })),
+    mention_watch: trackSourceRun(db, "mention_watch", makeMentionWatch({ db, ...deps.mentions })),
     intel_alerts: makeIntelAlerts({ db }),
     alert_digest: makeAlertDigest({ db, ...(deps.alertDigest ?? deps.notificationEmails ?? alertDigestDepsFromEnv()) }),
-    digital_estimates: makeDigitalEstimates({ db, ...deps.digitalEstimates }),
+    digital_estimates: trackSourceRun(db, "digital_estimates", makeDigitalEstimates({ db, ...deps.digitalEstimates })),
     intent_daily: makeIntentDaily({
       db,
       ...deps.intentDaily,

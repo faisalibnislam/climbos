@@ -380,8 +380,8 @@ async function recordService(deps: OpenOutreachDeps, error: string | null, healt
  */
 export async function runManaged(deps: OpenOutreachDeps, log: Log, opts: { workspaceId?: string; checkOnly?: boolean } = {}): Promise<ManagedOutcome> {
   const svc = await deps.db.asService(async (q) => (await q.query<ServiceRow>(
-    // Managed sending also needs the platform switch (off until a legal review);
-    // with it off the worker still stops and syncs people already at the bridge, but pushes no one new.
+    // The old OpenOutreach bridge: only for batches made before the outreach engine; the Mac app never sets one up
+    // (managed sending is now the engine's, apps/worker/src/outreach/managed.ts). With the platform switch off the worker still stops and syncs people already at the bridge, but pushes no one new.
     "select s.enabled and coalesce((select p.value = 'true'::jsonb from public.platform_settings p where p.key = 'outreach_managed_enabled'), false) as enabled, s.bridge_ciphertext from public.outreach_managed_service s where s.id",
   )).rows[0]);
   if (!svc?.bridge_ciphertext) return { kind: "not_configured" };

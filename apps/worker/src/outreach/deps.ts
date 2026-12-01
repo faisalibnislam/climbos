@@ -9,6 +9,7 @@ import type { Log } from "../log";
 import { open, parseKey, seal } from "../secrets";
 import { refreshAccessToken, ReconnectError, type FetchLike, type OAuthClient } from "../tasks/own-mailbox";
 import { gmailClient, graphClient, type MailClient } from "./providers";
+import { imapClient, type ImapSecret, type SmtpImapFactories } from "./imap";
 import type { OutreachAi } from "./ai";
 
 export type Verdict = "valid" | "risky" | "invalid" | "unknown";
@@ -25,8 +26,13 @@ export type EngineDeps = {
   /** Tests replace the token refresh and the provider clients. */
   refresh?: (provider: "gmail" | "outlook", refreshToken: string, scopes: string[]) => Promise<{ accessToken: string; refreshToken?: string }>;
   client?: (m: { provider: "gmail" | "outlook"; address: string; mailboxId: string }, accessToken: string) => MailClient;
-  /** UNSUBSCRIBE_SECRET and APP_URL by default; null holds cold sending (every email needs a working link). */
-  unsubscribe?: { secret: string; appUrl: string } | null;
+  /**
+   * UNSUBSCRIBE_SECRET and OUTREACH_PUBLIC_URL (else APP_URL, when https) by default; null holds cold sending
+   * (every email needs a working link). The Mac app passes a function: its public address is the team's relay.
+   */
+  unsubscribe?: PublicLinks | null | (() => PublicLinks | null);
+  /** Tests replace climbOS pool mailboxes' SMTP and IMAP connections. */
+  pool?: SmtpImapFactories;
   /** Link and open tracking: the signing secret and climbOS's tracking host. */
   tracking?: { secret: string; base: string } | null;
   /** Address checks before a first email (Reacher). Without one, only addresses already checked are sent to. */
@@ -55,17 +61,24 @@ export function keyOf(d: EngineDeps): Buffer | null {
   }
 }
 
-export function unsubscribeOf(d: EngineDeps): { secret: string; appUrl: string } | null {
-  if (d.unsubscribe !== undefined) return d.unsubscribe;
+/** Where unsubscribe links point and the key that signs them. relay: the team's relay answers unsubscribes only (no click tracking). */
+export type PublicLinks = { secret: string; appUrl: string; relay?: boolean };
+
+export function unsubscribeOf(d: EngineDeps): PublicLinks | null {
+  if (d.unsubscribe !== undefined) return typeof d.unsubscribe === "function" ? d.unsubscribe() : d.unsubscribe;
   const secret = process.env.UNSUBSCRIBE_SECRET?.trim() ?? "";
-  const appUrl = process.env.APP_URL?.trim() ?? "";
-  return secret.length >= 32 && /^https:\/\//.test(appUrl) ? { secret, appUrl } : null;
+  const appUrl = process.env.OUTREACH_PUBLIC_URL?.trim() || process.env.APP_URL?.trim() || "";
+  return secret.length >= 32 && /^https:\/\//.test(appUrl) ? { secret, appUrl, ...(process.env.OUTREACH_PUBLIC_URL?.trim() ? { relay: true } : {}) } : null;
 }
 
 export function trackingOf(d: EngineDeps): { secret: string; base: string } | null {
   if (d.tracking !== undefined) return d.tracking;
   const u = unsubscribeOf(d);
-  return u ? { secret: u.secret, base: process.env.OUTREACH_TRACKING_BASE?.trim() || u.appUrl } : null;
+  if (!u) return null;
+  const base = process.env.OUTREACH_TRACKING_BASE?.trim();
+  // The relay answers unsubscribes only: without a tracking host, links stay as written.
+  if (u.relay) return base ? { secret: u.secret, base } : null;
+  return { secret: u.secret, base: base || u.appUrl };
 }
 
 function oauthOf(d: EngineDeps, provider: "gmail" | "outlook"): OAuthClient | null {
@@ -107,6 +120,9 @@ export type MailboxRow = {
   id: string;
   workspace_id: string;
   connection_id: string | null;
+  /** oauth: the team's own mailbox; managed: one of climbOS's pool mailboxes (pool_mailbox_id). */
+  source: "oauth" | "provider" | "managed";
+  pool_mailbox_id: string | null;
   provider: "gmail" | "outlook";
   address: string;
   sender_name: string | null;
@@ -132,7 +148,7 @@ export type MailboxRow = {
   created_at: string;
 };
 
-export const MAILBOX_COLUMNS = `m.id, m.workspace_id, m.connection_id, m.provider, m.address, m.sender_name, m.signature, m.daily_limit, m.min_gap_minutes,
+export const MAILBOX_COLUMNS = `m.id, m.workspace_id, m.connection_id, m.source, m.pool_mailbox_id, m.provider, m.address, m.sender_name, m.signature, m.daily_limit, m.min_gap_minutes,
   m.random_gap_minutes, m.send_days::int[] as send_days, m.send_start_minute, m.send_end_minute, m.time_zone, m.status, m.capabilities, m.health,
   m.warmup_enabled, m.warmup_started_at, m.warmup_slow, m.warmup_target, m.next_send_at, m.last_sent_at, m.sync_cursor, m.last_synced_at, m.created_at`;
 
@@ -154,7 +170,8 @@ export class NotReady extends Error {
 const PROVIDER = { gmail: "Gmail", outlook: "Outlook" } as const;
 
 /** Marks a mailbox as needing a new sign-in, once, and tells the owners in plain words. */
-export async function needsSignIn(d: EngineDeps, m: Pick<MailboxRow, "id" | "workspace_id" | "provider" | "address" | "connection_id">) {
+export async function needsSignIn(d: EngineDeps, m: Pick<MailboxRow, "id" | "workspace_id" | "provider" | "address" | "connection_id"> & Partial<Pick<MailboxRow, "source" | "pool_mailbox_id">>) {
+  if (m.source === "managed") return poolRefused(d, m);
   await d.db.asService(async (q) => {
     const { rows } = await q.query(
       `update public.outreach_mailboxes set status = 'error', status_reason = $3, updated_at = now() where id = $1 and workspace_id = $2 and status <> 'error' returning id`,
@@ -171,8 +188,84 @@ export async function needsSignIn(d: EngineDeps, m: Pick<MailboxRow, "id" | "wor
   });
 }
 
+/**
+ * A climbOS pool mailbox refused its password: staff fix it, not the team. The
+ * pool mailbox is paused with the reason (its trigger pauses the team's mailbox
+ * with "climbOS paused this sending mailbox"), and Admins are told once.
+ */
+async function poolRefused(d: EngineDeps, m: Pick<MailboxRow, "id" | "workspace_id" | "address"> & Partial<Pick<MailboxRow, "pool_mailbox_id">>) {
+  if (!m.pool_mailbox_id) return;
+  await d.db.asService(async (q) => {
+    const { rows } = await q.query(
+      `update public.outreach_pool_mailboxes set status = 'paused', status_reason = 'The mail server refused its password.', last_error = 'The mail server refused its password.', updated_at = now()
+       where id = $1 and status = 'active' returning id`,
+      [m.pool_mailbox_id],
+    );
+    if (rows.length) {
+      await q.query("select public.notify($1, 'outreach.reconnect', $2, $3, '/admin/outreach', 'owners')", [
+        m.workspace_id,
+        `climbOS sending mailbox ${m.address} needs its password again`,
+        "Its mail server refused the saved app password, so it's paused. An Admin can enter a new one in Admin › Managed sending.",
+      ]);
+    }
+  });
+}
+
+type PoolRow = { id: string; status: string; password_ciphertext: string | null; smtp_host: string | null; smtp_port: number | null; imap_host: string | null; imap_port: number | null };
+
+/** The SMTP and IMAP client for one of climbOS's pool mailboxes, or NotReady when managed sending can't use it now. */
+async function openPoolClient(d: EngineDeps, m: MailboxRow, key: Buffer): Promise<MailClient> {
+  const p = await d.db.asService(async (q) => {
+    const on = (await q.query<{ on: boolean }>("select public.outreach_managed_enabled() as on")).rows[0]?.on === true;
+    if (!on) throw new NotReady("climbOS managed sending is switched off.");
+    return (
+      await q.query<PoolRow>("select id, status, password_ciphertext, smtp_host, smtp_port, imap_host, imap_port from public.outreach_pool_mailboxes where id = $1", [m.pool_mailbox_id])
+    ).rows[0];
+  });
+  if (!p) throw new NotReady("This climbOS sending mailbox was removed from the pool.");
+  if (p.status !== "active") throw new NotReady("climbOS paused this sending mailbox.");
+  if (!p.password_ciphertext) throw new NotReady("climbOS is reconnecting this sending mailbox.");
+  let password: string;
+  try {
+    password = open(p.password_ciphertext, key);
+  } catch {
+    throw new NotReady("This climbOS sending mailbox's password was saved on another team key. An Admin enters it again in Admin › Managed sending.");
+  }
+  const secret: ImapSecret = {
+    password,
+    ...(p.smtp_host ? { smtp_host: p.smtp_host } : {}),
+    ...(p.smtp_port ? { smtp_port: p.smtp_port } : {}),
+    ...(p.imap_host ? { imap_host: p.imap_host } : {}),
+    ...(p.imap_port ? { imap_port: p.imap_port } : {}),
+  };
+  return imapClient(m.provider, m.address, secret, d.pool ?? {});
+}
+
 /** A client for one mailbox, with a fresh access token (cached for 45 minutes). */
 export async function openClient(d: EngineDeps, m: MailboxRow): Promise<MailClient> {
+  if (m.source === "managed") {
+    const key = keyOf(d);
+    if (!key) throw new NotReady("Sending from mailboxes isn't switched on yet.");
+    const c = await openPoolClient(d, m, key);
+    // A refused password at any step pauses the pool mailbox for staff.
+    const guard = <A extends unknown[], R>(fn: (...a: A) => Promise<R>) => async (...a: A): Promise<R> => {
+      try {
+        return await fn(...a);
+      } catch (e) {
+        if (e instanceof ReconnectError) await poolRefused(d, m);
+        throw e;
+      }
+    };
+    return {
+      provider: c.provider,
+      address: c.address,
+      send: guard(c.send.bind(c)),
+      changes: guard(c.changes.bind(c)),
+      fetchRaw: guard(c.fetchRaw.bind(c)),
+      findByRfcId: guard(c.findByRfcId.bind(c)),
+      modify: guard(c.modify.bind(c)),
+    };
+  }
   const key = keyOf(d);
   const client = oauthOf(d, m.provider);
   if (!key || (!client && !d.refresh)) throw new NotReady("Sending from mailboxes isn't switched on yet.");

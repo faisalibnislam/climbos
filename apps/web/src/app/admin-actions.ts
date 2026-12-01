@@ -228,3 +228,23 @@ export async function setMentionCap(workspaceId: string, cap: number): Promise<S
   const r = await run("admin_set_mention_cap", { ws: workspaceId, cap }, "Saved.");
   return r?.error ? { error: r.error } : { ok: true };
 }
+
+/** Admin › Data sources "Run now": queues the source's task once (admin_run_source refuses while one is going, or when off or keyless). */
+export async function runSourceNow(source: string): Promise<{ run?: import("@/lib/data-sources").SourceRun; error?: string }> {
+  if (!/^[a-z_]{1,40}$/.test(source)) return { error: "Unknown source." };
+  if (!(await currentUser())) return { error: "Sign in first." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("admin_run_source", { src: source });
+  if (error) return { error: error.code && READABLE.has(error.code) ? error.message : "It couldn't start. Please try again." };
+  const runs = await sourceRuns();
+  const run = runs.find((r) => r.source === source && (r.status === "queued" || r.status === "running"));
+  return run ? { run } : { error: "It was queued, but its run can't be read yet. Reload the page." };
+}
+
+/** The latest run of each source task in the last week (Owner and Admins). */
+export async function sourceRuns(): Promise<import("@/lib/data-sources").SourceRun[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("admin_source_runs");
+  if (error) throw new Error(error.code && READABLE.has(error.code) ? error.message : "The runs couldn't be read.");
+  return (data ?? []) as import("@/lib/data-sources").SourceRun[];
+}

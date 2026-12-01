@@ -3,15 +3,16 @@ import { cache } from "react";
 import { platformSettings } from "@/lib/platform-cache";
 import { customerSending, type SendingLike } from "./outreach-sending";
 
-// Owner decision (2026-11-29): climbOS managed outreach sending is off. Customers
-// send from their own Gmail or Outlook. The platform setting
-// outreach_managed_enabled (true/false) turns it back on; when it is missing or
-// can't be read, managed sending stays off.
+// climbOS managed outreach sending is on (owner, 2026-12-01: the legal review
+// is done and approved). Workspaces add climbOS sending mailboxes beside their
+// own Gmail or Outlook (docs/outreach.md "Managed sending"). The platform
+// setting outreach_managed_enabled (true/false) lets staff switch it off; when
+// it is missing it counts as on, as in the database's outreach_managed_enabled().
 
 // Read through the platform cache (lib/platform-cache.ts): no database read per request.
 export const managedOutreachEnabled = cache(async (): Promise<boolean> => {
   const value = (await platformSettings()).outreach_managed_enabled;
-  return value === true || value === "true";
+  return value !== false && value !== "false";
 });
 
 /** The workspace's sending state as customers should see it. */

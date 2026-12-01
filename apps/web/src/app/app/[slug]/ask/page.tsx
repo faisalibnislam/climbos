@@ -18,6 +18,7 @@ import { runDisplay, type RunStatus } from "@climbos/runs/display";
 import { MakeItHappenButton } from "../runs/make-it-happen";
 import { AdviceActions, AdviceStatusTag } from "../plan/advice-status";
 import { StatusScope } from "../plan/status-scope";
+import { BILLING_HIDDEN } from "@/lib/billing-hidden";
 
 export const metadata: Metadata = { title: "Ask climbOS" };
 export const maxDuration = 60;
@@ -92,6 +93,8 @@ async function AskContent({ params, searchParams }: { params: Promise<{ slug: st
   const cost = (feature: "advisor_ask" | "advisor_refine") => {
     if (!ai) return "";
     const n = AI_FEATURES[feature].credits;
+    // The Mac app shows no prices or balances (lib/billing-hidden.ts).
+    if (BILLING_HIDDEN) return own ? "Uses your own AI key" : "";
     return own ? "Uses your own AI key, no credits" : `${n} ${n === 1 ? "credit" : "credits"}, ${ai.balance.toLocaleString("en-GB")} left`;
   };
   const off = !ai
@@ -99,7 +102,9 @@ async function AskContent({ params, searchParams }: { params: Promise<{ slug: st
     : ai.access.kind === "off"
       ? "Recommendations aren't available yet. We're finishing this on our side."
       : !own && ai.balance < AI_FEATURES.advisor_ask.credits
-        ? "Not enough credits. Ask the climbOS team to add some."
+        ? BILLING_HIDDEN
+          ? "This workspace's AI allowance is used up. Ask an Owner or Admin."
+          : "Not enough credits. Ask the climbOS team to add some."
         : null;
   const base = `/app/${slug}`;
   const rail = questions.length > 0;

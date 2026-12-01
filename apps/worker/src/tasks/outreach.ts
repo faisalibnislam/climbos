@@ -13,7 +13,8 @@
 import { isUuid, type Database } from "../db";
 import { makeOutreachAi } from "../ai";
 import { engineDepsFromEnv, type EngineDeps } from "../outreach/deps";
-import { checkPlacementTests, checkWorkspaceDomains, ingestDmarc, sendPlacementTest, type DeliverabilityDeps } from "../outreach/deliverability";
+import { checkPlacementTests, checkWorkspaceDomains, ingestDmarc, nodeResolver, sendPlacementTest, type DeliverabilityDeps } from "../outreach/deliverability";
+import { runManagedCheck, runManagedHealth } from "../outreach/managed";
 import { runOutreachHealth, runOutreachTick, sendNext } from "../outreach/engine";
 import { syncMailbox } from "../outreach/inbound";
 import { checkSeedWarmup, runWarmupTick, sendWarmup } from "../outreach/warmup";
@@ -53,6 +54,14 @@ export function makeOutreachTasks(db: Database, base: OutreachTaskDeps) {
     outreach_health: async (_p: unknown, ctx: JobContext) => {
       const s = await runOutreachHealth(deps(ctx));
       if (s.paused || s.winners) ctx.log.info("outreach health", s);
+      // climbOS's pool mailboxes: warm-up stages, pauses, and what the admin checklist shows.
+      const m = await runManagedHealth(deps(ctx));
+      if (m.advanced || m.paused) ctx.log.info("managed sending health", m);
+    },
+    // Admin › Managed sending's "Check now" (admin_outreach_check_now): sign-ins and DNS, nothing sent.
+    outreach_managed_check: async (_p: unknown, ctx: JobContext) => {
+      const s = await runManagedCheck({ ...deps(ctx), resolver: base.resolver ?? nodeResolver });
+      ctx.log.info("managed sending check", s);
     },
     outreach_warmup_tick: async (_p: unknown, ctx: JobContext) => {
       await runWarmupTick(deps(ctx));
@@ -70,6 +79,7 @@ export function makeOutreachTasks(db: Database, base: OutreachTaskDeps) {
       if (n) ctx.log.info("dmarc reports filed", { n });
     },
     outreach_domains_daily: async (_p: unknown, ctx: JobContext) => {
+      await runManagedCheck({ ...deps(ctx), resolver: base.resolver ?? nodeResolver }).catch((error) => ctx.log.warn("managed sending check failed", { error }));
       const ws = await db.asService(async (q) => (await q.query<{ workspace_id: string }>("select distinct workspace_id from public.outreach_mailboxes limit 5000")).rows);
       for (const w of ws) {
         if (ctx.signal?.aborted) break;

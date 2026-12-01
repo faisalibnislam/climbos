@@ -202,9 +202,10 @@ describe("approval", () => {
     await run(svc, "update public.outreach_managed_service set enabled = true, bridge_ciphertext = 'x' where id");
     await expect(one({ userId: editor }, "select public.request_outreach_approval($1)", [id])).rejects.toThrow(/Connect Gmail or Outlook/);
     await run(svc, "insert into public.outreach_pool_mailboxes (address, password_ciphertext) values ('box@send.climbos.app', 'x')");
-    // Still off until the platform switch is on (managed sending waits for a legal review).
+    // On since the legal sign-off (20261206100000); staff can still switch it off, and then it's unavailable.
+    expect((await one<{ e: boolean }>(svc, "select public.outreach_managed_enabled() as e")).e).toBe(true);
+    await run(svc, "update public.platform_settings set value = 'false' where key = 'outreach_managed_enabled'");
     await expect(one({ userId: editor }, "select public.request_outreach_approval($1)", [id])).rejects.toThrow(/Connect Gmail or Outlook/);
-    expect((await one<{ e: boolean }>(svc, "select public.outreach_managed_enabled() as e")).e).toBe(false);
     await run(svc, "update public.platform_settings set value = 'true' where key = 'outreach_managed_enabled'");
     const appr = (await one<{ id: string }>({ userId: editor }, "select public.request_outreach_approval($1) as id", [id])).id;
     const a = await one<{ summary: string; payload: { channel: string; sender_name: string } }>(svc, "select summary, payload from public.approvals where id = $1", [appr]);
@@ -339,7 +340,8 @@ describe("admin console", () => {
     ).rejects.toThrow(/already in the pool/);
     await expect(run({ userId: staffOwner }, "select public.admin_save_pool_mailbox(null, 'c@d.co', null, null, null, null, null, null, 20, 1, 'active')")).rejects.toThrow(/app password/);
 
-    // Managed sending stays off until the platform switch is on (owner decision, migration 20261129320000).
+    // Managed sending is on (legal sign-off, 20261206100000); switched off it is unavailable.
+    await run({ userId: staffOwner }, "select public.admin_set_setting('outreach_managed_enabled', 'false')");
     const off = (await one<{ o: { service: { available: boolean } } }>({ userId: staffSupport }, "select public.admin_outreach_overview() as o")).o;
     expect(off.service.available).toBe(false);
     await expect(run({ userId: staffOwner }, "select public.admin_set_setting('outreach_managed_enabled', '\"yes\"')")).rejects.toThrow(/true or false/);

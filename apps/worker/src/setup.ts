@@ -34,6 +34,8 @@ import { intentWatchDepsFromEnv, type IntentWatchDeps } from "./tasks/intent-wat
 import type { IntelDeps } from "./tasks/intel";
 import { storageFiles } from "./tasks/directory";
 import { buildTaskList } from "./tasks/index";
+import { outreachDepsFromEnv } from "./tasks/outreach";
+import type { PublicLinks } from "./outreach/deps";
 
 export type BuildWorkerOptions = {
   /** Starts the browser used for pages scripts build (servers and tests; config.render). */
@@ -50,6 +52,8 @@ export type BuildWorkerOptions = {
   classifyHeadlines?: IntentWatchDeps["classifyHeadlines"];
   /** The intelligence engine's local steps (e5 topics, Qwen problems), from the Mac's models. */
   intel?: Pick<IntelDeps, "embed" | "localProblems">;
+  /** Where outreach unsubscribe links point (the Mac app: its team's relay); default UNSUBSCRIBE_SECRET with OUTREACH_PUBLIC_URL or APP_URL. */
+  outreachLinks?: () => PublicLinks | null;
   /** Overture queries on another DuckDB (the Mac app's Rust one); default this worker's own @duckdb/node-api. */
   overtureQuery?: (OvertureQuery & { close: () => void }) | null;
 };
@@ -164,6 +168,7 @@ const taskList = buildTaskList({
   watch: { render: render?.render ?? null },
   ...(options.classifyHeadlines ? { intentWatch: { ...intentWatchDepsFromEnv(), classifyHeadlines: options.classifyHeadlines } } : {}),
   ...(options.intel ? { intel: options.intel } : {}),
+  ...(options.outreachLinks ? { outreach: { ...outreachDepsFromEnv(db), unsubscribe: options.outreachLinks } } : {}),
 });
   return {
     taskList,

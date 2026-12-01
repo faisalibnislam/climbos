@@ -35,6 +35,7 @@ import type { Database, Queryable } from "../db";
 import { insertSignals, loadIntentContext } from "../intent";
 import { loadIntelFlags, loadSamGovKey, recordSourceRun, sourceCursor, type IntelFlags } from "../intel-sources";
 import { stopping, type JobContext } from "./context";
+import { sourceRunOnly } from "./source-runs";
 
 /** On a source's first run, notices published this many days back. */
 export const TENDER_FIRST_DAYS = 14;
@@ -153,26 +154,41 @@ export async function pruneOpportunities(q: Queryable): Promise<void> {
   await q.query("delete from public.market_mentions where status <> 'saved' and found_at < now() - make_interval(days => $1)", [MENTION_KEEP_DAYS]);
 }
 
+const TENDER_LABEL: Record<(typeof TENDER_SOURCES)[number], string> = { sam_gov: "SAM.gov", ted: "TED", find_a_tender: "Find a Tender", contracts_finder: "Contracts Finder" };
+/** What makes each source slow, said while it runs. */
+const TENDER_SLOW: Record<(typeof TENDER_SOURCES)[number], string> = {
+  sam_gov: "SAM.gov allows few requests a day, so it reads at most three pages",
+  ted: "TED is asked once a second for each of your offer phrases",
+  find_a_tender: "Find a Tender sends 100 notices a page and asks us to wait when busy",
+  contracts_finder: "Contracts Finder answers in one large request, which can take a minute",
+};
+
 export function makeTenderWatch(deps: TenderWatchDeps) {
   const now = deps.now ?? Date.now;
-  return async (_payload: unknown, ctx: JobContext) => {
+  return async (payload: unknown, ctx: JobContext) => {
+    // "Run now" in Admin › Data sources reads one source only.
+    const only = sourceRunOnly(payload);
     const flags = deps.flags ? await deps.flags() : await deps.db.asService((q) => loadIntelFlags(q));
     const samKey = flags.sam_gov ? (deps.samGovKey ? await deps.samGovKey() : await deps.db.asService((q) => loadSamGovKey(q))) : null;
     const workspaces = await deps.db.asService((q) => loadWorkspaces(q));
     if (!workspaces.length) {
       ctx.log.info("tender watch: no workspace has offer terms or tracked companies");
+      ctx.report?.({ stage: "Nothing to do", detail: "No workspace has offer terms or tracked companies to match tenders to." });
       return;
     }
     // TED is asked only for notices that mention a workspace's terms (its full-text search covers every language's translation).
     const phrases = [...new Set(workspaces.flatMap((w) => w.terms.map((t) => t.phrase)))];
     const clientDeps = { fetch: deps.fetch, sleep: deps.sleep, now };
     const totals: Record<string, unknown> = {};
-    for (const source of TENDER_SOURCES) {
+    const sources = TENDER_SOURCES.filter((s) => !only || only.includes(s));
+    for (const [i, source] of sources.entries()) {
       if (stopping(ctx)) break;
       if (!flags[source] || (source === "sam_gov" && !samKey) || (source === "ted" && !phrases.length)) {
         totals[source] = "off";
+        if (only) ctx.report?.({ stage: "Nothing to do", detail: source === "ted" && flags.ted ? "No workspace has offer terms to search TED for." : "This source is off or has no key." });
         continue;
       }
+      ctx.report?.({ stage: `Reading ${TENDER_LABEL[source]}`, detail: TENDER_SLOW[source], percent: (i / sources.length) * 100 });
       const started = new Date(now()).toISOString();
       const fromIso = tenderFrom(await deps.db.asService((q) => sourceCursor(q, source)), now());
       const client: SourceClient = tenderClient(source, clientDeps);
@@ -185,6 +201,7 @@ export function makeTenderWatch(deps: TenderWatchDeps) {
               : source === "find_a_tender"
                 ? await readFindATender(client, { fromIso, maxPages: TENDER_PAGES.find_a_tender })
                 : await readContractsFinder(client, { fromIso });
+        ctx.report?.({ stage: `Matching ${TENDER_LABEL[source]} notices to your offers`, detail: `${read.tenders.length} notices read`, percent: ((i + 0.7) / sources.length) * 100 });
         const stored = await storeMatches(deps.db, read.tenders, workspaces, ctx);
         // Stopping at the page limit leaves the rest of that window unread: it is recorded (usage.truncated), and
         // the limits are set well above a normal day's volume.
