@@ -2,7 +2,7 @@
 
 Read this first if you are picking the project up. Keep it current: after every change, update "Current state", "Next steps" and "Change log", and commit it.
 
-Last updated: 2026-12-01 (1.1.01: start-up fix, managed sending, intelligence quality pass, topic clustering)
+Last updated: 2026-12-01 (1.1.02 technology enrichment: every webappanalyzer rule, versions, technology filters, gap opportunities, Infrastructure tab)
 
 ## What this is
 
@@ -14,6 +14,15 @@ climbOS is an open-source growth and marketing stack for small businesses, run a
 - This repository is public. Never commit secrets, customer data or private notes.
 
 ## Current state
+
+**Technology enrichment for 1.1.02 (branch `feat/tech-1102`, worktree `~/.climbos-worktrees/tech-1102`, 2026-12-01, from main at `5cdda56`; not merged or pushed; reference `docs/intelligence-reference.md` section 9):**
+- **Every webappanalyzer fingerprint:** licence checked (GPL-3.0, compatible with AGPL-3.0); all 7,715 technologies from the pinned commit `7dba7bf` (was a 2,520-technology subset in eight groups), refreshed by `scripts/webappanalyzer-refresh.mts` (the Python script is gone). `fingerprints.ts` reads the JSON directly: html, script URLs, inline scripts, meta, headers, cookies, js globals readable from static HTML, the URL, version and confidence tags, implies, excludes, requires. climbOS's 158 own rules win on conflicts; webappanalyzer spellings fold into climbOS names (stored rows renamed). A new rule set makes the next watch a baseline for starts (`RULESET_VERSION`). Required-text prefilter plus a trigram bitmap: 29 ms a page on 111 real home pages (old subset 46 ms), 2.8 MB of rules.
+- **Versions** (`tech-versions.ts`): WordPress and common plugins, jQuery, Bootstrap, PHP and server headers, Magento 1/2, Drupal, Joomla, React and Next.js when exposed, each with evidence and confidence; `tech-lifecycle.ts` (endoflife.date, 2026-12-01) says current, outdated or end of life. A version becoming outdated or EOL is a `tool_change` signal.
+- **Filters** in Leads › Companies (uses any, all, none; missing on their site; outdated versions), autocomplete from `tech_names()`, saved searches and monitoring rules; unread sites are never missing anything (`companies.tech_read_at`). Summaries `companies.tech_groups`/`tech_outdated` kept by a trigger: on 50,000 companies each filter takes 4-170 ms.
+- **Gap opportunities:** a missing category or outdated version becomes a gap signal only when an offer matches (`intel/gaps.ts`, `apps/worker/src/tech-gaps.ts`), citing the read ("climbOS read the site on … and found no analytics tag on N pages"), labelled Observed signal or AI-inferred problem, through the existing candidate pipeline.
+- **Infrastructure tab** (company page): certificate, HTTPS, HTTP to HTTPS, HSTS, server, CDN, redirects, subdomains (stored crt.sh, DNS MX/SPF hosts, Wayback, certificate names), from the watch's home page plus one TLS handshake and one HEAD (`infra.ts`, TypeScript only); Check now = new job kind `infra_check`. Signals: certificate expiring or expired, no HTTPS, CDN change.
+- **Schema:** migration `20261208100000_tech_filters.sql` (every list and function patched from its current definition). Desktop twin `tech-actions.desktop.ts`; the Companies page no longer loads the enrichment code and rule data into the window.
+- **Checks:** full suite 331 files / 3,088 tests pass (`--maxWorkers=4`), `pnpm -r typecheck` passes; clicked through in the engine on a scratch folder (filters, Technologies tab, Check now against plausible.io). Rust untouched.
 
 **Managed sending finished and switched on (branch `outreach/managed`, worktree `~/.climbos-worktrees/managed-send`, 2026-12-01, from main, not merged or pushed; details and the owner's checklist in `docs/outreach.md` "Managed sending"):**
 - **Switch:** migration `20261206100000_outreach_managed_on.sql` stores `outreach_managed_enabled = true` and `outreach_managed_enabled()` treats a missing row as on (legal review done, owner 2026-12-01). The "pending legal review" gating and copy are gone; staff can still switch it off.
@@ -275,6 +284,7 @@ Accounts: Supabase organisation climbOS (Free plan). Google Cloud project `climb
 
 ## Next steps
 
+- **Technology 1.1.02 (branch `feat/tech-1102`):** review and merge (migration `20261208100000_tech_filters.sql`, job kind `infra_check`, added to `MIGRATION_JOB_KINDS`). After the first weekly watch on the full rule set, check a few companies' tool lists for false positives from webappanalyzer's broader categories. Refresh `tech-lifecycle.ts` from endoflife.date before each release (the table is dated 2026-12-01). Gap words per offer (`TECH_GAP_OFFER_WORDS`) are a first cut: watch which offers pick up gaps.
 - **Managed sending (branch `outreach/managed`):** review and merge (migration `20261206100000`; no new job kinds). Then the owner works through `docs/outreach.md` "Managed sending › Owner's checklist" (sending domains, Google Workspace mailboxes with app passwords, SPF/DKIM/DMARC/MX, deploy the relay's new unsubscribe routes with `pnpm --filter @climbos/relay deploy`), adds the mailboxes in Admin › Managed sending, presses Check now, and adds one to a workspace from Outreach › Mailboxes. Until the cloud device is deployed nothing sends while every Mac is off. Verify with real accounts what the doc lists under "Not verified against real services".
 - **Intelligence leftovers (branch `intel/leftovers`):** review and merge (two migrations, `20261204100000` and `20261204101000`). Then click through Admin › Data sources › Run now and Settings › Notifications › Alert types in the Mac app; tighten the topic keyword rules (24% placement precision in the gate); decide how the Mac's outreach gets a public address for unsubscribe and tracked links (the relay is the likely place).
 - **Start-up fix (branch `mac/startup-hang`):** review and merge before 1.1.00. Consider shipping it as 1.0.02 now: 1.0.01 can't relaunch on a sending Mac once its housekeeping has run. The owner's real folder already has the `data_retention` row; it opens with this build (checked on a copy), not with 797f033 or 1.0.01.
@@ -366,6 +376,7 @@ Still to build:
 
 ## Change log
 
+- 2026-12-01 — Technology enrichment for 1.1.02 (branch `feat/tech-1102`): all 7,715 webappanalyzer fingerprints (GPL-3.0, pinned, TypeScript refresh script) beside climbOS's 158 rules, versions with a dated lifecycle table, Leads › Companies technology filters (any, all, none, missing, outdated) in saved searches and monitoring rules, gap opportunities only for matching offers, company Infrastructure tab with Check now. Migration `20261208100000`.
 - 2026-12-01 — Managed sending finished and switched on (branch `outreach/managed`): legal review done (owner). Pool mailboxes go through the outreach engine over SMTP/IMAP instead of the never-deployed Python bridge; Owners add them beside their own Gmail/Outlook; pool caps, warm-up stages, staff pauses, per-domain limit, send-time suppression check, feedback-loop complaints, platform-wide suppression for managed opt-outs, audit rows for every send; unsubscribe links through the team relay so the Mac app can send at all; Admin › Managed sending checklist. Migration `20261206100000`.
 - 2026-12-01 — Intelligence leftovers (branch `intel/leftovers`): Hunter's verifier after an inconclusive Reacher answer; Admin › Data sources Run now with live progress and one list of source switches; per-person alert types per channel; Admin › Websites' endpoints in the window runtime; `/t/c` left on the web app (documented); Billing and credit counts hidden in the Mac app; the intelligence quality gate (e5 topics and Qwen problems both off by default). Migrations `20261204100000_intel_source_run_now.sql`, `20261204101000_alert_type_prefs.sql`. Checks: full suite 311 files, 2,887 tests (40 skipped) pass with `--maxWorkers=4` (the three Directory engine files hit their 120 s setup timeout under the full run and pass alone); `pnpm -r typecheck` and `desktop:build` pass; no Rust changed. Not clicked through in the Mac app.
 
