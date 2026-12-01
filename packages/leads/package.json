@@ -15,7 +15,8 @@
     "./intent": "./src/intent/index.ts",
     "./tools": "./src/tools.ts",
     "./models": "./src/models/index.ts",
-    "./intel": "./src/intel/index.ts"
+    "./intel": "./src/intel/index.ts",
+    "./site": "./src/site/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
