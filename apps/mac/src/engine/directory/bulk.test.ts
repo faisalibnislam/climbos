@@ -182,6 +182,16 @@ describe("filters, pages and selection", () => {
     expect(dry.examples.length).toBe(3);
     expect(dry.examples.every((e) => e.id !== except)).toBe(true);
     expect(dry.examples[0]).toHaveProperty("a");
+    // A pair outside the filter, ticked by hand, comes along.
+    const nick = (await rpc<List>("climbos_directory_candidates", { reasons: ["Same surname at the same company, first names a nickname apart"] })).candidates[0]!;
+    const plus = await rpc<{ count: number }>("climbos_directory_bulk_decide", {
+      decision: "merge",
+      filter: { reasons: ["Same name at the same company"] },
+      except: [except],
+      include: [nick.id],
+      dry_run: true,
+    });
+    expect(plus.count).toBe(dry.count + 1);
     // Nothing was decided by the dry run.
     expect((await rpc<List>("climbos_directory_candidates", {})).total).toBe((await rpc<List>("climbos_directory_candidates", {})).matching);
     expect((await pg.db.query("select 1 from public.directory_match_candidates where status <> 'open'")).rows).toEqual([]);

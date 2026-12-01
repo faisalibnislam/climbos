@@ -696,7 +696,7 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     return { total, matching, pcts, reasons, candidates: await withSides(m, list) };
   };
 
-  /** The pairs a bulk decision names: `ids`, or every open pair matching `filter` but those in `except`. Sorted. */
+  /** The pairs a bulk decision names: `ids`, or every open pair matching `filter` but those in `except`, plus those in `include`. Sorted. */
   const selectedPairs = async (a: Record<string, unknown>): Promise<string[]> => {
     const valid = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && UUID.test(x)) : []);
     if (Array.isArray(a.ids)) {
@@ -708,9 +708,14 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     const params: unknown[] = [];
     const where = filterWhere(parseFilter(a.filter), params);
     params.push(valid(a.except));
+    const except = params.length;
+    // Pairs ticked one by one that the filter doesn't cover.
+    params.push(valid(a.include).slice(0, BULK_MAX));
     return (
       await pg.db.query<{ id: string }>(
-        `select id::text from public.directory_match_candidates where ${where} and not (id = any($${params.length}::uuid[])) order by id limit ${BULK_MAX}`,
+        `select id::text from public.directory_match_candidates
+          where (${where} and not (id = any($${except}::uuid[]))) or (id = any($${params.length}::uuid[]) and status = 'open')
+          order by id limit ${BULK_MAX}`,
         params,
       )
     ).rows.map((r) => r.id);
