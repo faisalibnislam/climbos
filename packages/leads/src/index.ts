@@ -1,7 +1,7 @@
 // @climbos/leads: free lead discovery and website enrichment, the first step
 // of the enrichment waterfall (paid lookups come later, elsewhere).
 
-export type { Company, WebsiteFacts } from "./types";
+export type { Company, Tech, WebsiteFacts } from "./types";
 export { braveSearch, findLinkedInCompany, findLinkedInProfile, linkedInCompanyUrl, linkedInProfileUrl, pickProfile, serperSearch, webSearchFor, type ProfileMatch, type SearchProvider, type SearchResult, type WebSearch } from "./profile-search";
 export {
   findLocalBusinesses,
@@ -251,3 +251,27 @@ export {
 
 export { flagProspects, publicFlag, flagFromOsmTags, flagFromOverture, isLikelyProspect, CHAIN_REPEAT } from "./prospect-flags";
 export { BOT_USER_AGENT, assertPublicUrl } from "./http";
+// Free public sources (plan stage 2c): DNS records, phone checks, feeds, the Wayback Machine and crt.sh.
+export { memorySourceCache, cachedLookup, bareDomain, type SourceCache } from "./source-cache";
+export { DNS_RULES, detectDnsTools, dnsToolNames, dnsToolSignals, lookupDnsRecords, mergeDnsTech, nodeDnsResolver, readDnsTools, spfDomains, type DnsResolver, type DnsRule, type DnsTool } from "./dns-tools";
+export { checkPhone, checkPhones, describePhoneCheck, phoneRegion, PHONE_TYPE_LABEL, type CheckedPhone, type PhoneCheck, type PhoneType } from "./phones";
+export { discoverFeeds, feedLinksFromHtml, feedSignals, feedState, parseFeed, readFeed, type Feed, type FeedPost } from "./feeds";
+export { cdxUrl, parseCdx, pageHistory, readWayback, summariseCaptures, waybackSignals, WaybackRefusedError, WAYBACK_GAP_MS, type PageHistory, type WatchedPage } from "./wayback";
+export { CRTSH_GAP_MS, CrtShError, crtShSignals, crtShState, parseCrtSh, readCrtSh, subdomainMeaning, type CertName } from "./crtsh";
+export {
+  ALL_SOURCES_ON,
+  ENRICH_SOURCE_LIMIT_MS,
+  readSitePages,
+  RUNNERS as SOURCE_RUNNERS,
+  runCompanySources,
+  siteInfoFromFacts,
+  SOURCE_IDS,
+  SOURCE_SETTING,
+  type SiteInfo,
+  type SourceDeps,
+  type SourceFlags,
+  type SourceId,
+  type SourceRun,
+  type SourcesOutcome,
+  type SourceStates,
+} from "./company-sources";
