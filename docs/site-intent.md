@@ -110,6 +110,7 @@ Limits: 16 KB and 20 events per request, 1,200 events a minute per site, 60 a mi
 
 - Raw rows (`site_visitors`, `site_page_views`, `site_actions`) are kept for the site's retention (30 to 365 days, default 90) and pruned daily (`site_prune`, `prune_site_data()`). Visitors linked to a person stay while that person exists, so their next visit links. Daily stats (`site_daily_stats`, counts only) are kept 400 days. Signals stay as evidence.
 - **Deleting or erasing a person** deletes their visitor rows, page views and actions, including visitors that only matched by email, and (as before) their signals.
+- **An erased person stays erased.** A form with their email (one still waiting at the relay, or a later one) neither adds them back to Leads nor keeps the email on the visitor; erasure keeps only a hash of the email to know them.
 - Removing a site takes it off the relay on the next round, then deletes its rows.
 - Each pulled batch is one transaction and moves the site's `pulled_upto` with it, so a batch pulled twice (an acknowledgement lost) is folded in once. Aggregation is incremental: only the visitors and days a batch touched are recomputed.
 - Admin › Websites polls the status every 3 s only while the window is visible (`useVisiblePoll`); looking at a new or changed site registers it straight away. "Check now" pulls at once on the sending Mac and only registers on the others (two Macs pulling one queue would race).
