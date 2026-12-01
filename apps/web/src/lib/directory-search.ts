@@ -12,6 +12,8 @@
 // No "server-only": the search screen calls these from the browser.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SmartRecord, StoredChip } from "@climbos/leads/search";
+import { FIELDS } from "@climbos/leads/search";
 
 // ---------------------------------------------------------------------------
 // Contract types
@@ -22,6 +24,8 @@ export type NumberRange = { min?: number; max?: number };
 
 export type PersonFilters = {
   titles?: IncludeExclude;
+  /** Exact job titles: smart search's "Title like" chip (the nearest titles by meaning), up to 100. */
+  titleValues?: string[];
   seniority?: string[];
   department?: string[];
   countries?: string[];
@@ -61,6 +65,8 @@ export type DirectorySearchFilters = {
   person?: PersonFilters;
   company?: CompanyFilters;
   sort?: Sort;
+  /** The plain-language search and the chips it applied (packages/leads/src/search), saved with the filters. */
+  smart?: SmartRecord;
 };
 
 export type SearchRequest = DirectorySearchFilters & {
@@ -307,6 +313,28 @@ function cleanRange(v: unknown): NumberRange | undefined {
 
 const cleanBool = (v: unknown): boolean | undefined => (typeof v === "boolean" ? v : undefined);
 
+/** Up to 100 exact titles (a "Title like" chip), trimmed, without repeats. */
+function cleanTitleValues(v: unknown): string[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out = [...new Set(v.filter((x): x is string => typeof x === "string").map((x) => x.trim().replace(/\s+/g, " ").slice(0, MAX_VALUE_LENGTH)).filter(Boolean))].slice(0, 100);
+  return out.length ? out : undefined;
+}
+
+const isField = (v: unknown): v is StoredChip["f"] => typeof v === "string" && (FIELDS as readonly string[]).includes(v);
+
+/** The smart-search record: the text and its chips, each a known field with short labels. */
+function cleanSmart(v: unknown): SmartRecord | undefined {
+  if (!isObj(v) || typeof v.text !== "string" || !v.text.trim()) return undefined;
+  const chips: StoredChip[] = [];
+  for (const c of Array.isArray(v.chips) ? v.chips.slice(0, 20) : []) {
+    if (!isObj(c) || !isField(c.f)) continue;
+    const strs = (x: unknown, n: number) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string").map((s) => s.slice(0, MAX_VALUE_LENGTH)).slice(0, n) : []);
+    const r = cleanRange(c.r);
+    chips.push({ f: c.f, v: strs(c.v, MAX_VALUES), l: strs(c.l, 8), ...(r ? { r } : {}), ...(typeof c.s === "string" && c.s ? { s: c.s.slice(0, 80) } : {}), ...(c.src === "meaning" || c.src === "model" ? { src: c.src } : {}) });
+  }
+  return { text: v.text.trim().replace(/\s+/g, " ").slice(0, 300), chips };
+}
+
 function prune<T extends Record<string, unknown>>(o: T): T | undefined {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(o)) if (v !== undefined) out[k] = v;
@@ -325,6 +353,7 @@ export function normaliseFilters(raw: unknown): DirectorySearchFilters {
   const c = isObj(raw.company) ? raw.company : {};
   const person = prune<PersonFilters>({
     titles: cleanIncEx(p.titles),
+    titleValues: cleanTitleValues(p.titleValues),
     seniority: cleanList(p.seniority),
     department: cleanList(p.department),
     countries: cleanList(p.countries),
@@ -352,11 +381,13 @@ export function normaliseFilters(raw: unknown): DirectorySearchFilters {
     const s = { field: raw.sort.field as SortField, dir };
     if (s.field !== DEFAULT_SORT.field || s.dir !== DEFAULT_SORT.dir) sort = s;
   }
+  const smart = cleanSmart(raw.smart);
   return {
     ...(keywords ? { keywords } : {}),
     ...(person ? { person } : {}),
     ...(company ? { company } : {}),
     ...(sort ? { sort } : {}),
+    ...(smart ? { smart } : {}),
   };
 }
 
@@ -365,7 +396,7 @@ export function normaliseFilters(raw: unknown): DirectorySearchFilters {
 // ---------------------------------------------------------------------------
 
 type ListKey = { param: string; get: (f: DirectorySearchFilters) => string[] | undefined; set: (raw: RawFilters, v: string[]) => void };
-type RawFilters = { keywords?: string; person: Record<string, unknown>; company: Record<string, unknown>; sort?: unknown };
+type RawFilters = { keywords?: string; person: Record<string, unknown>; company: Record<string, unknown>; sort?: unknown; smart?: unknown };
 
 const incEx = (group: "person" | "company", key: string, side: "include" | "exclude") => (raw: RawFilters, v: string[]) => {
   const g = raw[group];
@@ -376,6 +407,7 @@ const incEx = (group: "person" | "company", key: string, side: "include" | "excl
 const LIST_KEYS: ListKey[] = [
   { param: "title", get: (f) => f.person?.titles?.include, set: incEx("person", "titles", "include") },
   { param: "title_not", get: (f) => f.person?.titles?.exclude, set: incEx("person", "titles", "exclude") },
+  { param: "title_like", get: (f) => f.person?.titleValues, set: (r, v) => (r.person.titleValues = v) },
   { param: "seniority", get: (f) => f.person?.seniority, set: (r, v) => (r.person.seniority = v) },
   { param: "dept", get: (f) => f.person?.department, set: (r, v) => (r.person.department = v) },
   { param: "country", get: (f) => f.person?.countries, set: (r, v) => (r.person.countries = v) },
@@ -432,6 +464,16 @@ export function filtersFromQuery(query: string | URLSearchParams): DirectorySear
     const range = v ? parseRange(v) : undefined;
     if (range) raw.company[r.key] = range;
   }
+  const sq = sp.get("sq");
+  if (sq) {
+    let chips: unknown = [];
+    try {
+      chips = JSON.parse(sp.get("sc") ?? "[]");
+    } catch {
+      chips = [];
+    }
+    raw.smart = { text: sq, chips };
+  }
   const sort = sp.get("sort");
   if (sort) {
     const [field, dir] = sort.split(".");
@@ -454,13 +496,17 @@ export function filtersToQuery(filters: DirectorySearchFilters): string {
     const v = f.company?.[r.key];
     if (v) sp.set(r.param, formatRange(v));
   }
+  if (f.smart) {
+    sp.set("sq", f.smart.text);
+    if (f.smart.chips.length) sp.set("sc", JSON.stringify(f.smart.chips));
+  }
   if (f.sort) sp.set("sort", `${f.sort.field}.${f.sort.dir}`);
   return sp.toString();
 }
 
 /** Filters plus paging as the search RPC's body. */
 export function searchBody(ws: string, filters: DirectorySearchFilters, opts: { cursor?: string | null; limit?: number; facets?: readonly FacetName[] } = {}): SearchRequest {
-  const f = normaliseFilters(filters);
+  const f = withoutSmart(normaliseFilters(filters));
   return {
     ws,
     ...f,
@@ -472,7 +518,7 @@ export function searchBody(ws: string, filters: DirectorySearchFilters, opts: { 
 }
 
 export function addMatchingBody(ws: string, filters: DirectorySearchFilters, max: number, listId?: string | null): AddMatchingRequest {
-  const { sort: _sort, ...f } = normaliseFilters(filters);
+  const { sort: _sort, ...f } = withoutSmart(normaliseFilters(filters));
   void _sort;
   return { ws, ...f, max: Math.max(1, Math.floor(max)), ...(listId ? { list_id: listId } : {}) };
 }
@@ -506,7 +552,7 @@ export function sectionCounts(f: DirectorySearchFilters): Record<SectionId, numb
   const p = f.person ?? {};
   const c = f.company ?? {};
   return {
-    titles: ie(p.titles),
+    titles: ie(p.titles) + (p.titleValues?.length ? 1 : 0),
     seniority: n(p.seniority),
     department: n(p.department),
     location: n(p.countries) + n(p.states) + n(p.cities),
@@ -530,7 +576,7 @@ export function clearSection(f: DirectorySearchFilters, section: SectionId): Dir
   const person: PersonFilters = { ...f.person };
   const company: CompanyFilters = { ...f.company };
   switch (section) {
-    case "titles": delete person.titles; break;
+    case "titles": delete person.titles; delete person.titleValues; break;
     case "seniority": delete person.seniority; break;
     case "department": delete person.department; break;
     case "location": delete person.countries; delete person.states; delete person.cities; break;
@@ -547,6 +593,9 @@ export function clearSection(f: DirectorySearchFilters, section: SectionId): Dir
 
 /** Keeps the sort, drops every filter and the keywords. */
 export const clearAll = (f: DirectorySearchFilters): DirectorySearchFilters => (f.sort ? { sort: f.sort } : {});
+
+/** The filters as the search RPC takes them: the smart-search record is for people, not the search. */
+const withoutSmart = ({ smart: _smart, ...f }: DirectorySearchFilters): DirectorySearchFilters => (void _smart, f);
 
 // Most likely to be narrowing a search too far first: exclusions and
 // contact requirements, then the small facets, then the broad ones.
