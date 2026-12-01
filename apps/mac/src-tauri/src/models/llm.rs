@@ -65,6 +65,9 @@ impl Llm {
         if tokens.len() > room {
             return Err(format!("The text is too long for the language model ({} tokens, {} fit).", tokens.len(), room));
         }
+        // The context (and its KV cache, ~110 MB per 1,000 tokens for Qwen3-1.7B, ~140 MB for 4B) only as long as this
+        // call needs, not the limit asked for.
+        let n_ctx = fitted_ctx(tokens.len(), max_tokens, n_ctx);
         let threads = std::thread::available_parallelism().map(|n| n.get().min(8) as i32).unwrap_or(4);
         let ctx_params = LlamaContextParams::default()
             .with_n_ctx(NonZeroU32::new(n_ctx))
@@ -103,8 +106,22 @@ impl Llm {
     }
 }
 
+/// The prompt plus the answer's room, rounded up to 256 tokens, at least 512 and at most `limit`.
+pub fn fitted_ctx(prompt_tokens: usize, max_tokens: usize, limit: u32) -> u32 {
+    let want = (prompt_tokens + max_tokens).div_ceil(256) * 256;
+    (want as u32).clamp(512, limit.max(512))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn context_fits_the_call() {
+        assert_eq!(super::fitted_ctx(100, 64, 4096), 512);
+        assert_eq!(super::fitted_ctx(1500, 512, 4096), 2048);
+        assert_eq!(super::fitted_ctx(3500, 512, 4096), 4096);
+        assert_eq!(super::fitted_ctx(10, 10, 256), 512);
+    }
+
     #[test]
     fn chatml_switches_thinking_off() {
         let p = super::chatml("Be brief.", "Hi");

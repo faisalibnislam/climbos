@@ -40,11 +40,18 @@ fn ort_env() -> Result<&'static ort::environment::Environment, String> {
 /// Sessions use a few cores, never all of them, so the app stays responsive.
 fn session_builder(env: &ort::environment::Environment) -> Result<ort::session::builder::SessionBuilder, String> {
     let threads = std::thread::available_parallelism().map(|n| (n.get() / 2).clamp(1, 4)).unwrap_or(2);
+    // No arena and no memory pattern: inputs differ in length every call, so ONNX Runtime's arena only kept
+    // its largest-ever buffers. Measured with the models CLI (64 page texts, then GLiNER on a team page): e5 655 →
+    // 561 MB, e5 + GLiNER 1,268 → 1,030 MB, no slower.
     ort::session::Session::builder(env)
         .map_err(|e| e.to_string())?
         .with_intra_threads(threads)
         .map_err(|e| e.to_string())?
         .with_inter_threads(1)
+        .map_err(|e| e.to_string())?
+        .with_memory_pattern(false)
+        .map_err(|e| e.to_string())?
+        .with_execution_providers([ort::ep::CPU::default().with_arena_allocator(false).build()])
         .map_err(|e| e.to_string())
 }
 
@@ -60,13 +67,49 @@ static GLINER: Mutex<Option<Slot<gliner::Gliner>>> = Mutex::new(None);
 static LLM: Mutex<Option<Slot<llm::Llm>>> = Mutex::new(None);
 static REAPER: Once = Once::new();
 
+/// Under memory pressure, models unused for this long are let go at once instead of after `IDLE`.
+const IDLE_UNDER_PRESSURE: Duration = Duration::from_secs(30);
+
 fn start_reaper() {
     REAPER.call_once(|| {
         std::thread::spawn(|| loop {
             std::thread::sleep(Duration::from_secs(30));
-            reap(IDLE);
+            // macOS says memory is short (warning or critical): give it back now. Model work waits anyway while
+            // the pressure lasts (the engine checks models.status), so nothing reloads straight away.
+            reap(if system::memory_pressure() == "normal" { IDLE } else { IDLE_UNDER_PRESSURE });
         });
     });
+}
+
+/// Lets go of every loaded model not running right now (to make room for another).
+fn free_idle() {
+    reap(Duration::ZERO);
+}
+
+/// Memory to keep free for macOS, the window and the engine whatever a model needs.
+const HEADROOM: u64 = 1 << 30;
+
+/// About how much memory loading `files` takes: ONNX models measured at about twice their file size plus their
+/// 250,000-word tokenizer (~350 MB); a GGUF language model its file (it is read into memory to run) plus its
+/// context (~0.5 GB at 4,096 tokens).
+fn memory_needed(kind: &str, files: &[&Path]) -> u64 {
+    let size: u64 = files.iter().filter_map(|f| std::fs::metadata(f).ok()).map(|m| m.len()).sum();
+    if kind == "llm" { size + (512 << 20) } else { size * 2 + (350 << 20) }
+}
+
+/// Ok when `need` bytes fit in the memory macOS says is available, keeping `HEADROOM`; otherwise frees idle models
+/// and checks again, then refuses with a message people can read (the step is skipped and tried again later).
+fn ensure_room(label: &str, need: u64, available: &dyn Fn() -> u64) -> Result<(), String> {
+    if available() >= need + HEADROOM {
+        return Ok(());
+    }
+    free_idle();
+    let free = available();
+    if free >= need + HEADROOM {
+        return Ok(());
+    }
+    let gb = |b: u64| format!("{:.1} GB", b as f64 / (1u64 << 30) as f64);
+    Err(format!("Not enough free memory to load the {label} right now (it needs about {}, {} is free). Model work waits and tries again later.", gb(need + HEADROOM), gb(free)))
 }
 
 fn reap(idle: Duration) {
@@ -103,13 +146,23 @@ fn strings(params: &Value, key: &str) -> Result<Vec<String>, String> {
         .collect()
 }
 
-/// The loaded model in `slot` for `key`, loading it first (and letting the previous one go) when needed.
-fn with_slot<T, R>(slot: &Mutex<Option<Slot<T>>>, key: String, load: impl FnOnce() -> Result<T, String>, run: impl FnOnce(&mut T) -> Result<R, String>) -> Result<R, String> {
+/// What a slot loads: its key, a label for messages and the memory it needs.
+struct Want<'a> {
+    key: String,
+    label: &'a str,
+    need: u64,
+}
+
+/// The loaded model in `slot` for `want.key`, loading it first when needed: the previous one in the slot is let go
+/// first (so only one language model is ever loaded), and the load waits for nothing: it is refused when the Mac
+/// hasn't the memory (`ensure_room`).
+fn with_slot<T, R>(slot: &Mutex<Option<Slot<T>>>, want: Want, load: impl FnOnce() -> Result<T, String>, run: impl FnOnce(&mut T) -> Result<R, String>) -> Result<R, String> {
     start_reaper();
     let mut g = slot.lock().unwrap_or_else(|p| p.into_inner());
-    if g.as_ref().is_none_or(|s| s.key != key) {
+    if g.as_ref().is_none_or(|s| s.key != want.key) {
         *g = None;
-        *g = Some(Slot { key, model: load()?, used: Instant::now() });
+        ensure_room(want.label, want.need, &system::available_memory)?;
+        *g = Some(Slot { key: want.key, model: load()?, used: Instant::now() });
     }
     let s = g.as_mut().expect("loaded");
     s.used = Instant::now();
@@ -127,8 +180,8 @@ fn embed(params: &Value) -> Result<Value, String> {
     }
     let max_tokens = params.get("maxTokens").and_then(Value::as_u64).unwrap_or(256) as usize;
     let started = Instant::now();
-    let key = format!("{}|{}|{max_tokens}", onnx.display(), tok.display());
-    let (vectors, dims) = with_slot(&EMBEDDER, key, || embed::Embedder::load(&onnx, &tok, max_tokens), |m| Ok((m.embed(&texts)?, m.dims)))?;
+    let want = Want { key: format!("{}|{}|{max_tokens}", onnx.display(), tok.display()), label: "embedding model", need: memory_needed("onnx", &[&onnx, &tok]) };
+    let (vectors, dims) = with_slot(&EMBEDDER, want, || embed::Embedder::load(&onnx, &tok, max_tokens), |m| Ok((m.embed(&texts)?, m.dims)))?;
     Ok(json!({ "vectors": vectors, "dims": dims, "ms": started.elapsed().as_millis() as u64 }))
 }
 
@@ -145,8 +198,8 @@ fn extract_entities(params: &Value) -> Result<Value, String> {
     }
     let threshold = params.get("threshold").and_then(Value::as_f64).unwrap_or(0.5) as f32;
     let started = Instant::now();
-    let key = format!("{}|{}", onnx.display(), tok.display());
-    let entities = with_slot(&GLINER, key, || gliner::Gliner::load(&onnx, &tok), |m| m.extract(text, &labels, threshold))?;
+    let want = Want { key: format!("{}|{}", onnx.display(), tok.display()), label: "people model (GLiNER)", need: memory_needed("onnx", &[&onnx, &tok]) };
+    let entities = with_slot(&GLINER, want, || gliner::Gliner::load(&onnx, &tok), |m| m.extract(text, &labels, threshold))?;
     Ok(json!({ "entities": entities, "ms": started.elapsed().as_millis() as u64 }))
 }
 
@@ -159,8 +212,8 @@ fn generate_json(params: &Value) -> Result<Value, String> {
     let max_tokens = params.get("maxTokens").and_then(Value::as_u64).unwrap_or(512) as usize;
     let n_ctx = params.get("ctx").and_then(Value::as_u64).unwrap_or(4096) as u32;
     let started = Instant::now();
-    let key = gguf.display().to_string();
-    let out = with_slot(&LLM, key, || llm::Llm::load(&gguf), |m| m.generate_json(system, prompt, &schema.to_string(), max_tokens, n_ctx))?;
+    let want = Want { key: gguf.display().to_string(), label: "language model", need: memory_needed("llm", &[&gguf]) };
+    let out = with_slot(&LLM, want, || llm::Llm::load(&gguf), |m| m.generate_json(system, prompt, &schema.to_string(), max_tokens, n_ctx))?;
     // The grammar keeps the text valid JSON unless the token limit cut it short.
     let parsed: Value = serde_json::from_str(out.text.trim()).map_err(|_| "The language model's answer was cut off before it finished.".to_string())?;
     Ok(json!({ "json": parsed, "text": out.text, "promptTokens": out.prompt_tokens, "tokens": out.tokens, "ms": started.elapsed().as_millis() as u64 }))
@@ -188,6 +241,7 @@ pub fn status() -> Value {
         "tier": system::tier(),
         "totalMemory": system::total_memory(),
         "memoryPressure": system::memory_pressure(),
+        "availableMemory": system::available_memory(),
         "onBattery": power.on_battery,
         "batteryPercent": power.battery_percent,
         "peakMemory": system::peak_rss(),
@@ -209,6 +263,12 @@ fn unload(params: &Value) -> Value {
         *LLM.lock().unwrap_or_else(|p| p.into_inner()) = None;
     }
     json!({ "loaded": loaded() })
+}
+
+/// Lets every model go. Called before the process exits: llama.cpp's Metal device asserts (SIGABRT, a crash
+/// report on quit) when its static teardown finds a model still loaded.
+pub fn unload_all() {
+    let _ = unload(&json!({}));
 }
 
 fn install(params: &Value, emit: &dyn Fn(Value)) -> Result<Value, String> {
@@ -257,6 +317,22 @@ mod tests {
     }
 
     #[test]
+    fn refuses_to_load_without_room() {
+        assert!(ensure_room("embedding model", 1 << 30, &|| 8 << 30).is_ok());
+        let e = ensure_room("language model", 3 << 30, &|| 2 << 30).unwrap_err();
+        assert!(e.contains("Not enough free memory to load the language model") && e.contains("4.0 GB") && e.contains("2.0 GB is free"), "{e}");
+    }
+
+    #[test]
+    fn memory_needed_follows_the_files() {
+        let f = std::env::temp_dir().join(format!("climbos-model-size-{}", std::process::id()));
+        std::fs::write(&f, vec![0u8; 1 << 20]).unwrap();
+        assert_eq!(memory_needed("llm", &[f.as_path()]), (1 << 20) + (512 << 20));
+        assert_eq!(memory_needed("onnx", &[f.as_path()]), (2 << 20) + (350 << 20));
+        let _ = std::fs::remove_file(&f);
+    }
+
+    #[test]
     fn refuses_missing_files_and_bad_destinations() {
         let e = handle("models.embed", &json!({ "onnx": "/nope/model.onnx", "tokenizer": "/nope/t.json", "texts": ["a"] }), &|_| {}).unwrap_err();
         assert!(e.contains("isn't installed"), "{e}");
@@ -296,5 +372,7 @@ mod tests {
             let people = r["json"]["people"].as_array().unwrap();
             assert!(people.iter().any(|p| p["name"] == "Jane Roe"), "{r}");
         }
+        // As the app does on quit (lib.rs): with a model still loaded, the process aborts as it exits.
+        unload_all();
     }
 }

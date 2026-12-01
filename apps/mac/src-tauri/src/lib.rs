@@ -474,6 +474,7 @@ pub fn run() {
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 stop_engine(app);
+                models::unload_all();
             }
         });
 }
