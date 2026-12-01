@@ -175,7 +175,8 @@ impl Conn {
     /// Runs SQL and calls `each` with every row as it's read, a chunk (about 2,048 rows) at a time, so a large result
     /// never sits in memory whole. Columns come first.
     pub fn stream(&self, sql: &str, mut each: impl FnMut(&[String], Vec<Value>) -> Result<(), String>) -> Result<(), String> {
-        let mut res = self.query_raw(sql)?;
+        // A streaming result: chunks are produced as they're fetched (a materialised one would hold all 300M rows).
+        let mut res = self.query_streaming(sql)?;
         let out = unsafe { stream_result(&mut res, &mut each) };
         unsafe { ffi::duckdb_destroy_result(&mut res) };
         out
@@ -198,6 +199,38 @@ impl Conn {
         unsafe {
             let mut res: ffi::duckdb_result = std::mem::zeroed();
             if ffi::duckdb_query(self.raw, c.as_ptr(), &mut res) != ffi::DuckDBSuccess {
+                let msg = result_error(&mut res);
+                ffi::duckdb_destroy_result(&mut res);
+                return Err(msg);
+            }
+            Ok(res)
+        }
+    }
+
+    /// One SELECT as a streaming result (only the chunk being fetched is in memory).
+    fn query_streaming(&self, sql: &str) -> Result<ffi::duckdb_result, String> {
+        let c = cstr(sql)?;
+        unsafe {
+            let mut stmt: ffi::duckdb_prepared_statement = ptr::null_mut();
+            if ffi::duckdb_prepare(self.raw, c.as_ptr(), &mut stmt) != ffi::DuckDBSuccess {
+                let e = ffi::duckdb_prepare_error(stmt);
+                let msg = if e.is_null() { "DuckDB couldn't prepare the statement.".into() } else { CStr::from_ptr(e).to_string_lossy().into_owned() };
+                ffi::duckdb_destroy_prepare(&mut stmt);
+                return Err(msg);
+            }
+            let mut pending: ffi::duckdb_pending_result = ptr::null_mut();
+            let state = ffi::duckdb_pending_prepared_streaming(stmt, &mut pending);
+            ffi::duckdb_destroy_prepare(&mut stmt);
+            if state != ffi::DuckDBSuccess {
+                let e = ffi::duckdb_pending_error(pending);
+                let msg = if e.is_null() { "DuckDB couldn't start the statement.".into() } else { CStr::from_ptr(e).to_string_lossy().into_owned() };
+                ffi::duckdb_destroy_pending(&mut pending);
+                return Err(msg);
+            }
+            let mut res: ffi::duckdb_result = std::mem::zeroed();
+            let state = ffi::duckdb_execute_pending(pending, &mut res);
+            ffi::duckdb_destroy_pending(&mut pending);
+            if state != ffi::DuckDBSuccess {
                 let msg = result_error(&mut res);
                 ffi::duckdb_destroy_result(&mut res);
                 return Err(msg);
@@ -785,6 +818,23 @@ mod tests {
         let r = c.run("select count(*) from range(10000000000) a");
         t.join().unwrap();
         assert!(r.unwrap_err().to_lowercase().contains("interrupt"));
+    }
+
+    #[test]
+    fn streams_large_results() {
+        let d = db();
+        let c = d.connect().unwrap();
+        let mut n = 0u64;
+        let mut sum = 0i64;
+        c.stream("select range as i, 'x' || range as s from range(1000000)", |names, row| {
+            assert_eq!(names, ["i", "s"]);
+            n += 1;
+            sum += row[0].as_i64().unwrap();
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!((n, sum), (1_000_000, 499_999_500_000));
+        assert!(c.stream("select * from nope", |_, _| Ok(())).unwrap_err().contains("nope"));
     }
 
     #[test]

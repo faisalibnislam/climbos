@@ -34,6 +34,20 @@ async function main() {
   const overrides = directoryRpcOverrides({ pg, store, model });
   const call = async (path: string, body: unknown) => (await handleRest(pg, () => schema, { method: "POST", path, query: new URLSearchParams(), headers: {}, body, ...caller }, overrides)).body;
   const ws = (await call("rpc/create_workspace", { ws_name: "Bench", ws_slug: "bench" })) as string;
+  if (process.env.TEXT) {
+    // TEXT=1: only the keyword index build, with DuckDB's process footprint sampled every 250 ms.
+    let peak = 0;
+    const timer = setInterval(() => void duck.rss().then((r) => (peak = Math.max(peak, r))), 250);
+    const c = await model.connect();
+    const t = Date.now();
+    const docs = await duck.heavy(() => model.search.buildText(c));
+    clearInterval(timer);
+    c.closeSync();
+    console.log(`keyword index of ${docs.toLocaleString("en-GB")} people: ${((Date.now() - t) / 1000).toFixed(2)} s, peak footprint ${(peak / 1e9).toFixed(2)} GB`);
+    duck.close();
+    await pg.close();
+    process.exit(0);
+  }
   if (process.env.FULL) {
     // FULL=1: only a full rebuild (it also folds every delta into a new version).
     const t = Date.now();
