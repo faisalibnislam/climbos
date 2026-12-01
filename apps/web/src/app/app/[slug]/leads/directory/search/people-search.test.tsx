@@ -208,6 +208,13 @@ describe("Directory people search", () => {
     await waitFor(() => expect(rows().length).toBeGreaterThan(0));
   });
 
+  it("says the Directory is empty, not what to remove, when it has no people", async () => {
+    setup({ query: "q=marketing&seniority=vp", fake: createFakeDirectoryClient({ people: [] }) });
+    expect(await screen.findByText("The Directory has no people yet")).toBeTruthy();
+    expect(screen.queryByText(/Try removing/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove the keywords" })).toBeNull();
+  });
+
   it("opens the person sheet with their email kind", async () => {
     const user = userEvent.setup();
     const { fake } = setup({ query: "personal_email=1" });

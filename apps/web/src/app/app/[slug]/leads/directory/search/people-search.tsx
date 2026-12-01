@@ -142,8 +142,12 @@ export function PeopleSearch({ ws, slug, canEdit, client, lists, remaining, quer
   useEffect(() => {
     const k = `${nonce}|${current}`;
     const ctrl = new AbortController();
-    client.search(searchBody(ws, filtersFromQuery(current), { limit: pageSize }), ctrl.signal).then(
-      (data) => setLoaded({ key: k, data, people: data.people, nextCursor: data.nextCursor, error: null }),
+    const f = filtersFromQuery(current);
+    client.search(searchBody(ws, f, { limit: pageSize }), ctrl.signal).then(
+      (data) => {
+        setLoaded({ key: k, data, people: data.people, nextCursor: data.nextCursor, error: null });
+        if (!activeFilterCount(f)) setHasPeople(data.total > 0);
+      },
       (e) => {
         if (!ctrl.signal.aborted) setLoaded({ key: k, data: null, people: [], nextCursor: null, error: message(e) });
       },
@@ -154,6 +158,26 @@ export function PeopleSearch({ ws, slug, canEdit, client, lists, remaining, quer
   const searched = useMemo(() => filtersFromQuery(current), [current]);
   const data = loaded?.data ?? null;
   const people = loaded?.people ?? [];
+
+  // Whether the Directory has anyone at all: known from any unfiltered
+  // search, otherwise asked once a filtered search finds nobody, so an empty
+  // Directory says so instead of suggesting filters to remove.
+  const [hasPeople, setHasPeople] = useState<boolean | null>(null);
+  const filtered = activeFilterCount(searched) > 0;
+  const noneFound = !!data && !loading && people.length === 0;
+  const checkEmpty = noneFound && filtered && hasPeople !== true;
+  useEffect(() => {
+    if (!checkEmpty) return;
+    const ctrl = new AbortController();
+    client.search(searchBody(ws, {}, { limit: 1, facets: [] }), ctrl.signal).then(
+      (r) => setHasPeople(r.total > 0 || r.people.length > 0),
+      () => {
+        if (!ctrl.signal.aborted) setHasPeople(true);
+      },
+    );
+    return () => ctrl.abort();
+  }, [checkEmpty, client, ws]);
+  const directoryEmpty = hasPeople === false;
 
   const [more, setMore] = useState<{ key: string; error: string | null } | null>(null);
   const loadingMore = !!more && more.key === loaded?.key && !more.error;
@@ -463,16 +487,16 @@ export function PeopleSearch({ ws, slug, canEdit, client, lists, remaining, quer
                   {loaded.error}
                 </Banner>
               </div>
-            ) : !loaded || (loading && people.length === 0) ? (
+            ) : !loaded || (loading && people.length === 0) || (noneFound && filtered && hasPeople === null) ? (
               <ResultsSkeleton />
             ) : people.length === 0 && !loading ? (
               <EmptyState
                 kind="no-results"
                 icon={<IconSearch />}
-                title="No one matches this search"
-                body={activeFilterCount(searched) ? "Try removing one of these:" : "The Directory has no people yet. Staff add them in Admin › Directory."}
+                title={directoryEmpty || !filtered ? "The Directory has no people yet" : "No one matches this search"}
+                body={directoryEmpty || !filtered ? "Staff add them in Admin › Directory." : "Try removing one of these:"}
                 action={
-                  activeFilterCount(searched) ? (
+                  filtered && !directoryEmpty ? (
                     <>
                       {searched.keywords ? (
                         <Button type="button" variant="secondary" onClick={() => commit({ ...filters, keywords: undefined })}>
