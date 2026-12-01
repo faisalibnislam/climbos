@@ -32,6 +32,7 @@ import {
   type LocalProblem,
   type SignalKind,
 } from "@climbos/leads/models";
+import { fromBase64, qwenGroupLabel, toBase64, type Knn } from "@climbos/leads/topics";
 import type { ShellClient } from "../shell";
 
 // The local AI models in the Mac app (docs/mac-architecture-plan.md 2b).
@@ -375,6 +376,33 @@ export class LocalModelsService {
     const models = await this.models();
     if (!models.has.embed) return null;
     return this.slot(() => models.embed(texts));
+  };
+
+  /** e5 vectors for topic groups and look-alikes (switch "topic_groups"); null when off, paused or not installed. */
+  embedForCompanies = async (texts: string[]): Promise<number[][] | null> => {
+    if (!texts.length || !(await this.switches()).topic_groups || (await this.pausedBecause())) return null;
+    const models = await this.models();
+    if (!models.has.embed) return null;
+    return this.slot(() => models.embed(texts));
+  };
+
+  /** Each row's k nearest rows of int8 vectors, by the shell's exact search (src-tauri/src/models/knn.rs). */
+  knn = async (data: Int8Array, dims: number, k: number): Promise<Knn> => {
+    const r = await this.opts.shell.request<{ neighbours: string; scores: string; k: number }>(
+      "models.knn",
+      { vectors: toBase64(new Uint8Array(data.buffer, data.byteOffset, data.byteLength)), dims, k },
+      600_000,
+    );
+    // Copies, so the typed arrays start on aligned offsets.
+    return { k: r.k, idx: new Uint32Array(fromBase64(r.neighbours).slice().buffer), score: new Float32Array(fromBase64(r.scores).slice().buffer) };
+  };
+
+  /** Qwen's checked name for a topic group (switch "topic_labels"); null when off, paused or there's no language model. */
+  labelGroup = async (terms: string[], examples: string[]): Promise<string | null> => {
+    if (!(await this.switches()).topic_labels || (await this.pausedBecause())) return null;
+    const models = await this.models();
+    if (!models.has.llm) return null;
+    return this.slot(() => qwenGroupLabel(models, terms, examples));
   };
 
   /** Qwen's candidate problems for a company (switch "problems"); null when off, paused or not installed. */

@@ -99,3 +99,17 @@ export function lookalikePoints(score: number): number {
   if (score <= LOOKALIKE.weak) return 0;
   return Math.round(((score - LOOKALIKE.weak) / (LOOKALIKE.strong - LOOKALIKE.weak)) * LOOKALIKE.points);
 }
+
+/**
+ * The look-alike as the score queries load it (LOOKALIKE_SQL in the worker):
+ * SQL null means not worked out yet (leave the factor out), { none: true }
+ * means the company has too little text to compare, else the score.
+ */
+export function readLookalike(v: unknown): { score: number; nearest: string | null; seeds: number } | null | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const o = v as Record<string, unknown>;
+  if (o.none) return null;
+  const score = Number(o.score);
+  if (!Number.isFinite(score)) return undefined;
+  return { score, nearest: typeof o.nearest === "string" ? o.nearest : null, seeds: Number(o.seeds) || 0 };
+}

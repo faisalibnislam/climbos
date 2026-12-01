@@ -31,6 +31,8 @@ import {
   centre,
   centreBy,
   centroidOf,
+  describeGroups,
+  nearestGroup,
   centreMeans,
   checkGroupLabel,
   textLanguage,
@@ -273,6 +275,32 @@ async function main() {
   const whole = groupScores(companies, withText(all), v, tokens, best);
   report.groupsHeldOut = held.scores;
   report.groupsAll = whole.scores;
+  // Between rebuilds new companies join the nearest group within its radius: group the even half, place the odd half.
+  {
+    const evenRows = withText(even);
+    const ev = subset(v, evenRows);
+    const base = groupScores(companies, evenRows, v, tokens, best).res;
+    const majority = base.groups.map((g) => {
+      const counts = new Map<string, number>();
+      for (const m of g.members) counts.set(companies[evenRows[m]!]!.sector, (counts.get(companies[evenRows[m]!]!.sector) ?? 0) + 1);
+      return [...counts].sort((a, b) => b[1] - a[1])[0]![0];
+    });
+    const rows: Record<string, unknown>[] = [];
+    for (const th of [best.threshold! * 2, best.threshold! * 1.5, best.threshold!, best.threshold! * 0.75]) {
+      const shapes = describeGroups(ev.data, ev.dims, base.labels, base.groups.length, th).groups;
+      let placed = 0;
+      let right = 0;
+      const oddRows = withText(odd);
+      for (const r of oddRows) {
+        const near = nearestGroup(v.data.subarray(r * v.dims, (r + 1) * v.dims), shapes);
+        if (!near) continue;
+        placed++;
+        if (majority[near.group] === companies[r]!.sector) right++;
+      }
+      rows.push({ joinAt: Math.round(th * 1000) / 1000, placedPct: pct(placed, oddRows.length), sectorRightPct: pct(right, placed) });
+    }
+    report.assignNew = rows;
+  }
   report.groupExamples = whole.res.groups.map((g) => ({
     label: g.label,
     terms: g.terms,

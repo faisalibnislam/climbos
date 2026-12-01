@@ -32,6 +32,7 @@ import { searchFor } from "./search";
 import { enrichDepsFromEnv, knownWebsite, type EnrichEnvOptions } from "./tasks/enrich-company";
 import { intentWatchDepsFromEnv, type IntentWatchDeps } from "./tasks/intent-watch";
 import type { IntelDeps } from "./tasks/intel";
+import type { TopicsDeps } from "./tasks/topics";
 import { storageFiles } from "./tasks/directory";
 import { buildTaskList } from "./tasks/index";
 
@@ -50,6 +51,8 @@ export type BuildWorkerOptions = {
   classifyHeadlines?: IntentWatchDeps["classifyHeadlines"];
   /** The intelligence engine's local steps (e5 topics, Qwen problems), from the Mac's models. */
   intel?: Pick<IntelDeps, "embed" | "localProblems">;
+  /** Topic groups and look-alikes (stage 2c item 12): the Mac's e5, its neighbour search (models.knn) and Qwen's names. */
+  topics?: Omit<TopicsDeps, "db">;
   /** Overture queries on another DuckDB (the Mac app's Rust one); default this worker's own @duckdb/node-api. */
   overtureQuery?: (OvertureQuery & { close: () => void }) | null;
 };
@@ -164,6 +167,7 @@ const taskList = buildTaskList({
   watch: { render: render?.render ?? null },
   ...(options.classifyHeadlines ? { intentWatch: { ...intentWatchDepsFromEnv(), classifyHeadlines: options.classifyHeadlines } } : {}),
   ...(options.intel ? { intel: options.intel } : {}),
+  ...(options.topics ? { topics: options.topics } : {}),
 });
   return {
     taskList,

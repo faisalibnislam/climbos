@@ -21,6 +21,13 @@ export const TOPIC_DEFAULTS = {
   method: "average" as "average" | "hdbscan",
   /** Average linkage: groups join while their companies' average similarity is at least this. */
   threshold: 0.1,
+  /**
+   * Between rebuilds a new company joins a group when its average similarity
+   * to the members reaches this. Stricter than the build threshold: on the
+   * held-out half, 0.15 placed 32% of new companies with 69% in the right
+   * sector, 0.10 placed 64% at 59%; the rest wait for the next rebuild.
+   */
+  joinThreshold: 0.15,
   /** Neighbours kept per company (the graph the clustering works on). */
   k: 15,
   minSamples: 3,
@@ -29,8 +36,6 @@ export const TOPIC_DEFAULTS = {
   selection: "leaf" as HdbscanOptions["selection"],
   /** Members that only just belong (HDBSCAN's membership strength below this) stay ungrouped. */
   minStrength: 0.2,
-  /** A new company joins its nearest group only within that group's radius (the 10th percentile of its members' similarity). */
-  radiusPercentile: 0.1,
   /** Full rebuild when the newest is older than this, or the companies grew by more than this share since. */
   rebuildDays: 7,
   rebuildGrowth: 0.2,
@@ -55,7 +60,11 @@ export type TopicGroup = {
   label: string;
   /** Unit mean of the members' vectors, int8. */
   centroid: Int8Array;
-  /** The similarity to the centroid that 90% of members reach: a new company within it may join. */
+  /**
+   * The similarity to the centroid a new company needs to join: where its
+   * average similarity to the members reaches the linkage threshold (the rule
+   * the group was built by), i.e. threshold / the length of the members' mean.
+   */
   radius: number;
   /** Members, most typical first (similarity to the centroid). */
   typical: number[];
@@ -69,9 +78,10 @@ export type GroupingResult = {
   fit: Float32Array;
 };
 
-export type GroupingOptions = Partial<HdbscanOptions> & { radiusPercentile?: number; method?: "average" | "hdbscan"; threshold?: number };
+export type GroupingOptions = Partial<HdbscanOptions> & { method?: "average" | "hdbscan"; threshold?: number };
 
-export function groupCompanies(data: Int8Array, dims: number, knn: Knn, tokens: readonly (readonly string[])[], opts: GroupingOptions = {}): GroupingResult {
+/** Cluster labels (biggest group 0, -1 ungrouped) for rows of int8 vectors and their kNN graph. */
+export function clusterVectors(data: Int8Array, dims: number, knn: Knn, opts: GroupingOptions = {}): { labels: Int32Array; clusters: number } {
   const n = Math.floor(data.length / dims);
   const minClusterSize = opts.minClusterSize ?? minClusterSizeFor(n);
   const res =
@@ -83,26 +93,42 @@ export function groupCompanies(data: Int8Array, dims: number, knn: Knn, tokens: 
           selection: opts.selection ?? TOPIC_DEFAULTS.selection,
           minStrength: opts.minStrength ?? TOPIC_DEFAULTS.minStrength,
         });
-  const members: number[][] = Array.from({ length: res.clusters }, () => []);
-  for (let i = 0; i < n; i++) if (res.labels[i]! >= 0) members[res.labels[i]!]!.push(i);
-  const terms = groupTerms(tokens, members);
-  const fit = new Float32Array(n);
-  const groups: TopicGroup[] = members.map((rows, g) => {
-    const centroid = centroidOf(data, dims, rows);
-    const sims = rows.map((r) => cosI8(data, r * dims, centroid, 0, dims));
-    rows.forEach((r, i) => (fit[r] = sims[i]!));
-    const sorted = [...sims].sort((a, b) => a - b);
-    const radius = sorted[Math.floor((opts.radiusPercentile ?? TOPIC_DEFAULTS.radiusPercentile) * (sorted.length - 1))] ?? 1;
-    const typical = rows.map((r, i) => [r, sims[i]!] as const).sort((a, b) => b[1] - a[1]).map(([r]) => r);
-    return { members: rows, terms: terms[g]!, label: labelFromTerms(terms[g]!), centroid, radius: Math.round(radius * 1000) / 1000, typical };
-  });
-  // Biggest first: group 0 is the largest.
-  const order = groups.map((_, i) => i).sort((a, b) => groups[b]!.members.length - groups[a]!.members.length);
-  const remap = new Int32Array(groups.length);
+  const sizes = new Int32Array(res.clusters);
+  for (let i = 0; i < n; i++) if (res.labels[i]! >= 0) sizes[res.labels[i]!]!++;
+  const order = Array.from(sizes.keys()).sort((a, b) => sizes[b]! - sizes[a]! || a - b);
+  const remap = new Int32Array(res.clusters);
   order.forEach((g, i) => (remap[g] = i));
   const labels = new Int32Array(n).fill(-1);
   for (let i = 0; i < n; i++) if (res.labels[i]! >= 0) labels[i] = remap[res.labels[i]!]!;
-  return { groups: order.map((g) => groups[g]!), labels, fit };
+  return { labels, clusters: res.clusters };
+}
+
+export type GroupShape = Omit<TopicGroup, "terms" | "label">;
+
+/** Each group's members, centroid, radius and most typical members; and each row's similarity to its centroid. */
+export function describeGroups(data: Int8Array, dims: number, labels: Int32Array, clusters: number, threshold = TOPIC_DEFAULTS.joinThreshold): { groups: GroupShape[]; fit: Float32Array } {
+  const n = labels.length;
+  const members: number[][] = Array.from({ length: clusters }, () => []);
+  for (let i = 0; i < n; i++) if (labels[i]! >= 0) members[labels[i]!]!.push(i);
+  const fit = new Float32Array(n);
+  const groups = members.map((rows) => {
+    const centroid = centroidOf(data, dims, rows);
+    const sims = rows.map((r) => cosI8(data, r * dims, centroid, 0, dims));
+    rows.forEach((r, i) => (fit[r] = sims[i]!));
+    // Mean cosine to the members = cosine to the centroid x the length of the members' mean vector.
+    const meanLength = sims.reduce((s, x) => s + x, 0) / Math.max(1, rows.length);
+    const radius = Math.min(1, threshold / Math.max(1e-6, meanLength));
+    const typical = rows.map((r, i) => [r, sims[i]!] as const).sort((a, b) => b[1] - a[1]).map(([r]) => r);
+    return { members: rows, centroid, radius: Math.round(radius * 1000) / 1000, typical };
+  });
+  return { groups, fit };
+}
+
+export function groupCompanies(data: Int8Array, dims: number, knn: Knn, tokens: readonly (readonly string[])[], opts: GroupingOptions = {}): GroupingResult {
+  const { labels, clusters } = clusterVectors(data, dims, knn, opts);
+  const { groups, fit } = describeGroups(data, dims, labels, clusters);
+  const terms = groupTerms(tokens, groups.map((g) => g.members));
+  return { groups: groups.map((g, i) => ({ ...g, terms: terms[i]!, label: labelFromTerms(terms[i]!) })), labels, fit };
 }
 
 export function centroidOf(data: Int8Array, dims: number, rows: readonly number[]): Int8Array {
@@ -115,52 +141,69 @@ export function centroidOf(data: Int8Array, dims: number, rows: readonly number[
 }
 
 /**
- * Class-based TF-IDF: a word scores by how many of the group's companies use
- * it, times log(1 + average group size in words / how often it's used
- * overall). Words used by one company only don't count; word pairs ("law
- * firm", "real estate") compete with single words, and a chosen pair hides
- * its own words.
+ * Class-based TF-IDF, counted one company at a time (a big workspace's words
+ * never all sit in memory): a word scores by how many of the group's
+ * companies use it, times log(1 + average group size in words / how often
+ * it's used overall). Words used by one company only don't count; word pairs
+ * ("law firm", "real estate") compete with single words, and a chosen pair
+ * hides its own words.
  */
+export class TermCounter {
+  private perGroup: Map<string, number>[];
+  private overall = new Map<string, number>();
+  private words = 0;
+  private sizes: Int32Array;
+  constructor(readonly groups: number) {
+    this.perGroup = Array.from({ length: groups }, () => new Map());
+    this.sizes = new Int32Array(groups);
+  }
+  add(group: number, tokens: readonly string[]) {
+    if (group < 0 || group >= this.groups) return;
+    const seen = new Set<string>();
+    for (let i = 0; i < tokens.length; i++) {
+      seen.add(tokens[i]!);
+      if (i + 1 < tokens.length && tokens[i] !== tokens[i + 1]) seen.add(`${tokens[i]} ${tokens[i + 1]}`);
+    }
+    this.words += seen.size;
+    this.sizes[group]!++;
+    const m = this.perGroup[group]!;
+    for (const w of seen) {
+      m.set(w, (m.get(w) ?? 0) + 1);
+      this.overall.set(w, (this.overall.get(w) ?? 0) + 1);
+    }
+    // Bound memory: past 50,000 words a group drops the ones only one company used (they can't be terms yet).
+    if (m.size > 50_000) for (const [w, c] of m) if (c < 2) m.delete(w);
+  }
+  terms(top = 8): string[][] {
+    const avg = this.groups ? this.words / this.groups : 1;
+    const companies = this.sizes.reduce((n, x) => n + x, 0);
+    return this.perGroup.map((counts, g) => {
+      const size = this.sizes[g]! || 1;
+      const need = Math.max(2, Math.ceil(size * 0.15));
+      const scored = [...counts]
+        // Used by enough of the group, and clearly more often than across all groups ("Leeds" in every group says nothing).
+        .filter(([w, c]) => c >= need && c / size >= 1.5 * (this.overall.get(w)! / companies))
+        .map(([w, c]) => ({ w, s: (c / size) * Math.log(1 + avg / this.overall.get(w)!) * (w.includes(" ") ? 1.15 : 1) }))
+        .sort((a, b) => b.s - a.s || a.w.localeCompare(b.w));
+      const out: string[] = [];
+      const used = new Set<string>();
+      for (const { w } of scored) {
+        if (out.length >= top) break;
+        const parts = w.split(" ");
+        // One word per stem, and a pair's words don't repeat on their own.
+        if (parts.some((p) => used.has(stemOf(p)))) continue;
+        out.push(w);
+        for (const p of parts) used.add(stemOf(p));
+      }
+      return out;
+    });
+  }
+}
+
 export function groupTerms(tokens: readonly (readonly string[])[], groups: readonly (readonly number[])[], top = 8): string[][] {
-  const perGroup: Map<string, number>[] = groups.map(() => new Map());
-  const overall = new Map<string, number>();
-  let words = 0;
-  groups.forEach((rows, g) => {
-    for (const r of rows) {
-      const seen = new Set<string>();
-      const t = tokens[r] ?? [];
-      for (let i = 0; i < t.length; i++) {
-        seen.add(t[i]!);
-        if (i + 1 < t.length && t[i] !== t[i + 1]) seen.add(`${t[i]} ${t[i + 1]}`);
-      }
-      words += seen.size;
-      for (const w of seen) {
-        perGroup[g]!.set(w, (perGroup[g]!.get(w) ?? 0) + 1);
-        overall.set(w, (overall.get(w) ?? 0) + 1);
-      }
-    }
-  });
-  const avg = groups.length ? words / groups.length : 1;
-  const companies = groups.reduce((n, rows) => n + rows.length, 0);
-  return groups.map((rows, g) => {
-    const need = Math.max(2, Math.ceil(rows.length * 0.15));
-    const scored = [...perGroup[g]!]
-      // Used by enough of the group, and clearly more often than across all groups ("Leeds" in every group says nothing).
-      .filter(([w, c]) => c >= need && c / rows.length >= 1.5 * (overall.get(w)! / companies))
-      .map(([w, c]) => ({ w, s: (c / rows.length) * Math.log(1 + avg / overall.get(w)!) * (w.includes(" ") ? 1.15 : 1) }))
-      .sort((a, b) => b.s - a.s || a.w.localeCompare(b.w));
-    const out: string[] = [];
-    const used = new Set<string>();
-    for (const { w } of scored) {
-      if (out.length >= top) break;
-      const parts = w.split(" ");
-      // One word per stem, and a pair's words don't repeat on their own.
-      if (parts.some((p) => used.has(stemOf(p)))) continue;
-      out.push(w);
-      for (const p of parts) used.add(stemOf(p));
-    }
-    return out;
-  });
+  const counter = new TermCounter(groups.length);
+  groups.forEach((rows, g) => rows.forEach((r) => counter.add(g, tokens[r] ?? [])));
+  return counter.terms(top);
 }
 
 /** "Dental, implants, orthodontics" from the first three terms. */

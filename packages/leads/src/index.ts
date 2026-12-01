@@ -129,7 +129,7 @@ export {
 } from "./bettercontact";
 export { runWaterfall, findPersonEmail, type StepLog, type WaterfallStep, type EmailFinding, type PersonEmailInput, type PersonEmailDeps } from "./waterfall";
 export { enrichCompanyPeople, enrichCompanyWithoutWebsite, matchEmailToPerson, type CompanyEnrichment, type EnrichCompanyDeps, type FoundPerson } from "./people";
-export { scoreLead, profileFromBusiness, scoreProfileFrom, scoreStoredCompany, SCORE_WEIGHTS, SCORE_BONUS, type ScoreFactor, type ScoreInput, type ScoreProfile, type LeadScore, type ScoreReason, type StoredCompany } from "./score";
+export { scoreLead, profileFromBusiness, scoreProfileFrom, scoreStoredCompany, SCORE_WEIGHTS, SCORE_BONUS, type ScoreFactor, type ScoreInput, type ScoreProfile, type LeadScore, type ScoreReason, type StoredCompany, type LookalikeInput } from "./score";
 export {
   parseCsv,
   toCsv,

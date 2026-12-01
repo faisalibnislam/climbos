@@ -31,6 +31,7 @@ import { makeWatchSignals, type WatchDeps } from "./watch-signals";
 import { intentWatchDepsFromEnv, makeIntentWatch, type IntentWatchDeps } from "./intent-watch";
 import { makeIntentDaily, makeIntentEngagement, type IntentDailyDeps } from "./intent-daily";
 import { makeIntelDailyStep, makeIntelRefresh, type IntelDeps } from "./intel";
+import { makeTopicRebuild, makeTopicRefresh, type TopicsDeps } from "./topics";
 import { makeTenderWatch, type TenderWatchDeps } from "./tender-watch";
 import { makeMentionWatch, type MentionWatchDeps } from "./mention-watch";
 import { alertDigestDepsFromEnv, makeAlertDigest, makeIntelAlerts, type AlertDigestDeps } from "./alerts";
@@ -79,6 +80,8 @@ export type TaskDeps = {
   alertDigest?: Omit<AlertDigestDeps, "db">;
   /** DataForSEO estimates for the Digital presence tab (off without the admin's key). */
   digitalEstimates?: Omit<DigitalEstimatesDeps, "db">;
+  /** Topic groups and look-alikes: the Mac's e5, its neighbour search and Qwen names (nothing elsewhere). */
+  topics?: Omit<TopicsDeps, "db">;
 };
 
 type Handler = (payload: unknown, ctx: JobContext) => Promise<void>;
@@ -118,6 +121,8 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
     intel_alerts: makeIntelAlerts({ db }),
     alert_digest: makeAlertDigest({ db, ...(deps.alertDigest ?? deps.notificationEmails ?? alertDigestDepsFromEnv()) }),
     digital_estimates: makeDigitalEstimates({ db, ...deps.digitalEstimates }),
+    topic_refresh: makeTopicRefresh({ db, ...deps.topics }),
+    topic_rebuild: makeTopicRebuild({ db, ...deps.topics }),
     intent_daily: makeIntentDaily({
       db,
       ...deps.intentDaily,

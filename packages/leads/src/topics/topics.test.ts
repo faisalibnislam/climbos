@@ -167,7 +167,9 @@ describe("groups", () => {
     const dental = res.groups.find((g) => g.members.includes(0))!;
     expect(dental.terms.slice(0, 4).join(" ")).toMatch(/dental/);
     expect(dental.terms).not.toContain("leeds");
-    expect(dental.radius).toBeGreaterThan(0.5);
+    // The cosine to the centroid at which the average similarity to the members reaches the join threshold.
+    expect(dental.radius).toBeGreaterThan(0.15);
+    expect(dental.radius).toBeLessThan(0.3);
     expect(nearestGroup(data.subarray(0, 64), res.groups)?.group).toBe(res.groups.indexOf(dental));
     expect(nearestGroup(quantize(unit(Array.from({ length: 64 }, (_, i) => (i % 2 ? 1 : -1)))), res.groups)).toBeNull();
   });

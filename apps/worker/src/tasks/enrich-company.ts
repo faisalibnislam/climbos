@@ -77,6 +77,8 @@ import { addProviderSpend, loadHunterKey, loadSecUserAgent, providerSpend, setti
 import { SourceError, hunterClient, hunterFindEmail, hunterFits, type SourceClient } from "@climbos/leads/intel-sources";
 import { DEFAULT_WEB_SEARCH_MONTHLY_CAP, searchFor, searchesLeft } from "../search";
 import { PermanentError, runRequest, type JobContext, type ProgressUpdate } from "./context";
+import { LOOKALIKE_SQL } from "./rescore";
+import { readLookalike } from "@climbos/leads/topics";
 import { insertSignals, loadIntentContext, markChecked } from "../intent";
 import { loadSourceFlags, loadSourceStates, workerSourceCache } from "../sources";
 import { loadSiteMetricFlags, saveCompanyRank } from "../site-metrics";
@@ -453,8 +455,8 @@ export async function loadPaidBudget(q: Queryable, workspaceId: string, paidCost
 }
 
 async function scoreProfile(q: Queryable, workspaceId: string): Promise<ScoreProfile> {
-  const { rows } = await q.query<{ target_categories: string[]; target_locations: string[]; target_tech: string[]; min_people: number | null; max_people: number | null }>(
-    "select target_categories, target_locations, target_tech, min_people, max_people from public.lead_settings where workspace_id = $1",
+  const { rows } = await q.query<{ target_categories: string[]; target_locations: string[]; target_tech: string[]; min_people: number | null; max_people: number | null; lookalike_on: boolean }>(
+    "select target_categories, target_locations, target_tech, min_people, max_people, lookalike_on from public.lead_settings where workspace_id = $1",
     [workspaceId],
   );
   const s = rows[0];
@@ -464,9 +466,9 @@ async function scoreProfile(q: Queryable, workspaceId: string): Promise<ScorePro
   };
   if (!s || (!s.target_categories.length && !s.target_locations.length && !s.target_tech.length)) {
     const p = await fromBusiness();
-    return { ...p, minPeople: s?.min_people ?? null, maxPeople: s?.max_people ?? null };
+    return { ...p, minPeople: s?.min_people ?? null, maxPeople: s?.max_people ?? null, lookalike: !!s?.lookalike_on };
   }
-  return { categories: s.target_categories, locations: s.target_locations, tech: s.target_tech, minPeople: s.min_people, maxPeople: s.max_people };
+  return { categories: s.target_categories, locations: s.target_locations, tech: s.target_tech, minPeople: s.min_people, maxPeople: s.max_people, lookalike: !!s.lookalike_on };
 }
 
 const JSON_COLUMNS = new Set(["tech", "socials", "enrichment", "email_pattern", "score_reasons", "email_check", "source", "hiring", "facts"]);
@@ -574,11 +576,14 @@ export async function enrichOneCompany(
   const loaded = await deps.db.asService(async (q) => {
     const company = (
       await q.query<CompanyRow>(
-        "select id, name, website, domain, email, phone, address, city, postcode, country, category, enrichment, hiring, facts, source from public.companies where id = $1 and workspace_id = $2",
+        `select c.id, c.name, c.website, c.domain, c.email, c.phone, c.address, c.city, c.postcode, c.country, c.category, c.enrichment, c.hiring, c.facts, c.source, ${LOOKALIKE_SQL}
+         from public.companies c where c.id = $1 and c.workspace_id = $2`,
         [companyId, ws],
       )
     ).rows[0];
     if (!company) return null;
+    company.lookalike = readLookalike((company as { lookalike_row?: unknown }).lookalike_row);
+    delete (company as { lookalike_row?: unknown }).lookalike_row;
     const contacts = (await q.query<ExistingContact>("select id, full_name, email, email_status, linkedin_url, enrichment from public.contacts where company_id = $1 and workspace_id = $2", [companyId, ws])).rows;
     const profile = await scoreProfile(q, ws);
     const run = (

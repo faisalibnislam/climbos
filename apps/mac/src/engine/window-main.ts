@@ -11,6 +11,7 @@ import { createLog } from "../../../worker/src/log";
 import { loadReacherConfig } from "../../../worker/src/platform-keys";
 import { searchFor } from "../../../worker/src/search";
 import { buildWorker } from "../../../worker/src/setup";
+import { topicsRpc } from "./topics-rpc";
 import { reacherVerify } from "@climbos/leads";
 import { openLocalData, type LocalData } from "./data";
 import { openLocalDirectory, type LocalDirectory } from "./directory";
@@ -345,7 +346,7 @@ async function start(): Promise<void> {
     },
     log: { info: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`), warn: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`) },
   });
-  const overrides = new Map([...directory.rpc, ...data.rpc]);
+  const overrides = new Map([...directory.rpc, ...data.rpc, ...topicsRpc(pg!)]);
   schemaCache.current = await loadSchema(pg.db);
 
   server = await startLocalServer({

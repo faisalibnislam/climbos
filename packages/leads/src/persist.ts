@@ -7,9 +7,10 @@
 // 'none'. Nothing here ever raises consent.
 
 import { mergeFacts, type CompanyFacts } from "./facts";
+import { siteTopicText } from "./topics/site-text";
 import { hiringSignal, type HiringSummary, type SignalDraft } from "./hiring";
 import type { CompanyEnrichment } from "./people";
-import { scoreLead, type LeadScore, type ScoreProfile } from "./score";
+import { scoreLead, type LeadScore, type LookalikeInput, type ScoreProfile } from "./score";
 import { toDbStatus } from "./verify";
 import type { EmailFinding, StepLog } from "./waterfall";
 
@@ -29,6 +30,8 @@ export type ExistingCompany = {
   hiring?: HiringSummary | null;
   /** Facts from open registries so far (companies.facts). */
   facts?: CompanyFacts | null;
+  /** company_topics' look-alike score, for the optional "similar to your customers" factor (undefined: not loaded). */
+  lookalike?: LookalikeInput;
 };
 
 export type ExistingContact = {
@@ -185,6 +188,9 @@ export function planEnrichmentWrite(input: {
       patch.category = top.name;
       enrichment.category = { source: "e5", at, cost_credits: 0, confidence: top.score };
     }
+    // The site's own words (title, description, about text) for topic groups and look-alikes, read later without the site.
+    const siteText = siteTopicText(facts);
+    if (siteText) enrichment.site_text = { ...free(), value: siteText };
     if (facts.model?.summary) enrichment.summary = { source: facts.model.summarySource ?? "qwen", at, cost_credits: 0, value: facts.model.summary };
     if (!company.email && outcome.companyEmail && outcome.companyEmail.check.status !== "invalid") {
       patch.email = outcome.companyEmail.address;
@@ -342,6 +348,7 @@ export function planEnrichmentWrite(input: {
       employees: registryFacts?.employees?.count ?? null,
       employeesSource: registryFacts?.employees?.source ?? null,
       hiring: outcome.hiring !== undefined ? outcome.hiring : (company.hiring ?? null),
+      ...(company.lookalike !== undefined ? { lookalike: company.lookalike } : {}),
     },
     input.profile,
   );

@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-01T12:18:23.453Z",
+  "at": "2026-12-01T12:33:19.777Z",
   "companies": 201,
   "languages": {
     "en": 168,
@@ -385,6 +385,28 @@
     "sectorPairPrecision": 72.5,
     "sectorPairRecall": 19.5
   },
+  "assignNew": [
+    {
+      "joinAt": 0.2,
+      "placedPct": 10,
+      "sectorRightPct": 80
+    },
+    {
+      "joinAt": 0.15,
+      "placedPct": 32,
+      "sectorRightPct": 68.8
+    },
+    {
+      "joinAt": 0.1,
+      "placedPct": 64,
+      "sectorRightPct": 59.4
+    },
+    {
+      "joinAt": 0.075,
+      "placedPct": 82,
+      "sectorRightPct": 56.1
+    }
+  ],
   "groupExamples": [
     {
       "label": "Agents, build, teams",
@@ -399,7 +421,7 @@
         "enterprises"
       ],
       "size": 21,
-      "radius": 0.345,
+      "radius": 0.343,
       "industries": [
         "Marketing Services",
         "Staffing and Recruiting",
@@ -427,7 +449,7 @@
         "visit"
       ],
       "size": 16,
-      "radius": 0.31,
+      "radius": 0.313,
       "industries": [
         "Non-profit Organizations",
         "Dentists",
@@ -455,7 +477,7 @@
         "full-service"
       ],
       "size": 13,
-      "radius": 0.463,
+      "radius": 0.296,
       "industries": [
         "Law Practice"
       ],
@@ -478,7 +500,7 @@
         "desde"
       ],
       "size": 11,
-      "radius": 0.427,
+      "radius": 0.283,
       "industries": [
         "Wineries",
         "Ground Passenger Transportation",
@@ -505,7 +527,7 @@
         "sale"
       ],
       "size": 10,
-      "radius": 0.356,
+      "radius": 0.311,
       "industries": [
         "Real Estate",
         "Non-profit Organizations",
@@ -530,7 +552,7 @@
         "københavn"
       ],
       "size": 9,
-      "radius": 0.395,
+      "radius": 0.275,
       "industries": [
         "IT Services and IT Consulting",
         "Design Services",
@@ -557,7 +579,7 @@
         "real"
       ],
       "size": 9,
-      "radius": 0.436,
+      "radius": 0.298,
       "industries": [
         "IT Services and IT Consulting",
         "Software Development",
@@ -582,7 +604,7 @@
         "early-stage"
       ],
       "size": 9,
-      "radius": 0.406,
+      "radius": 0.297,
       "industries": [
         "Venture Capital and Private Equity Principals"
       ],
@@ -605,7 +627,7 @@
         "education girls"
       ],
       "size": 8,
-      "radius": 0.459,
+      "radius": 0.285,
       "industries": [
         "Architecture and Planning",
         "Higher Education",
@@ -631,7 +653,7 @@
         "annual"
       ],
       "size": 8,
-      "radius": 0.495,
+      "radius": 0.282,
       "industries": [
         "Food and Beverage Manufacturing",
         "Retail Furniture and Home Furnishings",
@@ -659,7 +681,7 @@
         "across"
       ],
       "size": 7,
-      "radius": 0.46,
+      "radius": 0.272,
       "industries": [
         "Design Services",
         "Marketing Services",
@@ -684,7 +706,7 @@
         "audit"
       ],
       "size": 6,
-      "radius": 0.552,
+      "radius": 0.254,
       "industries": [
         "Accounting"
       ],
@@ -704,7 +726,7 @@
         "expertise"
       ],
       "size": 5,
-      "radius": 0.476,
+      "radius": 0.258,
       "industries": [
         "Law Practice",
         "Public Relations and Communications Services",
@@ -730,7 +752,7 @@
         "execution"
       ],
       "size": 5,
-      "radius": 0.516,
+      "radius": 0.26,
       "industries": [
         "Business Consulting and Services",
         "Environmental Services"
@@ -754,7 +776,7 @@
         "officer"
       ],
       "size": 5,
-      "radius": 0.492,
+      "radius": 0.253,
       "industries": [
         "Banking",
         "Oil and Gas",
@@ -778,7 +800,7 @@
         "experience"
       ],
       "size": 4,
-      "radius": 0.569,
+      "radius": 0.244,
       "industries": [
         "Furniture and Home Furnishings Manufacturing",
         "Architecture and Planning"
@@ -802,7 +824,7 @@
         "next"
       ],
       "size": 4,
-      "radius": 0.553,
+      "radius": 0.25,
       "industries": [
         "Venture Capital and Private Equity Principals",
         "Software Development",
@@ -827,7 +849,7 @@
         "employees"
       ],
       "size": 4,
-      "radius": 0.561,
+      "radius": 0.25,
       "industries": [
         "Transportation, Logistics, Supply Chain and Storage",
         "Motor Vehicle Manufacturing"
@@ -851,7 +873,7 @@
         "happy"
       ],
       "size": 4,
-      "radius": 0.604,
+      "radius": 0.233,
       "industries": [
         "Specialty Trade Contractors"
       ],
@@ -867,7 +889,7 @@
         "impact"
       ],
       "size": 4,
-      "radius": 0.539,
+      "radius": 0.254,
       "industries": [
         "Marketing Services",
         "Software Development",
@@ -884,7 +906,7 @@
       "label": "Unnamed group",
       "terms": [],
       "size": 3,
-      "radius": 0.653,
+      "radius": 0.222,
       "industries": [
         "Venture Capital and Private Equity Principals",
         "Industrial Machinery Manufacturing",
@@ -906,7 +928,7 @@
         "lives"
       ],
       "size": 3,
-      "radius": 0.624,
+      "radius": 0.225,
       "industries": [
         "Non-profit Organizations",
         "Hospitality"
@@ -925,7 +947,7 @@
         "marketing"
       ],
       "size": 3,
-      "radius": 0.622,
+      "radius": 0.214,
       "industries": [
         "Software Development"
       ],
@@ -948,7 +970,7 @@
         "high"
       ],
       "size": 3,
-      "radius": 0.644,
+      "radius": 0.221,
       "industries": [
         "Financial Services",
         "Investment Management"
@@ -963,7 +985,7 @@
       "label": "Unnamed group",
       "terms": [],
       "size": 3,
-      "radius": 0.647,
+      "radius": 0.224,
       "industries": [
         "Real Estate",
         "Online and Mail Order Retail",
@@ -985,7 +1007,7 @@
         "platform"
       ],
       "size": 3,
-      "radius": 0.657,
+      "radius": 0.22,
       "industries": [
         "Software Development"
       ],
@@ -1005,7 +1027,7 @@
         "award-winning"
       ],
       "size": 3,
-      "radius": 0.635,
+      "radius": 0.225,
       "industries": [
         "Restaurants",
         "Events Services"
@@ -1022,7 +1044,7 @@
         "design"
       ],
       "size": 3,
-      "radius": 0.618,
+      "radius": 0.23,
       "industries": [
         "Architecture and Planning",
         "Design Services"
@@ -1040,7 +1062,7 @@
         "design"
       ],
       "size": 3,
-      "radius": 0.64,
+      "radius": 0.226,
       "industries": [
         "Education",
         "Data Infrastructure and Analytics",
@@ -1166,8 +1188,8 @@
       "strong": 0.21
     },
     "inUse": {
-      "weak": 0.84,
-      "strong": 0.9
+      "weak": 0.15,
+      "strong": 0.21
     },
     "heldOut": {
       "sameIndustryMeanPoints": 5.9,
@@ -1178,14 +1200,14 @@
     "rankingPrecision": 59.2
   },
   "ms": {
-    "textsAndIndustries": 13143,
+    "textsAndIndustries": 11035,
     "embed": {
-      "site, name kept": 3320,
-      "site, name kept, centred": 3164,
-      "site, name kept, centred by language": 2814,
-      "site, name out, centred by language": 2676,
-      "site+industries, centred by language": 2838,
-      "site, passage prefix": 2678
+      "site, name kept": 3498,
+      "site, name kept, centred": 3141,
+      "site, name kept, centred by language": 3224,
+      "site, name out, centred by language": 3096,
+      "site+industries, centred by language": 3030,
+      "site, passage prefix": 2620
     }
   }
 }
