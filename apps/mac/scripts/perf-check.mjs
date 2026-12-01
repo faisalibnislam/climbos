@@ -127,6 +127,25 @@ export function footprints(pids) {
 
 const webkitNow = () => new Set([...processes()].filter(([, p]) => WEBKIT.test(p.command)).map(([pid]) => pid));
 
+/**
+ * The WebKit processes working for one app (`hostPid`, the shell): launchd runs them, not the app, so they aren't in
+ * its process tree, but launchd lists them under the app's own pid domain (`launchctl print pid/<host>`, lines like
+ * `  33743  -  com.apple.WebKit.WebContent.<uuid>`). Other apps' WebKit processes are never counted. Null when
+ * launchctl can't say (then the caller falls back to "started after launch").
+ */
+export function webkitOf(hostPid) {
+  const r = spawnSync("launchctl", ["print", `pid/${hostPid}`], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+  if (r.status !== 0 || !r.stdout) return null;
+  return webkitPidsIn(r.stdout);
+}
+
+/** The pids of running WebKit services in `launchctl print pid/…` output (0 = not running). */
+export function webkitPidsIn(text) {
+  const pids = new Set();
+  for (const m of text.matchAll(/^\s+(\d+)\s+\S+\s+com\.apple\.WebKit\.(WebContent|GPU|Networking)\b/gm)) if (Number(m[1]) > 0) pids.add(Number(m[1]));
+  return pids;
+}
+
 /** Readings over a few seconds, the median of each part (RSS jumps around while the garbage collector runs). */
 async function settle(rootPid, webkitPids, n = 5, gap = 1000) {
   const rs = [];
@@ -457,8 +476,9 @@ async function runApp(opts, data) {
     if (m) loads.push({ ms: Number(m[1]), url: m[2], at: Date.now() - t0 });
     if (/local server at|interface on climbos:/.test(line) && result.launch.engineServer === undefined) result.launch.engineServer = Date.now() - t0;
   });
-  // WebKit processes that started after launch are this app's (WebKit runs them under launchd, not the app).
-  const webkitPids = () => [...webkitNow()].filter((p) => !before.has(p));
+  // This app's WebKit processes, from launchd's list for the shell (other apps' never count); if launchctl can't say,
+  // the WebKit processes that started after launch, as before.
+  const webkitPids = () => [...(webkitOf(child.pid) ?? new Set([...webkitNow()].filter((p) => !before.has(p))))];
   try {
     const first = await waitFor("the first window", () => loads.find((l) => !isInterface(l.url)), 60_000, () => log);
     result.launch.firstWindow = first.ms;

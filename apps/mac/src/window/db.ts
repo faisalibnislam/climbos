@@ -15,7 +15,7 @@ import { shell } from "./shell";
 // `<data>/pg-backups/before-window-<time>` first (with progress), and records
 // that in window-runtime.json.
 
-export type WindowDb = { pg: LocalPg; backend: ShellFilesBackend | null; adoptedFrom: string | null };
+export type WindowDb = { pg: LocalPg; backend: ShellFilesBackend | null; adoptedFrom: string | null; fsStats: () => ShellDirectFS["stats"] | null };
 
 type RuntimeFile = { adoptedAt?: string; backup?: string };
 
@@ -73,5 +73,5 @@ export async function openWindowDb(setLaunch: (p: LaunchProgress) => void, pgFs:
       created_at timestamptz not null default now(), attempts int not null default 0, rejected_reason text
     );
   `);
-  return { pg, backend, adoptedFrom };
+  return { pg, backend, adoptedFrom, fsStats: () => (fs instanceof ShellDirectFS ? fs.stats : null) };
 }
