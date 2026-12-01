@@ -10,6 +10,14 @@
 //! releases it when the process ends, crashes included, so a stale file never
 //! blocks a launch. The file records who holds it, for the message the second
 //! copy shows.
+//!
+//! The lock is a `flock`, which belongs to the open file, and a process the
+//! shell starts gets a copy of every open file until it runs its program (the
+//! copy then closes, as the file is close-on-exec). Closing our descriptor
+//! while another thread is starting a process would leave the lock with that
+//! copy for a moment, so `DataLock` unlocks explicitly when dropped: that
+//! releases it for every copy at once. (Found by a test that failed about one
+//! run in ten while another test started `pmset`.)
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -19,7 +27,17 @@ use std::sync::OnceLock;
 pub const LOCK_FILE: &str = "climbos.lock";
 
 /// The lock, held until the process exits.
-static HELD: OnceLock<File> = OnceLock::new();
+static HELD: OnceLock<DataLock> = OnceLock::new();
+
+/// A held data folder lock; dropping it unlocks (see the module notes).
+#[derive(Debug)]
+pub struct DataLock(File);
+
+impl Drop for DataLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
 
 /// Who has the folder open, as the holder wrote it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,7 +55,7 @@ pub enum LockError {
 }
 
 /// Locks `dir` for this process. Errors with `Held` when another process has it.
-pub fn try_lock(dir: &Path) -> Result<File, LockError> {
+pub fn try_lock(dir: &Path) -> Result<DataLock, LockError> {
     std::fs::create_dir_all(dir).map_err(|e| LockError::Io(format!("{}: {e}", dir.display())))?;
     let path = dir.join(LOCK_FILE);
     let mut file = OpenOptions::new()
@@ -61,7 +79,7 @@ pub fn try_lock(dir: &Path) -> Result<File, LockError> {
     let _ = file.seek(SeekFrom::Start(0));
     let _ = file.write_all(me.as_bytes());
     let _ = file.flush();
-    Ok(file)
+    Ok(DataLock(file))
 }
 
 /// Locks `dir` and keeps the lock for the rest of the process.
@@ -103,6 +121,7 @@ mod tests {
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
+        // Per test and per process; a leftover from an earlier run with the same pid is removed first.
         let dir = std::env::temp_dir().join(format!("climbos-datalock-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir
@@ -122,6 +141,24 @@ mod tests {
         drop(first);
         // Released when the holder goes away (as when the process ends).
         assert!(try_lock(&dir).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[cfg(unix)]
+    #[test]
+    fn dropping_the_lock_releases_it_even_while_a_child_holds_a_copy() {
+        use std::os::fd::AsRawFd;
+        let dir = scratch("copy");
+        let first = try_lock(&dir).expect("first lock");
+        // What a process started at that moment holds: another descriptor for the same open file.
+        // SAFETY: dup on a descriptor we own; the copy is closed below.
+        let copy = unsafe { libc::dup(first.0.as_raw_fd()) };
+        assert!(copy >= 0);
+        drop(first);
+        assert!(try_lock(&dir).is_ok(), "the lock stayed with the copy");
+        // SAFETY: closing the descriptor dup returned.
+        unsafe { libc::close(copy) };
         let _ = std::fs::remove_dir_all(&dir);
     }
 
