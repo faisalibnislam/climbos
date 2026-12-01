@@ -430,3 +430,20 @@ describe("technology history", () => {
   });
 });
 
+
+describe("freshness for step 2 kinds (intel/decay.ts)", () => {
+  it("built-in profiles for slow and fast kinds; a workspace's own profile wins; tenders count until their deadline", async () => {
+    const { KIND_DECAY, DEFAULT_DECAY, profileFor, signalFreshness } = await import("./intel/decay");
+    expect(profileFor("financials", {})).toEqual(KIND_DECAY.financials);
+    expect(profileFor("financials", { financials: [100, 50, 40, 30, 20, 10] })).toEqual([100, 50, 40, 30, 20, 10]);
+    expect(profileFor("funding", {})).toEqual(DEFAULT_DECAY);
+    const now = new Date("2026-12-01T00:00:00Z");
+    const published = "2026-09-01T00:00:00Z";
+    expect(signalFreshness(published, now, profileFor("tender", {}), "2026-12-20T12:00:00Z")).toBe(1);
+    expect(signalFreshness(published, now, profileFor("tender", {}), "2026-11-20T12:00:00Z")).toBe(0);
+    // Without a deadline, the tender profile: 91 days old is 50%.
+    expect(signalFreshness(published, now, profileFor("tender", {}), null)).toBe(0.5);
+    // An annual filing nearly a year old still counts 60% (the default profile: 5%).
+    expect(signalFreshness("2025-12-20T00:00:00Z", now, profileFor("financials", {}))).toBe(0.6);
+  });
+});

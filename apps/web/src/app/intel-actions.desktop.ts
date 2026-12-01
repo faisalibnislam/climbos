@@ -5,6 +5,8 @@
 // they all run as they are.
 export const DESKTOP_AS_IS = [
   "setSignalStatus",
+  "setTenderStatus",
+  "setMarketMentionStatus",
   "setOpportunityStatus",
   "assignOpportunity",
   "saveOpportunityNotes",

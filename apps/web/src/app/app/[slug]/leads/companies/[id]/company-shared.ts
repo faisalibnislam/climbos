@@ -26,6 +26,11 @@ export const SOURCE_LABEL: Record<string, string> = {
   github: "GitHub",
   hackernews: "Hacker News",
   commoncrawl: "Common Crawl's archived copy",
+  sam_gov: "SAM.gov",
+  ted: "TED",
+  find_a_tender: "Find a Tender",
+  contracts_finder: "Contracts Finder",
+  team_page: "Their team page",
 };
 export const PHONE_TYPE: Record<string, string> = { mobile: "Mobile", fixed_line: "Landline", fixed_line_or_mobile: "Landline or mobile", toll_free: "Toll-free", voip: "Internet phone" };
 export const sourceLabel = (s: string) => SOURCE_LABEL[s] ?? s;

@@ -24,7 +24,7 @@ import { DEFAULT_STRENGTH, clamp01, isSignalKind, weightFor, type IntentWeights 
 import { signalComponent } from "../intent/score";
 import type { LeadScore } from "../score";
 import { bandOf, DEFAULT_BANDS, trendOf, type Band, type BandThresholds, type Trend } from "./bands";
-import { ageDays, decayFactor, freshnessLabel, profileFor, type DecayProfiles } from "./decay";
+import { ageDays, freshnessLabel, profileFor, signalFreshness, type DecayProfiles } from "./decay";
 import { VERIFICATION_CONFIDENCE, isVerification, type Verification } from "./taxonomy";
 
 export const SCORE_PARTS = ["fit", "intent", "signal", "timing"] as const;
@@ -63,6 +63,8 @@ export type Evidence = {
   detectedAt: string;
   sourceUrl: string | null;
   topicId: string | null;
+  /** The date it stays true until (a tender's deadline): full weight until then, none after. */
+  freshUntil?: string | null;
 };
 
 export type ScoreSettings = {
@@ -136,7 +138,7 @@ function value(e: Evidence, s: ScoreSettings, now: Date): Valued {
   const raw = e.strength === null || !Number.isFinite(e.strength) ? base : clamp01(e.strength);
   const eff = clamp01((raw * weight) / base);
   const at = e.eventAt ?? e.detectedAt;
-  const decay = decayFactor(at, now, profileFor(e.kind, s.profiles));
+  const decay = signalFreshness(at, now, profileFor(e.kind, s.profiles), e.freshUntil);
   const conf = e.confidence ?? (isVerification(e.verification) ? VERIFICATION_CONFIDENCE[e.verification] : 0.3);
   return { e, at, eff, decay, conf, value: round3(eff * decay * (0.5 + 0.5 * conf)), dupes: 0 };
 }

@@ -145,6 +145,12 @@ describe("the database and the app agree", () => {
       ["a_new_source", "news", {}, null],
       ["dataforseo", "advertising", { estimated: true }, null],
       ["outreach", "engagement", {}, null],
+      ["find_a_tender", "tender", {}, null],
+      ["sec_edgar", "financials", {}, null],
+      ["team_page", "leadership", {}, null],
+      ["serper_reddit", "mention", {}, null],
+      ["serper_linkedin", "hiring", {}, null],
+      ["website", "compliance", {}, null],
     ];
     for (const [source, kind, detail, reason] of cases) {
       const db = (await one<{ v: string }>("select public.signal_verification($1, $2, $3::jsonb, $4) v", [source, kind, JSON.stringify(detail), reason])).v;
