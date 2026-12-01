@@ -96,6 +96,10 @@ Each stage ships as a normal update (patch or big update per the version rules) 
   - A Python-only library is ported (with credit) or runs as an optional cloud job.
 - **Rust only where the work is CPU-heavy:** imports, the clean-up rules over hundreds of millions of rows, the directory, and mDNS. Network-bound work (enrichment, intent, outreach, AI) and the interface stay TypeScript; Rust wouldn't make them faster.
 
+## Interface (owner, 2026-12-01)
+
+The interface stays React in the Tauri window, with the web app's components and look. Considered and rejected: egui and other Rust interface toolkits, Qt, SwiftUI (Mac-only), Svelte/Solid and Preact. All would mean rewriting every screen and losing the web app's look, for a small memory saving; the real gains come from stages 2 to 5 behind the interface. Stage 4 only replaces what Next.js does (server rendering, routing) so the same pages run from the bundle.
+
 ## Pace (owner, 2026-12-01)
 
 As fast as possible. Stages 2 and 3 are built in parallel, each in its own branch, and stage 4 splits by area across several builders once stage 3's data layer exists. Each stage still ships only after its tests and a click-through, as a normal update.
