@@ -6,7 +6,8 @@
 // one summary. Clicking one opens its page in the window (lib.rs).
 //
 // The person's choices (user_settings.alert_prefs: the Mac channel, mute) are
-// checked with public.alert_channel_on(). What has been shown is remembered on
+// checked with public.alert_channel_on(), and the alert types they keep on for the
+// Mac (user_settings.alert_types_off) with public.alert_type_on(). What has been shown is remembered on
 // this Mac only (climbos_local.settings "alerts_notified_through"), never synced,
 // so each Mac shows each alert once. The first run starts from now: alerts from
 // before the app started are in the bell, not thrown at the person at launch.
@@ -47,6 +48,7 @@ export async function notifyNewAlerts(deps: AlertNotifierDeps): Promise<number> 
        join public.workspace_members m on m.workspace_id = a.workspace_id and m.user_id = $1
        join public.workspaces w on w.id = a.workspace_id
        where a.created_at > $2::timestamptz and a.created_at <= $3::timestamptz
+         and public.alert_type_on($1, 'mac', a.type)
        order by a.created_at
        limit 200`,
       [uid, saved, now],

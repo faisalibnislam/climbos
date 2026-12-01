@@ -12,7 +12,7 @@ import { alertsMuted, type AlertPrefs } from "@/lib/user-settings";
 type Channel = "in_app" | "mac" | "digest";
 
 const CHANNELS: { id: Channel; label: string; hint: string; macOnly?: boolean }[] = [
-  { id: "in_app", label: "In the app", hint: "Every alert on the bell." },
+  { id: "in_app", label: "In the app", hint: "Alerts on the bell, of the types you keep on below." },
   { id: "mac", label: "Mac notifications", hint: "High and Very High alerts, grouped when many arrive; a click opens the page.", macOnly: true },
   { id: "digest", label: "Daily email digest", hint: "One email a day with the alerts since the last one; none when there's nothing new." },
 ];

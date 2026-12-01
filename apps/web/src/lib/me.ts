@@ -1,12 +1,12 @@
 import "server-only";
 import { cache } from "react";
 import { createClient, currentUser } from "@/lib/supabase/server";
-import { ALERT_DEFAULTS, alertPrefsOf, isTheme, type AlertPrefs, type NotificationPrefs, type Theme } from "@/lib/user-settings";
+import { ALERT_DEFAULTS, NO_TYPES_OFF, alertPrefsOf, alertTypesOffOf, isTheme, type AlertPrefs, type AlertTypesOff, type NotificationPrefs, type Theme } from "@/lib/user-settings";
 
 export type MyProfile = { id: string; email: string; full_name: string | null; avatar_path: string | null; avatar_url: string | null };
-export type MySettings = { theme: Theme; time_zone: string | null; language: "en"; notification_prefs: NotificationPrefs; alert_prefs: AlertPrefs };
+export type MySettings = { theme: Theme; time_zone: string | null; language: "en"; notification_prefs: NotificationPrefs; alert_prefs: AlertPrefs; alert_types_off: AlertTypesOff };
 
-const DEFAULTS: MySettings = { theme: "system", time_zone: null, language: "en", notification_prefs: {}, alert_prefs: ALERT_DEFAULTS };
+const DEFAULTS: MySettings = { theme: "system", time_zone: null, language: "en", notification_prefs: {}, alert_prefs: ALERT_DEFAULTS, alert_types_off: NO_TYPES_OFF };
 
 /** The signed-in person's name and photo (profiles). Cached for the request. */
 export const myProfile = cache(async (): Promise<MyProfile | null> => {
@@ -25,7 +25,7 @@ export const mySettings = cache(async (): Promise<MySettings> => {
   const user = await currentUser();
   if (!user) return DEFAULTS;
   const supabase = await createClient();
-  const { data, error } = await supabase.from("user_settings").select("theme, time_zone, language, notification_prefs, alert_prefs").eq("user_id", user.id).maybeSingle();
+  const { data, error } = await supabase.from("user_settings").select("theme, time_zone, language, notification_prefs, alert_prefs, alert_types_off").eq("user_id", user.id).maybeSingle();
   if (error || !data) return DEFAULTS;
   return {
     theme: isTheme(data.theme) ? data.theme : "system",
@@ -33,6 +33,7 @@ export const mySettings = cache(async (): Promise<MySettings> => {
     language: "en",
     notification_prefs: (data.notification_prefs ?? {}) as NotificationPrefs,
     alert_prefs: alertPrefsOf(data.alert_prefs),
+    alert_types_off: alertTypesOffOf(data.alert_types_off),
   };
 });
 

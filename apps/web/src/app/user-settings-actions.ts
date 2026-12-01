@@ -13,6 +13,8 @@ import { createClient, currentUser } from "@/lib/supabase/server";
 import {
   AVATAR_BUCKET,
   cleanAlertPatch,
+  ALERT_CHANNELS,
+  type AlertChannel,
   isOwnAvatarPath,
   isTheme,
   NOTIFICATION_CATEGORIES,
@@ -137,6 +139,15 @@ export async function setMyAlertPrefs(patch: Partial<AlertPrefs>): Promise<SaveR
   const s = await signedIn();
   if (!s) return { error: "Sign in first." };
   const { error } = await s.supabase.rpc("set_my_alert_prefs", { patch: clean });
+  return error ? FAILED : { ok: true };
+}
+
+/** Turns one alert type on or off on one channel (in-app, Mac or digest) for this person. */
+export async function setMyAlertType(channel: AlertChannel, type: string, on: boolean): Promise<SaveResult> {
+  if (!(ALERT_CHANNELS as readonly string[]).includes(channel) || !/^[a-z_]{1,40}$/.test(type) || typeof on !== "boolean") return { error: "Unknown setting." };
+  const s = await signedIn();
+  if (!s) return { error: "Sign in first." };
+  const { error } = await s.supabase.rpc("set_my_alert_type", { channel, alert_type: type, on_in: on });
   return error ? FAILED : { ok: true };
 }
 

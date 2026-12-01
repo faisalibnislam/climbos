@@ -6,20 +6,23 @@ import { mySettings } from "@/lib/me";
 import { SettingsHeader, SettingsSkeleton } from "../section";
 import { NotificationPrefsTable } from "./prefs";
 import { AlertPrefsCard } from "./alert-prefs";
+import { AlertTypesCard } from "./alert-types-card";
+import { workspaceAlertTypes } from "./alert-types";
 
 // Its own title (re-exporting page.tsx's would load lib/push).
 export const metadata = { title: "Notification settings" };
 
-export default function DesktopNotificationSettings() {
+export default function DesktopNotificationSettings({ params }: { params: Promise<{ slug: string }> }) {
   return (
     <Suspense fallback={<SettingsSkeleton />}>
-      <Content />
+      <Content params={params} />
     </Suspense>
   );
 }
 
-async function Content() {
-  const settings = await mySettings();
+async function Content({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const [settings, types] = await Promise.all([mySettings(), workspaceAlertTypes(slug)]);
   return (
     <>
       <SettingsHeader title="Notifications" subtitle="Choose what reaches you by email or browser push. The bell always shows everything." />
@@ -29,6 +32,7 @@ async function Content() {
           <p className="text-xs text-fg-2">Alerts can reach you as Mac notifications (below). Other notifications are on the bell.</p>
         </Card>
         <AlertPrefsCard initial={settings.alert_prefs} desktop={true} />
+        <AlertTypesCard types={types} initial={settings.alert_types_off} channelsOn={{ in_app: settings.alert_prefs.in_app, mac: settings.alert_prefs.mac, digest: settings.alert_prefs.digest }} desktop={true} />
         <NotificationPrefsTable initial={settings.notification_prefs} />
       </div>
     </>
