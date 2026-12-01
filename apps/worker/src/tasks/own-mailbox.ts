@@ -29,7 +29,7 @@
 //   refresh_token; a new refresh_token may come back and replaces the old one.
 //   https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow
 
-import { randomUUID } from "node:crypto";
+import { randomUUID } from "@climbos/platform/crypto";
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 

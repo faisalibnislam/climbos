@@ -10,7 +10,7 @@
 // loses most of them at once, is treated as a redesign rather than a wave of
 // departures.
 
-import { createHash } from "node:crypto";
+import { createHash } from "@climbos/platform/crypto";
 import type { SignalDraft } from "../hiring";
 
 export type ExecLevel = "c_level" | "president" | "vp";

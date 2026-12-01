@@ -44,7 +44,10 @@ sha2 = "0.10"
 base64 = "0.22"
 regex = "1"
 # The updater's launch and daily checks (src/updates.rs); already in the tree through Tauri.
-tokio = { version = "1", features = ["time"] }
+tokio = { version = "1", features = ["time", "net"] }
+# DNS for the background window's shims (src/net.rs, stage 5): MX, TXT, CNAME, A and AAAA queries from /etc/resolv.conf,
+# as Node's dns.resolve* does. 0.26.3: the newest release at least two weeks old (2026-09-10).
+hickory-resolver = { version = "=0.26.3", default-features = false, features = ["system-config", "tokio"] }
 # The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
 climbos-directory = { path = "directory" }
 
@@ -86,3 +89,7 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.climbos-directory]
 opt-level = 3
+
+[dev-dependencies]
+# net.rs tests run the async DNS and fetch on a multi-threaded runtime.
+tokio = { version = "1", features = ["rt-multi-thread"] }

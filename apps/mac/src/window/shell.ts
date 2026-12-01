@@ -17,6 +17,12 @@ export type BgConfig = {
   lan: boolean;
   bench: string | null;
   jobs: boolean;
+  /** The worker's tasks run here (CLIMBOS_WINDOW_TASKS, default on); off sends them all to the engine as in 1.1.x. */
+  workerTasks?: boolean;
+  /** CLIMBOS_RUN_TASKS: queue one job of each kind once the engine has registered (scripts/task-check.mjs). */
+  runTasks?: string | null;
+  /** CLIMBOS_NET_CHECK: try DNS and the pinned fetch through the shell at launch and log what happened (platform-net.ts). */
+  netCheck?: string | null;
   /** How PGlite reaches its files (CLIMBOS_PG_FS): "direct" (on demand, pg-direct.ts) or "memfs" (all in memory, pg-files.ts). */
   pgFs: "direct" | "memfs";
 };

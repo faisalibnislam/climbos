@@ -28,7 +28,7 @@
 // ads_launch then records the exact calls it would have made
 // (ad_campaign_drafts.last_dry_run) and leaves the campaign approved.
 
-import { createDecipheriv, randomUUID } from "node:crypto";
+import { createDecipheriv, randomUUID } from "@climbos/platform/crypto";
 import {
   AdsApiError,
   GoogleAdsClient,

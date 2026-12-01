@@ -24,6 +24,7 @@ import { LocalAuth } from "./local-supabase/auth";
 import type { LocalPg } from "./local-supabase/pg-core";
 import { loadSchema, type SchemaCache } from "./local-supabase/schema";
 import type { Caller } from "./local-supabase/gateway";
+import { ENGINE_INTERNAL_URL } from "./local-supabase/client";
 import { createLocalHandler, routeInternalFetch, startLocalServer, type LocalServer } from "./local-supabase/server";
 import { APP_SCHEME_ORIGIN, bundleRoot, contentSecurityPolicy, staticUi } from "./local-supabase/static-ui";
 import { LocalStorage } from "./local-supabase/storage";
@@ -77,8 +78,6 @@ const PUBLISHABLE_KEY = "sb_publishable_climbos_local";
 const MINUTE = 60_000;
 /** The desktop bundle (CLIMBOS_UI=vite), served by the local server itself: no interface process (stage 5). */
 const BUNDLE = bundleRoot(WEB_SERVER);
-/** What SUPABASE_URL and APP_URL are for the worker's tasks with no local server: fetches to it are answered in this process. */
-const ENGINE_INTERNAL_URL = "http://engine.climbos.internal";
 const startedAt = Date.now();
 await startErrorTracking();
 
@@ -339,7 +338,8 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
   // Overture runs on the Rust DuckDB (no @duckdb/node-api in the Mac app).
   const overtureQuery = config.overture.enabled ? makeRustOvertureQuery({ memoryLimit: `${config.overture.memoryLimitMb}MB`, threads: config.overture.threads }) : null;
   // Outreach unsubscribe links point at the team's relay, so they work while every Mac is off (outreach-links.ts).
-  const teamNow = () => (windowStatus.team as Team | null) ?? null;
+  // The window's whole team (status relayTeam): its key signs relay calls, its secret signs unsubscribe links.
+  const teamNow = () => (windowStatus.relayTeam as Team | null) ?? null;
   const links = outreachLinks({ db: workerDatabase(), log, team: teamNow, relayUrl: () => teamNow()?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY });
   await links.refresh().catch(() => null);
   const models = localModels;
@@ -359,10 +359,10 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
   // Admin › Websites pulls only where the window holds the sending lease (site/window-api.ts).
   sites = siteIntent({
     db: workerDatabase(),
-    relay: new HttpSiteRelay(() => (windowStatus.team as Team | null) ?? null, () => (windowStatus.team as Team | null)?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY),
+    relay: new HttpSiteRelay(teamNow, () => teamNow()?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY),
     log,
     pulls: () => windowStatus.sendingHere === true,
-    relayUrl: () => (windowStatus.team as Team | null)?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY,
+    relayUrl: () => teamNow()?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY,
   });
   Object.assign(tasks, sites.tasks);
   Object.assign(tasks, links.tasks);
@@ -390,7 +390,9 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
       },
     ).catch(() => {}).finally(() => jobAborts.delete(runId));
   });
-  await shell.request("window.jobs.register", { tasks: Object.keys(tasks), crontab: [...(data?.crontab ?? []), ...sites.crontab, ...links.crontab] });
+  // The worker's settings go with the list: the window builds its own share of the tasks (stage 5) with the same.
+  const workerEnv = Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => typeof e[1] === "string"));
+  await shell.request("window.jobs.register", { tasks: Object.keys(tasks), crontab: [...(data?.crontab ?? []), ...sites.crontab, ...links.crontab], env: workerEnv });
 }
 
 /** Starts once the window's database is open. */

@@ -57,7 +57,7 @@ import {
 import { openPixel, rewriteLinks, textToHtml } from "@climbos/outreach/tracking";
 import { unsubscribeToken } from "@climbos/journeys";
 import type { OutreachVars, PersonalMessage } from "@climbos/leads/outreach";
-import { randomUUID } from "node:crypto";
+import { randomUUID } from "@climbos/platform/crypto";
 import type { Queryable } from "../db";
 import { ProviderError, ReconnectError, RejectedError } from "../tasks/own-mailbox";
 import { loadMailbox, MAILBOX_COLUMNS, NotReady, nowOf, openClient, randOf, trackingOf, unsubscribeOf, type EngineDeps, type MailboxRow } from "./deps";

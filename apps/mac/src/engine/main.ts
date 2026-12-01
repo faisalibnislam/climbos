@@ -25,6 +25,7 @@ import { HelperRegistry } from "./helpers";
 import { traceSlowStatements } from "./perf-trace";
 import { startAnalyzer } from "./analyze";
 import { JobRunner } from "./jobs";
+import { queueTaskCheck } from "./jobs-core";
 import { CloudRelay, DEFAULT_RELAY } from "./sync/cloud";
 import { LanSync } from "./sync/lan";
 import { shellMdns } from "./sync/mdns";
@@ -454,6 +455,7 @@ async function startJobs(keys: LocalKeys): Promise<void> {
   } });
   await jobs.start();
   await jobs.add("sweep_job_requests", {}, { jobKey: "sweep_job_requests", queue: QUEUES.maintenance });
+  await queueTaskCheck(jobs, process.env.CLIMBOS_RUN_TASKS, Object.keys(worker.taskList as object), (line) => process.stderr.write(`${line}\n`));
 }
 
 function freePort(): Promise<number> {

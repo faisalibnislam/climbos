@@ -5,7 +5,7 @@
 // is read with @climbos/seo's guarded fetch (public addresses only), and the
 // store with the same read-only connectors and secrets as commerce_sync.
 
-import { createHash } from "node:crypto";
+import { createHash } from "@climbos/platform/crypto";
 import { customerKey, isSale, type Order } from "@climbos/commerce";
 import { isCommerceProvider, type CommerceSettings } from "@climbos/commerce/providers";
 import { openConnector, type CommerceApps } from "@climbos/commerce/sync";

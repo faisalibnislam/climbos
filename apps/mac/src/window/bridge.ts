@@ -53,8 +53,8 @@ export function serveBridge(ready: Promise<Runtime>, early: { status: () => Reco
         rt.retrySync();
         return rt.syncState();
       case "window.jobs.register": {
-        const p = params as { tasks: string[]; crontab: string[] };
-        await rt.registerEngineJobs(p.tasks, p.crontab, (task, payload, job, signal) => runInEngine(task, payload, job, signal));
+        const p = params as { tasks: string[]; crontab: string[]; env?: Record<string, string> };
+        await rt.registerEngineJobs(p.tasks, p.crontab, (task, payload, job, signal) => runInEngine(task, payload, job, signal), p.env);
         return null;
       }
       case "window.job.done": {

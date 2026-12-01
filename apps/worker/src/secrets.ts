@@ -8,7 +8,7 @@
 // open() reads v1 values for any purpose, and v2 values only with the purpose
 // they were sealed for. Never log either side.
 
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, randomBytes } from "@climbos/platform/crypto";
 
 export function parseKey(raw: string): Buffer {
   const k = Buffer.from(raw, "base64");

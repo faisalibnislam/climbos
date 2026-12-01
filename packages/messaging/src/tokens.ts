@@ -1,4 +1,4 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "@climbos/platform/crypto";
 
 /** A stable key for one send, so a retry can't send twice. 64 hex characters. */
 export function idempotencyKey(parts: {

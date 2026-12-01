@@ -37,6 +37,7 @@ mod app_scheme;
 mod background;
 mod datalock;
 mod mdns;
+mod net;
 /// Local AI models for enrichment (stage 2b); public for the models CLI (src/bin/climbos-models.rs).
 pub mod models;
 mod page_reader;
@@ -546,6 +547,9 @@ pub fn run() {
             background::data_request,
             background::data_reply,
             background::data_check_report,
+            // DNS and pinned HTTP for the window's worker tasks (net.rs, stage 5).
+            net::net_dns,
+            net::net_fetch_pinned,
         ])
         .setup(|app| {
             // The window's first page; if the webview can't say yet, the dev server's or the bundled page's address.

@@ -1,7 +1,7 @@
 // Building and reading email: nodemailer's MailComposer (MIT-0) writes the
 // MIME we send, mailparser (MIT) reads what arrives.
 
-import { randomUUID } from "node:crypto";
+import { randomUUID } from "@climbos/platform/crypto";
 import { simpleParser, type AddressObject, type ParsedMail } from "mailparser";
 import MailComposer from "nodemailer/lib/mail-composer/index";
 

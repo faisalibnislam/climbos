@@ -2,9 +2,8 @@
 // as Supabase's service_role (bypasses RLS, so every query filters by
 // workspace itself) or as a signed-in user (so RLS and the database
 // functions' own permission checks apply, exactly as in the web app).
-
-import pg from "pg";
-import type { Config } from "./config";
+// No driver here (db-pg.ts has the Postgres pool), so the Mac app's background
+// window can bundle the tasks.
 
 export interface Queryable {
   query<R = Record<string, unknown>>(text: string, params?: unknown[]): Promise<{ rows: R[] }>;
@@ -40,41 +39,4 @@ export function createDatabase(transact: Transact): Database {
       });
     },
   };
-}
-
-export function pgTransact(pool: pg.Pool): Transact {
-  return async (fn) => {
-    const client = await pool.connect();
-    try {
-      await client.query("begin");
-      const out = await fn(client as unknown as Queryable);
-      await client.query("commit");
-      return out;
-    } catch (e) {
-      await client.query("rollback").catch(() => {});
-      throw e;
-    } finally {
-      client.release();
-    }
-  };
-}
-
-export function createPool(config: Pick<Config, "databaseUrl" | "databaseCaCert" | "maxPoolSize">): pg.Pool {
-  let connectionString = config.databaseUrl;
-  let ssl: pg.PoolConfig["ssl"];
-  if (config.databaseCaCert) {
-    // With a CA given, verify the server against it and ignore any sslmode in the URL.
-    const u = new URL(connectionString);
-    u.searchParams.delete("sslmode");
-    connectionString = u.toString();
-    ssl = { ca: config.databaseCaCert, rejectUnauthorized: true };
-  }
-  return new pg.Pool({
-    connectionString,
-    ssl,
-    max: config.maxPoolSize,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 10_000,
-    application_name: "climbos-worker",
-  });
 }

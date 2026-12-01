@@ -9,7 +9,7 @@
 //
 // Server-only (node:crypto); import it from "@climbos/commerce/oauth".
 
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "@climbos/platform/crypto";
 import { CommerceApiError } from "./http";
 
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
