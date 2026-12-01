@@ -8,6 +8,7 @@
 //!   models.unload           {kind?}                                         -> frees memory
 //!   models.install          {url, sha256, size, dest}                       -> streams models.progress events
 //!   models.cancel           {dest}  /  models.remove {path}
+//!   models.knn              {vectors (base64 int8), dims, k, threads?}       -> {neighbours, scores (base64 u32/f32 LE), ms}
 //!
 //! The engine owns the manifest, the data folder and which model is used for
 //! what; this module only loads files it is pointed at and runs them. Loaded
@@ -16,6 +17,7 @@
 pub mod download;
 mod embed;
 mod gliner;
+pub mod knn;
 #[cfg(target_os = "macos")]
 mod llm;
 pub mod system;
@@ -286,6 +288,28 @@ fn install(params: &Value, emit: &dyn Fn(Value)) -> Result<Value, String> {
     download::install(&req, &|received, total| emit(json!({ "topic": "models.progress", "dest": dest, "received": received, "total": total })))
 }
 
+/// Each company's nearest companies for topic clusters (no model involved: int8 vectors in, neighbours out).
+fn nearest_rows(params: &Value) -> Result<Value, String> {
+    use base64::Engine as _;
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let dims = params.get("dims").and_then(Value::as_u64).ok_or("Missing dims.")? as usize;
+    let k = params.get("k").and_then(Value::as_u64).unwrap_or(15).clamp(1, 64) as usize;
+    let raw = b64.decode(params.get("vectors").and_then(Value::as_str).ok_or("Missing vectors.")?).map_err(|e| format!("The vectors aren't base64: {e}"))?;
+    if dims == 0 || dims > 4096 || raw.len() % dims != 0 {
+        return Err("The vectors don't divide into rows of that many numbers.".into());
+    }
+    if raw.len() / dims > 2_000_000 {
+        return Err("At most 2,000,000 rows at a time.".into());
+    }
+    let threads = params.get("threads").and_then(Value::as_u64).map(|t| t as usize).unwrap_or_else(knn::default_threads);
+    let started = Instant::now();
+    let data: Vec<i8> = raw.into_iter().map(|b| b as i8).collect();
+    let (idx, score) = knn::knn(&data, dims, k, threads);
+    let idx_bytes: Vec<u8> = idx.iter().flat_map(|i| i.to_le_bytes()).collect();
+    let score_bytes: Vec<u8> = score.iter().flat_map(|s| s.to_le_bytes()).collect();
+    Ok(json!({ "neighbours": b64.encode(idx_bytes), "scores": b64.encode(score_bytes), "k": k, "rows": data.len() / dims, "ms": started.elapsed().as_millis() as u64 }))
+}
+
 /// Runs one models.* command; `emit` sends streamed events (download progress) to the engine.
 pub fn handle(command: &str, params: &Value, emit: &dyn Fn(Value)) -> Result<Value, String> {
     match command {
@@ -293,6 +317,7 @@ pub fn handle(command: &str, params: &Value, emit: &dyn Fn(Value)) -> Result<Val
         "models.extract_entities" => extract_entities(params),
         "models.generate_json" => generate_json(params),
         "models.status" => Ok(status()),
+        "models.knn" => nearest_rows(params),
         "models.unload" => Ok(unload(params)),
         "models.install" => install(params, emit),
         "models.cancel" => {
@@ -330,6 +355,19 @@ mod tests {
         assert_eq!(memory_needed("llm", &[f.as_path()]), (1 << 20) + (512 << 20));
         assert_eq!(memory_needed("onnx", &[f.as_path()]), (2 << 20) + (350 << 20));
         let _ = std::fs::remove_file(&f);
+    }
+
+    #[test]
+    fn knn_round_trips_through_base64() {
+        use base64::Engine as _;
+        let b64 = base64::engine::general_purpose::STANDARD;
+        let rows: [[i8; 2]; 3] = [[127, 0], [120, 30], [0, 127]];
+        let bytes: Vec<u8> = rows.iter().flatten().map(|&x| x as u8).collect();
+        let r = handle("models.knn", &json!({ "vectors": b64.encode(&bytes), "dims": 2, "k": 1, "threads": 2 }), &|_| {}).unwrap();
+        let idx: Vec<u32> = b64.decode(r["neighbours"].as_str().unwrap()).unwrap().chunks(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect();
+        assert_eq!(idx, vec![1, 0, 1]);
+        assert_eq!(r["rows"], 3);
+        assert!(handle("models.knn", &json!({ "vectors": b64.encode([1u8, 2, 3]), "dims": 2 }), &|_| {}).is_err());
     }
 
     #[test]
