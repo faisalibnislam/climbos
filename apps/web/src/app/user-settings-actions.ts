@@ -12,11 +12,13 @@ import type { SaveResult } from "@/lib/autosave";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import {
   AVATAR_BUCKET,
+  cleanAlertPatch,
   isOwnAvatarPath,
   isTheme,
   NOTIFICATION_CATEGORIES,
   THEME_COOKIE,
   validTimeZoneName,
+  type AlertPrefs,
   type NotificationChannel,
   type Theme,
 } from "@/lib/user-settings";
@@ -125,6 +127,16 @@ export async function setNotificationPref(category: string, channel: string, ena
   const s = await signedIn();
   if (!s) return { error: "Sign in first." };
   const { error } = await s.supabase.rpc("set_my_notification_pref", { category, channel: channel as NotificationChannel, enabled });
+  return error ? FAILED : { ok: true };
+}
+
+/** Changes where alerts reach this person: in-app, macOS, the daily digest and its hour, or a mute. */
+export async function setMyAlertPrefs(patch: Partial<AlertPrefs>): Promise<SaveResult> {
+  const clean = cleanAlertPatch(patch);
+  if (!clean) return { error: "Unknown setting." };
+  const s = await signedIn();
+  if (!s) return { error: "Sign in first." };
+  const { error } = await s.supabase.rpc("set_my_alert_prefs", { patch: clean });
   return error ? FAILED : { ok: true };
 }
 

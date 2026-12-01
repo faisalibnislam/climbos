@@ -8,7 +8,7 @@
 // desktop twin runs most of them as they are.
 
 import { refresh } from "next/cache";
-import { offersFromProfile, cleanProfiles, isOpportunityStatus, isSignalStatus, isTopicKind } from "@climbos/leads/intel";
+import { alertRulesToStore, cleanAlertRules, cleanMonitor, monitorToStore, offersFromProfile, cleanProfiles, isOpportunityStatus, isSignalStatus, isTopicKind } from "@climbos/leads/intel";
 import type { SaveResult } from "@/lib/autosave";
 import { createClient } from "@/lib/supabase/server";
 import type { JobFormState } from "@/lib/use-job-form";
@@ -305,4 +305,19 @@ export async function refreshIntelligence(_: JobFormState, fd: FormData): Promis
   });
   if (error || !data) return { error: "We couldn't start the refresh." };
   return { requestId: String(data), ok: "Refreshing…" };
+}
+
+/**
+ * Leads › Scoring › Monitoring and alerts: what the scheduled checks watch, how often, which alerts fire
+ * and how strong they must be, and the keywords. Owner and Admins (the database refuses anyone else).
+ */
+export async function saveMonitoringRules(slug: string, monitor: unknown, alertRules: unknown, keywords: string[]): Promise<SaveResult> {
+  const r = await workspace(slug);
+  if (!r.ws) return { error: r.error };
+  const m = monitorToStore(cleanMonitor(monitor));
+  const a = alertRulesToStore(cleanAlertRules(alertRules));
+  const kw = (Array.isArray(keywords) ? keywords : []).filter((k): k is string => typeof k === "string").map((k) => k.trim().slice(0, 60)).filter(Boolean).slice(0, 30);
+  const { error } = await (await createClient()).rpc("save_monitoring_rules", { ws: r.ws.id, monitor_in: m, alert_rules_in: a, keywords_in: kw });
+  if (error) return { error: error.code === "42501" ? "Only the Owner and Admins can change monitoring rules." : error.code === "22023" ? error.message : "We couldn't save the rules." };
+  return { ok: true };
 }

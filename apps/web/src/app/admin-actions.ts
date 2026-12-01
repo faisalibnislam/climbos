@@ -226,5 +226,5 @@ export async function setMentionCap(workspaceId: string, cap: number): Promise<S
   if (!UUID.test(workspaceId)) return { error: "Workspace not found." };
   if (!Number.isInteger(cap) || cap < 0 || cap > 500) return { error: "Use a whole number from 0 to 500." };
   const r = await run("admin_set_mention_cap", { ws: workspaceId, cap }, "Saved.");
-  return r.error ? { error: r.error } : { ok: true };
+  return r?.error ? { error: r.error } : { ok: true };
 }

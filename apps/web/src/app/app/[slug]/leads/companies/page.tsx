@@ -28,7 +28,7 @@ import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
 import { DuplicatesBanner } from "../duplicates/banner";
-import { IntentBadge } from "../intent/intent-badge";
+import { IntentBandBadge } from "../intent/intent-badge";
 import { FiltersPopover, LinkMenu, MoreGlyph, UrlSearch } from "../toolbar";
 import { BulkBar, RowCheck, SelectAll } from "./bulk-bar";
 import { AddCompaniesMenu, CompanyRowMenu, SaveListDialog } from "./menus";
@@ -62,6 +62,10 @@ type CompanyRow = {
   fit_score: number | null;
   intent_score: number | null;
   intent_reasons: unknown;
+  /** From company_scores (intelligence step 1), added after the search. */
+  intent_band?: string | null;
+  intent_value?: number | null;
+  intent_why?: string[];
   hiring: { open_roles?: number; more?: boolean } | null;
   people: number;
   created_at: string;
@@ -116,7 +120,16 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
     supabase.rpc("company_search", { ws: ws.id, f: sqlFilter(sp), sort, after: sqlCursor(after), lim: PAGE_SIZE }),
   ]);
   const lists = mustRows(listsRes, "lists") as SavedList[];
-  const rows = (must(pageRes, "companies", []) as CompanyRow[]).map((r) => ({ ...r, total: Number(r.total), people: Number(r.people) }));
+  const rows0 = (must(pageRes, "companies", []) as CompanyRow[]).map((r) => ({ ...r, total: Number(r.total), people: Number(r.people) }));
+  // The intent band and the evidence behind it, for this page's companies only (company_scores, step 1).
+  const bandsRes = rows0.length
+    ? await supabase.from("company_scores").select("company_id, band, intent, why:explanation->intent->positives").in("company_id", rows0.map((r) => r.id))
+    : { data: [] };
+  const bands = new Map(((bandsRes.data ?? []) as { company_id: string; band: string | null; intent: number | null; why: unknown }[]).map((b) => [b.company_id, b]));
+  const rows = rows0.map((r) => {
+    const b = bands.get(r.id);
+    return { ...r, intent_band: b?.band ?? null, intent_value: b?.intent ?? null, intent_why: Array.isArray(b?.why) ? (b.why as unknown[]).filter((x): x is string => typeof x === "string") : [] };
+  });
   const activeList = lists.find((l) => l.id === listParam) ?? null;
   const filters = readCompanyFilters(sp, activeList);
   const own = readCompanyFilters(sp);
@@ -172,7 +185,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
           </Pill>
         ),
     },
-    { key: "intent", header: "Intent", width: "w-28", cell: (c) => <IntentBadge score={c.intent_score} reasons={c.intent_reasons} /> },
+    { key: "intent", header: "Intent", width: "w-28", cell: (c) => <IntentBandBadge band={c.intent_band} score={c.intent_value} reasons={c.intent_why} fallback={{ score: c.intent_score, reasons: c.intent_reasons }} /> },
     {
       key: "contact",
       header: "Contact",

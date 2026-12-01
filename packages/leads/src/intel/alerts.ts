@@ -13,7 +13,7 @@ import { BAND_LABEL, type Band } from "./bands";
 import { categoryOf } from "./taxonomy";
 import type { MonitorRules } from "./monitor";
 
-export const ALERT_TYPES = ["high_value_signal", "intent_band", "tender", "funding", "leadership", "job_post", "tech_replacement", "expansion", "score_jump"] as const;
+export const ALERT_TYPES = ["high_value_signal", "intent_band", "tender", "funding", "leadership", "job_post", "tech_replacement", "expansion", "score_jump", "website_intent"] as const;
 export type AlertType = (typeof ALERT_TYPES)[number];
 export const isAlertType = (v: unknown): v is AlertType => typeof v === "string" && (ALERT_TYPES as readonly string[]).includes(v);
 
@@ -27,6 +27,7 @@ export const ALERT_TYPE_LABEL: Record<AlertType, string> = {
   tech_replacement: "Technology replaced",
   expansion: "Expansion",
   score_jump: "Opportunity score jump",
+  website_intent: "Buying intent on your website",
 };
 
 export const ALERT_TYPE_HELP: Record<AlertType, string> = {
@@ -39,6 +40,7 @@ export const ALERT_TYPE_HELP: Record<AlertType, string> = {
   tech_replacement: "A company swapped one tool for another in the same group.",
   expansion: "New locations, offices or markets.",
   score_jump: "The opportunity score rose sharply within a week.",
+  website_intent: "Someone from the company asked for a demo, a quote or contact, or kept coming back to buying pages on your own website.",
 };
 
 export const ALERT_LEVELS = ["low", "medium", "high", "very_high"] as const;
@@ -72,6 +74,7 @@ export const DEFAULT_ALERT_RULES: AlertRules = {
     tech_replacement: { on: true, min: "medium" },
     expansion: { on: true, min: "medium" },
     score_jump: { on: true, min: "medium" },
+    website_intent: { on: true, min: "high" },
   },
   scoreJump: DEFAULT_SCORE_JUMP,
 };
@@ -112,6 +115,8 @@ export type SignalCandidate = {
   companyId: string;
   companyName: string;
   kind: string;
+  /** company_signals.source ("site" for the team's own websites, step 3). */
+  source?: string | null;
   strength: number | null;
   confidence: number | null;
   relevance: number | null;
@@ -186,8 +191,9 @@ export function signalAlertType(s: SignalCandidate, keywords: readonly string[])
       // A tracked company's tender: the tender match alerts for it (one alert per tender).
       return null;
     case "engagement":
-      // First-party engagement is the team's own activity feed, not news.
-      return null;
+      // The team's own websites (step 3): identified visitors' High and Very High days (a demo, quote or
+      // contact request, pricing visits). Other engagement (opens, clicks) is the activity feed, not news.
+      return s.source === "site" && (s.detail?.band === "high" || s.detail?.band === "very_high") ? "website_intent" : null;
     default:
       return "high_value_signal";
   }
@@ -199,6 +205,11 @@ const SIGNAL_VERB: Partial<Record<AlertType, string>> = {
   expansion: "is expanding",
   job_post: "posted a relevant job",
   tech_replacement: "replaced a tool",
+};
+
+const SITE_WORDS: Record<string, string> = {
+  demo_request: "asked for a demo on your website",
+  contact_request: "asked for a quote or contact on your website",
 };
 
 /** Turns candidates into alerts, keeping only the types that are on and strong enough, and the watched categories. */
@@ -220,8 +231,17 @@ export function buildAlerts(c: AlertCandidates, ctx: AlertContext): AlertDraft[]
     const what = SIGNAL_VERB[type];
     const from = typeof s.detail?.previous_tool === "string" ? s.detail.previous_tool : null;
     const to = typeof s.detail?.tool === "string" ? s.detail.tool : null;
+    const siteWords = type === "website_intent" && typeof s.detail?.signal === "string" ? SITE_WORDS[s.detail.signal] : undefined;
     const title =
-      type === "tech_replacement" && from && to ? `${s.companyName} replaced ${from} with ${to}` : what ? `${s.companyName} ${what}` : `${s.companyName}: ${s.title}`;
+      type === "tech_replacement" && from && to
+        ? `${s.companyName} replaced ${from} with ${to}`
+        : siteWords
+          ? `${s.companyName} ${siteWords}`
+          : what
+            ? `${s.companyName} ${what}`
+            : type === "website_intent"
+              ? `${s.companyName} on your website: ${s.title}`
+              : `${s.companyName}: ${s.title}`;
     out.push({
       type,
       event_key: `signal:${s.id}`,

@@ -32,6 +32,8 @@ export const ADMIN_NAV: NavItem[] = [
         { href: "/admin/devices", label: "Devices", icon: IconSettings },
         // First-party website intent (docs/site-intent.md): the team's sites, their snippet and consent.
         { href: "/admin/websites", label: "Websites", icon: IconChart },
+        // Every source climbOS reads: status, use and cost this month, switches, keys and caps (intelligence step 5).
+        { href: "/admin/sources", label: "Data sources", icon: IconDatabase },
       ]
     : []),
 ];

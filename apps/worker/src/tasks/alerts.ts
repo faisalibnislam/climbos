@@ -54,8 +54,8 @@ const MONITORED = `public.monitor_allows($1, c.id, (
 /** Everything that could alert in one workspace between since and until. */
 export async function gatherAlertCandidates(q: Queryable, ws: string, since: string, until: string, opts: { bandsRaw: unknown; today: string }): Promise<AlertCandidates> {
   const signals = (
-    await q.query<{ id: string; company_id: string; name: string; kind: string; strength: number | null; confidence: number | null; relevance: number | null; title: string; reason: string | null; detail: Record<string, unknown> | null; at: string | null }>(
-      `select s.id, s.company_id, c.name, s.kind, s.strength, s.confidence, s.relevance, s.title, s.reason, s.detail, coalesce(s.event_at, s.detected_at)::text as at
+    await q.query<{ id: string; company_id: string; name: string; kind: string; source: string | null; strength: number | null; confidence: number | null; relevance: number | null; title: string; reason: string | null; detail: Record<string, unknown> | null; at: string | null }>(
+      `select s.id, s.company_id, c.name, s.kind, s.source, s.strength, s.confidence, s.relevance, s.title, s.reason, s.detail, coalesce(s.event_at, s.detected_at)::text as at
        from public.company_signals s
        join public.companies c on c.id = s.company_id and c.workspace_id = s.workspace_id
        left join public.company_scores cs on cs.company_id = c.id
@@ -67,7 +67,7 @@ export async function gatherAlertCandidates(q: Queryable, ws: string, since: str
       [ws, since, until, EVENT_MAX_AGE_DAYS],
     )
   ).rows.map(
-    (r): SignalCandidate => ({ id: r.id, companyId: r.company_id, companyName: r.name, kind: r.kind, strength: r.strength, confidence: r.confidence, relevance: r.relevance, title: r.title, reason: r.reason, detail: r.detail, at: r.at }),
+    (r): SignalCandidate => ({ id: r.id, companyId: r.company_id, companyName: r.name, kind: r.kind, source: r.source, strength: r.strength, confidence: r.confidence, relevance: r.relevance, title: r.title, reason: r.reason, detail: r.detail, at: r.at }),
   );
 
   const scored = (

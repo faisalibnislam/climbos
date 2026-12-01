@@ -5,7 +5,7 @@
 import { signOutOfDesktop } from "@/desktop/data/engine";
 import { createClient } from "@/lib/supabase/server";
 
-export const DESKTOP_AS_IS = ["saveMyName", "setMyAvatar", "removeMyAvatar", "restoreGooglePhoto", "saveMyTheme", "saveMyTimeZone", "setNotificationPref"] as const;
+export const DESKTOP_AS_IS = ["saveMyName", "setMyAvatar", "removeMyAvatar", "restoreGooglePhoto", "saveMyTheme", "saveMyTimeZone", "setNotificationPref", "setMyAlertPrefs"] as const;
 
 /** Signs this person out on every device, this Mac included. */
 export async function signOutEverywhere(): Promise<void> {

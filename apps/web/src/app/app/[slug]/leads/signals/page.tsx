@@ -16,6 +16,7 @@ import { ConfidenceBadge } from "../intel/badges";
 import { INTEL_PAGE, day, pageLinks, pageOf, topicOptions, type TopicRow } from "../intel/list-params";
 import { PageNav } from "../intel/page-nav";
 import { SignalRowMenu } from "../intel/signal-row-menu";
+import { AlertsView, MentionsView, ViewSwitch, viewOf } from "./views";
 import { FiltersPopover, LinkMenu, UrlSearch } from "../toolbar";
 
 // Leads › Signals: every buying signal climbOS has recorded, newest first,
@@ -97,6 +98,11 @@ async function SignalsContent({ params, searchParams }: { params: Params; search
   const [{ slug }, sp] = await Promise.all([params, searchParams]);
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
+  const canEditWs = ws.role !== "viewer";
+  // Mentions and Alerts are views of this page (?view=), each with its own query.
+  const view = viewOf(sp);
+  if (view === "mentions") return <MentionsView slug={slug} workspaceId={ws.id} sp={sp} canEdit={canEditWs} />;
+  if (view === "alerts") return <AlertsView slug={slug} workspaceId={ws.id} sp={sp} />;
   const supabase = await createClient();
   const filters = readFilters(sp);
   const sortParam = param(sp, "sort");
@@ -221,6 +227,7 @@ async function SignalsContent({ params, searchParams }: { params: Params; search
   return (
     <PageBody>
       <div className="flex flex-col gap-3">
+        <ViewSwitch base={base} view="signals" />
         <DataTableToolbar
           search={<UrlSearch q={filters.q ?? ""} keep={keep(["q"])} placeholder="Search signals" label="Search signals by company or words" />}
           filters={

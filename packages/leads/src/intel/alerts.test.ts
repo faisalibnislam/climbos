@@ -68,6 +68,19 @@ describe("signal alerts", () => {
   });
 });
 
+describe("website intent (step 3's engagement signals from the team's own sites)", () => {
+  it("High and Very High website days alert; other engagement doesn't", () => {
+    const site = (signal: string, band: string, strength: number) => sig("engagement", { title: `${signal} fixture`, source: "site", strength, detail: { event: "site", signal, band } });
+    const out = buildAlerts({ ...none, signals: [site("demo_request", "very_high", 1), site("pricing_visit", "high", 0.8), site("content_visit", "low", 0.4), sig("engagement", { strength: 1, detail: { band: "very_high" } })] }, ctx);
+    expect(out.map((a) => [a.type, a.level, a.title])).toEqual([
+      ["website_intent", "very_high", "Fixture Acme asked for a demo on your website"],
+      ["website_intent", "high", "Fixture Acme on your website: pricing_visit fixture"],
+    ]);
+    const veryHighOnly = cleanAlertRules({ types: { website_intent: { min: "very_high" } } });
+    expect(buildAlerts({ ...none, signals: [site("pricing_visit", "high", 0.8)] }, { ...ctx, rules: veryHighOnly })).toEqual([]);
+  });
+});
+
 describe("score and tender alerts", () => {
   it("newly High intent: the streak start, and only while new", () => {
     const h = [

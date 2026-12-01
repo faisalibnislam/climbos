@@ -165,6 +165,29 @@ describe("alerts", () => {
   });
 });
 
+describe("website intent", () => {
+  it("a demo request on the team's own site (step 3, source 'site') alerts once, a low website day doesn't", async () => {
+    const c = await addCompany("Fixture Visitor Co");
+    await resetCursor();
+    const demo = (
+      await svc<{ id: string }>(
+        "insert into public.company_signals (workspace_id, company_id, kind, title, reason, strength, detail, event_at, source, dedupe_key) values ($1, $2, 'engagement', 'Asked for a demo', 'A form on the demo page', 1, $3::jsonb, now(), 'site', 'site:fixture:demo') returning id",
+        [ws, c, JSON.stringify({ event: "site", signal: "demo_request", band: "very_high" })],
+      )
+    )[0]!.id;
+    await svc(
+      "insert into public.company_signals (workspace_id, company_id, kind, title, reason, strength, detail, event_at, source, dedupe_key) values ($1, $2, 'engagement', 'Read a blog post', 'Content', 0.4, $3::jsonb, now(), 'site', 'site:fixture:content')",
+      [ws, c, JSON.stringify({ event: "site", signal: "content_visit", band: "low" })],
+    );
+    await runAlerts();
+    const mine = (await alerts()).filter((a) => a.type === "website_intent");
+    expect(mine).toEqual([{ type: "website_intent", event_key: `signal:${demo}`, level: "very_high", title: "Fixture Visitor Co asked for a demo on your website" }]);
+    await resetCursor();
+    await runAlerts();
+    expect((await alerts()).filter((a) => a.type === "website_intent")).toHaveLength(1);
+  });
+});
+
 describe("channels", () => {
   it("in-app off keeps alerts off that person's bell; mute holds back the Mac and the digest", async () => {
     await asUser(member, "select public.set_my_alert_prefs('{\"in_app\":false}')");
