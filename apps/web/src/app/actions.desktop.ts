@@ -65,6 +65,7 @@ export async function createWorkspace(_: FormState, fd: FormData): Promise<FormS
   if (isMissingColumn(profileError)) await supabase.from("business_profiles").update(base).eq("workspace_id", workspaceId);
 
   // A full load, so the sidebar, workspace switcher and every cached query start from the new workspace.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load on purpose (see above)
   window.location.assign(`/app/${slug}`);
   return { ok: "Workspace created" };
 }

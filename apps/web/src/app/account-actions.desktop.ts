@@ -20,6 +20,7 @@ export async function deleteWorkspace(_: FormState, fd: FormData): Promise<FormS
     return { error: "We couldn't delete the workspace." };
   }
   // A full load: the sidebar and workspace switcher forget it, and /app opens the next workspace (or onboarding).
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load on purpose (see above)
   window.location.assign("/app");
   return { ok: "Workspace deleted" };
 }
