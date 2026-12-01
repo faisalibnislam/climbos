@@ -32,7 +32,8 @@ export type Company = {
 
 export type SocialNetwork = "linkedin" | "facebook" | "instagram" | "x" | "youtube" | "tiktok";
 
-export type Tech = { name: string; category: string };
+/** A technology a company uses; `source` is "dns" when its DNS records show it (else the website does). */
+export type Tech = { name: string; category: string; source?: "dns" };
 
 import type { AtsBoard } from "./hiring";
 
@@ -41,7 +42,8 @@ export type WebsiteFacts = {
   title: string | null;
   description: string | null;
   emails: { address: string; kind: "generic" | "personal"; foundOn: string }[];
-  phones: { number: string; foundOn: string }[];
+  /** Numbers it publishes; after the phone check (phones.ts) `number` is E.164 with a display form and type, and invalid numbers are gone. */
+  phones: { number: string; foundOn: string; display?: string; type?: "mobile" | "fixed_line" | "fixed_line_or_mobile" | "toll_free" | "voip" | "shared_cost" | "premium_rate" | "other" | null; country?: string | null }[];
   socials: { network: SocialNetwork; url: string }[];
   people: { name: string; role: string | null; foundOn: string; email: string | null; linkedin: string | null }[];
   tech: Tech[];
@@ -52,6 +54,11 @@ export type WebsiteFacts = {
   /** The site's own careers and pricing pages, when it links them. */
   careersPage?: string | null;
   pricingPage?: string | null;
+  /** The team and about pages it links (or the team-like page listing most people), for their archived history. */
+  teamPage?: string | null;
+  aboutPage?: string | null;
+  /** RSS or Atom feeds the home page links (<link rel="alternate">). */
+  feeds?: string[];
   /** Tools in the signal groups (tools.ts detectStack), when the shared detector read the pages. */
   tools?: DetectedToolLike[];
   /** schema.org JobPosting data found on the site (its careers page), with the page it was on. */

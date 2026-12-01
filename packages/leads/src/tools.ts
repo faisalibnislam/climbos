@@ -223,6 +223,8 @@ export function toolsFromTech(tech: readonly Tech[]): DetectedTool[] {
   const out = new Map<string, DetectedTool>();
   const byCategory = Object.fromEntries(Object.entries(GROUP_CATEGORY).map(([g, c]) => [c, g as ToolGroup]));
   for (const t of tech) {
+    // Tools read from DNS records aren't on the site: the weekly site watch never compares them.
+    if (t.source === "dns") continue;
     const group = AD_TAGS[t.name.toLowerCase()] ? "ads" : (OWN_GROUP[t.category] ?? byCategory[t.category]);
     if (!group) continue;
     const name = canonicalTool(t.name);
