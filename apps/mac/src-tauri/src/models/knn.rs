@@ -13,20 +13,39 @@ use std::thread;
 /// Integer dot product of two int8 vectors (both at most 127 in size, 384 numbers: fits an i32).
 #[inline]
 fn dot(a: &[i8], b: &[i8]) -> i32 {
-    // Chunks of 16 so the compiler keeps several accumulators and vectorises the widening multiply.
-    let mut acc = [0i32; 16];
-    let (ca, ra) = a.split_at(a.len() - a.len() % 16);
-    let (cb, rb) = b.split_at(ca.len());
-    for (x, y) in ca.chunks_exact(16).zip(cb.chunks_exact(16)) {
-        for i in 0..16 {
-            acc[i] += x[i] as i32 * y[i] as i32;
+    a.iter().zip(b).map(|(&x, &y)| x as i32 * y as i32).sum()
+}
+
+/// Four rows' dot products with one candidate row. On Apple silicon (and any Arm with the dot-product
+/// instructions) SDOT does 16 multiply-adds an instruction and the candidate is loaded once for all four;
+/// elsewhere the plain loop, which the compiler vectorises.
+#[inline]
+fn dot4(q: [&[i8]; 4], c: &[i8]) -> [i32; 4] {
+    #[cfg(target_arch = "aarch64")]
+    {
+        if c.len() % 16 == 0 && std::arch::is_aarch64_feature_detected!("dotprod") {
+            // SAFETY: the dotprod feature was just detected, and every slice is c.len() long, a multiple of 16.
+            return unsafe { dot4_sdot(q, c) };
         }
     }
-    let mut s: i32 = acc.iter().sum();
-    for (x, y) in ra.iter().zip(rb) {
-        s += *x as i32 * *y as i32;
+    [dot(q[0], c), dot(q[1], c), dot(q[2], c), dot(q[3], c)]
+}
+
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "dotprod")]
+unsafe fn dot4_sdot(q: [&[i8]; 4], c: &[i8]) -> [i32; 4] {
+    use std::arch::aarch64::*;
+    let (mut a0, mut a1, mut a2, mut a3) = (vdupq_n_s32(0), vdupq_n_s32(0), vdupq_n_s32(0), vdupq_n_s32(0));
+    let mut i = 0;
+    while i < c.len() {
+        let v = vld1q_s8(c.as_ptr().add(i));
+        a0 = vdotq_s32(a0, vld1q_s8(q[0].as_ptr().add(i)), v);
+        a1 = vdotq_s32(a1, vld1q_s8(q[1].as_ptr().add(i)), v);
+        a2 = vdotq_s32(a2, vld1q_s8(q[2].as_ptr().add(i)), v);
+        a3 = vdotq_s32(a3, vld1q_s8(q[3].as_ptr().add(i)), v);
+        i += 16;
     }
-    s
+    [vaddvq_s32(a0), vaddvq_s32(a1), vaddvq_s32(a2), vaddvq_s32(a3)]
 }
 
 /// The k best (score, index) of one row, best first; a sorted insertion (k is small).
@@ -83,14 +102,19 @@ pub fn knn(data: &[i8], dims: usize, k: usize, threads: usize) -> (Vec<u32>, Vec
                 while r < rows {
                     let take = (rows - r).min(4);
                     let mut tops: Vec<Top> = (0..take).map(|_| Top::new(k)).collect();
-                    let qs: Vec<&[i8]> = (0..take).map(|q| &data[(start + r + q) * dims..(start + r + q + 1) * dims]).collect();
-                    for j in 0..n {
-                        let cand = &data[j * dims..(j + 1) * dims];
+                    // A short last block repeats its first row; the copies' results are dropped.
+                    let row = |q: usize| &data[(start + r + q.min(take - 1)) * dims..(start + r + q.min(take - 1) + 1) * dims];
+                    let qs = [row(0), row(1), row(2), row(3)];
+                    let mut worst = [i32::MIN; 4];
+                    for (j, cand) in data.chunks_exact(dims).enumerate() {
+                        let s = dot4(qs, cand);
                         for (q, top) in tops.iter_mut().enumerate() {
-                            if start + r + q == j {
+                            // Most candidates don't make the top k: one comparison and on.
+                            if s[q] <= worst[q] || start + r + q == j {
                                 continue;
                             }
-                            top.push(dot(qs[q], cand), j as u32);
+                            top.push(s[q], j as u32);
+                            worst[q] = top.worst();
                         }
                     }
                     for (q, top) in tops.into_iter().enumerate() {
@@ -144,6 +168,27 @@ mod tests {
             for r in 0..5 {
                 assert!(!idx[r * 2..r * 2 + 2].contains(&(r as u32)));
             }
+        }
+    }
+
+    #[test]
+    fn fast_path_matches_plain_sums() {
+        // 384 numbers a row (multiples of 16 take the SDOT path on Apple silicon); 61 rows (a short last block).
+        let dims = 384;
+        let mut x: u32 = 7;
+        let data: Vec<i8> = (0..61 * dims)
+            .map(|_| {
+                x = x.wrapping_mul(1664525).wrapping_add(1013904223);
+                ((x >> 24) as i32 - 128).clamp(-127, 127) as i8
+            })
+            .collect();
+        let (idx, score) = knn(&data, dims, 5, 3);
+        for r in 0..61 {
+            let mut all: Vec<(i32, u32)> = (0..61).filter(|&j| j != r).map(|j| (dot(&data[r * dims..(r + 1) * dims], &data[j * dims..(j + 1) * dims]), j as u32)).collect();
+            all.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+            assert_eq!(&idx[r * 5..r * 5 + 5], &all[..5].iter().map(|x| x.1).collect::<Vec<_>>()[..]);
+            let want = all[0].0 as f32 / (127.0 * 127.0);
+            assert!((score[r * 5] - want).abs() <= 1e-5 * want.abs().max(1.0));
         }
     }
 

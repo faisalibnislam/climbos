@@ -221,6 +221,7 @@ async function main() {
     const ids = companies.map((c) => c.slug);
     const set = { ids, data, dims };
     const p5 = { all: [0, 0], en: [0, 0], other: [0, 0], fineAll: [0, 0] };
+    const bySector = new Map<string, [number, number]>();
     for (let i = 0; i < companies.length; i++) {
       if (!usable[i]) continue;
       const c = companies[i]!;
@@ -236,6 +237,8 @@ async function main() {
       bucket[1]! += hits.length;
       p5.fineAll[0]! += sameFine;
       p5.fineAll[1]! += hits.length;
+      const sec = bySector.get(c.sector) ?? [0, 0];
+      bySector.set(c.sector, [sec[0] + sameSector, sec[1] + hits.length]);
     }
     const row = {
       recipe,
@@ -244,6 +247,7 @@ async function main() {
       sectorP5English: pct(p5.en[0]!, p5.en[1]!),
       sectorP5Other: pct(p5.other[0]!, p5.other[1]!),
       industryP5: pct(p5.fineAll[0]!, p5.fineAll[1]!),
+      sectorP5BySector: Object.fromEntries([...bySector].sort().map(([k, [a, b]]) => [k, { p5: pct(a, b), companies: companies.filter((x) => x.sector === k).length }])),
     };
     recipeRows.push(row);
     if (row.sectorP5 > bestP5) (bestP5 = row.sectorP5), (chosen = { recipe, v, tokens, texts });
