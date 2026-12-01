@@ -31,7 +31,7 @@ export function toBase64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
-export function fromBase64(text: string): Uint8Array {
+export function fromBase64(text: string): Uint8Array<ArrayBuffer> {
   const s = atob(text.replace(/-/g, "+").replace(/_/g, "/").replace(/\s+/g, ""));
   const out = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
@@ -41,7 +41,7 @@ export function fromBase64(text: string): Uint8Array {
 /** base64url without padding (what Node's "base64url" encoding writes). */
 export const toBase64Url = (bytes: Uint8Array) => toBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-export const randomBytes = (n: number) => globalThis.crypto.getRandomValues(new Uint8Array(n));
+export const randomBytes = (n: number): Uint8Array<ArrayBuffer> => globalThis.crypto.getRandomValues(new Uint8Array(n));
 
 export const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 

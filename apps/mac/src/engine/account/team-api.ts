@@ -33,7 +33,7 @@ export async function teamApi(method: string, path: string, body: unknown, deps:
       const people = await deps.service.people(me.session);
       const mine = people.find((p) => p.email === me.email)?.role ?? me.role;
       if (mine !== me.role) deps.onOwnRole(mine);
-      await reconcileTeamRoles(deps.db, people).catch((e: unknown) => process.stderr.write(`[account] couldn't update local roles: ${e instanceof Error ? e.message : String(e)}\n`));
+      await reconcileTeamRoles(deps.db, people).catch((e: unknown) => console.error(`[account] couldn't update local roles: ${e instanceof Error ? e.message : String(e)}`));
       const view: TeamView = { me: { email: me.email, role: mine }, canManage: mine === "owner" || mine === "admin", people };
       return { status: 200, body: view };
     }

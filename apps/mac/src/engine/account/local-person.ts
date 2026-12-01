@@ -75,7 +75,7 @@ export async function applyTeamRole(db: Db, userId: string, role: TeamRole): Pro
     });
     return true;
   } catch (e) {
-    process.stderr.write(`[account] kept the local team role ${now ?? "none"} (wanted ${role}): ${e instanceof Error ? e.message : String(e)}\n`);
+    console.error(`[account] kept the local team role ${now ?? "none"} (wanted ${role}): ${e instanceof Error ? e.message : String(e)}`);
     return false;
   }
 }
