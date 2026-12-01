@@ -14,6 +14,7 @@ import { detectTech } from "./tech";
 import { classifyEmail } from "./emails";
 import { countryFromHost, extractPage, type PageLink } from "./extract";
 import { detectAtsBoards, parseJobPostingsJsonLd, type AtsBoard, type Job } from "./hiring";
+import { feedLinksFromHtml } from "./feeds";
 import { looksClientRendered, type PageRenderer } from "./render";
 import { BOT_TOKEN, BlockedUrlError, assertPublicUrl, safeFetch, type FetchLike } from "./http";
 import type { DetectedToolLike, Tech, WebsiteFacts } from "./types";
@@ -38,6 +39,11 @@ const CAREERS_SEGMENT = /^(careers?|jobs|join-us|join-our-team|work-with-us|work
 const CAREERS_TEXT = /^\s*(careers?|jobs|join (us|our team)|work with us|we'?re hiring|vacancies|open (positions|roles))\s*$/i;
 const PRICING_SEGMENT = /^(pricing|prices|plans|plans-and-pricing|plans-pricing|price-list|pricelist|fees|our-fees|rates|tariffs?)$/i;
 const PRICING_TEXT = /^\s*(pricing|prices|plans( (and|&) pricing)?|price list|fees|our fees|rates)\s*$/i;
+// Team and about pages, for the Wayback Machine's history of them (wayback.ts).
+const TEAM_SEGMENT = /^(team|our-team|the-team|meet-the-team|meet-us|people|our-people|staff|leadership|founders?|management)$/i;
+const TEAM_TEXT = /^\s*((meet )?(the |our )?team|our people|people|leadership|founders?|staff)\s*$/i;
+const ABOUT_SEGMENT = /^(about|about-us|aboutus|our-story|story|who-we-are|company)$/i;
+const ABOUT_TEXT = /^\s*(about( us)?|our story|who we are|company)\s*$/i;
 
 const segments = (path: string) => path.split("/").filter(Boolean).map((s) => s.replace(/\.(html?|php|aspx?)$/i, ""));
 const isLikelyPath = (path: string) => segments(path).some((s) => LIKELY_SEGMENT.test(s));
@@ -58,9 +64,11 @@ function pageKind(path: string): string {
  * The site's own pricing and careers pages among a page's links (first match
  * wins; only pages on the same site).
  */
-export function watchPagesFromLinks(links: PageLink[], home: URL): { pricing: string | null; careers: string | null } {
+export function watchPagesFromLinks(links: PageLink[], home: URL): { pricing: string | null; careers: string | null; team: string | null; about: string | null } {
   let pricing: string | null = null;
   let careers: string | null = null;
+  let team: string | null = null;
+  let about: string | null = null;
   for (const l of links) {
     let u: URL;
     try {
@@ -73,8 +81,12 @@ export function watchPagesFromLinks(links: PageLink[], home: URL): { pricing: st
     const at = `${home.origin}${u.pathname}`;
     if (!pricing && (segs.some((s) => PRICING_SEGMENT.test(s)) || PRICING_TEXT.test(l.text))) pricing = at;
     if (!careers && (segs.some((s) => CAREERS_SEGMENT.test(s)) || CAREERS_TEXT.test(l.text))) careers = at;
+    // The page itself must be the team or about page (its last segment), not a page under it ("/team/jobs").
+    const last = segs[segs.length - 1] ?? "";
+    if (!team && (TEAM_SEGMENT.test(last) || TEAM_TEXT.test(l.text))) team = at;
+    if (!about && (ABOUT_SEGMENT.test(last) || ABOUT_TEXT.test(l.text))) about = at;
   }
-  return { pricing, careers };
+  return { pricing, careers, team, about };
 }
 
 export type Robots = { isAllowed: (url: string) => boolean; crawlDelayMs: number };
@@ -251,7 +263,9 @@ export async function enrichFromWebsite(
     return page.links;
   };
 
-  const homeLinks = absorb(homeUrl.href, await rendered(homeUrl.href, home.body), home.headers);
+  const homeHtml = await rendered(homeUrl.href, home.body);
+  const homeLinks = absorb(homeUrl.href, homeHtml, home.headers);
+  facts.feeds = feedLinksFromHtml(homeHtml, homeUrl.href);
 
   // Pick the next pages: linked likely pages first, then the standard guesses.
   const visited = new Set<string>([pageKey(homeUrl)]);
@@ -284,6 +298,8 @@ export async function enrichFromWebsite(
   const watch = watchPagesFromLinks(homeLinks, homeUrl);
   facts.pricingPage = watch.pricing;
   facts.careersPage = watch.careers;
+  facts.teamPage = watch.team;
+  facts.aboutPage = watch.about;
   // The careers page, when the homepage doesn't link a job board itself: that's where one usually is.
   if (watch.careers && !boards.size) enqueue(new URL(watch.careers));
   // Guess the standard paths only for page kinds the homepage doesn't already link to,
@@ -335,6 +351,13 @@ export async function enrichFromWebsite(
   facts.phones = [...phones.values()];
   facts.socials = [...socials.values()];
   facts.people = [...people.values()];
+  // No team page linked from the home page: the team-like page where most people were listed.
+  if (!facts.teamPage) {
+    const counts = new Map<string, number>();
+    for (const p of facts.people) if (segments(new URL(p.foundOn).pathname).some((s) => TEAM_SEGMENT.test(s))) counts.set(p.foundOn, (counts.get(p.foundOn) ?? 0) + 1);
+    const best = [...counts].sort((a, b) => b[1] - a[1])[0];
+    if (best && best[1] >= 2) facts.teamPage = best[0];
+  }
   facts.tech = [...tech.values()];
   facts.atsBoards = [...boards.values()];
   if (opts.detectStack) facts.tools = [...tools.values()];

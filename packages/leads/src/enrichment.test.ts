@@ -305,7 +305,8 @@ describe("enriching a company's people", () => {
     const priya = r.people.find((p) => p.name === "Priya Shah")!;
     expect(priya).toMatchObject({ seniority: "manager", linkedin: "https://www.linkedin.com/in/priya", email: { address: "priya.shah@brightsmile.co.uk", source: "website" } });
     expect(r.people[0]!.email).toMatchObject({ address: "sarah.oneill@brightsmile.co.uk", source: "pattern", status: "unverified" });
-    expect(r.log.map((l) => l.source)).toEqual(["website", "pattern"]);
+    // The phones the site lists are checked (libphonenumber) before the pattern step.
+    expect(r.log.map((l) => l.source)).toEqual(["website", "phones", "pattern"]);
     expect(r.costCredits).toBe(0);
   });
 

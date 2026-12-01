@@ -41,7 +41,18 @@ export type ExistingContact = {
   enrichment?: Record<string, unknown> | null;
 };
 
-export type Provenance = { source: string; at: string; cost_credits: number; confidence?: number; url?: string; pattern?: string };
+export type Provenance = {
+  source: string;
+  at: string;
+  cost_credits: number;
+  confidence?: number;
+  url?: string;
+  pattern?: string;
+  /** Phones (phones.ts): the display form, the line type, and false when the number failed the check. */
+  display?: string;
+  phone_type?: string | null;
+  valid?: boolean;
+};
 
 export type ContactWrite = {
   key: string;
@@ -81,8 +92,10 @@ export type EnrichmentWrite = {
   log: LogWrite[];
   score: LeadScore;
   costCredits: number;
-  /** Buying signals this enrichment noticed (hiring, registry changes). */
+  /** Buying signals this enrichment noticed (hiring, registry changes, the free public sources). */
   signals: SignalDraft[];
+  /** What each public source saw, for company_intent_checks (so the weekly watch compares against it). */
+  checks: { detector: string; state: Record<string, unknown> }[];
   summary: {
     people_found: number;
     people_added: number;
@@ -143,14 +156,17 @@ export function planEnrichmentWrite(input: {
     patch.tech = facts.tech;
     patch.socials = facts.socials;
     enrichment.tech = free();
+    if (facts.tech.some((t) => t.source === "dns")) enrichment.tech_dns = { source: "dns", at, cost_credits: 0 } satisfies Provenance;
     enrichment.socials = free();
     if (!company.email && outcome.companyEmail && outcome.companyEmail.check.status !== "invalid") {
       patch.email = outcome.companyEmail.address;
       enrichment.email = free({ confidence: 0.9 });
     }
     if (!company.phone && facts.phones[0]) {
-      patch.phone = facts.phones[0].number;
-      enrichment.phone = free({ confidence: 0.9 });
+      // A landline is the company's number; a mobile is often one person's. Prefer the landline.
+      const main = facts.phones.find((p) => p.type === "fixed_line" || p.type === "toll_free") ?? facts.phones[0];
+      patch.phone = main.number;
+      enrichment.phone = free({ confidence: main.display ? 0.95 : 0.9, ...(main.display ? { display: main.display, phone_type: main.type ?? null } : {}) });
     }
     if (!company.address && facts.address) {
       patch.address = facts.address;
@@ -191,6 +207,8 @@ export function planEnrichmentWrite(input: {
     signals.push({ kind: "registry", title: `Company status changed: ${before.value} to ${after.value}`, detail: { source: after.source, url: after.url ?? null, before: before.value, after: after.value } });
   }
 
+  const checks = Object.entries(outcome.sources?.states ?? {}).map(([detector, state]) => ({ detector, state: state! }));
+
   const byName = new Map(input.existingContacts.filter((c) => c.full_name).map((c) => [keyOf(c.full_name!), c]));
   const byEmail = new Map(input.existingContacts.filter((c) => c.email).map((c) => [c.email!.toLowerCase(), c]));
   const inserts: EnrichmentWrite["inserts"] = [];
@@ -225,7 +243,16 @@ export function planEnrichmentWrite(input: {
                   : { source: "website", at, cost_credits: 0, url: p.foundOn },
             }
           : {}),
-        ...(p.phone ? { phone: { source: "bettercontact", at, cost_credits: p.costCredits } } : {}),
+        ...(p.phone
+          ? {
+              phone: {
+                source: "bettercontact",
+                at,
+                cost_credits: p.costCredits,
+                ...(p.phoneCheck?.valid ? { display: p.phoneCheck.display, phone_type: p.phoneCheck.type } : p.phoneCheck ? { valid: false } : {}),
+              },
+            }
+          : {}),
       },
       source: { kind: p.source ?? "website", url: p.foundOn },
     };
@@ -260,6 +287,9 @@ export function planEnrichmentWrite(input: {
     if (write.email) taken.add(write.email);
     inserts.push({ ...write, kind: "business", consent: "none" });
   }
+
+  // The free public sources' signals come after hiring, registry and director news; each event has a dedupe key.
+  if (outcome.sources) signals.push(...[...outcome.sources.signals].sort((a, b) => (b.strength ?? 0) - (a.strength ?? 0)));
 
   const statuses = [
     ...outcome.people.map((p) => p.email?.status),
@@ -298,7 +328,9 @@ export function planEnrichmentWrite(input: {
     log,
     score,
     costCredits: outcome.costCredits,
-    signals: signals.slice(0, 5),
+    // Hiring and registry first, then the sources' strongest: 8 at most per run.
+    signals: signals.slice(0, 8),
+    checks,
     summary: {
       people_found: outcome.people.length,
       people_added: inserts.length,
@@ -315,7 +347,7 @@ export function planEnrichmentWrite(input: {
       pattern: outcome.pattern?.pattern ?? null,
       score: score.score,
       ...(outcome.hiring !== undefined ? { open_roles: outcome.hiring?.open_roles ?? 0 } : {}),
-      ...(signals.length ? { signals: Math.min(5, signals.length) } : {}),
+      ...(signals.length ? { signals: Math.min(8, signals.length) } : {}),
       ...(outcome.websiteNotFound ? { website_found: false } : {}),
     },
   };

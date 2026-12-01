@@ -66,6 +66,62 @@ Each stage ships as a normal update (patch or big update per the version rules) 
 - Remove `@duckdb/node-api` and the DuckDB child process.
 - **Done when:** all directory and data tests pass against the Rust module; at 50M, search is no slower than 1.0.00, an incremental rebuild after a small import takes seconds, and peak memory stays under about 2 GB.
 
+### 2b. Local AI models for enrichment (after stage 2)
+
+Small models that run on the Mac (and later Windows) to fix where rules are weakest. Free per use, offline, and contact data never leaves the computer. The AI provider (Claude or OpenAI) stays for writing, planning and Ask climbOS.
+
+**Models** (chosen 2026-12-01; licences and versions checked again when built, and swappable by config)
+
+| Job | Model | Licence | Size on disk | Memory while running | Runtime |
+|---|---|---|---|---|---|
+| Embeddings: titles, industries, signals, duplicates, look-alikes, search by meaning | `intfloat/multilingual-e5-small` (118M parameters, 384 dimensions, ~100 languages) | MIT | ~120 MB (int8 ONNX) | < 300 MB | ONNX Runtime (`ort` crate) |
+| People and job titles in page text | GLiNER multilingual (`urchade/gliner_multi-v2.1`): zero-shot entity extraction with labels person, job title, company, location | Apache-2.0 | ~200 MB (quantized ONNX) | < 500 MB | ONNX Runtime |
+| Messy pages the first two can't parse; one-line company summaries | Qwen3-1.7B Instruct, with Qwen3-4B Instruct on Macs with 24 GB or more | Apache-2.0 | 1.1 GB / 2.5 GB (GGUF Q4_K_M) | ~2 GB / ~4 GB | llama.cpp (`llama-cpp-2` crate), JSON-schema-constrained output |
+| Lead scoring that learns | Logistic regression or small gradient-boosted trees trained on this team's outcomes (replied, booked, won) | Ours | KBs | Tiny | Rust (`linfa`) or TypeScript |
+| Look-alike and meaning search index | HNSW vector index on disk (DuckDB VSS or the `usearch` crate) over the e5 embeddings | MIT / Apache-2.0 | ~0.5 KB per company | Index pages load on demand | Rust |
+
+**Memory tiers:** 8 GB Macs get embeddings and GLiNER only; 16 GB adds Qwen3-1.7B; 24 GB or more uses Qwen3-4B. Windows follows the same tiers (llama.cpp on CPU, Vulkan or CUDA).
+
+**Delivery:** models aren't in the DMG. They download on first use from R2 (`updates.climbos.app/models/<name>/<sha256>`), are checked against their SHA-256, are stored in the data folder, and show a progress bar. Admin › Settings shows what's installed and can remove it.
+
+**Where each runs in enrichment**
+1. **People:** rules first. When a team or about page yields fewer people than it has name-like headings, GLiNER reads the page text. If it's still thin and the page is short enough, Qwen extracts `{name, title}` as JSON. Every person found by a model is marked with its source and confidence.
+2. **Titles:** rules first; unmatched titles go to the nearest labelled title by e5 similarity (a labelled set of ~3,000 titles across seniority and department), and below a threshold stay "other".
+3. **Industry:** e5 similarity between the site's about text and the category descriptions, top 3 with scores.
+4. **Signals:** news and job posts are compared with signal prototypes ("raised funding", "hiring sales leadership", "opened an office", "launched a product"). Only those above a threshold become signals; Qwen can confirm the top ones on larger Macs.
+5. **Duplicates:** e5 similarity proposes match candidates (like nickname matches, at 0.8), never automatic merges.
+6. **Look-alikes and meaning search:** "companies like these 10" and free-text queries search the vector index, combined with the directory's filters.
+7. **Lead scoring:** once a workspace has enough outcomes (about 50 replies or wins), a small model learns weights from them, shown next to the fixed score with its reasons, and the owner chooses which ranks.
+
+**Quality gate:** a test set of ~200 real companies with the right people, titles, industries and signals written down. Each model step turns on only where it beats the rules on that set (people recall and precision, title and industry accuracy, signal precision), and the scores are re-run whenever a model or rule changes.
+
+**Resources:** model work runs in the background job queue, a few companies at a time. It pauses on battery below 20% and when the Mac is under memory pressure, and never blocks the interface.
+
+**Done when:** on the test set, people found per company and title accuracy rise against today's rules with no drop in precision; signals have fewer false alarms; look-alike search returns in under a second at 1M companies; and an 8 GB Mac stays responsive.
+
+### 2c. More free and open sources (owner, 2026-12-01)
+
+All free or open, added to the existing enrichment, signals and SEO jobs (which already use Greenhouse, Lever, Ashby, Workable and SmartRecruiters job boards, SEC Form D, MX lookups, PageSpeed, Search Console and Bluesky). Each records its source per fact, respects the site's or API's limits and terms, caches like the web-search cache, and becomes a signal only when something changes.
+
+| # | Source | For | What it adds |
+|---|---|---|---|
+| 1 | DNS SPF and verification TXT records (**done**) | Enrichment, intent | Tools a company uses (HubSpot, Salesforce, Zendesk, Google Workspace or Microsoft 365) without visiting the site; changes become signals |
+| 2 | Wayback Machine CDX API (**done**) | Intent | Website history: when pricing, team or careers pages changed and by how much (for example the team page growing from 8 to 15) |
+| 3 | Certificate Transparency logs (crt.sh) (**done**) | Intent | New subdomains (app., shop., careers.) as launch or new-team signals |
+| 4 | libphonenumber (Apache-2.0, local) (**done**) | Enrichment | Parse, validate and format phone numbers by country; mobile or landline |
+| 5 | USAspending.gov (US) and Contracts Finder (UK) | Intent | Companies that won contracts or grants (budget signals) |
+| 6 | Chrome UX Report API | SEO | Real visitors' Core Web Vitals for any site, next to PageSpeed |
+| 7 | Common Crawl (open data) | SEO, enrichment | Site text and the backlink graph without crawling: backlink counts, who links to a prospect, pages for sites that block crawlers |
+| 8 | Company blog and press RSS feeds (**done**) | Intent | Announcements straight from the source, without paid searches |
+| 9 | GitHub public API | Enrichment, intent | For tech companies: languages, activity, new repositories, contributor growth |
+| 10 | Hacker News search (Algolia API) | Intent | Launches and "who's hiring" posts |
+| 11 | USPTO PatentsView | Intent | New patents as R&D and expansion signals |
+| 12 | Topic clustering with the local e5 model (stage 2b) | SEO | Group a site's and its competitors' pages by topic to find content gaps, locally |
+
+**Built 2026-12-01 (branch `mac/stage2c-sources`): items 1, 2, 3, 4 and 8.** Code in `packages/leads/src` (`dns-tools.ts`, `phones.ts`, `feeds.ts`, `wayback.ts`, `crtsh.ts`, run together by `company-sources.ts`), wired into enrichment (alongside the people search, so it rarely adds a wait) and the weekly intent watch as the detectors `dns`, `feeds`, `wayback` and `crtsh`. Both share each source's last state in `company_intent_checks`; answers are cached in `worker_cache`; each source has a platform switch (`source_dns_records`, `source_phone_numbers`, `source_rss_feeds`, `source_wayback_machine`, `source_certificate_logs`, default on). Migration `20261201100000_free_sources.sql`. Live smoke test: `scripts/smoke-free-sources.mts`.
+
+Order: 1, 4, 8, 2, 3 first (cheap, high value for leads and intent), then 5, 9, 10, 11, then 6, 7, 12. Items 1 to 11 don't depend on stages 2 to 5 and can be built alongside them in `packages/leads` and the worker tasks; 12 needs stage 2b's embeddings.
+
 ### 3. Database and sync in the window
 - PGlite runs in the window, with data on disk, the same migrations and the same files.
 - The local Supabase stand-in is called in-process, with row-level security claims set per call as today.
@@ -99,6 +155,10 @@ Each stage ships as a normal update (patch or big update per the version rules) 
   - Machine learning (lead scoring, classifying titles or industries, embeddings for look-alike companies) runs as ONNX models through ONNX Runtime in Rust: models can be trained in Python outside the app, but only the model file ships.
   - A Python-only library is ported (with credit) or runs as an optional cloud job.
 - **Rust only where the work is CPU-heavy:** imports, the clean-up rules over hundreds of millions of rows, the directory, and mDNS. Network-bound work (enrichment, intent, outreach, AI) and the interface stay TypeScript; Rust wouldn't make them faster.
+
+## Interface (owner, 2026-12-01)
+
+The interface stays React in the Tauri window, with the web app's components and look. Considered and rejected: egui and other Rust interface toolkits, Qt, SwiftUI (Mac-only), Svelte/Solid and Preact. All would mean rewriting every screen and losing the web app's look, for a small memory saving; the real gains come from stages 2 to 5 behind the interface. Stage 4 only replaces what Next.js does (server rendering, routing) so the same pages run from the bundle.
 
 ## Pace (owner, 2026-12-01)
 

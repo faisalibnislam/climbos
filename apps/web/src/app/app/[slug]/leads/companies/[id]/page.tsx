@@ -53,7 +53,13 @@ const SOURCE_LABEL: Record<string, string> = {
   directory: "climbOS Directory",
   openstreetmap: "Public map data",
   manual: "Added by hand",
+  phones: "Phone check",
+  dns: "DNS records",
+  feeds: "Blog and press feeds",
+  wayback: "Wayback Machine",
+  crtsh: "Certificate logs",
 };
+const PHONE_TYPE: Record<string, string> = { mobile: "Mobile", fixed_line: "Landline", fixed_line_or_mobile: "Landline or mobile", toll_free: "Toll-free", voip: "Internet phone" };
 const sourceLabel = (s: string) => SOURCE_LABEL[s] ?? s;
 const TRIGGER_LABEL: Record<string, string> = { manual: "By hand", bulk: "Several at once", import: "After an import", auto: "Automatic" };
 
@@ -109,9 +115,12 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
   const memberOf = new Set(mustRows(memberRes, "the company's lists").map((m) => m.list_id as string));
   const lists = mustRows(listsRes, "lists").map((l) => ({ id: l.id as string, name: l.name as string, member: memberOf.has(l.id as string) }));
 
-  const tech = (c.tech as { name: string; category: string }[]) ?? [];
+  const allTech = (c.tech as { name: string; category: string; source?: string }[]) ?? [];
+  const tech = allTech.filter((t) => t.source !== "dns");
+  const dnsTech = allTech.filter((t) => t.source === "dns");
   const socials = (c.socials as { network: string; url: string }[]) ?? [];
-  const enrichment = (c.enrichment ?? {}) as Record<string, { source: string; confidence?: number }>;
+  const enrichment = (c.enrichment ?? {}) as Record<string, { source: string; confidence?: number; display?: string; phone_type?: string | null }>;
+  const phoneInfo = enrichment.phone?.display && enrichment.phone.phone_type ? PHONE_TYPE[enrichment.phone.phone_type] : null;
   const reasons = ((c.score_reasons as Reason[] | null) ?? []).slice().sort((a, b) => b.max - a.max);
   const pattern = c.email_pattern as { pattern: string; confidence: number } | null;
   const names = new Map(people.map((p) => [p.id, p.full_name]));
@@ -358,7 +367,16 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
                     ) : null,
                   },
                   { label: "Email", value: c.email ? <span className="flex min-w-0 flex-col"><span className="truncate">{c.email}</span>{from("email")}</span> : null },
-                  { label: "Phone", value: c.phone ? <span className="flex flex-col"><span>{c.phone}</span>{from("phone")}</span> : null },
+                  {
+                    label: "Phone",
+                    value: c.phone ? (
+                      <span className="flex flex-col">
+                        <span>{enrichment.phone?.display ?? c.phone}</span>
+                        {from("phone")}
+                        {phoneInfo ? <span className="text-meta text-fg-2">{phoneInfo}</span> : null}
+                      </span>
+                    ) : null,
+                  },
                   { label: "Address", value: (c.address ?? c.city) ? <span className="flex flex-col"><span>{c.address ?? c.city}</span>{from("address")}</span> : null },
                   { label: "Category", value: c.category ? <span className="flex flex-col"><span>{c.category}</span>{from("category")}</span> : null },
                 ]}
@@ -368,12 +386,26 @@ async function CompanyContent({ params }: { params: Promise<{ slug: string; id: 
               <CompanyLists slug={slug} companyId={c.id} lists={lists} canEdit={canEdit} />
             </Section>
             <FactsCard facts={(c.facts as CompanyFacts | null) ?? {}} />
-            {tech.length ? (
-              <Section title="Tools on their website" card>
-                <div className="flex flex-wrap gap-1.5">
-                  {tech.map((t) => (
-                    <Pill key={t.name}>{t.name}</Pill>
-                  ))}
+            {tech.length || dnsTech.length ? (
+              <Section title={dnsTech.length ? "Tools they use" : "Tools on their website"} card>
+                <div className="flex flex-col gap-3">
+                  {tech.length ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {tech.map((t) => (
+                        <Pill key={t.name}>{t.name}</Pill>
+                      ))}
+                    </div>
+                  ) : null}
+                  {dnsTech.length ? (
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-meta text-fg-2">From their DNS records</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {dnsTech.map((t) => (
+                          <Pill key={t.name}>{t.name}</Pill>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               </Section>
             ) : null}

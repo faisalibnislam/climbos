@@ -37,6 +37,9 @@ export function nameFromAddress(address: string): string | null {
 import { checkEmail, type EmailCheck, type MxRecord, type MxResolver } from "./verify";
 import { EXTRA_GUESSES, betterFinding, findPersonEmail, type EmailFinding, type StepLog } from "./waterfall";
 import { enrichFromWebsite, type StackDetector } from "./website";
+import { siteInfoFromFacts, type SiteInfo, type SourcesOutcome } from "./company-sources";
+import { mergeDnsTech } from "./dns-tools";
+import { checkPhone, checkPhones, describePhoneCheck, phoneRegion, type PhoneType } from "./phones";
 
 export type FoundPerson = {
   name: string;
@@ -55,6 +58,8 @@ export type FoundPerson = {
   appointedOn?: string | null;
   email: EmailFinding | null;
   phone: string | null;
+  /** The phone check (phones.ts) for a phone found for them: its display form and type, or invalid (kept, never shown as checked). */
+  phoneCheck?: { valid: true; display: string; type: PhoneType | null } | { valid: false; reason: string };
   /** The waterfall for this person's email. */
   log: StepLog[];
   costCredits: number;
@@ -77,6 +82,8 @@ export type CompanyEnrichment = {
   registry?: RegistryOutcome;
   /** No website could be found: only what needs none (registries, known people) was enriched. */
   websiteNotFound?: boolean;
+  /** The free public sources (DNS records, feeds, the Wayback Machine, crt.sh): their signals and state for next time. */
+  sources?: SourcesOutcome;
 };
 
 export type EnrichCompanyDeps = {
@@ -120,6 +127,10 @@ export type EnrichCompanyDeps = {
   findHiring?: (boards: AtsBoard[]) => Promise<HiringSummary | null>;
   /** Looks the company up in open registries (free); off when not given. */
   findFacts?: (company: RegistryCompany) => Promise<RegistryOutcome>;
+  /** Check every phone found (libphonenumber, local): valid ones formatted, invalid ones dropped. Default on. */
+  checkPhones?: boolean;
+  /** The free public sources (company-sources.ts runCompanySources), run alongside the people search; off when not given. */
+  sources?: (site: SiteInfo) => Promise<SourcesOutcome>;
   now?: () => number;
 };
 
@@ -194,6 +205,24 @@ export async function enrichCompanyPeople(
   }
 
   const domain = hostOf(company.domain || new URL(facts.url).hostname);
+  // Phones, checked locally with the company's country as the default region.
+  const region = phoneRegion(company.country, domain);
+  if (deps.checkPhones !== false && facts.phones.length) {
+    const checked = checkPhones(facts.phones.map((p) => p.number), region);
+    const where = new Map(facts.phones.map((p) => [p.number, p.foundOn]));
+    facts.phones = checked.valid.map((p) => ({ number: p.e164, foundOn: where.get(p.raw) ?? facts!.url, display: p.display, type: p.type, country: p.country }));
+    log.push({
+      source: "phones",
+      ok: checked.valid.length > 0,
+      fields: checked.valid.length ? ["phone"] : [],
+      confidence: checked.valid.length ? 0.95 : null,
+      costCredits: 0,
+      ms: 0,
+      note: `${describePhoneCheck(checked)}${checked.invalid.length ? ` Dropped: ${checked.invalid.slice(0, 3).map((x) => `${x.raw} (${x.reason})`).join(", ")}.` : ""}${region ? "" : " No country known, so only numbers with a country code count."}`.slice(0, 900),
+    });
+  }
+  // The free public sources run alongside everything below; they're read at the end.
+  const sourcesRun = deps.sources ? deps.sources(siteInfoFromFacts(facts, domain)).catch(() => undefined) : Promise.resolve(undefined);
   const atDomain = (e: string) => e.toLowerCase().endsWith(`@${domain}`);
   const personal = facts.emails.filter((e) => e.kind === "personal" && atDomain(e.address)).map((e) => e.address);
   const byName = matchEmailToPerson(facts.people, personal);
@@ -389,6 +418,26 @@ export async function enrichCompanyPeople(
     spent += paid;
     budget -= paid;
   }
+  // People's phones (paid lookups): kept in E.164 when valid, kept but flagged when not.
+  if (deps.checkPhones !== false) {
+    for (const p of people) {
+      if (!p.phone) continue;
+      const v = checkPhone(p.phone, region);
+      if (v.valid) {
+        p.phone = v.e164;
+        p.phoneCheck = { valid: true, display: v.display, type: v.type };
+      } else p.phoneCheck = { valid: false, reason: v.reason };
+    }
+  }
+  let sources: SourcesOutcome | undefined;
+  if (deps.sources) {
+    progress({ stage: "Checking public records", detail: "DNS, feeds, web archive and certificate logs", percent: 96 });
+    sources = await sourcesRun;
+    if (sources) {
+      log.push(...sources.log);
+      if (sources.dnsTools) facts.tech = mergeDnsTech(facts.tech, sources.dnsTools);
+    }
+  }
   return {
     facts,
     pattern,
@@ -399,6 +448,7 @@ export async function enrichCompanyPeople(
     searches,
     ...(hiring !== undefined ? { hiring } : {}),
     ...(registry ? { registry } : {}),
+    ...(sources ? { sources } : {}),
   };
 }
 

@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Settings" };
 
 // Plain names and one line of help for the settings staff know. The raw key
 // stays visible, small, for support.
-const KNOWN: Record<string, { label: string; description: string; group: "access" | "allowances" | "admins" }> = {
+const KNOWN: Record<string, { label: string; description: string; group: "access" | "allowances" | "sources" | "admins" }> = {
   signups_open: { label: "Anyone can sign up", description: "Off keeps climbOS invite-only: invitees, approved demo requests and allowed emails only.", group: "access" },
   outreach_managed_enabled: { label: "Managed outreach sending", description: "Stays off until the legal review. Customers send from their own Gmail or Outlook.", group: "access" },
   monthly_credits: { label: "Monthly credits per plan", description: "Credits each plan gets every month.", group: "allowances" },
@@ -24,6 +24,11 @@ const KNOWN: Record<string, { label: string; description: string; group: "access
     group: "allowances",
   },
   bettercontact_phone_cost_credits: { label: "Credits per phone number", description: "What one phone number found by BetterContact costs a workspace that turned phone lookups on.", group: "allowances" },
+  source_dns_records: { label: "DNS records", description: "Tools a company uses, from its SPF and verification records. Free, no key.", group: "sources" },
+  source_phone_numbers: { label: "Phone number checks", description: "Checks and formats every phone found, by the company's country (libphonenumber, on this server).", group: "sources" },
+  source_rss_feeds: { label: "Blog and press feeds", description: "New posts on a company's own blog or newsroom become signals.", group: "sources" },
+  source_wayback_machine: { label: "Wayback Machine", description: "History of a company's team, careers and pricing pages from the Internet Archive.", group: "sources" },
+  source_certificate_logs: { label: "Certificate logs", description: "New subdomains (shop., careers., app.) from crt.sh certificate logs.", group: "sources" },
   bootstrap_admin_emails: { label: "First admin emails", description: "Emails that may claim the first owner seat while there are no admins.", group: "admins" },
 };
 
@@ -95,11 +100,12 @@ async function SettingsContent() {
   // A failure throws to admin/error.tsx.
   const [settings, owner] = await Promise.all([getSettings(), isOwner()]);
   const listed = settings.filter((s) => !ELSEWHERE.has(s.key));
-  const group = (g: "access" | "allowances" | "admins") => listed.filter((s) => KNOWN[s.key]?.group === g);
+  const group = (g: "access" | "allowances" | "sources" | "admins") => listed.filter((s) => KNOWN[s.key]?.group === g);
   const other = listed.filter((s) => !KNOWN[s.key]);
   const groups = [
     { id: "access", title: "Access and sending", rows: group("access") },
     { id: "allowances", title: "Credits and allowances", rows: group("allowances") },
+    { id: "sources", title: "Free data sources", rows: group("sources") },
     { id: "admins", title: "Admins", rows: group("admins") },
     { id: "other", title: "Other settings", rows: other },
   ].filter((g) => g.rows.length);

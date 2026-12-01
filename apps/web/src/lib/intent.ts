@@ -31,6 +31,10 @@ export const SOURCE_LABEL: Record<string, string> = {
   recruitee: "Recruitee",
   personio: "Personio",
   teamtailor: "Teamtailor",
+  dns: "DNS records",
+  rss: "Their blog or newsroom",
+  wayback: "Wayback Machine",
+  crtsh: "Certificate logs (crt.sh)",
 };
 
 export const sourceLabel = (source: string | null | undefined) => (source ? (SOURCE_LABEL[source] ?? source.replace(/_/g, " ")) : null);

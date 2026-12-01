@@ -1,0 +1,68 @@
+{
+ "plausible.io": {
+  "txt": [
+   [
+    "v=spf1 include:_spf.hey.com include:helpscoutemail.com ~all"
+   ],
+   [
+    "hey-verification:U8eWhJQxVJNrvgmwS7Gsktjg"
+   ],
+   [
+    "ahrefs-site-verification_43e4e6dc375f45e1ba7406adb1323014acbf5c419761c1fc1b06160a6319f759"
+   ],
+   [
+    "google-site-verification=AAozkyRHSTNGAgdhkb3ESKMnilJjFz4K_GmaWm-6eDY"
+   ],
+   [
+    "google-site-verification=ba1I29vtD40b3ICT47-vFf2bEnQgJ4J5IdYOgok5eRI"
+   ],
+   [
+    "google-site-verification=nKiTtNh6P680FyGuQb2czfMb33iKrDTx5rjk4qKZarI"
+   ]
+  ],
+  "mx": [
+   {
+    "exchange": "work-mx.app.hey.com",
+    "priority": 10,
+    "type": "MX"
+   }
+  ]
+ },
+ "basecamp.com": {
+  "txt": [
+   [
+    "1password-site-verification=KFPOHERRZBGW7L3YPQHGBWHYGA"
+   ],
+   [
+    "MS=3DB9BFF0E232F4C87086BE490FC2D6A8337B46C8"
+   ],
+   [
+    "ZOOM_verify_m3iG61YFQ6WjpVxQFErO5w"
+   ],
+   [
+    "atlassian-domain-verification=jDcnbDUp4Eqr8vcG6rwzJC/AiL4ryyQCoTDiAKjKnP7rzlvnA4akV4QxvGnUaMS8"
+   ],
+   [
+    "google-site-verification=hpEwalR-8wi_nPf7uplZO5rjptEVj6gENHyy58ULIz4"
+   ],
+   [
+    "google-site-verification=w-WUrrtkx2vDc--zrb0hxs4rDolhvqkW1Fj-muAr-YM"
+   ],
+   [
+    "v=spf1 include:_spf.basecamp.com include:servers.mcsv.net -all"
+   ]
+  ],
+  "mx": [
+   {
+    "exchange": "mx1.basecamp.com",
+    "priority": 10,
+    "type": "MX"
+   },
+   {
+    "exchange": "mx2.basecamp.com",
+    "priority": 10,
+    "type": "MX"
+   }
+  ]
+ }
+}

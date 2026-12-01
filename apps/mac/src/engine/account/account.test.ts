@@ -244,4 +244,20 @@ describe("checking the sign-in", () => {
     expect(state.shown).toBe(1);
     expect(last()).toEqual({ step: "needs_signin" });
   });
+
+  it("is already on the sign-in step when it sends the window back, for every way out", async () => {
+    // The window's own page asks for the launch step as soon as it loads, so
+    // that step must be the sign-in screen before the shell navigates.
+    const stepWhenShown: string[] = [];
+    await signedIn();
+    const first = setup({ localTeam: bundle("t") });
+    first.deps.showSignIn = () => stepWhenShown.push(first.launches[first.launches.length - 1]!.step);
+    await first.account.signOut();
+    await signedIn();
+    const again = setup({ localTeam: bundle("t") });
+    again.deps.showSignIn = () => stepWhenShown.push(again.launches[again.launches.length - 1]!.step);
+    fake.people.get("sam@example.com")!.status = "removed";
+    await again.account.checkNow();
+    expect(stepWhenShown).toEqual(["needs_signin", "needs_signin"]);
+  });
 });
