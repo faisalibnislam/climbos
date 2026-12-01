@@ -414,3 +414,7 @@ Every suggestion keeps its source (page address or "pasted") and the snippet; a 
 | Find's default filters | 0% (none) | 100% | – |
 
 Opportunities stay lowest: a candidate needs the company's industry and relevant evidence, but not its country or size, so a logistics firm in the wrong country with a dispatcher job still gets one (ranked lower by fit). Tenders: three per seller and a short pain ("maintenance") also matches "grounds maintenance". Per seller: `PROFILE_GATE=<file> npx vitest run packages/leads/src/profile/relevance-gate.test.ts`.
+
+### Performance
+
+`PROFILE_PERF=<file> npx vitest run tests/profile-perf.test.ts` (5,000 fixture companies, 15,000 signals, PGlite, loaded M5 Pro, 2026-12-02): the first re-rank (all four stages) 6.8 s; a pains change (relevance, scores, opportunities; no fit) 4.5 s; a who-buys change (fit, scores, opportunities; no relevance) 9.7 s. Each page of 500 is its own transaction, so the event loop and the screens stay free. `profileTargets()` 0.05 ms a call; `signalRelevance()` 9 µs a signal. The why lines cost three small reads for the rows on screen (at most 100).
