@@ -43,8 +43,11 @@ Measured on an M5 Pro, 10M synthetic rows (1.7 GB): 15–18 s first import (550�
   - Provenance is sparse: one `src_tok` per record, and `prov.<field>` only where a field's source differs.
   - Field ranks are one HUGEINT.
   - `emails` is kept only when a person has more than one address.
-  - Source rows have one `tok` and are sorted by person.
-- **Bounded batches:** small row groups, `partitioned_write_flush_threshold` 50k, "found once" copies in 2M-row batches, duplicates merged in 100k-key batches, rebuilds in 150k-row id ranges.
+  - Source rows have one `tok` and are written as they come (no sort; the rebuild splits them by person itself).
+- **Bounded batches:** small row groups, "found once" copies in 2M-row batches, duplicates merged in 100k-key batches, rebuilds in 150k-row id ranges.
+- **Partitioned writes** (`partitionedCopy` in `directory/duck.ts`): at most 16 partitions per statement; wider splits (index buckets, companies, merge blocks, country x block) go into up to 16 groups, split again in turn. The flush threshold keeps held rows within ~512 MB, and a group whose rows fit keeps the full threshold. 64-partition writes with small flushes had slowed from 22 s at 50M to 856 s at 100M.
+- **DuckDB process relief:** `Duck.relieve()` restarts DuckDB's process when no connection is open and it holds more than its cap plus 1 GB (macOS keeps freed pages in the process). It runs when the last connection closes, before the after-import matching and between rebuild phases. Each process has its own spill folder.
+- **Full rebuild:** one pass splits source and change rows by block of 1M person ids, then each block merges in 150k-row id ranges. Index keys come from one scan (a six-way CTE had been materialised whole).
 - **Import pipeline:** two chunks in flight on two connections (chunk k is normalised while chunk k+1 is read), 64 MB chunks; counts and checkpoints still move in file order.
 - **Search table** (`directory/searchtable.ts`, `search/v<N>/part=<country>/`):
   - One narrow row per visible person: seniority, department, email class, company facts and keyword strings, worked out once.
@@ -61,7 +64,21 @@ Measured on an M5 Pro, 10M synthetic rows (1.7 GB): 15–18 s first import (550�
   | Keywords + industry + facets | 1.4 s | 0.16 s |
 
   Read phase at 10M: 344k rows/s with the clean-up rules.
-- **50M people:** import 473 s (read 142 s, de-duplicate 119 s, write 45 s, after-import 166 s); searches 0.36–0.74 s (a few seconds at 300M); email lookup 2.7 ms; 10,000-key batch 0.4 s (email) and 2.3 s (phone); peak footprint 5.7 GB, in de-duplication and the Parquet write.
+- **Scale runs (2026-12-01, 2 GB cap, 8 threads: what the app picks on a 16 GB Mac), before → after:**
+
+  | Measure | 10M | 50M | 100M |
+  |---|---|---|---|
+  | Import | 70 → 76–87 s | 473 → 388–410 s | 823 s (import only) |
+  | De-duplication | 15 → 6–7 s | 119 → 28 s | 67 s |
+  | Import peak footprint | 3.8 → 3.2–5.1 GB | 5.7 → 3.3–5.6 GB | 4.6 GB |
+  | Key indexes, full build | 29 → 12 s | 166 → 58–65 s | |
+  | Merged companies, full build | 7 → 6 s | 30 → 30–34 s | 881 → 81 s |
+  | Full rebuild (then indexes, companies) | 88 → 67–80 s | 718 → 356–390 s | |
+  | 10,000-key phone batch | 0.43 → 0.42 s | 2.3 → 2.3–2.8 s | |
+  | 10,000-key email batch | 0.12 → 0.13–0.16 s | 0.40 → 0.48–0.80 s | |
+  | Searches | 0.09–0.21 s | 0.36–0.74 → 0.45–0.83 s | |
+
+  Ranges are three runs. macOS footprint differs by up to 2 GB between identical runs (it counts freed pages until memory pressure reclaims them); DuckDB's own buffers stay within the 2 GB cap. A rebuild in a fresh process peaks at 3.4 GB at 50M; inside the full bench, after the other steps, 5.4–7.2 GB. The bench's phones are about 9,500 numbers shared by 30M people, so a 10,000-phone batch returns ~30M ids; with distinct keys the lookup statement takes 0.3 s at 50M. Bench modes: `REBUILD_ONLY=1` (reuses the directory, times the rebuild), `ONLY=companies`, `IMPORT_ONLY=1`, `DUCK_TRACE=1` (footprint and time per statement over 300 ms).
 - **Enrichment:** `directory_enrich` uses the shared search service (`createWebSearch`, purpose "profile") and Reacher from Admin › API keys. The worker's `findKnownWebsite` asks the Parquet Directory through a `buildWorker({ directoryDomain })` hook, answered by `DirectoryModel.companyDomain`.
 
 **Web app paused (2026-11-30, owner):** climbos.app serves only the landing site (home, pricing, Request a demo, privacy, terms). App pages, admin, sign-in, API docs and the app's API are off (`apps/web/src/lib/site-mode.ts`, `APP_PAUSED = true`; flip it to bring the app back). Still served because outsiders rely on them: published pages `/p`, tracked links `/l`, tracking `/t`, unsubscribe `/u`, and provider webhooks. All Supabase data is kept for the move into the Mac app. Demo requests still save to Supabase (`request_demo`), but with the admin console off they are only visible in the Supabase dashboard until the Mac app's Admin area exists. The Fly worker and Reacher are scaled to zero. The Mac app is being built in `apps/mac` (`docs/Plan.md` section 10).
@@ -119,9 +136,9 @@ Mac app (decided 2026-11-30, `docs/Plan.md` section 10):
 - First steps: pick the sync approach (cr-sqlite, Automerge or our own merge rules); benchmark DuckDB and DuckLake on the 100M directory; build a small Tauri 2 shell with the Node engine to measure memory and launch time; then port `packages/` and screens area by area using the parity checklist in 10.16.
 - Directory clean-up (branch `mac/dir-clean`): store `CLEAN_COLUMNS` (seniority, department, email_class, email_name_match, name/company keys, socials, industry, sizes, postcode, phone_type) in the merged records and use them for search filters; win back import speed by normalising chunk k while DuckDB reads chunk k+1 on a second connection (a 128 MB chunk only uses about 6 of 16 threads, and multi-line CSVs read on one); consider an "executive" department for CEO/founder titles (now "other").
 - Mac Directory, still to do (after `mac/dir-model`):
-  - **Memory still grows with size:** peak footprint is 3.5 GB at 10M but 5.7–6.2 GB at 50M, in de-duplication and the Parquet write. Capping open partitions didn't change it. Next: measure duckdb_memory() and footprint per statement in those two steps (key grouping over all keys, splitting duplicates, the country × block write), then bound whichever grows (hash-partition the key grouping, or write leaves one at a time) before 300M on a 16 GB Mac.
-  - **Full merged rebuild** (only after a trust-ranking change) takes 93 s at 10M and 12–17 min at 50M. It is bound by thousands of 150k-row id-range batches, each reading the source files; run batches in parallel or merge sorted runs before 300M (estimate: hours).
-  - **Phone batch lookups** of 10,000 keys touch most buckets: 0.4 s at 10M, 2.4 s at 50M.
+  - **Footprint after many steps in one process:** import phases now stay at about 4–4.6 GB from 50M to 100M, but the rebuild and incremental batch reach 5.4–7.2 GB when they follow other steps. Next: check on a 16 GB Mac under memory pressure (macOS reclaims freed pages there), and relieve between merge batches if it still climbs.
+  - **Full rebuild** at 50M is about 6 min: 170 s merging (CPU-bound in the per-field aggregates; bigger batches didn't help), 60 s key indexes, 57 s Parquet write. A fast path for people with one source row and no changes would cut most of the merge.
+  - The first Parquet write pass splits by country in one statement; with 100+ countries DuckDB opens and closes files in turn. Route it through `partitionedCopy` (by a country number) if real data is slow there.
   - **Footprint is sampled once a second**, so short spikes can be missed. Re-check on a 16 GB M1 Pro.
   - The near-match pass is skipped for batches over 2M people.
   - Sources not yet covered: SQL Server/ODBC, gzipped files, old .xls, JSON wrapped in an object (`{"data": [...]}`).
@@ -146,6 +163,7 @@ Still to build:
 - 2026-12-01 — Mac app fix: the bundled Next.js server wrote its page cache into the app bundle (`.next-local/server/route-cache`), breaking the code signature while running; the Mac build now sets `experimental.isrFlushToDisk: false` (apps/web/next.config.ts). Verified: signature stays valid after a minute of use.
 - 2026-12-01 — Owner setup: Sparkle key generated and in Info.plist; climbos.app DNS on Cloudflare; R2 `climbos-updates` with `updates.climbos.app`; OrbStack installed; Reacher and Serper keys added; BetterContact skipped, so lead settings hide paid lookups and phone numbers without its key.
 - 2026-12-01 — Pushed main (71 commits, 60e90a8..13f82c6: team roles, Admin › Data, directory model, enrichment fixes, nicknames, own Sparkle updates, Apple Development signing). Vercel deployed it to climbos.app; prod migrations not applied (see Next steps).
+- 2026-12-01 — Mac Directory memory and rebuild speed (branch `mac/dir-model`). Per-statement traces found three steps whose memory grew with size: partitioned writes wider than DuckDB keeps open, the import's join of every new row to the merged keys, and spill files shared between recycled processes. Partitioned writes now go 16 partitions at a time, recursively, with a flush budget; source rows come from singles plus dup files; each DuckDB process has its own spill folder and restarts between long phases when it holds more than its cap plus 1 GB. The full rebuild splits source rows once by block of person ids, and index keys come from one scan. 50M import 473 → ~400 s, rebuild 718 → ~370 s, key indexes 166 → ~60 s; 100M imports in 823 s at a 4.6 GB peak. The phone-batch result is bench data (shared numbers), not bucket reads. Bench: `REBUILD_ONLY`, `ONLY=companies`, `IMPORT_ONLY`, `DUCK_TRACE`.
 - 2026-11-30 — Mac Directory memory, throughput and search table (branch `mac/dir-model`). At 10M people, peak footprint went from 6.9 GB to 3.5 GB: DuckDB runs in its own process, recycled after each job, with a 2 GB cap on 16 GB Macs; provenance is sparse; ranks are packed; every big step runs in bounded batches. Imports read and normalise two chunks at once. A pre-built search table cut unfiltered and keyword searches from 1.4–1.7 s to 0.16–0.2 s at 10M, with sampled facets above 5M people. Enrichment uses the shared search service and admin keys, and the website lookup reads the Parquet Directory.
 
 - 2026-11-30 — Merged `mac/own-updates` (own Sparkle feed on R2 at updates.climbos.app, silent updates, local builds signed with Apple Development). Fixed the Mac web build: `packages/leads/src/tools.ts` imports the webappanalyzer fingerprints as JSON (Turbopack had failed on a `new URL` path, and in the web server the file wasn't on disk); the engine build no longer copies `data/`.

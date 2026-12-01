@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { lit, rows } from "./duck";
+import { lit, partitionBudgetSql, rows } from "./duck";
 import { dirBytes } from "./store";
 
 // The search table (docs/Plan.md 10.17, "searches across the whole database
@@ -100,6 +100,7 @@ export class SearchTable {
     const out = join(this.root, rel);
     rmSync(out, { recursive: true, force: true });
     mkdirSync(out, { recursive: true });
+    await c.run(partitionBudgetSql(16));
     await run(
       `copy (select ${COLS}, coalesce(country, 'none') as part from ${searchRowsSql(people, companies)})
        to ${lit(join(out, "rows"))} (format parquet, compression zstd, partition_by (part), row_group_size 50000)`,
