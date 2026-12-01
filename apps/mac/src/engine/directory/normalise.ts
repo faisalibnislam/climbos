@@ -1,9 +1,8 @@
-import type { DuckDBConnection } from "@duckdb/node-api";
+import type { DuckDBConnection } from "./duck";
 import {
   BLOCKED_COUNTRIES,
   BLOCKED_TLDS,
   blockedDialCode,
-  countryCode,
   countryFromDomain,
   DIRECTORY_EXTRA_FIELDS,
   DIRECTORY_FIELDS,
@@ -15,11 +14,6 @@ import {
   type CLEAN_RULES,
   CLEAN_RULE_KEYS,
   COMPANY_KEY_SUFFIX,
-  cleanCity,
-  cleanCompanyName,
-  cleanPersonName,
-  cleanState,
-  cleanTitle,
   DIAL_PLANS,
   EMAIL_DOMAIN_TYPOS,
   FREE_MAIL_DOMAINS,
@@ -30,11 +24,8 @@ import {
   JUNK_STRICT,
   MASH_PREFIXES,
   MASH_SQL,
-  nameNeedsWorkSql,
   nameVariants,
   NICKNAME_LINKS,
-  parseEmployees,
-  parseRevenue,
   phonePrefixInfo,
   PLACEHOLDER_LOCALS,
   PLACEHOLDER_NAMES,
@@ -43,7 +34,6 @@ import {
   ROLE_LOCALS,
   SOCIAL_NETS,
   SOCIAL_SPECS,
-  standardIndustry,
   TEST_DOMAINS,
   TEST_TLDS,
   THROWAWAY_DOMAINS,
@@ -53,6 +43,7 @@ import {
   type SocialNet,
 } from "@climbos/leads/clean";
 import { lit, rows } from "./duck";
+import { dirHost } from "./host";
 
 // Turns raw rows (columns c0..cN as text, plus `ord`, the row's place in the
 // file) into directory people with DuckDB, following
@@ -62,8 +53,9 @@ import { lit, rows } from "./duck";
 // The clean-up rules (packages/leads/src/clean) reach DuckDB two ways, so
 // they can't drift from the TypeScript:
 //   - Values that repeat (names that need fixing, job titles, company names,
-//     cities, states, countries, industries, sizes) go through the
-//     TypeScript functions themselves, once per distinct value, into lookup
+//     cities, states, countries, industries, sizes) go through the rules'
+//     Rust port (src-tauri/directory/src/clean, held to the TypeScript's
+//     answers by clean-parity.test.ts), once per distinct value, into lookup
 //     tables the query joins (fillLookups, per chunk, cached for the session).
 //   - Values that differ on every row (emails, phones, links, postcodes) use
 //     SQL built from the TypeScript's own lists and patterns: typo, role,
@@ -303,83 +295,16 @@ function keyCols(plan: ColumnPlan) {
   };
 }
 
-/** Keeps the cached lookups from growing without end over a long session. */
-const CACHE_LIMIT = 3_000_000;
-
 /**
- * Works out, with the TypeScript rules, every value in a chunk's tidy table
+ * Works out, with the clean-up rules, every value in a chunk's tidy table
  * (tidySql) the lookups haven't seen yet: countries, states, cities, names and
- * company names that may need fixing, job titles, industries and sizes.
+ * company names that may need fixing, job titles, industries and sizes. The
+ * rules run in Rust (src-tauri/directory/src/clean, a port of
+ * packages/leads/src/clean that clean-parity.test.ts holds to the TypeScript's
+ * answers) on the connection's own DuckDB, so the values never cross over.
  */
-export async function fillLookups(c: DuckDBConnection, tidyTable: string, plan: ColumnPlan): Promise<void> {
-  const k = keyCols(plan);
-  const fresh = async (key: string, table: string, extraWhere = "", keyCond = "") => {
-    if ((await count(c, table)) > CACHE_LIMIT) await c.run(`delete from ${table}`);
-    // Distinct values first, so the filters run once per value rather than once per row.
-    const r = await c.runAndReadAll(
-      `select v from (select distinct ${key} as v from ${tidyTable} where ${key} is not null) x
-         where true ${extraWhere.replaceAll("$v", "v")} and not exists (select 1 from ${table} t where t.raw = x.v ${keyCond})`,
-    );
-    return (r.getColumnsJS()[0] ?? []) as string[];
-  };
-  if (k.country) {
-    const vals = await fresh(k.country, "geo_cc");
-    await append(c, "geo_cc", vals.map((v) => [v, countryCode(v)]));
-  }
-  if (k.state) {
-    const vals = await fresh(k.state, "geo_st2");
-    await append(c, "geo_st2", vals.map((v) => {
-      const s = cleanState(v);
-      return [v, s.state, s.country, s.fixes.includes("text"), s.fixes.includes("place")];
-    }));
-  }
-  if (k.city) {
-    const vals = await fresh(k.city, "lk_city");
-    await append(c, "lk_city", vals.map((v) => {
-      const s = cleanCity(v);
-      return [v, s.city, s.fixes.includes("text"), s.fixes.includes("place")];
-    }));
-  }
-  for (const { expr, role } of k.names) {
-    if (!expr) continue;
-    const vals = await fresh(expr, "lk_name", `and ${nameNeedsWorkSql("$v")}`, `and t.role = ${lit(role)}`);
-    await append(c, "lk_name", vals.map((v) => {
-      const n = cleanPersonName(v, role);
-      return [v, role, n.value, n.honorific, n.suffix, n.fixes.includes("text"), n.fixes.includes("case"), n.fixes.includes("parts")];
-    }));
-  }
-  if (k.title) {
-    const vals = await fresh(k.title, "lk_title");
-    await append(c, "lk_title", vals.map((v) => {
-      const t = cleanTitle(v);
-      return [v, t.title, t.seniority, t.department, t.fixes.includes("text"), t.fixes.includes("abbr") || t.fixes.includes("case")];
-    }));
-  }
-  if (k.company) {
-    // Only names that may change: plain-ASCII names in mixed case keep their spelling, and their key is built in SQL.
-    const vals = await fresh(k.company, "lk_company", "and ($v = upper($v) or $v = lower($v) or not regexp_full_match($v, '[ -~]*'))");
-    await append(c, "lk_company", vals.map((v) => {
-      const t = cleanCompanyName(v);
-      return [v, t.name, t.key, t.fixes.includes("text"), t.fixes.includes("case")];
-    }));
-  }
-  if (k.industry) {
-    const vals = await fresh(k.industry, "lk_industry");
-    await append(c, "lk_industry", vals.map((v) => [v, standardIndustry(v)?.name ?? null]));
-  }
-  for (const [expr, kind] of [[k.employees, "e"], [k.revenue, "r"]] as const) {
-    if (!expr) continue;
-    const vals = await fresh(expr, "lk_size", "", `and t.kind = '${kind}'`);
-    await append(
-      c,
-      "lk_size",
-      vals.map((v) => {
-        const s = kind === "e" ? parseEmployees(v) : parseRevenue(v);
-        return [v, kind, s?.min ?? null, s?.max ?? null, s?.band ?? null];
-      }),
-      new Set([2, 3]),
-    );
-  }
+export async function fillLookups(c: { id: string }, tidyTable: string, plan: ColumnPlan): Promise<void> {
+  await dirHost().request("dir.fill_lookups", { conn: c.id, table: tidyTable, plan: keyCols(plan) });
 }
 
 /**
