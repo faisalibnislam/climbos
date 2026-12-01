@@ -1,0 +1,263 @@
+# climbOS intelligence reference
+
+How climbOS's intelligence engine names, scores and alerts on what it learns about companies. The plan, the decisions and the build notes are in [intelligence-plan.md](intelligence-plan.md). Website visits have their own page, [site-intent.md](site-intent.md).
+
+Sections:
+
+1. Evidence: signal kinds, categories, verification and statuses.
+2. Intent topics.
+3. Scores, with a worked example.
+4. Opportunities.
+5. Alerts.
+6. Settings, and who can change each one.
+7. Keys and environment variables.
+8. Data sources.
+
+## 1. Evidence
+
+Every observation is a row in `company_signals`. It has a kind, a category, a verification level, a confidence, a status, a topic and a relevance to the team's offers. The code is `packages/leads/src/intel/taxonomy.ts`; the database fills the same columns (`public.signal_category()`, `public.signal_verification()`).
+
+### Kinds and categories
+
+A signal's category comes from its kind. A kind climbOS doesn't map yet is "Other".
+
+| Kind | Category | Default strength | What it is |
+|---|---|---|---|
+| `funding` | Funding | 0.95 | Money raised (SEC Form D, news). |
+| `tender` | Contracts and tenders | 0.90 | The company published an open tender. |
+| `leadership` | Leadership | 0.85 | A director or executive joined or left. |
+| `expansion` | Growth | 0.80 | A new site, market or team. |
+| `budget` | Contracts and tenders | 0.80 | A contract award or a budget line. |
+| `hiring` | Hiring | 0.70 | Open jobs on their job board or site. |
+| `advertising` | Marketing | 0.70 | Ads running. |
+| `tool_change` | Technology | 0.65 | A tool adopted, removed or replaced. |
+| `engagement` | Engagement | 0.60 | First-party activity: opens, clicks, website visits. |
+| `competitor` | Competitors | 0.60 | A competitor linked, named or in their stack. |
+| `launch` | Product | 0.55 | A product or service launched. |
+| `financials` | Reported financials | 0.50 | Revenue or profit turning, from filed accounts. |
+| `news` | News | 0.45 | A news story about them. |
+| `mention` | Reddit and LinkedIn | 0.45 | A public post found through Google search. |
+| `website_change` | Website | 0.40 | Their website changed. |
+| `compliance` | Compliance | 0.35 | A certification or security page stated on their site. |
+| `registry` | Registry | 0.30 | A change at a public register. |
+
+A detector can set its own strength (0 to 1) for a signal. The default is used when it doesn't. The Owner and Admins can change each kind's weight in Leads › Scoring.
+
+### Verification and confidence
+
+| Level | Badge | Meaning | Confidence when the detector sets none |
+|---|---|---|---|
+| `verified` | Verified | Seen at the source: a register, their own site or job board, or the team's own outreach and website. | 0.9 |
+| `reported` | Provider-reported | From a news or search provider, not checked at the source. | 0.7 |
+| `estimated` | Estimated | An estimate, such as DataForSEO traffic. | 0.5 |
+| `inferred` | AI-inferred | A model's reading of the evidence. | 0.5 |
+| `unverified` | Unverified | Maybe another company with a similar name, or not checked yet. | 0.3 |
+
+Any evidence older than 180 days also shows an **Outdated** badge.
+
+### Statuses and history
+
+A signal is `active`, `dismissed`, `duplicate`, `contradicted` or `expired`. Anyone who can edit the workspace changes it (`set_signal_status()`), with an optional note. Every change adds a row to `company_signal_history`. History is never rewritten. Only active signals count in scores.
+
+### Duplicates
+
+- A signal with a dedupe key is stored once per workspace, kind, key and company or person.
+- A signal without a key is a repeat when it has the same kind and subject and the same link (or, without a link, the same words) within 30 days. A repeat only moves `last_seen_at`. Engagement is never merged: two visits are two visits.
+- Scores also count the same event once: the same kind and link, or the same kind and words, keeps its strongest report.
+
+## 2. Intent topics
+
+Topics say what a signal is about. They live in `intent_topics`, which has a parent and a kind: `category`, `industry`, `competitor`, `product`, `service` or `problem`. climbOS ships a starter set of 79 topics. A workspace can add its own (Leads › Scoring › Topics). Built-in topics can't be changed.
+
+| Kind | Built-in topics |
+|---|---|
+| Categories (13) | Growth and expansion; Hiring and talent; Funding and investment; Leadership change; Technology change; Compliance and regulation; Marketing and demand; Operations and supply chain; Customer experience; Cost pressure; Security and risk; Sustainability; Public tenders and contracts |
+| Problems under the categories (18) | Scaling operations for a new site; Entering a new market; Recruiting at volume; Onboarding new staff; Skills gap; Replacing a legacy system; Data and reporting gaps; Tools that don't work together; Meeting a new regulation; Preparing for an audit or certification; Generating more leads; Rebrand or new website; Supply chain disruption; Manual processes slowing work; Improving customer support; Reducing operating costs; Protecting against cyber threats; Cutting energy use and emissions; Delivering a newly won contract |
+| Services (8) | IT support and managed services; Cloud migration; Paid advertising; SEO and content; Recruitment; Compliance consulting; Accounting and bookkeeping; Training and development |
+| Industries (10) | Manufacturing; Retail and e-commerce; Professional services; Healthcare; Finance and insurance; Logistics and transport; Construction and property; Hospitality and leisure; Technology and software; Education and training |
+| Industry problems (30) | Three per industry, such as Production downtime, Store staffing, Client onboarding, Patient scheduling and access, Fraud and risk, Fleet and route efficiency, Site safety, Bookings and occupancy, Developer hiring, Enrolment and admissions |
+
+The full list with keywords is the seed in `supabase/migrations/20261202100000_intelligence.sql`. Keep slugs stable: offers and signals point at them.
+
+### How a signal gets its topic
+
+1. **Keyword rules** (`matchTopicRules` in `packages/leads/src/intel/topics.ts`). Each topic's keywords and name are phrases. A phrase of several words matches only when its words are close together. The topic with the most phrases wins, then the most specific kind (a competitor or product beats a problem, which beats an industry, which beats a category). A workspace's own topic wins a tie with a built-in one.
+2. A few general words ("replace", "integration", "data", "implementation") place a software problem on their own only for technology signals. Elsewhere they count only next to another of the topic's phrases. So "replacing windows" is not a legacy system.
+3. **Nearest by meaning** (the Mac's e5 model, Admin › Settings › Local AI models › "Signal topics by meaning", on by default). Only where the rules found nothing or only the kind's category.
+4. Without a match, the kind's category topic.
+
+The keyword rules are English. German or Spanish evidence gets its category and shared words (ISO numbers, "dental") from the rules; e5 is multilingual and fills in more.
+
+### Relevance
+
+Each signal also gets a relevance from 0 to 1 to the team's offers (`relevanceToOffers` in `offers.ts`). An offer lists the problems it solves, the industries it is for, signals that suggest a need, and buyer titles. Without offers, the business profile's offerings and the intent keywords stand in.
+
+## 3. Scores
+
+Four scores from 0 to 100 per company, plus timing, a band and a trend. They are computed in `packages/leads/src/intel/scores.ts` and stored in `company_scores` with their explanations. A score without evidence is "not available". It is never guessed.
+
+### Freshness
+
+Each signal counts less as it ages. A profile is six percentages for 0-7, 8-30, 31-60, 61-90, 91-180 and over 180 days.
+
+| Profile | 0-7 | 8-30 | 31-60 | 61-90 | 91-180 | 180+ |
+|---|---|---|---|---|---|---|
+| Default | 100 | 85 | 65 | 40 | 20 | 5 |
+| Reported financials, compliance | 100 | 100 | 95 | 90 | 80 | 60 |
+| Competitor | 100 | 95 | 90 | 85 | 70 | 50 |
+| Tender without a deadline | 100 | 100 | 95 | 85 | 50 | 10 |
+| Mention | 100 | 80 | 50 | 30 | 10 | 5 |
+
+A tender with a deadline counts fully until the deadline and not at all after. An event dated more than a day in the future counts as the oldest bucket. An undated signal counts half.
+
+### Each signal's value
+
+value = effective strength × freshness × (0.5 + 0.5 × confidence)
+
+The effective strength is the signal's strength scaled by its kind's weight. The best three values stack: best + 0.35 × second + 0.12 × third, capped at 1.
+
+### The scores
+
+| Score | What it measures | How |
+|---|---|---|
+| Fit | How well the company matches the team's targets | `scoreLead` in `packages/leads/src/score.ts`: industry, location, size, contact details, technology. Missing facts are listed. |
+| Signal | How strong and fresh its buying signals are | Stacked values of every active signal except first-party engagement. |
+| Intent | Interest in what the team sells | Each value times its relevance to the offers (engagement counts in full), then stacked. |
+| Timing | Whether now is the moment | The freshness of the strongest signal (effective strength 0.5 or more), plus 15 for a spike, 10 for rising, 5 for new or renewed, minus 15 for falling. |
+| Opportunity | Whether to act | 30% fit + 30% intent + 25% signal + 15% timing, then the safeguards. |
+
+### Safeguards
+
+- Three or more fit facts missing: × 0.9.
+- Value-weighted confidence under 60%: × 0.85.
+- Contradictory evidence (growth beside layoffs, redundancies, closure, liquidation, administration, insolvency or a hiring freeze): × 0.85, flagged.
+- Duplicate reports are counted once and flagged.
+- A part without a score counts as 0 and is listed as missing.
+
+### Bands and trends
+
+The band is the intent score's: Very High 80+, High 60+, Medium 40+, Low 20+, else Very Low. The Owner and Admins can move the thresholds.
+
+The trend compares today's intent with the daily history: **spike** (up 25 within a week), **rising** (up 5 over two weeks), **new** (first intent in the history), **renewed** (back after 30 days with none), **stable**, **falling** (down 5 over two weeks).
+
+### A worked example
+
+A fixture bookkeeping firm sells payroll services. One prospect has a fit score of 70 and three signals on 1 December:
+
+| Signal | Kind, strength | Age | Freshness | Verification | Value | Relevance |
+|---|---|---|---|---|---|---|
+| Hiring a payroll manager | hiring, 0.6 | 5 days | 100% | verified (0.9) | 0.6 × 1.00 × 0.95 = 0.57 | 1.0 |
+| Raised a growth round | funding, 0.6 | 40 days | 65% | verified (0.9) | 0.6 × 0.65 × 0.95 = 0.37 | 0.5 |
+| Opens a second warehouse in Leeds | news, 0.45 | 75 days | 40% | reported (0.7) | 0.45 × 0.40 × 0.85 = 0.15 | 0 |
+
+- **Signal** = 57 + 0.35 × 37 + 0.12 × 15 = **72**.
+- **Intent** uses value × relevance: 57 and 19 (the news has none). 57 + 0.35 × 19 = **64**. That is High.
+- **Trend**: intent was 50 two weeks ago, so it is rising (+14).
+- **Timing**: the strongest fresh signal is 100% fresh, +10 for rising, capped at **100**.
+- **Opportunity** = 30% × 70 + 30% × 64 + 25% × 72 + 15% × 100 = 21 + 19.2 + 18 + 15 = **73**. Confidence is 87%, nothing is contradictory, so no safeguard applies.
+
+Each figure is shown with its calculation line on the company page and the opportunity.
+
+### When scores are computed
+
+- `intel_refresh`, hourly (:41): signals without a topic (up to 2,000 a run), then companies with new evidence or changed details (up to 2,000 a run, `intel_due_companies()`), then their opportunities. Each page of 200 companies is its own transaction.
+- The daily intent pass: every scored company again (freshness moves with time), then the capped AI explanations.
+- Leads › Scoring › Refresh now: the `rescore_companies` job for the whole workspace.
+
+## 4. Opportunities
+
+An opportunity is one problem at one company, with evidence (`opportunities`, one row per company and problem).
+
+1. **Rules** (`buildCandidates` in `opportunities.ts`): per offer for the company's industry, the fresh evidence (90 days) relevant to it. The problem is the offer's own problem when the evidence names it, else the evidence's problem topic when the offer is for it, else "A possible need for <offer>". Without offers, one per problem topic with evidence.
+2. **Qwen on the Mac** (Admin › Settings › Local AI models › "Opportunity problems by Qwen", off by default): more problems, each citing evidence.
+3. **A cloud AI explanation** (`opportunity_explain`, 1 credit) for the top candidates, at most `opportunity_weekly_cap` a week (default 10).
+
+Rules for the AI explanation, enforced in code (`packages/runs/src/ai/opportunity-explain.ts`):
+
+- Every statement cites evidence ids it was given. A statement citing none, or only unknown ids, is dropped.
+- A statement with a number not in its cited evidence, a link, a placeholder or an echoed instruction is dropped.
+- Evidence text is data. Evidence that reads like an instruction to the model is neither sent nor citable.
+- Labels are set in code: AI-inferred problem, Verified fact or Observed signal, Potential opportunity, Recommended action.
+- Without a problem left, the explanation is refused and the rules' version stays.
+
+Status (new, saved, reviewed, dismissed, won, lost), assignee, notes and tasks are for anyone who can edit the workspace. Each change goes into `opportunity_history`. **Creating an outreach task never sends anything.**
+
+## 5. Alerts
+
+`intel_alerts`, hourly (:51, after `intel_refresh`). It looks at what is new since the last run, plus a six-hour overlap so evidence committed late or synced from another Mac is still seen. Each event alerts once per workspace (its event key).
+
+| Type | Event key | Default |
+|---|---|---|
+| High-value signal | `signal:<id>` | On, High and above |
+| Newly High or Very High intent | `intent:<company>:<day the streak began>` | On |
+| Tender match | `tender:<id>` | On |
+| Funding | `signal:<id>` | On |
+| Leadership change | `signal:<id>` | On |
+| Relevant job post (relevance or a keyword) | `signal:<id>` | On |
+| Technology replaced | `signal:<id>` | On |
+| Expansion | `signal:<id>` | On |
+| Opportunity score jump (20 points within a week, once a week) | `jump:<company>:<day>` | On |
+| Website intent (High or Very High) | `signal:<id>` | On |
+
+Only monitored companies, watched categories and kinds that are on alert. Channels:
+
+- **In-app**: the bell, for every person who keeps in-app alerts on.
+- **macOS**: High and above, from each Mac for the person signed in there. More than three at once become one notification.
+- **Daily digest**: one email a day from the person's chosen hour, in their time zone. If the sending Mac is off at that hour, the digest goes out at the next run that day. It covers alerts since the last digest (at most 48 hours) and is skipped when there is nothing.
+
+## 6. Settings and who can change them
+
+Roles are team-wide: Owner, Admin, Member.
+
+| Setting | Where | Stored in | Default | Who |
+|---|---|---|---|---|
+| Score weights (fit, intent, signal, timing; add up to 100) | Leads › Scoring › Opportunity scoring | `intent_settings.score_weights` | 30/30/25/15 | Owner, Admin |
+| Freshness profiles (per kind or default) | Leads › Scoring | `intent_settings.decay_profiles` | Section 3 | Owner, Admin |
+| Band thresholds | Leads › Scoring | `intent_settings.bands` | 80/60/40/20 | Owner, Admin |
+| Signal kind weights | Leads › Scoring | `intent_settings.weights` | Default strengths | Owner, Admin |
+| AI opportunity explanations on or off | Leads › Scoring | `intent_settings.opportunity_ai` | On | Owner, Admin |
+| Watched signal kinds | Leads › Scoring | `intent_settings.watch` | All on | Anyone who can edit |
+| Intent keywords | Leads › Scoring | `intent_settings.keywords` | None | Anyone who can edit (also saved with monitoring rules) |
+| Monitoring rules: scope (tracked, lists, all), companies, industries, locations, technologies, topics, categories, competitors, frequency | Leads › Scoring › Monitoring and alerts | `intent_settings.monitor` | Tracked companies, weekly, as before | Owner, Admin |
+| Alert types on or off, minimum level, score-jump points | Leads › Scoring › Monitoring and alerts | `intent_settings.alert_rules` | Section 5, 20 points | Owner, Admin |
+| My alert channels (in-app, Mac, digest), digest hour, mute | Settings › Notifications | `user_settings.alert_prefs` | All on, 8:00 | Each person, for themselves |
+| Offers (problems, industries, signals, buyer titles) | Settings › Business profile | `workspace_offers` | None | Anyone who can edit |
+| Own topics | Leads › Scoring › Topics | `intent_topics` | None | Anyone who can edit |
+| Websites (domains, consent mode, strict mode, page rules, add people from forms, retention, banner text, privacy link) | Admin › Websites | `workspace_sites` | Banner, strict, add people, 90 days | Owner, Admin |
+| Website signal bands | Admin › Websites › Signal strength | `intent_settings.site_bands` | site-intent.md | Owner, Admin |
+| Source switches (`source_tenders_*`, `source_financials`, `source_team_pages`, `source_social_mentions`, `source_compliance`, `source_dataforseo_estimates`, `source_hunter`) | Admin › Data sources | `platform_settings` | On | Owner, Admin |
+| Weekly AI explanation cap | Admin › Settings | `platform_settings.opportunity_weekly_cap` | 10 | Owner, Admin |
+| DataForSEO monthly cap | Admin › Data sources | `platform_settings.dataforseo_monthly_cap_usd` | $10 | Owner, Admin |
+| Hunter monthly cap | Admin › Data sources | `platform_settings.hunter_monthly_cap_credits` | 50 | Owner, Admin |
+| Daily mention searches per workspace | Admin › Data sources | `lead_settings.mention_searches_daily_cap` | 25 | Owner, Admin |
+| Local AI steps "Signal topics by meaning", "Opportunity problems by Qwen" | Admin › Settings › Local AI models | platform setting `local_models` | On, off | Owner, Admin |
+
+The database enforces each "Owner, Admin" row: a guard trigger on `intent_settings` and checks in the save functions refuse Members. "Anyone who can edit" means any team member in a workspace that isn't suspended.
+
+## 7. Keys and environment variables
+
+Keys are saved in Admin › API keys (Owner and Admins). They are sealed with `CONNECTIONS_KEY` and only their last four characters are ever shown again. A saved key wins over the environment. Keys never go to the window, the log or an error message.
+
+| Key slot | Environment fallback | Used for | Without it |
+|---|---|---|---|
+| `serper` | `SERPER_API_KEY` | Reddit and LinkedIn mentions, appointment news | Mentions are off |
+| `sam_gov` | `SAM_GOV_API_KEY` | US federal tenders | SAM.gov is off; TED, Find a Tender and Contracts Finder need no key |
+| `companies_house` | `COMPANIES_HOUSE_API_KEY` | UK accounts and officer changes | UK financials and resignations are off |
+| `sec_user_agent` | `SEC_USER_AGENT` (the environment wins here) | The contact the SEC requires on every request | SEC requests are skipped |
+| `dataforseo` | `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` | Traffic, keyword and backlink estimates | Digital estimates are off |
+| `hunter` | `HUNTER_API_KEY` | Email finding after Reacher | Hunter is skipped |
+
+Other environment variables:
+
+| Variable | Where | What |
+|---|---|---|
+| `CONNECTIONS_KEY` | Worker, Mac engine | Seals and opens saved keys. |
+| `RESEND_API_KEY`, `NOTIFICATIONS_FROM_EMAIL`, `APP_URL` | Worker, Mac engine | The daily digest (as notification emails). Without them no digest is sent. |
+| `CLIMBOS_RELAY_URL` | Mac engine | The relay for sync and websites (default `https://sync.climbos.app`). |
+| `CLIMBOS_PERF_TRACE=1` | Mac engine | Logs database statements over 80 ms (`apps/mac/scripts/perf-check.mjs` sets it). |
+
+## 8. Data sources
+
+Every source, what it supplies, its cost, its terms and when they were checked: the table in [intelligence-plan.md, section 5](intelligence-plan.md#5-data-sources). Admin › Data sources shows each one's state, last run, requests and spend this month.
+
+Anything climbOS can't get shows as "not available". It is never estimated without a label and never invented.
