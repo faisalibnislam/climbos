@@ -59,6 +59,8 @@ Never sent: other form fields (names, messages, passwords), the full URL or quer
 
 The click id: outreach emails with click tracking on add `climbos_cid=<id>` to links that go to the team's own site domains (`packages/outreach/src/tracking.ts`). The id is derived from the email's Message-ID (`site_click_id()` in SQL gives the same value), so nothing new is stored. The script removes it from the address bar at once, keeps it in memory, and sends it only after consent. A forwarded email identifies whoever clicks as the original recipient; that is the same limit as click tracking itself.
 
+Where the tracked link itself is answered (checked 2026-12-01): the `/t/c/<token>` redirect and the `/t/o/<token>` open pixel are routes of the web app (`apps/web/src/app/t/`), because the recipient opens them from their own mail, on their own device. The Mac app can't answer them: its local server listens on 127.0.0.1 only, and the outreach engine on the Mac adds no tracking at all, since tracking (`trackingOf` in `apps/worker/src/outreach/deps.ts`) needs a public https `APP_URL` (or `OUTREACH_TRACKING_BASE`), and the Mac's `APP_URL` is its local address. For the same reason the Mac holds campaign sends until unsubscribe links have a public address. So the redirect stays on a public host, and moving it is part of giving the Mac app's outreach a public address: the cloud relay (`sync.climbos.app`) could answer `/t/c/` and `/u/` by checking the signed token with a per-team key and queueing the click for the sending Mac to pull, as it does with website events. Not built.
+
 ## Identification and signals
 
 - **Form**: the email is matched to a person in Leads (same workspace, case-insensitive). If there is none and "Add people from forms" is on (default), they are added as a person (source `website_form`, permission to email `none`: consent to analytics is not consent to marketing), with their company when exactly one company in Leads has the email's domain (free mailboxes never match). With the switch off, the visitor keeps the email and is linked when that person is added later.
@@ -113,6 +115,7 @@ Limits: 16 KB and 20 events per request, 1,200 events a minute per site, 60 a mi
 - Removing a site takes it off the relay on the next round, then deletes its rows.
 - Each pulled batch is one transaction and moves the site's `pulled_upto` with it, so a batch pulled twice (an acknowledgement lost) is folded in once. Aggregation is incremental: only the visitors and days a batch touched are recomputed.
 - Admin › Websites polls the status every 3 s only while the window is visible (`useVisiblePoll`); looking at a new or changed site registers it straight away. "Check now" pulls at once on the sending Mac and only registers on the others (two Macs pulling one queue would race).
+- In the experimental window runtime (`CLIMBOS_RUNTIME=window`) the Node engine answers `/__climbos/sites/status` and `/check` itself (`apps/mac/src/engine/site/window-api.ts`): it holds the relay client and the website tasks, and reads the window's sending lease fresh for each call. Every other endpoint still goes to the background window.
 
 ## Privacy policy wording the team can paste
 
