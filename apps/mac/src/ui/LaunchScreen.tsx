@@ -10,10 +10,10 @@ const TITLES: Record<LaunchProgress["step"], string> = {
   starting: "Starting climbOS",
   opening_workspace: "Opening your workspace",
   updating_database: "Updating your database",
-  needs_team: "Welcome to climbOS",
+  needs_signin: "Welcome to climbOS",
+  signing_in: "Signing in",
   joining_team: "Joining your team",
   starting_web: "Starting climbOS",
-  needs_user: "Welcome to climbOS",
   ready: "Opening climbOS",
 };
 

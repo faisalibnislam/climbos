@@ -18,7 +18,7 @@ import { openLocalDirectory, type LocalDirectory } from "./directory";
 import { openLocalData, type LocalData } from "./data";
 import { HelperRegistry } from "./helpers";
 import { JobRunner } from "./jobs";
-import { CloudRelay, DEFAULT_RELAY, offerPairing, takePairing } from "./sync/cloud";
+import { CloudRelay, DEFAULT_RELAY } from "./sync/cloud";
 import { LanSync } from "./sync/lan";
 import { installSync, pendingCount } from "./sync/store";
 import { loadTeam, newDeviceId, newTeam, PairingCodes, saveTeam, type Team } from "./sync/team";
@@ -32,6 +32,11 @@ import type { EngineStatus, LaunchProgress, LocalUser } from "./protocol";
 import { serveRpc } from "./rpc";
 import { SyncController } from "./sync";
 import { flushErrorTracking, reportProblem, startErrorTracking, webServerEnv } from "./error-tracking";
+import { Account, SIGNED_OUT_NOTICE } from "./account/account";
+import { AuthService, defaultAuthUrl, type Role, type TeamBundle } from "./account/convex";
+import { applyTeamRole, linkLocalPerson } from "./account/local-person";
+import { teamApi } from "./account/team-api";
+import { bundleOf } from "./account/team-setup";
 
 // The climbOS engine: one Node process that owns the local database (Postgres
 // in-process, with the web app's migrations), a local stand-in for Supabase,
@@ -87,14 +92,100 @@ let leaseHolder: string | null = null;
 const STANDBY = process.env.CLIMBOS_STANDBY === "1";
 /** No interface: the cloud device runs only sync and jobs. */
 const HEADLESS = process.env.CLIMBOS_HEADLESS === "1";
+// LanSync still answers pairing requests; people no longer pair (they sign in with Google), so no code is ever shown.
 const codes = new PairingCodes();
-let decideTeam: (() => void) | null = null;
 let closeWorker: (() => void) | null = null;
 let directory: LocalDirectory | null = null;
 /** Admin › Data (data/): its RPCs, jobs and hourly housekeeping. */
 let data: LocalData | null = null;
 
 let sync = new SyncController({ transport: null, pendingChanges: () => pending });
+
+// ---------------------------------------------------------------- Google sign-in (account/)
+
+/** For development and automated tests only: "Name <email>" signs in without Google. */
+const DEV_USER = /^(.+?)\s*<([^>]+)>$/.exec(process.env.CLIMBOS_DEV_USER ?? "");
+/** People sign in with Google on every computer with a window; the headless cloud device has no person. */
+const NEEDS_SIGNIN = !HEADLESS && !DEV_USER;
+const authService = new AuthService(defaultAuthUrl());
+
+const account = new Account({
+  service: authService,
+  identityFile: join(DATA_DIR, "identity.json"),
+  deviceId: () => deviceId(),
+  deviceName: DEVICE_NAME,
+  localTeamId: () => team?.teamId ?? null,
+  localBundle: () => (team ? bundleOf(team, relayUrl()) : null),
+  setLaunch: (p) => setLaunch(p),
+  joinTeam: (bundle) => joinTeam(bundle),
+  createTeam: async () => {
+    if (team) throw new Error("This computer is already in a team.");
+    const keys = localKeys();
+    team = newTeam(deviceId(), keys.connectionsKey, keys.unsubscribeSecret, process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY);
+    saveTeam(TEAM_FILE, team);
+    await pg!.db.query("insert into climbos_team.devices (device_id, name, is_sender) values ($1, $2, true) on conflict (device_id) do nothing", [team.deviceId, DEVICE_NAME]);
+    lan?.setTeam(team);
+    return bundleOf(team, relayUrl());
+  },
+  linkPerson: async (person) => {
+    if (!auth || !pg) throw new Error("climbOS is still starting.");
+    user = await linkLocalPerson(pg.db, auth, user, person);
+    rpc.emit({ event: "focus" });
+  },
+  applyOwnRole: async (role: Role) => {
+    if (user && pg) await applyTeamRole(pg.db, user.id, role);
+  },
+  clearPerson: () => {
+    const was = user;
+    user = null;
+    // The web app's sessions for them stop working (sessionAllowed below); their refresh tokens too.
+    if (was && auth) void auth.signOut(was.id).catch(() => {});
+    // Signed back in while running: open the web app again.
+    void account.waitForSignIn().then(() => {
+      if (webPort) setLaunch({ step: "ready" });
+    });
+  },
+  showSignIn: () => rpc.emit({ event: "show_launch" }),
+  uploadedTeam: {
+    get: async () => (pg ? ((await pg.db.query<{ value: string }>("select value from climbos_local.settings where key = 'auth_team_uploaded'")).rows[0]?.value ?? null) : null),
+    set: async (teamId) => {
+      if (pg) await setSetting("auth_team_uploaded", teamId);
+    },
+  },
+});
+
+/** Signed in (or a development/headless run that doesn't sign in): only then does this computer sync and send. */
+const signedIn = () => !NEEDS_SIGNIN || account.identity !== null;
+
+/**
+ * Joins the team whose bundle the sign-in service handed out (what pairing
+ * used to do): saves it with this computer's device id, forgets this
+ * computer's own starting rows, and copies the team's data.
+ */
+async function joinTeam(bundle: TeamBundle): Promise<void> {
+  if (team) throw new Error("This computer is already in a team.");
+  const id = deviceId();
+  setLaunch({ step: "joining_team", detail: "Joining your team" });
+  team = { teamId: bundle.teamId, teamKey: bundle.teamKey, connectionsKey: bundle.connectionsKey, unsubscribeSecret: bundle.unsubscribeSecret, deviceId: id, ...(bundle.relayUrl ? { relayUrl: bundle.relayUrl } : {}) };
+  // This computer's own starting rows mustn't overwrite the team's: forget them and take the team's.
+  await pg!.db.exec("delete from climbos_sync.changes; delete from climbos_sync.versions; update climbos_sync.state set baseline_done = true");
+  saveTeam(TEAM_FILE, team);
+  lan!.setTeam(team);
+  setLaunch({ step: "joining_team", detail: "Looking for your team on this network and in the climbOS cloud" });
+  const t0 = Date.now();
+  while (lan!.teammates().length === 0 && Date.now() - t0 < 3000) await new Promise((r) => setTimeout(r, 250));
+  setLaunch({ step: "joining_team", detail: "Copying your team's data" });
+  let copied = 0;
+  for (;;) {
+    const before = copied;
+    const r = await lan!.pullAll();
+    copied += r.applied;
+    copied += (await cloud!.round().catch(() => ({ applied: 0 }))).applied;
+    setLaunch({ step: "joining_team", detail: `Copying your team's data · ${copied.toLocaleString("en-US")} changes` });
+    if (copied === before) break;
+  }
+  await pg!.db.query("insert into climbos_team.devices (device_id, name, is_sender) values ($1, $2, false) on conflict (device_id) do nothing", [id, DEVICE_NAME]);
+}
 
 // ---------------------------------------------------------------- native dialogs through the shell
 
@@ -141,65 +232,15 @@ const rpc = serveRpc(
     },
     "user.get": () => user,
     "team.get": () => (team ? { teamId: team.teamId, deviceId: team.deviceId, isSender } : null),
-    /** First launch: this Mac starts a new team (and becomes its sending Mac). */
-    "team.start": async () => {
-      if (team) return { teamId: team.teamId };
-      const keys = localKeys();
-      team = newTeam(deviceId(), keys.connectionsKey, keys.unsubscribeSecret, process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY);
-      saveTeam(TEAM_FILE, team);
-      await pg!.db.query("insert into climbos_team.devices (device_id, name, is_sender) values ($1, $2, true) on conflict (device_id) do nothing", [team.deviceId, DEVICE_NAME]);
-      lan?.setTeam(team);
-      decideTeam?.();
-      return { teamId: team.teamId };
+    /** The sign-in screen's Sign in with Google (and Use a different Google account): progress and outcome arrive as launch steps. */
+    "auth.google": () => {
+      if (!pg || !auth) throw new Error("climbOS is still starting.");
+      account.start();
+      return launch;
     },
-    /** First launch: joins the team of a Mac on this network that shows `code`, then copies the team's data. */
-    "team.join": async (p) => {
-      if (team) throw new Error("This Mac is already in a team.");
-      const code = String((p as { code?: string } | undefined)?.code ?? "");
-      setLaunch({ step: "joining_team", detail: "Looking for your team's Mac on this network" });
-      const id = deviceId();
-      // The local network first; then the climbOS cloud, for a Mac on another network.
-      const shared = await lan!
-        .pair(code, id, 4000)
-        .catch(async () => {
-          setLaunch({ step: "joining_team", detail: "Looking for your team through the climbOS cloud" });
-          return takePairing(process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY, code);
-        })
-        .catch((e: unknown) => {
-          setLaunch({ step: "needs_team" });
-          throw e;
-        });
-      team = { ...shared, deviceId: id };
-      // This Mac's own starting rows mustn't overwrite the team's: forget them and take the team's.
-      await pg!.db.exec("delete from climbos_sync.changes; delete from climbos_sync.versions; update climbos_sync.state set baseline_done = true");
-      saveTeam(TEAM_FILE, team);
-      lan!.setTeam(team);
-      setLaunch({ step: "joining_team", detail: "Copying your team's data" });
-      const t0 = Date.now();
-      while (lan!.teammates().length === 0 && Date.now() - t0 < 3000) await new Promise((r) => setTimeout(r, 250));
-      let copied = 0;
-      for (;;) {
-        const before = copied;
-        const r = await lan!.pullAll();
-        copied += r.applied;
-        copied += (await cloud!.round().catch(() => ({ applied: 0 }))).applied;
-        setLaunch({ step: "joining_team", detail: `Copying your team's data · ${copied.toLocaleString("en-US")} changes` });
-        if (copied === before) break;
-      }
-      await pg!.db.query("insert into climbos_team.devices (device_id, name, is_sender) values ($1, $2, false) on conflict (device_id) do nothing", [id, DEVICE_NAME]);
-      decideTeam?.();
-      return { teamId: team.teamId, copied };
-    },
-    "user.set": async (p) => {
-      const { name, email } = (p ?? {}) as { name?: string; email?: string };
-      const cleanEmail = String(email ?? "").trim().toLowerCase();
-      const cleanName = String(name ?? "").trim();
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) throw new Error("Enter a valid email address.");
-      if (!cleanName) throw new Error("Enter your name.");
-      if (!auth || !pg) throw new Error("climbOS is still starting.");
-      user = await adopt(await auth.ensureUser(cleanEmail, cleanName));
-      if (webPort) setLaunch({ step: "ready" });
-      return user;
+    "auth.cancel": () => {
+      account.cancel();
+      return null;
     },
     /** A one-time address that opens the web app signed in as this computer's user. */
     "launch.url": (p) => {
@@ -419,6 +460,21 @@ async function startWeb(keys: LocalKeys): Promise<void> {
 async function localApi(method: string, path: string, body: unknown, caller: { role: string; claims: { sub?: string } }): Promise<{ status: number; body: unknown }> {
   if (caller.role !== "authenticated" || !caller.claims.sub) return { status: 401, body: { message: "Sign in first." } };
   const online = new Set(lan?.teammates().map((p) => p.deviceId) ?? []);
+  // Settings › Team (account/team-api.ts): the team list and changes, through the sign-in service.
+  if (path === "/__climbos/team" || path.startsWith("/__climbos/team/")) {
+    return teamApi(method, path, body, {
+      service: authService,
+      identity: () => account.identity,
+      db: pg!.db,
+      onSignedOut: () => void account.signedOutByService(),
+      onOwnRole: (role) => void account.ownRoleChanged(role),
+    });
+  }
+  // The account menu's Sign out (through the web app's /auth/sign-out): answered first, then the window goes to the sign-in screen.
+  if (method === "POST" && path === "/__climbos/session/signout") {
+    setTimeout(() => void account.signOut(), 50);
+    return { status: 200, body: { ok: true } };
+  }
   if (method === "GET" && path === "/__climbos/sync") {
     const size = await pg!.db.query<{ n: number }>("select count(*)::int as n from climbos_team.devices where device_id <> $1", [team?.deviceId ?? ""]);
     return {
@@ -444,18 +500,6 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
     sync.retryNow();
     return { status: 200, body: { state: sync.current } };
   }
-  if (method === "POST" && path === "/__climbos/devices/pair-code") {
-    if (!(await isOwner())) return { status: 403, body: { message: "Only owners and admins can add a Mac." } };
-    const made = codes.create();
-    // Also through the cloud, so a Mac on another network can join (owner rule: always a cloud path).
-    if (team) {
-      const { deviceId: _me, ...shared } = team;
-      await offerPairing(relayUrl(), made.code, made.expiresAt, { ...shared, relayUrl: relayUrl() }).catch((e: unknown) =>
-        process.stderr.write(`[sync] couldn't leave the pairing code on the cloud: ${e instanceof Error ? e.message : String(e)}\n`),
-      );
-    }
-    return { status: 200, body: made };
-  }
   if (method === "POST" && path === "/__climbos/devices/cloud-setup") {
     // The team bundle for the cloud device (owner rule: always a cloud fallback). It holds the team key: shown once, to an owner, on their own Mac.
     if (!(await isOwner())) return { status: 403, body: { message: "Only owners and admins can set up cloud sending." } };
@@ -479,7 +523,7 @@ let leaseTick: () => Promise<void> = async () => {};
 function startLease(): void {
   const tick = async () => {
     if (!team || shuttingDown) return;
-    if (!isSender && !STANDBY) {
+    if ((!isSender && !STANDBY) || !signedIn()) {
       holdsLease = false;
       return;
     }
@@ -512,6 +556,8 @@ function startSync(): void {
     transport: {
       // The local network first, and always the cloud relay too (owner rule): either one is enough to stay in sync.
       syncOnce: async () => {
+        // Signed out (or removed from the team): this computer stops taking the team's changes until someone signs in.
+        if (!signedIn()) return;
         const nearby = lan!.teammates().length;
         await lan!.pullAll();
         let cloudError: unknown = null;
@@ -589,6 +635,8 @@ async function start(): Promise<void> {
     secretKey: keys.secretKey,
     nextPort: () => webPort,
     currentUser: () => user,
+    // Only the signed-in person's sessions work: after Sign out (or removal) the web app's old cookie stops.
+    sessionAllowed: (sub) => user?.id === sub,
     startupStatus: () => launch.detail ?? "Starting",
     localApi,
     // Admin › Data's calls, and its wrapper round the Directory's erase (an erasure reaches every layer and is logged).
@@ -615,14 +663,26 @@ async function start(): Promise<void> {
     await pg.db.query("insert into climbos_team.devices (device_id, name, is_sender) values ($1, $2, true) on conflict (device_id) do nothing", [team.deviceId, DEVICE_NAME]);
     lan.setTeam(team);
   }
-  if (!team) {
-    setLaunch({ step: "needs_team", detail: "Start a new team, or join your team's" });
-    await new Promise<void>((resolve) => (decideTeam = resolve));
+  if (NEEDS_SIGNIN) {
+    // Every launch with a saved sign-in checks it (5 s); offline carries on with it.
+    if (account.identity) setLaunch({ step: "opening_workspace", detail: "Checking your sign-in" });
+    const checked = await account.checkAtLaunch();
+    const id = account.identity;
+    if (id && team) {
+      // The local person is the signed-in Google person (they may still be the pre-Google local person).
+      if (!user || user.email.toLowerCase() !== id.email.toLowerCase()) await linkLocalPerson(pg.db, auth, user, id).then((u) => (user = u));
+    } else {
+      account.needSignIn(checked === "signed_out" ? SIGNED_OUT_NOTICE : undefined);
+      await account.waitForSignIn();
+    }
+    account.startChecks();
+  } else if (!team && !HEADLESS) {
+    rpc.emit({ event: "error", message: "Development runs without Google sign-in need CLIMBOS_DEV_TEAM=start." });
+    return;
   }
-  // For development and automated tests only: "Name <email>" skips the first-run question.
-  const devUser = /^(.+?)\s*<([^>]+)>$/.exec(process.env.CLIMBOS_DEV_USER ?? "");
-  if (!user && devUser) {
-    user = await adopt(await auth.ensureUser(devUser[2]!.trim().toLowerCase(), devUser[1]!.trim()));
+  // For development and automated tests only: "Name <email>" skips Google sign-in.
+  if (!user && DEV_USER) {
+    user = await adopt(await auth.ensureUser(DEV_USER[2]!.trim().toLowerCase(), DEV_USER[1]!.trim()));
   }
   startSync();
   startLease();
@@ -637,7 +697,8 @@ async function start(): Promise<void> {
   await startWeb(keys);
   await startJobs(keys).catch((e: unknown) => rpc.emit({ event: "error", message: `Background jobs couldn't start: ${e instanceof Error ? e.message : String(e)}` }));
   if (!webPort) return;
-  setLaunch(user ? { step: "ready" } : { step: "needs_user", detail: "Tell climbOS who's using this computer" });
+  if (user) setLaunch({ step: "ready" });
+  else account.needSignIn();
 }
 
 start().catch((e: unknown) => {
@@ -647,6 +708,8 @@ start().catch((e: unknown) => {
 async function shutdown(code: number): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
+  account.cancel();
+  account.stopChecks();
   sync.stop();
   await lan?.stop().catch(() => {});
   await jobs?.stop().catch(() => {});

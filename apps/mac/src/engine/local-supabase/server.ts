@@ -23,6 +23,8 @@ export type LocalServerDeps = {
   /** The Next.js server's port once it's running. */
   nextPort: () => number | null;
   currentUser: () => LocalUser | null;
+  /** Whether a signed-in session for this person still works (the Mac app: only the person signed in now). Default: every valid session. */
+  sessionAllowed?: (sub: string) => boolean;
   /** What to show while the web app is still starting (status text for the waiting page). */
   startupStatus: () => string;
   /** The engine's own endpoints under /__climbos/ (sync state, devices), for the web UI in the Mac app. */
@@ -65,7 +67,7 @@ export async function startLocalServer(deps: LocalServerDeps): Promise<LocalServ
     if (!bearer && req.url?.startsWith("/__climbos/")) bearer = sessionFromCookie(String(req.headers.cookie ?? "")) ?? "";
     if (bearer && bearer !== deps.publishableKey && bearer !== deps.secretKey) {
       const claims = await deps.auth.verify(bearer);
-      if (claims?.sub) return { role: "authenticated", claims };
+      if (claims?.sub && (deps.sessionAllowed?.(claims.sub) ?? true)) return { role: "authenticated", claims };
     }
     if (apikey === deps.secretKey || bearer === deps.secretKey) return { role: "service_role", claims: { role: "service_role" } };
     return { role: "anon", claims: { role: "anon" } };
@@ -92,6 +94,13 @@ export async function startLocalServer(deps: LocalServerDeps): Promise<LocalServ
         "set-cookie": `${cookie.name}=${cookie.value}; Path=/; Max-Age=34560000; SameSite=Lax`,
       });
       res.end();
+      return;
+    }
+
+    if (path === "/__climbos/signed-out") {
+      // Where the web app's Sign out lands for a moment, until the window goes back to climbOS's sign-in screen.
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+      res.end(waitingPage("Taking you to the sign-in screen", { title: "Signing out", refresh: false }));
       return;
     }
 
@@ -335,12 +344,12 @@ function proxy(req: IncomingMessage, res: ServerResponse, port: number, baseUrl:
 }
 
 /** Shown (and refreshed every second) while the web app is starting. Always a progress bar with what's happening. */
-function waitingPage(status: string): string {
-  const esc = status.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]!);
-  return `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="1"><title>climbOS</title>
+function waitingPage(status: string, opts: { title?: string; refresh?: boolean } = {}): string {
+  const esc = (s: string) => s.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]!);
+  return `<!doctype html><meta charset="utf-8">${opts.refresh === false ? "" : '<meta http-equiv="refresh" content="1">'}<title>climbOS</title>
 <style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#f2f2f0;font:14px/20px -apple-system,system-ui,sans-serif;color:rgb(22 24 21/.92)}
 .w{width:288px}.t{font-weight:600;font-size:16px}.b{margin-top:12px;height:6px;border-radius:999px;background:rgb(22 24 21/.1);overflow:hidden}
 .f{height:100%;width:40%;border-radius:999px;background:#2f5d3a;animation:m 1.2s ease-in-out infinite}@keyframes m{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
 .d{margin-top:8px;color:rgb(22 24 21/.64);font-size:12px}</style>
-<div class="w"><div class="t">Opening climbOS</div><div class="b"><div class="f"></div></div><div class="d">${esc}</div></div>`;
+<div class="w"><div class="t">${esc(opts.title ?? "Opening climbOS")}</div><div class="b"><div class="f"></div></div><div class="d">${esc(status)}</div></div>`;
 }

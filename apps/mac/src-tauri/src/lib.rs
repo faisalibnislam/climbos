@@ -10,17 +10,46 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Emitter, Manager, RunEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, Url};
 
 mod updates;
 
 struct Running {
     child: Child,
     stdin: ChildStdin,
+}
+
+/// The window's own page (the launch and sign-in screens), recorded at start:
+/// the window later shows the web app on 127.0.0.1 and comes back here when
+/// the engine says `show_launch` (signed out).
+static LAUNCH_URL: OnceLock<Url> = OnceLock::new();
+
+/// Engine events the shell acts on itself: `show_launch` brings the window
+/// back to its own page, `focus` brings it to the front (after a sign-in in
+/// the browser).
+fn window_event(app: &AppHandle, line: &str) {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { return };
+    let Some(window) = app.get_webview_window("main") else { return };
+    match v.get("event").and_then(|e| e.as_str()) {
+        Some("show_launch") => {
+            if let Some(url) = LAUNCH_URL.get() {
+                if window.url().map(|now| now.origin() != url.origin()).unwrap_or(true) {
+                    let _ = window.navigate(url.clone());
+                }
+            }
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+        Some("focus") => {
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+        _ => {}
+    }
 }
 
 #[derive(Default)]
@@ -107,6 +136,9 @@ fn start_engine(app: &AppHandle) -> Result<(), String> {
                             pick_file(handle.clone(), request);
                             continue;
                         }
+                    }
+                    if l.contains("\"show_launch\"") || l.contains("\"focus\"") {
+                        window_event(&handle, &l);
                     }
                     let _ = handle.emit("engine", l);
                 }
@@ -242,6 +274,16 @@ pub fn run() {
         .manage(Engine::default())
         .invoke_handler(tauri::generate_handler![engine_send, engine_restart])
         .setup(|app| {
+            // The window's first page; if the webview can't say yet, the bundled page's address (or the dev server's).
+            let launch = app
+                .get_webview_window("main")
+                .and_then(|w| w.url().ok())
+                .filter(|u| matches!(u.scheme(), "tauri" | "http" | "https"))
+                .or_else(|| if tauri::is_dev() { app.config().build.dev_url.clone() } else { None })
+                .or_else(|| Url::parse("tauri://localhost").ok());
+            if let Some(url) = launch {
+                let _ = LAUNCH_URL.set(url);
+            }
             if let Err(e) = updates::install(app.handle()) {
                 eprintln!("Updates: {e}");
             }
