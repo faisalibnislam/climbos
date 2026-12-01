@@ -26,18 +26,23 @@ export async function openWindowDb(setLaunch: (p: LaunchProgress) => void, pgFs:
     // A database the Node engine made: back it up before the window writes to it.
     const backup = `pg-backups/before-window-${new Date().toISOString().replace(/[:.]/g, "-")}`;
     setLaunch({ step: "opening_workspace", detail: "Backing up your database before the update" });
+    let backingUp = true;
     const off = await shell.on<{ done: number; total: number }>("climbos://backup", (p) =>
+      backingUp &&
       setLaunch({ step: "opening_workspace", detail: `Backing up your database · ${Math.round(p.done / 1e6)} of ${Math.round(p.total / 1e6)} MB`, done: p.done, total: p.total }),
     );
     try {
       const copied = await shell.pgBackup("pg", backup);
+      backingUp = false;
       adoptedFrom = backup;
       console.log(`[db] backed up ${copied.files} files (${copied.bytes} bytes) to ${backup}`);
     } catch (e) {
       // No database yet (a new Mac): nothing to back up.
       if (!/No such file|not found|cannot find/i.test(String(e))) throw new Error(`Couldn't back up your database, so climbOS didn't open it: ${String(e)}`);
     } finally {
-      off();
+      // Progress events still queued (the database opens right after, keeping this thread busy) arrive later:
+      // let them land on a live listener instead of warning once each.
+      setTimeout(off, 60_000);
     }
     await shell.writeFile("window-runtime.json", JSON.stringify({ ...state, adoptedAt: new Date().toISOString(), ...(adoptedFrom ? { backup: adoptedFrom } : {}) } satisfies RuntimeFile));
   }
