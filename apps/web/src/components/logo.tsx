@@ -2,7 +2,7 @@ import Link from "next/link";
 
 // The full-colour logo (mark and wordmark), 2968 × 512; `size` is its height in pixels.
 // The dark version only swaps the wordmark's black for near-white; the mark keeps its colours.
-const LOGO_RATIO = 2968 / 512;
+const LOGO_RATIO = 2939 / 512;
 
 export function Logo({ href = "/", size = 20 }: { href?: string; size?: number }) {
   const width = Math.round(size * LOGO_RATIO);
