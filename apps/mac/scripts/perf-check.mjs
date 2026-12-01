@@ -9,6 +9,8 @@
 //   --soak M        minutes of scripted navigation and background jobs (default 10; 0 skips the soak)
 //   --pages N       rounds over the main pages before the "after pages" reading (default 2)
 //   --companies N   companies seeded into the scratch workspace (default 2000, with 2 people each)
+//   --signals N     hiring signals per company (0 to 5, default 0); with any, the tour adds Leads › Opportunities,
+//                   Signals and Intent, and intel_refresh scores them in the background (the intelligence engine)
 //   --heap          write V8 heap snapshots of the engine after idle and after the soak (into the scratch folder,
 //                   which is then kept)
 //   --keep          keep the scratch data folder
@@ -48,6 +50,7 @@ export function parseArgs(argv) {
     soak: Number(val("--soak", 10)),
     pages: Number(val("--pages", 2)),
     companies: Number(val("--companies", 2000)),
+    signals: Math.max(0, Math.min(5, Number(val("--signals", 0)))),
     heap: argv.includes("--heap"),
     keep: argv.includes("--keep") || argv.includes("--heap"),
     json: val("--json", null),
@@ -210,7 +213,7 @@ async function rest(s, method, path, body, prefer) {
   return text ? JSON.parse(text) : null;
 }
 
-async function seedWorkspace(s, companies) {
+async function seedWorkspace(s, companies, signals = 0) {
   const slug = "perf-check";
   const wsId = await rest(s, "POST", "/rest/v1/rpc/create_workspace", { ws_name: "Perf check", ws_slug: slug });
   for (let i = 0; i < companies; i += 500) {
@@ -218,14 +221,29 @@ async function seedWorkspace(s, companies) {
     const made = await rest(s, "POST", "/rest/v1/companies?select=id", rows, "return=representation");
     const people = made.flatMap((c, k) => [0, 1].map((n) => ({ workspace_id: wsId, company_id: c.id, full_name: `Person ${i + k}-${n}`, email: `p${n}@company-${i + k}.example`, role: n ? "Head of Sales" : "Founder" })));
     await rest(s, "POST", "/rest/v1/contacts", people, "return=minimal");
+    if (signals > 0) {
+      // Hiring signals through the app's own function (at most 5 per call), eight companies at a time.
+      const titles = ["Hiring a payroll manager", "Hiring two warehouse operatives", "Hiring a head of marketing", "Hiring a site manager", "Hiring a finance director"];
+      for (let k = 0; k < made.length; k += 8) {
+        await Promise.all(
+          made.slice(k, k + 8).map((c, j) =>
+            rest(s, "POST", "/rest/v1/rpc/record_company_signals", {
+              company: c.id,
+              signals: Array.from({ length: signals }, (_, n) => ({ kind: "hiring", title: titles[(i + k + j + n) % titles.length], detail: { perf_check: true } })),
+            }),
+          ),
+        );
+      }
+    }
   }
   return { wsId, slug };
 }
 
 /** The pages a person opens most: every area's first page, ending on the Overview (where idle is measured). */
-export function mainPages(slug) {
+export function mainPages(slug, intel = false) {
   const a = `/app/${slug}`;
-  return ["/admin", "/admin/settings", `${a}/settings/profile`, `${a}/settings/team`, `${a}/leads/companies`, `${a}/leads/contacts`, `${a}/leads/pipeline`, `${a}/outreach/campaigns`, `${a}/outreach/unibox`, `${a}/plan`, `${a}/journeys`, `${a}/calendar`, `${a}/measure`, `${a}/insights`, a];
+  const intelPages = intel ? [`${a}/leads/opportunities`, `${a}/leads/signals`, `${a}/leads/intent`] : [];
+  return [...intelPages, "/admin", "/admin/settings", `${a}/settings/profile`, `${a}/settings/team`, `${a}/leads/companies`, `${a}/leads/contacts`, `${a}/leads/pipeline`, `${a}/outreach/campaigns`, `${a}/outreach/unibox`, `${a}/plan`, `${a}/journeys`, `${a}/calendar`, `${a}/measure`, `${a}/insights`, a];
 }
 
 async function visit(s, path) {
@@ -314,8 +332,8 @@ async function runEngine(opts, data) {
     await waitFor("ready", () => e.events.some((x) => x.event === "ready"), 180_000, e.log);
     result.launch.ready = e.events.find((x) => x.event === "ready").at;
     const s = await signIn(baseUrl, await e.call("launch.url", { next: "/app" }));
-    const { wsId, slug } = await seedWorkspace(s, opts.companies);
-    const pages = mainPages(slug);
+    const { wsId, slug } = await seedWorkspace(s, opts.companies, opts.signals);
+    const pages = mainPages(slug, opts.signals > 0);
     // Warm each page once (Next.js compiles nothing at run time, but its caches and the engine's fill up).
     for (const p of pages) await visit(s, p);
     const toMB = (m) => ({ rss: Math.round(m.rss / 1048576), heapUsed: Math.round(m.heap.used_heap_size / 1048576), heapTotal: Math.round(m.heapTotal / 1048576), external: Math.round(m.external / 1048576), arrayBuffers: Math.round(m.arrayBuffers / 1048576), loopP99: m.loop ? Math.round(m.loop.p99) : null, loopMax: m.loop ? Math.round(m.loop.max) : null });
@@ -404,7 +422,7 @@ async function runApp(opts, data) {
     const baseUrl = await waitFor("the engine's local server", () => /local server at (http:\/\/127\.0\.0\.1:\d+)/.exec(seed.log())?.[1], 120_000, seed.log);
     await waitFor("ready", () => seed.events.some((x) => x.event === "ready"), 180_000, seed.log);
     const s = await signIn(baseUrl, await seed.call("launch.url", { next: "/app" }));
-    ({ slug } = await seedWorkspace(s, opts.companies));
+    ({ slug } = await seedWorkspace(s, opts.companies, opts.signals));
   } finally {
     await seed.call("shutdown").catch(() => {});
     await sleep(3000);
@@ -437,7 +455,7 @@ async function runApp(opts, data) {
     result.launch.engineAnswers = Date.now() - t0;
     const ready = await waitFor("the web app in the window", () => loads.find((l) => l.url.startsWith("http://127.0.0.1")), 180_000, () => log);
     result.launch.ready = ready.at;
-    const pages = mainPages(slug);
+    const pages = mainPages(slug, opts.signals > 0);
     // One round to warm up, then idle.
     const tourRound = async (pause) => {
       const n = loads.length;
