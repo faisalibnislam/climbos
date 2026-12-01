@@ -1,18 +1,29 @@
 // lib/ai.ts in the desktop window (to be wired in vite.desktop.config.ts:
 // SHIMS["@/lib/ai"] = src/lib/ai.desktop.ts). The server version reads
 // platform keys with the service role and runs models itself; here the
-// engine answers both (lib/desktop-ai.ts). Same exports, same answers, so
-// pages that call aiStatus/latestRun/fingerprint run unchanged.
+// engine answers the status (POST /__climbos/ai/status) and desktop actions
+// run models through POST /__climbos/ai/run (lib/ai-run-desktop.ts, runAiTask).
+// Same exports, same answers, so pages that call aiStatus/latestRun/fingerprint
+// run unchanged.
 
 import type { AiRunOutcome, AiRunResult } from "@climbos/plan/ai";
 import type { AiFeature } from "@/lib/ai-features";
 import type { createClient } from "@/lib/supabase/server";
 import { AI_NOT_SAVED_MESSAGE, AI_OFF_MESSAGE, AI_UNAVAILABLE_MESSAGE, startErrorMessage, type AiEngineStatus } from "./ai-engine-features";
-import { aiStatusFromEngine } from "./desktop-ai";
+import { engineApi } from "@/desktop/data/engine";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 export type AiAccess = AiEngineStatus["access"];
+
+/** The engine's answer for a workspace; AI off when the engine can't be asked. */
+export async function aiStatusFromEngine(workspaceId: string): Promise<AiEngineStatus> {
+  try {
+    return await engineApi<AiEngineStatus>("/__climbos/ai/status", { workspaceId });
+  } catch {
+    return { available: false, access: { kind: "off" }, usedToday: 0, cap: 0, balance: 0 };
+  }
+}
 export type AiStatus = { access: AiAccess; usedToday: number; cap: number; balance: number };
 export type { AiRunOutcome as RunOutcome, AiRunResult as RunResult };
 export { AI_NOT_SAVED_MESSAGE, AI_OFF_MESSAGE, AI_UNAVAILABLE_MESSAGE, startErrorMessage };
@@ -24,12 +35,13 @@ export async function aiAccess(_supabase: Supabase, workspaceId: string): Promis
 
 /** What the AI buttons need to show: which key, today's use, the cap and the credit balance. */
 export async function aiStatus(_supabase: Supabase, workspaceId: string): Promise<AiStatus> {
-  return aiStatusFromEngine(workspaceId);
+  const { access, usedToday, cap, balance } = await aiStatusFromEngine(workspaceId);
+  return { access, usedToday, cap, balance };
 }
 
-/** Model calls need the keys, so they run in the engine: desktop actions call runAiInEngine (lib/desktop-ai.ts) instead. */
+/** Model calls need the keys, so they run in the engine: desktop actions call runAiTask (lib/ai-run-desktop.ts) instead. */
 export async function runAi<T>(opts: { feature: AiFeature }): Promise<AiRunResult<T>> {
-  console.warn(`[climbOS] runAi(${opts.feature}) can't run in the window; this action needs runAiInEngine (lib/desktop-ai.ts).`);
+  console.warn(`[climbOS] runAi(${opts.feature}) can't run in the window; this action needs runAiTask (lib/ai-run-desktop.ts).`);
   return { ok: false, error: AI_UNAVAILABLE_MESSAGE };
 }
 

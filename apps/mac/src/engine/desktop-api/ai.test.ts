@@ -42,7 +42,7 @@ const deps = (): AiApiDeps => ({
   createModel: () => model,
 });
 const call = (path: string, body: unknown, sub = owner) => aiApi("POST", path, body, { role: "authenticated", claims: { sub, role: "authenticated" } }, deps());
-const explain = (sub = owner) => call("/__climbos/ai/run", { feature: "plan_explain", workspaceId: ws, target: "audit-1", input: { plan, profile: localProfile } }, sub);
+const explain = (sub = owner) => call("/__climbos/ai/run", { workspaceId: ws, task: "plan_explain", input: { target: "audit-1", plan, profile: localProfile } }, sub);
 const balance = async () => Number((await pg.db.query<{ b: number }>("select coalesce(sum(delta), 0)::int as b from public.credit_ledger where workspace_id = $1", [ws])).rows[0]!.b);
 
 beforeAll(async () => {
@@ -63,13 +63,17 @@ afterAll(async () => {
 describe("POST /__climbos/ai/run", () => {
   it("says AI is off when the workspace has no key and there's no platform key", async () => {
     const r = await explain();
-    expect(r).toEqual({ status: 200, body: { ok: false, error: "AI features are coming soon for your workspace." } });
+    expect(r).toEqual({ status: 200, body: { error: "AI features are coming soon for your workspace." } });
   });
 
   it("answers status with the platform key's provider, today's use and the balance", async () => {
     await pg.db.query("insert into public.platform_secrets (provider, label, ciphertext, last4, active) values ('anthropic', 'Test', $1, 'test', true)", [seal("sk-ant-test-key-that-is-long", KEY)]);
     const r = await call("/__climbos/ai/status", { workspaceId: ws });
-    expect(r).toEqual({ status: 200, body: { access: { kind: "included", provider: "anthropic" }, usedToday: 0, cap: 100, balance: 50 } });
+    expect(r).toEqual({ status: 200, body: { available: true, access: { kind: "included", provider: "anthropic" }, usedToday: 0, cap: 100, balance: 50 } });
+    expect(await aiApi("GET", "/__climbos/ai/status", undefined, { role: "authenticated", claims: { sub: owner } }, deps())).toEqual({
+      status: 200,
+      body: { available: true, access: { kind: "included", provider: "anthropic" } },
+    });
   });
 
   it("runs a feature with the platform key, records the run and charges its credits", async () => {
@@ -79,8 +83,8 @@ describe("POST /__climbos/ai/run", () => {
     });
     const r = await explain();
     expect(r?.status).toBe(200);
-    const body = r!.body as { ok: boolean; output: { summary: string | null; items: Record<string, string> }; runId: string };
-    expect(body.ok).toBe(true);
+    const body = r!.body as { output: { summary: string | null; items: Record<string, string> }; runId: string };
+    expect(body.runId).toMatch(/^[0-9a-f-]{36}$/);
     expect(body.output.summary).toContain("We looked at 12 pages");
     expect(Object.keys(body.output.items).length).toBeGreaterThan(0);
     const run = (await pg.db.query<{ status: string; feature: string; target: string; credits: number; own_key: boolean }>("select status, feature, target, credits, own_key from public.ai_runs where id = $1", [body.runId])).rows[0];
@@ -96,22 +100,22 @@ describe("POST /__climbos/ai/run", () => {
     });
     const r = await explain();
     expect(r?.status).toBe(200);
-    expect((r!.body as { ok: boolean; error: string }).ok).toBe(false);
     expect((r!.body as { error: string }).error).toMatch(/didn't pass our checks/);
     expect(await balance()).toBe(47);
   });
 
   it("refuses someone who can't edit the workspace before anything is charged", async () => {
     const before = await balance();
-    expect(await explain(outsider)).toEqual({ status: 403, body: { message: "Only owners and editors can use AI." } });
+    expect(await explain(outsider)).toEqual({ status: 403, body: { error: "Only owners and editors can use AI.", message: "Only owners and editors can use AI." } });
     expect(await balance()).toBe(before);
   });
 
   it("refuses unknown features and bad requests", async () => {
-    expect((await call("/__climbos/ai/run", { feature: "nope", workspaceId: ws, target: null, input: {} }))?.status).toBe(400);
-    expect((await call("/__climbos/ai/run", { feature: "plan_explain", workspaceId: "x", target: null, input: {} }))?.status).toBe(400);
-    expect((await call("/__climbos/ai/run", { feature: "plan_explain", workspaceId: ws, target: null }))?.status).toBe(400);
-    expect(await aiApi("GET", "/__climbos/ai/run", undefined, { role: "authenticated", claims: { sub: owner } }, deps())).toEqual({ status: 405, body: { message: "Use POST." } });
+    expect((await call("/__climbos/ai/run", { workspaceId: ws, task: "nope", input: {} }))?.status).toBe(400);
+    expect((await call("/__climbos/ai/run", { workspaceId: "x", task: "plan_explain", input: {} }))?.status).toBe(400);
+    expect((await call("/__climbos/ai/run", { workspaceId: ws, task: "plan_explain" }))?.status).toBe(400);
+    expect((await call("/__climbos/ai/run", { workspaceId: ws, task: "plan_explain", input: { target: 5 } }))?.status).toBe(400);
+    expect(await aiApi("GET", "/__climbos/ai/run", undefined, { role: "authenticated", claims: { sub: owner } }, deps())).toEqual({ status: 405, body: { error: "Use POST.", message: "Use POST." } });
     expect(await aiApi("POST", "/__climbos/other", {}, { role: "authenticated", claims: { sub: owner } }, deps())).toBeNull();
   });
 });

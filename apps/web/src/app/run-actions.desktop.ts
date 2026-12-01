@@ -10,7 +10,9 @@ import { redirect } from "next/navigation";
 import { planRun, storedEstimate, type PlanContext, type PlannerSpec } from "@climbos/runs";
 import type { FormState } from "./actions";
 import { userMessage } from "@/lib/db-errors";
-import { aiStatusFromEngine, runAiInEngine } from "@/lib/desktop-ai";
+import { engineApi } from "@/desktop/data/engine";
+import { aiStatusFromEngine } from "@/lib/ai.desktop";
+import type { AiRunResponse } from "@/lib/ai-engine-features";
 import { loadPlanFacts, planContext, recipeForRec, type RecRow } from "@/lib/runs";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -27,8 +29,8 @@ async function editor(fd: FormData) {
 /** lib/runs' aiFiller, with the model call in the engine: one AI run (1 credit, free on the workspace's own key); null when it failed. */
 function engineFiller(workspaceId: string, key: string) {
   return async <P,>(_spec: PlannerSpec<P>, defaults: P, ctx: PlanContext): Promise<unknown | null> => {
-    const r = await runAiInEngine({ feature: "playbook_plan", workspaceId, target: key.slice(0, 200), input: { recipe: key, defaults, facts: ctx.facts } });
-    return r.ok ? r.output.answer : null;
+    const r = await engineApi<AiRunResponse<"playbook_plan">>("/__climbos/ai/run", { workspaceId, task: "playbook_plan", input: { target: key.slice(0, 200), recipe: key, defaults, facts: ctx.facts } }).catch(() => null);
+    return r && "output" in r ? r.output.answer : null;
   };
 }
 
