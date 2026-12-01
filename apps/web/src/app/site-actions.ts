@@ -56,6 +56,13 @@ export async function saveSite(_: FormState, fd: FormData): Promise<FormState> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("save_workspace_site", { ws, site: site || null, ...settingsOf(fd) });
   if (error) return { error: said(error, "We couldn't save the website. Try again.") };
+  // The daily cap on people added from forms has its own check (set_site_form_cap); unchanged values are a no-op.
+  const cap = Number(fd.get("form_cap"));
+  const id = site || String(data ?? "");
+  if (fd.has("form_cap") && Number.isInteger(cap) && UUID.test(id)) {
+    const { error: capError } = await supabase.rpc("set_site_form_cap", { site: id, cap });
+    if (capError) return { error: said(capError, "We couldn't save the daily limit. Try again.") };
+  }
   revalidatePath("/admin/websites");
   return { ok: site ? "Saved" : "Website added. Paste the snippet into your site.", link: String(data ?? "") };
 }
