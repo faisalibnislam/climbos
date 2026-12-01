@@ -41,7 +41,13 @@ import { Account, SIGNED_OUT_NOTICE } from "./account/account";
 import { AuthService, defaultAuthUrl, type Role, type TeamBundle } from "./account/convex";
 import { applyTeamRole, linkLocalPerson } from "./account/local-person";
 import { teamApi } from "./account/team-api";
+import { leadsApi } from "./desktop-api/leads";
 import { bundleOf } from "./account/team-setup";
+import { outreachApi } from "./desktop-api/outreach";
+import { aiApi } from "./desktop-api/ai";
+import { engageApi, isEngagePath } from "./desktop-api/engage";
+import { openInBrowser } from "./account/google-signin";
+import { desktopApi } from "./desktop-api";
 
 // The climbOS engine: one Node process that owns the local database (Postgres
 // in-process, with the web app's migrations), a local stand-in for Supabase,
@@ -465,6 +471,21 @@ async function startWeb(keys: LocalKeys): Promise<void> {
 /** /__climbos/ endpoints for the web UI: the sync indicator and Admin › Devices. */
 async function localApi(method: string, path: string, body: unknown, caller: { role: string; claims: { sub?: string } }): Promise<{ status: number; body: unknown }> {
   if (caller.role !== "authenticated" || !caller.claims.sub) return { status: 401, body: { message: "Sign in first." } };
+  // Area endpoints for the desktop bundle (desktop-api/): each answers its own /__climbos/<area>/… paths, else null.
+  const leads = await leadsApi(method, path, body, { db: pg!.db });
+  if (leads) return leads;
+  // Engage and Understand's service-role writes (desktop-api/engage.ts).
+  if (isEngagePath(path)) return engageApi(method, path, body, caller, pg!);
+  // Settings and Admin in the desktop bundle (desktop-api/): admin secrets, account deletion, one-click connections.
+  const desktop = await desktopApi(method, path, body, caller, {
+    pg: pg!,
+    removeFiles: (bucket, paths) => void new LocalStorage(join(DATA_DIR, "storage"), localKeys().storageSecret).remove(bucket, paths),
+    listFiles: (bucket, prefix) => new LocalStorage(join(DATA_DIR, "storage"), localKeys().storageSecret).list(bucket, prefix),
+    env: () => ({ ...process.env, ...appEnv(localKeys()) }),
+    signOut: () => void account.signOut(),
+    openUrl: (url) => void openInBrowser(url).catch((e: unknown) => process.stderr.write(`[connections] couldn't open the browser: ${e instanceof Error ? e.message : String(e)}\n`)),
+  });
+  if (desktop) return desktop;
   const online = new Set(lan?.teammates().map((p) => p.deviceId) ?? []);
   // Settings › Team (account/team-api.ts): the team list and changes, through the sign-in service.
   if (path === "/__climbos/team" || path.startsWith("/__climbos/team/")) {
@@ -475,6 +496,14 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
       onSignedOut: () => void account.signedOutByService(),
       onOwnRole: (role) => void account.ownRoleChanged(role),
     });
+  }
+  // Outreach in the desktop bundle (desktop-api/outreach.ts).
+  const outreach = await outreachApi(method, path, { env: process.env, connectServed: () => existsSync(join(dirname(WEB_SERVER), "next-server.js")) });
+  if (outreach) return outreach;
+  // AI for the desktop window (desktop-api/ai.ts): runs a feature with the workspace's key.
+  if (path.startsWith("/__climbos/ai/")) {
+    const out = await aiApi(method, path, body, caller, { pg: pg!, db: workerDatabase(), env: () => ({ ...process.env, ...appEnv(localKeys()) }), log: (m, d) => process.stderr.write(`[ai] ${m} ${d ?? ""}\n`) });
+    if (out) return out;
   }
   // The account menu's Sign out (through the web app's /auth/sign-out): answered first, then the window goes to the sign-in screen.
   if (method === "POST" && path === "/__climbos/session/signout") {
@@ -655,6 +684,7 @@ async function start(): Promise<void> {
     rpcOverrides: new Map([...directory.rpc, ...data.rpc]),
   });
 
+  process.stderr.write(`[engine] local server at ${server.baseUrl}\n`);
   // Team sync: capture changes, find teammates on this network, and on first launch start or join a team.
   const freshSync = !(await pg.db.query("select 1 from pg_namespace where nspname = 'climbos_sync'")).rows.length;
   await installSync(pg.db, deviceId());

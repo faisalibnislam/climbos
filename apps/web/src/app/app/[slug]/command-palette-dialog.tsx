@@ -104,8 +104,8 @@ export default function CommandPaletteDialog({
     const t = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await fetch(`/api/search?ws=${encodeURIComponent(workspaceId)}&q=${encodeURIComponent(term)}`, { signal: ctl.signal });
-        const rows = res.ok ? ((await res.json()) as { results: Hit[] }).results : [];
+        const rows = await searchHits(workspaceId, term, ctl.signal);
+        if (ctl.signal.aborted) return;
         cache.current.set(term, rows);
         setHits({ q: term, rows });
       } catch {
@@ -279,4 +279,14 @@ export default function CommandPaletteDialog({
       </div>
     </div>
   );
+}
+
+/** The workspace search: /api/search on the web; in the desktop bundle (no Next.js server) the same search through the signed-in person's client. */
+async function searchHits(workspaceId: string, term: string, signal: AbortSignal): Promise<Hit[]> {
+  if (process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1") {
+    const { searchWorkspace } = await import("@/app/api/search/route.desktop");
+    return (await searchWorkspace(workspaceId, term)).results as Hit[];
+  }
+  const res = await fetch(`/api/search?ws=${encodeURIComponent(workspaceId)}&q=${encodeURIComponent(term)}`, { signal });
+  return res.ok ? ((await res.json()) as { results: Hit[] }).results : [];
 }

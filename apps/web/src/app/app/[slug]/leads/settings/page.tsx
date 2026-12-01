@@ -6,7 +6,7 @@ import { Banner, PageBody, Section } from "@/components/ui";
 import { must } from "@/lib/must";
 import { RescoreButton } from "../companies/enrich-button";
 import { createClient } from "@/lib/supabase/server";
-import { activePlatformProviders } from "@/lib/platform-cache";
+import { paidLookupsAvailable } from "@/app/leads-enrich-actions";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
 import { LeadSettingsForm } from "./settings-form";
@@ -38,7 +38,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const [settingsRes, spentRes, searchRes, providers] = await Promise.all([
+  const [settingsRes, spentRes, searchRes, paidAvailable] = await Promise.all([
     supabase
       .from("lead_settings")
       .select("target_categories, target_locations, target_tech, min_people, max_people, allow_paid_lookups, monthly_paid_cap_credits, enrich_phone")
@@ -46,7 +46,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
       .maybeSingle(),
     supabase.rpc("enrichment_paid_this_month", { ws: ws.id }),
     supabase.rpc("web_search_usage_month", { ws: ws.id }),
-    activePlatformProviders(),
+    paidLookupsAvailable(),
   ]);
   const usage = (searchRes.data ?? null) as { cap: number; used: number; by_purpose: Record<string, number>; phone_cost_credits?: number } | null;
   const searches = usage
@@ -73,7 +73,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
             <LeadSettingsForm
               slug={slug}
               isOwner={ws.role === "owner"}
-              paidAvailable={providers.includes("bettercontact")}
+              paidAvailable={paidAvailable}
               paidSpent={Number(spent ?? 0)}
               phoneCost={Number(usage?.phone_cost_credits ?? 10)}
               searches={searches}

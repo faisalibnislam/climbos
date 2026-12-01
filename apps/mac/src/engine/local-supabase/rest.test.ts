@@ -96,6 +96,30 @@ describe("local PostgREST against the real migrations", () => {
     expect(filtered.headers["content-range"]).toBe("0-0/1");
   });
 
+  it("takes supabase-js's quoted ?columns= on a multi-row insert", async () => {
+    const r = await call(
+      req("POST", "companies", {
+        query: `columns=${encodeURIComponent('"workspace_id","name"')}&select=name`,
+        body: [
+          { workspace_id: workspaceId, name: "Quoted One" },
+          { workspace_id: workspaceId, name: "Quoted Two" },
+        ],
+        headers: { prefer: "return=representation" },
+      }),
+    );
+    expect(r.status).toBe(201);
+    expect(r.body).toEqual([{ name: "Quoted One" }, { name: "Quoted Two" }]);
+    await call(req("DELETE", "companies", { query: "name=like.Quoted*" }));
+  });
+
+  it("embeds a table's relations in a function's rows (contacts_not_suppressed() with companies)", async () => {
+    const r = await call(req("POST", "rpc/contacts_not_suppressed", { query: "select=full_name,companies(name,domain)&order=full_name.asc", body: { ws: workspaceId } }));
+    expect(r.body).toEqual([
+      { full_name: "Ana Diaz", companies: { name: "Acme Dental", domain: "acme.example" } },
+      { full_name: "Ben Ito", companies: { name: "Acme Dental", domain: "acme.example" } },
+    ]);
+  });
+
   it("updates and deletes with filters and returns rows", async () => {
     const up = await call(req("PATCH", "contacts", { query: "email=eq.ben@acme.example&select=full_name,role", body: { role: "Owner" }, headers: { prefer: "return=representation" } }));
     expect(up.body).toEqual([{ full_name: "Ben Ito", role: "Owner" }]);

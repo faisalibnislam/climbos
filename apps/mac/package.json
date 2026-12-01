@@ -12,10 +12,13 @@
     "ui:build": "node scripts/prepare-node.mjs && node scripts/build-engine.mjs && node scripts/build-web.mjs && vite build",
     "engine:build": "node scripts/build-engine.mjs",
     "web:build": "node scripts/build-web.mjs",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.engine.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.engine.json && tsc --noEmit -p tsconfig.window.json",
     "node:prepare": "node scripts/prepare-node.mjs",
     "release": "node scripts/release.mjs",
-    "sparkle:check-key": "node scripts/check-sparkle-key.mjs"
+    "sparkle:check-key": "node scripts/check-sparkle-key.mjs",
+    "build:vite": "node scripts/build-local.mjs --ui=vite",
+    "build:hybrid": "node scripts/build-local.mjs --ui=hybrid",
+    "web:build:vite": "CLIMBOS_UI=vite node scripts/build-web.mjs"
   },
   "dependencies": {
     "@climbos/leads": "workspace:*",
@@ -23,7 +26,10 @@
     "@fontsource-variable/inter": "5.3.0",
     "@fontsource-variable/jetbrains-mono": "5.3.0",
     "@sentry/node": "11.12.0",
+    "@supabase/supabase-js": "2.119.2",
     "@tauri-apps/api": "2.12.4",
+    "@tauri-apps/plugin-http": "2.9.0",
+    "@tauri-apps/plugin-opener": "2.7.3",
     "jose": "5.10.0",
     "mysql2": "3.24.6",
     "pg": "8.23.1",

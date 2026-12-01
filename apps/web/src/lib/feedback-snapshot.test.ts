@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { analysisWindow, buildFeedbackSnapshot, needsRefresh, SNAPSHOT_MAX_AGE_MS, STALE_GRACE_MS, type AnalysedRow } from "./feedback-snapshot";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/ai", () => ({ fingerprint: (ids: string[]) => `fp:${[...ids].sort().join(",")}` }));
+vi.mock("@/lib/sha256", () => ({ fingerprint: (ids: string[]) => `fp:${[...ids].sort().join(",")}` }));
 
 const now = new Date("2026-11-30T12:00:00Z");
 const row = (id: string, text: string, day: string, rating: number | null = null): AnalysedRow => ({ id, text, rating, created_at: `${day}T10:00:00Z`, source: "review" });

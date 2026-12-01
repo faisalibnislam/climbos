@@ -1,0 +1,403 @@
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { request } from "node:http";
+import { createServer } from "node:net";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { readConfig } from "../../../worker/src/config";
+import { createDatabase, type Queryable } from "../../../worker/src/db";
+import { createLog } from "../../../worker/src/log";
+import { loadReacherConfig } from "../../../worker/src/platform-keys";
+import { searchFor } from "../../../worker/src/search";
+import { buildWorker } from "../../../worker/src/setup";
+import { reacherVerify } from "@climbos/leads";
+import { openLocalData, type LocalData } from "./data";
+import { openLocalDirectory, type LocalDirectory } from "./directory";
+import { useShell } from "./directory/host";
+import { makeRustOvertureQuery } from "./directory/overture";
+import { flushErrorTracking, reportError, reportProblem, startErrorTracking, webServerEnv } from "./error-tracking";
+import { HelperRegistry } from "./helpers";
+import { LocalAuth } from "./local-supabase/auth";
+import type { LocalPg } from "./local-supabase/pg-core";
+import { loadSchema, type SchemaCache } from "./local-supabase/schema";
+import { startLocalServer, type LocalServer } from "./local-supabase/server";
+import { LocalStorage } from "./local-supabase/storage";
+import { makeShellRenderer } from "./page-reader";
+import type { EngineStatus, LaunchProgress, LocalUser, SyncState } from "./protocol";
+import { remotePg } from "./remote-pg";
+import { serveRpc } from "./rpc";
+import { createShellClient, type ShellEvent } from "./shell";
+import { fromBase64, toBase64 } from "./sync/team-core";
+import { decodeWire } from "./wire";
+
+// The engine when the background window owns the data (CLIMBOS_RUNTIME=window,
+// docs/mac-architecture-plan.md stage 3). The window (src/window/) runs the
+// database, the local Supabase stand-in, sync, Google sign-in and the job
+// queue. This process keeps only what still needs Node until stages 4 and 5:
+// the Next.js interface (and the local server on 127.0.0.1 it talks to, which
+// forwards every Supabase call to the window), the Directory and Admin › Data
+// (DuckDB, being moved to Rust in stage 2), and the worker's tasks, which the
+// window's job queue asks this process to run. It reaches the database through
+// the window (remote-pg.ts). The UI protocol on stdio is main.ts's, so the
+// launch screen works unchanged.
+
+console.log = (...args: unknown[]) => console.error(...args);
+console.info = (...args: unknown[]) => console.error(...args);
+
+declare const __CLIMBOS_APP_VERSION__: string;
+const VERSION = typeof __CLIMBOS_APP_VERSION__ === "string" ? __CLIMBOS_APP_VERSION__ : (process.env.CLIMBOS_VERSION ?? "0.0.0");
+const DATA_DIR = process.env.CLIMBOS_DATA_DIR ?? join(homedir(), "Library", "Application Support", "app.climbos.climbOS");
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const WEB_SERVER = join(ROOT, "dist-web", "apps", "web", "server.js");
+const PUBLISHABLE_KEY = "sb_publishable_climbos_local";
+const startedAt = Date.now();
+await startErrorTracking();
+
+mkdirSync(DATA_DIR, { recursive: true });
+const HELPER_PIDS = join(DATA_DIR, "helpers.json");
+HelperRegistry.stopLeftovers(HELPER_PIDS);
+const helpers = new HelperRegistry(HELPER_PIDS);
+
+const shell = createShellClient((line) => process.stdout.write(line), process.env.CLIMBOS_SHELL === "tauri");
+// The Directory's DuckDB, readers and search index are the shell's (directory/host.ts, stage 2), in window mode too.
+useShell(shell);
+process.stdout.on("error", () => shell.close("The app has closed."));
+
+let launch: LaunchProgress = { step: "starting", detail: "Starting climbOS" };
+let syncState: SyncState = { kind: "not_set_up", pending: 0 };
+let user: LocalUser | null = null;
+let windowStatus: Record<string, unknown> = {};
+let server: LocalServer | null = null;
+let webPort: number | null = null;
+let shuttingDown = false;
+let pg: LocalPg | null = null;
+let directory: LocalDirectory | null = null;
+let data: LocalData | null = null;
+let closeWorker: (() => void) | null = null;
+let started = false;
+const jobAborts = new Map<string, AbortController>();
+
+type WindowKeys = { secretKey: string; connectionsKey: string; unsubscribeSecret: string };
+
+function setLaunch(next: LaunchProgress) {
+  launch = next;
+  rpc.emit({ event: "launch", ...next });
+  if (next.step === "ready" && webPort && user) rpc.emit({ event: "ready", status: status() });
+}
+
+const pickRequests = new Map<string, (path: string | null) => void>();
+function shellPickFile(title: string): Promise<string | null> {
+  const requestId = randomBytes(8).toString("hex");
+  return new Promise((resolve) => {
+    pickRequests.set(requestId, resolve);
+    process.stdout.write(`${JSON.stringify({ event: "pick_file", requestId, title, extensions: ["csv", "tsv", "txt", "sql", "gz", "db", "sqlite", "sqlite3", "xlsx", "json", "ndjson", "jsonl", "parquet"] })}\n`);
+  });
+}
+
+function dirSize(dir: string): number {
+  let total = 0;
+  try {
+    for (const e of readdirSync(dir, { withFileTypes: true })) total += e.isDirectory() ? dirSize(join(dir, e.name)) : statSync(join(dir, e.name)).size;
+  } catch {
+    // Missing folder.
+  }
+  return total;
+}
+
+function status(): EngineStatus {
+  return {
+    version: VERSION,
+    dataDir: DATA_DIR,
+    databasePath: join(DATA_DIR, "pg"),
+    databaseBytes: dirSize(join(DATA_DIR, "pg")),
+    pendingChanges: Number(windowStatus.pending ?? 0),
+    startedAt,
+    helpers: helpers.list(),
+    baseUrl: server?.baseUrl ?? null,
+    user,
+  };
+}
+
+const rpc = serveRpc(
+  process.stdin,
+  process.stdout,
+  {
+    ping: () => "pong",
+    ...shell.handlers,
+    "pick_file.result": (p) => {
+      const { requestId, path } = (p ?? {}) as { requestId?: string; path?: string | null };
+      const resolve = requestId ? pickRequests.get(requestId) : undefined;
+      if (resolve) {
+        pickRequests.delete(requestId!);
+        resolve(path ?? null);
+      }
+      return null;
+    },
+    status: () => status(),
+    launch: () => launch,
+    "sync.state": () => syncState,
+    "sync.retry": async () => (syncState = (await shell.request<SyncState>("window.sync.retry")) ?? syncState),
+    "user.get": () => user,
+    "team.get": () => (windowStatus.team as unknown) ?? null,
+    "auth.google": async () => shell.request<LaunchProgress>("window.auth.google"),
+    "auth.cancel": async () => shell.request("window.auth.cancel"),
+    "launch.url": (p) => {
+      if (!server || !user) throw new Error("climbOS isn't ready yet.");
+      const next = String((p as { next?: string } | undefined)?.next ?? process.env.CLIMBOS_DEV_NEXT ?? "/app");
+      return `${server.baseUrl}/__climbos/launch?token=${server.newLaunchToken()}&next=${encodeURIComponent(next)}`;
+    },
+    shutdown: () => {
+      setImmediate(() => void shutdown(0));
+      return "stopping";
+    },
+  },
+  () => void shutdown(0),
+);
+
+// ---------------------------------------------------------------- what the window tells the engine
+
+shell.on("launch", (e: ShellEvent) => {
+  const { topic: _t, ...p } = e;
+  const next = p as unknown as LaunchProgress;
+  // "Ready" only once this process serves the interface too (the window opens it with launch.url).
+  if (next.step === "ready" && !webPort) {
+    launch = next;
+    return;
+  }
+  setLaunch(next);
+});
+shell.on("sync", (e: ShellEvent) => {
+  syncState = e.state as SyncState;
+  rpc.emit({ event: "sync", state: syncState });
+});
+shell.on("user", (e: ShellEvent) => {
+  user = (e.user as LocalUser | null) ?? null;
+});
+shell.on("error", (e: ShellEvent) => rpc.emit({ event: "error", message: String(e.message ?? "The background window stopped.") }));
+shell.on("runtime", () => void start().catch((err: unknown) => rpc.emit({ event: "error", message: `climbOS couldn't start: ${err instanceof Error ? err.message : String(err)}` })));
+shell.on("job.abort", (e: ShellEvent) => jobAborts.get(String(e.runId))?.abort());
+
+// ---------------------------------------------------------------- the interface, the Directory and the worker's tasks
+
+function appEnv(keys: WindowKeys): Record<string, string> {
+  return { SUPABASE_URL: server!.baseUrl, SUPABASE_SECRET_KEY: keys.secretKey, CONNECTIONS_KEY: keys.connectionsKey, UNSUBSCRIBE_SECRET: keys.unsubscribeSecret, APP_URL: server!.baseUrl };
+}
+
+function workerDatabase() {
+  return createDatabase((fn) => pg!.db.transaction((tx) => fn({ query: (text, params) => tx.query(text, params) } as Queryable)));
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const s = createServer();
+    s.once("error", reject);
+    s.listen(0, "127.0.0.1", () => {
+      const port = (s.address() as { port: number }).port;
+      s.close(() => resolve(port));
+    });
+  });
+}
+
+function answers(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const r = request({ host: "127.0.0.1", port, path: "/api/health", method: "GET", timeout: 1000 }, (res) => {
+      res.resume();
+      resolve(true);
+    });
+    r.on("error", () => resolve(false));
+    r.on("timeout", () => {
+      r.destroy();
+      resolve(false);
+    });
+    r.end();
+  });
+}
+
+async function startWeb(keys: WindowKeys): Promise<void> {
+  if (!existsSync(WEB_SERVER)) {
+    rpc.emit({ event: "error", message: "The web app isn't built yet. Run: pnpm --filter @climbos/mac web:build" });
+    return;
+  }
+  const port = await freePort();
+  setLaunch({ step: "starting_web", detail: "Starting the climbOS interface" });
+  const child = helpers.start("web app", process.execPath, [WEB_SERVER], {
+    cwd: dirname(WEB_SERVER),
+    stdio: ["ignore", "ignore", "inherit"],
+    env: {
+      ...process.env,
+      NODE_ENV: "production",
+      PORT: String(port),
+      HOSTNAME: "127.0.0.1",
+      CLIMBOS_LOCAL_SUPABASE_URL: server!.baseUrl,
+      ...appEnv(keys),
+      ...webServerEnv(),
+      NEXT_TELEMETRY_DISABLED: "1",
+      NODE_PATH: join(ROOT, "dist-web", "node_modules", ".pnpm", "node_modules"),
+    },
+  });
+  child.once("exit", (code) => {
+    webPort = null;
+    if (!shuttingDown) {
+      rpc.emit({ event: "error", message: `The climbOS interface stopped (code ${code ?? "none"}).` });
+      reportProblem("The interface server stopped on its own", { exit_code: code ?? "none" });
+    }
+  });
+  const t0 = Date.now();
+  while (!(await answers(port))) {
+    if (Date.now() - t0 > 60_000) {
+      rpc.emit({ event: "error", message: "The climbOS interface didn't start within a minute." });
+      return;
+    }
+    setLaunch({ step: "starting_web", detail: `Starting the climbOS interface · ${Math.round((Date.now() - t0) / 1000)} s` });
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  webPort = port;
+}
+
+/** The worker's tasks (and the Directory's and Admin › Data's), run here when the window's job queue asks. */
+async function serveJobs(keys: WindowKeys): Promise<void> {
+  const env = { ...process.env, ...appEnv(keys), DATABASE_URL: "postgres://localhost/climbos-local", WORKER_CONCURRENCY: "4", CLIMBOS_RENDER: "off" };
+  const config = readConfig(env);
+  const log = createLog({ level: config.logLevel, write: (line) => process.stderr.write(`[jobs] ${line}\n`) });
+  const render = shell.available ? makeShellRenderer(shell, { onError: (error) => log.warn("page reader unavailable", { error }) }) : null;
+  // Overture runs on the Rust DuckDB (no @duckdb/node-api in the Mac app).
+  const overtureQuery = config.overture.enabled ? makeRustOvertureQuery({ memoryLimit: `${config.overture.memoryLimitMb}MB`, threads: config.overture.threads }) : null;
+  const worker = buildWorker(config, workerDatabase(), log, { render, overtureQuery, ...(directory ? { directoryDomain: (name: string) => directory!.model.companyDomain(name) } : {}) });
+  closeWorker = worker.close;
+  const tasks = worker.taskList as Record<string, (payload: unknown, helpers: unknown) => Promise<unknown>>;
+  if (directory) Object.assign(tasks, directory.tasks);
+  if (data) Object.assign(tasks, data.tasks);
+  shell.on("job.run", (e: ShellEvent) => {
+    const runId = String(e.runId);
+    const name = String(e.task);
+    const job = decodeWire(e.job) as { id: string; task_identifier: string; attempts: number; max_attempts: number; queue_name: string | null; key: string | null; run_at: string };
+    const abort = new AbortController();
+    jobAborts.set(runId, abort);
+    void (async () => {
+      const task = tasks[name];
+      if (!task) throw new Error(`No task named ${name}`);
+      await task(decodeWire(e.payload), {
+        job: { ...job, run_at: new Date(job.run_at) },
+        abortSignal: abort.signal,
+        logger: { info: (m: string) => log.info(m), warn: (m: string) => log.warn(m), error: (m: string) => log.error(m), debug: () => {} },
+        addJob: (identifier: string, payload: object, spec?: { queueName?: string; jobKey?: string }) =>
+          pg!.db.query("select graphile_worker.add_job(identifier => $1, payload => $2::json, queue_name => $3, job_key => $4)", [identifier, JSON.stringify(payload), spec?.queueName ?? null, spec?.jobKey ?? null]),
+      });
+    })().then(
+      () => shell.request("window.job.done", { runId }),
+      (err: unknown) => {
+        if (job.attempts >= job.max_attempts) reportError(err, { task: name, attempts: job.attempts });
+        return shell.request("window.job.done", { runId, error: err instanceof Error ? err.message : String(err) });
+      },
+    ).catch(() => {}).finally(() => jobAborts.delete(runId));
+  });
+  await shell.request("window.jobs.register", { tasks: Object.keys(tasks), crontab: data?.crontab ?? [] });
+}
+
+/** Starts once the window's database is open. */
+async function start(): Promise<void> {
+  if (started) return;
+  started = true;
+  windowStatus = await shell.request<Record<string, unknown>>("window.status");
+  user = (windowStatus.user as LocalUser | null) ?? null;
+  const keys = windowStatus.keys as WindowKeys;
+  pg = remotePg(shell);
+  const schemaCache: { current: SchemaCache } = { current: await loadSchema(pg.db) };
+  const auth = await LocalAuth.open(pg, join(DATA_DIR, "auth-key.json"), "climbos-local");
+  const storage = new LocalStorage(join(DATA_DIR, "storage"), "unused-signing-secret");
+  setLaunch({ step: "opening_workspace", detail: "Opening the directory" });
+  directory = await openLocalDirectory({
+    ...(process.env.CLIMBOS_SHELL === "tauri" ? { pickFile: () => shellPickFile("Choose contact data to import") } : {}),
+    dataDir: DATA_DIR,
+    pg,
+    storageRoot: join(DATA_DIR, "storage"),
+    log: { info: (m, meta) => process.stderr.write(`[directory] ${m} ${JSON.stringify(meta ?? {})}\n`), warn: (m, meta) => process.stderr.write(`[directory] ${m} ${JSON.stringify(meta ?? {})}\n`) },
+    enrich: {
+      loadReacher: async () => {
+        const cfg = await loadReacherConfig({ query: (text: string, params?: unknown[]) => pg!.db.query(text, params) } as unknown as Queryable, { ...process.env, ...appEnv(keys) });
+        return cfg ? (email: string) => reacherVerify(email, cfg) : null;
+      },
+      searchService: async () => searchFor(workerDatabase(), { ...process.env, ...appEnv(keys) })(null),
+    },
+  });
+  data = await openLocalData({
+    pg,
+    directory,
+    dataDir: DATA_DIR,
+    pgDir: join(DATA_DIR, "pg"),
+    deviceName: async () => {
+      const team = windowStatus.team as { deviceId?: string } | null;
+      const r = await pg!.db.query<{ name: string }>("select name from climbos_team.devices where device_id = $1", [team?.deviceId ?? ""]).catch(() => null);
+      return r?.rows[0]?.name ?? "This Mac";
+    },
+    log: { info: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`), warn: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`) },
+  });
+  const overrides = new Map([...directory.rpc, ...data.rpc]);
+  schemaCache.current = await loadSchema(pg.db);
+
+  server = await startLocalServer({
+    pg,
+    auth,
+    storage,
+    schema: () => schemaCache.current,
+    publishableKey: PUBLISHABLE_KEY,
+    secretKey: keys.secretKey,
+    nextPort: () => webPort,
+    currentUser: () => user,
+    sessionAllowed: (sub) => user?.id === sub,
+    startupStatus: () => launch.detail ?? "Starting",
+    rpcOverrides: overrides,
+    // Every Supabase call goes to the window, except RPCs answered here (the Directory, Admin › Data).
+    supabase: async (req) => {
+      const url = new URL(req.url);
+      const rpcName = /^\/rest\/v1\/rpc\/([^/]+)$/.exec(url.pathname)?.[1];
+      if (rpcName && overrides.has(decodeURIComponent(rpcName))) return null;
+      const headers: Record<string, string> = {};
+      req.headers.forEach((v, k) => (headers[k] = v));
+      const body = req.method === "GET" || req.method === "HEAD" ? null : new Uint8Array(await req.arrayBuffer());
+      const out = await shell.request<{ status: number; headers: Record<string, string>; body: string | null }>(
+        "window.fetch",
+        { method: req.method, url: `${url.pathname}${url.search}`, headers, body: body?.length ? toBase64(body) : null },
+        120_000,
+      );
+      const noBody = out.status === 204 || out.status === 304 || req.method === "HEAD";
+      return new Response(noBody || !out.body ? null : (fromBase64(out.body) as Uint8Array<ArrayBuffer>), { status: out.status, headers: out.headers });
+    },
+    localApi: (method, path, body, caller) => shell.request("window.local-api", { method, path, body, caller }, 60_000),
+  });
+
+  process.stderr.write(`[engine] window mode: local server at ${server.baseUrl}\n`);
+  await startWeb(keys);
+  await serveJobs(keys).catch((e: unknown) => rpc.emit({ event: "error", message: `Background jobs couldn't start: ${e instanceof Error ? e.message : String(e)}` }));
+  // The window may have reached "ready" (or the sign-in screen) while the interface started.
+  windowStatus = await shell.request<Record<string, unknown>>("window.status");
+  user = (windowStatus.user as LocalUser | null) ?? user;
+  if (webPort) setLaunch((windowStatus.launch as LaunchProgress | undefined) ?? launch);
+}
+
+// The window may already be running (an engine restart): ask it once.
+void shell
+  .request<Record<string, unknown>>("window.status", {}, 10_000)
+  .then((s) => {
+    if (s.launch) launch = s.launch as LaunchProgress;
+    if (s.keys) return start();
+  })
+  .catch(() => {});
+
+async function shutdown(code: number): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  shell.close();
+  for (const a of jobAborts.values()) a.abort();
+  closeWorker?.();
+  data?.close();
+  await directory?.close().catch(() => {});
+  await helpers.stopAll();
+  await server?.close().catch(() => {});
+  await flushErrorTracking();
+  process.exit(code);
+}
+
+process.on("SIGTERM", () => void shutdown(0));
+process.on("SIGINT", () => void shutdown(0));

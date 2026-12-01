@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "background",
+  "description": "The hidden background window (src/window/, CLIMBOS_RUNTIME=window): events with the shell, the HTTP plugin for the sync relay, the sign-in service and teammates' Macs on the local network (http on a LAN address), and the opener for Google sign-in in the browser. Its own bundled page only. Its file, database and network-server commands are the app's own (background.rs), each checking the caller is this window.",
+  "windows": ["background"],
+  "permissions": [
+    "core:default",
+    "opener:default",
+    {
+      "identifier": "http:default",
+      "allow": [{ "url": "https://*" }, { "url": "https://*/*" }, { "url": "https://*:*/*" }, { "url": "http://*" }, { "url": "http://*/*" }, { "url": "http://*:*/*" }]
+    }
+  ]
+}
