@@ -163,7 +163,11 @@ export function collapseDuplicates(items: readonly Valued[]): Valued[] {
   return groups;
 }
 
-const NEGATIVE = /\b(clos(ed|ing|ure)|layoffs?|laid off|redundanc|hiring freeze|freez|shut(s|ting)? down|dissolv|liquidat|administration|insolven|bankrupt|cancell?ed|withdr[ae]w|no open roles|removed|stopped)\b/i;
+// Word stems end in \w* ("redundancies", "dissolved", "liquidation", "insolvency": a bare stem
+// before \b never matched them). Administration only as insolvency ("entered administration"),
+// not a job title; closing, not a "closing date".
+const NEGATIVE =
+  /\b(clos(ed|ure|ures)|closing(?!\s+dates?\b)|layoffs?|laid off|redundanc\w*|hiring freeze|freez(e|es|ing) (hiring|recruitment)|shut(s|ting)? down|dissolv\w*|liquidat\w*|(enter(s|ed|ing)?|went into|gone into|placed into|placed in|into|in) administration|administrators? (appointed|called in)|insolven\w*|bankrupt\w*|cancell?ed|withdr[ae]w\w*|no open roles|removed|stopped)\b/i;
 const POSITIVE_KINDS = new Set(["funding", "expansion", "hiring", "launch", "budget"]);
 
 /** Evidence that points both ways: growth signals beside closure, layoffs or a hiring freeze. */

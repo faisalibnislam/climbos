@@ -50,12 +50,13 @@ import {
   type TopicKind,
 } from "@climbos/leads/intel";
 import type { LocalProblem } from "@climbos/leads/models";
+import { readLookalike } from "@climbos/leads/topics";
 import { runAiWith, type CreateModelOptions, type LanguageModel } from "@climbos/plan/ai";
 import { explainOpportunity, type ExplainEvidence } from "@climbos/runs/ai";
 import { workspaceAiPorts } from "../ai";
 import type { Database, Queryable } from "../db";
 import { stopping, type JobContext } from "./context";
-import { loadProfile } from "./rescore";
+import { LOOKALIKE_SQL, loadProfile } from "./rescore";
 
 export type IntelDeps = {
   db: Database;
@@ -247,7 +248,8 @@ export async function refreshScores(deps: IntelDeps, ws: string, opts: { company
       const [companies, signals, history] = await Promise.all([
         q.query<CompanyRow>(
           `select c.id, c.category, c.city, c.country, c.address, c.website, c.email, c.phone, c.tech, c.facts, c.hiring,
-             coalesce((select jsonb_agg(jsonb_build_object('email_status', p.email_status)) from public.contacts p where p.company_id = c.id and p.workspace_id = c.workspace_id), '[]') as contacts
+             coalesce((select jsonb_agg(jsonb_build_object('email_status', p.email_status)) from public.contacts p where p.company_id = c.id and p.workspace_id = c.workspace_id), '[]') as contacts,
+             ${LOOKALIKE_SQL}
            from public.companies c where c.workspace_id = $1 and c.id = any($2::uuid[])`,
           [ws, chunk],
         ),
@@ -267,7 +269,7 @@ export async function refreshScores(deps: IntelDeps, ws: string, opts: { company
       const byHistory = new Map<string, { day: string; intent: number | null; signal: number | null }[]>();
       for (const h of history.rows) byHistory.set(h.company_id, [...(byHistory.get(h.company_id) ?? []), h]);
       const rows = companies.rows.map((c) => {
-        const s = scoreCompany({ fit: scoreStoredCompany(c, setup.profile), evidence: bySignal.get(c.id) ?? [], history: byHistory.get(c.id) ?? [], hasOffers: setup.hasOffers }, setup.settings, now);
+        const s = scoreCompany({ fit: scoreStoredCompany({ ...c, lookalike: readLookalike((c as { lookalike_row?: unknown }).lookalike_row) }, setup.profile), evidence: bySignal.get(c.id) ?? [], history: byHistory.get(c.id) ?? [], hasOffers: setup.hasOffers }, setup.settings, now);
         return {
           company_id: c.id,
           fit: s.fit,

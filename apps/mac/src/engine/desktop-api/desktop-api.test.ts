@@ -90,6 +90,14 @@ describe("admin endpoints", () => {
     expect((await call("/__climbos/admin/credits", { ws: wsId, amount: "lots" }, owner))?.body).toMatchObject({ error: "Enter a whole number. Use a minus sign to remove credits." });
   });
 
+  it("takes the SEC contact as a phrase: an app name and an email, spaces allowed", async () => {
+    env = { CONNECTIONS_KEY: KEY };
+    expect((await call("/__climbos/admin/secret", { provider: "sec_user_agent", label: "x", key: "climbOS no-email" }, owner))?.body).toMatchObject({ error: "Add your app name and a contact email, e.g. climbOS ops@example.com." });
+    expect((await call("/__climbos/admin/secret", { provider: "sec_user_agent", label: "x", key: "climbOS ops@example.com" }, owner))?.body).toEqual({ ok: "Key saved." });
+    // Other keys still refuse spaces.
+    expect((await call("/__climbos/admin/secret", { provider: "openai", label: "x", key: "sk-test 1234567890" }, owner))?.body).toMatchObject({ error: "Keys don't contain spaces. Check what you pasted." });
+  });
+
   it("grants credits and sets the AI limit as the caller", async () => {
     expect((await call("/__climbos/admin/credits", { ws: wsId, amount: "1,500", note: "Welcome" }, owner))?.body).toEqual({ ok: "Granted 1,500 credits." });
     expect((await call("/__climbos/admin/ai-cap", { ws: wsId, cap: "250" }, owner))?.body).toEqual({ ok: "Daily limit set to 250 credits." });

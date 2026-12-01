@@ -41,6 +41,13 @@ import { notificationEmailDepsFromEnv } from "./notification-emails";
 /** How far back the first run looks, and how old an event may be and still alert. */
 export const FIRST_LOOK_BACK_HOURS = 24;
 export const EVENT_MAX_AGE_DAYS = 60;
+/**
+ * Each run also looks this far back before the last cursor. A signal, score or tender match is
+ * stamped when its transaction starts (detected_at, computed_at and matched_at default to now()),
+ * so one committed after the last run, or synced in from another Mac, can carry a time before the
+ * cursor. Event keys make the overlap safe: what already alerted is skipped, never repeated.
+ */
+export const CURSOR_OVERLAP_HOURS = 6;
 
 type Settings = { monitor: unknown; alert_rules: unknown; keywords: string[] | null; watch: Record<string, unknown> | null; bands: unknown; alerts_checked_at: string | null };
 
@@ -61,6 +68,7 @@ export async function gatherAlertCandidates(q: Queryable, ws: string, since: str
        left join public.company_scores cs on cs.company_id = c.id
        where s.workspace_id = $1 and s.status = 'active' and s.detected_at > $2 and s.detected_at <= $3
          and coalesce(s.event_at, s.detected_at) > $3::timestamptz - make_interval(days => $4)
+         and not exists (select 1 from public.intel_alerts a where a.workspace_id = s.workspace_id and a.event_key = 'signal:' || s.id::text)
          and ${MONITORED}
        order by s.detected_at
        limit 2000`,
@@ -118,6 +126,7 @@ export async function gatherAlertCandidates(q: Queryable, ws: string, since: str
        from public.tender_matches m join public.tenders t on t.id = m.tender_id
        where m.workspace_id = $1 and m.matched_at > $2 and m.matched_at <= $3 and m.status <> 'dismissed'
          and t.status in ('open', 'planned') and (t.deadline_at is null or t.deadline_at > $3)
+         and not exists (select 1 from public.intel_alerts a where a.workspace_id = m.workspace_id and a.event_key = 'tender:' || m.tender_id::text)
        order by m.score desc limit 200`,
       [ws, since, until],
     )
@@ -136,7 +145,9 @@ export async function alertsForWorkspace(q: Queryable, ws: string): Promise<{ dr
     )
   ).rows[0]!;
   const until = s.now;
-  const since = s.alerts_checked_at ?? new Date(Date.parse(until) - FIRST_LOOK_BACK_HOURS * 3_600_000).toISOString();
+  const since = s.alerts_checked_at
+    ? new Date(Date.parse(s.alerts_checked_at) - CURSOR_OVERLAP_HOURS * 3_600_000).toISOString()
+    : new Date(Date.parse(until) - FIRST_LOOK_BACK_HOURS * 3_600_000).toISOString();
   const candidates = await gatherAlertCandidates(q, ws, since, until, { bandsRaw: s.bands, today: s.today });
   const watchOff = new Set(Object.entries(s.watch ?? {}).filter(([, v]) => v === false).map(([k]) => k));
   const drafts = buildAlerts(candidates, { rules: cleanAlertRules(s.alert_rules), monitor: cleanMonitor(s.monitor), keywords: s.keywords ?? [], watchOff });

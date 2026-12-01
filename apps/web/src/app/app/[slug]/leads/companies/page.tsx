@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { DataTable, DataTableToolbar, EmptyState, FilterTag, Field, NumberInput, PageBody, Pill, Select, Tooltip, buttonClass, inputClass, type Column } from "@/components/ui";
+import { SegmentedLinks } from "@/components/ui/segmented";
 import { IconTarget } from "@/components/icons";
 import { workerEnabled } from "@/lib/jobs";
 import { INLINE_ENRICH_MAX } from "@/lib/leads-enrich";
@@ -33,6 +34,7 @@ import { FiltersPopover, LinkMenu, MoreGlyph, UrlSearch } from "../toolbar";
 import { BulkBar, RowCheck, SelectAll } from "./bulk-bar";
 import { AddCompaniesMenu, CompanyRowMenu, SaveListDialog } from "./menus";
 import { scoreTone } from "./score-tone";
+import { TopicGroups } from "./topic-groups";
 
 export const metadata: Metadata = { title: "Companies" };
 export const maxDuration = 120;
@@ -77,7 +79,7 @@ type CompanyRow = {
 const SORT_LABEL: Record<CompanySort, string> = { score: "Best score", intent: "Highest intent", priority: "Best fit and intent", new: "Newest" };
 
 /** The words on an active filter's tag. */
-function tagText(k: CompanyFilterKey, v: string): string {
+function tagText(k: CompanyFilterKey, v: string, topics: ReadonlyMap<string, string> = new Map()): string {
   switch (k) {
     case "q":
       return `"${v}"`;
@@ -95,6 +97,8 @@ function tagText(k: CompanyFilterKey, v: string): string {
       return v === "any" ? "Has buying signals" : `Intent: ${TIER_LABEL[v as keyof typeof TIER_LABEL] ?? v}`;
     case "signal":
       return `Signal: ${isSignalKind(v) ? KIND_LABEL[v] : v}`;
+    case "topic":
+      return v === "none" ? "Not in a topic group" : `Topic: ${topics.get(v) ?? "a group that was regrouped"}`;
   }
 }
 
@@ -112,13 +116,18 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
   const sort = readCompanySort(sp);
   const listParam = param(sp, "list");
   const after = decodeCursor(param(sp, "after", 200));
+  // Group by topic (stage 2c item 12): the groups instead of the list.
+  const byTopic = param(sp, "view") === "topics";
 
   // One round: the lists and the page of companies together. The database applies a list in
   // the address itself (company_search, migration 20261201020000), so nothing waits for the lists.
-  const [listsRes, pageRes] = await Promise.all([
+  const [listsRes, pageRes, topicsRes] = await Promise.all([
     supabase.from("lead_lists").select("id, name, kind, filters").eq("workspace_id", ws.id).order("name"),
-    supabase.rpc("company_search", { ws: ws.id, f: sqlFilter(sp), sort, after: sqlCursor(after), lim: PAGE_SIZE }),
+    supabase.rpc("company_search", { ws: ws.id, f: sqlFilter(sp), sort, after: sqlCursor(after), lim: byTopic ? 1 : PAGE_SIZE }),
+    supabase.from("topic_clusters").select("id, label, size").eq("workspace_id", ws.id).order("size", { ascending: false }).limit(200),
   ]);
+  const topicOptions = ((topicsRes.data ?? []) as { id: string; label: string; size: number }[]).filter((t) => t.size > 0);
+  const topicNames = new Map(topicOptions.map((t) => [t.id, t.label]));
   const lists = mustRows(listsRes, "lists") as SavedList[];
   const rows0 = (must(pageRes, "companies", []) as CompanyRow[]).map((r) => ({ ...r, total: Number(r.total), people: Number(r.people) }));
   // The intent band and the evidence behind it, for this page's companies only (company_scores, step 1).
@@ -148,6 +157,10 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
     ["list", listParam],
   ];
   const filterCount = COMPANY_FILTER_KEYS.filter((k) => k !== "q" && own[k]).length;
+  const viewItems = [
+    { href: withParams(base, sp, { view: null, after: null }), label: "List", active: !byTopic },
+    { href: withParams(base, {}, { view: "topics" }), label: "Group by topic", active: byTopic },
+  ];
 
   const columns: Column<CompanyRow>[] = [
     {
@@ -238,11 +251,24 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
     // A filter that comes from the saved list (not the address) clears by leaving the list.
     const fromList = !own[k];
     return (
-      <FilterTag key={k} clearHref={fromList ? withParams(base, sp, { list: null }) : withParams(base, sp, { [k]: null })} label={`Remove filter: ${tagText(k, filters[k]!)}`}>
-        {tagText(k, filters[k]!)}
+      <FilterTag key={k} clearHref={fromList ? withParams(base, sp, { list: null }) : withParams(base, sp, { [k]: null })} label={`Remove filter: ${tagText(k, filters[k]!, topicNames)}`}>
+        {tagText(k, filters[k]!, topicNames)}
       </FilterTag>
     );
   });
+
+  if (byTopic) {
+    return (
+      <PageBody>
+        <div className="flex flex-col gap-3">
+          <SegmentedLinks aria-label="Companies view" items={viewItems} size="sm" className="self-start" />
+          <Suspense fallback={<PageSkeleton tiles={0} header={false} label="Loading topic groups" />}>
+            <TopicGroups slug={slug} workspaceId={ws.id} canEdit={canEdit} base={base} total={total} />
+          </Suspense>
+        </div>
+      </PageBody>
+    );
+  }
 
   return (
     <PageBody>
@@ -250,6 +276,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
         <DuplicatesBanner slug={slug} workspaceId={ws.id} kind="companies" />
       </Suspense>
       <div className="flex flex-col gap-3">
+        <SegmentedLinks aria-label="Companies view" items={viewItems} size="sm" className="self-start" />
         <DataTableToolbar
           search={<UrlSearch q={own.q ?? ""} keep={keepForSearch} placeholder="Search companies" label="Search companies by name or website" />}
           filters={
@@ -269,6 +296,15 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
                     ]}
                   />
                 </Field>
+                {topicOptions.length ? (
+                  <Field label="Topic">
+                    <Select
+                      name="topic"
+                      defaultValue={own.topic ?? ""}
+                      options={[{ value: "", label: "Any topic" }, ...topicOptions.map((t) => ({ value: t.id, label: `${t.label} (${n(t.size)})` })), { value: "none", label: "Not in a group" }]}
+                    />
+                  </Field>
+                ) : null}
                 <Field label="Signal">
                   <Select name="signal" defaultValue={own.signal ?? ""} options={[{ value: "", label: "Any signal" }, ...SIGNAL_KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))]} />
                 </Field>

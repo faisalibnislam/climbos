@@ -20,9 +20,10 @@ export type LaunchStep = "starting" | "opening_workspace" | "updating_database" 
  * What launch is doing right now, for the launch screen's bar and details
  * (owner rule: always say what's slow). On the sign-in screen (`needs_signin`),
  * `notice` says why (signed out, team not set up, an error) and `notInvited`
- * is the Google email that has no invite.
+ * is the Google email that has no invite. `error` is set once start-up has
+ * stopped (the `launch` request's answer; the `error` event says it too).
  */
-export type LaunchProgress = { step: LaunchStep; detail?: string; done?: number; total?: number; notice?: string; notInvited?: string };
+export type LaunchProgress = { step: LaunchStep; detail?: string; done?: number; total?: number; notice?: string; notInvited?: string; error?: string };
 
 export type LocalUser = { id: string; email: string; name: string };
 

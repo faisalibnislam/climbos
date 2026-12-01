@@ -88,6 +88,8 @@ const AUTHENTICATED = [
   "admin_data_sources", "admin_set_mention_cap", "intent_signal_freshness", "save_monitoring_rules", "set_my_alert_prefs",
   // Intelligence leftovers: Data sources Run now, per-person alert types (20261204100000-20261204101000).
   "admin_run_source", "admin_source_runs", "set_my_alert_type",
+  // Topic groups and look-alikes (20261205100000_topic_clusters.sql): editors switch look-alikes and pick example customers.
+  "lookalike_seeds", "save_lookalike_settings", "set_lookalike_seed",
 ];
 
 const ANON = ["follow_link", "get_published_page", "get_published_page_footer", "record_page_view", "request_demo"];

@@ -16,7 +16,8 @@ import { audienceCountOf, audienceJson, type BatchItem, type CompanyFacts, type 
 import type { Database, Queryable } from "./db";
 import { enrichOneCompany, loadPaidBudget, type EnrichDeps } from "./tasks/enrich-company";
 import { searchCached, type LeadSearchDeps } from "./tasks/lead-search";
-import { loadProfile } from "./tasks/rescore";
+import { LOOKALIKE_SQL, loadProfile } from "./tasks/rescore";
+import { readLookalike } from "@climbos/leads/topics";
 import { BULK_CONCURRENCY, BULK_DOMAIN_GAP_MS } from "./tasks/bulk-enrich";
 import { pagesServices, type PagesServiceDeps } from "./playbook-services-pages";
 import { siteServices, type SiteServiceDeps } from "./playbook-site";
@@ -208,12 +209,13 @@ export function playbookServices(deps: PlaybookServiceDeps, run: RunIdentity): R
             await q.query<StoredCompany & { id: string }>(
               `select c.id, c.category, c.city, c.country, c.address, c.website, c.email, c.phone, c.tech, c.facts, c.hiring,
                  coalesce((select jsonb_agg(jsonb_build_object('email_status', p.email_status))
-                           from public.contacts p where p.company_id = c.id and p.workspace_id = c.workspace_id), '[]') as contacts
+                           from public.contacts p where p.company_id = c.id and p.workspace_id = c.workspace_id), '[]') as contacts,
+                  ${LOOKALIKE_SQL}
                from public.companies c where c.workspace_id = $1 and c.id = any($2::uuid[])`,
               [ws, ids],
             )
           ).rows;
-          const scores = rows.map((c) => ({ id: c.id, ...scoreStoredCompany(c, profile) }));
+          const scores = rows.map((c) => ({ id: c.id, ...scoreStoredCompany({ ...c, lookalike: readLookalike((c as { lookalike_row?: unknown }).lookalike_row) }, profile) }));
           if (scores.length) await q.query("select public.apply_fit_scores($1, $2::jsonb)", [ws, JSON.stringify(scores)]);
         });
       },

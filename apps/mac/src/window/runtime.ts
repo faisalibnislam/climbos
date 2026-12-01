@@ -16,6 +16,8 @@ import { installSync, pendingCount } from "../engine/sync/store";
 import { newDeviceId, newTeam, randomBytes, toBase64, toBase64Url, type Team } from "../engine/sync/team-core";
 import { admitToTeam, IS_TEAM_ADMIN_SQL } from "../engine/team-roles";
 import { CRONTAB, QUEUES } from "../../../worker/src/crontab";
+import { startAnalyzer } from "../engine/analyze";
+import { startupStep } from "../engine/startup-steps";
 import { windowAccount } from "./account";
 import { openWindowDb } from "./db";
 import { WindowLan } from "./lan";
@@ -60,6 +62,9 @@ export type Runtime = {
 type LocalKeys = { secretKey: string; storageSecret: string; connectionsKey: string; unsubscribeSecret: string };
 
 const log = (area: string) => (m: string) => console.log(`[${area}] ${m}`);
+const MINUTE = 60_000;
+/** A start-up step, timed and logged like the Node engine's (startup-steps.ts); a stuck step fails start-up with a message the launch screen shows. */
+const step = <T>(name: string, limitMs: number, run: () => Promise<T> | T) => startupStep(name, limitMs, run, (line) => console.log(line));
 
 export async function startRuntime(config: BgConfig, events: { launch(p: LaunchProgress): void; sync(s: SyncState): void; user(u: LocalUser | null): void }): Promise<Runtime> {
   let launch: LaunchProgress = { step: "starting", detail: "Starting climbOS" };
@@ -69,9 +74,9 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   };
 
   // ------------------------------------------------------------ database and the local Supabase stand-in
-  const { pg } = await openWindowDb(setLaunch);
+  const { pg } = await step("opening_database", 10 * MINUTE, () => openWindowDb(setLaunch));
   const db = pg.db;
-  let schema = await loadSchema(db);
+  let schema = await step("loading_schema", 2 * MINUTE, () => loadSchema(db));
 
   const savedKeys = JSON.parse((await shell.readFile("local-keys.json")) ?? "{}") as Partial<LocalKeys>;
   const keys: LocalKeys = {
@@ -82,7 +87,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   };
   if (JSON.stringify(savedKeys) !== JSON.stringify(keys)) await shell.writeFile("local-keys.json", JSON.stringify(keys));
 
-  const auth = await LocalAuthCore.openWith(pg, { read: () => shell.readFile("auth-key.json"), write: (k) => shell.writeFile("auth-key.json", k) }, "climbos-local");
+  const auth = await step("opening_sign_in", MINUTE, () => LocalAuthCore.openWith(pg, { read: () => shell.readFile("auth-key.json"), write: (k) => shell.writeFile("auth-key.json", k) }, "climbos-local"));
   const savedUser = (await db.query<{ value: string }>("select value from climbos_local.settings where key = 'local_user'")).rows[0];
   let user: LocalUser | null = savedUser ? (JSON.parse(savedUser.value) as LocalUser) : null;
   const setUser = (u: LocalUser | null) => {
@@ -114,7 +119,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   const relayUrl = () => team?.relayUrl ?? config.relayUrl ?? DEFAULT_RELAY;
   const saveTeam = (t: Team) => shell.writeFile("team.json", JSON.stringify(t));
   const freshSync = !(await db.query("select 1 from pg_namespace where nspname = 'climbos_sync'")).rows.length;
-  await installSync(db, deviceId);
+  await step("installing_sync", 2 * MINUTE, () => installSync(db, deviceId!));
   if (freshSync && team) await db.exec("delete from climbos_sync.changes; delete from climbos_sync.versions; update climbos_sync.state set baseline_done = true");
 
   let pending = 0;
@@ -124,8 +129,8 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   let stopped = false;
   const lan = new WindowLan(db, team, config.deviceName, { mdns: config.lan, log: log("sync") });
   const cloud = new CloudRelay(db, () => team, relayUrl, netFetch);
-  await cloud.install();
-  if (config.lan) await lan.start().catch((e: unknown) => console.error(`[sync] local network sync is off: ${String(e)}`));
+  await step("installing_cloud_sync", MINUTE, () => cloud.install());
+  if (config.lan) await step("finding_teammates", MINUTE, () => lan.start()).catch((e: unknown) => console.error(`[sync] local network sync is off: ${String(e)}`));
 
   if (!team && config.devTeam === "start") {
     team = newTeam(deviceId, keys.connectionsKey, keys.unsubscribeSecret, config.relayUrl ?? DEFAULT_RELAY);
@@ -251,7 +256,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   // ------------------------------------------------------------ sign-in at launch
   if (account) {
     if (account.identity) setLaunch({ step: "opening_workspace", detail: "Checking your sign-in" });
-    const checked = await account.checkAtLaunch();
+    const checked = await step("checking_sign_in", MINUTE, () => account.checkAtLaunch());
     const id = account.identity;
     if (id && team) {
       if (!user || user.email.toLowerCase() !== id.email.toLowerCase()) setUser(await linkLocalPerson(db, auth, user, id));
@@ -270,6 +275,9 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   await refreshSyncFacts();
   startSync();
   void leaseTick();
+
+  // PGlite has no autovacuum: keep the planner's statistics fresh (analyze.ts), as the Node engine does.
+  const stopAnalyzer = startAnalyzer({ db: db as never, log: log("database"), stopped: () => stopped });
 
   // ------------------------------------------------------------ background jobs
   const native = windowTasks(db, log("jobs"));
@@ -393,6 +401,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     jobs: () => jobs,
     async stop() {
       stopped = true;
+      stopAnalyzer();
       clearInterval(syncTimer);
       clearInterval(leaseTimer);
       account?.cancel();

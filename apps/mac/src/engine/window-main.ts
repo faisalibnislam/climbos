@@ -12,6 +12,7 @@ import { createLog } from "../../../worker/src/log";
 import { loadReacherConfig } from "../../../worker/src/platform-keys";
 import { searchFor } from "../../../worker/src/search";
 import { buildWorker } from "../../../worker/src/setup";
+import { topicsRpc } from "./topics-rpc";
 import { reacherVerify } from "@climbos/leads";
 import { openLocalData, type LocalData } from "./data";
 import { openLocalDirectory, type LocalDirectory } from "./directory";
@@ -38,7 +39,8 @@ import { outreachLinks } from "./outreach-links";
 import { windowLocalApi } from "./site/window-api";
 import { IS_TEAM_ADMIN_SQL } from "./team-roles";
 import { decodeWire } from "./wire";
-import { engineEndpoints } from "./engine-api";
+import { engineEndpoints, workerModelDeps } from "./engine-api";
+import { startupStep } from "./startup-steps";
 import { openInBrowser } from "./account/google-signin";
 import { LocalModelsService } from "./models/service";
 import { startAlertNotifier } from "./alert-notifier";
@@ -65,6 +67,7 @@ const DATA_DIR = process.env.CLIMBOS_DATA_DIR ?? join(homedir(), "Library", "App
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const WEB_SERVER = join(ROOT, "dist-web", "apps", "web", "server.js");
 const PUBLISHABLE_KEY = "sb_publishable_climbos_local";
+const MINUTE = 60_000;
 /** The desktop bundle (CLIMBOS_UI=vite), served by the local server itself: no interface process (stage 5). */
 const BUNDLE = bundleRoot(WEB_SERVER);
 const startedAt = Date.now();
@@ -301,10 +304,8 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
     overtureQuery,
     outreachLinks: links.links,
     ...(directory ? { directoryDomain: (name: string) => directory!.model.companyDomain(name) } : {}),
-    // The local AI models (stage 2b), as main.ts gives them.
-    ...(models && shell.available
-      ? { refineFacts: models.refineFacts, classifyHeadlines: models.classifyHeadlines, intel: { embed: models.embedForTopics, localProblems: models.suggestProblems } }
-      : {}),
+    // The local AI models (stage 2b, topic clustering), as main.ts gives them.
+    ...workerModelDeps(models, shell.available),
   });
   closeWorker = worker.close;
   const tasks = worker.taskList as Record<string, (payload: unknown, helpers: unknown) => Promise<unknown>>;
@@ -360,10 +361,10 @@ async function start(): Promise<void> {
   const auth = await LocalAuth.open(pg, join(DATA_DIR, "auth-key.json"), "climbos-local");
   const storage = new LocalStorage(join(DATA_DIR, "storage"), "unused-signing-secret");
   setLaunch({ step: "opening_workspace", detail: "Opening the directory" });
-  directory = await openLocalDirectory({
+  directory = await startupStep("opening_directory", 3 * MINUTE, () => openLocalDirectory({
     ...(process.env.CLIMBOS_SHELL === "tauri" ? { pickFile: () => shellPickFile("Choose contact data to import") } : {}),
     dataDir: DATA_DIR,
-    pg,
+    pg: pg!,
     storageRoot: join(DATA_DIR, "storage"),
     log: { info: (m, meta) => process.stderr.write(`[directory] ${m} ${JSON.stringify(meta ?? {})}\n`), warn: (m, meta) => process.stderr.write(`[directory] ${m} ${JSON.stringify(meta ?? {})}\n`) },
     enrich: {
@@ -373,10 +374,10 @@ async function start(): Promise<void> {
       },
       searchService: async () => searchFor(workerDatabase(), { ...process.env, ...appEnv(keys) })(null),
     },
-  });
-  data = await openLocalData({
-    pg,
-    directory,
+  }));
+  data = await startupStep("opening_data_admin", 2 * MINUTE, () => openLocalData({
+    pg: pg!,
+    directory: directory!,
     dataDir: DATA_DIR,
     pgDir: join(DATA_DIR, "pg"),
     deviceName: async () => {
@@ -385,7 +386,7 @@ async function start(): Promise<void> {
       return r?.rows[0]?.name ?? "This Mac";
     },
     log: { info: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`), warn: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`) },
-  });
+  }));
   localModels = new LocalModelsService({
     shell,
     dataDir: DATA_DIR,
@@ -397,11 +398,11 @@ async function start(): Promise<void> {
     const d = directory;
     void runDirectoryCheck(d, pg, process.env.CLIMBOS_DIRECTORY_CHECK, DATA_DIR).catch((e: unknown) => process.stderr.write(`[directory] check failed: ${String(e)}\n`));
   }
-  const overrides = new Map([...directory.rpc, ...data.rpc]);
+  const overrides = new Map([...directory.rpc, ...data.rpc, ...topicsRpc(pg!)]);
   schemaCache.current = await loadSchema(pg.db);
 
-  server = await startLocalServer({
-    pg,
+  server = await startupStep("starting_local_server", MINUTE, () => startLocalServer({
+    pg: pg!,
     auth,
     storage,
     schema: () => schemaCache.current,
@@ -453,11 +454,11 @@ async function start(): Promise<void> {
           log: (line) => process.stderr.write(`${line}\n`),
         })) ?? shell.request("window.local-api", { method, path, body, caller }, 60_000),
     }),
-  });
+  }));
 
   process.stderr.write(`[engine] window mode: local server at ${server.baseUrl}\n`);
-  await startWeb(keys);
-  await serveJobs(keys).catch((e: unknown) => rpc.emit({ event: "error", message: `Background jobs couldn't start: ${e instanceof Error ? e.message : String(e)}` }));
+  await startupStep("starting_web", 2 * MINUTE, () => startWeb(keys));
+  await startupStep("starting_jobs", 2 * MINUTE, () => serveJobs(keys)).catch((e: unknown) => rpc.emit({ event: "error", message: `Background jobs couldn't start: ${e instanceof Error ? e.message : String(e)}` }));
   // macOS notifications for this Mac's person: High and Very High alerts, through the shell (alert-notifier.ts).
   if (shell.available) {
     stopAlerts = startAlertNotifier({

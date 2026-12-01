@@ -40,6 +40,8 @@ export const QUEUES = {
   /** The outreach engine's scheduler and checks. Sends and syncs run on one queue per mailbox (outreach_mb:<id>). */
   outreachTick: "outreach_tick",
   outreachChecks: "outreach_checks",
+  /** Topic groups and look-alikes from the local e5 model (Mac only; see tasks/topics.ts): one run at a time. */
+  topics: "topics",
   /** One enrichment queue per workspace (the paid budget is per workspace). */
   enrich: (workspaceId: string) => `enrich:${workspaceId}`,
 } as const;
@@ -87,6 +89,8 @@ export const CRONTAB = [
   line("5 * * * *", "alert_digest", QUEUES.notifications),
   // Intelligence step 5: DataForSEO traffic, keyword and backlink estimates, weekly, within the monthly spend cap (off without a key).
   line("19 8 * * 2", "digital_estimates", QUEUES.signals),
+  // Topic groups and look-alikes: new and changed companies embedded, grouped, compared with the example customers (Mac only).
+  line("47 * * * *", "topic_refresh", QUEUES.topics),
   // Make it happen: weekly repeats that are due, and runs that stopped reporting.
   line("*/15 * * * *", "playbook_schedules", QUEUES.maintenance),
 ].join("\n");

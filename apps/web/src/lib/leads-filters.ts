@@ -5,7 +5,7 @@
 
 import { INTENT_FILTERS, intentRange, isIntentFilter, isSignalKind } from "@/lib/intent";
 
-export const COMPANY_FILTER_KEYS = ["q", "category", "city", "min_score", "has_email", "enriched", "intent", "signal"] as const;
+export const COMPANY_FILTER_KEYS = ["q", "category", "city", "min_score", "has_email", "enriched", "intent", "signal", "topic"] as const;
 export type CompanyFilterKey = (typeof COMPANY_FILTER_KEYS)[number];
 export type CompanyFilters = Partial<Record<CompanyFilterKey, string>>;
 
@@ -41,6 +41,9 @@ function valid(k: CompanyFilterKey, v: string): boolean {
       return isIntentFilter(v);
     case "signal":
       return isSignalKind(v);
+    case "topic":
+      // A topic group's id, or "none" for companies in no group (stage 2c item 12).
+      return v === "none" || UUID.test(v);
     default:
       return v.length > 0;
   }
@@ -152,4 +155,5 @@ export const FILTER_LABEL: Record<CompanyFilterKey, string> = {
   enriched: "Enriched",
   intent: "Intent",
   signal: "Signal",
+  topic: "Topic",
 };

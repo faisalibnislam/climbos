@@ -4,7 +4,7 @@
 // (deletion once pulled), status and 30-day expiry.
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { LIMITS, RateLimiter, SiteQueueCore, originAllowed, parseCollect, parseRegistration, renderScript, type SiteConfig, type SqlLike } from "./site";
+import { LIMITS, RateLimiter, SiteQueueCore, originAllowed, parseCollect, parseRegistration, readBodyLimited, renderScript, type SiteConfig, type SqlLike } from "./site";
 
 function sqlite(): SqlLike {
   const db = new DatabaseSync(":memory:");
@@ -171,5 +171,36 @@ describe("script", () => {
     expect(js).toContain('"m":"external","s":0');
     expect(js).not.toContain("</script>");
     expect(js).not.toContain("__CLIMBOS_CONFIG__");
+  });
+
+  it("keeps banner text with $ patterns as text: the script still parses and the config is exactly what was saved", () => {
+    const bannerText = "Costs $$5? $' $` $& alert(1)// \u2028 \"quoted\" <!-- -->";
+    const policyUrl = "https://example.com/privacy?a=1&b=$&";
+    const js = renderScript("cs_" + "0".repeat(32), { domains: ["example.com"], consent: "banner", strict: true, bannerText, policyUrl }, "https://sync.climbos.app");
+    // The whole script parses (not run), and its last argument is the saved config, unchanged.
+    expect(() => new Function(js)).not.toThrow();
+    const tail = /\}\)\(window,document,(\{[\s\S]*\})\);\s*$/.exec(js)?.[1];
+    expect(new Function(`return ${tail}`)()).toMatchObject({ b: bannerText, l: policyUrl, m: "banner", s: 1 });
+    expect(js).not.toContain("<!--");
+  });
+});
+
+describe("readBodyLimited", () => {
+  const post = (body: BodyInit, headers: Record<string, string> = {}) => new Request("https://sync.climbos.app/v1/sites/x/collect", { method: "POST", body, headers, duplex: "half" } as RequestInit);
+  it("returns the body up to the limit and refuses a longer one without reading it all", async () => {
+    expect(await readBodyLimited(post('{"e":[]}'), 16)).toBe('{"e":[]}');
+    expect(await readBodyLimited(post("x".repeat(17)), 16)).toBeNull();
+    // A declared length over the limit is refused before reading.
+    expect(await readBodyLimited(post("short", { "content-length": "999999" }), 16)).toBeNull();
+    // A stream without a length stops at the limit.
+    let pulled = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(c) {
+        pulled += 1;
+        c.enqueue(new Uint8Array(1024));
+      },
+    });
+    expect(await readBodyLimited(post(endless), 4096)).toBeNull();
+    expect(pulled).toBeLessThan(10);
   });
 });

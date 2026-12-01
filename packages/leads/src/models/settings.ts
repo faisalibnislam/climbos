@@ -4,7 +4,7 @@
 // no drop in precision (packages/leads/quality/evaluate.ts; the latest table is
 // in docs/mac-architecture-plan.md 2b).
 
-export type ModelStep = "people" | "people_qwen" | "titles" | "industry" | "signals" | "duplicates" | "summaries" | "learned_scoring" | "topics" | "problems";
+export type ModelStep = "people" | "people_qwen" | "titles" | "industry" | "signals" | "duplicates" | "summaries" | "learned_scoring" | "topics" | "problems" | "topic_groups" | "topic_labels";
 
 export const MODEL_STEPS: { step: ModelStep; label: string; description: string; needs: ("embed" | "entities" | "llm")[] }[] = [
   { step: "people", label: "People on thin team pages", description: "GLiNER reads team pages the rules found too few people on.", needs: ["entities"] },
@@ -16,6 +16,8 @@ export const MODEL_STEPS: { step: ModelStep; label: string; description: string;
   { step: "summaries", label: "One-line company summaries", description: "Qwen writes what each company does from its website (16 GB Macs and up).", needs: ["llm"] },
   { step: "topics", label: "Signal topics by meaning", description: "Signals the topic rules place only under a broad category go under the nearest specific topic, when it is clearly nearest.", needs: ["embed"] },
   { step: "problems", label: "Opportunity problems by Qwen", description: "Qwen suggests problems from a company's evidence, each citing it, next to the rules' (16 GB Macs and up).", needs: ["llm"] },
+  { step: "topic_groups", label: "Companies grouped by topic", description: "Groups companies by what their websites say they do, finds similar companies and look-alikes of your customers.", needs: ["embed"] },
+  { step: "topic_labels", label: "Topic names by Qwen", description: "Qwen names each topic group in a few words, kept only when the name matches the group's own words (16 GB Macs and up).", needs: ["llm"] },
   { step: "learned_scoring", label: "Lead scoring that learns", description: "After about 50 replies or wins, a score learned from your outcomes appears next to the fixed one.", needs: [] },
 ];
 
@@ -43,6 +45,10 @@ export const DEFAULT_SWITCHES: ModelSwitches = {
   // 75.9% (1.7B) / 83.3% (4B) but dropped precision 63.6 to 17.6 / 20.5% (about 250 false opportunities). Both off.
   topics: false,
   problems: false,
+  // Stage 2c item 12 (2026-12-01, packages/leads/quality/topics.ts): grouping on (held-out sector purity 81%,
+  // similar-company precision 64% against 56% without centring); Qwen's names off (see the plan's table).
+  topic_groups: true,
+  topic_labels: false,
 };
 
 export const LOCAL_MODELS_SETTING = "local_models";

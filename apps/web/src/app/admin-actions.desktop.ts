@@ -44,7 +44,7 @@ export async function addSecret(_: FormState, fd: FormData): Promise<FormState> 
 }
 
 export async function rotateSecret(_: FormState, fd: FormData): Promise<FormState> {
-  return viaEngine("/__climbos/admin/secret/rotate", { id: field(fd, "id"), key: field(fd, "key") });
+  return viaEngine("/__climbos/admin/secret/rotate", { id: field(fd, "id"), provider: field(fd, "provider"), key: field(fd, "key") });
 }
 
 export async function adjustCredits(_: FormState, fd: FormData): Promise<FormState> {

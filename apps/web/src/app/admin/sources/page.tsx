@@ -75,7 +75,8 @@ function KeySlot({ source, secret, canChange }: { source: DataSource; secret: Ad
             <input type="hidden" name="label" value="Data sources" />
             <input
               name="key"
-              type="password"
+              // The SEC contact is an app name and an email, not a secret: shown as typed.
+              type={source.key.provider === "sec_user_agent" ? "text" : "password"}
               autoComplete="off"
               required
               placeholder={source.key.hint}

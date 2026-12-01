@@ -1,0 +1,1489 @@
+{
+  "at": "2026-12-01T12:55:45.709Z",
+  "companies": 201,
+  "languages": {
+    "en": 168,
+    "other": 33
+  },
+  "sectors": {
+    "professional-services": 57,
+    "technology-industry": 47,
+    "construction": 14,
+    "manufacturing": 19,
+    "other": 8,
+    "finance": 19,
+    "healthcare": 18,
+    "logistics": 4,
+    "hospitality": 7,
+    "retail": 4,
+    "education": 4
+  },
+  "recipes": [
+    {
+      "recipe": "site, name kept",
+      "withText": 201,
+      "sectorP5": 58.1,
+      "sectorP5English": 57.9,
+      "sectorP5Other": 59.4,
+      "industryP5": 39.3,
+      "sectorP5BySector": {
+        "construction": {
+          "p5": 47.1,
+          "companies": 14
+        },
+        "education": {
+          "p5": 25,
+          "companies": 4
+        },
+        "finance": {
+          "p5": 52.6,
+          "companies": 19
+        },
+        "healthcare": {
+          "p5": 75.6,
+          "companies": 18
+        },
+        "hospitality": {
+          "p5": 34.3,
+          "companies": 7
+        },
+        "logistics": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "manufacturing": {
+          "p5": 36.8,
+          "companies": 19
+        },
+        "other": {
+          "p5": 20,
+          "companies": 8
+        },
+        "professional-services": {
+          "p5": 63.5,
+          "companies": 57
+        },
+        "retail": {
+          "p5": 16.7,
+          "companies": 4
+        },
+        "technology-industry": {
+          "p5": 78.7,
+          "companies": 47
+        }
+      }
+    },
+    {
+      "recipe": "site, name kept, centred",
+      "withText": 201,
+      "sectorP5": 63.4,
+      "sectorP5English": 63.8,
+      "sectorP5Other": 61.2,
+      "industryP5": 44.5,
+      "sectorP5BySector": {
+        "construction": {
+          "p5": 62.9,
+          "companies": 14
+        },
+        "education": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "finance": {
+          "p5": 54.7,
+          "companies": 19
+        },
+        "healthcare": {
+          "p5": 84.4,
+          "companies": 18
+        },
+        "hospitality": {
+          "p5": 25.7,
+          "companies": 7
+        },
+        "logistics": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "manufacturing": {
+          "p5": 46.3,
+          "companies": 19
+        },
+        "other": {
+          "p5": 32.5,
+          "companies": 8
+        },
+        "professional-services": {
+          "p5": 74.4,
+          "companies": 57
+        },
+        "retail": {
+          "p5": 16.7,
+          "companies": 4
+        },
+        "technology-industry": {
+          "p5": 74.9,
+          "companies": 47
+        }
+      }
+    },
+    {
+      "recipe": "site, name kept, centred by language",
+      "withText": 201,
+      "sectorP5": 64.4,
+      "sectorP5English": 64.8,
+      "sectorP5Other": 62.4,
+      "industryP5": 44.6,
+      "sectorP5BySector": {
+        "construction": {
+          "p5": 62.9,
+          "companies": 14
+        },
+        "education": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "finance": {
+          "p5": 52.6,
+          "companies": 19
+        },
+        "healthcare": {
+          "p5": 83.3,
+          "companies": 18
+        },
+        "hospitality": {
+          "p5": 31.4,
+          "companies": 7
+        },
+        "logistics": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "manufacturing": {
+          "p5": 53.7,
+          "companies": 19
+        },
+        "other": {
+          "p5": 30,
+          "companies": 8
+        },
+        "professional-services": {
+          "p5": 74.7,
+          "companies": 57
+        },
+        "retail": {
+          "p5": 25,
+          "companies": 4
+        },
+        "technology-industry": {
+          "p5": 75.7,
+          "companies": 47
+        }
+      }
+    },
+    {
+      "recipe": "site, name out, centred by language",
+      "withText": 201,
+      "sectorP5": 61.9,
+      "sectorP5English": 61.7,
+      "sectorP5Other": 63,
+      "industryP5": 42.5,
+      "sectorP5BySector": {
+        "construction": {
+          "p5": 57.1,
+          "companies": 14
+        },
+        "education": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "finance": {
+          "p5": 42.1,
+          "companies": 19
+        },
+        "healthcare": {
+          "p5": 84.4,
+          "companies": 18
+        },
+        "hospitality": {
+          "p5": 22.9,
+          "companies": 7
+        },
+        "logistics": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "manufacturing": {
+          "p5": 47.4,
+          "companies": 19
+        },
+        "other": {
+          "p5": 25,
+          "companies": 8
+        },
+        "professional-services": {
+          "p5": 74.7,
+          "companies": 57
+        },
+        "retail": {
+          "p5": 16.7,
+          "companies": 4
+        },
+        "technology-industry": {
+          "p5": 75.3,
+          "companies": 47
+        }
+      }
+    },
+    {
+      "recipe": "site+industries, centred by language",
+      "withText": 201,
+      "sectorP5": 58.9,
+      "sectorP5English": 57.9,
+      "sectorP5Other": 64.2,
+      "industryP5": 40,
+      "sectorP5BySector": {
+        "construction": {
+          "p5": 60,
+          "companies": 14
+        },
+        "education": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "finance": {
+          "p5": 48.4,
+          "companies": 19
+        },
+        "healthcare": {
+          "p5": 75.6,
+          "companies": 18
+        },
+        "hospitality": {
+          "p5": 22.9,
+          "companies": 7
+        },
+        "logistics": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "manufacturing": {
+          "p5": 50.5,
+          "companies": 19
+        },
+        "other": {
+          "p5": 17.5,
+          "companies": 8
+        },
+        "professional-services": {
+          "p5": 73,
+          "companies": 57
+        },
+        "retail": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "technology-industry": {
+          "p5": 64.7,
+          "companies": 47
+        }
+      }
+    },
+    {
+      "recipe": "site, passage prefix",
+      "withText": 201,
+      "sectorP5": 55.3,
+      "sectorP5English": 55.4,
+      "sectorP5Other": 55.2,
+      "industryP5": 39.1,
+      "sectorP5BySector": {
+        "construction": {
+          "p5": 45.7,
+          "companies": 14
+        },
+        "education": {
+          "p5": 41.7,
+          "companies": 4
+        },
+        "finance": {
+          "p5": 49.5,
+          "companies": 19
+        },
+        "healthcare": {
+          "p5": 67.8,
+          "companies": 18
+        },
+        "hospitality": {
+          "p5": 20,
+          "companies": 7
+        },
+        "logistics": {
+          "p5": 33.3,
+          "companies": 4
+        },
+        "manufacturing": {
+          "p5": 30.5,
+          "companies": 19
+        },
+        "other": {
+          "p5": 25,
+          "companies": 8
+        },
+        "professional-services": {
+          "p5": 64.2,
+          "companies": 57
+        },
+        "retail": {
+          "p5": 25,
+          "companies": 4
+        },
+        "technology-industry": {
+          "p5": 74,
+          "companies": 47
+        }
+      }
+    }
+  ],
+  "chosenRecipe": "site, name kept, centred by language",
+  "tuningTop": [
+    {
+      "opts": {
+        "method": "average",
+        "threshold": 0.1,
+        "minClusterSize": 3
+      },
+      "groups": 16,
+      "grouped": 88.1,
+      "finePurity": 52.8,
+      "finePairPrecision": 34.2,
+      "finePairRecall": 46.8,
+      "sectorPurity": 77.5,
+      "sectorPairPrecision": 73.4,
+      "sectorPairRecall": 27.1
+    },
+    {
+      "opts": {
+        "method": "average",
+        "threshold": 0.05,
+        "minClusterSize": 3
+      },
+      "groups": 12,
+      "grouped": 97,
+      "finePurity": 48,
+      "finePairPrecision": 30.9,
+      "finePairRecall": 73,
+      "sectorPurity": 71.4,
+      "sectorPairPrecision": 70.4,
+      "sectorPairRecall": 44.4
+    },
+    {
+      "opts": {
+        "method": "average",
+        "threshold": 0.15,
+        "minClusterSize": 3
+      },
+      "groups": 16,
+      "grouped": 60.4,
+      "finePurity": 65.6,
+      "finePairPrecision": 47.9,
+      "finePairRecall": 33.8,
+      "sectorPurity": 86.9,
+      "sectorPairPrecision": 83.3,
+      "sectorPairRecall": 18.4
+    },
+    {
+      "opts": {
+        "method": "average",
+        "threshold": 0.05,
+        "minClusterSize": 4
+      },
+      "groups": 9,
+      "grouped": 88.1,
+      "finePurity": 48.3,
+      "finePairPrecision": 31.2,
+      "finePairRecall": 76.8,
+      "sectorPurity": 71.9,
+      "sectorPairPrecision": 70.8,
+      "sectorPairRecall": 46
+    },
+    {
+      "opts": {
+        "method": "average",
+        "threshold": 0.1,
+        "minClusterSize": 4
+      },
+      "groups": 10,
+      "grouped": 70.3,
+      "finePurity": 54.9,
+      "finePairPrecision": 35.8,
+      "finePairRecall": 58.1,
+      "sectorPurity": 77.5,
+      "sectorPairPrecision": 73.8,
+      "sectorPairRecall": 35.8
+    },
+    {
+      "opts": {
+        "method": "average",
+        "threshold": 0.05,
+        "minClusterSize": 5
+      },
+      "groups": 8,
+      "grouped": 84.2,
+      "finePurity": 48.2,
+      "finePairPrecision": 31.4,
+      "finePairRecall": 78.4,
+      "sectorPurity": 70.6,
+      "sectorPairPrecision": 70.5,
+      "sectorPairRecall": 51.5
+    },
+    {
+      "opts": {
+        "method": "average",
+        "threshold": 0.1,
+        "minClusterSize": 5
+      },
+      "groups": 8,
+      "grouped": 62.4,
+      "finePurity": 49.2,
+      "finePairPrecision": 32.7,
+      "finePairRecall": 54.7,
+      "sectorPurity": 74.6,
+      "sectorPairPrecision": 72.6,
+      "sectorPairRecall": 35.4
+    },
+    {
+      "opts": {
+        "method": "average",
+        "threshold": 0.15,
+        "minClusterSize": 4
+      },
+      "groups": 7,
+      "grouped": 33.7,
+      "finePurity": 64.7,
+      "finePairPrecision": 49.3,
+      "finePairRecall": 51.5,
+      "sectorPurity": 91.2,
+      "sectorPairPrecision": 88.4,
+      "sectorPairRecall": 34.7
+    }
+  ],
+  "tuningBestHdbscan": {
+    "opts": {
+      "method": "hdbscan",
+      "selection": "eom",
+      "minClusterSize": 4,
+      "minSamples": 5,
+      "minStrength": 0
+    },
+    "groups": 2,
+    "grouped": 31.7,
+    "finePurity": 43.8,
+    "finePairPrecision": 22.8,
+    "finePairRecall": 100,
+    "sectorPurity": 71.9,
+    "sectorPairPrecision": 56.4,
+    "sectorPairRecall": 93.8
+  },
+  "tuningAverage": [
+    {
+      "opts": {
+        "method": "average",
+        "threshold": 0.05,
+        "minClusterSize": 3
+      },
+      "groups": 12,
+      "grouped": 97,
+      "finePurity": 48,
+      "finePairPrecision": 30.9,
+      "finePairRecall": 73,
+      "sectorPurity": 71.4,
+      "sectorPairPrecision": 70.4,
+      "sectorPairRecall": 44.4
+    },
+    {
+      "opts": {
+        "method": "average",
+        "threshold": 0.1,
+        "minClusterSize": 3
+      },
+      "groups": 16,
+      "grouped": 88.1,
+      "finePurity": 52.8,
+      "finePairPrecision": 34.2,
+      "finePairRecall": 46.8,
+      "sectorPurity": 77.5,
+      "sectorPairPrecision": 73.4,
+      "sectorPairRecall": 27.1
+    },
+    {
+      "opts": {
+        "method": "average",
+        "threshold": 0.15,
+        "minClusterSize": 3
+      },
+      "groups": 16,
+      "grouped": 60.4,
+      "finePurity": 65.6,
+      "finePairPrecision": 47.9,
+      "finePairRecall": 33.8,
+      "sectorPurity": 86.9,
+      "sectorPairPrecision": 83.3,
+      "sectorPairRecall": 18.4
+    },
+    {
+      "opts": {
+        "method": "average",
+        "threshold": 0.2,
+        "minClusterSize": 3
+      },
+      "groups": 8,
+      "grouped": 27.7,
+      "finePurity": 78.6,
+      "finePairPrecision": 62.2,
+      "finePairRecall": 62.2,
+      "sectorPurity": 92.9,
+      "sectorPairPrecision": 86.5,
+      "sectorPairRecall": 42.7
+    },
+    {
+      "opts": {
+        "method": "average",
+        "threshold": 0.25,
+        "minClusterSize": 3
+      },
+      "groups": 2,
+      "grouped": 5.9,
+      "finePurity": 83.3,
+      "finePairPrecision": 66.7,
+      "finePairRecall": 100,
+      "sectorPurity": 100,
+      "sectorPairPrecision": 100,
+      "sectorPairRecall": 100
+    },
+    {
+      "opts": {
+        "method": "average",
+        "threshold": 0.3,
+        "minClusterSize": 3
+      },
+      "groups": 0,
+      "grouped": 0,
+      "finePurity": 0,
+      "finePairPrecision": 0,
+      "finePairRecall": 0,
+      "sectorPurity": 0,
+      "sectorPairPrecision": 0,
+      "sectorPairRecall": 0
+    },
+    {
+      "opts": {
+        "method": "average",
+        "threshold": 0.35,
+        "minClusterSize": 3
+      },
+      "groups": 0,
+      "grouped": 0,
+      "finePurity": 0,
+      "finePairPrecision": 0,
+      "finePairRecall": 0,
+      "sectorPurity": 0,
+      "sectorPairPrecision": 0,
+      "sectorPairRecall": 0
+    },
+    {
+      "opts": {
+        "method": "average",
+        "threshold": 0.4,
+        "minClusterSize": 3
+      },
+      "groups": 0,
+      "grouped": 0,
+      "finePurity": 0,
+      "finePairPrecision": 0,
+      "finePairRecall": 0,
+      "sectorPurity": 0,
+      "sectorPairPrecision": 0,
+      "sectorPairRecall": 0
+    },
+    {
+      "opts": {
+        "method": "average",
+        "threshold": 0.45,
+        "minClusterSize": 3
+      },
+      "groups": 0,
+      "grouped": 0,
+      "finePurity": 0,
+      "finePairPrecision": 0,
+      "finePairRecall": 0,
+      "sectorPurity": 0,
+      "sectorPairPrecision": 0,
+      "sectorPairRecall": 0
+    },
+    {
+      "opts": {
+        "method": "average",
+        "threshold": 0.5,
+        "minClusterSize": 3
+      },
+      "groups": 0,
+      "grouped": 0,
+      "finePurity": 0,
+      "finePairPrecision": 0,
+      "finePairRecall": 0,
+      "sectorPurity": 0,
+      "sectorPairPrecision": 0,
+      "sectorPairRecall": 0
+    }
+  ],
+  "chosen": {
+    "method": "average",
+    "threshold": 0.1,
+    "minClusterSize": 3
+  },
+  "groupsHeldOut": {
+    "groups": 16,
+    "grouped": 74,
+    "finePurity": 68.9,
+    "finePairPrecision": 48.8,
+    "finePairRecall": 69.6,
+    "sectorPurity": 81.1,
+    "sectorPairPrecision": 72,
+    "sectorPairRecall": 28.8
+  },
+  "groupsAll": {
+    "groups": 29,
+    "grouped": 94,
+    "finePurity": 63,
+    "finePairPrecision": 44.3,
+    "finePairRecall": 47.1,
+    "sectorPurity": 77.8,
+    "sectorPairPrecision": 72.5,
+    "sectorPairRecall": 19.5
+  },
+  "assignNew": [
+    {
+      "joinAt": 0.2,
+      "placedPct": 10,
+      "sectorRightPct": 80
+    },
+    {
+      "joinAt": 0.15,
+      "placedPct": 32,
+      "sectorRightPct": 68.8
+    },
+    {
+      "joinAt": 0.1,
+      "placedPct": 64,
+      "sectorRightPct": 59.4
+    },
+    {
+      "joinAt": 0.075,
+      "placedPct": 82,
+      "sectorRightPct": 56.1
+    }
+  ],
+  "groupExamples": [
+    {
+      "label": "Agents, build, teams",
+      "terms": [
+        "agents",
+        "build",
+        "teams",
+        "data",
+        "platform",
+        "together",
+        "like",
+        "enterprises"
+      ],
+      "size": 21,
+      "radius": 0.343,
+      "industries": [
+        "Marketing Services",
+        "Staffing and Recruiting",
+        "Software Development",
+        "Artificial Intelligence",
+        "IT Services and IT Consulting",
+        "Technology, Information and Internet"
+      ],
+      "examples": [
+        "Cursor",
+        "Clay",
+        "Attio"
+      ]
+    },
+    {
+      "label": "Care, dentistry, health",
+      "terms": [
+        "care",
+        "dentistry",
+        "health",
+        "dental",
+        "family",
+        "hospital",
+        "patients",
+        "visit"
+      ],
+      "size": 16,
+      "radius": 0.313,
+      "industries": [
+        "Non-profit Organizations",
+        "Dentists",
+        "Veterinary Services",
+        "Hospitals and Health Care",
+        "Medical Practices",
+        "Pharmaceutical Manufacturing"
+      ],
+      "examples": [
+        "Canandaigua Smiles Orthodontics & Pediatric Dentistry",
+        "Mauck & Ricci DDS (Better Your Smile)",
+        "Dental Brothers"
+      ]
+    },
+    {
+      "label": "Law firm, legal, offices",
+      "terms": [
+        "law firm",
+        "legal",
+        "offices",
+        "paris",
+        "lawyers",
+        "droit affaires",
+        "practice areas",
+        "full-service"
+      ],
+      "size": 13,
+      "radius": 0.296,
+      "industries": [
+        "Law Practice"
+      ],
+      "examples": [
+        "NOVLAW Avocats",
+        "LexCase",
+        "Hoche Avocats"
+      ]
+    },
+    {
+      "label": "Bodegas, vinos, grands vins",
+      "terms": [
+        "bodegas",
+        "vinos",
+        "grands vins",
+        "ribera duero",
+        "así",
+        "cada",
+        "club",
+        "desde"
+      ],
+      "size": 11,
+      "radius": 0.283,
+      "industries": [
+        "Wineries",
+        "Ground Passenger Transportation",
+        "Financial Services",
+        "Investment Management",
+        "Restaurants"
+      ],
+      "examples": [
+        "Bodegas Emilio Moro",
+        "Bodegas Marqués de Cáceres",
+        "Bodegas Valduero"
+      ]
+    },
+    {
+      "label": "Real estate, properties, residential",
+      "terms": [
+        "real estate",
+        "properties",
+        "residential",
+        "developer",
+        "communities",
+        "dubai",
+        "guide",
+        "sale"
+      ],
+      "size": 10,
+      "radius": 0.311,
+      "industries": [
+        "Real Estate",
+        "Non-profit Organizations",
+        "Law Practice"
+      ],
+      "examples": [
+        "Ellington Properties",
+        "Ayala Land",
+        "Brigade Group"
+      ]
+    },
+    {
+      "label": "Digital, sammen, aarhus",
+      "terms": [
+        "digital",
+        "sammen",
+        "aarhus",
+        "arbejder",
+        "bygger",
+        "elsker",
+        "erfaring",
+        "københavn"
+      ],
+      "size": 9,
+      "radius": 0.275,
+      "industries": [
+        "IT Services and IT Consulting",
+        "Design Services",
+        "Public Relations and Communications Services",
+        "Marketing Services",
+        "Staffing and Recruiting"
+      ],
+      "examples": [
+        "Abtion",
+        "Deceiin",
+        "Miles"
+      ]
+    },
+    {
+      "label": "Software, build, technologies",
+      "terms": [
+        "software",
+        "build",
+        "technologies",
+        "digital",
+        "development south",
+        "highly skilled",
+        "mining",
+        "real"
+      ],
+      "size": 9,
+      "radius": 0.298,
+      "industries": [
+        "IT Services and IT Consulting",
+        "Software Development",
+        "Industrial Machinery Manufacturing"
+      ],
+      "examples": [
+        "bbv Software Services",
+        "DVT",
+        "Synthesis"
+      ]
+    },
+    {
+      "label": "Capital, founders, venture",
+      "terms": [
+        "capital",
+        "founders",
+        "venture",
+        "building",
+        "stages",
+        "firm",
+        "san francisco",
+        "early-stage"
+      ],
+      "size": 9,
+      "radius": 0.297,
+      "industries": [
+        "Venture Capital and Private Equity Principals"
+      ],
+      "examples": [
+        "Forerunner Ventures",
+        "Lerer Hippeau",
+        "Founder Collective"
+      ]
+    },
+    {
+      "label": "College, hall, library",
+      "terms": [
+        "college",
+        "hall",
+        "library",
+        "university",
+        "architecture",
+        "learning",
+        "network",
+        "education girls"
+      ],
+      "size": 8,
+      "radius": 0.285,
+      "industries": [
+        "Architecture and Planning",
+        "Higher Education",
+        "Primary and Secondary Education",
+        "Engineering Services"
+      ],
+      "examples": [
+        "Carmody Groarke",
+        "Queen's College London",
+        "Ennead Architects"
+      ]
+    },
+    {
+      "label": "Holiday, joy, order",
+      "terms": [
+        "holiday",
+        "joy",
+        "order",
+        "rewards",
+        "gift",
+        "food",
+        "great",
+        "annual"
+      ],
+      "size": 8,
+      "radius": 0.282,
+      "industries": [
+        "Food and Beverage Manufacturing",
+        "Retail Furniture and Home Furnishings",
+        "Restaurants",
+        "Retail",
+        "Pharmacies",
+        "Non-profit Organizations"
+      ],
+      "examples": [
+        "Tyson Foods",
+        "Walgreens",
+        "IKEA"
+      ]
+    },
+    {
+      "label": "Agency, digital marketing, ireland",
+      "terms": [
+        "agency",
+        "digital marketing",
+        "ireland",
+        "performance",
+        "measurable growth",
+        "creative",
+        "delivering",
+        "across"
+      ],
+      "size": 7,
+      "radius": 0.272,
+      "industries": [
+        "Design Services",
+        "Marketing Services",
+        "Staffing and Recruiting"
+      ],
+      "examples": [
+        "Crafted",
+        "RECRUITERS",
+        "Ink Digital"
+      ]
+    },
+    {
+      "label": "Tax, accounting, chartered",
+      "terms": [
+        "tax",
+        "accounting",
+        "chartered",
+        "financial",
+        "advisory",
+        "firm",
+        "payroll",
+        "audit"
+      ],
+      "size": 6,
+      "radius": 0.254,
+      "industries": [
+        "Accounting"
+      ],
+      "examples": [
+        "Ascent Accountancy",
+        "HaysMac",
+        "415 Group"
+      ]
+    },
+    {
+      "label": "Della, digital marketing, corporate",
+      "terms": [
+        "della",
+        "digital marketing",
+        "corporate",
+        "partners",
+        "expertise"
+      ],
+      "size": 5,
+      "radius": 0.258,
+      "industries": [
+        "Law Practice",
+        "Public Relations and Communications Services",
+        "Hospitality",
+        "Non-profit Organizations"
+      ],
+      "examples": [
+        "Tonucci & Partners",
+        "ddl studio",
+        "CARNELUTTI Law Firm"
+      ]
+    },
+    {
+      "label": "Consulting, value, strategy",
+      "terms": [
+        "consulting",
+        "value",
+        "strategy",
+        "analysis",
+        "deep",
+        "survey",
+        "case",
+        "execution"
+      ],
+      "size": 5,
+      "radius": 0.26,
+      "industries": [
+        "Business Consulting and Services",
+        "Environmental Services"
+      ],
+      "examples": [
+        "Cornerstone Research",
+        "Pearl Meyer",
+        "L.E.K. Consulting"
+      ]
+    },
+    {
+      "label": "Executive committee, nine months, results",
+      "terms": [
+        "executive committee",
+        "nine months",
+        "results",
+        "strategy",
+        "chief",
+        "medicines",
+        "norway",
+        "officer"
+      ],
+      "size": 5,
+      "radius": 0.253,
+      "industries": [
+        "Banking",
+        "Oil and Gas",
+        "Pharmaceutical Manufacturing",
+        "Telecommunications"
+      ],
+      "examples": [
+        "Equinor",
+        "Telenor",
+        "Danske Bank"
+      ]
+    },
+    {
+      "label": "Furniture, designers, products",
+      "terms": [
+        "furniture",
+        "designers",
+        "products",
+        "creative",
+        "practice",
+        "experience"
+      ],
+      "size": 4,
+      "radius": 0.244,
+      "industries": [
+        "Furniture and Home Furnishings Manufacturing",
+        "Architecture and Planning"
+      ],
+      "examples": [
+        "Lorn Macneal Architects",
+        "HAY",
+        "Artek"
+      ]
+    },
+    {
+      "label": "Machines, mobile, creators",
+      "terms": [
+        "machines",
+        "mobile",
+        "creators",
+        "transform",
+        "meets",
+        "innovation",
+        "venture",
+        "next"
+      ],
+      "size": 4,
+      "radius": 0.25,
+      "industries": [
+        "Venture Capital and Private Equity Principals",
+        "Software Development",
+        "Computer Games"
+      ],
+      "examples": [
+        "Lightricks",
+        "Betaworks",
+        "Wildlife Studios"
+      ]
+    },
+    {
+      "label": "Logistics, supply chain, payments",
+      "terms": [
+        "logistics",
+        "supply chain",
+        "payments",
+        "close",
+        "almost",
+        "countries",
+        "india",
+        "employees"
+      ],
+      "size": 4,
+      "radius": 0.25,
+      "industries": [
+        "Transportation, Logistics, Supply Chain and Storage",
+        "Motor Vehicle Manufacturing"
+      ],
+      "examples": [
+        "Mahindra Logistics",
+        "Kuehne+Nagel",
+        "BlackBuck"
+      ]
+    },
+    {
+      "label": "Honest, plumbing, roofer",
+      "terms": [
+        "honest",
+        "plumbing",
+        "roofer",
+        "roofing",
+        "sewer",
+        "emergency",
+        "family-owned",
+        "happy"
+      ],
+      "size": 4,
+      "radius": 0.233,
+      "industries": [
+        "Specialty Trade Contractors"
+      ],
+      "examples": [
+        "Wahl Family Heating, Cooling & Plumbing",
+        "Running Water Plumbing",
+        "Bob Harvey Roofing"
+      ]
+    },
+    {
+      "label": "Impact",
+      "terms": [
+        "impact"
+      ],
+      "size": 4,
+      "radius": 0.254,
+      "industries": [
+        "Marketing Services",
+        "Software Development",
+        "Accounting",
+        "Design Services"
+      ],
+      "examples": [
+        "Buro Dertig",
+        "SBB Accountants & Adviseurs",
+        "サイボウズ (Cybozu)"
+      ]
+    },
+    {
+      "label": "Unnamed group",
+      "terms": [],
+      "size": 3,
+      "radius": 0.222,
+      "industries": [
+        "Venture Capital and Private Equity Principals",
+        "Industrial Machinery Manufacturing",
+        "Online and Mail Order Retail"
+      ],
+      "examples": [
+        "Manufactum",
+        "John Deere",
+        "Benchmark"
+      ]
+    },
+    {
+      "label": "Programme, dining, beyond",
+      "terms": [
+        "programme",
+        "dining",
+        "beyond",
+        "social",
+        "lives"
+      ],
+      "size": 3,
+      "radius": 0.225,
+      "industries": [
+        "Non-profit Organizations",
+        "Hospitality"
+      ],
+      "examples": [
+        "Beyond Food",
+        "Football Beyond Borders",
+        "Schloss Elmau"
+      ]
+    },
+    {
+      "label": "Transactional, email, marketing",
+      "terms": [
+        "transactional",
+        "email",
+        "marketing"
+      ],
+      "size": 3,
+      "radius": 0.214,
+      "industries": [
+        "Software Development"
+      ],
+      "examples": [
+        "Resend",
+        "Loops",
+        "Cal.com"
+      ]
+    },
+    {
+      "label": "Investment, management, plan",
+      "terms": [
+        "investment",
+        "management",
+        "plan",
+        "returns",
+        "wealth",
+        "strategies",
+        "believe",
+        "high"
+      ],
+      "size": 3,
+      "radius": 0.221,
+      "industries": [
+        "Financial Services",
+        "Investment Management"
+      ],
+      "examples": [
+        "Ritholtz Wealth Management",
+        "Sage Advisory Services",
+        "Cowrywise"
+      ]
+    },
+    {
+      "label": "Unnamed group",
+      "terms": [],
+      "size": 3,
+      "radius": 0.224,
+      "industries": [
+        "Real Estate",
+        "Online and Mail Order Retail",
+        "Non-profit Organizations"
+      ],
+      "examples": [
+        "Rapanui",
+        "EcoWorld",
+        "Ushahidi"
+      ]
+    },
+    {
+      "label": "Collect, instead, source",
+      "terms": [
+        "collect",
+        "instead",
+        "source",
+        "personal",
+        "platform"
+      ],
+      "size": 3,
+      "radius": 0.22,
+      "industries": [
+        "Software Development"
+      ],
+      "examples": [
+        "Klue",
+        "Plausible Analytics",
+        "Gumroad"
+      ]
+    },
+    {
+      "label": "Dining, restaurants, locations",
+      "terms": [
+        "dining",
+        "restaurants",
+        "locations",
+        "hospitality",
+        "award-winning"
+      ],
+      "size": 3,
+      "radius": 0.225,
+      "industries": [
+        "Restaurants",
+        "Events Services"
+      ],
+      "examples": [
+        "Himmel Hospitality Group",
+        "KNEAD Hospitality + Design",
+        "lemonpie Eventcatering"
+      ]
+    },
+    {
+      "label": "Design",
+      "terms": [
+        "design"
+      ],
+      "size": 3,
+      "radius": 0.23,
+      "industries": [
+        "Architecture and Planning",
+        "Design Services"
+      ],
+      "examples": [
+        "Studio Dumbar",
+        "Snøhetta",
+        "Stellwerk"
+      ]
+    },
+    {
+      "label": "Electronics, design",
+      "terms": [
+        "electronics",
+        "design"
+      ],
+      "size": 3,
+      "radius": 0.226,
+      "industries": [
+        "Education",
+        "Data Infrastructure and Analytics",
+        "Manufacturing"
+      ],
+      "examples": [
+        "Tiny Factory",
+        "Tinkertanker",
+        "Tinybird"
+      ]
+    }
+  ],
+  "topicLinkSweep": [
+    {
+      "e5Min": 0.8,
+      "linkedPct": 31,
+      "rightPct": 100,
+      "judged": 8
+    },
+    {
+      "e5Min": 0.82,
+      "linkedPct": 31,
+      "rightPct": 100,
+      "judged": 8
+    },
+    {
+      "e5Min": 0.84,
+      "linkedPct": 27.6,
+      "rightPct": 100,
+      "judged": 7
+    },
+    {
+      "e5Min": 0.86,
+      "linkedPct": 13.8,
+      "rightPct": 100,
+      "judged": 3
+    },
+    {
+      "e5Min": "rules only",
+      "linkedPct": 10.3,
+      "rightPct": 100,
+      "judged": 2
+    }
+  ],
+  "topicLinks": {
+    "linked": 9,
+    "right": 9,
+    "rules": 3,
+    "e5": 6,
+    "total": 29,
+    "details": [
+      {
+        "label": "Care, dentistry, health",
+        "topic": "Healthcare",
+        "by": "rules",
+        "score": 0.8,
+        "majority": "healthcare"
+      },
+      {
+        "label": "Law firm, legal, offices",
+        "topic": "Professional services",
+        "by": "e5",
+        "score": 0.87,
+        "majority": "professional-services"
+      },
+      {
+        "label": "Software, build, technologies",
+        "topic": "Technology and software",
+        "by": "e5",
+        "score": 0.86,
+        "majority": "technology-industry"
+      },
+      {
+        "label": "Tax, accounting, chartered",
+        "topic": "Accounting and bookkeeping",
+        "by": "rules",
+        "score": 0.8,
+        "majority": "professional-services"
+      },
+      {
+        "label": "Consulting, value, strategy",
+        "topic": "Professional services",
+        "by": "e5",
+        "score": 0.85,
+        "majority": "professional-services"
+      },
+      {
+        "label": "Machines, mobile, creators",
+        "topic": "Technology and software",
+        "by": "e5",
+        "score": 0.83,
+        "majority": "technology-industry"
+      },
+      {
+        "label": "Logistics, supply chain, payments",
+        "topic": "Logistics and transport",
+        "by": "e5",
+        "score": 0.85,
+        "majority": "logistics"
+      },
+      {
+        "label": "Investment, management, plan",
+        "topic": "Finance and insurance",
+        "by": "e5",
+        "score": 0.84,
+        "majority": "finance"
+      },
+      {
+        "label": "Dining, restaurants, locations",
+        "topic": "Hospitality and leisure",
+        "by": "rules",
+        "score": 0.8,
+        "majority": "hospitality"
+      }
+    ],
+    "linkedPct": 31,
+    "rightPct": 100
+  },
+  "lookalikes": {
+    "industries": 17,
+    "suggested": {
+      "weak": 0.15,
+      "strong": 0.21
+    },
+    "inUse": {
+      "weak": 0.15,
+      "strong": 0.21
+    },
+    "heldOut": {
+      "sameIndustryMeanPoints": 5.9,
+      "othersMeanPoints": 0.3,
+      "sameIndustryWithPoints": 69.5,
+      "othersWithPoints": 5.9
+    },
+    "rankingPrecision": 59.2
+  },
+  "ms": {
+    "textsAndIndustries": 15116,
+    "embed": {
+      "site, name kept": 4064,
+      "site, name kept, centred": 4678,
+      "site, name kept, centred by language": 4961,
+      "site, name out, centred by language": 6280,
+      "site+industries, centred by language": 6323,
+      "site, passage prefix": 6332
+    }
+  }
+}

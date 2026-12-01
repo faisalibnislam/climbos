@@ -94,8 +94,19 @@ async function resend(deps: DesktopApiDeps, caller: Caller) {
   return key ? resendDomains(key, deps.fetch ?? fetch) : null;
 }
 
-const KEY_PROBLEM = (raw: string) =>
-  raw.length < 8 ? "That key looks too short. Paste the whole key." : /\s/.test(raw) ? "Keys don't contain spaces. Check what you pasted." : null;
+/** Slots holding a phrase, not a token: the SEC contact is an app name and an email ("climbOS ops@example.com"). */
+const PHRASE_SLOTS = new Set(["sec_user_agent"]);
+
+const KEY_PROBLEM = (raw: string, provider = "") =>
+  PHRASE_SLOTS.has(provider)
+    ? /\S+@\S+\.\S+/.test(raw)
+      ? null
+      : "Add your app name and a contact email, e.g. climbOS ops@example.com."
+    : raw.length < 8
+      ? "That key looks too short. Paste the whole key."
+      : /\s/.test(raw)
+        ? "Keys don't contain spaces. Check what you pasted."
+        : null;
 
 /** POST /__climbos/admin/… and /__climbos/account/delete. Null when the path isn't one of these. */
 export async function adminApi(method: string, path: string, body: unknown, caller: Caller, deps: DesktopApiDeps): Promise<Answer | null> {
@@ -118,7 +129,7 @@ export async function adminApi(method: string, path: string, body: unknown, call
       const label = str(b, "label", 80);
       if (!label) return fail("Give the key a label, such as Production.");
       const raw = str(b, "key", 1000);
-      const problem = KEY_PROBLEM(raw);
+      const problem = KEY_PROBLEM(raw, provider);
       if (problem) return fail(problem);
       const sealed = sealFor(deps, raw);
       if (!sealed) return fail("This Mac can't encrypt keys yet. Restart climbOS and try again.");
@@ -128,7 +139,7 @@ export async function adminApi(method: string, path: string, body: unknown, call
       const id = str(b, "id", 60);
       if (!UUID.test(id)) return fail("Key not found.");
       const raw = str(b, "key", 1000);
-      const problem = KEY_PROBLEM(raw);
+      const problem = KEY_PROBLEM(raw, str(b, "provider", 40));
       if (problem) return fail(problem);
       const sealed = sealFor(deps, raw);
       if (!sealed) return fail("This Mac can't encrypt keys yet. Restart climbOS and try again.");

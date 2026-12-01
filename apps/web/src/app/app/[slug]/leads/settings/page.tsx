@@ -14,6 +14,7 @@ import { IntentSettingsSection } from "../intent/intent-settings";
 import { ScoringSettingsSection } from "../intel/scoring-settings";
 import { TopicsSection } from "../intel/topics-settings";
 import { MonitoringSection } from "../intel/monitoring-settings";
+import { LookalikeSection } from "../companies/lookalike-settings";
 
 export const metadata: Metadata = { title: "Lead scoring" };
 export const maxDuration = 60;
@@ -108,11 +109,19 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
                 <span className="tnum w-8 shrink-0 text-right text-fg">+{SCORE_BONUS.hiring}</span>
                 <span className="text-fg-2">Bonus: open roles on their public job board (the score still tops out at 100)</span>
               </li>
+              <li className="flex gap-2 text-meta">
+                <span className="tnum w-8 shrink-0 text-right text-fg">+{SCORE_BONUS.lookalike}</span>
+                <span className="text-fg-2">Optional bonus: their website reads like your example customers&apos; (below)</span>
+              </li>
             </ul>
             <p className="text-meta text-fg-2">Factors without targets give everyone half their points, so they don&apos;t change the order.</p>
           </Section>
         </div>
       </Section>
+      <div className="border-t border-line" />
+      <Suspense fallback={null}>
+        <LookalikeSection slug={slug} workspaceId={ws.id} canEdit={canEdit} />
+      </Suspense>
       <div className="border-t border-line" />
       <Suspense fallback={null}>
         <IntentSettingsSection slug={slug} workspaceId={ws.id} canEdit={canEdit} canAdmin={canAdmin} />

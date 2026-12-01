@@ -286,6 +286,19 @@ describe("privacy", () => {
     expect((await svc("select 1 from public.site_page_views where visitor_id = $1", [ANON])).length).toBeGreaterThan(0);
   });
 
+  it("an erased person isn't added back by a form still queued at the relay, and their email isn't kept", async () => {
+    await save(owner, { site: siteId, domains: ["fixture-site.test"], strict: false, add: true });
+    at("2026-12-02T12:00:00Z");
+    visit(JO, [{ t: "pv", p: "/contact" }, { t: "fm", p: "/contact", em: "jo@acme-fixture.test" }]);
+    await pull();
+    expect(await svc("select id from public.contacts where email = 'jo@acme-fixture.test'")).toEqual([]);
+    expect(await one("select contact_id, email from public.site_visitors where visitor_id = $1", [JO])).toEqual({ contact_id: null, email: null });
+    // Someone never erased is still added from a form.
+    visit("newvisitor0000000001", [{ t: "fm", p: "/contact", em: "new@acme-fixture.test" }]);
+    await pull();
+    expect(await svc("select id from public.contacts where email = 'new@acme-fixture.test'")).toHaveLength(1);
+  });
+
   it("prunes raw rows past the site's retention; daily stats stay", async () => {
     await svc("update public.site_page_views set day = day - 120, first_at = first_at - interval '120 days', last_at = last_at - interval '120 days' where visitor_id = $1", [ANON]);
     await svc("update public.site_visitors set last_seen_at = now() - interval '120 days' where visitor_id = $1", [ANON]);

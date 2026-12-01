@@ -32,6 +32,7 @@ import { searchFor } from "./search";
 import { enrichDepsFromEnv, knownWebsite, type EnrichEnvOptions } from "./tasks/enrich-company";
 import { intentWatchDepsFromEnv, type IntentWatchDeps } from "./tasks/intent-watch";
 import type { IntelDeps } from "./tasks/intel";
+import type { TopicsDeps } from "./tasks/topics";
 import { storageFiles } from "./tasks/directory";
 import { buildTaskList } from "./tasks/index";
 import { outreachDepsFromEnv } from "./tasks/outreach";
@@ -54,6 +55,8 @@ export type BuildWorkerOptions = {
   intel?: Pick<IntelDeps, "embed" | "localProblems">;
   /** Where outreach unsubscribe links point (the Mac app: its team's relay); default UNSUBSCRIBE_SECRET with OUTREACH_PUBLIC_URL or APP_URL. */
   outreachLinks?: () => PublicLinks | null;
+  /** Topic groups and look-alikes (stage 2c item 12): the Mac's e5, its neighbour search (models.knn) and Qwen's names. */
+  topics?: Omit<TopicsDeps, "db">;
   /** Overture queries on another DuckDB (the Mac app's Rust one); default this worker's own @duckdb/node-api. */
   overtureQuery?: (OvertureQuery & { close: () => void }) | null;
 };
@@ -169,6 +172,7 @@ const taskList = buildTaskList({
   ...(options.classifyHeadlines ? { intentWatch: { ...intentWatchDepsFromEnv(), classifyHeadlines: options.classifyHeadlines } } : {}),
   ...(options.intel ? { intel: options.intel } : {}),
   ...(options.outreachLinks ? { outreach: { ...outreachDepsFromEnv(db), unsubscribe: options.outreachLinks } } : {}),
+  ...(options.topics ? { topics: options.topics } : {}),
 });
   return {
     taskList,
