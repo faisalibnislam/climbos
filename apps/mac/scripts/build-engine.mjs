@@ -6,6 +6,7 @@
 import { cpSync, existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { context, build } from "esbuild";
+import { authUrl } from "./auth-config.mjs";
 import { appVersion, sentryDsn, sentryEnvironment, sentryRelease } from "./error-tracking-config.mjs";
 
 const options = {
@@ -26,6 +27,8 @@ const options = {
     __CLIMBOS_SENTRY_RELEASE__: JSON.stringify(sentryRelease()),
     // The version people see (1.0.05); the shell's CLIMBOS_VERSION is Tauri's semver form.
     __CLIMBOS_APP_VERSION__: JSON.stringify(appVersion()),
+    // Google sign-in and the team list (apps/auth, src/engine/account/): the Convex site URL (scripts/auth-config.mjs).
+    __CLIMBOS_AUTH_URL__: JSON.stringify(authUrl()),
   },
   // playwright-core loads its own files at run time (the headless-browser driver for JavaScript-built pages).
   external: ["@electric-sql/pglite", "@electric-sql/pglite/*", "@duckdb/*", "playwright-core"],

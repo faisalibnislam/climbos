@@ -33,6 +33,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { prepareNode, NODE_MAJOR } from "./prepare-node.mjs";
+import { PRODUCTION_AUTH_URL, authUrl } from "./auth-config.mjs";
 import { ACCOUNT, SPARKLE_BIN, checkSparkleKey, keychainKey } from "./check-sparkle-key.mjs";
 import { DEVELOPER_ID, TEAM, findIdentity, machOFiles, signApp } from "./signing.mjs";
 import { FEED_URL, KEEP, dmgKey, nextBuild, renderItem, uploadPlan, writeAppcast } from "./appcast.mjs";
@@ -428,6 +429,10 @@ async function main() {
   // Error reports from this build say "production" and this version (scripts/error-tracking-config.mjs).
   process.env.CLIMBOS_SENTRY_ENVIRONMENT = "production";
   process.env.CLIMBOS_VERSION = version;
+  // Sign-in service (scripts/auth-config.mjs): the production Convex deployment once PRODUCTION_AUTH_URL is filled in;
+  // until then release builds use the committed dev URL (or CLIMBOS_AUTH_URL from the environment).
+  if (PRODUCTION_AUTH_URL && !process.env.CLIMBOS_AUTH_URL) process.env.CLIMBOS_AUTH_URL = PRODUCTION_AUTH_URL;
+  console.log(`Sign-in service: ${authUrl()}`);
   run("node", ["scripts/build-engine.mjs"], { cwd: MAC });
   if (opts.skipWeb && existsSync(join(MAC, "dist-web")) && existsSync(join(MAC, "migrations"))) console.log("Reusing dist-web/ and migrations/ (--skip-web)");
   else run("node", ["scripts/build-web.mjs"], { cwd: MAC });
