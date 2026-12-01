@@ -3,11 +3,10 @@ import { OSM_ATTRIBUTION } from "@climbos/leads";
 import { readConfig } from "../../../worker/src/config";
 import type { Database } from "../../../worker/src/db";
 import { makeRunDue } from "../../../worker/src/journeys";
-import type { Log } from "../../../worker/src/log";
-import type { JobContext } from "../../../worker/src/tasks/context";
 import { buildCoreHandlers } from "../../../worker/src/tasks/handlers";
 import type { Task } from "../engine/jobs-core";
 import { WINDOW_TASK_KINDS } from "../engine/task-needs";
+import { asTask, windowLog } from "./task-wrap";
 
 // The worker's own tasks (apps/worker/src/tasks) running in the background window
 // (docs/mac-architecture-plan.md stage 5, step 3): every kind task-needs.ts places in
@@ -17,23 +16,6 @@ import { WINDOW_TASK_KINDS } from "../engine/task-needs";
 // the reason next to each in task-needs.ts.
 
 export type WorkerEnv = Record<string, string | undefined>;
-
-type WorkerTask = (payload: unknown, ctx: JobContext) => Promise<unknown>;
-
-/** A Log over the window's console lines (the app's log). */
-export function windowLog(write: (line: string) => void, task: string): Log {
-  const line = (level: string) => (msg: string, meta?: Record<string, unknown>) => write(`${level} ${task}: ${msg}${meta ? ` ${JSON.stringify(meta)}` : ""}`);
-  const log = { debug: () => {}, info: line("info"), warn: line("warn"), error: line("error"), child: () => log };
-  return log as unknown as Log;
-}
-
-/** A worker task as the job runner's Task: JobContext from the runner's helpers, the cancel signal included. */
-export function asTask(name: string, task: WorkerTask, write: (line: string) => void): Task {
-  return (payload, helpers) => {
-    const h = helpers as { job: { attempts: number; max_attempts: number }; abortSignal?: AbortSignal };
-    return task(payload, { log: windowLog(write, name), attempts: h.job.attempts, maxAttempts: h.job.max_attempts, ...(h.abortSignal ? { signal: h.abortSignal } : {}) });
-  };
-}
 
 /**
  * The window's share of the worker's task list. `env` is what the engine's worker reads

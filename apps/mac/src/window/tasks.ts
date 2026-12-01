@@ -2,7 +2,10 @@ import type { PGlite } from "@electric-sql/pglite";
 import type { Database, Queryable } from "../../../worker/src/db";
 import { makeCleanup, makeSweepJobRequests } from "../../../worker/src/tasks/maintenance";
 import type { Task } from "../engine/jobs-core";
-import { asTask, windowWorkerTasks, type WorkerEnv } from "./worker-tasks";
+import { installWorkerGlobals } from "./node-globals";
+import { asTask } from "./task-wrap";
+
+export type WorkerEnv = Record<string, string | undefined>;
 
 // Jobs the background window runs itself, from the worker's own task code
 // (apps/worker/src/tasks): the two housekeeping tasks since stage 3 and, since
@@ -42,12 +45,15 @@ export type WindowTaskOptions = {
   worker?: boolean;
 };
 
-export function windowTasks(db: PGlite, write: (line: string) => void, opts: WindowTaskOptions = {}): Record<string, Task> {
+/** The window's tasks. The worker's share loads here, on first use, after Node's globals are in (node-globals.ts). */
+export async function windowTasks(db: PGlite, write: (line: string) => void, opts: WindowTaskOptions = {}): Promise<Record<string, Task>> {
   const database = windowDatabase(db);
   const base: Record<string, Task> = {
     sweep_job_requests: asTask("sweep_job_requests", makeSweepJobRequests({ db: database }), write),
     worker_cleanup: asTask("worker_cleanup", makeCleanup({ db: database }), write),
   };
   if (opts.worker === false) return base;
+  installWorkerGlobals();
+  const { windowWorkerTasks } = await import("./worker-tasks");
   return { ...windowWorkerTasks(database, opts.env ?? {}, write), ...base };
 }

@@ -289,9 +289,9 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   if (config.netCheck) void netCheck((line) => console.log(line));
   // Journeys' settings (SUPABASE_URL, its key, UNSUBSCRIBE_SECRET, APP_URL) go together, so they come with the engine's.
   const workerEnv = (): Record<string, string> => ({ CONNECTIONS_KEY: team?.connectionsKey ?? keys.connectionsKey, CLIMBOS_DATA_DIR: config.dataDir });
-  setProcessEnv(workerEnv());
   const workerTasks = config.workerTasks !== false;
-  let native = windowTasks(db, log("jobs"), { env: workerEnv(), worker: workerTasks });
+  let native = await windowTasks(db, log("jobs"), { env: workerEnv(), worker: workerTasks });
+  if (workerTasks) setProcessEnv(workerEnv());
   const engineJobs = { tasks: new Set<string>(), run: null as null | ((name: string, payload: unknown, job: Record<string, unknown>, signal: AbortSignal) => Promise<void>) };
   const tasks = new Proxy({} as Record<string, Task>, {
     get(_t, name: string) {
@@ -411,8 +411,8 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
       if (env) {
         // The engine's worker settings (APP_URL, provider keys…): the window's tasks are rebuilt with the same.
         const merged = { ...env, ...workerEnv() };
-        setProcessEnv(merged);
-        native = windowTasks(db, log("jobs"), { env: merged, worker: workerTasks });
+        native = await windowTasks(db, log("jobs"), { env: merged, worker: workerTasks });
+        if (workerTasks) setProcessEnv(merged);
       }
       const here = Object.keys(native).sort();
       const there = names.filter((n) => !native[n]).sort();

@@ -120,14 +120,14 @@ describe("every task kind the window runs", () => {
   // Cron kinds get the cron payload; request kinds a request that isn't there (they stop at once).
   const payload = () => ({ _cron: { ts: new Date().toISOString() }, request_id: "00000000-0000-4000-8000-000000000000", workspace_id: ws });
 
-  it("builds every kind task-needs.ts places in the window", () => {
-    const tasks = windowTasks(db, () => {}, { env: { CONNECTIONS_KEY: Buffer.alloc(32, 1).toString("base64") } });
+  it("builds every kind task-needs.ts places in the window", async () => {
+    const tasks = await windowTasks(db, () => {}, { env: { CONNECTIONS_KEY: Buffer.alloc(32, 1).toString("base64") } });
     expect(Object.keys(tasks).sort()).toEqual([...new Set([...WINDOW_TASK_KINDS, "sweep_job_requests", "worker_cleanup"])].sort());
   });
 
   it("stops within a second of a cancel, whatever it is doing", async () => {
     const lines: string[] = [];
-    const tasks = windowTasks(db, (l) => lines.push(l), { env: ENGINE_ENV });
+    const tasks = await windowTasks(db, (l) => lines.push(l), { env: ENGINE_ENV });
     const report: { kind: string; reachedNetwork: boolean; stoppedMs: number; outcome: string }[] = [];
     for (const kind of WINDOW_TASK_KINDS) {
       calls.length = 0;
