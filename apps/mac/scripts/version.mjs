@@ -63,7 +63,10 @@ export function writeVersion(v) {
   writeFileSync(pkg, readFileSync(pkg, "utf8").replace(/("version":\s*")[^"]+(")/, `$1${semver}$2`));
   const cargo = join(MAC, "src-tauri", "Cargo.toml");
   writeFileSync(cargo, readFileSync(cargo, "utf8").replace(/^version = "[^"]+"/m, `version = "${semver}"`));
-  return ["VERSION", "src-tauri/tauri.conf.json", "package.json", "src-tauri/Cargo.toml"];
+  // The lock file records the app's own version too; keep it in step so a build leaves the tree clean.
+  const lock = join(MAC, "src-tauri", "Cargo.lock");
+  writeFileSync(lock, readFileSync(lock, "utf8").replace(/(\[\[package\]\]\nname = "climbos-mac"\nversion = ")[^"]+(")/, `$1${semver}$2`));
+  return ["VERSION", "src-tauri/tauri.conf.json", "package.json", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock"];
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
