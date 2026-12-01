@@ -2,7 +2,8 @@
 // that now redirect into them. next.config.ts turns LEGACY_SETTINGS into
 // redirects, so links in old emails, bookmarks and OAuth returns keep working.
 
-import { BILLING_HIDDEN } from "@/lib/billing-hidden";
+// Relative, not "@/": next.config.ts imports this file, and its compiled config resolves "@/" from the wrong folder.
+import { BILLING_HIDDEN } from "./billing-hidden";
 
 export type SettingsTab = "profile" | "notifications" | "security" | "business" | "team" | "billing" | "connections" | "danger";
 
