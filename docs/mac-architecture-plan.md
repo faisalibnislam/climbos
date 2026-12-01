@@ -178,6 +178,45 @@ Qwen3-1.7B and Qwen3-4B stay for enrichment exactly as gated in stage 2b (`defau
 
 **Quality gate** (`packages/plan/quality/`: `cases.ts` 63 labelled examples, ≥ 3 per feature, inputs from the repository's fixtures, references hand-written from them; `ai-gate.ts` writes `src/ai/local/approvals.ts` and `results-ai.json`). Each case runs the feature's real production call on the local model through the app's Rust code (climbos-models CLI), then the router's checks. Bar: 90% of cases pass every check, mean rubric score ≥ 0.8 (failed cases score 0), and the speed budget (interactive: first token ≤ 1 s, answer ≤ 8 s; background: ≤ 15 s and ≤ 120 s). **No cloud key was configured on this Mac**, so the baselines are the hand-written fixture references, not live cloud outputs; no cloud call was made ($0).
 
+Gate results (2026-12-01/02, M5 Pro 48 GB; `packages/plan/quality/results-ai.json`). Cells: share of cases passing every check / mean score (failed cases 0) / median seconds per case; ✓ = approved. **Speeds were measured while other sessions ran their own model gates on the same Mac (load average 25–110)**, so they are pessimistic; the perf table below is a quieter run.
+
+| Feature | Kind | 2B: pass / score / s | 4B: pass / score / s | 9B: pass / score / s | 35B-A3B: pass / score / s | Runs on (Balanced) | Why |
+|---|---|---|---|---|---|---|---|
+| plan_explain | interactive | 80% / 0.58 / 17.5 | 100% / 0.58 / 24.9 | 100% / 0.63 / 47.0 | 100% / 0.57 / 34.6 | cloud | scored 0.63 (needs 0.8) (best: 9B) |
+| plan_howto | interactive | 80% / 0.60 / 3.5 | 100% / 1.00 / 4.5 ✓ | 100% / 1.00 / 8.7 | 100% / 0.93 / 10.3 | 4B | smallest that passed; 3.1 GB peak |
+| insights_themes | interactive | 60% / 0.45 / 0.9 | 60% / 0.60 / 1.8 | 60% / 0.60 / 3.0 | 60% / 0.60 / 2.7 | cloud | passed 60% of checks (needs 90%) (best: 4B) |
+| strategist_brief | background | 100% / 0.82 / 4.9 ✓ | 100% / 0.95 / 7.8 ✓ | 100% / 0.95 / 16.7 ✓ | 100% / 0.95 / 11.8 ✓ | 2B | smallest that passed; 1.7 GB peak |
+| advisor_ask | interactive | 100% / 0.78 / 26.2 | 75% / 0.75 / 128.3 | 100% / 0.94 / 134.4 | 100% / 1.00 / 76.2 | cloud | first words after 4656 ms (budget 1000) (best: 35B-A3B) |
+| advisor_refine | interactive | 100% / 0.84 / 26.9 | 33% / 0.33 / 93.9 | 100% / 1.00 / 79.9 | 100% / 1.00 / 63.4 | cloud | first words after 5338 ms (budget 1000) (best: 9B) |
+| playbook_plan | interactive | 100% / 0.75 / 2.1 | 100% / 0.88 / 3.0 ✓ | 100% / 0.63 / 5.8 | 100% / 0.88 / 11.1 | 4B | smallest that passed; 3.1 GB peak |
+| playbook_draft | background | 100% / 0.73 / 3.0 | 80% / 0.53 / 6.4 | 100% / 0.80 / 8.8 ✓ | 100% / 0.73 / 10.2 | 9B | smallest that passed; 5.7 GB peak |
+| playbook_titles | background | 0% / 0.00 / 2.1 | 0% / 0.00 / 4.3 | 0% / 0.00 / 6.4 | 40% / 0.40 / 4.5 | cloud | passed 40% of checks (needs 90%) (best: 35B-A3B) |
+| outreach_label | interactive | 100% / 0.75 / 0.1 | 100% / 1.00 / 0.3 ✓ | 100% / 1.00 / 0.4 ✓ | 100% / 1.00 / 0.5 ✓ | 4B | smallest that passed; 3.1 GB peak |
+| outreach_draft | background | 100% / 0.44 / 0.4 | 100% / 0.83 / 1.4 ✓ | 100% / 1.00 / 1.5 ✓ | 100% / 0.83 / 1.9 ✓ | 4B | smallest that passed; 3.1 GB peak |
+| outreach_first_line | interactive | 100% / 1.00 / 0.2 ✓ | 100% / 1.00 / 0.4 ✓ | 100% / 1.00 / 0.8 ✓ | 100% / 1.00 / 0.6 ✓ | 2B | smallest that passed; 1.7 GB peak |
+| intent_match | background | 100% / 0.85 / 3.5 ✓ | 100% / 0.96 / 4.2 ✓ | 83% / 0.67 / 7.8 | 100% / 1.00 / 5.4 ✓ | 2B | smallest that passed; 1.7 GB peak |
+| opportunity_explain | background | 100% / 0.77 / 10.9 | 50% / 0.35 / 19.1 | 100% / 1.00 / 30.6 ✓ | 100% / 1.00 / 21.8 ✓ | 9B | smallest that passed; 5.7 GB peak |
+
+**9 of 14 features run locally** with Balanced: outreach first lines, intent ("likely need") and the weekly brief on Qwen3.5 2B; reply labels, reply drafts, how-to steps and Make it happen's planner on 4B; Make it happen drafts and opportunity explanations on 9B. Higher quality moves the brief and the likely need to 4B (score +0.13 / +0.11) and drafts of replies to 9B (+0.17); Faster moves opportunity explanations to the 35B-A3B on 32 GB Macs (21.8 s against 30.6 s, same score). **Cloud-backed** until a model passes: Explain this plan (best 0.63; the rewrites miss the reference points), Summarise themes (60% pass: invented numbers and multipliers caught by the checks), Ask climbOS and Refine (the 35B-A3B scores 1.0 but takes 60–76 s, far over the interactive budget), page titles (the models can't hit 50–60 and 120–160 characters).
+
+Speed and memory per model (`packages/plan/quality/perf.ts`, `results-perf.json`: a 1,012-token prompt, ~150-word answer, second call, model already loaded):
+
+| Model | Load | First token | Tokens/s | Peak memory | Free memory while loaded (of 48 GB) |
+|---|---|---|---|---|---|
+| Qwen3 1.7B | 0.9 s | 275 ms | 78 | 1.3 GB | 35.5 GB |
+| Qwen3.5 2B | 1.7 s | 418 ms | 76 | 1.4 GB | 35.5 GB |
+| Qwen3 4B | 1.3 s | 686 ms | 50 | 2.6 GB | 34.6 GB |
+| Qwen3.5 4B | 2.3 s | 831 ms | 45 | 2.8 GB | 35.0 GB |
+| Qwen3.5 9B | 4.4 s | 1,302 ms | 30 | 5.5 GB | 31.7 GB |
+| Qwen3.6 35B-A3B | 14.7 s | 726 ms | 40 | 18.2 GB | 12.5 GB (33.1 GB after unload) |
+
+The mixture of experts reads a prompt faster than the 9B and writes faster (3B active), at four times the memory; the 9B is Balanced's pick where both pass because it is the smaller. Every model was unloaded on request and the process exited cleanly; one language model is loaded at a time.
+
+**Intel gate with the bigger models** (topics and Qwen problems, `node packages/leads/quality/run.mjs --gate intel --tiers 24gb` with `CLIMBOS_GATE_LLM=<model>`): e5 placed no headline the rules left at a category (0 of 0), so "Signal topics by meaning" stays off. Qwen problems, against the rules alone (35 candidates, 94.3% precise, 61.1% recall): Qwen3.5 4B 196 candidates, 29.1% precise, 74.1% recall, 6.5 s a company; Qwen3.5 9B 84, 63.1%, 74.1%, 7.5 s; Qwen3.6 35B-A3B 113, 52.2%, 77.8%, 2.1 s. Recall rises but precision falls far below the rules, so "Opportunity problems by Qwen" stays off.
+
+**Not done here:** the Next.js server in the Mac app (a separate process) has no local port, so its own server actions go to the cloud; the desktop window's tasks and the engine's jobs route locally (stage 4 retires that server). The hand-off to a capable team Mac waits for local compute phase 2 (`Handoff` in `route.ts`). Live cloud calls weren't made (no key); the chain, limits and providers are tested with mocks. A local retry with the checks' feedback (for page titles' lengths) would likely move more features local.
+
+
 ### 2c. More free and open sources (owner, 2026-12-01)
 
 All free or open, added to the existing enrichment, signals and SEO jobs (which already use Greenhouse, Lever, Ashby, Workable and SmartRecruiters job boards, SEC Form D, MX lookups, PageSpeed, Search Console and Bluesky). Each records its source per fact, respects the site's or API's limits and terms, caches like the web-search cache, and becomes a signal only when something changes.
