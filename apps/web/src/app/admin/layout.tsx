@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AssistantLauncher } from "@/components/assistant/launcher";
 import { Suspense } from "react";
 import { Logo, PageSkeleton, Pill, Skeleton, Tooltip } from "@/components/ui";
 import { IconLogout } from "@/components/icons";
@@ -41,6 +42,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </Suspense>
         </main>
       </div>
+      <AssistantLauncher />
     </div>
   );
 }

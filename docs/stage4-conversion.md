@@ -71,7 +71,7 @@ Rules:
 
 ## Engine endpoints
 
-For work that needs the service role, secrets, the sign-in service, the file system or a provider's OAuth, the window calls the engine's local API: `engineApi("/__climbos/…", body?)` from `@/desktop/data/engine` (the session cookie authenticates it; errors come back as `EngineError` with the engine's message). Existing ones: `/__climbos/team` (+ `/invite`, `/role`, `/remove`), `/__climbos/sync`, `/__climbos/devices` (+ `/cloud-setup`, `/sender`), `/__climbos/session/signout`, and the Mac-only `climbos_directory_*` / `climbos_data_*` RPC overrides.
+For work that needs the service role, secrets, the sign-in service, the file system or a provider's OAuth, the window calls the engine's local API: `engineApi("/__climbos/…", body?)` from `@/desktop/data/engine` (the session cookie authenticates it; errors come back as `EngineError` with the engine's message). Existing ones: `/__climbos/team` (+ `/invite`, `/role`, `/remove`), `/__climbos/sync`, `/__climbos/devices` (+ `/cloud-setup`, `/sender`), `/__climbos/session/signout`, and the Mac-only `climbos_directory_*` / `climbos_data_*` RPC overrides. The assistant adds `/__climbos/ai/assistant/{step,poll,cancel}` (inside `aiApi`) and `/__climbos/models/voice{,/install,/transcribe}` (inside `modelsApi`); see docs/assistant.md.
 
 New endpoints go in the engine (`apps/mac/src/engine/main.ts` `localApi`, or an RPC override), which stage 3 is moving into the window; coordinate with stage 3 rather than editing the engine from an area branch. List what you need in the area's section of `docs/stage4-inventory.md`. Known cases (from the inventory, "engine"):
 

@@ -13,7 +13,8 @@ import { mustRows } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageHeader, PageSkeleton } from "../page-header";
-import { AskForm, RefineForm } from "./ask-forms";
+import { RefineForm } from "./ask-forms";
+import { AssistantFull } from "@/components/assistant/full";
 import { runDisplay, type RunStatus } from "@climbos/runs/display";
 import { MakeItHappenButton } from "../runs/make-it-happen";
 import { AdviceActions, AdviceStatusTag } from "../plan/advice-status";
@@ -111,15 +112,12 @@ async function AskContent({ params, searchParams }: { params: Promise<{ slug: st
 
   return (
     <>
-      <PageHeader title="Ask climbOS" description="Say what's holding you back. climbOS answers with steps from your own numbers." />
+      <PageHeader title="Ask climbOS" description="Ask, or tell climbOS what to do. Earlier answers stay below." />
       <PageBody width="dashboard">
         <div className={`grid items-start gap-section ${rail ? "lg:grid-cols-[minmax(0,1fr)_320px]" : ""}`}>
           <div className="flex min-w-0 flex-col gap-section">
-            {canEdit ? (
-              <Section card>
-                <AskForm slug={slug} cost={cost("advisor_ask")} disabled={off} />
-              </Section>
-            ) : null}
+            {/* The assistant at full size; its ask_advisor tool asks the advisor below (saved here as before). */}
+            <AssistantFull slug={slug} />
 
             {current ? (
               <section className="flex flex-col gap-3" aria-labelledby="answer">

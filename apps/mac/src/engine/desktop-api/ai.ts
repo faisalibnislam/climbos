@@ -34,6 +34,7 @@ import {
   type LanguageModel,
 } from "../../../../web/src/lib/ai-engine-features";
 import type { Claims, LocalPg } from "../local-supabase/pg";
+import { assistantApi } from "./assistant";
 import { localAi, LOCAL_FEATURES, type LocalAiFeature } from "../../../../../packages/plan/src/ai";
 
 export type AiApiDeps = {
@@ -45,6 +46,8 @@ export type AiApiDeps = {
   /** Tests inject a model; production builds one from the key. */
   createModel?: (o: CreateModelOptions) => LanguageModel;
   log?: (message: string, detail?: string) => void;
+  /** The assistant's steps: the team's cloud spending limits (tests); undefined uses the registered one. */
+  budget?: import("../../../../web/src/lib/assistant-engine").CloudBudget | null;
 };
 
 type Caller = { role: string; claims: Claims };
@@ -56,6 +59,9 @@ const refuse = (status: number, text: string): Reply => ({ status, body: { error
 
 /** The /__climbos/ai/ endpoints. Returns null for other paths. */
 export async function aiApi(method: string, path: string, body: unknown, caller: Caller, deps: AiApiDeps): Promise<Reply | null> {
+  // The assistant's model steps (assistant.ts): same deps, its own paths.
+  const assistant = await assistantApi(method, path, body, caller, deps);
+  if (assistant) return assistant;
   if (path === "/__climbos/ai/run") return method === "POST" ? runTask(body, caller, deps) : refuse(405, "Use POST.");
   if (path === "/__climbos/ai/status") {
     if (method === "GET") return platformStatus(deps);

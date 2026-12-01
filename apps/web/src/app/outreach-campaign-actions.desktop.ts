@@ -6,6 +6,7 @@
 // and sending stay in the database and the worker, never the window.
 export const DESKTOP_AS_IS = [
   "createCampaign",
+  "createCampaignDraft",
   "renameCampaign",
   "saveSteps",
   "saveSettings",

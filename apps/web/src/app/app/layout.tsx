@@ -6,6 +6,7 @@ import { BrandLink } from "./[slug]/brand-link";
 import { NavLinks } from "./[slug]/nav-links";
 import { ScrollFade, SearchButton, SidebarFrame } from "./[slug]/sidebar-frame";
 import { ShellSkeleton } from "./[slug]/sidebar";
+import { AssistantLauncher } from "@/components/assistant/launcher";
 
 /*
   The workspace app shell: grey sidebar, and the page in a white panel inset
@@ -44,6 +45,8 @@ async function Shell({ children, sidebar }: { children: ReactNode; sidebar: Reac
           <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
         </main>
       </div>
+      {/* The assistant (components/assistant): a button until it's opened. */}
+      <AssistantLauncher />
     </div>
   );
 }

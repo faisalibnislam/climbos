@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AssistantRows } from "@/components/assistant/rows";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
@@ -182,6 +183,7 @@ async function TendersContent({ params, searchParams }: { params: Params; search
 
   return (
     <PageBody>
+      <AssistantRows type="tender" visible={rows.map((r) => r.tender_id)} />
       <div className="flex flex-col gap-3">
         <DataTableToolbar
           search={<SmartUrlSearch ws={ws.id} page="tenders" placeholder="Try “open tenders on TED for cleaning”" label="Search tenders in plain language, or by title or buyer" />}

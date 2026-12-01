@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AssistantRows } from "@/components/assistant/rows";
 import Link from "next/link";
 import { SelectRow, SelectionRunBar } from "@/components/manual-run/selection";
 import { Suspense } from "react";
@@ -138,6 +139,7 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
 
   return (
     <PageBody>
+      <AssistantRows type="contact" visible={rows.map((r) => r.id)} />
       <Suspense fallback={null}>
         <DuplicatesBanner slug={slug} workspaceId={ws.id} kind="people" />
       </Suspense>

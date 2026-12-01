@@ -72,19 +72,20 @@ describe("manifest", () => {
       expect(m.source).toContain(m.files[0]!.hf.revision);
       for (const f of m.files) {
         expect(f.hf.revision).toMatch(/^[0-9a-f]{40}$/);
-        expect(f.size).toBeGreaterThan(1_000_000);
+        // Model weights are big; the speech model also has a small preprocessor graph and a vocabulary.
+        expect(f.size).toBeGreaterThan(m.kind === "speech" && /^(preprocessor|vocab)/.test(f.path) ? 50_000 : 1_000_000);
         expect(modelFileUrl("https://huggingface.co", m, f)).toBe(`https://huggingface.co/${f.hf.repo}/resolve/${f.hf.revision}/${f.hf.file}`);
       }
     }
     const moe = MODELS.find((m) => m.name === "qwen3.6-35b-a3b")!.files[0]!;
     expect([moe.sha256, moe.size]).toEqual(["f4ffe03c9139e6a905a5d346f77d9fabdd179367c3280dfd005d1e75ca5ed8c8", 20_542_732_576]);
   });
-  it("addresses files by model and checksum, and only uses MIT or Apache-2.0 models", () => {
+  it("addresses files by model and checksum, and only uses MIT or Apache-2.0 models (the speech model is CC-BY-4.0, credited in NOTICE)", () => {
     const e5 = MODELS[0]!;
     expect(modelFileUrl("https://updates.climbos.app/models/", e5, e5.files[0]!)).toBe(`https://updates.climbos.app/models/e5-small/${e5.files[0]!.sha256}/model.onnx`);
     expect(modelFilePath(e5, e5.files[1]!)).toBe(`models/e5-small/${e5.files[1]!.sha256}/tokenizer.json`);
     for (const m of MODELS) {
-      expect(["MIT", "Apache-2.0"]).toContain(m.licence);
+      expect(m.kind === "speech" ? ["CC-BY-4.0"] : ["MIT", "Apache-2.0"]).toContain(m.licence);
       for (const f of m.files) expect(f.sha256).toMatch(/^[0-9a-f]{64}$/);
     }
   });

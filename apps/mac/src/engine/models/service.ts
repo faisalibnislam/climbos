@@ -19,6 +19,7 @@ import {
   MODELS_BASE_URL,
   modelsForTier,
   MODEL_STEPS,
+  SPEECH_MODEL,
   pageText,
   parseSwitches,
   personKey,
@@ -49,6 +50,9 @@ import type { TextModels } from "@climbos/leads/profile";
 // reads a website; every step checks its switch, this Mac's tier and whether
 // the Mac can spare the work (not on battery below 20%, not under memory
 // pressure), and runs at most two companies at a time (one on battery).
+
+/** Two minutes of 16 kHz PCM16, as base64. */
+const MAX_SPEECH_BASE64 = Math.ceil((120 * 16_000 * 2 * 4) / 3) + 4;
 
 export type Query = (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
 
@@ -181,7 +185,7 @@ export class LocalModelsService {
     const has = this.has(tier);
     // The enrichment models of this tier, and every language model up to its ceiling (the AI features choose among them).
     const within = new Set(llmsWithin(tier).map((m) => m.name));
-    const models = MODELS.map((m) => ({ name: m.name, label: m.label, purpose: m.purpose, licence: m.licence, bytes: modelBytes(m), installed: this.installed(m), forThisMac: mine.has(m.name) || within.has(m.name), memory: m.memory, source: m.source, sha256: m.files[0]!.sha256, kind: m.kind }));
+    const models = MODELS.map((m) => ({ name: m.name, label: m.label, purpose: m.purpose, licence: m.licence, bytes: modelBytes(m), installed: this.installed(m), forThisMac: mine.has(m.name) || within.has(m.name) || m.kind === "speech", memory: m.memory, source: m.source, sha256: m.files[0]!.sha256, kind: m.kind }));
     return {
       tier,
       totalMemory: s?.totalMemory ?? 0,
@@ -244,6 +248,40 @@ export class LocalModelsService {
     const r = await this.opts.shell.request<{ freed: number }>("models.remove", { path: join(this.opts.dataDir, "models", m.name) }, 60_000);
     if (m.kind === "embed") [this.titles, this.industries, this.signals] = [null, null, null];
     return r.freed;
+  }
+
+  // -------------------------------------------------------------------------
+  // Voice input for the assistant (the speech model; any signed-in person,
+  // since it only reads their own voice on their own Mac)
+  // -------------------------------------------------------------------------
+
+  /** Whether voice works here, whether the speech model is installed, and its download's progress. */
+  speechStatus(): { available: boolean; installed: boolean; download: { received: number; total: number } | null; size: number; error: string | null } {
+    const m = MODELS.find((x) => x.name === SPEECH_MODEL)!;
+    const i = this.installing?.name === SPEECH_MODEL ? this.installing : null;
+    return {
+      available: this.opts.shell.available,
+      installed: this.installed(m),
+      download: i ? { received: i.received, total: i.total } : null,
+      size: modelBytes(m),
+      error: this.opts.shell.available ? (this.lastError?.startsWith(m.label) ? this.lastError : null) : "Voice input works in the climbOS app only.",
+    };
+  }
+
+  /** Starts the speech model's download (progress and checksums as every model). Does nothing when it's there. */
+  installSpeech(): void {
+    const m = MODELS.find((x) => x.name === SPEECH_MODEL)!;
+    if (this.installed(m) || this.installing?.name === SPEECH_MODEL) return;
+    this.install(SPEECH_MODEL);
+  }
+
+  /** Text from 16 kHz mono PCM16 (base64), on this Mac. The audio goes to the shell and nowhere else. */
+  async transcribe(audio: string): Promise<{ text: string; ms: number; audioMs: number }> {
+    const m = MODELS.find((x) => x.name === SPEECH_MODEL)!;
+    if (!this.installed(m)) throw new Error("The speech model isn't downloaded yet.");
+    if (typeof audio !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(audio) || audio.length > MAX_SPEECH_BASE64) throw new Error("That recording can't be read (two minutes at most).");
+    const file = (path: string) => this.path(m, m.files.find((f) => f.path === path)!);
+    return this.opts.shell.request("models.transcribe", { preprocessor: file("preprocessor.onnx"), encoder: file("encoder.onnx"), decoder: file("decoder.onnx"), vocab: file("vocab.txt"), audio }, 120_000);
   }
 
   private has(tier: ModelTier) {

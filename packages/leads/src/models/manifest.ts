@@ -13,13 +13,16 @@
 // - qwen3-1.7b: unsloth/Qwen3-1.7B-GGUF @d7f544ee, Qwen3-1.7B-Q4_K_M.gguf (Qwen publishes only Q8_0 at this size).
 //   Apache-2.0 (Qwen/Qwen3-1.7B).
 // - qwen3-4b: Qwen/Qwen3-4B-GGUF @bc640142, Qwen3-4B-Q4_K_M.gguf (Qwen's own). Apache-2.0.
+// - parakeet-tdt-v3: istupakov/parakeet-tdt-0.6b-v3-onnx @8f23f0c0, an int8 ONNX export of NVIDIA's
+//   nvidia/parakeet-tdt-0.6b-v3 (CC-BY-4.0, attribution in NOTICE): the assistant's voice input, on this Mac only
+//   (apps/mac/src-tauri/src/models/speech.rs). Downloaded by whoever first presses the mic, not by tier.
 // - For the AI features (2026-12-01), all Q4_K_M, Apache-2.0 (licences of Qwen/Qwen3.5-* and Qwen/Qwen3.6-35B-A3B):
 //   unsloth/Qwen3.5-2B-GGUF @f6d5376b, unsloth/Qwen3.5-4B-GGUF @e87f1764, unsloth/Qwen3.5-9B-GGUF @3885219b, and
 //   ggml-org/Qwen3.6-35B-A3B-GGUF @52f9f9b8 (llama.cpp's own conversion). Architectures qwen35 and qwen35moe, both in
 //   the pinned llama-cpp-2 0.1.161.
 
 export type ModelTier = "8gb" | "16gb" | "24gb" | "32gb";
-export type ModelKind = "embed" | "entities" | "llm";
+export type ModelKind = "embed" | "entities" | "llm" | "speech";
 export type ModelFile = {
   path: string;
   sha256: string;
@@ -33,7 +36,7 @@ export type ModelEntry = {
   /** One line for Admin › Settings. */
   purpose: string;
   kind: ModelKind;
-  licence: "MIT" | "Apache-2.0";
+  licence: "MIT" | "Apache-2.0" | "CC-BY-4.0";
   source: string;
   files: ModelFile[];
   /** The smallest memory tier that may load it: the tier is a ceiling, never a target. */
@@ -177,7 +180,30 @@ export const MODELS: readonly ModelEntry[] = [
     activeParams: 3,
     memory: 22_528 * MB,
   },
+  {
+    name: "parakeet-tdt-v3",
+    label: "Parakeet TDT 0.6B v3 (speech)",
+    purpose: "Voice input for the assistant: speech to text on this Mac, in 25 European languages. Your voice never leaves the Mac.",
+    kind: "speech",
+    licence: "CC-BY-4.0",
+    source: "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/tree/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce",
+    files: [
+      { path: "preprocessor.onnx", sha256: "a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f", size: 139_764, hf: { repo: "istupakov/parakeet-tdt-0.6b-v3-onnx", revision: "8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce", file: "nemo128.onnx" } },
+      { path: "encoder.onnx", sha256: "6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09", size: 652_183_999, hf: { repo: "istupakov/parakeet-tdt-0.6b-v3-onnx", revision: "8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce", file: "encoder-model.int8.onnx" } },
+      { path: "decoder.onnx", sha256: "eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70", size: 18_202_004, hf: { repo: "istupakov/parakeet-tdt-0.6b-v3-onnx", revision: "8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce", file: "decoder_joint-model.int8.onnx" } },
+      { path: "vocab.txt", sha256: "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d", size: 93_939, hf: { repo: "istupakov/parakeet-tdt-0.6b-v3-onnx", revision: "8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce", file: "vocab.txt" } },
+    ],
+    minTier: "8gb",
+    // Not a tier's: it downloads when someone first uses voice input.
+    defaultFor: [],
+    params: 0.6,
+    activeParams: 0.6,
+    memory: 1280 * MB,
+  },
 ];
+
+/** The speech model the assistant's voice input uses. */
+export const SPEECH_MODEL = "parakeet-tdt-v3";
 
 const TIER_ORDER: Record<ModelTier, number> = { "8gb": 0, "16gb": 1, "24gb": 2, "32gb": 3 };
 

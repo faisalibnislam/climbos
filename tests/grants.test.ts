@@ -9,7 +9,7 @@ import { as, freshDatabase } from "./db";
 let db: PGlite;
 
 const AUTHENTICATED = [
-  "accept_invite", "account_deletion_blockers", "ad_campaign_hash_at", "ad_currency_ok",
+  "accept_invite", "account_deletion_blockers", "ad_campaign_hash_at", "ad_currency_ok", "assistant_clear_history", "assistant_record_action",
   "ad_special_categories_valid", "add_companies", "admin_add_platform_suppression",
   "admin_add_secret", "admin_add_sending_domain", "admin_adjust_credits", "admin_allow_signup", "admin_audit_log",
   "admin_create_api_key", "admin_create_webhook_endpoint", "admin_delete_webhook_endpoint",

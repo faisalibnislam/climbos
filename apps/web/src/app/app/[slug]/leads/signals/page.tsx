@@ -1,6 +1,7 @@
 import { WhyLine } from "@/components/why-line";
 import { whyForSignals } from "@/lib/why-suggested";
 import type { Metadata } from "next";
+import { AssistantRows } from "@/components/assistant/rows";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
@@ -230,6 +231,7 @@ async function SignalsContent({ params, searchParams }: { params: Params; search
 
   return (
     <PageBody>
+      <AssistantRows type="signal" visible={rows.map((r) => r.id)} />
       <div className="flex flex-col gap-3">
         <ViewSwitch base={base} view="signals" />
         <DataTableToolbar
