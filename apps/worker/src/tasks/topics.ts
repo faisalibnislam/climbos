@@ -366,9 +366,12 @@ export async function assignNew(deps: TopicsDeps, ws: string, means: CentreMeans
       async (q) =>
         (
           await q.query<{ company_id: string; lang: string; vector: unknown }>(
+            // Vectors newer than both the company's placement and the last full grouping (which placed everything before it).
             `select e.company_id, e.lang, e.vector from public.company_embeddings e
              left join public.company_topics t on t.company_id = e.company_id
+             left join public.topic_state s on s.workspace_id = e.workspace_id
              where e.workspace_id = $1 and (t.company_id is null or t.updated_at < e.embedded_at)
+               and (s.built_at is null or e.embedded_at > s.built_at or t.company_id is null)
              order by e.company_id limit 2000`,
             [ws],
           )
