@@ -22,6 +22,7 @@ export const SOURCE_LABEL: Record<string, string> = {
   outreach: "Your outreach",
   journeys: "Your journeys",
   landing_page: "Your landing page",
+  site: "Your website",
   livoform: "Livoform",
   greenhouse: "Greenhouse",
   lever: "Lever",
