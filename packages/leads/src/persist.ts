@@ -41,7 +41,7 @@ export type ExistingContact = {
   enrichment?: Record<string, unknown> | null;
 };
 
-export type Provenance = { source: string; at: string; cost_credits: number; confidence?: number; url?: string; pattern?: string };
+export type Provenance = { source: string; at: string; cost_credits: number; confidence?: number; url?: string; pattern?: string; value?: string };
 
 export type ContactWrite = {
   key: string;
@@ -144,6 +144,14 @@ export function planEnrichmentWrite(input: {
     patch.socials = facts.socials;
     enrichment.tech = free();
     enrichment.socials = free();
+    // The local models (stage 2b): top industries by meaning (the category too when there is none yet) and a summary.
+    const top = facts.model?.industries?.[0];
+    if (facts.model?.industries?.length) enrichment.industries = { source: "e5", at, cost_credits: 0, value: facts.model.industries };
+    if (top && !company.category) {
+      patch.category = top.name;
+      enrichment.category = { source: "e5", at, cost_credits: 0, confidence: top.score };
+    }
+    if (facts.model?.summary) enrichment.summary = { source: facts.model.summarySource ?? "qwen", at, cost_credits: 0, value: facts.model.summary };
     if (!company.email && outcome.companyEmail && outcome.companyEmail.check.status !== "invalid") {
       patch.email = outcome.companyEmail.address;
       enrichment.email = free({ confidence: 0.9 });
@@ -216,7 +224,8 @@ export function planEnrichmentWrite(input: {
       phone: p.phone,
       enrichment: {
         ...(e ? { email: emailProvenance(e, at, p.costCredits, e.source === "website" ? p.foundOn : undefined) } : {}),
-        role: { source: p.source ?? "website", at, cost_credits: 0, url: p.foundOn },
+        role: { source: p.source ?? "website", at, cost_credits: 0, url: p.foundOn, ...(p.sourceConfidence !== undefined ? { confidence: p.sourceConfidence } : {}) },
+        ...(p.department ? { department: { source: "e5", at, cost_credits: 0, value: p.department, confidence: p.titleConfidence ?? 0.5 } } : {}),
         ...(p.linkedin
           ? {
               linkedin_url:
@@ -227,7 +236,7 @@ export function planEnrichmentWrite(input: {
           : {}),
         ...(p.phone ? { phone: { source: "bettercontact", at, cost_credits: p.costCredits } } : {}),
       },
-      source: { kind: p.source ?? "website", url: p.foundOn },
+      source: { kind: p.source === "companies_house" ? "companies_house" : "website", url: p.foundOn },
     };
     const recent = p.source === "companies_house" && p.appointedOn && Date.parse(at) - Date.parse(p.appointedOn) <= NEW_DIRECTOR_DAYS * 86_400_000;
     if (recent && !byName.has(key)) {

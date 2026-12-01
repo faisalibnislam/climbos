@@ -165,6 +165,8 @@ export async function enrichFromWebsite(
     render?: PageRenderer | null;
     /** The technology detector (default: climbOS's own rules only; the worker passes detectStack). */
     detectStack?: StackDetector;
+    /** Keep the home, team and about pages' HTML in facts.pages for the local models (stage 2b). */
+    keepPages?: boolean;
   } = {},
 ): Promise<WebsiteFacts> {
   const start = await assertPublicUrl(normaliseStart(url), false); // DNS is checked inside safeFetch
@@ -219,7 +221,12 @@ export async function enrichFromWebsite(
     return html;
   };
 
+  const kept: { url: string; html: string }[] = [];
   const absorb = (pageUrl: string, html: string, headers: Record<string, string>) => {
+    if (opts.keepPages && kept.length < 6) {
+      const kind = pageKind(new URL(pageUrl).pathname);
+      if (pageUrl === homeUrl.href || kind === "team" || kind === "about" || kind === "impressum") kept.push({ url: pageUrl, html: html.slice(0, 600_000) });
+    }
     const page = extractPage(html, pageUrl, pageCountry ?? country);
     pageCountry ??= page.country;
     if (!facts.title && page.title) facts.title = page.title;
@@ -340,5 +347,6 @@ export async function enrichFromWebsite(
   if (opts.detectStack) facts.tools = [...tools.values()];
   if (jobPostings) facts.jobPostings = jobPostings;
   if (renders) facts.rendered = renders;
+  if (opts.keepPages) facts.pages = kept;
   return facts;
 }

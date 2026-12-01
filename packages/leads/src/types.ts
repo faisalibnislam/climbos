@@ -43,7 +43,20 @@ export type WebsiteFacts = {
   emails: { address: string; kind: "generic" | "personal"; foundOn: string }[];
   phones: { number: string; foundOn: string }[];
   socials: { network: SocialNetwork; url: string }[];
-  people: { name: string; role: string | null; foundOn: string; email: string | null; linkedin: string | null }[];
+  people: {
+    name: string;
+    role: string | null;
+    foundOn: string;
+    email: string | null;
+    linkedin: string | null;
+    /** Found by a local model (stage 2b) rather than the page rules, with its confidence. */
+    source?: "gliner" | "qwen";
+    confidence?: number;
+    /** Set by the local title model when the rules couldn't place the title: the contact level (names.ts), the department (clean/titles.ts) and how near the labelled title was. */
+    seniority?: string | null;
+    department?: string | null;
+    titleConfidence?: number;
+  }[];
   tech: Tech[];
   contactPage: string | null;
   address: string | null;
@@ -58,6 +71,10 @@ export type WebsiteFacts = {
   jobPostings?: { url: string; jobs: { title: string; department: string | null; location: string | null; text?: string | null }[] };
   /** Pages read through a browser because scripts build them. */
   rendered?: number;
+  /** The home, team and about pages' HTML, kept only for the local models while enriching (keepPages); never stored. */
+  pages?: { url: string; html: string }[];
+  /** What the local models added (stage 2b): top industries by meaning and a one-line summary, with their sources. */
+  model?: { industries?: { name: string; score: number }[]; summary?: string | null; summarySource?: string };
 };
 
 /** A detected tool (tools.ts DetectedTool), kept structural so the browser-safe types don't import the detector. */
