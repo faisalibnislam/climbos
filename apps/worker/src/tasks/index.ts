@@ -40,6 +40,8 @@ import { makeDigitalEstimates, type DigitalEstimatesDeps } from "./digital-estim
 import { trackSourceRun } from "./source-runs";
 import { makeNewsWatch } from "./news-watch";
 import { makeJobBoardWatch } from "./job-board-watch";
+import { makeProfileRerank } from "./profile-rerank";
+import { makeProfileSuggest, type ProfileSuggestDeps } from "./profile-suggest";
 
 export type TaskDeps = {
   db: Database;
@@ -86,6 +88,10 @@ export type TaskDeps = {
   digitalEstimates?: Omit<DigitalEstimatesDeps, "db">;
   /** Topic groups and look-alikes: the Mac's e5, its neighbour search and Qwen names (nothing elsewhere). */
   topics?: Omit<TopicsDeps, "db">;
+  /** Business profile suggestions: this Mac's local models (and feat/ai-profiles' extractor when it lands). */
+  profile?: Omit<ProfileSuggestDeps, "db">;
+  /** True while this Mac's background work is paused (Admin › Devices); the re-rank waits. */
+  computePaused?: () => Promise<boolean>;
 };
 
 type Handler = (payload: unknown, ctx: JobContext) => Promise<void>;
@@ -130,6 +136,8 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
     topic_refresh: makeTopicRefresh({ db, ...deps.topics }),
     topic_rebuild: makeTopicRebuild({ db, ...deps.topics }),
     infra_check: makeInfraCheck({ db }),
+    profile_suggest: makeProfileSuggest({ db, ...deps.profile }),
+    profile_rerank: makeProfileRerank({ db, intel: { ...deps.intel }, ...(deps.computePaused ? { paused: deps.computePaused } : {}) }),
     intent_daily: makeIntentDaily({
       db,
       ...deps.intentDaily,

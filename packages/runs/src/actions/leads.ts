@@ -25,13 +25,17 @@ export function companyKey(c: { domain: string | null; name: string; city?: stri
   return `n:${c.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()}|${(c.city ?? "").toLowerCase().trim()}`;
 }
 
-/** Fit before a company is saved: the workspace's scoring, with the run's kinds and places as targets. */
+/**
+ * Fit before a company is saved: the workspace's scoring (the business profile's who-buys), with the run's
+ * kinds and places as targets. -1 when the profile excludes it (never suggested).
+ */
 export function preScore(c: Company, profile: ScoreProfile, kinds: readonly string[], places: readonly string[]): number {
   const merged: ScoreProfile = { ...profile, categories: [...profile.categories, ...kinds], locations: [...profile.locations, ...places] };
-  return scoreLead(
-    { category: c.category, city: c.city, country: c.country, address: c.address, website: c.website, email: c.email, phone: c.phone, tech: [], peopleCount: 0, bestEmailStatus: null },
+  const s = scoreLead(
+    { category: c.category, city: c.city, country: c.country, address: c.address, website: c.website, email: c.email, phone: c.phone, tech: [], peopleCount: 0, bestEmailStatus: null, name: c.name, domain: c.domain },
     merged,
-  ).score;
+  );
+  return s.excluded ? -1 : s.score;
 }
 
 const findParams = z.object({
@@ -89,6 +93,9 @@ export const find = defineAction({
     // prospect for a shortlist: decisions are made elsewhere. Find tags them.
     const skipped = candidates.filter((c) => c.company.prospectFlag).length;
     candidates = candidates.filter((c) => !c.company.prospectFlag);
+    // The business profile's exclusions are a hard filter (preScore gives them -1).
+    const excluded = candidates.filter((c) => c.score < 0).length;
+    candidates = candidates.filter((c) => c.score >= 0);
     // Best fit first; with equal scores, the ones with more ways to reach them.
     const reach = (c: Company) => (c.website ? 1 : 0) + (c.email ? 1 : 0) + (c.phone ? 1 : 0);
     candidates.sort((a, b) => b.score - a.score || reach(b.company) - reach(a.company) || a.company.name.localeCompare(b.company.name));
@@ -97,7 +104,8 @@ export const find = defineAction({
       output: { candidates, searches: n, notices: [...new Set(notices)].slice(0, 3) },
       summary:
         `Found ${plural(candidates.length, "business", "businesses")}${p.onlyNew ? " not already in your leads" : ""} in ${plural(n, "search", "searches")}.` +
-        (skipped ? ` Left out ${plural(skipped, "chain branch or public body", "chain branches and public bodies")}.` : ""),
+        (skipped ? ` Left out ${plural(skipped, "chain branch or public body", "chain branches and public bodies")}.` : "") +
+        (excluded ? ` Left out ${plural(excluded, "business", "businesses")} your business profile excludes.` : ""),
     };
   },
 });

@@ -1,3 +1,4 @@
+import { controlsFor } from "./compute/controls";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
@@ -451,8 +452,14 @@ async function startJobs(keys: LocalKeys): Promise<void> {
           classifyHeadlines: models.classifyHeadlines,
           intel: { embed: models.embedForTopics, localProblems: models.suggestProblems },
           topics: { embed: models.embedForCompanies, knn: models.knn, label: models.labelGroup },
+          profile: { models: models.profileModels() },
         }
       : {}),
+    // The business profile re-rank waits while this Mac's background work is paused (Admin › Devices).
+    computePaused: async () => {
+      const id = team?.deviceId;
+      return id ? (await controlsFor((sql, params) => pg!.db.query(sql, params), id)).paused : false;
+    },
   });
   closeWorker = worker.close;
   // Local compute (compute/, docs/local-compute-plan.md): paid calls reserve from the team budget in the relay first.

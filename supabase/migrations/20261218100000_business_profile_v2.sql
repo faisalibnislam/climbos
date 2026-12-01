@@ -347,3 +347,48 @@ begin
   execute patched;
 end;
 $$;
+
+-- ---------------------------------------------------------------------------
+-- 7. AI feature profile_suggest (1 credit): the cloud fallback for profile
+--    suggestions, only when the local models' answer fails its checks.
+--    Extended from what is there (as 20261202100000_intelligence.sql did).
+-- ---------------------------------------------------------------------------
+
+do $$
+declare
+  def text;
+  features text[];
+begin
+  select pg_get_constraintdef(c.oid) into def from pg_constraint c
+  where c.conname = 'ai_runs_feature_check' and c.conrelid = 'public.ai_runs'::regclass;
+  select array_agg(distinct f order by f) into features
+  from (
+    select (regexp_matches(def, '''([a-z_]+)''', 'g'))[1] as f
+    union
+    select unnest(string_to_array((regexp_match(def, '''\{([a-z_,]*)\}'''))[1], ','))
+    union
+    select 'profile_suggest'
+  ) x
+  where f <> '';
+  if coalesce(cardinality(features), 0) < 11 or not (features @> array['intent_match', 'opportunity_explain']) then
+    raise exception 'ai_runs_feature_check lists fewer features than expected (%); update this migration.', def;
+  end if;
+  alter table public.ai_runs drop constraint ai_runs_feature_check;
+  execute format('alter table public.ai_runs add constraint ai_runs_feature_check check (feature = any (%L::text[]))', features);
+end $$;
+
+do $$
+declare
+  def text := pg_get_functiondef('public.ai_feature_cost(text)'::regprocedure);
+  patched text;
+begin
+  if def ~ 'profile_suggest' then
+    return;
+  end if;
+  patched := replace(def, $q$when 'opportunity_explain' then 1$q$, $q$when 'opportunity_explain' then 1
+    when 'profile_suggest' then 1$q$);
+  if patched = def then
+    raise exception 'ai_feature_cost() no longer lists opportunity_explain as expected; update this migration.';
+  end if;
+  execute patched;
+end $$;

@@ -1,3 +1,4 @@
+import type { ProfileModels } from "@climbos/leads/profile";
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -375,6 +376,29 @@ export class LocalModelsService {
     if (!models.has.embed) return headlines.map(() => null);
     this.signals ??= new SignalClassifier(models);
     return (await this.signals.classify(headlines)).map((v) => v.kind);
+  };
+
+  /**
+   * The models for the team's own business profile suggestions (Settings › Business profile › Suggest again):
+   * GLiNER lists, e5 industry mapping, Qwen's JSON. A person asked, so no switch; each answers null when its
+   * model isn't installed or the Mac is on low battery or under memory pressure (the cloud fallback then decides).
+   */
+  profileModels = (): ProfileModels => {
+    const ready = async () => ((await this.pausedBecause()) ? null : this.models());
+    return {
+      entities: async (text, labels) => {
+        const m = await ready();
+        return m?.has.entities ? this.slot(() => m.extractEntities(text, labels, 0.5)) : null;
+      },
+      embed: async (texts) => {
+        const m = await ready();
+        return m?.has.embed ? this.slot(() => m.embed(texts)) : null;
+      },
+      json: async (prompt, schema) => {
+        const m = await ready();
+        return m?.has.llm ? this.slot(() => m.generateJson(prompt, schema, { maxTokens: 1_500 })) : null;
+      },
+    };
   };
 
   /** e5 vectors for the intelligence engine's topics (switch "topics"); null when off, paused or not installed. */
