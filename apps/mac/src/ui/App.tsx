@@ -10,6 +10,7 @@ import { SignIn } from "./SignIn";
 // web app; signing out brings the window back here.
 
 const LAUNCH_SCREEN_AFTER_MS = 400;
+const ENGINE_STOPPED = "climbOS's engine stopped. Your work is saved on this computer.";
 
 export function App() {
   const [progress, setProgress] = useState<LaunchProgress>({ step: "starting", detail: "Starting the engine" });
@@ -40,14 +41,18 @@ export function App() {
       if (e.event === "ready") void open();
       if (e.event === "error") setError(e.message);
     });
-    const offExit = onEngineExit(() => setError("climbOS's engine stopped. Your work is saved on this computer."));
-    // The engine may already be further along than this page.
+    const offExit = onEngineExit(() => setError(ENGINE_STOPPED));
+    // The engine may already be further along than this page, or have stopped before it loaded (its error event
+    // came before this page was listening): the answer carries the error then.
     request<LaunchProgress>("launch").then(
       (p) => {
-        setProgress(p);
-        if (p.step === "ready") void open();
+        const { error: failed, ...rest } = p;
+        setProgress(rest);
+        if (failed) setError(failed);
+        else if (p.step === "ready") void open();
       },
-      () => {},
+      // No engine to ask (it stopped before this page loaded, and its exit event came too early to be heard).
+      () => setError(ENGINE_STOPPED),
     );
     const t = setTimeout(() => setShowLaunch(true), LAUNCH_SCREEN_AFTER_MS);
     return () => {

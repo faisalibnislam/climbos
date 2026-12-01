@@ -40,6 +40,7 @@ import { startLocalServer, type LocalServer } from "./local-supabase/server";
 import { LocalStorage } from "./local-supabase/storage";
 import { admitToTeam, IS_TEAM_ADMIN_SQL } from "./team-roles";
 import type { EngineStatus, LaunchProgress, LocalUser } from "./protocol";
+import { startupStep } from "./startup-steps";
 import { serveRpc } from "./rpc";
 import { SyncController } from "./sync";
 import { flushErrorTracking, reportProblem, startErrorTracking, webServerEnv } from "./error-tracking";
@@ -96,6 +97,9 @@ let auth: LocalAuth | null = null;
 let user: LocalUser | null = null;
 let webPort: number | null = null;
 let launch: LaunchProgress = { step: "starting", detail: "Starting the engine" };
+/** Why start-up stopped, once it has (failStartup). */
+let startupError: string | null = null;
+const MINUTE = 60_000;
 let shuttingDown = false;
 let pending = 0;
 let jobs: JobRunner | null = null;
@@ -263,7 +267,7 @@ const rpc = serveRpc(
       return null;
     },
     status: () => status(),
-    launch: () => launch,
+    launch: (): LaunchProgress => (startupError ? { ...launch, error: startupError } : launch),
     "sync.state": () => sync.current,
     "sync.retry": () => {
       sync.retryNow();
@@ -308,6 +312,16 @@ const rpc = serveRpc(
 );
 
 sync.onChange((state) => rpc.emit({ event: "sync", state }));
+
+/**
+ * Start-up stopped: said on stderr, sent to the window, and kept, so a launch page that loads after the event (or
+ * missed it) still shows it from the `launch` request instead of "Starting" forever.
+ */
+function failStartup(message: string): void {
+  startupError = message;
+  process.stderr.write(`[engine] start-up failed: ${message}\n`);
+  rpc.emit({ event: "error", message });
+}
 
 function setLaunch(next: LaunchProgress) {
   launch = next;
@@ -669,20 +683,24 @@ function startSync(): void {
 
 async function start(): Promise<void> {
   setLaunch({ step: "opening_workspace", detail: "Opening your database" });
-  pg = await openLocalPg(join(DATA_DIR, "pg"), MIGRATIONS, (done, total, name) => {
-    if (total > 0) setLaunch({ step: "updating_database", detail: name ? `Updating your database · ${name.replace(/\.sql$/, "")}` : "Database up to date", done, total });
-  });
+  // Every step is timed on stderr and has a limit (startup-steps.ts): a stuck step shows on the launch screen.
+  pg = await startupStep("opening_database", 10 * MINUTE, () =>
+    openLocalPg(join(DATA_DIR, "pg"), MIGRATIONS, (done, total, name) => {
+      if (total > 0) setLaunch({ step: "updating_database", detail: name ? `Updating your database · ${name.replace(/\.sql$/, "")}` : "Database up to date", done, total });
+    }),
+  );
+  const db = pg;
   // scripts/perf-check.mjs: statements that hold up the engine (PGlite runs on its thread).
   if (process.env.CLIMBOS_PERF_TRACE === "1") traceSlowStatements(pg.db as never, (line) => process.stderr.write(`${line}\n`));
-  await pg.db.exec(`
+  await startupStep("local_tables", MINUTE, () => db.db.exec(`
     create table if not exists climbos_local.settings (key text primary key, value text not null);
     create table if not exists climbos_local.outbox (
       id bigserial primary key, idempotency_key text not null unique, kind text not null, payload jsonb not null,
       created_at timestamptz not null default now(), attempts int not null default 0, rejected_reason text
     );
-  `);
-  pending = (await pg.db.query<{ n: number }>("select count(*)::int as n from climbos_local.outbox where rejected_reason is null")).rows[0]!.n;
-  schema = await loadSchema(pg.db);
+  `));
+  pending = (await db.db.query<{ n: number }>("select count(*)::int as n from climbos_local.outbox where rejected_reason is null")).rows[0]!.n;
+  schema = await startupStep("loading_schema", 2 * MINUTE, () => loadSchema(db.db));
   localModels = new LocalModelsService({
     shell,
     dataDir: DATA_DIR,
@@ -690,14 +708,15 @@ async function start(): Promise<void> {
     log: (m) => process.stderr.write(`[models] ${m}\n`),
   });
   const keys = localKeys();
-  auth = await LocalAuth.open(pg, join(DATA_DIR, "auth-key.json"), "climbos-local");
+  const localAuth = await startupStep("opening_sign_in", MINUTE, () => LocalAuth.open(db, join(DATA_DIR, "auth-key.json"), "climbos-local"));
+  auth = localAuth;
   const storage = new LocalStorage(join(DATA_DIR, "storage"), keys.storageSecret);
   setLaunch({ step: "opening_workspace", detail: "Opening the directory" });
-  directory = await openLocalDirectory({
+  directory = await startupStep("opening_directory", 3 * MINUTE, () => openLocalDirectory({
     // In the app, the shell shows the system's Open panel; run on its own, the engine falls back to AppleScript.
     ...(process.env.CLIMBOS_SHELL === "tauri" ? { pickFile: () => shellPickFile("Choose contact data to import") } : {}),
     dataDir: DATA_DIR,
-    pg,
+    pg: db,
     storageRoot: join(DATA_DIR, "storage"),
     log: { info: (m, meta) => process.stderr.write(`[directory] ${m} ${JSON.stringify(meta ?? {})}\n`), warn: (m, meta) => process.stderr.write(`[directory] ${m} ${JSON.stringify(meta ?? {})}\n`) },
     // Keys from Admin › API keys (read when a run starts, with this team's key to open them), the shared search service.
@@ -708,16 +727,17 @@ async function start(): Promise<void> {
       },
       searchService: async () => searchFor(workerDatabase(), { ...process.env, ...appEnv(localKeys()) })(null),
     },
-  });
+  }));
   // Release launch checks: import a file into the Directory and search it (directory/check.ts).
   if (process.env.CLIMBOS_DIRECTORY_CHECK) {
     const file = process.env.CLIMBOS_DIRECTORY_CHECK;
     const d = directory;
     void runDirectoryCheck(d, pg, file, DATA_DIR).catch((e: unknown) => process.stderr.write(`[directory] check failed: ${String(e)}\n`));
   }
-  data = await openLocalData({
-    pg,
-    directory,
+  const dir = directory;
+  data = await startupStep("opening_data_admin", 2 * MINUTE, () => openLocalData({
+    pg: db,
+    directory: dir,
     dataDir: DATA_DIR,
     pgDir: join(DATA_DIR, "pg"),
     // The name in this Mac's device record (what Admin › Devices shows), not today's hostname: macOS renumbers
@@ -727,13 +747,14 @@ async function start(): Promise<void> {
       return r?.rows[0]?.name ?? DEVICE_NAME;
     },
     log: { info: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`), warn: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`) },
-  });
+  }));
   const saved = (await pg.db.query<{ value: string }>("select value from climbos_local.settings where key = 'local_user'")).rows[0];
   user = saved ? (JSON.parse(saved.value) as LocalUser) : null;
 
-  server = await startLocalServer({
-    pg,
-    auth,
+  const localData = data;
+  server = await startupStep("starting_local_server", MINUTE, () => startLocalServer({
+    pg: db,
+    auth: localAuth,
     storage,
     schema: () => schema!,
     publishableKey: PUBLISHABLE_KEY,
@@ -745,13 +766,13 @@ async function start(): Promise<void> {
     startupStatus: () => launch.detail ?? "Starting",
     localApi,
     // Admin › Data's calls, and its wrapper round the Directory's erase (an erasure reaches every layer and is logged).
-    rpcOverrides: new Map([...directory.rpc, ...data.rpc]),
-  });
+    rpcOverrides: new Map([...dir.rpc, ...localData.rpc]),
+  }));
 
   process.stderr.write(`[engine] local server at ${server.baseUrl}\n`);
   // Team sync: capture changes, find teammates on this network, and on first launch start or join a team.
   const freshSync = !(await pg.db.query("select 1 from pg_namespace where nspname = 'climbos_sync'")).rows.length;
-  await installSync(pg.db, deviceId());
+  await startupStep("installing_sync", 2 * MINUTE, () => installSync(db.db, deviceId()));
   // A cloud device starting from its team bundle (CLIMBOS_TEAM_JSON) on an empty disk is like a joining Mac: take the team's rows, not its own starting ones.
   if (freshSync && team && !existsSync(TEAM_FILE)) {
     await pg.db.exec("delete from climbos_sync.changes; delete from climbos_sync.versions; update climbos_sync.state set baseline_done = true");
@@ -759,9 +780,11 @@ async function start(): Promise<void> {
   // Teammates on this network are found by the shell's mDNS (Rust, sync/mdns.ts); without the shell, cloud sync only.
   lan = new LanSync(pg.db, team, codes, DEVICE_NAME, { log: (m) => process.stderr.write(`[sync] ${m}\n`), mdns: shell.available ? shellMdns(shell) : null });
   cloud = new CloudRelay(pg.db, () => team, relayUrl);
-  await cloud.install();
+  const relay = cloud;
+  await startupStep("installing_cloud_sync", MINUTE, () => relay.install());
   // CLIMBOS_LAN=off (tests) leaves only the cloud path.
-  if (process.env.CLIMBOS_LAN !== "off") await lan.start();
+  const nearby = lan;
+  if (process.env.CLIMBOS_LAN !== "off") await startupStep("finding_teammates", MINUTE, () => nearby.start());
   // For development and automated tests only: start a team without the first-run screen.
   if (!team && process.env.CLIMBOS_DEV_TEAM === "start") {
     const keys0 = localKeys();
@@ -773,7 +796,7 @@ async function start(): Promise<void> {
   if (NEEDS_SIGNIN) {
     // Every launch with a saved sign-in checks it (5 s); offline carries on with it.
     if (account.identity) setLaunch({ step: "opening_workspace", detail: "Checking your sign-in" });
-    const checked = await account.checkAtLaunch();
+    const checked = await startupStep("checking_sign_in", MINUTE, () => account.checkAtLaunch());
     const id = account.identity;
     if (id && team) {
       // The local person is the signed-in Google person (they may still be the pre-Google local person).
@@ -784,7 +807,7 @@ async function start(): Promise<void> {
     }
     account.startChecks();
   } else if (!team && !HEADLESS) {
-    rpc.emit({ event: "error", message: "Development runs without Google sign-in need CLIMBOS_DEV_TEAM=start." });
+    failStartup("Development runs without Google sign-in need CLIMBOS_DEV_TEAM=start.");
     return;
   }
   // For development and automated tests only: "Name <email>" skips Google sign-in.
@@ -801,7 +824,7 @@ async function start(): Promise<void> {
     setLaunch({ step: "ready" });
     return;
   }
-  await startWeb(keys);
+  await startupStep("starting_web", 2 * MINUTE, () => startWeb(keys));
   await startJobs(keys).catch((e: unknown) => rpc.emit({ event: "error", message: `Background jobs couldn't start: ${e instanceof Error ? e.message : String(e)}` }));
   // macOS notifications for this Mac's person: High and Very High alerts, through the shell (alert-notifier.ts).
   if (shell.available) {
@@ -822,9 +845,7 @@ if (shell.available && process.env.CLIMBOS_PAGE_READER_CHECK) {
   void runPageReaderCheck(shell, process.env.CLIMBOS_PAGE_READER_CHECK, DATA_DIR).catch((e: unknown) => process.stderr.write(`[page reader] check failed: ${String(e)}\n`));
 }
 
-start().catch((e: unknown) => {
-  rpc.emit({ event: "error", message: `climbOS couldn't start: ${e instanceof Error ? e.message : String(e)}` });
-});
+start().catch((e: unknown) => failStartup(`climbOS couldn't start: ${e instanceof Error ? e.message : String(e)}`));
 
 async function shutdown(code: number): Promise<void> {
   if (shuttingDown) return;
