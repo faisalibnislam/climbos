@@ -34,7 +34,15 @@ export type SocialNetwork = "linkedin" | "facebook" | "instagram" | "x" | "youtu
 
 /** A technology a company uses; `source` is "dns" when its DNS records show it (else the website does). */
 /** A tool or language they use; `source` says where it was seen when not on their website (DNS records, their GitHub). */
-export type Tech = { name: string; category: string; source?: "dns" | "github"; /** The version the page showed (tools.ts detectStack), when it showed one. */ version?: string };
+export type Tech = {
+  name: string;
+  category: string;
+  source?: "dns" | "github";
+  /** The version the page showed (tools.ts detectStack), when it showed one, with its lifecycle status and how sure the reading is. */
+  version?: string;
+  versionStatus?: "current" | "outdated" | "eol";
+  versionConfidence?: number;
+};
 
 import type { AtsBoard } from "./hiring";
 
@@ -87,6 +95,8 @@ export type WebsiteFacts = {
   model?: { industries?: { name: string; score: number }[]; summary?: string | null; summarySource?: string };
   /** The live home page couldn't be read: it didn't answer ("down") or turned the reader away ("blocked"). Not set for robots.txt refusals. */
   unreachable?: "down" | "blocked";
+  /** How many of the site's pages were read (technology detection ran on each). */
+  pagesRead?: number;
   /** Read from Common Crawl's copy instead of the live site (commoncrawl.ts). */
   archived?: { source: "commoncrawl"; crawl: string; crawlName: string; capturedAt: string; pages: { url: string; capturedAt: string }[]; reason: "blocked" | "down" };
 };

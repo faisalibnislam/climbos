@@ -1,0 +1,45 @@
+{
+ "note": "Peer certificates read with node:tls on 2026-12-01 (subject, issuer, names and validity only).",
+ "hosts": {
+  "plausible.io": {
+   "recorded": "2026-12-01",
+   "authorized": true,
+   "authorizationError": null,
+   "protocol": "TLSv1.3",
+   "cert": {
+    "subject": {
+     "CN": "plausible.io"
+    },
+    "issuer": {
+     "C": "US",
+     "O": "Let's Encrypt",
+     "CN": "YR2"
+    },
+    "subjectaltname": "DNS:plausible.io",
+    "valid_from": "Nov 18 12:41:41 2026 GMT",
+    "valid_to": "Feb 16 12:41:40 2027 GMT",
+    "serialNumber": "052BA54B355782AADA532DEA92A2310402B4"
+   }
+  },
+  "wrong.host.badssl.com": {
+   "recorded": "2026-12-01",
+   "authorized": false,
+   "authorizationError": "ERR_TLS_CERT_ALTNAME_INVALID",
+   "protocol": "TLSv1.2",
+   "cert": {
+    "subject": {
+     "CN": "*.badssl.com"
+    },
+    "issuer": {
+     "C": "US",
+     "O": "Let's Encrypt",
+     "CN": "YR1"
+    },
+    "subjectaltname": "DNS:*.badssl.com, DNS:badssl.com",
+    "valid_from": "Sep 29 20:02:56 2026 GMT",
+    "valid_to": "Dec 28 20:02:55 2026 GMT",
+    "serialNumber": "065C62C1D5361BD7E6951263A67064063934"
+   }
+  }
+ }
+}

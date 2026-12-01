@@ -103,7 +103,7 @@ export async function runDnsSource(site: SiteInfo, prev: Record<string, unknown>
   return {
     signals,
     // A reading with no records keeps the last set (a lookup that came back empty isn't news).
-    state: { tools: reading.records > 0 || !before ? reading.tools.map((t) => t.name) : before, at },
+    state: { tools: reading.records > 0 || !before ? reading.tools.map((t) => t.name) : before, at, ...(reading.hosts?.length ? { hosts: reading.hosts } : {}) },
     dnsTools: reading.tools,
     dnsRecords: reading.records,
     log: ok("dns", (deps.now ?? Date.now)() - t0, reading.tools.length ? ["tech"] : [], describeDnsTools(reading.tools), signals.length),

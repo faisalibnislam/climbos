@@ -274,10 +274,10 @@ export function detectStack(html: string, headers: Record<string, string> = {}, 
 /** companies.tech from the detector's answer: climbOS's own entries, then each tool not already named (with versions). */
 export function stackTech(own: readonly Tech[], tools: readonly DetectedTool[]): Tech[] {
   const tech = new Map<string, Tech>();
-  const version = new Map(tools.filter((t) => t.version).map((t) => [t.name.toLowerCase(), t.version!]));
+  const version = new Map(tools.filter((t) => t.version).map((t) => [t.name.toLowerCase(), t]));
   const withVersion = (t: Tech): Tech => {
     const v = version.get(t.name.toLowerCase());
-    return v ? { ...t, version: v } : t;
+    return v?.version ? { ...t, version: v.version, ...(v.versionStatus ? { versionStatus: v.versionStatus } : {}), ...(v.versionConfidence != null ? { versionConfidence: v.versionConfidence } : {}) } : t;
   };
   for (const t of own) tech.set(canonicalTool(t.name).toLowerCase(), withVersion({ name: canonicalTool(t.name), category: t.category }));
   for (const t of tools) if (!tech.has(t.name.toLowerCase())) tech.set(t.name.toLowerCase(), withVersion({ name: t.name, category: t.group === "other" && t.category ? t.category : GROUP_CATEGORY[t.group] }));
@@ -323,6 +323,12 @@ export type StoredTool = {
   evidence_url?: string | null;
   confidence?: number | null;
   detected_by?: string | null;
+  /** Every group it belongs to (main group first). */
+  grps?: string[] | null;
+  version?: string | null;
+  version_status?: VersionStatus | null;
+  version_evidence?: string | null;
+  version_confidence?: number | null;
 };
 
 /** A tool that took another one's place: same group, one stopped while the other started (within REPLACE_WINDOW_DAYS). */
@@ -354,7 +360,20 @@ export function diffTools(
     known?: ReadonlyMap<string, string>;
   },
 ) {
-  const byName = new Map(stored.map((t) => [t.name.toLowerCase(), t]));
+  // Stored under an older spelling (webappanalyzer's "MailChimp" before climbOS's "Mailchimp" won): the same tool, renamed.
+  const renamed: string[] = [];
+  const canonicalStored = stored.map((t) => {
+    const c = canonicalTool(t.name);
+    if (c !== t.name) renamed.push(t.name);
+    return c === t.name ? t : { ...t, name: c };
+  });
+  const byName = new Map<string, StoredTool>();
+  for (const t of canonicalStored) {
+    const prev = byName.get(t.name.toLowerCase());
+    // Two rows for one tool (both spellings stored): keep the one in use, else the oldest.
+    if (!prev || (prev.removed_at !== null && t.removed_at === null) || (prev.removed_at === t.removed_at && t.first_seen < prev.first_seen)) byName.set(t.name.toLowerCase(), t);
+  }
+  stored = [...byName.values()];
   const seen = new Set(now.map((t) => t.name.toLowerCase()));
   const started = opts.firstCheck ? [] : now.filter((t) => {
     const s = byName.get(t.name.toLowerCase());
@@ -377,6 +396,12 @@ export function diffTools(
       evidence_url: opts.url ?? s?.evidence_url ?? null,
       confidence: t.confidence ?? s?.confidence ?? null,
       detected_by: t.source === "webappanalyzer" ? "webappanalyzer" : "website",
+      grps: t.groups?.length ? t.groups : [t.group],
+      // A version only when the page showed one this time; none is kept from an earlier check.
+      version: t.version ?? null,
+      version_status: t.version ? (t.versionStatus ?? null) : null,
+      version_evidence: t.version ? (t.versionEvidence ?? null) : null,
+      version_confidence: t.version ? (t.versionConfidence ?? null) : null,
     });
   }
   for (const s of stored) {
@@ -411,7 +436,40 @@ export function diffTools(
       replaced.push({ from, to: { name: t.name, group: t.group } });
     }
   }
-  return { started, stopped, replaced, rows };
+  return { started, stopped, replaced, rows, renamed };
+}
+
+/** How sure a version reading must be before its status is news (or counts in the filters). */
+export const VERSION_SURE = 0.6;
+
+/**
+ * A version that became outdated or past its end of life since the last
+ * check (the table moved on, or the site went back a version). The first
+ * time a version is known is a baseline, as with tools.
+ */
+export function versionSignals(stored: readonly StoredTool[], rows: readonly StoredTool[], opts: { at: string; url: string | null }): ToolSignal[] {
+  const before = new Map(stored.map((t) => [canonicalTool(t.name).toLowerCase(), t]));
+  const rank: Record<string, number> = { current: 0, outdated: 1, eol: 2 };
+  const url = opts.url && /^https?:\/\//.test(opts.url) ? opts.url : null;
+  const out: ToolSignal[] = [];
+  for (const r of rows) {
+    if (r.removed_at !== null || !r.version || !r.version_status || r.version_status === "current" || (r.version_confidence ?? 0) < VERSION_SURE) continue;
+    const prev = before.get(r.name.toLowerCase());
+    if (!prev?.version_status || rank[r.version_status]! <= rank[prev.version_status]!) continue;
+    const eol = r.version_status === "eol";
+    out.push({
+      kind: "tool_change",
+      title: `${r.name} ${r.version} is ${eol ? "past its end of life" : "now outdated"}`,
+      reason: `${r.name} ${r.version} ${eol ? "reached its end of life" : "became outdated"}`,
+      detail: { tool: r.name, group: r.grp, change: eol ? "version_eol" : "version_outdated", version: r.version, previous_version: prev.version ?? null, previous_status: prev.version_status, evidence: r.version_evidence ?? null, confidence: r.version_confidence ?? null },
+      strength: eol ? 0.5 : 0.4,
+      eventAt: opts.at,
+      source: "website",
+      sourceUrl: url,
+      dedupeKey: `tool:version:${r.name.toLowerCase()}:${r.version}:${r.version_status}`,
+    });
+  }
+  return out;
 }
 
 type ToolSignal = {

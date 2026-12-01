@@ -80,6 +80,7 @@ import { PermanentError, runRequest, type JobContext, type ProgressUpdate } from
 import { LOOKALIKE_SQL } from "./rescore";
 import { readLookalike } from "@climbos/leads/topics";
 import { insertSignals, loadIntentContext, markChecked } from "../intent";
+import { recordTechGaps } from "../tech-gaps";
 import { loadSourceFlags, loadSourceStates, workerSourceCache } from "../sources";
 import { loadSiteMetricFlags, saveCompanyRank } from "../site-metrics";
 import type { RankStore } from "@climbos/seo";
@@ -483,7 +484,7 @@ async function scoreProfile(q: Queryable, workspaceId: string): Promise<ScorePro
 }
 
 const JSON_COLUMNS = new Set(["tech", "socials", "enrichment", "email_pattern", "score_reasons", "email_check", "source", "hiring", "facts"]);
-const COMPANY_COLUMNS = new Set(["category", "email", "phone", "address", "tech", "socials", "enrichment", "email_pattern", "fit_score", "score_reasons", "scored_at", "enriched_at", "updated_at", "hiring", "facts"]);
+const COMPANY_COLUMNS = new Set(["category", "email", "phone", "address", "tech", "socials", "enrichment", "email_pattern", "fit_score", "score_reasons", "scored_at", "enriched_at", "updated_at", "hiring", "facts", "tech_read_at", "tech_pages"]);
 /** JSON columns where null means SQL null (no value), not a JSON null. */
 const NULLABLE_JSON = new Set(["hiring"]);
 const CONTACT_COLUMNS = new Set(["full_name", "first_name", "last_name", "role", "seniority", "linkedin_url", "email", "email_status", "email_check", "email_checked_at", "phone", "enrichment"]);
@@ -722,6 +723,12 @@ export async function enrichOneCompany(
       await applyEnrichment(q, ws, companyId, runId, plan, opts.requestedBy);
       await releasePaidCredits(q, reservation?.id);
     });
+    // Gaps the site shows (a missing category, an outdated version), for the workspace's offers only.
+    if (plan.companyPatch.tech_read_at) {
+      await deps.db
+        .asService(async (q) => recordTechGaps(q, ws, companyId, (await loadIntentContext(q, ws)).off))
+        .catch(() => undefined);
+    }
   } catch (e) {
     return writeFailed(e);
   }

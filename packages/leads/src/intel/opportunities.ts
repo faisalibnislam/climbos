@@ -135,7 +135,8 @@ export function ruleDetails(
   const topics = [...new Map(used.filter((e) => e.topicId && topicsById.has(e.topicId)).map((e) => [e.topicId!, { id: e.topicId!, name: topicsById.get(e.topicId!)!.name }])).values()];
   return {
     problem: { text: problem, label: problemLabel, evidence_ids: ids },
-    evidence: used.map((e) => ({ text: evidenceLine(e), label: evidenceLabel(e), evidence_ids: [e.id] })),
+    // A gap is what climbOS saw (or didn't see) on the site: an observed signal, not a verified fact.
+    evidence: used.map((e) => ({ text: evidenceLine(e), label: e.gap ? "Observed signal" : evidenceLabel(e), evidence_ids: [e.id] })),
     solution: offer ? { text: `${offer.name}${offer.problems.length ? `, which solves ${offer.problems.slice(0, 2).join(" and ").toLowerCase()}` : ""}.`, label: "Potential opportunity", evidence_ids: ids } : null,
     why: offer ? { text: `${top.text.replace(/[.\s]+$/, "")} suggests ${company.name} may need ${offer.name.toLowerCase()}.`, label: "Potential opportunity", evidence_ids: [top.id] } : null,
     approach: { text: `Open with what you saw: ${top.text.replace(/[.\s]+$/, "").toLowerCase()}, and ask how they are handling ${problem.toLowerCase().replace(/[.\s]+$/, "")}.`, label: "Recommended action", evidence_ids: [top.id] },
