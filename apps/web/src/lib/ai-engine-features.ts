@@ -54,7 +54,7 @@ export type AiRunResponse<T extends AiEngineTask = AiEngineTask> = { output: AiE
 export type AiEngineStatus = {
   available: boolean;
   access:
-    | { kind: "own"; provider: "anthropic" | "openai"; connectionId: string; last4: string | null; label: string }
+    | { kind: "own"; provider: "anthropic" | "openai" | "google"; connectionId: string; last4: string | null; label: string }
     | { kind: "included"; provider: "anthropic" | "openai" | "gateway" }
     | { kind: "off" };
   usedToday: number;
