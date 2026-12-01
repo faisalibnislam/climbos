@@ -1,0 +1,133 @@
+{
+ "page_metadata": {
+  "page": 1,
+  "total": 15,
+  "limit": 50,
+  "next": null,
+  "previous": null,
+  "hasNext": false,
+  "hasPrevious": false
+ },
+ "results": [
+  {
+   "id": "1ea8a9a4-3726-3491-9040-66950bb67606-P",
+   "duns": "362130952",
+   "uei": "FSY4LVSBGWB7",
+   "name": "PALANTIR TECHNOLOGIES INC.",
+   "recipient_level": "P",
+   "amount": 1772714097.24
+  },
+  {
+   "id": "11a97fdb-cb3b-16d2-aa67-a0f7b265b4ae-C",
+   "duns": "825284321",
+   "uei": "HNN4F9JZWDY8",
+   "name": "PALANTIR USG INC",
+   "recipient_level": "C",
+   "amount": 1194782113.32
+  },
+  {
+   "id": "1ea8a9a4-3726-3491-9040-66950bb67606-C",
+   "duns": "362130952",
+   "uei": "FSY4LVSBGWB7",
+   "name": "PALANTIR TECHNOLOGIES INC.",
+   "recipient_level": "C",
+   "amount": 577931983.92
+  },
+  {
+   "id": "2fa0e88e-40ae-f81a-6952-3c47b362ab9e-R",
+   "duns": null,
+   "uei": null,
+   "name": "PALANTIRIII,LLC",
+   "recipient_level": "R",
+   "amount": 0.0
+  },
+  {
+   "id": "11a97fdb-cb3b-16d2-aa67-a0f7b265b4ae-P",
+   "duns": "825284321",
+   "uei": "HNN4F9JZWDY8",
+   "name": "PALANTIR USG INC",
+   "recipient_level": "P",
+   "amount": 0.0
+  },
+  {
+   "id": "02e59642-c9eb-0b95-efa4-b429adad7af9-R",
+   "duns": null,
+   "uei": null,
+   "name": "PALANTIR.NET, INC.",
+   "recipient_level": "R",
+   "amount": 0.0
+  },
+  {
+   "id": "21414bec-8f93-d86d-3a16-efe475762a88-C",
+   "duns": "931128149",
+   "uei": "CE4RDY9B3ML6",
+   "name": "PALANTIR.NET INC",
+   "recipient_level": "C",
+   "amount": 0.0
+  },
+  {
+   "id": "21414bec-8f93-d86d-3a16-efe475762a88-P",
+   "duns": "931128149",
+   "uei": "CE4RDY9B3ML6",
+   "name": "PALANTIR.NET INC",
+   "recipient_level": "P",
+   "amount": 0.0
+  },
+  {
+   "id": "dbb32ac3-43f3-2fcf-de62-a8d3c92c98ad-C",
+   "duns": "833034296",
+   "uei": "MR1WZNS84R43",
+   "name": "LONELY MOUNTAIN PALANTIR ENTERPRISES",
+   "recipient_level": "C",
+   "amount": 0.0
+  },
+  {
+   "id": "dbb32ac3-43f3-2fcf-de62-a8d3c92c98ad-P",
+   "duns": "833034296",
+   "uei": "MR1WZNS84R43",
+   "name": "LONELY MOUNTAIN PALANTIR ENTERPRISES",
+   "recipient_level": "P",
+   "amount": 0.0
+  },
+  {
+   "id": "707809c5-cc1b-ed92-8533-1b9b92d12115-R",
+   "duns": null,
+   "uei": null,
+   "name": "PALANTIRIII, LLC",
+   "recipient_level": "R",
+   "amount": 0.0
+  },
+  {
+   "id": "eb976a79-4169-c2cf-3554-92cbbe567ef3-P",
+   "duns": "021957771",
+   "uei": "LHNHHM9L5FJ9",
+   "name": "PALANTIR USA INC.",
+   "recipient_level": "P",
+   "amount": 0.0
+  },
+  {
+   "id": "1e2d3bac-6320-bd3a-e6a9-11fd803e6257-R",
+   "duns": null,
+   "uei": null,
+   "name": "PALANTIR ASSOCIATES LLC",
+   "recipient_level": "R",
+   "amount": 0.0
+  },
+  {
+   "id": "eb976a79-4169-c2cf-3554-92cbbe567ef3-C",
+   "duns": "021957771",
+   "uei": "LHNHHM9L5FJ9",
+   "name": "PALANTIR USA INC.",
+   "recipient_level": "C",
+   "amount": 0.0
+  },
+  {
+   "id": "7f1a50cf-03f3-e2f5-de66-ad85512ec267-R",
+   "duns": null,
+   "uei": null,
+   "name": "PALANTIRIII LLC",
+   "recipient_level": "R",
+   "amount": 0.0
+  }
+ ]
+}

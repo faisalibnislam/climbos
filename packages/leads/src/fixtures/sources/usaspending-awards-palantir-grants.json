@@ -1,0 +1,11 @@
+{
+ "spending_level": "awards",
+ "limit": 25,
+ "results": [],
+ "page_metadata": {
+  "page": 1,
+  "hasNext": false,
+  "last_record_unique_id": null,
+  "last_record_sort_value": "None"
+ }
+}
