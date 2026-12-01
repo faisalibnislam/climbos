@@ -80,7 +80,7 @@ export type SyncCenterDeps = {
   backup?: () => Promise<BackupStatus | null>;
   /** Shared work (local compute phases 1 and 2): absent or null until it exists. */
   sharedWork?: () => Promise<SharedWorkStatus | null>;
-  /** Pauses or resumes shared work on a Mac (phase 1's switch): absent until it exists. */
+  /** Pauses shared work on a Mac until a time (Number.MAX_SAFE_INTEGER: until resumed), or resumes it (null). Phase 1's switch: absent until it exists. */
   pauseSharedWork?: (deviceId: string, until: number | null) => Promise<void>;
   now?: () => number;
   log?: (m: string) => void;
@@ -593,6 +593,17 @@ export class SyncCenter {
     return { status: 200, body: { ok: true } };
   }
 
+  /** Pauses (or, with null, resumes) shared work on this Mac or, for Owners and Admins, another one: only once phase 1's switch exists. */
+  async pauseSharedWork(caller: Caller, choice: PauseChoice | null, deviceId: string | null): Promise<Answer> {
+    const me = this.deps.deviceId();
+    const pauseIt = this.deps.pauseSharedWork;
+    if (!pauseIt || !me) return { status: 409, body: { message: "Shared work isn't running on this Mac." } };
+    const target = deviceId ?? me;
+    if (target !== me && !(await this.isAdmin(caller))) return { status: 403, body: { message: "Only Owners and Admins can pause another Mac's work." } };
+    await pauseIt(target, choice === null ? null : (pauseEnd(choice, this.now()) ?? Number.MAX_SAFE_INTEGER));
+    return { status: 200, body: { ok: true } };
+  }
+
   private async personName(caller: Caller): Promise<string | null> {
     if (!(await this.tableFlags()).profiles) return null;
     const r = await this.deps.db.query<{ name: string | null }>("select coalesce(nullif(full_name, ''), split_part(email, '@', 1)) as name from public.profiles where id::text = $1", [caller.claims.sub ?? ""]);
@@ -717,7 +728,7 @@ export class SyncCenter {
 
 // ---------------------------------------------------------------- the endpoints
 
-const SYNC_CENTER_PATHS = new Set(["/__climbos/sync/status", "/__climbos/sync/items", "/__climbos/sync/now", "/__climbos/sync/retry-failed", "/__climbos/sync/pause", "/__climbos/sync/resume", "/__climbos/sync/diagnostics"]);
+const SYNC_CENTER_PATHS = new Set(["/__climbos/sync/status", "/__climbos/sync/items", "/__climbos/sync/now", "/__climbos/sync/retry-failed", "/__climbos/sync/pause", "/__climbos/sync/resume", "/__climbos/sync/diagnostics", "/__climbos/sync/shared-work/pause"]);
 const CHOICES = new Set<PauseChoice>(["1h", "tomorrow", "until_resumed"]);
 
 /** The sync center's /__climbos/sync/… endpoints, the same in both runtimes. null: not one of them. */
@@ -755,6 +766,11 @@ export async function syncCenterApi(center: SyncCenter | null, method: string, p
       return center.resume(caller, str(b.deviceId));
     case "/__climbos/sync/diagnostics":
       return { status: 200, body: { text: await center.diagnostics(caller) } };
+    case "/__climbos/sync/shared-work/pause": {
+      const choice = b.for === "resume" ? null : (b.for as PauseChoice);
+      if (choice !== null && !CHOICES.has(choice)) return { status: 400, body: { message: "Choose how long: 1 hour, until tomorrow, or until you resume." } };
+      return center.pauseSharedWork(caller, choice, str(b.deviceId));
+    }
   }
   return null;
 }

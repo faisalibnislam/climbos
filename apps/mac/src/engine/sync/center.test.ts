@@ -305,3 +305,31 @@ describe("sync center: performance", () => {
     expect(all).toBeGreaterThan(10_000);
   });
 });
+
+describe("sync center: shared work and cloud backup", () => {
+  it("hides both, and the shared-work pause, until the system reports them", async () => {
+    const h = await harness(await mac());
+    const s = await h.center.status(admin);
+    expect(s.backup).toBeNull();
+    expect(s.sharedWork).toBeNull();
+    expect(s.can.pauseSharedWork).toBe(false);
+    expect(await syncCenterApi(h.center, "POST", "/__climbos/sync/shared-work/pause", { for: "1h" }, admin)).toMatchObject({ status: 409 });
+  });
+
+  it("shows them once providers exist, and lets Admins pause another Mac's work", async () => {
+    const paused: [string, number | null][] = [];
+    const h = await harness(await mac(), {
+      backup: async () => ({ lastCopyAt: 1, bytes: 2048, nextRunAt: 3, restore: null, failingSince: null, error: null }),
+      sharedWork: async () => ({ thisMac: { doing: "Reading 40 websites", paused: null }, teammates: [], queue: [{ kind: "tech_scan", label: "Website checks", count: 200 }], doneThisWeek: 12, canPause: true }),
+      pauseSharedWork: async (id, until) => void paused.push([id, until]),
+    });
+    const s = await h.center.status(member);
+    expect(s.backup).toMatchObject({ bytes: 2048 });
+    expect(s.sharedWork?.queue[0]).toMatchObject({ count: 200 });
+    expect(s.can.pauseSharedWork).toBe(true);
+    expect(await syncCenterApi(h.center, "POST", "/__climbos/sync/shared-work/pause", { for: "1h", deviceId: "mac-b" }, member)).toMatchObject({ status: 403 });
+    expect(await syncCenterApi(h.center, "POST", "/__climbos/sync/shared-work/pause", { for: "1h", deviceId: "mac-b" }, admin)).toMatchObject({ status: 200 });
+    expect(await syncCenterApi(h.center, "POST", "/__climbos/sync/shared-work/pause", { for: "resume" }, member)).toMatchObject({ status: 200 });
+    expect(paused).toEqual([["mac-b", h.clock.now + 3600_000], ["mac-a", null]]);
+  });
+});
