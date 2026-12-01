@@ -42,6 +42,7 @@ import {
 import { matchJobs } from "@climbos/leads/intent";
 import { detectTools, diffTools, stackTech, toolSignals, type DetectedTool, type StoredTool } from "@climbos/leads/tools";
 import type { Database, Queryable } from "../db";
+import { recordTechFact } from "../facts";
 import { insertSignals, loadIntentContext, markChecked, type IntentContext } from "../intent";
 import { stopping, type JobContext } from "./context";
 
@@ -185,6 +186,8 @@ export async function recordTools(q: Queryable, t: Target, tools: readonly Detec
     [t.company_id, t.workspace_id, JSON.stringify(stackTech([], tools))],
   );
   await markChecked(q, { workspaceId: t.workspace_id, companyId: t.company_id }, "tools", { tools: tools.length });
+  // Local compute phase 1 (docs/local-compute-plan.md): the scan also goes to the public facts store, once per change.
+  await recordTechFact(q, t.domain ?? t.website, tools, evidenceUrl);
   return toolSignals(change, { at, url });
 }
 
