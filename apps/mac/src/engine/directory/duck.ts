@@ -1,5 +1,6 @@
 import { cpus, totalmem } from "node:os";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { fork, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { DuckDBInstance, type DuckDBConnection, type DuckDBValue } from "@duckdb/node-api";
@@ -21,6 +22,12 @@ export type Duck = {
   define(key: string, sql: string): Promise<void>;
   /** After a heavy job: restarts DuckDB's process once no connection is open, giving its memory back. No-op in process. */
   recycle(): void;
+  /**
+   * Between steps of a long job: when no connection is open and DuckDB's process holds more than its cap plus 1 GB
+   * (macOS keeps freed pages in the process), stops it so the next connection starts a fresh one. Also runs on its
+   * own whenever the last connection closes. No-op in process.
+   */
+  relieve(): Promise<void>;
   /** Memory used by DuckDB's own process (0 in process). */
   rss(): Promise<number>;
   /** DuckDB's own process id (null in process or before it starts). */
@@ -55,6 +62,8 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; th
     autoinstall_known_extensions: "false",
     autoload_known_extensions: "true",
   };
+  // DuckDB's own process gets a spill folder of its own each time it starts (an old one finishing must not remove
+  // the new one's spill files).
   if (opts.child) return openChildDuck(config, memoryLimit, threads);
   const instance = await DuckDBInstance.create(":memory:", config);
   const setup = await instance.connect();
@@ -75,6 +84,7 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; th
       }
     },
     recycle: () => {},
+    relieve: async () => {},
     rss: async () => 0,
     pid: () => null,
   };
@@ -133,7 +143,10 @@ async function openChildDuck(config: Record<string, string>, memoryLimit: string
           w.reject(new Error("DuckDB's process stopped."));
         }
       });
-      await call(p, { op: "open", config });
+      const spill = join(config.temp_directory!, `p${p.pid}`);
+      mkdirSync(spill, { recursive: true });
+      p.once("exit", () => rmSync(spill, { recursive: true, force: true }));
+      await call(p, { op: "open", config: { ...config, temp_directory: spill } });
       const c = `setup-${++seq}`;
       await call(p, { op: "connect", conn: c });
       for (const sql of defs.values()) await call(p, { op: "run", conn: c, sql });
@@ -145,6 +158,18 @@ async function openChildDuck(config: Record<string, string>, memoryLimit: string
       return starting;
     } finally {
       void starting.finally(() => (starting = null));
+    }
+  };
+
+  // Past this, an idle process is restarted (its footprint otherwise only grows from job to job).
+  const relieveAt = parseBytes(memoryLimit) + 1024 ** 3;
+  const relieve = async () => {
+    const p = proc;
+    if (!p || open > 0 || starting) return;
+    const rss = (await call(p, { op: "rss" }).catch(() => 0)) as number;
+    if (rss > relieveAt && proc === p && open === 0) {
+      recycleWanted = true;
+      maybeStop();
     }
   };
 
@@ -227,7 +252,10 @@ async function openChildDuck(config: Record<string, string>, memoryLimit: string
         open--;
         void call(p, { op: "close", conn })
           .catch(() => {})
-          .finally(maybeStop);
+          .finally(() => {
+            maybeStop();
+            if (open === 0) void relieve();
+          });
       },
     };
     return proxy as unknown as DuckDBConnection;
@@ -257,9 +285,102 @@ async function openChildDuck(config: Record<string, string>, memoryLimit: string
       recycleWanted = true;
       maybeStop();
     },
+    relieve,
     rss: async () => (proc ? ((await call(proc, { op: "rss" }).catch(() => 0)) as number) : 0),
     pid: () => proc?.pid ?? null,
   };
+}
+
+/**
+ * Before a partitioned write: DuckDB keeps up to partitioned_write_flush_threshold rows per thread and partition
+ * before writing them out (outside its memory cap), so with many partitions (countries x id blocks, index buckets,
+ * merge buckets) memory grew with the directory. This sets the threshold so the rows held stay within about 512 MB
+ * (partitions x threads x threshold x rowBytes), whatever the size. When the write has only `rows` rows in all, it
+ * can't hold more than that, so small writes keep the full threshold (tiny flushes are ~50x slower per row).
+ */
+export function partitionBudgetSql(partitions: number, threads = 8, rowBytes = 350, rows = Infinity): string {
+  const allowed = Math.floor(PARTITION_BUDGET_BYTES / Math.max(1, rowBytes));
+  const perPartition = rows <= allowed ? 50_000 : Math.max(512, Math.min(50_000, Math.floor(allowed / Math.max(1, partitions * threads))));
+  return `set partitioned_write_flush_threshold = ${perPartition}`;
+}
+
+const PARTITION_BUDGET_BYTES = 512 * 1024 * 1024;
+
+/**
+ * At most this many partitions are written by one statement. Wider writes with many threads and small flushes slowed
+ * down sharply with size (64 buckets: 22 s at 50M, 856 s at 100M); 16 keep each flush thousands of rows.
+ */
+export const MAX_PARTITIONS_PER_WRITE = 16;
+
+/**
+ * COPY ... PARTITION_BY (col) with memory that doesn't grow with the number of partitions: up to 16 partitions are
+ * written directly; more are first split into up to 16 groups of neighbouring values (col // per), and each group is
+ * split the same way in turn, until a write has 16 partitions or fewer. `col` is an integer expression column of
+ * `select` (kept in the output as the folder name, like PARTITION_BY), `n` the number of partitions expected (values
+ * 0 to n-1), `options` the COPY options (format, compression, filename pattern...), `rowBytes` about how big a row is
+ * in memory (index keys ~64, people ~350) and `rows` how many there are, when known. Calls `onPass(done, total)` as
+ * top-level groups finish.
+ */
+export async function partitionedCopy(
+  c: DuckDBConnection,
+  o: {
+    select: string;
+    col: string;
+    n: number;
+    out: string;
+    tmp: string;
+    options: string;
+    threads?: number;
+    rowBytes?: number;
+    rows?: number;
+    /** The first value of `col` (inner levels of the split). */
+    base?: number;
+    onPass?: (done: number, total: number) => void;
+    run?: (sql: string) => Promise<void>;
+  },
+): Promise<void> {
+  const run = o.run ?? ((sql: string) => c.run(sql).then(() => undefined));
+  mkdirSync(o.out, { recursive: true });
+  const base = o.base ?? 0;
+  if (o.n <= MAX_PARTITIONS_PER_WRITE) {
+    await c.run(partitionBudgetSql(o.n, o.threads, o.rowBytes, o.rows));
+    await run(`copy (${o.select}) to ${lit(o.out)} (${o.options}, partition_by (${o.col}), overwrite_or_ignore true)`);
+    return;
+  }
+  // Up to 16 groups of `per` neighbouring values.
+  const per = Math.ceil(o.n / MAX_PARTITIONS_PER_WRITE);
+  const { rmSync: rm, readdirSync: ls } = await import("node:fs");
+  rm(o.tmp, { recursive: true, force: true });
+  await c.run(partitionBudgetSql(MAX_PARTITIONS_PER_WRITE, o.threads, o.rowBytes, o.rows));
+  await run(`copy (select *, ((${o.col}) - ${base}) // ${per} as pgroup from (${o.select})) to ${lit(o.tmp)} (format parquet, compression zstd, row_group_size 100000, partition_by (pgroup))`);
+  const groups = ls(o.tmp).filter((d) => d.startsWith("pgroup="));
+  for (let i = 0; i < groups.length; i++) {
+    const g = Number(groups[i]!.slice("pgroup=".length));
+    const files = lit(`${o.tmp}/${groups[i]}/*.parquet`);
+    // The group's own row count (from the file footers) lets a small group keep the full flush threshold.
+    const [cnt] = await rows<{ n: number }>(c, `select coalesce(sum(num_rows), 0)::bigint as n from parquet_file_metadata(${files})`);
+    // Values base+g*per .. base+g*per+per-1 (the column keeps its value), split again if there are more than 16.
+    await partitionedCopy(c, {
+      ...o,
+      select: `select * from read_parquet(${files}, hive_partitioning = false)`,
+      n: per,
+      base: base + g * per,
+      tmp: `${o.tmp}-${g}`,
+      rows: cnt?.n,
+      onPass: undefined,
+      run: undefined,
+    });
+    rm(`${o.tmp}/${groups[i]}`, { recursive: true, force: true });
+    o.onPass?.(i + 1, groups.length);
+  }
+  rm(o.tmp, { recursive: true, force: true });
+}
+
+/** "2GB", "512MB", "1.5GiB" as bytes (0 when unreadable). */
+export function parseBytes(v: string): number {
+  const m = /^\s*([\d.]+)\s*([kmgt]?)i?b?\s*$/i.exec(v);
+  if (!m) return 0;
+  return Number(m[1]) * 1024 ** "_kmgt".indexOf((m[2] || "_").toLowerCase());
 }
 
 /** A SQL string literal. */

@@ -279,6 +279,15 @@
 }
 
 html { background: var(--shell); }
+
+/* climbOS for Mac has no title bar: the window buttons sit over the sidebar's top
+   left, so the sidebar starts below them, and a collapsed sidebar (too narrow for
+   them) moves the page panel down instead. Blank shell space drags the window
+   (data-tauri-drag-region). */
+@media (min-width: 768px) {
+  :root[data-titlebar="overlay"] [data-app-sidebar] { padding-top: 44px; }
+  :root[data-titlebar="overlay"] body:has([data-app-sidebar][data-compact]) [data-app-main] { padding-top: 40px; }
+}
 body {
   background: var(--shell);
   color: var(--fg);

@@ -3,12 +3,14 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Card } from "@/components/ui";
 import { createClient, currentUser } from "@/lib/supabase/server";
+import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { SettingsHeader, SettingsSkeleton, Tag } from "../section";
 import { Avatar } from "@/components/avatar";
 import { personName } from "@/lib/user-settings";
 import { mustRows } from "@/lib/must";
 import { AddPersonForm, TeamRowMenu } from "./team-ui";
+import { LocalTeam } from "./local-team";
 import { ROLE_LABEL, type TeamRole } from "./roles";
 
 export const metadata: Metadata = { title: "Team" };
@@ -25,7 +27,8 @@ const ROLE_TONE = { owner: "good", admin: "info", member: "neutral" } as const;
 
 /** What each role can do, in the owner's words (decision 2026-11-30). */
 const ROLES: { role: TeamRole; can: string }[] = [
-  { role: "owner", can: "Everything, including handing ownership to someone else. There is one Owner." },
+  // The Mac app can't hand ownership over yet (its sign-in service doesn't support it).
+  { role: "owner", can: CLIMBOS_LOCAL ? "Everything. There is one Owner." : "Everything, including handing ownership to someone else. There is one Owner." },
   {
     role: "admin",
     can: "Everything else: approves what goes out or spends money, adds and removes people, creates workspaces, and uses Admin (directory, Macs, keys, settings). Can't change the Owner.",
@@ -46,10 +49,38 @@ type TeamRow = {
   suspended_at: string | null;
 };
 
+function RolesCard({ manages }: { manages: boolean | null }) {
+  return (
+    <Card className="flex h-fit flex-col gap-3 p-4">
+      <h2 className="text-section-title">What each role can do</h2>
+      <dl className="flex flex-col gap-3">
+        {ROLES.map((r) => (
+          <div key={r.role} className="flex flex-col gap-1">
+            <dt>
+              <Tag tone={ROLE_TONE[r.role]}>{ROLE_LABEL[r.role]}</Tag>
+            </dt>
+            <dd className="text-meta text-fg-2">{r.can}</dd>
+          </div>
+        ))}
+      </dl>
+      {manages === false ? <p className="text-meta text-fg-2">Ask an Owner or Admin to add people or change roles.</p> : null}
+    </Card>
+  );
+}
+
 async function TeamContent({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
+  if (CLIMBOS_LOCAL) {
+    // The Mac app: the team is whoever climbOS's Google sign-in service lets in (local-team.tsx).
+    return (
+      <>
+        <SettingsHeader title="Team" subtitle="People sign in with the Google account you invite. One role each." />
+        <LocalTeam aside={<RolesCard manages={null} />} />
+      </>
+    );
+  }
   const supabase = await createClient();
   const [team_, me] = await Promise.all([supabase.rpc("team_list"), currentUser()]);
   const rows = mustRows(team_, "the team") as TeamRow[];
@@ -101,20 +132,7 @@ async function TeamContent({ params }: { params: Promise<{ slug: string }> }) {
         </Card>
         <div className="flex flex-col gap-4">
           {manages ? <AddPersonForm /> : null}
-          <Card className="flex h-fit flex-col gap-3 p-4">
-            <h2 className="text-section-title">What each role can do</h2>
-            <dl className="flex flex-col gap-3">
-              {ROLES.map((r) => (
-                <div key={r.role} className="flex flex-col gap-1">
-                  <dt>
-                    <Tag tone={ROLE_TONE[r.role]}>{ROLE_LABEL[r.role]}</Tag>
-                  </dt>
-                  <dd className="text-meta text-fg-2">{r.can}</dd>
-                </div>
-              ))}
-            </dl>
-            {!manages ? <p className="text-meta text-fg-2">Ask an Owner or Admin to add people or change roles.</p> : null}
-          </Card>
+          <RolesCard manages={manages} />
         </div>
       </div>
     </>

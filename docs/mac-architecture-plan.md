@@ -55,12 +55,16 @@ Each stage ships as a normal update (patch or big update per the version rules) 
   - Size: 525.0 → 515.8 MB (playwright-core −13.6 MB; the shell grows 4.9 → 9.6 MB with the plugins).
   - Windows notes: the page reader's request blocking needs WebView2's `WebResourceRequested` (noted in the module); everything else is cross-platform Tauri API or plain Rust.
 
-### 2. Directory and imports in Rust
-- DuckDB through `duckdb-rs`, with the current Parquet layout, search table, facets and clean-up rules. The TypeScript rules in `packages/leads/src/clean/` keep running in TypeScript over batches, or get mirrored in Rust if profiling says so.
-- CSV, Excel, JSON, Parquet and database-dump imports read in Rust with progress events.
+### 2. Directory, imports and clean-up in Rust
+- DuckDB through `duckdb-rs`, with the current Parquet layout, search table and facets.
+- **Imports in Rust:** CSV, Excel, JSON, Parquet and database dumps are parsed in Rust (streaming, with progress events), several times faster than JavaScript and with less memory.
+- **Clean-up rules in Rust:** the rules in `packages/leads/src/clean/` (names, titles, seniority and department, emails, nicknames) run as a Rust module over batches, or as DuckDB SQL where that is simpler. The TypeScript rules stay as the reference and the tests check both agree.
+- **Incremental rebuild:** only the blocks whose rows changed are re-merged, never all 300M. This is the biggest win for memory and time.
+- **Search index on disk (Tantivy, a Rust Lucene-style engine):** keyword and name search read index files from disk, so memory stays small at any size. DuckDB keeps filters, counts and facets.
+- **Smaller memory caps:** about 512 MB for everyday searching, with the larger cap only during imports and rebuilds; anything beyond spills to disk.
 - The memory and rebuild work from the 300M study (`mac/dir-model`) carries over, since it's the same DuckDB engine and SQL.
 - Remove `@duckdb/node-api` and the DuckDB child process.
-- **Done when:** all directory and data tests pass against the Rust module; 50M search and rebuild are no slower than 1.0.00; memory is lower.
+- **Done when:** all directory and data tests pass against the Rust module; at 50M, search is no slower than 1.0.00, an incremental rebuild after a small import takes seconds, and peak memory stays under about 2 GB.
 
 ### 3. Database and sync in the window
 - PGlite runs in the window, with data on disk, the same migrations and the same files.
@@ -86,6 +90,20 @@ Each stage ships as a normal update (patch or big update per the version rules) 
 - The same update feed through Tauri's updater, and the data folder under `%APPDATA%`.
 - **Done when:** a Windows PC signs in with Google, joins the team and syncs with a Mac.
 
+## Languages (owner, 2026-12-01)
+
+- **No Python in the app.** It would add a runtime of 100 MB or more and more signing and packaging on both platforms.
+  - Intent and signals are network work and stay in TypeScript.
+  - Analysis is DuckDB SQL.
+  - Forecasting stays in `packages/forecast`.
+  - Machine learning (lead scoring, classifying titles or industries, embeddings for look-alike companies) runs as ONNX models through ONNX Runtime in Rust: models can be trained in Python outside the app, but only the model file ships.
+  - A Python-only library is ported (with credit) or runs as an optional cloud job.
+- **Rust only where the work is CPU-heavy:** imports, the clean-up rules over hundreds of millions of rows, the directory, and mDNS. Network-bound work (enrichment, intent, outreach, AI) and the interface stay TypeScript; Rust wouldn't make them faster.
+
+## Pace (owner, 2026-12-01)
+
+As fast as possible. Stages 2 and 3 are built in parallel, each in its own branch, and stage 4 splits by area across several builders once stage 3's data layer exists. Each stage still ships only after its tests and a click-through, as a normal update.
+
 ## What stays the same
 
 - The interface: same pages, same components, same rules.
@@ -102,6 +120,10 @@ Each stage ships as a normal update (patch or big update per the version rules) 
 | The hidden-window page reader misses sites that Chrome handled | Compare on the enrichment test sites before removing Playwright |
 | Background jobs only run while the app is open | Already true of the Mac app; the cloud standby device (Cloudflare Containers, owner's OK needed) covers scheduled sends |
 | Moving from Sparkle to Tauri's updater | One transition release signed with both; tested on a second Mac before publishing |
+
+## Open: encryption on disk (owner, 2026-12-01, revisit later)
+
+Imported contacts, the workspace database, backups and exports are stored unencrypted by climbOS today (sync traffic is encrypted). Don't rely on FileVault: climbOS ships for Windows too. When revisited, the likely shape is app-level encryption with a per-device key in the OS credential store (macOS Keychain, Windows Credential Manager): DuckDB's AES-256 for the directory and its spill files (fits stage 2), the same key for import files, backups and exports, and a decision for PGlite in stage 3. Nothing is planned until the owner reopens it.
 
 ## After the plan: dependencies
 

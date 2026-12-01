@@ -6,7 +6,7 @@ import { DevicesPanel } from "./devices-panel";
 
 export const metadata: Metadata = { title: "Devices" };
 
-/** The team's Macs (Mac app only): who's online, which Mac sends, and pairing a new one. */
+/** The team's Macs (Mac app only): who's online, which Mac sends, and cloud sending. Teammates join through Settings › Team. */
 export default function DevicesPage() {
   if (!CLIMBOS_LOCAL) notFound();
   return (

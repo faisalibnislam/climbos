@@ -5,33 +5,21 @@ import { Button, Pill } from "@/components/ui";
 import { DOT, describeCloud, type SyncInfo } from "@/components/local/sync-indicator";
 
 // Admin › Devices in the Mac app: the climbOS cloud relay's status, the
-// team's Macs, which one sends scheduled work, and pairing a new Mac with a
-// one-time code (docs/Plan.md 10.8).
+// team's Macs, which one sends scheduled work, and the cloud sending device's
+// bundle (docs/Plan.md 10.8). People don't pair Macs any more: an Owner or
+// Admin invites them in Settings › Team and they sign in with Google, which
+// brings their Mac into the team.
 
 type Device = { device_id: string; name: string; is_sender: boolean; added_at: string; last_seen: string | null; online: boolean };
 type Devices = { canManage: boolean; thisDevice: string | null; devices: Device[] };
 
-function useCountdown(until: number | null): string | null {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!until) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [until]);
-  if (!until) return null;
-  const s = Math.max(0, Math.round((until - now) / 1000));
-  return s === 0 ? "expired" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
-
 export function DevicesPanel() {
   const [data, setData] = useState<Devices | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [code, setCode] = useState<{ code: string; expiresAt: number } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [cloudBundle, setCloudBundle] = useState<string | null>(null);
   // The cloud relay's status from the same engine call as the sidebar's sync indicator, and when it was read.
   const [relay, setRelay] = useState<{ cloud: SyncInfo["cloud"]; at: number } | null>(null);
-  const left = useCountdown(code?.expiresAt ?? null);
 
   const load = useCallback(async () => {
     const [r, s] = await Promise.all([fetch("/__climbos/devices", { cache: "no-store" }), fetch("/__climbos/sync", { cache: "no-store" }).catch(() => null)]);
@@ -110,28 +98,8 @@ export function DevicesPanel() {
       </div>
 
       <div className="rounded-card border border-line p-4">
-        <p className="text-section-title text-fg">Add a Mac</p>
-        <p className="mt-0.5 text-meta text-fg-2">Install climbOS on the new Mac, choose Join my team, and enter this code. Both Macs must be on the same network. The code works once, for 10 minutes.</p>
-        {code && left !== "expired" ? (
-          <div className="mt-3 flex items-baseline gap-3">
-            <span className="font-mono text-figure tracking-widest text-fg">{code.code}</span>
-            <span className="text-meta text-fg-2">Expires in {left}</span>
-          </div>
-        ) : null}
-        <div className="mt-3">
-          <Button
-            size="sm"
-            disabled={!data.canManage}
-            pending={busy === "code"}
-            onClick={async () => {
-              const out = (await post("/__climbos/devices/pair-code", {}, "code")) as { code: string; expiresAt: number } | null;
-              if (out) setCode(out);
-            }}
-          >
-            {code ? "New code" : "Show pairing code"}
-          </Button>
-          {!data.canManage && <p className="mt-2 text-meta text-fg-2">Only owners and admins can add a Mac.</p>}
-        </div>
+        <p className="text-section-title text-fg">Add a teammate&apos;s Mac</p>
+        <p className="mt-0.5 text-meta text-fg-2">Teammates join by being invited in Settings › Team and signing in to climbOS with Google. Their Mac shows up here.</p>
       </div>
       {data.canManage && (
         <div className="rounded-card border border-line p-4">
