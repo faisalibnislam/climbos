@@ -310,3 +310,18 @@ describe("accept, edit, dismiss", () => {
     expect(alreadyInProfile(p, { field: "pains", value: ["downtime"] })).toBe(false);
   });
 });
+
+describe("Directory default filters", () => {
+  it("start from who buys, with the exclusions as not-filters", async () => {
+    const { directoryBuyersQuery } = await import("./targets");
+    const q = new URLSearchParams(directoryBuyersQuery(profileTargets({ profile: LOGISTICS })));
+    expect(q.getAll("title")).toEqual(["Operations Director"]);
+    expect(q.getAll("seniority")).toEqual(["director"]);
+    expect(q.getAll("dept")).toEqual(["operations"]);
+    expect(q.getAll("country")).toEqual(["Canada"]);
+    expect(q.getAll("industry_not")).toEqual(["Casinos"]);
+    expect(q.getAll("company_not")).toEqual(["Fixture Rival Ltd"]);
+    expect(q.getAll("industry").length).toBeGreaterThan(0);
+    expect(directoryBuyersQuery(profileTargets({ profile: {} }))).toBe("");
+  });
+});

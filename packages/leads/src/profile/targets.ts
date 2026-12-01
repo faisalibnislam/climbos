@@ -328,3 +328,21 @@ export function buyerRoleMatch(t: Pick<ProfileTargets, "roles" | "buyerTitles">,
   const hit = matchBuyerTitle(t.buyerTitles, title);
   return hit ? (t.roles.find((r) => r.title === hit) ?? null) : null;
 }
+
+/**
+ * Leads › Find › Directory's default filters from who buys (the people search's query string, see
+ * apps/web/src/lib/directory-search.ts): buyer titles, seniorities, departments, industries (standard names
+ * where known), countries, technologies, and the exclusions as "not" filters. Empty when the profile says nothing.
+ */
+export function directoryBuyersQuery(t: ProfileTargets): string {
+  const sp = new URLSearchParams();
+  for (const x of t.buyerTitles.slice(0, 8)) sp.append("title", x);
+  for (const x of t.find.seniorities) sp.append("seniority", x);
+  for (const x of t.find.departments) sp.append("dept", x);
+  for (const x of [...new Set(t.industries.map((i) => i.std ?? i.raw))].slice(0, 8)) sp.append("industry", x);
+  for (const x of t.countries.slice(0, 8)) sp.append("country", x);
+  for (const x of t.techUses.slice(0, 5)) sp.append("tech", x);
+  for (const x of t.exclusions.industries.map((i) => i.raw).slice(0, 8)) sp.append("industry_not", x);
+  for (const x of t.profile.exclusions.companies.slice(0, 8)) sp.append("company_not", x);
+  return sp.toString();
+}
