@@ -31,7 +31,7 @@ async function Shell({ children, sidebar }: { children: ReactNode; sidebar: Reac
   const layout = parseSidebar(jar.get(SIDEBAR_COOKIE)?.value);
   return (
     <div data-tauri-drag-region className="flex min-h-dvh min-w-0 flex-1 flex-col bg-shell md:flex-row">
-      <SidebarFrame initial={layout} brand={<BrandLink />} data={sidebar}>
+      <SidebarFrame initial={layout} brand={<BrandLink />} brandMark={<BrandLink mark />} data={sidebar}>
         <div className="w-full [grid-area:search] [[data-compact]_&]:w-auto">
           <SearchButton />
         </div>

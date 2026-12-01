@@ -118,15 +118,18 @@ const typing = (el: EventTarget | null) =>
 const FULL_GRID =
   "grid-cols-[minmax(0,1fr)_auto_auto] grid-rows-[auto_auto_auto_minmax(0,1fr)_auto] [grid-template-areas:'brand_bell_toggle'_'switch_switch_switch'_'search_search_search'_'nav_nav_nav'_'foot_foot_foot']";
 const COMPACT_GRID =
-  "grid-cols-1 grid-rows-[auto_auto_auto_auto_minmax(0,1fr)_auto] justify-items-center [grid-template-areas:'toggle'_'bell'_'switch'_'search'_'nav'_'foot']";
+  "grid-cols-1 grid-rows-[auto_auto_auto_auto_auto_minmax(0,1fr)_auto] justify-items-center [grid-template-areas:'brand'_'toggle'_'bell'_'switch'_'search'_'nav'_'foot']";
 
 export function SidebarFrame({
   brand,
+  brandMark,
   initial,
   data,
   children,
 }: {
   brand: ReactNode;
+  /** The logo mark shown instead of the logo when the sidebar is collapsed. */
+  brandMark?: ReactNode;
   /** From the cookie, so the first paint is already right. */
   initial: SidebarState;
   /** The workspace's own parts (switcher, bell, account menu, palette), streamed separately. */
@@ -265,7 +268,11 @@ export function SidebarFrame({
           open ? "translate-x-0 duration-(--dur-sheet)" : "-translate-x-full duration-(--dur-sheet-out)"
         } ${compact ? `${COMPACT_GRID} px-3 md:w-14 md:px-2` : `${FULL_GRID} px-3 md:w-56 xl:w-60`}`}
       >
-        {compact ? null : <div className="flex min-w-0 items-center self-center pl-1.5 [grid-area:brand]">{brand}</div>}
+        {compact ? (
+          brandMark ? <div className="flex items-center justify-center [grid-area:brand]">{brandMark}</div> : null
+        ) : (
+          <div className="flex min-w-0 items-center self-center pl-1.5 [grid-area:brand]">{brand}</div>
+        )}
         <div className="flex items-center self-center [grid-area:toggle]">
           {mobile ? (
             <button ref={closeButton} type="button" onClick={closeAndReturn} aria-label="Close menu" className={iconButton}>
