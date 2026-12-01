@@ -100,7 +100,20 @@ export type Cursor = { k1: string; k2?: string; at: string; id: string };
 /** The "Next page" cursor after a row: its sort keys, created_at and id. */
 export function encodeCursor(row: { k1: number | string; k2?: number | string | null; created_at: string; id: string }): string {
   const parts = [String(row.k1), row.k2 === undefined || row.k2 === null ? "" : String(row.k2), row.created_at, row.id];
-  return Buffer.from(parts.join("|"), "utf8").toString("base64url");
+  return toBase64Url(parts.join("|"));
+}
+
+// Web-standard base64url (no padding), so the cursor works in the server and in the desktop window alike.
+function toBase64Url(text: string): string {
+  let bin = "";
+  for (const b of new TextEncoder().encode(text)) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromBase64Url(raw: string): string {
+  const b64 = raw.replace(/-/g, "+").replace(/_/g, "/");
+  const bin = atob(b64 + "===".slice((b64.length + 3) % 4));
+  return new TextDecoder().decode(Uint8Array.from(bin, (ch) => ch.charCodeAt(0)));
 }
 
 /** The cursor from ?after=, or null when it's missing or not one of ours. */
@@ -108,7 +121,7 @@ export function decodeCursor(raw: string): Cursor | null {
   if (!raw || raw.length > 200) return null;
   let text: string;
   try {
-    text = Buffer.from(raw, "base64url").toString("utf8");
+    text = fromBase64Url(raw);
   } catch {
     return null;
   }

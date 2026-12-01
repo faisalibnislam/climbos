@@ -14,6 +14,7 @@ import { DropdownMenu, MenuItem, MenuSeparator } from "@/components/ui";
 import { Check, ChevronDown } from "@/components/ui/glyphs";
 import { Spinner } from "@/components/ui/spinner";
 import { buttonClass, inputClass, layerClass, popupClass } from "@/components/ui/styles";
+import { openDownload } from "./export/download";
 
 /** The params to keep when the search or the filters change, as [name, value] pairs. */
 type Keep = [string, string][];
@@ -153,7 +154,7 @@ export function LinkMenu({ label, items, align = "start", variant = "secondary",
             key={`${it.href}-${it.label}`}
             onClick={() => {
               if (!it.href) return;
-              if (it.download) window.location.assign(it.href);
+              if (it.download) openDownload(it.href);
               else router.push(it.href, { scroll: false });
             }}
             shortcut={it.hint}
