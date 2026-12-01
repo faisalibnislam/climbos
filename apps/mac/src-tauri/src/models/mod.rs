@@ -9,6 +9,7 @@
 //!   models.install          {url, sha256, size, dest}                       -> streams models.progress events
 //!   models.cancel           {dest}  /  models.remove {path}
 //!   models.knn              {vectors (base64 int8), dims, k, threads?}       -> {neighbours, scores (base64 u32/f32 LE), ms}
+//!   models.transcribe       {preprocessor, encoder, decoder, vocab, audio (base64 16 kHz PCM16 LE)} -> {text, ms, audioMs}
 //!
 //! The engine owns the manifest, the data folder and which model is used for
 //! what; this module only loads files it is pointed at and runs them. Loaded
@@ -18,6 +19,7 @@ pub mod download;
 mod embed;
 mod gliner;
 pub mod knn;
+pub mod speech;
 #[cfg(target_os = "macos")]
 mod llm;
 pub mod system;
@@ -67,7 +69,11 @@ static EMBEDDER: Mutex<Option<Slot<embed::Embedder>>> = Mutex::new(None);
 static GLINER: Mutex<Option<Slot<gliner::Gliner>>> = Mutex::new(None);
 #[cfg(target_os = "macos")]
 static LLM: Mutex<Option<Slot<llm::Llm>>> = Mutex::new(None);
+static SPEECH: Mutex<Option<Slot<speech::Parakeet>>> = Mutex::new(None);
 static REAPER: Once = Once::new();
+
+/// The speech model is let go sooner: it is used in short bursts (push to talk) and holds about a gigabyte.
+const SPEECH_IDLE: Duration = Duration::from_secs(90);
 
 /// Under memory pressure, models unused for this long are let go at once instead of after `IDLE`.
 const IDLE_UNDER_PRESSURE: Duration = Duration::from_secs(30);
@@ -125,6 +131,7 @@ fn reap(idle: Duration) {
     }
     drop_idle(&EMBEDDER, idle);
     drop_idle(&GLINER, idle);
+    drop_idle(&SPEECH, idle.min(SPEECH_IDLE));
     #[cfg(target_os = "macos")]
     drop_idle(&LLM, idle);
 }
@@ -231,7 +238,7 @@ fn loaded() -> Vec<Value> {
         let g = m.try_lock().ok()?;
         g.as_ref().map(|s| json!({ "kind": kind, "key": s.key, "idleSeconds": s.used.elapsed().as_secs() }))
     }
-    let mut v: Vec<Value> = [one("embed", &EMBEDDER), one("entities", &GLINER)].into_iter().flatten().collect();
+    let mut v: Vec<Value> = [one("embed", &EMBEDDER), one("entities", &GLINER), one("speech", &SPEECH)].into_iter().flatten().collect();
     #[cfg(target_os = "macos")]
     v.extend(one("llm", &LLM));
     v
@@ -260,6 +267,9 @@ fn unload(params: &Value) -> Value {
     if kind.is_none_or(|k| k == "entities") {
         *GLINER.lock().unwrap_or_else(|p| p.into_inner()) = None;
     }
+    if kind.is_none_or(|k| k == "speech") {
+        *SPEECH.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    }
     #[cfg(target_os = "macos")]
     if kind.is_none_or(|k| k == "llm") {
         *LLM.lock().unwrap_or_else(|p| p.into_inner()) = None;
@@ -286,6 +296,33 @@ fn install(params: &Value, emit: &dyn Fn(Value)) -> Result<Value, String> {
     }
     let dest = req.dest.display().to_string();
     download::install(&req, &|received, total| emit(json!({ "topic": "models.progress", "dest": dest, "received": received, "total": total })))
+}
+
+/// Longest clip transcribed at once: two minutes (the window stops recording there).
+const MAX_AUDIO_SECONDS: usize = 120;
+
+/// Speech to text on this Mac (the assistant's voice input). Partial transcripts while the person talks use the
+/// same call on the audio so far.
+fn transcribe(params: &Value) -> Result<Value, String> {
+    use base64::Engine as _;
+    let pre = path_param(params, "preprocessor")?;
+    let enc = path_param(params, "encoder")?;
+    let dec = path_param(params, "decoder")?;
+    let vocab = path_param(params, "vocab")?;
+    let raw = base64::engine::general_purpose::STANDARD
+        .decode(params.get("audio").and_then(Value::as_str).ok_or("Missing audio.")?)
+        .map_err(|_| "The audio isn't base64.".to_string())?;
+    if raw.len() % 2 != 0 {
+        return Err("The audio must be 16-bit samples.".into());
+    }
+    if raw.len() / 2 > MAX_AUDIO_SECONDS * speech::SAMPLE_RATE {
+        return Err("That recording is too long (two minutes at most).".into());
+    }
+    let samples = speech::pcm16_to_f32(&raw);
+    let started = Instant::now();
+    let want = Want { key: format!("{}|{}", enc.display(), dec.display()), label: "speech model", need: memory_needed("onnx", &[&pre, &enc, &dec]) };
+    let text = with_slot(&SPEECH, want, || speech::Parakeet::load(&pre, &enc, &dec, &vocab), |m| m.transcribe(&samples))?;
+    Ok(json!({ "text": text, "ms": started.elapsed().as_millis() as u64, "audioMs": (samples.len() * 1000 / speech::SAMPLE_RATE) as u64 }))
 }
 
 /// Each company's nearest companies for topic clusters (no model involved: int8 vectors in, neighbours out).
@@ -318,6 +355,7 @@ pub fn handle(command: &str, params: &Value, emit: &dyn Fn(Value)) -> Result<Val
         "models.generate_json" => generate_json(params),
         "models.status" => Ok(status()),
         "models.knn" => nearest_rows(params),
+        "models.transcribe" => transcribe(params),
         "models.unload" => Ok(unload(params)),
         "models.install" => install(params, emit),
         "models.cancel" => {
@@ -379,6 +417,35 @@ mod tests {
         assert!(handle("models.nope", &json!({}), &|_| {}).is_err());
     }
 
+    /// The PCM bytes of a WAV file's data chunk.
+    fn wav_data(bytes: &[u8]) -> &[u8] {
+        let mut i = 12;
+        while i + 8 <= bytes.len() {
+            let id = &bytes[i..i + 4];
+            let len = u32::from_le_bytes(bytes[i + 4..i + 8].try_into().unwrap()) as usize;
+            if id == b"data" {
+                return &bytes[i + 8..(i + 8 + len).min(bytes.len())];
+            }
+            i += 8 + len + (len & 1);
+        }
+        panic!("no data chunk");
+    }
+
+    /// The share of the expected words found, in order-insensitive bags (lowercase, no punctuation).
+    fn word_match(expected: &str, got: &str) -> f64 {
+        let words = |s: &str| s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_string).collect::<Vec<_>>();
+        let want = words(expected);
+        let mut have = words(got);
+        let mut hit = 0;
+        for w in &want {
+            if let Some(p) = have.iter().position(|h| h == w) {
+                have.remove(p);
+                hit += 1;
+            }
+        }
+        hit as f64 / want.len().max(1) as f64
+    }
+
     /// With the real models downloaded (CLIMBOS_TEST_MODELS=<folder with <name>/<sha>/files>), checks each runs.
     #[test]
     fn real_models_when_available() {
@@ -410,7 +477,35 @@ mod tests {
             let people = r["json"]["people"].as_array().unwrap();
             assert!(people.iter().any(|p| p["name"] == "Jane Roe"), "{r}");
         }
-        // As the app does on quit (lib.rs): with a model still loaded, the process aborts as it exits.
+        // The assistant's voice input: each sample WAV (16 kHz mono PCM16) in CLIMBOS_TEST_SPEECH_SAMPLES with its
+        // transcript in a .txt beside it; prints the first (cold) and second (warm) timings.
+        if let (Some(pre), Some(enc), Some(dec), Some(vocab), Some(dir)) = (
+            find("parakeet-tdt-v3", "preprocessor.onnx"),
+            find("parakeet-tdt-v3", "encoder.onnx"),
+            find("parakeet-tdt-v3", "decoder.onnx"),
+            find("parakeet-tdt-v3", "vocab.txt"),
+            std::env::var_os("CLIMBOS_TEST_SPEECH_SAMPLES").map(PathBuf::from),
+        ) {
+            use base64::Engine as _;
+            let mut wavs: Vec<PathBuf> = std::fs::read_dir(&dir).unwrap().flatten().map(|d| d.path()).filter(|p| p.extension().is_some_and(|e| e == "wav")).collect();
+            wavs.sort();
+            assert!(!wavs.is_empty(), "no samples in {}", dir.display());
+            for wav in wavs {
+                let bytes = std::fs::read(&wav).unwrap();
+                let data = wav_data(&bytes);
+                let expected = std::fs::read_to_string(wav.with_extension("txt")).unwrap();
+                let params = json!({ "preprocessor": pre, "encoder": enc, "decoder": dec, "vocab": vocab, "audio": base64::engine::general_purpose::STANDARD.encode(data) });
+                let cold = handle("models.transcribe", &params, &|_| {}).unwrap();
+                let warm = handle("models.transcribe", &params, &|_| {}).unwrap();
+                let text = warm["text"].as_str().unwrap();
+                let score = word_match(&expected, text);
+                println!("speech {}: audio {} ms, cold {} ms, warm {} ms, words matched {:.0}%: {text:?}", wav.file_name().unwrap().to_string_lossy(), warm["audioMs"], cold["ms"], warm["ms"], score * 100.0);
+                assert!(score >= 0.8, "{text:?} vs {expected:?}");
+            }
+            assert!(loaded().iter().any(|l| l["kind"] == "speech"), "the speech model stays loaded between calls");
+            unload(&json!({ "kind": "speech" }));
+            assert!(!loaded().iter().any(|l| l["kind"] == "speech"), "and is let go on unload");
+        }
         unload_all();
     }
 }
