@@ -314,7 +314,7 @@ export function diagnosticsReport(d: DiagnosticsInput): string {
     `Last synced: ${iso(s.lastSyncedAt)}`,
     `Paused: ${s.paused ? `until ${s.paused.until === null ? "resumed" : iso(s.paused.until)} (by ${s.paused.by})` : "no"}`,
     `Sends scheduled work: ${s.thisMac.isSender ? "yes" : "no"}; holds the sending lease: ${s.thisMac.sendingHere ? "yes" : "no"}`,
-    `Relay: ${s.relay.host}; reachable ${s.relay.reachable === null ? "unknown" : s.relay.reachable ? "yes" : "no"}; latency ${s.relay.latencyMs ?? "unknown"} ms; last ok ${iso(s.relay.lastOk)}`,
+    `Relay: ${s.relay.host}; reachable ${s.relay.reachable === null ? "unknown" : s.relay.reachable ? "yes" : "no"}; latency ${s.relay.latencyMs === null ? "unknown" : `${s.relay.latencyMs} ms`}; last ok ${iso(s.relay.lastOk)}`,
     `Local network: ${s.network.on ? "on" : "off"}; Macs nearby ${s.network.nearby}`,
     `Waiting to send: ${s.send.total} (${counts(s.send.byType)})`,
     `Receiving now: ${s.receive.inProgress} (${counts(s.receive.byType)})`,

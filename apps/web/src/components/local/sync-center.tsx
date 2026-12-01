@@ -184,7 +184,7 @@ export function SyncGlyph({ view, size = 16 }: { view: IconView; size?: number }
       </svg>
       {view.count ? (
         <span
-          className={`absolute -right-2 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full px-1 text-caption font-semibold tabular-nums text-surface ${view.tone === "bad" ? "bg-red" : view.tone === "quiet" ? "bg-fg-3" : "bg-amber"}`}
+          className={`absolute -right-2.5 -top-2 grid h-3.5 min-w-3.5 place-items-center rounded-full px-0.5 text-[10px] leading-none font-semibold tabular-nums text-surface ring-2 ring-shell ${view.tone === "bad" ? "bg-red" : view.tone === "quiet" ? "bg-fg-3" : "bg-amber"}`}
           data-count={view.count}
         >
           {view.count > 99 ? "99+" : view.count}
@@ -301,7 +301,8 @@ export function SyncPanel({ status: s, reload }: { status: SyncCenterStatus; rel
             label="climbOS cloud"
             value={s.relay.reachable === false ? "Can't connect" : s.relay.reachable ? `Connected${s.relay.latencyMs !== null ? ` · ${s.relay.latencyMs} ms` : ""}` : "Connecting"}
             tone={s.relay.reachable === false ? "warn" : undefined}
-            note={s.relay.reachable === false ? (s.relay.error ?? undefined) : undefined}
+            // The problem box above already says it.
+            note={s.relay.reachable === false && !s.problem ? (s.relay.error ?? undefined) : undefined}
           />
           <Row label="This network" value={!s.network.on ? "Off" : s.network.nearby ? `${s.network.nearby} ${s.network.nearby === 1 ? "Mac" : "Macs"} nearby` : "No teammates nearby"} />
           <Row label="Sends scheduled work" value={s.thisMac.sendingHere ? "This Mac" : (s.thisMac.leaseHolder ?? (s.thisMac.isSender ? "This Mac (waiting for the cloud)" : "Another Mac"))} />
@@ -423,8 +424,14 @@ function Row({ label, value, note, tone }: { label: string; value: string; note?
 }
 
 /** "Waiting to send" with one line per type; each line opens the records behind it. */
+/** Types shown before "Show all": the popup stays short when many kinds of record wait. */
+const FEW_TYPES = 4;
+
 function CountRows({ title, empty, byType, open, tone }: { title: string; empty?: string; byType: TypeCount[]; open: (t: TypeCount) => void; tone?: "bad" }) {
   const total = byType.reduce((n, t) => n + t.count, 0);
+  const [all, setAll] = useState(false);
+  const shown = all ? byType : byType.slice(0, FEW_TYPES);
+  const hidden = byType.length - shown.length;
   return (
     <div className="py-1">
       <div className="flex items-baseline justify-between gap-3 px-3 text-ui">
@@ -433,7 +440,7 @@ function CountRows({ title, empty, byType, open, tone }: { title: string; empty?
       </div>
       {byType.length ? (
         <ul className="mt-0.5 px-1.5">
-          {byType.map((t) => (
+          {shown.map((t) => (
             <li key={t.type}>
               <button
                 type="button"
@@ -449,6 +456,13 @@ function CountRows({ title, empty, byType, open, tone }: { title: string; empty?
               </button>
             </li>
           ))}
+          {hidden > 0 ? (
+            <li>
+              <button type="button" onClick={() => setAll(true)} className="flex h-7 w-full items-center rounded-chip px-1.5 text-left text-meta text-fg-2 hover:bg-hover hover:text-fg focus-visible:bg-hover focus-visible:outline-none">
+                Show {hidden} more {hidden === 1 ? "kind" : "kinds"}
+              </button>
+            </li>
+          ) : null}
         </ul>
       ) : null}
     </div>
