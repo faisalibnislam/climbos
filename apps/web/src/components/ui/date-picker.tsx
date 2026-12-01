@@ -4,9 +4,9 @@ import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Popover } from "@base-ui/react/popover";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { formatDate, parseISODate, parseTime, timeSteps, toISODate } from "./dates";
-import { Calendar as CalendarGlyph, Clock } from "./glyphs";
 import { HiddenValue } from "./hidden-value";
 import { controlHeight, itemClass, layerClass, popupClass, triggerClass, triggerIconClass, type ControlSize } from "./styles";
+import { IconCalendar, IconClock } from "@/components/icons";
 
 // The calendar (react-day-picker) loads when a date picker first opens, so
 // pages with date fields don't ship it up front.
@@ -74,7 +74,7 @@ export function DatePicker({
       <Popover.Root open={open} onOpenChange={setOpen}>
         <Popover.Trigger ref={trigger} id={id} disabled={disabled} className={triggerClass(size)} data-ui-trigger="" {...aria}>
           <span className={`min-w-0 flex-1 truncate ${selected ? "tnum" : "text-fg-2"}`}>{selected ? formatDate(selected, locale) : placeholder}</span>
-          <CalendarGlyph className={triggerIconClass} />
+          <IconCalendar className={triggerIconClass} />
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Positioner className={layerClass} sideOffset={4} align="start" collisionPadding={8}>
@@ -217,7 +217,7 @@ export function TimePicker({
             }}
             className={`tnum h-full min-w-0 flex-1 rounded-control bg-transparent text-fg placeholder:text-fg-3 focus:outline-none ${size === "sm" ? "pl-2.5" : "pl-3"}`}
           />
-          <Clock className={`${triggerIconClass} mr-2.5`} />
+          <IconClock className={`${triggerIconClass} mr-2.5`} />
         </div>
         <Autocomplete.Portal>
           <Autocomplete.Positioner className={layerClass} sideOffset={4} align="start" collisionPadding={8}>

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useTransition } from "react";
 import { buttonClass } from "./ui/styles";
 import { Spinner } from "./ui/spinner";
+import { IconAlert } from "@/components/icons";
 
 /**
  * What an error boundary shows when a page fails to load (a timeout, the
@@ -33,10 +34,7 @@ export function ErrorView({
   return (
     <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-20 text-center">
       <div className="mb-1 grid size-10 place-items-center rounded-control border border-line bg-red-soft text-red" aria-hidden="true">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-          <path d="M8 4.5v4M8 11.2v.1" />
-          <circle cx="8" cy="8" r="6.25" />
-        </svg>
+        <IconAlert />
       </div>
       <h1 className="text-title">This page didn&apos;t load</h1>
       <p className="max-w-[48ch] text-body text-fg-2">Nothing is lost. climbOS couldn&apos;t reach your data just now. Try again in a moment.</p>

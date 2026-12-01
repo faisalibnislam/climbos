@@ -1,4 +1,5 @@
 import { Pill } from "@/components/ui";
+import { IconCheck } from "@/components/icons";
 
 /*
   An example approval card for the home page hero, drawn with the app's own
@@ -43,9 +44,7 @@ export function ApprovalHero() {
           <div className={`hero-done flex flex-wrap items-center justify-between gap-2`}>
             <span className="flex items-center gap-2 text-ui font-medium text-sage">
               <span className="grid size-5 place-items-center rounded-full bg-lime-soft">
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-                  <path className="hero-tick" d="M2.5 6.25 5 8.5l4.5-5" />
-                </svg>
+                <IconCheck className="hero-tick size-3" />
               </span>
               Sent to 14 people
             </span>

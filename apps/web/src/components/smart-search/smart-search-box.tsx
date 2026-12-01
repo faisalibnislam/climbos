@@ -10,9 +10,8 @@
 import { Popover } from "@base-ui/react/popover";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { chipText, FIELD_LABEL, type Ambiguity, type Chip, type Choice } from "@climbos/leads/search";
-import { IconSearch } from "@/components/icons";
+import { IconSearch, IconX } from "@/components/icons";
 import { Checkbox } from "@/components/ui/choices";
-import { Close } from "@/components/ui/glyphs";
 import { NumberInput } from "@/components/ui/number-input";
 import { Spinner } from "@/components/ui/spinner";
 import { buttonClass, inputClass, layerClass, popupClass } from "@/components/ui/styles";
@@ -157,7 +156,7 @@ function ChipTag({ chip, onRemove, onEdit }: { chip: Chip; onRemove: () => void;
         aria-label={`Remove ${text}`}
         className="grid size-5 shrink-0 place-items-center rounded-tiny text-current opacity-70 outline-none hover:bg-hover hover:opacity-100 focus-visible:ring-2 focus-visible:ring-sage"
       >
-        <Close className="size-3" />
+        <IconX className="size-3" />
       </button>
     </span>
   );

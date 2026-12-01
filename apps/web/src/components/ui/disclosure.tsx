@@ -2,7 +2,7 @@
 
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { ReactNode } from "react";
-import { ChevronRight } from "./glyphs";
+import { IconChevronRight } from "@/components/icons";
 
 /**
  * Show/hide a section (replaces <details>). The panel stays in the page while
@@ -38,7 +38,7 @@ export function Disclosure({
         className={`flex w-full cursor-pointer select-none items-center gap-1.5 rounded-chip text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-sage ${summaryClassName}`}
       >
         {chevron ? (
-          <ChevronRight className="size-3.5 shrink-0 text-fg-3 transition-transform duration-150 ease-[var(--ease)] group-data-[open]/disclosure:rotate-90" />
+          <IconChevronRight className="size-3.5 shrink-0 text-fg-3 transition-transform duration-150 ease-[var(--ease)] group-data-[open]/disclosure:rotate-90" />
         ) : null}
         {summary}
       </Collapsible.Trigger>

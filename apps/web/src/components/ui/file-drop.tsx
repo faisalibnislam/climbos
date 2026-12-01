@@ -1,8 +1,8 @@
 "use client";
 
 import { useId, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { Close, FileGlyph, Upload } from "./glyphs";
 import { buttonClass } from "./styles";
+import { IconFile, IconUpload, IconX } from "@/components/icons";
 
 /** "image/*,.csv" → a check for one file's type. */
 export function acceptsFile(file: { name: string; type: string }, accept?: string) {
@@ -135,16 +135,16 @@ export function FileDrop({
       >
         {files.length ? (
           <div className={`flex min-w-0 items-center gap-2 ${compact ? "flex-1" : "max-w-full"}`}>
-            <FileGlyph className="shrink-0 text-fg-3" />
+            <IconFile className="shrink-0 text-fg-3" />
             <span className="min-w-0 truncate font-medium text-fg">{files.length === 1 ? files[0]!.name : `${files.length} files`}</span>
             <span className="shrink-0 text-xs text-fg-2 tnum">{formatBytes(files.reduce((s, f) => s + f.size, 0))}</span>
             <button type="button" onClick={clear} aria-label="Remove file" className="grid size-6 shrink-0 place-items-center rounded-chip text-fg-3 hover:bg-hover hover:text-fg">
-              <Close className="size-3.5" />
+              <IconX className="size-3.5" />
             </button>
           </div>
         ) : (
           <>
-            {compact ? <Upload className="shrink-0 text-fg-3" /> : <Upload className="size-5 text-fg-3" />}
+            {compact ? <IconUpload className="shrink-0 text-fg-3" /> : <IconUpload className="size-5 text-fg-3" />}
             <span className={`text-fg-2 ${compact ? "min-w-0 flex-1 truncate text-left" : ""}`}>{label}</span>
           </>
         )}

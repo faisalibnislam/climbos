@@ -4,8 +4,8 @@ import { useState } from "react";
 import { AutoText, useAutosave, AutoFieldFrame } from "@/components/autosave";
 import { Banner, Button, DropdownMenu, EmptyState, MenuItem, MenuSeparator, PageBody, Pill, Section, Select, inputClass, toast, useConfirm } from "@/components/ui";
 import { PendingProgress } from "@/components/progress";
-import { IconDatabase } from "../../icons";
 import { bytes, dataRpc, day, duration, Loading, LoadError, num, RunningJobs, useData, useDataJobs, useStart, when, type DataRole } from "../data-ui";
+import { IconDatabase } from "@/components/icons";
 
 // Admin › Data › Imports: one row per dataset with its file, fingerprint,
 // counts and versions; re-import (only what changed), re-clean, rejects,

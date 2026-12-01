@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { Check } from "./glyphs";
 import { toast } from "./toast";
+import { IconCheck, IconCopy } from "@/components/icons";
 
 /*
   A value with a one-click copy button beside it. The button shows on hover
@@ -41,13 +41,6 @@ export async function copyText(text: string): Promise<boolean> {
     return false;
   }
 }
-
-const CopyGlyph = () => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-3.5">
-    <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
-    <path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5" />
-  </svg>
-);
 
 export function CopyValue({
   value,
@@ -96,7 +89,7 @@ export function CopyValue({
             copied ? "text-sage opacity-100" : "text-fg-3 opacity-0 group-hover/copy:opacity-100 [@media(hover:none)]:opacity-100"
           }`}
         >
-          {copied ? <Check className="size-3.5" /> : <CopyGlyph />}
+          {copied ? <IconCheck className="size-3.5" /> : <IconCopy className="size-3.5" />}
         </button>
         {copied ? (
           <span aria-hidden="true" className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 -translate-x-1/2 whitespace-nowrap rounded-chip bg-fg px-1.5 py-0.5 text-meta text-shell shadow-md">

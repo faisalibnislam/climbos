@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { DayPicker, type Matcher } from "react-day-picker";
 import { addMonths, startOfMonth, todayIn } from "./dates";
-import { ChevronDown, ChevronLeft, ChevronRight } from "./glyphs";
+import { IconChevronDown, IconChevronLeft, IconChevronRight } from "@/components/icons";
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat("en-GB", { month: "long" }).format(new Date(2026, i, 1)).slice(0, 3));
 const quietButton =
@@ -57,7 +57,7 @@ export function Calendar({
           onClick={() => setView((v) => (v === "days" ? "months" : "days"))}
         >
           {view === "days" ? title : month.getFullYear()}
-          <ChevronDown className={`size-3.5 text-fg-3 transition-transform duration-150 ${view === "months" ? "rotate-180" : ""}`} />
+          <IconChevronDown className={`size-3.5 text-fg-3 transition-transform duration-150 ${view === "months" ? "rotate-180" : ""}`} />
         </button>
         <div className="flex items-center">
           <button
@@ -67,7 +67,7 @@ export function Calendar({
             disabled={view === "days" ? !canPrev : !!min && month.getFullYear() <= min.getFullYear()}
             onClick={() => setMonth((m) => addMonths(m, view === "days" ? -1 : -12))}
           >
-            <ChevronLeft />
+            <IconChevronLeft />
           </button>
           <button
             type="button"
@@ -76,7 +76,7 @@ export function Calendar({
             disabled={view === "days" ? !canNext : !!max && month.getFullYear() >= max.getFullYear()}
             onClick={() => setMonth((m) => addMonths(m, view === "days" ? 1 : 12))}
           >
-            <ChevronRight />
+            <IconChevronRight />
           </button>
         </div>
       </div>

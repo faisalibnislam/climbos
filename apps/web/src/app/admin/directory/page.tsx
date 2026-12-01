@@ -6,7 +6,6 @@ import { deleteDataset, eraseDirectoryPerson, saveDirectorySettings, startDirect
 import { ActionForm } from "../action-form";
 import { isOwner } from "../gate";
 import { day, num, when } from "../format";
-import { IconDatabase } from "../icons";
 import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 import { cleanupSummary } from "@climbos/leads/clean";
 import { AutoRefresh } from "./auto-refresh";
@@ -16,6 +15,7 @@ import { AI_CLEAN_STAGES, AiCleanup } from "./ai-cleanup";
 import { UploadDataset } from "./upload-dataset";
 import { PdlDataset } from "./pdl-dataset";
 import { COMPANY_IMPORT_STAGES } from "./company-stages";
+import { IconDatabase } from "@/components/icons";
 
 export const metadata: Metadata = { title: "Directory" };
 

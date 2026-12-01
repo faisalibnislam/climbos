@@ -10,9 +10,8 @@ import { useAssistantSelection } from "@/lib/assistant/use-selection";
 import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
 import { useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
 import { Banner, Button, DropdownMenu, EmptyState, MenuItem, MenuLink, MenuSeparator, toast, useConfirm } from "@/components/ui";
-import { ChevronDown } from "@/components/ui/glyphs";
 import { buttonClass } from "@/components/ui/styles";
-import { IconSearch } from "@/components/icons";
+import { IconChevronDown, IconSearch } from "@/components/icons";
 import {
   ADD_BATCH,
   ADD_MATCHING_LIMIT,
@@ -355,7 +354,7 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
       side="top"
       trigger={
         <button type="button" className={buttonClass("secondary", "sm")} disabled={busyAdding}>
-          Add to list <ChevronDown className="size-4 text-fg-3" />
+          Add to list <IconChevronDown className="size-4 text-fg-3" />
         </button>
       }
     >
@@ -423,7 +422,7 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
               align="end"
               trigger={
                 <button type="button" className={buttonClass("secondary", "sm")} aria-label={`Sort: ${sortLabel}`}>
-                  Sort: {sortLabel} <ChevronDown className="size-4 text-fg-3" />
+                  Sort: {sortLabel} <IconChevronDown className="size-4 text-fg-3" />
                 </button>
               }
             >

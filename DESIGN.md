@@ -386,6 +386,17 @@ Tailwind's `rounded-sm/md/lg/xl/2xl+` map to 6/8/10/12/12 so old classes cannot 
 
 Component code lives in `apps/web/src/components/ui.tsx` plus `components/ui/*` (from `feat/ui-controls`). Every page uses these. A page that hand-rolls one of them is a defect.
 
+### Icons
+- **One set: Font Awesome 7 Sharp Regular** (family `sharp`, style `regular`, weight 400), from the owner's Font Awesome Pro+ licence. No other icon set, no hand-drawn icon SVGs and no emoji as icons. Every icon is a component from `apps/web/src/components/icons.tsx` (`IconHome`, `IconChevronDown`, ...); pages never inline an icon `<svg>`.
+- **Licence:** Font Awesome Pro, licensed to the owner. Embedding it in the climbOS app and on climbos.app is allowed. The icon paths live only in this private repository: never publish the pack, `icons.tsx` or the paths anywhere public (a public repo, a gist, a package, a public CDN). If the repository ever goes public again, the icons have to come out first.
+- **Not icons**, so they stay hand-drawn: the climbOS logo (`climbos-logo*.svg`, `logo.tsx`), chart marks, sparklines, effect bars, progress rings, the `Spinner`, landing-page template thumbnails, and a brand's own mark where it stands for that brand (the multicolour Google "G" on Sign in with Google).
+- **No brand icons** (FA Brands or otherwise) except to represent that brand itself, such as a "Connect Google" row.
+- **Sizes:** 16px is the default box (nav, `md` and `lg` buttons, icon-only buttons and table row actions, inputs, banners, menu items, the 40px empty-state tile). 14px (`size-3.5`) in dense places: `sm` buttons with a label, stat tile labels, inline status, copy buttons, the inline field error. 12px (`size-3`) only for the switcher's up-down chevrons. 20px for the assistant launcher. Size with a `size-*` class or `width`/`height`; never scale an icon with font size. Each glyph keeps its own aspect ratio, centred in a square box, and icons never shrink in a flex row, so an icon-only button stays centred.
+- **Optical size:** FA glyphs fill the whole em. Where that reads heavy next to 13px text (chevrons), the mapping draws the glyph at 75% inside the same box (`"scale": 0.75`), so call sites keep one size token.
+- **Colour:** always `currentColor`, set by the parent's text colour. `fg-3` for decorative icons (leading icons in fields, empty-state tiles, dropdown chevrons), `fg-2` for ghost buttons and inactive nav, `fg` when active or on hover, and a tone (`leaf`, `amber`, `red`, `blue`) only for status. On lime, `lime-ink`.
+- **Accessibility:** icons are `aria-hidden`. An icon-only button has an `aria-label` and a `Tooltip` with the same words (no `title=`).
+- **Adding an icon:** find the FA name by meaning in the pack's `metadata/icon-families.json` (its `search.terms` and `label`), check it has a `sharp` `regular` glyph, add `"IconName": "fa-name"` to `apps/web/scripts/fa-icons.map.json`, then run `pnpm --filter @climbos/web icons "<path to fontawesome-pro-plus_v7.3.0_desktop.zip or its metadata/icon-families.json>"` (or set `FA_METADATA`). It rewrites `icons.tsx`; commit both files. The pack is read as data only, and builds never need it. `apps/web/src/components/icons.test.tsx` checks every icon in the map renders with a viewBox and `currentColor`.
+
 ### Buttons
 - **Character:** compact, solid, quick to respond.
 - **Sizes:** `sm` 28px, `md` 32px (default in the app), `lg` 40px (public site, onboarding, sign-in, empty-state CTAs on first-run pages). Padding is 10px (sm), 12px (md) or 16px (lg). Icon-only buttons are square with the same height. Text is `ui` at weight 500.
@@ -634,3 +645,4 @@ Replace the current global `0ms` kill with an intentional reduction. Under `pref
 | Pill | `rounded-full` | `chip` radius (already on `feat/ui-controls`) |
 | Button `dark` variant | Used in places | Retired, use secondary |
 | Mobile panel | Inset with 20px radius | Full-bleed below 640px |
+| Icons | 1.5px outline icons drawn by hand in five files | Font Awesome 7 Sharp Regular through one generated `icons.tsx` (see Icons) |

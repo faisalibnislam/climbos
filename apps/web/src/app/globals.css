@@ -406,14 +406,14 @@ h1, h2, h3 { text-wrap: balance; font-weight: 600; letter-spacing: -0.01em; }
 .hero-press { animation: hero-press 160ms var(--ease-out-quint) 1900ms both; }
 .hero-actions { animation: hero-leave 160ms var(--ease) 2150ms both; }
 .hero-done { animation: hero-arrive 260ms var(--ease-out-quint) 2250ms both; }
-.hero-tick { stroke-dasharray: 16; animation: hero-draw 220ms var(--ease-out-quint) 2420ms both; }
+.hero-tick { animation: hero-draw 220ms var(--ease-out-quint) 2420ms both; }
 .hero-next { animation: hero-arrive 260ms var(--ease-out-quint) 2600ms both; }
 
 @keyframes hero-enter { from { opacity: 0; transform: translateY(8px); } }
 @keyframes hero-press { 50% { transform: scale(0.97); } }
 @keyframes hero-leave { to { opacity: 0; visibility: hidden; } }
 @keyframes hero-arrive { from { opacity: 0; transform: translateY(4px); } }
-@keyframes hero-draw { from { stroke-dashoffset: 16; } to { stroke-dashoffset: 0; } }
+@keyframes hero-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 
 @media (prefers-reduced-motion: reduce) {
   .hero-card, .hero-done, .hero-next { animation: hero-fade 120ms var(--ease) both; }

@@ -5,7 +5,7 @@ import { currentUser } from "@/lib/supabase/server";
 import { adminRole, canClaimAdmin } from "@/lib/admin";
 import { claimFirstAdmin } from "@/app/admin-actions";
 import { ActionForm } from "./action-form";
-import { IconLock } from "./icons";
+import { IconLock } from "@/components/icons";
 
 /** Shows children only to the team's Owner and Admins; Members and everyone else see the no-access page. */
 export async function AdminGate({ children }: { children: ReactNode }) {

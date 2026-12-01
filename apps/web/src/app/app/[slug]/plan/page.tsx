@@ -3,8 +3,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Banner, buttonClass, DetailsList, Disclosure, EmptyState, PageBody, Pill, Section } from "@/components/ui";
-import { ChevronRight } from "@/components/ui/glyphs";
-import { IconArrowRight, IconCheck, IconSpark, IconX } from "@/components/icons";
+import { IconArrowRight, IconCheck, IconChevronRight, IconSpark, IconX } from "@/components/icons";
 import type { HowToOutput, PlanExplainOutput } from "@/app/ai-actions";
 import { setPlanItemStatus } from "@/app/audit-actions";
 import { aiStatus, latestRun, latestRunsByTarget, type LatestRun } from "@/lib/ai";
@@ -166,7 +165,7 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
                                   <PlanStatusTag />
                                 </div>
                               </div>
-                              <ChevronRight className="mt-0.5 size-3.5 shrink-0 text-fg-3 transition-transform duration-150 group-data-[open]/disclosure:rotate-90" />
+                              <IconChevronRight className="mt-0.5 size-3.5 shrink-0 text-fg-3 transition-transform duration-150 group-data-[open]/disclosure:rotate-90" />
                             </>
                           }
                         >
