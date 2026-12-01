@@ -601,7 +601,10 @@ async function handleRpc(tx: Tx, schema: SchemaCache, req: RestRequest, name: st
   const rowsSql = new Sql();
   rowsSql.params = [...sql.params];
   const nodes: SelectNode[] = fn.returnsRow ? pq.select : [{ kind: "col", path: "v", alias: "v" }];
-  const built = buildRows(rowsSql, { ...schema, columns: new Map(schema.columns) }, `__fn_${name}`, nodes, pq, "", { source });
+  // A function returning a table's rows (`setof public.contacts`) embeds that table's relations, as PostgREST does.
+  const rowTable = fn.returnType.replace(/^public\./, "").replace(/^"(.*)"$/, "$1");
+  const table = fn.returnsRow && schema.columns.has(rowTable) ? rowTable : `__fn_${name}`;
+  const built = buildRows(rowsSql, { ...schema, columns: new Map(schema.columns) }, table, nodes, pq, "", { source });
   const rows = (await runRows(tx, built.sql, rowsSql.params)) as unknown[];
   return finish(req, fn.returnsRow ? rows : rows.map((r) => (r as { v: unknown }).v), null);
 }

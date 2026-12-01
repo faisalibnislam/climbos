@@ -68,33 +68,19 @@ export async function buildLeadsCsv(supabase: SupabaseClient, ws: { id: string }
       companies: { name: string; domain: string | null } | null;
     };
     const COLUMNS = "id, full_name, email, email_status, phone, role, seniority, linkedin_url, consent, consent_source, company_id, created_at";
-    const readPeople = (embed: boolean) =>
+    const readPeople = () =>
       selectAll<Person>(
         (from, to) =>
           supabase
             .rpc("contacts_not_suppressed", { ws: ws.id })
             // id is selected so the pages can be ordered by it (a function's rows can only be ordered by selected columns).
-            .select(embed ? `${COLUMNS}, companies(name, domain)` : COLUMNS)
+            .select(`${COLUMNS}, companies(name, domain)`)
             .order("created_at")
             .order("id")
             .range(from, to) as unknown as PromiseLike<{ data: Person[] | null; error: { message: string } | null }>,
         { max: MAX_ROWS },
       );
-    // The Mac app's local database server can't embed a table in a function's rows yet: there the
-    // companies are read once and joined here instead (same file).
-    const withCompanies = readPeople(true).catch(async (e: unknown) => {
-      if (!(e instanceof Error) || !/relationship/i.test(e.message)) throw e;
-      const [people, companies] = await Promise.all([
-        readPeople(false),
-        selectAll<{ id: string; name: string; domain: string | null }>(
-          (from, to) => supabase.from("companies").select("id, name, domain").eq("workspace_id", ws.id).order("id").range(from, to),
-          { max: MAX_ROWS },
-        ),
-      ]);
-      const byId = new Map(companies.map((c) => [c.id, { name: c.name, domain: c.domain }]));
-      return people.map((p) => ({ ...p, companies: p.company_id ? (byId.get(p.company_id) ?? null) : null }));
-    });
-    const [sup, people] = await Promise.all([suppressions, withCompanies]);
+    const [sup, people] = await Promise.all([suppressions, readPeople()]);
     const isBlocked = blockedBy(sup);
     const rows = people.filter((p) => !isBlocked(p.email, p.companies?.domain ?? null));
     csv = toCsv(

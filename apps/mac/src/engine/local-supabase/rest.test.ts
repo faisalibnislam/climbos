@@ -112,6 +112,14 @@ describe("local PostgREST against the real migrations", () => {
     await call(req("DELETE", "companies", { query: "name=like.Quoted*" }));
   });
 
+  it("embeds a table's relations in a function's rows (contacts_not_suppressed() with companies)", async () => {
+    const r = await call(req("POST", "rpc/contacts_not_suppressed", { query: "select=full_name,companies(name,domain)&order=full_name.asc", body: { ws: workspaceId } }));
+    expect(r.body).toEqual([
+      { full_name: "Ana Diaz", companies: { name: "Acme Dental", domain: "acme.example" } },
+      { full_name: "Ben Ito", companies: { name: "Acme Dental", domain: "acme.example" } },
+    ]);
+  });
+
   it("updates and deletes with filters and returns rows", async () => {
     const up = await call(req("PATCH", "contacts", { query: "email=eq.ben@acme.example&select=full_name,role", body: { role: "Owner" }, headers: { prefer: "return=representation" } }));
     expect(up.body).toEqual([{ full_name: "Ben Ito", role: "Owner" }]);
