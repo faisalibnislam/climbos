@@ -78,7 +78,8 @@ function problemOf(v: Editable): string | null {
   if (!v.name.trim()) return "Give the website a name.";
   if (!v.domains.trim()) return "Add at least one domain, like example.com.";
   if (v.retention < 30 || v.retention > 365) return "Keep website visits for 30 to 365 days.";
-  if (v.policy_url.trim() && !/^https:\/\/\S+$/.test(v.policy_url.trim())) return "The privacy policy link must start with https://.";
+  // As the relay keeps it (apps/relay/src/site.ts): no spaces, quotes or angle brackets.
+  if (v.policy_url.trim() && !/^https:\/\/[^\s"'<>]{1,490}$/.test(v.policy_url.trim())) return "The privacy policy link must start with https:// and can't contain spaces, quotes or angle brackets.";
   if (v.rules.some((r) => r.prefix.trim() && !/^\/?[A-Za-z0-9._~/%-]{0,199}$/.test(r.prefix.trim()))) return "Page rules are paths like /plans.";
   return null;
 }

@@ -234,6 +234,19 @@ describe("ingestion", () => {
   });
 });
 
+describe("privacy policy link (1.1.02)", () => {
+  it("is refused when the relay would drop it (quotes, angle brackets), kept when it would keep it", async () => {
+    const savePolicy = (policy: string) =>
+      asUser(admin, "select public.save_workspace_site($1, $2, 'Fixture site', array['fixture-site.test'], 'banner', false, '[]'::jsonb, false, 90, null, $3)", [ws, siteId, policy]);
+    for (const bad of ['https://fixture-site.test/privacy"onload="x', "https://fixture-site.test/<script>", "https://fixture-site.test/it's"]) {
+      await expect(savePolicy(bad)).rejects.toThrow(/can't contain spaces, quotes or angle brackets/);
+    }
+    await savePolicy("https://fixture-site.test/privacy?lang=en#top");
+    expect(await one("select policy_url from public.workspace_sites where id = $1", [siteId])).toEqual({ policy_url: "https://fixture-site.test/privacy?lang=en#top" });
+    await svc("update public.workspace_sites set policy_url = null where id = $1", [siteId]);
+  });
+});
+
 describe("daily limit on people added from forms (1.1.02)", () => {
   it("only the Owner and Admins set it, within 1 to 1,000, with an audit entry", async () => {
     await expect(asUser(member, "select public.set_site_form_cap($1, 10)", [siteId])).rejects.toThrow(/Only the Owner and Admins/);
