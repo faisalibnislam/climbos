@@ -14,6 +14,8 @@ import { buildWorker } from "../../../worker/src/setup";
 import { reacherVerify } from "@climbos/leads";
 import { openLocalData, type LocalData } from "./data";
 import { openLocalDirectory, type LocalDirectory } from "./directory";
+import { useShell } from "./directory/host";
+import { makeRustOvertureQuery } from "./directory/overture";
 import { flushErrorTracking, reportError, reportProblem, startErrorTracking, webServerEnv } from "./error-tracking";
 import { HelperRegistry } from "./helpers";
 import { LocalAuth } from "./local-supabase/auth";
@@ -58,6 +60,8 @@ HelperRegistry.stopLeftovers(HELPER_PIDS);
 const helpers = new HelperRegistry(HELPER_PIDS);
 
 const shell = createShellClient((line) => process.stdout.write(line), process.env.CLIMBOS_SHELL === "tauri");
+// The Directory's DuckDB, readers and search index are the shell's (directory/host.ts, stage 2), in window mode too.
+useShell(shell);
 process.stdout.on("error", () => shell.close("The app has closed."));
 
 let launch: LaunchProgress = { step: "starting", detail: "Starting climbOS" };
@@ -257,7 +261,9 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
   const config = readConfig(env);
   const log = createLog({ level: config.logLevel, write: (line) => process.stderr.write(`[jobs] ${line}\n`) });
   const render = shell.available ? makeShellRenderer(shell, { onError: (error) => log.warn("page reader unavailable", { error }) }) : null;
-  const worker = buildWorker(config, workerDatabase(), log, { render, ...(directory ? { directoryDomain: (name: string) => directory!.model.companyDomain(name) } : {}) });
+  // Overture runs on the Rust DuckDB (no @duckdb/node-api in the Mac app).
+  const overtureQuery = config.overture.enabled ? makeRustOvertureQuery({ memoryLimit: `${config.overture.memoryLimitMb}MB`, threads: config.overture.threads }) : null;
+  const worker = buildWorker(config, workerDatabase(), log, { render, overtureQuery, ...(directory ? { directoryDomain: (name: string) => directory!.model.companyDomain(name) } : {}) });
   closeWorker = worker.close;
   const tasks = worker.taskList as Record<string, (payload: unknown, helpers: unknown) => Promise<unknown>>;
   if (directory) Object.assign(tasks, directory.tasks);

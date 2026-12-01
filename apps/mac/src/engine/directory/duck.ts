@@ -1,60 +1,130 @@
 import { cpus, totalmem } from "node:os";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { fork, type ChildProcess } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { DuckDBInstance, type DuckDBConnection, type DuckDBValue } from "@duckdb/node-api";
+import { randomBytes } from "node:crypto";
+import { dirHost, type DirHost } from "./host";
 
-// DuckDB for the Directory (docs/Plan.md 10.7, 10.14, 10.17): one in-process
-// instance with a memory cap and a spill folder, so a 30 GB import or a scan
-// of 300M rows never needs the data in memory. PGlite keeps the directory's
-// metadata (datasets, jobs, reveals); the people live in Parquet files.
+// DuckDB for the Directory (docs/Plan.md 10.7, 10.14, 10.17; docs/mac-architecture-plan.md stage 2): a DuckDB
+// instance with a memory cap and a spill folder, so a 30 GB import or a scan of 300M rows never needs the data in
+// memory. PGlite keeps the directory's metadata (datasets, jobs, reveals); the people live in Parquet files.
+//
+// DuckDB runs in Rust (src-tauri/directory, duckdb-rs): inside the app's shell, or in climbos-dirhost when the engine
+// runs without the app (host.ts). The engine sends SQL with `duck.*` requests; connections here are proxies that
+// keep the API the engine used with @duckdb/node-api (run, runAndReadAll, appenders, progress, interrupt).
+
+/** A parameter for $1, $2... */
+export type DuckDBValue = string | number | boolean | null;
+
+/** A column's type as DuckDB's C API describes it (typeId, plus entries for structs and the value type of lists). */
+export type DuckDBType = { typeId: number; entryNames?: string[]; entryTypes?: DuckDBType[]; valueType?: DuckDBType; keyType?: DuckDBType };
+
+/** DuckDB's type ids (duckdb.h duckdb_type) for the ones the engine looks at. */
+export const DuckDBTypeId = { BOOLEAN: 1, BIGINT: 5, DOUBLE: 11, VARCHAR: 17, BLOB: 18, LIST: 24, STRUCT: 25, MAP: 26, UNION: 28, ARRAY: 33 } as const;
+
+export type DuckDBResult = {
+  /** Rows as objects; integers past 2^53 as text, dates as ISO text (what rows() made of node-api's values). */
+  getRowObjectsJS(): Record<string, unknown>[];
+  columnNames(): string[];
+  columnTypes(): DuckDBType[];
+  getColumnsJS(): unknown[][];
+};
+
+export type DuckDBAppender = {
+  appendNull(): void;
+  appendBoolean(v: boolean): void;
+  appendInteger(v: number): void;
+  appendDouble(v: number): void;
+  appendVarchar(v: string): void;
+  appendBigInt(v: bigint | number): void;
+  endRow(): void;
+  /** Sends the rows; the connection's next statement waits for them. */
+  closeSync(): void;
+  flushSync(): void;
+};
+
+export type DuckDBConnection = {
+  /** The connection's name in the Rust host (for dir.* commands that work on the engine's own connection). */
+  readonly id: string;
+  /** The database it belongs to (dir.* commands that open their own connection take it). */
+  readonly db: string;
+  run(sql: string, params?: DuckDBValue[]): Promise<void>;
+  runAndReadAll(sql: string, params?: DuckDBValue[]): Promise<DuckDBResult>;
+  createAppender(table: string): Promise<DuckDBAppender>;
+  /** DuckDB's estimate for the running statement, refreshed in the background (a read returns the last one). */
+  readonly progress: { percentage: number; rows_processed: bigint; total_rows_to_process: bigint };
+  interrupt(): void;
+  closeSync(): void;
+};
 
 export type Duck = {
-  /** The in-process instance (absent when DuckDB runs in its own process). */
-  instance?: DuckDBInstance;
+  /** The database's name in the Rust host (dir.* commands that open their own connection take it). */
+  readonly id: string;
+  /** The Rust host this database lives in. */
+  readonly host: DirHost;
   /** A new connection (one per concurrent query: imports and searches each use their own). */
   connect(): Promise<DuckDBConnection>;
   close(): void;
+  /** The cap for imports, rebuilds and other heavy jobs (heavy()). */
   memoryLimit: string;
+  /** The everyday cap for searches and small changes. */
+  readonly everydayLimit: string;
+  /** Changes the search cap (applied at once unless a heavy job is running). */
+  setEverydayLimit(limit: string): Promise<void>;
   threads: number;
   /** Runs `sql` now and again whenever DuckDB restarts (macros), replacing what was defined under `key`. */
   define(key: string, sql: string): Promise<void>;
-  /** After a heavy job: restarts DuckDB's process once no connection is open, giving its memory back. No-op in process. */
+  /** Runs a heavy job with the larger memory cap; the everyday cap comes back when the last heavy job ends. */
+  heavy<T>(fn: () => Promise<T>): Promise<T>;
+  /** After a heavy job: closes the database once no connection is open, giving its memory back; it reopens on use. */
   recycle(): void;
   /**
-   * Between steps of a long job: when no connection is open and DuckDB's process holds more than its cap plus 1 GB
-   * (macOS keeps freed pages in the process), stops it so the next connection starts a fresh one. Also runs on its
-   * own whenever the last connection closes. No-op in process.
+   * Between steps of a long job: when no connection is open and DuckDB's process holds more than the heavy cap plus
+   * 1 GB (macOS keeps freed pages in the process), closes the database so the next connection starts a fresh one.
+   * Also runs whenever the last connection closes.
    */
   relieve(): Promise<void>;
-  /** Memory used by DuckDB's own process (0 in process). */
+  /** Memory used by the process DuckDB runs in (macOS physical footprint). */
   rss(): Promise<number>;
-  /** DuckDB's own process id (null in process or before it starts). */
+  /** That process's id (the app's shell or climbos-dirhost; null before it starts). */
   pid(): number | null;
 };
 
 /**
- * About an eighth of this computer's memory, between 1 and 8 GB: 2 GB on a
- * 16 GB Mac. DuckDB's process peaks at about its cap plus 1.5 GB (Parquet
- * buffers per thread aren't counted), so with the engine's ~2 GB the whole
- * app stays under 6 GB there (Plan 10.14, 10.17).
+ * The heavy cap: about an eighth of this computer's memory, between 1 and 8 GB (2 GB on a 16 GB Mac). Only imports,
+ * rebuilds, deletes and enrichment runs get it (Duck.heavy); searches run within EVERYDAY_LIMIT and spill to disk.
  */
 export function defaultMemoryLimit(total = totalmem()): string {
   const gb = Math.min(8, Math.max(1, Math.floor((total / 1024 ** 3) * 0.125)));
   return `${gb}GB`;
 }
 
-export async function openDuck(opts: { tempDir: string; memoryLimit?: string; threads?: number; child?: boolean }): Promise<Duck> {
+/** Everyday searches and small changes (docs/mac-architecture-plan.md stage 2: about 512 MB). */
+export const EVERYDAY_LIMIT = "512MB";
+
+/**
+ * The search cap for a directory of this many people: 512 MB, and 1 GB from 20M people, where a keyword search's
+ * parallel queries (page, total, facets) ran out of memory at 512 MB (50M people). Never above the heavy cap.
+ */
+export function everydayLimitFor(people: number, heavy: string): string {
+  const want = people >= 20_000_000 ? "1GB" : EVERYDAY_LIMIT;
+  return parseBytes(want) > parseBytes(heavy) ? heavy : want;
+}
+
+type Progress = { percentage: number; rows_processed: number; total_rows_to_process: number } | null;
+type ReadResult = { names: string[]; types: DuckDBType[]; rows: unknown[][] };
+
+export async function openDuck(opts: { tempDir: string; memoryLimit?: string; everydayLimit?: string; threads?: number; host?: DirHost }): Promise<Duck> {
   mkdirSync(opts.tempDir, { recursive: true });
+  const host = opts.host ?? dirHost();
   const memoryLimit = opts.memoryLimit || defaultMemoryLimit();
+  // Never above the heavy cap (tests run with small caps).
+  let everydayLimit = opts.everydayLimit || (parseBytes(memoryLimit) < parseBytes(EVERYDAY_LIMIT) ? memoryLimit : EVERYDAY_LIMIT);
   // Leave a core or two for the interface and the rest of the engine.
   // At most 8: each thread keeps its own Parquet read and write buffers, which DuckDB's memory cap doesn't count.
   const threads = opts.threads ?? Math.min(8, Math.max(1, cpus().length - 2));
+  const id = `d${randomBytes(6).toString("hex")}`;
   const config = {
-    memory_limit: memoryLimit,
     threads: String(threads),
-    temp_directory: opts.tempDir,
     // A partitioned write (people by country and block, search rows by country, merge batches) keeps up to this many
     // rows per thread and partition before writing them out; the default (524,288) grows with the data, outside the cap.
     partitioned_write_flush_threshold: "50000",
@@ -62,133 +132,81 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; th
     autoinstall_known_extensions: "false",
     autoload_known_extensions: "true",
   };
-  // DuckDB's own process gets a spill folder of its own each time it starts (an old one finishing must not remove
-  // the new one's spill files).
-  if (opts.child) return openChildDuck(config, memoryLimit, threads);
-  const instance = await DuckDBInstance.create(":memory:", config);
-  const setup = await instance.connect();
-  await setup.run(MACROS);
-  setup.closeSync();
-  return {
-    instance,
-    connect: () => instance.connect(),
-    close: () => instance.closeSync(),
-    memoryLimit,
-    threads,
-    define: async (_key, sql) => {
-      const c = await instance.connect();
-      try {
-        await c.run(sql);
-      } finally {
-        c.closeSync();
-      }
-    },
-    recycle: () => {},
-    relieve: async () => {},
-    rss: async () => 0,
-    pid: () => null,
-  };
-}
-
-type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
-
-/**
- * DuckDB in its own process (duck-child.mjs): connections are proxies that
- * send SQL over IPC. Started on first use; after recycle() it stops once no
- * connection is open and starts again with the next one, replaying define()d
- * setup (macros live in the instance).
- */
-async function openChildDuck(config: Record<string, string>, memoryLimit: string, threads: number): Promise<Duck> {
-  const script = fileURLToPath(new URL("./duck-child.mjs", import.meta.url));
   const defs = new Map<string, string>([["macros", MACROS]]);
-  let proc: ChildProcess | null = null;
-  let starting: Promise<ChildProcess> | null = null;
+  let isOpen = false;
+  let opening: Promise<void> | null = null;
+  let generation = 0;
   let seq = 0;
   let open = 0;
+  let heavyJobs = 0;
   let recycleWanted = false;
-  // Calls waiting for an answer, per process (an old process stopping fails only its own calls).
-  const waiting = new WeakMap<ChildProcess, Map<number, Pending>>();
+  let spill = "";
+  const cap = () => (heavyJobs > 0 ? memoryLimit : everydayLimit);
+  const call = <T = unknown>(op: string, params: Record<string, unknown> = {}) => host.request<T>(`duck.${op}`, { db: id, ...params });
 
-  const call = (p: ChildProcess, msg: Record<string, unknown>): Promise<unknown> =>
-    new Promise((resolve, reject) => {
-      const id = ++seq;
-      const pending = waiting.get(p)!;
-      pending.set(id, { resolve, reject });
-      p.send({ ...msg, id }, (err) => {
-        if (err) {
-          pending.delete(id);
-          reject(err);
-        }
-      });
-    });
-
-  const start = (): Promise<ChildProcess> => {
-    if (proc) return Promise.resolve(proc);
-    if (starting) return starting;
-    starting = (async () => {
-      const p = fork(script, [], { serialization: "advanced", stdio: ["ignore", "inherit", "inherit", "ipc"] });
-      const pending = new Map<number, Pending>();
-      waiting.set(p, pending);
-      p.on("message", (m: { id: number; ok: boolean; value: unknown }) => {
-        const w = pending.get(m.id);
-        if (!w) return;
-        pending.delete(m.id);
-        if (m.ok) w.resolve(m.value);
-        else w.reject(new Error(String(m.value)));
-      });
-      p.on("exit", () => {
-        if (proc === p) proc = null;
-        for (const [id, w] of pending) {
-          pending.delete(id);
-          w.reject(new Error("DuckDB's process stopped."));
-        }
-      });
-      const spill = join(config.temp_directory!, `p${p.pid}`);
+  const start = (): Promise<void> => {
+    if (isOpen) return Promise.resolve();
+    if (opening) return opening;
+    opening = (async () => {
+      // A spill folder of its own each time it opens (an old one finishing must not remove the new one's spill files).
+      spill = join(opts.tempDir, `p${++generation}-${process.pid}`);
       mkdirSync(spill, { recursive: true });
-      p.once("exit", () => rmSync(spill, { recursive: true, force: true }));
-      await call(p, { op: "open", config: { ...config, temp_directory: spill } });
-      const c = `setup-${++seq}`;
-      await call(p, { op: "connect", conn: c });
-      for (const sql of defs.values()) await call(p, { op: "run", conn: c, sql });
-      await call(p, { op: "close", conn: c });
-      proc = p;
-      return p;
+      await call("open", { config: { ...config, memory_limit: cap(), temp_directory: spill } });
+      const c = `${id}:setup-${++seq}`;
+      await call("connect", { conn: c });
+      try {
+        for (const sql of defs.values()) await call("run", { conn: c, sql });
+      } finally {
+        await call("close", { conn: c });
+      }
+      isOpen = true;
     })();
-    try {
-      return starting;
-    } finally {
-      void starting.finally(() => (starting = null));
-    }
+    return opening.finally(() => (opening = null));
   };
 
-  // Past this, an idle process is restarted (its footprint otherwise only grows from job to job).
+  const stop = () => {
+    if (!isOpen) return;
+    isOpen = false;
+    const dir = spill;
+    void call("exit")
+      .catch(() => {})
+      .finally(() => rmSync(dir, { recursive: true, force: true }));
+  };
+
+  // Past this, an idle database is closed (the process's footprint otherwise only grows from job to job).
   const relieveAt = parseBytes(memoryLimit) + 1024 ** 3;
   const relieve = async () => {
-    const p = proc;
-    if (!p || open > 0 || starting) return;
-    const rss = (await call(p, { op: "rss" }).catch(() => 0)) as number;
-    if (rss > relieveAt && proc === p && open === 0) {
+    if (!isOpen || open > 0 || opening) return;
+    const rss = await call<number>("rss").catch(() => 0);
+    if (rss > relieveAt && open === 0) {
       recycleWanted = true;
       maybeStop();
     }
   };
-
   const maybeStop = () => {
-    if (!recycleWanted || open > 0 || !proc) return;
+    if (!recycleWanted || open > 0 || !isOpen) return;
     recycleWanted = false;
-    const p = proc;
-    proc = null;
-    void call(p, { op: "exit" }).catch(() => {});
+    stop();
+  };
+
+  const setCap = async () => {
+    if (!isOpen) return;
+    const c = `${id}:cap-${++seq}`;
+    await call("connect", { conn: c });
+    try {
+      await call("run", { conn: c, sql: `set global memory_limit = ${lit(cap())}` });
+    } finally {
+      await call("close", { conn: c });
+    }
   };
 
   const connect = async (): Promise<DuckDBConnection> => {
-    // Counted from the start, so a recycle can't stop the process while this connection is being opened.
+    // Counted from the start, so a recycle can't close the database while this connection is being opened.
     open++;
-    let p: ChildProcess;
-    const conn = `c${++seq}`;
+    const conn = `${id}:c${++seq}`;
     try {
-      p = await start();
-      await call(p, { op: "connect", conn });
+      await start();
+      await call("connect", { conn });
     } catch (e) {
       open--;
       throw e;
@@ -202,21 +220,23 @@ async function openChildDuck(config: Record<string, string>, memoryLimit: string
       queue = next.catch(() => {});
       return next;
     };
-    const proxy = {
-      run: async (sql: string, params?: DuckDBValue[]) => {
-        await inTurn(() => call(p, { op: "run", conn, sql, params: params ?? null }));
+    const proxy: DuckDBConnection = {
+      id: conn,
+      db: id,
+      run: async (sql, params) => {
+        await inTurn(() => call("run", { conn, sql, params: params ?? null }));
       },
-      runAndReadAll: async (sql: string, params?: DuckDBValue[]) => {
-        const got = (await inTurn(() => call(p, { op: "read", conn, sql, params: params ?? null }))) as { rows: Record<string, unknown>[]; names: string[]; types: unknown[] };
+      runAndReadAll: async (sql, params) => {
+        const got = await inTurn(() => call<ReadResult>("read", { conn, sql, params: params ?? null }));
+        let objects: Record<string, unknown>[] | null = null;
         return {
-          getRowObjectsJS: () => got.rows,
+          getRowObjectsJS: () => (objects ??= got.rows.map((r) => Object.fromEntries(got.names.map((n, i) => [n, r[i]])))),
           columnNames: () => got.names,
           columnTypes: () => got.types,
-          getColumnsJS: () => got.names.map((n) => got.rows.map((r) => r[n])),
+          getColumnsJS: () => got.names.map((_, i) => got.rows.map((r) => r[i])),
         };
       },
-      /** Rows kept here with their cell types and sent in one go on closeSync (the next statement waits for them). */
-      createAppender: async (table: string) => {
+      createAppender: async (table) => {
         const cells: [kind: string, value: unknown][][] = [];
         let row: [string, unknown][] = [];
         const add = (kind: string) => (v?: unknown) => void row.push([kind, v ?? null]);
@@ -226,31 +246,30 @@ async function openChildDuck(config: Record<string, string>, memoryLimit: string
           appendInteger: add("integer"),
           appendDouble: add("double"),
           appendVarchar: add("varchar"),
-          appendBigInt: add("bigint"),
+          appendBigInt: (v) => void row.push(["bigint", typeof v === "bigint" ? v.toString() : v]),
           endRow: () => {
             cells.push(row);
             row = [];
           },
-          closeSync: () => void inTurn(() => call(p, { op: "append", conn, table, rows: cells })).catch(() => {}),
+          closeSync: () => void inTurn(() => call("append", { conn, table, rows: cells })).catch(() => {}),
           flushSync: () => {},
         };
       },
-      /** DuckDB's estimate, refreshed in the background (a read returns the last one). */
       get progress() {
-        void call(p, { op: "progress", conn })
-          .then((v) => {
-            const x = v as { percentage: number; rows_processed: number; total_rows_to_process: number } | null;
+        void call<Progress>("progress", { conn })
+          .then((x) => {
             if (x) progress = { percentage: x.percentage, rows_processed: BigInt(x.rows_processed), total_rows_to_process: BigInt(x.total_rows_to_process) };
           })
           .catch(() => {});
         return progress;
       },
-      interrupt: () => void call(p, { op: "interrupt", conn }).catch(() => {}),
+      interrupt: () => void call("interrupt", { conn }).catch(() => {}),
       closeSync: () => {
         if (closed) return;
         closed = true;
         open--;
-        void call(p, { op: "close", conn })
+        // After the statements already sent on it.
+        void inTurn(() => call("close", { conn }))
           .catch(() => {})
           .finally(() => {
             maybeStop();
@@ -258,22 +277,28 @@ async function openChildDuck(config: Record<string, string>, memoryLimit: string
           });
       },
     };
-    return proxy as unknown as DuckDBConnection;
+    return proxy;
   };
 
   await start();
   return {
+    id,
+    host,
     connect,
-    close: () => {
-      const p = proc;
-      proc = null;
-      if (p) void call(p, { op: "exit" }).catch(() => {});
-    },
+    close: () => stop(),
     memoryLimit,
+    get everydayLimit() {
+      return everydayLimit;
+    },
+    setEverydayLimit: async (limit) => {
+      if (limit === everydayLimit) return;
+      everydayLimit = limit;
+      if (heavyJobs === 0) await setCap().catch(() => {});
+    },
     threads,
     define: async (key, sql) => {
       defs.set(key, sql);
-      if (!proc) return;
+      if (!isOpen) return;
       const c = await connect();
       try {
         await c.run(sql);
@@ -281,13 +306,23 @@ async function openChildDuck(config: Record<string, string>, memoryLimit: string
         c.closeSync();
       }
     },
+    heavy: async (fn) => {
+      heavyJobs++;
+      if (heavyJobs === 1) await setCap().catch(() => {});
+      try {
+        return await fn();
+      } finally {
+        heavyJobs--;
+        if (heavyJobs === 0) await setCap().catch(() => {});
+      }
+    },
     recycle: () => {
       recycleWanted = true;
       maybeStop();
     },
     relieve,
-    rss: async () => (proc ? ((await call(proc, { op: "rss" }).catch(() => 0)) as number) : 0),
-    pid: () => proc?.pid ?? null,
+    rss: () => call<number>("rss").catch(() => 0),
+    pid: () => host.pid(),
   };
 }
 

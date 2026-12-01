@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { DuckDBConnection } from "@duckdb/node-api";
+import type { DuckDBConnection } from "./duck";
 import { guessDirectoryMapping, normaliseDirectoryRow } from "@climbos/leads/directory";
 import { CLEAN_RULES, cleanedMask, cleanedRules, isPersonalEmail } from "@climbos/leads/clean";
 import { lit, openDuck, rows, type Duck } from "./duck";
@@ -54,7 +54,7 @@ let duck: Duck;
 let c: DuckDBConnection;
 
 beforeAll(async () => {
-  duck = await openDuck({ tempDir: mkdtempSync(join(tmpdir(), "duck-")), threads: 2, memoryLimit: "1GB", child: process.env.DUCK_CHILD === "1" });
+  duck = await openDuck({ tempDir: mkdtempSync(join(tmpdir(), "duck-")), threads: 2, memoryLimit: "1GB" });
   c = await duck.connect();
   await prepareLookups(c, ["gmail.com", "yahoo.com"], []);
   const cols = HEADERS.map((_, i) => `c${i}`).join(", ");

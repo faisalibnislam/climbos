@@ -248,8 +248,9 @@ fn stop_engine(app: &AppHandle) {
     let Some(Running { mut child, mut stdin }) = running else {
         return;
     };
-    // Whatever it announced on the network goes with it.
+    // Whatever it announced on the network goes with it, and so does its Directory database (and its memory).
     mdns::reset();
+    climbos_directory::duck::host().exit_all();
     let pid = child.id();
     let _ = writeln!(stdin, "{{\"id\":0,\"method\":\"shutdown\"}}");
     let _ = stdin.flush();
@@ -312,12 +313,14 @@ fn pick_file(app: AppHandle, (id, title, exts): (String, String, Vec<String>)) {
     });
 }
 
-/// Writes one message to the engine's input, if it's running.
+/// Writes one message to the engine's input, if it's running. U+2028 and U+2029 go escaped: Node's readline ends a
+/// line at them too (Directory rows can hold them).
 fn send_to_engine(app: &AppHandle, message: &serde_json::Value) {
+    let line = message.to_string().replace('\u{2028}', "\\u2028").replace('\u{2029}', "\\u2029");
     let state = app.state::<Engine>();
     let mut guard = state.running.lock().unwrap();
     if let Some(running) = guard.as_mut() {
-        let _ = writeln!(running.stdin, "{message}");
+        let _ = writeln!(running.stdin, "{line}");
         let _ = running.stdin.flush();
     }
 }
@@ -353,6 +356,12 @@ fn handle_shell_request(app: AppHandle, (id, command, params): (String, String, 
             "mdns.browse" => mdns::browse(&app, &params, shell_event),
             "mdns.stop_browse" => mdns::stop_browse(&params),
             c if c.starts_with("models.") => models::handle(c, &params, &|event| shell_event(&app, event)),
+            // The Directory (stage 2): DuckDB, import readers, clean-up rules and the search index (directory/).
+            c if climbos_directory::handles(c) => {
+                let app = app.clone();
+                let emit: climbos_directory::Emit = std::sync::Arc::new(move |event| shell_event(&app, event));
+                climbos_directory::handle(c, &params, &emit)
+            }
             other => Err(format!("The app doesn't know {other:?}.")),
         };
         let params = match outcome {

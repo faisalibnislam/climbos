@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import type { DuckDBValue } from "@duckdb/node-api";
+import type { DuckDBValue } from "./duck";
 import type { LocalPg, Tx } from "../local-supabase/pg";
 import { RestError, type RpcCaller, type RpcOverride } from "../local-supabase/rest";
 import { checkReadQuery, ENGINE_LABEL, connectionLabel, listTables, validateConnection, type DbConnections } from "./databases";

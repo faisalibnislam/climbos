@@ -1,4 +1,4 @@
-import type { DuckDBConnection } from "@duckdb/node-api";
+import type { DuckDBConnection } from "./duck";
 import { nameVariants, NICKNAME_LINKS, ROLE_LOCALS } from "@climbos/leads/clean";
 import { lit } from "./duck";
 

@@ -70,7 +70,7 @@ beforeAll(async () => {
   await pg.db.exec(LOCAL_DIRECTORY_SQL);
   admin = (await pg.db.query<{ id: string }>("insert into auth.users (email, raw_user_meta_data) values ('owner@example.com', '{}') returning id")).rows[0]!.id;
   await pg.db.query("insert into public.platform_admins (user_id, role, added_by) values ($1, 'owner', $1)", [admin]);
-  duck = await openDuck({ tempDir: join(tmp, "duck-tmp"), threads: 2, memoryLimit: "1GB", child: process.env.DUCK_CHILD === "1" });
+  duck = await openDuck({ tempDir: join(tmp, "duck-tmp"), threads: 2, memoryLimit: "1GB" });
   store = new DirectoryStore(join(tmp, "directory"), duck);
   model = await DirectoryModel.open(store, pg.db);
   schema = await loadSchema(pg.db);
@@ -169,6 +169,28 @@ describe("climbos_directory_search", () => {
     // Keywords rank name matches first.
     const kw = await search({ keywords: "alpha", sort: { field: "relevance" } });
     expect(names(kw)).toEqual(["Amy Ash", "Ben Birch", "Cal Cedar"]);
+  });
+
+  it("finds keywords through the search index on disk with the same answers as scanning the words", async () => {
+    expect(model.search.textPath()).toBeTruthy();
+    const cases = ["alpha", "ben", "benjamin", "chief fin", "a", "eng", "sales austin", "nobody", "kitty", "ivy accountant", "o'neill", "x-ray"];
+    const run = async () => {
+      const out: Record<string, { total: number; names: string[]; facets: unknown }> = {};
+      for (const k of cases) {
+        const r = await search({ keywords: k, limit: 100, facets: ["country", "seniority"] });
+        out[k] = { total: r.total, names: names(r), facets: r.facets };
+      }
+      return out;
+    };
+    const withIndex = await run();
+    const saved = model.search.manifest.text;
+    model.search.manifest.text = null;
+    try {
+      expect(await run()).toEqual(withIndex);
+    } finally {
+      model.search.manifest.text = saved;
+    }
+    expect(withIndex.alpha!.names).toEqual(["Amy Ash", "Ben Birch", "Cal Cedar"]);
   });
 
   it("suggests values for the filter boxes", async () => {
@@ -280,9 +302,9 @@ describe("the Leads › Directory search UI's client against these RPCs", () => 
   });
 });
 
-describe("DuckDB in its own process", () => {
-  it("runs the same SQL through the child process, replays macros after a restart, and reports its memory", async () => {
-    const child = await openDuck({ tempDir: join(tmp, "child-tmp"), threads: 2, memoryLimit: "512MB", child: true });
+describe("DuckDB in Rust", () => {
+  it("runs the same SQL through the Rust host, replays macros after a recycle, and reports its memory", async () => {
+    const child = await openDuck({ tempDir: join(tmp, "child-tmp"), threads: 2, memoryLimit: "512MB" });
     try {
       const c = await child.connect();
       expect(await rows(c, "select norm_email('  Jane@ACME.com ') as e, 40::bigint + 2 as n")).toEqual([{ e: "jane@acme.com", n: 42 }]);

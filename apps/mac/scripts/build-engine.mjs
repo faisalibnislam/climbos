@@ -36,6 +36,8 @@ const options = {
     // Google sign-in and the team list (apps/auth, src/engine/account/): the Convex site URL (scripts/auth-config.mjs).
     __CLIMBOS_AUTH_URL__: JSON.stringify(authUrl()),
   },
+  // @duckdb/* only for the worker's own Overture path, which the Mac engine never takes (directory/overture.ts runs it
+  // on the Rust DuckDB instead): left out of the bundle and not shipped.
   external: ["@electric-sql/pglite", "@electric-sql/pglite/*", "@duckdb/*"],
   // The Mac app reads JavaScript-built pages with its own hidden window (src/engine/page-reader.ts), so the worker's
   // headless-Chrome path (apps/worker/src/browser-render.ts, servers only) never runs here: playwright-core is
@@ -67,21 +69,13 @@ function pkgDir(fromFile, name) {
 }
 
 function copyExternals() {
-  // DuckDB's own process (src/engine/directory/duck.ts) runs this file from beside the bundle.
-  cpSync(join("src", "engine", "directory", "duck-child.mjs"), join("dist-engine", "duck-child.mjs"));
+  // DuckDB runs in Rust (src-tauri/directory, answered by the app's shell): no DuckDB child process or
+  // @duckdb/node-api beside the bundle any more (docs/mac-architecture-plan.md stage 2).
   const here = join(process.cwd(), "package.json");
-  const worker = join(process.cwd(), "..", "worker", "package.json");
-  const duckApi = pkgDir(worker, "@duckdb/node-api");
-  const duckBindings = pkgDir(join(duckApi, "package.json"), "@duckdb/node-bindings");
-  const platform = `@duckdb/node-bindings-${process.platform}-${process.arch}`;
-  const copies = [
-    ["@electric-sql/pglite", pkgDir(here, "@electric-sql/pglite")],
-    ["@duckdb/node-api", duckApi],
-    ["@duckdb/node-bindings", duckBindings],
-    [platform, pkgDir(join(duckBindings, "package.json"), platform)],
-  ];
-  // Left over from builds before stage 1 (the page reader replaced it).
-  rmSync(join("dist-engine", "node_modules", "playwright-core"), { recursive: true, force: true });
+  const copies = [["@electric-sql/pglite", pkgDir(here, "@electric-sql/pglite")]];
+  // Left over from builds before stages 1 and 2 (the page reader and the Rust Directory replaced them).
+  for (const old of ["playwright-core", "@duckdb"]) rmSync(join("dist-engine", "node_modules", old), { recursive: true, force: true });
+  rmSync(join("dist-engine", "duck-child.mjs"), { force: true });
   for (const [name, src] of copies) {
     const dest = join("dist-engine", "node_modules", name);
     rmSync(dest, { recursive: true, force: true });
