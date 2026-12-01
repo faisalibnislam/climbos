@@ -102,9 +102,16 @@ export async function adjustCredits(_: FormState, fd: FormData): Promise<FormSta
 // Platform API keys (owners only; the database enforces it)
 // ---------------------------------------------------------------------------
 
-function sealKey(raw: string): { sealed: string; last4: string } | { error: string } {
-  if (raw.length < 8) return { error: "That key looks too short. Paste the whole key." };
-  if (/\s/.test(raw)) return { error: "Keys don't contain spaces. Check what you pasted." };
+/** Slots holding a phrase, not a token: the SEC contact is an app name and an email ("climbOS ops@example.com"). */
+const PHRASE_SLOTS = new Set(["sec_user_agent"]);
+
+function sealKey(raw: string, provider = ""): { sealed: string; last4: string } | { error: string } {
+  if (PHRASE_SLOTS.has(provider)) {
+    if (!/\S+@\S+\.\S+/.test(raw)) return { error: "Add your app name and a contact email, e.g. climbOS ops@example.com." };
+  } else {
+    if (raw.length < 8) return { error: "That key looks too short. Paste the whole key." };
+    if (/\s/.test(raw)) return { error: "Keys don't contain spaces. Check what you pasted." };
+  }
   try {
     return { sealed: seal(raw), last4: raw.slice(-4) };
   } catch {
@@ -117,7 +124,7 @@ export async function addSecret(_: FormState, fd: FormData): Promise<FormState> 
   if (!PROVIDERS.some((p) => p.value === provider)) return { error: "Choose a provider." };
   const label = text(fd, "label", 80);
   if (!label) return { error: "Give the key a label, such as Production." };
-  const s = sealKey(text(fd, "key", 1000));
+  const s = sealKey(text(fd, "key", 1000), provider);
   if ("error" in s) return s;
   return run("admin_add_secret", { provider_in: provider, label_in: label, ciphertext_in: s.sealed, last4_in: s.last4 }, "Key saved.");
 }
@@ -125,7 +132,7 @@ export async function addSecret(_: FormState, fd: FormData): Promise<FormState> 
 export async function rotateSecret(_: FormState, fd: FormData): Promise<FormState> {
   const sid = id(fd);
   if (!sid) return { error: "Key not found." };
-  const s = sealKey(text(fd, "key", 1000));
+  const s = sealKey(text(fd, "key", 1000), text(fd, "provider", 40));
   if ("error" in s) return s;
   return run("admin_rotate_secret", { secret_id: sid, ciphertext_in: s.sealed, last4_in: s.last4 }, "Key replaced.");
 }
