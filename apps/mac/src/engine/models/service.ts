@@ -188,6 +188,13 @@ export class LocalModelsService {
     };
   }
 
+  /** The download running now, for the sync center's downloads (no shell call: cheap enough for every poll). */
+  installProgress(): { name: string; label: string; received: number; total: number; startedAt: number } | null {
+    const i = this.installing;
+    if (!i) return null;
+    return { name: i.name, label: MODELS.find((m) => m.name === i.name)?.label ?? i.name, received: i.received, total: i.total, startedAt: i.startedAt };
+  }
+
   /** Downloads a model in the background (one at a time); progress shows in view().installing. */
   install(name: string): void {
     const m = MODELS.find((x) => x.name === name);

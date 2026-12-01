@@ -26,7 +26,7 @@ import {
   type TypeCount,
 } from "./center-core";
 
-// The sync center behind the top bar's sync icon (docs/sync-center.md): one
+// The sync center behind the top bar's sync icon (HANDOFF.md, "Sync center"): one
 // cheap status for the icon and its popup, the item lists behind each count,
 // Sync now, Retry, Pause (this Mac, or another Mac for Owners and Admins),
 // Copy diagnostics, and the 15-minute alert rule through the bell and the

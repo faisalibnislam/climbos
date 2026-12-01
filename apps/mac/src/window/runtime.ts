@@ -12,6 +12,7 @@ import { loadSchema, type SchemaCache } from "../engine/local-supabase/schema";
 import type { LaunchProgress, LocalUser, SyncState } from "../engine/protocol";
 import { SyncController } from "../engine/sync";
 import { CloudRelay, DEFAULT_RELAY } from "../engine/sync/cloud";
+import { SyncCenter, syncCenterApi } from "../engine/sync/center";
 import { installSync, pendingCount } from "../engine/sync/store";
 import { newDeviceId, newTeam, randomBytes, toBase64, toBase64Url, type Team } from "../engine/sync/team-core";
 import { admitToTeam, IS_TEAM_ADMIN_SQL } from "../engine/team-roles";
@@ -122,7 +123,9 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   let holdsLease = false;
   let leaseHolder: string | null = null;
   let stopped = false;
-  const lan = new WindowLan(db, team, config.deviceName, { mdns: config.lan, log: log("sync") });
+  // The top bar's sync icon and popup (engine/sync/center.ts), set up below once the sync loop exists.
+  let center: SyncCenter | null = null;
+  const lan = new WindowLan(db, team, config.deviceName, { mdns: config.lan, log: log("sync"), paused: () => center?.paused() ?? false });
   const cloud = new CloudRelay(db, () => team, relayUrl, netFetch);
   await cloud.install();
   if (config.lan) await lan.start().catch((e: unknown) => console.error(`[sync] local network sync is off: ${String(e)}`));
@@ -214,12 +217,16 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
       transport: {
         syncOnce: async () => {
           if (!signedIn()) return;
-          const nearby = lan.teammates().length;
-          await lan.pullAll();
-          let cloudError: unknown = null;
-          await cloud.round().catch((e: unknown) => (cloudError = e));
-          await refreshSyncFacts();
-          if (cloudError && nearby === 0) throw cloudError;
+          // Nothing moves while sync is paused on this Mac (the sync center).
+          await center!.round(async () => {
+            const nearby = lan.teammates().length;
+            await lan.pullAll();
+            let cloudError: unknown = null;
+            await cloud.round().catch((e: unknown) => (cloudError = e));
+            await refreshSyncFacts();
+            if (cloudError && nearby === 0) throw cloudError;
+            return { nearby };
+          });
         },
       },
       pendingChanges: () => pending,
@@ -228,6 +235,26 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     sync.start();
   };
   const syncTimer = setInterval(() => !stopped && sync.retryNow(), 3000);
+  center = new SyncCenter({
+    db,
+    deviceId: () => team?.deviceId ?? null,
+    deviceName: config.deviceName,
+    version: config.version,
+    platform: typeof navigator !== "undefined" ? navigator.platform : "window",
+    relayUrl,
+    controller: () => sync.current,
+    cloud: () => cloud,
+    nearby: () => lan.teammates().map((p) => p.deviceId),
+    networkOn: () => config.lan,
+    isSender: () => isSender,
+    sendingHere: () => holdsLease,
+    leaseHolder: () => leaseHolder,
+    retryNow: () => sync.retryNow(),
+    isAdmin: async (caller) => (await pg.as("authenticated", caller.claims, (tx) => tx.query<{ ok: boolean }>(IS_TEAM_ADMIN_SQL))).rows[0]?.ok === true,
+    userId: () => (stopped ? null : (user?.id ?? null)),
+    log: log("sync"),
+  });
+  await center.install();
 
   const leaseTick = async () => {
     if (!team || stopped) return;
@@ -269,6 +296,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   }
   await refreshSyncFacts();
   startSync();
+  center.start();
   void leaseTick();
 
   // ------------------------------------------------------------ background jobs
@@ -313,6 +341,8 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
       setTimeout(() => void account?.signOut(), 50);
       return { status: 200, body: { ok: true } };
     }
+    const sc = await syncCenterApi(center, method, path, body, caller);
+    if (sc) return sc;
     if (method === "GET" && path === "/__climbos/sync") {
       const size = await db.query<{ n: number }>("select count(*)::int as n from climbos_team.devices where device_id <> $1", [team?.deviceId ?? ""]);
       return {
@@ -395,6 +425,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
       stopped = true;
       clearInterval(syncTimer);
       clearInterval(leaseTimer);
+      center?.stop();
       account?.cancel();
       account?.stopChecks();
       sync.stop();
