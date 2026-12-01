@@ -13,7 +13,7 @@ const PAGE = `<!doctype html>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>climbOS API reference</title>
   <meta name="description" content="REST API and MCP server for climbOS: contacts, companies, deals, metrics, growth plan and experiments." />
-  <link rel="icon" href="/icon.svg" />
+  <link rel="icon" href="/icon.png" />
   <style>body { margin: 0; }</style>
 </head>
 <body>
