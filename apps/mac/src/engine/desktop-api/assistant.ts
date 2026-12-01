@@ -2,7 +2,11 @@
 // window runs the loop and the tools as the person; only the model call needs
 // the AI keys, so it runs here, accounted like every AI feature (runAiWith:
 // key choice, credits, the daily and failed-run caps, refunds), as feature
-// assistant_chat on the cheapest tier.
+// assistant_chat on the cheapest tier. It goes through the router (runAiWith):
+// assistant_chat isn't a local feature, so it always runs in the cloud, on the
+// cheapest tier of each provider in the team's chain order (Anthropic, OpenAI,
+// then Gemini by default), and every call is held to the team's cloud spending
+// limits. When a limit stops a step, the panel says so and who can raise it.
 //
 // The local API answers whole JSON bodies (no streaming), so a step streams by
 // polling: start it, then ask for the text so far until it's done. A poll
@@ -19,7 +23,7 @@
 import type { Database } from "../../../../worker/src/db";
 import { workspaceAiPorts } from "../../../../worker/src/ai";
 import { messagesFor, runAiWith, startErrorMessage, type CreateModelOptions, type LanguageModel } from "../../../../web/src/lib/ai-engine-features";
-import { ASSISTANT_OFF_MESSAGE, ASSISTANT_TIER, assistantCall, parseStepRequest, type StepAnswer, type StepResult } from "../../../../web/src/lib/assistant-engine";
+import { ASSISTANT_OFF_MESSAGE, ASSISTANT_TIER, assistantCall, assistantLimitMessage, cloudBudget, parseStepRequest, watchedBudget, type CloudBudget, type StepAnswer, type StepResult } from "../../../../web/src/lib/assistant-engine";
 import type { Claims, LocalPg } from "../local-supabase/pg";
 
 export type AssistantApiDeps = {
@@ -29,6 +33,8 @@ export type AssistantApiDeps = {
   createModel?: (o: CreateModelOptions) => LanguageModel;
   log?: (message: string, detail?: string) => void;
   now?: () => number;
+  /** The team's cloud spending limits; undefined uses the one the engine registered (setCloudBudget). */
+  budget?: CloudBudget | null;
 };
 
 type Caller = { role: string; claims: Claims };
@@ -99,10 +105,14 @@ async function start(b: Record<string, unknown>, who: string, caller: Caller, de
   };
 
   const ports = workspaceAiPorts({ db: deps.db, env: deps.env(), workspaceId, actor: who, ...(deps.createModel ? { createModel: deps.createModel } : {}), ...(deps.log ? { log: deps.log } : {}) });
-  const messages = { ...messagesFor("assistant_chat"), off: ASSISTANT_OFF_MESSAGE };
+  const messages = { ...messagesFor("assistant_chat"), off: ASSISTANT_OFF_MESSAGE, noCloud: ASSISTANT_OFF_MESSAGE };
+  const watch = watchedBudget(deps.budget === undefined ? cloudBudget() : deps.budget);
   void runAiWith<StepResult>(
     {
       ...ports,
+      budget: watch.budget,
+      // Never local: the chat is cheap cloud always (the heavy work goes to local models through tools).
+      local: null,
       start: async (run) => {
         try {
           const id = await deps.db.asService(async (q) =>
@@ -130,7 +140,10 @@ async function start(b: Record<string, unknown>, who: string, caller: Caller, de
       messages,
     },
   )
-    .then((r) => finish(r.ok ? { ok: true, result: r.output, runId: r.runId } : { ok: false, error: step.abort.signal.aborted ? "Stopped." : r.error }))
+    .then((r) => {
+      const limit = watch.limit();
+      finish(r.ok ? { ok: true, result: r.output, runId: r.runId } : { ok: false, error: step.abort.signal.aborted ? "Stopped." : limit ? assistantLimitMessage(limit) : r.error });
+    })
     .catch((e: unknown) => {
       deps.log?.("assistant step failed", e instanceof Error ? e.message : String(e));
       finish({ ok: false, error: "The assistant couldn't answer. Please try again." });

@@ -35,6 +35,7 @@ const tool = (name: string) => reg.get(name)!;
 
 /** What each tool needs: the owner's four "always ask first" classes, and the least role. */
 const EXPECTED: Record<string, { role: "member" | "admin" | "owner"; confirm: string; paid?: string }> = {
+  smart_search: { role: "member", confirm: "none" },
   search_directory: { role: "member", confirm: "none" },
   search_leads: { role: "member", confirm: "none" },
   explain_record: { role: "member", confirm: "none" },
@@ -93,7 +94,7 @@ describe("assistant tools", () => {
       // Everything that can ask first says exactly what will happen.
       if (e.confirm !== "none" || e.paid) expect(typeof t.describe, name).toBe("function");
       // Every action is audited; reads aren't.
-      expect(t.kind, name).toBe(["search_directory", "search_leads", "explain_record", "navigate", "open_record", "sync_status"].includes(name) ? "read" : "act");
+      expect(t.kind, name).toBe(["smart_search", "search_directory", "search_leads", "explain_record", "navigate", "open_record", "sync_status"].includes(name) ? "read" : "act");
     }
   });
 
@@ -166,5 +167,31 @@ describe("assistant tools", () => {
     expect(await tool("navigate").run({ path: "/app/<slug>/leads/companies" }, c)).toMatchObject({ ok: true });
     expect(c.navigate).toHaveBeenCalledWith("/app/acme/leads/companies");
     for (const bad of ["https://evil.example", "//evil.example", "/app/acme/../../etc", "javascript:alert(1)"]) expect(await tool("navigate").run({ path: bad }, c), bad).toMatchObject({ ok: false });
+  });
+
+  it("smart_search reads plain language into the page's own chips and opens the page with them", async () => {
+    const c = ctx();
+    const out = await tool("smart_search").run({ query: "marketing managers in Texas with an email", page: "find", open: true }, c);
+    if (!out.ok) throw new Error(out.error);
+    const data = out.data as { page: string; chips: { filter: string; values: string[] }[] };
+    expect(data.page).toBe("find");
+    expect(data.chips.map((x) => x.filter)).toEqual(expect.arrayContaining(["State", "Email"]));
+    expect(vi.mocked(c.navigate).mock.calls[0]![0]).toMatch(/^\/app\/acme\/leads\/directory\/search\?/);
+    // On a list page it reads for that page (Companies here, from the route).
+    const onCompanies = await tool("smart_search").run({ query: "hot companies", open: false }, c);
+    expect((onCompanies as { data: { page: string } }).data.page).toBe("companies");
+    expect((onCompanies as { link: { href: string } }).link.href).toContain("intent=hot");
+  });
+
+  it("search_leads and search_directory use smart search for their query", async () => {
+    const sb = fakeSupabase({ "rpc:company_search": [], "rpc:climbos_directory_search": { total: 0, people: [] } });
+    const c = ctx({ supabase: sb as never });
+    const leads = await tool("search_leads").run({ query: "hot companies", sort: "score", limit: 5 }, c);
+    expect(leads.ok).toBe(true);
+    const f = sb.rpc.mock.calls.find((x) => x[0] === "company_search")![1] as unknown as { f: Record<string, unknown> };
+    expect(f.f).toMatchObject({ intent_lo: 60 });
+    await tool("search_directory").run({ query: "marketing managers in Texas", limit: 5 }, c);
+    const body = sb.rpc.mock.calls.find((x) => x[0] === "climbos_directory_search")![1] as unknown as { person?: { states?: string[] } };
+    expect(body.person?.states?.length).toBeGreaterThan(0);
   });
 });

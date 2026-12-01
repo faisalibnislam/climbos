@@ -9,6 +9,7 @@
 import { jsonSchema, streamText, tool, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
 import { usageOf, type TokenUsage } from "../ai/data";
 import type { RunOutcome as AiRunOutcome } from "../ai/run";
+import { CloudLimitError, type CloudBudget } from "../ai/cloud";
 import { stepCostUsd } from "./cost";
 import { maskOneWay } from "./mask";
 import { systemPrompt, toolResultText } from "./prompt";
@@ -161,3 +162,40 @@ export function assistantCall(request: StepRequest, opts: { onText?: (delta: str
 /** What the person is told when there is no cloud AI for the assistant (no key, AI off, or no credits). */
 export const ASSISTANT_OFF_MESSAGE =
   "The assistant needs cloud AI, and none is available for this workspace yet. An Owner or Admin can add an AI key in Admin › API keys (keys are always entered by a person, never by the assistant).";
+
+/** Who can raise a spending limit, added to the router's own limit message. */
+export const LIMIT_WHO = "Only the team's Owner or an Admin can raise it, in Admin › Local AI models.";
+
+/**
+ * The team's cloud budget for assistant steps, watched: a step stopped by the monthly or daily spending limit (or by
+ * having no budget to hold from) says so plainly, with who can raise it, instead of a generic failure.
+ */
+export function watchedBudget(inner: CloudBudget | null): { budget: CloudBudget | null; limit: () => CloudLimitError | null } {
+  let hit: CloudLimitError | null = null;
+  if (!inner) return { budget: null, limit: () => null };
+  return {
+    budget: {
+      async reserve(provider, usd) {
+        try {
+          return await inner.reserve(provider, usd);
+        } catch (e) {
+          // A provider's own limit only moves the chain on; the team's limits stop the step.
+          if (e instanceof CloudLimitError && e.scope !== "provider") hit = e;
+          throw e;
+        }
+      },
+      settle: (h, usd) => inner.settle(h, usd),
+      release: (h) => inner.release(h),
+    },
+    limit: () => hit,
+  };
+}
+
+const RAISE_IT = "Raise it in Admin › Local AI models.";
+
+/** The panel's words when a team spending limit stopped the step. */
+export function assistantLimitMessage(e: CloudLimitError): string {
+  if (e.scope === "no_budget") return `${e.message} The assistant needs cloud AI, so it can't answer until then.`;
+  const said = e.message.endsWith(RAISE_IT) ? e.message.slice(0, -RAISE_IT.length).trim() : e.message;
+  return `${said} The assistant uses cloud AI, so it can't answer until the limit resets or is raised. ${LIMIT_WHO}`;
+}

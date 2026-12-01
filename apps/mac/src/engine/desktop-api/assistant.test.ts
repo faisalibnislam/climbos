@@ -16,6 +16,7 @@ import { openLocalPg, type LocalPg } from "../local-supabase/pg";
 import { admitToTeam } from "../team-roles";
 import { aiApi, type AiApiDeps } from "./ai";
 import { resetAssistantSteps } from "./assistant";
+import { CloudLimitError, type CloudBudget } from "../../../../../packages/plan/src/ai";
 
 const MIGRATIONS = join(__dirname, "..", "..", "..", "..", "..", "supabase", "migrations");
 const KEY = randomBytes(32);
@@ -37,11 +38,14 @@ const model = new MockLanguageModelV4({
   },
 } as never);
 
+const created: { provider: string; tier?: string }[] = [];
+let budget: CloudBudget | null | undefined = undefined;
 const deps = (): AiApiDeps => ({
   pg,
   db: createDatabase((fn) => pg.db.transaction((tx) => fn({ query: (text, params) => tx.query(text, params) } as Queryable))),
   env: () => ({ CONNECTIONS_KEY: KEY.toString("base64") }),
-  createModel: () => model,
+  createModel: (o) => (created.push({ provider: o.provider, tier: o.tier }), model),
+  ...(budget !== undefined ? { budget } : {}),
 });
 const call = (path: string, body: unknown, sub = owner) => aiApi("POST", path, body, { role: "authenticated", claims: { sub, role: "authenticated" } }, deps());
 const text = (s: string) => [{ type: "text-start", id: "t" }, ...s.split(/(?<= )/).map((delta) => ({ type: "text-delta", id: "t", delta })), { type: "text-end", id: "t" }];
@@ -100,6 +104,35 @@ describe("/__climbos/ai/assistant", () => {
     const sent = JSON.stringify(prompts.at(-1));
     expect(sent).not.toContain("jane@acme.com");
     expect(sent).not.toContain("555 0001");
+  });
+
+  it("uses the cheapest tier of the first provider in the team's chain", async () => {
+    created.length = 0;
+    parts = text("Hi.");
+    const s = await call("/__climbos/ai/assistant/step", { workspaceId: ws, request: request("Hello") });
+    expect((await untilDone((s!.body as { stepId: string }).stepId)).answer.ok).toBe(true);
+    expect(created).toEqual([{ provider: "anthropic", tier: "rewrite" }]);
+  });
+
+  it("says plainly when the team's cloud AI limit stopped it, and who can raise it", async () => {
+    budget = {
+      reserve: async () => {
+        throw new CloudLimitError("Cloud AI limit reached for December: $10.00 of $10.00. Raise it in Admin › Local AI models.", "total");
+      },
+      settle: async () => undefined,
+      release: async () => undefined,
+    };
+    try {
+      parts = text("never");
+      const s = await call("/__climbos/ai/assistant/step", { workspaceId: ws, request: request("Hello again") });
+      const { answer } = await untilDone((s!.body as { stepId: string }).stepId);
+      expect(answer.ok).toBe(false);
+      expect(answer.error).toBe(
+        "Cloud AI limit reached for December: $10.00 of $10.00. The assistant uses cloud AI, so it can't answer until the limit resets or is raised. Only the team's Owner or an Admin can raise it, in Admin › Local AI models.",
+      );
+    } finally {
+      budget = undefined;
+    }
   });
 
   it("keeps a step to the person who started it", async () => {

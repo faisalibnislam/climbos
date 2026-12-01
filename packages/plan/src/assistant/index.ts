@@ -4,7 +4,7 @@
 
 export { Masker, maskOneWay, holdsContactDetails, looksLikePhone, PLACEHOLDER, type MaskKind } from "./mask";
 export { ASSISTANT_SYSTEM, REMOVED_INSTRUCTION, systemPrompt, screenDeep, toolResultText } from "./prompt";
-export { ASSISTANT_OFF_MESSAGE, STEP_LIMITS, assistantCall, modelIdentity, parseStepRequest, runAssistantStep, toModelMessages } from "./step";
+export { ASSISTANT_OFF_MESSAGE, LIMIT_WHO, STEP_LIMITS, assistantCall, assistantLimitMessage, modelIdentity, parseStepRequest, runAssistantStep, toModelMessages, watchedBudget } from "./step";
 export { stepCostUsd, formatUsd } from "./cost";
 export {
   CONFIRM_CLASSES,

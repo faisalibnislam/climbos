@@ -46,6 +46,8 @@ export type AiApiDeps = {
   /** Tests inject a model; production builds one from the key. */
   createModel?: (o: CreateModelOptions) => LanguageModel;
   log?: (message: string, detail?: string) => void;
+  /** The assistant's steps: the team's cloud spending limits (tests); undefined uses the registered one. */
+  budget?: import("../../../../web/src/lib/assistant-engine").CloudBudget | null;
 };
 
 type Caller = { role: string; claims: Claims };

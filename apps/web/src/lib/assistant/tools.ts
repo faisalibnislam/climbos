@@ -6,9 +6,10 @@
 // the database do, and the registry refuses tools above the person's role
 // first.
 //
-// When a feature lands, its tool is one more entry in TOOLS. Planned:
-// smart search (feat/smart-search) replaces search_directory's keyword
-// filters with its query-to-filters tool; business profile v2
+// When a feature lands, its tool is one more entry in TOOLS. Smart search
+// (@climbos/leads/search) reads plain language for smart_search,
+// search_directory and search_leads (lib/assistant/smart.ts). Planned:
+// business profile v2
 // (feat/profile-relevance) adds its fields to update_business_field; local AI
 // clean-up and profile suggestions (feat/local-ai, feat/ai-profiles) become
 // read tools the cloud chat calls so the heavy work stays on the Mac.
@@ -31,6 +32,7 @@ import type { AlertPrefs } from "@/lib/user-settings";
 import { DATA_SOURCES } from "@/lib/data-sources";
 import { cleanAlertRules, alertRulesToStore, cleanMonitor, ALERT_TYPES, ALERT_LEVELS } from "@climbos/leads/intel";
 import { defineTool, type AssistantTool, type ToolCtx, type ToolOutcome } from "./registry";
+import { describeReading, directoryFiltersFor, linkFor, pageIdOf, paramsFor, readQuery, SMART_PAGES } from "./smart";
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -90,11 +92,31 @@ async function followJob(ctx: ToolCtx, id: string, label: string, maxMs = 90_000
 // Find and organise leads
 // ---------------------------------------------------------------------------
 
+const smartSearch = defineTool({
+  name: "smart_search",
+  description:
+    "Read a plain-language search (\"marketing heads at dental clinics in Texas\", \"hot companies using Shopify\", \"funding signals this month\") into a page's filter chips, exactly as the page's own search box reads it, and open that page with them. Pages: find (the Directory), companies, people, lists, signals, intent, opportunities, tenders; defaults to the page on screen, else find. Returns the chips, the words left as keywords and any questions with their choices.",
+  input: z.object({ query: z.string().min(2).max(300), page: z.enum(SMART_PAGES).optional(), open: z.boolean().default(true) }),
+  role: "member",
+  confirm: "none",
+  kind: "read",
+  async run(i, ctx) {
+    const page = i.page ?? pageIdOf(ctx.page) ?? "find";
+    const r = await readQuery(ctx, page, i.query);
+    const href = linkFor(ctx.slug, page, r);
+    if (i.open) ctx.navigate(href);
+    const d = describeReading(r);
+    const read = d.chips.map((c) => `${c.filter}: ${c.values.join(", ")}`).join("; ");
+    return { ok: true, summary: `${i.open ? "Opened" : "Read"} ${page === "find" ? "Find" : page} with ${read || "keywords only"}${d.keywords ? ` (keywords "${d.keywords}")` : ""}.`, data: { page, ...d }, link: { href, label: "Open the search" } };
+  },
+});
+
 const searchDirectory = defineTool({
   name: "search_directory",
   description:
-    "Search the climbOS Directory of people and their companies (for finding new leads). Use keywords plus filters: job titles, seniority, departments, countries, states, cities, industries, company names, employee range, technologies. Returns people with ids (numbers) to add to leads or lists. Emails show as placeholders.",
+    "Search the climbOS Directory of people and their companies (for finding new leads). Prefer `query`, plain language read by smart search exactly as Find's search box reads it (\"heads of marketing at dental clinics in Austin with an email\"); the explicit filters are added on top. Returns people with ids (numbers) to add to leads or lists, and how the query was read. Emails show as placeholders.",
   input: z.object({
+    query: z.string().max(300).optional(),
     keywords: z.string().max(200).optional(),
     titles: z.array(z.string().max(80)).max(10).optional(),
     seniority: z.array(z.string().max(40)).max(8).optional(),
@@ -114,8 +136,7 @@ const searchDirectory = defineTool({
   confirm: "none",
   kind: "read",
   async run(i, ctx) {
-    // Keyword filters for now; smart search (feat/smart-search) turns plain language into these filters when it lands.
-    const filters: DirectorySearchFilters = {
+    const explicit: DirectorySearchFilters = {
       ...(i.keywords ? { keywords: i.keywords } : {}),
       person: {
         ...(i.titles?.length ? { titles: { include: i.titles } } : {}),
@@ -133,20 +154,31 @@ const searchDirectory = defineTool({
         ...(i.technologies?.length ? { technologies: i.technologies } : {}),
       },
     };
+    // Smart search reads the plain words into Find's own filters (the same chips the page would show).
+    const reading = i.query?.trim() ? await readQuery(ctx, "find", i.query) : null;
+    const read = reading ? directoryFiltersFor(reading, explicit) : explicit;
+    // The reading's leftover words replace the keywords; explicit keywords are kept beside them.
+    const filters = reading && i.keywords ? { ...read, keywords: [read.keywords, i.keywords].filter(Boolean).join(" ") } : read;
     const r = await createDirectoryClient(ctx.supabase).search(searchBody(ctx.workspaceId, filters, { limit: i.limit }), ctx.signal);
     const people = r.people.map((p) => {
       const x = p as unknown as Record<string, unknown> & { company?: Record<string, unknown> | null };
       return { id: x.id, name: x.name ?? x.full_name, title: x.title ?? x.job_title, email: x.email ?? x.email_masked ?? null, has_phone: Boolean(x.phone ?? x.has_phone), location: [x.city, x.state, x.country].filter(Boolean).join(", ") || null, company: x.company ? { name: x.company.name, domain: x.company.domain, industry: x.company.industry, employees: x.company.employees } : null, in_leads: Boolean(x.contact_id ?? x.added) };
     });
-    return { ok: true, summary: `${plural(r.total, "person", "people")}${r.totalIsEstimate ? " (about)" : ""} match; showing ${people.length}.`, data: { total: r.total, people } };
+    return {
+      ok: true,
+      summary: `${plural(r.total, "person", "people")}${r.totalIsEstimate ? " (about)" : ""} match; showing ${people.length}.`,
+      data: { total: r.total, people, ...(reading ? { read_as: describeReading(reading) } : {}) },
+      ...(reading ? { link: { href: linkFor(ctx.slug, "find", reading), label: "Open in Find" } } : {}),
+    };
   },
 });
 
 const searchLeads = defineTool({
   name: "search_leads",
   description:
-    "Search this workspace's companies (its leads). Filters: q (name or domain words), category, city, min_score (0-100), intent (cold|warm|hot), enriched (yes|no), has_email (yes), signal (a signal category), list (a list id). Sort by score, intent, priority or new. Returns ids (uuids) for other tools.",
+    "Search this workspace's companies (its leads). Prefer `query`, plain language read by smart search exactly as the Companies search box reads it (\"hot dental clinics in Austin using Shopify with an email\"). Explicit filters go on top: q (name or domain words), category, city, min_score (0-100), intent (cold|warm|hot), enriched (yes|no), has_email (yes), signal (a signal category), list (a list id). Sort by score, intent, priority or new. Returns ids (uuids) for other tools.",
   input: z.object({
+    query: z.string().max(300).optional(),
     q: z.string().max(120).optional(),
     category: z.string().max(80).optional(),
     city: z.string().max(80).optional(),
@@ -163,14 +195,21 @@ const searchLeads = defineTool({
   confirm: "none",
   kind: "read",
   async run(i, ctx) {
-    const sp = new URLSearchParams();
+    const reading = i.query?.trim() ? await readQuery(ctx, "companies", i.query) : null;
+    let sp = reading ? paramsFor("companies", reading) : new URLSearchParams();
     for (const k of ["q", "category", "city", "intent", "enriched", "has_email", "signal", "list"] as const) if (i[k]) sp.set(k, String(i[k]));
     if (i.min_score !== undefined) sp.set("min_score", String(i.min_score));
+    sp = new URLSearchParams(sp);
     const { data, error } = await ctx.supabase.rpc("company_search", { ws: ctx.workspaceId, f: sqlFilter(sp), sort: i.sort, after: null, lim: i.limit });
     if (error) return { ok: false, error: "The leads search didn't work. Try fewer filters." };
     const rows = ((data ?? []) as Record<string, unknown>[]).map((r) => ({ id: r.id, name: r.name, domain: r.domain, category: r.category, city: r.city, score: r.score, intent: r.intent_band ?? r.band ?? null, people: r.people, enriched: r.enriched_at ? true : undefined }));
     const total = Number((data as { total?: number }[] | null)?.[0]?.total ?? rows.length);
-    return { ok: true, summary: `${plural(total, "company", "companies")} match; showing ${rows.length}.`, data: { total, companies: rows } };
+    return {
+      ok: true,
+      summary: `${plural(total, "company", "companies")} match; showing ${rows.length}.`,
+      data: { total, companies: rows, ...(reading ? { read_as: describeReading(reading) } : {}) },
+      ...(reading ? { link: { href: `/app/${ctx.slug}/leads/companies?${sp.toString()}`, label: "Open in Companies" } } : {}),
+    };
   },
 });
 
@@ -790,6 +829,7 @@ const syncStatus = defineTool({
 
 /** Every tool, in the order the model is told about them. */
 export const TOOLS: readonly AssistantTool[] = [
+  smartSearch,
   searchDirectory,
   searchLeads,
   explainRecord,
