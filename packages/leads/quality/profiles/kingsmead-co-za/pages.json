@@ -1,0 +1,44 @@
+[
+  {
+    "url": "https://kingsmead.co.za/",
+    "finalUrl": "https://kingsmead.co.za/",
+    "kind": "home",
+    "file": "../../companies/kingsmead-co-za/pages/01-home.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://kingsmead.co.za/about/welcome/",
+    "finalUrl": "https://kingsmead.co.za/welcome/",
+    "kind": "other",
+    "file": "../../companies/kingsmead-co-za/pages/02-page.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://kingsmead.co.za/kingsmead-council/",
+    "finalUrl": "https://kingsmead.co.za/kingsmead-council/",
+    "kind": "other",
+    "file": "../../companies/kingsmead-co-za/pages/03-page.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://kingsmead.co.za/news/",
+    "finalUrl": "https://kingsmead.co.za/news/",
+    "kind": "other",
+    "file": "../../companies/kingsmead-co-za/pages/04-news.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://kingsmead.co.za/service/",
+    "finalUrl": "https://kingsmead.co.za/service/",
+    "kind": "other",
+    "file": "pages/01-other.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://kingsmead.co.za/contact/",
+    "finalUrl": "https://kingsmead.co.za/contact/",
+    "kind": "contact",
+    "file": "pages/02-contact.html.gz",
+    "recorded": "2026-12-01"
+  }
+]

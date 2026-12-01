@@ -14,6 +14,7 @@ import { startAlertNotifier } from "./alert-notifier";
 import { createDatabase, type Queryable } from "../../../worker/src/db";
 import { createLog } from "../../../worker/src/log";
 import { buildWorker } from "../../../worker/src/setup";
+import { setProfileModels } from "../../../worker/src/profiles";
 import { loadReacherConfig } from "../../../worker/src/platform-keys";
 import { searchFor } from "../../../worker/src/search";
 import { reacherVerify } from "@climbos/leads";
@@ -37,6 +38,8 @@ import { MODELS } from "@climbos/leads/models";
 import { LocalModelsService } from "./models/service";
 import { topicsRpc } from "./topics-rpc";
 import { modelsApi } from "./models/api";
+import { startAiRouter } from "./models/router-start";
+import { aiAdminView, saveAiSettings } from "./models/ai-admin";
 import { installSync, pendingCount } from "./sync/store";
 import { loadTeam, newDeviceId, newTeam, PairingCodes, saveTeam, type Team } from "./sync/team";
 import { LocalAuth } from "./local-supabase/auth";
@@ -460,6 +463,8 @@ async function startJobs(keys: LocalKeys): Promise<void> {
   const models = localModels;
   // Overture runs on the Rust DuckDB (no @duckdb/node-api in the Mac app).
   const overtureQuery = config.overture.enabled ? makeRustOvertureQuery({ memoryLimit: `${config.overture.memoryLimitMb}MB`, threads: config.overture.threads }) : null;
+  // feat/ai-profiles: company profiles and job-post needs use the Mac's models through this provider (rules only without it).
+  if (models && shell.available) setProfileModels({ profile: models.profileModels, needs: models.needsModels, slot: models.runInSlot });
   const worker = buildWorker(config, db, log, {
     render,
     overtureQuery,
@@ -471,7 +476,7 @@ async function startJobs(keys: LocalKeys): Promise<void> {
           classifyHeadlines: models.classifyHeadlines,
           intel: { embed: models.embedForTopics, localProblems: models.suggestProblems },
           topics: { embed: models.embedForCompanies, knn: models.knn, label: models.labelGroup },
-          profile: { models: models.profileModels() },
+          businessProfile: { models: models.businessProfileModels() },
         }
       : {}),
     // The business profile re-rank waits while this Mac's background work is paused (Admin › Devices).
@@ -653,7 +658,12 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
   // Admin › Settings › Local AI models: what's installed, downloads, removal and the step switches (Owners and Admins change them).
   if (path === "/__climbos/models" || path.startsWith("/__climbos/models/")) {
     if (!localModels) return { status: 503, body: { message: "Still starting." } };
-    return modelsApi(localModels, method, path, body, { canManage: isOwner });
+    const query = (sql: string, params?: unknown[]) => pg!.db.query(sql, params) as Promise<{ rows: Record<string, unknown>[] }>;
+    const models = localModels;
+    return modelsApi(models, method, path, body, {
+      canManage: isOwner,
+      ai: { view: () => aiAdminView({ query, models, relay: () => localCompute?.budget ?? null }), save: (b) => saveAiSettings(query, b, user?.id ?? null) },
+    });
   }
   if (method === "POST" && path === "/__climbos/sync/retry") {
     sync.retryNow();
@@ -770,6 +780,8 @@ async function start(): Promise<void> {
     query: (text, params) => pg!.db.query(text, params) as Promise<{ rows: Record<string, unknown>[] }>,
     log: (m) => process.stderr.write(`[models] ${m}\n`),
   });
+  // The AI router (stage 2b, "Local AI for every feature"): local models first, cloud AI held to the team's limits.
+  startAiRouter({ shell, models: localModels, dataDir: DATA_DIR, db: db.db, relay: () => localCompute?.budget ?? null, notify: shell.available ? (n) => shell.request("notify", n, 10_000).then(() => undefined) : undefined });
   const keys = localKeys();
   const localAuth = await startupStep("opening_sign_in", MINUTE, () => LocalAuth.open(db, join(DATA_DIR, "auth-key.json"), "climbos-local"));
   auth = localAuth;

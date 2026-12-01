@@ -23,6 +23,7 @@
 import { lookalikePoints } from "./topics/similar";
 import { standardIndustry } from "./clean/industries";
 import { EMPLOYEE_BANDS } from "./clean/sizes";
+import { BUSINESS_MODEL_LABEL, type BusinessModel } from "./profile/types";
 
 export const SCORE_WEIGHTS = { category: 25, location: 20, size: 15, tech: 10, email: 15, phone: 10, website: 5 } as const;
 /** Bonus points on top of the weights (the score still caps at 100). */
@@ -96,6 +97,11 @@ export type ScoreInput = {
   techRead?: boolean;
   /** Worked out by the caller from the profile's exclusions (exclusionOf); scoreLead does it when left undefined. */
   excluded?: ExcludedBy | null;
+  /**
+   * feat/ai-profiles: the company profile from its website (shown fields only, profile/profile.ts profileMatch).
+   * When the category doesn't match a target, its business model or the industries it serves may.
+   */
+  profile?: { businessModel: string | null; industriesServed: string[] } | null;
 };
 
 /** "excluded": the profile's exclusions put the score at 0 (score_reasons keeps the line). */
@@ -150,8 +156,15 @@ export function scoreLead(c: ScoreInput, profile: ScoreProfile): LeadScore {
     const hit = matches(c.category, profile.categories);
     // Enrichment's industries count when the category itself doesn't match.
     const other = hit ? null : (c.industryText ?? "").split(/\s*[·,;|]\s*/).map((x) => x.trim()).filter(Boolean).map((x) => [x, matches(x, profile.categories)] as const).find(([, m]) => m);
-    if (other) add("category", W.category * 0.8, `Industry "${other[0]}" matches "${other[1]}".`);
-    else add("category", hit ? W.category : 0, hit ? `Category "${c.category}" matches "${hit}".` : c.category ? `Category "${c.category}" isn't a target.` : "Category unknown.", !c.category);
+    // feat/ai-profiles: the profile's business model, then the industries it serves (its website, cited on the company page).
+    const bm = c.profile?.businessModel ?? null;
+    const model = !hit && !other && bm ? (matches(BUSINESS_MODEL_LABEL[bm as BusinessModel] ?? bm, profile.categories) ?? matches(bm.replace(/_/g, " "), profile.categories)) : null;
+    const served = !hit && !other && !model ? (c.profile?.industriesServed ?? []).map((i) => ({ i, t: matches(i.replace(/_/g, " "), profile.categories) })).find((x) => x.t) : undefined;
+    if (hit) add("category", W.category, `Category "${c.category}" matches "${hit}".`);
+    else if (other) add("category", W.category * 0.8, `Industry "${other[0]}" matches "${other[1]}".`);
+    else if (model) add("category", W.category, `Their website shows a business of type "${(BUSINESS_MODEL_LABEL[bm as BusinessModel] ?? bm)!.toLowerCase()}", matching "${model}" (company profile).`);
+    else if (served) add("category", W.category * 0.6, `They serve ${served.i.replace(/_/g, " ")}, matching "${served.t}" (company profile).`);
+    else add("category", 0, c.category ? `Category "${c.category}" isn't a target.` : "Category unknown.", !c.category && !c.profile);
   }
 
   if (!profile.locations.length) add("location", W.location / 2, "No target locations set yet.");
@@ -344,6 +357,8 @@ export type StoredCompany = {
   domain?: string | null;
   industry_text?: string | null;
   tech_read?: boolean | null;
+  /** feat/ai-profiles: companies.profile (only its business model and industries served are read). */
+  profile?: { fields?: Record<string, { items?: { value: string }[] } | undefined> } | null;
 };
 
 const EMAIL_RANK: Record<string, number> = { valid: 3, risky: 2, unverified: 1, invalid: 0 };
@@ -375,6 +390,9 @@ export function scoreStoredCompany(c: StoredCompany, profile: ScoreProfile): Lea
       domain: c.domain ?? null,
       industryText: c.industry_text ?? null,
       techRead: !!c.tech_read,
+      ...(c.profile?.fields
+        ? { profile: { businessModel: c.profile.fields.business_model?.items?.[0]?.value ?? null, industriesServed: (c.profile.fields.industries_served?.items ?? []).map((i) => i.value) } }
+        : {}),
     },
     profile,
   );

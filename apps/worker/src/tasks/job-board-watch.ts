@@ -30,6 +30,7 @@ import { insertSignals, loadIntentContext, markChecked } from "../intent";
 import { recordSourceRun, settingOn } from "../intel-sources";
 import { platformSecret } from "../platform-keys";
 import { workerSourceCache } from "../sources";
+import { boardPosts, ruleJobNeeds, writeJobNeeds } from "../profiles";
 import { stopping, type JobContext } from "./context";
 import { sourceRunOnly } from "./source-runs";
 
@@ -64,9 +65,19 @@ export function makeJobBoardWatch(deps: JobBoardWatchDeps) {
     const workspaces = await deps.db.asService(
       async (q) => (await q.query<{ id: string }>("select w.id from public.workspaces w where exists (select 1 from public.companies c where c.workspace_id = w.id) order by w.created_at")).rows,
     );
-    const save = async (ws: string, company: string, drafts: ReturnType<typeof boardSignals>) => {
+    const save = async (ws: string, company: string, drafts: ReturnType<typeof boardSignals>, matched: readonly { posting: BoardPosting }[] = []) => {
       const intent = await deps.db.asService((q) => loadIntentContext(q, ws));
-      return (await deps.db.asService((q) => insertSignals(q, { workspaceId: ws, companyId: company }, drafts, intent.off))).length;
+      return (
+        await deps.db.asService(async (q) => {
+          const added = await insertSignals(q, { workspaceId: ws, companyId: company }, drafts, intent.off);
+          // feat/ai-profiles hook: the postings' needs (title and tags; the boards give no text), as facts and hiring-need signals.
+          if (matched.length) {
+            const c = (await q.query<{ website: string | null; domain: string | null; name: string }>("select website, domain, name from public.companies where id = $1 and workspace_id = $2", [company, ws])).rows[0];
+            if (c) added.push(...(await writeJobNeeds(q, { workspace_id: ws, company_id: company, ...c }, ruleJobNeeds(boardPosts(matched.map((m) => m.posting)), c.name), { off: intent.off })));
+          }
+          return added;
+        })
+      ).length;
     };
 
     if (remoteOn && want("remoteok")) {
@@ -84,7 +95,7 @@ export function makeJobBoardWatch(deps: JobBoardWatchDeps) {
           const companies = await deps.db.asService(
             async (q) => (await q.query<Row>("select id, name, domain, hiring from public.companies where workspace_id = $1 and char_length(name) >= 5 limit $2", [w.id, BOARD_COMPANIES])).rows,
           );
-          for (const [company, matches] of matchPostings(postings, companies as BoardCompany[])) usage.kept += await save(w.id, company, boardSignals(matches, { at: at() }));
+          for (const [company, matches] of matchPostings(postings, companies as BoardCompany[])) usage.kept += await save(w.id, company, boardSignals(matches, { at: at() }), matches);
         }
       } catch (e) {
         usage.failures += 1;
@@ -126,7 +137,7 @@ export function makeJobBoardWatch(deps: JobBoardWatchDeps) {
               const postings = await searchUsajobs(a.name, { auth, client });
               usage.items += postings.length;
               const matches = matchPostings(postings, [a as BoardCompany]).get(a.id) ?? [];
-              usage.kept += await save(w.id, a.id, boardSignals(matches, { at: at(), max: 5 }));
+              usage.kept += await save(w.id, a.id, boardSignals(matches, { at: at(), max: 5 }), matches);
               await deps.db.asService((q) => markChecked(q, where, "usajobs", { at: at(), postings: matches.length }));
             } catch (e) {
               usage.failures += 1;

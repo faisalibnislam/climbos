@@ -54,12 +54,14 @@ export type AiRunResponse<T extends AiEngineTask = AiEngineTask> = { output: AiE
 export type AiEngineStatus = {
   available: boolean;
   access:
-    | { kind: "own"; provider: "anthropic" | "openai"; connectionId: string; last4: string | null; label: string }
+    | { kind: "own"; provider: "anthropic" | "openai" | "google"; connectionId: string; last4: string | null; label: string }
     | { kind: "included"; provider: "anthropic" | "openai" | "gateway" }
     | { kind: "off" };
   usedToday: number;
   cap: number;
   balance: number;
+  /** Features this Mac answers with a local model now (free; no key or credits needed). */
+  localFeatures?: string[];
 };
 
 /** GET /__climbos/ai/status: whether this Mac has a platform AI key (a workspace's own key needs the POST form). */

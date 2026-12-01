@@ -663,6 +663,8 @@ export const MIGRATION_JOB_KINDS = [
   "bulk_enrich", "commerce_sync", "enrich_company", "funding_search", "google_sync", "lead_search", "leads_import",
   "livoform_import", "openoutreach_sync", "outreach_domain_check", "outreach_personalise", "outreach_placement_test",
   "infra_check", "playbook_run", "profile_rerank", "profile_suggest", "rescore_companies", "site_audit", "topic_rebuild", "enrich_now", "intent_check_now",
+  // feat/ai-profiles (20261216100000_ai_profiles.sql).
+  "company_profile",
 ] as const;
 
 /** The Directory's own job_requests kinds (Mac only): adding matching people to leads, and Enrich on Directory people (enrich-now.ts). */

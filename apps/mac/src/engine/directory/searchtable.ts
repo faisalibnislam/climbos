@@ -173,6 +173,12 @@ export class SearchTable {
       `copy (select ${COLS}, coalesce(country, 'none') as part from ${searchRowsSql(people, companies, this.overlay?.() ?? null)})
        to ${lit(join(out, "rows"))} (format parquet, compression zstd, partition_by (part), row_group_size 50000)`,
     );
+    // Nobody to show (everyone region-blocked or invalid): an empty file, so the rows can still be read.
+    const rowsDir = join(out, "rows");
+    if (!existsSync(rowsDir) || !(readdirSync(rowsDir, { recursive: true }) as string[]).some((f) => f.endsWith(".parquet"))) {
+      mkdirSync(join(rowsDir, "part=none"), { recursive: true });
+      await c.run(`copy (select ${COLS} from ${searchRowsSql(people, companies)} where false) to ${lit(join(rowsDir, "part=none", "empty.parquet"))} (format parquet)`);
+    }
     const [{ n }] = (await rows<{ n: number }>(c, `select count(*) as n from read_parquet(${lit(join(out, "rows", "**", "*.parquet"))})`)) as [{ n: number }];
     const sampleRows = Math.min(3_000_000, Math.max(50_000, Math.ceil(n * 0.01)));
     let sample = 0;

@@ -25,7 +25,7 @@ const AUTHENTICATED = [
   "admin_set_user_suspended", "admin_set_webhook_endpoint_enabled", "admin_set_workspace_suspended",
   "admin_webhook_endpoint_secret", "admin_workspace_detail", "admin_workspace_setup", "ai_daily_cap",
   "ai_failed_run_cap", "ai_feature_cost", "ai_rejected_charge", "ai_used_today", "alert_feeds_valid", "apply_fit_scores",
-  "begin_commerce_link", "can_claim_first_admin", "can_edit_workspace", "cancel_job_request", "cancel_outreach_batch",
+  "begin_commerce_link", "can_claim_first_admin", "can_edit_workspace", "cancel_job_request", "cancel_outreach_batch", "cancel_profile_request",
   "charge_credits", "claim_first_admin", "clear_ad_launch_hold", "commerce_link_status", "company_name_key",
   "connection_provider_role", "connection_secret", "contacts_by_email", "contacts_not_suppressed",
   "content_goes_out", "content_media_info", "content_media_locked", "content_media_workspace",

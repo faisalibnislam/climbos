@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.qcl.org.uk/",
+    "finalUrl": "https://www.qcl.org.uk/",
+    "kind": "home",
+    "file": "../../companies/qcl-org-uk/pages/01-home.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.qcl.org.uk/about/leadership-governance",
+    "finalUrl": "https://www.qcl.org.uk/about/leadership-governance",
+    "kind": "team",
+    "file": "../../companies/qcl-org-uk/pages/02-team.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.qcl.org.uk/contact",
+    "finalUrl": "https://www.qcl.org.uk/contact",
+    "kind": "contact",
+    "file": "pages/01-contact.html.gz",
+    "recorded": "2026-12-01"
+  }
+]

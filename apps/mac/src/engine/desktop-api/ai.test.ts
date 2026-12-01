@@ -69,7 +69,7 @@ describe("POST /__climbos/ai/run", () => {
   it("answers status with the platform key's provider, today's use and the balance", async () => {
     await pg.db.query("insert into public.platform_secrets (provider, label, ciphertext, last4, active) values ('anthropic', 'Test', $1, 'test', true)", [seal("sk-ant-test-key-that-is-long", KEY)]);
     const r = await call("/__climbos/ai/status", { workspaceId: ws });
-    expect(r).toEqual({ status: 200, body: { available: true, access: { kind: "included", provider: "anthropic" }, usedToday: 0, cap: 100, balance: 50 } });
+    expect(r).toEqual({ status: 200, body: { available: true, access: { kind: "included", provider: "anthropic" }, usedToday: 0, cap: 100, balance: 50, localFeatures: [] } });
     expect(await aiApi("GET", "/__climbos/ai/status", undefined, { role: "authenticated", claims: { sub: owner } }, deps())).toEqual({
       status: 200,
       body: { available: true, access: { kind: "included", provider: "anthropic" } },

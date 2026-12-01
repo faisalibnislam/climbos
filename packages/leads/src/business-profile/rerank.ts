@@ -1,5 +1,5 @@
 // Re-ranking after a profile change (the profile_rerank job, apps/worker/src/
-// tasks/profile-rerank.ts): which stages a change affects, compared with the
+// tasks/business-profile-rerank.ts): which stages a change affects, compared with the
 // hashes stored after the last run, so an edit to the pains doesn't rescore
 // every company's fit and an edit to the industries doesn't remap every signal.
 

@@ -13,8 +13,8 @@ import { loadTargets } from "../apps/worker/src/business-profile";
 import { loadIntentContext } from "../apps/worker/src/intent";
 import { workspaceCompetitors } from "../apps/worker/src/intel-sources";
 import { refreshWorkspace } from "../apps/worker/src/tasks/intel";
-import { makeProfileRerank } from "../apps/worker/src/tasks/profile-rerank";
-import { makeProfileSuggest, readOwnSite } from "../apps/worker/src/tasks/profile-suggest";
+import { makeProfileRerank } from "../apps/worker/src/tasks/business-profile-rerank";
+import { makeProfileSuggest, readOwnSite } from "../apps/worker/src/tasks/business-profile-suggest";
 import { matchTender } from "../packages/leads/src/intel-sources/tenders";
 
 let db: PGlite;

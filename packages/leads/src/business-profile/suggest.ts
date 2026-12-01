@@ -1,6 +1,6 @@
 // AI suggestions for the team's own business profile. climbOS reads the
 // team's website (a few pages, politely; see apps/worker/src/tasks/
-// profile-suggest.ts) and anything pasted, and proposes profile fields. Each
+// business-profile-suggest.ts) and anything pasted, and proposes profile fields. Each
 // suggestion carries the snippet it came from; the person accepts, edits or
 // dismisses it. Nothing is applied by itself, and a field the person edited is
 // never overwritten unless they accept that suggestion.
@@ -385,7 +385,14 @@ export async function mapIndustries(suggestions: readonly ProfileSuggestion[], m
 export type SuggestRun = { suggestions: ProfileSuggestion[]; used: SuggestionMethod[]; dropped: number; cloud: { used: boolean; reason: string | null } };
 
 /** Everything in order: rules, GLiNER, e5 mapping, Qwen; the cloud only when Qwen's answer fails its checks (or there is no Qwen). */
-export async function suggestProfile(pages: readonly SourcePage[], o: { models?: ProfileModels | null; cloud?: ProfileCloud | null; extractor?: ProfileExtractor | null } = {}): Promise<SuggestRun> {
+/**
+ * The language model's suggestions through the AI router (the worker passes runAiWith with feature
+ * profile_suggest: local first, the cloud chain as fallback); already checked against the pages. When given,
+ * it replaces the direct Qwen and cloud calls below.
+ */
+export type ProfileAi = (pages: readonly SourcePage[]) => Promise<{ suggestions: ProfileSuggestion[]; dropped: number } | null>;
+
+export async function suggestProfile(pages: readonly SourcePage[], o: { models?: ProfileModels | null; cloud?: ProfileCloud | null; extractor?: ProfileExtractor | null; ai?: ProfileAi | null } = {}): Promise<SuggestRun> {
   const used: SuggestionMethod[] = ["rules"];
   let all = rulesSuggest(pages);
   let dropped = 0;
@@ -405,6 +412,16 @@ export async function suggestProfile(pages: readonly SourcePage[], o: { models?:
   if (models?.embed) {
     all = await mapIndustries(all, models);
     if (all.some((s) => s.method === "e5")) used.push("e5");
+  }
+  if (o.ai) {
+    const r = await o.ai(pages).catch(() => null);
+    if (r) {
+      dropped += r.dropped;
+      all = [...all, ...r.suggestions];
+      for (const m of new Set(r.suggestions.map((s) => s.method))) used.push(m);
+    }
+    const cloudUsed = !!r?.suggestions.some((s) => s.method === "cloud");
+    return { suggestions: dedupe(all).slice(0, 120), used, dropped, cloud: { used: cloudUsed, reason: r ? null : "the AI router gave no answer that passed its checks" } };
   }
   const prompt = suggestionPrompt(pages);
   let local: ReturnType<typeof parseModelSuggestions> | null = null;

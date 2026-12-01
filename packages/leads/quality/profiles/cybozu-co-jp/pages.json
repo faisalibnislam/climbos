@@ -1,0 +1,37 @@
+[
+  {
+    "url": "https://cybozu.co.jp/",
+    "finalUrl": "https://cybozu.co.jp/",
+    "kind": "home",
+    "file": "../../companies/cybozu-co-jp/pages/01-home.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://cybozu.co.jp/company/profile/",
+    "finalUrl": "https://cybozu.co.jp/company/profile/",
+    "kind": "about",
+    "file": "../../companies/cybozu-co-jp/pages/02-about.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://cybozu.co.jp/company/board-members/",
+    "finalUrl": "https://cybozu.co.jp/company/board-members/",
+    "kind": "team",
+    "file": "../../companies/cybozu-co-jp/pages/03-team.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://topics.cybozu.co.jp/news/",
+    "finalUrl": "https://topics.cybozu.co.jp/news/",
+    "kind": "other",
+    "file": "../../companies/cybozu-co-jp/pages/04-news.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://cybozu.co.jp/business/",
+    "finalUrl": "https://cybozu.co.jp/business/",
+    "kind": "products",
+    "file": "pages/01-products.html.gz",
+    "recorded": "2026-12-01"
+  }
+]

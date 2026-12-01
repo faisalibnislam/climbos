@@ -3,8 +3,9 @@
 
 use serde::Serialize;
 
-/// Memory tiers (docs/mac-architecture-plan.md 2b): 8 GB Macs get embeddings and GLiNER, 16 GB adds
-/// Qwen3-1.7B, 24 GB or more uses Qwen3-4B.
+/// Memory tiers (docs/mac-architecture-plan.md 2b): the ceiling on which language model a Mac may load. 8 GB Macs get
+/// embeddings and GLiNER only, 16 GB up to a ~2B model, 24 GB up to a ~9B model, 32 GB or more up to the ~35B
+/// mixture-of-experts model. Which model a feature uses below the ceiling is the engine's choice (smallest that passes).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum Tier {
     #[serde(rename = "8gb")]
@@ -13,6 +14,8 @@ pub enum Tier {
     Medium,
     #[serde(rename = "24gb")]
     Large,
+    #[serde(rename = "32gb")]
+    XLarge,
 }
 
 pub fn tier_for(total_bytes: u64) -> Tier {
@@ -21,17 +24,20 @@ pub fn tier_for(total_bytes: u64) -> Tier {
         Tier::Small
     } else if gib < 20.0 {
         Tier::Medium
-    } else {
+    } else if gib < 30.0 {
         Tier::Large
+    } else {
+        Tier::XLarge
     }
 }
 
-/// `CLIMBOS_MODELS_TIER=8gb|16gb|24gb` pretends to be a smaller (or larger) Mac, for testing the tiers.
+/// `CLIMBOS_MODELS_TIER=8gb|16gb|24gb|32gb` pretends to be a smaller (or larger) Mac, for testing the tiers.
 pub fn tier() -> Tier {
     match std::env::var("CLIMBOS_MODELS_TIER").as_deref() {
         Ok("8gb") => Tier::Small,
         Ok("16gb") => Tier::Medium,
         Ok("24gb") => Tier::Large,
+        Ok("32gb") => Tier::XLarge,
         _ => tier_for(total_memory()),
     }
 }
@@ -154,7 +160,9 @@ mod tests {
         assert_eq!(tier_for(16 << 30), Tier::Medium);
         assert_eq!(tier_for(18 << 30), Tier::Medium);
         assert_eq!(tier_for(24 << 30), Tier::Large);
-        assert_eq!(tier_for(48 << 30), Tier::Large);
+        assert_eq!(tier_for(32 << 30), Tier::XLarge);
+        assert_eq!(tier_for(36 << 30), Tier::XLarge);
+        assert_eq!(tier_for(48 << 30), Tier::XLarge);
     }
 
     #[test]

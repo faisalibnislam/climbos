@@ -18,6 +18,7 @@ import { StatusPill } from "../../intel/badges";
 import { ScoreExplain } from "../../intel/score-explain";
 import { CompanyLists } from "./company-actions";
 import { SIGNAL_COLUMNS, tabHref, type TabProps } from "./company-shared";
+import { ProfileCard } from "./profile-card";
 import { SignalList, topicNames, type SignalRow } from "./signal-list";
 
 export type ScoresRow = {
@@ -141,6 +142,19 @@ export async function OverviewTab({ slug, workspaceId, c, canEdit, base, scores 
         )}
       </div>
       <div className="flex min-w-0 flex-col gap-section">
+        {c.profile ? (
+          <Section
+            title="Company profile"
+            card
+            actions={
+              <Link href={tabHref(base, c.id, "data")} className="text-meta text-fg-2 hover:text-fg hover:underline">
+                All
+              </Link>
+            }
+          >
+            <ProfileCard profile={c.profile} compact />
+          </Section>
+        ) : null}
         <Section
           title="Open opportunities"
           card

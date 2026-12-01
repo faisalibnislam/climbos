@@ -35,6 +35,12 @@ const RULES: { ix: IndexName; score: number; reason: string; needsName?: boolean
   { ix: "name_company", score: 0.9, reason: "Same name at the same company" },
   { ix: "name_postcode", score: 0.85, reason: "Same name and postcode" },
 ];
+const NEAR_REASON = "Similar name at the same company";
+const NICKNAME_REASON = "Same surname at the same company, first names a nickname apart";
+/** Every reason a pair can have, in order (a pair's reasons are listed in this order). */
+const REASONS = [...RULES.map((r) => r.reason), NEAR_REASON, NICKNAME_REASON].sort();
+/** A list of reasons kept as a bit mask in SQL (bit i for REASONS[i]), so sorting a million pairs carries no text. */
+const REASON_LIST = `[${REASONS.map(lit).join(", ")}]`;
 
 /**
  * Candidate pairs between the people in `scope` (a people relation: the new
@@ -48,7 +54,13 @@ export async function personPairs(c: DuckDBConnection, idx: KeyIndexes, scope: s
   await c.run(`create or replace temp view mp_scope as select * from ${scope}`);
   await c.run(`copy (select * from ${keysSql("mp_scope")} where k is not null and ix in ('social', 'phone', 'name_company', 'name_postcode', 'domain')) to ${lit(keysFile)} (format parquet)`);
   await c.run(`create or replace temp view mp_keys as select * from read_parquet(${lit(keysFile)})`);
-  await c.run("create or replace temp table mp_pairs (a bigint, b bigint, score double, reason varchar)");
+  // Each rule's pairs go to a Parquet file of their own (millions of pairs in a temp table filled the 488 MB cap).
+  const pairFiles: string[] = [];
+  const addPairs = async (sql: string) => {
+    const file = `${keysFile}.pairs-${pairFiles.length}.parquet`;
+    await c.run(`copy (${sql}) to ${lit(file)} (format parquet)`);
+    pairFiles.push(file);
+  };
   try {
   for (const r of RULES) {
     await c.run(`create or replace temp view mp_k as select k, id from mp_keys where ix = ${lit(r.ix)}`);
@@ -56,60 +68,82 @@ export async function personPairs(c: DuckDBConnection, idx: KeyIndexes, scope: s
     if (!rel) continue;
     // Keys held by few records only; pairs between different records. In steps, so each one can spill to disk.
     await c.run(`copy (select distinct k, id from (select i.k, i.id from ${rel} i semi join mp_k q on q.k = i.k union all select k, id from mp_k)) to ${lit(hitsFile)} (format parquet)`);
-    await c.run(`insert into mp_pairs
-      with hits as (select * from read_parquet(${lit(hitsFile)})),
+    await addPairs(`      with hits as (select * from read_parquet(${lit(hitsFile)})),
            few as (select k from hits group by k having count(*) between 2 and ${MAX_SHARED})
-      select distinct least(q.id, h.id) as a, greatest(q.id, h.id) as b, ${r.score}, ${lit(r.reason)}
+      select distinct least(q.id, h.id) as a, greatest(q.id, h.id) as b, ${r.score}::double as score, ${lit(r.reason)} as reason
       from (select * from mp_k semi join few using (k)) q join (select * from hits semi join few using (k)) h on h.k = q.k and h.id <> q.id`);
   }
   // Near matches: people at the same company domain with similar names (not caught above).
   await c.run(`create or replace temp view mp_k as select k, id from mp_keys where ix = 'domain'`);
   const dom = opts.near === false ? null : await idx.relationFor(c, "domain", "mp_k");
   if (dom) {
-    await c.run(`insert into mp_pairs
-      with peers as (select i.k, i.id from ${dom} i semi join mp_k q on q.k = i.k),
+    await addPairs(`      with peers as (select i.k, i.id from ${dom} i semi join mp_k q on q.k = i.k),
            small as (select k from peers group by k having count(*) <= 200)
-      select least(q.id, p.id), greatest(q.id, p.id), 0.5 + 0.4 * jaro_winkler_similarity(q.nk, p.nk), 'Similar name at the same company'
+      select least(q.id, p.id) as a, greatest(q.id, p.id) as b, 0.5 + 0.4 * jaro_winkler_similarity(q.nk, p.nk) as score, ${lit(NEAR_REASON)} as reason
       from (select m.id, m.k, name_key(coalesce(s.full_name, concat_ws(' ', s.first_name, s.last_name))) as nk from mp_k m join mp_scope s on s.id = m.id) q
       join (select pe.k, pe.id from peers pe semi join small using (k)) pp on pp.k = q.k and pp.id <> q.id
       join (select id, name_key(coalesce(full_name, concat_ws(' ', first_name, last_name))) as nk from ${people} where id in (select id from peers)) p on p.id = pp.id
       where q.nk is not null and p.nk is not null and q.nk <> p.nk and jaro_winkler_similarity(q.nk, p.nk) >= 0.88
         and (split_part(q.nk, ' ', -1) = split_part(p.nk, ' ', -1) or left(q.nk, 1) = left(p.nk, 1))`);
     // Nicknames (Bob and Robert Smith at the same company): a possible duplicate for review, never merged on its own.
-    await c.run(`insert into mp_pairs
-      with peers as (select i.k, i.id from ${dom} i semi join mp_k q on q.k = i.k),
+    await addPairs(`      with peers as (select i.k, i.id from ${dom} i semi join mp_k q on q.k = i.k),
            small as (select k from peers group by k having count(*) <= 200)
-      select least(q.id, p.id), greatest(q.id, p.id), ${NICKNAME_SCORE}, 'Same surname at the same company, first names a nickname apart'
+      select least(q.id, p.id) as a, greatest(q.id, p.id) as b, ${NICKNAME_SCORE}::double as score, ${lit(NICKNAME_REASON)} as reason
       from (select m.id, m.k, name_key(coalesce(s.full_name, concat_ws(' ', s.first_name, s.last_name))) as nk from mp_k m join mp_scope s on s.id = m.id) q
       join (select pe.k, pe.id from peers pe semi join small using (k)) pp on pp.k = q.k and pp.id <> q.id
       join (select id, name_key(coalesce(full_name, concat_ws(' ', first_name, last_name))) as nk from ${people} where id in (select id from peers)) p on p.id = pp.id
       where contains(q.nk, ' ') and contains(p.nk, ' ') and split_part(q.nk, ' ', -1) = split_part(p.nk, ' ', -1)
         and split_part(q.nk, ' ', 1) <> split_part(p.nk, ' ', 1) and list_contains(first_variants(split_part(q.nk, ' ', 1)), split_part(p.nk, ' ', 1))`);
   }
-  // Keep pairs whose records both still exist; phone matches need similar names; combine the rules of each pair.
-  const out = await rows<{ a: number; b: number; score: number; reasons: string[] }>(
-    c,
-    `with live as (select id, name_key(coalesce(full_name, concat_ws(' ', first_name, last_name))) as nk from ${people}
-                   where id in (select a from mp_pairs union select b from mp_pairs)),
-     live2 as (select id, company_domain as cd from ${people} where id in (select a from mp_pairs union select b from mp_pairs) and company_domain is not null),
-     scored as (
-      select p.a, p.b, p.score, p.reason from mp_pairs p join live la on la.id = p.a join live lb on lb.id = p.b
-      where p.reason <> 'Same phone and a similar name' or (la.nk is not null and lb.nk is not null and jaro_winkler_similarity(la.nk, lb.nk) >= 0.9)),
-     -- A shared phone and name at two different companies is likely a switchboard or a namesake: review, not merge.
-     conflict as (select a, b from mp_pairs p join live2 la on la.id = p.a join live2 lb on lb.id = p.b where la.cd <> lb.cd and p.reason <> 'Same social profile'),
-     combined as (
-      select a, b, least(case when (a, b) in (select (a, b) from conflict) then 0.85 else 0.99 end, max(score) + 0.03 * (count(distinct reason) - 1)) as score,
-        list(distinct reason order by reason) as reasons
-      from scored group by a, b)
-     select * from combined where score >= ${REVIEW}
-     qualify row_number() over (partition by a order by score desc, b) <= ${PER_RECORD}
-     order by score desc, a, b limit ${MAX_PAIRS}`,
-  );
-  return out;
+  if (!pairFiles.length) return [];
+  return await scorePairs(c, `read_parquet([${pairFiles.map(lit).join(", ")}])`, people, keysFile);
   } finally {
-    await c.run("drop view if exists mp_scope; drop view if exists mp_keys; drop table if exists mp_pairs; drop view if exists mp_k").catch(() => {});
+    await c.run("drop view if exists mp_scope; drop view if exists mp_keys; drop view if exists mp_pairs; drop view if exists mp_k").catch(() => {});
     rmSync(keysFile, { force: true });
     rmSync(hitsFile, { force: true });
+    for (const f of pairFiles) rmSync(f, { force: true });
+  }
+}
+
+/**
+ * Scores candidate pairs (`pairs`: a relation with a, b, score, reason; a row per rule that found the pair) for the
+ * people in `people`; `base` names its work files. The best MAX_PAIRS pairs, PER_RECORD per person at most.
+ */
+export async function scorePairs(c: DuckDBConnection, pairs: string, people: string, base: string): Promise<Pair[]> {
+  await c.run(`create or replace temp view mp_pairs as select a, b, score, reason from ${pairs}`);
+  // Keep pairs whose records both still exist; phone matches need similar names; combine the rules of each pair. In
+  // steps through Parquet files, so no step holds more than a small hash table and each can spill:
+  //   1. the people in a pair: name and company domain;
+  //   2. each pair once, both people looked up by id (hash joins) and the company check worked out per row, its
+  //      reasons as a bit mask (bit i for REASONS[i]; their number is the mask's bit count). It used to be a join of the
+  //      people on "different company domains", which DuckDB ran as a nested loop of everyone in a pair with everyone
+  //      else before narrowing it to the pairs: 100,000 people sharing phone numbers made 10^10 rows (out of memory at
+  //      488 MB, or 50 GB of spill); and a sorted list of reasons per pair ran out of memory at 5M pairs;
+  //   3. the best pairs, the reasons spelt out for those only.
+  const liveFile = `${base}.live.parquet`;
+  const scoredFile = `${base}.scored.parquet`;
+  try {
+    await c.run(`copy (select id, name_key(coalesce(full_name, concat_ws(' ', first_name, last_name))) as nk, company_domain as cd from ${people}
+        where id in (select a from mp_pairs union select b from mp_pairs)) to ${lit(liveFile)} (format parquet)`);
+    await c.run(`copy (
+        select a, b, least(case when bool_or(conflict) then 0.85 else 0.99 end, max(score) filter (where kept) + 0.03 * (bit_count(bit_or(bit) filter (where kept)) - 1)) as score,
+          bit_or(bit) filter (where kept) as rm
+        from (
+          select p.a, p.b, p.score, 1::bigint << (list_position(${REASON_LIST}, p.reason) - 1) as bit,
+            p.reason <> 'Same phone and a similar name' or (la.nk is not null and lb.nk is not null and jaro_winkler_similarity(la.nk, lb.nk) >= 0.9) as kept,
+            -- A shared phone and name at two different companies is likely a switchboard or a namesake: review, not merge.
+            coalesce(la.cd <> lb.cd, false) and p.reason <> 'Same social profile' as conflict
+          from mp_pairs p join read_parquet(${lit(liveFile)}) la on la.id = p.a join read_parquet(${lit(liveFile)}) lb on lb.id = p.b)
+        group by a, b having bool_or(kept)) to ${lit(scoredFile)} (format parquet)`);
+    return await rows<{ a: number; b: number; score: number; reasons: string[] }>(
+      c,
+      `select a, b, score, list_filter(${REASON_LIST}, (x, i) -> (rm >> (i - 1)) & 1 = 1) as reasons from read_parquet(${lit(scoredFile)}) where score >= ${REVIEW}
+       qualify row_number() over (partition by a order by score desc, b) <= ${PER_RECORD}
+       order by score desc, a, b limit ${MAX_PAIRS}`,
+    );
+  } finally {
+    rmSync(liveFile, { force: true });
+    rmSync(scoredFile, { force: true });
   }
 }
 

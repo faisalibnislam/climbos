@@ -182,6 +182,8 @@ What the numbers say: e5 placed one of the 169 headlines the rules left at a cat
 
 **Left from the leftovers:** live Hunter verifier calls (no key yet); Run now and the alert-type matrix not clicked through in the Mac app; ~~the topic keyword rules' precision (above)~~ (1.1.02, below).
 
+**Bigger models, 2026-12-02 (branch `feat/local-ai`):** e5 placed no headline the rules left at a category (0 of 0), so "Signal topics by meaning" stays off. Qwen problems, against the rules alone (35 candidates, 94.3% precise, 61.1% recall): Qwen3.5 4B 196 candidates, 29.1% precise, 74.1% recall, 6.5 s a company; Qwen3.5 9B 84, 63.1%, 74.1%, 7.5 s; Qwen3.6 35B-A3B 113, 52.2%, 77.8%, 2.1 s. Recall rises but precision falls far below the rules, so "Opportunity problems by Qwen" stays off. Details in docs/mac-architecture-plan.md stage 2b, "Local AI for every feature".
+
 ### Topic keyword rules, 1.1.02 (branch `fix/1.1.02`)
 
 Rules (`packages/leads/src/intel/topics.ts`, `BUILT_IN_TOPIC_RULES`) and keywords (migration `20261207100000_topic_keywords.sql`, which the gate and the cross-industry tests read through `packages/leads/quality/shipped-topics.ts`):

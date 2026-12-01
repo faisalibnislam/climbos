@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { as, createUser, freshDatabase } from "./db";
 import { createDatabase, type Queryable } from "../apps/worker/src/db";
 import { createLog } from "../apps/worker/src/log";
-import { makeProfileRerank } from "../apps/worker/src/tasks/profile-rerank";
+import { makeProfileRerank } from "../apps/worker/src/tasks/business-profile-rerank";
 import { profileTargets, signalRelevance } from "../packages/leads/src/business-profile";
 
 const ON = !!process.env.PROFILE_PERF;

@@ -1,0 +1,58 @@
+{
+  "slug": "clip-mx",
+  "name": "Clip",
+  "domain": "clip.mx",
+  "industry": "finance",
+  "lang": [
+    "es"
+  ],
+  "sells": [
+    "card payment terminals",
+    "tap to pay",
+    "payment links",
+    "online checkout",
+    "digital account",
+    "business loans",
+    "bill payment services",
+    "mobile top-ups"
+  ],
+  "sellsTo": {
+    "customerTypes": [
+      "businesses",
+      "grocery stores",
+      "restaurants",
+      "convenience stores",
+      "large companies"
+    ],
+    "industries": [
+      "retail_ecommerce",
+      "hospitality_leisure"
+    ],
+    "audience": "b2b",
+    "sizes": [
+      "small",
+      "enterprise"
+    ]
+  },
+  "businessModel": "financial_services",
+  "locations": [],
+  "markets": [
+    "Mexico"
+  ],
+  "certifications": [
+    "PCI"
+  ],
+  "evidence": {
+    "industry": "Clip, empresa líder en soluciones de pago digital en México.",
+    "lang": "LANG HINTS: html lang=es-MX",
+    "sells": "Cobra con una terminal punto de venta , cobra con celular usando Tap to Pay o con links de pago .",
+    "customerTypes": "desde tiendas de abarrotes y misceláneas hasta restaurantes y tiendas de autoservicio",
+    "industries": "desde tiendas de abarrotes y misceláneas hasta restaurantes y tiendas de autoservicio",
+    "audience": "proveedor de soluciones de pago para cientos de miles de negocios",
+    "sizes": "Microempresas | Pyme | Empresa grande",
+    "businessModel": "proveedor de soluciones de pago para cientos de miles de negocios",
+    "markets": "Clip Empresas atiende empresas de cualquier rubro dentro de la República Mexicana.",
+    "certifications": "Clip Empresas cuenta con altos estándares de seguridad, como PCI"
+  },
+  "notes": "Small (Microempresas/Pyme) is from the nav/footer business-type list; enterprise also from '¿Tienes una gran empresa?'. PCI stated loosely as a security standard they have; no office locations named. Also sells Wansoft POS for restaurants and an inventory app (sells capped at 8)."
+}

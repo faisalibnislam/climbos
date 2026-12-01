@@ -34,6 +34,7 @@ import {
   type LanguageModel,
 } from "../../../../web/src/lib/ai-engine-features";
 import type { Claims, LocalPg } from "../local-supabase/pg";
+import { localAi, LOCAL_FEATURES, type LocalAiFeature } from "../../../../../packages/plan/src/ai";
 
 export type AiApiDeps = {
   pg: Pick<LocalPg, "as">;
@@ -156,8 +157,12 @@ async function status(body: unknown, caller: Caller, deps: AiApiDeps): Promise<R
     access = await platformAccess(deps, workspaceId);
   }
   const balance = Number(numbers.balance ?? 0);
-  // As the AI buttons decide: an own key always works; included AI needs credits.
-  const available = access.kind === "own" || (access.kind === "included" && balance >= 1);
-  const out: AiEngineStatus = { available, access, usedToday: Number(numbers.used ?? 0), cap: Number(numbers.cap ?? 100), balance };
+  // The features this Mac answers with a local model right now (free, no key needed).
+  const local = localAi();
+  const localFeatures: string[] = [];
+  if (local) for (const f of Object.keys(LOCAL_FEATURES) as LocalAiFeature[]) if ((await local.route(f).catch(() => null))?.route === "local") localFeatures.push(f);
+  // As the AI buttons decide: an own key always works; included AI needs credits; local models need neither.
+  const available = access.kind === "own" || (access.kind === "included" && balance >= 1) || localFeatures.length > 0;
+  const out: AiEngineStatus = { available, access, usedToday: Number(numbers.used ?? 0), cap: Number(numbers.cap ?? 100), balance, localFeatures };
   return { status: 200, body: out };
 }

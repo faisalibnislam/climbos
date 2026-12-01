@@ -32,6 +32,8 @@ export type ExistingCompany = {
   facts?: CompanyFacts | null;
   /** company_topics' look-alike score, for the optional "similar to your customers" factor (undefined: not loaded). */
   lookalike?: LookalikeInput;
+  /** feat/ai-profiles: the company profile (companies.profile), for the fit score's category factor. */
+  profile?: { fields?: Record<string, { items?: { value: string }[] } | undefined> } | null;
 };
 
 export type ExistingContact = {
@@ -357,6 +359,9 @@ export function planEnrichmentWrite(input: {
       name: company.name,
       domain: company.domain,
       techRead: !!facts,
+      ...(company.profile?.fields
+        ? { profile: { businessModel: company.profile.fields.business_model?.items?.[0]?.value ?? null, industriesServed: (company.profile.fields.industries_served?.items ?? []).map((i) => i.value) } }
+        : {}),
     },
     input.profile,
   );

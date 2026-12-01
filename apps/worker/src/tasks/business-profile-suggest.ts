@@ -5,11 +5,11 @@
 // profile fields, each with the snippet it came from
 // (packages/leads/src/business-profile/suggest.ts). Local models first (GLiNER, e5,
 // small Qwen on the Mac); the cloud only when the local answer fails its
-// checks, as AI feature profile_suggest (1 credit, the workspace's AI limits).
+// checks, as AI feature profile_suggest through the AI router (local first, cloud chain inside the spending limits).
 // Pending suggestions from the last run are replaced; decided ones stay.
 // Nothing here changes the profile: the person accepts, edits or dismisses.
 
-import { Output, generateText, jsonSchema, type LanguageModel } from "ai";
+import type { LanguageModel } from "ai";
 import { BlockedUrlError, isHtml, loadRobots, normaliseStart, safeFetch, sameSite } from "@climbos/leads";
 import {
   alreadyInProfile,
@@ -17,13 +17,12 @@ import {
   suggestProfile,
   sourceFromHtml,
   PASTED_URL,
-  SUGGESTION_SCHEMA,
-  type ProfileCloud,
   type ProfileExtractor,
   type ProfileModels,
   type SourcePage,
 } from "@climbos/leads/business-profile";
-import { fenceData, runAiWith, usageOf, type CreateModelOptions } from "@climbos/plan/ai";
+import { runAiWith, type CreateModelOptions } from "@climbos/plan/ai";
+import { suggestBusinessProfile } from "@climbos/runs/ai";
 import { workspaceAiPorts } from "../ai";
 import type { Database } from "../db";
 import { PermanentError, runRequest, type JobContext } from "./context";
@@ -94,9 +93,6 @@ export async function readOwnSite(url: string, o: { fetch?: typeof fetch; sleep?
   return { pages, note: pages.length ? null : "Your website couldn't be read just now." };
 }
 
-/** The answer's shape, for the provider; parseModelSuggestions() checks every item against the pages anyway. */
-const cloudSchema = jsonSchema<{ suggestions: unknown[] }>(SUGGESTION_SCHEMA as unknown as Parameters<typeof jsonSchema>[0]);
-
 const MESSAGES = {
   off: "AI isn't set up for this workspace.",
   unavailable: "AI isn't available right now.",
@@ -120,30 +116,18 @@ export function makeProfileSuggest(deps: ProfileSuggestDeps) {
       const pages = [...site.pages, ...(pasted ? [{ url: PASTED_URL, text: pasted }] : [])];
       if (!pages.length) throw new PermanentError(site.note ?? "There was nothing to read.");
 
-      progress.report({ stage: "Suggesting with local AI", detail: deps.models ? "GLiNER for lists, e5 for industries, Qwen for descriptions and pains (slowest step)" : "Rules only on this computer; the cloud fills in if they find little", percent: 40 });
-      const cloud: ProfileCloud = {
-        label: "cloud",
-        json: async (prompt) => {
-          const ports = workspaceAiPorts({ db: deps.db, workspaceId: ws, actor, ...(deps.env ? { env: deps.env } : {}), ...(deps.createModel ? { createModel: deps.createModel } : {}) });
-          const r = await runAiWith(ports, {
-            feature: "profile_suggest",
-            target: ws,
-            tier: "analysis",
-            messages: MESSAGES,
-            call: async (model) => {
-              try {
-                const result = await generateText({ model, prompt: fenceData("pages", prompt), output: Output.object({ schema: cloudSchema }), temperature: 0.1, maxRetries: 1 });
-                const out = result.output as { suggestions?: unknown } | null;
-                return out && Array.isArray(out.suggestions) ? { ok: true as const, output: out, usage: usageOf(result.usage) } : { ok: false as const, reason: "answer didn't match", usage: usageOf(result.usage), failure: "rejected" as const };
-              } catch (e) {
-                return { ok: false as const, reason: e instanceof Error ? e.message : String(e), usage: usageOf(undefined), failure: "provider_error" as const };
-              }
-            },
-          });
-          return r.ok ? r.output : null;
-        },
+      progress.report({ stage: "Suggesting with local AI", detail: deps.models ? "GLiNER for lists, e5 for industries, then the AI router (local model first, the cloud if it fails its checks)" : "Rules, then the AI router (local model first, the cloud if it fails its checks)", percent: 40 });
+      // The language model goes through the AI router (packages/plan/src/ai/run.ts): this Mac's approved model
+      // first, the cloud chain as the logged fallback inside the spending limits; the call refuses an answer
+      // whose suggestions don't quote their pages, so the router falls back.
+      const ai = async (input: readonly SourcePage[]) => {
+        const ports = workspaceAiPorts({ db: deps.db, workspaceId: ws, actor, ...(deps.env ? { env: deps.env } : {}), ...(deps.createModel ? { createModel: deps.createModel } : {}) });
+        const r = await runAiWith(ports, { feature: "profile_suggest", target: ws, tier: "analysis", messages: MESSAGES, call: (model) => suggestBusinessProfile(input, model) });
+        return r.ok ? r.output : null;
       };
-      const run = await suggestProfile(pages, { models: deps.models ?? null, cloud, extractor: deps.extractor ?? null });
+      // GLiNER and e5 stay this Mac's own models (not language models); Qwen is the router's.
+      const models = deps.models ? { ...(deps.models.entities ? { entities: deps.models.entities } : {}), ...(deps.models.embed ? { embed: deps.models.embed } : {}) } : null;
+      const run = await suggestProfile(pages, { models, ai, extractor: deps.extractor ?? null });
 
       progress.report({ stage: "Checking each suggestion against its source", detail: `${run.suggestions.length} kept, ${run.dropped} dropped for a quote not on the page`, percent: 85 });
       const profile = cleanProfile(row?.profile ?? {});

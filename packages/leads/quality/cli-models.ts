@@ -58,7 +58,8 @@ export function cliModels(bin: string, root: string, tier: ModelTier, env: Recor
   };
   const e5 = { onnx: modelFile(root, "e5-small", "model.onnx"), tokenizer: modelFile(root, "e5-small", "tokenizer.json") };
   const gl = { onnx: modelFile(root, "gliner-multi", "model.onnx"), tokenizer: modelFile(root, "gliner-multi", "tokenizer.json") };
-  const llmName = tier === "24gb" ? "qwen3-4b" : tier === "16gb" ? "qwen3-1.7b" : null;
+  // CLIMBOS_GATE_LLM=<manifest name> tries another language model (the AI features' bigger ones) in the same steps.
+  const llmName = env.CLIMBOS_GATE_LLM ?? process.env.CLIMBOS_GATE_LLM ?? (tier === "24gb" || tier === "32gb" ? "qwen3-4b" : tier === "16gb" ? "qwen3-1.7b" : null);
   const gguf = llmName ? modelFile(root, llmName, "model.gguf") : null;
   return {
     has: { embed: Boolean(e5.onnx && e5.tokenizer), entities: Boolean(gl.onnx && gl.tokenizer), llm: Boolean(gguf) },

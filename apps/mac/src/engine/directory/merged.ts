@@ -6,7 +6,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import type { DuckDBConnection } from "./duck";
 import { BLOCKED_COUNTRIES } from "@climbos/leads/directory";
 import { CompanyStore, COMPANY_KEY_SQL } from "./companies";
-import { lit, partitionedCopy, rows, runWithProgress, type QueryProgress } from "./duck";
+import { lit, parseBytes, partitionedCopy, rows, runWithProgress, type QueryProgress } from "./duck";
 import { KeyIndexes, KEY_MACROS, keysSql } from "./keys";
 import { allLinkedIds, linkedIds, LINK_SQL, propagate, rewire, type MergedPerson } from "./links";
 import { AUTO_MERGE, companyPairs, MATCH_LIMITS, NEAR_MATCH_MAX_SCOPE, personPairs } from "./match";
@@ -591,7 +591,7 @@ export class DirectoryModel {
     await c.run("create or replace temp table m_ck as select distinct key from m_ck");
     if (!this.companies.manifest.base) return this.buildCompanies(c);
     await this.companyChanges(c, (await rows<{ key: string }>(c, "select key from m_ck")).map((r) => r.key));
-    await this.companies.update(c, this.peopleForCompanies("m_ck"), "m_cchg", "m_calias", "m_ck");
+    await this.companies.update(c, this.peopleForCompanies("m_ck"), "m_cchg", "m_calias", "m_ck", this.companyBatchRows() / 2);
   }
 
   /** People whose company key (before aliases) is in `keys`, read without working out every person's key. */
@@ -601,11 +601,20 @@ export class DirectoryModel {
          or (company_domain is null and company_name is not null and co_key(company_name) in (select split_part(substr(key, 3), '|', 1) from ${keys} where starts_with(key, 'n:'))))`;
   }
 
+  /**
+   * Rows (people and company-only source rows) merged into companies in one go: 1.5M at a 2 GB cap, fewer under a
+   * smaller one (1M rows at once ran out of memory at 488 MB; the aggregates per company hold text and spill badly).
+   * Updates after a batch of changes take half (the batch's own tables are still held).
+   */
+  private companyBatchRows(): number {
+    return Math.max(100_000, Math.floor((1_500_000 * parseBytes(this.store.duck.memoryLimit)) / 2 ** 31));
+  }
+
   async buildCompanies(c: DuckDBConnection): Promise<void> {
     await this.companyAlias(c);
     await this.companyChanges(c, null);
     // Buckets are sized by every row the build reads: the people and the company-only datasets.
-    await this.companies.build(c, this.store.visibleSql(), "m_cchg", "m_calias", this.store.manifest.totals.people + this.companySourceRows());
+    await this.companies.build(c, this.store.visibleSql(), "m_cchg", "m_calias", this.store.manifest.totals.people + this.companySourceRows(), this.companyBatchRows());
   }
 
   // ------------------------------------------------------------------ after an import
@@ -1149,7 +1158,7 @@ export class DirectoryModel {
         await c.run(`create or replace temp table m_ck as select distinct ${COMPANY_KEY_SQL} as key from m_er where ${COMPANY_KEY_SQL} is not null`);
         await this.companyAlias(c);
         await this.companyChanges(c, (await rows<{ key: string }>(c, "select key from m_ck")).map((r) => r.key));
-        await this.companies.update(c, `(select * from ${this.peopleForCompanies("m_ck")} where id not in (${ilist}))`, "m_cchg", "m_calias", "m_ck");
+        await this.companies.update(c, `(select * from ${this.peopleForCompanies("m_ck")} where id not in (${ilist}))`, "m_cchg", "m_calias", "m_ck", this.companyBatchRows() / 2);
       }
       await c.run("drop table if exists m_er");
     } finally {
