@@ -204,7 +204,8 @@ async function main() {
       conn = c = await model.connect();
     }
     const t = Date.now();
-    const r = await fn();
+    // Builds and rebuilds get the heavy-job cap, as the app's jobs do (searches keep the everyday one).
+    const r = await duck.heavy(fn);
     console.log(`${label}: ${((Date.now() - t) / 1000).toFixed(2)} s`);
     return r;
   };

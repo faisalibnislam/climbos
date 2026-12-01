@@ -274,7 +274,8 @@ export class DirectoryModel {
   async applyPending(opts: { batch?: number; max?: number; onProgress?: (detail: string) => void } = {}): Promise<ApplyResult> {
     const total: ApplyResult = { applied: 0, records: 0, merged: 0, unresolved: 0, contacts: 0 };
     for (let i = 0; i < (opts.max ?? 1000); i++) {
-      const r = await this.store.withLock(() => this.applyBatch(opts.batch ?? 20_000, opts.onProgress));
+      // Folding changes in rewrites deltas, indexes and companies: the heavy-job memory cap, not the search one.
+      const r = await this.store.withLock(() => this.store.duck.heavy(() => this.applyBatch(opts.batch ?? 20_000, opts.onProgress)));
       for (const k of Object.keys(total) as (keyof ApplyResult)[]) total[k] += r[k];
       if (r.applied === 0) break;
     }
