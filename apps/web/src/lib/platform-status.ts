@@ -81,8 +81,23 @@ export type CheckResult = { state: "ok" | "partial" | "missing"; missing: string
 
 const isSet = (env: Record<string, string | undefined>, name: string) => Boolean(env[name]?.trim());
 
+// The desktop app has no server environment in its window: its Platform status
+// pages first ask the engine which of these names are set on this Mac (never
+// the values) and hand the answer here (app/admin/deployment-env.desktop.ts).
+let deploymentEnv: Record<string, string | undefined> | null = null;
+
+/** Every environment name the checks read, for asking the engine which are set. */
+export const CHECKED_NAMES: string[] = [
+  ...new Set(INTEGRATIONS.flatMap((g) => g.checks.flatMap((c) => [...c.env, ...(c.anyOf ?? []).flat(), ...(c.optional ?? [])]))),
+];
+
+/** Desktop app: the names set on this Mac, as an environment whose values are placeholders. */
+export function setDeploymentEnv(setNames: string[]): void {
+  deploymentEnv = Object.fromEntries(setNames.map((n) => [n, n === "WORKER_ENABLED" ? "true" : "set"]));
+}
+
 /** Whether one integration is configured, and which names are missing. */
-export function evaluate(check: IntegrationCheck, env: Record<string, string | undefined> = process.env): CheckResult {
+export function evaluate(check: IntegrationCheck, env: Record<string, string | undefined> = deploymentEnv ?? process.env): CheckResult {
   const missing = check.env.filter((n) => !isSet(env, n));
   for (const group of check.anyOf ?? []) {
     if (!group.some((n) => isSet(env, n))) missing.push(group.join(" or "));
