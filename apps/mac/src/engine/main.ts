@@ -31,6 +31,7 @@ import { shellMdns } from "./sync/mdns";
 import { makeShellRenderer, runPageReaderCheck } from "./page-reader";
 import { createShellClient } from "./shell";
 import { LocalModelsService } from "./models/service";
+import { topicsRpc } from "./topics-rpc";
 import { modelsApi } from "./models/api";
 import { installSync, pendingCount } from "./sync/store";
 import { loadTeam, newDeviceId, newTeam, PairingCodes, saveTeam, type Team } from "./sync/team";
@@ -438,7 +439,12 @@ async function startJobs(keys: LocalKeys): Promise<void> {
     outreachLinks: links.links,
     ...(directory ? { directoryDomain: (name: string) => directory!.model.companyDomain(name) } : {}),
     ...(models && shell.available
-      ? { refineFacts: models.refineFacts, classifyHeadlines: models.classifyHeadlines, intel: { embed: models.embedForTopics, localProblems: models.suggestProblems } }
+      ? {
+          refineFacts: models.refineFacts,
+          classifyHeadlines: models.classifyHeadlines,
+          intel: { embed: models.embedForTopics, localProblems: models.suggestProblems },
+          topics: { embed: models.embedForCompanies, knn: models.knn, label: models.labelGroup },
+        }
       : {}),
   });
   closeWorker = worker.close;
@@ -769,7 +775,7 @@ async function start(): Promise<void> {
     startupStatus: () => launch.detail ?? "Starting",
     localApi,
     // Admin › Data's calls, and its wrapper round the Directory's erase (an erasure reaches every layer and is logged).
-    rpcOverrides: new Map([...dir.rpc, ...localData.rpc]),
+    rpcOverrides: new Map([...dir.rpc, ...localData.rpc, ...topicsRpc(db)]),
   }));
 
   process.stderr.write(`[engine] local server at ${server.baseUrl}\n`);

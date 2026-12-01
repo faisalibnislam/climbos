@@ -7,6 +7,7 @@
 // write the page back with one apply_fit_scores() call.
 
 import { scoreProfileFrom, scoreStoredCompany, type StoredCompany } from "@climbos/leads";
+import { readLookalike } from "@climbos/leads/topics";
 import { isUuid, type Database, type Queryable } from "../db";
 import { PermanentError, runRequest, type JobContext } from "./context";
 import { refreshWorkspace, type IntelDeps } from "./intel";
@@ -16,12 +17,27 @@ export type RescoreDeps = { db: Database; pageSize?: number; intel?: IntelDeps }
 
 const PAGE = 1000;
 
-type Row = StoredCompany & { id: string };
+type Row = StoredCompany & { id: string; lookalike_row?: unknown };
+
+/**
+ * The look-alike as the fit score reads it (company c; readLookalike): SQL null
+ * when not worked out yet, { none: true } when the company has too little text
+ * to compare, else its closest example customer (tasks/topics.ts).
+ */
+export const LOOKALIKE_SQL = `(select case
+    when t.lookalike is not null then jsonb_build_object('score', t.lookalike, 'nearest', n.name, 'seeds', coalesce((st.params ->> 'lookalikeSeeds')::integer, 0))
+    when st.lookalike_at is not null and e.company_id is null then '{"none": true}'::jsonb
+  end
+  from (select 1) one
+  left join public.company_topics t on t.company_id = c.id
+  left join public.companies n on n.id = t.lookalike_nearest
+  left join public.company_embeddings e on e.company_id = c.id
+  left join public.topic_state st on st.workspace_id = c.workspace_id) as lookalike_row`;
 
 export async function loadProfile(q: Queryable, ws: string) {
   const [settings, business] = await Promise.all([
-    q.query<{ target_categories: string[]; target_locations: string[]; target_tech: string[]; min_people: number | null; max_people: number | null }>(
-      "select target_categories, target_locations, target_tech, min_people, max_people from public.lead_settings where workspace_id = $1",
+    q.query<{ target_categories: string[]; target_locations: string[]; target_tech: string[]; min_people: number | null; max_people: number | null; lookalike_on: boolean }>(
+      "select target_categories, target_locations, target_tech, min_people, max_people, lookalike_on from public.lead_settings where workspace_id = $1",
       [ws],
     ),
     q.query<{ customers: string | null; locations: string[] | null }>("select customers, locations from public.business_profiles where workspace_id = $1", [ws]),
@@ -50,7 +66,8 @@ export function makeRescoreCompanies(deps: RescoreDeps) {
           const { rows } = await q.query<Row>(
             `select c.id, c.category, c.city, c.country, c.address, c.website, c.email, c.phone, c.tech, c.facts, c.hiring,
                coalesce((select jsonb_agg(jsonb_build_object('email_status', p.email_status))
-                         from public.contacts p where p.company_id = c.id and p.workspace_id = c.workspace_id), '[]') as contacts
+                         from public.contacts p where p.company_id = c.id and p.workspace_id = c.workspace_id), '[]') as contacts,
+               ${LOOKALIKE_SQL}
              from public.companies c
              where c.workspace_id = $1 and ($2::uuid[] is null or c.id = any($2::uuid[])) and ($3::uuid is null or c.id > $3::uuid)
              order by c.id
@@ -59,7 +76,7 @@ export function makeRescoreCompanies(deps: RescoreDeps) {
           );
           if (!rows.length) return { rows: 0, updated: 0, last: null };
           const scores = rows.map((c) => {
-            const s = scoreStoredCompany(c, profile);
+            const s = scoreStoredCompany({ ...c, lookalike: readLookalike(c.lookalike_row) }, profile);
             return { id: c.id, score: s.score, reasons: s.reasons };
           });
           const n = (await q.query<{ n: number }>("select public.apply_fit_scores($1, $2::jsonb) as n", [ws, JSON.stringify(scores)])).rows[0]?.n ?? 0;

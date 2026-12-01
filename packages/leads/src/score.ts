@@ -11,15 +11,20 @@
 //   phone     10  a published phone number
 //   website    5  it has a website we could read
 //   hiring    +5  a bonus: open roles on its public job board (the total still caps at 100)
+//   lookalike +10 an optional bonus (Leads › Scoring, "Similar to your customers"): how
+//                 closely its website text reads like the workspace's example customers,
+//                 by the local e5 model (packages/leads/src/topics/similar.ts)
 // Without targets for a factor (say, no locations set), that factor gives
 // half its points to everyone, so it neither helps nor hurts the ranking.
 // Size uses the employee count from open registries when there is one,
 // otherwise the people listed on the company's site. Hiring only appears in
 // the reasons once a job board was checked.
 
+import { lookalikePoints } from "./topics/similar";
+
 export const SCORE_WEIGHTS = { category: 25, location: 20, size: 15, tech: 10, email: 15, phone: 10, website: 5 } as const;
 /** Bonus points on top of the weights (the score still caps at 100). */
-export const SCORE_BONUS = { hiring: 5 } as const;
+export const SCORE_BONUS = { hiring: 5, lookalike: 10 } as const;
 
 const SOURCE_NAME: Record<string, string> = { wikidata: "Wikidata", companies_house: "Companies House", sec_edgar: "SEC EDGAR", gleif: "GLEIF" };
 const PROVIDER_NAME: Record<string, string> = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", workable: "Workable" };
@@ -30,7 +35,16 @@ export type ScoreProfile = {
   tech: string[];
   minPeople?: number | null;
   maxPeople?: number | null;
+  /** "Similar to your customers" is switched on (lead_settings.lookalike_on). */
+  lookalike?: boolean;
 };
+
+/**
+ * How closely a company reads like the example customers (company_topics.lookalike):
+ * null when it has too little website text to compare; undefined when the caller
+ * didn't load it (the factor is then left out rather than guessed).
+ */
+export type LookalikeInput = { score: number; nearest: string | null; seeds: number } | null;
 
 export type ScoreInput = {
   category: string | null;
@@ -50,6 +64,7 @@ export type ScoreInput = {
   employeesSource?: string | null;
   /** The job-board summary: null or undefined when no board was checked or found. */
   hiring?: { open_roles: number; provider: string; more?: boolean } | null;
+  lookalike?: LookalikeInput;
 };
 
 export type ScoreFactor = keyof typeof SCORE_WEIGHTS | keyof typeof SCORE_BONUS;
@@ -143,6 +158,17 @@ export function scoreLead(c: ScoreInput, profile: ScoreProfile): LeadScore {
     add("hiring", n > 0 ? W.hiring : 0, n > 0 ? `Hiring: ${n}${c.hiring.more ? "+" : ""} open role${n === 1 && !c.hiring.more ? "" : "s"} on ${board}.` : `No open roles on their ${board} job board.`);
   }
 
+  if (profile.lookalike && c.lookalike !== undefined) {
+    const l = c.lookalike;
+    if (!l) add("lookalike", 0, "Too little website text to compare with your example customers.", true);
+    else {
+      const points = lookalikePoints(l.score);
+      const who = l.nearest ? `"${l.nearest}"` : "one of your example customers";
+      const how = `similarity ${l.score.toFixed(2)} by website text, local model, ${l.seeds} example customers`;
+      add("lookalike", points, points > 0 ? `Reads like your customer ${who} (${how}).` : `Not much like your example customers; closest is ${who} (${how}).`);
+    }
+  }
+
   const score = Math.max(0, Math.min(100, reasons.reduce((n, r) => n + r.points, 0)));
   return { score, reasons };
 }
@@ -166,6 +192,7 @@ type LeadTargets = {
   target_tech?: string[] | null;
   min_people?: number | null;
   max_people?: number | null;
+  lookalike_on?: boolean | null;
 };
 
 /**
@@ -177,7 +204,7 @@ export function scoreProfileFrom(settings: LeadTargets | null, business: { custo
   const base = hasTargets
     ? { categories: settings.target_categories ?? [], locations: settings.target_locations ?? [], tech: settings.target_tech ?? [] }
     : profileFromBusiness(business);
-  return { ...base, minPeople: settings?.min_people ?? null, maxPeople: settings?.max_people ?? null };
+  return { ...base, minPeople: settings?.min_people ?? null, maxPeople: settings?.max_people ?? null, lookalike: !!settings?.lookalike_on };
 }
 
 /** A company as stored, with its people's email checks. */
@@ -193,6 +220,8 @@ export type StoredCompany = {
   contacts: { email_status: string | null }[] | null;
   facts?: { employees?: { count?: number | null; source?: string } } | null;
   hiring?: { open_roles: number; provider: string; more?: boolean } | null;
+  /** company_topics' look-alike score (see scoreLead); leave undefined when not loaded. */
+  lookalike?: LookalikeInput;
 };
 
 const EMAIL_RANK: Record<string, number> = { valid: 3, risky: 2, unverified: 1, invalid: 0 };
@@ -219,6 +248,7 @@ export function scoreStoredCompany(c: StoredCompany, profile: ScoreProfile): Lea
       employees: c.facts?.employees?.count ?? null,
       employeesSource: c.facts?.employees?.source ?? null,
       hiring: c.hiring ?? null,
+      ...(c.lookalike !== undefined ? { lookalike: c.lookalike } : {}),
     },
     profile,
   );
