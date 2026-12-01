@@ -64,11 +64,17 @@ describe("Companies: one Enrich", () => {
 
 describe("Nothing hidden, nothing wrapped badly", () => {
   it("shows the whole email and lets it break only at the @", () => {
-    const { container } = render(<EmailText email="amelia.brown@harbour-builders4.example" />);
+    const { container } = render(<EmailText email="amelia.brown@harbour-builders4.example" keep />);
     expect(container.textContent).toBe("amelia.brown@harbour-builders4.example");
     expect(container.querySelector("wbr")).toBeTruthy();
     const halves = container.querySelectorAll(".whitespace-nowrap");
     expect([...halves].map((h) => h.textContent)).toEqual(["amelia.brown", "@harbour-builders4.example"]);
+  });
+
+  it("outside tables a half may still wrap in a narrow box instead of spilling out", () => {
+    const { container } = render(<EmailText email="amelia.brown@harbour-builders4.example" />);
+    expect(container.querySelectorAll(".whitespace-nowrap").length).toBe(0);
+    expect(container.querySelectorAll(".inline-block").length).toBe(2);
   });
 
   it("tags never wrap onto a second line", () => {

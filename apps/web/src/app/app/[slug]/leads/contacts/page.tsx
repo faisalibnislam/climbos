@@ -123,35 +123,33 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
     },
     {
       key: "email",
-      header: "Email",
+      header: "Email and phone",
       priority: 2,
       cell: (p) => {
-        if (!p.email) return null;
-        const b = emailBadge(p.email_status, p.email_check);
+        if (!p.email && !p.phone) return null;
+        const b = p.email ? emailBadge(p.email_status, p.email_check) : null;
         return (
-          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-            <CopyValue value={p.email} label={`email for ${p.full_name || "this person"}`}>
-              <EmailText email={p.email} />
-            </CopyValue>
-            <Tooltip content={b.title}>
-              <span className="shrink-0">
-                <Pill tone={b.tone}>{b.label}</Pill>
+          <span className="flex min-w-0 flex-col gap-0.5">
+            {p.email && b ? (
+              <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                <CopyValue value={p.email} label={`email for ${p.full_name || "this person"}`}>
+                  <EmailText email={p.email} keep />
+                </CopyValue>
+                <Tooltip content={b.title}>
+                  <span className="shrink-0">
+                    <Pill tone={b.tone}>{b.label}</Pill>
+                  </span>
+                </Tooltip>
               </span>
-            </Tooltip>
+            ) : null}
+            {p.phone ? (
+              <CopyValue value={p.phone} label={`phone for ${p.full_name || "this person"}`}>
+                <span className="tnum whitespace-nowrap text-fg-2">{p.phone}</span>
+              </CopyValue>
+            ) : null}
           </span>
         );
       },
-    },
-    {
-      key: "phone",
-      header: "Phone",
-      priority: 2,
-      cell: (p) =>
-        p.phone ? (
-          <CopyValue value={p.phone} label={`phone for ${p.full_name || "this person"}`}>
-            <span className="tnum whitespace-nowrap">{p.phone}</span>
-          </CopyValue>
-        ) : null,
     },
     {
       key: "consent",

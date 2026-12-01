@@ -230,7 +230,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
           <span className="flex min-w-0 max-w-72 flex-col">
             {c.email ? (
               <CopyValue value={c.email} label={`email for ${c.name}`}>
-                <EmailText email={c.email} />
+                <EmailText email={c.email} keep />
               </CopyValue>
             ) : null}
             {c.phone ? (

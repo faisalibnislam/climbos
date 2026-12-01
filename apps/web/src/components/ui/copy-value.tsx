@@ -104,15 +104,21 @@ export function CopyValue({
   );
 }
 
-/** An email that may break onto a second line only at the @, never mid-word. */
-export function EmailText({ email, className = "" }: { email: string; className?: string }) {
+/**
+ * An email that breaks onto a second line at the @ first, never mid-word when
+ * there's room. `keep` (tables, which scroll sideways) never breaks either
+ * half; elsewhere a half wider than its box (a narrow rail) still wraps
+ * rather than spilling out.
+ */
+export function EmailText({ email, className = "", keep = false }: { email: string; className?: string; keep?: boolean }) {
   const at = email.lastIndexOf("@");
   if (at <= 0) return <span className={`min-w-0 [overflow-wrap:anywhere] ${className}`}>{email}</span>;
+  const half = keep ? "whitespace-nowrap" : "inline-block max-w-full [overflow-wrap:anywhere]";
   return (
     <span className={`min-w-0 ${className}`}>
-      <span className="whitespace-nowrap">{email.slice(0, at)}</span>
+      <span className={half}>{email.slice(0, at)}</span>
       <wbr />
-      <span className="whitespace-nowrap">@{email.slice(at + 1)}</span>
+      <span className={half}>@{email.slice(at + 1)}</span>
     </span>
   );
 }
