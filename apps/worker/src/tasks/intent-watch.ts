@@ -14,6 +14,18 @@
 //                    GDELT. With DataForSEO as the provider the week's news
 //                    searches are queued first in its cheaper Standard queue.
 //
+//   dns              tools in the domain's SPF, verification TXT and MX
+//                    records (free; a change is a tool_change signal, and
+//                    companies.tech keeps the DNS tools current)
+//   feeds            new posts on their own blog or press feed
+//   wayback          the Wayback Machine's history of their team, about,
+//                    careers and pricing pages (and team page growth)
+//   crtsh            new subdomains in certificate logs (crt.sh)
+//                    These four (plan stage 2c) run when the worker sets them up
+//                    (intentWatchDepsFromEnv) and their platform switch is on;
+//                    enrichment writes the same check rows, so a company
+//                    enriched this week isn't asked again.
+//
 // Each detector looks at a company at most once a week
 // (company_intent_checks), at most INTENT_PER_WORKSPACE companies per
 // workspace and INTENT_PER_RUN per detector per run, the least recently
@@ -41,6 +53,14 @@ import {
   validSecUserAgent,
   type RegisterCompany,
   type SignalDraft,
+  CRTSH_GAP_MS,
+  readSitePages,
+  SOURCE_RUNNERS,
+  WAYBACK_GAP_MS,
+  type DnsTool,
+  type SiteInfo,
+  type SourceDeps,
+  type SourceFlags,
 } from "@climbos/leads";
 import type { Database } from "../db";
 import { insertSignals, loadIntentContext, markChecked, type IntentContext } from "../intent";
@@ -48,14 +68,19 @@ import { stopping, type JobContext } from "./context";
 import { loadSearchKeys } from "../platform-keys";
 import { dbSearchCache, dbSearchMeter, searchesLeft } from "../search";
 import { loadCompaniesHouseKey } from "./enrich-company";
+import { loadSourceFlags, saveDnsTech, workerSourceCache } from "../sources";
 
 export const INTENT_PER_WORKSPACE = 100;
 export const INTENT_PER_RUN = 400;
 export const INTENT_STALE = "6 days";
 export const INTENT_TIME_BUDGET_MS = 40 * 60_000;
 
-export type IntentDetector = "sec" | "companies_house" | "npi" | "news";
-export const DETECTORS: readonly IntentDetector[] = ["sec", "companies_house", "npi", "news"];
+export type IntentDetector = "sec" | "companies_house" | "npi" | "news" | "dns" | "feeds" | "wayback" | "crtsh";
+export const DETECTORS: readonly IntentDetector[] = ["sec", "companies_house", "npi", "news", "dns", "feeds", "wayback", "crtsh"];
+/** The free public sources among the detectors (plan stage 2c). */
+const SOURCE_DETECTORS = new Set<IntentDetector>(["dns", "feeds", "wayback", "crtsh"]);
+
+type DetectResult = { signals: SignalDraft[]; state?: Record<string, unknown>; dnsTools?: DnsTool[] };
 
 export type IntentTarget = {
   workspace_id: string;
@@ -86,7 +111,9 @@ export type IntentWatchDeps = {
   /** How long the queued (DataForSEO Standard) news searches may take before the run reads them (default 10 minutes). */
   queueWaitMs?: number;
   /** Detector overrides for tests. */
-  detect?: Partial<Record<IntentDetector, (t: IntentTarget, ctx: { pace: () => Promise<void> }) => Promise<{ signals: SignalDraft[]; state?: Record<string, unknown> }>>>;
+  detect?: Partial<Record<IntentDetector, (t: IntentTarget, ctx: { pace: () => Promise<void> }) => Promise<DetectResult>>>;
+  /** The free public sources (dns, feeds, wayback, crtsh): set up by intentWatchDepsFromEnv; without it they don't run. */
+  sources?: Omit<SourceDeps, "cache" | "pace"> & { flags?: () => Promise<SourceFlags>; site?: (website: string) => Promise<SiteInfo> };
   perWorkspace?: number;
   perRun?: number;
   timeBudgetMs?: number;
@@ -96,7 +123,7 @@ export type IntentWatchDeps = {
   gaps?: Partial<Record<IntentDetector, number>>;
 };
 
-const GAPS: Record<IntentDetector, number> = { sec: 150, companies_house: 600, npi: 1_000, news: GDELT_GAP_MS };
+const GAPS: Record<IntentDetector, number> = { sec: 150, companies_house: 600, npi: 1_000, news: GDELT_GAP_MS, dns: 50, feeds: 1_000, wayback: WAYBACK_GAP_MS, crtsh: CRTSH_GAP_MS };
 
 function pacer(gapMs: number, sleep: (ms: number) => Promise<void>) {
   let next = 0;
@@ -130,11 +157,17 @@ export function applies(detector: IntentDetector, t: IntentTarget): boolean {
       return mayBeUsCompany(c) && !!t.category && npiKindFor(t.category) !== null;
     case "news":
       return t.name.trim().length >= 3;
+    case "dns":
+    case "crtsh":
+      return !!(t.domain || t.website);
+    case "feeds":
+    case "wayback":
+      return !!t.website;
   }
 }
 
 export function intentWatchDepsFromEnv(env: NodeJS.ProcessEnv = process.env): Omit<IntentWatchDeps, "db"> {
-  return { secUserAgent: env.SEC_USER_AGENT?.trim() || null };
+  return { secUserAgent: env.SEC_USER_AGENT?.trim() || null, sources: {} };
 }
 
 export function makeIntentWatch(deps: IntentWatchDeps) {
@@ -163,7 +196,23 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
       if (!contexts.has(ws)) contexts.set(ws, deps.db.asService((q) => loadIntentContext(q, ws)));
       return contexts.get(ws)!;
     };
-    const run: Record<IntentDetector, ((t: IntentTarget, c: { pace: () => Promise<void> }) => Promise<{ signals: SignalDraft[]; state?: Record<string, unknown> }>) | null> = {
+    // The free public sources: on when set up and their platform switch is on.
+    const flags = deps.sources ? await (deps.sources.flags ?? (() => deps.db.asService((q) => loadSourceFlags(q))))() : null;
+    const sourceCache = deps.sources ? workerSourceCache(deps.db) : null;
+    const siteOf = (website: string) => (deps.sources?.site ?? ((w: string) => readSitePages(w, { cache: sourceCache, ...(deps.sources?.fetch ? { fetch: deps.sources.fetch } : {}) })))(website);
+    const source = (id: "dns" | "feeds" | "wayback" | "crtsh") =>
+      deps.detect?.[id] ??
+      (deps.sources && flags?.[id]
+        ? async (t: IntentTarget, c: { pace: () => Promise<void> }): Promise<DetectResult> => {
+            const domain = (t.domain ?? t.website ?? "").replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0]!;
+            // DNS and crt.sh need only the domain; feeds and the archive need the site's pages.
+            const site: SiteInfo = id === "feeds" || id === "wayback" ? await siteOf(t.website!) : { domain, homeUrl: null, pages: {} };
+            if (id === "wayback" && !Object.values(site.pages).some(Boolean)) return { signals: [], state: { pages: {}, at: new Date(now()).toISOString() } };
+            const r = await SOURCE_RUNNERS[id](site, t.state, { ...deps.sources, cache: sourceCache, sleep, pace: { [id]: c.pace } });
+            return { signals: r.signals, state: r.state, ...(r.dnsTools ? { dnsTools: r.dnsTools } : {}) };
+          }
+        : null);
+    const run: Record<IntentDetector, ((t: IntentTarget, c: { pace: () => Promise<void> }) => Promise<DetectResult>) | null> = {
       sec:
         deps.detect?.sec ??
         (ua
@@ -177,6 +226,10 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
         (chKey ? async (t) => ({ signals: await detectDirectorChanges(t.facts!.registry_ids!.value!.companies_house!, { apiKey: chKey }) }) : null),
       npi: deps.detect?.npi ?? (async (t) => ({ signals: await detectNpiExpansion(companyOf(t), t.known_cities, {}) })),
       news: deps.detect?.news ?? (async (t, c) => ({ signals: await detectNews({ ...companyOf(t), category: t.category }, { news: await newsFor(t.workspace_id), pace: c.pace, sleep }) })),
+      dns: source("dns"),
+      feeds: source("feeds"),
+      wayback: source("wayback"),
+      crtsh: source("crtsh"),
     };
     const totals: Record<string, { companies: number; signals: number; failed: number }> = {};
     for (const detector of DETECTORS) {
@@ -226,7 +279,9 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
           const r = await fn(t, { pace });
           await deps.db.asService(async (q) => {
             tally.signals += (await insertSignals(q, { workspaceId: t.workspace_id, companyId: t.company_id }, r.signals, intent.off)).length;
-            await markChecked(q, where, detector, { ...t.state, ...(r.state ?? {}) });
+            if (r.dnsTools) await saveDnsTech(q, t.workspace_id, t.company_id, r.dnsTools);
+            // A source's state replaces the last one whole (old feeds, names and pages aren't merged back in).
+            await markChecked(q, where, detector, SOURCE_DETECTORS.has(detector) ? (r.state ?? t.state) : { ...t.state, ...(r.state ?? {}) });
           });
         } catch (e) {
           tally.failed += 1;
@@ -234,7 +289,7 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
           // A failed check is still a check: the company is tried again next week, not in a loop.
           await deps.db.asService((q) => markChecked(q, where, detector, t.state, message));
           // The source refusing us (a bad key, rate limit) stops this detector for the run.
-          if (/refused|slow down|limit reached/i.test(message)) {
+          if (/refused|slow down|limit reached|is busy|took too long|having trouble/i.test(message)) {
             ctx.log.warn("intent watch: source refused, stopping this detector", { detector, error: message.slice(0, 200) });
             break;
           }

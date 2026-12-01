@@ -24,6 +24,14 @@
 // Wikidata), then one web search within the workspace's monthly searches.
 // With none found it is still enriched from registries and known people, and
 // marked "website not found" instead of failing.
+//
+// The free public sources (plan stage 2c) run alongside the people search,
+// each behind its platform switch (default on): every phone found is checked
+// locally (libphonenumber), the domain's DNS records add tools (source "dns"),
+// and its feeds, the Wayback Machine's history of its pages and crt.sh's
+// subdomains are compared with what they saw last time
+// (company_intent_checks, shared with the weekly intent watch). Changes
+// become signals, each event once.
 
 import {
   betterContactBatch,
@@ -39,6 +47,7 @@ import {
   findCompanyWebsite,
   findHiring,
   lookupCompanyFacts,
+  runCompanySources,
   webSearchFor,
   websiteFromKnownPlaces,
   type CompanyEnrichment,
@@ -47,6 +56,9 @@ import {
   type PaidLookupCache,
   type ReacherConfig,
   type SearchProvider,
+  type SourceCache,
+  type SourceFlags,
+  type SourceStates,
   type EnrichmentWrite,
   type ExistingCompany,
   type ExistingContact,
@@ -59,6 +71,8 @@ import { isUuid, type Database, type Queryable } from "../db";
 import { loadBetterContactKey, loadReacherConfig, numberSetting, platformSecret } from "../platform-keys";
 import { DEFAULT_WEB_SEARCH_MONTHLY_CAP, searchFor, searchesLeft } from "../search";
 import { PermanentError, runRequest, type JobContext, type ProgressUpdate } from "./context";
+import { insertSignals, loadIntentContext, markChecked } from "../intent";
+import { loadSourceFlags, loadSourceStates, workerSourceCache } from "../sources";
 
 export { DEFAULT_WEB_SEARCH_MONTHLY_CAP, searchesLeft };
 
@@ -87,6 +101,8 @@ export type EnrichOptions = {
   phoneCostCredits?: number;
   /** Live progress for the page (see context.ts progressReporter). */
   onProgress?: (update: ProgressUpdate) => void;
+  /** The free public sources: which are on, what each saw last time, and their shared cache. Off when not given. */
+  sources?: { enabled: SourceFlags; prev: SourceStates; cache: SourceCache | null };
 };
 
 export type EnrichDeps = {
@@ -152,6 +168,8 @@ export function enrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env, extra: E
         ...searchDeps(opts),
         findHiring: (boards) => findHiring(boards),
         findFacts: registry(opts),
+        checkPhones: opts.sources?.enabled.phones ?? true,
+        ...(opts.sources ? { sources: (site) => runCompanySources(site, { enabled: opts.sources!.enabled, prev: opts.sources!.prev, deps: { cache: opts.sources!.cache } }) } : {}),
       }),
     enrichWithoutWebsite: (company, opts) => enrichCompanyWithoutWebsite(company, { resolveMx: nodeMxResolver, findFacts: registry(opts) }),
     search: (db, ws) => searchFor(db, env)(ws),
@@ -456,15 +474,10 @@ export async function applyEnrichment(
       [ws, runId, companyId, l.contactKey ? (ids.get(l.contactKey) ?? null) : null, l.source, l.ok, l.fields, l.confidence, l.cost_credits, l.paid, l.ms, l.note, l.error],
     );
   }
-  for (const s of plan.signals) {
-    await q.query("insert into public.company_signals (workspace_id, company_id, kind, title, detail) values ($1, $2, $3, $4, $5::jsonb)", [
-      ws,
-      companyId,
-      s.kind,
-      s.title.slice(0, 300),
-      JSON.stringify(s.detail),
-    ]);
-  }
+  // Each event once (signals with a dedupe key), and none of the kinds the workspace turned off.
+  if (plan.signals.length) await insertSignals(q, { workspaceId: ws, companyId }, plan.signals, (await loadIntentContext(q, ws)).off);
+  // What the public sources saw, for the next comparison (the weekly watch reads the same rows).
+  for (const c of plan.checks ?? []) await markChecked(q, { workspaceId: ws, companyId }, c.detector, c.state);
   await q.query(
     `update public.enrichment_runs set status = 'done', cost_credits = $3, summary = $4::jsonb, finished_at = now()
      where id = $1 and workspace_id = $2`,
@@ -543,6 +556,8 @@ export async function enrichOneCompany(
     bcKey: deps.loadBetterContactKey ? await deps.loadBetterContactKey(q) : undefined,
     enrichPhone: (await q.query<{ enrich_phone: boolean }>("select enrich_phone from public.lead_settings where workspace_id = $1", [ws])).rows[0]?.enrich_phone ?? false,
     phoneCost: await numberSetting(q, "bettercontact_phone_cost_credits", 10),
+    sourceFlags: await loadSourceFlags(q),
+    sourceStates: await loadSourceStates(q, ws, companyId),
   }));
   // Without a BetterContact key (when keys are looked up at all) there are no paid lookups to reserve for.
   const paidOn = opts.allowPaid && setup.bcKey !== null && !noWebsite;
@@ -571,6 +586,7 @@ export async function enrichOneCompany(
       paidCache: dbPaidCache(deps.db, ws),
       enrichPhone: setup.enrichPhone,
       phoneCostCredits: setup.phoneCost,
+      sources: { enabled: setup.sourceFlags, prev: setup.sourceStates, cache: workerSourceCache(deps.db) },
     };
     if (noWebsite) {
       opts.onProgress?.({ stage: "Enriching without a website", detail: "registries and what's already known", percent: 40 });
