@@ -59,6 +59,8 @@ export type OutreachLinksDeps = {
   team: () => Team | null;
   relayUrl: () => string;
   relay?: UnsubscribeRelay;
+  /** The relay calls' fetch (the background window passes its own, through the shell). */
+  fetchImpl?: typeof fetch;
 };
 
 export function outreachLinks(deps: OutreachLinksDeps) {
@@ -74,7 +76,7 @@ export function outreachLinks(deps: OutreachLinksDeps) {
     current = { key, links };
     return links;
   };
-  const relay = deps.relay ?? new HttpUnsubscribeRelay(deps.team, deps.relayUrl);
+  const relay = deps.relay ?? new HttpUnsubscribeRelay(deps.team, deps.relayUrl, deps.fetchImpl);
   let running: Promise<UnsubscribePullSummary> | null = null;
   return {
     refresh,

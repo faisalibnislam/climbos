@@ -36,10 +36,7 @@ import { serveRpc } from "./rpc";
 import { createShellClient, type ShellEvent } from "./shell";
 import { fromBase64, toBase64, type Team } from "./sync/team-core";
 import { DEFAULT_RELAY } from "./sync/cloud";
-import { siteIntent } from "./site";
-import { HttpSiteRelay } from "./site/relay";
 import { outreachLinks } from "./outreach-links";
-import { windowLocalApi } from "./site/window-api";
 import { IS_TEAM_ADMIN_SQL } from "./team-roles";
 import { decodeWire } from "./wire";
 import { engineEndpoints, workerModelDeps } from "./engine-api";
@@ -111,8 +108,6 @@ let data: LocalData | null = null;
 let closeWorker: (() => void) | null = null;
 /** Local compute phase 1 (compute/): the idle monitor, capability report and the team budget for the engine's paid calls. */
 let localCompute: ReturnType<typeof startLocalCompute> | null = null;
-/** Website events (site/): the tasks the window's runner calls here, and Admin › Websites' endpoints. */
-let sites: ReturnType<typeof siteIntent> | null = null;
 let started = false;
 /** The local AI models for enrichment (stage 2b), once the window's database is reachable. */
 let localModels: LocalModelsService | null = null;
@@ -387,17 +382,10 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
   const tasks = worker.taskList as Record<string, (payload: unknown, helpers: unknown) => Promise<unknown>>;
   if (directory) Object.assign(tasks, directory.tasks);
   if (data) Object.assign(tasks, data.tasks);
-  // Website events (site/): the window's runner decides where cron runs (the sending Mac); "Check now" in
-  // Admin › Websites pulls only where the window holds the sending lease (site/window-api.ts).
-  sites = siteIntent({
-    db: workerDatabase(),
-    relay: new HttpSiteRelay(teamNow, () => teamNow()?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY),
-    log,
-    pulls: () => windowStatus.sendingHere === true,
-    relayUrl: () => teamNow()?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY,
-  });
-  Object.assign(tasks, sites.tasks);
-  Object.assign(tasks, links.tasks);
+  // Website events and the unsubscribe pull run in the window (stage 5); the outreach engine here only needs the
+  // links, worked out again every few minutes in case the team or relay changed.
+  const linksTimer = setInterval(() => void links.refresh().catch(() => null), 5 * 60_000);
+  linksTimer.unref?.();
   shell.on("job.run", (e: ShellEvent) => {
     const runId = String(e.runId);
     const name = String(e.task);
@@ -424,7 +412,7 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
   });
   // The worker's settings go with the list: the window builds its own share of the tasks (stage 5) with the same.
   const workerEnv = Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => typeof e[1] === "string"));
-  await shell.request("window.jobs.register", { tasks: Object.keys(tasks), crontab: [...(data?.crontab ?? []), ...sites.crontab, ...links.crontab], env: workerEnv });
+  await shell.request("window.jobs.register", { tasks: Object.keys(tasks), crontab: [...(data?.crontab ?? [])], env: workerEnv });
 }
 
 /** Starts once the window's database is open. */
@@ -505,31 +493,24 @@ async function start(): Promise<void> {
       const noBody = out.status === 204 || out.status === 304 || req.method === "HEAD";
       return new Response(noBody || !out.body ? null : (fromBase64(out.body) as Uint8Array<ArrayBuffer>), { status: out.status, headers: out.headers });
     },
-    // Admin › Websites with the sending lease read fresh (site/window-api.ts); the other endpoints that need Node
-    // answer here (engine-api.ts); team, sync, devices and sign-out are the window's.
-    localApi: windowLocalApi({
-      sites: () => sites,
-      isAdmin: async (caller) => (await pg!.as("authenticated", caller.claims, (tx) => tx.query<{ ok: boolean }>(IS_TEAM_ADMIN_SQL))).rows[0]?.ok === true,
-      refresh: async () => {
-        windowStatus = await shell.request<Record<string, unknown>>("window.status", {}, 10_000);
-      },
-      forward: async (method, path, body, caller) =>
-        (await engineEndpoints(method, path, body, caller, {
-          pg: pg!,
-          workerDb: workerDatabase,
-          env: () => ({ ...process.env, ...appEnv(keys) }),
-          dataDir: DATA_DIR,
-          // Only removal and listing use the folder here; the window signs storage links with its own secret.
-          storageSecret: () => "unused-signing-secret",
-          sites: () => sites,
-          models: () => localModels,
-          compute: () => localCompute,
-          signOut: () => void shell.request("window.local-api", { method: "POST", path: "/__climbos/session/signout", body: {}, caller }).catch(() => {}),
-          openUrl: (url) => void openInBrowser(url).catch((e: unknown) => process.stderr.write(`[connections] couldn't open the browser: ${e instanceof Error ? e.message : String(e)}\n`)),
-          connectServed: () => true,
-          log: (line) => process.stderr.write(`${line}\n`),
-        })) ?? shell.request("window.local-api", { method, path, body, caller }, 60_000),
-    }),
+    // The endpoints that need Node answer here (engine-api.ts); everything else (team, sync, devices, sign-out,
+    // Admin › Websites) is the window's.
+    localApi: async (method: string, path: string, body: unknown, caller: Caller): Promise<{ status: number; body: unknown }> =>
+      (await engineEndpoints(method, path, body, caller, {
+        pg: pg!,
+        workerDb: workerDatabase,
+        env: () => ({ ...process.env, ...appEnv(keys) }),
+        dataDir: DATA_DIR,
+        // Only removal and listing use the folder here; the window signs storage links with its own secret.
+        storageSecret: () => "unused-signing-secret",
+        sites: () => null,
+        models: () => localModels,
+        compute: () => localCompute,
+        signOut: () => void shell.request("window.local-api", { method: "POST", path: "/__climbos/session/signout", body: {}, caller }).catch(() => {}),
+        openUrl: (url) => void openInBrowser(url).catch((e: unknown) => process.stderr.write(`[connections] couldn't open the browser: ${e instanceof Error ? e.message : String(e)}\n`)),
+        connectServed: () => true,
+        log: (line) => process.stderr.write(`${line}\n`),
+      })) ?? shell.request<{ status: number; body: unknown }>("window.local-api", { method, path, body, caller }, 60_000),
   };
 
   if (BUNDLE) {

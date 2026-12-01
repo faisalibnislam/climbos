@@ -84,18 +84,22 @@ export const TASK_NEEDS: Record<string, Entry> = {
   topic_refresh: { network: false, model: "e5", expectedMs: 60_000, ...W },
   topic_rebuild: { network: false, model: "e5", expectedMs: 600_000, ...W },
   playbook_run: { network: true, paid: true, expectedMs: 300_000, ...W },
+  // Stage 5: website events and outreach unsubscribes from the relay; Admin › Websites' endpoints answer in the window too.
+  site_events_pull: { network: true, single: true, expectedMs: 5_000, ...W },
+  site_prune: { network: false, expectedMs: 2_000, ...W },
+  outreach_unsubscribes_pull: { network: true, single: true, expectedMs: 5_000, ...W },
   // Still in the Node task host.
   publish_due_posts: { network: true, single: true, expectedMs: 60_000, ...engine("Bluesky signs in with @atproto/oauth-client-node, and media comes from Storage through the engine's local server") },
   directory_import: { network: false, directory: true, expectedMs: 600_000, ...engine(DIRECTORY) },
   directory_enrich: { network: true, directory: true, expectedMs: 600_000, ...engine(DIRECTORY) },
   infra_check: { network: true, expectedMs: 120_000, ...engine("it reads each site's TLS certificate with node:tls (raw TLS the window doesn't have)") },
-  site_events_pull: { network: true, single: true, expectedMs: 5_000, ...engine("Admin › Websites' Check now runs the same pull in the engine; two pullers would race until those endpoints move (step 5)") },
-  site_prune: { network: false, expectedMs: 2_000, ...engine("kept with site_events_pull") },
-  outreach_unsubscribes_pull: { network: true, single: true, expectedMs: 5_000, ...engine("its module shares the outreach engine's mail libraries") },
 };
 
 /** The outreach engine's kinds (apps/worker/src/tasks/outreach.ts): all in the engine for now. */
 export const OUTREACH_ENGINE_REASON = MAIL;
+
+/** Kinds the window's runtime builds itself (they need its team and sending lease: window/runtime.ts), not windowTasks. */
+export const WINDOW_RUNTIME_KINDS = ["site_events_pull", "site_prune", "outreach_unsubscribes_pull"];
 
 /** The kinds this list says the window runs. */
 export const WINDOW_TASK_KINDS = Object.entries(TASK_NEEDS)

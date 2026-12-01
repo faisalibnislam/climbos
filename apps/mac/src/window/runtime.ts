@@ -26,6 +26,10 @@ import { netFetch } from "./net";
 import { shell, type BgConfig } from "./shell";
 import { WindowObjectStore } from "./storage";
 import { windowDatabase, windowTasks } from "./tasks";
+import { createLog } from "../../../worker/src/log";
+import { siteIntent } from "../engine/site";
+import { HttpSiteRelay } from "../engine/site/relay";
+import { outreachLinks } from "../engine/outreach-links";
 import type { ShellServices } from "./worker-tasks";
 import { RelayBudget } from "../engine/compute/budget";
 import { setTeamBudget, teamCap } from "../../../worker/src/team-budget";
@@ -341,8 +345,14 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   // The page reader, the local models and DuckDB through the shell (step 4), built once on first use.
   let services: Promise<ShellServices> | null = null;
   const shellServices = () => (services ??= import("./services").then((m) => m.windowShellServices({ db, dataDir: config.dataDir, env: () => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {}, log: (line) => console.log(line) })));
+  // Website events and outreach unsubscribes from the relay (stage 5): pulled here, by the runner's cron on the Mac
+  // holding the sending lease; Admin › Websites' endpoints answer here too (localApi), so there is one puller.
+  const jobLog = createLog({ level: "info", write: (line) => console.log(`[jobs] ${line}`) });
+  const sites = siteIntent({ db: windowDatabase(db), relay: new HttpSiteRelay(() => team, relayUrl, netFetch), log: jobLog, pulls: () => holdsLease, relayUrl });
+  const links = outreachLinks({ db: windowDatabase(db), log: jobLog, team: () => team, relayUrl, fetchImpl: netFetch });
+  const ownTasks = (): Record<string, Task> => ({ ...(sites.tasks as Record<string, Task>), ...(links.tasks as Record<string, Task>) });
   await parkAt("worker_tasks");
-  let native = await windowTasks(db, log("jobs"), { env: workerEnv(), worker: workerTasks, services: shellServices });
+  let native = { ...(await windowTasks(db, log("jobs"), { env: workerEnv(), worker: workerTasks, services: shellServices })), ...ownTasks() };
   if (workerTasks) setProcessEnv(workerEnv());
   const engineJobs = { tasks: new Set<string>(), run: null as null | ((name: string, payload: unknown, job: Record<string, unknown>, signal: AbortSignal) => Promise<void>) };
   const tasks = new Proxy({} as Record<string, Task>, {
@@ -363,7 +373,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     await jobs?.stop().catch(() => {});
     jobs = new JobRunnerCore(db, tasks, { info: (m, meta) => console.log(`[jobs] ${m} ${JSON.stringify(meta ?? {})}`), warn: (m, meta) => console.warn(`[jobs] ${m} ${JSON.stringify(meta ?? {})}`), error: (m, meta) => console.error(`[jobs] ${m} ${JSON.stringify(meta ?? {})}`) }, {
       // CRONTAB is one string of lines.
-      crontab: [...CRONTAB.split("\n"), ...extraCrontab],
+      crontab: [...CRONTAB.split("\n"), ...sites.crontab, ...links.crontab, ...extraCrontab],
       concurrency: 4,
       // What fell due while climbOS was closed starts one at a time over the first minute, not all at launch.
       launch: { forMs: 60_000, gapMs: 1_500 },
@@ -390,6 +400,11 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     if (method === "POST" && path === "/__climbos/session/signout") {
       setTimeout(() => void account?.signOut(), 50);
       return { status: 200, body: { ok: true } };
+    }
+    // Admin › Websites: relay status and "Check now" (Owner and Admins; only the sending Mac pulls).
+    if (path.startsWith("/__climbos/sites/")) {
+      const r = await sites.api(method, path, body, async () => (await pg.as("authenticated", caller.claims, (tx) => tx.query<{ ok: boolean }>(IS_TEAM_ADMIN_SQL))).rows[0]?.ok === true);
+      if (r) return r;
     }
     const sc = await syncCenterApi(center, method, path, body, caller);
     if (sc) return sc;
@@ -469,7 +484,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
       if (env) {
         // The engine's worker settings (APP_URL, provider keys…): the window's tasks are rebuilt with the same.
         const merged = { ...env, ...workerEnv() };
-        native = await windowTasks(db, log("jobs"), { env: merged, worker: workerTasks, services: shellServices });
+        native = { ...(await windowTasks(db, log("jobs"), { env: merged, worker: workerTasks, services: shellServices })), ...ownTasks() };
         if (workerTasks) setProcessEnv(merged);
       }
       const here = Object.keys(native).sort();

@@ -4,7 +4,7 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { JobRunnerCore, type Task } from "../apps/mac/src/engine/jobs-core";
-import { canRun, TASK_NEEDS, WINDOW_TASK_KINDS } from "../apps/mac/src/engine/task-needs";
+import { canRun, TASK_NEEDS, WINDOW_RUNTIME_KINDS, WINDOW_TASK_KINDS } from "../apps/mac/src/engine/task-needs";
 import { windowTasks } from "../apps/mac/src/window/tasks";
 import { as, createUser, freshDatabase } from "./db";
 
@@ -122,7 +122,8 @@ describe("every task kind the window runs", () => {
 
   it("builds every kind task-needs.ts places in the window", async () => {
     const tasks = await windowTasks(db, () => {}, { env: { CONNECTIONS_KEY: Buffer.alloc(32, 1).toString("base64") } });
-    expect(Object.keys(tasks).sort()).toEqual([...new Set([...WINDOW_TASK_KINDS, "sweep_job_requests", "worker_cleanup"])].sort());
+    // The relay pulls are built by the window's runtime (window/runtime.ts) with its team and lease.
+    expect(Object.keys(tasks).sort()).toEqual([...new Set([...WINDOW_TASK_KINDS.filter((k) => !WINDOW_RUNTIME_KINDS.includes(k)), "sweep_job_requests", "worker_cleanup"])].sort());
   });
 
   it("stops within a second of a cancel, whatever it is doing", async () => {
