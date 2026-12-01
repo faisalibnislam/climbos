@@ -14,7 +14,8 @@
 // Inbound host counts and "who links to this site" need the edges or the
 // transposed graph: tens of gigabytes to download and a full pass to index,
 // which isn't sensible on a laptop. So climbOS uses the rank file only: it is
-// downloaded once, on demand (the first time a rank is asked for), turned
+// downloaded once, when an Owner or Admin chooses to in Admin › Settings
+// (never by a lookup, so teammates' Macs don't pull 2.5 GB unasked), turned
 // into a small on-disk index (8 bytes a domain: about 1.2 GB for the domain
 // level), and the download is deleted. Lookups read one 64k-way bucket
 // (~18 KB) and binary-search it.
@@ -63,12 +64,13 @@ export type HostRank = {
 };
 
 export type RankStatus =
-  | { state: "ready"; release: string; level: RankLevel; count: number; indexBytes: number; builtAt: string }
-  | { state: "downloading" | "building"; release: string; percent: number; detail: string; updatedAt: string }
+  | { state: "ready"; release: string; level: RankLevel; count: number; indexBytes: number; builtAt: string; tookSeconds?: number }
+  | { state: "downloading" | "building"; release: string; percent: number; detail: string; updatedAt: string; startedAt: string }
   | { state: "failed"; release: string; error: string; updatedAt: string }
   | { state: "missing" };
 
-export type RankLookup = { state: "ready"; rank: HostRank | null } | { state: "preparing"; percent: number; detail: string } | { state: "off"; reason: string };
+/** A lookup never downloads: until an Owner or Admin downloads the rank file (Admin › Settings), it's "missing". */
+export type RankLookup = { state: "ready"; rank: HostRank | null } | { state: "missing" } | { state: "off"; reason: string };
 
 // ---- names and hashing ----
 
@@ -343,8 +345,9 @@ export type RankStoreOptions = {
 
 /**
  * The rank file on this computer: lookup() answers from the index when it's
- * there, and otherwise starts preparing it in the background (one download at
- * a time, across processes, by a lock file) and says how far along it is.
+ * there and says "missing" otherwise; download() and remove() are the Admin
+ * control's (one download at a time across processes, by a lock file, with
+ * progress in a status file).
  */
 export class RankStore {
   private index: RankIndex | null = null;
@@ -376,28 +379,52 @@ export class RankStore {
     const idx = await this.currentIndex();
     const live = await readJson<RankStatus>(join(this.dir, `status-${this.level}.json`));
     if (live && (live.state === "downloading" || live.state === "building") && Date.now() - Date.parse(live.updatedAt) < 10 * 60_000) return live;
-    if (idx) return { state: "ready", release: idx.meta.release, level: idx.meta.level, count: idx.meta.count, indexBytes: idx.meta.indexBytes, builtAt: idx.meta.builtAt };
+    if (idx) {
+      const took = live?.state === "ready" && live.release === idx.meta.release ? live.tookSeconds : undefined;
+      return { state: "ready", release: idx.meta.release, level: idx.meta.level, count: idx.meta.count, indexBytes: idx.meta.indexBytes, builtAt: idx.meta.builtAt, ...(took !== undefined ? { tookSeconds: took } : {}) };
+    }
     if (live?.state === "failed") return live;
     return { state: "missing" };
   }
 
-  /** The site's rank, or how far the first download has got (and starts it when nothing is under way). */
+  /** The site's rank from the index on this computer. Never downloads anything: without the index it's "missing". */
   async lookup(site: string): Promise<RankLookup> {
     if (!this.enabled) return { state: "off", reason: "Common Crawl ranks need the Mac app (they're kept on this computer)." };
     const idx = await this.currentIndex();
-    if (idx) {
-      void this.ensure().catch(() => undefined); // a newer release is picked up in the background
-      return { state: "ready", rank: await idx.lookup(site) };
+    if (!idx) return { state: "missing" };
+    return { state: "ready", rank: await idx.lookup(site) };
+  }
+
+  /**
+   * Downloads the newest release's rank file and indexes it (an Owner or
+   * Admin's explicit choice in Admin › Settings: 2.5 GB down, about 1.2 GB
+   * kept). Resolves when it's done, or at once when another process is on it.
+   */
+  download(): Promise<void> {
+    return this.ensure();
+  }
+
+  /** Deletes the index and any partial download. Refused while a download or indexing is under way. */
+  async remove(): Promise<void> {
+    if (!this.enabled) return;
+    const lock = join(this.dir, `build-${this.level}.lock`);
+    if (this.preparing || (existsSync(lock) && Date.now() - statSync(lock).mtimeMs < 10 * 60_000)) throw new Error("The rank file is being prepared; remove it once that's done.");
+    const old = this.index;
+    this.index = null;
+    await old?.close().catch(() => undefined);
+    let names: string[] = [];
+    try {
+      names = await fs.readdir(this.dir);
+    } catch {
+      return;
     }
-    void this.ensure().catch(() => undefined);
-    const s = await this.status();
-    if (s.state === "downloading" || s.state === "building") return { state: "preparing", percent: s.percent, detail: s.detail };
-    if (s.state === "failed") return { state: "preparing", percent: 0, detail: `The last download failed (${s.error}); trying again.` };
-    return { state: "preparing", percent: 0, detail: "Starting the download of Common Crawl's rank file" };
+    for (const name of names) {
+      if (name === "release-check.json" || name.includes(`-${this.level}`)) await fs.rm(join(this.dir, name), { recursive: true, force: true });
+    }
   }
 
   /** Makes sure the newest release's index is here; resolves when it is (or another process is building it). */
-  ensure(): Promise<void> {
+  private ensure(): Promise<void> {
     if (!this.enabled) return Promise.resolve();
     this.preparing ??= this.prepare().finally(() => {
       this.preparing = null;
@@ -421,11 +448,13 @@ export class RankStore {
 
     const lock = join(this.dir, `build-${this.level}.lock`);
     if (!(await takeLock(lock))) return; // another process is on it
+    const started = Date.now();
+    const startedAt = new Date(started).toISOString();
     try {
       const gz = join(this.dir, `${release}-${this.level}-ranks.txt.gz`);
-      if (!existsSync(gz)) await this.download(rankFileUrl(release, this.level), gz, release, lock);
+      if (!existsSync(gz)) await this.fetchFile(rankFileUrl(release, this.level), gz, release, lock, startedAt);
       const out = `${release}-${this.level}`;
-      await this.writeStatus({ state: "building", release, percent: 0, detail: "Indexing the rank file", updatedAt: new Date().toISOString() });
+      await this.writeStatus({ state: "building", release, percent: 0, detail: "Indexing the rank file", updatedAt: new Date().toISOString(), startedAt });
       let lastTouch = 0;
       await buildRankIndex({ path: gz }, join(this.dir, out), { release, level: this.level }, (p) => {
         const percent = p.stage === "reading" ? (p.totalBytes ? (p.bytesRead / p.totalBytes) * 80 : 40) : 80 + ((p.partition ?? 0) / PARTITIONS) * 20;
@@ -438,6 +467,7 @@ export class RankStore {
           percent: Math.round(percent),
           detail: p.stage === "reading" ? `Indexing the rank file: ${(p.lines / 1e6).toFixed(0)} million names read` : "Sorting the index",
           updatedAt: new Date().toISOString(),
+          startedAt,
         });
       });
       await fs.writeFile(join(this.dir, `current-${this.level}.json`), JSON.stringify({ dir: out }));
@@ -448,7 +478,7 @@ export class RankStore {
       await old?.close().catch(() => undefined);
       if (old && old.meta.release !== release) await fs.rm(join(this.dir, `${old.meta.release}-${this.level}`), { recursive: true, force: true });
       const fresh = await this.currentIndex();
-      if (fresh) await this.writeStatus({ state: "ready", release, level: this.level, count: fresh.meta.count, indexBytes: fresh.meta.indexBytes, builtAt: fresh.meta.builtAt });
+      if (fresh) await this.writeStatus({ state: "ready", release, level: this.level, count: fresh.meta.count, indexBytes: fresh.meta.indexBytes, builtAt: fresh.meta.builtAt, tookSeconds: Math.round((Date.now() - started) / 1000) });
     } catch (e) {
       await this.writeStatus({ state: "failed", release, error: e instanceof Error ? e.message.slice(0, 200) : "failed", updatedAt: new Date().toISOString() });
       throw e;
@@ -468,7 +498,7 @@ export class RankStore {
   }
 
   /** Downloads to <file>.part, resuming where it stopped; Common Crawl's "slow down" answers are waited out. */
-  private async download(url: string, file: string, release: string, lock: string): Promise<void> {
+  private async fetchFile(url: string, file: string, release: string, lock: string, startedAt: string): Promise<void> {
     const part = `${file}.part`;
     const sleep = this.opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
     let total = 0;
@@ -505,8 +535,9 @@ export class RankStore {
               state: "downloading",
               release,
               percent: total ? Math.round((got / total) * 100) : 0,
-              detail: `Downloading Common Crawl's rank file: ${(got / 2 ** 30).toFixed(2)} of ${(total / 2 ** 30).toFixed(1)} GB (once)`,
+              detail: `Downloading Common Crawl's rank file: ${(got / 2 ** 30).toFixed(2)} of ${(total / 2 ** 30).toFixed(1)} GB`,
               updatedAt: new Date().toISOString(),
+              startedAt,
             });
           }
           cb(null, chunk);

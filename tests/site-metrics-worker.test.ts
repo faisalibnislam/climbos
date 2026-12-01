@@ -40,11 +40,13 @@ afterAll(() => {
 });
 
 describe("switches and key", () => {
-  it("both sources are on by default; a false platform setting turns one off", async () => {
-    expect(await asService(loadSiteMetricFlags)).toEqual({ crux: true, commonCrawl: true });
+  it("CrUX and the archived copy are on by default, link ranks off; each setting turns its own source", async () => {
+    expect(await asService(loadSiteMetricFlags)).toEqual({ crux: true, commonCrawl: true, ranks: false });
     await svc("update public.platform_settings set value = 'false' where key = 'source_common_crawl'");
-    expect(await asService(loadSiteMetricFlags)).toEqual({ crux: true, commonCrawl: false });
+    await svc("update public.platform_settings set value = 'true' where key = 'source_common_crawl_ranks'");
+    expect(await asService(loadSiteMetricFlags)).toEqual({ crux: true, commonCrawl: false, ranks: true });
     await svc("update public.platform_settings set value = 'true' where key = 'source_common_crawl'");
+    await svc("update public.platform_settings set value = 'false' where key = 'source_common_crawl_ranks'");
   });
 
   it("the CrUX key falls back to the PageSpeed key in the environment", async () => {
@@ -91,7 +93,7 @@ describe("seo_competitors", () => {
 });
 
 describe("company rank after enrichment", () => {
-  it("saves the Common Crawl rank from the index on this computer, and nothing when the switch is off", async () => {
+  it("saves the Common Crawl rank from a downloaded index when ranks are on; nothing while they're off (the default)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "cc-rank-"));
     dirs.push(dir);
     writeFileSync(join(dir, "r.gz"), gzipSync("#harmonicc_pos\t#harmonicc_val\t#pr_pos\t#pr_val\t#host_rev\t#n_hosts\n1\t9\t1\t0.1\tcom.big\t3\n2\t8\t2\t0.1\tcom.acme\t1\n"));
@@ -99,11 +101,23 @@ describe("company rank after enrichment", () => {
     writeFileSync(join(dir, "current-domain.json"), JSON.stringify({ dir: "cc-main-test-domain" }));
     writeFileSync(join(dir, "release-check.json"), JSON.stringify({ at: Date.now(), release: "cc-main-test" }));
     const store = new RankStore({ dir });
+    expect(await asService((q) => saveCompanyRank(q, ws, "https://shop.acme.com/", { store }))).toBeNull();
+    await svc("update public.platform_settings set value = 'true' where key = 'source_common_crawl_ranks'");
     const r = await asService((q) => saveCompanyRank(q, ws, "https://shop.acme.com/", { store }));
     expect(r).toMatchObject({ ok: true, row: { source: "Common Crawl", release: "cc-main-test", rank: { name: "acme.com", rank: 2, of: 2 } } });
     const saved = await svc<{ rank: number }>("select (data #>> '{rank,rank}')::int as rank from public.site_metrics where workspace_id = $1 and domain = 'shop.acme.com' and source = 'commoncrawl'", [ws]);
     expect(saved).toEqual([{ rank: 2 }]);
-    expect(await asService((q) => saveCompanyRank(q, ws, "big.com", { store, flags: { crux: true, commonCrawl: false } }))).toBeNull();
+    expect(await asService((q) => saveCompanyRank(q, ws, "big.com", { store, flags: { crux: true, commonCrawl: true, ranks: false } }))).toBeNull();
     expect(await asService((q) => saveCompanyRank(q, ws, "big.com", { store: null }))).toBeNull();
+  });
+
+  it("never starts a download: without the index there's no rank and no request", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cc-none-"));
+    dirs.push(dir);
+    const calls: string[] = [];
+    const store = new RankStore({ dir, fetch: (async (u: string) => (calls.push(String(u)), new Response("", { status: 200 }))) as typeof fetch });
+    expect(await asService((q) => saveCompanyRank(q, ws, "acme.com", { store, flags: { crux: true, commonCrawl: true, ranks: true } }))).toBeNull();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls).toEqual([]);
   });
 });

@@ -13,17 +13,21 @@ import type { CruxRow, RankRow } from "./vitals";
 
 export type { CruxRow, RankRow } from "./vitals";
 
-/** Platform settings, one per source (missing or true means on). */
-export const SITE_METRIC_SETTINGS = { crux: "source_chrome_ux_report", commonCrawl: "source_common_crawl" } as const;
-export type SiteMetricFlags = { crux: boolean; commonCrawl: boolean };
+/**
+ * Platform settings. crux and commonCrawl (the archived copy enrichment falls
+ * back to) are on unless set false; ranks (Common Crawl's link rank file) is
+ * off unless set true, by the Admin control that downloads the file.
+ */
+export const SITE_METRIC_SETTINGS = { crux: "source_chrome_ux_report", commonCrawl: "source_common_crawl", ranks: "source_common_crawl_ranks" } as const;
+export type SiteMetricFlags = { crux: boolean; commonCrawl: boolean; ranks: boolean };
 
 
 export type SiteCheck = {
   domain: string;
   /** Null when the source is off or has no key; an error line when it failed. */
   crux: { ok: true; row: CruxRow } | { ok: false; error: string } | null;
-  /** Ready (with or without a rank), still preparing the index, or off. */
-  rank: { ok: true; row: RankRow } | { ok: false; preparing: { percent: number; detail: string } } | null;
+  /** The rank (or null for a site not in the graph) when the rank file is downloaded and switched on; null otherwise. */
+  rank: { ok: true; row: RankRow } | null;
 };
 
 export type SiteCheckDeps = {
@@ -64,12 +68,12 @@ export async function checkSite(site: string, deps: SiteCheckDeps): Promise<Site
           .catch((e: unknown) => ({ ok: false as const, error: e instanceof CruxError || e instanceof Error ? e.message.slice(0, 200) : "The Chrome UX Report didn't answer." }))
       : Promise.resolve(null);
   const rankRun: Promise<SiteCheck["rank"]> =
-    deps.flags.commonCrawl && deps.rankStore?.enabled && !deps.skip?.rank
+    deps.flags.ranks && deps.rankStore?.enabled && !deps.skip?.rank
       ? deps.rankStore
           .lookup(domain)
           .then((r: RankLookup): SiteCheck["rank"] => {
+            // Without the downloaded file there's simply no rank; a lookup never starts a download.
             if (r.state === "ready") return { ok: true, row: { source: "Common Crawl", release: r.rank?.release ?? "", level: r.rank?.level ?? deps.rankStore!.level, rank: r.rank, fetchedAt: new Date(now()).toISOString() } };
-            if (r.state === "preparing") return { ok: false, preparing: { percent: r.percent, detail: r.detail } };
             return null;
           })
           .catch(() => null)

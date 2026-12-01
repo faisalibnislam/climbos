@@ -107,30 +107,45 @@ describe("the store", () => {
     expect(await s.lookup("acme.com")).toMatchObject({ state: "off" });
   });
 
-  it("downloads on demand (resuming after a cut and a slow-down), indexes, deletes the download and answers", async () => {
+  it("a lookup never downloads: no request at all until download() is called", async () => {
     const dir = tmp();
     const { fetch, calls } = ccServer();
     const store = new RankStore({ dir, fetch, sleep: async () => undefined });
-    const first = await store.lookup("bbc.co.uk");
-    expect(first.state).toBe("preparing");
-    await store.ensure();
+    expect(await store.lookup("bbc.co.uk")).toEqual({ state: "missing" });
+    expect(await store.status()).toEqual({ state: "missing" });
+    const check = await checkSite("bbc.co.uk", { flags: { crux: false, commonCrawl: true, ranks: true }, cruxKey: null, rankStore: store });
+    expect(check.rank).toBeNull();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls).toEqual([]);
+  });
+
+  it("downloads when asked (resuming after a cut and a slow-down), indexes, deletes the download, answers and can be removed", async () => {
+    const dir = tmp();
+    const { fetch, calls } = ccServer();
+    const store = new RankStore({ dir, fetch, sleep: async () => undefined });
+    await store.download();
     const s = await store.status();
-    expect(s).toMatchObject({ state: "ready", release: "cc-main-2026-sep-oct-nov", level: "domain", count: 399 });
+    expect(s).toMatchObject({ state: "ready", release: "cc-main-2026-sep-oct-nov", level: "domain", count: 399, tookSeconds: expect.any(Number) });
     expect(calls.find((c) => c.range)?.range).toBe("bytes=4000-");
     expect(existsSync(join(dir, "cc-main-2026-sep-oct-nov-domain-ranks.txt.gz"))).toBe(false);
     expect(await store.lookup("bbc.co.uk")).toMatchObject({ state: "ready", rank: { rank: 99, name: "bbc.co.uk" } });
-    // A second store (another process) finds the index on disk.
+    // A second store (another process) finds the index on disk, without fetching anything.
     const again = new RankStore({ dir, fetch: (async () => new Response("unused", { status: 500 })) as typeof fetch });
     expect(await again.lookup("googleapis.com")).toMatchObject({ state: "ready", rank: { rank: 1 } });
-    // checkSite turns it into a row with its source.
-    const check = await checkSite("www.googleapis.com", { flags: { crux: false, commonCrawl: true }, cruxKey: null, rankStore: again, now: () => 0 });
+    // checkSite turns it into a row with its source, only with the ranks switch on.
+    const check = await checkSite("www.googleapis.com", { flags: { crux: false, commonCrawl: true, ranks: true }, cruxKey: null, rankStore: again, now: () => 0 });
     expect(check.rank).toEqual({ ok: true, row: { source: "Common Crawl", release: "cc-main-2026-sep-oct-nov", level: "domain", rank: expect.objectContaining({ rank: 1 }), fetchedAt: "1970-01-01T00:00:00.000Z" } });
+    expect((await checkSite("googleapis.com", { flags: { crux: false, commonCrawl: true, ranks: false }, cruxKey: null, rankStore: again })).rank).toBeNull();
+    // Remove deletes the index; lookups go back to "missing".
+    await again.remove();
+    expect(await again.lookup("googleapis.com")).toEqual({ state: "missing" });
+    expect(await new RankStore({ dir }).status()).toEqual({ state: "missing" });
   });
 
-  it("checkSite reports a download in progress, and nothing when the switch is off", async () => {
+  it("refuses to remove while a download is under way", async () => {
     const store = new RankStore({ dir: tmp(), fetch: (async () => new Response("", { status: 503 })) as typeof fetch, sleep: () => new Promise(() => undefined) });
-    const check = await checkSite("acme.com", { flags: { crux: false, commonCrawl: true }, cruxKey: null, rankStore: store });
-    expect(check.rank).toMatchObject({ ok: false, preparing: { percent: 0 } });
-    expect((await checkSite("acme.com", { flags: { crux: false, commonCrawl: false }, cruxKey: null, rankStore: store })).rank).toBeNull();
+    void store.download();
+    await new Promise((r) => setTimeout(r, 20));
+    await expect(store.remove()).rejects.toThrow(/being prepared/);
   });
 });

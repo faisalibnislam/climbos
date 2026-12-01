@@ -92,4 +92,4 @@ export function describeRank(r: HostRank): string {
 export type CruxRow = CruxReport;
 /** A day's Common Crawl row in public.site_metrics (rank null: not in the web graph). */
 export type RankRow = { source: "Common Crawl"; release: string; level: "domain" | "host"; rank: HostRank | null; fetchedAt: string };
-export type { HostRank };
+export type { HostRank, RankStatus } from "./cc-ranks";

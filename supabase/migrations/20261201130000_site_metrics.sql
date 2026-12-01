@@ -13,9 +13,13 @@
 -- 2. public.seo_competitors: up to five competitor sites a workspace compares
 --    itself with in the SEO pages. Members read them, owners and editors
 --    add and remove them.
--- 3. Platform settings, one switch per source, default on:
---    source_chrome_ux_report and source_common_crawl (the archived copy of a
---    site enrichment falls back to, and the link rank).
+-- 3. Platform settings, one switch per source: source_chrome_ux_report and
+--    source_common_crawl (the archived copy of a site enrichment falls back
+--    to), default on; source_common_crawl_ranks (Common Crawl's link rank
+--    file), default off. Ranks need a 2.5 GB download kept as a 1.2 GB index
+--    on each Mac, so they're an Owner or Admin's explicit choice in Admin ›
+--    Settings, which downloads the file and turns this switch on; nothing
+--    else ever starts that download.
 
 create table public.site_metrics (
   id uuid primary key default gen_random_uuid(),
@@ -73,5 +77,6 @@ create trigger seo_competitors_cap before insert on public.seo_competitors
 
 insert into public.platform_settings (key, value) values
   ('source_chrome_ux_report', 'true'::jsonb),
-  ('source_common_crawl', 'true'::jsonb)
+  ('source_common_crawl', 'true'::jsonb),
+  ('source_common_crawl_ranks', 'false'::jsonb)
 on conflict (key) do nothing;

@@ -8,12 +8,12 @@ import { checkSite, sharedRankStore, SITE_METRIC_SETTINGS, siteDomain, type Rank
 import type { Queryable } from "./db";
 import { platformSecret } from "./platform-keys";
 
-/** Both switches (a false platform setting turns its source off; missing means on). */
+/** The switches: CrUX and the archived copy are on unless set false; ranks are off unless set true (the Admin download turns them on). */
 export async function loadSiteMetricFlags(q: Queryable): Promise<SiteMetricFlags> {
-  const keys = [SITE_METRIC_SETTINGS.crux, SITE_METRIC_SETTINGS.commonCrawl];
+  const keys = [SITE_METRIC_SETTINGS.crux, COMMON_CRAWL_SETTING, SITE_METRIC_SETTINGS.ranks];
   const rows = (await q.query<{ key: string; value: unknown }>("select key, value from public.platform_settings where key = any($1::text[])", [keys])).rows;
-  const off = new Set(rows.filter((r) => r.value === false).map((r) => r.key));
-  return { crux: !off.has(SITE_METRIC_SETTINGS.crux), commonCrawl: !off.has(COMMON_CRAWL_SETTING) };
+  const value = new Map(rows.map((r) => [r.key, r.value]));
+  return { crux: value.get(SITE_METRIC_SETTINGS.crux) !== false, commonCrawl: value.get(COMMON_CRAWL_SETTING) !== false, ranks: value.get(SITE_METRIC_SETTINGS.ranks) === true };
 }
 
 /** The Google key for CrUX: Admin › API keys "crux", else "pagespeed", else CRUX_API_KEY or PAGESPEED_API_KEY. */
@@ -39,16 +39,17 @@ export async function saveSiteCheck(q: Queryable, workspaceId: string, check: Si
 
 /**
  * A company's Common Crawl rank after enrichment, from the index on this
- * computer (milliseconds; skipped while the index is still being prepared or
- * where there's no data folder). Never throws.
+ * computer (milliseconds). Nothing when ranks are switched off, the file
+ * isn't downloaded or there's no data folder; never starts a download, never
+ * throws.
  */
 export async function saveCompanyRank(q: Queryable, workspaceId: string, domain: string | null, opts: { store?: RankStore | null; flags?: SiteMetricFlags } = {}): Promise<SiteCheck["rank"]> {
   try {
     if (!domain) return null;
     const flags = opts.flags ?? (await loadSiteMetricFlags(q));
     const store = opts.store === undefined ? sharedRankStore() : opts.store;
-    if (!flags.commonCrawl || !store?.enabled) return null;
-    const check = await checkSite(domain, { flags: { crux: false, commonCrawl: true }, cruxKey: null, rankStore: store });
+    if (!flags.ranks || !store?.enabled) return null;
+    const check = await checkSite(domain, { flags: { crux: false, commonCrawl: flags.commonCrawl, ranks: true }, cruxKey: null, rankStore: store });
     await saveSiteCheck(q, workspaceId, check);
     return check.rank;
   } catch {

@@ -4,17 +4,17 @@
 // from the Chrome UX Report for each site on phones or desktops, whether it
 // passes Core Web Vitals, and its Common Crawl link rank. Reads today's
 // numbers when they aren't saved yet (with a progress bar: PageSpeed's copy
-// of the data can take a minute a site), and follows the one-time download
-// of Common Crawl's rank file.
+// of the data can take a minute a site). The rank column shows only where an
+// Owner or Admin downloaded Common Crawl's rank file (Admin › Settings).
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { formatVital, passesCoreWebVitals, VITAL_LABEL, VITAL_METRICS, vitalRating, type CruxRecord, type CruxRow, type FormFactor, type RankRow, type VitalMetric } from "@climbos/seo/vitals";
 import { useActionForm } from "@/components/action-form";
 import { IconX } from "@/components/icons";
-import { PendingProgress, ProgressBar } from "@/components/progress";
+import { PendingProgress } from "@/components/progress";
 import { Button, Disclosure, ErrorText, inputClass, Segmented, Tooltip } from "@/components/ui";
-import { addCompetitor, refreshSiteMetrics, removeCompetitor, siteRankStatus } from "@/app/site-metrics-actions";
+import { addCompetitor, refreshSiteMetrics, removeCompetitor } from "@/app/site-metrics-actions";
 
 export type SiteVitalsRow = { domain: string; own: boolean; crux: CruxRow | null; rank: RankRow | null };
 export type TrendPoint = { at: string; lcp: number | null };
@@ -101,14 +101,12 @@ export function SiteVitalsCard({
   const [ff, setFf] = useState<FormFactor>("phone");
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [preparing, setPreparing] = useState<{ percent: number; detail: string } | null>(null);
   const asked = useRef(false);
 
   const read = () =>
     start(async () => {
       const r = await refreshSiteMetrics(slug);
       setError(r.error ?? null);
-      setPreparing(r.rankPreparing);
       if (r.read) router.refresh();
     });
 
@@ -118,20 +116,6 @@ export function SiteVitalsCard({
     read();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per page load
   }, [needsRefresh]);
-
-  // Common Crawl's rank file is downloading: follow it, then read the ranks.
-  useEffect(() => {
-    if (!preparing) return;
-    const t = setInterval(async () => {
-      const s = await siteRankStatus();
-      if (s.state === "ready") {
-        setPreparing(null);
-        read();
-      } else if (s.state === "downloading" || s.state === "building") setPreparing({ percent: s.percent, detail: s.detail });
-    }, 5_000);
-    return () => clearInterval(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- restarts only when a download starts or ends
-  }, [!!preparing]);
 
   const add = useActionForm(addCompetitor);
   const own = rows.find((r) => r.own);
@@ -168,12 +152,6 @@ export function SiteVitalsCard({
             : ["Asking the Chrome UX Report", "Looking up Common Crawl's link rank", "Comparing with your competitors", "Saving today's numbers"]
         }
       />
-      {preparing ? (
-        <div className="flex flex-col gap-1.5">
-          <ProgressBar percent={preparing.percent} label="Preparing Common Crawl's rank file" />
-          <p className="text-meta text-fg-2">{preparing.detail}. Ranks show when it&apos;s done; you can leave this page.</p>
-        </div>
-      ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
 
       <div className="overflow-x-auto">

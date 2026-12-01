@@ -199,11 +199,11 @@ describe("readCrux", () => {
 describe("checkSite", () => {
   it("leaves CrUX out when its switch is off or there's no key, and never throws", async () => {
     const { fetch, calls } = cruxFetch(() => ({ status: 200, body: recordBody({ origin: "https://acme.com" }) }));
-    expect((await checkSite("acme.com", { flags: { crux: false, commonCrawl: false }, cruxKey: "k", rankStore: null, fetch })).crux).toBeNull();
-    expect((await checkSite("acme.com", { flags: { crux: true, commonCrawl: false }, cruxKey: null, rankStore: null, fetch })).crux).toBeNull();
+    expect((await checkSite("acme.com", { flags: { crux: false, commonCrawl: false, ranks: false }, cruxKey: "k", rankStore: null, fetch })).crux).toBeNull();
+    expect((await checkSite("acme.com", { flags: { crux: true, commonCrawl: false, ranks: false }, cruxKey: null, rankStore: null, fetch })).crux).toBeNull();
     expect(calls).toHaveLength(0);
-    const failed = await checkSite("acme.com", { flags: { crux: true, commonCrawl: false }, cruxKey: "k", rankStore: null, fetch: cruxFetch(() => ({ status: 500, body: {} })).fetch });
+    const failed = await checkSite("acme.com", { flags: { crux: true, commonCrawl: false, ranks: false }, cruxKey: "k", rankStore: null, fetch: cruxFetch(() => ({ status: 500, body: {} })).fetch });
     expect(failed.crux).toEqual({ ok: false, error: expect.stringMatching(/answered 500/) });
-    expect((await checkSite("not a site", { flags: { crux: true, commonCrawl: true }, cruxKey: "k", rankStore: null })).crux).toMatchObject({ ok: false });
+    expect((await checkSite("not a site", { flags: { crux: true, commonCrawl: true, ranks: false }, cruxKey: "k", rankStore: null })).crux).toMatchObject({ ok: false });
   });
 });

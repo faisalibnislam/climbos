@@ -6,7 +6,6 @@ import type { CruxRow, RankRow } from "@climbos/seo/vitals";
 
 const actions = vi.hoisted(() => ({
   refreshSiteMetrics: vi.fn(),
-  siteRankStatus: vi.fn(),
   addCompetitor: vi.fn(async () => ({ ok: "Added" })),
   removeCompetitor: vi.fn(async () => ({ ok: "Removed" })),
 }));
@@ -33,7 +32,7 @@ beforeAll(() => {
 });
 beforeEach(() => {
   actions.refreshSiteMetrics.mockReset();
-  actions.refreshSiteMetrics.mockResolvedValue({ read: 2, rankPreparing: null });
+  actions.refreshSiteMetrics.mockResolvedValue({ read: 2 });
   refresh.mockReset();
 });
 afterEach(cleanup);
@@ -66,12 +65,6 @@ describe("SiteVitalsCard", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(actions.refreshSiteMetrics).toHaveBeenCalledTimes(1);
     expect(actions.refreshSiteMetrics).toHaveBeenCalledWith("acme");
-  });
-
-  it("follows the one-time rank file download", async () => {
-    actions.refreshSiteMetrics.mockResolvedValue({ read: 0, rankPreparing: { percent: 12, detail: "Downloading Common Crawl's rank file: 0.30 of 2.5 GB (once)" } });
-    render(<SiteVitalsCard {...props} needsRefresh />);
-    expect(await screen.findByText(/Downloading Common Crawl's rank file/)).toBeTruthy();
   });
 
   it("hides editing for viewers and the CrUX columns when CrUX can't run", async () => {

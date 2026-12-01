@@ -7,7 +7,8 @@
 //
 // Environment:
 //   CRUX_API_KEY or PAGESPEED_API_KEY  a Google key (CrUX is skipped without one)
-//   COMMONCRAWL_DIR                    where the rank index goes (skipped without one; the first run downloads 2.5 GB)
+//   COMMONCRAWL_DIR                    where the rank index goes (skipped without one; the first run downloads 2.5 GB,
+//                                      as the Admin control does)
 //   SMOKE_SKIP=crux,archive,rank       parts to leave out
 
 import { describeArchive, memorySourceCache, readArchivedSite } from "../packages/leads/src/index.ts";
@@ -29,7 +30,7 @@ if (store) {
     const s = await store.status();
     if (s.state === "downloading" || s.state === "building") console.log(`  ${s.detail} (${s.percent}%)`);
   }, 30_000);
-  await store.ensure();
+  await store.download();
   clearInterval(timer);
   console.log(`  ready after ${Math.round((Date.now() - t0) / 1000)} s:`, JSON.stringify(await store.status()));
 }

@@ -12,12 +12,12 @@ import { platformKey } from "@/lib/platform-keys";
 
 export type SiteMetricsRow = { domain: string; source: "crux" | "commoncrawl"; day: string; data: unknown; checked_at: string };
 
-/** Both switches (a false platform setting turns its source off; missing means on). */
+/** The switches: CrUX and the archived copy are on unless set false; ranks are off unless set true (by the Admin download). */
 export async function siteMetricFlags(admin: SupabaseClient | null = createAdminClient()): Promise<SiteMetricFlags> {
-  if (!admin) return { crux: true, commonCrawl: true };
-  const { data } = await admin.from("platform_settings").select("key, value").in("key", [SITE_METRIC_SETTINGS.crux, SITE_METRIC_SETTINGS.commonCrawl]);
-  const off = new Set((data ?? []).filter((r) => r.value === false).map((r) => r.key as string));
-  return { crux: !off.has(SITE_METRIC_SETTINGS.crux), commonCrawl: !off.has(SITE_METRIC_SETTINGS.commonCrawl) };
+  if (!admin) return { crux: true, commonCrawl: true, ranks: false };
+  const { data } = await admin.from("platform_settings").select("key, value").in("key", [SITE_METRIC_SETTINGS.crux, SITE_METRIC_SETTINGS.commonCrawl, SITE_METRIC_SETTINGS.ranks]);
+  const value = new Map((data ?? []).map((r) => [r.key as string, r.value as unknown]));
+  return { crux: value.get(SITE_METRIC_SETTINGS.crux) !== false, commonCrawl: value.get(SITE_METRIC_SETTINGS.commonCrawl) !== false, ranks: value.get(SITE_METRIC_SETTINGS.ranks) === true };
 }
 
 /** The Google key for CrUX: Admin › API keys "crux", else "pagespeed", else CRUX_API_KEY or PAGESPEED_API_KEY. */
@@ -25,10 +25,12 @@ export async function cruxKey(admin: SupabaseClient | null = createAdminClient()
   return (await platformKey("crux", admin)) ?? (await platformKey("pagespeed", admin)) ?? (process.env.CRUX_API_KEY?.trim() || process.env.PAGESPEED_API_KEY?.trim() || null);
 }
 
-/** What the SEO pages can show here: CrUX needs a key, ranks need the data folder (the Mac app). */
+/** What the SEO pages can show here: CrUX needs a key; ranks need the switch on and the rank file already downloaded on this computer. */
 export async function siteMetricsAvailability(admin = createAdminClient()): Promise<{ crux: boolean; rank: boolean; flags: SiteMetricFlags }> {
   const flags = await siteMetricFlags(admin);
-  return { crux: flags.crux && !!(await cruxKey(admin)), rank: flags.commonCrawl && sharedRankStore().enabled, flags };
+  const store = sharedRankStore();
+  const rank = flags.ranks && store.enabled && (await store.status()).state === "ready";
+  return { crux: flags.crux && !!(await cruxKey(admin)), rank, flags };
 }
 
 export function rankStatus(): Promise<RankStatus> {
@@ -76,16 +78,15 @@ export function staleSources(slot: { crux: SiteMetricsRow | null; rank: SiteMetr
  * Reads the sites that weren't read today and saves the answers. At most
  * three sites at a time (PageSpeed's copy of CrUX takes up to a minute a site).
  */
-export async function refreshSites(workspaceId: string, sites: { site: string; keyUrls?: string[] }[], opts: { force?: boolean } = {}): Promise<{ checks: SiteCheck[]; rankPreparing: { percent: number; detail: string } | null }> {
+export async function refreshSites(workspaceId: string, sites: { site: string; keyUrls?: string[] }[], opts: { force?: boolean } = {}): Promise<{ checks: SiteCheck[] }> {
   const admin = createAdminClient();
-  if (!admin) return { checks: [], rankPreparing: null };
+  if (!admin) return { checks: [] };
   const avail = await siteMetricsAvailability(admin);
   const key = avail.crux ? await cruxKey(admin) : null;
   const domains = sites.map((s) => siteDomain(s.site)).filter((d): d is string => !!d);
   const { latest } = await readSiteMetrics(admin, workspaceId, domains);
   const store = avail.rank ? sharedRankStore() : null;
   const checks: SiteCheck[] = [];
-  let rankPreparing: { percent: number; detail: string } | null = null;
   const queue = [...sites];
   const work = async () => {
     for (let s = queue.shift(); s; s = queue.shift()) {
@@ -94,20 +95,19 @@ export async function refreshSites(workspaceId: string, sites: { site: string; k
       const stale = opts.force ? { crux: avail.crux, rank: avail.rank } : staleSources(latest.get(domain), avail);
       if (!stale.crux && !stale.rank) continue;
       const check = await checkSite(s.site, { flags: avail.flags, cruxKey: key, rankStore: store, keyUrls: s.keyUrls, skip: { crux: !stale.crux, rank: !stale.rank } });
-      if (check.rank && !check.rank.ok) rankPreparing = check.rank.preparing;
       await saveCheck(admin, workspaceId, check);
       checks.push(check);
     }
   };
   await Promise.all([work(), work(), work()]);
-  return { checks, rankPreparing };
+  return { checks };
 }
 
 async function saveCheck(admin: SupabaseClient, workspaceId: string, check: SiteCheck): Promise<void> {
   const rows: { workspace_id: string; domain: string; source: string; day: string; data: CruxRow | RankRow; checked_at: string }[] = [];
   const at = new Date().toISOString();
   if (check.crux?.ok) rows.push({ workspace_id: workspaceId, domain: check.domain, source: "crux", day: today(), data: check.crux.row, checked_at: at });
-  if (check.rank?.ok) rows.push({ workspace_id: workspaceId, domain: check.domain, source: "commoncrawl", day: today(), data: check.rank.row, checked_at: at });
+  if (check.rank) rows.push({ workspace_id: workspaceId, domain: check.domain, source: "commoncrawl", day: today(), data: check.rank.row, checked_at: at });
   if (rows.length) await admin.from("site_metrics").upsert(rows, { onConflict: "workspace_id,domain,source,day" });
 }
 
