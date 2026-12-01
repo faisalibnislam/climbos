@@ -10,6 +10,10 @@ import { BaseFilesystem, ERRNO_CODES, type FsStats } from "@electric-sql/pglite/
 type Entry = { dir: boolean; size: number; mtime: number };
 
 const DIR_MODE = 0o40000 | 0o755;
+/** Reads fetch this much around what Postgres asked for (one request instead of eight for a cold scan). */
+export const CHUNK = 64 * 1024;
+/** At most this many chunks are kept (16 MB), least recently used first out. */
+const MAX_CHUNKS = 256;
 const FILE_MODE = 0o100000 | 0o644;
 
 class FsError extends Error {
@@ -63,8 +67,10 @@ export class ShellDirectFS extends BaseFilesystem {
   private entries: Map<string, Entry>;
   private fds = new Map<number, string>();
   private nextFd = 1;
+  /** Read-ahead: "<path>@<chunk index>" → bytes (Map order is use order). Dropped for a file it writes, truncates or removes. */
+  private chunks = new Map<string, Uint8Array>();
   /** Requests made, for the benchmark and the perf check. */
-  readonly stats = { requests: 0, readBytes: 0, writeBytes: 0 };
+  readonly stats = { requests: 0, readBytes: 0, writeBytes: 0, chunkHits: 0 };
 
   constructor(private send: Transport) {
     super();
@@ -144,10 +150,41 @@ export class ShellDirectFS extends BaseFilesystem {
     const p = this.pathOf(fd);
     const size = this.entry(p).size;
     if (position >= size || length === 0) return 0;
-    const bytes = this.call("read", { p, at: position, n: Math.min(length, size - position) });
-    buffer.set(bytes, offset);
+    const end = Math.min(position + length, size);
+    let done = 0;
+    for (let at = position; at < end; ) {
+      const index = Math.floor(at / CHUNK);
+      const chunk = this.chunk(p, index, size);
+      const from = at - index * CHUNK;
+      const n = Math.min(chunk.length - from, end - at);
+      if (n <= 0) break;
+      buffer.set(chunk.subarray(from, from + n), offset + done);
+      done += n;
+      at += n;
+    }
+    return done;
+  }
+
+  private chunk(p: string, index: number, size: number): Uint8Array {
+    const key = `${p}@${index}`;
+    const hit = this.chunks.get(key);
+    if (hit) {
+      this.chunks.delete(key);
+      this.chunks.set(key, hit);
+      this.stats.chunkHits++;
+      return hit;
+    }
+    const at = index * CHUNK;
+    const bytes = this.call("read", { p, at, n: Math.min(CHUNK, size - at) });
     this.stats.readBytes += bytes.length;
-    return bytes.length;
+    this.chunks.set(key, bytes);
+    if (this.chunks.size > MAX_CHUNKS) this.chunks.delete(this.chunks.keys().next().value!);
+    return bytes;
+  }
+
+  /** Forgets read-ahead for a file (or everything under a folder). */
+  private forget(p: string): void {
+    for (const k of [...this.chunks.keys()]) if (k.startsWith(`${p}@`) || k.startsWith(`${p}/`)) this.chunks.delete(k);
   }
 
   rename(oldPath: string, newPath: string): void {
@@ -155,6 +192,8 @@ export class ShellDirectFS extends BaseFilesystem {
     const to = norm(newPath);
     this.entry(from);
     this.call("rename", { p: from, to });
+    this.forget(from);
+    this.forget(to);
     for (const [k, v] of [...this.entries]) {
       if (k === from || k.startsWith(`${from}/`)) {
         this.entries.delete(k);
@@ -175,6 +214,7 @@ export class ShellDirectFS extends BaseFilesystem {
     const p = norm(path);
     const e = this.entry(p);
     this.call("truncate", { p, n: len });
+    this.forget(p);
     e.size = len;
     e.mtime = Date.now();
   }
@@ -183,6 +223,7 @@ export class ShellDirectFS extends BaseFilesystem {
     const p = norm(path);
     this.entry(p);
     this.call("unlink", { p });
+    this.forget(p);
     this.entries.delete(p);
   }
 
@@ -196,6 +237,7 @@ export class ShellDirectFS extends BaseFilesystem {
     if (!this.entries.get(parentOf(p))?.dir) throw new FsError("ENOENT", `No such file or directory: ${parentOf(p)}`);
     const bytes = typeof data === "string" ? te.encode(data) : data;
     this.call("writefile", { p }, bytes);
+    this.forget(p);
     this.entries.set(p, { dir: false, size: bytes.length, mtime: Date.now() });
     this.stats.writeBytes += bytes.length;
   }
@@ -205,6 +247,7 @@ export class ShellDirectFS extends BaseFilesystem {
     const e = this.entry(p);
     const view = buffer instanceof Uint8Array ? buffer.subarray(offset, offset + length) : new Uint8Array(buffer, offset, length);
     this.call("write", { p, at: position }, view);
+    this.forget(p);
     e.size = Math.max(e.size, position + length);
     e.mtime = Date.now();
     this.stats.writeBytes += length;

@@ -91,13 +91,16 @@ describe("PGlite on the shell's files, on demand", () => {
     const root = mkdtempSync(join(tmpdir(), "climbos-pgdirect-"));
     dirs.push(root);
     const t = nodeTransport(root);
-    const a = await PGlite.create({ fs: new ShellDirectFS(t) });
+    const fsA = new ShellDirectFS(t);
+    const a = await PGlite.create({ fs: fsA });
     await a.exec("create table t (id int primary key, name text); insert into t select g, 'row ' || g from generate_series(1, 5000) g;");
     await a.exec("update t set name = name || '!' where id % 7 = 0; delete from t where id > 4990;");
     expect((await a.query<{ n: number }>("select count(*)::int as n from t")).rows[0]!.n).toBe(4990);
     await a.close();
     expect(t.calls.read ?? 0).toBeGreaterThan(0);
     expect(t.calls.write ?? 0).toBeGreaterThan(0);
+    // Read-ahead: most reads are served from a 64 KB chunk already fetched.
+    expect(fsA.stats.chunkHits).toBeGreaterThan(t.calls.read ?? 0);
 
     // The Node engine's PGlite (its own filesystem) opens the same folder.
     const b = await PGlite.create({ dataDir: root });
