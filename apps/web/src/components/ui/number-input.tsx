@@ -1,8 +1,8 @@
 "use client";
 
 import { NumberField } from "@base-ui/react/number-field";
-import { Minus, Plus } from "./glyphs";
 import { controlHeight, type ControlSize } from "./styles";
+import { IconMinus, IconPlus } from "@/components/icons";
 
 function toNumber(v: number | string | null | undefined): number | null | undefined {
   if (v === undefined) return undefined;
@@ -79,7 +79,7 @@ export function NumberInput({
       >
         {stepper ? (
           <NumberField.Decrement aria-label="Decrease" className="ml-1 grid size-6 shrink-0 place-items-center rounded-chip text-fg-3 hover:bg-hover hover:text-fg disabled:opacity-40">
-            <Minus className="size-3.5" />
+            <IconMinus className="size-3.5" />
           </NumberField.Decrement>
         ) : null}
         <NumberField.Input
@@ -91,7 +91,7 @@ export function NumberInput({
         />
         {stepper ? (
           <NumberField.Increment aria-label="Increase" className="mr-1 grid size-6 shrink-0 place-items-center rounded-chip text-fg-3 hover:bg-hover hover:text-fg disabled:opacity-40">
-            <Plus className="size-3.5" />
+            <IconPlus className="size-3.5" />
           </NumberField.Increment>
         ) : null}
       </NumberField.Group>

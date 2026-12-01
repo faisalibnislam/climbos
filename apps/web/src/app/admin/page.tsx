@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageBody, PageHeader, PageSkeleton, Section, Stat, StatGrid } from "@/components/ui";
-import { IconUsers } from "@/components/icons";
+import { IconBuilding, IconUsers } from "@/components/icons";
 import { getOverview } from "@/lib/admin";
 import { PLANS } from "./constants";
 import { cap, num } from "./format";
-import { IconBuilding } from "./icons";
 
 export const metadata: Metadata = { title: "Overview" };
 

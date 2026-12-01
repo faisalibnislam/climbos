@@ -6,12 +6,11 @@ import Link from "next/link";
 import { buttonClass, EmptyState, PageBody, Section } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { mustRows } from "@/lib/must";
-import { IconSettings } from "@/components/icons";
+import { IconBell, IconSettings } from "@/components/icons";
 import { settingsHref } from "@/lib/settings-routes";
 import { createClient } from "@/lib/supabase/server";
 import { NOTIFICATION_COLUMNS, type NotificationItem } from "@/lib/notifications";
 import { workspaceBySlug } from "@/lib/workspaces";
-import { IconBell } from "../notification-bell";
 import { PageHeader, PageSkeleton } from "../page-header";
 import { NotificationList } from "./list";
 

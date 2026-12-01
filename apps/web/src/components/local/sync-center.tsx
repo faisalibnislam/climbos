@@ -3,6 +3,7 @@
 import { Popover } from "@base-ui/react/popover";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { IconChevronLeft, IconCircleCheck, IconCirclePause, IconCloudSlash, IconSync, type IconProps } from "@/components/icons";
 import { Button } from "@/components/ui";
 import { ProgressBar } from "@/components/progress";
 import { DropdownMenu, MenuItem } from "@/components/ui/menu";
@@ -150,38 +151,7 @@ export function SyncGlyph({ view, size = 16 }: { view: IconView; size?: number }
           <circle cx="13" cy="13" r="12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeDasharray={`${(view.ring / 100) * 75.4} 75.4`} />
         </svg>
       ) : null}
-      <svg
-        aria-hidden="true"
-        width={size}
-        height={size}
-        viewBox="0 0 16 16"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className={view.spinning ? "motion-safe:animate-[spin_1.6s_linear_infinite]" : undefined}
-      >
-        {view.glyph === "check" ? (
-          <>
-            <circle cx="8" cy="8" r="6.25" />
-            <path d="M5.5 8.2l1.7 1.7 3.3-3.6" />
-          </>
-        ) : view.glyph === "pause" ? (
-          <>
-            <circle cx="8" cy="8" r="6.25" />
-            <path d="M6.5 5.75v4.5M9.5 5.75v4.5" />
-          </>
-        ) : (
-          <>
-            <path d="M13.25 7A5.3 5.3 0 0 0 3.6 4.6" />
-            <path d="M3.4 2.4v2.4h2.4" />
-            <path d="M2.75 9a5.3 5.3 0 0 0 9.65 2.4" />
-            <path d="M12.6 13.6v-2.4h-2.4" />
-            {view.glyph === "slash" ? <path d="M2.5 13.5l11-11" /> : null}
-          </>
-        )}
-      </svg>
+      <SyncIcon glyph={view.glyph} width={size} height={size} className={view.spinning ? "motion-safe:animate-[spin_1.6s_linear_infinite]" : undefined} />
       {view.count ? (
         <span
           className={`absolute -right-2.5 -top-2 grid h-3.5 min-w-3.5 place-items-center rounded-full px-0.5 text-[10px] leading-none font-semibold tabular-nums text-surface ring-2 ring-shell ${view.tone === "bad" ? "bg-red" : view.tone === "quiet" ? "bg-fg-3" : "bg-amber"}`}
@@ -192,6 +162,13 @@ export function SyncGlyph({ view, size = 16 }: { view: IconView; size?: number }
       ) : null}
     </span>
   );
+}
+
+const SYNC_ICONS = { check: IconCircleCheck, pause: IconCirclePause, arrows: IconSync, slash: IconCloudSlash } as const;
+
+function SyncIcon({ glyph, ...p }: { glyph: IconView["glyph"] } & IconProps) {
+  const Icon = SYNC_ICONS[glyph];
+  return <Icon {...p} />;
 }
 
 // ---------------------------------------------------------------- the popup
@@ -545,9 +522,7 @@ function ItemList({ list, type, back, reload }: { list: "send" | "failed"; type:
     <>
       <div className="flex items-center gap-2 border-b border-line px-2 py-2">
         <button type="button" onClick={back} aria-label="Back to sync status" className="grid size-7 place-items-center rounded-chip text-fg-2 hover:bg-hover hover:text-fg">
-          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M10 3L5 8l5 5" />
-          </svg>
+          <IconChevronLeft className="size-3.5" />
         </button>
         <p className="min-w-0 flex-1 truncate text-section-title text-fg">
           {type.count.toLocaleString("en-US")} {type.label} {list === "send" ? "waiting to send" : "not saved"}

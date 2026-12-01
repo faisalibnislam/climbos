@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { IconCheck, IconPlus } from "@/components/icons";
-import { IconGrid } from "./nav-icons";
+import { IconCheck, IconChevronUpDown, IconGrid, IconPlus } from "@/components/icons";
 import { WorkspaceTile } from "@/components/workspace-tile";
 import { useSidebar } from "./sidebar-frame";
 import { SideTip } from "./sidebar-tooltip";
@@ -45,9 +44,7 @@ export function WorkspaceSwitcher({ current, workspaces }: { current: W; workspa
                 <span className="block truncate text-[13px] font-medium">{current.name}</span>
                 <span className="block text-[11px] capitalize text-fg-2">{current.role}</span>
               </span>
-              <svg width="12" height="12" viewBox="0 0 12 12" className="text-fg-3" aria-hidden="true">
-                <path d="m3.5 4.5 2.5-2 2.5 2M3.5 7.5l2.5 2 2.5-2" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-              </svg>
+              <IconChevronUpDown className="size-3 shrink-0 text-fg-3" />
             </>
           )}
         </button>

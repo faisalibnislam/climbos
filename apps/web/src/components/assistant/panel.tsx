@@ -10,11 +10,11 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { formatUsd, CONFIRM_LABEL } from "@climbos/plan/assistant";
 import { buttonClass } from "@/components/ui/styles";
+import { Tooltip } from "@/components/ui/tooltip";
 import { ProgressBar } from "@/components/progress";
-import { IconCheck, IconX } from "@/components/icons";
+import { IconArrowUp, IconCheck, IconCompose, IconExpand, IconHistory, IconStop, IconUndo, IconX } from "@/components/icons";
 import type { DisplayMessage } from "@/lib/assistant/loop";
 import { isDesktop } from "@/lib/assistant/transport";
-import { GlyphExpand, GlyphHistory, GlyphNew, GlyphSend, GlyphStop, GlyphUndo } from "./glyphs";
 import { useAssistant, type AssistantState } from "./use-assistant";
 import { VoiceButton } from "./voice-button";
 
@@ -52,7 +52,7 @@ export default function AssistantPanel({ slug, mode, onClose, onExpand }: PanelP
           <p className="truncate text-caption text-fg-2">Asks before it changes anything.</p>
         </div>
         <HeaderButton label="New conversation" onClick={() => (setView("chat"), a.newChat())}>
-          <GlyphNew />
+          <IconCompose />
         </HeaderButton>
         <HeaderButton
           label={view === "history" ? "Back to the conversation" : "Your earlier conversations"}
@@ -62,11 +62,11 @@ export default function AssistantPanel({ slug, mode, onClose, onExpand }: PanelP
             setView(view === "chat" ? "history" : "chat");
           }}
         >
-          <GlyphHistory />
+          <IconHistory />
         </HeaderButton>
         {!full && onExpand ? (
           <HeaderButton label="Open full size" onClick={onExpand}>
-            <GlyphExpand />
+            <IconExpand />
           </HeaderButton>
         ) : null}
         {!full && onClose ? (
@@ -95,9 +95,11 @@ export default function AssistantPanel({ slug, mode, onClose, onExpand }: PanelP
 
 function HeaderButton({ label, onClick, pressed, children }: { label: string; onClick: () => void; pressed?: boolean; children: React.ReactNode }) {
   return (
-    <button type="button" aria-label={label} title={label} aria-pressed={pressed} onClick={onClick} className={buttonClass("ghost", "sm", "size-7 shrink-0 px-0")}>
-      {children}
-    </button>
+    <Tooltip content={label} className="inline-flex shrink-0">
+      <button type="button" aria-label={label} aria-pressed={pressed} onClick={onClick} className={buttonClass("ghost", "sm", "size-7 shrink-0 px-0")}>
+        {children}
+      </button>
+    </Tooltip>
   );
 }
 
@@ -144,7 +146,7 @@ function Chat({ a, full }: { a: AssistantState; full: boolean }) {
       {s.undo ? (
         <div className="flex items-center gap-2 border-t border-line px-3 py-1.5">
           <button type="button" onClick={a.undo} disabled={s.busy} className="inline-flex items-center gap-1.5 text-caption text-fg-2 underline-offset-2 hover:text-fg hover:underline disabled:opacity-50">
-            <GlyphUndo className="size-3.5" />
+            <IconUndo className="size-3.5" />
             Undo: {s.undo.label}
           </button>
         </div>
@@ -189,12 +191,12 @@ function Chat({ a, full }: { a: AssistantState; full: boolean }) {
           </p>
           {s.busy && !waiting ? (
             <button type="button" onClick={a.stop} className={buttonClass("secondary", "sm")} aria-label="Stop">
-              <GlyphStop />
+              <IconStop className="size-3.5" />
               Stop
             </button>
           ) : (
             <button type="submit" disabled={!draft.trim() || waiting} className={buttonClass("primary", "sm")} aria-label="Send">
-              <GlyphSend />
+              <IconArrowUp className="size-3.5" />
               Send
             </button>
           )}
@@ -244,7 +246,7 @@ function Message({ m, a }: { m: DisplayMessage; a: AssistantState }) {
       return (
         <div className="flex items-start gap-2 text-caption">
           <span aria-hidden="true" className={`mt-0.5 ${m.status === "done" ? "text-sage" : m.status === "failed" || m.status === "refused" ? "text-red" : "text-fg-3"}`}>
-            {m.status === "done" ? <IconCheck className="size-3.5" /> : m.status === "undone" ? <GlyphUndo className="size-3.5" /> : <IconX className="size-3.5" />}
+            {m.status === "done" ? <IconCheck className="size-3.5" /> : m.status === "undone" ? <IconUndo className="size-3.5" /> : <IconX className="size-3.5" />}
           </span>
           <p className="min-w-0 flex-1 text-fg-2">
             <span className="sr-only">{STATUS_WORD[m.status]}: </span>

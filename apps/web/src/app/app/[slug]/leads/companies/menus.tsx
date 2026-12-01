@@ -13,8 +13,7 @@ import { FormMessage, useActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { DropdownMenu, Field, MenuItem, MenuSeparator, buttonClass, inputClass, toast } from "@/components/ui";
 import { dialogBackdropClass, dialogPopupClass } from "@/components/ui/confirm-dialog";
-import { ChevronDown } from "@/components/ui/glyphs";
-import { IconPlus, IconSpark } from "@/components/icons";
+import { IconChevronDown, IconPlus, IconSpark } from "@/components/icons";
 import { useJobRequest } from "@/lib/use-job-request";
 import type { JobFormState } from "@/lib/use-job-form";
 import { MoreGlyph } from "../toolbar";
@@ -69,7 +68,7 @@ export function AddCompaniesMenu({ slug, primary = true }: { slug: string; prima
         align="end"
         trigger={
           <button type="button" className={buttonClass(primary ? "primary" : "secondary")}>
-            <IconPlus /> Add companies <ChevronDown className="size-4 opacity-70" />
+            <IconPlus /> Add companies <IconChevronDown className="size-4 opacity-70" />
           </button>
         }
       >

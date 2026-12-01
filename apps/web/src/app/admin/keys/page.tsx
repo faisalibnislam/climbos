@@ -7,8 +7,8 @@ import { ActionForm } from "../action-form";
 import { PROVIDERS, providerLabel } from "../constants";
 import { day, num } from "../format";
 import { isOwner } from "../gate";
-import { IconKey } from "../icons";
 import { Primary } from "../shell";
+import { IconKey } from "@/components/icons";
 
 export const metadata: Metadata = { title: "API keys" };
 

@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
-import { IconCalendar, IconChart, IconChat, IconLayout, IconCoins, IconFlask, IconHome, IconInbox, IconMail, IconSpark, IconTarget, IconTrend, IconUsers } from "@/components/icons";
+import { IconAsk, IconBell, IconCalendar, IconChart, IconChat, IconChevronRight, IconCoins, IconFlask, IconHome, IconInbox, IconLayout, IconMail, IconMegaphone, IconSend, IconSpark, IconTarget, IconTrend, IconUsers } from "@/components/icons";
 import { FOLDABLE_GROUPS } from "@/lib/sidebar-state";
-import { IconAsk, IconBellLine, IconChevron, IconMegaphone, IconSend } from "./nav-icons";
 import { useSidebar } from "./sidebar-frame";
 import { SideTip } from "./sidebar-tooltip";
 
@@ -53,7 +52,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Workspace",
     items: [
       { href: "/approvals", label: "Approvals", icon: IconInbox, keywords: "inbox pending" },
-      { href: "/notifications", label: "Notifications", icon: IconBellLine, keywords: "alerts" },
+      { href: "/notifications", label: "Notifications", icon: IconBell, keywords: "alerts" },
     ],
   },
 ];
@@ -93,7 +92,7 @@ export function NavLinks({ slug: given }: { slug?: string }) {
                 className="group/fold flex h-6 items-center gap-1 rounded-chip px-2.5 text-left text-caption text-fg-2 hover:text-fg"
               >
                 {section.label}
-                <IconChevron
+                <IconChevronRight
                   width={11}
                   height={11}
                   className={`transition-transform duration-150 ${isFolded ? "opacity-100" : "rotate-90 opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100"}`}

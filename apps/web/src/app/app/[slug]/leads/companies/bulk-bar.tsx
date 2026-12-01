@@ -8,8 +8,7 @@ import { useActionForm, FormMessage } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { Button, Checkbox, inputClass } from "@/components/ui";
 import { buttonClass, layerClass, popupClass } from "@/components/ui/styles";
-import { ChevronDown } from "@/components/ui/glyphs";
-import { IconSpark } from "@/components/icons";
+import { IconChevronDown, IconSpark } from "@/components/icons";
 import { useJobRequest } from "@/lib/use-job-request";
 import { JobProgressPanel } from "@/components/progress";
 import { JOB_STAGES } from "@/lib/job-stages";
@@ -269,7 +268,7 @@ export function BulkBar({
                 </SubmitButton>
                 <Popover.Root open={listOpen} onOpenChange={setListOpen}>
                   <Popover.Trigger className={buttonClass("secondary", "sm")} disabled={pending}>
-                    Add to list <ChevronDown className="size-4 text-fg-3" />
+                    Add to list <IconChevronDown className="size-4 text-fg-3" />
                   </Popover.Trigger>
                   <Popover.Portal>
                     <Popover.Positioner className={layerClass} side="top" align="end" sideOffset={6} collisionPadding={12}>

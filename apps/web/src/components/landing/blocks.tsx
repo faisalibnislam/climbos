@@ -3,6 +3,7 @@
 // --accent (the page's theme colour) and --accent-ink (readable text on it).
 import type { ReactNode } from "react";
 import { LIVOFORM_ID, safeHref, safeImageSrc } from "@/lib/landing";
+import { IconCheck } from "@/components/icons";
 
 export type Tone = "light" | "muted" | "accent" | "dark";
 
@@ -185,9 +186,7 @@ export function Pricing(p: PricingProps) {
                 .filter(Boolean)
                 .map((f, j) => (
                   <li key={j} className="flex gap-2">
-                    <svg aria-hidden="true" viewBox="0 0 16 16" className="mt-0.5 size-4 shrink-0 text-[var(--accent)]" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="m3.5 8.5 3 3 6-7" />
-                    </svg>
+                    <IconCheck className="mt-0.5 size-4 shrink-0 text-[var(--accent)]" />
                     {f}
                   </li>
                 ))}

@@ -7,7 +7,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useEffect, useState, type ReactNode } from "react";
 import { PendingProgress, ProgressBar } from "@/components/progress";
 import { dialogBackdropClass } from "@/components/ui/confirm-dialog";
-import { Close } from "@/components/ui/glyphs";
+import { IconX } from "@/components/icons";
 
 /** True once `active` has stayed true for `ms`. */
 export function useDelayed(active: boolean, ms = 500): boolean {
@@ -87,7 +87,7 @@ export function ValueChip({ children, onRemove, removeLabel, tone = "include" }:
         aria-label={removeLabel}
         className="grid size-5 shrink-0 place-items-center rounded-tiny text-current opacity-70 outline-none hover:bg-hover hover:opacity-100 focus-visible:ring-2 focus-visible:ring-sage"
       >
-        <Close className="size-3" />
+        <IconX className="size-3" />
       </button>
     </span>
   );
@@ -131,7 +131,7 @@ export function Sheet({
               {description ? <Dialog.Description className="text-ui text-fg-2">{description}</Dialog.Description> : null}
             </div>
             <Dialog.Close aria-label="Close" className="grid size-8 shrink-0 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg">
-              <Close className="size-4" />
+              <IconX className="size-4" />
             </Dialog.Close>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>

@@ -2,11 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { DataTable, DataTableToolbar, EmptyState, PageBody, PageHeader, Pill, type Column } from "@/components/ui";
-import { IconArrowRight } from "@/components/icons";
+import { IconArrowRight, IconBuilding } from "@/components/icons";
 import { listWorkspaces, type AdminWorkspace } from "@/lib/admin";
 import { PAGE_SIZE } from "../constants";
 import { cap, day, num } from "../format";
-import { IconBuilding } from "../icons";
 import { SearchBox } from "../search-box";
 import { Pager, Primary, TableSkeleton, pageNumber, param } from "../shell";
 

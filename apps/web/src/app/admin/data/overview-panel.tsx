@@ -1,8 +1,8 @@
 "use client";
 
 import { DetailsList, EmptyState, PageBody, Section, Stat, StatGrid } from "@/components/ui";
-import { IconDatabase } from "../icons";
 import { bytes, Loading, LoadError, num, pct, RunningJobs, useData, useDataJobs, when, type DataJob, type DataRole } from "./data-ui";
+import { IconDatabase } from "@/components/icons";
 
 // Admin › Data › Overview: totals, when the directory last changed, data
 // health, disk per layer and the data jobs running now.

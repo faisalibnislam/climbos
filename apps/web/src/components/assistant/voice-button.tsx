@@ -7,9 +7,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { buttonClass } from "@/components/ui/styles";
+import { Tooltip } from "@/components/ui/tooltip";
 import { ProgressBar } from "@/components/progress";
 import { installVoice, startRecording, toPcm16, transcribe, voiceStatus, type Recorder, type VoiceStatus } from "@/lib/assistant/voice";
-import { GlyphMic } from "./glyphs";
+import { IconMic } from "@/components/icons";
 
 type Api = <T>(path: `/__climbos/${string}`, body?: unknown) => Promise<T>;
 
@@ -121,10 +122,10 @@ export function VoiceButton({ disabled, onPartial, onFinal, api: apiProp }: { di
 
   return (
     <div className="relative">
+      <Tooltip content={label} className="inline-flex">
       <button
         type="button"
         aria-label={label}
-        title={label}
         aria-pressed={state === "recording"}
         disabled={disabled || state === "working" || Boolean(status?.download)}
         className={buttonClass(state === "recording" ? "primary" : "ghost", "sm", "size-8 px-0")}
@@ -155,8 +156,9 @@ export function VoiceButton({ disabled, onPartial, onFinal, api: apiProp }: { di
           else if (state === "idle") void begin();
         }}
       >
-        <GlyphMic />
+        <IconMic />
       </button>
+      </Tooltip>
       {offer || status?.download || error ? (
         <div className="absolute bottom-10 left-0 z-10 flex w-72 flex-col gap-2 rounded-card border border-line bg-surface p-3 shadow-md" role="status">
           {status?.download ? (
