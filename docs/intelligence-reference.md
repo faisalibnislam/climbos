@@ -323,3 +323,70 @@ After a read (`apps/worker/src/tech-gaps.ts`), each missing category and each ou
 ### Infrastructure (company page › Infrastructure)
 
 From the home page the weekly watch already reads (address after redirects, headers, the redirect chain), one TLS handshake on port 443 (the certificate is read even when it doesn't verify; nothing is sent), one HEAD request to `http://` (skipped when the chain began there), and subdomains from the stored crt.sh, DNS (MX and SPF hosts) and Wayback readings plus the certificate's names. Public addresses only, ClimbosBot's user agent, robots.txt and the site's crawl delay respected. Saved in `company_infra`; Check now queues the `infra_check` job. Signals (`tool_change`): a certificate expiring within 21 days or expired, no working HTTPS (once a month at most), a CDN change (keyed like a tool replacement, so recorded once). TypeScript only (`packages/leads/src/infra.ts`).
+
+## 10. Company profiles and job-post needs
+
+Branch `feat/ai-profiles` (2026-12-01). Code: `packages/leads/src/profile/` (browser-safe types in `types.ts`), the worker side `apps/worker/src/profiles.ts` and `tasks/company-profile.ts`, migration `20261216100000_ai_profiles.sql`.
+
+**The rule for every value:** it cites the page or post it came from and a short quote that is on that page (`SourcedItem`: value, url, quote). A value without both is dropped before anything is stored (`sourcedField`). A model's quote must be found in the page text (case, spacing and quote marks ignored), or the value goes. Values are labelled **From their website** when the page says them outright (rules on literal text, a self-description like "we are a…") and **AI-inferred** otherwise.
+
+### Company profile from its website
+
+| Field | What | Rules | Models |
+|---|---|---|---|
+| `summary` | One sentence: what they do, for whom | The site's own meta description (50-300 characters) | Qwen (JSON schema), its quote checked, English summaries of English sites must reuse the page's words, every number must be on the page |
+| `sells` | Products and services | Headings on products, services and solutions pages | Qwen list, each item with its quote |
+| `customer_types` | Who buys | "for / we help / trusted by …" phrases | Qwen list |
+| `industries_served` | From 16 industries (`SERVED_INDUSTRIES`) | Industry words in a serving context ("industries", "clients in", "für", "secteurs"…) or on an industries or customers page | Qwen (enum), e5 against industry descriptions |
+| `audience` | B2B, B2C or both | Cue phrases ("request a quote", "for homeowners", "Privatkunden"…) | |
+| `sizes` | Small, mid-market, enterprise, consumers, public bodies | Cue phrases in several languages | |
+| `business_model` | 18 models (`BUSINESS_MODELS`): manufacturer, distributor, retailer, online shop, SaaS, agency, consultancy, professional firm, IT services, contractor, clinic, hotel or venue, logistics, marketplace, financial services, education, nonprofit… | Weighted cue words; customer and industry pages don't count (they describe clients); needs a clear lead | Qwen (enum), e5 nearest model description |
+| `locations` | Offices and sites | The postal address the page shows, quoted from a visible line | GLiNER (city, country) on contact and location pages |
+| `markets` | Countries and regions served | Places named next to "across", "nationwide", "bundesweit"… | |
+| `certifications` | ISO 9001/14001/27001/45001/13485…, SOC 2, PCI DSS, Cyber Essentials, B Corp, IATF 16949, TISAX, HACCP… | Only when the line says they hold it (not "we help you get certified"); footers count | |
+| `languages` | Site languages | `<html lang>` and `hreflang` links; else the home page's words | |
+
+**Pages:** the home page, then up to four same-site pages chosen by link text or path, one per kind, in this order: products, services, solutions, industries, customers, locations, contact, about, certifications (`pickProfileLinks`, English, German, French, Spanish, Dutch, Italian, Nordic words). robots.txt and its crawl delay are obeyed, at least half a second between pages, ClimbosBot's user agent, 1.5 MB and 8 s per page, 25 s per site, the site's own host only.
+
+**Order:** rules first; the models fill fields the rules leave empty (a list with one item gives way to Qwen's fuller list). The quality gate (`PROFILE_GATE` in `profile.ts`) decides, per field and per step, what may be shown; a field found only by a step that failed it is stored in `held`, not shown and not used.
+
+**Stored:** `companies.profile` (jsonb: version, date, pages read, fields, held, tier, ms) and `profile_at`, and the public fact `site_profile` (subject: the domain; 30 days; verification `inferred` when any field is a model's). Each field keeps its method (`rules`, `e5`, `gliner`, `qwen`), the model version (`e5-small`, `gliner-multi`, `qwen3-1.7b`, `qwen3-4b`) and a confidence.
+
+**When it runs** (job `company_profile`, payload `{ company_id, force? }`):
+- after every successful enrichment (manual, bulk, import or automatic), unless the profile is fresh (30 days, the same `PROFILE_VERSION`) or a run is already waiting;
+- from the weekly signal watch, for watched companies whose profile has gone stale;
+- **Refresh profile** on the company page's Company data tab (anyone who can edit the workspace), which reads the site even when fresh.
+- A fresh `site_profile` fact from another workspace or Mac is reused without reading the site.
+- Progress shows in the panel (reading pages, the steps, saving). **Cancel** (`cancel_profile_request()`, anyone in the workspace) ends a queued run at once and stops a running one before its next step; nothing is written then. `job_requests.cancel_requested_at` is shared with the manual runs (`feat/manual-actions`).
+
+**On screen:** Overview shows the summary, business model, what they sell and industries served; Company data shows every field, when it was read, and which fields were held back. Each value's **Sources** button opens its quotes, each with a link to its page and the step and model that read it.
+
+**Where it's used:**
+- **Fit score** (`scoreLead`): when the category doesn't match a target category, the business model can (full points, "Their website shows a business of type "contractor", matching "contractors" (company profile)"), else an industry they serve (60%). The company is re-scored when its profile is saved.
+- **Topics and similar companies:** the profile's summary replaces Qwen's old one-line summary in the text e5 reads, and what they sell leads it (`tasks/topics.ts`).
+- **Offers:** the business model, industries served, what they sell and the summary count as the company's industry words for an offer's industries (`tasks/intel.ts`).
+
+### Job posts into needs
+
+For each post climbOS already collects (career pages and the job boards they link through the weekly signal watch, so also Check buying intent; Remote OK and USAJOBS through the daily job board watch), `extractJobNeeds`:
+
+| Need | How |
+|---|---|
+| Tools and technologies | The tech list (`tech-list.ts`): 102 tools job posts name, each with its area (CRM, ERP, cloud, data, security…), plus climbOS's own detection names that aren't ordinary words. Names that are also words (Excel, Swift, React, Slack, Notion, Workday…) must be written with their capital. The employer's own product isn't counted. |
+| Initiatives | 14 rules (`INITIATIVES`): migrating to the cloud, an ERP or CRM project, modernising legacy systems, a new team or a data team, a new site, new markets, digital transformation, automation, adopting AI, scaling operations, a new product, preparing for a certification. Qwen (when on) may add up to three per post, each quoting the post; everyday duties are dropped. |
+| Team, level | The title rules (`clean/titles.ts`), with German, French, Spanish, Dutch and Swedish words; e5's nearest known title when the rules can't place it |
+| Place, remote | The post's location; remote, hybrid or on-site from the location or the text |
+| Budget | The published pay or budget (the feed's compensation field, else a currency range in the text) |
+
+- **The same post once:** a post from the company's careers board and the same post on a job board or its careers page's JobPosting data are one (`dedupePosts`): the same title (gender markers, remote and full-time tags ignored) in the same city or with a city on one side only, and when both have text, 80% of their words shared. One employer's posts share their "about us", and one title in two cities stays two posts.
+- **Stored:** each post's needs as the public fact `job_needs` (subject: the domain, key: the post's title and city; 7 days). A post whose fact is fresh isn't read again. Quotes have emails and phone numbers removed; no person's name is kept.
+- **Signals** (`needSignals`): per tool named in two posts or more (or in one post's title), "Hiring 5 engineers mentioning Salesforce: CRM investment likely"; per initiative, "A new site: stated in a job post (Site Manager)". Kind by area: `tool_change` (Technology), `expansion` (Growth: sites, markets, operations) or `hiring`. Each carries `detail.change = "hiring_need"`, `classified_by = "model"` (so it is **AI-inferred**), the posts with their quotes and links, the teams and any published pay, `source = "job_needs"`, the first post as its link, and a dedupe key per need and month. At most five per company per run.
+- **To opportunities:** the signals take the usual path: the hourly `intel_refresh` gives them a topic and a relevance to the team's offers, and the opportunity pipeline makes candidates from the relevant ones (`tests` in `profile/needs.test.ts` show a CRM need reaching a Salesforce offer).
+
+### Local models and switches
+
+The models come through a small interface, `TextModels` (`profile/models.ts`): the Mac engine's shell commands today (`LocalModelsService.profileModels()` and `needsModels()`), registered with the worker by `setProfileModels()` in `engine/main.ts`. Servers have none and run the rules. **When the AI router (`feat/local-ai`) lands**, build `TextModels` from it in `service.ts`; nothing else changes. Model work goes through the service's background slots (two companies at a time, one on battery), skips with the Mac on battery below 20% or under memory pressure, and the shell keeps its rules (one language model loaded, idle unload after five minutes, unload under memory pressure).
+
+Admin › Settings › Local AI models has four new switches: "Company profiles: e5 and GLiNER" (`profile_models`), "Company profiles: Qwen" (`profile_qwen`), "Job posts: team by meaning" (`needs_models`), "Job posts: initiatives by Qwen" (`needs_qwen`). Defaults and the gate's verdict per field are below.
+
+<!-- QUALITY -->
