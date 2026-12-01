@@ -18,6 +18,7 @@ import { COMPANY_COLUMNS, COMPANY_TABS, readTab, tabHref, type CompanyRow, type 
 import { CompanyDataTab, ContactsTab, DigitalTab, FinancialsTab, TechnologiesTab } from "./tabs-profile";
 import { IntentTab, OpportunitiesTab, OverviewTab, SignalsTab, type ScoresRow } from "./tabs-intel";
 import { HistoryTab } from "./tab-history";
+import { CompanyTopicSection } from "./company-topic";
 
 export const metadata: Metadata = { title: "Company" };
 export const maxDuration = 60;
@@ -122,7 +123,14 @@ async function CompanyContent({ params, searchParams }: { params: Params; search
       body = <HistoryTab {...props} />;
       break;
     default:
-      body = <OverviewTab {...props} scores={scores} />;
+      body = (
+        <div className="flex flex-col gap-section">
+          <OverviewTab {...props} scores={scores} />
+          <Suspense fallback={null}>
+            <CompanyTopicSection slug={slug} workspaceId={ws.id} companyId={c.id} canEdit={canEdit} />
+          </Suspense>
+        </div>
+      );
   }
 
   return (
