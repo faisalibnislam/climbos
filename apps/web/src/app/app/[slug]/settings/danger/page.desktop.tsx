@@ -1,31 +1,14 @@
 // Settings › Danger zone in the desktop app: the Next.js page. Its "Export workspace data" link goes to a
 // server route on the web; here the ZIP is built in the window with the owner's own session
-// (lib/workspace-export.ts) and saved, with a progress panel while the tables are read.
+// (team/export/route.desktop.ts, lib/workspace-export.ts) and saved, with a progress panel while the tables are read.
 import { useEffect, useState, type ReactNode } from "react";
 import { useParams } from "next/navigation";
 import { ProgressBar } from "@/components/progress";
-import { createClient } from "@/lib/supabase/server";
-import { buildWorkspaceExport } from "@/lib/workspace-export";
-import { workspaceBySlug } from "@/lib/workspaces";
 import type { PageProps } from "@/desktop/routes";
+import { exportWorkspace, type ExportProgress as Progress } from "../../team/export/route.desktop";
 import DangerPage from "./page";
 
 export { metadata } from "./page";
-
-type Progress = { done: number; total: number; table: string } | { error: string } | null;
-
-async function exportWorkspace(slug: string, onProgress: (p: Progress) => void): Promise<void> {
-  const ws = await workspaceBySlug(slug);
-  if (!ws || ws.role !== "owner") return onProgress({ error: "Only workspace owners can export." });
-  const bytes = await buildWorkspaceExport(await createClient(), ws, (done, total, table) => onProgress({ done, total, table }));
-  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/zip" }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: `climbos-${slug}-export.zip` });
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  onProgress(null);
-}
 
 function ExportLinks({ children }: { children: ReactNode }) {
   const { slug } = useParams<{ slug: string }>();
