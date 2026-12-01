@@ -62,4 +62,22 @@ describe("the local server after a sign-out", () => {
     expect(html).toContain("Signing out");
     expect(html).not.toContain('http-equiv="refresh"');
   });
+
+  it("answers /rest/v1, /auth/v1 and /storage/v1 through the gateway", async () => {
+    const svc = { apikey: "sk", authorization: "Bearer sk" };
+    const r = await fetch(`${server.baseUrl}/rest/v1/workspaces?select=id`, { headers: svc });
+    expect(r.status).toBe(200);
+    expect(Array.isArray(await r.json())).toBe(true);
+    const head = await fetch(`${server.baseUrl}/rest/v1/workspaces?select=id`, { method: "HEAD", headers: { ...svc, prefer: "count=exact" } });
+    expect(head.status).toBe(200);
+    expect((await fetch(`${server.baseUrl}/auth/v1/.well-known/jwks.json`)).status).toBe(200);
+    const put = await fetch(`${server.baseUrl}/storage/v1/object/files/a/b.txt`, { method: "POST", headers: { ...svc, "content-type": "text/plain" }, body: "hello" });
+    expect(put.status).toBe(200);
+    const got = await fetch(`${server.baseUrl}/storage/v1/object/files/a/b.txt`, { headers: svc });
+    expect(got.headers.get("content-type")).toBe("text/plain");
+    expect(await got.text()).toBe("hello");
+    const bad = await fetch(`${server.baseUrl}/rest/v1/rpc/no_such_fn`, { method: "POST", headers: { ...svc, "content-type": "application/json" }, body: "{" });
+    expect(bad.status).toBe(400);
+  });
 });
+

@@ -1,18 +1,22 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize, relative } from "node:path";
+import { StorageSigner, type ListedObject, type ObjectStore } from "./storage-core";
 
 // A local stand-in for Supabase Storage: buckets are folders under
 // `root`, and signed URLs are HMAC tokens that expire. Covers the calls the
 // app makes: upload, list, remove, createSignedUrls, createSignedUploadUrl,
-// and reading public or signed objects.
+// and reading public or signed objects. (The gateway that serves it is
+// gateway.ts; the background window has its own store over the same folder.)
 
-export class LocalStorage {
+export class LocalStorage implements ObjectStore {
+  private readonly signer: StorageSigner;
+
   constructor(
     private readonly root: string,
-    private readonly secret: string,
+    secret: string,
   ) {
     mkdirSync(root, { recursive: true });
+    this.signer = new StorageSigner(secret);
   }
 
   private file(bucket: string, path: string): string {
@@ -22,7 +26,7 @@ export class LocalStorage {
     return full;
   }
 
-  put(bucket: string, path: string, data: Buffer, contentType: string, upsert: boolean): { Key: string } {
+  async put(bucket: string, path: string, data: Uint8Array, contentType: string, upsert: boolean): Promise<{ Key: string }> {
     const f = this.file(bucket, path);
     try {
       statSync(f);
@@ -36,7 +40,11 @@ export class LocalStorage {
     return { Key: `${bucket}/${path}` };
   }
 
-  get(bucket: string, path: string): { data: Buffer; contentType: string } | null {
+  async get(bucket: string, path: string): Promise<{ data: Uint8Array; contentType: string } | null> {
+    return this.getSync(bucket, path);
+  }
+
+  private getSync(bucket: string, path: string): { data: Uint8Array; contentType: string } | null {
     const f = this.file(bucket, path);
     try {
       const data = readFileSync(f);
@@ -52,7 +60,7 @@ export class LocalStorage {
     }
   }
 
-  list(bucket: string, prefix: string): { name: string; id: string; updated_at: string; created_at: string; metadata: { size: number; mimetype: string } | null }[] {
+  async list(bucket: string, prefix: string): Promise<ListedObject[]> {
     const dir = join(this.root, bucket, prefix);
     try {
       return readdirSync(dir, { withFileTypes: true })
@@ -64,7 +72,7 @@ export class LocalStorage {
             id: d.isDirectory() ? "" : `${bucket}/${prefix}/${d.name}`,
             updated_at: st.mtime.toISOString(),
             created_at: st.birthtime.toISOString(),
-            metadata: d.isDirectory() ? null : { size: st.size, mimetype: this.get(bucket, join(prefix, d.name))?.contentType ?? "application/octet-stream" },
+            metadata: d.isDirectory() ? null : { size: st.size, mimetype: this.getSync(bucket, join(prefix, d.name))?.contentType ?? "application/octet-stream" },
           };
         });
     } catch {
@@ -72,7 +80,7 @@ export class LocalStorage {
     }
   }
 
-  remove(bucket: string, paths: string[]): { name: string }[] {
+  async remove(bucket: string, paths: string[]): Promise<{ name: string }[]> {
     return paths.map((p) => {
       const f = this.file(bucket, p);
       rmSync(f, { force: true });
@@ -81,18 +89,11 @@ export class LocalStorage {
     });
   }
 
-  sign(bucket: string, path: string, expiresInS: number, kind: "read" | "upload"): string {
-    const exp = Math.floor(Date.now() / 1000) + expiresInS;
-    const mac = createHmac("sha256", this.secret).update(`${kind}:${bucket}/${path}:${exp}`).digest("base64url");
-    return `${exp}.${mac}`;
+  sign(bucket: string, path: string, expiresInS: number, kind: "read" | "upload"): Promise<string> {
+    return this.signer.sign(bucket, path, expiresInS, kind);
   }
 
-  checkSigned(bucket: string, path: string, token: string, kind: "read" | "upload"): boolean {
-    const [expS, mac] = token.split(".");
-    const exp = Number(expS);
-    if (!mac || !Number.isFinite(exp) || exp < Date.now() / 1000) return false;
-    const want = createHmac("sha256", this.secret).update(`${kind}:${bucket}/${path}:${exp}`).digest();
-    const got = Buffer.from(mac, "base64url");
-    return got.length === want.length && timingSafeEqual(got, want);
+  checkSigned(bucket: string, path: string, token: string, kind: "read" | "upload"): Promise<boolean> {
+    return this.signer.checkSigned(bucket, path, token, kind);
   }
 }
