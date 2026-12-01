@@ -1,33 +1,17 @@
-// The one place Engage and Understand's desktop action twins run AI
-// (ai-actions.desktop.ts, advisor-actions.desktop.ts). The engine's shared
-// endpoint runs the model with the workspace's credits, daily cap or own key
-// and records the run in ai_runs, as runAi does on the server.
-//
-// Assumed shape (the shared endpoint is being added in
-// apps/mac/src/engine/desktop-api/ai.ts; adjust here only):
-//   POST /__climbos/ai/run { workspaceId, task, input }  →  { output, runId? }  or  { error }
-// `task` is the AI feature name (lib/ai-features.ts: plan_explain, plan_howto,
-// insights_themes, strategist_brief, advisor_ask, advisor_refine); `input`
-// carries `target` (what the run is about, as runAi's target) and what that
-// feature's model call needs, listed in AiTaskInput below.
-import type { AdvisorInput } from "@climbos/plan/advisor";
-import type { Brief } from "@climbos/plan/ai";
-import type { BusinessProfile, Plan, PlanItem } from "@climbos/plan";
+// The one place the desktop action twins run AI (ai-actions.desktop.ts,
+// advisor-actions.desktop.ts). The engine's endpoint
+// (apps/mac/src/engine/desktop-api/ai.ts) runs the model with the workspace's
+// credits, daily cap or own key and records the run in ai_runs, as runAi does
+// on the server:
+//   POST /__climbos/ai/run { workspaceId, task, input }  →  { output, runId }  or  { error }
+// `task` is an AI feature name and `input` always carries `target` (what the
+// run is about, as runAi's target); the tasks, inputs and outputs are
+// AiEngineTasks in lib/ai-engine-features.ts, shared with the engine.
+// run-actions.desktop.ts calls playbook_plan through the same endpoint.
+import type { AiEngineTask, AiEngineTasks } from "@/lib/ai-engine-features";
 import { EngineError, engineApi } from "@/desktop/data/engine";
 
-export type AiTaskInput = {
-  /** explainPlan(plan, profile) */
-  plan_explain: { target: string; plan: Plan; profile: BusinessProfile };
-  /** howToDo(item, profile) */
-  plan_howto: { target: string; item: PlanItem; profile: BusinessProfile };
-  /** summariseWithModel({ prompt, allowedSource, maxChars, maxSentences }) */
-  insights_themes: { target: string; prompt: string; allowedSource: string; maxChars: number; maxSentences: number };
-  /** writeNarrative(brief, { business, goal }) */
-  strategist_brief: { target: string; brief: Brief; business: string | null; goal: string | null };
-  /** adviseOwner(input), tier "analysis" */
-  advisor_ask: { target: string; advisor: AdvisorInput };
-  advisor_refine: { target: string; advisor: AdvisorInput };
-};
+export type AiTaskInput = { [K in AiEngineTask]: AiEngineTasks[K]["input"] };
 
 export type AiTask = keyof AiTaskInput;
 export type AiRunAnswer<T> = { ok: true; output: T; runId: string | null } | { ok: false; error: string };

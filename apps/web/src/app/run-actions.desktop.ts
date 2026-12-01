@@ -6,6 +6,10 @@
 // run from the workspace's facts, read with the signed-in person's own client
 // as on the server. The planner's model call runs in the engine with the
 // workspace's key (playbook_plan, POST /__climbos/ai/run), charged like runAi.
+//
+// The run screen's other actions only use the signed-in person's client, the
+// playbook RPCs and refresh(), so the originals run in the window as they are
+// (saveRunInputs and uploadRunFile re-plan without a model call).
 import { redirect } from "next/navigation";
 import { planRun, storedEstimate, type PlanContext, type PlannerSpec } from "@climbos/runs";
 import type { FormState } from "./actions";
@@ -16,6 +20,8 @@ import type { AiRunResponse } from "@/lib/ai-engine-features";
 import { loadPlanFacts, planContext, recipeForRec, type RecRow } from "@/lib/runs";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
+
+export const DESKTOP_AS_IS = ["saveRunInputs", "uploadRunFile", "startRun", "answerRun", "cancelRun", "undoRun", "repeatWeekly", "setSchedule", "tickStep"] as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const str = (fd: FormData, k: string, max = 200) => String(fd.get(k) ?? "").trim().slice(0, max);
