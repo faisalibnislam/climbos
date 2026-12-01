@@ -4,7 +4,8 @@
 // (`pnpm --filter @climbos/relay dev`) and, unless --no-lan, the local network. Checks the data path (the Next.js
 // interface's local server forwarding to the window), a sync round trip both ways, and job runs.
 //
-//   node scripts/window-check.mjs [path/to/climbOS.app/Contents/MacOS/climbos-mac] [--no-lan] [--keep]
+//   node scripts/window-check.mjs [path/to/climbOS.app/Contents/MacOS/climbos-mac] [--no-lan] [--keep] [--a-engine]
+// --a-engine runs A on the Node engine (the default, 1.0's way) and B in window mode, to check they sync together.
 //
 // Never touches the installed app or its data folder: everything runs on fresh folders under the system temp dir.
 import { spawn } from "node:child_process";
@@ -23,12 +24,13 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "  ok " : "FAIL "} ${name}${detail ? ` · ${detail}` : ""}`);
 };
 
-function launch(name, dir) {
+const aEngine = args.includes("--a-engine");
+function launch(name, dir, runtime = "window") {
   const log = [];
   const child = spawn(bin, [], {
     env: {
       ...process.env,
-      CLIMBOS_RUNTIME: "window",
+      ...(runtime === "window" ? { CLIMBOS_RUNTIME: "window" } : {}),
       CLIMBOS_DATA_DIR: dir,
       CLIMBOS_UPDATES: "off",
       CLIMBOS_DEV_USER: `${name} <${name.toLowerCase()}@example.com>`,
@@ -68,7 +70,7 @@ async function rest(app, method, path, body) {
   return { status: r.status, body: text ? JSON.parse(text) : null };
 }
 
-const a = launch("Ana", mkdtempSync(join(tmpdir(), "climbos-window-a-")));
+const a = launch("Ana", mkdtempSync(join(tmpdir(), "climbos-window-a-")), aEngine ? "engine" : "window");
 const stop = async () => {
   for (const app of [a, b]) app?.child.kill("SIGTERM");
   await sleep(1500);
@@ -76,7 +78,7 @@ const stop = async () => {
 let b = null;
 try {
   await until("Ana's local server", async () => a.baseUrl());
-  check("A: window runtime opened the database, engine serves the interface", true, a.baseUrl());
+  check(aEngine ? "A (Node engine): local server up" : "A: window runtime opened the database, engine serves the interface", true, a.baseUrl());
   const t0 = Date.now();
   await until("Ana's interface", async () => (await fetch(`${a.baseUrl()}/api/health`)).ok, 90_000);
   check("A: Next.js interface answers through the local server", true, `${Math.round((Date.now() - t0) / 1000)} s`);
@@ -108,6 +110,7 @@ try {
   check("sync B → A", true, `${((Date.now() - t2) / 1000).toFixed(1)} s`);
 
   // Jobs: the window's queue runs its own tasks and asks the engine for the worker's (cron each minute on the sending Mac).
+  if (aEngine) throw Object.assign(new Error("done"), { done: true });
   await until("a job run", async () => a.log.some((l) => /\[window log\] \[jobs\] job done/.test(l)), 150_000);
   const done = a.log.filter((l) => /\[window log\] \[jobs\] job done/.test(l)).map((l) => /"task":"([^"]+)"/.exec(l)?.[1]);
   check("A: jobs ran from the window's queue", done.length > 0, [...new Set(done)].join(", "));
@@ -117,7 +120,7 @@ try {
   }, 150_000).catch(() => null);
   check("A: a worker task ran in the engine for the window", Boolean(engineJob), engineJob ?? "none in time");
 } catch (e) {
-  check("window check", false, e instanceof Error ? e.message : String(e));
+  if (!e?.done) check("window check", false, e instanceof Error ? e.message : String(e));
 } finally {
   const out = join(tmpdir(), `climbos-window-check-${Date.now()}.log`);
   writeFileSync(out, [`# A ${a.dir}`, ...a.log, `# B ${b?.dir ?? ""}`, ...(b?.log ?? [])].join("\n"));

@@ -640,6 +640,7 @@ async function start(): Promise<void> {
     rpcOverrides: new Map([...directory.rpc, ...data.rpc]),
   });
 
+  process.stderr.write(`[engine] local server at ${server.baseUrl}\n`);
   // Team sync: capture changes, find teammates on this network, and on first launch start or join a team.
   const freshSync = !(await pg.db.query("select 1 from pg_namespace where nspname = 'climbos_sync'")).rows.length;
   await installSync(pg.db, deviceId());
