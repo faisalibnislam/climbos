@@ -39,6 +39,7 @@ import { teamApi } from "./account/team-api";
 import { leadsApi } from "./desktop-api/leads";
 import { bundleOf } from "./account/team-setup";
 import { outreachApi } from "./desktop-api/outreach";
+import { aiApi } from "./desktop-api/ai";
 
 // The climbOS engine: one Node process that owns the local database (Postgres
 // in-process, with the web app's migrations), a local stand-in for Supabase,
@@ -478,6 +479,11 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
   // Outreach in the desktop bundle (desktop-api/outreach.ts).
   const outreach = await outreachApi(method, path, { env: process.env, connectServed: () => existsSync(join(dirname(WEB_SERVER), "next-server.js")) });
   if (outreach) return outreach;
+  // AI for the desktop window (desktop-api/ai.ts): runs a feature with the workspace's key.
+  if (path.startsWith("/__climbos/ai/")) {
+    const out = await aiApi(method, path, body, caller, { pg: pg!, db: workerDatabase(), env: () => ({ ...process.env, ...appEnv(localKeys()) }), log: (m, d) => process.stderr.write(`[ai] ${m} ${d ?? ""}\n`) });
+    if (out) return out;
+  }
   // The account menu's Sign out (through the web app's /auth/sign-out): answered first, then the window goes to the sign-in screen.
   if (method === "POST" && path === "/__climbos/session/signout") {
     setTimeout(() => void account.signOut(), 50);
