@@ -4,7 +4,7 @@
 // no drop in precision (packages/leads/quality/evaluate.ts; the latest table is
 // in docs/mac-architecture-plan.md 2b).
 
-export type ModelStep = "people" | "people_qwen" | "titles" | "industry" | "signals" | "duplicates" | "summaries" | "learned_scoring";
+export type ModelStep = "people" | "people_qwen" | "titles" | "industry" | "signals" | "duplicates" | "summaries" | "learned_scoring" | "topics" | "problems";
 
 export const MODEL_STEPS: { step: ModelStep; label: string; description: string; needs: ("embed" | "entities" | "llm")[] }[] = [
   { step: "people", label: "People on thin team pages", description: "GLiNER reads team pages the rules found too few people on.", needs: ["entities"] },
@@ -14,6 +14,8 @@ export const MODEL_STEPS: { step: ModelStep; label: string; description: string;
   { step: "signals", label: "News signals by meaning", description: "Headlines become signals only when they read like funding, expansion, hires, launches or partnerships.", needs: ["embed"] },
   { step: "duplicates", label: "Duplicate suggestions", description: "Companies that read alike are suggested as duplicates; nothing is merged automatically.", needs: ["embed"] },
   { step: "summaries", label: "One-line company summaries", description: "Qwen writes what each company does from its website (16 GB Macs and up).", needs: ["llm"] },
+  { step: "topics", label: "Signal topics by meaning", description: "Signals the topic rules place only under a broad category go under the nearest specific topic, when it is clearly nearest.", needs: ["embed"] },
+  { step: "problems", label: "Opportunity problems by Qwen", description: "Qwen suggests problems from a company's evidence, each citing it, next to the rules' (16 GB Macs and up).", needs: ["llm"] },
   { step: "learned_scoring", label: "Lead scoring that learns", description: "After about 50 replies or wins, a score learned from your outcomes appears next to the fixed one.", needs: [] },
 ];
 
@@ -35,6 +37,10 @@ export const DEFAULT_SWITCHES: ModelSwitches = {
   duplicates: false,
   summaries: false,
   learned_scoring: false,
+  // Intelligence step 1 (2026-12-02), not through the quality gate yet: topics only fill in where the rules found a
+  // category alone, and are recorded as e5's; Qwen's problems stay off like the other Qwen steps.
+  topics: true,
+  problems: false,
 };
 
 export const LOCAL_MODELS_SETTING = "local_models";

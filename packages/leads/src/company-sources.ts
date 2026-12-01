@@ -27,7 +27,7 @@ import type { Tech } from "./types";
 import type { StepLog } from "./waterfall";
 import { describeHistories, readWayback, waybackSignals, waybackState, type WatchedPage, type WaybackState } from "./wayback";
 import { isHtml, loadRobots, sameSite, watchPagesFromLinks } from "./website";
-import { teamExecs, type TeamExec } from "./intel/leadership";
+import { teamExecs, type TeamExec } from "./intel-sources/leadership";
 
 export const SOURCE_IDS = ["dns", "feeds", "wayback", "crtsh", "gov_contracts", "github", "hackernews"] as const;
 export type SourceId = (typeof SOURCE_IDS)[number];
@@ -60,7 +60,7 @@ export type SiteInfo = {
   pages: Partial<Record<WatchedPage, string | null>>;
   /** People listed on the team page today (for "team page grew"). */
   teamPeopleNow?: number | null;
-  /** Executives on the team page today, names hashed (leadership changes; intel/leadership.ts). Undefined when the page wasn't read. */
+  /** Executives on the team page today, names hashed (leadership changes; intel-sources/leadership.ts). Undefined when the page wasn't read. */
   teamExecs?: TeamExec[];
   /** robots.txt's answer for the company's own site. */
   isAllowed?: (url: string) => boolean;

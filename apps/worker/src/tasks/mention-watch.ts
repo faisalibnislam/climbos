@@ -20,10 +20,10 @@
 // still due and come first tomorrow.
 
 import { createWebSearch, SearchBudgetError, type SearchKeys, type SearchResult, type WebSearchService } from "@climbos/leads";
-import { companyMentionQueries, companyMentionSignals, marketMentions, topicQueries } from "@climbos/leads/intel";
+import { companyMentionQueries, companyMentionSignals, marketMentions, topicQueries } from "@climbos/leads/intel-sources";
 import type { Database, Queryable } from "../db";
 import { insertSignals, loadIntentContext, markChecked } from "../intent";
-import { cappedSearchMeter, loadIntelFlags, mentionSearchesLeft, workspaceCompetitors } from "../intel";
+import { cappedSearchMeter, loadIntelFlags, mentionSearchesLeft, workspaceCompetitors } from "../intel-sources";
 import { loadSearchKeys } from "../platform-keys";
 import { dbSearchCache } from "../search";
 import { stopping, type JobContext } from "./context";

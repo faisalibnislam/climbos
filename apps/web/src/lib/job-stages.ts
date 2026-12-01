@@ -8,7 +8,7 @@ export const JOB_STAGES = {
   enrich_company: ["Reading their website", "Working out their email pattern", "Finding each person's email", "Looking up LinkedIn profiles", "Saving and scoring"],
   bulk_enrich: ["Enriching companies"],
   leads_import: ["Importing your file"],
-  rescore_companies: ["Re-scoring companies"],
+  rescore_companies: ["Re-scoring companies", "Updating intelligence"],
   site_audit: ["Reading your website", "Building your plan", "Saving your plan"],
   commerce_sync: ["Connecting to your store", "Reading recent orders", "Building customer segments"],
   livoform_import: ["Importing Livoform responses"],

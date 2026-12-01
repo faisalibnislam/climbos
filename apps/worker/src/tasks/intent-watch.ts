@@ -88,10 +88,10 @@ import {
   type ComplianceState,
   type ReportedFigure,
   type TeamState,
-} from "@climbos/leads/intel";
+} from "@climbos/leads/intel-sources";
 type FetchLike = typeof fetch;
 import type { Database } from "../db";
-import { loadIntelFlags, recordDnsHistory, saveFinancials, storedFinancials, workspaceCompetitors, type IntelFlags } from "../intel";
+import { loadIntelFlags, recordDnsHistory, saveFinancials, storedFinancials, workspaceCompetitors, type IntelFlags } from "../intel-sources";
 import { insertSignals, loadIntentContext, markChecked, type IntentContext } from "../intent";
 import { stopping, type JobContext } from "./context";
 import { loadSearchKeys } from "../platform-keys";

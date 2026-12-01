@@ -5,7 +5,8 @@
 // Adapted from Signal Prospector (https://github.com/thomasproject-stack/signal-prospector,
 // MIT, Copyright (c) 2026 thomasproject-stack), prospector/icp.py:
 //   - each signal counts strength x recency, with step recency decay
-//     (<=7 days 1.0, <=30 0.85, <=90 0.55, <=180 0.3, older 0.15);
+//     (the default decay profile since 2026-12-02: <=7 days 1.0, <=30 0.85,
+//     <=60 0.65, <=90 0.4, <=180 0.2, older 0.05; intel/decay.ts);
 //   - signal_score = clamp(best + 0.35 x second + 0.12 x third), so several
 //     strong, fresh signals beat one, and the strength of the others matters
 //     (not merely how many there are);
@@ -41,12 +42,13 @@ export function recencyFactor(at: string | Date | null | undefined, now: Date): 
   const t = typeof at === "string" ? Date.parse(at) : at.getTime();
   if (!Number.isFinite(t)) return 0.5;
   const age = (now.getTime() - t) / DAY_MS;
-  if (age < -1) return 0.15;
+  if (age < -1) return 0.05;
   if (age <= 7) return 1;
   if (age <= 30) return 0.85;
-  if (age <= 90) return 0.55;
-  if (age <= 180) return 0.3;
-  return 0.15;
+  if (age <= 60) return 0.65;
+  if (age <= 90) return 0.4;
+  if (age <= 180) return 0.2;
+  return 0.05;
 }
 
 export type IntentSignal = {

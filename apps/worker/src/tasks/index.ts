@@ -30,7 +30,7 @@ import { makeSiteAudit, type SiteAuditDeps } from "./site-audit";
 import { makeWatchSignals, type WatchDeps } from "./watch-signals";
 import { intentWatchDepsFromEnv, makeIntentWatch, type IntentWatchDeps } from "./intent-watch";
 import { makeIntentDaily, makeIntentEngagement, type IntentDailyDeps } from "./intent-daily";
-import { makeIntentMatchStep } from "./intent-match";
+import { makeIntelDailyStep, makeIntelRefresh, type IntelDeps } from "./intel";
 import { makeTenderWatch, type TenderWatchDeps } from "./tender-watch";
 import { makeMentionWatch, type MentionWatchDeps } from "./mention-watch";
 
@@ -57,6 +57,8 @@ export type TaskDeps = {
   watch?: Omit<WatchDeps, "db">;
   /** The weekly register and news watch for buying intent; defaults to SEC_USER_AGENT and the Companies House key. */
   intentWatch?: Omit<IntentWatchDeps, "db">;
+  /** The intelligence engine (topics, the four scores, opportunities): the Mac's local models when on. */
+  intel?: Omit<IntelDeps, "db">;
   /** The daily intent pass (decay, learning, AI match, notifications). */
   intentDaily?: Omit<IntentDailyDeps, "db">;
   /** climbOS Directory: the uploads bucket (needs SUPABASE_URL and SUPABASE_SECRET_KEY), and enrichment (REACHER_* by default). */
@@ -94,7 +96,7 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
     enrich_company: makeEnrichCompany({ db, ...(deps.enrich ?? enrichDepsFromEnv()) }),
     bulk_enrich: makeBulkEnrich({ db, ...(deps.enrich ?? enrichDepsFromEnv()) }),
     leads_import: makeLeadsImport({ db }),
-    rescore_companies: makeRescoreCompanies({ db }),
+    rescore_companies: makeRescoreCompanies({ db, intel: { db, ...deps.intel } }),
     commerce_sync: makeCommerceSync({ db, ...(deps.commerce ?? commerceDepsFromEnv()) }),
     livoform_import: makeLivoformImport({ db, ...(deps.livoform ?? livoformDepsFromEnv()) }),
     openoutreach_sync: makeOpenOutreachSync({ db, ...deps.openOutreach }),
@@ -104,13 +106,15 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
     watch_signals: makeWatchSignals({ db, ...deps.watch }),
     intent_watch: makeIntentWatch({ db, ...(deps.intentWatch ?? intentWatchDepsFromEnv()) }),
     intent_engagement: makeIntentEngagement({ db }),
+    intel_refresh: makeIntelRefresh({ db, ...deps.intel }),
     tender_watch: makeTenderWatch({ db, ...deps.tenders }),
     mention_watch: makeMentionWatch({ db, ...deps.mentions }),
     intent_daily: makeIntentDaily({
       db,
       ...deps.intentDaily,
       steps: deps.intentDaily?.steps ?? [
-        { name: "match", run: async (ws, ctx) => void (await makeIntentMatchStep({ db })(ws, ctx)) },
+        // Opportunities (scores, candidates and the capped AI explanations) supersede intent_match's "Likely need".
+        { name: "opportunities", run: async (ws, ctx) => void (await makeIntelDailyStep({ db, ...deps.intel })(ws, ctx)) },
         { name: "digest", run: async (ws) => void (await db.asService((q) => q.query("select public.intent_weekly_digest($1)", [ws]))) },
       ],
     }),

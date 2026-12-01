@@ -109,7 +109,8 @@ describe("the intent score", () => {
     const people = await svc<{ id: string; intent_score: number }>("select id, intent_score from public.contacts where id = any($1) order by full_name", [[person, loner]]);
     expect(people).toEqual([
       { id: person, intent_score: 90 },
-      { id: loner, intent_score: 25 },
+      // 0.45 x 0.65 (31-60 days in the default decay profile).
+      { id: loner, intent_score: 29 },
     ]);
     expect((await svc<{ intent_score: number }>("select intent_score from public.companies where id = $1", [c]))[0]!.intent_score).toBe(90);
   });

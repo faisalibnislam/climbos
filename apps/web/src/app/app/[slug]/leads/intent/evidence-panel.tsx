@@ -1,8 +1,10 @@
 // The evidence behind a company's (or a person's) intent: the score and its
-// reasons, AI's "Likely need" with the signals it cites, and every signal with
-// its date, one-line reason and a link to where it came from.
+// reasons, the company's top open opportunity (which supersedes AI's "Likely
+// need"; an older "Likely need" stays readable when there's no opportunity),
+// and every signal with its date, one-line reason and a link to where it came from.
 
 import type { HiringSummary } from "@climbos/leads";
+import Link from "next/link";
 import { PROVIDER_LABEL, type AtsProvider } from "@climbos/leads";
 import { markSignalsSeen } from "@/app/leads-enrich-actions";
 import { Pill } from "@/components/ui";
@@ -52,6 +54,7 @@ export function EvidencePanel({
   score,
   reasons,
   need,
+  opportunity,
   signals,
   hiring,
   canEdit,
@@ -62,6 +65,8 @@ export function EvidencePanel({
   score: number | null;
   reasons: unknown;
   need?: unknown;
+  /** The company's top open opportunity; when there is one, the old "Likely need" isn't shown. */
+  opportunity?: { id: string; problem: string } | null;
   signals: EvidenceSignal[];
   hiring?: HiringSummary | null;
   canEdit: boolean;
@@ -69,7 +74,7 @@ export function EvidencePanel({
 }) {
   const now = new Date();
   const why = formatReasons(parseReasons(reasons), now);
-  const likely = likelyNeed(need);
+  const likely = opportunity ? null : likelyNeed(need);
   const cited = new Set(likely?.signal_ids ?? []);
   const unseen = signals.filter((s) => !s.seen_at).length;
   return (
@@ -89,12 +94,22 @@ export function EvidencePanel({
         ) : null}
       </div>
       {why ? <p className="border-b border-line px-4 py-2.5 text-ui">{why}</p> : null}
-      {likely ? (
+      {opportunity ? (
+        <div className="flex flex-col gap-0.5 border-b border-line bg-lime-soft px-4 py-2.5">
+          <p className="text-ui">
+            <span className="font-medium">Top opportunity: </span>
+            <Link href={`/app/${slug}/leads/opportunities/${opportunity.id}`} className="hover:underline">
+              {opportunity.problem}
+            </Link>
+          </p>
+          <p className="text-meta text-fg-2">With the evidence, the offer that fits and who decides.</p>
+        </div>
+      ) : likely ? (
         <div className="flex flex-col gap-0.5 border-b border-line bg-lime-soft px-4 py-2.5">
           <p className="text-ui">
             <span className="font-medium">Likely need: {likely.offering}</span>, because {likely.because.replace(/^[A-Z]/, (ch) => ch.toLowerCase()).replace(/\.$/, "")}.
           </p>
-          <p className="text-meta text-fg-2">Suggested by AI from the signals marked below{likely.at ? `, ${formatDate(likely.at)}` : ""}.</p>
+          <p className="text-meta text-fg-2">An earlier AI suggestion from the signals marked below{likely.at ? `, ${formatDate(likely.at)}` : ""}. Opportunities replace it.</p>
         </div>
       ) : null}
       {hiring ? (

@@ -53,7 +53,7 @@ import {
   financialClient,
   type SourceAdapterInfo,
 
-} from "./intel";
+} from "./intel-sources";
 
 const json = (name: string) => JSON.parse(fixture(`intel/${name}`));
 const NOW = Date.parse("2026-12-01T12:00:00Z");

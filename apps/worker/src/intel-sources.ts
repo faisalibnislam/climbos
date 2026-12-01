@@ -4,7 +4,7 @@
 // history and the workspace's competitors.
 
 import { type DnsTool, type SearchMeter } from "@climbos/leads";
-import type { ReportedFigure, SourceUsage } from "@climbos/leads/intel";
+import type { ReportedFigure, SourceUsage } from "@climbos/leads/intel-sources";
 import { toolGroupFor } from "@climbos/leads/tools";
 import type { Database, Queryable } from "./db";
 import { platformSecret } from "./platform-keys";

@@ -28,7 +28,8 @@ type Draft = { weights: Record<SignalKind, number>; watch: Record<SignalKind, bo
  * go, a switch at once, the words after a pause in typing) through the same
  * saveIntentSettings action as before, which updates the intent scores.
  */
-export function IntentSettingsForm({ slug, values, canEdit }: { slug: string; values: IntentSettingsValues; canEdit: boolean }) {
+/** Members save keywords and watched kinds; only the Owner and Admins move the weights (canChangeWeights). */
+export function IntentSettingsForm({ slug, values, canEdit, canChangeWeights = true }: { slug: string; values: IntentSettingsValues; canEdit: boolean; canChangeWeights?: boolean }) {
   const initial: Draft = { weights: values.weights, watch: values.watch, keywords: values.keywords, aiMatch: values.aiMatch };
   const [d, setD] = useState<Draft>(initial);
   const auto = useAutosave<string>({
@@ -56,8 +57,9 @@ export function IntentSettingsForm({ slug, values, canEdit }: { slug: string; va
       <div className="flex items-center justify-end">
         <SaveStatus state={auto.state} onRetry={() => void auto.retry()} />
       </div>
-      <fieldset className="flex flex-col gap-3" disabled={!canEdit}>
+      <fieldset className="flex flex-col gap-3" disabled={!canEdit || !canChangeWeights}>
         <legend className="mb-1 text-ui font-medium">How much each signal counts</legend>
+        {canEdit && !canChangeWeights ? <p className="text-meta text-fg-2">Only the Owner and Admins can change these weights.</p> : null}
         {SIGNAL_KINDS.map((k) => (
           <div key={k} className="grid grid-cols-[minmax(0,1fr)_120px_36px] items-center gap-3">
             <div className="min-w-0">
@@ -71,7 +73,7 @@ export function IntentSettingsForm({ slug, values, canEdit }: { slug: string; va
               value={d.weights[k]}
               onValueChange={(v) => update({ ...d, weights: { ...d.weights, [k]: v } }, false)}
               aria-labelledby={`w-${k}`}
-              disabled={!canEdit}
+              disabled={!canEdit || !canChangeWeights}
             />
             <span className="tnum text-right text-meta text-fg-2">{d.weights[k]}</span>
           </div>

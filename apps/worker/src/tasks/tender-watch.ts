@@ -30,10 +30,10 @@ import {
   type SourceClient,
   type Tender,
   type TenderSource,
-} from "@climbos/leads/intel";
+} from "@climbos/leads/intel-sources";
 import type { Database, Queryable } from "../db";
 import { insertSignals, loadIntentContext } from "../intent";
-import { loadIntelFlags, loadSamGovKey, recordSourceRun, sourceCursor, type IntelFlags } from "../intel";
+import { loadIntelFlags, loadSamGovKey, recordSourceRun, sourceCursor, type IntelFlags } from "../intel-sources";
 import { stopping, type JobContext } from "./context";
 
 /** On a source's first run, notices published this many days back. */

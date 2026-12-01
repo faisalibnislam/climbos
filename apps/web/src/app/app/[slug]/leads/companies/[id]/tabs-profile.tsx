@@ -1,0 +1,384 @@
+// The company page's profile tabs: Company data, Contacts, Technologies,
+// Financials and Digital presence. Each loads only what it shows.
+
+import type { CompanyFacts } from "@climbos/leads";
+import { describeRank, type RankRow } from "@climbos/seo/vitals";
+import Link from "next/link";
+import { Suspense } from "react";
+import { DetailsList, Pill, Section, Tooltip } from "@/components/ui";
+import { IconArrowUpRight } from "@/components/icons";
+import { companyMatches, type CompanyMatches } from "@/lib/directory";
+import { formatDate } from "@/lib/format";
+import { NOT_AVAILABLE } from "@/lib/intel";
+import { mustRows } from "@/lib/must";
+import { createClient } from "@/lib/supabase/server";
+import { DirectoryResults } from "../../directory/directory-results";
+import { ScrollToHash } from "../../../scroll-to-hash";
+import { CONSENT_LABEL, emailBadge } from "../score-tone";
+import { AddPersonButton } from "./company-actions";
+import { CompanyNoteForm } from "./company-forms";
+import { PHONE_TYPE, SIGNAL_COLUMNS, searchedLinkedIn, sourceLabel, tabHref, type Enrichment, type TabProps, type TechItem } from "./company-shared";
+import { FactsCard } from "./signal-cards";
+import { SignalList, topicNames, type SignalRow } from "./signal-list";
+
+type EmailCheck = { source?: string; confidence?: number; catch_all?: boolean | null } | null;
+
+function NotAvailable({ what }: { what?: string }) {
+  return <p className="text-meta text-fg-2">{what ? `${what}: ` : ""}{NOT_AVAILABLE}</p>;
+}
+
+/** The website line, with Common Crawl's archived copy when the site couldn't be read. */
+function WebsiteValue({ c, enrichment }: { c: TabProps["c"]; enrichment: Enrichment }) {
+  if (!c.website) return null;
+  const archived = enrichment.website?.source === "commoncrawl" ? enrichment.website : null;
+  return (
+    <span className="flex min-w-0 flex-col">
+      <a href={c.website} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 text-sage hover:underline">
+        <span className="truncate">{String(c.website).replace(/^https?:\/\//, "")}</span> <IconArrowUpRight width={12} height={12} className="shrink-0" />
+      </a>
+      {archived ? (
+        <span className="text-meta text-fg-2">
+          Read from Common Crawl&apos;s copy{archived.captured_at ? ` of ${new Date(archived.captured_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}: the site {archived.reason === "blocked" ? "turned our reader away" : "didn't answer"}
+        </span>
+      ) : enrichment.website ? (
+        <span className="text-meta text-fg-2">From {sourceLabel(enrichment.website.source).toLowerCase()}</span>
+      ) : null}
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Company data
+// ---------------------------------------------------------------------------
+
+export function CompanyDataTab({ slug, c, canEdit, base }: TabProps) {
+  const enrichment = (c.enrichment ?? {}) as Enrichment;
+  const from = (key: string) => (enrichment[key] ? <span className="text-meta text-fg-2">From {sourceLabel(enrichment[key].source).toLowerCase()}</span> : null);
+  const phoneInfo = enrichment.phone?.display && enrichment.phone.phone_type ? PHONE_TYPE[enrichment.phone.phone_type] : null;
+  return (
+    <div className="grid gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="flex min-w-0 flex-col gap-section">
+        <Section title="Details" card>
+          <DetailsList
+            items={[
+              { label: "Website", value: <WebsiteValue c={c} enrichment={enrichment} /> },
+              { label: "Email", value: c.email ? <span className="flex min-w-0 flex-col"><span className="truncate">{c.email}</span>{from("email")}</span> : null },
+              {
+                label: "Phone",
+                value: c.phone ? (
+                  <span className="flex flex-col">
+                    <span>{enrichment.phone?.display ?? c.phone}</span>
+                    {from("phone")}
+                    {phoneInfo ? <span className="text-meta text-fg-2">{phoneInfo}</span> : null}
+                  </span>
+                ) : null,
+              },
+              { label: "Address", value: (c.address ?? c.city) ? <span className="flex flex-col"><span>{c.address ?? c.city}</span>{from("address")}</span> : null },
+              { label: "Country", value: c.country ?? null },
+              { label: "Category", value: c.category ? <span className="flex flex-col"><span>{c.category}</span>{from("category")}</span> : null },
+              { label: "Notes", value: c.notes ? <span className="whitespace-pre-wrap break-words">{c.notes}</span> : null },
+            ]}
+          />
+        </Section>
+        {canEdit ? (
+          <Section
+            title="Add a note"
+            card
+            flush
+            actions={
+              <Link href={tabHref(base, c.id, "history")} className="text-meta text-fg-2 hover:text-fg hover:underline">
+                All activity
+              </Link>
+            }
+          >
+            <CompanyNoteForm slug={slug} companyId={c.id} />
+          </Section>
+        ) : null}
+      </div>
+      <div className="flex min-w-0 flex-col gap-section">
+        <FactsCard facts={(c.facts as CompanyFacts | null) ?? {}} />
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Contacts
+// ---------------------------------------------------------------------------
+
+export async function ContactsTab({ slug, workspaceId, c, canEdit, base }: TabProps) {
+  const supabase = await createClient();
+  const matches = c.domain ? companyMatches(workspaceId, c.id) : Promise.resolve(null);
+  const people = mustRows(
+    await supabase
+      .from("contacts")
+      .select("id, full_name, role, seniority, email, email_status, email_check, linkedin_url, consent, consent_source, source, enrichment")
+      .eq("company_id", c.id)
+      .eq("workspace_id", workspaceId)
+      .order("created_at"),
+    "the company's people",
+  );
+  const pattern = c.email_pattern as { pattern: string; confidence: number } | null;
+  const noConsent = people.filter((p) => p.consent === "none").length;
+  return (
+    <div className="flex min-w-0 flex-col gap-section">
+      <Section
+        card
+        flush
+        title={
+          <>
+            People <span className="tnum font-normal text-fg-2">{people.length}</span>
+          </>
+        }
+        description={pattern ? `Emails look like ${pattern.pattern}@${c.domain} (${Math.round(pattern.confidence * 100)}% sure)` : undefined}
+        actions={canEdit ? <AddPersonButton slug={slug} companyId={c.id} companyName={c.name} /> : null}
+      >
+        {noConsent ? (
+          <p className="mx-4 rounded-chip bg-amber-soft px-3 py-2 text-meta text-amber">
+            {noConsent === people.length ? "None of these people have" : `${noConsent} of these people haven't`} agreed to hear from you. They can&apos;t join email journeys, and outreach to them needs an approved campaign.
+          </p>
+        ) : null}
+        {people.length ? (
+          <ul>
+            {people.map((p) => {
+              const check = p.email_check as EmailCheck;
+              const badge = p.email ? emailBadge(p.email_status, p.email_check) : null;
+              const src = (p.enrichment as Record<string, { source?: string }> | null)?.email?.source ?? check?.source ?? null;
+              const likely = searchedLinkedIn(p.enrichment);
+              return (
+                <li key={p.id} id={`contact-${p.id}`} className="flex scroll-mt-20 flex-wrap items-center gap-3 border-t border-line px-4 py-3 outline-none target:bg-sage-soft">
+                  <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-sage-soft text-meta font-semibold text-sage">
+                    {(p.full_name ?? p.email ?? "?").slice(0, 1).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1 basis-48">
+                    <p className="flex min-w-0 items-center gap-1.5 text-ui font-medium">
+                      <Link href={`${base}/contacts/${p.id}`} className="truncate hover:underline">
+                        {p.full_name ?? "Unnamed"}
+                      </Link>
+                      {p.linkedin_url ? (
+                        <Tooltip content={likely ? "Found by web search: likely this person. Check before you rely on it." : null}>
+                          <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="shrink-0 text-meta font-normal text-sage hover:underline">
+                            {likely ? "LinkedIn (likely)" : "LinkedIn"}
+                          </a>
+                        </Tooltip>
+                      ) : null}
+                    </p>
+                    <p className="truncate text-meta text-fg-2">{[p.role ?? "Role unknown", p.seniority].filter(Boolean).join(", ")}</p>
+                  </div>
+                  <div className="flex min-w-0 flex-col items-start gap-0.5 sm:items-end">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate text-ui">{p.email ?? "No email yet"}</span>
+                      {badge ? (
+                        <Tooltip content={badge.title}>
+                          <span className="shrink-0">
+                            <Pill tone={badge.tone}>{badge.label}</Pill>
+                          </span>
+                        </Tooltip>
+                      ) : null}
+                    </div>
+                    <p className="text-meta text-fg-2">
+                      {src ? `${sourceLabel(src)}${check?.confidence !== undefined ? `, ${Math.round(check.confidence * 100)}% sure` : ""}${check?.catch_all ? ", accepts any address" : ""}` : null}
+                      {src ? " · " : null}
+                      <Tooltip content={p.consent_source ?? null}>
+                        <span className={p.consent === "none" ? "text-amber" : "text-sage"}>{CONSENT_LABEL[p.consent] ?? p.consent}</span>
+                      </Tooltip>
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="border-t border-line px-4 py-3 text-ui text-fg-2">
+            {c.website ? "No people yet. Find them on the company's own website, or add someone you know." : "No people yet. Add someone you know."}
+          </p>
+        )}
+      </Section>
+      <ScrollToHash />
+      {c.domain ? (
+        <Suspense fallback={null}>
+          <DirectoryMatches slug={slug} matches={matches} canEdit={canEdit} />
+        </Suspense>
+      ) : null}
+    </div>
+  );
+}
+
+/** People at this company's domain in the climbOS Directory (none when it is turned off). */
+async function DirectoryMatches({ slug, matches, canEdit }: { slug: string; matches: Promise<CompanyMatches | null>; canEdit: boolean }) {
+  const m = await matches;
+  if (!m?.total || !m.domain) return null;
+  return (
+    <Section
+      card
+      flush
+      title={`${m.total.toLocaleString("en-GB")} ${m.total === 1 ? "person" : "people"} here in the climbOS Directory`}
+      actions={
+        <Link href={`/app/${slug}/leads/directory?company=${encodeURIComponent(m.domain)}`} className="text-meta text-fg-2 hover:text-fg hover:underline">
+          See all
+        </Link>
+      }
+    >
+      <div className="border-t border-line">
+        {m.people.length ? <DirectoryResults slug={slug} people={m.people} canAdd={canEdit} showCompany={false} /> : <p className="px-4 py-3 text-ui text-fg-2">They are all in your leads already.</p>}
+      </div>
+    </Section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Technologies
+// ---------------------------------------------------------------------------
+
+async function signalsOfKinds(workspaceId: string, companyId: string, kinds: string[], limit = 50) {
+  const supabase = await createClient();
+  const rows = mustRows(
+    await supabase.from("company_signals").select(SIGNAL_COLUMNS).eq("company_id", companyId).eq("workspace_id", workspaceId).in("kind", kinds).order("detected_at", { ascending: false }).limit(limit),
+    "the company's signals",
+  ) as unknown as SignalRow[];
+  return { rows, topics: await topicNames(supabase, rows.map((r) => r.topic_id)) };
+}
+
+function ToolGroup({ title, tools }: { title: string; tools: TechItem[] }) {
+  if (!tools.length) return null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-meta text-fg-2">{title}</span>
+      <div className="flex flex-wrap gap-1.5">
+        {tools.map((t) => (
+          <Pill key={t.name}>{t.name}</Pill>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export async function TechnologiesTab({ slug, workspaceId, c, canEdit }: TabProps) {
+  const all = ((c.tech as TechItem[] | null) ?? []).filter((t) => t && typeof t.name === "string");
+  const site = all.filter((t) => t.source !== "dns" && t.source !== "github");
+  const dns = all.filter((t) => t.source === "dns");
+  const github = all.filter((t) => t.source === "github");
+  const changes = await signalsOfKinds(workspaceId, c.id, ["tool_change"]);
+  return (
+    <div className="grid gap-section lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <Section title="Tools they use" description="Detected on their website, in their DNS records and on their GitHub." card>
+        {all.length ? (
+          <div className="flex flex-col gap-3">
+            <ToolGroup title="On their website" tools={site} />
+            <ToolGroup title="From their DNS records" tools={dns} />
+            <ToolGroup title="Languages on their GitHub" tools={github} />
+          </div>
+        ) : (
+          <NotAvailable what="Tools" />
+        )}
+      </Section>
+      <Section title="Tool changes" description="Tools they started or stopped using, newest first." card flush>
+        <SignalList slug={slug} signals={changes.rows} topics={changes.topics} canEdit={canEdit} empty={`Tool changes: ${NOT_AVAILABLE}`} />
+      </Section>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Financials
+// ---------------------------------------------------------------------------
+
+export async function FinancialsTab({ slug, workspaceId, c, canEdit }: TabProps) {
+  const money = await signalsOfKinds(workspaceId, c.id, ["funding", "budget"]);
+  const facts = (c.facts as CompanyFacts | null) ?? {};
+  return (
+    <div className="grid gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
+      <Section title="Funding, contracts and grants" description="Filings, rounds and public awards, each with its source." card flush>
+        <SignalList slug={slug} signals={money.rows} topics={money.topics} canEdit={canEdit} empty={`Funding, contracts and grants: ${NOT_AVAILABLE}`} />
+      </Section>
+      <Section title="Reported figures" card>
+        <DetailsList
+          items={[
+            { label: "Revenue", value: <span className="text-fg-2">{NOT_AVAILABLE}</span> },
+            { label: "Accounts", value: <span className="text-fg-2">{NOT_AVAILABLE}</span> },
+            {
+              label: "Employees",
+              value: facts.employees ? (
+                <span className="flex flex-col">
+                  <span>{facts.employees.value}</span>
+                  <span className="text-meta text-fg-2">From {sourceLabel(facts.employees.source).toLowerCase()}</span>
+                </span>
+              ) : (
+                <span className="text-fg-2">{NOT_AVAILABLE}</span>
+              ),
+            },
+          ]}
+        />
+        <p className="text-meta text-fg-2">climbOS shows only reported figures, each with its source, and never estimates them.</p>
+      </Section>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Digital presence
+// ---------------------------------------------------------------------------
+
+type MetricRow = { source: string; day: string; data: Record<string, unknown> | null };
+
+const METRIC_SOURCE: Record<string, string> = { commoncrawl: "Common Crawl link rank", crux: "Chrome UX Report", pagespeed: "PageSpeed Insights" };
+
+export async function DigitalTab({ workspaceId, c }: TabProps) {
+  const supabase = await createClient();
+  const metrics = c.domain
+    ? (mustRows(
+        await supabase.from("site_metrics").select("source, day, data").eq("workspace_id", workspaceId).eq("domain", c.domain).order("day", { ascending: false }).limit(20),
+        "the site's readings",
+      ) as unknown as MetricRow[])
+    : [];
+  const latest = new Map<string, MetricRow>();
+  for (const m of metrics) if (!latest.has(m.source)) latest.set(m.source, m);
+  const rank = latest.get("commoncrawl")?.data as RankRow | undefined;
+  const socials = ((c.socials as { network: string; url: string }[] | null) ?? []).filter((s) => s && /^https?:\/\//i.test(s.url));
+  const enrichment = (c.enrichment ?? {}) as Enrichment;
+  return (
+    <div className="grid gap-section lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <Section title="Website" card>
+        <DetailsList
+          items={[
+            { label: "Website", value: c.website ? <WebsiteValue c={c} enrichment={enrichment} /> : <span className="text-fg-2">{NOT_AVAILABLE}</span> },
+            {
+              label: "Link rank",
+              value: rank?.rank ? (
+                <Tooltip content={`Harmonic centrality rank in Common Crawl's web graph (${rank.release}): how well linked the site is by other well-linked sites.`}>
+                  <span className="flex flex-col">
+                    <span className="tnum">{describeRank(rank.rank)}</span>
+                    <span className="text-meta text-fg-2">From Common Crawl</span>
+                  </span>
+                </Tooltip>
+              ) : rank ? (
+                <span className="text-meta text-fg-2">Not in Common Crawl&apos;s web graph yet</span>
+              ) : (
+                <span className="text-fg-2">{NOT_AVAILABLE}</span>
+              ),
+            },
+            ...[...latest.values()]
+              .filter((m) => m.source !== "commoncrawl")
+              .map((m) => ({ label: METRIC_SOURCE[m.source] ?? m.source, value: <span className="text-meta text-fg-2">Read {formatDate(m.day)}</span> })),
+            { label: "Traffic and keywords", value: <span className="text-fg-2">{NOT_AVAILABLE}</span> },
+          ]}
+        />
+      </Section>
+      <Section title="Profiles linked from their website" card>
+        {socials.length ? (
+          <ul className="-mx-1 flex flex-col">
+            {socials.map((s) => (
+              <li key={s.url}>
+                <a href={s.url} target="_blank" rel="noreferrer" className="flex h-8 items-center rounded-chip px-1 text-ui capitalize hover:bg-hover">
+                  {s.network}
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <NotAvailable what="Profiles" />
+        )}
+      </Section>
+    </div>
+  );
+}
