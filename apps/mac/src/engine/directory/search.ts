@@ -6,7 +6,8 @@ import { dirHost } from "./host";
 import type { DirectoryModel } from "./merged";
 import type { DirectoryStore } from "./store";
 import { searchRowsSql } from "./searchtable";
-import { nameVariants, TITLE_ABBREVIATIONS } from "@climbos/leads/clean";
+import { cleanTitle, nameVariants, TITLE_ABBREVIATIONS } from "@climbos/leads/clean";
+import { checkPhone } from "@climbos/leads";
 import { EMPLOYEE_BANDS, REVENUE_BANDS } from "./taxonomy";
 
 // Apollo-style search over the merged directory (Mac app only):
@@ -14,8 +15,9 @@ import { EMPLOYEE_BANDS, REVENUE_BANDS } from "./taxonomy";
 //   climbos_directory_add_matching  a background job adding up to N matching people to leads
 // Same visibility as directory_search: members only (checked as the caller),
 // region-blocked people and invalid emails never shown, the platform and
-// workspace suppression lists applied, emails masked (and LinkedIn links
-// held back) until a person is added. Seniority, department, industry and
+// workspace suppression lists applied. climbOS is team-only, so the full
+// email, phone and LinkedIn link are shown for everyone a member can see
+// (email_masked stays for older callers). Seniority, department, industry and
 // bands come from the adapter in taxonomy.ts.
 
 type StrList = { include?: string[]; exclude?: string[] };
@@ -25,6 +27,8 @@ export type SearchBody = {
   keywords?: string;
   person?: {
     titles?: StrList;
+    /** Exact job titles (smart search's "Title like" chip: the nearest titles by meaning), up to 100. */
+    titleValues?: string[];
     seniority?: string[];
     department?: string[];
     countries?: string[];
@@ -121,6 +125,9 @@ export function compileFilters(b: SearchBody, opts: { text?: boolean } = {}): { 
     if (exc.length) add(group, `(${col} is null or not (${exc.map(one).join(" or ")}))`, company);
   };
   incl("title", p.titles, "other");
+  // As typed and as the import stores titles (abbreviations written out: "VP Sales" is "Vice President Sales").
+  const exactTitles = [...new Set(strs(p.titleValues, 100).flatMap((x) => [x, cleanTitle(x).title ?? x]).map((x) => x.toLowerCase()))];
+  if (exactTitles.length) add("other", `lower(title) in (${exactTitles.map(lit).join(", ")})`);
   const inList = (col: string, vals: string[], group: Cond["group"], upper = false) => {
     if (vals.length) add(group, `${upper ? col : `lower(${col})`} in (${vals.map((v) => lit(upper ? v.toUpperCase() : v.toLowerCase())).join(", ")})`);
   };
@@ -240,6 +247,21 @@ export type SearchContext = {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const maskEmail = (e: string | null) => (!e || e.indexOf("@") < 1 ? null : `${e[0]}•••@${e.split("@")[1]}`);
 
+/** A stored number for people to read: "+1 512 555 0001" (as stored when it doesn't parse). */
+export function phoneDisplay(phone: string | null | undefined, country?: string | null): string | null {
+  if (!phone) return null;
+  const v = checkPhone(phone, country && /^[A-Z]{2}$/.test(country) ? country : null);
+  return v.valid ? v.display + (v.ext ? ` ext. ${v.ext}` : "") : phone;
+}
+
+/** The phone numbers of these people (one small query per page: the search table holds only has_phone). */
+export async function pagePhones(c: DuckDBConnection, store: DirectoryStore, ids: readonly number[]): Promise<Map<number, string>> {
+  const safe = ids.filter((x) => Number.isSafeInteger(x));
+  if (!safe.length) return new Map();
+  const got = await rows<{ id: number; phone: string | null }>(c, `select id, phone from ${store.visibleSql()} where id in (${safe.join(", ")}) and phone is not null`);
+  return new Map(got.map((r) => [Number(r.id), r.phone!]));
+}
+
 type Row = {
   id: number;
   full_name: string | null;
@@ -264,7 +286,7 @@ type Row = {
 
 export type AddMatchingTask = (payload: unknown, helpers: { job: { attempts: number; max_attempts: number }; abortSignal?: AbortSignal }) => Promise<void>;
 
-export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverride>; addMatchingTask: AddMatchingTask } {
+export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverride>; addMatchingTask: AddMatchingTask; matchingIds: (ws: string, filters: Record<string, unknown>, max: number) => Promise<number[]> } {
   const { pg, store, model } = ctx;
   // The search index on disk, when the search table has one (keywords then come from it, not from a scan).
   const textPath = () => (model?.search.ready ? model.search.textPath() : null);
@@ -381,24 +403,29 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
         if (cid) inWs.set(p.id, cid);
       }
     }
+    // Phone numbers for just this page, read alongside the companies (the search table holds only has_phone).
+    const withPhone = people.filter((p) => p.has_phone).map((p) => p.id);
     const domains = [...new Set(people.flatMap((p) => (p.company_domain ? [`d:${p.company_domain}`] : [])))];
-    const companies = new Map<string, Record<string, unknown>>();
     const ov = model?.clean.sql() ?? null;
-    if (model && domains.length)
-      for (const co of await withConn((c) =>
-        rows<Record<string, unknown>>(
-          c,
-          // The AI clean-up's company name (a domain's names grouped under one, without its legal ending) and industry.
-          `select c.key, ${ov?.company ? "coalesce(oc.name, c.name)" : "c.name"} as name, c.domain,
-             ${ov?.industry ? "coalesce(oi.industry, industry_std(c.industry))" : "industry_std(c.industry)"} as industry,
-             employees_num(c.employees) as employees, revenue_num(c.revenue) as revenue, c.city, c.country
-           from ${model.companies.sql()} c
-           ${ov?.company ? `left join ${ov.company} oc on oc.key = aic_key(c.domain || '|' || c.name)` : ""}
-           ${ov?.industry ? `left join ${ov.industry} oi on oi.key = aic_key(c.industry)` : ""}
-           where c.key in (${domains.map(lit).join(", ")})`,
-        ),
-      ))
-        companies.set(String(co.key), co);
+    const [phones, companyRows] = await Promise.all([
+      withPhone.length ? withConn((c) => pagePhones(c, store, withPhone)) : new Map<number, string>(),
+      model && domains.length
+        ? withConn((c) =>
+            rows<Record<string, unknown>>(
+              c,
+              // The AI clean-up's company name (a domain's names grouped under one, without its legal ending) and industry.
+              `select c.key, ${ov?.company ? "coalesce(oc.name, c.name)" : "c.name"} as name, c.domain,
+                 ${ov?.industry ? "coalesce(oi.industry, industry_std(c.industry))" : "industry_std(c.industry)"} as industry,
+                 employees_num(c.employees) as employees, revenue_num(c.revenue) as revenue, c.city, c.country
+               from ${model.companies.sql()} c
+               ${ov?.company ? `left join ${ov.company} oc on oc.key = aic_key(c.domain || '|' || c.name)` : ""}
+               ${ov?.industry ? `left join ${ov.industry} oi on oi.key = aic_key(c.industry)` : ""}
+               where c.key in (${domains.map(lit).join(", ")})`,
+            ),
+          )
+        : [],
+    ]);
+    const companies = new Map(companyRows.map((co) => [String(co.key), co]));
 
     return {
       total: total!.n,
@@ -413,16 +440,19 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
           job_title: p.title,
           seniority: p.seniority,
           department: p.department,
-          linkedin_url: added ? p.linkedin_url : null,
+          linkedin_url: p.linkedin_url,
           has_linkedin: p.linkedin_url !== null,
           city: p.city,
           state: p.state,
           country: p.country,
+          email: p.email,
           email_masked: maskEmail(p.email),
           email_status: p.email_status,
           email_class: p.email_class,
           has_email: p.email !== null,
           has_phone: p.has_phone,
+          phone: phones.get(p.id) ?? null,
+          phone_display: phoneDisplay(phones.get(p.id), p.country),
           company: {
             id: co ? String(co.key) : p.company_domain ? `d:${p.company_domain}` : null,
             name: (co?.name as string | undefined) ?? p.company_name,
@@ -608,6 +638,18 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
       ["climbos_directory_suggest", suggest],
     ]),
     addMatchingTask,
+    /** Everyone a Find search matches (suppressed people left out), by id: "all matching" for Enrich. */
+    matchingIds: async (ws, filters, max) => {
+      const out: number[] = [];
+      let cursor: Cursor | null = null;
+      while (out.length < max) {
+        const r = await page(ws, filters as SearchBody, Math.min(500, max - out.length), cursor, "name", "asc");
+        out.push(...r.rows.map((x) => Number(x.id)));
+        if (!r.next) break;
+        cursor = r.next;
+      }
+      return out;
+    },
   };
 }
 
@@ -620,10 +662,13 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
 export const MIGRATION_JOB_KINDS = [
   "bulk_enrich", "commerce_sync", "enrich_company", "funding_search", "google_sync", "lead_search", "leads_import",
   "livoform_import", "openoutreach_sync", "outreach_domain_check", "outreach_personalise", "outreach_placement_test",
-  "infra_check", "playbook_run", "rescore_companies", "site_audit", "topic_rebuild",
+  "infra_check", "playbook_run", "rescore_companies", "site_audit", "topic_rebuild", "enrich_now", "intent_check_now",
 ] as const;
 
-const KIND_LIST = [...MIGRATION_JOB_KINDS, "directory_add_matching"].map((k) => `'${k}'`).join(", ");
+/** The Directory's own job_requests kinds (Mac only): adding matching people to leads, and Enrich on Directory people (enrich-now.ts). */
+export const DIRECTORY_REQUEST_KINDS = ["directory_add_matching", "directory_enrich_now"] as const;
+
+const KIND_LIST = [...MIGRATION_JOB_KINDS, ...DIRECTORY_REQUEST_KINDS].map((k) => `'${k}'`).join(", ");
 
 /** Mac-only: add the directory's own job kind to job_requests_kind_check, keeping (and restoring) every other kind. */
 export const SEARCH_SQL = `

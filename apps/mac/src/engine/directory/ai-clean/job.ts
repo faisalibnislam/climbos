@@ -81,6 +81,11 @@ export type AiCleanDeps = {
   pauseMs?: number;
   /** Values per model batch (default 256 for e5, 16 for GLiNER). */
   modelBatch?: number;
+  /**
+   * Hands on the e5 title vectors the pass works out ("query: <title>"), for smart search's title store
+   * (search/values.ts addEmbedded), so a title is embedded once for both. Errors are ignored.
+   */
+  shareTitleVectors?: (titles: string[], vectors: number[][]) => Promise<unknown>;
 };
 
 type Counts = { found: number; cached: number; rules: number; models: number; qwen: number; auto: number; review: number; rows_auto: number };
@@ -529,6 +534,19 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
         await db.query("update public.directory_clean_values set stage = 2 where stage = 1");
         return;
       }
+      // Title embeddings also go to smart search's title store (one e5 pass for both).
+      const share = deps.shareTitleVectors;
+      const titleModels: CleanModels = share
+        ? {
+            ...models,
+            embed: async (texts) => {
+              const v = await models.embed(texts);
+              const q = texts.map((x, i) => [x, i] as const).filter(([x]) => x.startsWith("query: "));
+              if (q.length) await share(q.map(([x]) => x.slice(7)), q.map(([, i]) => v[i]!)).catch(() => undefined);
+              return v;
+            },
+          }
+        : models;
       const totalRow = await db.query<{ n: number }>("select count(*)::integer as n from public.directory_clean_values where stage = 1 and field = any($1::text[])", [fieldsOn]);
       const total = Math.max(1, totalRow.rows[0]!.n);
       let done = 0;
@@ -547,7 +565,7 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
             got.filter((r) => r.cleaned_by === "rule" && r.suggestion).map((r) => [r.value_key, { key: r.value_key, field: f, suggestion: r.suggestion, method: "rule", confidence: r.confidence, model: r.model, reason: r.reason ?? "" } as Verdict]),
           );
           const t = Date.now();
-          const m = await modelPhase(f, items, models, partial, cache, { batch });
+          const m = await modelPhase(f, items, f === "title" ? titleModels : models, partial, cache, { batch });
           const settled = new Map(m.verdicts.map((v) => [v.key, v]));
           const out: Row[] = [];
           for (const r of got) {

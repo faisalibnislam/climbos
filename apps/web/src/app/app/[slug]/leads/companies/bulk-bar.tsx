@@ -13,6 +13,7 @@ import { IconSpark } from "@/components/icons";
 import { useJobRequest } from "@/lib/use-job-request";
 import { JobProgressPanel } from "@/components/progress";
 import { JOB_STAGES } from "@/lib/job-stages";
+import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
 
 export const BULK_FORM = "bulk-companies";
 
@@ -170,8 +171,11 @@ export function BulkBar({
   total,
   query,
   lists,
+  canPay = false,
 }: {
   slug: string;
+  /** Owner or Admin: Enrich and Check buying intent may include paid lookups. */
+  canPay?: boolean;
   workerOn: boolean;
   inlineMax: number;
   /** Companies the filters match, on every page. */
@@ -244,6 +248,14 @@ export function BulkBar({
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {count ? (
               <>
+                {/* Enrich / Re-enrich and Check buying intent with the options dialog (ticked rows, or all matching). */}
+                <ManualRunButtons
+                  slug={slug}
+                  target={all ? { query } : { company_ids: [...picked].slice(0, 150) }}
+                  what={all ? `all ${n(total)} matching` : `${n(count)} ${count === 1 ? "company" : "companies"}`}
+                  count={all ? total : Math.min(count, 150)}
+                  canPay={canPay}
+                />
                 <SubmitButton size="sm" name="bulk" value="enrich" icon={<IconSpark />} pendingLabel="Starting…" pending={pending && last === "enrich"} disabled={tooMany || pending}>
                   Find people and emails
                 </SubmitButton>

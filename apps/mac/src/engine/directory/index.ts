@@ -4,6 +4,7 @@ import type { RpcOverride } from "../local-supabase/rest";
 import { DbConnections } from "./databases";
 import { makeLocalDirectoryDelete } from "./delete-job";
 import { openDuck, type Duck } from "./duck";
+import { makeLocalBulkDecide } from "./bulk";
 import { makeLocalCompanyImport } from "./company-import";
 import { makeLocalDirectoryImport, type ImportLog, type ImportTask } from "./import";
 import { makeLocalDirectoryEnrich, makeLocalDirectoryRebuild, type LocalEnrichDeps } from "./enrich";
@@ -62,7 +63,13 @@ export async function openLocalDirectory(opts: {
   /** Mailbox checks and web search for enrichment (from the worker's settings). */
   enrich?: Omit<LocalEnrichDeps, "db" | "model">;
   /** The AI clean-up's local models and throttle (ai-clean/job.ts); without them it runs the rules only. */
-  aiClean?: { models?: () => Promise<CleanModels | null>; throttle?: CleanThrottle; modelsInstalled?: () => Promise<{ embed: boolean; entities: boolean; llm: boolean } | null> };
+  aiClean?: {
+    models?: () => Promise<CleanModels | null>;
+    throttle?: CleanThrottle;
+    modelsInstalled?: () => Promise<{ embed: boolean; entities: boolean; llm: boolean } | null>;
+    /** Smart search's title store takes the title vectors the pass works out (search/values.ts addEmbedded). */
+    shareTitleVectors?: (titles: string[], vectors: number[][]) => Promise<unknown>;
+  };
 }): Promise<LocalDirectory> {
   await opts.pg.db.exec(LOCAL_DIRECTORY_SQL);
   const root = join(opts.dataDir, "directory");
@@ -77,7 +84,7 @@ export async function openLocalDirectory(opts: {
   void model.ensureText().catch((e: unknown) => opts.log.warn("search index build failed", { error: String(e) }));
   // Saved database connections: details in a file, passwords in the Keychain.
   const connections = new DbConnections(join(root, "connections.json"), opts.secrets ?? platformSecrets());
-  const rpcs = directoryRpc({ pg: opts.pg, store, model, pickFile: opts.pickFile ?? macFilePicker, connections, modelsInstalled: opts.aiClean?.modelsInstalled });
+  const rpcs = directoryRpc({ pg: opts.pg, store, model, pickFile: opts.pickFile ?? macFilePicker, connections, enrich: opts.enrich, modelsInstalled: opts.aiClean?.modelsInstalled });
   // Every finished import queues the AI clean-up of its dataset (it runs after, in the background, with its own bar).
   const importTask = makeLocalDirectoryImport({
     db: opts.pg.db,
@@ -115,9 +122,13 @@ export async function openLocalDirectory(opts: {
       directory_rebuild: thenRecycle(makeLocalDirectoryRebuild({ db: opts.pg.db, model })),
       // A company-only dataset (People Data Labs' free company dataset): download, unpack, read, build companies.
       directory_company_import: thenRecycle(makeLocalCompanyImport({ db: opts.pg.db, store, model, log: opts.log })),
+      // A bulk "Merge" or "Not the same" too big to decide in the request (bulk.ts).
+      directory_bulk_decide: thenRecycle(makeLocalBulkDecide({ pg: opts.pg, model })),
       directory_add_matching: rpcs.addMatchingTask,
       // The AI clean-up after each import and on demand (ai-clean/job.ts).
-      directory_ai_clean: thenRecycle(makeLocalDirectoryAiClean({ db: opts.pg.db, model, models: opts.aiClean?.models, throttle: opts.aiClean?.throttle, log: opts.log })),
+      directory_ai_clean: thenRecycle(makeLocalDirectoryAiClean({ db: opts.pg.db, model, models: opts.aiClean?.models, throttle: opts.aiClean?.throttle, shareTitleVectors: opts.aiClean?.shareTitleVectors, log: opts.log })),
+      // Enrich on Directory people in Find (enrich-now.ts): updates the Directory record, never the leads.
+      directory_enrich_now: rpcs.enrichNowTask,
     },
     close: async () => {
       await model.stop().catch(() => {});

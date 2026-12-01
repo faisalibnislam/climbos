@@ -75,6 +75,9 @@ export function samplePeople(count = 240, seed = 7): FakePerson[] {
     const first = pick(FIRST);
     const last = pick(LAST);
     const hasEmail = r() > 0.15;
+    let hasPhone = false;
+    // A made-up number in the 555 range, written as the engine stores and shows it.
+    const local = String(1000 + i).slice(-4);
     const status = hasEmail ? pick(STATUSES) : "unverified";
     const states = STATES[c.country] ?? [];
     return {
@@ -87,11 +90,15 @@ export function samplePeople(count = 240, seed = 7): FakePerson[] {
       city: c.city,
       state: states.length ? pick(states) : null,
       country: c.country,
+      email: hasEmail ? `${first.toLowerCase()}.${last.toLowerCase()}@${c.domain}` : null,
       email_masked: hasEmail ? `${first[0].toLowerCase()}•••@${c.domain}` : null,
       email_status: status,
       email_class: hasEmail ? pick(["work", "work", "work", "personal", "role", "sole_trader"] as const) : null,
       has_email: hasEmail,
-      has_phone: r() > 0.5,
+      // Drawn here, in the old order, so the seeded people stay the same.
+      has_phone: (hasPhone = r() > 0.5),
+      phone: hasPhone ? `+1512555${local}` : null,
+      phone_display: hasPhone ? `+1 512 555 ${local}` : null,
       company: { id: `co-${(i % COMPANIES.length) + 1}`, name: c.name, domain: c.domain, industry: c.industry, employees: c.employees, revenue: c.revenue, city: c.city, country: c.country, logo_url: null },
       sources: 1 + Math.floor(r() * 3),
       updated_at: new Date(Date.UTC(2026, 10, 1 + (i % 28))).toISOString(),

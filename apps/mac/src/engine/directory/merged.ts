@@ -237,8 +237,11 @@ export class DirectoryModel {
 
   // ------------------------------------------------------------------ change rows
 
-  /** Records change rows (shared with the team through sync). Fold them in with applyPending(). */
-  async addChanges(changes: readonly ChangeInput[]): Promise<string[]> {
+  /**
+   * Records change rows (shared with the team through sync). Fold them in with applyPending(). `via` is a
+   * transaction to write them in (a bulk decision claims its pairs and records them together).
+   */
+  async addChanges(changes: readonly ChangeInput[], via: Pick<PGlite, "query"> = this.db): Promise<string[]> {
     if (!changes.length) return [];
     const ids: string[] = [];
     for (let i = 0; i < changes.length; i += 1000) {
@@ -256,7 +259,7 @@ export class DirectoryModel {
         made_by: x.made_by ?? null,
         workspace_id: x.workspace_id ?? null,
       }));
-      const r = await this.db.query<{ id: string }>(
+      const r = await via.query<{ id: string }>(
         `insert into public.directory_changes (record_type, record_key, person_id, kind, field, value, source, confidence, verified, detail, made_by, workspace_id)
          select record_type, record_key, person_id, kind, field, value, source, confidence, verified, detail, made_by, workspace_id
          from jsonb_to_recordset($1::jsonb) as x(record_type text, record_key text, person_id bigint, kind text, field text, value text, source text,

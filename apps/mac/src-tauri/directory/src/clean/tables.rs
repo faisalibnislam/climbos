@@ -141,9 +141,9 @@ fn set(v: Vec<String>) -> HashSet<String> {
     v.into_iter().collect()
 }
 
-/// titles.ts's wordsRe(): any of the words as a whole word or phrase.
+/// titles.ts's wordsRe(): any of the words as a whole word or phrase; an accented letter is part of a word.
 fn words_re(words: &[String]) -> Regex {
-    re(&format!("(^|[^a-z])({})([^a-z]|$)", words.join("|")))
+    re(&format!(r"(^|[^\p{{L}}])({})([^\p{{L}}]|$)", words.join("|")))
 }
 
 fn rules(raw: Vec<RawRule>) -> Vec<Rule> {

@@ -86,6 +86,17 @@ export type SyncCenterDeps = {
   log?: (m: string) => void;
 };
 
+/** What the sync center calls each running Directory job. */
+const DIRECTORY_JOB_LABEL: Record<string, string> = {
+  directory_import: "Directory import",
+  directory_company_import: "Company dataset import",
+  directory_enrich: "Directory enrichment",
+  directory_rebuild: "Directory rebuild",
+  directory_delete: "Directory deletion",
+  directory_bulk_decide: "Duplicates, merging in bulk",
+  directory_ai_clean: "Directory AI clean-up",
+};
+
 const SETTING_PAUSE = "sync_paused";
 const SETTING_ALERTS = "sync_center_alerts";
 /** A teammate's Mac not seen for this long is a problem. */
@@ -342,13 +353,14 @@ export class SyncCenter {
         out.push({
           id: `directory_${j.id}`,
           kind: "directory",
-          label: j.kind === "directory_import" ? "Directory import" : "Directory enrichment",
+          label: DIRECTORY_JOB_LABEL[j.kind] ?? "Directory job",
           done: pct ?? 0,
           total: pct === null ? null : 100,
           unit: "percent",
           startedAt: ms(j.started) ?? ms(j.created) ?? now,
           detail: j.status === "queued" ? "Waiting to start" : typeof p.detail === "string" ? p.detail : typeof p.stage === "string" ? p.stage : null,
-          slow: typeof p.slow === "string" ? p.slow : null,
+          // The AI clean-up says why its model work waits (the Mac in use, battery, memory).
+          slow: typeof p.paused === "string" ? `Paused: ${p.paused}` : typeof p.slow === "string" ? p.slow : null,
         });
       }
     }

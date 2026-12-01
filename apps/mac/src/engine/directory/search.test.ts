@@ -12,12 +12,12 @@ import { makeLocalDirectoryImport } from "./import";
 import { LOCAL_DIRECTORY_SQL } from "./index";
 import { DirectoryModel } from "./merged";
 import { directoryRpc } from "./rpc";
-import type { AddMatchingTask } from "./search";
+import { pagePhones, type AddMatchingTask } from "./search";
 import { DirectoryStore } from "./store";
 
 // climbos_directory_search, _suggest and _add_matching over the merged
-// directory: filters, facets, sorting, cursor paging, masking, saved searches
-// and the add-matching job.
+// directory: filters, facets, sorting, cursor paging, full contact details,
+// saved searches and the add-matching job.
 
 const MIGRATIONS = join(__dirname, "..", "..", "..", "..", "..", "supabase", "migrations");
 
@@ -43,7 +43,7 @@ const req = (method: string, path: string, body?: unknown): RestRequest => ({
 });
 const rpc = async <T = unknown>(name: string, body: unknown = {}) => (await handleRest(pg, () => schema, req("POST", `rpc/${name}`, body), rpcs)).body as T;
 
-type Person = { id: number; full_name: string; job_title: string; seniority: string; department: string; country: string; state: string; email_masked: string; email_class: string; has_email: boolean; linkedin_url: string | null; in_workspace: boolean; contact_id: string | null; company: { name: string; industry: string | null; employees: number | null; revenue: number | null } };
+type Person = { id: number; full_name: string; job_title: string; seniority: string; department: string; country: string; state: string; email: string | null; email_masked: string; phone: string | null; phone_display: string | null; has_phone: boolean; email_class: string; has_email: boolean; linkedin_url: string | null; in_workspace: boolean; contact_id: string | null; company: { name: string; industry: string | null; employees: number | null; revenue: number | null } };
 type Result = { total: number; totalIsEstimate: boolean; people: Person[]; facets: Record<string, { value: string; count: number }[]>; nextCursor: string | null; tookMs: number };
 const search = (body: Record<string, unknown>) => rpc<Result>("climbos_directory_search", { ws, ...body });
 
@@ -96,7 +96,7 @@ afterAll(async () => {
 const names = (r: Result) => r.people.map((p) => p.full_name).sort();
 
 describe("climbos_directory_search", () => {
-  it("shows only visible people, masked, with company facts and derived seniority and department", async () => {
+  it("shows only visible people, in full, with company facts and derived seniority and department", async () => {
     const r = await search({ limit: 100 });
     // Uma (UK) is region-blocked, Jon is suppressed.
     expect(names(r)).not.toContain("Uma UK");
@@ -104,15 +104,74 @@ describe("climbos_directory_search", () => {
     expect(r.people).toHaveLength(10);
     expect(r.totalIsEstimate).toBe(true);
     const amy = r.people.find((p) => p.full_name === "Amy Ash")!;
-    expect(amy).toMatchObject({ seniority: "c_suite", department: "executive", email_masked: "a•••@alpha.io", email_class: "work", linkedin_url: null, in_workspace: false, contact_id: null });
+    // Nothing hidden: the full email, phone and LinkedIn link before anyone adds them (email_masked stays for older callers).
+    expect(amy).toMatchObject({
+      seniority: "c_suite",
+      department: "executive",
+      email: "amy@alpha.io",
+      email_masked: "a•••@alpha.io",
+      phone: "+15125550001",
+      phone_display: "+1 512 555 0001",
+      has_phone: true,
+      email_class: "work",
+      linkedin_url: "https://www.linkedin.com/in/amy-ash",
+      in_workspace: false,
+      contact_id: null,
+    });
     expect(amy.company).toMatchObject({ name: "Alpha", industry: "Software Development", employees: 101, revenue: 12_000_000 });
     expect(r.people.find((p) => p.full_name === "Gus Gum")!.email_class).toBe("sole_trader");
     expect(typeof r.tookMs).toBe("number");
   });
 
+  it("gives everyone's full email, phone and LinkedIn, never for erased, suppressed or region-blocked people", async () => {
+    const r = await search({ limit: 100 });
+    for (const p of r.people) {
+      expect(p.email).toMatch(/@/);
+      expect(p.email).not.toContain("•");
+      expect(p.has_phone).toBe(p.phone !== null);
+    }
+    const ben = r.people.find((p) => p.full_name === "Ben Birch")!;
+    expect(ben).toMatchObject({ email: "ben@alpha.io", phone: null, phone_display: null, has_phone: false, linkedin_url: null });
+    // Searching for them by name or email finds nothing: their details can't leak.
+    const all = JSON.stringify(r);
+    for (const hidden of ["jon@epsilon.com", "uma@london.co.uk"]) expect(all).not.toContain(hidden);
+    expect((await search({ keywords: "jon" })).people).toEqual([]);
+    expect((await search({ keywords: "uma" })).people).toEqual([]);
+    // The older Directory RPCs (the website's list and company matches) send the full details too, with the same people left out.
+    const old = await rpc<{ full_name: string; email: string | null; phone: string | null; phone_display: string | null; linkedin_url: string | null }[]>("directory_search", { ws, q: "", lim: 100 });
+    expect(old.map((p) => p.full_name)).not.toEqual(expect.arrayContaining(["Jon Juniper"]));
+    expect(old.map((p) => p.full_name)).not.toContain("Uma UK");
+    expect(old.find((p) => p.full_name === "Amy Ash")).toMatchObject({ email: "amy@alpha.io", phone: "+15125550001", phone_display: "+1 512 555 0001", linkedin_url: "https://www.linkedin.com/in/amy-ash" });
+  });
+
+  it("reads the page's phone numbers in one small query, fast at 50 results", async () => {
+    const ids = (await search({ limit: 100 })).people.map((p) => p.id);
+    // 50 ids (the real ones repeated past the end, as a full page would be).
+    const page = Array.from({ length: 50 }, (_, i) => ids[i % ids.length]! + (i >= ids.length ? 1_000_000 : 0));
+    const c = await model.connect();
+    try {
+      await pagePhones(c, store, page);
+      const times: number[] = [];
+      for (let i = 0; i < 9; i++) {
+        const t0 = performance.now();
+        const got = await pagePhones(c, store, page);
+        times.push(performance.now() - t0);
+        expect([...got.values()]).toEqual(["+15125550001"]);
+      }
+      times.sort((a, b) => a - b);
+      const median = times[4]!;
+      console.log(`page phone lookup, 50 ids: median ${median.toFixed(2)} ms, worst ${times[8]!.toFixed(2)} ms`);
+      expect(median).toBeLessThan(15);
+    } finally {
+      c.closeSync();
+    }
+  });
+
   it("include means any of, exclude means none of; ranges and bands narrow by company", async () => {
     expect(names(await search({ person: { titles: { include: ["chief", "vp"] } } }))).toEqual(["Amy Ash", "Ben Birch", "Kit Kale"]);
     expect(names(await search({ person: { titles: { include: ["chief", "vp"], exclude: ["financial"] } } }))).toEqual(["Amy Ash", "Ben Birch"]);
+    // Smart search's "Title like" chip: exact titles, any case, not words inside them.
+    expect(names(await search({ person: { titleValues: ["chief executive officer", "VP Sales", "Chief"] } }))).toEqual(["Amy Ash", "Ben Birch"]);
     expect(names(await search({ person: { seniority: ["founder"] } }))).toEqual(["Fay Fir"]);
     expect(names(await search({ person: { seniority: ["head", "vp"] } }))).toEqual(["Ben Birch", "Dee Dale"]);
     expect(names(await search({ person: { department: ["marketing"] } }))).toEqual(["Dee Dale", "Eve Elm"]);

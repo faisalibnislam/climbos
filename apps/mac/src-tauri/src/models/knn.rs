@@ -143,6 +143,67 @@ pub fn knn(data: &[i8], dims: usize, k: usize, threads: usize) -> (Vec<u32>, Vec
     (idx, score)
 }
 
+/// Query mode, for smart search (docs/intelligence-reference.md "Search"): each query row's k nearest rows
+/// of `store` scoring at least `floor` (cosine x 127²), best first, as (row, cosine). The store is split
+/// across threads and every thread keeps its own top k a query; four queries share each row's load.
+pub fn search(store: &[i8], dims: usize, queries: &[i8], k: usize, floor: i32, threads: usize) -> Vec<Vec<(u32, f32)>> {
+    let n = store.len().checked_div(dims).unwrap_or(0);
+    let nq = queries.len().checked_div(dims).unwrap_or(0);
+    let k = k.max(1);
+    if n == 0 || nq == 0 {
+        return vec![Vec::new(); nq];
+    }
+    // Small stores aren't worth a thread each.
+    let threads = threads.clamp(1, 64).min(n.div_ceil(4096)).max(1);
+    let per = n.div_ceil(threads);
+    let scale = 1.0 / (127.0f32 * 127.0);
+    let below = floor.saturating_sub(1);
+    let parts: Vec<Vec<Top>> = thread::scope(|s| {
+        let handles: Vec<_> = (0..threads)
+            .map(|t| {
+                s.spawn(move || {
+                    let lo = (t * per).min(n);
+                    let hi = ((t + 1) * per).min(n);
+                    let mut tops: Vec<Top> = (0..nq).map(|_| Top::new(k)).collect();
+                    let mut q0 = 0;
+                    while q0 < nq {
+                        let take = (nq - q0).min(4);
+                        // A short last block repeats its first query; the copies' scores are ignored.
+                        let row = |q: usize| &queries[(q0 + q.min(take - 1)) * dims..(q0 + q.min(take - 1) + 1) * dims];
+                        let qs = [row(0), row(1), row(2), row(3)];
+                        let mut worst = [below; 4];
+                        for j in lo..hi {
+                            let sc = dot4(qs, &store[j * dims..(j + 1) * dims]);
+                            for q in 0..take {
+                                if sc[q] <= worst[q] {
+                                    continue;
+                                }
+                                let top = &mut tops[q0 + q];
+                                top.push(sc[q], j as u32);
+                                worst[q] = top.worst().max(below);
+                            }
+                        }
+                        q0 += take;
+                    }
+                    tops
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().expect("search thread")).collect()
+    });
+    (0..nq)
+        .map(|q| {
+            let mut top = Top::new(k);
+            for part in &parts {
+                for &(s, i) in &part[q].items {
+                    top.push(s, i);
+                }
+            }
+            top.items.into_iter().map(|(s, i)| (i, s as f32 * scale)).collect()
+        })
+        .collect()
+}
+
 /// Threads for the job: half the cores, at most four (like the ONNX sessions), so the Mac stays responsive.
 pub fn default_threads() -> usize {
     let cores = thread::available_parallelism().map(|n| n.get()).unwrap_or(2);
@@ -210,5 +271,38 @@ mod tests {
         assert_eq!(idx, vec![1, u32::MAX, u32::MAX, 0, u32::MAX, u32::MAX]);
         assert_eq!(score[1], -1.0);
         assert_eq!(knn(&[], 384, 5, 4).0.len(), 0);
+    }
+
+    #[test]
+    fn search_finds_the_nearest_rows_above_the_floor_on_any_thread_count() {
+        // 10,000 rows of 32 numbers; three queries copy rows 17, 5000 and 9999.
+        let dims = 32;
+        let mut store = Vec::with_capacity(10_000 * dims);
+        for r in 0..10_000u32 {
+            let mut x = r.wrapping_mul(2654435761u32) ^ 0x9e37_79b9;
+            let v: Vec<f32> = (0..dims)
+                .map(|_| {
+                    x = x.wrapping_mul(1664525).wrapping_add(1013904223);
+                    ((x >> 16) % 97) as f32 - 48.0
+                })
+                .collect();
+            store.extend(q(&v));
+        }
+        let queries: Vec<i8> = [17usize, 5000, 9999].iter().flat_map(|&r| store[r * dims..(r + 1) * dims].to_vec()).collect();
+        for threads in [1, 3, 8] {
+            let hits = search(&store, dims, &queries, 3, 0, threads);
+            assert_eq!(hits.len(), 3);
+            assert_eq!(hits[0][0].0, 17);
+            assert_eq!(hits[1][0].0, 5000);
+            assert_eq!(hits[2][0].0, 9999);
+            assert!(hits[0][0].1 > 0.99);
+            assert!(hits.iter().all(|h| h.windows(2).all(|w| w[0].1 >= w[1].1)));
+            // Same answer whatever the threads.
+            assert_eq!(hits, search(&store, dims, &queries, 3, 0, 1));
+        }
+        // A floor above every other row's score leaves only the copy.
+        let only = search(&store, dims, &queries[..dims], 5, (0.999 * 127.0 * 127.0) as i32, 4);
+        assert_eq!(only[0].len(), 1);
+        assert!(search(&[], dims, &queries, 3, 0, 2).iter().all(Vec::is_empty));
     }
 }

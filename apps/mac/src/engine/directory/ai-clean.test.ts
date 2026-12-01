@@ -324,6 +324,14 @@ describe("the AI clean-up pass", () => {
     expect((await pg.db.query<{ n: number }>("select count(*)::integer as n from public.directory_clean_values where stage < 3")).rows[0]!.n).toBe(0);
   });
 
+  it("hands the title vectors it works out to smart search's title store", async () => {
+    const ds = await importRows("Set E", [HEAD, "Kay Kim,kay@juliet.com,Lighthouse Keeper,Juliet,juliet.com,Austin,TX,US,Retail"]);
+    const shared: string[] = [];
+    const task = cleanTask(fake.m, { shareTitleVectors: async (titles: string[], vectors: number[][]) => (expect(vectors).toHaveLength(titles.length), shared.push(...titles)) });
+    await runClean(ds, task);
+    expect(shared).toContain("Lighthouse Keeper");
+  });
+
   it("cancelling (Stop) keeps what's done and ends the job", async () => {
     const lines = [HEAD, ...Array.from({ length: 10 }, (_, i) => `Q${i} Person,q${i}@india${i}.com,Strange Job ${i},India ${i},india${i}.com,Austin,TX,US,Retail`)];
     const ds = await importRows("Set D", lines);
