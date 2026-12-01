@@ -41,7 +41,7 @@ import { TopicGroups } from "./topic-groups";
 import { TechFilterFields } from "./tech-filters";
 import { TECH_GAP_LABEL, isTechGap } from "@climbos/leads/intel";
 import { techList } from "@/lib/leads-filters";
-import { CopyValue } from "@/components/ui/copy-value";
+import { CopyValue, EmailText } from "@/components/ui/copy-value";
 
 export const metadata: Metadata = { title: "Companies" };
 export const maxDuration = 120;
@@ -230,7 +230,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
           <span className="flex min-w-0 max-w-72 flex-col">
             {c.email ? (
               <CopyValue value={c.email} label={`email for ${c.name}`}>
-                <span className="min-w-0 [overflow-wrap:anywhere]">{c.email}</span>
+                <EmailText email={c.email} />
               </CopyValue>
             ) : null}
             {c.phone ? (

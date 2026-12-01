@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Banner, DataTable, DataTableToolbar, EmptyState, FilterTag, PageBody, Pill, Tooltip, buttonClass, type Column } from "@/components/ui";
 import { IconUsers } from "@/components/icons";
-import { CopyValue } from "@/components/ui/copy-value";
+import { CopyValue, EmailText } from "@/components/ui/copy-value";
 import { PAGE_SIZE, decodeCursor, encodeCursor, param, peopleFilter, sqlCursor, withParams, type SearchParams } from "@/lib/leads-filters";
 import { must } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
@@ -131,7 +131,7 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
         return (
           <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <CopyValue value={p.email} label={`email for ${p.full_name || "this person"}`}>
-              <span className="min-w-0 [overflow-wrap:anywhere]">{p.email}</span>
+              <EmailText email={p.email} />
             </CopyValue>
             <Tooltip content={b.title}>
               <span className="shrink-0">

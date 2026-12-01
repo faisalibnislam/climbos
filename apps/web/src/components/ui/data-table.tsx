@@ -88,7 +88,8 @@ export function DataTable<Row>({
   const [primary, ...rest] = columns;
   return (
     <div className="flex flex-col gap-2">
-      <div className="overflow-hidden rounded-card border border-line bg-surface">
+      {/* Scrolls sideways rather than clipping a wide cell (full emails and phones are never cut). */}
+      <div className="overflow-x-auto rounded-card border border-line bg-surface">
         {count ? <div className="border-b border-line px-4 py-2.5 text-meta font-medium text-fg-2 tnum">{count}</div> : null}
 
         {/* 768px and up: a real table. */}

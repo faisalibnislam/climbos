@@ -6,7 +6,7 @@ import { describeRank, type RankRow } from "@climbos/seo/vitals";
 import Link from "next/link";
 import { Suspense } from "react";
 import { DetailsList, Pill, Section, Tooltip } from "@/components/ui";
-import { CopyValue } from "@/components/ui/copy-value";
+import { CopyValue, EmailText } from "@/components/ui/copy-value";
 import { IconArrowUpRight } from "@/components/icons";
 import { companyMatches, type CompanyMatches } from "@/lib/directory";
 import { formatDate } from "@/lib/format";
@@ -183,7 +183,7 @@ export async function ContactsTab({ slug, workspaceId, c, canEdit, base }: TabPr
                     <div className="flex min-w-0 items-center gap-1.5">
                       {p.email ? (
                         <CopyValue value={p.email} label={`email for ${p.full_name ?? "this person"}`}>
-                          <span className="min-w-0 text-ui [overflow-wrap:anywhere]">{p.email}</span>
+                          <EmailText email={p.email} className="text-ui" />
                         </CopyValue>
                       ) : (
                         <span className="text-ui text-fg-2">No email yet</span>

@@ -15,7 +15,7 @@ const LIMIT = 50;
 export default function AdminAudit({ searchParams }: { searchParams: SP }) {
   return (
     <>
-      <PageHeader title="Audit log" description="Everything people and staff did across climbOS, newest first." />
+      <PageHeader title="Audit log" description="Everything your team and the assistant did in climbOS, newest first." />
       <PageBody>
         <Suspense fallback={<TableSkeleton />}>
           <AuditContent searchParams={searchParams} />

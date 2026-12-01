@@ -184,7 +184,7 @@ export default function CommandPaletteDialog({
       ...SETTINGS_GROUPS.flatMap((g) =>
         g.tabs.map((t) => ({ id: `s-${t.id}`, group: "Settings", label: t.label, hint: g.label, href: settingsHref(slug, t.id), icon: IconSettings2, keywords: `settings ${t.keywords}` })),
       ),
-      ...(showAdmin ? [{ id: "s-admin", group: "Settings", label: "Admin console", hint: "Staff", href: "/admin", icon: IconShield, keywords: "staff admin" }] : []),
+      ...(showAdmin ? [{ id: "s-admin", group: "Settings", label: "Admin console", hint: "Owner and Admin", href: "/admin", icon: IconShield, keywords: "staff admin" }] : []),
     ];
     const spaces: Entry[] = [
       { id: "w-all", group: "Workspaces", label: "All workspaces", hint: "Numbers for every workspace", href: "/workspaces", icon: IconGrid, keywords: "agency clients switch" },

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { DetailsList, PageBody, PageHeader, Pill, Section, Tooltip } from "@/components/ui";
-import { CopyValue } from "@/components/ui/copy-value";
+import { CopyValue, EmailText } from "@/components/ui/copy-value";
 import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
 import { lastRunLine } from "@/lib/manual-run";
 import { must, mustRows } from "@/lib/must";
@@ -97,7 +97,7 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
                   value: p.email ? (
                     <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                       <CopyValue value={p.email} label="email">
-                        <span className="min-w-0 [overflow-wrap:anywhere]">{p.email}</span>
+                        <EmailText email={p.email} />
                       </CopyValue>
                       {badge ? (
                         <Tooltip content={badge.title}>

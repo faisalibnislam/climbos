@@ -163,9 +163,10 @@ async function CompanyContent({ params, searchParams }: { params: Params; search
         actions={
           canEdit ? (
             <>
-              <CompanyActions slug={slug} company={values} people={personOptions} symbol={currencySymbol(currency)} />
               {/* Enrich / Re-enrich and Check buying intent: free sources first, paid lookups as a choice (Owner or Admin). */}
               <ManualRunButtons slug={slug} target={{ company_ids: [c.id] }} what={c.name} count={1} canPay={ws.role === "owner"} enrichedAt={c.enriched_at} />
+              {/* Create deal, then the ⋯ menu last. */}
+              <CompanyActions slug={slug} company={values} people={personOptions} symbol={currencySymbol(currency)} />
             </>
           ) : null
         }

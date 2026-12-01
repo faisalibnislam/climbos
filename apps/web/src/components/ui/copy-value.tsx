@@ -103,3 +103,16 @@ export function CopyValue({
     </span>
   );
 }
+
+/** An email that may break onto a second line only at the @, never mid-word. */
+export function EmailText({ email, className = "" }: { email: string; className?: string }) {
+  const at = email.lastIndexOf("@");
+  if (at <= 0) return <span className={`min-w-0 [overflow-wrap:anywhere] ${className}`}>{email}</span>;
+  return (
+    <span className={`min-w-0 ${className}`}>
+      <span className="whitespace-nowrap">{email.slice(0, at)}</span>
+      <wbr />
+      <span className="whitespace-nowrap">@{email.slice(at + 1)}</span>
+    </span>
+  );
+}

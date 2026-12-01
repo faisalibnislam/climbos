@@ -491,7 +491,7 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
                 kind="no-results"
                 icon={<IconSearch />}
                 title={directoryEmpty || !filtered ? "The Directory has no people yet" : "No one matches this search"}
-                body={directoryEmpty || !filtered ? "Staff add them in Admin › Directory." : "Try removing one of these:"}
+                body={directoryEmpty || !filtered ? "An Owner or Admin adds them in Admin › Directory." : "Try removing one of these:"}
                 action={
                   filtered && !directoryEmpty ? (
                     <>
