@@ -7,7 +7,7 @@ import { aiAccess, runAi } from "@/lib/ai";
 import { providerFailed } from "@/lib/ai-features";
 import type { createClient } from "@/lib/supabase/server";
 import { moneyPlanData, pagesPlanData } from "@/lib/runs-pages";
-import { loadProfileTargets } from "@/lib/profile-targets";
+import { loadProfileTargets } from "@/lib/business-profile-targets";
 
 // "Make it happen" on the web: the workspace facts and read-only lookups the
 // planner works from (with the member's own session, so row-level security

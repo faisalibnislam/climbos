@@ -4,9 +4,9 @@
 
 import type { SignalDraft } from "@climbos/leads";
 import { intentTerms, isSignalKind, type SignalKind, type Term } from "@climbos/leads/intent";
-import type { ProfileTargets } from "@climbos/leads/profile";
+import type { ProfileTargets } from "@climbos/leads/business-profile";
 import type { Queryable } from "./db";
-import { loadTargets } from "./profile";
+import { loadTargets } from "./business-profile";
 
 export type IntentContext = {
   /** Kinds the workspace turned off. */

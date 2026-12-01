@@ -1,4 +1,4 @@
-import { loadProfileTargets } from "@/lib/profile-targets";
+import { loadProfileTargets } from "@/lib/business-profile-targets";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageBody, Skeleton } from "@/components/ui";

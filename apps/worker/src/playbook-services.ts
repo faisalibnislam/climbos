@@ -17,7 +17,7 @@ import type { Database, Queryable } from "./db";
 import { enrichOneCompany, loadPaidBudget, type EnrichDeps } from "./tasks/enrich-company";
 import { searchCached, type LeadSearchDeps } from "./tasks/lead-search";
 import { LOOKALIKE_SQL, loadProfile } from "./tasks/rescore";
-import { COMPANY_PROFILE_SQL } from "./profile";
+import { COMPANY_PROFILE_SQL } from "./business-profile";
 import { readLookalike } from "@climbos/leads/topics";
 import { BULK_CONCURRENCY, BULK_DOMAIN_GAP_MS } from "./tasks/bulk-enrich";
 import { pagesServices, type PagesServiceDeps } from "./playbook-services-pages";

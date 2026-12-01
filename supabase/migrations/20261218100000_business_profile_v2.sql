@@ -1,5 +1,5 @@
 -- Business profile v2: every suggestion climbOS makes reads the workspace's own
--- profile (packages/leads/src/profile/, docs/intelligence-reference.md
+-- profile (packages/leads/src/business-profile/, docs/intelligence-reference.md
 -- section 10).
 --
 --   1. business_profiles.profile (structured: descriptions, keywords, who buys,
@@ -11,7 +11,7 @@
 --      old columns stay as they are): customers and target categories become
 --      industries, locations split into countries and regions, the team-size
 --      range becomes bands, target tech becomes "they use", intent keywords
---      stay keywords. packages/leads/src/profile/types.ts legacyToV2 is the
+--      stay keywords. packages/leads/src/business-profile/types.ts legacyToV2 is the
 --      same rule (tests/profile-v2.test.ts compares them).
 --   3. business_profile_suggestions: what AI read on the team's site or pasted
 --      text, each with its source snippet, pending until accepted, edited or
@@ -216,7 +216,7 @@ $$;
 
 /**
  * Saves profile fields ({"icp.industries": [...], "oneLiner": "..."}; cleaned by
- * the caller, packages/leads/src/profile/types.ts) and, in the same transaction,
+ * the caller, packages/leads/src/business-profile/types.ts) and, in the same transaction,
  * decisions on suggestions ([{id, status, final_value}]). Fields the person
  * typed or accepted are remembered in profile_edited. Anyone who can edit the
  * workspace. Asks for a re-rank when the profile changed.

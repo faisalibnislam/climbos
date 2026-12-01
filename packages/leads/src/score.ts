@@ -40,7 +40,7 @@ export type ScoreProfile = {
   /** "Similar to your customers" is switched on (lead_settings.lookalike_on). */
   lookalike?: boolean;
   /**
-   * From the business profile (profile/targets.ts). sizeBands: employee bands that fit (any of them, so
+   * From the business profile (business-profile/targets.ts). sizeBands: employee bands that fit (any of them, so
    * "11-50" and "501-1000" don't make 11-1000); techLacks: technologies or categories the buyers lack,
    * a fit when the company's site was read and doesn't show them; exclusions: never suggested, score 0.
    */
@@ -50,7 +50,7 @@ export type ScoreProfile = {
   exclusions?: ExclusionTargets;
 };
 
-/** The profile's "never suggest" lists, already read (see profile/targets.ts exclusionOf). */
+/** The profile's "never suggest" lists, already read (see business-profile/targets.ts exclusionOf). */
 export type ExclusionTargets = {
   industries: { raw: string; std: string | null; group: string | null }[];
   companies: string[];
@@ -58,7 +58,7 @@ export type ExclusionTargets = {
   sizes: readonly string[];
 };
 
-/** Set when the company falls under one of the profile's exclusions (exclusionOf in profile/targets.ts). */
+/** Set when the company falls under one of the profile's exclusions (exclusionOf in business-profile/targets.ts). */
 export type ExcludedBy = { part: "industry" | "company" | "region" | "size"; value: string; text: string };
 
 /**
@@ -339,7 +339,7 @@ export type StoredCompany = {
   hiring?: { open_roles: number; provider: string; more?: boolean } | null;
   /** company_topics' look-alike score (see scoreLead); leave undefined when not loaded. */
   lookalike?: LookalikeInput;
-  /** For the profile's exclusions and "why suggested" (apps/worker/src/profile.ts COMPANY_PROFILE_SQL). */
+  /** For the profile's exclusions and "why suggested" (apps/worker/src/business-profile.ts COMPANY_PROFILE_SQL). */
   name?: string | null;
   domain?: string | null;
   industry_text?: string | null;

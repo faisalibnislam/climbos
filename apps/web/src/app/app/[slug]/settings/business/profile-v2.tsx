@@ -18,9 +18,9 @@ import {
   type BusinessProfileV2,
   type ProfileField,
   type Trigger,
-} from "@climbos/leads/profile";
+} from "@climbos/leads/business-profile";
 import { SIGNAL_KINDS, type SignalKind } from "@climbos/leads/intent";
-import { acceptAllSuggestions, decideSuggestion, latestProfileRerank, requestProfileSuggestions, saveProfileField } from "@/app/profile-actions";
+import { acceptAllSuggestions, decideSuggestion, latestProfileRerank, requestProfileSuggestions, saveProfileField } from "@/app/business-profile-actions";
 import { AutoFieldFrame, AutoText, useAutosave } from "@/components/autosave";
 import { JobProgressPanel, PendingProgress } from "@/components/progress";
 import { Button, Card, Switch, inputClass, textareaClass, toast } from "@/components/ui";

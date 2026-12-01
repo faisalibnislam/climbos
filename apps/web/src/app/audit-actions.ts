@@ -1,6 +1,6 @@
 "use server";
 
-import { planProfileFields } from "@climbos/leads/profile";
+import { planProfileFields } from "@climbos/leads/business-profile";
 import { refresh } from "next/cache";
 import { after } from "next/server";
 import { auditSite, normaliseSiteUrl, pageSpeed } from "@climbos/seo";

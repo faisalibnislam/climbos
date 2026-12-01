@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { exclusionOf, whyCompany, type ProfileTargets } from "@climbos/leads/profile";
+import { exclusionOf, whyCompany, type ProfileTargets } from "@climbos/leads/business-profile";
 import { WhyLine } from "@/components/why-line";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";

@@ -9,7 +9,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { as, createUser, freshDatabase } from "./db";
 import { createDatabase, type Database, type Queryable } from "../apps/worker/src/db";
 import { createLog } from "../apps/worker/src/log";
-import { loadTargets } from "../apps/worker/src/profile";
+import { loadTargets } from "../apps/worker/src/business-profile";
 import { loadIntentContext } from "../apps/worker/src/intent";
 import { workspaceCompetitors } from "../apps/worker/src/intel-sources";
 import { refreshWorkspace } from "../apps/worker/src/tasks/intel";

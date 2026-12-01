@@ -1,5 +1,5 @@
 import "server-only";
-import { planProfileFields } from "@climbos/leads/profile";
+import { planProfileFields } from "@climbos/leads/business-profile";
 import { analyseFeedback } from "@climbos/insights";
 import type { BriefInput, BriefModule } from "@climbos/plan/ai";
 import type { BusinessProfile, PlanItem } from "@climbos/plan";

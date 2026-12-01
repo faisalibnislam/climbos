@@ -2,19 +2,19 @@
 // suggests is ranked again in the background (save_business_profile() queues
 // it; one waits at a time). Debounced: it waits until the profile has been
 // quiet for a few seconds, so a person typing triggers one run. Incremental:
-// only the stages the change affects run (packages/leads/src/profile/
+// only the stages the change affects run (packages/leads/src/business-profile/
 // rerank.ts compares hashes stored after the last run), and the relevance
 // stage re-reads signals with their stored topics instead of mapping topics
 // again. Respects the per-Mac pause (Admin › Devices › Background work): while
 // paused it waits and says so. Progress: a percent across the stages, what is
 // happening, and what is slow.
 
-import { rerankPercent, rerankPlan, signalRelevance, RERANK_MAX_WAIT_MS, RERANK_QUIET_MS, RERANK_STAGE_LABEL, type ProfileTargets, type RerankStage } from "@climbos/leads/profile";
+import { rerankPercent, rerankPlan, signalRelevance, RERANK_MAX_WAIT_MS, RERANK_QUIET_MS, RERANK_STAGE_LABEL, type ProfileTargets, type RerankStage } from "@climbos/leads/business-profile";
 import { scoreStoredCompany, type StoredCompany } from "@climbos/leads";
 import { termMatches } from "@climbos/leads/intent";
 import { readLookalike } from "@climbos/leads/topics";
 import type { Database } from "../db";
-import { COMPANY_PROFILE_SQL, loadTargets } from "../profile";
+import { COMPANY_PROFILE_SQL, loadTargets } from "../business-profile";
 import { runRequest, stopping, type JobContext, type Progress } from "./context";
 import { generateOpportunities, loadTopics, refreshScores, type IntelDeps } from "./intel";
 import { LOOKALIKE_SQL } from "./rescore";

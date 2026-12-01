@@ -1,12 +1,12 @@
 // Business profile v2 (supabase/migrations/20261218100000_business_profile_v2.sql):
 // the first profile and lead targets copied in without loss (and the same as
-// packages/leads/src/profile/types.ts legacyToV2), autosave with edit
+// packages/leads/src/business-profile/types.ts legacyToV2), autosave with edit
 // tracking, decisions on suggestions, the debounced re-rank request, roles,
 // and apply_fit_scores' exclusion column. Fixtures are named as fixtures.
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { applyMigrations, as, createUser, freshDatabase } from "./db";
-import { legacyToV2, cleanProfile } from "../packages/leads/src/profile/types";
+import { legacyToV2, cleanProfile } from "../packages/leads/src/business-profile/types";
 
 const MIGRATION = "20261218100000_business_profile_v2.sql";
 let db: PGlite;

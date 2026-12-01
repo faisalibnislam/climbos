@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { applyToDirectory, inDirectory, parseCached, removeFromDirectory, restoreChip, storeChip, type Ambiguity, type Chip, type Choice, type ParseResult } from "@climbos/leads/search";
 import { SmartSearchBox } from "@/components/smart-search/smart-search-box";
 import { ProfileChipsRow, useProfileChips } from "@/components/smart-search/profile-chips";
-import type { ProfileChips } from "@climbos/leads/profile";
+import type { ProfileChips } from "@climbos/leads/business-profile";
 import { normaliseFilters, type DirectorySearchFilters } from "@/lib/directory-search";
 import { useSmartParse, withoutWords, type SmartClient } from "@/lib/smart-search";
 

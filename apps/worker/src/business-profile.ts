@@ -1,10 +1,10 @@
 // The workspace's targets from its own business profile, for every worker
-// path that suggests or ranks (packages/leads/src/profile/targets.ts):
+// path that suggests or ranks (packages/leads/src/business-profile/targets.ts):
 // fit scores, signal relevance and triggers, opportunities, technology gaps,
 // tenders, mentions, news and job boards. One read per call; the parts the
 // profile leaves empty fall back to the older settings.
 
-import { profileTargets, type ProfileTargets } from "@climbos/leads/profile";
+import { profileTargets, type ProfileTargets } from "@climbos/leads/business-profile";
 import type { Offer } from "@climbos/leads/intel";
 import type { Queryable } from "./db";
 

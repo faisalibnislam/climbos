@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { applyToParams, parseCached, toParams, type Ambiguity, type Chip, type Choice, type DynamicVocab, type PageId, type ParseResult } from "@climbos/leads/search";
 import { SmartSearchBox } from "@/components/smart-search/smart-search-box";
 import { ProfileChipsRow, useProfileChips } from "@/components/smart-search/profile-chips";
-import type { ProfileChips } from "@climbos/leads/profile";
+import type { ProfileChips } from "@climbos/leads/business-profile";
 import { createClient } from "@/lib/supabase/client";
 import { createSmartClient, useSmartParse, withoutWords, type SmartClient } from "@/lib/smart-search";
 

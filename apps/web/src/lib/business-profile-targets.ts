@@ -1,10 +1,10 @@
 // The workspace's targets from its own business profile, read in the web app
-// and the desktop window (the same rules as apps/worker/src/profile.ts): the
+// and the desktop window (the same rules as apps/worker/src/business-profile.ts): the
 // fit score's targets, Leads › Find's defaults, "why suggested" lines and
 // smart search's default chips (feat/smart-search reads profileTargets too).
 
 import { cache } from "react";
-import { profileTargets, type ProfileTargets } from "@climbos/leads/profile";
+import { profileTargets, type ProfileTargets } from "@climbos/leads/business-profile";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /** The server's or the window's client (the same queries under the person's row-level security). */

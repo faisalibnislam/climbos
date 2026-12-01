@@ -36,7 +36,7 @@ import {
 import { detectStack } from "@climbos/leads/tools";
 import { companiesHouseKey, reacherConfig, webSearchService } from "@/lib/platform-keys";
 import type { createClient } from "@/lib/supabase/server";
-import { loadProfileTargets } from "@/lib/profile-targets";
+import { loadProfileTargets } from "@/lib/business-profile-targets";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 

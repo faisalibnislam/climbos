@@ -10,7 +10,7 @@ import { SettingsHeader, SettingsSkeleton } from "../section";
 import { ProfileForm } from "./profile-form";
 import { OffersEditor, type OfferValues } from "./offers-editor";
 import { ProfileSuggestions, ProfileV2Editor, RerankStatus, type SuggestionRow } from "./profile-v2";
-import { cleanProfile, isProfileField } from "@climbos/leads/profile";
+import { cleanProfile, isProfileField } from "@climbos/leads/business-profile";
 import { BILLING_HIDDEN } from "@/lib/billing-hidden";
 
 export const metadata: Metadata = { title: "Business profile" };

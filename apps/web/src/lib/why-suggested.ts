@@ -1,13 +1,13 @@
 // "Why suggested" lines for lists and detail views: which parts of the
-// business profile a company or a signal matches (packages/leads/src/profile/
+// business profile a company or a signal matches (packages/leads/src/business-profile/
 // why.ts), worked out on the server (or in the desktop window) for the rows on
 // screen only: one read of the profile, one of the rows' facts, titles and
 // relevant signals.
 
-import { whyCompany, whySignal, type ProfileTargets } from "@climbos/leads/profile";
+import { whyCompany, whySignal, type ProfileTargets } from "@climbos/leads/business-profile";
 import type { ScoreReason } from "@climbos/leads";
 import type { createClient } from "@/lib/supabase/server";
-import { loadProfileTargets } from "@/lib/profile-targets";
+import { loadProfileTargets } from "@/lib/business-profile-targets";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 

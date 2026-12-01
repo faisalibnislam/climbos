@@ -9,7 +9,7 @@ import type { SignalKind } from "@climbos/leads/intent";
 import { VERSION_SURE } from "@climbos/leads/tools";
 import type { Queryable } from "./db";
 import { insertSignals } from "./intent";
-import { loadTargets } from "./profile";
+import { loadTargets } from "./business-profile";
 
 type Row = { tech_read_at: string | null; tech_pages: number | null; tech_groups: string[]; website: string | null };
 

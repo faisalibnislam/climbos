@@ -94,7 +94,7 @@ The keyword rules are mostly English, with a few French, German and Spanish word
 
 ### Relevance
 
-Each signal also gets a relevance from 0 to 1 to what the team sells, read from its business profile (`signalRelevance` in `packages/leads/src/profile/targets.ts`, section 12): its offers (`offerRelevance` in `offers.ts`: the problems an offer solves, the industries it is for, signals that suggest a need, buyer titles), the pains it solves, its keywords and competitors, weighted by its buying triggers. A company the profile excludes has relevance 0. Without offers or pains, the first profile's offerings text stands in.
+Each signal also gets a relevance from 0 to 1 to what the team sells, read from its business profile (`signalRelevance` in `packages/leads/src/business-profile/targets.ts`, section 12): its offers (`offerRelevance` in `offers.ts`: the problems an offer solves, the industries it is for, signals that suggest a need, buyer titles), the pains it solves, its keywords and competitors, weighted by its buying triggers. A company the profile excludes has relevance 0. Without offers or pains, the first profile's offerings text stands in.
 
 ## 3. Scores
 
@@ -485,7 +485,7 @@ Per chip, rules and meaning, all 156 (precision / recall %): seniority 100 / 98.
 
 ## 12. The business profile and relevance
 
-Every suggestion climbOS makes reads the workspace's own business profile (Settings › Business profile), through one function: `profileTargets()` in `packages/leads/src/profile/targets.ts`. The worker reads it with `loadTargets()` (`apps/worker/src/profile.ts`); the web app and the desktop window with `loadProfileTargets()` (`apps/web/src/lib/profile-targets.ts`). Smart search's default chips should read the same (`targets.find`).
+Every suggestion climbOS makes reads the workspace's own business profile (Settings › Business profile), through one function: `profileTargets()` in `packages/leads/src/business-profile/targets.ts`. The worker reads it with `loadTargets()` (`apps/worker/src/business-profile.ts`); the web app and the desktop window with `loadProfileTargets()` (`apps/web/src/lib/business-profile-targets.ts`). Smart search's default chips should read the same (`targets.find`).
 
 ### The profile
 
@@ -515,14 +515,14 @@ Stored in `business_profiles.profile` (migration `20261218100000_business_profil
 - **Opportunities:** offers as the profile fills them in (an offer with no industries, buyer titles or signals takes who buys and the triggers); with no offers, the pains make one ("What you solve", `offer_id` null).
 - **Terms** for tenders, mentions, news and job boards (`loadIntentContext`): keywords, pains, offers and their problems, the intent keywords and the first profile's offerings.
 - **Find:** the kind of business and place start from who buys, with the other industries and places one click away; results the exclusions cover are left out and counted.
-- **Smart search defaults** (`profileSearchChips` in `profile/search-chips.ts`, `components/smart-search/profile-chips.tsx`): under every search box a "From your profile" row offers who buys as the page's own chips, read through smart search's rules so values are the codes and standard names the page filters by (Companies and Lists: the first industry and technologies they use; People: titles and seniority; Find: industries, countries as ISO codes, titles, seniority, department, technologies, staff range). Exclusions become "not" chips where the page has a "not" filter: Find's new Not industry and Not company (the Directory's exclude lists). One click adds a chip (Use all adds them all); added, they are ordinary chips. The Directory (Find) applies them all once when it opens with no filters; cleared chips stay cleared. Pages without such filters (Signals, Intent, Opportunities, Tenders) get none; there the profile already ranks what they show.
+- **Smart search defaults** (`profileSearchChips` in `business-profile/search-chips.ts`, `components/smart-search/profile-chips.tsx`): under every search box a "From your profile" row offers who buys as the page's own chips, read through smart search's rules so values are the codes and standard names the page filters by (Companies and Lists: the first industry and technologies they use; People: titles and seniority; Find: industries, countries as ISO codes, titles, seniority, department, technologies, staff range). Exclusions become "not" chips where the page has a "not" filter: Find's new Not industry and Not company (the Directory's exclude lists). One click adds a chip (Use all adds them all); added, they are ordinary chips. The Directory (Find) applies them all once when it opens with no filters; cleared chips stay cleared. Pages without such filters (Signals, Intent, Opportunities, Tenders) get none; there the profile already ranks what they show.
 - **Directory countries:** the Directory filters on cleaned two-letter codes and drops anything else, so profile countries are mapped by smart search's country lexicon (`countryCode`: "Canada" CA, "UK"/"UK-wide" GB, "Deutschland" DE); `directoryBuyersQuery` uses the same.
-- **Strategist and Growth plan** (`planProfileFields` in `profile/plan.ts`, `toBusinessProfile` in `lib/strategist.ts`, both site audits): offerings = the one-line description, customers = who buys in a sentence, locations = countries, regions and markets; each falls back to the first profile's text when v2 is empty.
+- **Strategist and Growth plan** (`planProfileFields` in `business-profile/plan.ts`, `toBusinessProfile` in `lib/strategist.ts`, both site audits): offerings = the one-line description, customers = who buys in a sentence, locations = countries, regions and markets; each falls back to the first profile's text when v2 is empty.
 - **Opportunities and who buys:** a candidate needs the buyers' industry, one of the profile's places and one of its sizes (owner, 2026-12-02). Unknown facts don't block; untouched new ones outside are removed. The switch "Opportunities match your buyers' industry, place and size" (`requireBuyerFit`) is on for every workspace, including profiles that never set it; a workspace can turn it off to need the industry only.
 
 ### Why suggested
 
-One line built only from what matched (`packages/leads/src/profile/why.ts`), at most three parts, for example: "Matches your buyers: logistics, 51–200 staff, Canada · Hiring: operations (a trigger you chose) · Mentions "spreadsheets for routes" (a pain you solve)". Shown in Leads › Find results, Companies, Signals, Opportunities (list and detail), the company page and the Overview's top opportunities (`WhyLine`, `lib/why-suggested.ts`). An excluded company reads "Not suggested: Excluded industry: Casinos".
+One line built only from what matched (`packages/leads/src/business-profile/why.ts`), at most three parts, for example: "Matches your buyers: logistics, 51–200 staff, Canada · Hiring: operations (a trigger you chose) · Mentions "spreadsheets for routes" (a pain you solve)". Shown in Leads › Find results, Companies, Signals, Opportunities (list and detail), the company page and the Overview's top opportunities (`WhyLine`, `lib/why-suggested.ts`). An excluded company reads "Not suggested: Excluded industry: Casinos".
 
 ### AI suggestions for the profile
 
@@ -564,7 +564,7 @@ Every suggestion keeps its source (page address or "pasted") and the snippet; a 
 
 ### Quality gate
 
-`packages/leads/src/profile/relevance-gate.test.ts` (fixtures in `relevance-gate.fixtures.ts`): eight fixture sellers (manufacturing, agency, clinic, logistics, SaaS, construction, hospitality, education), each with the free text it had before and a v2 profile; one pool of 1,080 companies (12 industries, each written six ways, 5 countries, 5 sizes), 1,600+ signals (each industry's need in three wordings, other industries' needs, and noise) and 30 tenders. Labels are each item's hidden truth, never its wording. R-precision: the share of the top k that are right, k = min(20, right answers in the pool). "Before" is how the paths read the first profile (and, for opportunities, offers made with "Add from your profile").
+`packages/leads/src/business-profile/relevance-gate.test.ts` (fixtures in `relevance-gate.fixtures.ts`): eight fixture sellers (manufacturing, agency, clinic, logistics, SaaS, construction, hospitality, education), each with the free text it had before and a v2 profile; one pool of 1,080 companies (12 industries, each written six ways, 5 countries, 5 sizes), 1,600+ signals (each industry's need in three wordings, other industries' needs, and noise) and 30 tenders. Labels are each item's hidden truth, never its wording. R-precision: the share of the top k that are right, k = min(20, right answers in the pool). "Before" is how the paths read the first profile (and, for opportunities, offers made with "Add from your profile").
 
 | Path | Before | After | Excluded items shown, before → after |
 |---|---|---|---|
@@ -574,7 +574,7 @@ Every suggestion keeps its source (page address or "pasted") and the snippet; a 
 | Tenders by match | 29.2% | 41.7% | 0 → 0 |
 | Find's default filters | 0% (none) | 100% | – |
 
-Opportunities: by default a candidate needs the buyers' industry, place and size, 94.6%. With the switch off (industry only) a logistics firm in the wrong country with a dispatcher job still gets one, 43.3%. Tenders: three per seller and a short pain ("maintenance") also matches "grounds maintenance". Per seller: `PROFILE_GATE=<file> npx vitest run packages/leads/src/profile/relevance-gate.test.ts`.
+Opportunities: by default a candidate needs the buyers' industry, place and size, 94.6%. With the switch off (industry only) a logistics firm in the wrong country with a dispatcher job still gets one, 43.3%. Tenders: three per seller and a short pain ("maintenance") also matches "grounds maintenance". Per seller: `PROFILE_GATE=<file> npx vitest run packages/leads/src/business-profile/relevance-gate.test.ts`.
 
 ### Performance
 

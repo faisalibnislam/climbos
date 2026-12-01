@@ -85,7 +85,7 @@ import { PermanentError, runRequest, type JobContext, type ProgressUpdate } from
 import { LOOKALIKE_SQL } from "./rescore";
 import { readLookalike } from "@climbos/leads/topics";
 import { insertSignals, loadIntentContext, markChecked } from "../intent";
-import { loadTargets } from "../profile";
+import { loadTargets } from "../business-profile";
 import { recordTechGaps } from "../tech-gaps";
 import { loadSourceFlags, loadSourceStates, workerSourceCache } from "../sources";
 import { loadSiteMetricFlags, saveCompanyRank } from "../site-metrics";

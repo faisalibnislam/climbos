@@ -57,8 +57,8 @@ import { workspaceAiPorts } from "../ai";
 import type { Database, Queryable } from "../db";
 import { stopping, type JobContext } from "./context";
 import { LOOKALIKE_SQL } from "./rescore";
-import { buyerFitForOpportunities, signalRelevance, PAIN_OFFER_ID } from "@climbos/leads/profile";
-import { COMPANY_PROFILE_SQL, loadTargets } from "../profile";
+import { buyerFitForOpportunities, signalRelevance, PAIN_OFFER_ID } from "@climbos/leads/business-profile";
+import { COMPANY_PROFILE_SQL, loadTargets } from "../business-profile";
 import { isUuid } from "../db";
 
 export type IntelDeps = {
@@ -423,7 +423,7 @@ export async function generateOpportunities(deps: IntelDeps, ws: string, company
       if (!candidates.length) continue;
       const rows = candidates.map((k) => ({
         company_id: c.id,
-        // The pains' stand-in offer (profile/targets.ts) isn't a stored offer.
+        // The pains' stand-in offer (business-profile/targets.ts) isn't a stored offer.
         offer_id: k.offerId && k.offerId !== PAIN_OFFER_ID && isUuid(k.offerId) ? k.offerId : null,
         contact_id: k.contact?.contactId ?? null,
         problem: k.problem.slice(0, 300),

@@ -8,9 +8,9 @@
 
 import { useEffect, useState } from "react";
 import { chipText, FIELD_LABEL, type Chip, type PageId } from "@climbos/leads/search";
-import { profileSearchChips, type ProfileChips } from "@climbos/leads/profile";
+import { profileSearchChips, type ProfileChips } from "@climbos/leads/business-profile";
 import { createClient } from "@/lib/supabase/client";
-import { fetchProfileTargets } from "@/lib/profile-targets";
+import { fetchProfileTargets } from "@/lib/business-profile-targets";
 
 const cache = new Map<string, Promise<ProfileChips>>();
 

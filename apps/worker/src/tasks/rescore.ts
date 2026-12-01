@@ -11,7 +11,7 @@ import { readLookalike } from "@climbos/leads/topics";
 import { isUuid, type Database, type Queryable } from "../db";
 import { PermanentError, runRequest, type JobContext } from "./context";
 import { refreshWorkspace, type IntelDeps } from "./intel";
-import { COMPANY_PROFILE_SQL, loadTargets } from "../profile";
+import { COMPANY_PROFILE_SQL, loadTargets } from "../business-profile";
 
 /** intel: the intelligence engine, run after the fit scores (topics, the four scores and opportunities). */
 export type RescoreDeps = { db: Database; pageSize?: number; intel?: IntelDeps };

@@ -60,7 +60,7 @@ export type BuildWorkerOptions = {
   topics?: Omit<TopicsDeps, "db">;
   /** Overture queries on another DuckDB (the Mac app's Rust one); default this worker's own @duckdb/node-api. */
   overtureQuery?: (OvertureQuery & { close: () => void }) | null;
-  /** Business profile suggestions: the Mac's GLiNER, e5 and Qwen (packages/leads/src/profile/suggest.ts). */
+  /** Business profile suggestions: the Mac's GLiNER, e5 and Qwen (packages/leads/src/business-profile/suggest.ts). */
   profile?: Omit<ProfileSuggestDeps, "db">;
   /** True while this Mac's background work is paused (Admin › Devices): the profile re-rank waits. */
   computePaused?: () => Promise<boolean>;

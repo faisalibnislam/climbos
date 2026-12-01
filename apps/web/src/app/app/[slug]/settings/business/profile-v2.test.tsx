@@ -7,7 +7,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanProfile } from "@climbos/leads/profile";
+import { cleanProfile } from "@climbos/leads/business-profile";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -20,7 +20,7 @@ const decideSuggestion = vi.fn(async () => ({ ok: true as const }));
 const acceptAllSuggestions = vi.fn(async () => ({ ok: true as const, applied: 2, skipped: 1 }));
 const requestProfileSuggestions = vi.fn(async () => ({ requestId: "req-1" }));
 const latestProfileRerank = vi.fn(async () => "rerank-1");
-vi.mock("@/app/profile-actions", () => ({
+vi.mock("@/app/business-profile-actions", () => ({
   saveProfileField: (...a: unknown[]) => saveProfileField(...(a as [])),
   decideSuggestion: (...a: unknown[]) => decideSuggestion(...(a as [])),
   acceptAllSuggestions: (...a: unknown[]) => acceptAllSuggestions(...(a as [])),

@@ -3,7 +3,7 @@
 // who it serves and what it sells; robots.txt and the crawl delay respected,
 // one page at a time) and any text pasted with the request, and proposes
 // profile fields, each with the snippet it came from
-// (packages/leads/src/profile/suggest.ts). Local models first (GLiNER, e5,
+// (packages/leads/src/business-profile/suggest.ts). Local models first (GLiNER, e5,
 // small Qwen on the Mac); the cloud only when the local answer fails its
 // checks, as AI feature profile_suggest (1 credit, the workspace's AI limits).
 // Pending suggestions from the last run are replaced; decided ones stay.
@@ -22,7 +22,7 @@ import {
   type ProfileExtractor,
   type ProfileModels,
   type SourcePage,
-} from "@climbos/leads/profile";
+} from "@climbos/leads/business-profile";
 import { fenceData, runAiWith, usageOf, type CreateModelOptions } from "@climbos/plan/ai";
 import { workspaceAiPorts } from "../ai";
 import type { Database } from "../db";

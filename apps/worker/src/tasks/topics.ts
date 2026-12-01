@@ -54,7 +54,7 @@ import type { Database, Queryable } from "../db";
 import { NO_PROGRESS, runRequest, stopping, type JobContext, type Progress } from "./context";
 import { loadTopics } from "./intel";
 import { LOOKALIKE_SQL, loadProfile } from "./rescore";
-import { COMPANY_PROFILE_SQL } from "../profile";
+import { COMPANY_PROFILE_SQL } from "../business-profile";
 
 export type TopicsDeps = {
   db: Database;

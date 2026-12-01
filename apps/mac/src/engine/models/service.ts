@@ -1,4 +1,4 @@
-import type { ProfileModels } from "@climbos/leads/profile";
+import type { ProfileModels } from "@climbos/leads/business-profile";
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";

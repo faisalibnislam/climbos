@@ -1,11 +1,11 @@
 "use server";
 
-// Settings › Business profile, version 2 (packages/leads/src/profile/): the
+// Settings › Business profile, version 2 (packages/leads/src/business-profile/): the
 // structured fields (each saves itself), the AI suggestions (Accept, Edit,
 // Dismiss, Accept all, Suggest again) and the re-rank that follows a change.
 // Everything goes through save_business_profile() (one transaction for the
 // fields and the decisions) under the person's own client; the desktop twin
-// runs these as they are (profile-actions.desktop.ts).
+// runs these as they are (business-profile-actions.desktop.ts).
 
 import { refresh } from "next/cache";
 import { cleanTitle } from "@climbos/leads/clean";
@@ -18,7 +18,7 @@ import {
   type OfferSuggestion,
   type ProfileField,
   type ProfileSuggestion,
-} from "@climbos/leads/profile";
+} from "@climbos/leads/business-profile";
 import type { SaveResult } from "@/lib/autosave";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";

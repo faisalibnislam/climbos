@@ -7,7 +7,7 @@
 // names them. Failures are written directly with the service role, so an
 // audit never stays "running" even if that user lost access meanwhile.
 
-import { planProfileFields } from "@climbos/leads/profile";
+import { planProfileFields } from "@climbos/leads/business-profile";
 import { buildPlan, validatePlan, type BusinessModel, type BusinessProfile } from "@climbos/plan";
 import type { PageSpeed, SiteAudit } from "@climbos/seo";
 import { isUuid, type Database } from "../db";
