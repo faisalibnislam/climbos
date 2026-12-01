@@ -20,6 +20,7 @@
 // still due and come first tomorrow.
 
 import { createWebSearch, SearchBudgetError, type SearchKeys, type SearchResult, type WebSearchService } from "@climbos/leads";
+import { cleanMonitor, competitorsToWatch } from "@climbos/leads/intel";
 import { companyMentionQueries, companyMentionSignals, marketMentions, topicQueries } from "@climbos/leads/intel-sources";
 import type { Database, Queryable } from "../db";
 import { insertSignals, loadIntentContext, markChecked } from "../intent";
@@ -80,7 +81,11 @@ export function makeMentionWatch(deps: MentionWatchDeps) {
         }
       };
       // 1. Topics (third-party intent).
-      const competitors = (await deps.db.asService((q) => workspaceCompetitors(q, ws))).map((c) => c.name);
+      // The monitoring rules may narrow the competitors watched for switching posts.
+      const competitors = await deps.db.asService(async (q) => {
+        const monitor = cleanMonitor((await q.query<{ monitor: unknown }>("select monitor from public.intent_settings where workspace_id = $1", [ws])).rows[0]?.monitor);
+        return competitorsToWatch(monitor, await workspaceCompetitors(q, ws)).map((c) => c.name);
+      });
       for (const tq of topicQueries({ competitors, terms: intent.terms, now: now() })) {
         if (capped || stopping(ctx)) break;
         const results = await web(tq.query).catch((e: unknown) => {

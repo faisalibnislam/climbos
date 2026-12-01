@@ -321,12 +321,25 @@ const STRENGTH: Partial<Record<ToolGroup, number>> = { hosting: 0.35, analytics:
  * STOP_AFTER_MISSES checks in a row has stopped. A tool that comes back after
  * being stopped has started again.
  */
-export function diffTools(stored: readonly StoredTool[], now: readonly DetectedTool[], opts: { at: string; firstCheck: boolean; url?: string | null }) {
+export function diffTools(
+  stored: readonly StoredTool[],
+  now: readonly DetectedTool[],
+  opts: {
+    at: string;
+    firstCheck: boolean;
+    url?: string | null;
+    /**
+     * Tools another detector (DNS records, GitHub) already knows the company uses, by lower-case name,
+     * with when it first saw them. Seeing one on the website for the first time isn't a start.
+     */
+    known?: ReadonlyMap<string, string>;
+  },
+) {
   const byName = new Map(stored.map((t) => [t.name.toLowerCase(), t]));
   const seen = new Set(now.map((t) => t.name.toLowerCase()));
   const started = opts.firstCheck ? [] : now.filter((t) => {
     const s = byName.get(t.name.toLowerCase());
-    return !s || s.removed_at !== null;
+    return (!s || s.removed_at !== null) && !opts.known?.has(t.name.toLowerCase());
   });
   const stopped: StoredTool[] = [];
   const rows: StoredTool[] = [];
@@ -335,7 +348,7 @@ export function diffTools(stored: readonly StoredTool[], now: readonly DetectedT
     rows.push({
       name: t.name,
       grp: t.group,
-      first_seen: s && s.removed_at === null ? s.first_seen : opts.at,
+      first_seen: s && s.removed_at === null ? s.first_seen : (!s && opts.known?.get(t.name.toLowerCase())) || opts.at,
       last_seen: opts.at,
       missing: 0,
       removed_at: null,

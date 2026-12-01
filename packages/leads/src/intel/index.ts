@@ -9,3 +9,5 @@ export * from "./topics";
 export * from "./offers";
 export * from "./scores";
 export * from "./opportunities";
+export * from "./monitor";
+export * from "./alerts";

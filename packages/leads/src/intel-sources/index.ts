@@ -6,3 +6,5 @@ export * from "./financials";
 export * from "./leadership";
 export * from "./mentions";
 export * from "./compliance";
+export * from "./hunter";
+export * from "./dataforseo";

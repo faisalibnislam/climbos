@@ -46,8 +46,8 @@ export async function sourceCursor(q: Queryable, source: string): Promise<Record
 /** Records a source's run: when, whether it worked, where to carry on, and what it used (requests counted per day). */
 export async function recordSourceRun(q: Queryable, r: SourceRunRecord): Promise<void> {
   await q.query(
-    `insert into public.intel_source_status (source, last_run_at, last_ok_at, last_error, cursor, usage, requests_today, requests_day)
-     values ($1, now(), case when $2 then now() end, $3, coalesce($4::jsonb, '{}'), $5::jsonb, $6, current_date)
+    `insert into public.intel_source_status (source, last_run_at, last_ok_at, last_error, cursor, usage, requests_today, requests_day, requests_month, requests_month_start)
+     values ($1, now(), case when $2 then now() end, $3, coalesce($4::jsonb, '{}'), $5::jsonb, $6, current_date, $6, date_trunc('month', now())::date)
      on conflict (source) do update set
        last_run_at = now(),
        last_ok_at = case when $2 then now() else intel_source_status.last_ok_at end,
@@ -55,7 +55,9 @@ export async function recordSourceRun(q: Queryable, r: SourceRunRecord): Promise
        cursor = coalesce($4::jsonb, intel_source_status.cursor),
        usage = $5::jsonb,
        requests_today = case when intel_source_status.requests_day = current_date then intel_source_status.requests_today + $6 else $6 end,
-       requests_day = current_date`,
+       requests_day = current_date,
+       requests_month = case when intel_source_status.requests_month_start = date_trunc('month', now())::date then intel_source_status.requests_month + $6 else $6 end,
+       requests_month_start = date_trunc('month', now())::date`,
     [r.source, r.ok, r.error?.slice(0, 300) ?? null, r.cursor ? JSON.stringify(r.cursor) : null, JSON.stringify(r.usage ?? {}), r.usage?.requests ?? 0],
   );
 }
@@ -146,4 +148,47 @@ export async function recordDnsHistory(q: Queryable, ws: string, company: string
 export async function workspaceCompetitors(q: Queryable, ws: string): Promise<{ domain: string; name: string }[]> {
   const rows = (await q.query<{ domain: string }>("select domain from public.seo_competitors where workspace_id = $1 order by created_at limit 10", [ws])).rows;
   return rows.map((r) => ({ domain: r.domain, name: r.domain.replace(/^www\./, "").split(".")[0]!.replace(/-/g, " ") }));
+}
+
+// ---------------------------------------------------------------------------
+// Step 5: the pay-per-use providers (DataForSEO, Hunter) and the SEC header
+// ---------------------------------------------------------------------------
+
+/** Hunter's API key: the admin console's "hunter" key, else HUNTER_API_KEY. Null: Hunter stays off. */
+export async function loadHunterKey(q: Queryable, env: NodeJS.ProcessEnv = process.env): Promise<string | null> {
+  return (await platformSecret(q, "hunter", env)) ?? (env.HUNTER_API_KEY?.trim() || null);
+}
+
+/** The SEC's User-Agent (app name and contact email): the admin console's "sec_user_agent" slot, else SEC_USER_AGENT. */
+export async function loadSecUserAgent(q: Queryable, env: NodeJS.ProcessEnv = process.env): Promise<string | null> {
+  return (await platformSecret(q, "sec_user_agent", env)) ?? (env.SEC_USER_AGENT?.trim() || null);
+}
+
+/** A platform switch that's on unless set to false. */
+export async function settingOn(q: Queryable, key: string): Promise<boolean> {
+  return (await q.query<{ value: unknown }>("select value from public.platform_settings where key = $1", [key])).rows[0]?.value !== false;
+}
+
+export type ProviderSpend = { requests: number; costUsd: number; credits: number };
+
+/** What a paid provider has cost this month (as it reported it). */
+export async function providerSpend(q: Queryable, provider: "dataforseo" | "hunter"): Promise<ProviderSpend> {
+  const r = (
+    await q.query<{ requests: number; cost_usd: string; credits: string }>(
+      "select requests, cost_usd::text, credits::text from public.intel_provider_spend where provider = $1 and month = date_trunc('month', now())::date",
+      [provider],
+    )
+  ).rows[0];
+  return { requests: r?.requests ?? 0, costUsd: Number(r?.cost_usd ?? 0), credits: Number(r?.credits ?? 0) };
+}
+
+/** Adds to this month's spend. */
+export async function addProviderSpend(q: Queryable, provider: "dataforseo" | "hunter", add: Partial<ProviderSpend>): Promise<void> {
+  await q.query(
+    `insert into public.intel_provider_spend (provider, month, requests, cost_usd, credits, updated_at)
+     values ($1, date_trunc('month', now())::date, $2, $3, $4, now())
+     on conflict (provider, month) do update set requests = intel_provider_spend.requests + excluded.requests,
+       cost_usd = intel_provider_spend.cost_usd + excluded.cost_usd, credits = intel_provider_spend.credits + excluded.credits, updated_at = now()`,
+    [provider, add.requests ?? 0, add.costUsd ?? 0, add.credits ?? 0],
+  );
 }

@@ -1,0 +1,23 @@
+{
+  "status_code": 20000,
+  "status_message": "Ok.",
+  "cost": 0.0132,
+  "tasks": [
+    {
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "cost": 0.0132,
+      "result": [
+        {
+          "target": "fixture-co.example",
+          "total_count": 412,
+          "items_count": 2,
+          "items": [
+            { "keyword_data": { "keyword": "fixture payroll software", "keyword_info": { "search_volume": 880, "cpc": 4.1 } }, "ranked_serp_element": { "serp_item": { "type": "organic", "rank_group": 3, "rank_absolute": 4, "url": "https://fixture-co.example/payroll", "etv": 92.4 } } },
+            { "keyword_data": { "keyword": "fixture co", "keyword_info": { "search_volume": 320, "cpc": null } }, "ranked_serp_element": { "serp_item": { "type": "organic", "rank_group": 1, "rank_absolute": 1, "url": "https://fixture-co.example/", "etv": 96.0 } } }
+          ]
+        }
+      ]
+    }
+  ]
+}

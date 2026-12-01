@@ -58,6 +58,7 @@ import {
   type PageRenderer,
   type PaidLookupCache,
   type ReacherConfig,
+  type EmailFinding,
   type SearchProvider,
   type SourceCache,
   type SourceFlags,
@@ -72,6 +73,8 @@ import {
 import { detectStack } from "@climbos/leads/tools";
 import { isUuid, type Database, type Queryable } from "../db";
 import { loadBetterContactKey, loadReacherConfig, numberSetting, platformSecret } from "../platform-keys";
+import { addProviderSpend, loadHunterKey, loadSecUserAgent, providerSpend, settingOn } from "../intel-sources";
+import { SourceError, hunterClient, hunterFindEmail, hunterFits, type SourceClient } from "@climbos/leads/intel-sources";
 import { DEFAULT_WEB_SEARCH_MONTHLY_CAP, searchFor, searchesLeft } from "../search";
 import { PermanentError, runRequest, type JobContext, type ProgressUpdate } from "./context";
 import { insertSignals, loadIntentContext, markChecked } from "../intent";
@@ -99,6 +102,10 @@ export type EnrichOptions = {
   reacher?: ReacherConfig | null;
   /** BetterContact's key, when set up. */
   betterContactKey?: string | null;
+  /** Hunter's email finder (provider-reported), when the admin set a key and the month's credits allow. */
+  hunter?: (input: { domain: string; first: string; last: string | null; fullName: string }) => Promise<EmailFinding | null>;
+  /** The SEC's User-Agent from Admin › Data sources (else SEC_USER_AGENT). */
+  secUserAgent?: string | null;
   /** Earlier paid answers for this workspace, so nothing is paid for twice. */
   paidCache?: PaidLookupCache | null;
   /** Phone lookups (the workspace's opt-in) and what one costs. */
@@ -134,6 +141,10 @@ export type EnrichDeps = {
   loadReacher?: (q: Queryable) => Promise<ReacherConfig | null>;
   /** BetterContact's key: the admin console's, else the environment. Without it paid lookups are off. */
   loadBetterContactKey?: (q: Queryable) => Promise<string | null>;
+  /** Hunter's key: the admin console's, else HUNTER_API_KEY. Without it Hunter is off. */
+  loadHunterKey?: (q: Queryable) => Promise<string | null>;
+  /** The SEC's User-Agent: the admin console's slot, else SEC_USER_AGENT. */
+  loadSecUserAgent?: (q: Queryable) => Promise<string | null>;
   /** Finds a company's website by one web search (default: findCompanyWebsite through the service). */
   findWebsite?: (company: { name: string; city: string | null; region: string | null }, search: SearchConfig | WebSearchService) => Promise<FoundWebsite | null>;
   /** A website from places already known (email domains, OSM, Directory, Wikidata); default: email domains and the Directory only. */
@@ -155,7 +166,8 @@ export function enrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env, extra: E
   const cost = Number(env.BETTERCONTACT_COST_CREDITS ?? "1");
   const paidCostCredits = Number.isInteger(cost) && cost > 0 ? cost : 1;
   const secUserAgent = env.SEC_USER_AGENT?.trim() || null;
-  const registry = (opts: EnrichOptions) => (c: Parameters<typeof lookupCompanyFacts>[0]) => lookupCompanyFacts(c, { companiesHouseKey: opts.companiesHouseKey ?? null, secUserAgent });
+  const registry = (opts: EnrichOptions) => (c: Parameters<typeof lookupCompanyFacts>[0]) =>
+    lookupCompanyFacts(c, { companiesHouseKey: opts.companiesHouseKey ?? null, secUserAgent: opts.secUserAgent ?? secUserAgent });
   return {
     paidCostCredits,
     enrich: (company, opts) =>
@@ -167,6 +179,7 @@ export function enrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env, extra: E
               onWaking: () => opts.onProgress?.({ stage: "Finding each person's email", detail: "Waking the email checker" }),
             })
           : undefined,
+        ...(opts.hunter ? { hunter: opts.hunter } : {}),
         betterContactBatch: opts.betterContactKey ? (requests) => betterContactBatch(requests, { apiKey: opts.betterContactKey!, cache: opts.paidCache ?? null }) : undefined,
         enrichPhone: opts.enrichPhone ?? false,
         phoneCostCredits: opts.phoneCostCredits ?? 10,
@@ -200,6 +213,30 @@ export function enrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env, extra: E
     loadCompaniesHouseKey: (q) => loadCompaniesHouseKey(q, env),
     loadReacher: (q) => loadReacherConfig(q, env),
     loadBetterContactKey: (q) => loadBetterContactKey(q, env),
+    loadHunterKey: (q) => loadHunterKey(q, env),
+    loadSecUserAgent: (q) => loadSecUserAgent(q, env),
+  };
+}
+
+/**
+ * Hunter's finder for one run: checks the month's credits before each call (platform setting
+ * hunter_monthly_cap_credits), records what Hunter charged, and stops for the run once Hunter
+ * refuses (no credits, rate limited, bad key). A failed call just means no Hunter answer.
+ */
+export function hunterFinder(db: Database, key: string, capCredits: number, client: SourceClient = hunterClient()) {
+  let refused = false;
+  return async (input: { domain: string; first: string; last: string | null; fullName: string }): Promise<EmailFinding | null> => {
+    if (refused) return null;
+    const spent = await db.asService((q) => providerSpend(q, "hunter"));
+    if (!hunterFits(spent.credits, capCredits)) return null;
+    try {
+      const r = await hunterFindEmail(input, { key, client });
+      await db.asService((q) => addProviderSpend(q, "hunter", { requests: 1, credits: r.credits }));
+      return r.finding;
+    } catch (e) {
+      if (e instanceof SourceError && e.refused) refused = true;
+      return null;
+    }
   };
 }
 
@@ -577,6 +614,9 @@ export async function enrichOneCompany(
     chKey: deps.loadCompaniesHouseKey ? await deps.loadCompaniesHouseKey(q) : null,
     reacher: deps.loadReacher ? await deps.loadReacher(q) : null,
     bcKey: deps.loadBetterContactKey ? await deps.loadBetterContactKey(q) : undefined,
+    hunterKey: deps.loadHunterKey && (await settingOn(q, "source_hunter")) ? await deps.loadHunterKey(q) : null,
+    hunterCap: await numberSetting(q, "hunter_monthly_cap_credits", 50),
+    secUserAgent: deps.loadSecUserAgent ? await deps.loadSecUserAgent(q) : null,
     enrichPhone: (await q.query<{ enrich_phone: boolean }>("select enrich_phone from public.lead_settings where workspace_id = $1", [ws])).rows[0]?.enrich_phone ?? false,
     phoneCost: await numberSetting(q, "bettercontact_phone_cost_credits", 10),
     sourceFlags: await loadSourceFlags(q),
@@ -607,6 +647,8 @@ export async function enrichOneCompany(
       ...(setup.chKey ? { companiesHouseKey: setup.chKey } : {}),
       reacher: setup.reacher,
       betterContactKey: setup.bcKey ?? null,
+      ...(setup.hunterKey ? { hunter: hunterFinder(deps.db, setup.hunterKey, setup.hunterCap) } : {}),
+      ...(setup.secUserAgent ? { secUserAgent: setup.secUserAgent } : {}),
       paidCache: dbPaidCache(deps.db, ws),
       enrichPhone: setup.enrichPhone,
       phoneCostCredits: setup.phoneCost,
