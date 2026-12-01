@@ -1,3 +1,5 @@
+import { AiCleanLayer } from "./ai-clean/overlay";
+import { AI_CLEAN_SQL } from "./ai-clean/schema";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
@@ -116,6 +118,7 @@ export class DirectoryModel {
   readonly indexes: KeyIndexes;
   readonly companies: CompanyStore;
   readonly search: SearchTable;
+  readonly clean: AiCleanLayer;
   readonly sourceRoot: string;
   trust: Record<string, number> = {};
   /** Free and consumer mail domains (public.is_free_mail()), never a company's domain. */
@@ -132,12 +135,16 @@ export class DirectoryModel {
     this.indexes = new KeyIndexes(join(store.root, "index"));
     this.companies = new CompanyStore(join(store.root, "companies"));
     this.search = new SearchTable(join(store.root, "search"));
+    // The AI clean-up's applied suggestions reach searches through the search table's rows (ai-clean/overlay.ts).
+    this.clean = new AiCleanLayer(join(store.root, "aiclean"));
+    this.search.overlay = () => this.clean.sql();
     this.sourceRoot = join(store.root, "source");
     mkdirSync(this.sourceRoot, { recursive: true });
   }
 
   static async open(store: DirectoryStore, db: PGlite, log: ModelLog = { info: () => {}, warn: () => {} }): Promise<DirectoryModel> {
     await db.exec(MODEL_SQL);
+    await db.exec(AI_CLEAN_SQL);
     await db.exec(LINK_SQL);
     await db.exec(SEARCH_SQL);
     const m = new DirectoryModel(store, db, log);
@@ -230,8 +237,11 @@ export class DirectoryModel {
 
   // ------------------------------------------------------------------ change rows
 
-  /** Records change rows (shared with the team through sync). Fold them in with applyPending(). */
-  async addChanges(changes: readonly ChangeInput[]): Promise<string[]> {
+  /**
+   * Records change rows (shared with the team through sync). Fold them in with applyPending(). `via` is a
+   * transaction to write them in (a bulk decision claims its pairs and records them together).
+   */
+  async addChanges(changes: readonly ChangeInput[], via: Pick<PGlite, "query"> = this.db): Promise<string[]> {
     if (!changes.length) return [];
     const ids: string[] = [];
     for (let i = 0; i < changes.length; i += 1000) {
@@ -249,7 +259,7 @@ export class DirectoryModel {
         made_by: x.made_by ?? null,
         workspace_id: x.workspace_id ?? null,
       }));
-      const r = await this.db.query<{ id: string }>(
+      const r = await via.query<{ id: string }>(
         `insert into public.directory_changes (record_type, record_key, person_id, kind, field, value, source, confidence, verified, detail, made_by, workspace_id)
          select record_type, record_key, person_id, kind, field, value, source, confidence, verified, detail, made_by, workspace_id
          from jsonb_to_recordset($1::jsonb) as x(record_type text, record_key text, person_id bigint, kind text, field text, value text, source text,

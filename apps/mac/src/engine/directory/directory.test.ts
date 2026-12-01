@@ -191,9 +191,13 @@ describe("importing a CSV on this computer", () => {
     });
     await pg.db.query("insert into public.contacts (workspace_id, full_name, email) values ($1, 'P0', 'p0@corp0.com')", [ws]);
     // Leave out the people only the second dataset added (the SQL table doesn't have them) and Jane's merged title and name (newer wins here).
+    // The engine also sends the full email, phone and LinkedIn (climbOS is team-only); the hosted SQL still masks, so those are compared apart.
+    const FULL = ["email", "phone", "phone_display", "linkedin_url"];
+    const sqlShape = <T extends Record<string, unknown>>(r: T) => Object.fromEntries(Object.entries(r).filter(([k]) => !FULL.includes(k)));
     const tidy = (rs: Record<string, unknown>[]) =>
       rs
         .filter((r) => r.email_masked !== "n•••@acme.com")
+        .map(sqlShape)
         .map(({ person_id: _p, contact_id, job_title, full_name, ...r }): Record<string, unknown> => ({
           ...r,
           contact: contact_id ? "yes" : "no",
@@ -207,8 +211,10 @@ describe("importing a CSV on this computer", () => {
       const b = (await viaEngine("rpc/directory_search", body)).body as Record<string, unknown>[];
       expect(a.length, JSON.stringify(filters)).toBeGreaterThan(0);
       expect(tidy(b), JSON.stringify(filters)).toEqual(tidy(a));
-      expect(Object.keys(b[0] ?? {}).sort(), JSON.stringify(filters)).toEqual(Object.keys(a[0] ?? {}).sort());
+      expect(Object.keys(b[0] ?? {}).sort(), JSON.stringify(filters)).toEqual([...Object.keys(a[0] ?? {}), ...FULL].sort());
     }
+    const jane = ((await viaEngine("rpc/directory_search", { ws, q: "jane" })).body as Record<string, unknown>[]).find((r) => r.email_masked === "j•••@acme.com");
+    expect(jane).toMatchObject({ email: "jane@acme.com", phone: "+15128675309", phone_display: "+1 512 867 5309", linkedin_url: "https://www.linkedin.com/in/janedoe" });
     // Paging with after_id walks the whole list without repeats.
     const page1 = (await viaEngine("rpc/directory_search", { ws, lim: 10 })).body as { person_id: number }[];
     const page2 = (await viaEngine("rpc/directory_search", { ws, lim: 10, after_id: page1.at(-1)!.person_id })).body as { person_id: number }[];
@@ -218,7 +224,8 @@ describe("importing a CSV on this computer", () => {
     const company = (await pg.db.query<{ id: string }>("insert into public.companies (workspace_id, name, domain) values ($1, 'Corp', 'corp0.com') returning id", [ws])).rows[0]!.id;
     const ca = (await viaSql("rpc/directory_company_matches", { ws, company, lim: 5 })).body as { total: number; people: Record<string, unknown>[] };
     const cb = (await viaEngine("rpc/directory_company_matches", { ws, company, lim: 5 })).body as { total: number; people: Record<string, unknown>[] };
-    expect({ ...cb, people: cb.people.map(({ person_id: _p, ...r }) => r) }).toEqual({ ...ca, people: ca.people.map(({ person_id: _p, ...r }) => r) });
+    expect({ ...cb, people: cb.people.map(({ person_id: _p, ...r }) => sqlShape(r)) }).toEqual({ ...ca, people: ca.people.map(({ person_id: _p, ...r }) => r) });
+    expect(cb.people.every((p) => typeof p.email === "string" && !String(p.email).includes("•"))).toBe(true);
     expect(cb.total).toBe(10);
 
     const oa = (await viaSql("rpc/admin_directory_overview")).body as Record<string, Record<string, unknown>>;

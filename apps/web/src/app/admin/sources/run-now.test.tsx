@@ -57,7 +57,7 @@ describe("Run now", () => {
     await waitFor(() => expect(actions.runSourceNow).toHaveBeenCalledWith("ted"));
     // Queued: the bar and why it waits.
     expect(await screen.findByRole("progressbar", { name: "Running TED tenders" })).toBeTruthy();
-    expect(screen.getByText(/Waiting for the tender queue/)).toBeTruthy();
+    expect(await screen.findByText(/Waiting for the tender queue/, undefined, { timeout: 4_000 })).toBeTruthy();
     // The other tender source shares the task: it can't start and says why.
     expect(screen.getAllByRole("button", { name: "Run now" })[1]!.hasAttribute("disabled")).toBe(true);
     expect(screen.getByText(/TED tenders is running/)).toBeTruthy();

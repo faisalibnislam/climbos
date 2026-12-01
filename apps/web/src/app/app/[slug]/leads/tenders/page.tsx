@@ -11,7 +11,8 @@ import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
 import { INTEL_PAGE, day, pageLinks, pageOf } from "../intel/list-params";
 import { PageNav } from "../intel/page-nav";
-import { LinkMenu, FiltersPopover, UrlSearch } from "../toolbar";
+import { LinkMenu, FiltersPopover } from "../toolbar";
+import { SmartUrlSearch } from "../smart-url-search";
 import { TenderRowMenu } from "./tender-row-menu";
 
 // Leads › Tenders: open tenders and RFPs from SAM.gov, TED, Find a Tender and
@@ -119,8 +120,6 @@ async function TendersContent({ params, searchParams }: { params: Params; search
   const base = `/app/${slug}/leads/tenders`;
   const canEdit = ws.role !== "viewer";
   const filtered = Object.keys(filters).length > 0;
-  const keep = (drop: string[]): [string, string][] =>
-    Object.entries(sp).flatMap(([k, v]) => (k === "page" || drop.includes(k) || v === undefined ? [] : (Array.isArray(v) ? v : [v]).map((x) => [k, x] as [string, string])));
   const filterCount = KEYS.filter((k) => k !== "q" && filters[k]).length;
   const tagText = (k: Key, v: string): string =>
     k === "q" ? `"${v}"` : k === "source" ? `Source: ${SOURCE_NAME[v]}` : k === "status" ? `Status: ${MATCH_STATUS[v]}` : k === "open" ? (v === "false" ? "Closed ones too" : "Open only") : v === "true" ? "Published by a company you track" : "Any buyer";
@@ -185,7 +184,7 @@ async function TendersContent({ params, searchParams }: { params: Params; search
     <PageBody>
       <div className="flex flex-col gap-3">
         <DataTableToolbar
-          search={<UrlSearch q={filters.q ?? ""} keep={keep(["q"])} placeholder="Search tenders" label="Search tenders by title or buyer" />}
+          search={<SmartUrlSearch ws={ws.id} page="tenders" placeholder="Try “open tenders on TED for cleaning”" label="Search tenders in plain language, or by title or buyer" />}
           filters={
             <FiltersPopover count={filterCount} keep={[["q", filters.q ?? ""], ["sort", param(sp, "sort")]]}>
               <Field label="Source">
@@ -220,7 +219,7 @@ async function TendersContent({ params, searchParams }: { params: Params; search
           rows={rows}
           rowKey={(r) => r.tender_id}
           count={total ? `${n(total)} ${total === 1 ? "tender" : "tenders"}` : undefined}
-          actions={canEdit ? (r) => <TenderRowMenu slug={slug} id={r.tender_id} status={r.status} title={r.title} /> : undefined}
+          actions={canEdit ? (r) => <TenderRowMenu slug={slug} id={r.tender_id} status={r.status} title={r.title} company={r.company_id ? { id: r.company_id, name: r.company_name ?? r.buyer ?? "this company" } : null} canPay={ws.role === "owner"} /> : undefined}
           empty={
             filtered || page > 1 ? (
               <EmptyState

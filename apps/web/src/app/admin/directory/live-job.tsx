@@ -11,7 +11,7 @@ import { localRpc } from "./local-file";
 // rows and bytes read, speed, time left, what's slow); this reads it as often,
 // one request for every job on the page, and refreshes the page when a job ends.
 
-type LiveRow = { id: string; status: "queued" | "running" | "done" | "failed"; progress: JobProgressInfo & Record<string, unknown>; error: string | null; started_at: string | null };
+export type LiveRow = { id: string; status: "queued" | "running" | "done" | "failed"; progress: JobProgressInfo & Record<string, unknown>; error: string | null; started_at: string | null };
 
 const listeners = new Set<(rows: LiveRow[]) => void>();
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -39,10 +39,27 @@ function subscribe(fn: (rows: LiveRow[]) => void): () => void {
 
 const IMPORT_STAGES = ["Reading rows", "Removing duplicates", "Writing Parquet", "Finishing"];
 
-export function LiveDirectoryJob({ id, title, initial, stages = IMPORT_STAGES }: { id: string; title: string; initial: Record<string, unknown>; stages?: string[] }) {
+export function LiveDirectoryJob({
+  id,
+  title,
+  initial,
+  stages = IMPORT_STAGES,
+  onEnd,
+}: {
+  id: string;
+  title: string;
+  initial: Record<string, unknown>;
+  stages?: string[];
+  /** Called once when the job ends (its last row; null when it dropped out of the list). */
+  onEnd?: (row: LiveRow | null) => void;
+}) {
   const router = useRouter();
   const [row, setRow] = useState<LiveRow | null>(null);
   const ended = useRef(false);
+  const endRef = useRef(onEnd);
+  useEffect(() => {
+    endRef.current = onEnd;
+  });
   useEffect(
     () =>
       subscribe((rows) => {
@@ -50,12 +67,13 @@ export function LiveDirectoryJob({ id, title, initial, stages = IMPORT_STAGES }:
         if (r) setRow(r);
         if ((!r || r.status === "done" || r.status === "failed") && !ended.current) {
           ended.current = true;
+          endRef.current?.(r ?? null);
           router.refresh();
         }
       }),
-    [id, router],
+    [id, router, onEnd],
   );
-  const progress = (row?.progress ?? initial) as JobProgressInfo;
+  const progress = (row?.progress ?? initial) as JobProgressInfo & { paused?: string | null; slow?: string | null };
   const status = row?.status ?? "running";
   if (status === "done" || status === "failed") return null;
   return (
@@ -66,6 +84,8 @@ export function LiveDirectoryJob({ id, title, initial, stages = IMPORT_STAGES }:
         stages={stages}
         job={{ state: "waiting", status, retrying: false, progress: progress.stage ? progress : null, startedAt: row?.started_at ? Date.parse(row.started_at) : undefined }}
       />
+      {/* Why it waits, or what is slow (the AI clean-up says so). */}
+      {progress.paused ? <p className="mt-1 text-meta text-amber">Paused: {progress.paused}</p> : progress.slow ? <p className="mt-1 text-meta text-fg-2">{progress.slow}</p> : null}
     </div>
   );
 }

@@ -898,6 +898,7 @@ dependencies = [
  "libc",
  "llama-cpp-2",
  "mdns-sd",
+ "memmap2",
  "objc2",
  "objc2-foundation",
  "objc2-web-kit",

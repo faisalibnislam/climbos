@@ -29,6 +29,7 @@ import {
   SIZE_UNITS,
   titleRuleSql,
 } from "@climbos/leads/clean";
+import { VALUE_KEY_MACROS } from "@climbos/leads/directory-clean";
 import { lit } from "./duck";
 
 // The values the Leads › Directory filters use (apps/web/src/lib/directory-search.ts SENIORITIES and DEPARTMENTS).
@@ -42,6 +43,7 @@ const unitMult = (u: string) => `case ${u} ${Object.entries(SIZE_UNITS).map(([k,
 const industryRows = [...INDUSTRY_KEYS].map(([k, v]) => `(${q(k)}, ${q(v)})`).join(", ");
 
 export const TAXONOMY_MACROS = `
+${VALUE_KEY_MACROS}
 create or replace macro seniority_of(t) as ${titleRuleSql(SENIORITY_RULES, "t", "staff")};
 create or replace macro department_of(t) as ${titleRuleSql(DEPARTMENT_RULES, "t", "other")};
 

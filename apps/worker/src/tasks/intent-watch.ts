@@ -223,6 +223,14 @@ export type IntentWatchDeps = {
   sleep?: (ms: number) => Promise<void>;
   /** Gaps between requests per detector (tests set 0). */
   gaps?: Partial<Record<IntentDetector, number>>;
+  /** Manual runs: the chosen companies instead of the week's due ones (intent_check_targets), per detector. */
+  targets?: (detector: IntentDetector) => Promise<IntentTarget[]>;
+  /** Manual runs: told after each company's check (signals added, or why it was skipped or failed). */
+  onChecked?: (detector: IntentDetector, t: IntentTarget, r: { signals: number; skipped?: "not_applicable"; error?: string }) => void;
+  /** False: news through GDELT only (paid web searches not included). Default true. */
+  paidSearch?: boolean;
+  /** Only these detectors (manual runs). */
+  detectors?: readonly IntentDetector[];
 };
 
 const GAPS: Record<IntentDetector, number> = {
@@ -341,7 +349,7 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
     };
     // News through the search service while the workspace has searches left this month; GDELT (free) after that.
     const newsFor = async (ws: string): Promise<{ search: NewsSearch; source: NewsSource } | null> => {
-      if (!searchOn) return null;
+      if (!searchOn || deps.paidSearch === false) return null;
       return (await deps.db.asService((q) => searchesLeft(q, ws))) > 0 ? serviceOf(ws).newsSearch() : null;
     };
     const gaps: Record<IntentDetector, number> = { ...GAPS, news: searchOn ? NEWS_SEARCH_GAP_MS : GDELT_GAP_MS, ...deps.gaps };
@@ -488,7 +496,7 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
           }
         : null);
     const totals: Record<string, { companies: number; signals: number; failed: number }> = {};
-    const detectors = DETECTORS.filter((d) => !only || only.includes(d));
+    const detectors = DETECTORS.filter((d) => (!only || only.includes(d)) && (!deps.detectors || deps.detectors.includes(d)));
     for (const [di, detector] of detectors.entries()) {
       const fn = run[detector];
       if (!fn) {
@@ -498,7 +506,7 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
       }
       ctx.report?.({ stage: `Finding companies due a ${DETECTOR_LABEL[detector]} check`, percent: (di / detectors.length) * 100 });
       if (stopping(ctx) || now() > deadline) break;
-      const targets = await deps.db.asService(async (q) =>
+      const targets = deps.targets ? await deps.targets(detector) : await deps.db.asService(async (q) =>
         (
           await q.query<IntentTarget>("select * from public.intent_watch_targets($1, $2, $3, $4::interval)", [
             detector,
@@ -508,7 +516,7 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
           ])
         ).rows,
       );
-      if (detector === "news" && searchOn && !deps.detect?.news) {
+      if (detector === "news" && searchOn && deps.paidSearch !== false && !deps.detect?.news) {
         // DataForSEO answers news from its Standard queue for a fraction of a live search: queue the
         // week's searches per workspace, wait for them, then each check below reads the cache.
         const byWs = new Map<string, string[]>();
@@ -537,19 +545,22 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
         const where = { workspaceId: t.workspace_id, companyId: t.company_id };
         if (!applies(detector, t)) {
           await deps.db.asService((q) => markChecked(q, where, detector, t.state));
+          deps.onChecked?.(detector, t, { signals: 0, skipped: "not_applicable" });
           continue;
         }
         tally.companies += 1;
         try {
           const intent = await intentOf(t.workspace_id);
           const r = await fn(t, { pace });
+          let added = 0;
           await deps.db.asService(async (q) => {
             if (r.figures) {
               // Saved first, so growth and decline compare every stored period (a UK filing read weeks apart included).
               if (r.figures.length) await saveFinancials(q, t.workspace_id, t.company_id, r.figures);
               r.signals.push(...financialSignals(await storedFinancials(q, t.workspace_id, t.company_id), { now: now() }));
             }
-            tally.signals += (await insertSignals(q, { workspaceId: t.workspace_id, companyId: t.company_id }, r.signals, intent.off)).length;
+            added = (await insertSignals(q, { workspaceId: t.workspace_id, companyId: t.company_id }, r.signals, intent.off)).length;
+            tally.signals += added;
             if (r.dnsTools) {
               await saveDnsTech(q, t.workspace_id, t.company_id, r.dnsTools);
               await recordDnsHistory(q, t.workspace_id, t.company_id, r.dnsTools, { records: r.dnsRecords ?? 1 });
@@ -558,10 +569,12 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
             // A source's state replaces the last one whole (old feeds, names and pages aren't merged back in).
             await markChecked(q, where, detector, REPLACE_STATE.has(detector) ? (r.state ?? t.state) : { ...t.state, ...(r.state ?? {}) });
           });
+          deps.onChecked?.(detector, t, { signals: added });
           failedInARow = 0;
         } catch (e) {
           tally.failed += 1;
           const message = e instanceof Error ? e.message : "failed";
+          deps.onChecked?.(detector, t, { signals: 0, error: message });
           if (PER_COMPANY_BACKOFF.has(detector) && !/refused|slow down|limit reached/i.test(message)) {
             // Slow or failing for this company: back it off on its own and carry on with the next one.
             const failures = (typeof t.state.failures === "number" ? t.state.failures : 0) + 1;

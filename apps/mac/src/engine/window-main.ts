@@ -13,6 +13,10 @@ import { loadReacherConfig } from "../../../worker/src/platform-keys";
 import { searchFor } from "../../../worker/src/search";
 import { buildWorker } from "../../../worker/src/setup";
 import { topicsRpc } from "./topics-rpc";
+import { MODELS } from "@climbos/leads/models";
+import { searchRpc } from "./search/rpc";
+import { ValueIndexer, ValueVectors } from "./search/values";
+import { directoryTitles } from "./search/directory-titles";
 import { reacherVerify } from "@climbos/leads";
 import { openLocalData, type LocalData } from "./data";
 import { openLocalDirectory, type LocalDirectory } from "./directory";
@@ -111,6 +115,18 @@ let localCompute: ReturnType<typeof startLocalCompute> | null = null;
 let started = false;
 /** The local AI models for enrichment (stage 2b), once the window's database is reachable. */
 let localModels: LocalModelsService | null = null;
+const MODEL_KIND: Record<string, string> = Object.fromEntries(MODELS.map((m) => [m.name, m.kind]));
+/** Smart search's value vectors (search/values.ts), filled in the background, as main.ts does. */
+let valueIndexer: ValueIndexer | null = null;
+
+/** Why the Directory's AI clean-up waits before its next model batch (as main.ts): the models' own rules, then input in the last 5 s. */
+async function aiCleanPausedBecause(): Promise<string | null> {
+  const why = (await localModels?.pausedBecause().catch(() => null)) ?? null;
+  if (why) return why;
+  const live = await localCompute?.compute.live().catch(() => null);
+  const idle = live?.reading.hidIdleMs;
+  return typeof idle === "number" && idle < 5000 ? "You're using the Mac: model work waits until it's quiet for a few seconds." : null;
+}
 let stopAlerts: (() => void) | null = null;
 const jobAborts = new Map<string, AbortController>();
 
@@ -440,6 +456,19 @@ async function start(): Promise<void> {
       },
       searchService: async () => searchFor(workerDatabase(), { ...process.env, ...appEnv(keys) })(null),
     },
+    // The AI clean-up after imports (directory/ai-clean/), as main.ts: local models through the shell, waiting while
+    // the Mac is in use, on battery below 20% or short of memory.
+    aiClean: {
+      models: async () => (localModels && shell.available ? localModels.cleanModels() : null),
+      throttle: { pausedBecause: () => aiCleanPausedBecause() },
+      shareTitleVectors: (titles, vectors) => (shell.available ? new ValueVectors({ shell, dataDir: DATA_DIR, embed: async () => null }).addEmbedded("title", titles, vectors) : Promise.resolve(0)),
+      modelsInstalled: async () => {
+        const v = await localModels?.view().catch(() => null);
+        if (!v) return null;
+        const has = (kind: string) => v.models.some((m) => m.installed && m.forThisMac && MODEL_KIND[m.name] === kind);
+        return { embed: has("embed"), entities: has("entities"), llm: has("llm") };
+      },
+    },
   }));
   data = await startupStep("opening_data_admin", 2 * MINUTE, () => openLocalData({
     pg: pg!,
@@ -464,7 +493,38 @@ async function start(): Promise<void> {
     const d = directory;
     void runDirectoryCheck(d, pg, process.env.CLIMBOS_DIRECTORY_CHECK, DATA_DIR).catch((e: unknown) => process.stderr.write(`[directory] check failed: ${String(e)}\n`));
   }
-  const overrides = new Map([...directory.rpc, ...data.rpc, ...topicsRpc(pg!)]);
+  // Smart search (docs/intelligence-reference.md "Search"), as main.ts: meaning and Qwen for the search boxes and ⌘K.
+  const models = localModels;
+  const values = new ValueVectors({ shell, dataDir: DATA_DIR, embed: (t) => models.embedForSearch(t) });
+  const smartSearch = searchRpc({
+    pg: pg!,
+    values: shell.available ? values : null,
+    embed: shell.available ? (t) => models.embedForSearch(t) : null,
+    generate: shell.available ? (p, s, o) => models.generateForSearch(p, s, o) : null,
+    directorySearch: directory.rpc.get("climbos_directory_search"),
+    log: (m) => process.stderr.write(`[search] ${m}\n`),
+  });
+  if (shell.available) {
+    const background = new ValueVectors({ shell, dataDir: DATA_DIR, embed: (t) => models.embedValues(t) });
+    const titles = directoryTitles(directory, DATA_DIR);
+    valueIndexer = new ValueIndexer(
+      background,
+      {
+        ...titles,
+        small: async () => {
+          const q = async (sql: string) => (await pg!.db.query<{ v: string }>(sql)).rows.map((r) => r.v);
+          return {
+            title: await q("select distinct role as v from public.contacts where role is not null and length(role) between 2 and 120 limit 200000"),
+            signal: await q("select distinct title as v from public.company_signals limit 200000"),
+            tender: await q("select distinct title as v from public.tenders limit 200000"),
+          };
+        },
+      },
+      { canRun: async () => !(await models.pausedBecause()) && (await models.switches()).search && (await models.models()).has.embed, log: (m) => process.stderr.write(`[search] ${m}\n`) },
+    );
+    valueIndexer.start();
+  }
+  const overrides = new Map([...directory.rpc, ...data.rpc, ...topicsRpc(pg!), ...smartSearch]);
   schemaCache.current = await loadSchema(pg.db);
 
   // What the interface asks this engine, with or without a local server.
@@ -576,6 +636,7 @@ async function shutdown(code: number): Promise<void> {
   shell.close();
   for (const a of jobAborts.values()) a.abort();
   closeWorker?.();
+  valueIndexer?.stop();
   localCompute?.stop();
   data?.close();
   await directory?.close().catch(() => {});
