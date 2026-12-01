@@ -1,0 +1,4012 @@
+{
+  "at": "2026-12-01T06:23:25.520Z",
+  "companies": 101,
+  "people": 1781,
+  "titled": 1309,
+  "headlines": 136,
+  "rows": [
+    {
+      "step": "People",
+      "metric": "precision %",
+      "rules": "86.9",
+      "8gb": "87.8"
+    },
+    {
+      "step": "People",
+      "metric": "recall %",
+      "rules": "38",
+      "8gb": "46.7"
+    },
+    {
+      "step": "People",
+      "metric": "found per company",
+      "rules": "7.702970297029703",
+      "8gb": "9.4"
+    },
+    {
+      "step": "People",
+      "metric": "ms per company",
+      "rules": "17",
+      "8gb": "583 (GLiNER 81 pages, Qwen 0; +170/0)"
+    },
+    {
+      "step": "Titles",
+      "metric": "seniority accuracy %",
+      "rules": "73.3",
+      "8gb": "75.9"
+    },
+    {
+      "step": "Titles",
+      "metric": "department accuracy %",
+      "rules": "47.6",
+      "8gb": "64.4"
+    },
+    {
+      "step": "Titles",
+      "metric": "both right %",
+      "rules": "39",
+      "8gb": "49 (550 by e5)"
+    },
+    {
+      "step": "Industry",
+      "metric": "top-1 exact %",
+      "rules": "30.7",
+      "8gb": "32.7"
+    },
+    {
+      "step": "Industry",
+      "metric": "top-1 fair %",
+      "rules": "38.6",
+      "8gb": "41.6"
+    },
+    {
+      "step": "Industry",
+      "metric": "top-3 has it %",
+      "rules": "n/a",
+      "8gb": "65.3"
+    },
+    {
+      "step": "Industry",
+      "metric": "rules, else model: exact %",
+      "rules": "30.7",
+      "8gb": "40.6"
+    },
+    {
+      "step": "Industry",
+      "metric": "rules, else model: fair %",
+      "rules": "38.6",
+      "8gb": "51.5"
+    },
+    {
+      "step": "Signals",
+      "metric": "precision %",
+      "rules": "68.6",
+      "8gb": "80"
+    },
+    {
+      "step": "Signals",
+      "metric": "false alarms",
+      "rules": "6",
+      "8gb": "0"
+    },
+    {
+      "step": "Signals",
+      "metric": "recall %",
+      "rules": "43.6",
+      "8gb": "14.5"
+    },
+    {
+      "step": "Signals",
+      "metric": "rules, else model: precision %",
+      "rules": "68.6",
+      "8gb": "71.8"
+    },
+    {
+      "step": "Signals",
+      "metric": "rules, else model: false alarms",
+      "rules": "6",
+      "8gb": "6"
+    },
+    {
+      "step": "Signals",
+      "metric": "rules, else model: recall %",
+      "rules": "43.6",
+      "8gb": "50.9"
+    },
+    {
+      "step": "Duplicates",
+      "metric": "variants found % / false pairs",
+      "rules": "n/a",
+      "8gb": "99 / 0"
+    },
+    {
+      "step": "Summaries",
+      "metric": "ms per company",
+      "rules": "n/a",
+      "8gb": "no language model"
+    },
+    {
+      "step": "Memory",
+      "metric": "peak MB",
+      "rules": "n/a",
+      "8gb": "1113"
+    }
+  ],
+  "examples": {
+    "people:8gb:ayalaland-com": [
+      {
+        "name": "Rufino Hermann S. Gutierrez",
+        "role": null,
+        "foundOn": "https://ayalaland.com/about-us/management-team",
+        "source": "gliner",
+        "confidence": 0.59
+      },
+      {
+        "name": "Hansgeorg G. Lopez-Vito",
+        "role": null,
+        "foundOn": "https://ayalaland.com/about-us/management-team",
+        "source": "gliner",
+        "confidence": 0.7
+      },
+      {
+        "name": "Christopher B. Maglanoc",
+        "role": null,
+        "foundOn": "https://ayalaland.com/about-us/management-team",
+        "source": "gliner",
+        "confidence": 0.77
+      },
+      {
+        "name": "Enrique B. Manuel",
+        "role": null,
+        "foundOn": "https://ayalaland.com/about-us/management-team",
+        "source": "gliner",
+        "confidence": 0.67
+      },
+      {
+        "name": "Jeremy U. Sy",
+        "role": null,
+        "foundOn": "https://ayalaland.com/about-us/management-team",
+        "source": "gliner",
+        "confidence": 0.63
+      },
+      {
+        "name": "Jose Ramon E. Katipunan",
+        "role": null,
+        "foundOn": "https://ayalaland.com/about-us/management-team",
+        "source": "gliner",
+        "confidence": 0.77
+      }
+    ],
+    "people:8gb:brandnew-ie": [
+      {
+        "name": "Alannah Monks",
+        "role": "Oriana B.",
+        "foundOn": "https://www.brandnew.ie/about",
+        "source": "gliner",
+        "confidence": 0.85
+      }
+    ],
+    "people:8gb:clay-com": [
+      {
+        "name": "Alexander Demoulin",
+        "role": "SDR",
+        "foundOn": "https://www.clay.com/about",
+        "source": "gliner",
+        "confidence": 0.87
+      }
+    ],
+    "people:8gb:cohere-com": [
+      {
+        "name": "Geoffrey Hinton",
+        "role": "University Professor Emeritus",
+        "foundOn": "https://cohere.com/about",
+        "source": "gliner",
+        "confidence": 0.94
+      }
+    ],
+    "people:8gb:cvshealth-com": [
+      {
+        "name": "Katerina Guerraz",
+        "role": null,
+        "foundOn": "https://www.cvshealth.com/about/leadership.html",
+        "source": "gliner",
+        "confidence": 0.88
+      },
+      {
+        "name": "Tilak Mandadi",
+        "role": null,
+        "foundOn": "https://www.cvshealth.com/about/leadership.html",
+        "source": "gliner",
+        "confidence": 0.94
+      }
+    ],
+    "people:8gb:danskebank-com": [
+      {
+        "name": "Anne Buchardt",
+        "role": null,
+        "foundOn": "https://danskebank.com/about-us/management",
+        "source": "gliner",
+        "confidence": 0.86
+      },
+      {
+        "name": "Atilla Olesen",
+        "role": null,
+        "foundOn": "https://danskebank.com/about-us/management",
+        "source": "gliner",
+        "confidence": 0.85
+      },
+      {
+        "name": "Carolina Crevatin Martin",
+        "role": null,
+        "foundOn": "https://danskebank.com/about-us/management",
+        "source": "gliner",
+        "confidence": 0.79
+      },
+      {
+        "name": "Christin Tuxen",
+        "role": null,
+        "foundOn": "https://danskebank.com/about-us/management",
+        "source": "gliner",
+        "confidence": 0.8
+      },
+      {
+        "name": "Claus Harder",
+        "role": null,
+        "foundOn": "https://danskebank.com/about-us/management",
+        "source": "gliner",
+        "confidence": 0.8
+      },
+      {
+        "name": "Jakob Bøss",
+        "role": null,
+        "foundOn": "https://danskebank.com/about-us/management",
+        "source": "gliner",
+        "confidence": 0.8
+      }
+    ],
+    "people:8gb:ddlstudio-net": [
+      {
+        "name": "Mara Linda Degiovanni",
+        "role": null,
+        "foundOn": "https://www.ddlstudio.net/team-ddl/",
+        "source": "gliner",
+        "confidence": 0.77
+      },
+      {
+        "name": "Irene Longhin",
+        "role": null,
+        "foundOn": "https://www.ddlstudio.net/team-ddl/",
+        "source": "gliner",
+        "confidence": 0.69
+      },
+      {
+        "name": "Sabrina Barozzi",
+        "role": null,
+        "foundOn": "https://www.ddlstudio.net/team-ddl/",
+        "source": "gliner",
+        "confidence": 0.68
+      },
+      {
+        "name": "Cristiana Freguglia",
+        "role": null,
+        "foundOn": "https://www.ddlstudio.net/team-ddl/",
+        "source": "gliner",
+        "confidence": 0.76
+      },
+      {
+        "name": "Martina Pirino",
+        "role": null,
+        "foundOn": "https://www.ddlstudio.net/team-ddl/",
+        "source": "gliner",
+        "confidence": 0.69
+      },
+      {
+        "name": "Federica Mascia",
+        "role": null,
+        "foundOn": "https://www.ddlstudio.net/team-ddl/",
+        "source": "gliner",
+        "confidence": 0.75
+      }
+    ],
+    "people:8gb:deere-com": [
+      {
+        "name": "Deanna M. Kovar",
+        "role": null,
+        "foundOn": "https://www.deere.com/en-us/our-company/explore-john-deere/leadership",
+        "source": "gliner",
+        "confidence": 0.83
+      },
+      {
+        "name": "Julie Boland",
+        "role": null,
+        "foundOn": "https://www.deere.com/en-us/our-company/explore-john-deere/leadership",
+        "source": "gliner",
+        "confidence": 0.57
+      },
+      {
+        "name": "Dmitri Stockton",
+        "role": null,
+        "foundOn": "https://www.deere.com/en-us/our-company/explore-john-deere/leadership",
+        "source": "gliner",
+        "confidence": 0.66
+      },
+      {
+        "name": "William Butterworth",
+        "role": null,
+        "foundOn": "https://www.deere.com/en-us/our-company/explore-john-deere/leadership",
+        "source": "gliner",
+        "confidence": 0.57
+      }
+    ],
+    "people:8gb:entelect-com": [
+      {
+        "name": "Shashi Hansjee",
+        "role": null,
+        "foundOn": "https://entelect.com/about-us/our-leadership",
+        "source": "gliner",
+        "confidence": 0.8
+      },
+      {
+        "name": "Timothy Kroon",
+        "role": "Chief Operating Officer",
+        "foundOn": "https://entelect.com/about-us/our-leadership",
+        "source": "gliner",
+        "confidence": 0.51
+      },
+      {
+        "name": "Matthew Butler",
+        "role": "Chief Technology Officer",
+        "foundOn": "https://entelect.com/about-us/our-leadership",
+        "source": "gliner",
+        "confidence": 0.66
+      },
+      {
+        "name": "Daniel Manyemwe",
+        "role": null,
+        "foundOn": "https://entelect.com/about-us/our-leadership",
+        "source": "gliner",
+        "confidence": 0.76
+      },
+      {
+        "name": "Yatish Parshotam",
+        "role": null,
+        "foundOn": "https://entelect.com/about-us/our-leadership",
+        "source": "gliner",
+        "confidence": 0.57
+      },
+      {
+        "name": "Tomislav Ravić",
+        "role": null,
+        "foundOn": "https://entelect.com/about-us/our-leadership",
+        "source": "gliner",
+        "confidence": 0.83
+      }
+    ],
+    "people:8gb:fabasoft-com": [
+      {
+        "name": "Matthias Wodniok",
+        "role": null,
+        "foundOn": "https://www.fabasoft.com/en/about-us/managing-and-supervisory-board",
+        "source": "gliner",
+        "confidence": 0.54
+      },
+      {
+        "name": "Friedrich Roithmayr",
+        "role": null,
+        "foundOn": "https://www.fabasoft.com/en/about-us/managing-and-supervisory-board",
+        "source": "gliner",
+        "confidence": 0.56
+      },
+      {
+        "name": "Ingrid Schaumüller-Bichl",
+        "role": null,
+        "foundOn": "https://www.fabasoft.com/en/about-us/managing-and-supervisory-board",
+        "source": "gliner",
+        "confidence": 0.63
+      },
+      {
+        "name": "Andreas Altmann",
+        "role": null,
+        "foundOn": "https://www.fabasoft.com/en/about-us/managing-and-supervisory-board",
+        "source": "gliner",
+        "confidence": 0.5
+      },
+      {
+        "name": "Michaela Schwinghammer-Hausleithner",
+        "role": null,
+        "foundOn": "https://www.fabasoft.com/en/about-us/managing-and-supervisory-board",
+        "source": "gliner",
+        "confidence": 0.51
+      }
+    ],
+    "people:8gb:footballbeyondborders-org": [
+      {
+        "name": "Andi Hickman",
+        "role": null,
+        "foundOn": "https://www.footballbeyondborders.org/who-we-are",
+        "source": "gliner",
+        "confidence": 0.79
+      }
+    ],
+    "people:8gb:habitat-org": [
+      {
+        "name": "Christiana Smith Shi",
+        "role": null,
+        "foundOn": "https://www.habitat.org/about/habitat-for-humanity-leadership",
+        "source": "gliner",
+        "confidence": 0.73
+      },
+      {
+        "name": "Mary Mack",
+        "role": null,
+        "foundOn": "https://www.habitat.org/about/habitat-for-humanity-leadership",
+        "source": "gliner",
+        "confidence": 0.81
+      },
+      {
+        "name": "Olivia Wong",
+        "role": null,
+        "foundOn": "https://www.habitat.org/about/habitat-for-humanity-leadership",
+        "source": "gliner",
+        "confidence": 0.74
+      },
+      {
+        "name": "Dr. Belinda Bennet",
+        "role": null,
+        "foundOn": "https://www.habitat.org/about/habitat-for-humanity-leadership",
+        "source": "gliner",
+        "confidence": 0.56
+      },
+      {
+        "name": "Kristiane Graham",
+        "role": null,
+        "foundOn": "https://www.habitat.org/about/habitat-for-humanity-leadership",
+        "source": "gliner",
+        "confidence": 0.86
+      },
+      {
+        "name": "Kenneth Mac Quene",
+        "role": null,
+        "foundOn": "https://www.habitat.org/about/habitat-for-humanity-leadership",
+        "source": "gliner",
+        "confidence": 0.84
+      }
+    ],
+    "people:8gb:haysmac-com": [
+      {
+        "name": "Steve Wardell",
+        "role": "Independent Non-Executive Director",
+        "foundOn": "https://haysmac.com/management-leadership/",
+        "source": "gliner",
+        "confidence": 0.92
+      }
+    ],
+    "people:8gb:imperial-ac-uk": [
+      {
+        "name": "Hugh Brady",
+        "role": null,
+        "foundOn": "https://www.imperial.ac.uk/about/leadership-and-strategy/",
+        "source": "gliner",
+        "confidence": 0.71
+      }
+    ],
+    "people:8gb:inngest-com": [
+      {
+        "name": "Riley Wilburn",
+        "role": "Systems Engineer",
+        "foundOn": "https://www.inngest.com/about",
+        "source": "gliner",
+        "confidence": 0.71
+      }
+    ],
+    "people:8gb:kvalifik-dk": [
+      {
+        "name": "Rebecca Busk",
+        "role": "CEO & Partner",
+        "foundOn": "https://www.kvalifik.dk/about-us",
+        "source": "gliner",
+        "confidence": 0.9
+      },
+      {
+        "name": "Jakob Faucon Gautier",
+        "role": "Client Growth Lead",
+        "foundOn": "https://www.kvalifik.dk/about-us",
+        "source": "gliner",
+        "confidence": 0.9
+      },
+      {
+        "name": "Magnus Friislund",
+        "role": "Digital Project Manager",
+        "foundOn": "https://www.kvalifik.dk/about-us",
+        "source": "gliner",
+        "confidence": 0.87
+      },
+      {
+        "name": "Patrick Aurbo",
+        "role": "Creative Solutions Architect",
+        "foundOn": "https://www.kvalifik.dk/about-us",
+        "source": "gliner",
+        "confidence": 0.82
+      }
+    ],
+    "people:8gb:lawrencestephens-com": [
+      {
+        "name": "Steven Bernstein",
+        "role": "Chief Executive Officer",
+        "foundOn": "https://lawrencestephens.com/about/",
+        "source": "gliner",
+        "confidence": 0.96
+      },
+      {
+        "name": "Danny Schwarz",
+        "role": "Chief Executive Officer",
+        "foundOn": "https://lawrencestephens.com/about/",
+        "source": "gliner",
+        "confidence": 0.94
+      }
+    ],
+    "people:8gb:lemonpie-de": [
+      {
+        "name": "Johannes Molderings",
+        "role": null,
+        "foundOn": "https://www.lemonpie.de/unternehmen/team",
+        "source": "gliner",
+        "confidence": 0.94
+      },
+      {
+        "name": "Stephanie Forstner",
+        "role": null,
+        "foundOn": "https://www.lemonpie.de/unternehmen/team",
+        "source": "gliner",
+        "confidence": 0.93
+      },
+      {
+        "name": "Franziska Klose",
+        "role": null,
+        "foundOn": "https://www.lemonpie.de/unternehmen/team",
+        "source": "gliner",
+        "confidence": 0.96
+      },
+      {
+        "name": "Larissa Mahlelis",
+        "role": null,
+        "foundOn": "https://www.lemonpie.de/unternehmen/team",
+        "source": "gliner",
+        "confidence": 0.86
+      },
+      {
+        "name": "Sina Weber",
+        "role": null,
+        "foundOn": "https://www.lemonpie.de/unternehmen/team",
+        "source": "gliner",
+        "confidence": 0.92
+      },
+      {
+        "name": "Lars Steinwender",
+        "role": null,
+        "foundOn": "https://www.lemonpie.de/unternehmen/team",
+        "source": "gliner",
+        "confidence": 0.71
+      }
+    ],
+    "people:8gb:lexcase-com": [
+      {
+        "name": "Bernard de Froment",
+        "role": null,
+        "foundOn": "https://lexcase.com/equipe/",
+        "source": "gliner",
+        "confidence": 0.63
+      }
+    ],
+    "people:8gb:midloervet-com": [
+      {
+        "name": "Dr. Cody Daniels",
+        "role": null,
+        "foundOn": "https://midloervet.com/meet-the-team/",
+        "source": "gliner",
+        "confidence": 0.95
+      },
+      {
+        "name": "Dr. Christina Jung",
+        "role": null,
+        "foundOn": "https://midloervet.com/meet-the-team/",
+        "source": "gliner",
+        "confidence": 0.72
+      },
+      {
+        "name": "Dr. Leah Fancher",
+        "role": "DVM",
+        "foundOn": "https://midloervet.com/meet-the-team/",
+        "source": "gliner",
+        "confidence": 0.81
+      },
+      {
+        "name": "Dr. Emily Martin",
+        "role": null,
+        "foundOn": "https://midloervet.com/meet-the-team/",
+        "source": "gliner",
+        "confidence": 0.84
+      },
+      {
+        "name": "Dr. Angelica Marquez",
+        "role": null,
+        "foundOn": "https://midloervet.com/meet-the-team/",
+        "source": "gliner",
+        "confidence": 0.62
+      },
+      {
+        "name": "Dr. Krista Johns",
+        "role": null,
+        "foundOn": "https://midloervet.com/meet-the-team/",
+        "source": "gliner",
+        "confidence": 0.74
+      }
+    ],
+    "people:8gb:mux-com": [
+      {
+        "name": "Salman Kothari",
+        "role": null,
+        "foundOn": "https://www.mux.com/team",
+        "source": "gliner",
+        "confidence": 0.54
+      },
+      {
+        "name": "Midnight Wilkinson",
+        "role": null,
+        "foundOn": "https://www.mux.com/team",
+        "source": "gliner",
+        "confidence": 0.73
+      },
+      {
+        "name": "Jordan Yee",
+        "role": null,
+        "foundOn": "https://www.mux.com/team",
+        "source": "gliner",
+        "confidence": 0.61
+      }
+    ],
+    "people:8gb:mybeevet-com": [
+      {
+        "name": "Dr. Jacquelyn Chow",
+        "role": null,
+        "foundOn": "https://www.mybeevet.com/staff/veterinarians.html",
+        "source": "gliner",
+        "confidence": 0.75
+      },
+      {
+        "name": "Dr. Christina Forras",
+        "role": null,
+        "foundOn": "https://www.mybeevet.com/staff/veterinarians.html",
+        "source": "gliner",
+        "confidence": 0.52
+      },
+      {
+        "name": "Dr. Alaina Baumgart",
+        "role": null,
+        "foundOn": "https://www.mybeevet.com/staff/veterinarians.html",
+        "source": "gliner",
+        "confidence": 0.86
+      },
+      {
+        "name": "Mary Page",
+        "role": null,
+        "foundOn": "https://www.mybeevet.com/staff/ourstaff.html",
+        "source": "gliner",
+        "confidence": 0.91
+      }
+    ],
+    "people:8gb:outsystems-com": [
+      {
+        "name": "Fay Sien",
+        "role": "Chief Financial Officer",
+        "foundOn": "https://www.outsystems.com/company",
+        "source": "gliner",
+        "confidence": 0.8
+      }
+    ],
+    "people:8gb:pfizer-com": [
+      {
+        "name": "Susan Desmond-Hellmann",
+        "role": null,
+        "foundOn": "https://www.pfizer.com/about/leadership",
+        "source": "gliner",
+        "confidence": 0.52
+      },
+      {
+        "name": "Scott Gottlieb",
+        "role": null,
+        "foundOn": "https://www.pfizer.com/about/leadership",
+        "source": "gliner",
+        "confidence": 0.55
+      },
+      {
+        "name": "Dan R. Littman",
+        "role": null,
+        "foundOn": "https://www.pfizer.com/about/leadership",
+        "source": "gliner",
+        "confidence": 0.5
+      },
+      {
+        "name": "Suzanne Nora Johnson",
+        "role": null,
+        "foundOn": "https://www.pfizer.com/about/leadership",
+        "source": "gliner",
+        "confidence": 0.6
+      },
+      {
+        "name": "James Quincey",
+        "role": null,
+        "foundOn": "https://www.pfizer.com/about/leadership",
+        "source": "gliner",
+        "confidence": 0.71
+      },
+      {
+        "name": "Cyrus Taraporevala",
+        "role": null,
+        "foundOn": "https://www.pfizer.com/about/leadership",
+        "source": "gliner",
+        "confidence": 0.72
+      }
+    ],
+    "people:8gb:pitch-com": [
+      {
+        "name": "Adam Renklint",
+        "role": "CEO & Co-Founder",
+        "foundOn": "https://pitch.com/about",
+        "source": "gliner",
+        "confidence": 0.94
+      }
+    ],
+    "people:8gb:qcl-org-uk": [
+      {
+        "name": "Mrs Alexandra Gregory",
+        "role": null,
+        "foundOn": "https://www.qcl.org.uk/about/leadership-governance",
+        "source": "gliner",
+        "confidence": 0.63
+      },
+      {
+        "name": "Mrs Kate Clark",
+        "role": null,
+        "foundOn": "https://www.qcl.org.uk/about/leadership-governance",
+        "source": "gliner",
+        "confidence": 0.6
+      },
+      {
+        "name": "Mrs Alexandra Horner",
+        "role": "MA",
+        "foundOn": "https://www.qcl.org.uk/about/leadership-governance",
+        "source": "gliner",
+        "confidence": 0.7
+      },
+      {
+        "name": "Mr David Imrie",
+        "role": "BA",
+        "foundOn": "https://www.qcl.org.uk/about/leadership-governance",
+        "source": "gliner",
+        "confidence": 0.65
+      },
+      {
+        "name": "Mr Henry Leon",
+        "role": "BSc",
+        "foundOn": "https://www.qcl.org.uk/about/leadership-governance",
+        "source": "gliner",
+        "confidence": 0.68
+      },
+      {
+        "name": "Mrs Vina Patel",
+        "role": "Council Member",
+        "foundOn": "https://www.qcl.org.uk/about/leadership-governance",
+        "source": "gliner",
+        "confidence": 0.72
+      }
+    ],
+    "people:8gb:railway-com": [
+      {
+        "name": "Sherry Taylor",
+        "role": "Operations Manager",
+        "foundOn": "https://railway.com/about",
+        "source": "gliner",
+        "confidence": 0.54
+      },
+      {
+        "name": "Andrea Funsten",
+        "role": "Managing Partner",
+        "foundOn": "https://railway.com/about",
+        "source": "gliner",
+        "confidence": 0.76
+      }
+    ],
+    "people:8gb:randall-payne-co-uk": [
+      {
+        "name": "Ollie Newbold",
+        "role": null,
+        "foundOn": "https://www.randall-payne.co.uk/people/",
+        "source": "gliner",
+        "confidence": 0.65
+      }
+    ],
+    "people:8gb:ritholtzwealth-com": [
+      {
+        "name": "Kris Venne",
+        "role": null,
+        "foundOn": "https://www.ritholtzwealth.com/team/",
+        "source": "gliner",
+        "confidence": 0.67
+      },
+      {
+        "name": "Michael Batnick",
+        "role": null,
+        "foundOn": "https://www.ritholtzwealth.com/team/",
+        "source": "gliner",
+        "confidence": 0.67
+      },
+      {
+        "name": "William Sweet",
+        "role": null,
+        "foundOn": "https://www.ritholtzwealth.com/team/",
+        "source": "gliner",
+        "confidence": 0.74
+      },
+      {
+        "name": "Taylor Hollis",
+        "role": "CFP®",
+        "foundOn": "https://www.ritholtzwealth.com/team/",
+        "source": "gliner",
+        "confidence": 0.9
+      },
+      {
+        "name": "Jalen Randolph",
+        "role": null,
+        "foundOn": "https://www.ritholtzwealth.com/team/",
+        "source": "gliner",
+        "confidence": 0.72
+      },
+      {
+        "name": "Ben Carlson",
+        "role": "CFA",
+        "foundOn": "https://www.ritholtzwealth.com/team/",
+        "source": "gliner",
+        "confidence": 0.74
+      }
+    ],
+    "people:8gb:runningwaterplumbingidaho-com": [
+      {
+        "name": "ColeBee Ransom",
+        "role": "journeyman plumber",
+        "foundOn": "https://runningwaterplumbingidaho.com/about-running-water-plumbing-llc/",
+        "source": "gliner",
+        "confidence": 0.92
+      }
+    ],
+    "people:8gb:stellwerk-de": [
+      {
+        "name": "Pamela Steinicke",
+        "role": null,
+        "foundOn": "https://www.stellwerk.de/agentur-team.html",
+        "source": "gliner",
+        "confidence": 0.82
+      },
+      {
+        "name": "Joachim Herter",
+        "role": null,
+        "foundOn": "https://www.stellwerk.de/agentur-team.html",
+        "source": "gliner",
+        "confidence": 0.86
+      },
+      {
+        "name": "Vivian Weiss",
+        "role": null,
+        "foundOn": "https://www.stellwerk.de/agentur-team.html",
+        "source": "gliner",
+        "confidence": 0.8
+      }
+    ],
+    "people:8gb:tinybird-co": [
+      {
+        "name": "Aitana Azcona",
+        "role": "Head of Product",
+        "foundOn": "https://www.tinybird.co/about",
+        "source": "gliner",
+        "confidence": 0.92
+      },
+      {
+        "name": "Alejandro del Amo",
+        "role": "Engineering Ops Tech Lead",
+        "foundOn": "https://www.tinybird.co/about",
+        "source": "gliner",
+        "confidence": 0.93
+      },
+      {
+        "name": "Valentín Pérez Cerdá",
+        "role": "Site Reliability Engineer",
+        "foundOn": "https://www.tinybird.co/about",
+        "source": "gliner",
+        "confidence": 0.64
+      }
+    ],
+    "people:8gb:volvogroup-com": [
+      {
+        "name": "Scott Rafkin",
+        "role": null,
+        "foundOn": "https://www.volvogroup.com/en/investors/corporate-governance/ceo-and-group-executive-board.html",
+        "source": "gliner",
+        "confidence": 0.65
+      }
+    ],
+    "people:8gb:worldvision-org": [
+      {
+        "name": "Jemimah Muturi",
+        "role": null,
+        "foundOn": "https://www.worldvision.org/about-us/leadership-team",
+        "source": "gliner",
+        "confidence": 0.81
+      }
+    ]
+  },
+  "added": [
+    {
+      "tier": "8gb",
+      "slug": "ayalaland-com",
+      "name": "Rufino Hermann S. Gutierrez",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.59,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ayalaland-com",
+      "name": "Hansgeorg G. Lopez-Vito",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.7,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ayalaland-com",
+      "name": "Christopher B. Maglanoc",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.77,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ayalaland-com",
+      "name": "Enrique B. Manuel",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.67,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ayalaland-com",
+      "name": "Jeremy U. Sy",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.63,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ayalaland-com",
+      "name": "Jose Ramon E. Katipunan",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.77,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ayalaland-com",
+      "name": "Roann H. Batoon",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.71,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ayalaland-com",
+      "name": "Millette A. Arnedo",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.75,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ayalaland-com",
+      "name": "Maria Franchette M. Acosta",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.77,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ayalaland-com",
+      "name": "Roscoe M. Pineda",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.61,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ayalaland-com",
+      "name": "Dindo R. Fernando",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.68,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ayalaland-com",
+      "name": "Michael F. Magpusao",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.6,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ayalaland-com",
+      "name": "Robert Michael N. Baffrey",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.67,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ayalaland-com",
+      "name": "Chrysilla Carissa P. Bautista",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.72,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ayalaland-com",
+      "name": "Maphilindo S. Tandoc",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.55,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "brandnew-ie",
+      "name": "Alannah Monks",
+      "role": "Oriana B.",
+      "source": "gliner",
+      "confidence": 0.85,
+      "right": false,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "clay-com",
+      "name": "Alexander Demoulin",
+      "role": "SDR",
+      "source": "gliner",
+      "confidence": 0.87,
+      "right": false,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "cohere-com",
+      "name": "Geoffrey Hinton",
+      "role": "University Professor Emeritus",
+      "source": "gliner",
+      "confidence": 0.94,
+      "right": false,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "cvshealth-com",
+      "name": "Katerina Guerraz",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.88,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "cvshealth-com",
+      "name": "Tilak Mandadi",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.94,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "danskebank-com",
+      "name": "Anne Buchardt",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.86,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "danskebank-com",
+      "name": "Atilla Olesen",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.85,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "danskebank-com",
+      "name": "Carolina Crevatin Martin",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.79,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "danskebank-com",
+      "name": "Christin Tuxen",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.8,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "danskebank-com",
+      "name": "Claus Harder",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.8,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "danskebank-com",
+      "name": "Jakob Bøss",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.8,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "danskebank-com",
+      "name": "Lars Alstrup",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.83,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "danskebank-com",
+      "name": "Mark Wraa-Hansen",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.75,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "danskebank-com",
+      "name": "Paul Gregory",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.75,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "danskebank-com",
+      "name": "Rachel Brekhman",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.8,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "danskebank-com",
+      "name": "Lars-Erik Brenøe",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.76,
+      "right": false,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "danskebank-com",
+      "name": "Raija-Leena Hankonen",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.82,
+      "right": false,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ddlstudio-net",
+      "name": "Mara Linda Degiovanni",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.77,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ddlstudio-net",
+      "name": "Irene Longhin",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.69,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ddlstudio-net",
+      "name": "Sabrina Barozzi",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.68,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ddlstudio-net",
+      "name": "Cristiana Freguglia",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.76,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ddlstudio-net",
+      "name": "Martina Pirino",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.69,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ddlstudio-net",
+      "name": "Federica Mascia",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.75,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ddlstudio-net",
+      "name": "Valentina Turchetti",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.75,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ddlstudio-net",
+      "name": "Alessandra de Antonellis",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.73,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ddlstudio-net",
+      "name": "Elisa Fusi",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.74,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ddlstudio-net",
+      "name": "Ilaria Bolognesi",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.76,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ddlstudio-net",
+      "name": "Sofia Alberti",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.78,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ddlstudio-net",
+      "name": "Ilaria Chiodi",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.78,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "deere-com",
+      "name": "Deanna M. Kovar",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.83,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "deere-com",
+      "name": "Julie Boland",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.57,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "deere-com",
+      "name": "Dmitri Stockton",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.66,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "deere-com",
+      "name": "William Butterworth",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.57,
+      "right": false,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "entelect-com",
+      "name": "Shashi Hansjee",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.8,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "entelect-com",
+      "name": "Timothy Kroon",
+      "role": "Chief Operating Officer",
+      "source": "gliner",
+      "confidence": 0.51,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "entelect-com",
+      "name": "Matthew Butler",
+      "role": "Chief Technology Officer",
+      "source": "gliner",
+      "confidence": 0.66,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "entelect-com",
+      "name": "Daniel Manyemwe",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.76,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "entelect-com",
+      "name": "Yatish Parshotam",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.57,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "entelect-com",
+      "name": "Tomislav Ravić",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.83,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "entelect-com",
+      "name": "Sheldon Lyne",
+      "role": "General Manager",
+      "source": "gliner",
+      "confidence": 0.81,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "entelect-com",
+      "name": "Aline de Witt",
+      "role": "General Manager",
+      "source": "gliner",
+      "confidence": 0.57,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "entelect-com",
+      "name": "Ryan Naudé",
+      "role": "General Manager",
+      "source": "gliner",
+      "confidence": 0.5,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "entelect-com",
+      "name": "Karlheinz Schnelle",
+      "role": "General Manager",
+      "source": "gliner",
+      "confidence": 0.7,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "entelect-com",
+      "name": "Jacques du Preez",
+      "role": "General Manager",
+      "source": "gliner",
+      "confidence": 0.58,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "entelect-com",
+      "name": "Adrian Maritz",
+      "role": "Managing Director",
+      "source": "gliner",
+      "confidence": 0.7,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "entelect-com",
+      "name": "Doug Crawford",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.76,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "entelect-com",
+      "name": "Neil Snelling",
+      "role": "Global Sales Director",
+      "source": "gliner",
+      "confidence": 0.69,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "entelect-com",
+      "name": "Raj Mistry",
+      "role": "Account Executive",
+      "source": "gliner",
+      "confidence": 0.56,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "entelect-com",
+      "name": "Marcus Hoof",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.73,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "entelect-com",
+      "name": "Vencel Ravić",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.62,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "entelect-com",
+      "name": "Mordechai Serraf",
+      "role": "Account Executive",
+      "source": "gliner",
+      "confidence": 0.86,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "entelect-com",
+      "name": "Ariel Weber",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.68,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "fabasoft-com",
+      "name": "Matthias Wodniok",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.54,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "fabasoft-com",
+      "name": "Friedrich Roithmayr",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.56,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "fabasoft-com",
+      "name": "Ingrid Schaumüller-Bichl",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.63,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "fabasoft-com",
+      "name": "Andreas Altmann",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.5,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "fabasoft-com",
+      "name": "Michaela Schwinghammer-Hausleithner",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.51,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "footballbeyondborders-org",
+      "name": "Andi Hickman",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.79,
+      "right": false,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "habitat-org",
+      "name": "Christiana Smith Shi",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.73,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "habitat-org",
+      "name": "Mary Mack",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.81,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "habitat-org",
+      "name": "Olivia Wong",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.74,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "habitat-org",
+      "name": "Dr. Belinda Bennet",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.56,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "habitat-org",
+      "name": "Kristiane Graham",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.86,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "habitat-org",
+      "name": "Kenneth Mac Quene",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.84,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "habitat-org",
+      "name": "Gilles Morel",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.89,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "habitat-org",
+      "name": "Rob Portman",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.77,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "habitat-org",
+      "name": "Jonathan Reckford",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.87,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "habitat-org",
+      "name": "Clara Reid",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.91,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "habitat-org",
+      "name": "Adrienne Goolsby",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.54,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "habitat-org",
+      "name": "Jacqueline Innocent",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.89,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "haysmac-com",
+      "name": "Steve Wardell",
+      "role": "Independent Non-Executive Director",
+      "source": "gliner",
+      "confidence": 0.92,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "imperial-ac-uk",
+      "name": "Hugh Brady",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.71,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "inngest-com",
+      "name": "Riley Wilburn",
+      "role": "Systems Engineer",
+      "source": "gliner",
+      "confidence": 0.71,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "kvalifik-dk",
+      "name": "Rebecca Busk",
+      "role": "CEO & Partner",
+      "source": "gliner",
+      "confidence": 0.9,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "kvalifik-dk",
+      "name": "Jakob Faucon Gautier",
+      "role": "Client Growth Lead",
+      "source": "gliner",
+      "confidence": 0.9,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "kvalifik-dk",
+      "name": "Magnus Friislund",
+      "role": "Digital Project Manager",
+      "source": "gliner",
+      "confidence": 0.87,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "kvalifik-dk",
+      "name": "Patrick Aurbo",
+      "role": "Creative Solutions Architect",
+      "source": "gliner",
+      "confidence": 0.82,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "lawrencestephens-com",
+      "name": "Steven Bernstein",
+      "role": "Chief Executive Officer",
+      "source": "gliner",
+      "confidence": 0.96,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "lawrencestephens-com",
+      "name": "Danny Schwarz",
+      "role": "Chief Executive Officer",
+      "source": "gliner",
+      "confidence": 0.94,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "lemonpie-de",
+      "name": "Johannes Molderings",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.94,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "lemonpie-de",
+      "name": "Stephanie Forstner",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.93,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "lemonpie-de",
+      "name": "Franziska Klose",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.96,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "lemonpie-de",
+      "name": "Larissa Mahlelis",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.86,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "lemonpie-de",
+      "name": "Sina Weber",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.92,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "lemonpie-de",
+      "name": "Lars Steinwender",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.71,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "lemonpie-de",
+      "name": "Christoph Haase",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.72,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "lemonpie-de",
+      "name": "Ahmed Naitichou",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.6,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "lemonpie-de",
+      "name": "Mira Büchel",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.55,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "lemonpie-de",
+      "name": "Pia Molderings",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.59,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "lemonpie-de",
+      "name": "Hanna Molderings",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.73,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "lemonpie-de",
+      "name": "Lea Morina",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.55,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "lemonpie-de",
+      "name": "Marc Robert Friderich",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.6,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "lemonpie-de",
+      "name": "Angelina Janßen",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.76,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "lemonpie-de",
+      "name": "David Nkongolo",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.56,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "lemonpie-de",
+      "name": "Yalcin Özmen",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.73,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "lemonpie-de",
+      "name": "Tobias Gielen",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.75,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "lemonpie-de",
+      "name": "Bernd Schulz",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.83,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "lexcase-com",
+      "name": "Bernard de Froment",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.63,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "midloervet-com",
+      "name": "Dr. Cody Daniels",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.95,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "midloervet-com",
+      "name": "Dr. Christina Jung",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.72,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "midloervet-com",
+      "name": "Dr. Leah Fancher",
+      "role": "DVM",
+      "source": "gliner",
+      "confidence": 0.81,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "midloervet-com",
+      "name": "Dr. Emily Martin",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.84,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "midloervet-com",
+      "name": "Dr. Angelica Marquez",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.62,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "midloervet-com",
+      "name": "Dr. Krista Johns",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.74,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "midloervet-com",
+      "name": "Dr. Alyson Childers",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.75,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "midloervet-com",
+      "name": "Dr. Dwayne Pearce",
+      "role": "DVM",
+      "source": "gliner",
+      "confidence": 0.51,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "midloervet-com",
+      "name": "Dr. Jordan Drake",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.63,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "midloervet-com",
+      "name": "Raquel Collins",
+      "role": "HR Compliance",
+      "source": "gliner",
+      "confidence": 0.66,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "midloervet-com",
+      "name": "Ralph Waldo Emerson",
+      "role": "Veterinary Technician",
+      "source": "gliner",
+      "confidence": 0.75,
+      "right": false,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "midloervet-com",
+      "name": "Garret Garrett",
+      "role": "receptionist",
+      "source": "gliner",
+      "confidence": 0.75,
+      "right": false,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "midloervet-com",
+      "name": "Sarah Sebor",
+      "role": "Emergency Veterinary Technician",
+      "source": "gliner",
+      "confidence": 0.72,
+      "right": false,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "midloervet-com",
+      "name": "Erica Bio",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.51,
+      "right": false,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "mux-com",
+      "name": "Salman Kothari",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.54,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "mux-com",
+      "name": "Midnight Wilkinson",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.73,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "mux-com",
+      "name": "Jordan Yee",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.61,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "mybeevet-com",
+      "name": "Dr. Jacquelyn Chow",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.75,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "mybeevet-com",
+      "name": "Dr. Christina Forras",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.52,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "mybeevet-com",
+      "name": "Dr. Alaina Baumgart",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.86,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "mybeevet-com",
+      "name": "Mary Page",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.91,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "outsystems-com",
+      "name": "Fay Sien",
+      "role": "Chief Financial Officer",
+      "source": "gliner",
+      "confidence": 0.8,
+      "right": false,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "pfizer-com",
+      "name": "Susan Desmond-Hellmann",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.52,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "pfizer-com",
+      "name": "Scott Gottlieb",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.55,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "pfizer-com",
+      "name": "Dan R. Littman",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.5,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "pfizer-com",
+      "name": "Suzanne Nora Johnson",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.6,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "pfizer-com",
+      "name": "James Quincey",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.71,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "pfizer-com",
+      "name": "Cyrus Taraporevala",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.72,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "pfizer-com",
+      "name": "Ronald E. Blaylock",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.52,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "pfizer-com",
+      "name": "Mortimer Buckley",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.55,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "pfizer-com",
+      "name": "Joseph J. Echevarria",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.5,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "pitch-com",
+      "name": "Adam Renklint",
+      "role": "CEO & Co-Founder",
+      "source": "gliner",
+      "confidence": 0.94,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "qcl-org-uk",
+      "name": "Mrs Alexandra Gregory",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.63,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "qcl-org-uk",
+      "name": "Mrs Kate Clark",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.6,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "qcl-org-uk",
+      "name": "Mrs Alexandra Horner",
+      "role": "MA",
+      "source": "gliner",
+      "confidence": 0.7,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "qcl-org-uk",
+      "name": "Mr David Imrie",
+      "role": "BA",
+      "source": "gliner",
+      "confidence": 0.65,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "qcl-org-uk",
+      "name": "Mr Henry Leon",
+      "role": "BSc",
+      "source": "gliner",
+      "confidence": 0.68,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "qcl-org-uk",
+      "name": "Mrs Vina Patel",
+      "role": "Council Member",
+      "source": "gliner",
+      "confidence": 0.72,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "qcl-org-uk",
+      "name": "Mrs Linda Wei",
+      "role": "BA",
+      "source": "gliner",
+      "confidence": 0.65,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "railway-com",
+      "name": "Sherry Taylor",
+      "role": "Operations Manager",
+      "source": "gliner",
+      "confidence": 0.54,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "railway-com",
+      "name": "Andrea Funsten",
+      "role": "Managing Partner",
+      "source": "gliner",
+      "confidence": 0.76,
+      "right": false,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "randall-payne-co-uk",
+      "name": "Ollie Newbold",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.65,
+      "right": false,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ritholtzwealth-com",
+      "name": "Kris Venne",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.67,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ritholtzwealth-com",
+      "name": "Michael Batnick",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.67,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ritholtzwealth-com",
+      "name": "William Sweet",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.74,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ritholtzwealth-com",
+      "name": "Taylor Hollis",
+      "role": "CFP®",
+      "source": "gliner",
+      "confidence": 0.9,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ritholtzwealth-com",
+      "name": "Jalen Randolph",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.72,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "ritholtzwealth-com",
+      "name": "Ben Carlson",
+      "role": "CFA",
+      "source": "gliner",
+      "confidence": 0.74,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "runningwaterplumbingidaho-com",
+      "name": "ColeBee Ransom",
+      "role": "journeyman plumber",
+      "source": "gliner",
+      "confidence": 0.92,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "stellwerk-de",
+      "name": "Pamela Steinicke",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.82,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "stellwerk-de",
+      "name": "Joachim Herter",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.86,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "stellwerk-de",
+      "name": "Vivian Weiss",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.8,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "tinybird-co",
+      "name": "Aitana Azcona",
+      "role": "Head of Product",
+      "source": "gliner",
+      "confidence": 0.92,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "tinybird-co",
+      "name": "Alejandro del Amo",
+      "role": "Engineering Ops Tech Lead",
+      "source": "gliner",
+      "confidence": 0.93,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "tinybird-co",
+      "name": "Valentín Pérez Cerdá",
+      "role": "Site Reliability Engineer",
+      "source": "gliner",
+      "confidence": 0.64,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "volvogroup-com",
+      "name": "Scott Rafkin",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.65,
+      "right": true,
+      "dupOf": null
+    },
+    {
+      "tier": "8gb",
+      "slug": "worldvision-org",
+      "name": "Jemimah Muturi",
+      "role": null,
+      "source": "gliner",
+      "confidence": 0.81,
+      "right": true,
+      "dupOf": null
+    }
+  ],
+  "signalDebug": [
+    {
+      "tier": "8gb",
+      "text": "What to Know Before Making Financial Gifts to Family",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.825,
+      "margin": -0.016,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "New 2027 retirement contribution limits to know | 415 Group",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.806,
+      "margin": 0.023,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Deducting business theft losses",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.828,
+      "margin": 0,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Exclure ses clients existants de Google Ads et Meta grâce au CRM",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.82,
+      "margin": 0.002,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Les 3 verrous à lever pour le commerce agentique en 2027",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.802,
+      "margin": -0.043,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "GTM fusionne avec Google Tag : ce qui change, ce qu'on en pense",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.793,
+      "margin": 0.019,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Arada launches Arada KSA to spearhead expansion into Saudi Arabia, backed by SAR50bn land bank across the Kingdom",
+      "truth": "expansion",
+      "rules": "funding",
+      "kind": null,
+      "score": 0.8,
+      "margin": 0.04,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Arada reopens UAE real estate debt markets with successful closure of $400 million Sukuk",
+      "truth": "funding",
+      "rules": null,
+      "kind": null,
+      "score": 0.828,
+      "margin": 0.042,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Arada Capital completes ADGM incorporation and expands leadership with new Board Member and Chief Investment Officer",
+      "truth": "leadership",
+      "rules": "expansion",
+      "kind": "leadership",
+      "score": 0.845,
+      "margin": 0.045,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "GEICO Personal Auto Is Now Available Through Select Independent Agents in Georgia—Why That Matters",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.796,
+      "margin": 0.025,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Commercial Auto vs. Personal Auto: Understanding Acceptable Business Use",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.81,
+      "margin": -0.01,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Why Unbundling Your Auto and Home Insurance Can Save You Money — And Get You Better Coverage",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.802,
+      "margin": -0.021,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Betaworks Scores With Hugging Face Deal",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.849,
+      "margin": 0.021,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "VCs Fund AI Agents' Second-Order Fallout Before It Hits",
+      "truth": "funding",
+      "rules": null,
+      "kind": null,
+      "score": 0.841,
+      "margin": 0.036,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "NVIDIA to Acquire Hugging Face",
+      "truth": "other",
+      "rules": "expansion",
+      "kind": null,
+      "score": 0.85,
+      "margin": 0.029,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "WSJ – Boldstart Ventures Raises $250 Million AI Fund, Looking to Move Fast",
+      "truth": "funding",
+      "rules": "funding",
+      "kind": "funding",
+      "score": 0.852,
+      "margin": 0.056,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Clay raises $115M at a $7.1B valuation, led by Wellington",
+      "truth": "funding",
+      "rules": "funding",
+      "kind": null,
+      "score": 0.839,
+      "margin": 0.038,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Keycard and Reco named to Fortune’s 2027 Cyber 60",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.806,
+      "margin": 0.021,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Neues Firmengebäude bei BZH",
+      "truth": "expansion",
+      "rules": null,
+      "kind": null,
+      "score": 0.825,
+      "margin": 0.015,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Auszeichnung \"Sägewerkausstatter des Jahres 2026\"",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.785,
+      "margin": -0.021,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Exklusivvertrieb für Optimierungssoftware 'Amanda'",
+      "truth": "partnership",
+      "rules": null,
+      "kind": null,
+      "score": 0.803,
+      "margin": 0.026,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "ArtPlay Pavilion wins Cultural Project at 2026 AJ Awards",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.793,
+      "margin": 0.004,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Carmody Groarke appointed to design new work- and market space in Smithfield Birmingham regeneration",
+      "truth": "partnership",
+      "rules": "leadership",
+      "kind": null,
+      "score": 0.818,
+      "margin": 0.042,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Carmody Groarke longlisted for competition to design National Slavery Museum, Amsterdam",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.773,
+      "margin": -0.001,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Clay raises $100M Series C at a $3.1B valuation",
+      "truth": "funding",
+      "rules": "funding",
+      "kind": "funding",
+      "score": 0.858,
+      "margin": 0.051,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Clay allows employees to sell shares at a $5B valuation.",
+      "truth": "other",
+      "rules": "funding",
+      "kind": null,
+      "score": 0.829,
+      "margin": 0.017,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Clay named #1 mid-stage company on ENT30 list",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.813,
+      "margin": -0.003,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Welcoming Jaya Baloo as Cohere's First CISO",
+      "truth": "leadership",
+      "rules": null,
+      "kind": null,
+      "score": 0.83,
+      "margin": 0.022,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Cohere advances C$4 billion commitment to strengthen Canada’s AI leadership and significantly expand its national workforce",
+      "truth": "expansion",
+      "rules": "expansion",
+      "kind": null,
+      "score": 0.813,
+      "margin": 0.033,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Introducing North Mini Code: Cohere’s first model for developers",
+      "truth": "launch",
+      "rules": null,
+      "kind": null,
+      "score": 0.821,
+      "margin": 0.028,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "CME Group Disciplinary Activity Remained Steady in 2025 with Lower Aggregate Monetary Penalties",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.795,
+      "margin": 0.017,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "The SEC on Crypto Assets: 2026 Developments",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.833,
+      "margin": -0.002,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Paramount Skydance/Warner Bros. Discovery Merger",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.807,
+      "margin": 0.027,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Christine Marconcin Discusses Europe's Automotive Transition at Portugal Smart Cities Summit",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.8,
+      "margin": -0.015,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "From Connected Cars to Intelligent Vehicles: CTW shares its vision at Standvirtual Summit 2026",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.813,
+      "margin": -0.002,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Critical TechWorks takes the stage to showcase innovation at the BMW iX3 launch",
+      "truth": "other",
+      "rules": "launch",
+      "kind": null,
+      "score": 0.837,
+      "margin": 0.014,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Danske Bank updates its Position Statement on Fossil Fuels",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.825,
+      "margin": 0.003,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Danske Bank adjusts its organisation and reduces the number of roles by 106",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.833,
+      "margin": 0.029,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Interim report for the first nine months of 2026",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.844,
+      "margin": -0.014,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "The Facts About John Deere and Customer Choice",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.827,
+      "margin": -0.001,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "A Veteran's Next Mission",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.866,
+      "margin": 0.008,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "A Dream Day at John Deere",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.822,
+      "margin": -0.015,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "DVT appointed to UK Government’s G-Cloud 15 framework",
+      "truth": "partnership",
+      "rules": "leadership",
+      "kind": null,
+      "score": 0.817,
+      "margin": 0.047,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Introducing Ditto DVT’s AI Bot Lifecycle Management",
+      "truth": "launch",
+      "rules": null,
+      "kind": null,
+      "score": 0.815,
+      "margin": 0.013,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "DVT to showcase AI-native development at AI Expo Africa",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.797,
+      "margin": 0.005,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Index de l’égalité professionnelle femme-homme 2026",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.788,
+      "margin": -0.026,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Bilan Carbone 2024 Eleven Labs : une baisse de 19 % de nos émissions",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.79,
+      "margin": 0,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Événement – SI à l’épreuve de la croissance : le plan d’action pour une transformation réussie",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.804,
+      "margin": -0.019,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Fabasoft positioned as a Challenger in the 2026 Gartner® Magic Quadrant™ for Quality Management System Software",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.808,
+      "margin": 0.017,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Football Beyond Borders Named Charity Partner for Nike x Palace England Collection",
+      "truth": "partnership",
+      "rules": null,
+      "kind": null,
+      "score": 0.794,
+      "margin": -0.015,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Football Beyond Borders Welcomes Paul Barber OBE as New Chair",
+      "truth": "leadership",
+      "rules": null,
+      "kind": "leadership",
+      "score": 0.867,
+      "margin": 0.086,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "We’re Hiring a Director of Programmes!",
+      "truth": "hiring",
+      "rules": null,
+      "kind": null,
+      "score": 0.858,
+      "margin": 0.03,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Wells Fargo invests $1.5 million with Habitat for Humanity to scale innovative home construction in rural communities",
+      "truth": "funding",
+      "rules": null,
+      "kind": null,
+      "score": 0.812,
+      "margin": 0.028,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "State Farm and Habitat for Humanity International continue long-standing national partnership",
+      "truth": "partnership",
+      "rules": "partnership",
+      "kind": null,
+      "score": 0.831,
+      "margin": 0.035,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Nissan and Habitat for Humanity International celebrate 21 years of partnership",
+      "truth": "partnership",
+      "rules": "partnership",
+      "kind": null,
+      "score": 0.829,
+      "margin": 0,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Vi samler ARTBEAT Konferencen og ARTBEAT Prisen samme dag i 2027",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.792,
+      "margin": -0.012,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Danmarks Underholdningsorkester og Høje-Taastrup Kommune gør banebrydende partnerskab permanent",
+      "truth": "partnership",
+      "rules": null,
+      "kind": null,
+      "score": 0.782,
+      "margin": 0.025,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Zentropas stjernebesatte danske film Dobbeltfejl er blevet et stort hit i biograferne og har rundet 300.000 solgte billetter",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.744,
+      "margin": 0.01,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "HaysMac strengthens Leadership Team with appointment of Chief People Officer",
+      "truth": "leadership",
+      "rules": null,
+      "kind": "leadership",
+      "score": 0.878,
+      "margin": 0.077,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "HaysMac Acquires Corporate Finance Firm Green Square",
+      "truth": "expansion",
+      "rules": "expansion",
+      "kind": "funding",
+      "score": 0.85,
+      "margin": 0.061,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "HaysMac named one of The Sunday Times ‘Best Places to Work’ for third consecutive year",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.792,
+      "margin": -0.002,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Hightouch Raises $150 Million to Reinvent How Marketing Works Using AI",
+      "truth": "funding",
+      "rules": "funding",
+      "kind": null,
+      "score": 0.848,
+      "margin": 0.022,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Hightouch Opens NYC Office and Adds New Leadership to Power Next Phase of Growth",
+      "truth": "expansion",
+      "rules": "expansion",
+      "kind": "leadership",
+      "score": 0.852,
+      "margin": 0.067,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Hightouch announces Composable Identity partnership with Narrative",
+      "truth": "partnership",
+      "rules": "partnership",
+      "kind": "partnership",
+      "score": 0.847,
+      "margin": 0.063,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "HLB Mann Judd announces new promotions to director",
+      "truth": "leadership",
+      "rules": null,
+      "kind": "leadership",
+      "score": 0.844,
+      "margin": 0.05,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "HLB Mann Judd Adelaide appoints new managing partner",
+      "truth": "leadership",
+      "rules": "leadership",
+      "kind": null,
+      "score": 0.825,
+      "margin": 0.055,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "HLB Mann Judd wins Best Accounting Firm category at this year’s Client Choice Awards",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.804,
+      "margin": 0.001,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Tolan Raises $30M For The Personal AI Companion You Can Trust",
+      "truth": "funding",
+      "rules": "funding",
+      "kind": null,
+      "score": 0.839,
+      "margin": 0.024,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Nava Benefits Acquired By Alliant Insurance, Creating an AI-Native Powerhouse",
+      "truth": "other",
+      "rules": "expansion",
+      "kind": null,
+      "score": 0.825,
+      "margin": 0.019,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Hello Scuba! The shared context engine for teams and their agents raises $34 million.",
+      "truth": "funding",
+      "rules": "funding",
+      "kind": null,
+      "score": 0.826,
+      "margin": 0.029,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Daughter Who Cared for Mother Entitled to £127,500 From Estate",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.817,
+      "margin": 0.011,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "ET Entitled to Reject Comparators in Race Discrimination Claim",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.808,
+      "margin": 0.008,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Imperial Lifelong Learning launches with new report on AI and skills",
+      "truth": "launch",
+      "rules": "launch",
+      "kind": null,
+      "score": 0.82,
+      "margin": 0.002,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Imperial College London and Luxembourg's Ministry of Finance launch initiative to deliver AI finance programmes",
+      "truth": "partnership",
+      "rules": "launch",
+      "kind": null,
+      "score": 0.803,
+      "margin": 0.012,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Imperial spinout Cogitat acquired by Swiss neurotech Indivi for its brain foundation model",
+      "truth": "other",
+      "rules": "expansion",
+      "kind": null,
+      "score": 0.795,
+      "margin": 0.018,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Our migration to ScyllaDB",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.87,
+      "margin": 0.031,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "NEW: Bursty Concurrency—Coverage for Spikes",
+      "truth": "launch",
+      "rules": null,
+      "kind": null,
+      "score": 0.805,
+      "margin": 0.002,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Incident report for October 20, 2026 - Event ingestion and processing disruption",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.81,
+      "margin": -0.013,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "PIM-Systemvergleich 2026: das aktuelle Ranking im kernpunkt Analyst Score",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.77,
+      "margin": -0.002,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "EmpCo und GARAN: Wie AI 8.000 Produkttexte in einer halben Stunde für die Rechtsprüfung vorsortiert",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.784,
+      "margin": 0.018,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Autonomous Commerce in der Praxis",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.821,
+      "margin": 0,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Goodwill Day 2026: Celebrating Kingsmead by Giving Back",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.814,
+      "margin": -0.002,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "More Than a School Choice: Creating a Place to Belong, Grow and Thrive",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.858,
+      "margin": 0.038,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Kingsmead Alumna Leanne Maiden Inspires with Atlantic Solo Row",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.793,
+      "margin": -0.007,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Kodemaker Åpen Fagdag 2027",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.801,
+      "margin": 0,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Garnier Sorbet Vitamin C Cream Launch im K21",
+      "truth": "other",
+      "rules": "launch",
+      "kind": null,
+      "score": 0.791,
+      "margin": 0.036,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Blue Motion Night: Kulinarik zwischen Yachten",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.758,
+      "margin": 0.004,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Galadinner im K21 Ständehaus",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.78,
+      "margin": 0.006,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "What to Expect During Your Pet’s ICU Stay",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.767,
+      "margin": -0.024,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Tasha’s Second Chance: Valkyrie’s Story",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.787,
+      "margin": -0.026,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "June 2024 Newsletter",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.824,
+      "margin": -0.006,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Mistral raises €3B to make sovereign, open-weight AI the technology frontier",
+      "truth": "funding",
+      "rules": "funding",
+      "kind": null,
+      "score": 0.826,
+      "margin": 0.028,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Hallo, Deutschland!",
+      "truth": "expansion",
+      "rules": null,
+      "kind": null,
+      "score": 0.826,
+      "margin": -0.017,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Introducing Mistral Large 4",
+      "truth": "launch",
+      "rules": null,
+      "kind": "launch",
+      "score": 0.858,
+      "margin": 0.041,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Mux Robots-generated thumbnails and chapters, straight to your player",
+      "truth": "launch",
+      "rules": null,
+      "kind": null,
+      "score": 0.823,
+      "margin": 0.003,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Video.js v10 is ready for your Mux videos",
+      "truth": "launch",
+      "rules": null,
+      "kind": null,
+      "score": 0.838,
+      "margin": 0.013,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Mux Robots, now in your living room",
+      "truth": "launch",
+      "rules": null,
+      "kind": null,
+      "score": 0.861,
+      "margin": 0.016,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Fausse déclaration d’un candidat constatée une fois le contrat conclu : les précisions de la CJUE",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.798,
+      "margin": 0.018,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Financement de la sécurité : quelle compétence pour les régions ?",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.784,
+      "margin": -0.009,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Exclusion pour défaillance antérieure : l'acheteur peut écarter à nouveau un candidat sur un autre fondement",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.815,
+      "margin": 0.007,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Pfizer Enters into Exclusive Licensing Agreement with Starna Therapeutics for Autoimmune Diseases",
+      "truth": "partnership",
+      "rules": null,
+      "kind": null,
+      "score": 0.826,
+      "margin": 0.042,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Pfizer and Blackstone Life Sciences Announce Strategic Funding Agreement for Obesity Program",
+      "truth": "funding",
+      "rules": "funding",
+      "kind": null,
+      "score": 0.828,
+      "margin": 0.055,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Pfizer Invites Public to View and Listen to Webcast of Pfizer Discussion at Healthcare Conference",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.809,
+      "margin": -0.028,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Pitch launches AI presentation agent that does more than build slides",
+      "truth": "launch",
+      "rules": "launch",
+      "kind": null,
+      "score": 0.824,
+      "margin": 0.017,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Pitch, a presentation startup from Wunderlist’s founders, raises $30M more to take on PowerPoint",
+      "truth": "funding",
+      "rules": "funding",
+      "kind": null,
+      "score": 0.819,
+      "margin": 0.012,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Could this be the best presentation building tool ever?",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.822,
+      "margin": 0.021,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Pleo launches agentic AI suite for finance teams",
+      "truth": "launch",
+      "rules": "launch",
+      "kind": null,
+      "score": 0.823,
+      "margin": 0.033,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "iplicit and Pleo partner to enhance expense management for UK&I mid-market",
+      "truth": "partnership",
+      "rules": null,
+      "kind": null,
+      "score": 0.822,
+      "margin": 0.04,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Pleo celebrates 10 years with 37% revenue surge and major SaaS growth",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.827,
+      "margin": -0.031,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "B Corp Impact Report Out Now",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.843,
+      "margin": 0.013,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "In Focus Magazine Issue 32 Out Now",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.833,
+      "margin": 0.007,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Why outsourcing your Finance Director could transform your business",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.83,
+      "margin": 0.01,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "6,000,000 users",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.827,
+      "margin": 0.009,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Introducing Resend for Nonprofits",
+      "truth": "launch",
+      "rules": null,
+      "kind": null,
+      "score": 0.858,
+      "margin": 0.026,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Announcing Resend Forge",
+      "truth": "launch",
+      "rules": null,
+      "kind": null,
+      "score": 0.855,
+      "margin": 0.023,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Frozen Pipes in Meridian, ID: How to Thaw Them and When to Call",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.798,
+      "margin": -0.013,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Garbage Disposal Repair in Meridian: Fix It or Replace It?",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.789,
+      "margin": -0.015,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "How to Compare Plumber Quotes in Boise: What a Fair Price Includes",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.813,
+      "margin": -0.012,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Sandvik to acquire Brazilian mining wear and spare parts manufacturer Del Rey Minerals",
+      "truth": "expansion",
+      "rules": "expansion",
+      "kind": null,
+      "score": 0.796,
+      "margin": 0.01,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Sandvik appoints new President of business area Machining",
+      "truth": "leadership",
+      "rules": "leadership",
+      "kind": null,
+      "score": 0.841,
+      "margin": 0.038,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Sandvik Capital Markets Day 2026",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.802,
+      "margin": -0.006,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Sogrape presents its 2025 Sustainability Report",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.828,
+      "margin": -0.003,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Innovation Day 2026: turning ideas into real impact at Sogrape",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.821,
+      "margin": -0.01,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "What Can We Expect From The 2026 Vintage In Portugal?",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.799,
+      "margin": -0.032,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Telenor Sweden completes acquisition of Bahnhof",
+      "truth": "expansion",
+      "rules": "expansion",
+      "kind": null,
+      "score": 0.839,
+      "margin": 0.031,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Leadership change in Telenor Norway",
+      "truth": "leadership",
+      "rules": null,
+      "kind": null,
+      "score": 0.841,
+      "margin": 0.014,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Tabita Berglund Awarded the Telenor Culture Prize 2026",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.805,
+      "margin": 0.012,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Commercial Payments Bill: Steadying the ship for SMEs",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.838,
+      "margin": 0.009,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Thrings advises on sale of The Letting Game",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.844,
+      "margin": 0.011,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Thrings wins twice at Bristol Legal Awards with talent across the generations honoured",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.785,
+      "margin": -0.022,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Webflow acquires JavaScript library GSAP",
+      "truth": "expansion",
+      "rules": "expansion",
+      "kind": null,
+      "score": 0.815,
+      "margin": 0.023,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Webflow Buys Intellimize: Why It's An Intelligent Buy",
+      "truth": "expansion",
+      "rules": null,
+      "kind": null,
+      "score": 0.827,
+      "margin": -0.009,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "WTF is Markdown for AI Agents?",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.809,
+      "margin": 0.017,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Give a Gift, Change a Life: World Vision Launches Its 2026 Christmas Gift Catalog",
+      "truth": "launch",
+      "rules": "launch",
+      "kind": null,
+      "score": 0.811,
+      "margin": 0.024,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "WORLD VISION ANNOUNCES $1 MILLION MATCHING CHALLENGE FOR GIVING TUESDAY",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.803,
+      "margin": 0.011,
+      "source": "e5"
+    },
+    {
+      "tier": "8gb",
+      "text": "Flash flooding in Nepal leaves over 1,000 missing, including 65 Americans",
+      "truth": "other",
+      "rules": null,
+      "kind": null,
+      "score": 0.774,
+      "margin": 0.001,
+      "source": "e5"
+    }
+  ],
+  "titleDebug": []
+}
