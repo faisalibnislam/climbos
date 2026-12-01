@@ -8,7 +8,7 @@
 
 import { jsonSchema, streamText, tool, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
 import { usageOf, type TokenUsage } from "../ai/data";
-import type { AiRunOutcome } from "../ai/run";
+import type { RunOutcome as AiRunOutcome } from "../ai/run";
 import { stepCostUsd } from "./cost";
 import { maskOneWay } from "./mask";
 import { systemPrompt, toolResultText } from "./prompt";
