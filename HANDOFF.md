@@ -2,7 +2,7 @@
 
 Read this first if you are picking the project up. Keep it current: after every change, update "Current state", "Next steps" and "Change log", and commit it.
 
-Last updated: 2026-11-30
+Last updated: 2026-12-01
 
 ## What this is
 
@@ -136,6 +136,7 @@ Still to build:
 
 ## Change log
 
+- 2026-12-01 — Pre-release click-through fixes (6725792..e97fe84): sidebar sync says "Cloud sync can't connect" with no teammates; Settings › Team role badges and "Joins as" (ROLE_LABEL moved out of the client module into `settings/team/roles.ts`); Directory search keeps typed text when an older URL update lands late, and says "The Directory has no people yet" for filtered searches on an empty Directory; every page skeleton (PageSkeleton) shows the title, a progress bar and what's loading, Directory results show the skeleton while searching, `/outreach` redirects in next.config; Storage names this Mac from its device record like Devices; Backups copy says snapshots stay on this Mac (R2 upload not built); Devices subtitle names the cloud and shows the relay status; Forecast no longer repeats Money's store banner; Directory trust labels wrap.
 - 2026-12-01 — Sentry error tracking in the Mac app (`apps/mac/src/engine/error-tracking.ts`, `scripts/error-tracking-config.mjs`): engine crashes, unhandled rejections, jobs out of attempts and the interface server stopping; the web server and app window use the web app's set-up. DSN from `CLIMBOS_SENTRY_DSN` or Keychain `climbos-sentry-dsn` at build time; environment `local` or `production` (release.mjs); release `climbos-mac@<version>`. Scrubbing now also removes home folder names. Verified against a fake Sentry server: no email, home folder, query string, computer name or frame variables leave. Known flaky test: `apps/mac/src/engine/sync/lan.test.ts` pairing can fail while the installed app runs on the same network (it passes 4/4 with the app quit).
 - 2026-12-01 — Mac app fix: the bundled Next.js server wrote its page cache into the app bundle (`.next-local/server/route-cache`), breaking the code signature while running; the Mac build now sets `experimental.isrFlushToDisk: false` (apps/web/next.config.ts). Verified: signature stays valid after a minute of use.
 - 2026-12-01 — Owner setup: Sparkle key generated and in Info.plist; climbos.app DNS on Cloudflare; R2 `climbos-updates` with `updates.climbos.app`; OrbStack installed; Reacher and Serper keys added; BetterContact skipped, so lead settings hide paid lookups and phone numbers without its key.
