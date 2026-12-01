@@ -433,7 +433,7 @@ async function scoreProfile(q: Queryable, workspaceId: string): Promise<ScorePro
 }
 
 const JSON_COLUMNS = new Set(["tech", "socials", "enrichment", "email_pattern", "score_reasons", "email_check", "source", "hiring", "facts"]);
-const COMPANY_COLUMNS = new Set(["email", "phone", "address", "tech", "socials", "enrichment", "email_pattern", "fit_score", "score_reasons", "scored_at", "enriched_at", "updated_at", "hiring", "facts"]);
+const COMPANY_COLUMNS = new Set(["category", "email", "phone", "address", "tech", "socials", "enrichment", "email_pattern", "fit_score", "score_reasons", "scored_at", "enriched_at", "updated_at", "hiring", "facts"]);
 /** JSON columns where null means SQL null (no value), not a JSON null. */
 const NULLABLE_JSON = new Set(["hiring"]);
 const CONTACT_COLUMNS = new Set(["full_name", "first_name", "last_name", "role", "seniority", "linkedin_url", "email", "email_status", "email_check", "email_checked_at", "phone", "enrichment"]);

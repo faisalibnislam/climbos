@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { enrichCompanyPeople } from "../people";
+import { planEnrichmentWrite } from "../persist";
 import {
   combinedSignal,
   companySummary,
@@ -211,6 +212,19 @@ describe("enrichment hook", () => {
     expect(r.log.some((l) => l.source === "local_models")).toBe(true);
     const mandy = r.people.find((p) => p.name === "Mandy Lam");
     expect(mandy).toMatchObject({ source: "gliner", sourceConfidence: 0.8, seniority: "director", department: "finance", titleConfidence: 0.91 });
+  });
+});
+
+describe("saving what the models found", () => {
+  it("fills an empty category from the top industry and keeps the top 3, the summary and their sources", () => {
+    const facts = { url: "https://greengen.com/", title: "GreenGen", description: null, emails: [], phones: [], socials: [], people: [], tech: [], contactPage: null, address: null, model: { industries: [{ name: "Environmental Services", score: 0.83 }, { name: "Real Estate", score: 0.81 }], summary: "Energy projects for real estate owners.", summarySource: "qwen3-4b" } };
+    const company = { name: "GreenGen", website: "https://greengen.com", domain: "greengen.com", email: null, phone: null, address: null, city: null, country: "US", category: null, enrichment: null };
+    const plan = planEnrichmentWrite({ company, outcome: { facts, pattern: null, companyEmail: null, people: [], log: [], costCredits: 0 }, existingContacts: [], profile: { categories: ["Environmental Services"], locations: [], tech: [] }, at: "2026-12-01T00:00:00.000Z" });
+    expect(plan.companyPatch).toMatchObject({ category: "Environmental Services", enrichment: { category: { source: "e5", confidence: 0.83 }, industries: { source: "e5" }, summary: { source: "qwen3-4b", value: "Energy projects for real estate owners." } } });
+    // The category counts in the score at once.
+    expect(plan.companyPatch.score_reasons).toEqual(expect.arrayContaining([expect.objectContaining({ factor: "category", points: 25 })]));
+    const kept = planEnrichmentWrite({ company: { ...company, category: "Consulting" }, outcome: { facts, pattern: null, companyEmail: null, people: [], log: [], costCredits: 0 }, existingContacts: [], profile: { categories: [], locations: [], tech: [] }, at: "2026-12-01T00:00:00.000Z" });
+    expect(kept.companyPatch.category).toBeUndefined();
   });
 });
 

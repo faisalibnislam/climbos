@@ -329,7 +329,7 @@ export function planEnrichmentWrite(input: {
   const peopleCount = new Set([...outcome.people.map((p) => keyOf(p.name)), ...input.existingContacts.map((c) => keyOf(c.full_name ?? c.id))]).size;
   const score = scoreLead(
     {
-      category: company.category,
+      category: (patch.category as string | undefined) ?? company.category,
       city: company.city,
       country: company.country,
       address: (patch.address as string | undefined) ?? company.address,
