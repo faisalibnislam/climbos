@@ -252,6 +252,22 @@ describe("the daily digest", () => {
     expect(sent).toHaveLength(1);
     expect((await svc<{ alert_count: number }>("select alert_count from public.alert_digests where user_id = $1 and day <> '2000-01-01'", [owner]))[0]!.alert_count).toBe(0);
   });
+
+  it("catches up later the same day when the sending Mac was off at the person's hour, and never before it", async () => {
+    await svc("delete from public.alert_digests where user_id = $1", [owner]);
+    await asUser(owner, "select public.set_my_alert_prefs('{\"digest_hour\":8,\"digest\":true}')");
+    await svc("insert into public.user_settings (user_id, time_zone) values ($1, 'Asia/Kolkata') on conflict (user_id) do update set time_zone = excluded.time_zone", [owner]);
+    const due = async (at: string) => (await svc<{ user_id: string; day: string }>("select user_id, day::text from public.alert_digest_due($1::timestamptz)", [at])).filter((r) => r.user_id === owner);
+    // 07:35 in Kolkata (UTC+5:30): not yet. 08:35: due. 22:35: still due (missed at 8). Next day 00:35: not yet again.
+    expect(await due("2026-12-01T02:05:00Z")).toEqual([]);
+    expect(await due("2026-12-01T03:05:00Z")).toEqual([{ user_id: owner, day: "2026-12-01" }]);
+    expect(await due("2026-12-01T17:05:00Z")).toEqual([{ user_id: owner, day: "2026-12-01" }]);
+    expect(await due("2026-12-01T19:05:00Z")).toEqual([]);
+    // Once the day's slot is taken, not again that day.
+    await svc("select public.claim_alert_digest($1, '2026-12-01', '2026-11-30T17:05:00Z', '2026-12-01T17:05:00Z')", [owner]);
+    expect(await due("2026-12-01T18:05:00Z")).toEqual([]);
+    await svc("update public.user_settings set time_zone = null where user_id = $1", [owner]);
+  });
 });
 
 describe("Admin › Data sources", () => {
