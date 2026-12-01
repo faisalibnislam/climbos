@@ -17,6 +17,8 @@ import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import type { ModelTier } from "../src/models";
 import {
+  buildCompanyProfile,
+  PROFILE_GATE,
   dedupePosts,
   e5BusinessModel,
   e5IndustriesServed,
@@ -280,6 +282,24 @@ async function needs(models: TextModels | null, tier: string) {
   return { rows, msPerPost: avg, dedupe: { records: posts.length, duplicates: dupPairs, merged } };
 }
 
+/** The shipped recipe (PROFILE_GATE, Qwen for the summary alone): time per company end to end, and what is shown. */
+async function shipped(models: TextModels | null) {
+  const sites = loadSites();
+  const ms: number[] = [];
+  const shown: Record<string, number> = {};
+  const summaries: { slug: string; summary: string; method: string }[] = [];
+  for (const s of sites) {
+    const t0 = performance.now();
+    const p = await buildCompanyProfile({ url: s.pages[0]!.url, pages: s.pages }, { models, gate: PROFILE_GATE });
+    ms.push(performance.now() - t0);
+    for (const k of Object.keys(p.fields)) shown[k] = (shown[k] ?? 0) + 1;
+    if (p.fields.summary) summaries.push({ slug: s.slug, summary: p.fields.summary.items[0]!.value, method: p.fields.summary.method });
+    process.stderr.write(`\rshipped ${summaries.length}/${sites.length}`);
+  }
+  const sorted = [...ms].sort((a, b) => a - b);
+  return { avgMs: Math.round(ms.reduce((a, b) => a + b, 0) / ms.length), p50Ms: Math.round(sorted[Math.floor(ms.length / 2)]!), p95Ms: Math.round(sorted[Math.floor(ms.length * 0.95)]!), shown, summaries };
+}
+
 async function main() {
   const results: Record<string, unknown> = {};
   for (const tier of TIERS) {
@@ -289,7 +309,7 @@ async function main() {
       ? Object.assign(cli, { tier, versions: { embed: "e5-small", entities: "gliner-multi", llm: tier === "24gb" ? "qwen3-4b" : tier === "16gb" ? "qwen3-1.7b" : null } })
       : null;
     try {
-      results[tier] = {
+      results[tier] = ONLY === "shipped" ? { shipped: await shipped(models), peakMb: cli ? Math.round(Number((await cli.status()).peakMemory ?? 0) / 1024 / 1024) : null } : {
         ...(ONLY !== "needs" ? { profiles: await profiles(models, tier, cli) } : {}),
         ...(ONLY !== "profiles" ? { needs: await needs(models, tier) } : {}),
       };

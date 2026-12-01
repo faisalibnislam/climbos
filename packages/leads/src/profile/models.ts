@@ -1,5 +1,6 @@
 import type { LocalModels } from "../models/types";
 import { nearest } from "../models/vectors";
+import { textLanguage } from "../topics/text";
 import { findQuote, looseText, snippet, uniqueItems } from "./evidence";
 import { BUSINESS_MODELS, SERVED_INDUSTRIES, type BusinessModel, type ProfileField, type ProfileFieldKey, type ProfilePage, type ServedIndustry, type SourcedItem } from "./types";
 
@@ -218,6 +219,21 @@ export function grounded(summary: string, pages: readonly ProfilePage[], share =
   return hits / words.length >= share;
 }
 
+/**
+ * A summary that reads like one: an English sentence of 8 to 40 words, not the page title copied ("A | B"), no
+ * phone numbers, no script the site doesn't use (the small model sometimes drifts into Chinese mid-sentence).
+ */
+export function summaryShape(text: string, pages: readonly ProfilePage[]): boolean {
+  const words = text.split(/\s+/).length;
+  if (words < 8 || words > 40 || /[|·]/.test(text) || /\+?\d[\d ()/.-]{7,}\d/.test(text)) return false;
+  const cjkSite = pages.some((p) => /^(ja|zh|ko)/i.test(p.lang ?? ""));
+  if (!cjkSite && /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(text)) return false;
+  // English: the word counts say so and it has English words (short sentences can match no language's list).
+  if (textLanguage(text) !== "en" || !/\b(the|and|for|with|of|provides|offers|helps|sells|makes|runs|is|are)\b/i.test(text)) return false;
+  const title = looseText(pages[0]?.title ?? "");
+  return !title || looseText(text) !== title;
+}
+
 /** Checks Qwen's answer: drops refusals, values without a quote found in the pages, and values off the lists. */
 export function parseQwenProfile(raw: unknown, pages: readonly ProfilePage[], model: string): Fields {
   const out: Fields = {};
@@ -249,7 +265,7 @@ export function parseQwenProfile(raw: unknown, pages: readonly ProfilePage[], mo
   if (s && typeof s.text === "string") {
     const text = s.text.replace(/\s+/g, " ").trim().slice(0, 220);
     const at = locateQuote(pages, s.quote);
-    if (text.length >= 20 && !REFUSAL.test(text) && at && grounded(text, pages)) out.summary = mk([{ value: text, ...at }], 0.6)!;
+    if (text.length >= 20 && !REFUSAL.test(text) && at && grounded(text, pages) && summaryShape(text, pages)) out.summary = mk([{ value: text, ...at }], 0.6)!;
   }
   return out;
 }

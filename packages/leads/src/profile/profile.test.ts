@@ -138,6 +138,15 @@ describe("Qwen's constrained JSON", () => {
     expect(out).toEqual({});
   });
 
+  it("drops summaries that don't read like one: another language, a copied title, a phone number, a drifting script", () => {
+    const sum = (text: string) => parseQwenProfile({ summary: { text, quote: "Acme runs payroll and HR software for dental practices" } }, pages, "q").summary?.items[0]!.value ?? null;
+    expect(sum("Acme ayuda a clínicas dentales a gestionar sus nóminas de forma flexible y eficiente.")).toBeNull();
+    expect(sum("Acme Payroll | Payroll and HR software for dental practices in the UK")).toBeNull();
+    expect(sum("Acme runs payroll for dental practices in the UK, call 0113 496 0000 today.")).toBeNull();
+    expect(sum("Acme runs payroll and HR software for dental practices 信心 in the UK.")).toBeNull();
+    expect(sum("Acme runs payroll and HR software for dental practices across the UK.")).toBe("Acme runs payroll and HR software for dental practices across the UK.");
+  });
+
   it("answers nothing for a missing or broken answer", () => {
     expect(parseQwenProfile(null, pages, "q")).toEqual({});
     expect(parseQwenProfile("I'm sorry", pages, "q")).toEqual({});

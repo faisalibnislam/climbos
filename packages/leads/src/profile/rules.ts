@@ -238,6 +238,7 @@ export function ruleMarkets(lines: readonly Line[]): ProfileField | null {
 /** The site's own description (meta description or the about page's first sentence) as the rules' summary. */
 export function ruleSummary(pages: readonly ProfilePage[]): ProfileField | null {
   for (const p of pages) {
+    if (p.kind !== "home" && p.kind !== "about") continue;
     const d = p.description?.replace(/\s+/g, " ").trim();
     if (d && d.length >= 50 && d.length <= 300 && d.split(" ").length >= 8) return { items: [{ value: d, url: p.url, quote: snippet(d) }], confidence: 0.7, method: "rules", model: null, stated: true };
   }
