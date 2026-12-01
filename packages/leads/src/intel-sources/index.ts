@@ -8,3 +8,4 @@ export * from "./mentions";
 export * from "./compliance";
 export * from "./hunter";
 export * from "./dataforseo";
+export * from "./email-providers";

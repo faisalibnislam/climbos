@@ -103,6 +103,8 @@ export type EnrichCompanyDeps = {
   hunter?: PersonEmailDeps["hunter"];
   /** Hunter's verifier for addresses Reacher couldn't settle (catch-all or unknown); see findPersonEmail. */
   hunterVerify?: PersonEmailDeps["hunterVerify"];
+  /** Tomba, Snov.io and People Data Labs after Hunter (1.1.02); see findPersonEmail. */
+  emailProviders?: PersonEmailDeps["providers"];
   betterContact?: (input: BetterContactInput) => Promise<BetterContactResult>;
   /**
    * Paid lookups for many people at once (preferred over betterContact): every
@@ -380,6 +382,7 @@ export async function enrichCompanyPeople(
         reacher: deps.reacher,
         hunter: deps.hunter,
         hunterVerify: deps.hunterVerify,
+        providers: deps.emailProviders,
         // With the batch lookup, paid lookups wait until every person's free steps are done.
         betterContact: deps.betterContactBatch ? undefined : deps.betterContact,
         allowPaid: deps.allowPaid && budget > 0,

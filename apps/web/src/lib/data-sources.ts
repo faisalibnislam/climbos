@@ -22,7 +22,7 @@ export type DataSource = {
   /** web_search_usage.provider counted this month. */
   searchProvider?: string;
   /** intel_provider_spend.provider. */
-  spendProvider?: "dataforseo" | "hunter";
+  spendProvider?: "dataforseo" | "hunter" | "tomba" | "snov" | "pdl";
   cost: string;
   rateLimit: string;
   terms: string;
@@ -57,6 +57,45 @@ export const DATA_SOURCES: DataSource[] = [
     cost: "Free plan 50 credits a month; Starter $49 for 2,000. 1 credit per email found (none if not found), 0.5 per verification.",
     rateLimit: "Finder 15 a second and 500 a minute. climbOS sends 5 a second.",
     terms: "The team is the data controller (GDPR). People who opted out are dropped. No competing service.",
+    checked: "2026-12-01",
+  },
+  {
+    id: "tomba",
+    name: "Tomba",
+    group: "paid",
+    supplies: "Email finder and verifier after Hunter, only when nothing verified was found; labelled provider-reported.",
+    switchKey: "source_tomba",
+    key: { provider: "tomba", required: true, hint: "Your Tomba API key and secret, pasted as key:secret." },
+    spendProvider: "tomba",
+    cost: "Free plan 25 searches a month; Basic $49 for 2,500. climbOS counts each call as one credit.",
+    rateLimit: "Free plan: 1 a second, 2 a minute, 5 a day. climbOS sends one a second and stops at a refusal.",
+    terms: "Own internal use; contacts refreshed or purged every 12 months, deleted within 90 days of cancelling; credited as the source.",
+    checked: "2026-12-01",
+  },
+  {
+    id: "snov",
+    name: "Snov.io",
+    group: "paid",
+    supplies: "Email finder and verifier after Tomba, only when nothing verified was found; labelled provider-reported.",
+    switchKey: "source_snov",
+    key: { provider: "snov", required: true, hint: "Your API client ID and secret from Snov.io › Account › API, pasted as client_id:client_secret." },
+    spendProvider: "snov",
+    cost: "API on paid plans only: Starter $39 for 1,000 credits. 1 credit per email found (valid or unknown), 1 per verification.",
+    rateLimit: "60 requests a minute. climbOS sends one a second.",
+    terms: "For lead generation; no reselling; the team needs a lawful basis (GDPR).",
+    checked: "2026-12-01",
+  },
+  {
+    id: "pdl",
+    name: "People Data Labs",
+    group: "paid",
+    supplies: "Work emails after Snov.io and company facts (size, founded, industry) that no register gave; labelled provider-reported.",
+    switchKey: "source_pdl",
+    key: { provider: "pdl", required: true, hint: "The API key from your People Data Labs dashboard." },
+    spendProvider: "pdl",
+    cost: "Free plan 100 person and 100 company matches a month (emails withheld on it); Pro from $98. Billed per match.",
+    rateLimit: "Free: person 100 a minute, company 10 a minute. climbOS sends one every 6 seconds.",
+    terms: "Own internal business use; no resale; opt-outs and deletion requests honoured.",
     checked: "2026-12-01",
   },
   {
@@ -174,11 +213,19 @@ export const DATA_SOURCES: DataSource[] = [
   { id: "common_crawl", name: "Common Crawl", group: "free", supplies: "An archived copy of a company's site when it's down or blocks our reader.", switchKey: "source_common_crawl", cost: "Free.", rateLimit: "Polite, page by page.", terms: "Common Crawl terms of use." },
 ];
 
+/** The credit caps of the pay-per-use email providers (platform settings), with each one's default. */
+export const CREDIT_CAPS: readonly { provider: "hunter" | "tomba" | "snov" | "pdl"; name: string; key: string; fallback: number; free: string }[] = [
+  { provider: "hunter", name: "Hunter", key: "hunter_monthly_cap_credits", fallback: 50, free: "The free plan has 50." },
+  { provider: "tomba", name: "Tomba", key: "tomba_monthly_cap_credits", fallback: 25, free: "The free plan has 25 searches." },
+  { provider: "snov", name: "Snov.io", key: "snov_monthly_cap_credits", fallback: 50, free: "Starter has 1,000 credits." },
+  { provider: "pdl", name: "People Data Labs", key: "pdl_monthly_cap_credits", fallback: 100, free: "The free plan has 100 person and 100 company matches." },
+];
+
 /** Every platform setting Data sources edits (switches and caps): shown only there, never twice. */
 export const DATA_SOURCE_SETTINGS: readonly string[] = [
   ...DATA_SOURCES.flatMap((s) => (s.switchKey ? [s.switchKey] : [])),
   "dataforseo_monthly_cap_usd",
-  "hunter_monthly_cap_credits",
+  ...CREDIT_CAPS.map((c) => c.key),
 ];
 
 export const GROUP_TITLE: Record<SourceGroup, string> = {

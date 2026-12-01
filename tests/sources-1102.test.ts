@@ -10,6 +10,8 @@ import { createDatabase, type Database, type Queryable } from "../apps/worker/sr
 import { createLog } from "../apps/worker/src/log";
 import { ALL_INTEL_ON, loadNationalRegisters } from "../apps/worker/src/intel-sources";
 import { makeIntentWatch } from "../apps/worker/src/tasks/intent-watch";
+import { cappedProvider, loadEmailProviders } from "../apps/worker/src/email-providers";
+import { SourceError } from "../packages/leads/src/intel-sources";
 
 let db: PGlite;
 let owner: string;
@@ -83,5 +85,33 @@ describe("national registers", () => {
     for (const p of ["tomba", "snov", "pdl", "hunter", "dataforseo"]) {
       await svc("insert into public.intel_provider_spend (provider, month, requests) values ($1, date_trunc('month', now())::date, 1) on conflict do nothing", [p]);
     }
+  });
+});
+
+describe("Tomba, Snov.io and People Data Labs on the worker", () => {
+  it("each stays off without its key or with its switch off, and keeps to its monthly cap", async () => {
+    const none = await asService((q) => loadEmailProviders(q, {}));
+    expect([none.tomba, none.snov, none.pdl]).toEqual([null, null, null]);
+    expect(none.caps).toEqual({ tomba: 25, snov: 50, pdl: 100 });
+    const env = { TOMBA_KEY: "ta_fixture", TOMBA_SECRET: "ts_fixture", PDL_API_KEY: "pdl_fixture" };
+    expect((await asService((q) => loadEmailProviders(q, env))).tomba).toEqual({ key: "ta_fixture", secret: "ts_fixture" });
+    await svc("update public.platform_settings set value = 'false' where key = 'source_tomba'");
+    expect((await asService((q) => loadEmailProviders(q, env))).tomba).toBeNull();
+    await svc("update public.platform_settings set value = 'true' where key = 'source_tomba'");
+
+    await svc("delete from public.intel_provider_spend where provider = 'pdl'");
+    const call = cappedProvider(workerDb(), "pdl", 2);
+    let ran = 0;
+    const one = () => call(1, async () => (ran++, { credits: 1 }));
+    expect(await one()).toEqual({ credits: 1 });
+    expect(await one()).toEqual({ credits: 1 });
+    expect(await one()).toBeNull();
+    expect(ran).toBe(2);
+    expect((await svc<{ credits: string }>("select credits::text from public.intel_provider_spend where provider = 'pdl'"))[0]!.credits).toBe("2.00");
+    // A refusal stops the provider for the run.
+    const refusing = cappedProvider(workerDb(), "tomba", 100);
+    expect(await refusing(1, async () => { throw new SourceError("refused", 401, true); })).toBeNull();
+    expect(await refusing(1, async () => (ran++, { credits: 1 }))).toBeNull();
+    expect(ran).toBe(2);
   });
 });

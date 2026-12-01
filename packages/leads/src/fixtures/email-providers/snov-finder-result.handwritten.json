@@ -1,0 +1,1 @@
+{"status":"completed","data":[{"people":"Jane Doe","result":[{"email":"jane@example.com","smtp_status":"unknown","is_valid_format":true,"is_disposable":false,"is_webmail":false,"is_gibberish":false,"unknown_status_reason":"catchall"}]}],"meta":{"rows":[{"domain":"example.com","last_name":"Doe","first_name":"Jane"}],"task_hash":"fixturehash"}}
