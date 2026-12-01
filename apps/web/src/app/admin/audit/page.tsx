@@ -75,6 +75,8 @@ async function AuditContent({ searchParams }: { searchParams: SP }) {
         r.actor_email ? (
           <Link href={`/admin/audit?${new URLSearchParams({ ...kept, user: r.actor_email })}`} className="block max-w-56 truncate hover:underline">
             {r.actor_email}
+            {/* Actions the assistant took for the person (assistant_record_action). */}
+            {(r.details as { via?: unknown } | null)?.via === "assistant" ? <span className="text-fg-2"> via assistant</span> : null}
           </Link>
         ) : (
           <span className="text-fg-2">System</span>

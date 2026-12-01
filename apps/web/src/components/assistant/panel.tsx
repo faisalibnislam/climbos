@@ -49,7 +49,7 @@ export default function AssistantPanel({ slug, mode, onClose, onExpand }: PanelP
           <h2 id={titleId} className="truncate text-ui font-semibold text-fg">
             climbOS assistant
           </h2>
-          <p className="truncate text-caption text-fg-2">Works on this page, and asks before it changes anything.</p>
+          <p className="truncate text-caption text-fg-2">Asks before it changes anything.</p>
         </div>
         <HeaderButton label="New conversation" onClick={() => (setView("chat"), a.newChat())}>
           <GlyphNew />

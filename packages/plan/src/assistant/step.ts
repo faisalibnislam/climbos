@@ -160,4 +160,4 @@ export function assistantCall(request: StepRequest, opts: { onText?: (delta: str
 
 /** What the person is told when there is no cloud AI for the assistant (no key, AI off, or no credits). */
 export const ASSISTANT_OFF_MESSAGE =
-  "The assistant needs cloud AI, and none is available for this workspace yet. An Owner or Admin can add an AI key in Settings › AI (keys are always entered by a person, never by the assistant).";
+  "The assistant needs cloud AI, and none is available for this workspace yet. An Owner or Admin can add an AI key in Admin › API keys (keys are always entered by a person, never by the assistant).";

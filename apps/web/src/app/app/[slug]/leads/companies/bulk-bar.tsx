@@ -14,6 +14,7 @@ import { useJobRequest } from "@/lib/use-job-request";
 import { JobProgressPanel } from "@/components/progress";
 import { JOB_STAGES } from "@/lib/job-stages";
 import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
+import { publishAssistantSelection } from "@/lib/assistant/page-context";
 
 export const BULK_FORM = "bulk-companies";
 
@@ -32,6 +33,13 @@ let version = 0;
 function emit() {
   version++;
   for (const l of listeners) l();
+  // What the assistant means by "these" and "the selected ones" (lib/assistant/page-context.ts). Cheap: ids only.
+  if (typeof window !== "undefined") {
+    publishAssistantSelection(window.location.pathname, {
+      selection: { type: "company", ids: all ? [...rows] : [...picked] },
+      visible: { type: "company", ids: [...rows] },
+    });
+  }
 }
 function subscribe(l: () => void) {
   listeners.add(l);

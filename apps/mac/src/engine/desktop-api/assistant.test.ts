@@ -82,7 +82,7 @@ describe("/__climbos/ai/assistant", () => {
     const s = await call("/__climbos/ai/assistant/step", { workspaceId: ws, request: request() });
     const { answer } = await untilDone((s!.body as { stepId: string }).stepId);
     expect(answer.ok).toBe(false);
-    expect(answer.error).toMatch(/needs cloud AI.*Settings › AI.*never by the assistant/);
+    expect(answer.error).toMatch(/needs cloud AI.*Admin › API keys.*never by the assistant/);
   });
 
   it("streams a step by polling, records and charges it as assistant_chat, and never sends contact details", async () => {
