@@ -37,6 +37,8 @@ import { AuthService, defaultAuthUrl, type Role, type TeamBundle } from "./accou
 import { applyTeamRole, linkLocalPerson } from "./account/local-person";
 import { teamApi } from "./account/team-api";
 import { bundleOf } from "./account/team-setup";
+import { openInBrowser } from "./account/google-signin";
+import { desktopApi } from "./desktop-api";
 
 // The climbOS engine: one Node process that owns the local database (Postgres
 // in-process, with the web app's migrations), a local stand-in for Supabase,
@@ -459,6 +461,16 @@ async function startWeb(keys: LocalKeys): Promise<void> {
 /** /__climbos/ endpoints for the web UI: the sync indicator and Admin › Devices. */
 async function localApi(method: string, path: string, body: unknown, caller: { role: string; claims: { sub?: string } }): Promise<{ status: number; body: unknown }> {
   if (caller.role !== "authenticated" || !caller.claims.sub) return { status: 401, body: { message: "Sign in first." } };
+  // Settings and Admin in the desktop bundle (desktop-api/): admin secrets, account deletion, one-click connections.
+  const desktop = await desktopApi(method, path, body, caller, {
+    pg: pg!,
+    removeFiles: (bucket, paths) => void new LocalStorage(join(DATA_DIR, "storage"), localKeys().storageSecret).remove(bucket, paths),
+    listFiles: (bucket, prefix) => new LocalStorage(join(DATA_DIR, "storage"), localKeys().storageSecret).list(bucket, prefix),
+    env: () => ({ ...process.env, ...appEnv(localKeys()) }),
+    signOut: () => void account.signOut(),
+    openUrl: (url) => void openInBrowser(url).catch((e: unknown) => process.stderr.write(`[connections] couldn't open the browser: ${e instanceof Error ? e.message : String(e)}\n`)),
+  });
+  if (desktop) return desktop;
   const online = new Set(lan?.teammates().map((p) => p.deviceId) ?? []);
   // Settings › Team (account/team-api.ts): the team list and changes, through the sign-in service.
   if (path === "/__climbos/team" || path.startsWith("/__climbos/team/")) {
