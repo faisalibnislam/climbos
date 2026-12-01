@@ -1,6 +1,5 @@
 "use server";
 
-import { createHash } from "node:crypto";
 import { refresh } from "next/cache";
 import { after } from "next/server";
 import { openConnector, pullRecentOrders, segmentsErrorMessage } from "@climbos/commerce/sync";
@@ -12,6 +11,7 @@ import { isFeedbackSource, sourceFrom, type FeedbackSource } from "@/lib/insight
 import { refreshFeedbackSnapshot } from "@/lib/feedback-snapshot-store";
 import { workerEnabled } from "@/lib/jobs";
 import { DAY_MS, isCommerceProvider, type CommerceSettings } from "@/lib/money";
+import { sha256Hex } from "@/lib/sha256";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
@@ -74,7 +74,7 @@ export async function addFeedback(_: FormState, fd: FormData): Promise<FormState
   return { ok: `Added. It reads as ${a.label}.` };
 }
 
-const hashId = (parts: (string | null)[]) => `csv:${createHash("sha256").update(parts.map((p) => p ?? "").join("\u0000")).digest("hex").slice(0, 32)}`;
+const hashId = (parts: (string | null)[]) => `csv:${sha256Hex(parts.map((p) => p ?? "").join("\u0000")).slice(0, 32)}`;
 
 /** Imports feedback pasted from a spreadsheet or uploaded as a CSV file. Importing the same rows again skips them. */
 export async function importFeedback(_: FormState, fd: FormData): Promise<FormState> {

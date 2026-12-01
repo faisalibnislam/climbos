@@ -10,6 +10,8 @@
 //   --debug          a debug build (tauri build --debug); updates stay off unless CLIMBOS_UPDATES=on
 //   --skip-web       reuse dist-web/ and migrations/ (the web build takes a few minutes)
 //   --install        copy the signed app to ~/Applications/climbOS Dev.app (not while that copy is running)
+//   --ui=<next|vite|hybrid>  the interface (default next, or CLIMBOS_UI): vite = the desktop bundle only,
+//                    hybrid = moved pages from the bundle and the rest from Next.js (docs/stage4-conversion.md)
 // Environment:
 //   CLIMBOS_SIGN_IDENTITY   another identity of team 7K32QQ2FX8 (exact name or SHA-1), or "-" to sign ad hoc
 import { execFileSync, spawnSync } from "node:child_process";
@@ -55,7 +57,10 @@ async function main() {
   prepareNode();
   run("node", ["scripts/build-engine.mjs"], { cwd: MAC });
   if (argv.includes("--skip-web") && existsSync(join(MAC, "dist-web")) && existsSync(join(MAC, "migrations"))) console.log("Reusing dist-web/ and migrations/ (--skip-web)");
-  else run("node", ["scripts/build-web.mjs"], { cwd: MAC });
+  else {
+    const ui = argv.find((a) => a.startsWith("--ui="))?.slice("--ui=".length);
+    run("node", ["scripts/build-web.mjs"], { cwd: MAC, env: { ...process.env, ...(ui ? { CLIMBOS_UI: ui } : {}) } });
+  }
   run("npx", ["vite", "build"], { cwd: MAC });
 
   step(`tauri build (${profile}, unsigned; signed below)`);

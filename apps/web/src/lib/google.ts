@@ -1,4 +1,5 @@
 import "server-only";
+import { presenceEnv } from "@/lib/deployment-env";
 
 // Google Search Console and Analytics (GA4) over plain REST, read-only scopes.
 export const GOOGLE_SCOPES = [
@@ -15,8 +16,10 @@ function client() {
   return { id, secret };
 }
 
+/** Presence only (presenceEnv: the server's environment, or the names the desktop engine reports). */
 export function googleConfigured(): boolean {
-  return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.CONNECTIONS_KEY);
+  const env = presenceEnv();
+  return Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.CONNECTIONS_KEY);
 }
 
 export function authUrl(redirectUri: string, state: string): string {

@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { DataTable, PageBody, PageHeader, PageSkeleton, Pill, Section, Stat, StatGrid, type Column } from "@/components/ui";
 import { listSecrets } from "@/lib/admin";
-import { evaluate, INTEGRATIONS, type CheckResult, type IntegrationCheck } from "@/lib/platform-status";
+import { envIsSet, evaluate, INTEGRATIONS, type CheckResult, type IntegrationCheck } from "@/lib/platform-status";
 import { PROVIDER_POWERS, providerLabel, providerName } from "../constants";
 import { num } from "../format";
 
@@ -129,8 +129,8 @@ async function StatusContent() {
           rows={PROVIDER_POWERS.map((p) => ({
             ...p,
             keys: activeKeys.get(p.provider) ?? 0,
-            envSet: p.env.every((n) => Boolean(process.env[n]?.trim())),
-            fallbackSet: !!p.fallback && ((activeKeys.get(p.fallback.provider) ?? 0) > 0 || p.fallback.env.every((n) => Boolean(process.env[n]?.trim()))),
+            envSet: p.env.every((n) => envIsSet(n)),
+            fallbackSet: !!p.fallback && ((activeKeys.get(p.fallback.provider) ?? 0) > 0 || p.fallback.env.every((n) => envIsSet(n))),
           }))}
           rowKey={(r) => r.provider}
         />

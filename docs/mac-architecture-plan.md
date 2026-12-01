@@ -134,6 +134,7 @@ Order: 1, 4, 8, 2, 3 first (cheap, high value for leads and intent), then 5, 9, 
 - Keep every page's look identical.
 - Then remove the Next.js server and the local web server.
 - **Done when:** every page loads from the bundle; the full test suite and a click-through of every area pass.
+- **Status (2026-12-01):** integrated in `mac/stage4-integration` (foundation plus Leads, Outreach, Grow, Engage and Understand, Settings and Admin; not merged). Every area's pages load from the bundle and the suite and a headless click-through of every area pass. Left: OAuth for ad, commerce, social and Livoform connections in the engine; billing and web push stay out of the Mac app. Next: ship `CLIMBOS_UI=hybrid`, then `vite` once those connections move and the Next.js server can go.
 
 ### 5. Remove Node
 - Nothing runs in Node any more; drop the bundled binary and the engine process.

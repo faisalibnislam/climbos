@@ -1,6 +1,9 @@
 import "server-only";
 import { livoformConfigured } from "./livoform";
 import { workerEnabled } from "./jobs";
+import { presenceEnv } from "./deployment-env";
+
+export { envIsSet, setDeploymentEnv } from "./deployment-env";
 
 // What is set up on this deployment, for the staff "Platform status" page.
 // Only checks whether each environment variable is present; values are never
@@ -81,8 +84,14 @@ export type CheckResult = { state: "ok" | "partial" | "missing"; missing: string
 
 const isSet = (env: Record<string, string | undefined>, name: string) => Boolean(env[name]?.trim());
 
+/** Every environment name the checks read, for asking the engine which are set. */
+export const CHECKED_NAMES: string[] = [
+  ...new Set(INTEGRATIONS.flatMap((g) => g.checks.flatMap((c) => [...c.env, ...(c.anyOf ?? []).flat(), ...(c.optional ?? [])]))),
+];
+
+
 /** Whether one integration is configured, and which names are missing. */
-export function evaluate(check: IntegrationCheck, env: Record<string, string | undefined> = process.env): CheckResult {
+export function evaluate(check: IntegrationCheck, env: Record<string, string | undefined> = presenceEnv()): CheckResult {
   const missing = check.env.filter((n) => !isSet(env, n));
   for (const group of check.anyOf ?? []) {
     if (!group.some((n) => isSet(env, n))) missing.push(group.join(" or "));

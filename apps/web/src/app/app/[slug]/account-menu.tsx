@@ -18,6 +18,8 @@ import { IconCard, IconHelp, IconShield, IconUser } from "./nav-icons";
 import { useSidebar } from "./sidebar-frame";
 import { SideTip } from "./sidebar-tooltip";
 
+const DESKTOP = process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1";
+
 export const HELP_EMAIL = "support@climbos.app";
 
 export function AccountMenu({ slug, me, credits, showAdmin }: { slug: string; me: Person & { email: string }; credits: number | null; showAdmin: boolean }) {
@@ -145,12 +147,15 @@ export function AccountMenu({ slug, me, credits, showAdmin }: { slug: string; me
           <div className="my-1 h-px bg-line" role="separator" />
           {link(settingsHref(slug, "profile"), "Your profile", <IconUser />)}
           {link(settingsHref(slug, "business"), "Settings", <IconSettings />)}
-          {link(
-            settingsHref(slug, "billing"),
-            "Billing",
-            <IconCard />,
-            credits === null ? null : <span className="tnum text-xs text-fg-2">{credits.toLocaleString("en-GB")} credits</span>,
-          )}
+          {/* The Mac app has no billing (no Polar); its Settings hide the tab too (lib/settings-routes.ts). */}
+          {DESKTOP
+            ? null
+            : link(
+                settingsHref(slug, "billing"),
+                "Billing",
+                <IconCard />,
+                credits === null ? null : <span className="tnum text-xs text-fg-2">{credits.toLocaleString("en-GB")} credits</span>,
+              )}
           {link(settingsHref(slug, "team"), "Team", <IconUsers />)}
           {showAdmin ? link("/admin", "Admin console", <IconShield />) : null}
           <div className="my-1 h-px bg-line" role="separator" />

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Card, PageSkeleton, Pill, inputClass } from "@/components/ui";
 import { getWorkspaceSetup } from "@/lib/admin";
+import { envIsSet } from "@/lib/platform-status";
 import { expectedRecords } from "@/lib/sending-domains";
 import { addWorkspaceDomain, checkWorkspaceDomain, removeWorkspaceDomain } from "@/app/admin-setup-actions";
 import { when } from "../../../format";
@@ -32,7 +33,7 @@ async function EmailContent({ params }: { params: Promise<{ id: string }> }) {
   // Not found shows the not-found page; any other failure throws to admin/error.tsx.
   const setup = await orNotFound(getWorkspaceSetup(id));
   const domains = setup.sending_domains;
-  const resendOn = Boolean(process.env.RESEND_API_KEY?.trim());
+  const resendOn = envIsSet("RESEND_API_KEY");
 
   return (
     <div className="grid items-start gap-section p-gutter lg:grid-cols-[minmax(0,1fr)_320px]">

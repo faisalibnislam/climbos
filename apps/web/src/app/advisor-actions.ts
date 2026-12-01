@@ -1,12 +1,12 @@
 "use server";
 
-import { createHash } from "node:crypto";
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { adviseOwner, MAX_QUESTION_CHARS, type AdvisorAnswer, type AdvisorInput } from "@climbos/plan/advisor";
 import { runAi } from "@/lib/ai";
 import { providerFailed } from "@/lib/ai-features";
 import { loadBriefInput, toBusinessProfile } from "@/lib/strategist";
+import { sha256Hex } from "@/lib/sha256";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
@@ -47,6 +47,9 @@ async function loadInput(supabase: Supabase, workspaceId: string): Promise<Omit<
   return { profile: toBusinessProfile(profile), brief, auditItems };
 }
 
+/** The AI run's target: the same question and answers give the same target. */
+const adviceTarget = (question: string, answers: { question: string; answer: string }[]) => sha256Hex(`${question}\n${JSON.stringify(answers)}`).slice(0, 32);
+
 const recRows = (answer: AdvisorAnswer) =>
   answer.recommendations.map((r) => ({
     title: r.title,
@@ -76,7 +79,7 @@ async function runAndSave(opts: {
     workspaceId,
     feature,
     tier: "analysis",
-    target: createHash("sha256").update(`${question}\n${JSON.stringify(answers)}`).digest("hex").slice(0, 32),
+    target: adviceTarget(question, answers),
     call: async (model) => {
       const answer = await adviseOwner({ ...base, question, answers }, model);
       if (!answer.usedAi) {
