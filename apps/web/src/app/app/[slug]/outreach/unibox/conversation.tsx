@@ -5,9 +5,8 @@ import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { saveDraft, sendReply, setThreadLabel, updateThread } from "@/app/outreach-inbox-actions";
 import { SaveStatus, useAutosave } from "@/components/autosave";
-import { IconSpark } from "@/components/icons";
+import { IconChevronDown, IconChevronLeft, IconSpark } from "@/components/icons";
 import { Button, DateTimePicker, DropdownMenu, MenuItem, MenuSeparator, Pill, Tooltip, textareaClass, toast } from "@/components/ui";
-import { ChevronDown, ChevronLeft } from "@/components/ui/glyphs";
 import { when, type LabelOption, type Message, type Thread } from "./unibox";
 
 const at9 = (d: Date) => {
@@ -75,7 +74,7 @@ export function Conversation({
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
         <div className="flex min-w-0 items-start gap-2">
           <Link href={backHref} scroll={false} aria-label="Back to conversations" className="-ml-1 grid size-8 shrink-0 place-items-center rounded-control text-fg-2 hover:bg-hover lg:hidden">
-            <ChevronLeft className="size-4" />
+            <IconChevronLeft className="size-4" />
           </Link>
           <div className="min-w-0">
             <h2 className="truncate text-[15px] font-semibold">{name}</h2>
@@ -93,7 +92,7 @@ export function Conversation({
             trigger={
               <button type="button" disabled={!canEdit} className="inline-flex h-7 items-center gap-1 rounded-chip px-1 hover:bg-hover disabled:pointer-events-none" aria-label="Change label">
                 {label ? <Pill tone={label.tone}>{label.name}</Pill> : <span className="px-1 text-xs text-fg-2">Add a label</span>}
-                <ChevronDown className="size-3.5 text-fg-3" />
+                <IconChevronDown className="size-3.5 text-fg-3" />
               </button>
             }
           >

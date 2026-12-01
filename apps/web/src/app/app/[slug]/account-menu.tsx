@@ -10,12 +10,11 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { IconLogout, IconSettings, IconUsers } from "@/components/icons";
+import { IconCard, IconChevronUpDown, IconHelp, IconLogout, IconSettings, IconShield, IconUser, IconUsers } from "@/components/icons";
 import { Avatar } from "@/components/avatar";
 import { settingsHref } from "@/lib/settings-routes";
 import { BILLING_HIDDEN } from "@/lib/billing-hidden";
 import { personName, type Person } from "@/lib/user-settings";
-import { IconCard, IconHelp, IconShield, IconUser } from "./nav-icons";
 import { useSidebar } from "./sidebar-frame";
 import { SideTip } from "./sidebar-tooltip";
 
@@ -119,9 +118,7 @@ export function AccountMenu({ slug, me, credits, showAdmin }: { slug: string; me
                 <span className="block truncate text-[13px] font-medium text-fg">{name}</span>
                 <span className="block truncate text-[11px] text-fg-2">{me.email}</span>
               </span>
-              <svg width="12" height="12" viewBox="0 0 12 12" className="shrink-0 text-fg-3" aria-hidden="true">
-                <path d="m3.5 4.5 2.5-2 2.5 2M3.5 7.5l2.5 2 2.5-2" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-              </svg>
+              <IconChevronUpDown className="size-3 shrink-0 text-fg-3" />
             </>
           )}
         </button>

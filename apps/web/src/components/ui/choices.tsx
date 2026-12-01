@@ -5,8 +5,8 @@ import { Radio as BaseRadio } from "@base-ui/react/radio";
 import { RadioGroup as BaseRadioGroup } from "@base-ui/react/radio-group";
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import type { ReactNode } from "react";
-import { Check, Minus } from "./glyphs";
 import { tickBoxBase } from "./styles";
+import { IconCheck, IconMinus } from "@/components/icons";
 
 type CheckboxProps = {
   name?: string;
@@ -37,7 +37,7 @@ export function Checkbox({ label, description, className = "", value, ...props }
       className={`${tickBoxBase} size-4 rounded-tiny ${label ? "mt-px" : className}`}
     >
       <BaseCheckbox.Indicator className="flex data-[unchecked]:hidden" keepMounted={false}>
-        {props.indeterminate ? <Minus className="size-3" strokeWidth={2} /> : <Check className="size-3" strokeWidth={2} />}
+        {props.indeterminate ? <IconMinus className="size-3" strokeWidth={2} /> : <IconCheck className="size-3" strokeWidth={2} />}
       </BaseCheckbox.Indicator>
     </BaseCheckbox.Root>
   );

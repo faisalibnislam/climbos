@@ -6,22 +6,12 @@
 import { Popover } from "@base-ui/react/popover";
 import { useState, type FormEvent } from "react";
 import { Button, DropdownMenu, MenuItem, toast, useConfirm } from "@/components/ui";
-import { ChevronDown } from "@/components/ui/glyphs";
 import { buttonClass, inputClass, layerClass, popupClass } from "@/components/ui/styles";
 import { activeFilterCount, cleanName, type DirectoryClient, type DirectorySearchFilters, type SavedSearch } from "@/lib/directory-search";
 import { WaitProgress } from "./parts";
+import { IconChevronDown, IconEllipsis } from "@/components/icons";
 
 const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "That didn't work. Try again.");
-
-function MoreGlyph() {
-  return (
-    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor">
-      <circle cx="3.5" cy="8" r="1.25" />
-      <circle cx="8" cy="8" r="1.25" />
-      <circle cx="12.5" cy="8" r="1.25" />
-    </svg>
-  );
-}
 
 export function SavedSearches({
   ws,
@@ -112,7 +102,7 @@ export function SavedSearches({
       }}
     >
       <Popover.Trigger className={buttonClass("secondary")}>
-        Saved searches <ChevronDown className="size-4 text-fg-3" />
+        Saved searches <IconChevronDown className="size-4 text-fg-3" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner className={layerClass} side="bottom" align="end" sideOffset={4} collisionPadding={8}>
@@ -173,7 +163,7 @@ export function SavedSearches({
                           align="end"
                           trigger={
                             <button type="button" aria-label={`More for ${s.name}`} className="grid size-7 shrink-0 place-items-center rounded-chip text-fg-2 hover:bg-press hover:text-fg">
-                              <MoreGlyph />
+                              <IconEllipsis />
                             </button>
                           }
                         >

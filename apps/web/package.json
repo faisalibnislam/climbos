@@ -9,7 +9,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "desktop:dev": "vite --config vite.desktop.config.ts",
-    "desktop:build": "vite build --config vite.desktop.config.ts"
+    "desktop:build": "vite build --config vite.desktop.config.ts",
+    "icons": "node scripts/fa-icons.mjs"
   },
   "dependencies": {
     "@atproto-labs/fetch-node": "0.5.0",

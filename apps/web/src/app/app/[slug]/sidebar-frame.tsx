@@ -1,12 +1,11 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { IconSearch, IconX } from "@/components/icons";
+import { IconBell, IconMenu, IconSearch, IconSidebar, IconX } from "@/components/icons";
 import { Kbd } from "@/components/ui";
 import { saveSidebar, type SidebarState } from "@/lib/sidebar-state";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { IconBellLine, IconMenu, IconSidebar } from "./nav-icons";
 import { SideTip } from "./sidebar-tooltip";
 
 export const PALETTE_EVENT = "climbos:open-palette";
@@ -301,7 +300,7 @@ function MobileBellLink() {
       aria-label="Notifications"
       className="relative grid size-11 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg active:bg-press"
     >
-      <IconBellLine />
+      <IconBell />
       <span id={MOBILE_BADGE_ID} className="contents" />
     </Link>
   );

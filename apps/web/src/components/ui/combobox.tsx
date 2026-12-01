@@ -2,8 +2,8 @@
 
 import { Combobox as Base } from "@base-ui/react/combobox";
 import { useMemo, useState, type ReactNode } from "react";
-import { Check, ChevronDown, Close } from "./glyphs";
 import { controlHeight, itemClass, layerClass, popupClass, type ControlSize } from "./styles";
+import { IconCheck, IconChevronDown, IconX } from "@/components/icons";
 
 export type ComboboxOption = {
   value: string;
@@ -111,11 +111,11 @@ export function Combobox({
           />
           {clearable && current ? (
             <Base.Clear aria-label="Clear" className="grid size-6 shrink-0 place-items-center rounded-chip text-fg-3 hover:bg-hover hover:text-fg">
-              <Close className="size-3.5" />
+              <IconX className="size-3.5" />
             </Base.Clear>
           ) : null}
           <Base.Trigger aria-label="Show options" className="mr-1 grid size-6 shrink-0 place-items-center rounded-chip text-fg-3 hover:text-fg-2">
-            <ChevronDown className="size-4" />
+            <IconChevronDown className="size-4" />
           </Base.Trigger>
         </Base.InputGroup>
         <Base.Portal>
@@ -128,7 +128,7 @@ export function Combobox({
                     <span className="min-w-0 flex-1 truncate">{o.label}</span>
                     {o.hint ? <span className="shrink-0 text-xs text-fg-2 tnum">{o.hint}</span> : null}
                     <Base.ItemIndicator className="absolute right-2 top-1/2 flex -translate-y-1/2 text-sage">
-                      <Check />
+                      <IconCheck />
                     </Base.ItemIndicator>
                   </Base.Item>
                 )}

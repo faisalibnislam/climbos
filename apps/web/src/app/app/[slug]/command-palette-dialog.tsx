@@ -2,14 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType, type SVGProps } from "react";
-import { IconCalendar, IconChat, IconFlask, IconLayout, IconMail, IconPlus, IconSearch, IconSpark, IconTarget, IconUsers } from "@/components/icons";
+import { IconBuilding, IconCalendar, IconChat, IconDeal, IconFlask, IconGrid, IconLayout, IconMail, IconPlus, IconSearch, IconSettings2, IconShield, IconSpark, IconTarget, IconUser, IconUsers } from "@/components/icons";
 import { SETTINGS_GROUPS, settingsHref } from "@/lib/settings-routes";
 import { applyToDirectory, chipText, FIELD_LABEL, GROUP_OF, looksLikeLeadSearch, parseCached, rankPalette, type PaletteItem } from "@climbos/leads/search";
 import { filtersToQuery, normaliseFilters } from "@/lib/directory-search";
 import { createSmartClient, hasEngine } from "@/lib/smart-search";
 import { createClient } from "@/lib/supabase/client";
 import { NAV_SECTIONS } from "./nav-links";
-import { IconBuilding, IconDeal, IconGrid, IconSettings2, IconShield, IconUser } from "./nav-icons";
 import { WorkspaceTile } from "@/components/workspace-tile";
 import { Spinner } from "@/components/ui/spinner";
 

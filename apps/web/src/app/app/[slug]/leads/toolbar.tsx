@@ -9,9 +9,8 @@
 import { Popover } from "@base-ui/react/popover";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
-import { IconSearch } from "@/components/icons";
+import { IconCheck, IconChevronDown, IconEllipsis, IconSearch } from "@/components/icons";
 import { DropdownMenu, MenuItem, MenuSeparator } from "@/components/ui";
-import { Check, ChevronDown } from "@/components/ui/glyphs";
 import { Spinner } from "@/components/ui/spinner";
 import { buttonClass, inputClass, layerClass, popupClass } from "@/components/ui/styles";
 import { openDownload } from "./export/download";
@@ -96,7 +95,7 @@ export function FiltersPopover({ count, keep, children }: { count: number; keep:
       <Popover.Trigger className={buttonClass("secondary")}>
         Filters
         {count ? <span className="tnum grid h-4 min-w-4 place-items-center rounded-full bg-lime px-1 text-caption text-lime-ink">{count}</span> : null}
-        <ChevronDown className="size-4 text-fg-3" />
+        <IconChevronDown className="size-4 text-fg-3" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner className={layerClass} side="bottom" align="start" sideOffset={6} collisionPadding={12}>
@@ -142,7 +141,7 @@ export function LinkMenu({ label, items, align = "start", variant = "secondary",
         <button type="button" aria-label={ariaLabel} className={buttonClass(variant, "md", "max-w-full")}>
           {icon}
           {label ? <span className="min-w-0 truncate">{label}</span> : null}
-          {label ? <ChevronDown className="size-4 shrink-0 text-fg-3" /> : null}
+          {label ? <IconChevronDown className="size-4 shrink-0 text-fg-3" /> : null}
         </button>
       }
     >
@@ -158,7 +157,7 @@ export function LinkMenu({ label, items, align = "start", variant = "secondary",
               else router.push(it.href, { scroll: false });
             }}
             shortcut={it.hint}
-            icon={<Check className={`size-4 text-sage ${it.active ? "" : "opacity-0"}`} />}
+            icon={<IconCheck className={`size-4 text-sage ${it.active ? "" : "opacity-0"}`} />}
           >
             <span className={it.active ? "font-medium" : ""}>{it.label}</span>
           </MenuItem>
@@ -170,11 +169,5 @@ export function LinkMenu({ label, items, align = "start", variant = "secondary",
 
 /** "⋯": a 32px ghost icon button for a row or toolbar menu. */
 export function MoreGlyph() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-      <circle cx="3.5" cy="8" r="1.25" />
-      <circle cx="8" cy="8" r="1.25" />
-      <circle cx="12.5" cy="8" r="1.25" />
-    </svg>
-  );
+  return <IconEllipsis />;
 }

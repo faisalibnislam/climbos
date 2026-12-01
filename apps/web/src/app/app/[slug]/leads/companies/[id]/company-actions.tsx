@@ -9,10 +9,10 @@ import { startTransition, useOptimistic, useState, type ReactNode } from "react"
 import { setCompanyInList } from "@/app/leads-enrich-actions";
 import { DropdownMenu, MenuItem, MenuSeparator, buttonClass, toast } from "@/components/ui";
 import { dialogBackdropClass, dialogPopupClass } from "@/components/ui/confirm-dialog";
-import { ChevronDown, Close, Plus } from "@/components/ui/glyphs";
 import { ErasePersonForm } from "../../contacts/erase-person-form";
 import { MoreGlyph } from "../../toolbar";
 import { AddPersonForm, CompanyDealForm, DeleteCompanyForm, EditCompanyForm, type CompanyValues } from "./company-forms";
+import { IconChevronDown, IconPlus, IconX } from "@/components/icons";
 
 const formPopupClass = dialogPopupClass.replace("max-w-[440px]", "max-w-[560px]");
 
@@ -99,7 +99,7 @@ export function AddPersonButton({ slug, companyId, companyName }: { slug: string
   return (
     <>
       <button type="button" className={buttonClass("ghost", "sm")} onClick={() => setOpen(true)}>
-        <Plus className="size-4" /> Add a person
+        <IconPlus className="size-4" /> Add a person
       </button>
       <FormDialog open={open} onOpenChange={setOpen} title="Add a person" description={`Someone you know at ${companyName}.`}>
         <AddPersonForm slug={slug} companyId={companyId} onDone={() => setOpen(false)} />
@@ -132,7 +132,7 @@ export function CompanyLists({ slug, companyId, lists, canEdit }: { slug: string
           <span key={l.id} className="inline-flex h-6 items-center gap-1 rounded-chip border border-line-2 bg-surface pl-2 pr-1 text-meta">
             {l.name}
             <button type="button" aria-label={`Take out of ${l.name}`} onClick={() => change(l, false)} className="grid size-4 place-items-center rounded-tiny text-fg-3 hover:bg-hover hover:text-fg">
-              <Close className="size-3" />
+              <IconX className="size-3" />
             </button>
           </span>
         ) : (
@@ -146,7 +146,7 @@ export function CompanyLists({ slug, companyId, lists, canEdit }: { slug: string
         <DropdownMenu
           trigger={
             <button type="button" className={buttonClass("ghost", "sm")}>
-              Add to list <ChevronDown className="size-4 text-fg-3" />
+              Add to list <IconChevronDown className="size-4 text-fg-3" />
             </button>
           }
         >

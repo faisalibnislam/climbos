@@ -6,7 +6,7 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import type { ReactNode } from "react";
-import { Close } from "@/components/ui/glyphs";
+import { IconX } from "@/components/icons";
 
 export function Sheet({
   open,
@@ -38,7 +38,7 @@ export function Sheet({
               {description ? <Dialog.Description className="mt-0.5 truncate text-xs text-fg-2">{description}</Dialog.Description> : null}
             </div>
             <Dialog.Close aria-label="Close" className="-mr-1 grid size-8 shrink-0 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg">
-              <Close className="size-4" />
+              <IconX className="size-4" />
             </Dialog.Close>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>

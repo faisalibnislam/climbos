@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import type { SVGProps } from "react";
 import { markNotificationsRead } from "@/app/notification-actions";
+import { IconBell } from "@/components/icons";
 import { Tooltip } from "@/components/ui";
 import type { NotificationItem } from "@/lib/notifications";
 import { ago } from "./notification-time";
@@ -13,13 +13,6 @@ const KEEP = 10;
 const POLL_MS = 60_000;
 /** Realtime UPDATEs arrive one per row ("Mark all read" on 30 rows is 30): reload once after they settle. */
 const RELOAD_DEBOUNCE_MS = 300;
-
-export const IconBell = (p: SVGProps<SVGSVGElement>) => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...p}>
-    <path d="M4 11.5V7a4 4 0 0 1 8 0v4.5l1 1.5H3z" />
-    <path d="M6.5 13.5a1.5 1.5 0 0 0 3 0" />
-  </svg>
-);
 
 /**
  * The bell in the workspace sidebar: unread count and the latest

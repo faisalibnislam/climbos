@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { IconMenu } from "@/components/icons";
 
 /*
   The public site's phone menu: a sheet under the header, with no script at
@@ -18,9 +19,7 @@ export function MobileMenuButton() {
       aria-label="Menu"
       className="grid size-10 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg active:scale-[0.97] md:hidden"
     >
-      <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
-        <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />
-      </svg>
+      <IconMenu width="18" height="18" />
     </button>
   );
 }

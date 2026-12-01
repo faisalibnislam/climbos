@@ -4,8 +4,8 @@ import { useState } from "react";
 import { AutoFieldFrame, useAutosave } from "@/components/autosave";
 import { Button, EmptyState, Field, NumberInput, PageBody, Pill, Section, Segmented, Select, Switch, inputClass, toast, useConfirm } from "@/components/ui";
 import { PendingProgress } from "@/components/progress";
-import { IconDatabase } from "../../icons";
 import { bytes, dataRpc, Loading, LoadError, num, RunningJobs, useData, useDataJobs, useStart, when, type DataRole } from "../data-ui";
+import { IconDatabase } from "@/components/icons";
 
 // Admin › Data › Backups: local snapshots of the directory and its tables
 // (nightly on the sending Mac and on demand, keeping the last N), restoring

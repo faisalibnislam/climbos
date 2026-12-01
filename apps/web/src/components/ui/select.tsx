@@ -2,8 +2,8 @@
 
 import { Select as Base } from "@base-ui/react/select";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown } from "./glyphs";
 import { groupLabelClass, itemClass, layerClass, popupClass, separatorClass, triggerClass, triggerIconClass, type ControlSize } from "./styles";
+import { IconCheck, IconChevronDown } from "@/components/icons";
 
 export type SelectOption = {
   value: string;
@@ -105,7 +105,7 @@ export function Select({
             {(v: string | null) => (v != null && labels.has(v) ? labels.get(v) : placeholder)}
           </Base.Value>
           <Base.Icon className="flex">
-            <ChevronDown className={triggerIconClass} />
+            <IconChevronDown className={triggerIconClass} />
           </Base.Icon>
         </Base.Trigger>
         <Base.Portal>
@@ -142,7 +142,7 @@ function Option({ value, label, description, disabled, textValue }: SelectOption
         {description ? <span className="text-xs text-fg-2">{description}</span> : null}
       </span>
       <Base.ItemIndicator className="absolute right-2 top-1/2 flex -translate-y-1/2 text-sage">
-        <Check />
+        <IconCheck />
       </Base.ItemIndicator>
     </Base.Item>
   );

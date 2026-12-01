@@ -6,7 +6,7 @@ import type { FormState } from "@/app/actions";
 import { FormMessage, useActionForm } from "@/components/action-form";
 import { SaveStatus, useAutosave } from "@/components/autosave";
 import { SubmitButton } from "@/components/submit-button";
-import { IconGlobe } from "@/components/icons";
+import { IconEllipsis, IconGlobe } from "@/components/icons";
 import { buttonClass, Checkbox, DropdownMenu, MenuItem, MenuLink, MenuSeparator, Pill, Select, toast, useConfirm } from "@/components/ui";
 
 export type GoogleSource = {
@@ -22,16 +22,6 @@ export type GoogleSource = {
 };
 
 const siteName = (s: string) => s.replace("sc-domain:", "").replace(/^https?:\/\//, "").replace(/\/$/, "");
-
-function MoreGlyph() {
-  return (
-    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor">
-      <circle cx="3.5" cy="8" r="1.25" />
-      <circle cx="8" cy="8" r="1.25" />
-      <circle cx="12.5" cy="8" r="1.25" />
-    </svg>
-  );
-}
 
 /**
  * The Google connection as one row: what it reads and when it last synced,
@@ -118,7 +108,7 @@ export function GoogleSourceRow({ slug, source, canEdit, reconnectHref }: { slug
               align="end"
               trigger={
                 <button type="button" aria-label="Google connection options" className={buttonClass("ghost", "sm", "w-8 px-0")}>
-                  <MoreGlyph />
+                  <IconEllipsis />
                 </button>
               }
             >

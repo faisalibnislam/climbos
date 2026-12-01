@@ -4,8 +4,8 @@ import { Suspense } from "react";
 import { DataTable, EmptyState, PageBody, PageHeader, Pill, Tooltip, buttonClass, inputClass, type Column } from "@/components/ui";
 import { auditLog, type AuditRow } from "@/lib/admin";
 import { when } from "../format";
-import { IconList } from "../icons";
 import { TableSkeleton, param } from "../shell";
+import { IconList } from "@/components/icons";
 
 export const metadata: Metadata = { title: "Audit log" };
 
