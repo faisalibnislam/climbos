@@ -3,8 +3,8 @@
 // Written for climbOS (AGPL-3.0-or-later); no rule data was copied from
 // webappanalyzer or Wappalyzer. Each rule matches on public markers only:
 // script URLs, HTML snippets, meta tags, response headers and cookie names.
-// A larger rule set (webappanalyzer, GPL-3.0) can be loaded later in its own
-// file and listed in NOTICE.
+// The webappanalyzer rules (GPL-3.0) load beside these from their own data
+// file (fingerprints.ts, tools.ts; listed in NOTICE); these win on conflicts.
 
 export type TechRule = {
   name: string;

@@ -411,6 +411,8 @@ describe("tools", () => {
     expect(tools.map((t) => [t.name, t.group])).toEqual([
       ["Meta Pixel", "ads"],
       ["Calendly", "booking"],
+      // Every group now (the full rule set): a website platform too.
+      ["Wix", "cms"],
       ["Shopify", "ecommerce"],
       ["HubSpot", "email"],
       ["Klaviyo", "email"],
@@ -439,7 +441,7 @@ describe("tools", () => {
     expect(back.started.map((t) => t.name)).toEqual(["HubSpot"]);
   });
 
-  it("loads the bundled webappanalyzer subset", () => {
+  it("loads the bundled webappanalyzer rules", () => {
     const tools = detectTools(`<script src="https://cdn.shopify.com/s/files/x.js"></script><!-- Start of Async HubSpot -->`, {});
     expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(["Shopify", "HubSpot"]));
   });

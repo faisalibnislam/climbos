@@ -1,29 +1,36 @@
 // The tools a company's website uses, in the groups that matter for buying
-// signals: CRM, e-commerce, booking, analytics, ads, email, chat, hosting.
+// signals (CRM, e-commerce, booking, analytics, ads, email, chat, hosting, CMS,
+// payments, CDN, security, consent, support) and "other" for the rest
+// (history only, never a tool_change signal).
 //
-// Two rule sets run side by side:
+// Two rule sets run side by side, climbOS's own winning on conflicts:
 // - climbOS's own rules (tech-rules.ts, written for climbOS), and
-// - fingerprints from webappanalyzer (https://github.com/enthec/webappanalyzer,
-//   GPL-3.0, the continuation of Wappalyzer's open rules). Only technologies in
-//   the groups above are kept, with only the patterns a page's HTML and
-//   headers can show (html, scriptSrc, inline scripts, meta, headers,
-//   cookies). They live unchanged in their own data file,
-//   packages/leads/data/webappanalyzer/technologies.json (licence text beside
-//   it; made by scripts/webappanalyzer-subset.py from a pinned commit), and
-//   are listed in NOTICE. GPL-3.0 data is compatible with climbOS's AGPL-3.0.
+// - every webappanalyzer fingerprint (https://github.com/enthec/webappanalyzer,
+//   GPL-3.0, the continuation of Wappalyzer's open rules), interpreted by
+//   fingerprints.ts from their data file packages/leads/data/webappanalyzer/
+//   technologies.json (licence beside it, listed in NOTICE, refreshed by
+//   scripts/webappanalyzer-refresh.mts from a pinned commit). GPL-3.0 data is
+//   compatible with climbOS's AGPL-3.0.
+// A technology both rule sets see keeps climbOS's name, category and evidence;
+// webappanalyzer's other groups are added to it (HubSpot is CRM as well as
+// marketing automation). Versions come from tech-versions.ts first, then from
+// webappanalyzer's version captures; tech-lifecycle.ts says whether a version
+// is current, outdated or past its end of life.
 //
 // Server-only. The data file is imported as JSON, so every bundler (esbuild for the
 // Mac engine, Turbopack for the web app) embeds it and nothing is read from disk.
-// Rules are built on first use. Each pattern is a
-// case-insensitive regular expression with Wappalyzer's "\;version:" and
-// "\;confidence:" tags dropped.
+// Rules are built on first use.
 
 import technologies from "../data/webappanalyzer/technologies.json" with { type: "json" };
+import { MAX_INDEXED_HTML, buildFingerprints, fingerprint, pageParts, textIndex, type FingerprintRule, type RawData } from "./fingerprints";
 import { detectTechEvidence } from "./tech";
+import { versionStatus, type VersionStatus } from "./tech-lifecycle";
+import { TECH_RULES } from "./tech-rules";
+import { extractVersions } from "./tech-versions";
 import type { Tech } from "./types";
 
-// Step 2 (technology history) adds cms, payments, cdn, security, consent and support, and "other" for every
-// other technology climbOS's rules name: kept in the history (first and last seen), never a tool_change signal.
+export { compilePattern } from "./fingerprints";
+
 export const TOOL_GROUPS = ["crm", "ecommerce", "booking", "analytics", "ads", "email", "chat", "hosting", "cms", "payments", "cdn", "security", "consent", "support", "other"] as const;
 export type ToolGroup = (typeof TOOL_GROUPS)[number];
 
@@ -45,22 +52,31 @@ export const TOOL_GROUP_LABEL: Record<ToolGroup, string> = {
   other: "technology",
 };
 
-/** The groups the webappanalyzer subset was made for (scripts/webappanalyzer-subset.py); its other technologies are left out. */
-export const WEBAPPANALYZER_GROUPS: readonly ToolGroup[] = ["crm", "ecommerce", "booking", "analytics", "ads", "email", "chat", "hosting"];
-
 /** Groups whose changes are signals; "other" is history only. */
 export const SIGNAL_GROUPS: ReadonlySet<ToolGroup> = new Set(TOOL_GROUPS.filter((g) => g !== "other"));
+
+/** Which rule set (and which webappanalyzer commit) detected the tools; a change makes the next check a baseline for starts. */
+export const RULESET_VERSION = `2026-12-01:${String((technologies as { commit?: string }).commit ?? "").slice(0, 12)}`;
 
 export type DetectedTool = {
   name: string;
   group: ToolGroup;
   source: "climbos" | "webappanalyzer";
-  /** The rule's own category ("Cookie consent", "Payments"), when known. */
+  /** Every group it belongs to, main group first (when known). */
+  groups?: ToolGroup[];
+  /** The rule's own category ("Cookie consent", "JavaScript libraries"), when known. */
   category?: string;
   vendor?: string | null;
   /** What the detection rests on: the matched script URL, markup, meta tag, header or cookie. */
   evidence?: string;
   confidence?: number;
+  /** The version the page shows, with what it rests on; never set without evidence. */
+  version?: string | null;
+  versionEvidence?: string | null;
+  versionConfidence?: number | null;
+  /** Current, outdated or past its end of life (tech-lifecycle.ts), when the table knows it. */
+  versionStatus?: VersionStatus | null;
+  versionWhy?: string | null;
 };
 
 /** climbOS's own rule categories, in the signal groups. */
@@ -102,108 +118,71 @@ export const AD_TAGS: Record<string, string> = {
 /** The four ad tags that mean paid advertising (AdSense shows ads, it doesn't buy them). */
 export const ADVERTISING_TAGS = new Set(["Google Ads", "Meta Pixel", "LinkedIn Insight Tag", "TikTok Pixel"]);
 
-export const canonicalTool = (name: string) => AD_TAGS[name.toLowerCase()] ?? name;
-
-type Rule = {
-  name: string;
-  group: ToolGroup;
-  html?: RegExp[];
-  scriptSrc?: RegExp[];
-  scripts?: RegExp[];
-  meta?: [string, RegExp][];
-  headers?: [string, RegExp][];
-  cookies?: [string, RegExp][];
+/**
+ * webappanalyzer's names for products climbOS's own rules name differently
+ * (lower case → climbOS's name). Names that differ only in case or punctuation
+ * are matched without a list.
+ */
+export const TOOL_ALIASES: Record<string, string> = {
+  ...AD_TAGS,
+  "framer sites": "Framer",
+  "crisp live chat": "Crisp",
+  "google font api": "Google Fonts",
+  "matomo analytics": "Matomo",
+  "clearbit reveal": "Clearbit",
+  "hubspot cms hub": "HubSpot CMS",
+  "nuxt.js": "Nuxt",
+  "microsoft asp.net": "ASP.NET",
+  azure: "Microsoft Azure",
+  "yotpo reviews": "Yotpo",
+  "apache http server": "Apache",
+  "front chat": "Front",
 };
 
-type RawTech = {
-  groups: string[];
-  html?: string[];
-  scriptSrc?: string[];
-  scripts?: string[];
-  meta?: Record<string, string>;
-  headers?: Record<string, string>;
-  cookies?: Record<string, string>;
-};
+let ownNames: Map<string, string> | null = null;
+/** A record lookup that ignores inherited keys (a technology may be called "constructor"). */
+const lookup = <T>(r: Record<string, T>, k: string): T | undefined => (Object.hasOwn(r, k) ? r[k] : undefined);
+const isAdTag = (name: string) => lookup(AD_TAGS, name.toLowerCase()) !== undefined;
+const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-/** A Wappalyzer pattern as a RegExp (null when it doesn't compile in JavaScript). */
-export function compilePattern(raw: string): RegExp | null {
-  const source = raw.split("\\;")[0] ?? "";
-  try {
-    return new RegExp(source, "i");
-  } catch {
-    return null;
-  }
+/** One name per product: ad tags and webappanalyzer's spellings under climbOS's own names. */
+export function canonicalTool(name: string): string {
+  const alias = lookup(TOOL_ALIASES, name.toLowerCase());
+  if (alias) return alias;
+  ownNames ??= new Map(TECH_RULES.map((r) => [squash(r.name), r.name]));
+  return ownNames.get(squash(name)) ?? name;
 }
 
-const list = (v: string[] | undefined) => (v ?? []).map(compilePattern).filter((r): r is RegExp => !!r);
-/** Headers that only list domains a site allows (a security policy), not tools it runs. */
-const WEAK_HEADERS = new Set(["content-security-policy", "content-security-policy-report-only", "link"]);
-const pairs = (v: Record<string, string> | undefined) =>
-  Object.entries(v ?? {})
-    .filter(([k]) => !WEAK_HEADERS.has(k.toLowerCase()))
-    .map(([k, p]) => [k.toLowerCase(), compilePattern(p)] as const)
-    .filter((x): x is [string, RegExp] => !!x[1]);
 
-let loaded: Rule[] | null = null;
+let loaded: { rules: FingerprintRule[]; byName: Map<string, FingerprintRule>; byCanonical: Map<string, FingerprintRule> } | null = null;
 
-/** Builds the rules from the data file's JSON (exported for tests). */
-export function buildRules(data: { technologies: Record<string, RawTech> }): Rule[] {
-  const rules: Rule[] = [];
-  for (const [name, t] of Object.entries(data.technologies)) {
-    const group = (t.groups ?? []).find((g): g is ToolGroup => (WEBAPPANALYZER_GROUPS as readonly string[]).includes(g));
-    if (!group) continue;
-    rules.push({ name, group, html: list(t.html), scriptSrc: list(t.scriptSrc), scripts: list(t.scripts), meta: pairs(t.meta), headers: pairs(t.headers), cookies: pairs(t.cookies) });
-  }
-  return rules;
+/** Builds the rules from a data file's JSON (exported for tests). */
+export function buildRules(data: RawData): FingerprintRule[] {
+  return buildFingerprints(data);
 }
 
-export function webappanalyzerRules(): Rule[] {
-  if (!loaded) loaded = buildRules(technologies as unknown as { technologies: Record<string, RawTech> });
-  return loaded;
+function index(rules: FingerprintRule[]) {
+  return { rules, byName: new Map(rules.map((r) => [r.name, r])), byCanonical: new Map(rules.map((r) => [canonicalTool(r.name).toLowerCase(), r])) };
 }
 
-/** How much of a page the fingerprints read (they are many, and some are slow on huge pages). */
-const MAX_HTML = 600_000;
-
-function pageParts(html: string, headers: Record<string, string>) {
-  const page = html.length > MAX_HTML ? html.slice(0, MAX_HTML) : html;
-  const scriptSrc = [...page.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']?([^"'\s>]+)/gi)].map((m) => m[1]!);
-  const inline = [...page.matchAll(/<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]!).join("\n").slice(0, 300_000);
-  const meta = new Map<string, string[]>();
-  for (const m of page.matchAll(/<meta\b[^>]*>/gi)) {
-    const key = m[0].match(/\b(?:name|property|http-equiv)\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase();
-    const content = m[0].match(/\bcontent\s*=\s*["']([^"']*)["']/i)?.[1];
-    if (key && content !== undefined) meta.set(key, [...(meta.get(key) ?? []), content]);
-  }
-  const lower: Record<string, string> = {};
-  for (const [k, v] of Object.entries(headers)) lower[k.toLowerCase()] = String(v);
-  const cookies = new Map<string, string>();
-  for (const m of (lower["set-cookie"] ?? "").matchAll(/(?:^|,\s*)([^=;,\s]+)=([^;,]*)/g)) cookies.set(m[1]!.toLowerCase(), m[2]!);
-  return { page, scriptSrc, inline, meta, headers: lower, cookies };
+/** The bundled webappanalyzer rules, built once. */
+export function webappanalyzerRules(): FingerprintRule[] {
+  loaded ??= index(buildFingerprints(technologies as unknown as RawData));
+  return loaded.rules;
 }
 
-/** What a webappanalyzer rule matched on the page, or null. */
-function matchesRule(r: Rule, p: ReturnType<typeof pageParts>): { evidence: string; confidence: number } | null {
-  for (const re of r.scriptSrc ?? []) {
-    const s = p.scriptSrc.find((x) => re.test(x));
-    if (s) return { evidence: `script ${s.slice(0, 200)}`, confidence: 0.85 };
-  }
-  for (const re of r.html ?? []) {
-    const m = re.exec(p.page);
-    if (m) return { evidence: `page contains ${m[0].slice(0, 120)}`, confidence: 0.7 };
-  }
-  if (p.inline && r.scripts?.some((re) => re.test(p.inline))) return { evidence: "inline script", confidence: 0.65 };
-  for (const [k, re] of r.meta ?? []) if (p.meta.get(k)?.some((v) => re.test(v))) return { evidence: `meta ${k}`, confidence: 0.85 };
-  for (const [k, re] of r.headers ?? []) if (p.headers[k] !== undefined && re.test(p.headers[k]!)) return { evidence: `header ${k}`, confidence: 0.85 };
-  for (const [k, re] of r.cookies ?? []) if (p.cookies.has(k) && re.test(p.cookies.get(k)!)) return { evidence: `cookie ${k}`, confidence: 0.8 };
-  return null;
+/** How many rules each set has (for the reference docs and tests). */
+export function ruleCounts(): { climbos: number; webappanalyzer: number; webappanalyzerReadable: number } {
+  const rules = webappanalyzerRules();
+  const readable = rules.filter((r) => r.html.length + r.scriptSrc.length + r.scripts.length + r.url.length + r.meta.length + r.headers.length + r.cookies.length + r.js.length > 0).length;
+  return { climbos: TECH_RULES.length, webappanalyzer: rules.length, webappanalyzerReadable: readable };
 }
 
 /**
- * The tools a page shows, in the signal groups, one entry per tool (ad tags
- * under one canonical name), climbOS's own rules first.
+ * The tools a page shows, one entry per tool (ad tags under one canonical
+ * name), climbOS's own rules first.
  */
-export function detectTools(html: string, headers: Record<string, string> = {}, rules: Rule[] = webappanalyzerRules()): DetectedTool[] {
+export function detectTools(html: string, headers: Record<string, string> = {}, rules?: FingerprintRule[]): DetectedTool[] {
   return detectStack(html, headers, rules).tools;
 }
 
@@ -227,48 +206,88 @@ const GROUP_CATEGORY: Record<ToolGroup, string> = {
 };
 
 export type SiteStack = {
-  /** Tools in the signal groups (company_tools, the weekly watch). */
+  /** Every technology detected, one per tool (company_tools, the weekly watch). */
   tools: DetectedTool[];
-  /** Everything detected, as companies.tech stores it: the tools above plus the rest of climbOS's rules (CMS, frameworks). */
+  /** Everything detected, as companies.tech stores it. */
   tech: Tech[];
 };
 
 /**
  * The one detector for a page's technology, used by enrichment and the
- * weekly watch alike: climbOS's rules plus the webappanalyzer subset, in one
- * pass. companies.tech and company_tools are both written from its answer,
- * so they always agree.
+ * weekly watch alike: climbOS's rules plus every webappanalyzer fingerprint,
+ * in one pass, then the versions. companies.tech and company_tools are both
+ * written from its answer, so they always agree.
  */
-export function detectStack(html: string, headers: Record<string, string> = {}, rules: Rule[] = webappanalyzerRules()): SiteStack {
-  const own = detectTechEvidence(html, headers);
+export function detectStack(html: string, headers: Record<string, string> = {}, rules?: FingerprintRule[], opts: { url?: string; now?: Date } = {}): SiteStack {
+  const set = rules ? index(rules) : (webappanalyzerRules(), loaded!);
+  // One index of the page for both rule sets (fingerprints.ts textIndex).
+  const pageIndex = textIndex((html.length > MAX_INDEXED_HTML ? html.slice(0, MAX_INDEXED_HTML) : html).toLowerCase());
+  const own = detectTechEvidence(html, headers, pageIndex);
   const found = new Map<string, DetectedTool>();
   const add = (name: string, group: ToolGroup, source: DetectedTool["source"], extra: Omit<DetectedTool, "name" | "group" | "source">) => {
     const canonical = canonicalTool(name);
     const key = canonical.toLowerCase();
-    if (!found.has(key)) found.set(key, { name: canonical, group: AD_TAGS[name.toLowerCase()] ? "ads" : group, source, ...extra });
+    const prev = found.get(key);
+    if (prev) {
+      // Own rules win; the other set's groups and version capture are added.
+      const groups = [...new Set([...(prev.groups ?? [prev.group]), ...(extra.groups ?? [])])];
+      found.set(key, { ...prev, groups, version: prev.version ?? extra.version ?? null, versionEvidence: prev.versionEvidence ?? extra.versionEvidence ?? null, versionConfidence: prev.versionConfidence ?? extra.versionConfidence ?? null });
+      return;
+    }
+    const g = isAdTag(name) ? "ads" : group;
+    found.set(key, { name: canonical, group: g, source, ...extra, groups: [...new Set([g, ...(extra.groups ?? [])])] });
   };
-  for (const t of own) add(t.name, OWN_GROUP[t.category] ?? "other", "climbos", { category: t.category, vendor: t.vendor, evidence: t.evidence, confidence: t.confidence });
-  const parts = pageParts(html, headers);
-  for (const r of rules) {
-    const ev = matchesRule(r, parts);
-    if (ev) add(r.name, r.group, "webappanalyzer", { category: GROUP_CATEGORY[r.group], vendor: null, ...ev });
+  for (const t of own) {
+    const g = lookup(OWN_GROUP, t.category) ?? "other";
+    const wapp = set.byCanonical.get(canonicalTool(t.name).toLowerCase());
+    add(t.name, g, "climbos", { category: t.category, vendor: t.vendor, evidence: t.evidence, confidence: t.confidence, groups: [g, ...(wapp?.groups.filter((x) => x !== "other") ?? [])] });
+  }
+  const parts = pageParts(html, headers, opts.url ?? "", pageIndex);
+  for (const f of fingerprint(set.rules, parts, set.byName)) {
+    const conf = Math.round(f.confidence * 100) / 100;
+    add(f.name, f.groups[0] ?? "other", "webappanalyzer", {
+      category: f.groups[0] === "other" || !f.groups[0] ? (f.category ?? "Other") : GROUP_CATEGORY[f.groups[0]],
+      vendor: null,
+      evidence: f.evidence,
+      confidence: conf,
+      groups: f.groups,
+      version: f.version,
+      versionEvidence: f.version ? f.evidence : null,
+      versionConfidence: f.version ? Math.min(conf, 0.7) : null,
+    });
+  }
+  // climbOS's version readings win over webappanalyzer's captures; only for tools seen.
+  for (const v of extractVersions(html, headers)) {
+    const t = found.get(canonicalTool(v.name).toLowerCase());
+    if (t) found.set(t.name.toLowerCase(), { ...t, version: v.version, versionEvidence: v.evidence, versionConfidence: v.confidence });
+  }
+  const now = opts.now ?? new Date();
+  for (const [k, t] of found) {
+    if (!t.version) continue;
+    const verdict = versionStatus(t.name, t.version, t.versionConfidence ?? 0.5, now);
+    found.set(k, { ...t, versionStatus: verdict?.status ?? null, versionWhy: verdict?.why ?? null, versionConfidence: verdict ? verdict.confidence : t.versionConfidence });
   }
   const tools = [...found.values()].sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name));
   return { tools, tech: stackTech(own, tools) };
 }
 
-/** companies.tech from the detector's answer: climbOS's own entries, then each tool not already named. */
+/** companies.tech from the detector's answer: climbOS's own entries, then each tool not already named (with versions). */
 export function stackTech(own: readonly Tech[], tools: readonly DetectedTool[]): Tech[] {
   const tech = new Map<string, Tech>();
-  for (const t of own) tech.set(canonicalTool(t.name).toLowerCase(), { name: canonicalTool(t.name), category: t.category });
-  for (const t of tools) if (!tech.has(t.name.toLowerCase())) tech.set(t.name.toLowerCase(), { name: t.name, category: t.group === "other" && t.category ? t.category : GROUP_CATEGORY[t.group] });
+  const version = new Map(tools.filter((t) => t.version).map((t) => [t.name.toLowerCase(), t.version!]));
+  const withVersion = (t: Tech): Tech => {
+    const v = version.get(t.name.toLowerCase());
+    return v ? { ...t, version: v } : t;
+  };
+  for (const t of own) tech.set(canonicalTool(t.name).toLowerCase(), withVersion({ name: canonicalTool(t.name), category: t.category }));
+  for (const t of tools) if (!tech.has(t.name.toLowerCase())) tech.set(t.name.toLowerCase(), withVersion({ name: t.name, category: t.group === "other" && t.category ? t.category : GROUP_CATEGORY[t.group] }));
   return [...tech.values()];
 }
 
 /** The group for a technology by its category (the same mapping as public.tech_tool_group()). */
 export function toolGroupFor(name: string, category: string): ToolGroup {
-  if (AD_TAGS[name.toLowerCase()]) return "ads";
-  return OWN_GROUP[category] ?? (category === "Reservations" ? "booking" : "other");
+  if (isAdTag(name)) return "ads";
+  return lookup(OWN_GROUP, category) ?? (category === "Reservations" ? "booking" : "other");
 }
 
 /** The signal-group tools in a stored companies.tech list (for deriving company_tools from older rows). */
@@ -278,7 +297,7 @@ export function toolsFromTech(tech: readonly Tech[]): DetectedTool[] {
   for (const t of tech) {
     // Tools read from DNS records aren't on the site: the weekly site watch never compares them.
     if (t.source === "dns") continue;
-    const group = AD_TAGS[t.name.toLowerCase()] ? "ads" : (OWN_GROUP[t.category] ?? byCategory[t.category]);
+    const group = isAdTag(t.name) ? "ads" : (lookup(OWN_GROUP, t.category) ?? lookup(byCategory, t.category));
     if (!group) continue;
     const name = canonicalTool(t.name);
     if (!out.has(name.toLowerCase())) out.set(name.toLowerCase(), { name, group, source: "climbos" });

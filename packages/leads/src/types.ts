@@ -34,7 +34,7 @@ export type SocialNetwork = "linkedin" | "facebook" | "instagram" | "x" | "youtu
 
 /** A technology a company uses; `source` is "dns" when its DNS records show it (else the website does). */
 /** A tool or language they use; `source` says where it was seen when not on their website (DNS records, their GitHub). */
-export type Tech = { name: string; category: string; source?: "dns" | "github" };
+export type Tech = { name: string; category: string; source?: "dns" | "github"; /** The version the page showed (tools.ts detectStack), when it showed one. */ version?: string };
 
 import type { AtsBoard } from "./hiring";
 
