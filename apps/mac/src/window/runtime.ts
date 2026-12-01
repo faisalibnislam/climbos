@@ -363,6 +363,8 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
       // CRONTAB is one string of lines.
       crontab: [...CRONTAB.split("\n"), ...extraCrontab],
       concurrency: 4,
+      // What fell due while climbOS was closed starts one at a time over the first minute, not all at launch.
+      launch: { forMs: 60_000, gapMs: 1_500 },
       // Only kinds someone here can run: this window's own, and the engine's once it has registered them.
       claimable: () => [...new Set([...Object.keys(native), ...engineJobs.tasks])],
       cronEnabled: async () => {

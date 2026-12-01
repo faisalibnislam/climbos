@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { BUDGETS_FILE, classify, mainPages, overBudget, parseArgs } from "../scripts/perf-check.mjs";
+import { BUDGETS_FILE, classify, mainPages, overBudget, parseArgs, webkitPidsIn } from "../scripts/perf-check.mjs";
 
 describe("perf check", () => {
   it("tells climbOS's processes apart", () => {
@@ -12,6 +12,21 @@ describe("perf check", () => {
     expect(classify("/x/src-tauri/target/release/climbos-dirhost")).toBe("duckdb");
     expect(classify("/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent")).toBe("webcontent");
     expect(classify("/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU")).toBe("webkit");
+  });
+
+  it("counts only the WebKit processes launchd lists for the app", () => {
+    const out = [
+      "pid/33543 = {",
+      "\tendpoints = {",
+      "\t\t       0      - \tcom.apple.WebKit.WebContent",
+      "\t\t   33743      - \tcom.apple.WebKit.WebContent.F4EC5684-0513-4964-BC2C-F5E011B42EEC",
+      "\t\t   33584      - \tcom.apple.WebKit.Networking.F403EF9C-5173-4D20-B923-2874483A3896",
+      "\t\t   33582      - \tcom.apple.WebKit.GPU.BDE92471-F03D-4FC8-8CAE-E4B5CB67090B",
+      "\t\t   33600      - \tcom.apple.SomethingElse.1234",
+      "\t\tcom.apple.WebKit.WebContent.CaptivePortal",
+    ].join("\n");
+    expect([...webkitPidsIn(out)].sort()).toEqual([33582, 33584, 33743]);
+    expect(webkitPidsIn("nothing here").size).toBe(0);
   });
 
   it("visits every area's first page", () => {

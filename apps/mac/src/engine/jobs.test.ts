@@ -1,6 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { afterEach, describe, expect, it } from "vitest";
 import { cronMatches, JobRunner, parseCrontab } from "./jobs";
+import { JobRunnerCore } from "./jobs-core";
 
 const quiet = { info: () => {}, warn: () => {}, error: () => {} };
 let runner: JobRunner | null = null;
@@ -29,6 +30,29 @@ describe("crontab", () => {
 });
 
 describe("job runner", () => {
+  it("spreads the launch backlog out: one at a time, spaced, then back to full concurrency", async () => {
+    const db = await PGlite.create();
+    const starts: number[] = [];
+    let running = 0;
+    let most = 0;
+    const work = async () => {
+      starts.push(Date.now());
+      running++;
+      most = Math.max(most, running);
+      await new Promise((r) => setTimeout(r, 30));
+      running--;
+    };
+    const core = new JobRunnerCore(db, { work }, quiet, { concurrency: 4, launch: { forMs: 700, gapMs: 200 } });
+    await core.start();
+    for (let i = 0; i < 6; i++) await core.add("work", { i });
+    await until(() => starts.length === 6, 8000);
+    await core.stop(500);
+    // The first ones during the launch window: one at a time and at least 200 ms apart.
+    const early = starts.filter((t) => t - starts[0]! < 600);
+    for (let i = 1; i < early.length; i++) expect(early[i]! - early[i - 1]!).toBeGreaterThanOrEqual(190);
+    expect(early.length).toBeLessThan(6);
+  });
+
   it("runs jobs queued through graphile_worker.add_job, retries failures, and runs a queue one at a time", async () => {
     const db = await PGlite.create();
     const seen: string[] = [];

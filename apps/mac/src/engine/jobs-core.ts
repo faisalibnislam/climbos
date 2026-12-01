@@ -157,6 +157,11 @@ export type JobRunnerOptions = {
   claimable?: () => string[] | null;
   /** How long a cancelled run has to stop before it is let go and its job handed back (default 1 s). */
   cancelGraceMs?: number;
+  /**
+   * The launch backlog, spread out: for `forMs` after start() one job at a time, at least `gapMs` apart, so what
+   * fell due while climbOS was closed doesn't all start in the first seconds beside the window's own start-up.
+   */
+  launch?: { forMs: number; gapMs: number };
 };
 
 export class JobRunnerCore {
@@ -183,6 +188,17 @@ export class JobRunnerCore {
     this.concurrency = opts.concurrency ?? 4;
     this.claimable = opts.claimable ?? (() => null);
     this.cancelGraceMs = opts.cancelGraceMs ?? 1000;
+    this.launch = opts.launch ?? null;
+  }
+
+  private readonly launch: { forMs: number; gapMs: number } | null;
+  private startedAt = 0;
+  private lastStart = 0;
+
+  /** Whether another job may start now: the concurrency, and during the launch window one at a time, spaced out. */
+  private mayStart(now = Date.now()): boolean {
+    if (this.launch && now - this.startedAt < this.launch.forMs) return this.running.size === 0 && now - this.lastStart >= this.launch.gapMs;
+    return this.running.size < this.concurrency;
   }
 
   private readonly claimable: () => string[] | null;
@@ -197,6 +213,7 @@ export class JobRunnerCore {
     await this.db.exec(JOBS_SCHEMA);
     // A crash may have left jobs marked as running; nothing else runs them, so release them.
     await this.db.query("update graphile_worker.local_jobs set locked_at = null where locked_at is not null");
+    this.startedAt = Date.now();
     this.unlisten = await this.db.listen("climbos_jobs", () => this.poke());
     this.scheduleCron();
     void this.loop();
@@ -260,9 +277,10 @@ export class JobRunnerCore {
   private async loop(): Promise<void> {
     while (!this.stopped) {
       let started = false;
-      if (!this.paused && this.running.size < this.concurrency) {
+      if (!this.paused && this.mayStart()) {
         const job = await this.claim();
         if (job) {
+          this.lastStart = Date.now();
           this.run(job);
           started = true;
         }
