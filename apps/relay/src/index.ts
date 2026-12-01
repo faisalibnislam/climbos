@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { SITE_KEY, SiteQueueCore, corsHeaders, renderScript } from "./site";
+import { UnsubQueueCore } from "./unsubscribe";
 
 // climbOS sync relay. Each team has one Durable Object holding its change
 // log: Macs push changes they have and pull ones they don't, so teammates on
@@ -58,17 +59,38 @@ export default {
       const stub = env.TEAMS.get(env.TEAMS.idFromName(`pair:${pair[1]}`));
       return stub.pairing(pair[2] as "offer" | "take", await req.text());
     }
-    const m = /^\/v1\/teams\/([a-f0-9]{12,64})\/(push|pull|status|lease)$/.exec(url.pathname);
+    // Unsubscribe links in the team's outreach email (unsubscribe.ts): public, queued for the sending Mac.
+    const unsub = /^\/o\/([a-f0-9]{12,64})\/u\/([A-Za-z0-9._-]{1,600})$/.exec(url.pathname);
+    if (unsub) {
+      const body = req.method === "POST" ? (await req.text()).slice(0, 4096) : "";
+      return env.TEAMS.get(env.TEAMS.idFromName(unsub[1]!)).unsubscribe(req.method, unsub[2]!, body);
+    }
+    const m = /^\/v1\/teams\/([a-f0-9]{12,64})\/(push|pull|status|lease|unsubs|unsubs_ack)$/.exec(url.pathname);
     if (!m || req.method !== "POST") return json(404, { error: "Not found" });
     const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
     if (token.length < 32) return json(401, { error: "Missing team token" });
     const stub = env.TEAMS.get(env.TEAMS.idFromName(m[1]!));
-    return stub.handle(m[2] as "push" | "pull" | "status" | "lease", await sha256(token), await req.text());
+    return stub.handle(m[2] as TeamAction, await sha256(token), await req.text());
   },
 } satisfies ExportedHandler<Env>;
 
+type TeamAction = "push" | "pull" | "status" | "lease" | "unsubs" | "unsubs_ack";
+
 export class TeamLog extends DurableObject<Env> {
   private ready = false;
+  private unsubs: UnsubQueueCore | null = null;
+
+  private get u(): UnsubQueueCore {
+    this.unsubs ??= new UnsubQueueCore(this.ctx.storage.sql as never);
+    return this.unsubs;
+  }
+
+  /** A recipient's unsubscribe (GET: the confirmation page; POST: queue it). Only for a team that exists here. */
+  async unsubscribe(method: string, token: string, body: string): Promise<Response> {
+    this.init();
+    const known = this.ctx.storage.sql.exec<{ value: string }>("select value from meta where key = 'token'").toArray().length > 0;
+    return this.u.request(method, token, body, known);
+  }
 
   private init() {
     if (this.ready) return;
@@ -79,7 +101,7 @@ export class TeamLog extends DurableObject<Env> {
     this.ready = true;
   }
 
-  async handle(action: "push" | "pull" | "status" | "lease", tokenHash: string, body: string): Promise<Response> {
+  async handle(action: TeamAction, tokenHash: string, body: string): Promise<Response> {
     this.init();
     const sql = this.ctx.storage.sql;
     const owner = sql.exec<{ value: string }>("select value from meta where key = 'token'").toArray()[0]?.value;
@@ -94,6 +116,9 @@ export class TeamLog extends DurableObject<Env> {
     } catch {
       return json(400, { error: "Bad JSON" });
     }
+
+    // The sending Mac pulls queued unsubscribes and acknowledges them once applied.
+    if (action === "unsubs" || action === "unsubs_ack") return this.u.manage(action, input);
 
     if (action === "push") {
       const changes = (input as { changes?: Sealed[] }).changes;
