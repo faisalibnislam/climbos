@@ -87,6 +87,19 @@ describe("topics and relevance", () => {
     // Mapped signals aren't looked at again.
     expect((await mapTopics(deps(), ws)).mapped).toBe(0);
   });
+
+  it("lets e5 refine a signal the rules filed only under a category by its keywords (1.1.02)", async () => {
+    // "brand" is a keyword of the Marketing category only; a stub e5 puts the text next to "Rebrand or new website".
+    const s = await signal(clinic, "news", "Our brand work continues this spring");
+    const embed = async (texts: string[]) => texts.map((t) => (t.startsWith("passage: ") ? (t.startsWith("passage: Rebrand or new website") ? [1, 0] : [0, 1]) : [0.99, 0.05]));
+    const r = await mapTopics({ ...deps(), embed }, ws);
+    expect(r.byE5).toBeGreaterThanOrEqual(1);
+    expect(
+      await svc<{ slug: string; by: string }>("select t.slug, s.detail ->> 'topic_by' as by from public.company_signals s join public.intent_topics t on t.id = s.topic_id where s.id = $1", [s.id]),
+    ).toEqual([{ slug: "rebrand-website", by: "e5" }]);
+    // Out of the way of the scoring tests below.
+    await svc("delete from public.company_signals where id = $1", [s.id]);
+  });
 });
 
 describe("scores", () => {

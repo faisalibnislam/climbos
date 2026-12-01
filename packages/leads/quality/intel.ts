@@ -224,7 +224,8 @@ async function main() {
         const specific = topics.filter((t) => t.kind !== "category");
         const tv = await models.embed(specific.map(topicPassage));
         const topicVectors = specific.map((t, i) => ({ id: t.id, vector: tv[i]! }));
-        const weak = rulesPlaced.map((p, i) => ({ p, i })).filter((x) => !x.p.topic || x.p.by === "kind");
+        // As the worker: where the rules found only a category (by kind or by its keywords) or nothing.
+        const weak = rulesPlaced.map((p, i) => ({ p, i })).filter((x) => !x.p.topic || x.p.by === "kind" || byId.get(x.p.topic)?.kind === "category");
         const vecs = await models.embed(weak.map((x) => signalQuery(items[x.i]!.text)));
         e5Placed = rulesPlaced.map((p) => ({ ...p }));
         weak.forEach((x, k) => {
