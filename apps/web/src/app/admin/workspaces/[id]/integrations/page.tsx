@@ -28,6 +28,7 @@ const PROVIDERS: Record<string, { label: string; check?: string }> = {
   threads: { label: "Threads", check: "threads" },
   ai_anthropic: { label: "Own AI key (Anthropic)" },
   ai_openai: { label: "Own AI key (OpenAI)" },
+  ai_google: { label: "Own AI key (Gemini)" },
 };
 
 const statusTone = { connected: "good", error: "bad", revoked: "neutral" } as const;
