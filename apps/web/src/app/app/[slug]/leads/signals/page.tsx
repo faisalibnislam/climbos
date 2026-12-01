@@ -17,7 +17,8 @@ import { INTEL_PAGE, day, pageLinks, pageOf, topicOptions, type TopicRow } from 
 import { PageNav } from "../intel/page-nav";
 import { SignalRowMenu } from "../intel/signal-row-menu";
 import { AlertsView, MentionsView, ViewSwitch, viewOf } from "./views";
-import { FiltersPopover, LinkMenu, UrlSearch } from "../toolbar";
+import { FiltersPopover, LinkMenu } from "../toolbar";
+import { SmartUrlSearch } from "../smart-url-search";
 
 // Leads › Signals: every buying signal climbOS has recorded, newest first,
 // with where it came from, how sure climbOS is of it, its topic and status.
@@ -123,8 +124,6 @@ async function SignalsContent({ params, searchParams }: { params: Params; search
   const filtered = Object.keys(filters).length > 0;
   const topicName = new Map(topics.map((t) => [t.id, t.name]));
 
-  const keep = (drop: string[]): [string, string][] =>
-    Object.entries(sp).flatMap(([k, v]) => (k === "page" || drop.includes(k) || v === undefined ? [] : (Array.isArray(v) ? v : [v]).map((x) => [k, x] as [string, string])));
   const keepForFilters: [string, string][] = [
     ["q", filters.q ?? ""],
     ["sort", param(sp, "sort")],
@@ -229,7 +228,7 @@ async function SignalsContent({ params, searchParams }: { params: Params; search
       <div className="flex flex-col gap-3">
         <ViewSwitch base={base} view="signals" />
         <DataTableToolbar
-          search={<UrlSearch q={filters.q ?? ""} keep={keep(["q"])} placeholder="Search signals" label="Search signals by company or words" />}
+          search={<SmartUrlSearch ws={ws.id} page="signals" vocab={{ topics: topics.map((t) => ({ id: t.id, name: t.name })) }} placeholder="Try “funding in the last 90 days”" label="Search signals in plain language, or by company or words" />}
           filters={
             <FiltersPopover count={filterCount} keep={keepForFilters}>
               <Field label="Category">

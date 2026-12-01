@@ -6,7 +6,7 @@ import { dirHost } from "./host";
 import type { DirectoryModel } from "./merged";
 import type { DirectoryStore } from "./store";
 import { searchRowsSql } from "./searchtable";
-import { nameVariants, TITLE_ABBREVIATIONS } from "@climbos/leads/clean";
+import { cleanTitle, nameVariants, TITLE_ABBREVIATIONS } from "@climbos/leads/clean";
 import { checkPhone } from "@climbos/leads";
 import { EMPLOYEE_BANDS, REVENUE_BANDS } from "./taxonomy";
 
@@ -27,6 +27,8 @@ export type SearchBody = {
   keywords?: string;
   person?: {
     titles?: StrList;
+    /** Exact job titles (smart search's "Title like" chip: the nearest titles by meaning), up to 100. */
+    titleValues?: string[];
     seniority?: string[];
     department?: string[];
     countries?: string[];
@@ -121,6 +123,9 @@ export function compileFilters(b: SearchBody, opts: { text?: boolean } = {}): { 
     if (exc.length) add(group, `(${col} is null or not (${exc.map(one).join(" or ")}))`, company);
   };
   incl("title", p.titles, "other");
+  // As typed and as the import stores titles (abbreviations written out: "VP Sales" is "Vice President Sales").
+  const exactTitles = [...new Set(strs(p.titleValues, 100).flatMap((x) => [x, cleanTitle(x).title ?? x]).map((x) => x.toLowerCase()))];
+  if (exactTitles.length) add("other", `lower(title) in (${exactTitles.map(lit).join(", ")})`);
   const inList = (col: string, vals: string[], group: Cond["group"], upper = false) => {
     if (vals.length) add(group, `${upper ? col : `lower(${col})`} in (${vals.map((v) => lit(upper ? v.toUpperCase() : v.toLowerCase())).join(", ")})`);
   };
