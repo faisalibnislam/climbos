@@ -29,7 +29,7 @@ import {
   type ProfileField,
 } from "./types";
 
-export type SourcePage = { url: string; text: string; lang?: string | null };
+export type SourcePage = { url: string; text: string; lang?: string | null; title?: string | null };
 export const PASTED_URL = "pasted";
 
 export type SuggestionMethod = "rules" | "gliner" | "e5" | "qwen" | "cloud" | "extractor";
@@ -55,7 +55,7 @@ export function sourceFromHtml(url: string, html: string): SourcePage {
   const desc = meta("description") ?? meta("og:description");
   const lang = /<html[^>]*\blang=["']([a-zA-Z-]{2,10})["']/i.exec(html)?.[1] ?? null;
   const body = joinedText(pageText(html), 12_000);
-  return { url, lang, text: [title, desc, body].filter(Boolean).map((s) => decode(s!)).join("\n") };
+  return { url, lang, title: title ? decode(title) : null, text: [title, desc, body].filter(Boolean).map((s) => decode(s!)).join("\n") };
 }
 
 const decode = (s: string) =>
@@ -179,7 +179,8 @@ export function rulesSuggest(pages: readonly SourcePage[]): ProfileSuggestion[] 
     if (page.lang && page.url !== PASTED_URL) push("languages", [page.lang.slice(0, 2).toLowerCase()], page, `<html lang="${page.lang}">`, 0.8);
     // Offers: headings of services or products pages.
     if (/service|product|solution|what-we-do|pricing|offer/i.test(page.url)) {
-      for (const l of lines.slice(1, 60)) {
+      for (const l of lines.slice(0, 60)) {
+        if (l === page.title) continue;
         if (l.length < 4 || l.length > 50 || /[.?!:]$/.test(l) || !/^[A-Z0-9]/.test(l) || l.split(" ").length > 6) continue;
         if (/^(home|about|contact|services|products|pricing|menu|blog|login|sign in|get started|learn more|read more|book a call)$/i.test(l)) continue;
         if (out.filter((s) => s.field === "offers").length >= 8) break;

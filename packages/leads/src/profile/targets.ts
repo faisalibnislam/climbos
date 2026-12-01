@@ -62,8 +62,10 @@ export type ProfileTargets = {
   triggers: Trigger[];
   competitors: string[];
   exclusions: { industries: IndustryTarget[]; companies: string[]; regions: string[]; sizes: EmployeeBand[] };
-  /** The offers matching uses: the team's own, filled in from the profile where an offer leaves a part empty; one from the pains when there are none. */
+  /** The offers opportunities use: the team's own, filled in from the profile where an offer leaves a part empty; one from the pains when there are none. */
   offers: Offer[];
+  /** The team's offers as typed (signal relevance weighs triggers on its own, so they aren't counted twice). */
+  ownOffers: Offer[];
   /** Words for what the team sells and solves (tenders, mentions, news, job posts). */
   terms: Term[];
   /** The fit score's targets (score.ts). */
@@ -177,6 +179,7 @@ export function profileTargets(input: TargetsInput): ProfileTargets {
     competitors,
     exclusions,
     offers,
+    ownOffers: [...(input.offers ?? [])],
     terms,
     score,
     find,
@@ -280,14 +283,13 @@ export function triggerOf(kind: string, text: string, triggers: readonly Trigger
 export function signalRelevance(t: ProfileTargets, s: SignalForProfile, topicsById: ReadonlyMap<string, Topic>): SignalRelevance {
   let best = { value: 0, offerId: null as string | null, why: "" };
   const matched: SignalRelevance["matched"] = {};
-  for (const o of t.offers) {
+  for (const o of t.ownOffers) {
     const r = offerRelevance(o, s, topicsById);
     if (r.value > best.value) {
-      best = { value: r.value, offerId: o.id === PAIN_OFFER_ID ? null : o.id, why: r.why };
-      matched.offer = o.id === PAIN_OFFER_ID ? undefined : o.name;
+      best = { value: r.value, offerId: o.id, why: r.why };
+      matched.offer = o.name;
     }
   }
-  if (!matched.offer) delete matched.offer;
   const pain = t.pains.find((p) => intentTerms({ keywords: [p] }).some((term) => termMatches(term, s.text)));
   if (pain) {
     matched.pain = pain;
