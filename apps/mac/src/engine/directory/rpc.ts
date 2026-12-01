@@ -14,7 +14,7 @@ import { countryCode, DIRECTORY_FIELDS, domainFrom, normaliseEmail, normaliseLin
 import { INDEXES, normaliseKeySql, type IndexName } from "./keys";
 import { stampKeys } from "./links";
 import { MERGE_FIELDS, COMPANY_FIELDS, DEFAULT_TRUST } from "./model";
-import { searchOverrides, type AddMatchingTask } from "./search";
+import { phoneDisplay, searchOverrides, type AddMatchingTask } from "./search";
 import { personKey, type DirectoryModel } from "./merged";
 import { PDL_DATASET_URL, PDL_LICENCE, pdlCheck } from "./company-import";
 
@@ -67,6 +67,8 @@ type Person = {
   city: string | null;
   state: string | null;
   country: string | null;
+  phone: string | null;
+  linkedin_url: string | null;
   has_phone: boolean;
   has_linkedin: boolean;
   email_status: string;
@@ -130,7 +132,7 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
   }
 
   const PERSON = `id, email, email_domain, full_name, title, company_name, company_domain, city, state, country,
-    phone is not null as has_phone, linkedin_url is not null as has_linkedin, email_status`;
+    phone, linkedin_url, phone is not null as has_phone, linkedin_url is not null as has_linkedin, email_status`;
   const VISIBLE = "not region_blocked and email_status <> 'invalid'";
 
   // ------------------------------------------------------------ directory_search
@@ -203,7 +205,12 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
       city: p.city,
       state: p.state,
       country: p.country,
+      // The team's own data: the full email, phone and LinkedIn link (email_masked stays for older callers).
+      email: p.email,
       email_masked: maskEmail(p.email),
+      phone: p.phone,
+      phone_display: phoneDisplay(p.phone, p.country),
+      linkedin_url: p.linkedin_url,
       has_email: p.email !== null,
       has_phone: p.has_phone,
       has_linkedin: p.has_linkedin,
@@ -240,7 +247,11 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
         city: p.city,
         state: p.state,
         country: p.country,
+        email: p.email,
         email_masked: maskEmail(p.email),
+        phone: p.phone,
+        phone_display: phoneDisplay(p.phone, p.country),
+        linkedin_url: p.linkedin_url,
         has_email: p.email !== null,
         has_phone: p.has_phone,
         has_linkedin: p.has_linkedin,

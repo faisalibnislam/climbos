@@ -7,6 +7,7 @@ import type { DirectoryModel } from "./merged";
 import type { DirectoryStore } from "./store";
 import { searchRowsSql } from "./searchtable";
 import { nameVariants, TITLE_ABBREVIATIONS } from "@climbos/leads/clean";
+import { checkPhone } from "@climbos/leads";
 import { EMPLOYEE_BANDS, REVENUE_BANDS } from "./taxonomy";
 
 // Apollo-style search over the merged directory (Mac app only):
@@ -14,8 +15,9 @@ import { EMPLOYEE_BANDS, REVENUE_BANDS } from "./taxonomy";
 //   climbos_directory_add_matching  a background job adding up to N matching people to leads
 // Same visibility as directory_search: members only (checked as the caller),
 // region-blocked people and invalid emails never shown, the platform and
-// workspace suppression lists applied, emails masked (and LinkedIn links
-// held back) until a person is added. Seniority, department, industry and
+// workspace suppression lists applied. climbOS is team-only, so the full
+// email, phone and LinkedIn link are shown for everyone a member can see
+// (email_masked stays for older callers). Seniority, department, industry and
 // bands come from the adapter in taxonomy.ts.
 
 type StrList = { include?: string[]; exclude?: string[] };
@@ -232,6 +234,21 @@ export type SearchContext = {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const maskEmail = (e: string | null) => (!e || e.indexOf("@") < 1 ? null : `${e[0]}•••@${e.split("@")[1]}`);
 
+/** A stored number for people to read: "+1 512 555 0001" (as stored when it doesn't parse). */
+export function phoneDisplay(phone: string | null | undefined, country?: string | null): string | null {
+  if (!phone) return null;
+  const v = checkPhone(phone, country && /^[A-Z]{2}$/.test(country) ? country : null);
+  return v.valid ? v.display + (v.ext ? ` ext. ${v.ext}` : "") : phone;
+}
+
+/** The phone numbers of these people (one small query per page: the search table holds only has_phone). */
+export async function pagePhones(c: DuckDBConnection, store: DirectoryStore, ids: readonly number[]): Promise<Map<number, string>> {
+  const safe = ids.filter((x) => Number.isSafeInteger(x));
+  if (!safe.length) return new Map();
+  const got = await rows<{ id: number; phone: string | null }>(c, `select id, phone from ${store.visibleSql()} where id in (${safe.join(", ")}) and phone is not null`);
+  return new Map(got.map((r) => [Number(r.id), r.phone!]));
+}
+
 type Row = {
   id: number;
   full_name: string | null;
@@ -373,17 +390,22 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
         if (cid) inWs.set(p.id, cid);
       }
     }
+    // Phone numbers for just this page, read alongside the companies (the search table holds only has_phone).
+    const withPhone = people.filter((p) => p.has_phone).map((p) => p.id);
     const domains = [...new Set(people.flatMap((p) => (p.company_domain ? [`d:${p.company_domain}`] : [])))];
-    const companies = new Map<string, Record<string, unknown>>();
-    if (model && domains.length)
-      for (const co of await withConn((c) =>
-        rows<Record<string, unknown>>(
-          c,
-          `select key, name, domain, industry_std(industry) as industry, employees_num(employees) as employees, revenue_num(revenue) as revenue, city, country
-           from ${model.companies.sql()} where key in (${domains.map(lit).join(", ")})`,
-        ),
-      ))
-        companies.set(String(co.key), co);
+    const [phones, companyRows] = await Promise.all([
+      withPhone.length ? withConn((c) => pagePhones(c, store, withPhone)) : new Map<number, string>(),
+      model && domains.length
+        ? withConn((c) =>
+            rows<Record<string, unknown>>(
+              c,
+              `select key, name, domain, industry_std(industry) as industry, employees_num(employees) as employees, revenue_num(revenue) as revenue, city, country
+               from ${model.companies.sql()} where key in (${domains.map(lit).join(", ")})`,
+            ),
+          )
+        : [],
+    ]);
+    const companies = new Map(companyRows.map((co) => [String(co.key), co]));
 
     return {
       total: total!.n,
@@ -398,16 +420,19 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
           job_title: p.title,
           seniority: p.seniority,
           department: p.department,
-          linkedin_url: added ? p.linkedin_url : null,
+          linkedin_url: p.linkedin_url,
           has_linkedin: p.linkedin_url !== null,
           city: p.city,
           state: p.state,
           country: p.country,
+          email: p.email,
           email_masked: maskEmail(p.email),
           email_status: p.email_status,
           email_class: p.email_class,
           has_email: p.email !== null,
           has_phone: p.has_phone,
+          phone: phones.get(p.id) ?? null,
+          phone_display: phoneDisplay(phones.get(p.id), p.country),
           company: {
             id: co ? String(co.key) : p.company_domain ? `d:${p.company_domain}` : null,
             name: (co?.name as string | undefined) ?? p.company_name,

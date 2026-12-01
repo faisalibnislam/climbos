@@ -2,10 +2,10 @@
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useCallback, useEffect, useState } from "react";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { UIProvider } from "@/components/ui/provider";
 import { filtersFromQuery, searchBody, type SearchRequest } from "@/lib/directory-search";
-import { createFakeDirectoryClient, samplePeople, type FakeDirectory } from "@/lib/directory-search-fake";
+import { createFakeDirectoryClient, samplePeople, type FakeDirectory, type FakePerson } from "@/lib/directory-search-fake";
 import { makeFakeJob } from "./job-view";
 import { PeopleSearch } from "./people-search";
 
@@ -232,5 +232,141 @@ describe("Directory people search", () => {
     await waitFor(() => expect(rows()).toHaveLength(25));
     expect(screen.queryByRole("checkbox", { name: "Select everyone shown" })).toBeNull();
     expect(screen.getByText(/Viewers can search/)).toBeTruthy();
+  });
+});
+
+// Nothing hidden: the full email, phone and LinkedIn for everyone, each value one click from the clipboard.
+const AMY: FakePerson = {
+  ...samplePeople(1, 5)[0]!,
+  id: 1,
+  full_name: "Amy Ash",
+  job_title: "Chief Executive Officer",
+  city: "Austin",
+  state: "TX",
+  country: "US",
+  email: "amy.ash-longname@alpha-industries.io",
+  email_masked: "a•••@alpha-industries.io",
+  email_class: "work",
+  email_status: "valid",
+  has_email: true,
+  has_phone: true,
+  phone: "+15125550001",
+  phone_display: "+1 512 555 0001",
+  linkedin_url: "https://www.linkedin.com/in/amy-ash",
+  in_workspace: false,
+  company: { id: "co-1", name: "Alpha", domain: "alpha.io", industry: "software", employees: 120, revenue: 12_000_000, city: "Austin", country: "US", logo_url: null },
+};
+const BEN: FakePerson = { ...AMY, id: 2, full_name: "Ben Birch", job_title: null, seniority: null, department: null, city: null, state: null, country: null, email: null, email_masked: null, has_email: false, has_phone: false, phone: null, phone_display: null, linkedin_url: null, company: null };
+
+function mockClipboard() {
+  const writeText = vi.fn<(text: string) => Promise<void>>(async () => undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  return writeText;
+}
+
+describe("Directory people search: full contact details and copy", () => {
+  it("shows the full email, phone and LinkedIn in the results, as links, for people not in leads", async () => {
+    setup({ fake: createFakeDirectoryClient({ people: [AMY, BEN] }) });
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    const amy = rows().find((r) => r.textContent?.includes("Amy Ash"))!;
+    expect(within(amy).getByRole("link", { name: AMY.email! }).getAttribute("href")).toBe(`mailto:${AMY.email}`);
+    expect(within(amy).getByRole("link", { name: "+1 512 555 0001" }).getAttribute("href")).toBe("tel:+15125550001");
+    expect(within(amy).getByRole("link", { name: "LinkedIn" }).getAttribute("href")).toBe(AMY.linkedin_url);
+    expect(amy.textContent).not.toContain("•••");
+    expect(amy.textContent).toContain("Work");
+    expect(amy.textContent).not.toContain("No phone");
+    const ben = rows().find((r) => r.textContent?.includes("Ben Birch"))!;
+    expect(ben.textContent).toContain("No email");
+    expect(ben.textContent).toContain("No phone");
+    expect(ben.textContent).toContain("No LinkedIn");
+  });
+
+  it("copies each value in a row exactly, says Copied, and doesn't open the sheet", async () => {
+    const user = userEvent.setup();
+    setup({ fake: createFakeDirectoryClient({ people: [AMY, BEN] }) });
+    const writeText = mockClipboard();
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    const amy = rows().find((r) => r.textContent?.includes("Amy Ash"))!;
+    const expected: [string, string][] = [
+      ["Copy name", "Amy Ash"],
+      ["Copy job title", "Chief Executive Officer"],
+      ["Copy email", AMY.email!],
+      ["Copy phone", "+1 512 555 0001"],
+      ["Copy LinkedIn URL", "https://www.linkedin.com/in/amy-ash"],
+      ["Copy company name", "Alpha"],
+      ["Copy domain", "alpha.io"],
+      ["Copy location", "Austin, TX, United States"],
+    ];
+    for (const [label, value] of expected) {
+      await user.click(within(amy).getByRole("button", { name: label }));
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(value));
+    }
+    expect(writeText).toHaveBeenCalledTimes(expected.length);
+    expect(within(amy).getAllByText("Copied").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("gives empty values no copy button", async () => {
+    setup({ fake: createFakeDirectoryClient({ people: [AMY, BEN] }) });
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    const ben = rows().find((r) => r.textContent?.includes("Ben Birch"))!;
+    const labels = within(ben).queryAllByRole("button").map((b) => b.getAttribute("aria-label")).filter(Boolean);
+    expect(labels).toEqual(["Copy name"]);
+  });
+
+  it("shows and copies every field in the person sheet, without the add-to-see note", async () => {
+    const user = userEvent.setup();
+    setup({ fake: createFakeDirectoryClient({ people: [AMY, BEN] }) });
+    const writeText = mockClipboard();
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    await user.click(screen.getByRole("button", { name: "Amy Ash" }));
+    const sheet = await screen.findByRole("dialog");
+    expect(within(sheet).getByRole("link", { name: AMY.email! }).getAttribute("href")).toBe(`mailto:${AMY.email}`);
+    expect(within(sheet).getByRole("link", { name: "+1 512 555 0001" }).getAttribute("href")).toBe("tel:+15125550001");
+    expect(within(sheet).getByRole("link", { name: "linkedin.com/in/amy-ash" }).getAttribute("href")).toBe(AMY.linkedin_url);
+    expect(sheet.textContent).not.toMatch(/appear when you add|Available when you add/);
+    const expected: [string, string][] = [
+      ["Copy name", "Amy Ash"],
+      ["Copy job title", "Chief Executive Officer"],
+      ["Copy location", "Austin, TX, United States"],
+      ["Copy email", AMY.email!],
+      ["Copy phone", "+1 512 555 0001"],
+      ["Copy LinkedIn URL", "https://www.linkedin.com/in/amy-ash"],
+      ["Copy company name", "Alpha"],
+      ["Copy website", "alpha.io"],
+      ["Copy industry", "Software"],
+      ["Copy employees", "120 employees"],
+      ["Copy revenue", "$12M a year"],
+      ["Copy company location", "Austin, United States"],
+    ];
+    for (const [label, value] of expected) {
+      await user.click(within(sheet).getByRole("button", { name: label }));
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(value));
+    }
+    expect(within(sheet).getByText("Copied company location")).toBeTruthy();
+  });
+
+  it("shows no copy buttons for missing values in the sheet", async () => {
+    const user = userEvent.setup();
+    setup({ fake: createFakeDirectoryClient({ people: [AMY, BEN] }) });
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    await user.click(screen.getByRole("button", { name: "Ben Birch" }));
+    const sheet = await screen.findByRole("dialog");
+    expect(sheet.textContent).toContain("No email");
+    expect(sheet.textContent).toContain("No phone");
+    expect(sheet.textContent).toContain("No LinkedIn");
+    const labels = within(sheet).queryAllByRole("button").map((b) => b.getAttribute("aria-label") ?? "").filter((l) => l.startsWith("Copy"));
+    expect(labels).toEqual(["Copy name"]);
+  });
+
+  it("falls back to the masked email when the hosted web app sends no full one", async () => {
+    const hosted: FakePerson = { ...AMY, email: undefined, phone: undefined, phone_display: undefined };
+    setup({ fake: createFakeDirectoryClient({ people: [hosted] }) });
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    const row = rows()[0]!;
+    expect(row.textContent).toContain("a•••@alpha-industries.io");
+    expect(row.textContent).toContain("Phone on file");
+    expect(within(row).queryByRole("button", { name: "Copy email" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Copy phone" })).toBeNull();
   });
 });

@@ -1,12 +1,25 @@
 "use client";
 
 // The results: a checkbox column, the person, their company, where they are,
-// what contact details there are, and whether they're in your leads already.
-// Clicking a row (or its name) opens the side sheet.
+// their full contact details, and whether they're in your leads already.
+// Clicking a row (or its name) opens the side sheet. Every value has a copy
+// button beside it (on hover or focus); links keep opening as links.
 
 import type { MouseEvent } from "react";
-import { Checkbox, Pill, Skeleton } from "@/components/ui";
-import { departmentLabel, emailClassLabel, emailStatusLabel, formatEmployees, humanise, placeOf, seniorityLabel, type DirectoryCompany, type DirectoryPerson } from "@/lib/directory-search";
+import { Checkbox, Pill, Skeleton, Tooltip } from "@/components/ui";
+import { CopyValue } from "@/components/ui/copy-value";
+import {
+  contactOf,
+  departmentLabel,
+  emailClassLabel,
+  emailStatusLabel,
+  formatEmployees,
+  humanise,
+  placeOf,
+  seniorityLabel,
+  type DirectoryCompany,
+  type DirectoryPerson,
+} from "@/lib/directory-search";
 
 export function CompanyMark({ company, size = 24 }: { company: DirectoryCompany | null; size?: number }) {
   const name = company?.name ?? company?.domain ?? "?";
@@ -83,7 +96,7 @@ export function ResultsTable({
           <th scope="col" className="px-3 font-medium">Person</th>
           <th scope="col" className="hidden px-3 font-medium md:table-cell">Company</th>
           <th scope="col" className="hidden w-44 px-3 font-medium xl:table-cell">Location</th>
-          <th scope="col" className="w-52 px-3 font-medium max-sm:w-40">Contact</th>
+          <th scope="col" className="w-64 px-3 font-medium max-sm:w-44">Contact</th>
         </tr>
       </thead>
       <tbody>
@@ -100,14 +113,20 @@ export function ResultsTable({
               ) : null}
               <td className="min-w-0 px-3 py-2.5">
                 <div className="flex min-w-0 items-center gap-2">
-                  <button type="button" onClick={() => onOpen(p)} className="min-w-0 truncate text-left font-medium text-fg outline-none hover:underline focus-visible:rounded-tiny focus-visible:ring-2 focus-visible:ring-sage">
-                    {p.full_name ?? "Name unknown"}
-                  </button>
+                  <CopyValue value={p.full_name} label="name">
+                    <button type="button" onClick={() => onOpen(p)} className="min-w-0 truncate text-left font-medium text-fg outline-none hover:underline focus-visible:rounded-tiny focus-visible:ring-2 focus-visible:ring-sage">
+                      {p.full_name ?? "Name unknown"}
+                    </button>
+                  </CopyValue>
                   {leads ? <Pill tone="good">In your leads</Pill> : null}
                 </div>
-                <p className="truncate text-meta text-fg-2">
-                  {p.job_title ?? "Role unknown"}
-                  <span className="md:hidden">{co?.name ? ` at ${co.name}` : ""}</span>
+                <p className="flex min-w-0 text-meta text-fg-2">
+                  <CopyValue value={p.job_title} label="job title">
+                    <span className="min-w-0 truncate">
+                      {p.job_title ?? "Role unknown"}
+                      <span className="md:hidden">{co?.name ? ` at ${co.name}` : ""}</span>
+                    </span>
+                  </CopyValue>
                 </p>
                 {sub ? <p className="truncate text-meta text-fg-2">{sub}</p> : null}
               </td>
@@ -116,8 +135,12 @@ export function ResultsTable({
                   <div className="flex min-w-0 items-start gap-2">
                     <CompanyMark company={co} />
                     <div className="min-w-0">
-                      <p className="truncate font-medium">{co.name ?? co.domain ?? "Unknown company"}</p>
-                      <p className="truncate text-meta text-fg-2">{[co.domain, co.industry ? humanise(co.industry) : null, formatEmployees(co.employees)].filter(Boolean).join(" · ") || "No details"}</p>
+                      <p className="flex min-w-0 font-medium">
+                        <CopyValue value={co.name} label="company name">
+                          <span className="min-w-0 truncate">{co.name ?? co.domain ?? "Unknown company"}</span>
+                        </CopyValue>
+                      </p>
+                      <CompanyLine domain={co.domain} rest={[co.industry ? humanise(co.industry) : null, formatEmployees(co.employees)].filter((x): x is string => !!x).join(" · ")} />
                     </div>
                   </div>
                 ) : (
@@ -125,32 +148,85 @@ export function ResultsTable({
                 )}
               </td>
               <td className="hidden px-3 py-2.5 text-fg-2 xl:table-cell">
-                <span className="line-clamp-2">{placeOf(p) || dash}</span>
+                {placeOf(p) ? (
+                  <CopyValue value={placeOf(p)} label="location">
+                    <span className="line-clamp-2 min-w-0">{placeOf(p)}</span>
+                  </CopyValue>
+                ) : (
+                  dash
+                )}
               </td>
-              <td className="px-3 py-2.5">
-                <div className="flex min-w-0 flex-col gap-1">
-                  <span className="flex min-w-0 flex-wrap items-center gap-1">
-                    <span className={`min-w-0 max-w-full truncate ${p.has_email ? "" : "text-fg-2"}`}>{p.has_email ? (p.email_masked ?? "Email on file") : "No email"}</span>
-                    {p.has_email ? <EmailClassTag value={p.email_class} /> : null}
-                    {p.has_email ? <EmailStatusTag status={p.email_status} /> : null}
-                  </span>
-                  <span className="flex flex-wrap gap-x-2 text-meta text-fg-2">
-                    <span>{p.has_phone ? "Phone" : "No phone"}</span>
-                    {p.linkedin_url ? (
-                      <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="text-sage hover:underline">
-                        LinkedIn
-                      </a>
-                    ) : (
-                      <span>No LinkedIn</span>
-                    )}
-                  </span>
-                </div>
+              <td className="min-w-0 px-3 py-2.5">
+                <ContactCell person={p} />
               </td>
             </tr>
           );
         })}
       </tbody>
     </table>
+  );
+}
+
+/** The domain (copyable) on its own line, then "Software · 120 employees". */
+function CompanyLine({ domain, rest }: { domain: string | null; rest: string }) {
+  if (!domain && !rest) return <p className="truncate text-meta text-fg-2">No details</p>;
+  return (
+    <>
+      {domain ? (
+        <p className="flex min-w-0 text-meta text-fg-2">
+          <CopyValue value={domain} label="domain" />
+        </p>
+      ) : null}
+      {rest ? <p className="truncate text-meta text-fg-2">{rest}</p> : null}
+    </>
+  );
+}
+
+const linkClass = "min-w-0 truncate rounded-tiny outline-none hover:underline focus-visible:ring-2 focus-visible:ring-sage";
+
+/** The full email (a mailto link, truncated with the whole address on hover), its kind and check, the phone and LinkedIn. */
+export function ContactCell({ person: p }: { person: DirectoryPerson }) {
+  const c = contactOf(p);
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      {c.email ? (
+        <CopyValue value={c.email} label="email">
+          <Tooltip content={c.email}>
+            <a href={`mailto:${c.email}`} className={`${linkClass} text-fg`}>
+              {c.email}
+            </a>
+          </Tooltip>
+        </CopyValue>
+      ) : (
+        <span className="truncate text-fg-2">{c.emailMasked ?? (p.has_email ? "Email on file" : "No email")}</span>
+      )}
+      {p.has_email && (p.email_class || p.email_status) ? (
+        <span className="flex flex-wrap items-center gap-1">
+          <EmailClassTag value={p.email_class} />
+          <EmailStatusTag status={p.email_status} />
+        </span>
+      ) : null}
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-meta text-fg-2">
+        {c.phone ? (
+          <CopyValue value={c.phone.text} label="phone">
+            <a href={`tel:${c.phone.tel}`} className={`${linkClass} text-fg`}>
+              {c.phone.text}
+            </a>
+          </CopyValue>
+        ) : (
+          <span>{c.phoneOnFile ? "Phone on file" : "No phone"}</span>
+        )}
+        {c.linkedin ? (
+          <CopyValue value={c.linkedin.url} label="LinkedIn URL">
+            <a href={c.linkedin.url} target="_blank" rel="noreferrer" className={`${linkClass} text-sage`}>
+              LinkedIn
+            </a>
+          </CopyValue>
+        ) : (
+          <span>No LinkedIn</span>
+        )}
+      </span>
+    </div>
   );
 }
 
