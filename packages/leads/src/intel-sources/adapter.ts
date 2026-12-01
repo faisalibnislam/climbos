@@ -64,6 +64,21 @@ export type SourceRequest = {
 
 const RETRY_STATUS = new Set([429, 500, 502, 503, 504]);
 
+/**
+ * An error message with every address cut to its origin and path. A fetch error can quote the
+ * URL ("Too many redirects from ..."), and SAM.gov's key is a query parameter: the message goes to
+ * intel_source_status.last_error (Admin › Data sources, synced to every Mac) and the log.
+ */
+export const withoutQueries = (message: string): string =>
+  message.replace(/\bhttps?:\/\/[^\s"'<>]+/gi, (u) => {
+    try {
+      const url = new URL(u);
+      return `${url.origin}${url.pathname}`;
+    } catch {
+      return "(an address)";
+    }
+  });
+
 /** Seconds or an HTTP date from Retry-After, as milliseconds (null when absent or unreadable). */
 export function retryAfterMs(value: string | undefined, now: number): number | null {
   if (!value) return null;
@@ -128,7 +143,7 @@ export function sourceClient(info: SourceAdapterInfo, deps: SourceClientDeps = {
           continue;
         }
         usage.failures += 1;
-        throw new SourceError(`${info.name} didn't answer (${e instanceof Error ? e.message.slice(0, 120) : "network error"}).`);
+        throw new SourceError(`${info.name} didn't answer (${e instanceof Error ? withoutQueries(e.message).slice(0, 120) : "network error"}).`);
       }
       if (res.status === 429) usage.rateLimited += 1;
       if (RETRY_STATUS.has(res.status) && attempt + 1 < info.retry.attempts) {

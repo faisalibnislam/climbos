@@ -115,3 +115,19 @@ describe("Hunter", () => {
     expect(asked).toEqual([]);
   });
 });
+
+describe("source errors", () => {
+  it("never carry a key from the address into the message (SAM.gov's key is a query parameter)", async () => {
+    const { tenderClient, readSamGov } = await import("./tenders");
+    const { withoutQueries } = await import("./adapter");
+    const key = "SAMFIXTUREKEY0123456789abcdefghijklmnopq";
+    // A redirect loop makes the fetch layer quote the whole request address in its error.
+    const loop = (async (url: string) => new Response(null, { status: 302, headers: { location: url } })) as unknown as typeof fetch;
+    const client = tenderClient("sam_gov", { fetch: loop, sleep: async () => undefined });
+    const err = await readSamGov(client, { apiKey: key, fromIso: "2026-11-01", toIso: "2026-12-01", maxPages: 1 }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SourceError);
+    expect(String((err as Error).message)).toContain("api.sam.gov/opportunities/v2/search");
+    expect(String((err as Error).message)).not.toContain(key.slice(0, 12));
+    expect(withoutQueries("failed at https://x.example/a?api_key=secret#f and http://y.example")).toBe("failed at https://x.example/a and http://y.example/");
+  });
+});
