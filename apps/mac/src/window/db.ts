@@ -19,6 +19,14 @@ import { shell } from "./shell";
 /** PGlite's first WebAssembly heap in the window (it grows as Postgres needs). */
 export const WINDOW_PG_INITIAL_MEMORY = 32 * 1024 * 1024;
 
+/**
+ * Postgres's buffer pool in the window: 16 MB instead of the engine's 32. The pool lives in the WebAssembly heap, which
+ * JavaScriptCore counts as live heap when it decides how much garbage to let pile up before a full collection (a heap
+ * snapshot after a page tour: 105 MB live, 80 of it this heap), so every MB here allows about one more MB of garbage.
+ * Pages missing from the pool come from the shell's read-ahead (pg-direct.ts), which keeps its own 16 MB.
+ */
+export const WINDOW_PG_SETTINGS = ["-c", "shared_buffers=16MB"];
+
 export type WindowDb = { pg: LocalPg; backend: ShellFilesBackend | null; adoptedFrom: string | null; fsStats: () => ShellDirectFS["stats"] | null };
 
 type RuntimeFile = { adoptedAt?: string; backup?: string };
@@ -68,7 +76,7 @@ export async function openWindowDb(setLaunch: (p: LaunchProgress) => void, pgFs:
   // database memory let ~150 MB of the window's garbage pile up between collections (a heap snapshot at 30 s: 154 MB
   // live, 128 MB of it this buffer). Starting small, the heap grows in place to what Postgres uses (shared_buffers
   // 32 MB plus its caches, ~50-70 MB), and the collector runs that much sooner.
-  const db = await PGlite.create({ fs, extensions: { pg_trgm }, initialMemory: WINDOW_PG_INITIAL_MEMORY, startParams: [...PGlite.defaultStartParams, ...PG_SETTINGS] });
+  const db = await PGlite.create({ fs, extensions: { pg_trgm }, initialMemory: WINDOW_PG_INITIAL_MEMORY, startParams: [...PGlite.defaultStartParams, ...PG_SETTINGS, ...WINDOW_PG_SETTINGS] });
   console.log(`[db] files: ${pgFs}`);
   await parkAt("migrations");
   const migrations = await shell.migrations();
