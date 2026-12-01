@@ -75,7 +75,8 @@ async function main() {
     console.log(`wrote ${csv}: ${(statSync(csv).size / 1e9).toFixed(2)} GB in ${((Date.now() - t) / 1000).toFixed(1)} s`);
   }
   const bytes = statSync(csv).size;
-  rmSync(join(work, "directory"), { recursive: true, force: true });
+  // REBUILD_ONLY=1 reuses the directory a previous run left and times only the full rebuild.
+  if (!process.env.REBUILD_ONLY) rmSync(join(work, "directory"), { recursive: true, force: true });
 
   let peak = 0;
   let phase = "start";
@@ -135,7 +136,7 @@ async function main() {
   const pv = (await call("rpc/climbos_directory_preview", { path: csv }, overrides)) as { headers: string[] };
   const task = makeLocalDirectoryImport({ db: pg.db, store, storageRoot: join(work, "storage"), log: { info: () => {}, warn: console.warn }, model });
   // TWICE=1 imports the same file again as a second dataset: every row then matches someone stored (the worst case for merging).
-  for (let pass = 1; pass <= (process.env.TWICE ? 2 : 1); pass++) {
+  for (let pass = 1; pass <= (process.env.REBUILD_ONLY ? 0 : process.env.TWICE ? 2 : 1); pass++) {
   console.log(`-- import ${pass}${pass === 2 ? " (same file again: every row matches someone stored)" : ""}`);
   const { job_id } = (await call("rpc/climbos_directory_import_local", { name: `Bench ${pass}`, path: csv, mapping: guessDirectoryMapping(pv.headers) }, overrides)) as { job_id: string };
 
@@ -196,13 +197,35 @@ async function main() {
   }
   const timed = async <T>(label: string, fn: () => Promise<T>): Promise<T> => {
     phase = label;
+    // A connection per step, as the app opens one per job (DuckDB's process can then restart between steps).
+    if (conn) {
+      conn.closeSync();
+      await duck.relieve();
+      conn = c = await model.connect();
+    }
     const t = Date.now();
     const r = await fn();
     console.log(`${label}: ${((Date.now() - t) / 1000).toFixed(2)} s`);
     return r;
   };
+  let conn: Awaited<ReturnType<typeof model.connect>> | null = null;
   console.log("-- merged-record layers (Plan 10.17)");
-  const c = await model.connect();
+  if (process.env.REBUILD_ONLY) {
+    const t0rb = Date.now();
+    // ONLY=companies times just the merged companies build.
+    if (process.env.ONLY === "companies") {
+      const cc = await model.connect();
+      await timed("merged companies, full build", () => model.buildCompanies(cc));
+      cc.closeSync();
+    } else await timed("full rebuild of merged people from source + change rows (then indexes and companies)", () =>
+      model.rebuild({ onProgress: (st, d) => process.env.VERBOSE && console.log(`  [${((Date.now() - t0rb) / 1000).toFixed(1)} s] ${st}: ${d}`) }),
+    );
+    console.log(`peak physical footprint (engine + DuckDB) ${(peakFoot / 1e9).toFixed(2)} GB`);
+    for (const [k, v] of phasePeak) console.log(`  peak RSS in "${k.slice(0, 90)}": ${(v / 1e9).toFixed(2)} GB; footprint ${((phaseFoot.get(k) ?? 0) / 1e9).toFixed(2)} GB`);
+    process.exit(0);
+  }
+  let c = await model.connect();
+  conn = c;
   try {
     const people = store.manifest.totals.people;
     await timed(`key indexes, full build (${people.toLocaleString("en-GB")} people, ${KeyIndexesBuckets(people)} buckets)`, () => model.indexes.build(c, store.visibleSql(), people));
@@ -240,8 +263,9 @@ async function main() {
   await model.addChanges(edits);
   const applied = await timed("incremental batch of 1,000 edits (delta, indexes, companies, links)", () => model.applyPending());
   console.log(`  ${JSON.stringify(applied)}; deltas ${store.manifest.delta?.length}, version unchanged at v${store.manifest.version}`);
+  const t0rb = Date.now();
   await timed("full rebuild of merged people from source + change rows (then indexes and companies)", () =>
-    model.rebuild({ onProgress: (st, d) => process.env.VERBOSE && console.log(`  ${st}: ${d}`) }),
+    model.rebuild({ onProgress: (st, d) => process.env.VERBOSE && console.log(`  [${((Date.now() - t0rb) / 1000).toFixed(1)} s] ${st}: ${d}`) }),
   );
   duck.recycle();
   phase = "apollo searches";

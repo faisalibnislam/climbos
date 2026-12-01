@@ -18,6 +18,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -38,26 +39,59 @@ struct Running {
 /// the engine says `show_launch` (signed out).
 static LAUNCH_URL: OnceLock<Url> = OnceLock::new();
 
+/// Nobody is signed in since the last `show_launch`, until the engine says
+/// `ready` (signed in again; the launch page then opens the web app itself).
+/// While it holds, no page of the web app may stay in the window: a page load
+/// the web app started itself (the Sign out form's redirect, a refresh) can
+/// overtake the shell's navigation back, so every finished load is checked.
+static SIGNED_OUT: AtomicBool = AtomicBool::new(false);
+
+/// Where the window's own page lives: the address the webview reports at start
+/// when it is an app page, else the dev server (development), else the
+/// bundled page's address on this platform.
+fn launch_url(reported: Option<Url>, dev_url: Option<Url>, is_dev: bool) -> Url {
+    reported
+        .filter(|u| matches!(u.scheme(), "tauri" | "http" | "https"))
+        .or(if is_dev { dev_url } else { None })
+        .unwrap_or_else(|| {
+            Url::parse(if cfg!(windows) { "http://tauri.localhost" } else { "tauri://localhost" }).expect("a valid address")
+        })
+}
+
+/// Whether the window must be sent back to its own page: only while signed
+/// out, and only when it shows something else (the web app). Compared by
+/// scheme, host and port: `Url::origin` is opaque for tauri:// and never equal.
+fn needs_launch_page(current: Option<&Url>, launch: &Url, signed_out: bool) -> bool {
+    let same_site = |a: &Url, b: &Url| a.scheme() == b.scheme() && a.host_str() == b.host_str() && a.port_or_known_default() == b.port_or_known_default();
+    signed_out && current.is_none_or(|now| !same_site(now, launch))
+}
+
+fn go_to_launch_page(webview: &tauri::Webview) {
+    let Some(launch) = LAUNCH_URL.get() else { return };
+    if needs_launch_page(webview.url().ok().as_ref(), launch, SIGNED_OUT.load(Ordering::SeqCst)) {
+        let _ = webview.navigate(launch.clone());
+    }
+}
+
 /// Engine events the shell acts on itself: `show_launch` brings the window
 /// back to its own page, `focus` brings it to the front (after a sign-in in
-/// the browser).
+/// the browser), `ready` means someone is signed in again.
 fn window_event(app: &AppHandle, line: &str) {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { return };
-    let Some(window) = app.get_webview_window("main") else { return };
     match v.get("event").and_then(|e| e.as_str()) {
         Some("show_launch") => {
-            if let Some(url) = LAUNCH_URL.get() {
-                if window.url().map(|now| now.origin() != url.origin()).unwrap_or(true) {
-                    let _ = window.navigate(url.clone());
-                }
-            }
+            SIGNED_OUT.store(true, Ordering::SeqCst);
+            let Some(window) = app.get_webview_window("main") else { return };
+            go_to_launch_page(window.as_ref());
             let _ = window.unminimize();
             let _ = window.set_focus();
         }
         Some("focus") => {
+            let Some(window) = app.get_webview_window("main") else { return };
             let _ = window.unminimize();
             let _ = window.set_focus();
         }
+        Some("ready") => SIGNED_OUT.store(false, Ordering::SeqCst),
         _ => {}
     }
 }
@@ -153,7 +187,7 @@ fn start_engine(app: &AppHandle) -> Result<(), String> {
                             continue;
                         }
                     }
-                    if l.contains("\"show_launch\"") || l.contains("\"focus\"") {
+                    if l.contains("\"show_launch\"") || l.contains("\"focus\"") || l.contains("\"ready\"") {
                         window_event(&handle, &l);
                     }
                     let _ = handle.emit("engine", l);
@@ -361,18 +395,17 @@ pub fn run() {
         // the window has no updater permission. Sparkle stays the updater until stage 5.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Engine::default())
+        // Signed out: whatever page the web app loads next, the window goes back to the sign-in screen.
+        .on_page_load(|webview, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Finished && webview.label() == "main" {
+                go_to_launch_page(webview);
+            }
+        })
         .invoke_handler(tauri::generate_handler![engine_send, engine_restart])
         .setup(|app| {
-            // The window's first page; if the webview can't say yet, the bundled page's address (or the dev server's).
-            let launch = app
-                .get_webview_window("main")
-                .and_then(|w| w.url().ok())
-                .filter(|u| matches!(u.scheme(), "tauri" | "http" | "https"))
-                .or_else(|| if tauri::is_dev() { app.config().build.dev_url.clone() } else { None })
-                .or_else(|| Url::parse("tauri://localhost").ok());
-            if let Some(url) = launch {
-                let _ = LAUNCH_URL.set(url);
-            }
+            // The window's first page; if the webview can't say yet, the dev server's or the bundled page's address.
+            let reported = app.get_webview_window("main").and_then(|w| w.url().ok());
+            let _ = LAUNCH_URL.set(launch_url(reported, app.config().build.dev_url.clone(), tauri::is_dev()));
             if let Err(e) = updates::install(app.handle()) {
                 eprintln!("Updates: {e}");
             }
@@ -388,4 +421,35 @@ pub fn run() {
                 stop_engine(app);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn url(s: &str) -> Url {
+        Url::parse(s).unwrap()
+    }
+
+    #[test]
+    fn launch_page_is_the_reported_app_page_or_the_bundled_one() {
+        let bundled = if cfg!(windows) { "http://tauri.localhost/" } else { "tauri://localhost" };
+        assert_eq!(launch_url(Some(url("tauri://localhost")), None, false), url("tauri://localhost"));
+        assert_eq!(launch_url(Some(url("about:blank")), None, false), url(bundled));
+        assert_eq!(launch_url(None, Some(url("http://127.0.0.1:1420")), false), url(bundled));
+        assert_eq!(launch_url(None, Some(url("http://127.0.0.1:1420")), true), url("http://127.0.0.1:1420"));
+    }
+
+    #[test]
+    fn signed_out_windows_leave_the_web_app_for_the_launch_page() {
+        let launch = url("tauri://localhost");
+        // Signed out: the web app, its Sign out page or anything unknown goes back.
+        assert!(needs_launch_page(Some(&url("http://127.0.0.1:52011/app/acme")), &launch, true));
+        assert!(needs_launch_page(Some(&url("http://127.0.0.1:52011/__climbos/signed-out")), &launch, true));
+        assert!(needs_launch_page(None, &launch, true));
+        // Already on the launch page: no reload (it follows the engine's launch steps itself).
+        assert!(!needs_launch_page(Some(&url("tauri://localhost/index.html")), &launch, true));
+        // Signed in: the web app stays.
+        assert!(!needs_launch_page(Some(&url("http://127.0.0.1:52011/app/acme")), &launch, false));
+    }
 }

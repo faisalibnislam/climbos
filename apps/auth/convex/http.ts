@@ -102,12 +102,17 @@ http.route({
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ code, client_id: env("GOOGLE_CLIENT_ID"), client_secret: env("GOOGLE_CLIENT_SECRET"), redirect_uri: callbackUrl(), grant_type: "authorization_code" }),
     });
-    const tokens = (await tokenRes.json().catch(() => null)) as { id_token?: string } | null;
-    if (!tokenRes.ok || !tokens?.id_token) return back({ error: "google" });
+    const tokens = (await tokenRes.json().catch(() => null)) as { id_token?: string; error?: string; error_description?: string } | null;
+    if (!tokenRes.ok || !tokens?.id_token) {
+      // Google's error code only (e.g. invalid_client = wrong client id or secret); never the request or the secret.
+      console.error(`Google token exchange failed: ${tokenRes.status} ${tokens?.error ?? "no body"}${tokens?.error_description ? ` (${tokens.error_description})` : ""}`);
+      return back({ error: "google" });
+    }
     let claims: { sub?: string; email?: string; email_verified?: boolean; name?: string };
     try {
       ({ payload: claims } = await jwtVerify(tokens.id_token, GOOGLE_JWKS, { issuer: ["https://accounts.google.com", "accounts.google.com"], audience: env("GOOGLE_CLIENT_ID") }));
-    } catch {
+    } catch (e) {
+      console.error(`Google ID token rejected: ${e instanceof Error ? e.message : String(e)}`);
       return back({ error: "google" });
     }
     if (!claims.sub || !claims.email || claims.email_verified !== true) return back({ error: "unverified" });

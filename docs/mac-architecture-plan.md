@@ -55,12 +55,70 @@ Each stage ships as a normal update (patch or big update per the version rules) 
   - Size: 525.0 → 515.8 MB (playwright-core −13.6 MB; the shell grows 4.9 → 9.6 MB with the plugins).
   - Windows notes: the page reader's request blocking needs WebView2's `WebResourceRequested` (noted in the module); everything else is cross-platform Tauri API or plain Rust.
 
-### 2. Directory and imports in Rust
-- DuckDB through `duckdb-rs`, with the current Parquet layout, search table, facets and clean-up rules. The TypeScript rules in `packages/leads/src/clean/` keep running in TypeScript over batches, or get mirrored in Rust if profiling says so.
-- CSV, Excel, JSON, Parquet and database-dump imports read in Rust with progress events.
+### 2. Directory, imports and clean-up in Rust
+- DuckDB through `duckdb-rs`, with the current Parquet layout, search table and facets.
+- **Imports in Rust:** CSV, Excel, JSON, Parquet and database dumps are parsed in Rust (streaming, with progress events), several times faster than JavaScript and with less memory.
+- **Clean-up rules in Rust:** the rules in `packages/leads/src/clean/` (names, titles, seniority and department, emails, nicknames) run as a Rust module over batches, or as DuckDB SQL where that is simpler. The TypeScript rules stay as the reference and the tests check both agree.
+- **Incremental rebuild:** only the blocks whose rows changed are re-merged, never all 300M. This is the biggest win for memory and time.
+- **Search index on disk (Tantivy, a Rust Lucene-style engine):** keyword and name search read index files from disk, so memory stays small at any size. DuckDB keeps filters, counts and facets.
+- **Smaller memory caps:** about 512 MB for everyday searching, with the larger cap only during imports and rebuilds; anything beyond spills to disk.
 - The memory and rebuild work from the 300M study (`mac/dir-model`) carries over, since it's the same DuckDB engine and SQL.
 - Remove `@duckdb/node-api` and the DuckDB child process.
-- **Done when:** all directory and data tests pass against the Rust module; 50M search and rebuild are no slower than 1.0.00; memory is lower.
+- **Done when:** all directory and data tests pass against the Rust module; at 50M, search is no slower than 1.0.00, an incremental rebuild after a small import takes seconds, and peak memory stays under about 2 GB.
+
+### 2b. Local AI models for enrichment (after stage 2)
+
+Small models that run on the Mac (and later Windows) to fix where rules are weakest. Free per use, offline, and contact data never leaves the computer. The AI provider (Claude or OpenAI) stays for writing, planning and Ask climbOS.
+
+**Models** (chosen 2026-12-01; licences and versions checked again when built, and swappable by config)
+
+| Job | Model | Licence | Size on disk | Memory while running | Runtime |
+|---|---|---|---|---|---|
+| Embeddings: titles, industries, signals, duplicates, look-alikes, search by meaning | `intfloat/multilingual-e5-small` (118M parameters, 384 dimensions, ~100 languages) | MIT | ~120 MB (int8 ONNX) | < 300 MB | ONNX Runtime (`ort` crate) |
+| People and job titles in page text | GLiNER multilingual (`urchade/gliner_multi-v2.1`): zero-shot entity extraction with labels person, job title, company, location | Apache-2.0 | ~200 MB (quantized ONNX) | < 500 MB | ONNX Runtime |
+| Messy pages the first two can't parse; one-line company summaries | Qwen3-1.7B Instruct, with Qwen3-4B Instruct on Macs with 24 GB or more | Apache-2.0 | 1.1 GB / 2.5 GB (GGUF Q4_K_M) | ~2 GB / ~4 GB | llama.cpp (`llama-cpp-2` crate), JSON-schema-constrained output |
+| Lead scoring that learns | Logistic regression or small gradient-boosted trees trained on this team's outcomes (replied, booked, won) | Ours | KBs | Tiny | Rust (`linfa`) or TypeScript |
+| Look-alike and meaning search index | HNSW vector index on disk (DuckDB VSS or the `usearch` crate) over the e5 embeddings | MIT / Apache-2.0 | ~0.5 KB per company | Index pages load on demand | Rust |
+
+**Memory tiers:** 8 GB Macs get embeddings and GLiNER only; 16 GB adds Qwen3-1.7B; 24 GB or more uses Qwen3-4B. Windows follows the same tiers (llama.cpp on CPU, Vulkan or CUDA).
+
+**Delivery:** models aren't in the DMG. They download on first use from R2 (`updates.climbos.app/models/<name>/<sha256>`), are checked against their SHA-256, are stored in the data folder, and show a progress bar. Admin › Settings shows what's installed and can remove it.
+
+**Where each runs in enrichment**
+1. **People:** rules first. When a team or about page yields fewer people than it has name-like headings, GLiNER reads the page text. If it's still thin and the page is short enough, Qwen extracts `{name, title}` as JSON. Every person found by a model is marked with its source and confidence.
+2. **Titles:** rules first; unmatched titles go to the nearest labelled title by e5 similarity (a labelled set of ~3,000 titles across seniority and department), and below a threshold stay "other".
+3. **Industry:** e5 similarity between the site's about text and the category descriptions, top 3 with scores.
+4. **Signals:** news and job posts are compared with signal prototypes ("raised funding", "hiring sales leadership", "opened an office", "launched a product"). Only those above a threshold become signals; Qwen can confirm the top ones on larger Macs.
+5. **Duplicates:** e5 similarity proposes match candidates (like nickname matches, at 0.8), never automatic merges.
+6. **Look-alikes and meaning search:** "companies like these 10" and free-text queries search the vector index, combined with the directory's filters.
+7. **Lead scoring:** once a workspace has enough outcomes (about 50 replies or wins), a small model learns weights from them, shown next to the fixed score with its reasons, and the owner chooses which ranks.
+
+**Quality gate:** a test set of ~200 real companies with the right people, titles, industries and signals written down. Each model step turns on only where it beats the rules on that set (people recall and precision, title and industry accuracy, signal precision), and the scores are re-run whenever a model or rule changes.
+
+**Resources:** model work runs in the background job queue, a few companies at a time. It pauses on battery below 20% and when the Mac is under memory pressure, and never blocks the interface.
+
+**Done when:** on the test set, people found per company and title accuracy rise against today's rules with no drop in precision; signals have fewer false alarms; look-alike search returns in under a second at 1M companies; and an 8 GB Mac stays responsive.
+
+### 2c. More free and open sources (owner, 2026-12-01)
+
+All free or open, added to the existing enrichment, signals and SEO jobs (which already use Greenhouse, Lever, Ashby, Workable and SmartRecruiters job boards, SEC Form D, MX lookups, PageSpeed, Search Console and Bluesky). Each records its source per fact, respects the site's or API's limits and terms, caches like the web-search cache, and becomes a signal only when something changes.
+
+| # | Source | For | What it adds |
+|---|---|---|---|
+| 1 | DNS SPF and verification TXT records | Enrichment, intent | Tools a company uses (HubSpot, Salesforce, Zendesk, Google Workspace or Microsoft 365) without visiting the site; changes become signals |
+| 2 | Wayback Machine CDX API | Intent | Website history: when pricing, team or careers pages changed and by how much (for example the team page growing from 8 to 15) |
+| 3 | Certificate Transparency logs (crt.sh) | Intent | New subdomains (app., shop., careers.) as launch or new-team signals |
+| 4 | libphonenumber (Apache-2.0, local) | Enrichment | Parse, validate and format phone numbers by country; mobile or landline |
+| 5 | USAspending.gov (US) and Contracts Finder (UK) | Intent | Companies that won contracts or grants (budget signals) |
+| 6 | Chrome UX Report API | SEO | Real visitors' Core Web Vitals for any site, next to PageSpeed |
+| 7 | Common Crawl (open data) | SEO, enrichment | Site text and the backlink graph without crawling: backlink counts, who links to a prospect, pages for sites that block crawlers |
+| 8 | Company blog and press RSS feeds | Intent | Announcements straight from the source, without paid searches |
+| 9 | GitHub public API | Enrichment, intent | For tech companies: languages, activity, new repositories, contributor growth |
+| 10 | Hacker News search (Algolia API) | Intent | Launches and "who's hiring" posts |
+| 11 | USPTO PatentsView | Intent | New patents as R&D and expansion signals |
+| 12 | Topic clustering with the local e5 model (stage 2b) | SEO | Group a site's and its competitors' pages by topic to find content gaps, locally |
+
+Order: 1, 4, 8, 2, 3 first (cheap, high value for leads and intent), then 5, 9, 10, 11, then 6, 7, 12. Items 1 to 11 don't depend on stages 2 to 5 and can be built alongside them in `packages/leads` and the worker tasks; 12 needs stage 2b's embeddings.
 
 ### 3. Database and sync in the window
 - PGlite runs in the window, with data on disk, the same migrations and the same files.
@@ -86,6 +144,24 @@ Each stage ships as a normal update (patch or big update per the version rules) 
 - The same update feed through Tauri's updater, and the data folder under `%APPDATA%`.
 - **Done when:** a Windows PC signs in with Google, joins the team and syncs with a Mac.
 
+## Languages (owner, 2026-12-01)
+
+- **No Python in the app.** It would add a runtime of 100 MB or more and more signing and packaging on both platforms.
+  - Intent and signals are network work and stay in TypeScript.
+  - Analysis is DuckDB SQL.
+  - Forecasting stays in `packages/forecast`.
+  - Machine learning (lead scoring, classifying titles or industries, embeddings for look-alike companies) runs as ONNX models through ONNX Runtime in Rust: models can be trained in Python outside the app, but only the model file ships.
+  - A Python-only library is ported (with credit) or runs as an optional cloud job.
+- **Rust only where the work is CPU-heavy:** imports, the clean-up rules over hundreds of millions of rows, the directory, and mDNS. Network-bound work (enrichment, intent, outreach, AI) and the interface stay TypeScript; Rust wouldn't make them faster.
+
+## Interface (owner, 2026-12-01)
+
+The interface stays React in the Tauri window, with the web app's components and look. Considered and rejected: egui and other Rust interface toolkits, Qt, SwiftUI (Mac-only), Svelte/Solid and Preact. All would mean rewriting every screen and losing the web app's look, for a small memory saving; the real gains come from stages 2 to 5 behind the interface. Stage 4 only replaces what Next.js does (server rendering, routing) so the same pages run from the bundle.
+
+## Pace (owner, 2026-12-01)
+
+As fast as possible. Stages 2 and 3 are built in parallel, each in its own branch, and stage 4 splits by area across several builders once stage 3's data layer exists. Each stage still ships only after its tests and a click-through, as a normal update.
+
 ## What stays the same
 
 - The interface: same pages, same components, same rules.
@@ -102,6 +178,10 @@ Each stage ships as a normal update (patch or big update per the version rules) 
 | The hidden-window page reader misses sites that Chrome handled | Compare on the enrichment test sites before removing Playwright |
 | Background jobs only run while the app is open | Already true of the Mac app; the cloud standby device (Cloudflare Containers, owner's OK needed) covers scheduled sends |
 | Moving from Sparkle to Tauri's updater | One transition release signed with both; tested on a second Mac before publishing |
+
+## Open: encryption on disk (owner, 2026-12-01, revisit later)
+
+Imported contacts, the workspace database, backups and exports are stored unencrypted by climbOS today (sync traffic is encrypted). Don't rely on FileVault: climbOS ships for Windows too. When revisited, the likely shape is app-level encryption with a per-device key in the OS credential store (macOS Keychain, Windows Credential Manager): DuckDB's AES-256 for the directory and its spill files (fits stage 2), the same key for import files, backups and exports, and a decision for PGlite in stage 3. Nothing is planned until the owner reopens it.
 
 ## After the plan: dependencies
 
