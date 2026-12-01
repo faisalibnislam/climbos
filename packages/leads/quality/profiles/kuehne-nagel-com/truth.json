@@ -1,0 +1,30 @@
+{
+  "slug": "kuehne-nagel-com",
+  "name": "Kuehne+Nagel",
+  "domain": "kuehne-nagel.com",
+  "industry": "logistics",
+  "lang": ["en", "de", "fr", "nl", "es", "pt", "it", "zh", "ja", "th", "vi", "id", "pl"],
+  "sells": ["sea freight", "air freight", "road logistics", "warehousing and fulfilment", "customs clearance", "cargo insurance", "supply chain management", "digital logistics services"],
+  "sellsTo": {
+    "customerTypes": ["businesses"],
+    "industries": ["automotive", "retail_ecommerce", "healthcare", "technology_software", "manufacturing", "agriculture_food"],
+    "audience": "b2b",
+    "sizes": []
+  },
+  "businessModel": "logistics_provider",
+  "locations": ["Chennai, India", "Phnom Penh, Cambodia"],
+  "markets": ["worldwide"],
+  "certifications": [],
+  "evidence": {
+    "industry": "the Kuehne+Nagel Group is one of the world's leading logistics providers.",
+    "lang": "LANG HINTS: html lang=en ; hreflang=pt-br,nl-be,en-au,de-at,de-be,de-ch,en-be,zh-tw,th,fr-be,en-gb,vi,en-ae,nl,es-mx,en-my,de-lu,en-lu,fr-lu,ja",
+    "sells": "Discover our end-to-end logistics and supply chain services – including transport, warehousing, customs clearance, insurance, and digital tools for full visibility and control.",
+    "customerTypes": "Work with experts who bring extensive market knowledge and the latest logistics insights to your business.",
+    "industries": "Aerospace Automotive and New Mobility Consumer Healthcare Tech and Semicon Industrial Perishables",
+    "audience": "choose solutions that complement your unique enterprise.",
+    "businessModel": "the Kuehne+Nagel Group is one of the world's leading logistics providers.",
+    "locations": "Kuehne+Nagel has inaugurated a new Tech Centre in Chennai, India",
+    "markets": "We are the logistics partner of choice for 400,000 worldwide customers in a diverse range of industries."
+  },
+  "notes": "Almost 1,300 sites in close to 100 countries; only explicitly named sites listed (Chennai Tech Centre, Phnom Penh Container Freight Station); headquarters not stated. Says it serves 'customers of every size' (no size bucket). Aerospace industry has no enum value (Industrial -> manufacturing, Consumer -> retail_ecommerce, Perishables -> agriculture_food). Full hreflang set in raw HTML also includes it, id, pl, fr, de, es, zh-cn."
+}

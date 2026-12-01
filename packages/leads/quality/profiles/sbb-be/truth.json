@@ -1,0 +1,30 @@
+{
+  "slug": "sbb-be",
+  "name": "SBB Accountants & Adviseurs",
+  "domain": "sbb.be",
+  "industry": "professional_services",
+  "lang": ["nl", "en", "fr"],
+  "sells": ["accountancy and bookkeeping", "tax advice", "financial-strategic advice", "environmental advice", "legal advice", "business support", "wealth planning", "sustainability advice"],
+  "sellsTo": {
+    "customerTypes": ["starters", "entrepreneurs", "smes", "non-profit associations", "social profit organisations", "self-employed professionals", "doctors", "construction entrepreneurs", "farmers and horticulturists", "consultants"],
+    "industries": ["construction_property", "professional_services", "agriculture_food", "healthcare", "nonprofit"],
+    "audience": "b2b",
+    "sizes": ["small"]
+  },
+  "businessModel": "professional_firm",
+  "locations": ["Leuven, Belgium", "Aalst, Belgium", "Antwerpen, Belgium", "Gent, Belgium", "Hasselt, Belgium", "Roeselare, Belgium", "Turnhout, Belgium", "Geel, Belgium", "Ieper, Belgium", "Oudenaarde, Belgium", "Sint-Truiden, Belgium", "Tongeren, Belgium"],
+  "markets": [],
+  "certifications": [],
+  "evidence": {
+    "industry": "Maak kennis met SBB, het toonaangevende accountant- en advieskantoor voor ondernemingen, vrijeberoepers en social-profitorganisaties.",
+    "lang": "LANG HINTS: html lang=nl ; hreflang=nl,en,fr ; switcher links=EN,FR",
+    "sells": "Onze expertises zijn accountancy en boekhouding, fiscaliteit, financieel-strategisch advies, omgevingsadvies, juridisch advies, vermogensplanning, startersadvies en business support",
+    "customerTypes": "Bij SBB bieden we starters, ondernemers, kmo's, vzw’s en socialprofitorganisaties boekhouding, accountancy en totaaladvies, ondersteund door slimme tools.",
+    "industries": "Sector Bouw Consultants Land- of tuinbouwers Medici Ondernemers Social profit Starters",
+    "audience": "het toonaangevende accountant- en advieskantoor voor ondernemingen, vrijeberoepers en social-profitorganisaties.",
+    "sizes": "Bij SBB bieden we starters, ondernemers, kmo's, vzw’s en socialprofitorganisaties boekhouding",
+    "businessModel": "het toonaangevende accountant- en advieskantoor voor ondernemingen, vrijeberoepers en social-profitorganisaties.",
+    "locations": "SBB Leuven (hoofdkantoor)"
+  },
+  "notes": "30 offices (all Belgian towns in the contact office list); only HQ Leuven plus 11 others listed. Starter advice and duurzaamheidsadvies also offered (starter advice dropped to fit 8). Member of TIAG international network (not a certification). No explicit market statement."
+}

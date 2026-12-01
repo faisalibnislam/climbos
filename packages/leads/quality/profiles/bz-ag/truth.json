@@ -1,0 +1,62 @@
+{
+  "slug": "bz-ag",
+  "name": "Baljer & Zembrod",
+  "domain": "bz.ag",
+  "industry": "manufacturing",
+  "lang": [
+    "de",
+    "en",
+    "fr",
+    "ru",
+    "pl"
+  ],
+  "sells": [
+    "log sorting and transport carriages",
+    "stationary cranes",
+    "gantry cranes",
+    "debarking machines",
+    "root reducers",
+    "recycling sorting carriages",
+    "crane remote control and automation",
+    "special machinery"
+  ],
+  "sellsTo": {
+    "customerTypes": [
+      "sawmills",
+      "wood industry",
+      "recycling and scrap handling companies"
+    ],
+    "industries": [
+      "manufacturing"
+    ],
+    "audience": "b2b",
+    "sizes": []
+  },
+  "businessModel": "manufacturer",
+  "locations": [
+    "Altshausen, Germany"
+  ],
+  "markets": [
+    "France",
+    "Czech Republic",
+    "Poland",
+    "Switzerland",
+    "Austria",
+    "Netherlands",
+    "Russia",
+    "Japan"
+  ],
+  "certifications": [],
+  "evidence": {
+    "industry": "Baljer & Zembrod | Maschinenbau für die Holz- und Recyclingindustrie",
+    "lang": "Sprache: de en fr ru pl",
+    "sells": "Wir sind Spezialisten in der Herstellung stationärer Schwerlastkräne sowie gleisgebundener Sortierwagen",
+    "customerTypes": "Ihr Spezialist für innovative Lösungen für den Sägewerk Rundholzplatz und den Umschlag von Recyclingmaterialien",
+    "industries": "innovativen Holzbearbeitungsmaschinen für den Rundholzplatz im Sägewerk",
+    "audience": "Mit hoher technischer Kompetenz begleiten wir die Projekte unserer Kunden von der Projektierungsphase bis zur fertigen Anlage.",
+    "businessModel": "Wir haben die Erfahrung von über 70 Jahren in der Herstellung von kundenspezifischen Sondermaschinen",
+    "locations": "Firmenzentrale Baljer & Zembrod Altshausen",
+    "markets": "Unsere Standorte und Vertriebspartner"
+  },
+  "notes": "Markets are the countries listed under 'Unsere Standorte und Vertriebspartner' (branches/sales partners), plus 'andere Länder'; treat as a judgment call. Sawmills mapped to manufacturing; the recycling/scrap sector has no matching enum. A French site (BZH) is mentioned without a city. 'Sägewerkausstatter des Jahres 2026' is an award, not a cert."
+}

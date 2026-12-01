@@ -1,0 +1,58 @@
+{
+  "slug": "integrativeasheville-org",
+  "name": "Integrative Family Medicine",
+  "domain": "integrativeasheville.org",
+  "industry": "healthcare",
+  "lang": [
+    "en"
+  ],
+  "sells": [
+    "direct primary care membership",
+    "integrative primary care",
+    "business memberships for employees",
+    "health coaching",
+    "wholesale labs",
+    "discounted pharmacy"
+  ],
+  "sellsTo": {
+    "customerTypes": [
+      "individuals",
+      "families",
+      "businesses",
+      "employees",
+      "non-profit organizations"
+    ],
+    "industries": [
+      "nonprofit"
+    ],
+    "audience": "both",
+    "sizes": [
+      "consumers",
+      "small",
+      "mid_market",
+      "enterprise"
+    ]
+  },
+  "businessModel": "clinic_practice",
+  "locations": [
+    "Asheville, NC",
+    "Arden, NC"
+  ],
+  "markets": [
+    "Western North Carolina"
+  ],
+  "certifications": [],
+  "evidence": {
+    "industry": "Direct Primary Care (DPC) with locations in the River Arts District and Arden.",
+    "lang": "html lang=en-US",
+    "sells": "One simple monthly membership gives you unlimited primary care, direct access to your care team",
+    "customerTypes": "The best primary care in Asheville, for you, your family, and your business-without the hassle of insurance.",
+    "industries": "we are ideal for small or large businesses, and non-profit organizations who want to offer health care",
+    "audience": "For Individuals For Businesses",
+    "sizes": "Business memberships are especially effective for small and mid-sized companies",
+    "businessModel": "Asheville’s Original Direct Primary Care Practice",
+    "locations": "2159 Hendersonville Rd., Suite 30 Arden, NC 28704",
+    "markets": "To better serve our patients across the Western North Carolina community"
+  },
+  "notes": "enterprise from \"small or large businesses\". Business client logos (Champion Credit Union, Envision Eye Care, 2020 Builders WNC etc.) not counted as industries. Staff board certifications are individual, not company. \"Oasis Clinic\"/\"Occupational Clinics\" mentioned for staff but not described as sites."
+}

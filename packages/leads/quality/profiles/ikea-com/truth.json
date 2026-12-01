@@ -1,0 +1,52 @@
+{
+  "slug": "ikea-com",
+  "name": "IKEA",
+  "domain": "ikea.com",
+  "industry": "retail",
+  "lang": ["en"],
+  "sells": [
+    "furniture",
+    "home furnishings",
+    "home decor",
+    "kitchen systems and appliances",
+    "beds and mattresses",
+    "lighting",
+    "swedish restaurant food",
+    "delivery, assembly and interior design services"
+  ],
+  "sellsTo": {
+    "customerTypes": ["home shoppers", "business owners"],
+    "industries": [],
+    "audience": "both",
+    "sizes": ["consumers"]
+  },
+  "businessModel": "retailer",
+  "locations": [
+    "Tempe, Arizona",
+    "Emeryville, California",
+    "Burbank, California",
+    "Centennial, Colorado",
+    "Miami, Florida",
+    "Atlanta, Georgia",
+    "Schaumburg, Illinois",
+    "Elizabeth, New Jersey",
+    "Brooklyn, New York",
+    "Conshohocken, Pennsylvania",
+    "Houston, Texas",
+    "Renton, Washington"
+  ],
+  "markets": ["United States"],
+  "certifications": [],
+  "evidence": {
+    "industry": "Find affordable furniture and home goods at IKEA! Discover furnishings and inspiration to create a better life at home. Shop online or in store!",
+    "lang": "html lang=en-US",
+    "sells": "Welcome to IKEA, where you will always find affordable furniture , stylish home décor and innovative modern home solutions",
+    "customerTypes": "Business owner? Join IKEA Business Network today",
+    "audience": "IKEA offers a flat rate online delivery service to your home or business",
+    "sizes": "Refresh your home with affordable options for the living room, bed, bath and beyond today!",
+    "businessModel": "If you are online furniture shopping or if you are visiting a local IKEA store near you",
+    "locations": "IKEA Brooklyn, NY - Store",
+    "markets": "Welcome to IKEA USA"
+  },
+  "notes": "US site only (ikea.com/us/en). Store locator lists ~70 US stores/plan-and-order points plus many pick-up points; locations is a sample of 12 full stores, no HQ named. Mainly B2C; 'both' because of the IKEA Business Network / IKEA for Business offer."
+}

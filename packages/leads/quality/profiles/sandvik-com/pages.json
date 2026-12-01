@@ -1,0 +1,44 @@
+[
+  {
+    "url": "https://www.home.sandvik/en/",
+    "finalUrl": "https://www.home.sandvik/en/",
+    "kind": "other",
+    "file": "../../companies/sandvik-com/pages/01-page.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.home.sandvik/en/investors/corporate-governance/group-executive-management/",
+    "finalUrl": "https://www.home.sandvik/en/investors/corporate-governance/group-executive-management/",
+    "kind": "team",
+    "file": "../../companies/sandvik-com/pages/02-team.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.home.sandvik/en/news-and-media/",
+    "finalUrl": "https://www.home.sandvik/en/news-and-media/",
+    "kind": "other",
+    "file": "../../companies/sandvik-com/pages/03-news.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.home.sandvik/en/offerings/",
+    "finalUrl": "https://www.home.sandvik/en/offerings/",
+    "kind": "products",
+    "file": "pages/01-products.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://www.home.sandvik/en/offerings/rock-processing-solutions/",
+    "finalUrl": "https://www.home.sandvik/en/offerings/rock-processing-solutions/",
+    "kind": "solutions",
+    "file": "pages/02-solutions.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://www.home.sandvik/en/contact/",
+    "finalUrl": "https://www.home.sandvik/en/contact/",
+    "kind": "contact",
+    "file": "pages/03-contact.html.gz",
+    "recorded": "2026-12-01"
+  }
+]

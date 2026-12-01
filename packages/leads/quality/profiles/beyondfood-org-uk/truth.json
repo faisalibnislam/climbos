@@ -1,0 +1,42 @@
+{
+  "slug": "beyondfood-org-uk",
+  "name": "Beyond Food",
+  "domain": "beyondfood.org.uk",
+  "industry": "nonprofit",
+  "lang": [
+    "en"
+  ],
+  "sells": [
+    "professional kitchen training programme",
+    "team building events",
+    "private dining",
+    "venue hire"
+  ],
+  "sellsTo": {
+    "customerTypes": [
+      "people rebuilding their lives after homelessness, addiction or prison"
+    ],
+    "industries": [],
+    "audience": "both",
+    "sizes": []
+  },
+  "businessModel": "nonprofit",
+  "locations": [
+    "London, United Kingdom"
+  ],
+  "markets": [
+    "East London"
+  ],
+  "certifications": [],
+  "evidence": {
+    "industry": "Beyond Food is a belief-driven social enterprise that rebuilds unravelled lives through the structure, standards and shared purpose of a professional kitchen.",
+    "lang": "LANG HINTS: html lang=en-GB",
+    "sells": "Team building, private dining, and whole-venue hire for up to 160 guests in the City.",
+    "customerTypes": "People rebuilding their lives after homelessness, addiction, prison or significant life disruption.",
+    "audience": "Experience team building, private dining and venue hire where every booking funds a place on our programme.",
+    "businessModel": "Charity reg. number: 1136234",
+    "locations": "1 Ropemaker Street, Moorgate, London",
+    "markets": "Beyond Food is bringing the power of food, training and community to East London."
+  },
+  "notes": "Social enterprise with a charity registration number (footer). Two London sites: Citypoint, Moorgate (EC2Y) and E6 West Ham kitchen (E6). Audience 'both': programme serves individuals; events (team building, private dining, venue hire) implicitly serve organisations. Programme referrals come from support agencies, probation and housing services."
+}

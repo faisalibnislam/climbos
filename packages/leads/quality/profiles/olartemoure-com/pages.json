@@ -1,0 +1,37 @@
+[
+  {
+    "url": "https://www.olartemoure.com/",
+    "finalUrl": "https://olartemoure.com/",
+    "kind": "home",
+    "file": "../../companies/olartemoure-com/pages/01-home.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.olartemoure.com/nuestro-equipo/",
+    "finalUrl": "https://olartemoure.com/nuestro-equipo/",
+    "kind": "other",
+    "file": "../../companies/olartemoure-com/pages/02-page.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://olartemoure.com/oficinas-bucaramanga/",
+    "finalUrl": "https://olartemoure.com/oficinas-bucaramanga/",
+    "kind": "locations",
+    "file": "pages/01-locations.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://olartemoure.com/bogota/",
+    "finalUrl": "https://olartemoure.com/bogota/",
+    "kind": "locations",
+    "file": "pages/02-locations.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://olartemoure.com/medellin/",
+    "finalUrl": "https://olartemoure.com/medellin/",
+    "kind": "locations",
+    "file": "pages/03-locations.html.gz",
+    "recorded": "2026-12-01"
+  }
+]

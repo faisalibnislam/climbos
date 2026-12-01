@@ -1,0 +1,69 @@
+{
+  "slug": "miles-no",
+  "name": "Miles",
+  "domain": "miles.no",
+  "industry": "it_services",
+  "lang": [
+    "no",
+    "en"
+  ],
+  "sells": [
+    "it consultants",
+    "software development",
+    "user experience and innovation",
+    "technology, cloud and platform",
+    "people and transformation",
+    "data and ai",
+    "strategic it"
+  ],
+  "sellsTo": {
+    "customerTypes": [
+      "small businesses",
+      "large businesses",
+      "private sector companies",
+      "public sector organisations"
+    ],
+    "industries": [
+      "public_sector",
+      "energy_utilities",
+      "logistics_transport",
+      "finance_insurance",
+      "media_entertainment",
+      "agriculture_food"
+    ],
+    "audience": "b2b",
+    "sizes": [
+      "small",
+      "enterprise",
+      "public_bodies"
+    ]
+  },
+  "businessModel": "consultancy",
+  "locations": [
+    "Oslo, Norway",
+    "Stavanger, Norway",
+    "Bergen, Norway",
+    "Trondheim, Norway",
+    "Haugesund, Norway",
+    "Ålesund, Norway",
+    "Brummundal, Norway",
+    "Vilnius, Lithuania"
+  ],
+  "markets": [],
+  "certifications": [
+    "Claude Partner Network"
+  ],
+  "evidence": {
+    "industry": "Din partner for IT-konsulenter og digital innovasjon",
+    "lang": "hreflang=x-default,no,en",
+    "sells": "Vi koder, designer og utvikler produkter, tjenester og prosesser",
+    "customerTypes": "Vi løser teknologiske utfordringer for både små og store bedrifter, i privat og i offentlig sektor.",
+    "industries": "Stimline Digital AS - digital transformasjon i energisektoren",
+    "audience": "Vi finner løsninger for våre kunder og hjelper dem med å nå sine forretningsmål og ha fornøyde brukere.",
+    "sizes": "for både små og store bedrifter, i privat og i offentlig sektor",
+    "businessModel": "Vi er et verdidrevet konsulentselskap med lidenskap for teknologi",
+    "locations": "Kom innom ett av våre kontorer i Oslo, Bergen, Trondheim, Stavanger, Ålesund, Haugesund eller Innlandet",
+    "certifications": "Miles er nå sertifisert i Claude Partner Network"
+  },
+  "notes": "businessModel consultancy vs it_services_msp: presents as \"konsulentselskap\" supplying IT consultants and dev teams. Industries from client cases: public (13 kommuner, Cyberforsvaret), energy (Eidsiva Energi, energisektoren, olje- og gass), maritime/sea transport (Torghatten, Hagland Shipping), banks (Sbanken, Fjord Bank), NTB journalism, aquaculture (oppdrett). Innlandet office is in Brummundal (spelled so on page). \"kjente norske selskaper\" not taken as a market statement."
+}

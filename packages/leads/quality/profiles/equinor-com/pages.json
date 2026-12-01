@@ -1,0 +1,30 @@
+[
+  {
+    "url": "https://www.equinor.com/",
+    "finalUrl": "https://www.equinor.com/",
+    "kind": "home",
+    "file": "../../companies/equinor-com/pages/01-home.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.equinor.com/about-us/corporate-executive-committee",
+    "finalUrl": "https://www.equinor.com/about-us/corporate-executive-committee",
+    "kind": "about",
+    "file": "../../companies/equinor-com/pages/02-about.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.equinor.com/news",
+    "finalUrl": "https://www.equinor.com/news",
+    "kind": "other",
+    "file": "../../companies/equinor-com/pages/03-news.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.equinor.com/about-us/contact-us",
+    "finalUrl": "https://www.equinor.com/about-us/contact-us",
+    "kind": "contact",
+    "file": "pages/01-contact.html.gz",
+    "recorded": "2026-12-01"
+  }
+]

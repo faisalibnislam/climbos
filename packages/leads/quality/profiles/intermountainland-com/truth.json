@@ -1,0 +1,37 @@
+{
+  "slug": "intermountainland-com",
+  "name": "Intermountain Realty Inc.",
+  "domain": "intermountainland.com",
+  "industry": "real_estate",
+  "lang": ["en"],
+  "sells": [
+    "farm and ranch real estate brokerage",
+    "seller representation",
+    "buyer representation",
+    "agricultural land and ranch investments",
+    "recreational and timberland properties",
+    "commercial, residential and development land"
+  ],
+  "sellsTo": {
+    "customerTypes": ["property buyers", "property sellers", "land investors", "ranch and farm owners"],
+    "industries": [],
+    "audience": "b2c",
+    "sizes": ["consumers"]
+  },
+  "businessModel": "other",
+  "locations": ["Baker City, Oregon"],
+  "markets": ["Oregon", "Idaho", "Nevada", "Arizona", "Pacific Northwest"],
+  "certifications": [],
+  "evidence": {
+    "industry": "Real Estate Brokerage for Farms, Ranches, & Acreage in Oregon & Idaho",
+    "lang": "html lang=en-US",
+    "sells": "We offer expert agricultural real estate solutions, including buying, selling, or leasing prime farmland and ranch properties",
+    "customerTypes": "Whether you’re looking to buy a working ranch or sell a family farm",
+    "audience": "My wife and I purchased a large ranch through Intermountain Realty.",
+    "sizes": "My wife and I purchased a large ranch through Intermountain Realty.",
+    "businessModel": "Intermountain Realty offers specialized buyer representation services for large properties, including acreage, farms, and ranches.",
+    "locations": "As the proud owner of Intermountain Realty based in Baker City, Oregon",
+    "markets": "Intermountain Realty offers specialized seller representation services for large properties in Oregon, Idaho, Nevada, and Arizona."
+  },
+  "notes": "Real estate brokerage has no exact businessModel option; chose 'other' (could be argued agency/professional_firm). Audience b2c from individual testimonials, though it also handles commercial investment deals (e.g. triple-net leased portfolio, Safeway property), so 'both' is arguable. Licensed brokers in OR/ID (affiliated licensees in AZ/CA) not counted as certifications."
+}
