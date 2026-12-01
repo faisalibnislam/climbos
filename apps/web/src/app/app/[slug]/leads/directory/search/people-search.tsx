@@ -139,6 +139,10 @@ export function PeopleSearch({ ws, slug, canEdit, client, lists, remaining, quer
   const [nonce, setNonce] = useState(0);
   const key = `${nonce}|${current}`;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  // Whether the Directory has anyone at all: known from any unfiltered
+  // search, otherwise asked once a filtered search finds nobody, so an empty
+  // Directory says so instead of suggesting filters to remove.
+  const [hasPeople, setHasPeople] = useState<boolean | null>(null);
   useEffect(() => {
     const k = `${nonce}|${current}`;
     const ctrl = new AbortController();
@@ -159,10 +163,6 @@ export function PeopleSearch({ ws, slug, canEdit, client, lists, remaining, quer
   const data = loaded?.data ?? null;
   const people = loaded?.people ?? [];
 
-  // Whether the Directory has anyone at all: known from any unfiltered
-  // search, otherwise asked once a filtered search finds nobody, so an empty
-  // Directory says so instead of suggesting filters to remove.
-  const [hasPeople, setHasPeople] = useState<boolean | null>(null);
   const filtered = activeFilterCount(searched) > 0;
   const noneFound = !!data && !loading && people.length === 0;
   const checkEmpty = noneFound && filtered && hasPeople !== true;
