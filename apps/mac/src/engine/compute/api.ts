@@ -11,7 +11,7 @@ export type ComputeView = {
   thisDevice: string | null;
   canManage: boolean;
   team: DeviceControls;
-  devices: { deviceId: string; controls: DeviceControls; capability: CapabilityReport | null; reportedAt: string | null }[];
+  devices: { deviceId: string; name: string; controls: DeviceControls; capability: CapabilityReport | null; reportedAt: string | null }[];
   live: (ShellStatus & { reasonText: string[] }) | null;
   budget: ProviderBudget[] | null;
   lastRefusal: { provider: string; message: string; at: number } | null;
@@ -38,7 +38,8 @@ async function budgetStatus(budget: RelayBudget | null): Promise<ProviderBudget[
 }
 
 export async function computeView(deps: ComputeApiDeps): Promise<ComputeView> {
-  const devices = (await deps.query<{ device_id: string }>("select device_id from climbos_team.devices order by added_at")).rows.map((r) => r.device_id);
+  const rows = (await deps.query<{ device_id: string; name: string }>("select device_id, name from climbos_team.devices order by added_at")).rows;
+  const devices = rows.map((r) => r.device_id);
   const controls = await allControls(deps.query, devices);
   const caps = new Map(
     (await deps.query<{ device_id: string; report: CapabilityReport; updated_at: string }>("select device_id, report, updated_at::text from climbos_team.device_capabilities")).rows.map((r) => [r.device_id, r]),
@@ -48,7 +49,7 @@ export async function computeView(deps: ComputeApiDeps): Promise<ComputeView> {
     thisDevice: deps.thisDevice(),
     canManage: await deps.isAdmin(),
     team: controls[TEAM_DEFAULTS_ID]!,
-    devices: devices.map((id) => ({ deviceId: id, controls: controls[id]!, capability: caps.get(id)?.report ?? null, reportedAt: caps.get(id)?.updated_at ?? null })),
+    devices: rows.map(({ device_id: id, name }) => ({ deviceId: id, name, controls: controls[id]!, capability: caps.get(id)?.report ?? null, reportedAt: caps.get(id)?.updated_at ?? null })),
     live: live ? { ...live, reasonText: live.reasons.map((r) => REASON_TEXT[r] ?? r) } : null,
     budget: await budgetStatus(deps.budget),
     lastRefusal: deps.budget?.lastRefusal ?? null,
