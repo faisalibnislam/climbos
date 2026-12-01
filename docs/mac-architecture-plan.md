@@ -257,6 +257,8 @@ Order: 1, 4, 8, 2, 3 first (cheap, high value for leads and intent), then 5, 9, 
 | Error tracking | `@sentry/node` | ✅ engine (Node) + window (browser SDK) | the engine's, **yes** |
 | Launch checks (page reader, Directory) | ✓ | ✅ engine | **yes** |
 
+**Not verified yet:** an update end to end through Tauri's updater (the feed must be HTTPS, so it waits for a published test release or the second-Mac test in the transition below; signing, the manifest and the upload order are tested and the dry run produced them); a click-through of every area in the new default (the perf check toured the 15 main pages; stage 4's click-through was on the Node engine); Google Ads and Meta Ads connections with real accounts; two physical Macs syncing in window mode.
+
 **Left before Node can go (in order):**
 1. **Main window from the bundle, no local server:** load the desktop bundle from `tauri://` and switch `apps/web/src/desktop/data/client.ts` `TRANSPORT` to the in-window client (`src/window/client.ts`, through the shell's `data_request`); `engineApi()` and `connect-account.tsx` call `/__climbos/*` through the same channel instead of `fetch`. Then the local HTTP server and its cookie sign-in go.
 2. **Node built-ins in the window:** a `node:crypto` shim (sync HMAC, SHA, AES-GCM seal/open with `@noble/hashes`/`@noble/ciphers`, `randomBytes`, `timingSafeEqual`), `node:zlib` (fflate), a Rust `net.dns` command (MX, TXT, A/AAAA with hickory-resolver) and a Rust `net.fetch_pinned` (resolve, refuse private addresses, connect to the checked address) for the leads, SEO and webhooks packages' pinned fetch. Every outside request goes through the HTTP plugin (no CORS).
@@ -281,6 +283,8 @@ Order: 1, 4, 8, 2, 3 first (cheap, high value for leads and intent), then 5, 9, 
   |---|---|---|---|
   | before | 505 | 2,999 | 3,885 |
   | after | 733 | 2,558 | 2,760 |
+
+  The release dry run (Developer ID, notarized and stapled, `release.mjs --notarize --launch-check`, perf check without a soak) measured idle 665 MB, after pages 641 MB, first window 0.4 s, ready 1.5 s, within the new budgets; its DMG is 116.5 MB and the Tauri package 102.6 MB.
 
   Size on disk: 481 → 304 MB (the Next.js server and its packages are out: `dist-web` 199 → 25 MB; the engine stays at 77 MB once old chunks stopped shipping).
 
