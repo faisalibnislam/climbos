@@ -392,3 +392,47 @@ begin
   end if;
   execute patched;
 end $$;
+
+-- ---------------------------------------------------------------------------
+-- 8. Other settings profileTargets() reads ask for a re-rank when they change:
+--    offers, the intent keywords and Leads › Settings' scoring targets.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.profile_inputs_changed()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  ws uuid := coalesce(new.workspace_id, old.workspace_id);
+begin
+  -- Nested, so a table's own columns are only read for that table.
+  if tg_op = 'UPDATE' and tg_table_name = 'intent_settings' then
+    if new.keywords is not distinct from old.keywords then
+      return null;
+    end if;
+  end if;
+  if tg_op = 'UPDATE' and tg_table_name = 'lead_settings' then
+    if (new.target_categories, new.target_locations, new.target_tech, new.min_people, new.max_people)
+       is not distinct from (old.target_categories, old.target_locations, old.target_tech, old.min_people, old.max_people) then
+      return null;
+    end if;
+  end if;
+  if not exists (select 1 from public.workspaces w where w.id = ws) then
+    return null;
+  end if;
+  update public.business_profiles set profile_changed_at = now() where workspace_id = ws;
+  perform public.request_profile_rerank(ws);
+  return null;
+end;
+$$;
+revoke all on function public.profile_inputs_changed() from public, anon, authenticated;
+
+drop trigger if exists workspace_offers_profile_rerank on public.workspace_offers;
+create trigger workspace_offers_profile_rerank after insert or update or delete on public.workspace_offers
+  for each row execute function public.profile_inputs_changed();
+drop trigger if exists intent_settings_profile_rerank on public.intent_settings;
+create trigger intent_settings_profile_rerank after insert or update on public.intent_settings
+  for each row execute function public.profile_inputs_changed();
+drop trigger if exists lead_settings_profile_rerank on public.lead_settings;
+create trigger lead_settings_profile_rerank after update on public.lead_settings
+  for each row execute function public.profile_inputs_changed();

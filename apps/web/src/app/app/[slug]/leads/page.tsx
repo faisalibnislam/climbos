@@ -1,3 +1,4 @@
+import { loadProfileTargets } from "@/lib/profile-targets";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageBody, Skeleton } from "@/components/ui";
@@ -36,6 +37,8 @@ export default function FindLeads({ params }: { params: Promise<{ slug: string }
 async function FindSection({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const ws = await workspaceBySlug(slug);
-  const [profile, directory] = await Promise.all([ws ? loadProfile(await createClient(), ws.id) : null, directoryEnabled()]);
-  return <FindForm model={profile?.business_model ?? null} fundingReady={fundingSearchReady()} directory={directory} />;
+  const supabase = await createClient();
+  // Who buys (the business profile) gives the search its defaults, choices and exclusions.
+  const [profile, directory, targets] = await Promise.all([ws ? loadProfile(supabase, ws.id) : null, directoryEnabled(), ws ? loadProfileTargets(supabase, ws.id) : null]);
+  return <FindForm model={profile?.business_model ?? null} fundingReady={fundingSearchReady()} directory={directory} targets={targets} />;
 }

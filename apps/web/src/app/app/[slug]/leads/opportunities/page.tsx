@@ -1,3 +1,5 @@
+import { WhyLine } from "@/components/why-line";
+import { whyForCompanies } from "@/lib/why-suggested";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -70,6 +72,8 @@ async function OpportunitiesContent({ params, searchParams }: { params: Params; 
   const members = (mustRows(membersRes as { data: Member[] | null; error: null }, "your team") as Member[]).map((m) => ({ id: m.id, name: m.full_name || m.email || "Someone on the team" }));
   const memberName = new Map(members.map((m) => [m.id, m.name]));
   const offerName = new Map(offers.map((o) => [o.id, o.name]));
+  // Why each is suggested: the business profile parts its company and evidence match.
+  const whys = await whyForCompanies(supabase, ws.id, rows.map((r) => r.company_id));
   const total = rows[0]?.total ?? 0;
   const base = `/app/${slug}/leads/opportunities`;
   const filtered = OPP_FILTER_KEYS.some((k) => filters[k]);
@@ -106,6 +110,7 @@ async function OpportunitiesContent({ params, searchParams }: { params: Params; 
           <Link href={`/app/${slug}/leads/companies/${o.company_id}`} className="truncate text-meta font-normal text-fg-2 hover:underline">
             {o.company_name}
           </Link>
+          <WhyLine text={whys.get(o.company_id)} />
         </span>
       ),
     },

@@ -16,7 +16,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { Button, Card, toast, useConfirm } from "@/components/ui";
 import { KIND_LABEL, SIGNAL_KINDS } from "@/lib/intent";
 
-export type OfferValues = { id: string; name: string; problems: string[]; industries: string[]; signals: string[]; buyer_titles: string[] };
+export type OfferValues = { id: string; name: string; problems: string[]; industries: string[]; signals: string[]; buyer_titles: string[]; price_band?: string | null };
 
 const SIGNAL_HINT = `Kinds (${SIGNAL_KINDS.map((k) => `${k} = ${KIND_LABEL[k].toLowerCase()}`).join(", ")}), topic names or words, comma separated.`;
 
@@ -41,8 +41,9 @@ function OfferCard({ slug, offer, readOnly }: { slug: string; offer: OfferValues
       <div className="sm:col-span-2">
         <AutoText label="Problems it solves" hint="One per line, in your customers' words." initial={offer.problems.join("\n")} save={save("problems")} disabled={readOnly} multiline rows={3} maxLength={1600} />
       </div>
-      <AutoText label="Industries it's for" hint="Comma separated; empty means any." initial={offer.industries.join(", ")} save={save("industries")} disabled={readOnly} maxLength={1000} />
-      <AutoText label="Who usually decides" hint="Job titles, comma separated." initial={offer.buyer_titles.join(", ")} save={save("buyer_titles")} disabled={readOnly} maxLength={800} />
+      <AutoText label="Price band" hint="Optional, as you'd say it: from £49 a month." initial={offer.price_band ?? ""} save={save("price_band")} disabled={readOnly} maxLength={60} />
+      <AutoText label="Industries it's for" hint="Comma separated; empty means your buyers' industries." initial={offer.industries.join(", ")} save={save("industries")} disabled={readOnly} maxLength={1000} />
+      <AutoText label="Who usually decides" hint="Job titles, comma separated; empty means your buyer roles." initial={offer.buyer_titles.join(", ")} save={save("buyer_titles")} disabled={readOnly} maxLength={800} />
       <div className="sm:col-span-2">
         <AutoText label="Signals that suggest a need" hint={SIGNAL_HINT} initial={offer.signals.join(", ")} save={save("signals")} disabled={readOnly} maxLength={1600} />
       </div>

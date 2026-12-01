@@ -1,3 +1,5 @@
+import { WhyLine } from "@/components/why-line";
+import { whyForSignals } from "@/lib/why-suggested";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -122,6 +124,8 @@ async function SignalsContent({ params, searchParams }: { params: Params; search
   const canEdit = ws.role !== "viewer";
   const filtered = Object.keys(filters).length > 0;
   const topicName = new Map(topics.map((t) => [t.id, t.name]));
+  // Why each is relevant to this team: the trigger, pain, offer or competitor it matches.
+  const whys = await whyForSignals(supabase, ws.id, rows);
 
   const keep = (drop: string[]): [string, string][] =>
     Object.entries(sp).flatMap(([k, v]) => (k === "page" || drop.includes(k) || v === undefined ? [] : (Array.isArray(v) ? v : [v]).map((x) => [k, x] as [string, string])));
@@ -187,6 +191,7 @@ async function SignalsContent({ params, searchParams }: { params: Params; search
                 ` · Source: ${from}`
               ) : null}
             </span>
+            <WhyLine text={whys.get(r.id)} />
           </span>
         );
       },

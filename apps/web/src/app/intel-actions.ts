@@ -143,7 +143,7 @@ export async function setOpportunityTaskDone(slug: string, taskId: string, done:
 // Offers (Settings › Business profile)
 // ---------------------------------------------------------------------------
 
-export type OfferFields = { name: string; problems: string; industries: string; signals: string; buyer_titles: string };
+export type OfferFields = { name: string; problems: string; industries: string; signals: string; buyer_titles: string; price_band: string };
 
 /** Autosaves one field of an offer. */
 export async function saveOfferField(slug: string, id: string, field: keyof OfferFields, value: string): Promise<SaveResult> {
@@ -159,6 +159,7 @@ export async function saveOfferField(slug: string, id: string, field: keyof Offe
   else if (field === "industries") patch = { industries: list(value, 20, 80) };
   else if (field === "signals") patch = { signals: list(value, 20, 80) };
   else if (field === "buyer_titles") patch = { buyer_titles: list(value, 10, 80) };
+  else if (field === "price_band") patch = { price_band: value.replace(/\s+/g, " ").trim().slice(0, 60) || null };
   else return { error: "Unknown field." };
   const { data, error } = await (await createClient()).from("workspace_offers").update(patch).eq("id", id).eq("workspace_id", r.ws.id).select("id");
   if (error || !data?.length) return { error: "We couldn't save the offer." };
