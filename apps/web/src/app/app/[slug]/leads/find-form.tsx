@@ -17,6 +17,9 @@ import { JobProgressPanel, PendingProgress } from "@/components/progress";
 import { JOB_STAGES } from "@/lib/job-stages";
 import { FundingSearch } from "./funding-search";
 
+/** A map tag such as "dental_clinic" as words: "Dental clinic". */
+const categoryLabel = (c: string | null | undefined) => (c ? (c.charAt(0).toUpperCase() + c.slice(1)).replace(/_/g, " ") : null);
+
 type WorkerResult = { companies?: Company[]; place?: { name?: string }; areas?: string[]; notice?: string; attribution?: string; attributions?: string[] };
 
 /** "New York, Los Angeles and Chicago" */
@@ -93,7 +96,7 @@ function ProfileChips({ label, items, onPick }: { label: string; items: string[]
     <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label={label}>
       <span className="text-meta text-fg-3">{label}</span>
       {items.slice(0, 6).map((x) => (
-        <button key={x} type="button" onClick={() => onPick(x)} className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-meta text-fg-2 [@media(hover:hover)]:hover:border-line-3 [@media(hover:hover)]:hover:text-fg">
+        <button key={x} type="button" onClick={() => onPick(x)} className="rounded-chip border border-line bg-surface px-2.5 py-0.5 text-meta text-fg-2 [@media(hover:hover)]:hover:border-line-3 [@media(hover:hover)]:hover:text-fg">
           {x}
         </button>
       ))}
@@ -111,7 +114,7 @@ export function FindForm({ model, fundingReady = false, directory = false, targe
   // A notification links here with ?request= to show a finished background search.
   const request = query.get("request");
   const linked = funding ? null : request;
-  const { state, pending: submitting, form } = useActionForm<FoundState>(searchBusinesses, { onSubmit: () => setPicked(new Set()) });
+  const { state, pending: submitting, form } = useActionForm<FoundState>(searchBusinesses, { resetOnSuccess: false, onSubmit: () => setPicked(new Set()) });
   // The ticks are cleared once the companies are added; after an error they stay, to try again.
   const { state: addState, form: addForm } = useActionForm<FormState>(addCompanies, {
     onResult: (s) => {
@@ -219,7 +222,7 @@ export function FindForm({ model, fundingReady = false, directory = false, targe
                           </Tooltip>
                         ) : null}
                       </p>
-                      <p className="truncate text-meta text-fg-2">{[c.category, c.address ?? c.city, licensedOn(c)].filter(Boolean).join(" · ")}</p>
+                      <p className="truncate text-meta text-fg-2">{[categoryLabel(c.category), c.address ?? c.city, licensedOn(c)].filter(Boolean).join(" · ")}</p>
                       <WhyLine text={whyOf(c)} />
                     </div>
                     {c.website ? (

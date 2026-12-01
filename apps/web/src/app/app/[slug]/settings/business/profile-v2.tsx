@@ -43,7 +43,7 @@ function Section({ title, subtitle, children }: { title: string; subtitle: strin
   return (
     <Card className="grid gap-4 p-5 sm:grid-cols-2">
       <div className="flex min-w-0 flex-col gap-0.5 sm:col-span-2">
-        <h2 className="text-[13px] font-medium">{title}</h2>
+        <h2 className="text-ui font-medium">{title}</h2>
         <p className="truncate text-xs text-fg-2">{subtitle}</p>
       </div>
       {children}
@@ -74,7 +74,7 @@ function ChipField<T extends string>({ label, hint, options, initial, save, disa
               aria-pressed={on}
               disabled={disabled}
               onClick={() => toggle(o.value)}
-              className={`rounded-full border px-2.5 py-1 text-meta transition-colors duration-(--dur-press) disabled:opacity-60 ${on ? "border-leaf bg-lime-soft text-fg" : "border-line bg-surface text-fg-2 [@media(hover:hover)]:hover:border-line-3"}`}
+              className={`rounded-chip border px-2.5 py-1 text-meta transition-colors duration-(--dur-press) disabled:opacity-60 ${on ? "border-leaf bg-lime-soft text-fg" : "border-line bg-surface text-fg-2 [@media(hover:hover)]:hover:border-line-3"}`}
             >
               {o.label}
             </button>
@@ -110,7 +110,7 @@ function TriggersField({ slug, initial, disabled }: { slug: string; initial: Tri
                 aria-pressed={on}
                 disabled={disabled}
                 onClick={() => commit(on ? triggers.filter((t) => t.kind !== k) : [...triggers, { kind: k as SignalKind, words: [] }])}
-                className={`rounded-full border px-2.5 py-1 text-meta transition-colors duration-(--dur-press) disabled:opacity-60 ${on ? "border-leaf bg-lime-soft text-fg" : "border-line bg-surface text-fg-2 [@media(hover:hover)]:hover:border-line-3"}`}
+                className={`rounded-chip border px-2.5 py-1 text-meta transition-colors duration-(--dur-press) disabled:opacity-60 ${on ? "border-leaf bg-lime-soft text-fg" : "border-line bg-surface text-fg-2 [@media(hover:hover)]:hover:border-line-3"}`}
               >
                 {TRIGGER_LABEL[k]}
               </button>
@@ -344,7 +344,7 @@ export function ProfileSuggestions({ slug, suggestions, hasWebsite, readOnly, ru
     <section aria-labelledby="suggestions-title" className="flex max-w-2xl flex-col gap-3" data-testid="profile-suggestions">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <h2 id="suggestions-title" className="text-[13px] font-medium">
+          <h2 id="suggestions-title" className="text-ui font-medium">
             Suggestions from your website
           </h2>
           <p className="truncate text-xs text-fg-2">AI reads your site and what you paste; nothing changes until you accept.</p>
@@ -364,7 +364,7 @@ export function ProfileSuggestions({ slug, suggestions, hasWebsite, readOnly, ru
       </div>
       {open ? (
         <Card className="flex flex-col gap-2 p-4">
-          <label htmlFor="profile-paste" className="text-[13px] font-medium">
+          <label htmlFor="profile-paste" className="text-ui font-medium">
             Anything else to read (optional)
           </label>
           <textarea id="profile-paste" value={pasted} onChange={(e) => setPasted(e.target.value)} rows={4} maxLength={7000} className={textareaClass} placeholder="Paste a pitch deck's text, an About page or notes." />

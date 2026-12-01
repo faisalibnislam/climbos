@@ -44,7 +44,7 @@ export function OutreachSettingsForm({ slug, values, isOwner }: { slug: string; 
         <Field label="New people a day" hint={`Up to ${values.dailyMax}. Low numbers keep replies personal and inboxes healthy.`}>
           <NumberInput name="daily_limit" min={1} max={values.dailyMax} defaultValue={values.dailyLimit} disabled={!isOwner} className="w-28" />
         </Field>
-        <label className="flex items-start gap-2 text-[13px]">
+        <label className="flex items-start gap-2 text-ui">
           <Checkbox name="paused" defaultChecked={values.paused} disabled={!isOwner} className="mt-0.5" />
           <span>
             Pause outreach
@@ -72,7 +72,7 @@ export function NewBatchForm({ slug, lists }: { slug: string; lists: { id: strin
   const { state, form } = useActionForm<FormState>(createBatch);
   if (!lists.length)
     return (
-      <p className="text-[13px] text-fg-2">
+      <p className="text-ui text-fg-2">
         Make a lead list first: on{" "}
         <Link href={`/app/${slug}/leads/companies`} className="underline hover:text-fg">
           Companies
@@ -96,7 +96,7 @@ export function NewBatchForm({ slug, lists }: { slug: string; lists: { id: strin
           <input name="name" maxLength={120} className={inputClass} />
         </Field>
       </div>
-      <label className="flex items-center gap-2 text-[13px]">
+      <label className="flex items-center gap-2 text-ui">
         <Checkbox name="include_unverified" /> Include people whose email isn&apos;t verified yet (more bounces, which hurt deliverability)
       </label>
       <p className="text-xs text-fg-2">
@@ -131,7 +131,7 @@ export function StepsForm({ slug, batchId, values }: { slug: string; batchId: st
         <input name="name" required maxLength={120} defaultValue={values.name} className={inputClass} />
       </Field>
       <fieldset className="flex flex-col gap-3 rounded-lg border border-line p-4">
-        <legend className="px-1 text-[13px] font-medium">Step 1 · First email</legend>
+        <legend className="px-1 text-ui font-medium">Step 1 · First email</legend>
         <Field label="Subject">
           <input name="subject_0" required maxLength={200} defaultValue={values.subject} onChange={(e) => setFirstSubject(e.target.value)} className={inputClass} />
         </Field>
@@ -143,12 +143,12 @@ export function StepsForm({ slug, batchId, values }: { slug: string; batchId: st
         const n = i + 1;
         return (
           <fieldset key={f.key} className="flex flex-col gap-3 rounded-lg border border-line p-4">
-            <legend className="px-1 text-[13px] font-medium">Step {n + 1} · Follow-up {n}</legend>
+            <legend className="px-1 text-ui font-medium">Step {n + 1} · Follow-up {n}</legend>
             <div className="flex flex-wrap items-end gap-4">
               <Field label="Wait (days)" hint="After the previous email, and only if they haven't replied.">
                 <NumberInput name={`delay_${n}`} min={1} max={30} required defaultValue={f.delay} className="w-24" />
               </Field>
-              <label className="flex items-center gap-2 pb-2 text-[13px]">
+              <label className="flex items-center gap-2 pb-2 text-ui">
                 <Checkbox name={`business_${n}`} defaultChecked={f.businessDays} /> Count working days only (Monday to Friday)
               </label>
             </div>

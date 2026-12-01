@@ -37,7 +37,7 @@ function ToastList() {
     >
       {t.type === "error" ? <IconAlert className="mt-px size-4 shrink-0 text-red" /> : t.type === "success" ? <IconCheck className="mt-px size-4 shrink-0 text-sage" /> : null}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Toast.Title className="text-[13px] font-medium leading-snug" />
+        <Toast.Title className="text-ui font-medium leading-snug" />
         <Toast.Description className="text-xs leading-snug text-fg-2 empty:hidden" />
       </div>
       <Toast.Close aria-label="Dismiss" className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-chip text-fg-3 hover:bg-hover hover:text-fg">

@@ -78,7 +78,7 @@ export function OffersEditor({ slug, offers, readOnly }: { slug: string; offers:
     <section aria-labelledby="offers-title" className="flex max-w-2xl flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <h2 id="offers-title" className="text-[13px] font-medium">
+          <h2 id="offers-title" className="text-ui font-medium">
             Offers
           </h2>
           <p className="text-xs text-fg-2">What you sell and the problems it solves; opportunities are matched to these.</p>

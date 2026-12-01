@@ -47,7 +47,7 @@ async function Content({ params }: Props) {
   return (
     <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-4 p-4 sm:p-6">
       {!mailboxes ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-amber-soft px-4 py-3 text-[13px] text-amber">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-amber-soft px-4 py-3 text-ui text-amber">
           <span>Connect a Gmail or Outlook mailbox to send from. Campaigns go out only from your own mailboxes.</span>
           <ButtonLink href={`${base}/mailboxes`} variant="secondary" size="sm">
             Connect a mailbox
@@ -56,7 +56,7 @@ async function Content({ params }: Props) {
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[14px] font-semibold">
+        <h2 className="text-body font-semibold">
           {campaigns.length} {campaigns.length === 1 ? "campaign" : "campaigns"}
         </h2>
         <div className="flex flex-wrap items-center gap-3">
@@ -77,7 +77,7 @@ async function Content({ params }: Props) {
       ) : (
         <Card className="overflow-hidden">
           {/* Wide screens: a table. Phones: stacked rows. */}
-          <table className="hidden w-full text-[13px] md:table">
+          <table className="hidden w-full text-ui md:table">
             <thead className="bg-surface-2 text-left text-xs text-fg-2">
               <tr>
                 <th scope="col" className="px-4 py-2.5 font-medium">Campaign</th>
@@ -124,7 +124,7 @@ async function Content({ params }: Props) {
                 <li key={c.id}>
                   <Link href={`${base}/campaigns/${c.id}`} className="flex min-h-11 flex-col gap-1 px-4 py-3 hover:bg-hover">
                     <span className="flex items-center justify-between gap-2">
-                      <span className="truncate text-[13px] font-medium">{c.name}</span>
+                      <span className="truncate text-ui font-medium">{c.name}</span>
                       <Pill tone={s.tone}>{s.label}</Pill>
                     </span>
                     <span className="tnum text-xs text-fg-2">

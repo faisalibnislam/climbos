@@ -15,6 +15,7 @@ import { PageNav } from "../intel/page-nav";
 import { LinkMenu, FiltersPopover } from "../toolbar";
 import { SmartUrlSearch } from "../smart-url-search";
 import { TenderRowMenu } from "./tender-row-menu";
+import { Tooltip } from "@/components/ui/tooltip";
 
 // Leads › Tenders: open tenders and RFPs from SAM.gov, TED, Find a Tender and
 // Contracts Finder that fit the workspace's offer, or that a company it
@@ -131,9 +132,11 @@ async function TendersContent({ params, searchParams }: { params: Params; search
       header: "Tender",
       cell: (r) => (
         <span className="flex min-w-0 max-w-[30rem] flex-col">
-          <a href={r.url} target="_blank" rel="noreferrer" className="truncate font-medium hover:underline" title={ATTRIBUTION[r.source]}>
-            {r.title}
-          </a>
+          <Tooltip content={ATTRIBUTION[r.source]} className="flex min-w-0 max-w-full">
+            <a href={r.url} target="_blank" rel="noreferrer" className="truncate font-medium hover:underline">
+              {r.title}
+            </a>
+          </Tooltip>
           <span className="truncate text-meta text-fg-2">
             {r.company_id ? (
               <Link href={`/app/${slug}/leads/companies/${r.company_id}?tab=financials`} className="hover:text-fg hover:underline">

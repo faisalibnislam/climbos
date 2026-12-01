@@ -143,7 +143,7 @@ async function Content({ params }: Props) {
                   <Disclosure summary="What to send whoever manages your domain">
                     <div className="flex flex-col gap-2 pt-2">
                       <p className="text-meta text-fg-2">Copy this into an email to them. They&apos;ll know what to do with it.</p>
-                      <pre className="overflow-x-auto rounded-chip bg-surface-2 p-3 font-mono text-[12px] leading-5">
+                      <pre className="overflow-x-auto rounded-chip bg-surface-2 p-3 font-mono text-code leading-5">
                         {suggestedRecords(d.domain, d.providers.filter((p): p is "gmail" | "outlook" => p === "gmail" || p === "outlook"))
                           .map((r) => `${r.type} record for ${r.name}:\n${r.value}`)
                           .join("\n\n")}

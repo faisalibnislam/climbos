@@ -9,6 +9,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { IconChat } from "@/components/icons";
+import { Tooltip } from "@/components/ui/tooltip";
 
 const Panel = lazy(() => import("./panel"));
 
@@ -79,18 +80,19 @@ export function AssistantLauncher() {
   return (
     <>
       {!open ? (
-        <button
-          ref={button}
-          type="button"
-          onClick={toggle}
-          aria-label="Open the climbOS assistant (⌘J)"
-          title="Assistant (⌘J)"
-          aria-haspopup="dialog"
-          aria-expanded={false}
-          className="fixed bottom-4 right-4 z-[60] inline-flex size-11 items-center justify-center rounded-panel border border-line bg-surface text-fg shadow-md outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-fg-3 print:hidden"
-        >
-          <IconChat className="size-5" />
-        </button>
+        <Tooltip content="Assistant (⌘J)" side="left" className="fixed bottom-4 right-4 z-[60] flex print:hidden">
+          <button
+            ref={button}
+            type="button"
+            onClick={toggle}
+            aria-label="Open the climbOS assistant (⌘J)"
+            aria-haspopup="dialog"
+            aria-expanded={false}
+            className="inline-flex size-11 items-center justify-center rounded-panel border border-line bg-surface text-fg shadow-md outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-fg-3"
+          >
+            <IconChat className="size-5" />
+          </button>
+        </Tooltip>
       ) : null}
       {loaded && open ? (
         <Suspense fallback={null}>

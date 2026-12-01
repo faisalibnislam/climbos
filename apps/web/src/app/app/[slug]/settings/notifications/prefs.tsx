@@ -21,7 +21,7 @@ export function NotificationPrefsTable({ initial }: { initial: NotificationPrefs
         {NOTIFICATION_CATEGORIES.map((c) => (
           <li key={c.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-x-6 border-b border-line px-5 pb-5 pt-3 last:border-0">
             <div className="min-w-0">
-              <p className="flex flex-wrap items-center gap-2 text-[13px] font-medium">
+              <p className="flex flex-wrap items-center gap-2 text-ui font-medium">
                 {c.label} {c.soon ? <Tag>Coming soon</Tag> : null}
               </p>
               <p className="text-xs text-fg-2">{c.hint}</p>

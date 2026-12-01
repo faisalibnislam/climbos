@@ -88,7 +88,7 @@ export function AccountMenu({ slug, me, credits, showAdmin }: { slug: string; me
     run();
   };
 
-  const row = "flex h-8 w-full items-center gap-2.5 rounded-[6px] px-2 text-left text-[13px] text-fg-2 outline-none hover:bg-hover hover:text-fg focus-visible:bg-hover focus-visible:text-fg";
+  const row = "flex h-8 w-full items-center gap-2.5 rounded-[6px] px-2 text-left text-ui text-fg-2 outline-none hover:bg-hover hover:text-fg focus-visible:bg-hover focus-visible:text-fg";
   const link = (href: string, label: string, icon: ReactNode, trailing?: ReactNode) => (
     <Link href={href} role="menuitem" tabIndex={-1} onClick={() => close(false)} className={row}>
       <span className="text-fg-3">{icon}</span>
@@ -115,8 +115,8 @@ export function AccountMenu({ slug, me, credits, showAdmin }: { slug: string; me
           {compact ? null : (
             <>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium text-fg">{name}</span>
-                <span className="block truncate text-[11px] text-fg-2">{me.email}</span>
+                <span className="block truncate text-ui font-medium text-fg">{name}</span>
+                <span className="block truncate text-caption text-fg-2">{me.email}</span>
               </span>
               <IconChevronUpDown className="size-3 shrink-0 text-fg-3" />
             </>
@@ -137,7 +137,7 @@ export function AccountMenu({ slug, me, credits, showAdmin }: { slug: string; me
           <div className="flex items-center gap-2.5 px-2 pb-2 pt-1.5" role="presentation">
             <Avatar person={me} size={32} />
             <div className="min-w-0">
-              <p className="truncate text-[13px] font-medium">{name}</p>
+              <p className="truncate text-ui font-medium">{name}</p>
               <p className="truncate text-xs text-fg-2">{me.email}</p>
             </div>
           </div>

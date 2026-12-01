@@ -28,7 +28,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
       <SettingsHeader title="Notifications" subtitle="Choose what reaches you by email or browser push. The bell always shows everything." />
       <div className="flex max-w-2xl flex-col gap-4 p-6 pt-4">
         <Card className="flex flex-col gap-2 p-5">
-          <p className="text-[13px] font-medium">Notifications on this Mac</p>
+          <p className="text-ui font-medium">Notifications on this Mac</p>
           <p className="text-xs text-fg-2">Alerts can reach you as Mac notifications (below). Other notifications are on the bell.</p>
         </Card>
         <AlertPrefsCard initial={settings.alert_prefs} desktop={true} />

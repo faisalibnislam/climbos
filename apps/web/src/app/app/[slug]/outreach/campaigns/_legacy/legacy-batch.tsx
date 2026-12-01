@@ -107,7 +107,7 @@ export async function LegacyBatch({ slug, id }: { slug: string; id: string }) {
           <h2 className="flex items-center gap-2 text-lg">
             {batch.name} <Pill tone={status.tone}>{status.label}</Pill>
           </h2>
-          <p className="text-[13px] text-fg-2">
+          <p className="text-ui text-fg-2">
             {items.length} {items.length === 1 ? "person" : "people"}
             {listName ? ` from “${listName}”` : ""}. At most {sending.daily_limit ?? 10} new people a day, {fromLine}.
           </p>
@@ -159,7 +159,7 @@ export async function LegacyBatch({ slug, id }: { slug: string; id: string }) {
             </Card>
           ) : (
             <Card className="flex flex-col gap-3 p-4">
-              <p className="text-[13px] font-medium">Approved sequence</p>
+              <p className="text-ui font-medium">Approved sequence</p>
               {steps.map((s, n) => (
                 <div key={n} className="flex flex-col gap-1">
                   <p className="text-xs text-fg-3">
@@ -167,7 +167,7 @@ export async function LegacyBatch({ slug, id }: { slug: string; id: string }) {
                       ? `Step 1 · First email · ${s.subject}`
                       : `Step ${n + 1} · ${waitLabel(s)} later, if no reply · ${s.subject?.trim() ? `${s.subject} (new thread)` : `${replySubject(steps[0]?.subject ?? "")} (same thread)`}`}
                   </p>
-                  <p className="whitespace-pre-wrap text-[13px]">{s.body}</p>
+                  <p className="whitespace-pre-wrap text-ui">{s.body}</p>
                 </div>
               ))}
             </Card>
@@ -177,13 +177,13 @@ export async function LegacyBatch({ slug, id }: { slug: string; id: string }) {
         <div className="flex flex-col gap-4">
           {preview ? (
             <Card className="flex flex-col gap-2 p-4">
-              <p className="text-[13px] font-medium">Preview for {sample?.vars?.full_name ?? sample?.email}</p>
+              <p className="text-ui font-medium">Preview for {sample?.vars?.full_name ?? sample?.email}</p>
               {"missing" in preview ? (
                 <p className="text-xs text-red">Missing {preview.missing.join(", ")} for this person. Add a fallback, like {"{{first_name|there}}"}.</p>
               ) : (
                 <>
                   {preview.bodies.map((b, n) => (
-                    <p key={n} className="whitespace-pre-wrap border-t border-line pt-2 text-[13px]">
+                    <p key={n} className="whitespace-pre-wrap border-t border-line pt-2 text-ui">
                       <span className="block text-xs text-fg-3">
                         Step {n + 1}
                         {n > 0 ? ` · ${waitLabel(steps[n] ?? {})} later` : ""} · Subject: {preview.subjects[n] ?? preview.subject}
@@ -200,7 +200,7 @@ export async function LegacyBatch({ slug, id }: { slug: string; id: string }) {
           ) : null}
           {editable ? (
             <Card className="flex flex-col gap-2 p-4">
-              <p className="text-[13px] font-medium">Approval</p>
+              <p className="text-ui font-medium">Approval</p>
               {missing.length ? (
                 <p className="text-xs text-red">
                   {missing.map(([v, n]) => `${n} without ${v.replace("_", " ")}`).join(", ")}. Add fallbacks or remove those people.
@@ -216,7 +216,7 @@ export async function LegacyBatch({ slug, id }: { slug: string; id: string }) {
           ) : (
             <>
               <Card className="flex flex-col gap-1 p-4">
-                <p className="text-[13px] font-medium">Results</p>
+                <p className="text-ui font-medium">Results</p>
                 {[...byStatus.entries()].map(([s, n]) => (
                   <p key={s} className="flex justify-between text-xs">
                     <span className="text-fg-2">{ITEM_STATUS_LABEL[s as OutreachItemStatus] ?? s}</span>
@@ -226,7 +226,7 @@ export async function LegacyBatch({ slug, id }: { slug: string; id: string }) {
               </Card>
               {ownChannel && stats.length ? (
                 <Card className="overflow-x-auto p-4">
-                  <p className="mb-2 text-[13px] font-medium">By step</p>
+                  <p className="mb-2 text-ui font-medium">By step</p>
                   <table className="w-full text-xs">
                     <thead>
                       <tr className="text-left text-fg-3">
@@ -262,7 +262,7 @@ export async function LegacyBatch({ slug, id }: { slug: string; id: string }) {
       </div>
 
       <Card className="overflow-x-auto">
-        <table className="w-full min-w-[720px] text-[13px]">
+        <table className="w-full min-w-[720px] text-ui">
           <thead>
             <tr className="border-b border-line text-left text-xs text-fg-3">
               <th className="px-4 py-2 font-medium">Person</th>

@@ -88,7 +88,7 @@ async function SettingsContent({ params }: { params: Promise<{ slug: string }> }
           <OffersEditor slug={slug} offers={offers} readOnly={readOnly} />
         </div>
         <Card className="mt-6 flex max-w-2xl flex-col gap-1 p-4">
-          <h2 className="text-[13px] font-medium">AI</h2>
+          <h2 className="text-ui font-medium">AI</h2>
           <p className="text-xs text-fg-2">
             {ai.access.kind === "own"
               ? BILLING_HIDDEN

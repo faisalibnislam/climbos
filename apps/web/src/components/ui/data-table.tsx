@@ -26,7 +26,7 @@ export type Column<Row> = {
 
 const HIDE: Record<1 | 2 | 3, string> = { 1: "", 2: "hidden md:table-cell", 3: "hidden xl:table-cell" };
 
-const dash = <span className="text-fg-3">-</span>;
+const dash = <span className="text-fg-3">–</span>;
 const filled = (v: ReactNode) => (v === null || v === undefined || v === "" ? dash : v);
 
 /** The row above the table: search on the left, then filters and sort, the primary action at the far right. */

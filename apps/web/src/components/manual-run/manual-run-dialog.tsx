@@ -135,8 +135,8 @@ export function ManualRunDialog({ open, onOpenChange, slug, kind, target, what, 
       <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdropClass} />
         <Dialog.Popup className={`${dialogPopupClass} max-w-[520px]`} aria-describedby="manual-run-what">
-          <Dialog.Title className="truncate text-[15px] font-semibold leading-snug">{title}</Dialog.Title>
-          <p id="manual-run-what" className="mt-1 truncate text-[13px] text-fg-2">
+          <Dialog.Title className="truncate text-title font-semibold leading-snug">{title}</Dialog.Title>
+          <p id="manual-run-what" className="mt-1 truncate text-ui text-fg-2">
             {kind === "enrich"
               ? directory
                 ? "Updates the Directory record for the whole team. It doesn't add them to your leads."

@@ -19,7 +19,7 @@ export function AddPeopleForm({ slug, batchId, lists, preset }: { slug: string; 
         <>
           <input type="hidden" name="company_ids" value={preset.companies.join(",")} />
           <input type="hidden" name="contact_ids" value={preset.people.join(",")} />
-          <p className="text-[13px]">
+          <p className="text-ui">
             {preset.companies.length
               ? `${preset.companies.length} ${preset.companies.length === 1 ? "company" : "companies"} you picked`
               : `${preset.people.length} ${preset.people.length === 1 ? "person" : "people"} you picked`}
@@ -28,7 +28,7 @@ export function AddPeopleForm({ slug, batchId, lists, preset }: { slug: string; 
       ) : lists.length ? (
         <Select name="list_id" aria-label="Lead list" placeholder="Pick a lead list" options={lists.map((l) => ({ value: l.id, label: l.name }))} className="w-full max-w-sm" />
       ) : (
-        <p className="text-[13px] text-fg-2">Make a lead list first in Leads, then add it here.</p>
+        <p className="text-ui text-fg-2">Make a lead list first in Leads, then add it here.</p>
       )}
       <Checkbox name="verified_only" defaultChecked label="Only people whose address was checked" description="Unchecked addresses are checked just before their first email. Addresses that fail are never emailed." />
       <div className="flex flex-wrap items-center gap-3">

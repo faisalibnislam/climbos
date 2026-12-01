@@ -333,7 +333,7 @@ export function BulkConfirm({ open, decision, preview, onConfirm, onCancel }: { 
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={dialogBackdropClass} />
         <AlertDialog.Popup className={`${dialogPopupClass} max-w-[520px]`}>
-          <AlertDialog.Title className="text-[15px] font-semibold leading-snug">
+          <AlertDialog.Title className="text-title font-semibold leading-snug">
             {preview ? (merge ? `Merge ${pairs(count)}?` : `Mark ${pairs(count)} as not the same?`) : merge ? "Merge the selected pairs?" : "Mark the selected pairs as not the same?"}
           </AlertDialog.Title>
           {!preview ? (
@@ -341,9 +341,9 @@ export function BulkConfirm({ open, decision, preview, onConfirm, onCancel }: { 
               <PendingProgress pending stages={["Counting the pairs"]} expectedMs={1500} />
             </div>
           ) : count === 0 ? (
-            <AlertDialog.Description className="mt-1.5 text-[13px] leading-relaxed text-fg-2">None of the selected pairs is still waiting for a decision.</AlertDialog.Description>
+            <AlertDialog.Description className="mt-1.5 text-ui leading-relaxed text-fg-2">None of the selected pairs is still waiting for a decision.</AlertDialog.Description>
           ) : (
-            <div className="mt-1.5 flex flex-col gap-3 text-[13px] leading-relaxed text-fg-2">
+            <div className="mt-1.5 flex flex-col gap-3 text-ui leading-relaxed text-fg-2">
               <AlertDialog.Description>
                 {merge
                   ? `${fmt(preview.records)} records become ${fmt(preview.groups)}${preview.companies ? ` (${fmt(preview.people)} people pairs, ${fmt(preview.companies)} company pairs)` : ""}.`

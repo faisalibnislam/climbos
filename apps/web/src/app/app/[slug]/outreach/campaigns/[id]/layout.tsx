@@ -37,7 +37,7 @@ async function Content({ params, children }: Props) {
             <Link href={`/app/${slug}/outreach/campaigns`} className="w-fit text-xs text-fg-2 hover:text-fg">
               Campaigns
             </Link>
-            <h2 className="flex min-w-0 flex-wrap items-center gap-2 text-[16px] font-semibold tracking-tight">
+            <h2 className="flex min-w-0 flex-wrap items-center gap-2 text-title font-semibold tracking-tight">
               <span className="min-w-0 [overflow-wrap:anywhere]">{c.name}</span>
               <Pill tone={s.tone}>{s.label}</Pill>
             </h2>
@@ -47,7 +47,7 @@ async function Content({ params, children }: Props) {
           ) : null}
         </div>
         {c.last_error && running ? (
-          <p role="status" className="rounded-card bg-amber-soft px-3 py-2 text-[13px] text-amber">
+          <p role="status" className="rounded-card bg-amber-soft px-3 py-2 text-ui text-amber">
             {c.last_error}
           </p>
         ) : null}

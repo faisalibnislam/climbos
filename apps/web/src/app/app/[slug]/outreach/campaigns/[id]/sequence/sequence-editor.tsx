@@ -133,13 +133,13 @@ export function SequenceEditor({
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="flex min-w-0 flex-col">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[13px] text-fg-2">
+          <p className="text-ui text-fg-2">
             {readOnly ? "The approved emails." : "Your changes save as you type."} Write {"{a|b}"} to vary words between people.
           </p>
           {!readOnly ? <SaveStatus state={auto.state} onRetry={() => void auto.retry()} /> : null}
         </div>
         {auto.state.status === "invalid" ? (
-          <p role="alert" className="mb-3 rounded-control bg-red-soft px-3 py-2 text-[13px] text-red">
+          <p role="alert" className="mb-3 rounded-control bg-red-soft px-3 py-2 text-ui text-red">
             {auto.state.message}
           </p>
         ) : null}
@@ -155,7 +155,7 @@ export function SequenceEditor({
               {n > 0 ? (
                 <div className="flex items-center gap-3 py-2 pl-6">
                   <span aria-hidden className="h-8 w-px bg-line-3" />
-                  <div className="flex flex-wrap items-center gap-2 text-[13px] text-fg-2">
+                  <div className="flex flex-wrap items-center gap-2 text-ui text-fg-2">
                     <span>Wait</span>
                     <NumberInput
                       aria-label={`Days to wait before step ${n + 1}`}
@@ -179,7 +179,7 @@ export function SequenceEditor({
               ) : null}
               <Card className="flex flex-col gap-3 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-[14px] font-semibold">
+                  <h3 className="text-body font-semibold">
                     Step {n + 1}: Email{n === 0 ? ", day 0" : ""}
                   </h3>
                   <div className="flex items-center gap-2">
@@ -277,7 +277,7 @@ export function SequenceEditor({
                 ) : null}
 
                 <label className="flex flex-col gap-1.5">
-                  <span className="text-[13px] font-medium">Subject{n > 0 ? " (optional)" : ""}</span>
+                  <span className="text-ui font-medium">Subject{n > 0 ? " (optional)" : ""}</span>
                   <input
                     value={textOf(n, k, "subject")}
                     disabled={readOnly}
@@ -290,7 +290,7 @@ export function SequenceEditor({
                   />
                 </label>
                 <label className="flex flex-col gap-1.5">
-                  <span className="text-[13px] font-medium">Message</span>
+                  <span className="text-ui font-medium">Message</span>
                   <textarea
                     value={textOf(n, k, "body")}
                     disabled={readOnly}
@@ -328,7 +328,7 @@ export function SequenceEditor({
       <aside className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-4 lg:self-start">
         <Card className="flex flex-col gap-3 p-4">
           <div className="flex flex-col gap-1.5">
-            <h3 className="text-[14px] font-semibold">Preview</h3>
+            <h3 className="text-body font-semibold">Preview</h3>
             {people.length ? (
               <Select aria-label="Preview as" value={personId} onValueChange={setPersonId} options={people.map((p) => ({ value: p.id, label: `Preview as: ${p.label}`, textValue: p.label }))} />
             ) : (
@@ -348,8 +348,8 @@ export function SequenceEditor({
                 </p>
               ) : (
                 <div className="rounded-chip bg-surface-2 p-3">
-                  <p className="text-[13px] font-medium">{r.subject}</p>
-                  <p className="mt-1 max-h-72 overflow-y-auto whitespace-pre-wrap text-[13px] text-fg">{r.body}</p>
+                  <p className="text-ui font-medium">{r.subject}</p>
+                  <p className="mt-1 max-h-72 overflow-y-auto whitespace-pre-wrap text-ui text-fg">{r.body}</p>
                   {n > 0 ? <p className="mt-1 text-xs text-fg-2">{r.threaded ? "Sent in the same thread." : "Starts a new thread."}</p> : null}
                 </div>
               )}

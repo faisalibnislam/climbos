@@ -44,7 +44,7 @@ export function ProfileChipsRow({ chips, inForce, onAdd }: { chips: ProfileChips
             key={c.id}
             type="button"
             onClick={() => onAdd([c])}
-            className={`max-w-64 truncate rounded-full border px-2.5 py-0.5 text-meta [@media(hover:hover)]:hover:border-line-3 ${not ? "border-transparent bg-red-soft text-red" : "border-line bg-surface text-fg-2 [@media(hover:hover)]:hover:text-fg"}`}
+            className={`max-w-64 truncate rounded-chip border px-2.5 py-0.5 text-meta [@media(hover:hover)]:hover:border-line-3 ${not ? "border-transparent bg-red-soft text-red" : "border-line bg-surface text-fg-2 [@media(hover:hover)]:hover:text-fg"}`}
             title={`Add ${chipText(c, FIELD_LABEL[c.field])}`}
           >
             + {chipText(c, FIELD_LABEL[c.field])}
@@ -52,7 +52,7 @@ export function ProfileChipsRow({ chips, inForce, onAdd }: { chips: ProfileChips
         );
       })}
       {offered.length > 1 ? (
-        <button type="button" onClick={() => onAdd(offered)} className="rounded-full px-2 py-0.5 text-meta font-medium text-fg-2 underline-offset-2 [@media(hover:hover)]:hover:text-fg [@media(hover:hover)]:hover:underline">
+        <button type="button" onClick={() => onAdd(offered)} className="rounded-chip px-2 py-0.5 text-meta font-medium text-fg-2 underline-offset-2 [@media(hover:hover)]:hover:text-fg [@media(hover:hover)]:hover:underline">
           Use all
         </button>
       ) : null}

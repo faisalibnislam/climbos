@@ -12,6 +12,7 @@ import { Sparkline } from "@/components/charts";
 import { formatDate } from "@/lib/format";
 import { must, mustRows } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
+import { Tooltip } from "@/components/ui/tooltip";
 
 const n = (x: number) => x.toLocaleString("en-GB");
 const minutes = (s: number) => (s >= 90 ? `${Math.round(s / 60)} min` : `${s} s`);
@@ -135,9 +136,9 @@ export async function WebsiteVisits({ workspaceId, companyId, contactId }: { wor
           {v.pages.map((p) => (
             <tr key={p.path}>
               <td className="py-1.5">
-                <span className="block truncate font-mono text-code" title={p.domain ? `${p.domain}${p.path}` : p.path}>
-                  {p.path}
-                </span>
+                <Tooltip content={p.domain ? `${p.domain}${p.path}` : p.path} className="flex min-w-0 max-w-full">
+                  <span className="block truncate font-mono text-code">{p.path}</span>
+                </Tooltip>
                 <span className="text-meta text-fg-2">
                   {isPageKind(p.page_kind) ? PAGE_KIND_LABEL[p.page_kind] : p.page_kind}
                   {p.days > 1 ? ` · ${p.days} days` : ""}

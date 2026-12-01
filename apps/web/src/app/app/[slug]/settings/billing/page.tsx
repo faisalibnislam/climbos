@@ -151,20 +151,20 @@ async function BillingContent({ params, searchParams }: Props) {
         {sp.checkout === "done" ? (
           <p
             role="status"
-            className="rounded-md bg-lime-soft px-3 py-2 text-[13px] text-sage"
+            className="rounded-md bg-lime-soft px-3 py-2 text-ui text-sage"
           >
             Thanks, your payment went through. Your plan and credits update here
             within a minute.
           </p>
         ) : null}
         {!configured ? (
-          <p className="rounded-md bg-hover px-3 py-2 text-[13px] text-fg-2">
+          <p className="rounded-md bg-hover px-3 py-2 text-ui text-fg-2">
             The climbOS team sets your plan and credits for now. Need more
             credits or a different plan? Ask us and we&apos;ll change it.
           </p>
         ) : null}
         {!isOwner && configured ? (
-          <p className="text-[13px] text-fg-2">
+          <p className="text-ui text-fg-2">
             Only workspace owners can change the plan or buy credits.
           </p>
         ) : null}
@@ -178,7 +178,7 @@ async function BillingContent({ params, searchParams }: Props) {
                 <Tag tone={status.tone}>{status.label}</Tag>
               ) : null}
             </div>
-            <p className="text-[13px] text-fg-2">
+            <p className="text-ui text-fg-2">
               {plan
                 ? `${formatCredits(plan.monthlyCredits)} credits included each month.`
                 : null}
@@ -202,7 +202,7 @@ async function BillingContent({ params, searchParams }: Props) {
             <p className="text-xl tabular-nums tracking-tight">
               {formatCredits(balance)}
             </p>
-            <p className="text-[13px] text-fg-2">
+            <p className="text-ui text-fg-2">
               Credits pay for AI work and paid data, such as keyword data and
               verified emails. Unused credits carry over.
             </p>
@@ -212,7 +212,7 @@ async function BillingContent({ params, searchParams }: Props) {
         {configured ? (
           <>
             <section className="flex flex-col gap-3">
-              <h2 className="text-[15px]">Plans</h2>
+              <h2 className="text-title">Plans</h2>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {PLANS.filter((p) => p.id !== "free").map((p) => {
                   const current = p.id === planId;
@@ -225,7 +225,7 @@ async function BillingContent({ params, searchParams }: Props) {
                       className={`flex flex-col gap-3 p-4 ${current ? "border-leaf" : ""}`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-[13px] font-medium">{p.name}</p>
+                        <p className="text-ui font-medium">{p.name}</p>
                         {current ? <Tag tone="good">Current</Tag> : null}
                       </div>
                       <p className="text-lg tabular-nums">
@@ -262,13 +262,13 @@ async function BillingContent({ params, searchParams }: Props) {
             </section>
 
             <section className="flex flex-col gap-3">
-              <h2 className="text-[15px]">Top up credits</h2>
+              <h2 className="text-title">Top up credits</h2>
               <div className="grid gap-3 sm:grid-cols-3">
                 {TOPUP_PACKS.map((pack) => {
                   const available = Boolean(products.topups[pack.id]);
                   return (
                     <Card key={pack.id} className="flex flex-col gap-3 p-4">
-                      <p className="text-[13px] font-medium">{pack.name}</p>
+                      <p className="text-ui font-medium">{pack.name}</p>
                       <p className="text-lg tabular-nums">
                         {formatUsd(pack.priceUsd)}
                       </p>
@@ -298,10 +298,10 @@ async function BillingContent({ params, searchParams }: Props) {
         ) : null}
 
         <section className="flex flex-col gap-3">
-          <h2 className="text-[15px]">Recent credit activity</h2>
+          <h2 className="text-title">Recent credit activity</h2>
           <Card className="overflow-hidden">
             {ledger.length === 0 ? (
-              <p className="px-4 py-6 text-[13px] text-fg-2">
+              <p className="px-4 py-6 text-ui text-fg-2">
                 No credit activity yet.
               </p>
             ) : (
@@ -311,12 +311,12 @@ async function BillingContent({ params, searchParams }: Props) {
                     key={row.id}
                     className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-0 hover:bg-hover"
                   >
-                    <p className="min-w-0 flex-1 truncate text-[13px]">
+                    <p className="min-w-0 flex-1 truncate text-ui">
                       {reasonLabel(row.reason)}
                     </p>
                     <p className="text-xs text-fg-2">{day(row.created_at)}</p>
                     <p
-                      className={`w-20 text-right text-[13px] tabular-nums ${row.delta > 0 ? "text-sage" : "text-fg-2"}`}
+                      className={`w-20 text-right text-ui tabular-nums ${row.delta > 0 ? "text-sage" : "text-fg-2"}`}
                     >
                       {row.delta > 0 ? "+" : "−"}
                       {formatCredits(Math.abs(row.delta))}

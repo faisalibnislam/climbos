@@ -95,11 +95,11 @@ export function ScheduleForm({
     <div className="flex flex-col gap-6">
       <Card className="flex flex-col gap-4 p-4">
         <div className="flex items-baseline justify-between gap-2">
-          <h3 className="text-[14px] font-semibold">Sending hours</h3>
+          <h3 className="text-body font-semibold">Sending hours</h3>
           <SaveStatus state={auto.state} onRetry={() => void auto.retry()} />
         </div>
         <fieldset className="flex flex-col gap-2" disabled={readOnly}>
-          <legend className="mb-1.5 text-[13px] font-medium">Days</legend>
+          <legend className="mb-1.5 text-ui font-medium">Days</legend>
           <div className="flex flex-wrap gap-x-4 gap-y-2">
             {DAYS.map(([n, label]) => (
               <Checkbox
@@ -114,16 +114,16 @@ export function ScheduleForm({
         </fieldset>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-medium">From</span>
+            <span className="text-ui font-medium">From</span>
             <TimePicker aria-label="Start time" value={toTime(sched.start_minute ?? 540)} disabled={readOnly} onValueChange={(t) => toMinutes(t) !== null && set({ start_minute: toMinutes(t)! })} />
           </label>
           <label className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-medium">Until</span>
+            <span className="text-ui font-medium">Until</span>
             <TimePicker aria-label="End time" value={toTime(sched.end_minute ?? 1020)} disabled={readOnly} onValueChange={(t) => toMinutes(t) !== null && set({ end_minute: toMinutes(t) || 1440 })} />
           </label>
         </div>
         <label className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-medium">Time zone</span>
+          <span className="text-ui font-medium">Time zone</span>
           <Combobox aria-label="Time zone" options={zones} value={sched.time_zone ?? ""} disabled={readOnly} placeholder="Your business's time zone" onValueChange={(v) => set({ time_zone: v || null })} />
         </label>
         <Switch
@@ -156,11 +156,11 @@ export function ScheduleForm({
 
       <Card className="flex flex-col gap-3 p-4">
         <div className="flex items-baseline justify-between gap-2">
-          <h3 className="text-[14px] font-semibold">Send from</h3>
+          <h3 className="text-body font-semibold">Send from</h3>
           <SaveStatus state={boxAuto.state} onRetry={() => void boxAuto.retry()} />
         </div>
         {!mailboxes.length ? (
-          <p className="text-[13px] text-fg-2">Connect a mailbox in Outreach › Mailboxes first.</p>
+          <p className="text-ui text-fg-2">Connect a mailbox in Outreach › Mailboxes first.</p>
         ) : (
           <>
             <Switch

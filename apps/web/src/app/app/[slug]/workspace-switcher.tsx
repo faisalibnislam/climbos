@@ -41,8 +41,8 @@ export function WorkspaceSwitcher({ current, workspaces }: { current: W; workspa
           {compact ? null : (
             <>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium">{current.name}</span>
-                <span className="block text-[11px] capitalize text-fg-2">{current.role}</span>
+                <span className="block truncate text-ui font-medium">{current.name}</span>
+                <span className="block text-caption capitalize text-fg-2">{current.role}</span>
               </span>
               <IconChevronUpDown className="size-3 shrink-0 text-fg-3" />
             </>
@@ -59,7 +59,7 @@ export function WorkspaceSwitcher({ current, workspaces }: { current: W; workspa
             key={w.slug}
             href={`/app/${w.slug}`}
             onClick={() => setOpen(false)}
-            className="flex h-8 items-center gap-2 rounded-[6px] px-2 text-[13px] hover:bg-hover"
+            className="flex h-8 items-center gap-2 rounded-[6px] px-2 text-ui hover:bg-hover"
           >
             <WorkspaceTile name={w.name} logo={w.logo} size={20} />
             <span className="min-w-0 flex-1 truncate">{w.name}</span>
@@ -70,11 +70,11 @@ export function WorkspaceSwitcher({ current, workspaces }: { current: W; workspa
         <Link
           href="/workspaces"
           onClick={() => setOpen(false)}
-          className="flex h-8 items-center gap-2 rounded-[6px] px-2 text-[13px] text-fg-2 hover:bg-hover hover:text-fg"
+          className="flex h-8 items-center gap-2 rounded-[6px] px-2 text-ui text-fg-2 hover:bg-hover hover:text-fg"
         >
           <IconGrid /> All workspaces
         </Link>
-        <Link href="/onboarding" className="flex h-8 items-center gap-2 rounded-[6px] px-2 text-[13px] text-fg-2 hover:bg-hover hover:text-fg">
+        <Link href="/onboarding" className="flex h-8 items-center gap-2 rounded-[6px] px-2 text-ui text-fg-2 hover:bg-hover hover:text-fg">
           <IconPlus /> New workspace
         </Link>
       </div>

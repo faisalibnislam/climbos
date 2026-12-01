@@ -25,7 +25,7 @@ export function ShortcutsSheet({ open, onOpenChange, labels }: { open: boolean; 
   ];
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title="Keyboard shortcuts" width="w-[360px]">
-      <dl className="flex flex-col gap-2 text-[13px]">
+      <dl className="flex flex-col gap-2 text-ui">
         {rows.map(([k, what]) => (
           <div key={k} className="flex items-center justify-between gap-3">
             <dt className="text-fg">{what}</dt>
@@ -62,7 +62,7 @@ export function LabelsSheet({ slug, open, onOpenChange, labels }: { slug: string
             });
           }}
         >
-          <label htmlFor="new-label" className="text-[13px] font-medium">
+          <label htmlFor="new-label" className="text-ui font-medium">
             New label
           </label>
           <div className="flex gap-2">
@@ -96,7 +96,7 @@ export function LabelsSheet({ slug, open, onOpenChange, labels }: { slug: string
             ))}
           </ul>
         ) : (
-          <p className="text-[13px] text-fg-2">You haven&apos;t added any labels of your own yet.</p>
+          <p className="text-ui text-fg-2">You haven&apos;t added any labels of your own yet.</p>
         )}
       </div>
     </Sheet>
