@@ -28,7 +28,7 @@ pub struct Entity {
     pub text: String,
     pub label: String,
     pub score: f32,
-    /// Byte offsets in the original text.
+    /// Offsets in the original text, in UTF-16 code units (JavaScript string indices).
     pub start: usize,
     pub end: usize,
 }
@@ -81,7 +81,12 @@ impl Gliner {
             }
             first = last - OVERLAP_WORDS;
         }
-        Ok(greedy(found))
+        let mut kept = greedy(found);
+        for e in kept.iter_mut() {
+            e.start = utf16_len(&text[..e.start]);
+            e.end = utf16_len(&text[..e.end]);
+        }
+        Ok(kept)
     }
 
     fn window(&mut self, text: &str, words: &[Word], labels: &[String], threshold: f32) -> Result<Vec<Entity>, String> {
@@ -160,6 +165,10 @@ impl Gliner {
     }
 }
 
+fn utf16_len(s: &str) -> usize {
+    s.encode_utf16().count()
+}
+
 fn sigmoid(x: f32) -> f32 {
     1.0 / (1.0 + (-x).exp())
 }
@@ -189,6 +198,12 @@ mod tests {
     fn greedy_keeps_the_best_of_overlapping_spans_in_text_order() {
         let kept = greedy(vec![e(0, 10, 0.6), e(5, 15, 0.9), e(20, 25, 0.7), e(0, 4, 0.55)]);
         assert_eq!(kept.iter().map(|k| (k.start, k.end)).collect::<Vec<_>>(), vec![(0, 4), (5, 15), (20, 25)]);
+    }
+
+    #[test]
+    fn offsets_are_javascript_string_indices() {
+        assert_eq!(utf16_len("Zoë "), 4);
+        assert_eq!(utf16_len("Søren 😀 "), 9);
     }
 
     #[test]
