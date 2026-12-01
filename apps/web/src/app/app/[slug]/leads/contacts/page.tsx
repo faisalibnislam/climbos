@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SelectRow, SelectionRunBar } from "@/components/manual-run/selection";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Banner, DataTable, DataTableToolbar, EmptyState, FilterTag, PageBody, Pill, Tooltip, buttonClass, type Column } from "@/components/ui";
 import { IconUsers } from "@/components/icons";
-import { PAGE_SIZE, decodeCursor, encodeCursor, param, sqlCursor, withParams, type SearchParams } from "@/lib/leads-filters";
+import { PAGE_SIZE, decodeCursor, encodeCursor, param, peopleFilter, sqlCursor, withParams, type SearchParams } from "@/lib/leads-filters";
 import { must } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -13,7 +14,8 @@ import { PageSkeleton } from "../../page-header";
 import { ScrollToHash } from "../../scroll-to-hash";
 import { DuplicatesBanner } from "../duplicates/banner";
 import { IntentBadge } from "../intent/intent-badge";
-import { LinkMenu, UrlSearch } from "../toolbar";
+import { LinkMenu } from "../toolbar";
+import { SmartUrlSearch } from "../smart-url-search";
 
 export const metadata: Metadata = { title: "People" };
 
@@ -59,13 +61,18 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
   const q = param(sp, "q");
   const after = decodeCursor(param(sp, "after", 200));
   // People are keyset-paged in the database (contact_search, migration 20261201020000), so everyone is reachable.
-  const res = await supabase.rpc("contact_search", { ws: ws.id, q: q || null, sort, after: sqlCursor(after), lim: PAGE_SIZE });
+  // Smart search's chips (role, roles, seniority, has_email; migration 20261217100000).
+  const people = peopleFilter(sp);
+  const res = await supabase.rpc("contact_search", { ws: ws.id, q: q || null, sort, after: sqlCursor(after), lim: PAGE_SIZE, f: people.f });
   const rows = (must(res, "people", []) as PersonRow[]).map((r) => ({ ...r, total: Number(r.total) }));
   const total = rows[0]?.total ?? 0;
   const base = `/app/${slug}/leads/contacts`;
   const nextHref = rows.length === PAGE_SIZE && total > PAGE_SIZE ? withParams(base, sp, { after: encodeCursor(rows.at(-1)!) }) : null;
 
+  const canEdit = ws.role !== "viewer";
   const columns: Column<PersonRow>[] = [
+    // Tick people to Enrich them or check their companies' buying intent (SelectionRunBar below).
+    ...(canEdit ? [{ key: "select", header: <span className="sr-only">Select</span>, width: "w-8", cell: (p: PersonRow) => <SelectRow scope="people" id={p.id} value={p.id} label={p.full_name || p.email || "this person"} /> }] : []),
     {
       key: "name",
       header: "Name",
@@ -137,7 +144,7 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
       {param(sp, "erased") === "1" ? <Banner tone="good">Person erased. Their details are gone from this workspace.</Banner> : null}
       <div className="flex flex-col gap-3">
         <DataTableToolbar
-          search={<UrlSearch q={q} keep={sort === "intent" ? [["sort", "intent"]] : []} placeholder="Search people" label="Search people by name, email, job title or company" />}
+          search={<SmartUrlSearch ws={ws.id} page="people" placeholder="Try “CTOs with verified emails”" label="Search people in plain language, or by name, email, job title or company" />}
           sort={
             <LinkMenu
               label={sort === "intent" ? "Highest intent" : "Newest"}
@@ -149,11 +156,18 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
             />
           }
         >
-          {q ? (
+          {q || people.tags.length ? (
             <>
-              <FilterTag clearHref={withParams(base, sp, { q: null })} label={`Remove search: ${q}`}>
-                &quot;{q}&quot;
-              </FilterTag>
+              {q ? (
+                <FilterTag clearHref={withParams(base, sp, { q: null })} label={`Remove search: ${q}`}>
+                  &quot;{q}&quot;
+                </FilterTag>
+              ) : null}
+              {people.tags.map((t) => (
+                <FilterTag key={t.key} clearHref={withParams(base, sp, { [t.key]: null })} label={`Remove ${t.label}`}>
+                  {t.label}
+                </FilterTag>
+              ))}
             </>
           ) : null}
         </DataTableToolbar>
@@ -164,7 +178,7 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
           rowKey={(p) => p.id}
           count={total ? `${n(total)} ${total === 1 ? "person" : "people"}` : undefined}
           empty={
-            q || after ? (
+            q || after || people.tags.length ? (
               <EmptyState
                 kind="no-results"
                 icon={<IconUsers />}
@@ -207,6 +221,7 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
           }
         />
       </div>
+      {canEdit ? <SelectionRunBar scope="people" slug={slug} canPay={ws.role === "owner"} noun={["person", "people"]} of="contact" total={total} /> : null}
       <ScrollToHash />
     </PageBody>
   );

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { MIGRATION_JOB_KINDS, SEARCH_SQL } from "../apps/mac/src/engine/directory/search";
+import { DIRECTORY_REQUEST_KINDS, MIGRATION_JOB_KINDS, SEARCH_SQL } from "../apps/mac/src/engine/directory/search";
 import { freshDatabase } from "./db";
 
 async function kinds(db: PGlite): Promise<string[]> {
@@ -26,7 +26,7 @@ describe("job_requests kinds in the Mac app", () => {
     const db = await freshDatabase();
     await db.exec(SEARCH_SQL);
     await db.exec(SEARCH_SQL);
-    expect(await kinds(db)).toEqual([...MIGRATION_JOB_KINDS, "directory_add_matching"].sort());
+    expect(await kinds(db)).toEqual([...MIGRATION_JOB_KINDS, ...DIRECTORY_REQUEST_KINDS].sort());
   }, 120_000);
 
   it("repairs a database the old rebuild damaged (only its own kind left)", async () => {
@@ -34,6 +34,6 @@ describe("job_requests kinds in the Mac app", () => {
     await db.exec(`alter table public.job_requests drop constraint job_requests_kind_check;
       alter table public.job_requests add constraint job_requests_kind_check check (kind = any ('{directory_add_matching}'::text[]))`);
     await db.exec(SEARCH_SQL);
-    expect(await kinds(db)).toEqual([...MIGRATION_JOB_KINDS, "directory_add_matching"].sort());
+    expect(await kinds(db)).toEqual([...MIGRATION_JOB_KINDS, ...DIRECTORY_REQUEST_KINDS].sort());
   }, 120_000);
 });

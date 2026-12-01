@@ -15,9 +15,11 @@ import { INDEXES, normaliseKeySql, type IndexName } from "./keys";
 import { stampKeys } from "./links";
 import { MERGE_FIELDS, COMPANY_FIELDS, DEFAULT_TRUST } from "./model";
 import { phoneDisplay, searchOverrides, type AddMatchingTask } from "./search";
+import { directoryEnrichNow, type EnrichNowContext } from "./enrich-now";
 import { personKey, type DirectoryModel } from "./merged";
 import { auditBatch, BULK_INLINE_MAX, BULK_MAX, bulkSummary, filterWhere, groupsOf, parseFilter, PCT_SQL, runBulkDecide } from "./bulk";
 import { PDL_DATASET_URL, PDL_LICENCE, pdlCheck } from "./company-import";
+import { aiCleanRpc } from "./ai-clean/rpc";
 
 // The Directory's RPCs in the Mac app (supabase/migrations/20261130140000_directory.sql),
 // answered from the Parquet files with the same JSON as the SQL functions so
@@ -45,6 +47,10 @@ export type DirectoryRpcDeps = {
   pickFile?: () => Promise<string | null>;
   /** Saved live-database connections (passwords in the Keychain). */
   connections?: DbConnections;
+  /** Mailbox checks and web search, for Enrich on Directory people (enrich-now.ts). */
+  enrich?: EnrichNowContext["enrich"];
+  /** Which local models this Mac has (Admin › Directory › AI clean-up says what runs). */
+  modelsInstalled?: () => Promise<{ embed: boolean; entities: boolean; llm: boolean } | null>;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -82,7 +88,7 @@ export function directoryRpcOverrides(deps: DirectoryRpcDeps): Map<string, RpcOv
 }
 
 /** The overrides, plus the add-matching job they queue (run by the engine's job queue). */
-export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOverride>; addMatchingTask: AddMatchingTask } {
+export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOverride>; addMatchingTask: AddMatchingTask; enrichNowTask: ReturnType<typeof directoryEnrichNow>["task"] } {
   const { pg, store } = deps;
 
   const asCaller = <T>(caller: RpcCaller, fn: (tx: Tx) => Promise<T>) => pg.as(caller.role, caller.claims, fn);
@@ -866,8 +872,21 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     addToLeads,
   });
 
+  // Enrich on Directory people in Find: the Directory record itself, for the whole team (never adds to leads).
+  const canEditWs = async (caller: RpcCaller, w: string) => !!(await asChecker(caller, async (tx) => (await tx.query<{ ok: boolean }>("select public.can_edit_workspace($1::uuid) as ok", [w])).rows[0]?.ok));
+  const enrichNow = directoryEnrichNow({
+    pg,
+    model: model ?? null,
+    requireMember,
+    canEdit: canEditWs,
+    isTeamAdmin: async (caller) => !!(await asChecker(caller, async (tx) => (await tx.query<{ ok: boolean }>("select public.is_team_admin() as ok")).rows[0]?.ok)),
+    matchingIds: searching.matchingIds,
+    enrich: deps.enrich,
+  });
+
   const rpcs = new Map<string, RpcOverride>([
     ...searching.rpc,
+    ["climbos_directory_enrich_now", enrichNow.rpc],
     ["climbos_directory_person", person],
     ["climbos_directory_edit", edit],
     ["climbos_directory_lookup", lookup],
@@ -892,8 +911,10 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     ["climbos_directory_db_connections", dbConnections],
     ["climbos_directory_db_connect", dbConnect],
     ["climbos_directory_db_forget", dbForget],
+    // Admin › Directory › AI clean-up (ai-clean/rpc.ts).
+    ...(model ? aiCleanRpc({ pg, model, requireAdmin, modelsInstalled: deps.modelsInstalled }) : []),
   ]);
-  return { rpc: rpcs, addMatchingTask: searching.addMatchingTask };
+  return { rpc: rpcs, addMatchingTask: searching.addMatchingTask, enrichNowTask: enrichNow.task };
 }
 
 /** The Mac's file chooser (AppleScript), from the engine; null when the person cancels. */

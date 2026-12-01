@@ -42,6 +42,7 @@ import { makeNewsWatch } from "./news-watch";
 import { makeJobBoardWatch } from "./job-board-watch";
 import { makeProfileRerank } from "./profile-rerank";
 import { makeProfileSuggest, type ProfileSuggestDeps } from "./profile-suggest";
+import { makeEnrichNow, makeIntentCheckNow, type ManualRunDeps } from "./manual-run";
 
 export type TaskDeps = {
   db: Database;
@@ -92,6 +93,8 @@ export type TaskDeps = {
   profile?: Omit<ProfileSuggestDeps, "db">;
   /** True while this Mac's background work is paused (Admin › Devices); the re-rank waits. */
   computePaused?: () => Promise<boolean>;
+  /** Manual Enrich and Check buying intent runs (enrich_now, intent_check_now): overrides for tests; the rest comes from enrich, watch, intentWatch and intel above. */
+  manual?: Partial<Omit<ManualRunDeps, "db" | "enrich">>;
 };
 
 type Handler = (payload: unknown, ctx: JobContext) => Promise<void>;
@@ -159,6 +162,8 @@ export function buildHandlers(deps: TaskDeps): Record<string, Handler> {
       },
     }),
     playbook_schedules: makePlaybookSchedules({ db }),
+    enrich_now: makeEnrichNow({ db, enrich: deps.enrich ?? enrichDepsFromEnv(), watch: deps.watch, intel: deps.intel, intentWatch: deps.intentWatch ?? intentWatchDepsFromEnv(), ...deps.manual }),
+    intent_check_now: makeIntentCheckNow({ db, enrich: deps.enrich ?? enrichDepsFromEnv(), watch: deps.watch, intel: deps.intel, intentWatch: deps.intentWatch ?? intentWatchDepsFromEnv(), ...deps.manual }),
     directory_enrich: makeDirectoryEnrich({ db, ...(deps.directory?.enrich ?? directoryEnrichDepsFromEnv()) }),
     ...makeOutreachTasks(db, deps.outreach ?? outreachDepsFromEnv(db)),
   };

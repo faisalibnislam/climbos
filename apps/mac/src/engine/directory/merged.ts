@@ -1,3 +1,5 @@
+import { AiCleanLayer } from "./ai-clean/overlay";
+import { AI_CLEAN_SQL } from "./ai-clean/schema";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
@@ -116,6 +118,7 @@ export class DirectoryModel {
   readonly indexes: KeyIndexes;
   readonly companies: CompanyStore;
   readonly search: SearchTable;
+  readonly clean: AiCleanLayer;
   readonly sourceRoot: string;
   trust: Record<string, number> = {};
   /** Free and consumer mail domains (public.is_free_mail()), never a company's domain. */
@@ -132,12 +135,16 @@ export class DirectoryModel {
     this.indexes = new KeyIndexes(join(store.root, "index"));
     this.companies = new CompanyStore(join(store.root, "companies"));
     this.search = new SearchTable(join(store.root, "search"));
+    // The AI clean-up's applied suggestions reach searches through the search table's rows (ai-clean/overlay.ts).
+    this.clean = new AiCleanLayer(join(store.root, "aiclean"));
+    this.search.overlay = () => this.clean.sql();
     this.sourceRoot = join(store.root, "source");
     mkdirSync(this.sourceRoot, { recursive: true });
   }
 
   static async open(store: DirectoryStore, db: PGlite, log: ModelLog = { info: () => {}, warn: () => {} }): Promise<DirectoryModel> {
     await db.exec(MODEL_SQL);
+    await db.exec(AI_CLEAN_SQL);
     await db.exec(LINK_SQL);
     await db.exec(SEARCH_SQL);
     const m = new DirectoryModel(store, db, log);

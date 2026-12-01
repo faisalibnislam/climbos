@@ -34,6 +34,7 @@ import {
   type SignalKind,
 } from "@climbos/leads/models";
 import { fromBase64, qwenGroupLabel, toBase64, type Knn } from "@climbos/leads/topics";
+import type { CleanModels } from "@climbos/leads/directory-clean";
 import type { ShellClient } from "../shell";
 
 // The local AI models in the Mac app (docs/mac-architecture-plan.md 2b).
@@ -280,6 +281,32 @@ export class LocalModelsService {
     };
   }
 
+  /**
+   * The models as the Directory's AI clean-up uses them (directory/ai-clean/job.ts), with each installed model's pinned
+   * version for the cache, and every call through the same slots as enrichment (two at a time, one on battery). Null
+   * without the shell.
+   *
+   * For now this calls the shell's models.* commands directly. When the local AI router (branch feat/local-ai: local-first
+   * routing and balanced model choice) lands, return the router's handle here instead; the clean-up only needs this
+   * CleanModels shape, so nothing else changes.
+   */
+  async cleanModels(): Promise<CleanModels | null> {
+    if (!this.opts.shell.available) return null;
+    const m = await this.models();
+    const mine = modelsForTier(await this.tier());
+    const ver = (kind: ModelEntry["kind"]) => {
+      const e = mine.find((x) => x.kind === kind && this.installed(x));
+      return e ? `${e.name}@${(e.files[0]?.hf?.revision ?? e.files[0]?.sha256 ?? "").slice(0, 7)}` : null;
+    };
+    return {
+      has: m.has,
+      versions: { embed: ver("embed"), entities: ver("entities"), llm: ver("llm") },
+      embed: (texts) => this.slot(() => m.embed(texts)),
+      extractEntities: (text, labels, threshold) => this.slot(() => m.extractEntities(text, labels, threshold)),
+      generateJson: (prompt, schema, o) => this.slot(() => m.generateJson(prompt, schema, o)),
+    };
+  }
+
   /** Companies whose model work may run at once: one on battery (it stays cooler and lasts longer), else two. */
   concurrency(): number {
     return this.status.value?.onBattery ? 1 : (this.opts.maxConcurrent ?? 2);
@@ -415,6 +442,32 @@ export class LocalModelsService {
     const models = await this.models();
     if (!models.has.embed) return null;
     return this.slot(() => models.embed(texts));
+  };
+
+  /**
+   * e5 vectors for smart search (switch "search"): someone is waiting, so no enrichment slot, but nothing while the
+   * models are paused (battery, memory pressure). Null when off, paused or not installed.
+   */
+  embedForSearch = async (texts: string[]): Promise<number[][] | null> => {
+    if (!texts.length || !(await this.switches()).search || (await this.pausedBecause())) return null;
+    const models = await this.models();
+    return models.has.embed ? models.embed(texts) : null;
+  };
+
+  /** Background embedding of distinct values for smart search: the enrichment slot, so it waits its turn. */
+  embedValues = async (texts: string[]): Promise<number[][] | null> => {
+    if (!texts.length || !(await this.switches()).search || (await this.pausedBecause())) return null;
+    const models = await this.models();
+    if (!models.has.embed) return null;
+    return this.slot(() => models.embed(texts));
+  };
+
+  /** Qwen for a search's leftover words (switch "search_qwen"); null when off, paused, not installed or too slow. */
+  generateForSearch = async <T>(prompt: string, schema: Record<string, unknown>, o: { system?: string; maxTokens?: number }): Promise<T | null> => {
+    if (!(await this.switches()).search_qwen || (await this.pausedBecause())) return null;
+    const models = await this.models();
+    if (!models.has.llm) return null;
+    return models.generateJson<T>(prompt, schema, o);
   };
 
   /** Each row's k nearest rows of int8 vectors, by the shell's exact search (src-tauri/src/models/knn.rs). */

@@ -217,6 +217,17 @@ describe("titles", () => {
     expect(seniorityOfTitle("")).toBeNull();
   });
 
+  it("keeps accented letters inside a word: \"Président\" isn't PR (public relations)", () => {
+    expect(departmentOfTitle("Président directeur général")).not.toBe("marketing");
+    expect(departmentOfTitle("Présidente")).toBe("other");
+    expect(departmentOfTitle("Prélèvements")).toBe("other");
+    // PR, Ops and IT as words still count, next to accented words and digits.
+    expect(departmentOfTitle("Responsable PR é")).toBe("marketing");
+    expect(departmentOfTitle("PR Manager")).toBe("marketing");
+    expect(departmentOfTitle("Ops2 Lead")).toBe("operations");
+    expect(departmentOfTitle("IT-Leiter")).toBe("information_technology");
+  });
+
   it("derives the department", () => {
     const d = (t: string) => departmentOfTitle(cleanTitle(t).title);
     expect(d("VP Sales")).toBe("sales");

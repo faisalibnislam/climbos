@@ -395,7 +395,7 @@ type WebsiteOutcome = { website: string; domain: string } | { error: string } | 
  * run then enriches what it can without one); `error` is a real failure (the
  * site belongs to a company already saved).
  */
-async function findMissingWebsite(deps: EnrichDeps, ws: string, company: CompanyRow, contacts: ExistingContact[], runId: string): Promise<WebsiteOutcome> {
+async function findMissingWebsite(deps: EnrichDeps, ws: string, company: CompanyRow, contacts: ExistingContact[], runId: string, webSearches?: number): Promise<WebsiteOutcome> {
   const t0 = Date.now();
   const known = await (deps.findKnownWebsite ?? knownWebsite({ db: deps.db, offline: !deps.knownWebsiteOnline }))(company, contacts, null).catch(() => null);
   let found: { website: string; domain: string; source: string; confidence: number | null; note: string } | null = known
@@ -403,7 +403,8 @@ async function findMissingWebsite(deps: EnrichDeps, ws: string, company: Company
     : null;
   let searchNote = "";
   let searchError: string | null = null;
-  if (!found) {
+  if (!found && webSearches === 0) searchNote = "web search is a paid lookup and wasn't included";
+  else if (!found) {
     // One web search: the shared service (metered and cached), or a single key from older callers.
     const setup = deps.search
       ? await deps.search(deps.db, ws).then((s) => (s.available ? { service: s, config: null as SearchConfig | null } : null))
@@ -605,6 +606,10 @@ export async function enrichOneCompany(
     maxPeople?: number;
     /** Where this company's steps go (a bulk run wraps them with "company 3 of 10"). */
     onProgress?: (update: ProgressUpdate) => void;
+    /** Web searches this company may use (manual runs: 0 when paid lookups aren't included); default up to WEB_SEARCHES_PER_COMPANY. */
+    webSearches?: number;
+    /** Last say over the options (manual runs strip or cap the paid steps here). */
+    adjust?: (o: EnrichOptions) => EnrichOptions;
   },
 ): Promise<EnrichOneResult> {
   const loaded = await deps.db.asService(async (q) => {
@@ -639,7 +644,7 @@ export async function enrichOneCompany(
   let noWebsite: string | null = null;
   if (!company.website) {
     opts.onProgress?.({ stage: "Looking for their website", percent: 2 });
-    const site = await findMissingWebsite(deps, ws, company, contacts, runId);
+    const site = await findMissingWebsite(deps, ws, company, contacts, runId, opts.webSearches);
     if ("error" in site) return fail(site.error);
     if ("none" in site) noWebsite = site.none;
     else {
@@ -679,8 +684,8 @@ export async function enrichOneCompany(
   try {
     const service = !noWebsite && deps.search ? await deps.search(deps.db, ws) : null;
     const legacy = !noWebsite && !service && deps.loadSearch ? await deps.db.asService((q) => deps.loadSearch!(q)) : null;
-    const searchBudget = service?.available || legacy ? Math.min(WEB_SEARCHES_PER_COMPANY, await deps.db.asService((q) => searchesLeft(q, ws))) : 0;
-    const enrichOpts: EnrichOptions = {
+    const searchBudget = service?.available || legacy ? Math.min(WEB_SEARCHES_PER_COMPANY, opts.webSearches ?? WEB_SEARCHES_PER_COMPANY, await deps.db.asService((q) => searchesLeft(q, ws))) : 0;
+    const baseOpts: EnrichOptions = {
       allowPaid: paidOn && reserve > 0,
       budgetCredits: reserve,
       ...(opts.onProgress ? { onProgress: opts.onProgress } : {}),
@@ -698,6 +703,7 @@ export async function enrichOneCompany(
       sources: { enabled: setup.sourceFlags, prev: setup.sourceStates, cache: workerSourceCache(deps.db), legalName: company.facts?.legal_name?.value ?? null },
       ...(setup.siteFlags.commonCrawl ? { commonCrawl: { cache: workerSourceCache(deps.db) } } : {}),
     };
+    const enrichOpts = opts.adjust ? opts.adjust(baseOpts) : baseOpts;
     if (noWebsite) {
       opts.onProgress?.({ stage: "Enriching without a website", detail: "registries and what's already known", percent: 40 });
       outcome = deps.enrichWithoutWebsite

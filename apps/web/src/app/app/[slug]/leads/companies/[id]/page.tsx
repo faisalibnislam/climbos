@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 import { notFound } from "next/navigation";
-import { EnrichButton } from "../enrich-button";
 import { Banner, PageBody, PageHeader, Pill } from "@/components/ui";
+import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
+import { lastRunLine } from "@/lib/manual-run";
 import { LinkTabs } from "@/components/ui/link-tabs";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -146,6 +147,7 @@ async function CompanyContent({ params, searchParams }: { params: Params; search
           { label: "Companies", href: `${base}/companies` },
         ]}
         title={c.name}
+        description={lastRunLine(c.enriched_at, c.intent_checked_at)}
         tags={
           <>
             {c.fit_score !== null ? (
@@ -162,7 +164,8 @@ async function CompanyContent({ params, searchParams }: { params: Params; search
           canEdit ? (
             <>
               <CompanyActions slug={slug} company={values} people={personOptions} symbol={currencySymbol(currency)} />
-              {c.website ? <EnrichButton slug={slug} id={c.id} label={c.enriched_at ? "Enrich again" : "Find people and emails"} variant={c.enriched_at ? "secondary" : "primary"} /> : null}
+              {/* Enrich / Re-enrich and Check buying intent: free sources first, paid lookups as a choice (Owner or Admin). */}
+              <ManualRunButtons slug={slug} target={{ company_ids: [c.id] }} what={c.name} count={1} canPay={ws.role === "owner"} enrichedAt={c.enriched_at} />
             </>
           ) : null
         }

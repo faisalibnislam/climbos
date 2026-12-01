@@ -9,6 +9,7 @@
 //!   models.install          {url, sha256, size, dest}                       -> streams models.progress events
 //!   models.cancel           {dest}  /  models.remove {path}
 //!   models.knn              {vectors (base64 int8), dims, k, threads?}       -> {neighbours, scores (base64 u32/f32 LE), ms}
+//!   models.values_*         value-vector stores for smart search: append, search (models.knn's query mode), has, stats, close (values.rs)
 //!
 //! The engine owns the manifest, the data folder and which model is used for
 //! what; this module only loads files it is pointed at and runs them. Loaded
@@ -21,6 +22,7 @@ pub mod knn;
 #[cfg(target_os = "macos")]
 mod llm;
 pub mod system;
+mod values;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, Once, OnceLock};
@@ -318,6 +320,11 @@ pub fn handle(command: &str, params: &Value, emit: &dyn Fn(Value)) -> Result<Val
         "models.generate_json" => generate_json(params),
         "models.status" => Ok(status()),
         "models.knn" => nearest_rows(params),
+        "models.values_append" => values::append(params),
+        "models.values_search" => values::search(params),
+        "models.values_has" => values::has(params),
+        "models.values_stats" => values::stats(params),
+        "models.values_close" => Ok(values::close(params)),
         "models.unload" => Ok(unload(params)),
         "models.install" => install(params, emit),
         "models.cancel" => {

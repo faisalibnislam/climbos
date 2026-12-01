@@ -9,6 +9,10 @@ import { createFakeDirectoryClient, samplePeople, type FakeDirectory, type FakeP
 import { makeFakeJob } from "./job-view";
 import { PeopleSearch } from "./people-search";
 
+// Enrich (the manual run dialog) is a server action; these tests don't start runs.
+vi.mock("@/app/manual-run-actions", () => ({ startManualRun: async () => ({ error: "not in tests" }), cancelManualRun: async () => ({}) }));
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
+
 beforeAll(() => {
   // jsdom lacks a few browser APIs the popups use for positioning and animation.
   globalThis.ResizeObserver ??= class {
@@ -88,14 +92,14 @@ describe("Directory people search", () => {
     const { urls } = setup({ debounceMs: 20, urlLagMs: 400 });
     await waitFor(() => expect(heading().textContent).toContain("60 people"));
     const box = screen.getByRole("textbox", { name: /Search people/ }) as HTMLInputElement;
-    await user.type(box, "marketin");
-    await waitFor(() => expect(urls).toEqual(["q=marketin"]));
-    await user.type(box, "g director");
-    await waitFor(() => expect(urls.at(-1)).toBe("q=marketing+director"));
+    await user.type(box, "acmeco");
+    await waitFor(() => expect(urls).toEqual(["q=acmeco"]));
+    await user.type(box, " widgets");
+    await waitFor(() => expect(urls.at(-1)).toBe("q=acmeco+widgets"));
     // Both URL updates land, the older one first, while the newer is still pending.
     await new Promise((r) => setTimeout(r, 900));
-    expect(box.value).toBe("marketing director");
-    expect(urls.at(-1)).toBe("q=marketing+director");
+    expect(box.value).toBe("acmeco widgets");
+    expect(urls.at(-1)).toBe("q=acmeco+widgets");
   });
 
   it("adds and removes include and exclude chips", async () => {

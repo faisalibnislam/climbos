@@ -21,5 +21,5 @@ export async function LocalDirectory({ params }: { params: Promise<{ slug: strin
   if (!status?.enabled) notFound();
   const remaining = status.monthly_cap === null ? null : Math.max(0, status.monthly_cap - status.used_this_month);
   // Opened with no filters, the search starts from who buys (the business profile); clearing them stays clear.
-  return <PeopleSearchRoute ws={ws.id} slug={slug} canEdit={ws.role !== "viewer"} lists={(lists.data ?? []) as { id: string; name: string }[]} remaining={remaining} defaultQuery={directoryBuyersQuery(targets)} />;
+  return <PeopleSearchRoute ws={ws.id} slug={slug} canEdit={ws.role !== "viewer"} canPay={ws.role === "owner"} lists={(lists.data ?? []) as { id: string; name: string }[]} remaining={remaining} defaultQuery={directoryBuyersQuery(targets)} />;
 }

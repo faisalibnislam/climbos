@@ -42,6 +42,8 @@ export type ImportDeps = {
   model?: DirectoryModel | null;
   /** Saved live-database connections (passwords in the Keychain). */
   connections?: DbConnections;
+  /** After an import is done (the AI clean-up queues its pass for the dataset); a failure here never fails the import. */
+  onDone?: (datasetId: string, jobId: string) => Promise<unknown>;
 };
 
 type Checkpoint = {
@@ -645,6 +647,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
       );
       rmSync(work, { recursive: true, force: true });
       deps.log.info("directory import done", { job: job.id, ...counts, bytes: dirBytes(join(store.root, store.manifest.people ?? "")) });
+      if (deps.onDone) await deps.onDone(dsRow.id, job.id).catch((e: unknown) => deps.log.warn("after-import step failed", { job: job.id, error: String(e) }));
     } catch (e) {
       clearInterval(tick);
       await lastWrite;

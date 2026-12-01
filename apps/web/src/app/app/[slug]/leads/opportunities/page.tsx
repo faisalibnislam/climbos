@@ -2,6 +2,7 @@ import { WhyLine } from "@/components/why-line";
 import { whyForCompanies } from "@/lib/why-suggested";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SelectRow, SelectionRunBar } from "@/components/manual-run/selection";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { DataTable, DataTableToolbar, Field, FilterTag, NumberInput, PageBody, Select, Tooltip, buttonClass, type Column } from "@/components/ui";
@@ -13,7 +14,8 @@ import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
 import { StatusPill } from "../intel/badges";
-import { FiltersPopover, LinkMenu, MoreGlyph, UrlSearch } from "../toolbar";
+import { FiltersPopover, LinkMenu, MoreGlyph } from "../toolbar";
+import { SmartUrlSearch } from "../smart-url-search";
 import { OpportunitiesEmpty } from "./empty";
 import {
   OPP_FILTER_KEYS,
@@ -98,7 +100,10 @@ async function OpportunitiesContent({ params, searchParams }: { params: Params; 
     }
   };
 
+  const canEdit = ws.role !== "viewer";
   const columns: Column<OppRow>[] = [
+    // Tick opportunities to Enrich or re-check the companies behind them (SelectionRunBar below).
+    ...(canEdit ? [{ key: "select", header: <span className="sr-only">Select</span>, width: "w-8", cell: (o: OppRow) => <SelectRow scope="opportunities" id={o.id} value={o.company_id} label={o.company_name ?? "this opportunity"} /> }] : []),
     {
       key: "opportunity",
       header: "Opportunity",
@@ -154,7 +159,6 @@ async function OpportunitiesContent({ params, searchParams }: { params: Params; 
     { label: "Offers (Business profile)", href: `/app/${slug}/settings/business#offers` },
     { label: "Scoring settings", href: `/app/${slug}/leads/settings` },
   ];
-  const keepForSearch = pairsOf(sp, ["q"]);
   const keepForFilters: [string, string][] = [
     ["q", filters.q ?? ""],
     ["sort", param(sp, "sort")],
@@ -171,7 +175,7 @@ async function OpportunitiesContent({ params, searchParams }: { params: Params; 
     <PageBody>
       <div className="flex flex-col gap-3">
         <DataTableToolbar
-          search={<UrlSearch q={filters.q ?? ""} keep={keepForSearch} placeholder="Search opportunities" label="Search opportunities by company or problem" />}
+          search={<SmartUrlSearch ws={ws.id} page="opportunities" placeholder="Try “saved, score above 70”" label="Search opportunities in plain language, or by company or problem" />}
           filters={
             <FiltersPopover count={filterCount} keep={keepForFilters}>
               <Field label="Status">
@@ -253,6 +257,17 @@ async function OpportunitiesContent({ params, searchParams }: { params: Params; 
           }
         />
       </div>
+      {canEdit ? (
+        <SelectionRunBar
+          scope="opportunities"
+          slug={slug}
+          canPay={ws.role === "owner"}
+          noun={["company", "companies"]}
+          of="company"
+          total={total}
+          allTarget={{ opportunity_query: new URLSearchParams(pairsOf(sp)).toString() }}
+        />
+      ) : null}
     </PageBody>
   );
 }

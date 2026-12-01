@@ -7,6 +7,7 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { createDirectoryClient, type DirectoryClient } from "@/lib/directory-search";
+import { createSmartClient } from "@/lib/smart-search";
 import { createClient } from "@/lib/supabase/client";
 import { PeopleSearch, type PeopleSearchProps } from "./people-search";
 
@@ -14,6 +15,7 @@ export function PeopleSearchRoute({ client, defaultQuery = "", ...props }: Omit<
   const sp = useSearchParams();
   const query = sp.toString();
   const live = useMemo(() => client ?? createDirectoryClient(createClient()), [client]);
+  const smart = useMemo(() => createSmartClient(createClient()), []);
   const onQueryChange = useCallback((q: string) => {
     window.history.pushState(null, "", q ? `?${q}` : window.location.pathname);
   }, []);
@@ -24,5 +26,5 @@ export function PeopleSearchRoute({ client, defaultQuery = "", ...props }: Omit<
     started.current = true;
     if (!query && defaultQuery) window.history.replaceState(null, "", `?${defaultQuery}`);
   }, [query, defaultQuery]);
-  return <PeopleSearch {...props} client={live} query={query} onQueryChange={onQueryChange} />;
+  return <PeopleSearch {...props} client={live} smart={smart} query={query} onQueryChange={onQueryChange} />;
 }
