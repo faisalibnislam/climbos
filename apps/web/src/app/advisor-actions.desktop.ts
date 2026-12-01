@@ -59,7 +59,7 @@ const recRows = (answer: AdvisorAnswer) =>
     needs_approval: r.needsApproval,
   }));
 
-async function runAndSave(opts: { supabase: Supabase; workspaceId: string; slug: string; feature: "advisor_ask" | "advisor_refine"; question: string; answers: Answers; parent: string | null }): Promise<FormState> {
+async function runAndSave(opts: { supabase: Supabase; workspaceId: string; slug: string; feature: "advisor_ask" | "advisor_refine"; question: string; answers: Answers; parent: string | null; open?: boolean }): Promise<FormState> {
   const { supabase, workspaceId, slug, feature, question, answers, parent } = opts;
   const base = await loadInput(supabase, workspaceId);
   // The same target as the server action: the same question and answers.
@@ -82,6 +82,7 @@ async function runAndSave(opts: { supabase: Supabase; workspaceId: string; slug:
     console.error("[advisor] save failed", error?.code ?? "", error?.message ?? "");
     return { error: "We couldn't save the answer. Please try again; you weren't charged twice." };
   }
+  if (opts.open === false) return { ok: String(id) };
   redirect(`/app/${slug}/ask?q=${id}`);
 }
 
@@ -111,4 +112,19 @@ export async function refineAction(_: FormState, fd: FormData): Promise<FormStat
   const answers = followUps.map((q, i) => ({ question: q, answer: text(fd, `answer_${i}`, 500) })).filter((a) => a.answer.length > 0);
   if (!answers.length) return { error: "Answer at least one question." };
   return runAndSave({ supabase, workspaceId: ws.id, slug: ws.slug, feature: "advisor_refine", question: String(parent.question), answers, parent: parent.id });
+}
+
+/**
+ * Ask climbOS from the assistant: the same run and checks as askAction, answered with the saved question's id
+ * (`ok`) instead of opening the page, so the assistant can show the answer in the chat.
+ */
+export async function askAdvisor(slug: string, question: string): Promise<FormState> {
+  const fd = new FormData();
+  fd.set("slug", slug);
+  const ws = await editable(fd);
+  if (!ws) return { error: "Only owners and editors can ask climbOS." };
+  const q = question.trim().slice(0, MAX_QUESTION_CHARS);
+  if (q.length < 10) return { error: "Describe the problem in a sentence or two, for example: bookings are down this month." };
+  const supabase = await createClient();
+  return runAndSave({ supabase, workspaceId: ws.id, slug: ws.slug, feature: "advisor_ask", question: q, answers: [], parent: null, open: false });
 }
