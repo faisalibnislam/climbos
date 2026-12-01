@@ -1,0 +1,30 @@
+[
+  {
+    "url": "https://www.ramsayhealth.com/",
+    "finalUrl": "https://www.ramsayhealth.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.ramsayhealth.com/en/about/board-and-management/",
+    "finalUrl": "https://www.ramsayhealth.com/en/about/board-and-management/",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://www.ramsayhealth.com/en/news-and-media/",
+    "finalUrl": "https://www.ramsayhealth.com/en/news-and-media/",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": true
+  },
+  {
+    "url": "https://www.ramsayhealth.com/en/investors/company-announcements/",
+    "finalUrl": "https://www.ramsayhealth.com/en/investors/company-announcements/",
+    "file": "04-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  }
+]

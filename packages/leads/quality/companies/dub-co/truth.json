@@ -1,0 +1,51 @@
+{
+  "name": "Dub",
+  "domain": "dub.co",
+  "country": "US",
+  "size": "1-10",
+  "builder": "Next.js/React",
+  "industry": "Software Development",
+  "industryAlso": [
+    "Marketing Services"
+  ],
+  "people": [
+    {
+      "name": "Steven Tey",
+      "title": "Founder and CEO",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Anzhelika Tey",
+      "title": "Chief of Staff",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Kiran Krishnan",
+      "title": "Software Engineer",
+      "seniority": "staff",
+      "department": "engineering"
+    },
+    {
+      "name": "Marcus Farrell",
+      "title": "Founding Designer",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Pedro Ladeira",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Rafi Hasan",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    }
+  ],
+  "signals": [],
+  "notes": "Small team shown as photo cards; the last two show no title. Backers listed lower on the page are excluded."
+}

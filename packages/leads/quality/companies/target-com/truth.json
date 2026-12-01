@@ -1,0 +1,100 @@
+{
+ "name": "Target",
+ "domain": "target.com",
+ "country": "US",
+ "size": "5000+",
+ "builder": "Next.js",
+ "industry": "Retail",
+ "industryAlso": [
+  "Online and Mail Order Retail"
+ ],
+ "people": [
+  {
+   "name": "Michael Fiddelke",
+   "title": "Chief Executive Officer",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Adrienne Costanzo",
+   "title": "Executive Vice President and Chief Stores Officer",
+   "seniority": "vp",
+   "department": "operations"
+  },
+  {
+   "name": "Jeff England",
+   "title": "Executive Vice President and Chief Supply Chain Officer",
+   "seniority": "vp",
+   "department": "operations"
+  },
+  {
+   "name": "Kiera Fernandez",
+   "title": "Executive Vice President, Chief Community and Stakeholder Engagement Officer, and Target Foundation President",
+   "seniority": "vp",
+   "department": "marketing"
+  },
+  {
+   "name": "Melissa Kremer",
+   "title": "Executive Vice President and Chief Human Resources Officer",
+   "seniority": "vp",
+   "department": "human_resources"
+  },
+  {
+   "name": "Jim Lee",
+   "title": "Executive Vice President and Chief Financial Officer",
+   "seniority": "vp",
+   "department": "finance"
+  },
+  {
+   "name": "Grant McGee",
+   "title": "Executive Vice President and Chief Legal and Compliance Officer",
+   "seniority": "vp",
+   "department": "legal"
+  },
+  {
+   "name": "Lisa Roath",
+   "title": "Executive Vice President and Chief Operating Officer",
+   "seniority": "vp",
+   "department": "operations"
+  },
+  {
+   "name": "Cara Sylvester",
+   "title": "Executive Vice President and Chief Merchandising Officer",
+   "seniority": "vp",
+   "department": "sales"
+  },
+  {
+   "name": "Sarah Travis",
+   "title": "Executive Vice President and Chief Digital and Revenue Officer",
+   "seniority": "vp",
+   "department": "information_technology"
+  },
+  {
+   "name": "Prat Vemana",
+   "title": "Executive Vice President and Chief Information and Product Officer",
+   "seniority": "vp",
+   "department": "information_technology"
+  },
+  {
+   "name": "Mark Weinstein",
+   "title": "Executive Vice President and Chief Marketing and Guest Experience Officer",
+   "seniority": "vp",
+   "department": "marketing"
+  }
+ ],
+ "signals": [
+  {
+   "text": "Target Gives More Than $4M to Communities This Holiday Season to Bring Joy to Local Families",
+   "kind": "other"
+  },
+  {
+   "text": "Target Corporation Reports Third Quarter Earnings",
+   "kind": "other"
+  },
+  {
+   "text": "Target's Cyber Monday Sale Helps Families Save Big on Thousands of Must-Have Gifts",
+   "kind": "other"
+  }
+ ],
+ "notes": "Corporate site (corporate.target.com): leadership page has portrait, name in heading, title with an asterisk footnote mark (removed) and a long bio per person. Press page lists press releases and fact sheets."
+}

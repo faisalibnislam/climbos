@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.hlb.com.au/",
+    "finalUrl": "https://hlb.com.au/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.hlb.com.au/about",
+    "finalUrl": "https://hlb.com.au/about/",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://www.hlb.com.au/insights-news",
+    "finalUrl": "https://hlb.com.au/insights-news/",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

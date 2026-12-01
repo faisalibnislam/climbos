@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://www.trimbach.fr/",
+    "finalUrl": "https://www.trimbach.fr/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.trimbach.fr/notre-equipe",
+    "finalUrl": "https://www.trimbach.fr/notre-equipe",
+    "file": "02-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  }
+]

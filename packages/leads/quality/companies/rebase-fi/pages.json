@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://rebase.fi/",
+    "finalUrl": "https://rebase.fi/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": true
+  },
+  {
+    "url": "https://rebase.fi/our-people",
+    "finalUrl": "https://rebase.fi/our-people/",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": true
+  }
+]

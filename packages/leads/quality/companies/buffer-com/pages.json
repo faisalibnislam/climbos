@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://buffer.com/",
+    "finalUrl": "https://buffer.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://buffer.com/about",
+    "finalUrl": "https://buffer.com/about",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  }
+]

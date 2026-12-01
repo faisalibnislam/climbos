@@ -1,0 +1,22 @@
+{
+  "name": "Beyond Food",
+  "domain": "beyondfood.org.uk",
+  "country": "GB",
+  "size": "11-50",
+  "builder": "WordPress + Divi",
+  "industry": "Non-profit Organizations",
+  "industryAlso": [
+    "Restaurants",
+    "Professional Training and Coaching"
+  ],
+  "people": [
+    {
+      "name": "Simon Boyle",
+      "title": "Founder",
+      "seniority": "founder",
+      "department": "executive"
+    }
+  ],
+  "signals": [],
+  "notes": "Divi site. Only the founder is named, under an ABOUT OUR FOUNDER heading."
+}

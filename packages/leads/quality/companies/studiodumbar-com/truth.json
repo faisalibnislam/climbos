@@ -1,0 +1,226 @@
+{
+  "name": "Studio Dumbar",
+  "domain": "studiodumbar.com",
+  "country": "NL",
+  "size": "51-200",
+  "builder": "custom",
+  "industry": "Design Services",
+  "industryAlso": [
+    "Advertising Services",
+    "Marketing Services"
+  ],
+  "people": [
+    {
+      "name": "Elvin van Dalen",
+      "title": "Motion Designer",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Erik de Vlaam",
+      "title": "Designer",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Finn Streuper",
+      "title": "Sound Designer",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Valentin Baumann",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Merijn van Velsen",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Jasper Scholma",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Jim Olijkan",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Liza Enebeis",
+      "title": "Creative Director",
+      "seniority": "director",
+      "department": "design"
+    },
+    {
+      "name": "Christopher Noort",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Roeland van Rijnberk",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Adam Pusztai",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Sóldís Finnbogadóttir",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Cosette Legebeke",
+      "title": "Project Manager",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Bart Vollebregt",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Cas Thorsen",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Wouter Dirks",
+      "title": "Operations Director",
+      "seniority": "director",
+      "department": "operations"
+    },
+    {
+      "name": "Eleonora Bonorva",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Francesco Scarfone",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Stan Haanappel",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Leonardo Landoni",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Frank Post",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Diogo Viegas",
+      "title": "Creative Coder",
+      "seniority": "staff",
+      "department": "engineering"
+    },
+    {
+      "name": "Taja Regent Veras",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Lara Bruggeman",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Tom Dorresteijn",
+      "title": "Strategy Director",
+      "seniority": "director",
+      "department": "marketing"
+    },
+    {
+      "name": "Débora Linhares",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Jan Kuijken",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Sander Sturing",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Magnus Schulz",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Xue Jing Lim",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Daniel Neves",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Josephine van Kranendonk",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Vincent van Lieshout",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Carolien van Hooijdonk",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Cyrus Cumming",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    }
+  ],
+  "signals": [],
+  "notes": "Design studio, part of DEPT. About page lists about 42 people as bare headings; only 7 show a title line, the rest have none."
+}

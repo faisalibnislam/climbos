@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://clip.mx/",
+    "finalUrl": "https://www.clip.mx/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://clip.mx/acerca-de-clip/sobre-nosotros",
+    "finalUrl": "https://www.clip.mx/acerca-de-clip/sobre-nosotros",
+    "file": "02-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  }
+]

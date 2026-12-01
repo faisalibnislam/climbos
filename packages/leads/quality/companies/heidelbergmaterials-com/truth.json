@@ -1,0 +1,83 @@
+{
+ "name": "Heidelberg Materials",
+ "domain": "heidelbergmaterials.com",
+ "country": "DE",
+ "size": "5000+",
+ "builder": "Drupal",
+ "industry": "Building Materials",
+ "industryAlso": [
+  "Construction",
+  "Glass, Ceramics and Concrete Manufacturing"
+ ],
+ "people": [
+  {
+   "name": "Dominik von Achten",
+   "title": "Chairman of the Managing Board",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "René Aldach",
+   "title": "Chief Financial Officer & Australia",
+   "seniority": "c_suite",
+   "department": "finance"
+  },
+  {
+   "name": "Katharina Beumelburg",
+   "title": "Chief Sustainability & New Technologies Officer",
+   "seniority": "c_suite",
+   "department": "operations"
+  },
+  {
+   "name": "Roberto Callieri",
+   "title": "Asia-Pacific",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Axel Conrads",
+   "title": "Chief Technical Officer",
+   "seniority": "c_suite",
+   "department": "engineering"
+  },
+  {
+   "name": "Hakan Gurdal",
+   "title": "Africa-Mediterranean-Western Asia",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Dennis Lentz",
+   "title": "Chief Digital Officer",
+   "seniority": "c_suite",
+   "department": "information_technology"
+  },
+  {
+   "name": "Jon Morrish",
+   "title": "Europe",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Chris Ward",
+   "title": "North America",
+   "seniority": "c_suite",
+   "department": "executive"
+  }
+ ],
+ "signals": [
+  {
+   "text": "Accelerating growth in core markets: Heidelberg Materials expands footprint in Sweden and Norway by acquiring NCC’s Industry business area",
+   "kind": "expansion"
+  },
+  {
+   "text": "Expanding its trading operations with asset-light acquisition: Heidelberg Materials takes majority stake in Peru-based Cementos Inka",
+   "kind": "expansion"
+  },
+  {
+   "text": "GeZero: Implementation of the CO₂ capture project paused – Geseke site remains important",
+   "kind": "other"
+  }
+ ],
+ "notes": "Managing Board page lists name, title and a Vita link; regional board members show only their region as the title. Press listing mixes dated headlines with IR releases."
+}

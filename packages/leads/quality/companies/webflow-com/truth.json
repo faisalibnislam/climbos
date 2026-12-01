@@ -1,0 +1,86 @@
+{
+  "name": "Webflow",
+  "domain": "webflow.com",
+  "country": "US",
+  "size": "201-1000",
+  "builder": "Webflow",
+  "industry": "Software Development",
+  "industryAlso": [],
+  "people": [
+    {
+      "name": "Linda Tong",
+      "title": "CEO",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Adrian Rosenkranz",
+      "title": "CRO",
+      "seniority": "c_suite",
+      "department": "sales"
+    },
+    {
+      "name": "Craig Mestel",
+      "title": "CFO",
+      "seniority": "c_suite",
+      "department": "finance"
+    },
+    {
+      "name": "George Karamanos",
+      "title": "Chief Legal Officer",
+      "seniority": "c_suite",
+      "department": "legal"
+    },
+    {
+      "name": "Katie Chisam",
+      "title": "CMO",
+      "seniority": "c_suite",
+      "department": "marketing"
+    },
+    {
+      "name": "Ben Haefle",
+      "title": "Chief Product Officer",
+      "seniority": "c_suite",
+      "department": "product"
+    },
+    {
+      "name": "Kieran Boyle",
+      "title": "SVP, AI Transformation",
+      "seniority": "vp",
+      "department": "other"
+    },
+    {
+      "name": "Utkarsh Sengar",
+      "title": "CTO",
+      "seniority": "c_suite",
+      "department": "engineering"
+    },
+    {
+      "name": "Jin Lim",
+      "title": "Chief Engineering Officer",
+      "seniority": "c_suite",
+      "department": "engineering"
+    },
+    {
+      "name": "Vlad Magdalin",
+      "title": "Co-founder",
+      "seniority": "founder",
+      "department": "executive"
+    }
+  ],
+  "signals": [
+    {
+      "text": "Webflow acquires JavaScript library GSAP",
+      "kind": "expansion"
+    },
+    {
+      "text": "Webflow Buys Intellimize: Why It's An Intelligent Buy",
+      "kind": "expansion"
+    },
+    {
+      "text": "WTF is Markdown for AI Agents?",
+      "kind": "other"
+    }
+  ],
+  "notes": "First and last names sit in separate lines of one heading, and the last leader card shows only the first name \"Sergie\" with no surname or title, so it was not labelled. Press page is third-party coverage."
+}

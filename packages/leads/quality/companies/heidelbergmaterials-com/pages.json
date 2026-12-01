@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.heidelbergmaterials.com/en",
+    "finalUrl": "https://www.heidelbergmaterials.com/en",
+    "file": "01-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  },
+  {
+    "url": "https://www.heidelbergmaterials.com/en/managing-board",
+    "finalUrl": "https://www.heidelbergmaterials.com/en/company/managing-board",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://www.heidelbergmaterials.com/en/press-releases",
+    "finalUrl": "https://www.heidelbergmaterials.com/en/media/press-releases",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.ritholtzwealth.com/",
+    "finalUrl": "https://www.ritholtzwealth.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.ritholtzwealth.com/about-us/",
+    "finalUrl": "https://www.ritholtzwealth.com/about-us/",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://www.ritholtzwealth.com/team/",
+    "finalUrl": "https://www.ritholtzwealth.com/team/",
+    "file": "03-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  }
+]

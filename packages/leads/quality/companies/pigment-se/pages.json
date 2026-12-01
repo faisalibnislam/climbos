@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://pigment.se/",
+    "finalUrl": "https://pigment.se/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://pigment.se/en/about-pigment",
+    "finalUrl": "https://pigment.se/en/about-pigment",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://pigment.se/en/insight",
+    "finalUrl": "https://pigment.se/en/insight",
+    "file": "03-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  }
+]

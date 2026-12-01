@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://cowrywise.com/",
+    "finalUrl": "https://cowrywise.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://cowrywise.com/about",
+    "finalUrl": "https://cowrywise.com/about",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  }
+]

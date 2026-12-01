@@ -1,0 +1,34 @@
+{
+  "name": "Stellwerk",
+  "domain": "stellwerk.de",
+  "country": "DE",
+  "size": "1-10",
+  "builder": "custom",
+  "industry": "Design Services",
+  "industryAlso": [
+    "Advertising Services",
+    "Marketing Services"
+  ],
+  "people": [
+    {
+      "name": "Pamela Steinicke",
+      "title": "Art Direction",
+      "seniority": "senior",
+      "department": "design"
+    },
+    {
+      "name": "Joachim Herter",
+      "title": "Inhaber",
+      "seniority": "owner",
+      "department": "executive"
+    },
+    {
+      "name": "Vivian Weiss",
+      "title": "Grafikdesign",
+      "seniority": "staff",
+      "department": "design"
+    }
+  ],
+  "signals": [],
+  "notes": "Small corporate design agency; three people on agentur-team.html as name then title, no team markup. Cookie banner text in page."
+}

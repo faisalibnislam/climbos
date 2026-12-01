@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://www.stellwerk.de/",
+    "finalUrl": "https://www.stellwerk.de/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.stellwerk.de/agentur-team.html",
+    "finalUrl": "https://www.stellwerk.de/agentur-team.html",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  }
+]

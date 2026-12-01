@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://bodegasvalduero.com/",
+    "finalUrl": "https://bodegasvalduero.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://bodegasvalduero.com/nosotros/",
+    "finalUrl": "https://bodegasvalduero.com/nosotros/",
+    "file": "02-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  },
+  {
+    "url": "https://bodegasvalduero.com/noticias-valduero/",
+    "finalUrl": "https://bodegasvalduero.com/noticias-valduero/",
+    "file": "03-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  }
+]

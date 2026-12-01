@@ -1,0 +1,29 @@
+{
+  "name": "GreenGen",
+  "domain": "greengen.com",
+  "country": "US",
+  "size": "11-50",
+  "builder": "WordPress + Elementor",
+  "industry": "Environmental Services",
+  "industryAlso": ["Business Consulting and Services", "Renewable Energy Power Generation", "Real Estate"],
+  "people": [
+    { "name": "Bradford H. Dockser", "title": "Chief Executive Officer; Co-Founder", "seniority": "founder", "department": "executive" },
+    { "name": "Debra Malkin Dockser", "title": "President; Co-Founder", "seniority": "founder", "department": "executive" },
+    { "name": "Ric SanDoval", "title": "Executive Vice President + Chief Operating Officer; Co-Founder", "seniority": "founder", "department": "executive" },
+    { "name": "Amir Mortazavi", "title": "Director, Systems Engineering + Artificial Intelligence", "seniority": "director", "department": "engineering" },
+    { "name": "Beau Bakley", "title": "Director, Project Management", "seniority": "director", "department": "operations" },
+    { "name": "Chelsea Cole", "title": "Director, Program Management", "seniority": "director", "department": "operations" },
+    { "name": "Katie O'Shea", "title": "Director, Marketing", "seniority": "director", "department": "marketing" },
+    { "name": "Mandy Lam", "title": "Chief Financial Officer", "seniority": "c_suite", "department": "finance" },
+    { "name": "Mark Krog", "title": "Vice President, Public Sector", "seniority": "vp", "department": "sales" },
+    { "name": "Robert Thompson", "title": "Director, Europe", "seniority": "director", "department": "executive" },
+    { "name": "Chet Culver", "title": "Senior Advisor", "seniority": "senior", "department": "other" },
+    { "name": "Dominic Ramos-Ruiz", "title": "Senior Advisor", "seniority": "senior", "department": "other" },
+    { "name": "Wendy Reed", "title": "Senior Advisor", "seniority": "senior", "department": "other" },
+    { "name": "Omar J. Jones IV", "title": "Advisory Board Chair", "seniority": "c_suite", "department": "executive" },
+    { "name": "John Pouland", "title": "Senior Advisor", "seniority": "senior", "department": "other" },
+    { "name": "Rick Gonder", "title": "Senior Advisor", "seniority": "senior", "department": "other" }
+  ],
+  "signals": [],
+  "notes": "Page-builder site (Elementor): names in headings, titles in the next paragraph, no team classes. Advisors without their own title are listed under the Senior Advisors heading."
+}

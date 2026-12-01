@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.equinor.com/",
+    "finalUrl": "https://www.equinor.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.equinor.com/about-us/corporate-executive-committee",
+    "finalUrl": "https://www.equinor.com/about-us/corporate-executive-committee",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://www.equinor.com/news",
+    "finalUrl": "https://www.equinor.com/news",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

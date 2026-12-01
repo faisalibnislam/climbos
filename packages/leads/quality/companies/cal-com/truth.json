@@ -1,0 +1,223 @@
+{
+  "name": "Cal.com",
+  "domain": "cal.com",
+  "country": "US",
+  "size": "51-200",
+  "builder": "Next.js/React",
+  "industry": "Software Development",
+  "industryAlso": [],
+  "people": [
+    {
+      "name": "Peer Richelsen",
+      "title": "Co-founder and Chairman",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Bailey Pumfleet",
+      "title": "Co-founder and CEO",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Adam Winn",
+      "title": "Senior Scale Engineer",
+      "seniority": "senior",
+      "department": "engineering"
+    },
+    {
+      "name": "Adarsh Tiwari",
+      "title": "Software Engineering Intern",
+      "seniority": "intern",
+      "department": "engineering"
+    },
+    {
+      "name": "Alex van Andel",
+      "title": "Senior Site Reliability Engineer",
+      "seniority": "senior",
+      "department": "engineering"
+    },
+    {
+      "name": "Alexandra Nunez",
+      "title": "Chief of Staff",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Alina Osborn",
+      "title": "Brand Designer",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Andreas Kruszakin-Liboska",
+      "title": "Senior Product Design Engineer",
+      "seniority": "senior",
+      "department": "engineering"
+    },
+    {
+      "name": "Anik Dhabal Babu",
+      "title": "Software Engineer",
+      "seniority": "staff",
+      "department": "engineering"
+    },
+    {
+      "name": "Anirban Singha",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Benny Joo",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Cédric van Ravesteijn",
+      "title": "GTM Manager",
+      "seniority": "manager",
+      "department": "sales"
+    },
+    {
+      "name": "David Borenius",
+      "title": "People and Training",
+      "seniority": "staff",
+      "department": "human_resources"
+    },
+    {
+      "name": "Dhairyashil",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Felix Kolodziej",
+      "title": "GRC Specialist",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Hariom Balhara",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Isaac Lizardo",
+      "title": "Executive Assistant",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "Joe Au-Yeung",
+      "title": "Enterprise Engineer",
+      "seniority": "staff",
+      "department": "engineering"
+    },
+    {
+      "name": "Jorge Gonzalez",
+      "title": "Senior Security Engineer",
+      "seniority": "senior",
+      "department": "engineering"
+    },
+    {
+      "name": "Jose Urena",
+      "title": "Support Lead",
+      "seniority": "senior",
+      "department": "customer_success"
+    },
+    {
+      "name": "JP",
+      "title": "Account Manager",
+      "seniority": "manager",
+      "department": "sales"
+    },
+    {
+      "name": "Juan Stiza",
+      "title": "Senior Full Stack Engineer",
+      "seniority": "senior",
+      "department": "engineering"
+    },
+    {
+      "name": "Keith Williams",
+      "title": "Head of Engineering",
+      "seniority": "head",
+      "department": "engineering"
+    },
+    {
+      "name": "Lauris Skraucis",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Matt Litherland",
+      "title": "Head of Product",
+      "seniority": "head",
+      "department": "product"
+    },
+    {
+      "name": "Milos Puac",
+      "title": "Product Specialist",
+      "seniority": "staff",
+      "department": "product"
+    },
+    {
+      "name": "Morgan Vernay",
+      "title": "Senior Software Engineer",
+      "seniority": "senior",
+      "department": "engineering"
+    },
+    {
+      "name": "Nilufar Bava",
+      "title": "Product Engineer",
+      "seniority": "staff",
+      "department": "product"
+    },
+    {
+      "name": "Pasquale Vitiello",
+      "title": "Design Engineer",
+      "seniority": "staff",
+      "department": "engineering"
+    },
+    {
+      "name": "Pedro Castro",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Reilly Barry",
+      "title": "Account Executive",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "Sean Brydon",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Syed Ali Shahbaz",
+      "title": "Developer Relations Engineer",
+      "seniority": "staff",
+      "department": "engineering"
+    },
+    {
+      "name": "Udit Takkar",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Volnei Munhoz",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    }
+  ],
+  "signals": [],
+  "notes": "Founders carry titles in a headline block; the full team list below shows names with titles only for about two thirds. Founders repeat in that list and are listed once. A photo caption about a company trip is ignored."
+}

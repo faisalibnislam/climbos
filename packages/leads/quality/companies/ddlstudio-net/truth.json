@@ -1,0 +1,88 @@
+{
+  "name": "ddl studio",
+  "domain": "ddlstudio.net",
+  "country": "IT",
+  "size": "11-50",
+  "builder": "WordPress + WPBakery",
+  "industry": "Public Relations and Communications Services",
+  "industryAlso": [
+    "Marketing Services",
+    "Advertising Services"
+  ],
+  "people": [
+    {
+      "name": "Mara Linda Degiovanni",
+      "title": "",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Irene Longhin",
+      "title": "",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Sabrina Barozzi",
+      "title": "",
+      "seniority": "staff",
+      "department": "marketing"
+    },
+    {
+      "name": "Cristiana Freguglia",
+      "title": "",
+      "seniority": "staff",
+      "department": "marketing"
+    },
+    {
+      "name": "Martina Pirino",
+      "title": "Ghostwriter",
+      "seniority": "staff",
+      "department": "marketing"
+    },
+    {
+      "name": "Federica Mascia",
+      "title": "",
+      "seniority": "staff",
+      "department": "marketing"
+    },
+    {
+      "name": "Valentina Turchetti",
+      "title": "",
+      "seniority": "staff",
+      "department": "marketing"
+    },
+    {
+      "name": "Alessandra de Antonellis",
+      "title": "",
+      "seniority": "staff",
+      "department": "marketing"
+    },
+    {
+      "name": "Elisa Fusi",
+      "title": "",
+      "seniority": "staff",
+      "department": "marketing"
+    },
+    {
+      "name": "Ilaria Bolognesi",
+      "title": "",
+      "seniority": "staff",
+      "department": "marketing"
+    },
+    {
+      "name": "Sofia Alberti",
+      "title": "",
+      "seniority": "staff",
+      "department": "marketing"
+    },
+    {
+      "name": "Ilaria Chiodi",
+      "title": "",
+      "seniority": "staff",
+      "department": "marketing"
+    }
+  ],
+  "signals": [],
+  "notes": "Italian PR and communications agency in Milan. Team page lists names grouped under ddl corporate e innovazione and ddl arts with first-person bios and no job titles; only Martina Pirino has a tag (Ghostwriter). Mara Linda Degiovanni and Irene Longhin say in their bios that they co-founded the agency."
+}

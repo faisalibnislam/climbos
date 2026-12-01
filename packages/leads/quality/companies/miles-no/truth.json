@@ -1,0 +1,28 @@
+{
+  "name": "Miles",
+  "domain": "miles.no",
+  "country": "NO",
+  "size": "201-1000",
+  "builder": "Webflow",
+  "industry": "IT Services and IT Consulting",
+  "industryAlso": [
+    "Business Consulting and Services",
+    "Software Development"
+  ],
+  "people": [],
+  "signals": [
+    {
+      "text": "Miles er nå sertifisert i Claude Partner Network",
+      "kind": "partnership"
+    },
+    {
+      "text": "JavaZone 2026",
+      "kind": "other"
+    },
+    {
+      "text": "Dimensjonsmodellering, semantiske lag eller ontologi: Hvor skal semantikken defineres når KI bruker dataene?",
+      "kind": "other"
+    }
+  ],
+  "notes": "Webflow consultancy site in Norwegian; about page and news list name no staff at all, so people is empty."
+}

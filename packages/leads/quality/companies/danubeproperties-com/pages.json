@@ -1,0 +1,30 @@
+[
+  {
+    "url": "https://danubeproperties.com/",
+    "finalUrl": "https://danubeproperties.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://danubeproperties.com/about-us/leadership-team/",
+    "finalUrl": "https://danubeproperties.com/about-us/leadership-team/",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://danubeproperties.com/about-us/management-team/",
+    "finalUrl": "https://danubeproperties.com/about-us/management-team/",
+    "file": "03-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://danubeproperties.com/news",
+    "finalUrl": "https://danubeproperties.com/news/",
+    "file": "04-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

@@ -1,0 +1,30 @@
+[
+  {
+    "url": "https://beresfordlaw.com",
+    "finalUrl": "https://beresfordlaw.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://beresfordlaw.com/about-beresford-booth/",
+    "finalUrl": "https://beresfordlaw.com/about-beresford-booth/",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://beresfordlaw.com/beresford-booth-staff/",
+    "finalUrl": "https://beresfordlaw.com/beresford-booth-staff/",
+    "file": "03-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://beresfordlaw.com/beresford-booth-attorneys-lawyers/",
+    "finalUrl": "https://beresfordlaw.com/beresford-booth-attorneys-lawyers/",
+    "file": "04-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  }
+]

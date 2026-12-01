@@ -1,0 +1,30 @@
+[
+  {
+    "url": "https://www.mybeevet.com",
+    "finalUrl": "https://www.mybeevet.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.mybeevet.com/about-us/",
+    "finalUrl": "https://www.mybeevet.com/about-us/",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://www.mybeevet.com/staff/veterinarians.html",
+    "finalUrl": "https://www.mybeevet.com/staff/veterinarians.html",
+    "file": "03-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://www.mybeevet.com/staff/ourstaff.html",
+    "finalUrl": "https://www.mybeevet.com/staff/ourstaff.html",
+    "file": "04-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  }
+]

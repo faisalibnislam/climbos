@@ -1,0 +1,14 @@
+{
+  "name": "Tenuta San Giovanni",
+  "domain": "tenutasangiovanni.it",
+  "country": "IT",
+  "size": "1-10",
+  "builder": "WordPress + Elementor",
+  "industry": "Hospitality",
+  "industryAlso": [
+    "Farming"
+  ],
+  "people": [],
+  "signals": [],
+  "notes": "Italian farm stay in Puglia; single home page with room descriptions, no people named."
+}

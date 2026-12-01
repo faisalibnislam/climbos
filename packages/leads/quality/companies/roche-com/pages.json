@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.roche.com/",
+    "finalUrl": "https://www.roche.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.roche.com/about/leadership",
+    "finalUrl": "https://www.roche.com/about/leadership",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://www.roche.com/media",
+    "finalUrl": "https://www.roche.com/media",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

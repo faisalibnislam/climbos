@@ -1,0 +1,197 @@
+{
+  "name": "HAVE Kommunikation",
+  "domain": "have.dk",
+  "country": "DK",
+  "size": "11-50",
+  "builder": "WordPress + WPBakery (Salient)",
+  "industry": "Public Relations and Communications Services",
+  "industryAlso": [
+    "Marketing Services",
+    "Events Services"
+  ],
+  "people": [
+    {
+      "name": "Alberte Gerrild",
+      "title": "Projektassistent",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "Anna Maria Morsèl Carlsen",
+      "title": "Senior Marketing & Content Rådgiver / På barsel",
+      "seniority": "senior",
+      "department": "marketing"
+    },
+    {
+      "name": "Birger Grønholdt",
+      "title": "Projektkoordinator + PA f. Christian Have",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Cecilie Emilie Chickering",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Christian Have",
+      "title": "Stifter og strategisk direktør",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Emilie Selin",
+      "title": "Chefrådgiver og medlem af ledelsen",
+      "seniority": "head",
+      "department": "executive"
+    },
+    {
+      "name": "Helene Obel",
+      "title": "Seniorrådgiver",
+      "seniority": "senior",
+      "department": "other"
+    },
+    {
+      "name": "Henrik Hansen",
+      "title": "Økonomichef | CFO",
+      "seniority": "c_suite",
+      "department": "finance"
+    },
+    {
+      "name": "Jacob Bogh",
+      "title": "Ekstern kreativ- og AI-konsulent",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Josefine Frank Alsted",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Julie Olsen",
+      "title": "Senior Marketing & Content rådgiver (På barsel)",
+      "seniority": "senior",
+      "department": "marketing"
+    },
+    {
+      "name": "Karoline Maltha Jannerup",
+      "title": "Rådgiver",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Louise Søgaard",
+      "title": "Projektkoordinator",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Lucia Wiewiura",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Malu Bech",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Michael Feder",
+      "title": "Adm. direktør | CEO",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Mie-Lisa Bellinger",
+      "title": "Senior Marketing & Content Rådgiver",
+      "seniority": "senior",
+      "department": "marketing"
+    },
+    {
+      "name": "Mike Tylak",
+      "title": "Art Director",
+      "seniority": "senior",
+      "department": "design"
+    },
+    {
+      "name": "Ole Winther",
+      "title": "Public Affairs direktør og medlem af ledelsen",
+      "seniority": "director",
+      "department": "executive"
+    },
+    {
+      "name": "Pauline Solberg",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Peter Pishai Storgaard",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Picasa Emily Askjær Grand",
+      "title": "Rådgiver og projektleder",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Regitze Porsborg Andersen",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Renee Have",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Rikke Hesselholt",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Sara Agami",
+      "title": "Digital marketingkoordinator",
+      "seniority": "staff",
+      "department": "marketing"
+    },
+    {
+      "name": "Sofie Ugilt",
+      "title": "Rådgiver + PA f. Michael Feder",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Stine Albrechtsen",
+      "title": "Chefrådgiver og medlem af ledelsen + Head of Aarhus",
+      "seniority": "head",
+      "department": "executive"
+    }
+  ],
+  "signals": [
+    {
+      "text": "Vi samler ARTBEAT Konferencen og ARTBEAT Prisen samme dag i 2027",
+      "kind": "other"
+    },
+    {
+      "text": "Danmarks Underholdningsorkester og Høje-Taastrup Kommune gør banebrydende partnerskab permanent",
+      "kind": "partnership"
+    },
+    {
+      "text": "Zentropas stjernebesatte danske film Dobbeltfejl er blevet et stort hit i biograferne og har rundet 300.000 solgte billetter",
+      "kind": "other"
+    }
+  ],
+  "notes": "On the medarbejdere page each person's title is a heading placed before the name, and about a third of people have no title heading. Quoted customers on the home page are left out."
+}

@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.criticaltechworks.com/",
+    "finalUrl": "https://www.criticaltechworks.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.criticaltechworks.com/about/",
+    "finalUrl": "https://www.criticaltechworks.com/about/",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://www.criticaltechworks.com/news/",
+    "finalUrl": "https://www.criticaltechworks.com/news/",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

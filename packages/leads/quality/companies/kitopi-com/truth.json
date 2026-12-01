@@ -1,0 +1,19 @@
+{
+  "name": "Kitopi", "domain": "kitopi.com", "country": "AE", "size": "1001-5000",
+  "builder": "Wix",
+  "industry": "Restaurants",
+  "industryAlso": ["Technology, Information and Internet", "Food and Beverage Manufacturing"],
+  "people": [
+    { "name": "Mohamad Ballout", "title": "Chief Executive Officer; Co-founder", "seniority": "founder", "department": "executive" },
+    { "name": "Bader Ataya", "title": "Chief Growth Officer", "seniority": "c_suite", "department": "sales" },
+    { "name": "Jihad Bou Nasr", "title": "Chief People, Strategy & Transformation Officer", "seniority": "c_suite", "department": "human_resources" },
+    { "name": "Saman Darkan", "title": "Chief Product & Technology Officer", "seniority": "c_suite", "department": "product" },
+    { "name": "Mahmoud Awad", "title": "Chief Legal Officer", "seniority": "c_suite", "department": "legal" },
+    { "name": "Badih Hachem", "title": "Chief Consumer Officer", "seniority": "c_suite", "department": "marketing" },
+    { "name": "Sami Bejjani", "title": "Chief Financial Officer", "seniority": "c_suite", "department": "finance" },
+    { "name": "Mohamad Sami Ballout", "title": "Chief Operating Officer", "seniority": "c_suite", "department": "operations" },
+    { "name": "Imad El Fay", "title": "Chief Commercial Officer", "seniority": "c_suite", "department": "sales" }
+  ],
+  "signals": [],
+  "notes": "Wix site: leadership page is a plain list of name and title lines (some titles wrap over two lines). No news listing saved."
+}

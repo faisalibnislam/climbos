@@ -1,0 +1,39 @@
+{
+  "name": "Stelfox",
+  "domain": "stelfox.com",
+  "country": "IE",
+  "size": "51-200",
+  "builder": "HubSpot CMS",
+  "industry": "Staffing and Recruiting",
+  "industryAlso": [
+    "IT Services and IT Consulting"
+  ],
+  "people": [
+    {
+      "name": "Barry Whelan",
+      "title": "Chief Executive Officer",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Jennifer Dillon",
+      "title": "Managing Director",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Eugene Gibbons",
+      "title": "Technical Advisory Director",
+      "seniority": "director",
+      "department": "operations"
+    },
+    {
+      "name": "Suzanne Brophy",
+      "title": "Associate Director",
+      "seniority": "director",
+      "department": "operations"
+    }
+  ],
+  "signals": [],
+  "notes": "Irish tech recruiter. Meet The Senior Team shows four names with titles and no photos in text."
+}

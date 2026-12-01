@@ -1,0 +1,141 @@
+{
+ "name": "Spark Capital",
+ "domain": "sparkcapital.com",
+ "country": "US",
+ "size": "11-50",
+ "builder": "Webflow",
+ "industry": "Venture Capital and Private Equity Principals",
+ "industryAlso": [
+  "Investment Management"
+ ],
+ "people": [
+  {
+   "name": "Mikowai Ashwill",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  },
+  {
+   "name": "Theo Bleier",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  },
+  {
+   "name": "Alex Finkelstein",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  },
+  {
+   "name": "Fraser Kelton",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  },
+  {
+   "name": "Santo Politi",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  },
+  {
+   "name": "Natalie Vais",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  },
+  {
+   "name": "Coen Armstrong",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  },
+  {
+   "name": "Sahit Dendekuri",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  },
+  {
+   "name": "Clay Fisher",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  },
+  {
+   "name": "Jeremy Philips",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  },
+  {
+   "name": "Yasmin Razavi",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  },
+  {
+   "name": "Will Reed",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  },
+  {
+   "name": "Virat Talwar",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  },
+  {
+   "name": "Diana Berisha",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  },
+  {
+   "name": "Hannah Chowdhury",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  },
+  {
+   "name": "Jeff Doran",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  },
+  {
+   "name": "Sarah Kimball",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  },
+  {
+   "name": "Alexa Lyons",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  },
+  {
+   "name": "Bijan Sabet",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  },
+  {
+   "name": "Paul Conway",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  },
+  {
+   "name": "Todd Dagres",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  }
+ ],
+ "signals": [],
+ "notes": "Webflow team page shows only a name per card (filter tabs Early, Growth, Operations are not titles); no titles anywhere on the saved pages."
+}

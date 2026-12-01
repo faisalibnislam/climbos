@@ -1,0 +1,76 @@
+{
+  "name": "Talkdesk",
+  "domain": "talkdesk.com",
+  "country": "US",
+  "size": "1001-5000",
+  "builder": "Next.js",
+  "industry": "Software Development",
+  "industryAlso": [
+    "Telecommunications",
+    "Artificial Intelligence"
+  ],
+  "people": [
+    {
+      "name": "Tiago Paiva",
+      "title": "Chief Executive Officer and Founder",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Munil Shah",
+      "title": "Chief Technology and Product Officer",
+      "seniority": "c_suite",
+      "department": "product"
+    },
+    {
+      "name": "Albert Caravelli",
+      "title": "Chief Revenue Officer",
+      "seniority": "c_suite",
+      "department": "sales"
+    },
+    {
+      "name": "Neville Letzerich",
+      "title": "Chief Marketing Officer",
+      "seniority": "c_suite",
+      "department": "marketing"
+    },
+    {
+      "name": "David Middler",
+      "title": "Chief Legal Officer",
+      "seniority": "c_suite",
+      "department": "legal"
+    },
+    {
+      "name": "Shauna Geraghty",
+      "title": "Head of Global People and Talent",
+      "seniority": "head",
+      "department": "human_resources"
+    },
+    {
+      "name": "Brian Rose",
+      "title": "Board Member",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Josh Stein",
+      "title": "Board Member",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Brian Weiner",
+      "title": "Board Member",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Marc Weiner",
+      "title": "Board Member",
+      "seniority": "c_suite",
+      "department": "executive"
+    }
+  ],
+  "signals": [],
+  "notes": "Leadership page with card per executive plus a Board of Directors section. Tiago Paiva appears in both and is listed once with the executive title. Portuguese-founded company, US headquartered."
+}

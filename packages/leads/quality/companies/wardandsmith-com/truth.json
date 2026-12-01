@@ -1,0 +1,1174 @@
+{
+ "name": "Ward and Smith",
+ "domain": "wardandsmith.com",
+ "country": "US",
+ "size": "201-1000",
+ "builder": "WordPress",
+ "industry": "Law Practice",
+ "industryAlso": [
+  "Legal Services"
+ ],
+ "people": [
+  {
+   "name": "Mary Charles Amerson",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "B.T. Atkinson",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "William K. Atkinson",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Joanne H. Badr",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Mary Catherine Baker",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Adam M. Beaudoin",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Daniel W. J. Becker",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Jennifer V. Boyer",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "J. Drake Brinkley",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Payton Collier Bullard",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Virginia S. Carter",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Mary V. Cavanagh",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Isabelle M. Chammas",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Whitney Campbell Christensen",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "J. Albert Clyburn",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Clint H. Cogburn",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Lauren B. Collins",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Hunter D. Cornelius",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Phillip H. Cowan",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Edward J. “Trip” Coyne, III",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Christina D. Cress",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Richard J. Crow",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Gavin G. Dacier",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Hannah M. Daigle",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Alexander C. Dale",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Eldridge D. Dodson",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Jameson A.E. Doub",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Angela P. Doughty",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Hannah M. Dunaway",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "William S. Durr",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Chris S. Edwards",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "A. Charles Ellis",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Lynwood P. Evans",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "E. Bradley Evans",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Paul A. Fanning",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Lilian L. Faulconer",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Alexandra E. Ferri",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "J. Michael Fields",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Amy G. Fitzhugh",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Sean M. Foerster",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Samuel B. Franck",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Michelle Gonzalez",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "S. McKinley Gray, III",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "David P. Heeren",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Justin T. Hill",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "M. Brad Hill",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Lee C. Hodge",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Merrill G. Jones, II",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Matthew A. Jones",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Melody J. King",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Joseph Thomas Knott, III",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Zachary F. Lamb",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "William R. Lathan, Jr.",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Peter H. Ledford",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Norman J. Leonard",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Justin M. Lewis",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Olivia G. Lewis",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "X. Lightfoot",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Avery J. Locklear",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Steven B. Long",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Stefan A. Maletic",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "William E. Martin",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Lance P. Martin",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "John M. Martin",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Emily G. Massey",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Mike McIntyre",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Stephanie B. Moore",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Hunter Morris",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Evan M. Musselwhite",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "James W. Norment",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Will Oden",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Grant B. Osborne",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Hugh R. Overholt",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Michael J. Parrish",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Jeannette A. Parrott",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Clifford P. Parson",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Gavin B. Parsons",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Peyton M. Paschke",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Gregory T. Peacock",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "John D. Perry",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Marley H. Peterson",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "John “Jack” F. Presson",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "E. Knox Proctor V",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Jake D. Pugh",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "W. Taylor Pulliam",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Lauren Taylor Arnette Quinn",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Kelly M. Reid",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Eric J. Remington",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Erica B. E. Rogers",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Tyler J. Russell",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Joseph A. Schouten",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Sarah G. Shapiro",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Terri W. Sharp",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Pierce A. Shipway",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Ryan K. Simmons",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Mayukh Sircar",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "John R. Sloan",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "J. Troy Smith, Jr.",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Jordan M. Spanner",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "H. L. Stephenson, III",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Jeffery I. Stoddard",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Jason T. Strickland",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Aulie H. Strickland",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Sarah Wallace Strickland",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Emily B. Sullivan",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Ryal W. Tayloe",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Matthew W. Thompson",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Genesis E. Torres",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Allen N. Trask, III",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Peter B. von Stein",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Madison B. Waller",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Amy P. Wang",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "David L. Ward, Jr.",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Anna A. Washa",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Michael H. Weaver",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Hayley R. Wells",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Mark S. Wigley",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Devon D. Williams",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Madeline Lipe Williams",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Colin D. Williams",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Jeremy M. Wilson",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Cameron C. Winfrey",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Thomas C. Wolff",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Amy H. Wooten",
+   "title": "Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Kimberly W. Allen",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Amy L. Anderson",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Janet E. Armstrong",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Sheila E. Austin",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Joanne L. Ayscue",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Amber S. Bennett",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Phillip E. Brown",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Melissa A. Cirillo",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Donna L. Corpening",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Stephanie C. Crosby",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "A. Brittany Dail",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Daniel H. Davis",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Bahia Davis",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Meghan H. Doll",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Dorothy Doyle",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Susan B. Ezell",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Nora Fazliu",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Deanna M. Gouty",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Elisa N. Haire",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Steven B. Harvey",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Angela Henries",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Courtney Holliday",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Sabre J. Jessup",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Rebecca A. Jones",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Deborah A. Kuiper",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "M. Elizabeth Lee",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Lia Maslyk",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Kateland D. Miller",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Joseph D. Nichols",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Charlotte Proctor",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Madison C. Putprush",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Corbin J. Reed",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Kerri S. Riso",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Jennifer Roeder",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Katie R. Smart",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Sarah B. Smith",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Brenda L. Spang",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Kati S. Stein",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Ellie Streeter",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Ashley H. Thomason",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Susan Tripp",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Lisa S. Turan",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Maria E. Vilis",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Cathy D. Walker",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Kimberly T. Walton",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Chris N. Wear",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Carol T. Weyerhaeuser",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Cody L. Worrells",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Chrystal D. Bradshaw",
+   "title": "Administrative Services Manager",
+   "seniority": "manager",
+   "department": "operations"
+  },
+  {
+   "name": "Jonathan G. Brooks",
+   "title": "Senior Government Relations Advisor",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Stacey N. Clark",
+   "title": "Human Resources Coordinator",
+   "seniority": "entry",
+   "department": "human_resources"
+  },
+  {
+   "name": "Charles Collins",
+   "title": "Director of Information Technology",
+   "seniority": "director",
+   "department": "information_technology"
+  },
+  {
+   "name": "Hayley Upton Cook",
+   "title": "Marketing Coordinator for Events and Proposals",
+   "seniority": "entry",
+   "department": "marketing"
+  },
+  {
+   "name": "Jessica Denoyer",
+   "title": "Director of Human Resources",
+   "seniority": "director",
+   "department": "human_resources"
+  },
+  {
+   "name": "Michael R. Epperson",
+   "title": "Executive Director and Chief Operating Officer",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Chloe P. Eye",
+   "title": "Attorney Recruiting and Development Coordinator",
+   "seniority": "entry",
+   "department": "human_resources"
+  },
+  {
+   "name": "Bobby O. Hanig",
+   "title": "Senior Government Relations Advisor",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Laura V. Hudson",
+   "title": "Chief Marketing Officer",
+   "seniority": "c_suite",
+   "department": "marketing"
+  },
+  {
+   "name": "Courtnee A. McGrath",
+   "title": "Marketing Proposal and Business Development Specialist",
+   "seniority": "staff",
+   "department": "marketing"
+  },
+  {
+   "name": "Sara Oglesby",
+   "title": "Marketing Technology Manager",
+   "seniority": "manager",
+   "department": "marketing"
+  },
+  {
+   "name": "Bryan J. Preston",
+   "title": "Conflicts Supervisor",
+   "seniority": "manager",
+   "department": "legal"
+  },
+  {
+   "name": "Eileen A. Schnur",
+   "title": "Library and Research Services Manager",
+   "seniority": "manager",
+   "department": "legal"
+  },
+  {
+   "name": "Melissa Forshey Schwind",
+   "title": "Director of Attorney Talent",
+   "seniority": "director",
+   "department": "human_resources"
+  },
+  {
+   "name": "Vicki L. Spillane",
+   "title": "Certified E-Discovery and Litigation Support Manager",
+   "seniority": "manager",
+   "department": "legal"
+  },
+  {
+   "name": "Jennifer K. Sutton",
+   "title": "Director of Finance",
+   "seniority": "director",
+   "department": "finance"
+  },
+  {
+   "name": "Cortney E. Vamvakias",
+   "title": "Technical Training and Support Specialist",
+   "seniority": "staff",
+   "department": "information_technology"
+  },
+  {
+   "name": "Leslie M. Young",
+   "title": "Government Relations Coordinator",
+   "seniority": "entry",
+   "department": "legal"
+  }
+ ],
+ "signals": [
+  {
+   "text": "Jury Awards and the Limits of Bankruptcy Sanctuary",
+   "kind": "other"
+  },
+  {
+   "text": "The Huawei Verdict: What a Landmark Trade Secret Conviction Means for Your Business",
+   "kind": "other"
+  },
+  {
+   "text": "Borrowed Confidence: The Quiet Cost of Letting AI Speak for You",
+   "kind": "other"
+  }
+ ],
+ "notes": "Our Team page lists attorneys, paralegals and staff alphabetically with city and phone; attorneys and paralegals have no title on the card, so the singular of the section heading is used. Staff cards show a title."
+}

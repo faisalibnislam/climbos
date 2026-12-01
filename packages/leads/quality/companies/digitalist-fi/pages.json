@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.digitalist.fi/",
+    "finalUrl": "https://www.digitalist.fi/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.digitalist.fi/about-us",
+    "finalUrl": "https://www.digitalist.fi/about-us",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://www.digitalist.fi/fi/blog",
+    "finalUrl": "https://www.digitalist.fi/fi/blog",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

@@ -1,0 +1,94 @@
+{
+ "name": "L.E.K. Consulting",
+ "domain": "lek.com",
+ "country": "US",
+ "size": "1001-5000",
+ "builder": "Drupal",
+ "industry": "Business Consulting and Services",
+ "industryAlso": [
+  "Market Research"
+ ],
+ "people": [
+  {
+   "name": "Clay Heskett",
+   "title": "Global Managing Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "François Mallette",
+   "title": "Board Chair & Managing Director",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Ben Faircloth",
+   "title": "Europe Region Head",
+   "seniority": "head",
+   "department": "executive"
+  },
+  {
+   "name": "Stephen Sunderland",
+   "title": "APAC Region Head",
+   "seniority": "head",
+   "department": "executive"
+  },
+  {
+   "name": "Manny Picciola",
+   "title": "Americas Region Head",
+   "seniority": "head",
+   "department": "executive"
+  },
+  {
+   "name": "Maria Palm",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Robert Haslehurst",
+   "title": "Managing Director",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "George Woods",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Simon Horan",
+   "title": "Managing Director",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "John Goddard",
+   "title": "Senior Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Matthew Gordon",
+   "title": "Chief Financial Officer",
+   "seniority": "c_suite",
+   "department": "finance"
+  }
+ ],
+ "signals": [
+  {
+   "text": "Outdoor’s Next Chapter: How Brands Can Grow Without Losing Their Edge",
+   "kind": "other"
+  },
+  {
+   "text": "Where Is PE Finding Value in Fintech?",
+   "kind": "other"
+  },
+  {
+   "text": "Don’t Lose Your Appetite: Putting the GLP-1 Impact in Perspective",
+   "kind": "other"
+  }
+ ],
+ "notes": "Leadership cards on the Who we are page: name, then title with a trailing comma, then city on separate lines."
+}

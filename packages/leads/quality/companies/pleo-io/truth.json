@@ -1,0 +1,40 @@
+{
+  "name": "Pleo",
+  "domain": "pleo.io",
+  "country": "DK",
+  "size": "201-1000",
+  "builder": "Astro",
+  "industry": "Software Development",
+  "industryAlso": [
+    "Accounting and Tax Software"
+  ],
+  "people": [
+    {
+      "name": "Jeppe Rindom",
+      "title": "co-founder",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Niccolo Perra",
+      "title": "co-founder",
+      "seniority": "founder",
+      "department": "executive"
+    }
+  ],
+  "signals": [
+    {
+      "text": "Pleo launches agentic AI suite for finance teams",
+      "kind": "launch"
+    },
+    {
+      "text": "iplicit and Pleo partner to enhance expense management for UK&I mid-market",
+      "kind": "partnership"
+    },
+    {
+      "text": "Pleo celebrates 10 years with 37% revenue surge and major SaaS growth",
+      "kind": "other"
+    }
+  ],
+  "notes": "Founders are named in one line of the about page (\"Jeppe Rindom & Niccolo Perra, co-founders\"). The meet-the-team section is only a photo."
+}

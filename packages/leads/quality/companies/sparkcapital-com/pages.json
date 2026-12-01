@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://www.sparkcapital.com/",
+    "finalUrl": "https://www.sparkcapital.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.sparkcapital.com/team",
+    "finalUrl": "https://www.sparkcapital.com/team",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  }
+]

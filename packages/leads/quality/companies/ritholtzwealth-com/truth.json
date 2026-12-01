@@ -1,0 +1,147 @@
+{
+ "name": "Ritholtz Wealth Management",
+ "domain": "ritholtzwealth.com",
+ "country": "US",
+ "size": "51-200",
+ "builder": "WordPress",
+ "industry": "Investment Management",
+ "industryAlso": [
+  "Financial Services"
+ ],
+ "people": [
+  {
+   "name": "Josh Brown",
+   "title": "CEO",
+   "seniority": "founder",
+   "department": "executive"
+  },
+  {
+   "name": "Barry Ritholtz",
+   "title": "Chairman & Chief Investment Officer",
+   "seniority": "founder",
+   "department": "executive"
+  },
+  {
+   "name": "Kris Venne",
+   "title": "Managing Partner",
+   "seniority": "founder",
+   "department": "executive"
+  },
+  {
+   "name": "Michael Batnick",
+   "title": "Managing Partner",
+   "seniority": "founder",
+   "department": "executive"
+  },
+  {
+   "name": "Bill Artzerounian",
+   "title": "Director of Tax Services",
+   "seniority": "director",
+   "department": "finance"
+  },
+  {
+   "name": "Anna Chaiken",
+   "title": "COO",
+   "seniority": "c_suite",
+   "department": "operations"
+  },
+  {
+   "name": "Colleen Parker",
+   "title": "Director of Client Service",
+   "seniority": "director",
+   "department": "customer_success"
+  },
+  {
+   "name": "William Sweet",
+   "title": "Chief Financial Officer",
+   "seniority": "c_suite",
+   "department": "finance"
+  },
+  {
+   "name": "Brian Rosen",
+   "title": "Sr. Advisor",
+   "seniority": "senior",
+   "department": "finance"
+  },
+  {
+   "name": "Jay Tini",
+   "title": "President",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Nick Maggiulli",
+   "title": "Chief Data Officer",
+   "seniority": "c_suite",
+   "department": "information_technology"
+  },
+  {
+   "name": "Patricia Hatzfeld",
+   "title": "Chief Compliance Officer",
+   "seniority": "c_suite",
+   "department": "legal"
+  },
+  {
+   "name": "Blair duQuesnay",
+   "title": "Lead Advisor – The Preserve",
+   "seniority": "senior",
+   "department": "finance"
+  },
+  {
+   "name": "Taylor Hollis",
+   "title": "Director of Family Office Services",
+   "seniority": "director",
+   "department": "finance"
+  },
+  {
+   "name": "Jonathan Novy",
+   "title": "Sr. Advisor",
+   "seniority": "senior",
+   "department": "finance"
+  },
+  {
+   "name": "Nathan Gilmore",
+   "title": "Estate Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Gary Pulford",
+   "title": "Sr. Advisor",
+   "seniority": "senior",
+   "department": "finance"
+  },
+  {
+   "name": "Dan LaRosa",
+   "title": "Sr. Advisor & Director of Corp. Retirement",
+   "seniority": "director",
+   "department": "finance"
+  },
+  {
+   "name": "Jalen Randolph",
+   "title": "Advisor",
+   "seniority": "staff",
+   "department": "finance"
+  },
+  {
+   "name": "Kyla Candelaria",
+   "title": "Client Service Associate – Corp. Retirement",
+   "seniority": "entry",
+   "department": "customer_success"
+  },
+  {
+   "name": "Ben Carlson",
+   "title": "Director of Institutional Asset Management",
+   "seniority": "director",
+   "department": "finance"
+  },
+  {
+   "name": "Chris Carey",
+   "title": "Advisor",
+   "seniority": "staff",
+   "department": "finance"
+  }
+ ],
+ "signals": [],
+ "notes": "Team page lists founders, a leadership grid and advisors repeated under service sections (same people appear more than once; each counted once). Names carry credentials (CFP, CFA) that are not part of the name."
+}

@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://dub.co/",
+    "finalUrl": "https://dub.co/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://dub.co/about",
+    "finalUrl": "https://dub.co/about",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  }
+]

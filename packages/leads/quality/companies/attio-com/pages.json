@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://attio.com/",
+    "finalUrl": "https://attio.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://attio.com/about",
+    "finalUrl": "https://attio.com/about",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  }
+]

@@ -1,0 +1,33 @@
+{
+  "name": "McWhorter Law Firm",
+  "domain": "mcwhorterlaw.com",
+  "country": "US",
+  "size": "1-10",
+  "builder": "WordPress + Elementor",
+  "industry": "Law Practice",
+  "industryAlso": [
+    "Legal Services"
+  ],
+  "people": [
+    {
+      "name": "Heath McWhorter",
+      "title": "Managing Attorney",
+      "seniority": "founder",
+      "department": "legal"
+    },
+    {
+      "name": "Lindsay McWhorter",
+      "title": "Senior Paralegal",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Valentina Jaramillio",
+      "title": "Intake Specialist",
+      "seniority": "staff",
+      "department": "operations"
+    }
+  ],
+  "signals": [],
+  "notes": "Gilbert, AZ divorce firm. One snapshot is a wp-login redirect (no content). Team page is the same URL saved twice. Heath McWhorter founded the firm per his bio; name spelled Jaramillio as written."
+}

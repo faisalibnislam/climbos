@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://www.kodemaker.no/",
+    "finalUrl": "https://www.kodemaker.no/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.kodemaker.no/folk/",
+    "finalUrl": "https://www.kodemaker.no/folk/",
+    "file": "02-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  }
+]

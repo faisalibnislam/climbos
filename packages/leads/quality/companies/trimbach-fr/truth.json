@@ -1,0 +1,273 @@
+{
+  "name": "Maison Trimbach",
+  "domain": "trimbach.fr",
+  "country": "FR",
+  "size": "51-200",
+  "builder": "Wix",
+  "industry": "Wineries",
+  "industryAlso": [
+    "Food and Beverage Manufacturing"
+  ],
+  "people": [
+    {
+      "name": "Pierre Trimbach",
+      "title": "Vinificateur et directeur technique",
+      "seniority": "director",
+      "department": "operations"
+    },
+    {
+      "name": "Jean Trimbach",
+      "title": "Directeur commercial et export",
+      "seniority": "director",
+      "department": "sales"
+    },
+    {
+      "name": "Anne Trimbach",
+      "title": "",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "Frédérique Trimbach",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Pauline Trimbach",
+      "title": "",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "Julien Trimbach",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Laurent",
+      "title": "Chef de culture",
+      "seniority": "head",
+      "department": "operations"
+    },
+    {
+      "name": "Anne-Catherine",
+      "title": "Maître de chais",
+      "seniority": "head",
+      "department": "operations"
+    },
+    {
+      "name": "Annie",
+      "title": "Assistante de Direction",
+      "seniority": "entry",
+      "department": "executive"
+    },
+    {
+      "name": "Khadija",
+      "title": "Comptabilité",
+      "seniority": "staff",
+      "department": "finance"
+    },
+    {
+      "name": "Cathy",
+      "title": "Commandes export",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "Catherine",
+      "title": "Commandes France",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "Christelle",
+      "title": "Secrétaire",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "Jean-Philippe",
+      "title": "Tractoriste",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Etienne",
+      "title": "Tractoriste",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "David",
+      "title": "Ouvrier cave",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Abdeslam",
+      "title": "Tractoriste",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Ebranit",
+      "title": "Tractoriste",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Lionel",
+      "title": "Ouvrier viticole",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Weronica",
+      "title": "Ouvrière viticole",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Mathis",
+      "title": "Commerce international",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "Titou",
+      "title": "Accueil et dégustation caveau",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "Mazlum",
+      "title": "Ouvrier viticole",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Zilfo",
+      "title": "Ouvrier viticole",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Thibault",
+      "title": "Tractoriste",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Thomas",
+      "title": "Ouvrier viticole",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Marilyne",
+      "title": "Préparatrice de commandes",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "William",
+      "title": "Préparateur de commandes",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Oruc",
+      "title": "Ouvrier viticole",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Steven",
+      "title": "Préparateur de commandes",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Denis",
+      "title": "Responsable expédition",
+      "seniority": "head",
+      "department": "operations"
+    },
+    {
+      "name": "Tuncay",
+      "title": "Ouvrier viticole",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Caroline",
+      "title": "Ouvrière viticole",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Robert",
+      "title": "Ouvrier viticole",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Laurent",
+      "title": "Tractoriste",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Léo",
+      "title": "Tractoriste",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Léonie",
+      "title": "Ouvrière viticole",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Grégory",
+      "title": "Tractoriste",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Cyril",
+      "title": "Tractoriste",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Olivier",
+      "title": "Préparateur de commandes",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Tarik",
+      "title": "Ouvrier viticole",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Allan",
+      "title": "Saisonnier",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "René",
+      "title": "Saisonnier",
+      "seniority": "staff",
+      "department": "operations"
+    }
+  ],
+  "signals": [],
+  "notes": "Wix site. Team page: family members with a generation line and bio, then staff by first name only with a title line after each name. Pierre Trimbach is noted as deceased (January 2026) but still listed. Two staff are both called Laurent."
+}

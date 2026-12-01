@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://barretstown.org/",
+    "finalUrl": "https://barretstown.org/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://barretstown.org/about-us/",
+    "finalUrl": "https://barretstown.org/about-us/",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://barretstown.org/about-us/leadership-team/",
+    "finalUrl": "https://barretstown.org/about-us/leadership-team/",
+    "file": "03-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  }
+]

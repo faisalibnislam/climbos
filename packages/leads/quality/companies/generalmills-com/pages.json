@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.generalmills.com/",
+    "finalUrl": "https://www.generalmills.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.generalmills.com/about-us/leadership",
+    "finalUrl": "https://www.generalmills.com/about/leadership",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://www.generalmills.com/news",
+    "finalUrl": "https://www.generalmills.com/news-and-stories",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

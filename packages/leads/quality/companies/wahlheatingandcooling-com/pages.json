@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://wahlheatingandcooling.com",
+    "finalUrl": "https://wahlheatingandcooling.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://wahlheatingandcooling.com/about-us/",
+    "finalUrl": "https://wahlheatingandcooling.com/about-us/",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://wahlheatingandcooling.com/blog/",
+    "finalUrl": "https://wahlheatingandcooling.com/blog/",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

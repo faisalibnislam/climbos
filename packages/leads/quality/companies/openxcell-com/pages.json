@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.openxcell.com/",
+    "finalUrl": "https://www.openxcell.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.openxcell.com/company/about-us",
+    "finalUrl": "https://www.openxcell.com/company/about-us",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://www.openxcell.com/company/our-team",
+    "finalUrl": "https://www.openxcell.com/company/our-team",
+    "file": "03-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  }
+]

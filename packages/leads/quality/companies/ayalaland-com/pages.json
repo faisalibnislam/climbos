@@ -1,0 +1,30 @@
+[
+  {
+    "url": "https://ayalaland.com/",
+    "finalUrl": "https://ayalaland.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://ayalaland.com/about-us",
+    "finalUrl": "https://ayalaland.com/about-us",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://ayalaland.com/about-us/management-team",
+    "finalUrl": "https://ayalaland.com/about-us/management-team",
+    "file": "03-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://ayalaland.com/about-us/board-of-directors",
+    "finalUrl": "https://ayalaland.com/about-us/board-of-directors",
+    "file": "04-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  }
+]

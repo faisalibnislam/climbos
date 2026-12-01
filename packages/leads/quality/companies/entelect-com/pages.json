@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://entelect.com/",
+    "finalUrl": "https://entelect.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://entelect.com/about-us/our-leadership",
+    "finalUrl": "https://entelect.com/about-us/our-leadership",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  }
+]

@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://tonucci.com/",
+    "finalUrl": "https://tonucci.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://tonucci.com/professionisti-tonucci/",
+    "finalUrl": "https://tonucci.com/professionisti-tonucci/",
+    "file": "02-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  }
+]

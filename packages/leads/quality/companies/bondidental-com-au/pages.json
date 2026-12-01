@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://bondidental.com.au/",
+    "finalUrl": "https://bondidental.com.au/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://bondidental.com.au/about-us/",
+    "finalUrl": "https://bondidental.com.au/about-us/",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://bondidental.com.au/our-team/",
+    "finalUrl": "https://bondidental.com.au/our-team/",
+    "file": "03-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  }
+]

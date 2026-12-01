@@ -1,0 +1,215 @@
+{
+  "name": "bbv Software Services",
+  "domain": "bbv.ch",
+  "country": "CH",
+  "size": "201-1000",
+  "builder": "WordPress + Elementor",
+  "industry": "IT Services and IT Consulting",
+  "industryAlso": [
+    "Software Development",
+    "Business Consulting and Services"
+  ],
+  "people": [
+    {
+      "name": "Adrian Bachofen",
+      "title": "Präsident Verwaltungsrat",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Pascal Sieber",
+      "title": "Mitglied Verwaltungsrat",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Philipp Kronenberg",
+      "title": "CEO",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Alan Ettlin",
+      "title": "COO",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Thomas Fischer",
+      "title": "Head of Business Area",
+      "seniority": "head",
+      "department": "operations"
+    },
+    {
+      "name": "Andreas Gran",
+      "title": "Senior Transformation Consultant",
+      "seniority": "senior",
+      "department": "other"
+    },
+    {
+      "name": "Roland Achermann",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Marco Mengelt",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Martin Egloff",
+      "title": "Sales Manager",
+      "seniority": "manager",
+      "department": "sales"
+    },
+    {
+      "name": "Christof Oberholzer",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Micha Brandenberger",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Peter Arnet",
+      "title": "Bid Manager",
+      "seniority": "manager",
+      "department": "sales"
+    },
+    {
+      "name": "Damian Sidler",
+      "title": "Head of Business Area / Head of Sales",
+      "seniority": "head",
+      "department": "sales"
+    },
+    {
+      "name": "Duong Luu",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Maria Roumelioti",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Marcel Sawrin",
+      "title": "Professional Sales Manager",
+      "seniority": "manager",
+      "department": "sales"
+    },
+    {
+      "name": "Christian Hasel",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Anna Lena Bartels",
+      "title": "Senior Recruiting Specialist",
+      "seniority": "senior",
+      "department": "human_resources"
+    },
+    {
+      "name": "Martin Schneider",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Karin Burri",
+      "title": "Coordinator Academy & Administration",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "Stefan Beeler",
+      "title": "Lead Finance & Controlling",
+      "seniority": "senior",
+      "department": "finance"
+    },
+    {
+      "name": "Samuel Munduki",
+      "title": "Workplace Administrator IT",
+      "seniority": "staff",
+      "department": "information_technology"
+    },
+    {
+      "name": "Claudia Meindl",
+      "title": "Lead Administration",
+      "seniority": "senior",
+      "department": "operations"
+    },
+    {
+      "name": "Borut Giger",
+      "title": "Professional Application Manager",
+      "seniority": "manager",
+      "department": "information_technology"
+    },
+    {
+      "name": "Stephanie Bigler",
+      "title": "Accounting Specialist",
+      "seniority": "staff",
+      "department": "finance"
+    },
+    {
+      "name": "Alexander Wicki",
+      "title": "Lead Marketing & Communications",
+      "seniority": "senior",
+      "department": "marketing"
+    },
+    {
+      "name": "Yvonne Ziegler",
+      "title": "Coordinator Events & Administration",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "Helena Felder",
+      "title": "Senior Specialist HR Services",
+      "seniority": "senior",
+      "department": "human_resources"
+    },
+    {
+      "name": "Roman Arnold",
+      "title": "Lead IT",
+      "seniority": "senior",
+      "department": "information_technology"
+    },
+    {
+      "name": "Fabia de Pinto",
+      "title": "Specialist HR Services",
+      "seniority": "staff",
+      "department": "human_resources"
+    },
+    {
+      "name": "Rafael Wicki",
+      "title": "Professional System Administrator",
+      "seniority": "staff",
+      "department": "information_technology"
+    }
+  ],
+  "signals": [
+    {
+      "text": "Swiss AI Impact Session in Zug",
+      "kind": "other"
+    },
+    {
+      "text": "Sind Sie bereit für den CRA?",
+      "kind": "other"
+    },
+    {
+      "text": "bbv VRP und AI Hub in der NZZ",
+      "kind": "other"
+    }
+  ],
+  "notes": "Elementor site; team page puts each name in a heading with the title in the next line, grouped under business-area headings. A unit label (bbv Vietnam, bbv Griechenland) sits where a title would be and is not a title; the team page is English-only content on a German site."
+}

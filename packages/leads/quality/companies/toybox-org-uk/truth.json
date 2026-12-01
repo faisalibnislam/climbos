@@ -1,0 +1,100 @@
+{
+  "name": "Toybox",
+  "domain": "toybox.org.uk",
+  "country": "GB",
+  "size": "51-200",
+  "builder": "Statamic",
+  "industry": "Non-profit Organizations",
+  "industryAlso": [
+    "International Affairs"
+  ],
+  "people": [
+    {
+      "name": "Lynne Morris",
+      "title": "CEO",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Graeme Everist",
+      "title": "Director of Finance & Resources",
+      "seniority": "director",
+      "department": "finance"
+    },
+    {
+      "name": "Naomi Hall Opiyo",
+      "title": "Director of Impact and Programmes",
+      "seniority": "director",
+      "department": "operations"
+    },
+    {
+      "name": "Naomi Lewis",
+      "title": "Director of Marketing & Fundraising",
+      "seniority": "director",
+      "department": "marketing"
+    },
+    {
+      "name": "Bill Rockett",
+      "title": "Chair of the Finance and Audit Committee",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Carina McLeod",
+      "title": "Vice Chair",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "David Westwood",
+      "title": "Chair",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Jamie Sambruck",
+      "title": "Trustee",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Kudzi Chinya",
+      "title": "Trustee",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Vikki Brophy",
+      "title": "Trustee",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Myles Harrison",
+      "title": "Trustee",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Louise Wilkins",
+      "title": "Trustee",
+      "seniority": "c_suite",
+      "department": "executive"
+    }
+  ],
+  "signals": [
+    {
+      "text": "Fair trade, fairer futures: Our partnership with Llamarama",
+      "kind": "partnership"
+    },
+    {
+      "text": "It's back to school season, but millions of children still can't access education",
+      "kind": "other"
+    },
+    {
+      "text": "Sophie's Street Feast 2026 FAQs",
+      "kind": "other"
+    }
+  ],
+  "notes": "Street-children charity. Leadership page: name in h2 with title below and long bios; trustees page lists name and committee role (some none). The \"Lynne Morris, OBE\" heading carries a post-nominal."
+}

@@ -1,0 +1,465 @@
+{
+  "name": "LexCase",
+  "domain": "lexcase.com",
+  "country": "FR",
+  "size": "51-200",
+  "builder": "WordPress",
+  "industry": "Law Practice",
+  "industryAlso": [
+    "Legal Services"
+  ],
+  "people": [
+    {
+      "name": "Guillaume ANFFREY",
+      "title": "Associé",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Raphaël APELBAUM",
+      "title": "Associé",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Diane BANDON-TOURRET",
+      "title": "Associé",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Alain de BELENET",
+      "title": "Associé",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Christophe BLUM",
+      "title": "Associé",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Maxime BÜSCH",
+      "title": "Associé",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Amaury de CARLAN",
+      "title": "Associé",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Marina CHASSANY",
+      "title": "Associé",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Céline DELFOUR",
+      "title": "Associé",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Florence DRAPIER FAURE",
+      "title": "Associé",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Philippe DROUILLOT",
+      "title": "Associé",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Delphine LOYER",
+      "title": "Associé",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Guillaume PIERSON",
+      "title": "Associé",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Aurélie POULIGUEN",
+      "title": "Associé",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Valentin RENOUX",
+      "title": "Associé",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Alexandre RIQUIER",
+      "title": "Associé",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Sébastien SEMOUN",
+      "title": "Associé",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Alice ANGELOT",
+      "title": "Of-Counsel",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Pénélope BOUCHARD",
+      "title": "Of-Counsel",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Guillaume BUFFLER",
+      "title": "Of-Counsel",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Clémentine CALVET",
+      "title": "Of-Counsel",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Laura DEMONTES",
+      "title": "Of-Counsel",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Florent GADRAT",
+      "title": "Of-Counsel",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "David LACHASSAGNE",
+      "title": "Of-Counsel",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Charlotte LEPY POINTURIER",
+      "title": "Of-Counsel",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Alexandre LO-CASTO PORTE",
+      "title": "Of-Counsel",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Karine RIERA-THIEBAULT",
+      "title": "Of-Counsel",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Fanny VANDECASTEELE",
+      "title": "Of-Counsel",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Sincia ABADIE",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Mathilde ALLIBERT",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Cécile ARNAUD",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Marie ASTI",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Timothée BAUD",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Bettina BASTIEN",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Camille BIGAN",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Clarisse BISOT",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Simon BORDAS",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Ingrid BOURGOIN-VERDIER",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Solenn BRUN",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Marine CERQUEIRA",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Ludovic CHEZE",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Gaspard CUVILLIERS",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Agathe CLARAC",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "François COMPTE",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Anaïs CONTAT",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Jessica DA SILVA RAMALHO",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Clémence DUBOUIS",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Monique DZIESMIAZKIEWIEZ-MONTES",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Olivia EL-BOUSTANY",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Léa GÉVAUDAN",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Anaïs GEHIN",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Katia LALLAM",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Juliette LEFRESNE",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Clara LE SAUX",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Claire MARTIN",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Christelle NICOLAS",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Ferhat OULBANI",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Alexandre PANZANI",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Bérengère RIFFAUD-DECLERCQ",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Agathe ROUY",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Ryan TASSI",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Bastien VALENTIN",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Marie VIALA",
+      "title": "Collaborateur",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Bernard de Froment",
+      "title": "Partenaire",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Marie BEAUDOUIN",
+      "title": "Gestionnaire comptable et contrôle de gestion",
+      "seniority": "staff",
+      "department": "finance"
+    },
+    {
+      "name": "Jonathan CHARLES",
+      "title": "Assistant judiciaire",
+      "seniority": "entry",
+      "department": "legal"
+    },
+    {
+      "name": "Sabrina CZUBEK",
+      "title": "Assistante administrative",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "Virginie FLAVENOT",
+      "title": "Secrétaire Général",
+      "seniority": "director",
+      "department": "operations"
+    },
+    {
+      "name": "Gwendoline GIRARDOT",
+      "title": "Assistante administrative",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "Margaux MONNET-VALLON",
+      "title": "Chargée de Communication et Marketing",
+      "seniority": "staff",
+      "department": "marketing"
+    },
+    {
+      "name": "Ketheleen NAY",
+      "title": "Assistante judiciaire",
+      "seniority": "entry",
+      "department": "legal"
+    },
+    {
+      "name": "Angélique PACHECO",
+      "title": "Assistante judiciaire",
+      "seniority": "entry",
+      "department": "legal"
+    },
+    {
+      "name": "Marie-Laure PONCET",
+      "title": "Assistante judiciaire",
+      "seniority": "entry",
+      "department": "legal"
+    },
+    {
+      "name": "Lise SERENA",
+      "title": "Assistante administrative",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "Romane TOPINARD",
+      "title": "Gestionnaire Ressources Humaines",
+      "seniority": "staff",
+      "department": "human_resources"
+    }
+  ],
+  "signals": [],
+  "notes": "Team page groups names under count headings (17 Associés, 11 Of-Counsel, 35 Collaborateurs, 1 Partenaire, 11 Back Office). Surnames in capitals. Only Back Office entries carry their own job title; others use the group heading singular."
+}

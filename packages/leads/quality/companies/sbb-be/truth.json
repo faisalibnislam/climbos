@@ -1,0 +1,77 @@
+{
+  "name": "SBB Accountants & Adviseurs",
+  "domain": "sbb.be",
+  "country": "BE",
+  "size": "1001-5000",
+  "builder": "Drupal",
+  "industry": "Accounting",
+  "industryAlso": [
+    "Business Consulting and Services",
+    "Financial Services"
+  ],
+  "people": [
+    {
+      "name": "Raf Dom",
+      "title": "CEO",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Jan Depoorter",
+      "title": "directeur kwaliteit en compliance",
+      "seniority": "director",
+      "department": "operations"
+    },
+    {
+      "name": "Annelies Bijdekerke",
+      "title": "directeur personeel",
+      "seniority": "director",
+      "department": "human_resources"
+    },
+    {
+      "name": "Ester Nulens",
+      "title": "financieel directeur",
+      "seniority": "c_suite",
+      "department": "finance"
+    },
+    {
+      "name": "Davy Haesen",
+      "title": "directeur ICT - CIO",
+      "seniority": "c_suite",
+      "department": "information_technology"
+    },
+    {
+      "name": "Katrien Helsen",
+      "title": "directeur kenniscentrum",
+      "seniority": "director",
+      "department": "other"
+    },
+    {
+      "name": "Bart Nelissen",
+      "title": "directeur commercieel beleid",
+      "seniority": "director",
+      "department": "sales"
+    },
+    {
+      "name": "Wim Hellemans",
+      "title": "",
+      "seniority": "director",
+      "department": "executive"
+    }
+  ],
+  "signals": [
+    {
+      "text": "SBB Accountants & Adviseurs benoemt Sylvia Thienpont tot directeur advies",
+      "kind": "leadership"
+    },
+    {
+      "text": "15 jaar lid van TIAG: zo helpt het internationale netwerk van SBB je over de grens",
+      "kind": "other"
+    },
+    {
+      "text": "SBB publiceert duurzaamheidsrapport 2025: concrete stappen richting 2030",
+      "kind": "other"
+    }
+  ],
+  "notes": "Belgian accountancy firm; Dutch site. Directieteam page is headings with titles in lowercase on the next line; the last member shows no title. Customer story names on the home page and blog author are excluded."
+}

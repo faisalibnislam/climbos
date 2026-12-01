@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://lornmacneal.co.uk/",
+    "finalUrl": "https://lornmacneal.co.uk/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://lornmacneal.co.uk/about/",
+    "finalUrl": "https://lornmacneal.co.uk/about/",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://lornmacneal.co.uk/about/people/",
+    "finalUrl": "https://lornmacneal.co.uk/about/people/",
+    "file": "03-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  }
+]

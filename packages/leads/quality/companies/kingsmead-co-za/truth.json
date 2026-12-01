@@ -1,0 +1,13 @@
+{
+  "name": "Kingsmead College", "domain": "kingsmead.co.za", "country": "ZA", "size": "51-200",
+  "builder": "WordPress + WPBakery",
+  "industry": "Primary and Secondary Education",
+  "industryAlso": ["Education"],
+  "people": [],
+  "signals": [
+    { "text": "Goodwill Day 2026: Celebrating Kingsmead by Giving Back", "kind": "other" },
+    { "text": "More Than a School Choice: Creating a Place to Belong, Grow and Thrive", "kind": "other" },
+    { "text": "Kingsmead Alumna Leanne Maiden Inspires with Atlantic Solo Row", "kind": "other" }
+  ],
+  "notes": "School site: the council page describes its composition without naming anyone; the head and alumnae appear only in news article text, so no people are listed. The /welcome/ page saved is the news listing."
+}

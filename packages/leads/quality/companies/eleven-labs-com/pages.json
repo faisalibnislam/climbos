@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://eleven-labs.com/",
+    "finalUrl": "https://eleven-labs.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://eleven-labs.com/a-propos/",
+    "finalUrl": "https://eleven-labs.com/a-propos/",
+    "file": "02-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  },
+  {
+    "url": "https://eleven-labs.com/blog/actualites/",
+    "finalUrl": "https://eleven-labs.com/blog/actualites/",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

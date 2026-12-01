@@ -1,0 +1,220 @@
+{
+ "name": "Habitat for Humanity",
+ "domain": "habitat.org",
+ "country": "US",
+ "size": "5000+",
+ "builder": "Drupal",
+ "industry": "Non-profit Organizations",
+ "industryAlso": [
+  "Residential Building Construction"
+ ],
+ "people": [
+  {
+   "name": "Christiana Smith Shi",
+   "title": "Chair",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Alejandro \"Alex\" Krell",
+   "title": "Vice Chair and Operations Committee Chair",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Bill Brand",
+   "title": "Vice Chair and Resource Development Committee Chair",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Mary Mack",
+   "title": "Finance and Audit Committee Chair, Treasurer",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Robbie Bach",
+   "title": "Governance Committee Chair",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Olivia Wong",
+   "title": "Secretary",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Belinda Bennet",
+   "title": "Chief International Programs Officer, Children Believe",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Marc Bitzer",
+   "title": "CEO and Chair, Board of Directors, Whirlpool Corporation",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "D. Steve Boland",
+   "title": "Retired, formerly Principal, Boland Consulting Group",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Carolyn Graham",
+   "title": "Retired, formerly Senior Executive Vice President, CWB Financial Group",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Kristiane Graham",
+   "title": "Board Member, Dover Corporation",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Kenneth Mac Quene",
+   "title": "Director, FORGE Development and Training Systems",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Manjula Mathews",
+   "title": "Board Chair, First Capital Treasuries PLC",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Gilles Morel",
+   "title": "Chair, Board of Directors, Orkla Foods",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Rob Portman",
+   "title": "Former U.S. Senator of Ohio",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Clara Reid",
+   "title": "CEO and Chair, Board of Directors, Reid & Compañía S.A.; CEO and Vice Chair, Board of Directors, Autocamiones S.A.",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "J. Ronald Terwilliger",
+   "title": "Chairman Emeritus, Trammell Crow Residential",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Adrianne Todman",
+   "title": "Former Acting Secretary, U.S. Department of Housing and Urban Development",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Robert Christopher Wright",
+   "title": "Bishop of the Episcopal Diocese of Atlanta",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Jonathan Reckford",
+   "title": "Chief Executive Officer",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Amy Dunham",
+   "title": "Chief Communications Officer",
+   "seniority": "c_suite",
+   "department": "marketing"
+  },
+  {
+   "name": "Tolli Love",
+   "title": "Chief Development Officer",
+   "seniority": "c_suite",
+   "department": "other"
+  },
+  {
+   "name": "Craig Molyneaux",
+   "title": "Chief Financial and Administration Officer",
+   "seniority": "c_suite",
+   "department": "finance"
+  },
+  {
+   "name": "Valerie Norton",
+   "title": "Chief People Officer",
+   "seniority": "c_suite",
+   "department": "human_resources"
+  },
+  {
+   "name": "Timothy Phillips",
+   "title": "Chief Legal Officer",
+   "seniority": "c_suite",
+   "department": "legal"
+  },
+  {
+   "name": "Adrienne Goolsby",
+   "title": "Senior Vice President, U.S. Office and Canada",
+   "seniority": "vp",
+   "department": "operations"
+  },
+  {
+   "name": "Jacqueline Innocent",
+   "title": "Senior Vice President, Global Program Impact",
+   "seniority": "vp",
+   "department": "operations"
+  },
+  {
+   "name": "Tom Mahon",
+   "title": "Director, PR & Media",
+   "seniority": "director",
+   "department": "marketing"
+  },
+  {
+   "name": "Caroline Nyamamu",
+   "title": "Communications Director",
+   "seniority": "director",
+   "department": "marketing"
+  },
+  {
+   "name": "Rona Azucena",
+   "title": "Communications Manager",
+   "seniority": "manager",
+   "department": "marketing"
+  },
+  {
+   "name": "Katarzyna Jasik-Caínzos",
+   "title": "",
+   "seniority": "staff",
+   "department": "other"
+  },
+  {
+   "name": "Natalia Zapata Vásquez",
+   "title": "Sr. PR & Comms Specialist",
+   "seniority": "senior",
+   "department": "marketing"
+  }
+ ],
+ "signals": [
+  {
+   "text": "Wells Fargo invests $1.5 million with Habitat for Humanity to scale innovative home construction in rural communities",
+   "kind": "funding"
+  },
+  {
+   "text": "State Farm and Habitat for Humanity International continue long-standing national partnership",
+   "kind": "partnership"
+  },
+  {
+   "text": "Nissan and Habitat for Humanity International celebrate 21 years of partnership",
+   "kind": "partnership"
+  }
+ ],
+ "notes": "Leadership page: board of directors (name then occupation and city) and senior management group (name then h2 title) in tabs; Jonathan Reckford appears in both, listed once. Newsroom page lists regional media contacts."
+}

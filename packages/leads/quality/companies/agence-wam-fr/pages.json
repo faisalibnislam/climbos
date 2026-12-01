@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://agence-wam.fr/",
+    "finalUrl": "https://agence-wam.fr/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://agence-wam.fr/agence/nous-decouvrir/",
+    "finalUrl": "https://agence-wam.fr/agence/nous-decouvrir/",
+    "file": "02-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  },
+  {
+    "url": "https://agence-wam.fr/blog/",
+    "finalUrl": "https://agence-wam.fr/blog/",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

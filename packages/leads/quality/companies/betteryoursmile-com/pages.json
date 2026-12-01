@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.betteryoursmile.com",
+    "finalUrl": "https://www.betteryoursmile.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.betteryoursmile.com/meet-the-team.html",
+    "finalUrl": "https://www.betteryoursmile.com/meet-the-team.html",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://www.betteryoursmile.com/blog/",
+    "finalUrl": "https://www.betteryoursmile.com/blog/",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

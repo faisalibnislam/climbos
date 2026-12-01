@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://gumroad.com/",
+    "finalUrl": "https://gumroad.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://gumroad.com/about",
+    "finalUrl": "https://gumroad.com/about",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://gumroad.com/blog",
+    "finalUrl": "https://gumroad.com/blog",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": true
+  }
+]

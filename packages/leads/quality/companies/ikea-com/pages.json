@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.ikea.com/us/en/",
+    "finalUrl": "https://www.ikea.com/us/en/",
+    "file": "01-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  },
+  {
+    "url": "https://www.ikea.com/us/en/cat/furniture-fu001/",
+    "finalUrl": "https://www.ikea.com/us/en/cat/furniture-fu001/",
+    "file": "02-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  },
+  {
+    "url": "https://www.ikea.com/us/en/customer-service/",
+    "finalUrl": "https://www.ikea.com/us/en/customer-service/",
+    "file": "03-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  }
+]

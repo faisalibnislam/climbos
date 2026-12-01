@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://stelfox.com/",
+    "finalUrl": "https://www.stelfox.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://stelfox.com/about-us/meet-the-team",
+    "finalUrl": "https://www.stelfox.com/about-us/meet-the-team",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  }
+]

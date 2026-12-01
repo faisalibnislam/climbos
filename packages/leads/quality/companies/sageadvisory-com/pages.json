@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.sageadvisory.com/",
+    "finalUrl": "https://www.sageadvisory.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.sageadvisory.com/about",
+    "finalUrl": "https://www.sageadvisory.com/about",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://www.sageadvisory.com/insights",
+    "finalUrl": "https://www.sageadvisory.com/insights",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": true
+  }
+]

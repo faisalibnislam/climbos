@@ -1,0 +1,33 @@
+{
+  "name": "KNEAD Hospitality + Design",
+  "domain": "kneadhd.com",
+  "country": "US",
+  "size": "1001-5000",
+  "builder": "WordPress",
+  "industry": "Restaurants",
+  "industryAlso": [
+    "Hospitality"
+  ],
+  "people": [
+    {
+      "name": "Michael Reginbogin",
+      "title": "Founder & Principal",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Jason Berry",
+      "title": "Founder & Principal",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Edward Lee",
+      "title": "Culinary Director I Succotash",
+      "seniority": "director",
+      "department": "operations"
+    }
+  ],
+  "signals": [],
+  "notes": "Washington, DC restaurant group (1000+ teammates). Meet Our Team shows three cards in uppercase; the title line sits above the name and repeats for the second founder (text extractor drops the repeat; verified in the HTML). Not small, but a local-business group."
+}

@@ -1,0 +1,21 @@
+{
+  "name": "Brigade Group", "domain": "brigadegroup.com", "country": "IN", "size": "1001-5000",
+  "builder": "custom",
+  "industry": "Real Estate",
+  "industryAlso": ["Residential Building Construction", "Hospitality", "Leasing Non-residential Real Estate"],
+  "people": [
+    { "name": "M.R. Jaishankar", "title": "Executive Chairman", "seniority": "c_suite", "department": "executive" },
+    { "name": "Pavitra Shankar", "title": "Managing Director", "seniority": "c_suite", "department": "executive" },
+    { "name": "Nirupa Shankar", "title": "Joint Managing Director", "seniority": "c_suite", "department": "executive" },
+    { "name": "Amar Mysore", "title": "Executive Director", "seniority": "c_suite", "department": "executive" },
+    { "name": "Roshin Mathew", "title": "", "seniority": "c_suite", "department": "executive" },
+    { "name": "Pradyumna Krishna Kumar", "title": "", "seniority": "c_suite", "department": "executive" },
+    { "name": "Pradeep Kumar Panja", "title": "Independent Director", "seniority": "c_suite", "department": "executive" },
+    { "name": "Venkatesh Panchapagesan", "title": "", "seniority": "c_suite", "department": "executive" },
+    { "name": "Velloor V. Ranganathan", "title": "", "seniority": "c_suite", "department": "executive" },
+    { "name": "Abraham George Stephanos", "title": "", "seniority": "c_suite", "department": "executive" },
+    { "name": "Padmaja Chunduru", "title": "", "seniority": "c_suite", "department": "executive" }
+  ],
+  "signals": [],
+  "notes": "Board of Directors page: name heading, short title line (missing for several directors), bio; entries after the executive directors are independent directors without a title line (Dr. removed from Venkatesh Panchapagesan)."
+}

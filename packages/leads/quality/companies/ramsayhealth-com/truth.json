@@ -1,0 +1,121 @@
+{
+ "name": "Ramsay Health Care",
+ "domain": "ramsayhealth.com",
+ "country": "AU",
+ "size": "5000+",
+ "builder": "Episerver (Optimizely)",
+ "industry": "Hospitals and Health Care",
+ "industryAlso": [],
+ "people": [
+  {
+   "name": "David Thodey",
+   "title": "Chairman",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Natalie Davis",
+   "title": "Group CEO & Managing Director",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Alison Deans",
+   "title": "Non-Executive Director",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Karen Penrose",
+   "title": "",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Steven Sargent",
+   "title": "",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Helen Kurincic",
+   "title": "",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Craig Drummond",
+   "title": "",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Tracey Batten",
+   "title": "Non-Executive Director (commencing 1 January 2027)",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Colleen Harris",
+   "title": "Group Executive People",
+   "seniority": "vp",
+   "department": "human_resources"
+  },
+  {
+   "name": "Brindan Suresh",
+   "title": "Group Executive Health & Strategy",
+   "seniority": "vp",
+   "department": "executive"
+  },
+  {
+   "name": "Anthony Neilson",
+   "title": "Group Executive Finance",
+   "seniority": "vp",
+   "department": "finance"
+  },
+  {
+   "name": "John Doulis",
+   "title": "Group Executive Technology & Digital",
+   "seniority": "vp",
+   "department": "information_technology"
+  },
+  {
+   "name": "Henrietta Rowe",
+   "title": "Group Executive Legal & Company Secretariat",
+   "seniority": "vp",
+   "department": "legal"
+  },
+  {
+   "name": "Stuart Winters",
+   "title": "Chief Operating Officer Australia",
+   "seniority": "c_suite",
+   "department": "operations"
+  },
+  {
+   "name": "Andrew Coombs",
+   "title": "Chief Commercial Officer Australia",
+   "seniority": "c_suite",
+   "department": "sales"
+  },
+  {
+   "name": "Nick Costa",
+   "title": "Managing Director Ramsay UK",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Pascal Roché",
+   "title": "Managing Director Ramsay Santé",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Joe O'Connor",
+   "title": "Managing Director Elysium Healthcare",
+   "seniority": "c_suite",
+   "department": "executive"
+  }
+ ],
+ "signals": [],
+ "notes": "Board and management page: names and titles in h2 pairs; four non-executive directors show a bio but no title line. Announcements listing is loaded by script and empty in the snapshot."
+}

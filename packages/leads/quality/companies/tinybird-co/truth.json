@@ -1,0 +1,225 @@
+{
+  "name": "Tinybird",
+  "domain": "tinybird.co",
+  "country": "ES",
+  "size": "51-200",
+  "builder": "Next.js/React",
+  "industry": "Data Infrastructure and Analytics",
+  "industryAlso": [
+    "Software Development"
+  ],
+  "people": [
+    {
+      "name": "Aitana Azcona",
+      "title": "Head of Product",
+      "seniority": "head",
+      "department": "product"
+    },
+    {
+      "name": "Alejandro del Amo",
+      "title": "Engineering Ops Tech Lead",
+      "seniority": "senior",
+      "department": "engineering"
+    },
+    {
+      "name": "Alejandro Morera",
+      "title": "Backend Engineer",
+      "seniority": "staff",
+      "department": "engineering"
+    },
+    {
+      "name": "Alison Davey",
+      "title": "Operational Analytics",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Aristides Pérez",
+      "title": "Brand Designer",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Artur Filatenkov",
+      "title": "ClickHouse Developer",
+      "seniority": "staff",
+      "department": "engineering"
+    },
+    {
+      "name": "Cristina Alonso",
+      "title": "Head of People Operations",
+      "seniority": "head",
+      "department": "human_resources"
+    },
+    {
+      "name": "Daniel Pozo",
+      "title": "ClickHouse SRE",
+      "seniority": "staff",
+      "department": "engineering"
+    },
+    {
+      "name": "Daniel Sangorrín",
+      "title": "Data Engineer",
+      "seniority": "staff",
+      "department": "engineering"
+    },
+    {
+      "name": "Diego Coladas",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Enzo Kajiya",
+      "title": "Sales Executive",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "Francisco González",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Iago Enríquez",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Javier Cañadas",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Javier Jimenez",
+      "title": "Office Manager",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Jesús Botella",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Jordi Contestí",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Jordi Orihuela",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Jorge De Lara",
+      "title": "Sr Director of Account Growth and Expansion",
+      "seniority": "director",
+      "department": "sales"
+    },
+    {
+      "name": "Jorge Sancha",
+      "title": "Co-Founder and CEO",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Juan Madurga",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Kirill Kiazimov",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Laura Álvarez",
+      "title": "Head of Rev Ops",
+      "seniority": "head",
+      "department": "sales"
+    },
+    {
+      "name": "Lucas Quintanilha",
+      "title": "Support Engineer",
+      "seniority": "staff",
+      "department": "customer_success"
+    },
+    {
+      "name": "Luis Rodriguez",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Maksim Kita",
+      "title": "CTO RawTree",
+      "seniority": "c_suite",
+      "department": "engineering"
+    },
+    {
+      "name": "Macarena Poletti",
+      "title": "Head of Finance",
+      "seniority": "head",
+      "department": "finance"
+    },
+    {
+      "name": "Nuria Mediavilla",
+      "title": "Product Designer",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Pablo Abella",
+      "title": "Frontend Engineer",
+      "seniority": "staff",
+      "department": "engineering"
+    },
+    {
+      "name": "Rafael Moreno",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Rubén del Campo",
+      "title": "Head of Platform",
+      "seniority": "head",
+      "department": "engineering"
+    },
+    {
+      "name": "Sergio Álvarez Leiva",
+      "title": "Co-Founder and COO",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Sergio García",
+      "title": "Software Engineer",
+      "seniority": "staff",
+      "department": "engineering"
+    },
+    {
+      "name": "Tomás Healy",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Valentín Pérez Cerdá",
+      "title": "Site Reliability Engineer",
+      "seniority": "staff",
+      "department": "engineering"
+    }
+  ],
+  "signals": [],
+  "notes": "Team grid of photo cards where many people have no title. A customer quote from a Canva engineer sits below the grid and is excluded; investors are logos only."
+}

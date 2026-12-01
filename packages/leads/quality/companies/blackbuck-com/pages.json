@@ -1,0 +1,30 @@
+[
+  {
+    "url": "https://www.blackbuck.com/",
+    "finalUrl": "https://www.blackbuck.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.blackbuck.com/about-us.html",
+    "finalUrl": "https://www.blackbuck.com/about-us.html",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://www.blackbuck.com/team-blackbuck.html",
+    "finalUrl": "https://www.blackbuck.com/team-blackbuck.html",
+    "file": "03-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://www.blackbuck.com/blog-and-news.html",
+    "finalUrl": "https://www.blackbuck.com/blog-and-news.html",
+    "file": "04-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

@@ -1,0 +1,28 @@
+{
+  "name": "Deceiin",
+  "domain": "deceiin.com",
+  "country": "DK",
+  "size": "1-10",
+  "builder": "Webflow",
+  "industry": "Design Services",
+  "industryAlso": [
+    "Marketing Services",
+    "Software Development"
+  ],
+  "people": [
+    {
+      "name": "Christian Søegaard",
+      "title": "Co-founder",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Emil Beyer",
+      "title": "Co-founder",
+      "seniority": "founder",
+      "department": "executive"
+    }
+  ],
+  "signals": [],
+  "notes": "Danish Webflow studio in Aarhus; two co-founders on the about page, each in a heading with phone and bio."
+}

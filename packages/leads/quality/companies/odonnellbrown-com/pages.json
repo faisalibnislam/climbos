@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://odonnellbrown.com/",
+    "finalUrl": "https://odonnellbrown.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://odonnellbrown.com/studio/",
+    "finalUrl": "https://odonnellbrown.com/studio/",
+    "file": "02-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  },
+  {
+    "url": "https://odonnellbrown.com/journal/",
+    "finalUrl": "https://odonnellbrown.com/journal/",
+    "file": "03-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  }
+]

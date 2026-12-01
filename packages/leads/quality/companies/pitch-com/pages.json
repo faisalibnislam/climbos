@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://pitch.com/",
+    "finalUrl": "https://pitch.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://pitch.com/about",
+    "finalUrl": "https://pitch.com/about",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://pitch.com/press",
+    "finalUrl": "https://pitch.com/press",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

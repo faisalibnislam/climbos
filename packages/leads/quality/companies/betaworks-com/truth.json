@@ -1,0 +1,58 @@
+{
+ "name": "Betaworks",
+ "domain": "betaworks.com",
+ "country": "US",
+ "size": "11-50",
+ "builder": "Webflow",
+ "industry": "Venture Capital and Private Equity Principals",
+ "industryAlso": [
+  "Investment Management"
+ ],
+ "people": [
+  {
+   "name": "John Borthwick",
+   "title": "Managing Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Jordan Crook",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Jon Chin",
+   "title": "Operating Partner",
+   "seniority": "partner",
+   "department": "finance"
+  },
+  {
+   "name": "Analisa Svehaug",
+   "title": "Director",
+   "seniority": "director",
+   "department": "operations"
+  },
+  {
+   "name": "Lauren Olson",
+   "title": "Fund Operations Manager",
+   "seniority": "manager",
+   "department": "operations"
+  }
+ ],
+ "signals": [
+  {
+   "text": "Betaworks Scores With Hugging Face Deal",
+   "kind": "other"
+  },
+  {
+   "text": "VCs Fund AI Agents' Second-Order Fallout Before It Hits",
+   "kind": "funding"
+  },
+  {
+   "text": "NVIDIA to Acquire Hugging Face",
+   "kind": "other"
+  }
+ ],
+ "notes": "Webflow team page repeats each name and title twice (card plus bio block). News page is press coverage of the firm and its portfolio."
+}

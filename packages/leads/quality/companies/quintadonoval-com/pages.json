@@ -1,0 +1,30 @@
+[
+  {
+    "url": "https://quintadonoval.com/",
+    "finalUrl": "https://www.quintadonoval.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.quintadonoval.com/",
+    "finalUrl": "https://www.quintadonoval.com/",
+    "file": "02-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.quintadonoval.com/fr/equipe",
+    "finalUrl": "https://www.quintadonoval.com/fr/equipe",
+    "file": "03-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  },
+  {
+    "url": "https://www.quintadonoval.com/fr/histoire",
+    "finalUrl": "https://www.quintadonoval.com/fr/histoire",
+    "file": "04-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  }
+]

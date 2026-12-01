@@ -1,0 +1,39 @@
+{
+  "name": "Himmel Hospitality Group",
+  "domain": "himmelhospitality.com",
+  "country": "US",
+  "size": "201-1000",
+  "builder": "Squarespace",
+  "industry": "Restaurants",
+  "industryAlso": [
+    "Hospitality"
+  ],
+  "people": [
+    {
+      "name": "Chris Himmel",
+      "title": "President",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Brian Sommers",
+      "title": "Executive Vice President & Partner",
+      "seniority": "vp",
+      "department": "executive"
+    },
+    {
+      "name": "Jaime Campos",
+      "title": "Chief Operating Officer",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Robert Sisca",
+      "title": "Chef Partner",
+      "seniority": "partner",
+      "department": "operations"
+    }
+  ],
+  "signals": [],
+  "notes": "Boston restaurant group. About page lists four leaders as heading name then heading title (title text is lower case or mixed case in the markup)."
+}

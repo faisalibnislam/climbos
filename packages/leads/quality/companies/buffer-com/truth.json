@@ -1,0 +1,495 @@
+{
+  "name": "Buffer",
+  "domain": "buffer.com",
+  "country": "US",
+  "size": "51-200",
+  "builder": "Next.js + WordPress",
+  "industry": "Software Development",
+  "industryAlso": [
+    "Marketing Services"
+  ],
+  "people": [
+    {
+      "name": "Joel Gascoigne",
+      "title": "CEO & Co-Founder",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Andy Yates",
+      "title": "Staff Engineer",
+      "seniority": "senior",
+      "department": "engineering"
+    },
+    {
+      "name": "Carolyn Kopprasch",
+      "title": "Head of Talent",
+      "seniority": "head",
+      "department": "human_resources"
+    },
+    {
+      "name": "Åsa Nyström",
+      "title": "VP of Customer Advocacy",
+      "seniority": "vp",
+      "department": "customer_success"
+    },
+    {
+      "name": "Adam Farmer",
+      "title": "Senior Escalations Manager",
+      "seniority": "senior",
+      "department": "customer_success"
+    },
+    {
+      "name": "Steven Cheng",
+      "title": "Senior Platform Engineer",
+      "seniority": "senior",
+      "department": "engineering"
+    },
+    {
+      "name": "Dave Chapman",
+      "title": "Senior Customer Advocate",
+      "seniority": "senior",
+      "department": "customer_success"
+    },
+    {
+      "name": "Octa Aburto",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "José Gilgado",
+      "title": "Senior Engineer",
+      "seniority": "senior",
+      "department": "engineering"
+    },
+    {
+      "name": "Phil Miguet",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Danny Mulcahy",
+      "title": "Senior Technical Customer Advocate",
+      "seniority": "senior",
+      "department": "customer_success"
+    },
+    {
+      "name": "Kelly Vass",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Ross Parmly",
+      "title": "Senior Customer Advocacy Manager",
+      "seniority": "senior",
+      "department": "customer_success"
+    },
+    {
+      "name": "Mike Eckstein",
+      "title": "Senior Product Marketing Manager",
+      "seniority": "senior",
+      "department": "marketing"
+    },
+    {
+      "name": "Juliet Chen",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Darcy Peters",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Adnan Issadeen",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Hannah Voice",
+      "title": "Head of Customer Advocacy Operations",
+      "seniority": "head",
+      "department": "customer_success"
+    },
+    {
+      "name": "Mick Mahady",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Hailley Griffis",
+      "title": "Director of Communications & Content",
+      "seniority": "director",
+      "department": "marketing"
+    },
+    {
+      "name": "Jenny Terry",
+      "title": "VP of Finance & Operations",
+      "seniority": "vp",
+      "department": "finance"
+    },
+    {
+      "name": "Julia Cummings",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Daniel \"Dee\" Siemaszkiewicz",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Hamish Macpherson",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Joe Birch",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Jess Williams",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Nate Hanson",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Maya Uribe",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Eduardo Esclapes",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Kyle Allen",
+      "title": "Senior Accountant",
+      "seniority": "senior",
+      "department": "finance"
+    },
+    {
+      "name": "Diego Sanchez",
+      "title": "Senior Product Manager",
+      "seniority": "senior",
+      "department": "product"
+    },
+    {
+      "name": "Dinos Theodorou",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Dace Willmott",
+      "title": "Software Engineer",
+      "seniority": "staff",
+      "department": "engineering"
+    },
+    {
+      "name": "Mel Poh",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Amanda Marochko",
+      "title": "Staff Product Manager",
+      "seniority": "senior",
+      "department": "product"
+    },
+    {
+      "name": "Cheryl Appiah",
+      "title": "Technical Customer Advocate",
+      "seniority": "staff",
+      "department": "customer_success"
+    },
+    {
+      "name": "Carlos Muñoz",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Peter Emil",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Arek Panek",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Mw Güldenpfennig",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Sofía Florencia Toso Estigarribia",
+      "title": "Senior Product Designer",
+      "seniority": "senior",
+      "department": "design"
+    },
+    {
+      "name": "Daisy Smith",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Ismail El Azizi",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Lexi Kent-Monning",
+      "title": "Customer Advocate",
+      "seniority": "staff",
+      "department": "customer_success"
+    },
+    {
+      "name": "Jenna Meindertsma",
+      "title": "Senior People Ops Specialist",
+      "seniority": "senior",
+      "department": "human_resources"
+    },
+    {
+      "name": "Ben Maxwell",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Simon Heaton",
+      "title": "Director of Growth Marketing",
+      "seniority": "director",
+      "department": "marketing"
+    },
+    {
+      "name": "Tamilore Oladipo",
+      "title": "Senior Content Creator",
+      "seniority": "senior",
+      "department": "marketing"
+    },
+    {
+      "name": "Abeeb Amoo",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Jacob Chadwell",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Esther Gómez Díaz",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Daniel Parascandolo",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Brandon Green",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Kate Baldrey",
+      "title": "Marketing UX Designer",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Rafał Leszczyński",
+      "title": "Senior Engineering Manager",
+      "seniority": "senior",
+      "department": "engineering"
+    },
+    {
+      "name": "Kateryna Porshnieva",
+      "title": "Director of Product Engineering",
+      "seniority": "director",
+      "department": "product"
+    },
+    {
+      "name": "Kirsti Lang",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Alicja Suska",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Martín García Monterde",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Jakub Olek",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Suzanne Kelly",
+      "title": "Operations Manager",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Maggie Glascott",
+      "title": "Senior Lifecycle Marketing Manager",
+      "seniority": "senior",
+      "department": "marketing"
+    },
+    {
+      "name": "Sabreen Haziq",
+      "title": "Senior Brand and Community Manager",
+      "seniority": "senior",
+      "department": "marketing"
+    },
+    {
+      "name": "Amaan Nathoo",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Pierre Le Poulain",
+      "title": "Senior Growth Marketing Manager",
+      "seniority": "senior",
+      "department": "marketing"
+    },
+    {
+      "name": "Rathes Sachchithananthan",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Diego Castillo",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Andreas Virkus",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Mau Fournier",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Bruno Paulino",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Miguel David",
+      "title": "Engineering Manager",
+      "seniority": "manager",
+      "department": "engineering"
+    },
+    {
+      "name": "Steph Mifsud",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Héctor Garcia",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Justina Petraityte",
+      "title": "Senior Developer Advocate",
+      "seniority": "senior",
+      "department": "customer_success"
+    },
+    {
+      "name": "Kasia Triantafelo",
+      "title": "Senior Operations & Automation Specialist",
+      "seniority": "senior",
+      "department": "operations"
+    },
+    {
+      "name": "Iggy Elola Villar",
+      "title": "Senior Data Scientist",
+      "seniority": "senior",
+      "department": "engineering"
+    },
+    {
+      "name": "Steve Bissett",
+      "title": "Senior Product & Data Engineer",
+      "seniority": "senior",
+      "department": "product"
+    },
+    {
+      "name": "Sabrina Kopp",
+      "title": "Marketing Designer",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Sara Almeida",
+      "title": "Senior Hiring Specialist",
+      "seniority": "senior",
+      "department": "human_resources"
+    },
+    {
+      "name": "Courtney Seiter",
+      "title": "VP of People",
+      "seniority": "vp",
+      "department": "human_resources"
+    }
+  ],
+  "signals": [],
+  "notes": "JavaScript team grid with filters; each card shows name, optional title, and city. Half the cards have no title."
+}

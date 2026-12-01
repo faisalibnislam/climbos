@@ -1,0 +1,35 @@
+{
+  "name": "Baljer & Zembrod",
+  "domain": "bz.ag",
+  "country": "DE",
+  "size": "201-1000",
+  "builder": "custom",
+  "industry": "Industrial Machinery Manufacturing",
+  "industryAlso": [
+    "Manufacturing",
+    "Engineering Services"
+  ],
+  "people": [
+    {
+      "name": "Peter Schaeidt",
+      "title": "Geschäftsführer",
+      "seniority": "c_suite",
+      "department": "executive"
+    }
+  ],
+  "signals": [
+    {
+      "text": "Neues Firmengebäude bei BZH",
+      "kind": "expansion"
+    },
+    {
+      "text": "Auszeichnung \"Sägewerkausstatter des Jahres 2026\"",
+      "kind": "other"
+    },
+    {
+      "text": "Exklusivvertrieb für Optimierungssoftware 'Amanda'",
+      "kind": "partnership"
+    }
+  ],
+  "notes": "Mittelstand crane and machinery maker; the only person on the saved pages is the Geschaeftsfuehrer named in the Impressum. Site served from bz.ag (baljer-zembrod.com redirects there)."
+}

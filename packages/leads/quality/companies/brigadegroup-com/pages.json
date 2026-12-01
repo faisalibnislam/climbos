@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.brigadegroup.com/",
+    "finalUrl": "https://www.brigadegroup.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.brigadegroup.com/about-us",
+    "finalUrl": "https://www.brigadegroup.com/about-us",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://www.brigadegroup.com/about-us/board-of-directors",
+    "finalUrl": "https://www.brigadegroup.com/about-us/board-of-directors",
+    "file": "03-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  }
+]

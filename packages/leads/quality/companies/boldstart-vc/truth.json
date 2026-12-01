@@ -1,0 +1,64 @@
+{
+ "name": "boldstart ventures",
+ "domain": "boldstart.vc",
+ "country": "US",
+ "size": "11-50",
+ "builder": "custom (static)",
+ "industry": "Venture Capital and Private Equity Principals",
+ "industryAlso": [
+  "Investment Management"
+ ],
+ "people": [
+  {
+   "name": "Ed Sim",
+   "title": "Founder & General Partner",
+   "seniority": "founder",
+   "department": "executive"
+  },
+  {
+   "name": "Eliot Durbin",
+   "title": "General Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Ellen Chisa",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Ernest Addison",
+   "title": "Senior Associate",
+   "seniority": "senior",
+   "department": "finance"
+  },
+  {
+   "name": "Charlotte Chapanoff",
+   "title": "Head of Marketing & Global Events",
+   "seniority": "head",
+   "department": "marketing"
+  },
+  {
+   "name": "Jennifer Moy",
+   "title": "Chief Operating Officer",
+   "seniority": "c_suite",
+   "department": "operations"
+  }
+ ],
+ "signals": [
+  {
+   "text": "WSJ – Boldstart Ventures Raises $250 Million AI Fund, Looking to Move Fast",
+   "kind": "funding"
+  },
+  {
+   "text": "Clay raises $115M at a $7.1B valuation, led by Wellington",
+   "kind": "funding"
+  },
+  {
+   "text": "Keycard and Reco named to Fortune’s 2027 Cyber 60",
+   "kind": "other"
+  }
+ ],
+ "notes": "Team cards: name, title, then social link icons and Bio arrow. News page is press coverage of the firm and portfolio, with essays; dates ahead of titles."
+}

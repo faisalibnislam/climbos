@@ -1,0 +1,30 @@
+[
+  {
+    "url": "https://www.my-roofer.com",
+    "finalUrl": "https://www.my-roofer.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.my-roofer.com/about-us/our-story",
+    "finalUrl": "https://www.my-roofer.com/about-us/our-story",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://www.my-roofer.com/about-us/meet-our-team",
+    "finalUrl": "https://www.my-roofer.com/about-us/meet-our-team",
+    "file": "03-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://www.my-roofer.com/blog",
+    "finalUrl": "https://www.my-roofer.com/blog",
+    "file": "04-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

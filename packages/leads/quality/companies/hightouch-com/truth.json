@@ -1,0 +1,28 @@
+{
+  "name": "Hightouch",
+  "domain": "hightouch.com",
+  "country": "US",
+  "size": "201-1000",
+  "builder": "Next.js/React",
+  "industry": "Software Development",
+  "industryAlso": [
+    "Data Infrastructure and Analytics",
+    "Marketing Services"
+  ],
+  "people": [],
+  "signals": [
+    {
+      "text": "Hightouch Raises $150 Million to Reinvent How Marketing Works Using AI",
+      "kind": "funding"
+    },
+    {
+      "text": "Hightouch Opens NYC Office and Adds New Leadership to Power Next Phase of Growth",
+      "kind": "expansion"
+    },
+    {
+      "text": "Hightouch announces Composable Identity partnership with Narrative",
+      "kind": "partnership"
+    }
+  ],
+  "notes": "The founders are named only in an image alt text, not visible text, so no people are labelled. Press page headlines mix funding, launches, awards and partnerships."
+}

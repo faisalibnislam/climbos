@@ -1,0 +1,107 @@
+{
+ "name": "The University of Texas MD Anderson Cancer Center",
+ "domain": "mdanderson.org",
+ "country": "US",
+ "size": "5000+",
+ "builder": "Adobe Experience Manager",
+ "industry": "Hospitals and Health Care",
+ "industryAlso": [
+  "Higher Education",
+  "Biotechnology Research"
+ ],
+ "people": [
+  {
+   "name": "Jeffrey E. Lee",
+   "title": "President ad interim",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Carin Hagberg",
+   "title": "Senior Vice President, Chief Academic Officer",
+   "seniority": "vp",
+   "department": "education"
+  },
+  {
+   "name": "David Jaffray",
+   "title": "Senior Vice President, Chief Digital & Technology Officer",
+   "seniority": "vp",
+   "department": "information_technology"
+  },
+  {
+   "name": "Allyson Kinzel",
+   "title": "Senior Vice President, Legal & Regulatory Affairs, Chief Regulatory Officer",
+   "seniority": "vp",
+   "department": "legal"
+  },
+  {
+   "name": "Albert Koong",
+   "title": "Senior Vice President, Chief Scientific Officer",
+   "seniority": "vp",
+   "department": "engineering"
+  },
+  {
+   "name": "Ara Vaporciyan",
+   "title": "Chief Physician Executive ad interim",
+   "seniority": "c_suite",
+   "department": "medical"
+  },
+  {
+   "name": "Chris McKee",
+   "title": "Executive Vice President, Chief Strategy Officer",
+   "seniority": "vp",
+   "department": "executive"
+  },
+  {
+   "name": "Mark Moreno",
+   "title": "Senior Vice President, Governmental Relations & Health Affairs",
+   "seniority": "vp",
+   "department": "other"
+  },
+  {
+   "name": "Rosanna Morris",
+   "title": "Executive Vice President, Chief Clinical Operations Officer",
+   "seniority": "vp",
+   "department": "operations"
+  },
+  {
+   "name": "Tadd Pullin",
+   "title": "Executive Vice President, Institutional Advancement",
+   "seniority": "vp",
+   "department": "other"
+  },
+  {
+   "name": "Alexandra Blake-Martinez",
+   "title": "Chief of Staff",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Omer Sultan",
+   "title": "Senior Vice President, Chief Financial Officer",
+   "seniority": "vp",
+   "department": "finance"
+  },
+  {
+   "name": "Shibu Varghese",
+   "title": "Executive Vice President, People, Culture & Infrastructure",
+   "seniority": "vp",
+   "department": "human_resources"
+  }
+ ],
+ "signals": [
+  {
+   "text": "UT MD Anderson's Boot Walk to End Cancer tops fundraising goal, raising over $2.1 million",
+   "kind": "other"
+  },
+  {
+   "text": "CPRIT awards UT MD Anderson nearly $29 million for cancer research, prevention and faculty recruitment",
+   "kind": "funding"
+  },
+  {
+   "text": "Commonly mutated gene could be a therapeutic target in sarcoma",
+   "kind": "other"
+  }
+ ],
+ "notes": "AEM site; executive leadership page is a plain list of name (with credentials) then title. Newsroom has one featured story plus unlabeled story lists."
+}

@@ -1,0 +1,30 @@
+[
+  {
+    "url": "https://www.collectivearchitecture.co.uk/",
+    "finalUrl": "https://www.collectivearchitecture.co.uk/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.collectivearchitecture.co.uk/practice",
+    "finalUrl": "https://www.collectivearchitecture.co.uk/practice/profile",
+    "file": "02-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  },
+  {
+    "url": "https://www.collectivearchitecture.co.uk/news",
+    "finalUrl": "https://www.collectivearchitecture.co.uk/news",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  },
+  {
+    "url": "https://www.collectivearchitecture.co.uk/practice/people",
+    "finalUrl": "https://www.collectivearchitecture.co.uk/practice/people",
+    "file": "04-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  }
+]

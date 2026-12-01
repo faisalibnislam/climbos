@@ -1,0 +1,86 @@
+{
+  "name": "Mauck & Ricci DDS (Better Your Smile)",
+  "domain": "betteryoursmile.com",
+  "country": "US",
+  "size": "11-50",
+  "builder": "custom",
+  "industry": "Dentists",
+  "industryAlso": [],
+  "people": [
+    {
+      "name": "Andrew Ricci",
+      "title": "Dentist",
+      "seniority": "staff",
+      "department": "medical"
+    },
+    {
+      "name": "Matt Mauck",
+      "title": "Dentist",
+      "seniority": "staff",
+      "department": "medical"
+    },
+    {
+      "name": "Jeanne",
+      "title": "Hygienist",
+      "seniority": "staff",
+      "department": "medical"
+    },
+    {
+      "name": "Mary",
+      "title": "Hygienist",
+      "seniority": "staff",
+      "department": "medical"
+    },
+    {
+      "name": "Leslie",
+      "title": "Hygienist",
+      "seniority": "staff",
+      "department": "medical"
+    },
+    {
+      "name": "Katrina",
+      "title": "Hygienist",
+      "seniority": "staff",
+      "department": "medical"
+    },
+    {
+      "name": "Raylean",
+      "title": "Front Office",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "Kayla",
+      "title": "Front Office",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "Jessie",
+      "title": "Assistant",
+      "seniority": "entry",
+      "department": "medical"
+    },
+    {
+      "name": "Becky",
+      "title": "Assistant",
+      "seniority": "entry",
+      "department": "medical"
+    }
+  ],
+  "signals": [
+    {
+      "text": "The Surprising Connection Between Dental Implants and Heart Health",
+      "kind": "other"
+    },
+    {
+      "text": "Not What You Expected: The Dangers of Pregnancy Gingivitis",
+      "kind": "other"
+    },
+    {
+      "text": "Help! My Jaw is Stiff or Locked",
+      "kind": "other"
+    }
+  ],
+  "notes": "Aurora, CO practice. Team page uses first names only under section headings (Hygienists, Front Office, Assistants) with no separate title line; the two dentists appear on the home page under Meet Our Dentists. Hand-built static HTML pages."
+}

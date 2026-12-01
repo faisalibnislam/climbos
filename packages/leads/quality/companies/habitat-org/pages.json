@@ -1,0 +1,30 @@
+[
+  {
+    "url": "https://www.habitat.org/",
+    "finalUrl": "https://www.habitat.org/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.habitat.org/about/leadership",
+    "finalUrl": "https://www.habitat.org/about/habitat-for-humanity-leadership",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://www.habitat.org/about",
+    "finalUrl": "https://www.habitat.org/about",
+    "file": "03-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://www.habitat.org/newsroom",
+    "finalUrl": "https://www.habitat.org/newsroom",
+    "file": "04-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

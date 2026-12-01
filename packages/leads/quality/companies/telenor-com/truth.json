@@ -1,0 +1,98 @@
+{
+ "name": "Telenor",
+ "domain": "telenor.com",
+ "country": "NO",
+ "size": "5000+",
+ "builder": "Nuxt",
+ "industry": "Telecommunications",
+ "industryAlso": [],
+ "people": [
+  {
+   "name": "Benedicte Schilbred Fasmer",
+   "title": "President and Chief Executive Officer",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Torbjørn Wist",
+   "title": "EVP and Chief Financial Officer",
+   "seniority": "vp",
+   "department": "finance"
+  },
+  {
+   "name": "Elisabeth Melander Stene",
+   "title": "EVP and Chief People & Organisation Officer (Acting)",
+   "seniority": "vp",
+   "department": "human_resources"
+  },
+  {
+   "name": "Inger Gløersen Folkeson",
+   "title": "EVP and Chief Corporate Development Officer",
+   "seniority": "vp",
+   "department": "executive"
+  },
+  {
+   "name": "Jon Omund Revhaug",
+   "title": "EVP and Chief Technology & Transformation Officer",
+   "seniority": "vp",
+   "department": "engineering"
+  },
+  {
+   "name": "Thomas Midteide",
+   "title": "EVP and Chief Corporate Affairs Officer",
+   "seniority": "vp",
+   "department": "marketing"
+  },
+  {
+   "name": "Siri Birgitte Bang Berge",
+   "title": "EVP and General Counsel",
+   "seniority": "vp",
+   "department": "legal"
+  },
+  {
+   "name": "Fridtjof Rusten",
+   "title": "CEO Telenor Asia",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Knut Giske",
+   "title": "Acting CEO of Telenor Norway",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Jonas Edén",
+   "title": "CEO of Telenor Sweden",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Lars Thomsen",
+   "title": "CEO of Telenor Denmark",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Jussi Tolvanen",
+   "title": "CEO in DNA",
+   "seniority": "c_suite",
+   "department": "executive"
+  }
+ ],
+ "signals": [
+  {
+   "text": "Telenor Sweden completes acquisition of Bahnhof",
+   "kind": "expansion"
+  },
+  {
+   "text": "Leadership change in Telenor Norway",
+   "kind": "leadership"
+  },
+  {
+   "text": "Tabita Berglund Awarded the Telenor Culture Prize 2026",
+   "kind": "other"
+  }
+ ],
+ "notes": "Group Leadership Team page: portrait, name in h2, title in next line. Newsroom listing is grouped by month with Norwegian and English headings."
+}

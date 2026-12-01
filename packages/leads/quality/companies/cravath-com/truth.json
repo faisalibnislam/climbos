@@ -1,0 +1,226 @@
+{
+ "name": "Cravath, Swaine & Moore",
+ "domain": "cravath.com",
+ "country": "US",
+ "size": "1001-5000",
+ "builder": "custom (Adobe Experience Manager)",
+ "industry": "Law Practice",
+ "industryAlso": [
+  "Legal Services"
+ ],
+ "people": [
+  {
+   "name": "Michael P. Addis",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Michael J. Aiello",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Lauren Angelilli",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Elizabeth Albert",
+   "title": "Of Counsel",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Virginia M. Anderson",
+   "title": "Of Counsel",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Nour Bargach",
+   "title": "Of Counsel",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Chantelle Dovey",
+   "title": "European Counsel",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Nicoleta D. Lupea",
+   "title": "European Counsel",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Virginie Marier",
+   "title": "European Counsel",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "M. Brent Byars",
+   "title": "Senior Attorney",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Jody A. Healy",
+   "title": "Senior Attorney",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Jean Kearns",
+   "title": "Senior Attorney",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Nicholas R. Alioto",
+   "title": "Practice Area Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Tatiana N. Alyonycheva",
+   "title": "Practice Area Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Geoffrey G. Hu",
+   "title": "Practice Area Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Joel K. Adu-Quaye",
+   "title": "Associate",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Nashely Alvarez",
+   "title": "Associate/Law Clerk",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Mark Amstislavskiy",
+   "title": "Associate/Law Clerk",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Sophia D. Tawil",
+   "title": "General Counsel",
+   "seniority": "c_suite",
+   "department": "legal"
+  },
+  {
+   "name": "Sarah M. Colombo",
+   "title": "Deputy General Counsel",
+   "seniority": "director",
+   "department": "legal"
+  },
+  {
+   "name": "Samantha Hall",
+   "title": "Associate General Counsel",
+   "seniority": "director",
+   "department": "legal"
+  },
+  {
+   "name": "Deborah J. Yu",
+   "title": "OGC Senior Counsel - Professional Responsibility & Compliance",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Lauren Rogan",
+   "title": "Senior OGC Attorney - Conflicts",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Dana E. Brodsky",
+   "title": "OGC Attorney - Conflicts",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Laura Grace Kendrick",
+   "title": "OGC Attorney - AML",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Kristen M. Sisko",
+   "title": "Immigration Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Nishan Bhaumik",
+   "title": "Head Pro Bono Counsel",
+   "seniority": "head",
+   "department": "legal"
+  },
+  {
+   "name": "James E. Canning",
+   "title": "Senior Discovery Attorney",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Brian Chang",
+   "title": "Senior Discovery Attorney",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Stéphane P. Des Lauriers",
+   "title": "Senior Discovery Attorney",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Richard M. Allen",
+   "title": "Retired Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Peter T. Barbur",
+   "title": "Retired Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Robert H. Baron",
+   "title": "Retired Partner",
+   "seniority": "partner",
+   "department": "legal"
+  }
+ ],
+ "signals": [
+  {
+   "text": "Sanofi’s $41 Billion Acquisition of Insmed Incorporated",
+   "kind": "other"
+  },
+  {
+   "text": "OCC Finalizes Rule Implementing the GENIUS Act for Payment Stablecoin Issuance",
+   "kind": "other"
+  },
+  {
+   "text": "Cravath Publishes Summer 2026 Issue of Alumni Journal",
+   "kind": "other"
+  }
+ ],
+ "notes": "People directory is a long filtered list; each role heading shows only a few cards (View All collapsed), so only the lawyers on the saved page are labelled. Each card shows the practice area where a title would sit, and the title follows it."
+}
