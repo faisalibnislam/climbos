@@ -171,16 +171,42 @@ export async function connectWithPanel(target: ConnectTarget, after: (next: stri
   }
 }
 
-/** Catches clicks on Connect links anywhere in the window and runs them through the engine. Returns a cleanup. */
+/** The address a GET form would open (Connect forms such as Shopify's store address or Bluesky's handle), or null. */
+export function formHref(form: HTMLFormElement): string | null {
+  const action = form.getAttribute("action");
+  if (!action || (form.getAttribute("method") ?? "get").toLowerCase() !== "get") return null;
+  const query = new URLSearchParams();
+  for (const [k, v] of new FormData(form)) if (typeof v === "string") query.append(k, v);
+  const q = query.toString();
+  return q ? `${action}${action.includes("?") ? "&" : "?"}${q}` : action;
+}
+
+/** Catches Connect links and Connect forms anywhere in the window and runs them through the engine. Returns a cleanup. */
 export function installConnectLinks(after: (next: string | null) => void): () => void {
   const onClick = (e: MouseEvent) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
     const target = a ? connectTarget(a.getAttribute("href") ?? "", window.location.href) : null;
     if (!target) return;
+    // Stopped here (document, capture) so the page's own handlers (a link component, LinkForm's navigation) never run.
     e.preventDefault();
+    e.stopPropagation();
+    void connectWithPanel(target, after);
+  };
+  const onSubmit = (e: SubmitEvent) => {
+    if (e.defaultPrevented) return;
+    const form = e.target instanceof HTMLFormElement ? e.target : null;
+    const href = form ? formHref(form) : null;
+    const target = href ? connectTarget(href, window.location.href) : null;
+    if (!target) return;
+    e.preventDefault();
+    e.stopPropagation();
     void connectWithPanel(target, after);
   };
   document.addEventListener("click", onClick, true);
-  return () => document.removeEventListener("click", onClick, true);
+  document.addEventListener("submit", onSubmit, true);
+  return () => {
+    document.removeEventListener("click", onClick, true);
+    document.removeEventListener("submit", onSubmit, true);
+  };
 }

@@ -1,5 +1,6 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { connectTarget } from "./connect-account";
+import { connectTarget, formHref } from "./connect-account";
 
 describe("Connect links in the desktop app", () => {
   it("reads the provider, workspace and return page from a Connect link", () => {
@@ -15,5 +16,13 @@ describe("Connect links in the desktop app", () => {
     expect(connectTarget("/api/connections/google/callback?code=1")).toBeNull();
     expect(connectTarget("https://example.com/api/connections/google/start", "http://127.0.0.1:5000")).toBeNull();
     expect(connectTarget("http://127.0.0.1:5000/api/connections/google/start?ws=a", "http://127.0.0.1:5000/app/a")?.provider).toBe("google");
+  });
+
+  it("reads a Connect form (Shopify's store address) as the link it would open", () => {
+    document.body.innerHTML = `<form action="/api/connections/shopify/start"><input name="ws" value="acme"><input name="shop" value="acme.myshopify.com"></form><form method="post" action="/x"></form>`;
+    const [get, post] = [...document.querySelectorAll("form")] as HTMLFormElement[];
+    expect(formHref(get!)).toBe("/api/connections/shopify/start?ws=acme&shop=acme.myshopify.com");
+    expect(connectTarget(formHref(get!)!)?.provider).toBe("shopify");
+    expect(formHref(post!)).toBeNull();
   });
 });
