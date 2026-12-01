@@ -159,7 +159,7 @@ if (process.env.PROFILE_GATE) {
   // Vitest hides a passing test's console; PROFILE_GATE=<file> writes the table there too.
   const rows = results.map((r) => ({ seller: r.seller, ...Object.fromEntries(PATHS.map((p) => [p, `${Math.round(pct(r.before[p]) * 100)} → ${Math.round(pct(r.after[p]) * 100)}% (k=${r.after[p].k}, excl ${r.before[p].violations}→${r.after[p].violations})`])) }));
   console.table(rows);
-  const summary = PATHS.map((p) => ({ path: p, before: `${(macro("before", p) * 100).toFixed(1)}%`, after: `${(macro("after", p) * 100).toFixed(1)}%`, exclusionsBefore: results.reduce((n, r) => n + r.before[p].violations, 0), exclusionsAfter: results.reduce((n, r) => n + r.after[p].violations, 0) }));
+  const summary: { path: string; before: string; after: string; exclusionsBefore: number; exclusionsAfter: number }[] = PATHS.map((p) => ({ path: p, before: `${(macro("before", p) * 100).toFixed(1)}%`, after: `${(macro("after", p) * 100).toFixed(1)}%`, exclusionsBefore: results.reduce((n, r) => n + r.before[p].violations, 0), exclusionsAfter: results.reduce((n, r) => n + r.after[p].violations, 0) }));
   summary.push({ path: "opportunities, buyers only", before: `${(macro("before", "opportunities") * 100).toFixed(1)}%`, after: `${(buyersOnlyOpp * 100).toFixed(1)}%`, exclusionsBefore: 0, exclusionsAfter: results.reduce((n, r) => n + r.buyersOnly.opportunities.violations, 0) });
   console.table(summary);
   if (process.env.PROFILE_GATE !== "1") writeFileSync(process.env.PROFILE_GATE, JSON.stringify({ sellers: rows, summary }, null, 2));
