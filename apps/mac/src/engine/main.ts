@@ -23,6 +23,7 @@ import { runDirectoryCheck } from "./directory/check";
 import { openLocalData, type LocalData } from "./data";
 import { HelperRegistry } from "./helpers";
 import { traceSlowStatements } from "./perf-trace";
+import { startAnalyzer } from "./analyze";
 import { JobRunner } from "./jobs";
 import { CloudRelay, DEFAULT_RELAY } from "./sync/cloud";
 import { LanSync } from "./sync/lan";
@@ -668,6 +669,8 @@ async function start(): Promise<void> {
   });
   // scripts/perf-check.mjs: statements that hold up the engine (PGlite runs on its thread).
   if (process.env.CLIMBOS_PERF_TRACE === "1") traceSlowStatements(pg.db as never, (line) => process.stderr.write(`${line}\n`));
+  // PGlite has no autovacuum: keep the planner's statistics fresh ourselves (analyze.ts).
+  startAnalyzer({ db: pg.db as never, log: (m) => process.stderr.write(`[database] ${m}\n`), stopped: () => shuttingDown });
   await pg.db.exec(`
     create table if not exists climbos_local.settings (key text primary key, value text not null);
     create table if not exists climbos_local.outbox (
