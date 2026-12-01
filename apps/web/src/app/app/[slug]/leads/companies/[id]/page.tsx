@@ -18,6 +18,7 @@ import { COMPANY_COLUMNS, COMPANY_TABS, readTab, tabHref, type CompanyRow, type 
 import { CompanyDataTab, ContactsTab, DigitalTab, FinancialsTab, TechnologiesTab } from "./tabs-profile";
 import { IntentTab, OpportunitiesTab, OverviewTab, SignalsTab, type ScoresRow } from "./tabs-intel";
 import { HistoryTab } from "./tab-history";
+import { InfrastructureTab } from "./tab-infra";
 import { CompanyTopicSection } from "./company-topic";
 
 export const metadata: Metadata = { title: "Company" };
@@ -41,6 +42,7 @@ const LOADING: Record<CompanyTab, string> = {
   data: "Loading the company's details",
   contacts: "Loading the company's people",
   technologies: "Loading the company's tools",
+  infrastructure: "Loading the company's infrastructure",
   financials: "Loading funding, contracts and grants",
   digital: "Loading the company's website readings",
   intent: "Loading buying intent",
@@ -50,7 +52,7 @@ const LOADING: Record<CompanyTab, string> = {
 };
 
 /**
- * A company: the header (name, scores, actions) and ten tabs. Only the open
+ * A company: the header (name, scores, actions) and eleven tabs. Only the open
  * tab's records load, so a big company opens as fast as a small one.
  */
 async function CompanyContent({ params, searchParams }: { params: Params; searchParams: Search }) {
@@ -103,6 +105,9 @@ async function CompanyContent({ params, searchParams }: { params: Params; search
       break;
     case "technologies":
       body = <TechnologiesTab {...props} />;
+      break;
+    case "infrastructure":
+      body = <InfrastructureTab {...props} />;
       break;
     case "financials":
       body = <FinancialsTab {...props} />;

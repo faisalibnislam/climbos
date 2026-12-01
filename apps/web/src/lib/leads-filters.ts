@@ -3,9 +3,10 @@
 // they always agree on which rows a filter means. The SQL side is
 // companies_matching() in supabase/migrations/20261201020000_leads_area.sql.
 
+import { isTechGap } from "@climbos/leads/intel";
 import { INTENT_FILTERS, intentRange, isIntentFilter, isSignalKind } from "@/lib/intent";
 
-export const COMPANY_FILTER_KEYS = ["q", "category", "city", "min_score", "has_email", "enriched", "intent", "signal", "topic"] as const;
+export const COMPANY_FILTER_KEYS = ["q", "category", "city", "min_score", "has_email", "enriched", "intent", "signal", "topic", "tech_any", "tech_all", "tech_none", "tech_missing", "tech_outdated"] as const;
 export type CompanyFilterKey = (typeof COMPANY_FILTER_KEYS)[number];
 export type CompanyFilters = Partial<Record<CompanyFilterKey, string>>;
 
@@ -28,9 +29,37 @@ export const param = (sp: SearchParams | URLSearchParams, k: string, max = 100):
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
 
+/** The technology filters' values are comma-separated lists (companies_matching() reads them the same way). */
+export const TECH_LIST_KEYS = ["tech_any", "tech_all", "tech_none", "tech_missing"] as const;
+const TECH_LIST_MAX = 1_000;
+/** How long a filter value may be: the technology lists are longer. */
+const maxLength = (k: CompanyFilterKey) => ((TECH_LIST_KEYS as readonly string[]).includes(k) ? TECH_LIST_MAX : 100);
+
+/** A comma-separated list, trimmed, without repeats (case-insensitive), at most 20. */
+export function techList(v: string | undefined | null): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of (v ?? "").split(",")) {
+    const t = raw.trim().slice(0, 120);
+    if (!t || seen.has(t.toLowerCase())) continue;
+    seen.add(t.toLowerCase());
+    out.push(t);
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
 /** A value is kept only when it means something, so stray params don't count as filters. */
 function valid(k: CompanyFilterKey, v: string): boolean {
   switch (k) {
+    case "tech_any":
+    case "tech_all":
+    case "tech_none":
+      return techList(v).length > 0;
+    case "tech_missing":
+      return techList(v).length > 0 && techList(v).every(isTechGap);
+    case "tech_outdated":
+      return v === "any" || v === "eol";
     case "min_score":
       return /^\d{1,3}$/.test(v) && Number(v) <= 100;
     case "has_email":
@@ -59,8 +88,9 @@ export function readCompanyFilters(sp: SearchParams | URLSearchParams, list: Sav
   const saved = list?.kind === "filter" && list.filters && typeof list.filters === "object" ? (list.filters as Record<string, unknown>) : {};
   const out: CompanyFilters = {};
   for (const k of COMPANY_FILTER_KEYS) {
-    const v = param(sp, k) || (typeof saved[k] === "string" ? String(saved[k]).trim().slice(0, 100) : "");
-    if (v && valid(k, v)) out[k] = v;
+    const v = param(sp, k, maxLength(k)) || (typeof saved[k] === "string" ? String(saved[k]).trim().slice(0, maxLength(k)) : "");
+    // Lists are stored tidied (trimmed, no repeats), so a saved search and the address agree.
+    if (v && valid(k, v)) out[k] = (TECH_LIST_KEYS as readonly string[]).includes(k) ? techList(v).join(",") : v;
   }
   return out;
 }
@@ -156,4 +186,9 @@ export const FILTER_LABEL: Record<CompanyFilterKey, string> = {
   intent: "Intent",
   signal: "Signal",
   topic: "Topic",
+  tech_any: "Uses any of",
+  tech_all: "Uses all of",
+  tech_none: "Doesn't use",
+  tech_missing: "Missing on their site",
+  tech_outdated: "Versions",
 };
