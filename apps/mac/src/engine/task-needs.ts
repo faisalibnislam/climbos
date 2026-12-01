@@ -88,11 +88,12 @@ export const TASK_NEEDS: Record<string, Entry> = {
   site_events_pull: { network: true, single: true, expectedMs: 5_000, ...W },
   site_prune: { network: false, expectedMs: 2_000, ...W },
   outreach_unsubscribes_pull: { network: true, single: true, expectedMs: 5_000, ...W },
+  // Stage 5: each site's TLS certificate through the shell's Rust (net_tls.rs, @climbos/platform/tls).
+  infra_check: { network: true, expectedMs: 120_000, ...W },
   // Still in the Node task host.
   publish_due_posts: { network: true, single: true, expectedMs: 60_000, ...engine("Bluesky signs in with @atproto/oauth-client-node, and media comes from Storage through the engine's local server") },
   directory_import: { network: false, directory: true, expectedMs: 600_000, ...engine(DIRECTORY) },
   directory_enrich: { network: true, directory: true, expectedMs: 600_000, ...engine(DIRECTORY) },
-  infra_check: { network: true, expectedMs: 120_000, ...engine("it reads each site's TLS certificate with node:tls (raw TLS the window doesn't have)") },
 };
 
 /** The outreach engine's kinds (apps/worker/src/tasks/outreach.ts): all in the engine for now. */

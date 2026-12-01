@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { resolveMx, resolveTxt, lookup } from "@climbos/platform/dns";
 import { BlockedAddressError, pinnedFetch } from "@climbos/platform/pinned-fetch";
 import { setNetBackend, type LookupAddress, type NetBackend, type PinnedResponse } from "@climbos/platform/backend";
+import type { PeerCertificateResult } from "@climbos/platform/tls";
 
 // The shims' network backend in the background window (packages/platform
 // backend.ts): DNS and the pinned fetch through the shell's Rust
@@ -27,6 +28,13 @@ const base64 = (s: string) => {
 };
 
 export const windowNet: NetBackend = {
+  async tlsPeer(host, port, timeoutMs) {
+    try {
+      return await invoke<PeerCertificateResult>("net_tls_peer", { host, port, timeoutMs });
+    } catch (e) {
+      throw nodeError(e);
+    }
+  },
   async lookup(host, family) {
     try {
       return await invoke<LookupAddress[]>("net_dns", { kind: "lookup", name: host, family });
@@ -86,6 +94,11 @@ export async function netCheck(log: (line: string) => void): Promise<void> {
     const r = await pinnedFetch(publicOnly)("http://github.com/");
     return `${r.status} ${r.url} redirected=${r.redirected}`;
   });
+  await step("tls", async () => {
+    const r = await windowNet.tlsPeer!("example.com", 443, 8_000);
+    return `authorized=${r.authorized} ${r.protocol} valid_to=${r.cert?.valid_to} names=${(r.cert?.subjectaltname ?? "").split(",").length}`;
+  });
+  await step("tls expired", async () => `error=${(await windowNet.tlsPeer!("expired.badssl.com", 443, 8_000)).error}`);
   await step("private refused", async () => {
     try {
       await pinnedFetch(publicOnly)("http://localhost:9/");

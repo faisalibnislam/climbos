@@ -11,12 +11,14 @@
 // Signals (company_signals kind tool_change, category technology): a
 // certificate expiring within CERT_SOON_DAYS days (or expired), no HTTPS, and
 // a CDN change (keyed like a tool replacement, so it is recorded once).
-// Server-only (node:tls); the parsing and signal functions are pure.
+// The handshake goes through @climbos/platform/tls (node:tls in Node, the shell's Rust in the Mac app's background
+// window); the parsing and signal functions are pure.
 
-import { connect as tlsConnect, type DetailedPeerCertificate, type PeerCertificate } from "node:tls";
+import type { DetailedPeerCertificate, PeerCertificate } from "node:tls";
+import { peerCertificate } from "@climbos/platform/tls";
 import type { SignalDraft } from "./hiring";
 import { BOT_USER_AGENT, assertPublicUrl, isPrivateAddress, safeFetch, type FetchLike } from "./http";
-import { guardedLookup, pinnedFetch } from "./pinned-fetch";
+import { pinnedFetch } from "./pinned-fetch";
 import { loadRobots, normaliseStart, sameSite } from "./website";
 
 export const CERT_SOON_DAYS = 21;
@@ -91,25 +93,7 @@ type TlsConnect = (opts: { host: string; servername: string; port: number }) => 
 
 /** The real handshake: public addresses only, the certificate read even when it doesn't verify, nothing sent. */
 const realTls: TlsConnect = ({ host, servername, port }) =>
-  new Promise((resolve, reject) => {
-    const socket = tlsConnect({ host, servername, port, rejectUnauthorized: false, lookup: guardedLookup((ip) => !isPrivateAddress(ip)), ALPNProtocols: ["http/1.1"] });
-    const timer = setTimeout(() => {
-      socket.destroy();
-      reject(new Error("TLS timed out"));
-    }, TLS_TIMEOUT_MS);
-    socket.once("secureConnect", () => {
-      clearTimeout(timer);
-      const cert = socket.getPeerCertificate(false);
-      const out = { cert, authorized: socket.authorized, error: socket.authorizationError ? String(socket.authorizationError) : null, protocol: socket.getProtocol() };
-      socket.end();
-      resolve(out);
-    });
-    socket.once("error", (e) => {
-      clearTimeout(timer);
-      socket.destroy();
-      reject(e);
-    });
-  });
+  peerCertificate({ host, servername, port, timeoutMs: TLS_TIMEOUT_MS, allowAddress: (ip) => !isPrivateAddress(ip) }) as ReturnType<TlsConnect>;
 
 /** The certificate a host serves on 443 (null when nothing answers with TLS). */
 export async function checkTls(host: string, deps: { connect?: TlsConnect } = {}): Promise<TlsInfo | null> {

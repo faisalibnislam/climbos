@@ -33,6 +33,8 @@ export type PinnedResponse = { status: number; statusText: string; headers: [str
 
 export type NetBackend = DnsBackend & {
   fetchPinned(req: PinnedRequest, signal?: AbortSignal): Promise<PinnedResponse>;
+  /** A TLS handshake with a public host, reading its certificate (tls.ts); optional for hosts without one. */
+  tlsPeer?(host: string, port: number, timeoutMs: number): Promise<import("./tls-types").PeerCertificateResult>;
 };
 
 let backend: NetBackend | null = null;

@@ -39,6 +39,7 @@ mod compute;
 mod datalock;
 mod mdns;
 mod net;
+mod net_tls;
 /// Local AI models for enrichment (stage 2b); public for the models CLI (src/bin/climbos-models.rs).
 pub mod models;
 mod page_reader;
@@ -564,6 +565,7 @@ pub fn run() {
             // DNS and pinned HTTP for the window's worker tasks (net.rs, stage 5).
             net::net_dns,
             net::net_fetch_pinned,
+            net_tls::net_tls_peer,
             // The page reader, the local models and DuckDB for the window's tasks (background.rs bg_shell, stage 5).
             background::bg_shell,
         ])

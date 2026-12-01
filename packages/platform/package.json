@@ -28,7 +28,12 @@
       "node": "./src/pinned-fetch.node.ts",
       "default": "./src/pinned-fetch.ts"
     },
-    "./backend": "./src/backend.ts"
+    "./backend": "./src/backend.ts",
+    "./tls": {
+      "types": "./src/tls.node.ts",
+      "node": "./src/tls.node.ts",
+      "default": "./src/tls.ts"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
