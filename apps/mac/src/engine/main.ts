@@ -41,6 +41,8 @@ import { bundleOf } from "./account/team-setup";
 import { outreachApi } from "./desktop-api/outreach";
 import { aiApi } from "./desktop-api/ai";
 import { engageApi, isEngagePath } from "./desktop-api/engage";
+import { openInBrowser } from "./account/google-signin";
+import { desktopApi } from "./desktop-api";
 
 // The climbOS engine: one Node process that owns the local database (Postgres
 // in-process, with the web app's migrations), a local stand-in for Supabase,
@@ -468,6 +470,16 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
   if (leads) return leads;
   // Engage and Understand's service-role writes (desktop-api/engage.ts).
   if (isEngagePath(path)) return engageApi(method, path, body, caller, pg!);
+  // Settings and Admin in the desktop bundle (desktop-api/): admin secrets, account deletion, one-click connections.
+  const desktop = await desktopApi(method, path, body, caller, {
+    pg: pg!,
+    removeFiles: (bucket, paths) => void new LocalStorage(join(DATA_DIR, "storage"), localKeys().storageSecret).remove(bucket, paths),
+    listFiles: (bucket, prefix) => new LocalStorage(join(DATA_DIR, "storage"), localKeys().storageSecret).list(bucket, prefix),
+    env: () => ({ ...process.env, ...appEnv(localKeys()) }),
+    signOut: () => void account.signOut(),
+    openUrl: (url) => void openInBrowser(url).catch((e: unknown) => process.stderr.write(`[connections] couldn't open the browser: ${e instanceof Error ? e.message : String(e)}\n`)),
+  });
+  if (desktop) return desktop;
   const online = new Set(lan?.teammates().map((p) => p.deviceId) ?? []);
   // Settings › Team (account/team-api.ts): the team list and changes, through the sign-in service.
   if (path === "/__climbos/team" || path.startsWith("/__climbos/team/")) {
