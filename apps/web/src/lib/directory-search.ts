@@ -39,6 +39,8 @@ export type PersonFilters = {
   hasWorkEmail?: boolean;
   /** Only people whose email is a personal address. */
   personalEmailOnly?: boolean;
+  /** Also rows the AI clean-up flagged as junk or team inboxes (Mac app; left out by default). */
+  showFlagged?: boolean;
 };
 
 export type CompanyFilters = {
@@ -370,6 +372,7 @@ export function normaliseFilters(raw: unknown): DirectorySearchFilters {
     hasLinkedin: cleanBool(p.hasLinkedin),
     hasWorkEmail: cleanBool(p.hasWorkEmail),
     personalEmailOnly: cleanBool(p.personalEmailOnly),
+    showFlagged: cleanBool(p.showFlagged),
   });
   const company = prune<CompanyFilters>({
     names: cleanIncEx(c.names),
@@ -567,7 +570,7 @@ export function sectionCounts(f: DirectorySearchFilters): Record<SectionId, numb
     revenue: c.revenue ? 1 : 0,
     technologies: n(c.technologies),
     founded: c.founded ? 1 : 0,
-    contact: n(p.emailStatus) + [p.hasEmail, p.hasPhone, p.hasLinkedin, p.hasWorkEmail, p.personalEmailOnly].filter((b) => b !== undefined).length,
+    contact: n(p.emailStatus) + [p.hasEmail, p.hasPhone, p.hasLinkedin, p.hasWorkEmail, p.personalEmailOnly, p.showFlagged].filter((b) => b !== undefined).length,
   };
 }
 
@@ -591,7 +594,7 @@ export function clearSection(f: DirectorySearchFilters, section: SectionId): Dir
     case "revenue": delete company.revenue; break;
     case "technologies": delete company.technologies; break;
     case "founded": delete company.founded; break;
-    case "contact": delete person.emailStatus; delete person.hasEmail; delete person.hasPhone; delete person.hasLinkedin; delete person.hasWorkEmail; delete person.personalEmailOnly; break;
+    case "contact": delete person.emailStatus; delete person.hasEmail; delete person.hasPhone; delete person.hasLinkedin; delete person.hasWorkEmail; delete person.personalEmailOnly; delete person.showFlagged; break;
   }
   return normaliseFilters({ ...f, person, company });
 }

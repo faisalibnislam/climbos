@@ -32,6 +32,7 @@ import { LanSync } from "./sync/lan";
 import { shellMdns } from "./sync/mdns";
 import { makeShellRenderer, runPageReaderCheck } from "./page-reader";
 import { createShellClient } from "./shell";
+import { MODELS } from "@climbos/leads/models";
 import { LocalModelsService } from "./models/service";
 import { topicsRpc } from "./topics-rpc";
 import { modelsApi } from "./models/api";
@@ -233,6 +234,19 @@ async function joinTeam(bundle: TeamBundle): Promise<void> {
 const shell = createShellClient((line) => process.stdout.write(line), process.env.CLIMBOS_SHELL === "tauri");
 /** The local AI models for enrichment (stage 2b), once the database is open. */
 let localModels: LocalModelsService | null = null;
+const MODEL_KIND: Record<string, string> = Object.fromEntries(MODELS.map((m) => [m.name, m.kind]));
+
+/**
+ * Why the Directory's AI clean-up waits before its next model batch: the models' own rules (battery below 20%, memory
+ * pressure), then the person using the Mac (input in the last 5 seconds, from the shell's idle monitor).
+ */
+async function aiCleanPausedBecause(): Promise<string | null> {
+  const why = (await localModels?.pausedBecause().catch(() => null)) ?? null;
+  if (why) return why;
+  const live = await localCompute?.compute.live().catch(() => null);
+  const idle = live?.reading.hidIdleMs;
+  return typeof idle === "number" && idle < 5000 ? "You're using the Mac: model work waits until it's quiet for a few seconds." : null;
+}
 // Smart search's value vectors (search/values.ts), filled in the background.
 let valueIndexer: ValueIndexer | null = null;
 // The Directory's DuckDB, readers and search index are the shell's too (directory/host.ts, stage 2).
@@ -768,6 +782,21 @@ async function start(): Promise<void> {
         return cfg ? (email: string) => reacherVerify(email, cfg) : null;
       },
       searchService: async () => searchFor(workerDatabase(), { ...process.env, ...appEnv(localKeys()) })(null),
+    },
+    // The AI clean-up after imports (directory/ai-clean/): local models through the shell, waiting while the Mac is in
+    // use, on battery below 20% or short of memory.
+    aiClean: {
+      models: async () => (localModels && shell.available ? localModels.cleanModels() : null),
+      throttle: { pausedBecause: () => aiCleanPausedBecause() },
+      // Smart search's title store gets the title vectors the pass works out (one e5 pass for both).
+      shareTitleVectors: (titles, vectors) =>
+        shell.available ? new ValueVectors({ shell, dataDir: DATA_DIR, embed: async () => null }).addEmbedded("title", titles, vectors) : Promise.resolve(0),
+      modelsInstalled: async () => {
+        const v = await localModels?.view().catch(() => null);
+        if (!v) return null;
+        const has = (kind: string) => v.models.some((m) => m.installed && m.forThisMac && MODEL_KIND[m.name] === kind);
+        return { embed: has("embed"), entities: has("entities"), llm: has("llm") };
+      },
     },
   }));
   // Release launch checks: import a file into the Directory and search it (directory/check.ts).

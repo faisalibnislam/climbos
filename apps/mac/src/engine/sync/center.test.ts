@@ -145,6 +145,16 @@ describe("sync center: counts and items", () => {
       expect.objectContaining({ kind: "model", done: 50, total: 100 }),
     ]);
   });
+
+  it("names the Directory's AI clean-up and says why its model work waits", async () => {
+    const db = await mac();
+    const h = await harness(db, {});
+    await db.query(
+      `insert into public.directory_jobs (kind, status, progress, started_at) values ('directory_ai_clean', 'running', '{"percent": 50, "detail": "e5 on titles", "paused": "You''re using the Mac"}', now())`,
+    );
+    const s = await h.center.status(member);
+    expect(s.transfers).toContainEqual(expect.objectContaining({ kind: "directory", label: "Directory AI clean-up", done: 50, slow: "Paused: You're using the Mac" }));
+  });
 });
 
 describe("sync center: who sees what", () => {

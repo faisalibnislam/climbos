@@ -13,9 +13,10 @@ import type { ShellClient } from "../shell";
 // embedded as e5 "query:" text (symmetric matching, as the title step does),
 // int8 like the topic groups, a few dozen at a time in the background.
 //
-// Compatible with feat/directory-ai-clean's value cache: same model (e5-small),
-// same text ("query: <value>", trimmed), same int8 scale (x127). Its cache can
-// be appended here with models.values_append, or this store read in its place.
+// Shared with the Directory's AI clean-up (directory/ai-clean/job.ts): same model
+// (e5-small), same text ("query: <value>", trimmed), same int8 scale (x127). The
+// clean-up hands the title vectors it works out to addEmbedded(), so a title is
+// embedded once for both.
 
 /** Embeds texts with e5 (unit vectors); null when the model isn't installed or the step is off. */
 export type Embed = (texts: string[]) => Promise<number[][] | null>;
@@ -62,6 +63,25 @@ export class ValueVectors {
       }
     }
     return added;
+  }
+
+  /**
+   * Adds values someone else already embedded the same way (e5-small, "query: <value>", unit vectors): the Directory's
+   * AI clean-up shares the title vectors it works out, so this store doesn't embed them again. Values already stored,
+   * or not written as this store keeps them (trimmed, single spaces, 300 characters at most), are left out.
+   */
+  async addEmbedded(kind: ValueKind, values: string[], vectors: number[][]): Promise<number> {
+    const pairs = values.map((v, i) => ({ v, x: vectors[i] })).filter((p) => p.x && p.v === p.v.replace(/\s+/g, " ").trim() && p.v.length > 0 && p.v.length <= 300);
+    const seen = new Set<string>();
+    const unique = pairs.filter((p) => !seen.has(p.v) && seen.add(p.v));
+    if (!unique.length) return 0;
+    const has = (await this.opts.shell.request<{ has: boolean[] }>("models.values_has", { dir: this.dir(kind), dims: TOPIC_DIMS, values: unique.map((p) => p.v) }, 60_000)).has;
+    const missing = unique.filter((_, j) => !has[j]);
+    if (!missing.length) return 0;
+    const bytes = new Int8Array(missing.length * TOPIC_DIMS);
+    missing.forEach((p, n) => bytes.set(quantize(p.x!), n * TOPIC_DIMS));
+    await this.opts.shell.request("models.values_append", { dir: this.dir(kind), dims: TOPIC_DIMS, values: missing.map((p) => p.v), vectors: toBase64(new Uint8Array(bytes.buffer)) }, 60_000);
+    return missing.length;
   }
 
   /** Lets the shell drop its open stores (the hashes of every value it keeps while values are added). */

@@ -33,6 +33,7 @@ import {
   type SignalKind,
 } from "@climbos/leads/models";
 import { fromBase64, qwenGroupLabel, toBase64, type Knn } from "@climbos/leads/topics";
+import type { CleanModels } from "@climbos/leads/directory-clean";
 import type { ShellClient } from "../shell";
 
 // The local AI models in the Mac app (docs/mac-architecture-plan.md 2b).
@@ -276,6 +277,32 @@ export class LocalModelsService {
           return null;
         }
       },
+    };
+  }
+
+  /**
+   * The models as the Directory's AI clean-up uses them (directory/ai-clean/job.ts), with each installed model's pinned
+   * version for the cache, and every call through the same slots as enrichment (two at a time, one on battery). Null
+   * without the shell.
+   *
+   * For now this calls the shell's models.* commands directly. When the local AI router (branch feat/local-ai: local-first
+   * routing and balanced model choice) lands, return the router's handle here instead; the clean-up only needs this
+   * CleanModels shape, so nothing else changes.
+   */
+  async cleanModels(): Promise<CleanModels | null> {
+    if (!this.opts.shell.available) return null;
+    const m = await this.models();
+    const mine = modelsForTier(await this.tier());
+    const ver = (kind: ModelEntry["kind"]) => {
+      const e = mine.find((x) => x.kind === kind && this.installed(x));
+      return e ? `${e.name}@${(e.files[0]?.hf?.revision ?? e.files[0]?.sha256 ?? "").slice(0, 7)}` : null;
+    };
+    return {
+      has: m.has,
+      versions: { embed: ver("embed"), entities: ver("entities"), llm: ver("llm") },
+      embed: (texts) => this.slot(() => m.embed(texts)),
+      extractEntities: (text, labels, threshold) => this.slot(() => m.extractEntities(text, labels, threshold)),
+      generateJson: (prompt, schema, o) => this.slot(() => m.generateJson(prompt, schema, o)),
     };
   }
 

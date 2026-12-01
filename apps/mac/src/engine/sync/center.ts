@@ -94,6 +94,7 @@ const DIRECTORY_JOB_LABEL: Record<string, string> = {
   directory_rebuild: "Directory rebuild",
   directory_delete: "Directory deletion",
   directory_bulk_decide: "Duplicates, merging in bulk",
+  directory_ai_clean: "Directory AI clean-up",
 };
 
 const SETTING_PAUSE = "sync_paused";
@@ -358,7 +359,8 @@ export class SyncCenter {
           unit: "percent",
           startedAt: ms(j.started) ?? ms(j.created) ?? now,
           detail: j.status === "queued" ? "Waiting to start" : typeof p.detail === "string" ? p.detail : typeof p.stage === "string" ? p.stage : null,
-          slow: typeof p.slow === "string" ? p.slow : null,
+          // The AI clean-up says why its model work waits (the Mac in use, battery, memory).
+          slow: typeof p.paused === "string" ? `Paused: ${p.paused}` : typeof p.slow === "string" ? p.slow : null,
         });
       }
     }
