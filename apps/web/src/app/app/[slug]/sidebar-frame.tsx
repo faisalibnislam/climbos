@@ -252,6 +252,8 @@ export function SidebarFrame({
 
       <aside
         id="workspace-sidebar"
+        data-app-sidebar
+        data-tauri-drag-region
         aria-label="Workspace navigation"
         data-compact={compact || undefined}
         inert={mobile && !open}

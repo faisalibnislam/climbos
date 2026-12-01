@@ -14,8 +14,8 @@ export const metadata: Metadata = { title: { default: "Admin", template: "%s · 
 // Below 640px the panel goes full-bleed (no inset, corners or border), as in the app.
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-1 bg-shell">
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-4 px-3 py-4 md:flex">
+    <div data-tauri-drag-region className="flex min-h-dvh flex-1 bg-shell">
+      <aside data-app-sidebar data-tauri-drag-region className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-4 px-3 py-4 md:flex">
         <div className="flex items-center justify-between px-1.5">
           <Logo href="/admin" />
           <Pill tone="info">Staff</Pill>

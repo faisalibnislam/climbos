@@ -30,7 +30,7 @@ async function Shell({ children, sidebar }: { children: ReactNode; sidebar: Reac
   const jar = await cookies();
   const layout = parseSidebar(jar.get(SIDEBAR_COOKIE)?.value);
   return (
-    <div className="flex min-h-dvh min-w-0 flex-1 flex-col bg-shell md:flex-row">
+    <div data-tauri-drag-region className="flex min-h-dvh min-w-0 flex-1 flex-col bg-shell md:flex-row">
       <SidebarFrame initial={layout} brand={<BrandLink />} data={sidebar}>
         <div className="w-full [grid-area:search] [[data-compact]_&]:w-auto">
           <SearchButton />
@@ -39,7 +39,7 @@ async function Shell({ children, sidebar }: { children: ReactNode; sidebar: Reac
           <NavLinks />
         </ScrollFade>
       </SidebarFrame>
-      <div className="flex min-w-0 flex-1 flex-col sm:p-2 md:pl-0">
+      <div data-tauri-drag-region data-app-main className="flex min-w-0 flex-1 flex-col sm:p-2 md:pl-0">
         <main className="flex min-h-full min-w-0 flex-1 flex-col bg-surface sm:rounded-panel sm:border sm:border-line sm:shadow-xs">
           <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
         </main>
