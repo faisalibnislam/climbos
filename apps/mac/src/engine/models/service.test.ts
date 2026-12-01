@@ -111,7 +111,7 @@ describe("local models in the engine", () => {
     expect(v.models.find((m) => m.name === "e5-small")!.installed).toBe(true);
     expect(v.models.find((m) => m.name === "qwen3-4b")!.forThisMac).toBe(false);
     const urls = asked.filter((a) => a.command === "models.install").map((a) => a.params.url);
-    expect(urls).toEqual(MODELS[0]!.files.map((f) => `${MODELS_BASE_URL}/e5-small/${f.sha256}/${f.path}`));
+    expect(urls).toEqual(MODELS[0]!.files.map((f) => `${MODELS_BASE_URL}/${f.hf.repo}/resolve/${f.hf.revision}/${f.hf.file}`));
   });
 
   it("runs no step that is switched off, and saves the switches", async () => {
