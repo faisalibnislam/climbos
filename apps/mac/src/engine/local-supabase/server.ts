@@ -33,8 +33,8 @@ export type LocalServerDeps = {
   localApi?: (method: string, path: string, body: unknown, caller: { role: Role; claims: Claims }) => Promise<{ status: number; body: unknown }>;
   /** RPCs the engine answers itself (the Directory's Parquet search, the local file chooser). */
   rpcOverrides?: RpcOverrides;
-  /** Answers /rest/v1, /auth/v1 and /storage/v1 elsewhere (the background window, CLIMBOS_RUNTIME=window) instead of here. */
-  supabase?: (request: Request) => Promise<Response>;
+  /** Answers /rest/v1, /auth/v1 and /storage/v1 elsewhere (the background window, CLIMBOS_RUNTIME=window); null means answer here. */
+  supabase?: (request: Request) => Promise<Response | null>;
 };
 
 export type LocalServer = { port: number; baseUrl: string; newLaunchToken(): string; close(): Promise<void> };
@@ -128,7 +128,7 @@ export async function startLocalServer(deps: LocalServerDeps): Promise<LocalServ
       for (const [k, v] of Object.entries(req.headers)) if (v !== undefined) headers.set(k, Array.isArray(v) ? v.join(",") : v);
       const body = method === "GET" || method === "HEAD" ? undefined : await readBody(req);
       const request = new Request(url, { method, headers, ...(body?.length ? { body: new Uint8Array(body) } : {}) });
-      const out = await (deps.supabase ? deps.supabase(request) : gateway.handle(request));
+      const out = (deps.supabase ? await deps.supabase(request.clone()) : null) ?? (await gateway.handle(request));
       const outHeaders: Record<string, string> = {};
       out.headers.forEach((v, k) => (outHeaders[k] = v));
       const data = out.body ? Buffer.from(await out.arrayBuffer()) : null;

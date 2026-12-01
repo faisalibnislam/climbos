@@ -1,5 +1,6 @@
 // Bundles the engine (src/engine/main.ts, plus the worker and packages it
-// imports) into dist-engine/main.mjs, which the Tauri shell runs with Node.
+// imports) into dist-engine/main.mjs, which the Tauri shell runs with Node
+// (and src/engine/window-main.ts into window-main.mjs for CLIMBOS_RUNTIME=window).
 // Packages that load files from beside themselves (PGlite's WebAssembly,
 // DuckDB's native binary) aren't bundled; they're copied into
 // dist-engine/node_modules. `--watch` rebuilds on change.
@@ -10,8 +11,10 @@ import { authUrl } from "./auth-config.mjs";
 import { appVersion, sentryDsn, sentryEnvironment, sentryRelease } from "./error-tracking-config.mjs";
 
 const options = {
-  entryPoints: ["src/engine/main.ts"],
-  outfile: "dist-engine/main.mjs",
+  // window-main.mjs: the engine when the background window owns the data (CLIMBOS_RUNTIME=window, stage 3).
+  entryPoints: { main: "src/engine/main.ts", "window-main": "src/engine/window-main.ts" },
+  outdir: "dist-engine",
+  outExtension: { ".js": ".mjs" },
   bundle: true,
   platform: "node",
   format: "esm",
