@@ -275,3 +275,24 @@ export {
   type SourcesOutcome,
   type SourceStates,
 } from "./company-sources";
+// Common Crawl's copy of a site, when the live one can't be read (plan stage 2c item 7).
+export {
+  archiveFetch,
+  ccDate,
+  cdxQueryUrl,
+  COMMON_CRAWL_SETTING,
+  CommonCrawlError,
+  describeArchive,
+  fetchCapture,
+  findCaptures,
+  latestCrawls,
+  parseCdxLines,
+  parseCollinfo,
+  parseWarcRecord,
+  readArchivedSite,
+  type ArchivedSite,
+  type ArchiveInfo,
+  type Capture as CcCapture,
+  type Crawl as CcCrawl,
+} from "./commoncrawl";
+export { looksLikeBotWall } from "./website";

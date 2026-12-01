@@ -65,6 +65,10 @@ export type WebsiteFacts = {
   jobPostings?: { url: string; jobs: { title: string; department: string | null; location: string | null; text?: string | null }[] };
   /** Pages read through a browser because scripts build them. */
   rendered?: number;
+  /** The live home page couldn't be read: it didn't answer ("down") or turned the reader away ("blocked"). Not set for robots.txt refusals. */
+  unreachable?: "down" | "blocked";
+  /** Read from Common Crawl's copy instead of the live site (commoncrawl.ts). */
+  archived?: { source: "commoncrawl"; crawl: string; crawlName: string; capturedAt: string; pages: { url: string; capturedAt: string }[]; reason: "blocked" | "down" };
 };
 
 /** A detected tool (tools.ts DetectedTool), kept structural so the browser-safe types don't import the detector. */
