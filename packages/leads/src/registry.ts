@@ -3,15 +3,26 @@
 // entity identifiers, CC0, no key). Each field keeps where it came from, so
 // the page can say "from Companies House".
 //
+// Since 1.1.02 also the national registers of Norway (Brønnøysund), France
+// (Recherche d'entreprises), Finland (PRH) and Australia (ABN Lookup, with
+// its GUID), each asked only for a company in that country and matched
+// conservatively (registry-match.ts).
+//
 // Which source wins a field: the official registers first (Companies House,
 // then EDGAR), GLEIF next, Wikidata after (FACT_PRIORITY). Employees only
 // come from Wikidata, parent companies only from GLEIF.
 
+import { abrClient, abrLookup } from "./abr";
+import { brregClient, brregLookup } from "./brreg";
 import { companiesHouseLookup, isUkCompany, type Director } from "./companies-house";
 import { edgarLookup, mayBeUsCompany, type EdgarTicker } from "./edgar";
-import { FACT_PRIORITY, mergeFacts, type CompanyFacts, type FactSource, type SourceResult } from "./facts";
+import { FACT_PRIORITY, mergeFacts, type CompanyFacts, type FactSource, type NationalRegister, type SourceResult } from "./facts";
 import { gleifCountry, gleifLookup } from "./gleif";
 import type { FetchLike } from "./http";
+import type { SourceClient } from "./intel-sources/adapter";
+import { prhClient, prhLookup } from "./prh";
+import { rechercheClient, rechercheLookup } from "./recherche-entreprises";
+import { registerCountry } from "./registry-match";
 import type { StepLog } from "./waterfall";
 import { wikidataLookup } from "./wikidata";
 
@@ -47,7 +58,23 @@ export type RegistryDeps = {
   gleifGapMs?: number;
   now?: () => Date;
   clock?: () => number;
+  /**
+   * The national registers (1.1.02): each on unless switched off (platform settings
+   * source_registry_no / _fr / _fi / _au); Australia also needs the ABR GUID.
+   */
+  nationalRegisters?: { off?: Partial<Record<NationalRegister, boolean>>; abrGuid?: string | null; clients?: Partial<Record<NationalRegister, SourceClient>> };
 };
+
+// One client per register for the process, so its request spacing holds across companies.
+const registerClients: Partial<Record<NationalRegister, SourceClient>> = {};
+const clientOf = (r: NationalRegister, given: SourceClient | undefined, fetch: FetchLike | undefined): SourceClient => {
+  if (given) return given;
+  if (fetch) return { brreg: brregClient, recherche_entreprises: rechercheClient, prh: prhClient, abr: abrClient }[r]({ fetch });
+  return (registerClients[r] ??= { brreg: brregClient, recherche_entreprises: rechercheClient, prh: prhClient, abr: abrClient }[r]());
+};
+
+/** The register for a country, when climbOS reads one. */
+export const REGISTER_OF_COUNTRY: Readonly<Record<string, NationalRegister>> = { NO: "brreg", FR: "recherche_entreprises", FI: "prh", AU: "abr" };
 
 /** Field names a lookup filled, for the log. */
 const filled = (f: CompanyFacts) => Object.keys(f).filter((k) => k !== "registry_ids" && k !== "country");
@@ -88,6 +115,18 @@ export async function lookupCompanyFacts(company: RegistryCompany, deps: Registr
   }
   if (deps.secUserAgent && company.name && mayBeUsCompany(company)) {
     await step("sec_edgar", () => edgarLookup(company, { userAgent: deps.secUserAgent!, fetch: deps.fetch, at, tickers: deps.edgarTickers }), "SEC EDGAR filer");
+  }
+  // The national register of the company's country (by its country, its country-code domain, or what Wikidata said).
+  const nr = deps.nationalRegisters ?? {};
+  const regCountry = registerCountry(company, results.map((x) => x.r?.facts.country?.value).find(Boolean) ?? null);
+  const register = regCountry ? REGISTER_OF_COUNTRY[regCountry] : undefined;
+  if (register && company.name && !nr.off?.[register]) {
+    const client = clientOf(register, nr.clients?.[register], deps.fetch);
+    const match = { name: company.name, domain: company.domain, website: company.website ?? null, postcode: company.postcode ?? null, city: company.city ?? null };
+    if (register === "brreg") await step("brreg", () => brregLookup(match, { client, at }), "Brønnøysund record");
+    if (register === "recherche_entreprises") await step("recherche_entreprises", () => rechercheLookup(match, { client, at }), "French register record");
+    if (register === "prh") await step("prh", () => prhLookup(match, { client, at }), "PRH record");
+    if (register === "abr" && nr.abrGuid) await step("abr", () => abrLookup(match, { guid: nr.abrGuid!, client, at }), "ABN Lookup record");
   }
   // Without a country of its own, the company is looked up where an earlier register placed it;
   // with no country at all, GLEIF isn't asked (a name alone matches too many entities).

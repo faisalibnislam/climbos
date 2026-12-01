@@ -210,8 +210,14 @@ export {
 export { detectNews, newsSignals, newsClassSignal, parseGdelt, gdeltUrl, gdeltDate, articleMatch, headlineNames, newsworthy, newsQueryName, classifyHeadline, newsDate, serperNews, braveNews, newsSearchFor, GDELT_ATTRIBUTION, GDELT_GAP_MS, GDELT_RETRY_MS, NEWS_SEARCH_GAP_MS, NEWS_MAX_AGE_DAYS, CORROBORATING_PUBLISHERS, type GdeltArticle, type NewsArticle, type NewsSearch, type NewsSource, type NewsClass, type DetectNewsOptions } from "./signals-news";
 export { snapshotSite, normalisePageText, hashText, hashBasis, changeSnippet, pageChangeSignal, SNAPSHOT_CHARS, type PageSnapshot, type SiteSnapshot, type WatchedPageKind, type SnapshotOptions } from "./watch";
 export { watchPagesFromLinks } from "./website";
-export { employeeRange, mergeFacts, type CompanyFacts, type FactField, type FactSource } from "./facts";
-export { lookupCompanyFacts, type RegistryCompany, type RegistryDeps, type RegistryOutcome } from "./registry";
+export { employeeRange, mergeFacts, NATIONAL_REGISTERS, type CompanyFacts, type FactField, type FactSource, type NationalRegister } from "./facts";
+export { lookupCompanyFacts, REGISTER_OF_COUNTRY, type RegistryCompany, type RegistryDeps, type RegistryOutcome } from "./registry";
+// The national registers added in 1.1.02 (Norway, France, Finland, Australia) and their shared matching and change rules.
+export { pickRegisterMatch, registerChanges, registerCountry, officerHash, websiteDomain, type RegisterReading, type RegisterCandidate } from "./registry-match";
+export { BRREG, brregClient, brregLookup, brregRead, brregRole, brregUrl } from "./brreg";
+export { RECHERCHE_ENTREPRISES, rechercheClient, rechercheLookup, rechercheRead, annuaireUrl } from "./recherche-entreprises";
+export { PRH, prhClient, prhLookup, prhRead, ytjUrl } from "./prh";
+export { ABR, abrClient, abrLookup, abrRead, abnUrl } from "./abr";
 export { wikidataLookup, parseWikidata, wikidataQuery, websiteVariants } from "./wikidata";
 export { companiesHouseLookup, pickCompaniesHouseMatch, parseDirectors, parseCompaniesHouseProfile, officerDisplayName, sicDescription, isUkCompany, companiesHouseUrl, type Director } from "./companies-house";
 export { edgarLookup, cachedEdgarTickers, matchTicker, parseTickers, parseSubmissions, mayBeUsCompany, secCompanyUrl, type EdgarTicker } from "./edgar";
