@@ -62,6 +62,7 @@ import { desktopApi } from "./desktop-api";
 import { siteIntent } from "./site";
 import { HttpSiteRelay } from "./site/relay";
 import { outreachLinks } from "./outreach-links";
+import { startLocalCompute } from "./compute";
 
 // The climbOS engine: one Node process that owns the local database (Postgres
 // in-process, with the web app's migrations), a local stand-in for Supabase,
@@ -130,6 +131,8 @@ let directory: LocalDirectory | null = null;
 let data: LocalData | null = null;
 /** First-party website intent (site/): pulls each site's events from the relay, and Admin › Websites' endpoints. */
 let sites: ReturnType<typeof siteIntent> | null = null;
+/** Local compute phase 1 (compute/): the idle monitor, capability report and the team budget for paid calls. */
+let localCompute: ReturnType<typeof startLocalCompute> | null = null;
 
 let sync = new SyncController({ transport: null, pendingChanges: () => pending });
 /** The top bar's sync icon and popup (sync/center.ts). */
@@ -452,6 +455,17 @@ async function startJobs(keys: LocalKeys): Promise<void> {
       : {}),
   });
   closeWorker = worker.close;
+  // Local compute (compute/, docs/local-compute-plan.md): paid calls reserve from the team budget in the relay first.
+  localCompute = startLocalCompute({
+    shell,
+    query: (text, params) => pg!.db.query(text, params),
+    db,
+    team: () => team,
+    relayUrl,
+    dataDir: DATA_DIR,
+    models: async () => ((await localModels?.view())?.models ?? []).filter((m) => m.installed).map((m) => m.name),
+    log: (m) => process.stderr.write(`${m}\n`),
+  });
   // Directory jobs work on the Parquet directory on this computer (directory/) instead of Postgres: imports,
   // dataset deletions, enrichment of the merged records, rebuilds after a trust change, adding matching people to leads.
   if (directory) Object.assign(worker.taskList as Record<string, unknown>, directory.tasks);
@@ -633,6 +647,9 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
     await refreshSyncFacts();
     return { status: 200, body: { ok: true } };
   }
+  // Local compute (compute/api.ts): each Mac's pause and caps, capabilities, the team budget.
+  const compute = await localCompute?.api(method, path, body, { isAdmin: isOwner, email: () => user?.email ?? null });
+  if (compute) return compute;
   return { status: 404, body: { message: "Not found." } };
 }
 
@@ -903,6 +920,7 @@ async function shutdown(code: number): Promise<void> {
   await lan?.stop().catch(() => {});
   await jobs?.stop().catch(() => {});
   closeWorker?.();
+  localCompute?.stop();
   data?.close();
   await directory?.close().catch(() => {});
   await helpers.stopAll();

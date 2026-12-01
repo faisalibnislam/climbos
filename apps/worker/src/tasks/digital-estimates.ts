@@ -4,14 +4,17 @@
 // as estimated (company_digital_estimates.basis). Off without the admin's
 // DataForSEO key or with the platform switch source_dataforseo_estimates off;
 // stops before the month's spend would pass dataforseo_monthly_cap_usd,
-// counting what DataForSEO reports each call cost (intel_provider_spend).
+// counting what DataForSEO reports each call cost (intel_provider_spend). On the Mac app each
+// company first reserves from the team's DataForSEO budget in the relay (team-budget.ts); without
+// it (offline, the team cap reached) the run stops and says why.
 
 import { parseDataForSeoKey } from "@climbos/leads";
-import { SourceError, dataForSeoClient, dataForSeoEstimates, dataForSeoFits, type DigitalEstimate } from "@climbos/leads/intel-sources";
+import { DATAFORSEO_COMPANY_RESERVE_USD, SourceError, dataForSeoClient, dataForSeoEstimates, dataForSeoFits, type DigitalEstimate } from "@climbos/leads/intel-sources";
 import type { Database, Queryable } from "../db";
 import { addProviderSpend, providerSpend, recordSourceRun, settingOn } from "../intel-sources";
 import { numberSetting, platformSecret } from "../platform-keys";
 import { stopping, type JobContext } from "./context";
+import { BudgetRefused, paidCall } from "../team-budget";
 
 export const ESTIMATES_PER_WORKSPACE = 20;
 export const ESTIMATES_PER_RUN = 60;
@@ -86,7 +89,7 @@ export function makeDigitalEstimates(deps: DigitalEstimatesDeps) {
       if (stopping(ctx) || !dataForSeoFits(spent, setup.cap)) break;
       ctx.report?.({ stage: "Asking DataForSEO for estimates", detail: `${t.domain}, company ${i + 1} of ${targets.length} (three calls each, a few seconds per company)`, percent: (i / targets.length) * 100 });
       try {
-        const r = await lookup(t.domain, { login: setup.key.login, password: setup.key.password, client });
+        const r = await paidCall("dataforseo", DATAFORSEO_COMPANY_RESERVE_USD, () => lookup(t.domain, { login: setup.key!.login, password: setup.key!.password, client }), (x) => x.costUsd);
         spent += r.costUsd;
         await deps.db.asService(async (q) => {
           await addProviderSpend(q, "dataforseo", { requests: 3, costUsd: r.costUsd });
@@ -95,6 +98,10 @@ export function makeDigitalEstimates(deps: DigitalEstimatesDeps) {
         done += 1;
       } catch (e) {
         error = e instanceof Error ? e.message.slice(0, 300) : "DataForSEO failed.";
+        if (e instanceof BudgetRefused) {
+          ctx.report?.({ stage: "Stopped", detail: e.message });
+          break;
+        }
         if (e instanceof SourceError && e.refused) break;
       }
     }

@@ -43,6 +43,7 @@ import { matchJobs } from "@climbos/leads/intent";
 import { detectTools, diffTools, RULESET_VERSION, stackTech, toolSignals, versionSignals, type DetectedTool, type StoredTool } from "@climbos/leads/tools";
 import type { Database, Queryable } from "../db";
 import { readInfra, recordInfra, type InfraDeps } from "../infra";
+import { recordTechFact } from "../facts";
 import { insertSignals, loadIntentContext, markChecked, type IntentContext } from "../intent";
 import { recordTechGaps } from "../tech-gaps";
 import { stopping, type JobContext } from "./context";
@@ -224,6 +225,8 @@ export async function recordTools(q: Queryable, t: Target, tools: readonly Detec
   );
   await q.query("update public.companies set tech_read_at = now(), tech_pages = 1 where id = $1 and workspace_id = $2 and jsonb_typeof(tech) <> 'array'", [t.company_id, t.workspace_id]);
   await markChecked(q, { workspaceId: t.workspace_id, companyId: t.company_id }, "tools", { tools: tools.length, rules: RULESET_VERSION });
+  // Local compute phase 1 (docs/local-compute-plan.md): the scan also goes to the public facts store, once per change.
+  await recordTechFact(q, t.domain ?? t.website, tools, evidenceUrl);
   return [...toolSignals(change, { at, url }), ...versionSignals(stored, change.rows, { at, url })];
 }
 
