@@ -1,0 +1,87 @@
+// 1.1.02's new data sources on the worker, end to end on PGlite (migration
+// 20261209100000_sources_1102.sql). Answers are the recordings in
+// packages/leads/src/fixtures (no network); hand-written ones say so in their names.
+import { beforeAll, describe, expect, it } from "vitest";
+import type { PGlite } from "@electric-sql/pglite";
+import { as, createUser, freshDatabase } from "./db";
+import { fixture } from "../packages/leads/src/test-helpers";
+import { BRREG_API } from "../packages/leads/src/brreg";
+import { createDatabase, type Database, type Queryable } from "../apps/worker/src/db";
+import { createLog } from "../apps/worker/src/log";
+import { ALL_INTEL_ON, loadNationalRegisters } from "../apps/worker/src/intel-sources";
+import { makeIntentWatch } from "../apps/worker/src/tasks/intent-watch";
+
+let db: PGlite;
+let owner: string;
+let ws: string;
+
+const svc = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => as(db, { role: "service_role" }, async (tx) => (await tx.query<T>(sql, params)).rows);
+const asService = <T>(fn: (q: Queryable) => Promise<T>) => as(db, { role: "service_role" }, (tx) => fn(tx as unknown as Queryable));
+const workerDb = (): Database => createDatabase((fn) => db.transaction((tx) => fn(tx as unknown as Queryable)));
+const ctx = { log: createLog({ level: "error", write: () => {} }), attempts: 1, maxAttempts: 1 };
+const res = (body: string, status = 200, type = "application/json") => new Response(body, { status, headers: { "content-type": type } });
+const urlOf = (input: string | URL | Request) => (typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+const addCompany = async (name: string, extra: Record<string, unknown> = {}) => {
+  const cols = ["workspace_id", "name", ...Object.keys(extra)];
+  const vals = [ws, name, ...Object.values(extra).map((v) => (typeof v === "object" && v !== null ? JSON.stringify(v) : v))];
+  const id = (await svc<{ id: string }>(`insert into public.companies (${cols.join(", ")}) values (${cols.map((_, i) => `$${i + 1}`).join(", ")}) returning id`, vals))[0]!.id;
+  await svc("insert into public.deals (workspace_id, title, company_id) values ($1, $2, $3)", [ws, `${name} deal`, id]);
+  return id;
+};
+
+beforeAll(async () => {
+  db = await freshDatabase();
+  owner = await createUser(db, "o@example.com");
+  ws = await as(db, { userId: owner }, async (tx) => (await tx.query<{ id: string }>("select public.create_workspace('acme', 'acme') as id")).rows[0]!.id);
+}, 120_000);
+
+describe("national registers", () => {
+  it("are switched on by default, Australia only with its GUID", async () => {
+    expect(await asService((q) => loadNationalRegisters(q, {}))).toEqual({ off: {}, abrGuid: null });
+    await svc("update public.platform_settings set value = 'false' where key = 'source_registry_fr'");
+    expect((await asService((q) => loadNationalRegisters(q, { ABR_GUID: "guid-fixture" }))).off).toEqual({ recherche_entreprises: true });
+    expect((await asService((q) => loadNationalRegisters(q, { ABR_GUID: "guid-fixture" }))).abrGuid).toBe("guid-fixture");
+    await svc("update public.platform_settings set value = 'true' where key = 'source_registry_fr'");
+  });
+
+  it("the weekly register check signals a status change (verified), roles without names, and nothing on the first reading", async () => {
+    const company = await addCompany("Equinor", { domain: "equinor.com", facts: { registry_ids: { value: { brreg: "923609016" }, at: "2026-11-01" } } });
+    let unit = JSON.parse(fixture("registries/brreg-enhet-923609016.json")) as Record<string, unknown>;
+    const fetch = (async (input: string | URL | Request) => {
+      const url = urlOf(input);
+      if (url === `${BRREG_API}/enheter/923609016`) return res(JSON.stringify(unit));
+      if (url === `${BRREG_API}/enheter/923609016/roller`) return res(fixture("registries/brreg-roller-923609016.redacted.json"));
+      return res("not found", 404, "text/plain");
+    }) as typeof globalThis.fetch;
+    const run = () =>
+      makeIntentWatch({ db: workerDb(), companiesHouseKey: async () => null, intel: { fetch, flags: async () => ALL_INTEL_ON }, sleep: async () => {}, now: () => Date.parse("2026-12-01T00:00:00Z") })({ only: ["registers"] }, ctx);
+    await run();
+    expect(await svc("select 1 from public.company_signals where company_id = $1", [company])).toEqual([]);
+    const state = (await svc<{ state: { register: string; reading: { status: string; officers: string[] } } }>("select state from public.company_intent_checks where company_id = $1 and detector = 'registers'", [company]))[0]!.state;
+    expect(state).toMatchObject({ register: "brreg", reading: { status: "Active" } });
+    expect(JSON.stringify(state)).not.toMatch(/Person/);
+
+    // A week later the register says bankrupt.
+    unit = { ...unit, konkurs: true };
+    await svc("update public.company_intent_checks set checked_at = now() - interval '8 days' where company_id = $1", [company]);
+    await run();
+    const signals = await svc<{ kind: string; title: string; source: string; verification: string; category: string }>(
+      "select kind, title, source, verification, category from public.company_signals where company_id = $1",
+      [company],
+    );
+    expect(signals).toEqual([{ kind: "registry", title: "Brønnøysund: status changed from Active to Bankrupt", source: "brreg", verification: "verified", category: "registry" }]);
+  });
+
+  it("keeps the verified source list, kinds and key slots extended, not replaced", async () => {
+    const v = await svc<{ v: string }>("select public.signal_verification(s, 'registry', '{}', null) as v from unnest(array['brreg', 'recherche_entreprises', 'prh', 'abr', 'usajobs', 'companies_house', 'gdelt']) s");
+    expect(v.map((x) => x.v)).toEqual(["verified", "verified", "verified", "verified", "verified", "verified", "reported"]);
+    expect((await svc<{ k: string[] }>("select public.intent_detector_kinds('registers') as k"))[0]!.k).toEqual(["registry", "leadership"]);
+    expect((await svc<{ k: string[] }>("select public.intent_detector_kinds('compliance') as k"))[0]!.k).toEqual(["compliance", "competitor"]);
+    for (const p of ["abr_guid", "tomba", "snov", "pdl", "usajobs", "hunter", "serper"]) {
+      await svc("insert into public.platform_secrets (provider, label, ciphertext, last4) values ($1, 'Fixture', 'sealed-fixture', 'ture')", [p]);
+    }
+    for (const p of ["tomba", "snov", "pdl", "hunter", "dataforseo"]) {
+      await svc("insert into public.intel_provider_spend (provider, month, requests) values ($1, date_trunc('month', now())::date, 1) on conflict do nothing", [p]);
+    }
+  });
+});

@@ -69,11 +69,12 @@ import {
   type ScoreProfile,
   type WebSearchService,
   type WebsiteCandidate,
+  type NationalRegister,
 } from "@climbos/leads";
 import { detectStack } from "@climbos/leads/tools";
 import { isUuid, type Database, type Queryable } from "../db";
 import { loadBetterContactKey, loadReacherConfig, numberSetting, platformSecret } from "../platform-keys";
-import { addProviderSpend, loadHunterKey, loadSecUserAgent, providerSpend, settingOn } from "../intel-sources";
+import { addProviderSpend, loadHunterKey, loadNationalRegisters, loadSecUserAgent, providerSpend, settingOn } from "../intel-sources";
 import { HUNTER_VERIFY_CREDITS, SourceError, hunterClient, hunterFindEmail, hunterFits, hunterVerifyEmail, type SourceClient } from "@climbos/leads/intel-sources";
 import { DEFAULT_WEB_SEARCH_MONTHLY_CAP, searchFor, searchesLeft } from "../search";
 import { PermanentError, runRequest, type JobContext, type ProgressUpdate } from "./context";
@@ -110,6 +111,8 @@ export type EnrichOptions = {
   hunterVerify?: (email: string) => Promise<EmailFinding | null>;
   /** The SEC's User-Agent from Admin › Data sources (else SEC_USER_AGENT). */
   secUserAgent?: string | null;
+  /** The national registers (Norway, France, Finland, Australia): which are switched off, and the ABR GUID. */
+  nationalRegisters?: { off: Partial<Record<NationalRegister, boolean>>; abrGuid: string | null };
   /** Earlier paid answers for this workspace, so nothing is paid for twice. */
   paidCache?: PaidLookupCache | null;
   /** Phone lookups (the workspace's opt-in) and what one costs. */
@@ -171,7 +174,7 @@ export function enrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env, extra: E
   const paidCostCredits = Number.isInteger(cost) && cost > 0 ? cost : 1;
   const secUserAgent = env.SEC_USER_AGENT?.trim() || null;
   const registry = (opts: EnrichOptions) => (c: Parameters<typeof lookupCompanyFacts>[0]) =>
-    lookupCompanyFacts(c, { companiesHouseKey: opts.companiesHouseKey ?? null, secUserAgent: opts.secUserAgent ?? secUserAgent });
+    lookupCompanyFacts(c, { companiesHouseKey: opts.companiesHouseKey ?? null, secUserAgent: opts.secUserAgent ?? secUserAgent, ...(opts.nationalRegisters ? { nationalRegisters: opts.nationalRegisters } : {}) });
   return {
     paidCostCredits,
     enrich: (company, opts) =>
@@ -633,6 +636,7 @@ export async function enrichOneCompany(
     hunterKey: deps.loadHunterKey && (await settingOn(q, "source_hunter")) ? await deps.loadHunterKey(q) : null,
     hunterCap: await numberSetting(q, "hunter_monthly_cap_credits", 50),
     secUserAgent: deps.loadSecUserAgent ? await deps.loadSecUserAgent(q) : null,
+    nationalRegisters: await loadNationalRegisters(q),
     enrichPhone: (await q.query<{ enrich_phone: boolean }>("select enrich_phone from public.lead_settings where workspace_id = $1", [ws])).rows[0]?.enrich_phone ?? false,
     phoneCost: await numberSetting(q, "bettercontact_phone_cost_credits", 10),
     sourceFlags: await loadSourceFlags(q),
@@ -665,6 +669,7 @@ export async function enrichOneCompany(
       betterContactKey: setup.bcKey ?? null,
       ...(setup.hunterKey ? (({ find, verify }) => ({ hunter: find, hunterVerify: verify }))(hunterSteps(deps.db, setup.hunterKey, setup.hunterCap)) : {}),
       ...(setup.secUserAgent ? { secUserAgent: setup.secUserAgent } : {}),
+      nationalRegisters: setup.nationalRegisters,
       paidCache: dbPaidCache(deps.db, ws),
       enrichPhone: setup.enrichPhone,
       phoneCostCredits: setup.phoneCost,
