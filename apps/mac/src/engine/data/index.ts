@@ -65,7 +65,7 @@ export async function openLocalData(opts: {
   log: ImportLog;
   downloadsDir?: string;
   reveal?: (path: string) => void;
-  deviceName?: () => string;
+  deviceName?: () => string | Promise<string>;
   progressEveryMs?: number;
   chunkBytes?: number;
   /** How often finished imports are recorded (0: never on a timer, tests). */

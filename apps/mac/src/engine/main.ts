@@ -569,7 +569,12 @@ async function start(): Promise<void> {
     directory,
     dataDir: DATA_DIR,
     pgDir: join(DATA_DIR, "pg"),
-    deviceName: () => DEVICE_NAME,
+    // The name in this Mac's device record (what Admin › Devices shows), not today's hostname: macOS renumbers
+    // the hostname (…-2674 becomes …-3687) when another device on the network claims it.
+    deviceName: async () => {
+      const r = await pg!.db.query<{ name: string }>("select name from climbos_team.devices where device_id = $1", [deviceId()]).catch(() => null);
+      return r?.rows[0]?.name ?? DEVICE_NAME;
+    },
     log: { info: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`), warn: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`) },
   });
   const saved = (await pg.db.query<{ value: string }>("select value from climbos_local.settings where key = 'local_user'")).rows[0];

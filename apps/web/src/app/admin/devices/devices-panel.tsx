@@ -79,7 +79,7 @@ export function DevicesPanel() {
             <div className="min-w-0 flex-1">
               <p className="truncate text-ui font-medium text-fg">
                 {d.name}
-                {d.device_id === data.thisDevice ? <span className="font-normal text-fg-2"> · this Mac</span> : null}
+                {d.device_id === data.thisDevice ? <span className="font-normal text-fg-2"> · This Mac</span> : null}
               </p>
               <p className="text-meta text-fg-2">{d.online ? "Online on this network" : d.last_seen ? `Last seen ${new Date(d.last_seen).toLocaleString()}` : "Not seen yet"}</p>
             </div>

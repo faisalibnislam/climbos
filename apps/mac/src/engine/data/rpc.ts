@@ -38,8 +38,8 @@ export type DataRpcDeps = {
   downloadsDir?: string;
   /** Shows a file in Finder (tests: nothing). */
   reveal?: (path: string) => void;
-  /** This Mac's name, for Storage's offline-copy status. */
-  deviceName?: () => string;
+  /** This Mac's name as its device record has it (Admin › Devices), for Storage's offline-copy status. */
+  deviceName?: () => string | Promise<string>;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -641,7 +641,7 @@ export function dataRpcOverrides(deps: DataRpcDeps): Map<string, RpcOverride> {
       layers: layers(store, deps.model, dataDir, deps.pgDir ?? null),
       directory: { version: m.version, people: m.totals.people, bytes: m.bytes, files: m.people ? parquetFiles(join(store.root, m.people)) : 0, updated_at: m.updated_at },
       // The engine doesn't learn other Macs' copies yet (Plan 10.17's "Keep everything on this Mac"): this Mac only.
-      devices: [{ name: deps.deviceName?.() ?? "This Mac", this_device: true, full_copy: !!m.people, version: m.version, people: m.totals.people, bytes: m.bytes, updated_at: m.updated_at }],
+      devices: [{ name: (await deps.deviceName?.()) ?? "This Mac", this_device: true, full_copy: !!m.people, version: m.version, people: m.totals.people, bytes: m.bytes, updated_at: m.updated_at }],
     };
   };
 

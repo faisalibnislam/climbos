@@ -90,6 +90,7 @@ beforeAll(async () => {
     log: { info: () => {}, warn: () => {} },
     downloadsDir: downloads,
     reveal: () => {},
+    deviceName: async () => "Studio Mac",
     progressEveryMs: 10,
     chunkBytes: 400,
     syncEveryMs: 0,
@@ -369,9 +370,9 @@ describe("storage", () => {
   it("shows disk per layer, compacts and clears temporary files", async () => {
     mkdirSync(join(kit.store.root, "imports", "00000000-0000-0000-0000-000000000000"), { recursive: true });
     writeFileSync(join(kit.store.root, "imports", "00000000-0000-0000-0000-000000000000", "stage-000000.parquet"), "x".repeat(1000));
-    const s = await rpc<{ layers: { key: string; bytes: number }[]; devices: { this_device: boolean }[] }>("climbos_data_storage");
+    const s = await rpc<{ layers: { key: string; bytes: number }[]; devices: { name: string; this_device: boolean }[] }>("climbos_data_storage");
     expect(s.layers.map((l) => l.key)).toEqual(["directory", "sources", "indexes", "companies", "staging", "trash", "backups", "rejects", "exports", "database"]);
-    expect(s.devices).toEqual([expect.objectContaining({ this_device: true })]);
+    expect(s.devices).toEqual([expect.objectContaining({ name: "Studio Mac", this_device: true })]);
     const before = await people();
     expect((await run((await rpc<{ job_id: string }>("climbos_data_compact")).job_id)).status).toBe("done");
     expect((await people()).map((p) => p.id)).toEqual(before.map((p) => p.id));
