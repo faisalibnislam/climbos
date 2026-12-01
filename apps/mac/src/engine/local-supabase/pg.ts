@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
-import { prepareLocalPg, type LocalPg } from "./pg-core";
+import { PG_SETTINGS, prepareLocalPg, type LocalPg } from "./pg-core";
 
 // The Node engine's database: PGlite on the data folder (`<data>/pg`) with
 // migrations read from disk. pg-core.ts does the rest, shared with the
@@ -16,7 +16,7 @@ export type { Claims, LocalPg, Role, Tx } from "./pg-core";
  */
 export async function openLocalPg(dir: string | null, migrationsDir: string, onStep: (done: number, total: number, name: string) => void = () => {}): Promise<LocalPg> {
   if (dir) mkdirSync(dir, { recursive: true });
-  const db = await PGlite.create(dir ?? undefined, { extensions: { pg_trgm } });
+  const db = await PGlite.create(dir ?? undefined, { extensions: { pg_trgm }, startParams: [...PGlite.defaultStartParams, ...PG_SETTINGS] });
   const files = readdirSync(migrationsDir).filter((f) => f.endsWith(".sql"));
   return prepareLocalPg(db, files, (file) => readFileSync(join(migrationsDir, file), "utf8"), onStep);
 }

@@ -1,7 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { MemfsFrontendFS } from "@electric-sql/pglite/memfs-frontend";
-import { prepareLocalPg, type LocalPg } from "../engine/local-supabase/pg-core";
+import { PG_SETTINGS, prepareLocalPg, type LocalPg } from "../engine/local-supabase/pg-core";
 import type { LaunchProgress } from "../engine/protocol";
 import { ShellFilesBackend } from "./pg-files";
 import { shell } from "./shell";
@@ -44,7 +44,7 @@ export async function openWindowDb(setLaunch: (p: LaunchProgress) => void): Prom
   setLaunch({ step: "opening_workspace", detail: "Opening your database" });
   const backend = new ShellFilesBackend({ load: shell.pgLoad, apply: shell.pgApply }, "pg");
   backend.onLoad = (bytes) => setLaunch({ step: "opening_workspace", detail: `Opening your database · ${Math.round(bytes / 1e6)} MB` });
-  const db = await PGlite.create({ fs: new MemfsFrontendFS(backend), extensions: { pg_trgm } });
+  const db = await PGlite.create({ fs: new MemfsFrontendFS(backend), extensions: { pg_trgm }, startParams: [...PGlite.defaultStartParams, ...PG_SETTINGS] });
   const migrations = await shell.migrations();
   const sql = new Map(migrations.map((m) => [m.name, m.sql]));
   const pg = await prepareLocalPg(db, [...sql.keys()], (n) => sql.get(n)!, (done, total, name) => {
