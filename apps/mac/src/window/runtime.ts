@@ -286,12 +286,8 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   // The worker's packages reach DNS and the pinned fetch through the shell (platform-net.ts, net.rs), and read their
   // settings from process.env (node-globals.ts): this window's keys now, the engine's settings when it registers.
   useWindowNet();
-  const workerEnv = (): Record<string, string> => ({
-    SUPABASE_SECRET_KEY: keys.secretKey,
-    CONNECTIONS_KEY: team?.connectionsKey ?? keys.connectionsKey,
-    UNSUBSCRIBE_SECRET: team?.unsubscribeSecret ?? keys.unsubscribeSecret,
-    CLIMBOS_DATA_DIR: config.dataDir,
-  });
+  // Journeys' settings (SUPABASE_URL, its key, UNSUBSCRIBE_SECRET, APP_URL) go together, so they come with the engine's.
+  const workerEnv = (): Record<string, string> => ({ CONNECTIONS_KEY: team?.connectionsKey ?? keys.connectionsKey, CLIMBOS_DATA_DIR: config.dataDir });
   setProcessEnv(workerEnv());
   const workerTasks = config.workerTasks !== false;
   let native = windowTasks(db, log("jobs"), { env: workerEnv(), worker: workerTasks });
@@ -314,6 +310,8 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
       // CRONTAB is one string of lines.
       crontab: [...CRONTAB.split("\n"), ...extraCrontab],
       concurrency: 4,
+      // Only kinds someone here can run: this window's own, and the engine's once it has registered them.
+      claimable: () => [...new Set([...Object.keys(native), ...engineJobs.tasks])],
       cronEnabled: async () => {
         await leaseTick();
         return holdsLease;
