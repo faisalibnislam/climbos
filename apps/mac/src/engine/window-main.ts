@@ -5,6 +5,7 @@ import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { getHeapStatistics } from "node:v8";
 import { readConfig } from "../../../worker/src/config";
 import { createDatabase, type Queryable } from "../../../worker/src/db";
 import { createLog } from "../../../worker/src/log";
@@ -22,6 +23,7 @@ import { LocalAuth } from "./local-supabase/auth";
 import type { LocalPg } from "./local-supabase/pg-core";
 import { loadSchema, type SchemaCache } from "./local-supabase/schema";
 import { startLocalServer, type LocalServer } from "./local-supabase/server";
+import { bundleRoot, staticUi } from "./local-supabase/static-ui";
 import { LocalStorage } from "./local-supabase/storage";
 import { makeShellRenderer } from "./page-reader";
 import type { EngineStatus, LaunchProgress, LocalUser, SyncState } from "./protocol";
@@ -33,6 +35,12 @@ import { DEFAULT_RELAY } from "./sync/cloud";
 import { siteIntent } from "./site";
 import { HttpSiteRelay } from "./site/relay";
 import { decodeWire } from "./wire";
+import { engineEndpoints } from "./engine-api";
+import { openInBrowser } from "./account/google-signin";
+import { LocalModelsService } from "./models/service";
+import { startAlertNotifier } from "./alert-notifier";
+import { runPageReaderCheck } from "./page-reader";
+import { runDirectoryCheck } from "./directory/check";
 
 // The engine when the background window owns the data (CLIMBOS_RUNTIME=window,
 // docs/mac-architecture-plan.md stage 3). The window (src/window/) runs the
@@ -54,6 +62,8 @@ const DATA_DIR = process.env.CLIMBOS_DATA_DIR ?? join(homedir(), "Library", "App
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const WEB_SERVER = join(ROOT, "dist-web", "apps", "web", "server.js");
 const PUBLISHABLE_KEY = "sb_publishable_climbos_local";
+/** The desktop bundle (CLIMBOS_UI=vite), served by the local server itself: no interface process (stage 5). */
+const BUNDLE = bundleRoot(WEB_SERVER);
 const startedAt = Date.now();
 await startErrorTracking();
 
@@ -79,6 +89,11 @@ let directory: LocalDirectory | null = null;
 let data: LocalData | null = null;
 let closeWorker: (() => void) | null = null;
 let started = false;
+/** The local AI models for enrichment (stage 2b), once the window's database is reachable. */
+let localModels: LocalModelsService | null = null;
+/** First-party website intent (site/): its tasks and Admin › Websites' endpoints. */
+let sites: ReturnType<typeof siteIntent> | null = null;
+let stopAlerts: (() => void) | null = null;
 const jobAborts = new Map<string, AbortController>();
 
 type WindowKeys = { secretKey: string; connectionsKey: string; unsubscribeSecret: string };
@@ -150,6 +165,8 @@ const rpc = serveRpc(
       const next = String((p as { next?: string } | undefined)?.next ?? process.env.CLIMBOS_DEV_NEXT ?? "/app");
       return `${server.baseUrl}/__climbos/launch?token=${server.newLaunchToken()}&next=${encodeURIComponent(next)}`;
     },
+    /** Memory figures for scripts/perf-check.mjs (this process; the window's are WebKit's). */
+    "perf.memory": () => ({ ...process.memoryUsage(), heap: getHeapStatistics(), loop: null }),
     shutdown: () => {
       setImmediate(() => void shutdown(0));
       return "stopping";
@@ -218,6 +235,11 @@ function answers(port: number): Promise<boolean> {
 }
 
 async function startWeb(keys: WindowKeys): Promise<void> {
+  if (BUNDLE) {
+    // The local server serves the bundle; "ready" needs only that server.
+    webPort = server!.port;
+    return;
+  }
   if (!existsSync(WEB_SERVER)) {
     rpc.emit({ event: "error", message: "The web app isn't built yet. Run: pnpm --filter @climbos/mac web:build" });
     return;
@@ -266,17 +288,27 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
   const render = shell.available ? makeShellRenderer(shell, { onError: (error) => log.warn("page reader unavailable", { error }) }) : null;
   // Overture runs on the Rust DuckDB (no @duckdb/node-api in the Mac app).
   const overtureQuery = config.overture.enabled ? makeRustOvertureQuery({ memoryLimit: `${config.overture.memoryLimitMb}MB`, threads: config.overture.threads }) : null;
-  const worker = buildWorker(config, workerDatabase(), log, { render, overtureQuery, ...(directory ? { directoryDomain: (name: string) => directory!.model.companyDomain(name) } : {}) });
+  const models = localModels;
+  const worker = buildWorker(config, workerDatabase(), log, {
+    render,
+    overtureQuery,
+    ...(directory ? { directoryDomain: (name: string) => directory!.model.companyDomain(name) } : {}),
+    // The local AI models (stage 2b), as main.ts gives them.
+    ...(models && shell.available
+      ? { refineFacts: models.refineFacts, classifyHeadlines: models.classifyHeadlines, intel: { embed: models.embedForTopics, localProblems: models.suggestProblems } }
+      : {}),
+  });
   closeWorker = worker.close;
   const tasks = worker.taskList as Record<string, (payload: unknown, helpers: unknown) => Promise<unknown>>;
   if (directory) Object.assign(tasks, directory.tasks);
   if (data) Object.assign(tasks, data.tasks);
-  // Website events (site/): the window's runner decides where cron runs; Admin › Websites' endpoints aren't wired in this runtime yet.
-  const sites = siteIntent({
+  // Website events (site/): the window's runner decides where cron runs (the sending lease); "Check now" pulls only on
+  // the Mac holding the lease, as in main.ts.
+  sites = siteIntent({
     db: workerDatabase(),
     relay: new HttpSiteRelay(() => (windowStatus.team as Team | null) ?? null, () => (windowStatus.team as Team | null)?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY),
     log,
-    pulls: () => true,
+    pulls: () => windowStatus.sendingHere === true,
     relayUrl: () => (windowStatus.team as Team | null)?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY,
   });
   Object.assign(tasks, sites.tasks);
@@ -345,6 +377,17 @@ async function start(): Promise<void> {
     },
     log: { info: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`), warn: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`) },
   });
+  localModels = new LocalModelsService({
+    shell,
+    dataDir: DATA_DIR,
+    query: (text, params) => pg!.db.query(text, params) as Promise<{ rows: Record<string, unknown>[] }>,
+    log: (m) => process.stderr.write(`[models] ${m}\n`),
+  });
+  // Release launch checks: import a file into the Directory and search it (directory/check.ts).
+  if (process.env.CLIMBOS_DIRECTORY_CHECK) {
+    const d = directory;
+    void runDirectoryCheck(d, pg, process.env.CLIMBOS_DIRECTORY_CHECK, DATA_DIR).catch((e: unknown) => process.stderr.write(`[directory] check failed: ${String(e)}\n`));
+  }
   const overrides = new Map([...directory.rpc, ...data.rpc]);
   schemaCache.current = await loadSchema(pg.db);
 
@@ -356,6 +399,7 @@ async function start(): Promise<void> {
     publishableKey: PUBLISHABLE_KEY,
     secretKey: keys.secretKey,
     nextPort: () => webPort,
+    ui: BUNDLE ? staticUi(BUNDLE, webServerEnv().SENTRY_DSN) : null,
     currentUser: () => user,
     sessionAllowed: (sub) => user?.id === sub,
     startupStatus: () => launch.detail ?? "Starting",
@@ -376,16 +420,50 @@ async function start(): Promise<void> {
       const noBody = out.status === 204 || out.status === 304 || req.method === "HEAD";
       return new Response(noBody || !out.body ? null : (fromBase64(out.body) as Uint8Array<ArrayBuffer>), { status: out.status, headers: out.headers });
     },
-    localApi: (method, path, body, caller) => shell.request("window.local-api", { method, path, body, caller }, 60_000),
+    // The endpoints that need Node answer here (engine-api.ts); team, sync, devices and sign-out are the window's.
+    localApi: async (method, path, body, caller) =>
+      (await engineEndpoints(method, path, body, caller, {
+        pg: pg!,
+        workerDb: workerDatabase,
+        env: () => ({ ...process.env, ...appEnv(keys) }),
+        dataDir: DATA_DIR,
+        // Only removal and listing use the folder here; the window signs storage links with its own secret.
+        storageSecret: () => "unused-signing-secret",
+        sites: () => sites,
+        models: () => localModels,
+        signOut: () => void shell.request("window.local-api", { method: "POST", path: "/__climbos/session/signout", body: {}, caller }).catch(() => {}),
+        openUrl: (url) => void openInBrowser(url).catch((e: unknown) => process.stderr.write(`[connections] couldn't open the browser: ${e instanceof Error ? e.message : String(e)}\n`)),
+        connectServed: () => true,
+        log: (line) => process.stderr.write(`${line}\n`),
+      })) ?? shell.request("window.local-api", { method, path, body, caller }, 60_000),
   });
 
   process.stderr.write(`[engine] window mode: local server at ${server.baseUrl}\n`);
   await startWeb(keys);
   await serveJobs(keys).catch((e: unknown) => rpc.emit({ event: "error", message: `Background jobs couldn't start: ${e instanceof Error ? e.message : String(e)}` }));
+  // macOS notifications for this Mac's person: High and Very High alerts, through the shell (alert-notifier.ts).
+  if (shell.available) {
+    stopAlerts = startAlertNotifier({
+      query: (text, params) => pg!.db.query(text, params) as Promise<{ rows: Record<string, unknown>[] }>,
+      shell,
+      userId: () => (shuttingDown ? null : (user?.id ?? null)),
+      log: (m) => process.stderr.write(`[alerts] ${m}\n`),
+    });
+  }
+  // The window's facts this process reads (the sending lease for "Check now", the team for the relay), kept fresh.
+  const refresh = setInterval(() => {
+    if (shuttingDown) return clearInterval(refresh);
+    void shell.request<Record<string, unknown>>("window.status", {}, 10_000).then((s) => (windowStatus = s)).catch(() => {});
+  }, 20_000);
   // The window may have reached "ready" (or the sign-in screen) while the interface started.
   windowStatus = await shell.request<Record<string, unknown>>("window.status");
   user = (windowStatus.user as LocalUser | null) ?? user;
   if (webPort) setLaunch((windowStatus.launch as LaunchProgress | undefined) ?? launch);
+}
+
+// A launch check of the page reader (page-reader.ts), when asked for.
+if (shell.available && process.env.CLIMBOS_PAGE_READER_CHECK) {
+  void runPageReaderCheck(shell, process.env.CLIMBOS_PAGE_READER_CHECK, DATA_DIR).catch((e: unknown) => process.stderr.write(`[page reader] check failed: ${String(e)}\n`));
 }
 
 // The window may already be running (an engine restart): ask it once.
@@ -400,6 +478,7 @@ void shell
 async function shutdown(code: number): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
+  stopAlerts?.();
   shell.close();
   for (const a of jobAborts.values()) a.abort();
   closeWorker?.();

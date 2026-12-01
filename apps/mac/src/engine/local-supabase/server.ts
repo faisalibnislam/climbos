@@ -7,6 +7,7 @@ import type { Claims, LocalPg, Role } from "./pg";
 import { RestError, type RpcOverrides } from "./rest";
 import type { SchemaCache } from "./schema";
 import type { ObjectStore } from "./storage-core";
+import type { StaticUi } from "./static-ui";
 
 // One HTTP server on 127.0.0.1 (a random port) that is the web app's whole
 // world on this computer: /rest/v1, /auth/v1 and /storage/v1 stand in for
@@ -24,6 +25,8 @@ export type LocalServerDeps = {
   secretKey: string;
   /** The Next.js server's port once it's running. */
   nextPort: () => number | null;
+  /** The desktop bundle served here (CLIMBOS_UI=vite, static-ui.ts) instead of proxying to an interface server. */
+  ui?: StaticUi | null;
   currentUser: () => LocalUser | null;
   /** Whether a signed-in session for this person still works (the Mac app: only the person signed in now). Default: every valid session. */
   sessionAllowed?: (sub: string) => boolean;
@@ -137,6 +140,12 @@ export async function startLocalServer(deps: LocalServerDeps): Promise<LocalServ
       return;
     }
 
+    if (deps.ui) {
+      // The bundle's pages wait for nothing: they show their own loading state while the engine finishes starting.
+      if (deps.ui.handle(req, res, path, method)) return;
+      json(res, 405, { message: "Not allowed." });
+      return;
+    }
     const port = deps.nextPort();
     if (!port) {
       res.writeHead(503, { "content-type": "text/html; charset=utf-8", "retry-after": "1" });

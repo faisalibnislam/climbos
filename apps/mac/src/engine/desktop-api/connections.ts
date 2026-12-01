@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
+import { googleDiscoverCustomers, META_ADS_SCOPES, metaAppSecretProof, metaAuthorizeUrl, metaDiscover, metaExchangeCode, metaLongLivedToken } from "@climbos/ads";
 import { adminRoleOf, callAs, readable, sealFor } from "./admin";
 import type { Answer, Caller, DesktopApiDeps } from "./types";
 
@@ -44,6 +45,8 @@ type Provider = {
   save: (ctx: { deps: DesktopApiDeps; caller: Caller; ws: Workspace | null; tokens: Required<Pick<Tokens, "access_token" | "refresh_token">> & Tokens; address: string }) => Promise<string>;
   /** Scopes that must all be granted (Google lets people untick one). */
   required?: string[];
+  /** A provider whose code exchange isn't the standard one (no PKCE, no refresh token): does it all and saves. */
+  custom?: (ctx: { deps: DesktopApiDeps; caller: Caller; ws: Workspace | null; client: { id: string; secret: string }; code: string; redirectUri: string; fetch: typeof fetch }) => Promise<string>;
 };
 
 const GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -52,6 +55,8 @@ const MS_AUTH = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"
 const MS_TOKEN = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
 
 // Scopes, as the web app asks for them (apps/web/src/lib/google.ts, lib/outreach-mailbox.ts).
+const GOOGLE_ADS_SCOPES = ["https://www.googleapis.com/auth/adwords", "openid", "email"];
+const WEEK = 7 * 86400_000;
 const GOOGLE_SCOPES = ["https://www.googleapis.com/auth/webmasters.readonly", "https://www.googleapis.com/auth/analytics.readonly", "openid", "email"];
 const GMAIL_SCOPES = ["openid", "email", "https://www.googleapis.com/auth/gmail.modify"];
 const OUTLOOK_SCOPES = ["openid", "email", "offline_access", "https://graph.microsoft.com/Mail.ReadWrite", "https://graph.microsoft.com/Mail.Send"];
@@ -161,6 +166,65 @@ export const PROVIDERS: Record<string, Provider> = {
       return address;
     },
   },
+  // Ads › Accounts: Google Ads (the web app's /api/connections/google-ads/*), Owner and Admins.
+  "google-ads": {
+    label: "Google Ads",
+    who: "owner",
+    client: (env) => (env.GOOGLE_ADS_DEVELOPER_TOKEN?.trim() ? googleClient(env) : null),
+    authorizeUrl: googleUrl(GOOGLE_ADS_SCOPES),
+    tokenUrl: GOOGLE_TOKEN,
+    required: ["https://www.googleapis.com/auth/adwords"],
+    save: async ({ deps, caller, ws, tokens, address }) => {
+      let settings: Record<string, unknown>;
+      try {
+        const customers = await googleDiscoverCustomers({ fetch: (deps.fetch ?? fetch) as never, accessToken: tokens.access_token, developerToken: deps.env().GOOGLE_ADS_DEVELOPER_TOKEN?.trim() ?? "" });
+        settings = { customers, discoveredAt: new Date().toISOString(), discoveryError: null };
+      } catch (e) {
+        settings = { customers: [], discoveredAt: new Date().toISOString(), discoveryError: readable(e, "Couldn't list the ad accounts.") };
+      }
+      await callAs(deps, caller, "save_connection", {
+        ws: ws!.id,
+        provider_in: "google_ads",
+        external_id_in: address,
+        label: address,
+        scopes_in: scopesOf(tokens),
+        secret: sealed(deps, JSON.stringify({ refresh_token: tokens.refresh_token })),
+        settings_in: settings,
+      });
+      return address;
+    },
+  },
+  // Ads › Accounts: Meta (Facebook Login for Business). Meta's exchange has no PKCE and gives a long-lived access
+  // token instead of a refresh token. Meta only accepts redirect addresses listed in the app's settings: list
+  // http://127.0.0.1 (Meta matches loopback addresses on any port while the app is in development; a live app needs
+  // the exact address, see docs/mac-architecture-plan.md stage 5).
+  "meta-ads": {
+    label: "Meta",
+    who: "owner",
+    client: (env) => pair(env.META_APP_ID, env.META_APP_SECRET),
+    authorizeUrl: (client, redirectUri, state) => metaAuthorizeUrl({ appId: client.id, redirectUri, state, configId: process.env.META_ADS_LOGIN_CONFIG_ID?.trim() || undefined }),
+    tokenUrl: "",
+    save: async () => "",
+    custom: async ({ deps, caller, ws, client, code, redirectUri, fetch: f }) => {
+      const adsFetch = f as never;
+      let t = await metaExchangeCode({ fetch: adsFetch, appId: client.id, appSecret: client.secret, redirectUri, code });
+      // A token from a code is normally long-lived already; swap it if not.
+      if (t.expiresAt && t.expiresAt.getTime() - Date.now() < WEEK) t = await metaLongLivedToken({ fetch: adsFetch, appId: client.id, appSecret: client.secret, accessToken: t.accessToken });
+      const tokens = { access_token: t.accessToken, expires_at: t.expiresAt?.toISOString() ?? null };
+      const found = await metaDiscover({ fetch: adsFetch, accessToken: t.accessToken, appSecretProof: await metaAppSecretProof(t.accessToken, client.secret) });
+      if (!found.user.id) throw new ConnectError("Meta didn't say who signed in. Try again.");
+      await callAs(deps, caller, "save_connection", {
+        ws: ws!.id,
+        provider_in: "meta_ads",
+        external_id_in: found.user.id,
+        label: found.user.name,
+        scopes_in: deps.env().META_ADS_LOGIN_CONFIG_ID?.trim() ? [] : META_ADS_SCOPES,
+        secret: sealed(deps, JSON.stringify(tokens)),
+        settings_in: { adAccounts: found.adAccounts, pages: found.pages, tokenExpiresAt: tokens.expires_at, discoveredAt: new Date().toISOString(), discoveryError: null },
+      });
+      return found.user.name;
+    },
+  },
   // Outreach › Mailboxes: send from the owner's own Gmail or Outlook.
   gmail: {
     label: "Gmail",
@@ -216,7 +280,7 @@ export const PROVIDERS: Record<string, Provider> = {
 };
 
 /** Connections the web app has that the Mac app doesn't run yet (the window shows "isn't available in the Mac app yet"). */
-export const NOT_YET = ["google-ads", "meta-ads", "shopify", "stripe", "woocommerce", "livoform", "bluesky", "social"];
+export const NOT_YET = ["shopify", "stripe", "woocommerce", "livoform", "bluesky", "social"];
 
 /** Settings the web app's "is this connection set up?" checks read (lib/outreach-mailbox, lib/google, ads, commerce, social). */
 export const CLIENT_NAMES = [
@@ -359,6 +423,7 @@ async function complete(
   ctx: { deps: DesktopApiDeps; caller: Caller; ws: Workspace | null },
 ): Promise<string> {
   const f = ctx.deps.fetch ?? fetch;
+  if (provider.custom) return provider.custom({ ...ctx, client, code, redirectUri, fetch: f });
   const res = await f(provider.tokenUrl, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },

@@ -30,15 +30,15 @@ import { shellMdns } from "./sync/mdns";
 import { makeShellRenderer, runPageReaderCheck } from "./page-reader";
 import { createShellClient } from "./shell";
 import { LocalModelsService } from "./models/service";
-import { modelsApi } from "./models/api";
 import { installSync, pendingCount } from "./sync/store";
 import { loadTeam, newDeviceId, newTeam, PairingCodes, saveTeam, type Team } from "./sync/team";
 import { LocalAuth } from "./local-supabase/auth";
 import { openLocalPg, type LocalPg } from "./local-supabase/pg";
 import { loadSchema, type SchemaCache } from "./local-supabase/schema";
 import { startLocalServer, type LocalServer } from "./local-supabase/server";
+import { bundleRoot, staticUi } from "./local-supabase/static-ui";
 import { LocalStorage } from "./local-supabase/storage";
-import { admitToTeam, IS_TEAM_ADMIN_SQL } from "./team-roles";
+import { admitToTeam } from "./team-roles";
 import type { EngineStatus, LaunchProgress, LocalUser } from "./protocol";
 import { serveRpc } from "./rpc";
 import { SyncController } from "./sync";
@@ -47,14 +47,10 @@ import { Account, SIGNED_OUT_NOTICE } from "./account/account";
 import { AuthService, defaultAuthUrl, type Role, type TeamBundle } from "./account/convex";
 import { applyTeamRole, linkLocalPerson } from "./account/local-person";
 import { teamApi } from "./account/team-api";
-import { leadsApi } from "./desktop-api/leads";
 import { bundleOf } from "./account/team-setup";
-import { outreachApi } from "./desktop-api/outreach";
-import { aiApi } from "./desktop-api/ai";
-import { engageApi, isEngagePath } from "./desktop-api/engage";
 import { openInBrowser } from "./account/google-signin";
-import { desktopApi } from "./desktop-api";
 import { siteIntent } from "./site";
+import { engineEndpoints, isTeamAdmin } from "./engine-api";
 import { HttpSiteRelay } from "./site/relay";
 
 // The climbOS engine: one Node process that owns the local database (Postgres
@@ -78,6 +74,8 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const MIGRATIONS = existsSync(join(ROOT, "migrations")) ? join(ROOT, "migrations") : join(ROOT, "..", "..", "supabase", "migrations");
 const WEB_SERVER = join(ROOT, "dist-web", "apps", "web", "server.js");
 const PUBLISHABLE_KEY = "sb_publishable_climbos_local";
+/** The desktop bundle (CLIMBOS_UI=vite), served by the local server itself: no interface process (stage 5). */
+const BUNDLE = bundleRoot(WEB_SERVER);
 const startedAt = Date.now();
 // Crash and error reports (Sentry), when this build has a DSN; first, so start-up failures are caught too.
 await startErrorTracking();
@@ -465,6 +463,11 @@ function answers(port: number): Promise<boolean> {
 }
 
 async function startWeb(keys: LocalKeys): Promise<void> {
+  if (BUNDLE) {
+    // The local server serves the bundle; "ready" needs only that server.
+    webPort = server!.port;
+    return;
+  }
   if (!existsSync(WEB_SERVER)) {
     rpc.emit({ event: "error", message: "The web app isn't built yet. Run: pnpm --filter @climbos/mac web:build" });
     setLaunch({ step: "starting_web", detail: "Waiting for the web app to be built (pnpm --filter @climbos/mac web:build)" });
@@ -511,26 +514,21 @@ async function startWeb(keys: LocalKeys): Promise<void> {
 /** /__climbos/ endpoints for the web UI: the sync indicator and Admin › Devices. */
 async function localApi(method: string, path: string, body: unknown, caller: { role: string; claims: { sub?: string } }): Promise<{ status: number; body: unknown }> {
   if (caller.role !== "authenticated" || !caller.claims.sub) return { status: 401, body: { message: "Sign in first." } };
-  // Area endpoints for the desktop bundle (desktop-api/): each answers its own /__climbos/<area>/… paths, else null.
-  const leads = await leadsApi(method, path, body, { db: pg!.db });
-  if (leads) return leads;
-  // Admin › Websites: relay status and "Check now" (site/index.ts), Owner and Admins.
-  if (sites && path.startsWith("/__climbos/sites/")) {
-    const r = await sites.api(method, path, body, async () => (await pg!.as("authenticated", caller.claims as Record<string, unknown>, (tx) => tx.query<{ ok: boolean }>(IS_TEAM_ADMIN_SQL))).rows[0]?.ok === true);
-    if (r) return r;
-  }
-  // Engage and Understand's service-role writes (desktop-api/engage.ts).
-  if (isEngagePath(path)) return engageApi(method, path, body, caller, pg!);
-  // Settings and Admin in the desktop bundle (desktop-api/): admin secrets, account deletion, one-click connections.
-  const desktop = await desktopApi(method, path, body, caller, {
+  // The desktop bundle's endpoints that need Node (engine-api.ts, shared with window-main.ts).
+  const shared = await engineEndpoints(method, path, body, caller, {
     pg: pg!,
-    removeFiles: (bucket, paths) => void new LocalStorage(join(DATA_DIR, "storage"), localKeys().storageSecret).remove(bucket, paths),
-    listFiles: (bucket, prefix) => new LocalStorage(join(DATA_DIR, "storage"), localKeys().storageSecret).list(bucket, prefix),
+    workerDb: workerDatabase,
     env: () => ({ ...process.env, ...appEnv(localKeys()) }),
+    dataDir: DATA_DIR,
+    storageSecret: () => localKeys().storageSecret,
+    sites: () => sites,
+    models: () => localModels,
     signOut: () => void account.signOut(),
     openUrl: (url) => void openInBrowser(url).catch((e: unknown) => process.stderr.write(`[connections] couldn't open the browser: ${e instanceof Error ? e.message : String(e)}\n`)),
+    connectServed: () => true,
+    log: (line) => process.stderr.write(`${line}\n`),
   });
-  if (desktop) return desktop;
+  if (shared) return shared;
   const online = new Set(lan?.teammates().map((p) => p.deviceId) ?? []);
   // Settings › Team (account/team-api.ts): the team list and changes, through the sign-in service.
   if (path === "/__climbos/team" || path.startsWith("/__climbos/team/")) {
@@ -541,14 +539,6 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
       onSignedOut: () => void account.signedOutByService(),
       onOwnRole: (role) => void account.ownRoleChanged(role),
     });
-  }
-  // Outreach in the desktop bundle (desktop-api/outreach.ts).
-  const outreach = await outreachApi(method, path, { env: process.env, connectServed: () => existsSync(join(dirname(WEB_SERVER), "next-server.js")) });
-  if (outreach) return outreach;
-  // AI for the desktop window (desktop-api/ai.ts): runs a feature with the workspace's key.
-  if (path.startsWith("/__climbos/ai/")) {
-    const out = await aiApi(method, path, body, caller, { pg: pg!, db: workerDatabase(), env: () => ({ ...process.env, ...appEnv(localKeys()) }), log: (m, d) => process.stderr.write(`[ai] ${m} ${d ?? ""}\n`) });
-    if (out) return out;
   }
   // The account menu's Sign out (through the web app's /auth/sign-out): answered first, then the window goes to the sign-in screen.
   if (method === "POST" && path === "/__climbos/session/signout") {
@@ -563,10 +553,7 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
     };
   }
   // Owner or Admin (one team role, migration 20261201060000).
-  const isOwner = async () => {
-    const r = await pg!.as("authenticated", caller.claims as Record<string, unknown>, (tx) => tx.query<{ ok: boolean }>(IS_TEAM_ADMIN_SQL));
-    return r.rows[0]?.ok === true;
-  };
+  const isOwner = () => isTeamAdmin(pg!, caller);
   if (method === "GET" && path === "/__climbos/devices") {
     const r = await pg!.db.query<{ device_id: string; name: string; is_sender: boolean; added_at: string; last_seen: string | null }>(
       "select d.device_id, d.name, d.is_sender, d.added_at::text, s.at::text as last_seen from climbos_team.devices d left join climbos_sync.seen s using (device_id) order by d.added_at",
@@ -575,11 +562,6 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
       status: 200,
       body: { canManage: await isOwner(), thisDevice: team?.deviceId ?? null, devices: r.rows.map((d) => ({ ...d, online: d.device_id === team?.deviceId || online.has(d.device_id) })) },
     };
-  }
-  // Admin › Settings › Local AI models: what's installed, downloads, removal and the step switches (Owners and Admins change them).
-  if (path === "/__climbos/models" || path.startsWith("/__climbos/models/")) {
-    if (!localModels) return { status: 503, body: { message: "Still starting." } };
-    return modelsApi(localModels, method, path, body, { canManage: isOwner });
   }
   if (method === "POST" && path === "/__climbos/sync/retry") {
     sync.retryNow();
@@ -733,6 +715,7 @@ async function start(): Promise<void> {
     publishableKey: PUBLISHABLE_KEY,
     secretKey: keys.secretKey,
     nextPort: () => webPort,
+    ui: BUNDLE ? staticUi(BUNDLE, webServerEnv().SENTRY_DSN) : null,
     currentUser: () => user,
     // Only the signed-in person's sessions work: after Sign out (or removal) the web app's old cookie stops.
     sessionAllowed: (sub) => user?.id === sub,
