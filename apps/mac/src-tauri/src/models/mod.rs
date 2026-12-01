@@ -4,6 +4,8 @@
 //!   models.embed            {onnx, tokenizer, texts, maxTokens?}            -> {vectors, dims, ms}
 //!   models.extract_entities {onnx, tokenizer, text, labels, threshold?}     -> {entities, ms}
 //!   models.generate_json    {gguf, prompt, schema, system?, maxTokens?, ctx?} -> {json, text, tokens, ms}
+//!   models.generate         {gguf, messages: [{role, content}], schema?, maxTokens?, ctx?}
+//!                           -> {text, promptTokens, tokens, cut, loadMs, firstTokenMs, tokensPerSecond, ms, peakMemory}
 //!   models.status           {}                                              -> tier, memory, power, loaded
 //!   models.unload           {kind?}                                         -> frees memory
 //!   models.install          {url, sha256, size, dest}                       -> streams models.progress events
@@ -96,7 +98,9 @@ const HEADROOM: u64 = 1 << 30;
 /// context (~0.5 GB at 4,096 tokens).
 fn memory_needed(kind: &str, files: &[&Path]) -> u64 {
     let size: u64 = files.iter().filter_map(|f| std::fs::metadata(f).ok()).map(|m| m.len()).sum();
-    if kind == "llm" { size + (512 << 20) } else { size * 2 + (350 << 20) }
+    // A language model: its file, its context (~0.5 GB at 4,096 tokens) and llama.cpp's working buffers, which grow with
+    // the model (about a sixteenth of the file).
+    if kind == "llm" { size + (512 << 20) + size / 16 } else { size * 2 + (350 << 20) }
 }
 
 /// Ok when `need` bytes fit in the memory macOS says is available, keeping `HEADROOM`; otherwise frees idle models
@@ -226,6 +230,60 @@ fn generate_json(_params: &Value) -> Result<Value, String> {
     Err("The language model runs on the Mac app only for now.".into())
 }
 
+#[cfg(target_os = "macos")]
+fn generate(params: &Value) -> Result<Value, String> {
+    let gguf = path_param(params, "gguf")?;
+    let messages = params.get("messages").and_then(Value::as_array).ok_or("Missing messages.")?;
+    let turns: Vec<llm::Turn> = messages
+        .iter()
+        .map(|m| {
+            let role = m.get("role").and_then(Value::as_str).unwrap_or("user").to_string();
+            let content = m.get("content").and_then(Value::as_str).ok_or("Each message needs its text.")?.to_string();
+            Ok(llm::Turn { role, content })
+        })
+        .collect::<Result<_, String>>()?;
+    if turns.is_empty() || turns.len() > 64 {
+        return Err("Between 1 and 64 messages.".into());
+    }
+    if turns.iter().map(|t| t.content.len()).sum::<usize>() > 200_000 {
+        return Err("The text is too long (200,000 characters at most).".into());
+    }
+    let schema = params.get("schema").filter(|s| s.is_object()).map(Value::to_string);
+    let max_tokens = params.get("maxTokens").and_then(Value::as_u64).unwrap_or(512) as usize;
+    let n_ctx = params.get("ctx").and_then(Value::as_u64).unwrap_or(8192) as u32;
+    let started = Instant::now();
+    let want = Want { key: gguf.display().to_string(), label: "language model", need: memory_needed("llm", &[&gguf]) };
+    let mut load_ms = 0u64;
+    let out = with_slot(
+        &LLM,
+        want,
+        || {
+            let t = Instant::now();
+            let m = llm::Llm::load(&gguf);
+            load_ms = t.elapsed().as_millis() as u64;
+            m
+        },
+        |m| m.generate(&turns, schema.as_deref(), max_tokens, n_ctx),
+    )?;
+    let per_second = if out.answer_ms > 0 { out.tokens as f64 * 1000.0 / out.answer_ms as f64 } else { 0.0 };
+    Ok(json!({
+        "text": out.text,
+        "promptTokens": out.prompt_tokens,
+        "tokens": out.tokens,
+        "cut": out.cut,
+        "loadMs": load_ms,
+        "firstTokenMs": out.first_token_ms,
+        "tokensPerSecond": (per_second * 10.0).round() / 10.0,
+        "ms": started.elapsed().as_millis() as u64,
+        "peakMemory": system::peak_rss(),
+    }))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn generate(_params: &Value) -> Result<Value, String> {
+    Err("The language model runs on the Mac app only for now.".into())
+}
+
 fn loaded() -> Vec<Value> {
     fn one<T>(kind: &str, m: &Mutex<Option<Slot<T>>>) -> Option<Value> {
         let g = m.try_lock().ok()?;
@@ -316,6 +374,7 @@ pub fn handle(command: &str, params: &Value, emit: &dyn Fn(Value)) -> Result<Val
         "models.embed" => embed(params),
         "models.extract_entities" => extract_entities(params),
         "models.generate_json" => generate_json(params),
+        "models.generate" => generate(params),
         "models.status" => Ok(status()),
         "models.knn" => nearest_rows(params),
         "models.unload" => Ok(unload(params)),
@@ -336,7 +395,7 @@ mod tests {
     #[test]
     fn status_reports_tier_memory_and_runtimes() {
         let s = handle("models.status", &json!({}), &|_| {}).unwrap();
-        assert!(["8gb", "16gb", "24gb"].contains(&s["tier"].as_str().unwrap()));
+        assert!(["8gb", "16gb", "24gb", "32gb"].contains(&s["tier"].as_str().unwrap()));
         assert!(s["totalMemory"].as_u64().unwrap() > 0);
         assert_eq!(s["runtimes"]["onnx"], true);
     }
@@ -352,7 +411,7 @@ mod tests {
     fn memory_needed_follows_the_files() {
         let f = std::env::temp_dir().join(format!("climbos-model-size-{}", std::process::id()));
         std::fs::write(&f, vec![0u8; 1 << 20]).unwrap();
-        assert_eq!(memory_needed("llm", &[f.as_path()]), (1 << 20) + (512 << 20));
+        assert_eq!(memory_needed("llm", &[f.as_path()]), (1 << 20) + (512 << 20) + (1 << 16));
         assert_eq!(memory_needed("onnx", &[f.as_path()]), (2 << 20) + (350 << 20));
         let _ = std::fs::remove_file(&f);
     }
