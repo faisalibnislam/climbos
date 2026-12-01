@@ -73,6 +73,7 @@ describe("AddSiteForm", () => {
       consent: "banner",
       strict: "on",
       add_contacts: "on",
+      form_cap: "50",
       retention: "90",
       rule_prefix_0: "/plans",
       rule_kind_0: "pricing",
@@ -109,6 +110,19 @@ describe("SiteCard", () => {
     expect(fetchMock.mock.calls[0]![0]).toBe("/__climbos/sites/status");
     await waitFor(() => expect((screen.getByLabelText("Snippet") as HTMLTextAreaElement).value).toContain('src="http://127.0.0.1:8787/site/cs_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.js"'));
     expect(screen.getByText("Your consent tool")).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the daily limit on people from forms and how many it held back today", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ...status({ relay: relay({}) }), base: "http://127.0.0.1:8787" }), { status: 200 })));
+    const today = new Date().toISOString().slice(0, 10);
+    render(
+      <UIProvider>
+        <SiteCard site={{ ...site, form_contacts_daily_max: 20, form_contacts_day: today, form_contacts_held: 3 }} workspaceName={null} />
+      </UIProvider>,
+    );
+    expect(((await screen.findByLabelText("People added from forms a day")) as HTMLInputElement).value).toBe("20");
+    expect(screen.getByText(/3 people weren't added from forms today: the daily limit was reached/)).toBeTruthy();
     vi.unstubAllGlobals();
   });
 });

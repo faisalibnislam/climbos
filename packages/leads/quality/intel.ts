@@ -34,11 +34,11 @@ import {
   type OppEvidence,
   type Offer,
   type Topic,
-  type TopicKind,
 } from "../src/intel";
 import { suggestProblems } from "../src/models/problems";
 import type { ModelTier } from "../src/models";
 import { cliModels } from "./cli-models";
+import { shippedTopics } from "./shipped-topics";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const REPO = resolve(HERE, "../../..");
@@ -46,7 +46,8 @@ const arg = (name: string, fallback: string) => {
   const i = process.argv.indexOf(`--${name}`);
   return i > 0 ? process.argv[i + 1]! : fallback;
 };
-const TIERS = arg("tiers", "8gb,16gb,24gb").split(",") as ModelTier[];
+// --tiers none: the rules alone (no climbos-models binary needed).
+const TIERS = arg("tiers", "8gb,16gb,24gb").split(",").filter((t) => t && t !== "none") as ModelTier[];
 const LIMIT = Number(arg("limit", "100000"));
 const MODELS = arg("models", join(homedir(), ".climbos-worktrees/stage2b-models/models"));
 const BIN = arg("bin", join(REPO, "apps/mac/src-tauri/target/release/climbos-models"));
@@ -54,21 +55,6 @@ const OUT = arg("out", join(HERE, "results-intel.json"));
 
 type Labelled = { text: string; kind: string; topics: string[] };
 type Company = { slug: string; name: string; industry: string; headlines: Labelled[] };
-
-/** The built-in topics, read from the migration that seeds them (so the gate scores what ships). */
-export function builtInTopics(sql: string): Topic[] {
-  const str = (s: string) => s.slice(1, -1).replace(/''/g, "'");
-  const rows = [...sql.matchAll(/^\s*\('([a-z0-9-]+)', (null|'[a-z0-9-]+'), '([a-z]+)', ('(?:[^']|'')*'), (?:null|'(?:[^']|'')*'), array\[([^\]]*)\]\)/gm)];
-  return rows.map((m) => ({
-    id: m[1]!,
-    slug: m[1]!,
-    parentId: m[2] === "null" ? null : str(m[2]!),
-    kind: m[3] as TopicKind,
-    name: str(m[4]!),
-    keywords: [...m[5]!.matchAll(/'((?:[^']|'')*)'/g)].map((k) => k[1]!.replace(/''/g, "'")),
-    workspaceId: null,
-  }));
-}
 
 /** truth.json kinds (the news detector's) as climbOS signal kinds; posts it doesn't classify arrive as news. */
 const KIND: Record<string, string> = { funding: "funding", expansion: "expansion", leadership: "leadership", hiring: "hiring", launch: "launch", partnership: "news", other: "news" };
@@ -160,10 +146,11 @@ type Row = { step: string; metric: string; rules: string; [tier: string]: string
 
 async function main() {
   const companies = load();
-  const topics = builtInTopics(readFileSync(join(REPO, "supabase/migrations/20261202100000_intelligence.sql"), "utf8"));
+  const topics = shippedTopics(join(REPO, "supabase/migrations"));
   const byId = new Map(topics.map((t) => [t.id, t]));
   for (const c of companies) for (const h of c.headlines) for (const s of h.topics) if (!byId.has(s)) throw new Error(`${c.slug}: unknown topic ${s}`);
   const items = companies.flatMap((c) => c.headlines);
+  const companyIndex = companies.flatMap((c, k) => c.headlines.map(() => k));
   const industries = new Set(companies.map((c) => c.industry));
   console.error(`${companies.length} companies in ${industries.size} industries, ${items.length} headlines (${items.filter((x) => x.topics.length).length} with a fitting topic), ${topics.length} built-in topics`);
 
@@ -174,6 +161,17 @@ async function main() {
     return { topic: m?.topicId ?? null, by: m?.by ?? null };
   });
   const rulesTopics = topicScore(items, rulesPlaced, byId);
+  // Halves by company (sorted by slug): even companies tune the rules, odd ones are held out, as the
+  // topic-clusters gate does. Only the tuning half's placements are written out to read.
+  const half = items.map((_, i) => companyIndex[i]! % 2 === 0);
+  const pick = <T,>(xs: T[], tuning: boolean) => xs.filter((_, i) => half[i] === tuning);
+  const rulesTuning = topicScore(pick(items, true), pick(rulesPlaced, true), byId);
+  const rulesHeld = topicScore(pick(items, false), pick(rulesPlaced, false), byId);
+  const tuningPlacements = items
+    .map((h, i) => ({ h, i }))
+    .filter((x) => half[x.i])
+    .map(({ h, i }) => ({ text: h.text, kind: KIND[h.kind] ?? "news", labels: h.topics, placed: rulesPlaced[i]!.topic, by: rulesPlaced[i]!.by }))
+    .filter((x) => x.labels.length || (x.placed && byId.get(x.placed)?.kind !== "category"));
   const now = new Date();
 
   // Problems by the rules, on the rules' topics.
@@ -188,7 +186,9 @@ async function main() {
       const cands = buildCandidates({ company: { name: c.name, category: c.industry, city: null, industryText: c.industry }, evidence, offers: FIXTURE_OFFERS, topicsById: topicMap, contacts: [] }, now);
       return { company: c, evidence, candidates: cands.map((k) => ({ offerId: k.offerId, key: k.problemKey, problem: k.problem, evidence: k.evidenceIds.map((id) => Number(id.split("#")[1])) })) };
     });
-  const rulesProblems = problemScore(rulesCandidates(rulesPlaced));
+  const rulesCands = rulesCandidates(rulesPlaced);
+  const rulesProblems = problemScore(rulesCands);
+  const heldProblems = problemScore(rulesCands.filter((_, k) => k % 2 === 1));
 
   const rows: Row[] = [];
   const row = (step: string, metric: string, rules: string | number) => {
@@ -200,11 +200,15 @@ async function main() {
   const tP = row("Topics", "placement precision %", rulesTopics.precision);
   const tW = row("Topics", "wrong placements", rulesTopics.wrong);
   const tR = row("Topics", "recall % (of labelled)", rulesTopics.recall);
+  row("Topics", "tuning half: precision % / recall %", `${rulesTuning.precision} / ${rulesTuning.recall}`);
+  row("Topics", "held-out half: precision % / recall %", `${rulesHeld.precision} / ${rulesHeld.recall}`);
+  row("Topics", "held-out half: right / placed / labelled", `${rulesHeld.right} / ${rulesHeld.specific} / ${rulesHeld.labelled}`);
   const tE = row("Topics", "by e5 (right / all)", "n/a");
   const pC = row("Problems", "candidates (companies)", `${rulesProblems.candidates} (${rulesProblems.companies})`);
   const pP = row("Problems", "precision %", rulesProblems.precision);
   const pF = row("Problems", "false opportunities (no offer)", `${rulesProblems.falseOpp} (${rulesProblems.noOffer})`);
   const pR = row("Problems", "recall % (company and offer)", rulesProblems.recall);
+  row("Problems", "held-out half: precision % / recall %", `${heldProblems.precision} / ${heldProblems.recall}`);
   const pQ = row("Problems", "Qwen's own: added (right)", "n/a");
   const pMs = row("Problems", "Qwen ms per company", "n/a");
   const debug: Record<string, unknown>[] = [];
@@ -220,7 +224,8 @@ async function main() {
         const specific = topics.filter((t) => t.kind !== "category");
         const tv = await models.embed(specific.map(topicPassage));
         const topicVectors = specific.map((t, i) => ({ id: t.id, vector: tv[i]! }));
-        const weak = rulesPlaced.map((p, i) => ({ p, i })).filter((x) => !x.p.topic || x.p.by === "kind");
+        // As the worker: where the rules found only a category (by kind or by its keywords) or nothing.
+        const weak = rulesPlaced.map((p, i) => ({ p, i })).filter((x) => !x.p.topic || x.p.by === "kind" || byId.get(x.p.topic)?.kind === "category");
         const vecs = await models.embed(weak.map((x) => signalQuery(items[x.i]!.text)));
         e5Placed = rulesPlaced.map((p) => ({ ...p }));
         weak.forEach((x, k) => {
@@ -293,7 +298,7 @@ async function main() {
   const lines = [`| ${header.join(" | ")} |`, `|${header.map(() => "---").join("|")}|`, ...rows.map((r) => `| ${[r.step, r.metric, r.rules, ...TIERS.map((t) => r[t] ?? "")].join(" | ")} |`)];
   console.log(`${companies.length} companies in ${industries.size} industries, ${items.length} headlines (${rulesTopics.labelled} with a fitting topic); e5 threshold ${E5_MIN}, margin ${E5_MARGIN}\n`);
   console.log(lines.join("\n"));
-  writeFileSync(OUT, `${JSON.stringify({ at: new Date().toISOString(), companies: companies.length, industries: industries.size, headlines: items.length, labelled: rulesTopics.labelled, e5: { min: E5_MIN, margin: E5_MARGIN }, rows, topics: debug, problems: qwenDebug }, null, 2)}\n`);
+  writeFileSync(OUT, `${JSON.stringify({ at: new Date().toISOString(), companies: companies.length, industries: industries.size, headlines: items.length, labelled: rulesTopics.labelled, e5: { min: E5_MIN, margin: E5_MARGIN }, rows, rulesTuning: tuningPlacements, topics: debug, problems: qwenDebug }, null, 2)}\n`);
 }
 
 

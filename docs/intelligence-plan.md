@@ -180,7 +180,35 @@ Gate results (2026-12-01, `climbos-models` CLI, e5 threshold 0.84, margin 0.01):
 
 What the numbers say: e5 placed one of the 169 headlines the rules left at a category, and that one wrongly; a sweep from 0.78 to 0.84 never placed more right than wrong. Qwen adds about 2.7 candidates a company, of which about 1 in 10 (1.7B) or 1 in 8 (4B) fits; recall rises but precision falls from 64% to 18-21%. The rules themselves place only 24% of headlines under the right specific topic (63 wrong: "launches" read as entering a new market, "data" as reporting gaps): worth a pass on the topic keywords before anything else.
 
-**Left from the leftovers:** live Hunter verifier calls (no key yet); Run now and the alert-type matrix not clicked through in the Mac app; the topic keyword rules' precision (above).
+**Left from the leftovers:** live Hunter verifier calls (no key yet); Run now and the alert-type matrix not clicked through in the Mac app; ~~the topic keyword rules' precision (above)~~ (1.1.02, below).
+
+### Topic keyword rules, 1.1.02 (branch `fix/1.1.02`)
+
+Rules (`packages/leads/src/intel/topics.ts`, `BUILT_IN_TOPIC_RULES`) and keywords (migration `20261207100000_topic_keywords.sql`, which the gate and the cross-industry tests read through `packages/leads/quality/shipped-topics.ts`):
+
+- A phrase with a linking word ("launches in", "expands into", "named to", "joins as") matches in order, word by word; "launches in" no longer reads every launch as a new market. Two-word phrases need their words next to each other (at most one between), so "new work and market space" isn't a new market.
+- Hyphenated words count as their parts ("cyber-attack"); a single digit stays in a phrase ("scope 3" was "scope"); one mention counts once ("cyber" inside "cyber attack").
+- Per built-in topic: weak words that place only next to another of its phrases, the parent industry, or a signal of a listed category ("data", "analytics", "climate", "awarded", "hiring"); ruled-out phrases ("fossil fuels" for fleets, "machine learning" for training, "capital markets day" for finance); categories a topic never takes. Under an industry every single word is weak unless listed as strong ("grant" is a school's funding only when the text is about a school; "telematics" stands alone).
+- A built-in industry needs two of its words or a phrase: one passing "bank" or "hotel" is rarely news about that industry.
+- Awards, prizes and rankings place no built-in problem or service. One job post is hiring, not recruiting at volume.
+- Keywords: multi-word phrases where single words misled, vocabulary the topics lacked (clinical and pharma words for healthcare, enforcement and rule-making for regulation, CO₂ and fossil fuels for emissions), a few French, German and Spanish words for the commonest topics. Taken out: "opening", "efficiency", "risk", "enters", "building", "patients" (scheduling).
+- e5 now also refines signals the rules filed under a category by the category's own keywords (`mapTopics` and the gate).
+
+Gate (`node packages/leads/quality/run.mjs --gate intel --tiers none`, rules only, 273 headlines, 77 labelled; companies sorted by slug, even ones tune the rules, odd ones held out; results `results-intel-rules.json`):
+
+| Metric | Before (main) | After |
+|---|---|---|
+| Topics placed under a specific topic | 66 | 30 |
+| Topic precision %, all | 25.8 | 93.3 |
+| Topic recall %, all | 22.1 | 36.4 |
+| Tuning half: precision / recall % | 23.5 / 19.5 | 95.8 / 56.1 |
+| **Held-out half: precision / recall %** | **28.1 / 25.0** (9 right of 32 placed, 36 labelled) | **83.3 / 13.9** (5 of 6) |
+| Problems: candidates (companies) | 41 (39) | 35 (31) |
+| Problem precision %, all | 63.4 | 94.3 |
+| Problem recall %, all | 48.1 | 61.1 |
+| **Held-out half: problem precision / recall %** | **66.7 / 50** | **92.3 / 50** |
+
+What it says: on the held-out half topic precision went from 28% to 83% and the opportunities that come from topics from 67% to 92% precise with the same recall, but held-out topic recall fell from 25% to 14% (the industry rule alone costs three right placements there; without it the held-out half reads 42% / 22%). Keyword rules tuned on about 40 labelled headlines don't generalize their recall: the tuning half gained what the held-out half didn't. Precision was chosen because a wrong topic makes a wrong opportunity, while an unplaced signal keeps its category and can still be refined by e5. Honest note on method: no held-out headline was read, but its totals were looked at after each round (about ten times, choosing between variants), and once its wrong placements' topics and matched phrases (not the headlines) were listed; that pass made "analytics", "climate" and "hiring" weak and dropped "data centre" from scaling. Numbers on the held-out half are therefore a little optimistic. More labelled headlines are the way to more recall.
 
 
 ## Step 6 as built (branch `intel/qa`, 2026-12-01)

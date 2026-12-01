@@ -10,7 +10,10 @@
 // This does autovacuum's analyze part: a table is analyzed when it never was,
 // or when more than 50 + 10% of its rows changed since (Postgres's own
 // defaults). One table per statement, with the event loop free in between, a
-// few minutes after launch and then every 15 minutes.
+// few minutes after launch and then every 15 minutes. The same rounds vacuum
+// tables with many dead rows when the engine is quiet (vacuum.ts).
+
+import { eventLoopQuiet, vacuumDead, vacuumDue, type VacuumOptions } from "./vacuum";
 
 type Db = { query: <T>(sql: string, params?: unknown[]) => Promise<{ rows: T[] }>; exec: (sql: string) => Promise<unknown> };
 
@@ -42,8 +45,25 @@ export async function analyzeStale(db: Db, opts: { max?: number; yieldEach?: () 
   return { tables: done, ms: Math.round(performance.now() - t0) };
 }
 
-/** Runs analyzeStale a little after launch and then every `everyMs`, one round at a time. */
-export function startAnalyzer(deps: { db: Db; log: (m: string) => void; stopped: () => boolean; firstMs?: number; everyMs?: number }): () => void {
+const mb = (b: number) => `${(b / 1_048_576).toFixed(1)} MB`;
+
+/**
+ * Runs analyzeStale a little after launch and then every `everyMs`, one round
+ * at a time; in a round where tables have many dead rows and the engine is
+ * quiet (`quiet`, by default the event loop under 15% busy for 30 s), vacuums
+ * them too (`vacuum: false` turns that off).
+ */
+export function startAnalyzer(deps: {
+  db: Db;
+  log: (m: string) => void;
+  stopped: () => boolean;
+  firstMs?: number;
+  everyMs?: number;
+  vacuum?: false | Omit<VacuumOptions, "stopped">;
+  quiet?: () => Promise<boolean>;
+  /** Called after each round (tests). */
+  onRound?: () => void;
+}): () => void {
   let running = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const round = async () => {
@@ -52,10 +72,19 @@ export function startAnalyzer(deps: { db: Db; log: (m: string) => void; stopped:
     try {
       const r = await analyzeStale(deps.db);
       if (r.tables.length) deps.log(`analyzed ${r.tables.length} table${r.tables.length === 1 ? "" : "s"} in ${r.ms} ms`);
+      if (deps.vacuum !== false && !deps.stopped() && (await vacuumDue(deps.db, deps.vacuum?.minDead)) && (await (deps.quiet ?? (() => eventLoopQuiet()))())) {
+        const v = await vacuumDead(deps.db, { ...deps.vacuum, stopped: deps.stopped });
+        if (v.tables.length) {
+          deps.log(
+            `vacuumed ${v.tables.length} table${v.tables.length === 1 ? "" : "s"} in ${v.ms} ms (longest ${v.maxMs} ms, ${mb(v.freedBytes)} given back${v.left ? `, ${v.left} left for the next round` : ""})`,
+          );
+        }
+      }
     } catch (e) {
       deps.log(`analyze failed: ${e instanceof Error ? e.message.slice(0, 200) : String(e)}`);
     } finally {
       running = false;
+      deps.onRound?.();
     }
     if (!deps.stopped()) timer = setTimeout(() => void round(), deps.everyMs ?? 15 * 60_000);
   };

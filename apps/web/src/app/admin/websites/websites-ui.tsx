@@ -26,6 +26,10 @@ export type SiteValues = {
   strict: boolean;
   page_rules: { prefix: string; kind: PageKind }[];
   add_contacts: boolean;
+  /** People added from forms at most a day, and today's held-back count (20261207101000). */
+  form_contacts_daily_max?: number;
+  form_contacts_day?: string | null;
+  form_contacts_held?: number;
   retention_days: number;
   banner_text: string | null;
   policy_url: string | null;
@@ -40,6 +44,7 @@ type Editable = {
   consent: "banner" | "external";
   strict: boolean;
   add_contacts: boolean;
+  form_cap: number;
   retention: number;
   banner_text: string;
   policy_url: string;
@@ -57,6 +62,7 @@ function toForm(v: Editable, site?: string): FormData {
   fd.set("consent", v.consent);
   if (v.strict) fd.set("strict", "on");
   if (v.add_contacts) fd.set("add_contacts", "on");
+  fd.set("form_cap", String(v.form_cap));
   fd.set("retention", String(v.retention));
   fd.set("banner_text", v.banner_text);
   fd.set("policy_url", v.policy_url);
@@ -72,7 +78,8 @@ function problemOf(v: Editable): string | null {
   if (!v.name.trim()) return "Give the website a name.";
   if (!v.domains.trim()) return "Add at least one domain, like example.com.";
   if (v.retention < 30 || v.retention > 365) return "Keep website visits for 30 to 365 days.";
-  if (v.policy_url.trim() && !/^https:\/\/\S+$/.test(v.policy_url.trim())) return "The privacy policy link must start with https://.";
+  // As the relay keeps it (apps/relay/src/site.ts): no spaces, quotes or angle brackets.
+  if (v.policy_url.trim() && !/^https:\/\/[^\s"'<>]{1,490}$/.test(v.policy_url.trim())) return "The privacy policy link must start with https:// and can't contain spaces, quotes or angle brackets.";
   if (v.rules.some((r) => r.prefix.trim() && !/^\/?[A-Za-z0-9._~/%-]{0,199}$/.test(r.prefix.trim()))) return "Page rules are paths like /plans.";
   return null;
 }
@@ -120,6 +127,11 @@ function SiteFields({ v, set, workspaces }: { v: Editable; set: (next: Editable,
       ) : null}
       <Switch checked={v.strict} onCheckedChange={(c) => set({ ...v, strict: c }, true)} label="Strict" description="Nothing at all before consent. Off counts an anonymous page view (no id, nothing stored)." />
       <Switch checked={v.add_contacts} onCheckedChange={(c) => set({ ...v, add_contacts: c }, true)} label="Add people from forms" description="Someone who sends a form with their email and isn't in Leads is added as a person." />
+      {v.add_contacts ? (
+        <Field label="Add at most" hint="People a day, 1 to 1,000. Past it, visitors keep their email and are linked when that person is added another way.">
+          <NumberInput min={1} max={1000} step={10} value={v.form_cap} aria-label="People added from forms a day" onValueChange={(n) => set({ ...v, form_cap: n ?? 50 })} />
+        </Field>
+      ) : null}
       <Field label="Keep visits for" hint="Days, 30 to 365. Signals stay as evidence.">
         <NumberInput min={30} max={365} step={30} value={v.retention} aria-label="Days to keep website visits" onValueChange={(n) => set({ ...v, retention: n ?? 90 })} />
       </Field>
@@ -158,6 +170,7 @@ const editableOf = (s: SiteValues): Editable => ({
   consent: s.consent_mode,
   strict: s.strict,
   add_contacts: s.add_contacts,
+  form_cap: s.form_contacts_daily_max ?? 50,
   retention: s.retention_days,
   banner_text: s.banner_text ?? "",
   policy_url: s.policy_url ?? "",
@@ -191,13 +204,21 @@ function SiteSettings({ site }: { site: SiteValues }) {
         </p>
       ) : null}
       <SiteFields v={v} set={set} />
+      {heldToday(site) ? (
+        <p className="text-meta text-amber">
+          {heldToday(site)} {heldToday(site) === 1 ? "person wasn't" : "people weren't"} added from forms today: the daily limit was reached.
+        </p>
+      ) : null}
     </div>
   );
 }
 
+/** People held back by the daily cap today (UTC, as ingestion counts). */
+const heldToday = (s: SiteValues) => (s.form_contacts_day === new Date().toISOString().slice(0, 10) ? (s.form_contacts_held ?? 0) : 0);
+
 export function AddSiteForm({ workspaces }: { workspaces: { value: string; label: string }[] }) {
   const router = useRouter();
-  const blank: Editable = { workspace: workspaces[0]?.value ?? "", name: "", domains: "", consent: "banner", strict: true, add_contacts: true, retention: 90, banner_text: "", policy_url: "", rules: [] };
+  const blank: Editable = { workspace: workspaces[0]?.value ?? "", name: "", domains: "", consent: "banner", strict: true, add_contacts: true, form_cap: 50, retention: 90, banner_text: "", policy_url: "", rules: [] };
   const [v, setV] = useState<Editable>(blank);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

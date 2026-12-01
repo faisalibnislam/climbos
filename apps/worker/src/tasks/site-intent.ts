@@ -48,6 +48,11 @@ export type SiteRow = {
   strict: boolean;
   page_rules: unknown;
   add_contacts: boolean;
+  /** At most this many people added from forms a day (UTC), and today's counts (20261207101000_site_form_cap.sql). */
+  form_contacts_daily_max: number;
+  form_contacts_day: string | null;
+  form_contacts_added: number;
+  form_contacts_held: number;
   banner_text: string | null;
   policy_url: string | null;
   pulled_upto: string | number;
@@ -56,19 +61,29 @@ export type SiteRow = {
   removed_at: string | null;
 };
 
-const SITE_COLUMNS = "id, workspace_id, name, site_key, domains, consent_mode, strict, page_rules, add_contacts, banner_text, policy_url, pulled_upto, relay_synced_at, updated_at, removed_at";
+const SITE_COLUMNS =
+  "id, workspace_id, name, site_key, domains, consent_mode, strict, page_rules, add_contacts, form_contacts_daily_max, form_contacts_day::text as form_contacts_day, form_contacts_added, form_contacts_held, banner_text, policy_url, pulled_upto, relay_synced_at, updated_at, removed_at";
 
-export type IngestResult = { events: number; upto: number; identified: number; contactsAdded: number; signals: number };
+export type IngestResult = { events: number; upto: number; identified: number; contactsAdded: number; signals: number; /** Not added: the site's daily cap was reached. */ contactsHeld: number };
+
+/** Today's form counts for a site (UTC day): reset when the stored day isn't today. */
+type FormDay = { day: string; added: number; held: number; max: number; changed: boolean };
+const formDayOf = (site: SiteRow, now: Date): FormDay => {
+  const day = now.toISOString().slice(0, 10);
+  const same = site.form_contacts_day === day;
+  return { day, added: same ? site.form_contacts_added : 0, held: same ? site.form_contacts_held : 0, max: site.form_contacts_daily_max ?? 50, changed: false };
+};
 
 /** Folds one pulled batch into a site's aggregates and signals. Events at or below the site's pulled_upto are skipped. */
 export async function ingestSiteEvents(db: Database, siteId: string, raw: readonly unknown[], now: Date = new Date()): Promise<IngestResult> {
   return db.asService(async (q) => {
     const site = (await q.query<SiteRow>(`select ${SITE_COLUMNS} from public.workspace_sites where id = $1 for update`, [siteId])).rows[0];
-    if (!site) return { events: 0, upto: 0, identified: 0, contactsAdded: 0, signals: 0 };
+    if (!site) return { events: 0, upto: 0, identified: 0, contactsAdded: 0, signals: 0, contactsHeld: 0 };
     const done = Number(site.pulled_upto);
     const events = raw.map(parseRelayEvent).filter((e): e is RelayEvent => e !== null && e.id > done);
     const highest = raw.reduce<number>((m, e) => Math.max(m, Number((e as { id?: unknown } | null)?.id) || 0), done);
-    const result: IngestResult = { events: events.length, upto: highest, identified: 0, contactsAdded: 0, signals: 0 };
+    const result: IngestResult = { events: events.length, upto: highest, identified: 0, contactsAdded: 0, signals: 0, contactsHeld: 0 };
+    const formDay = formDayOf(site, now);
     const ws = site.workspace_id;
     const f = foldEvents(events, cleanPageRules(site.page_rules));
 
@@ -164,7 +179,7 @@ export async function ingestSiteEvents(db: Database, siteId: string, raw: readon
         // Someone erased from Leads stays erased: a form (one still queued at the relay, or a later
         // one) neither adds them back nor keeps their email on the visitor.
         if (await wasErased(q, ws, id.email)) continue;
-        contact = await contactForEmail(q, site, id.email, id.visitor, result);
+        contact = await contactForEmail(q, site, id.email, id.visitor, result, formDay);
       }
       const r = await q.query(
         `update public.site_visitors set
@@ -190,6 +205,14 @@ export async function ingestSiteEvents(db: Database, siteId: string, raw: readon
        where id = $1`,
       [site.id, highest, now.toISOString(), events.length ? new Date(Math.max(...events.map((e) => e.at))).toISOString() : null],
     );
+    if (formDay.changed) {
+      await q.query("update public.workspace_sites set form_contacts_day = $2::date, form_contacts_added = $3, form_contacts_held = $4 where id = $1", [
+        site.id,
+        formDay.day,
+        formDay.added,
+        formDay.held,
+      ]);
+    }
 
     // 7. Signals for identified visitors' touched days, and all days of those just identified.
     result.signals = await refreshSiteSignals(q, site, touched);
@@ -206,12 +229,23 @@ async function wasErased(q: Queryable, ws: string, email: string): Promise<boole
   return r.rows.length > 0;
 }
 
-/** The person a form's email belongs to: in Leads already, else added when the site allows it (with their company when its domain is in Leads). */
-async function contactForEmail(q: Queryable, site: SiteRow, email: string, visitor: string, result: IngestResult): Promise<string | null> {
+/**
+ * The person a form's email belongs to: in Leads already, else added when the
+ * site allows it (with their company when its domain is in Leads) and its
+ * daily cap isn't reached. Past the cap the visitor keeps the email and is
+ * linked when that person is added another way.
+ */
+async function contactForEmail(q: Queryable, site: SiteRow, email: string, visitor: string, result: IngestResult, formDay: FormDay): Promise<string | null> {
   const ws = site.workspace_id;
   const found = (await q.query<{ id: string }>("select id from public.contacts where workspace_id = $1 and lower(email) = $2 limit 1", [ws, email])).rows[0];
   if (found) return found.id;
   if (!site.add_contacts) return null;
+  if (formDay.added >= formDay.max) {
+    formDay.held += 1;
+    formDay.changed = true;
+    result.contactsHeld += 1;
+    return null;
+  }
   const domain = companyDomainFromEmail(email);
   const companies = domain ? (await q.query<{ id: string }>("select id from public.companies where workspace_id = $1 and domain = $2 limit 2", [ws, domain])).rows : [];
   const path = (await q.query<{ path: string }>("select path from public.site_actions where site_id = $1 and visitor_id = $2 and kind = 'form' order by occurred_at desc limit 1", [site.id, visitor])).rows[0]?.path ?? null;
@@ -224,6 +258,8 @@ async function contactForEmail(q: Queryable, site: SiteRow, email: string, visit
   );
   if (added.rows[0]) {
     result.contactsAdded += 1;
+    formDay.added += 1;
+    formDay.changed = true;
     return added.rows[0].id;
   }
   return (await q.query<{ id: string }>("select id from public.contacts where workspace_id = $1 and lower(email) = $2 limit 1", [ws, email])).rows[0]?.id ?? null;
@@ -368,7 +404,7 @@ export interface SiteRelay {
   remove(siteKey: string): Promise<void>;
 }
 
-export type SitePullSummary = { sites: number; registered: number; removed: number; events: number; identified: number; contactsAdded: number; signals: number; errors: string[] };
+export type SitePullSummary = { sites: number; registered: number; removed: number; events: number; identified: number; contactsAdded: number; contactsHeld: number; signals: number; errors: string[] };
 
 /**
  * One round for every site: removed sites are taken off the relay, changed
@@ -377,7 +413,7 @@ export type SitePullSummary = { sites: number; registered: number; removed: numb
  * limits it to one site (Admin › Websites "Check now").
  */
 export async function runSitePull(db: Database, relay: SiteRelay, log: Log, opts: { only?: string; batch?: number; maxBatches?: number } = {}): Promise<SitePullSummary> {
-  const sum: SitePullSummary = { sites: 0, registered: 0, removed: 0, events: 0, identified: 0, contactsAdded: 0, signals: 0, errors: [] };
+  const sum: SitePullSummary = { sites: 0, registered: 0, removed: 0, events: 0, identified: 0, contactsAdded: 0, contactsHeld: 0, signals: 0, errors: [] };
   const sites = await db.asService(async (q) => (await q.query<SiteRow>(`select ${SITE_COLUMNS} from public.workspace_sites ${opts.only ? "where id = $1" : ""} order by created_at`, opts.only ? [opts.only] : [])).rows);
   const note = (site: SiteRow, error: string | null) =>
     db.asService((q) => q.query("update public.workspace_sites set relay_error = $2 where id = $1 and relay_error is distinct from $2", [site.id, error ? error.slice(0, 300) : null]));
@@ -407,6 +443,8 @@ export async function runSitePull(db: Database, relay: SiteRelay, log: Log, opts
         sum.events += r.events;
         sum.identified += r.identified;
         sum.contactsAdded += r.contactsAdded;
+        sum.contactsHeld += r.contactsHeld;
+        if (r.contactsHeld) log.warn("website forms: daily limit reached, people not added", { site: site.id, held: r.contactsHeld });
         sum.signals += r.signals;
         if (!more) break;
       }

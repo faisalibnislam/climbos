@@ -1,11 +1,11 @@
 // The whole rules pipeline (evidence → topics → scores → opportunity
 // candidates) on one fictional company per industry, plus a German and a
-// Spanish company page, against the built-in topics as the migration seeds
-// them. The seller is a fixture marketing and IT services agency selling to
+// Spanish company page, against the built-in topics as the migrations leave
+// them (the seed and later keyword changes). The seller is a fixture marketing and IT services agency selling to
 // every industry. Checks that topics and problems fit the industry and that
 // software-only topics and problems don't appear where nothing says software.
 // Every company, person and link is a fixture; none is real.
-import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_STRENGTH, isSignalKind } from "../intent/kinds";
 import {
@@ -24,41 +24,18 @@ import {
   type Offer,
   type OppEvidence,
   type Topic,
-  type TopicKind,
 } from "./index";
+import { shippedTopics } from "../../quality/shipped-topics";
 
 const NOW = new Date("2026-12-02T12:00:00Z");
 const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000).toISOString();
 
 // ---------------------------------------------------------------------------
-// The built-in topics, read from the migration that seeds them (the worker
-// loads the same rows from public.intent_topics; there is no TS copy).
+// The built-in topics, read from the migrations (the worker loads the same
+// rows from public.intent_topics; there is no TS copy).
 // ---------------------------------------------------------------------------
 
-function seededTopics(): Topic[] {
-  const sql = readFileSync(new URL("../../../../supabase/migrations/20261202100000_intelligence.sql", import.meta.url), "utf8");
-  const start = sql.indexOf("with seed(slug, parent, kind, name, description, keywords) as (values");
-  const body = sql.slice(start, sql.indexOf("\n),\ntop as (", start));
-  const row = /^\s*\('([^']+)',\s*(null|'[^']+'),\s*'(\w+)',\s*'((?:[^']|'')+)',\s*(?:null|'(?:[^']|'')*'),\s*array\[(.*)\]\),?\s*$/;
-  const unquote = (s: string) => s.replace(/''/g, "'");
-  return body.split("\n").flatMap((line) => {
-    const m = row.exec(line);
-    if (!m) return [];
-    const [, slug, parent, kind, name, keywords] = m;
-    return [
-      {
-        id: `seed-${slug}`,
-        parentId: parent === "null" ? null : `seed-${parent!.slice(1, -1)}`,
-        kind: kind as TopicKind,
-        slug: slug!,
-        name: unquote(name!),
-        keywords: [...keywords!.matchAll(/'((?:[^']|'')*)'/g)].map((k) => unquote(k[1]!)),
-        workspaceId: null,
-      },
-    ];
-  });
-}
-const TOPICS = seededTopics();
+const TOPICS = shippedTopics(fileURLToPath(new URL("../../../../supabase/migrations", import.meta.url)), "seed-");
 const byId = new Map(TOPICS.map((t) => [t.id, t]));
 const slugOf = (id: string | null | undefined) => (id ? (byId.get(id)?.slug ?? id) : null);
 
@@ -211,8 +188,9 @@ const CASES: Case[] = [
       { kind: "compliance", title: "Updated AML and KYC client onboarding checks", days: 30 },
     ],
     // "Post-merger integration" is people and offices, not tools that don't work together.
-    topics: ["recruiting-at-volume", "professional-services", null, "ps-client-onboarding"],
-    problems: ["Recruiting at volume"],
+    // One job post is hiring, not recruiting at volume (1.1.02, as the quality gate's labels read it).
+    topics: ["hiring", "professional-services", null, "ps-client-onboarding"],
+    problems: ["A possible need for Recruitment marketing"],
     noOffers: ["Systems integration and automation"],
   },
   {
@@ -225,7 +203,8 @@ const CASES: Case[] = [
       { kind: "compliance", title: "CQC inspection report published: rated Good", days: 40 },
       { kind: "news", title: "Patient data now kept in the practice's new records room", days: 50, source: "news" },
     ],
-    topics: ["health-staffing", "health-scheduling", "health-compliance", "health-scheduling"],
+    // Patient data in a records room is neither scheduling nor a reporting gap (1.1.02: "patients" no longer places scheduling).
+    topics: ["health-staffing", "health-scheduling", "health-compliance", null],
     problems: ["Staffing shortages", "A possible need for Website design and rebuild"],
     noOffers: ["Systems integration and automation"],
   },
@@ -266,8 +245,8 @@ const CASES: Case[] = [
     ],
     contacts: [person("fixture-construction-build", 1, "Contracts Manager", "manager"), person("fixture-construction-build", 2, "HR Manager", "manager")],
     // Site managers are not "a new site"; replacing windows is not a legacy system.
-    topics: ["recruiting-at-volume", "winning-contracts", null, "con-safety"],
-    problems: ["Recruiting at volume"],
+    topics: ["hiring", "winning-contracts", null, "con-safety"],
+    problems: ["A possible need for Recruitment marketing"],
     noOffers: ["Systems integration and automation"],
   },
   {
@@ -310,8 +289,8 @@ const CASES: Case[] = [
       { kind: "hiring", title: "Hiring a School Business Manager" },
       { kind: "funding", title: "Fixture Valley Academy Trust awarded a condition improvement fund grant for roof repairs", days: 40 },
     ],
-    topics: ["edu-enrolment", "edu-learning-platforms", "recruiting-at-volume", "edu-funding"],
-    problems: ["Enrolment and admissions", "Recruiting at volume"],
+    topics: ["edu-enrolment", "edu-learning-platforms", "hiring", "edu-funding"],
+    problems: ["Enrolment and admissions", "A possible need for Recruitment marketing"],
     noOffers: ["Systems integration and automation"],
   },
   {
@@ -343,7 +322,8 @@ const CASES: Case[] = [
       { kind: "website_change", title: "Nueva cita online: pide tu cita en nuestra web" },
       { kind: "expansion", title: "Abrimos una nueva clínica en Fixtureville", days: 20 },
     ],
-    topics: ["healthcare", null, "growth"],
+    // "nuestra nueva sede", "una nueva clínica": a new site (1.1.02 reads a few Spanish phrases).
+    topics: ["scaling-new-site", null, "scaling-new-site"],
     problems: ["A possible need for Website design and rebuild", "A possible need for Recruitment marketing"],
     noOffers: ["Systems integration and automation"],
   },
@@ -404,9 +384,8 @@ describe("decision-makers by industry", () => {
   it("a hotel's lead-generation opportunity goes to its Head of Marketing", () => {
     expect(hotel().get("Lead generation campaigns")).toBe("Head of Marketing");
   });
-  // Known defect (offers.ts, not changed here): the offer matcher's stop list drops "people" from the buyer
-  // title "Head of People", leaving "head", which matches every "Head of …". Remove `.fails` once fixed.
-  it.fails("a hotel's recruitment opportunity goes to the General Manager, not the Head of Marketing", () => {
+  // Fixed in 1.1.02 (./titles): "Head of People" used to become "head", which matched every "Head of …".
+  it("a hotel's recruitment opportunity goes to the General Manager, not the Head of Marketing", () => {
     expect(hotel().get("Recruitment marketing")).toBe("General Manager");
   });
   it("a builder's recruitment opportunity goes to the HR Manager", () => {
@@ -421,7 +400,9 @@ describe("keyword rules on the seeded topics", () => {
   it("keeps the words that make a phrase specific ('new site', 'online store', 'help desk', 'it support')", () => {
     expect(place("Site Managers wanted", "hiring")).toBe("hiring");
     expect(place("Fixture Freight opens a new site in Daventry", "expansion")).toBe("scaling-new-site");
-    expect(place("Our store team is growing", "hiring")).toBe("retail");
+    // One passing "store" isn't retail news (1.1.02: an industry needs two of its words or a phrase).
+    expect(place("Our store team is growing", "hiring")).toBe("hiring");
+    expect(place("Our store team is growing across 12 retail stores", "hiring")).toBe("retail");
     expect(place("Finance Director, based in Leeds", "hiring")).toBe("hiring");
     expect(place("Fixture Mutual appoints a new director of finance", "leadership")).toBe("leadership");
     expect(place("Front desk receptionist", "hiring")).toBe("hiring");
@@ -429,13 +410,14 @@ describe("keyword rules on the seeded topics", () => {
   });
 
   it("needs a phrase's words close together", () => {
-    expect(place("Hiring Site Managers and a Quantity Surveyor for new housing developments", "hiring")).toBe("recruiting-at-volume");
+    expect(place("Hiring Site Managers and a Quantity Surveyor for new housing developments", "hiring")).toBe("hiring");
+    expect(place("Hiring for 40 new jobs at the Leeds site", "hiring")).toBe("recruiting-at-volume");
     expect(place("Awarded a contract by the council", "tender")).toBe("winning-contracts");
   });
 
   it("lets general words place a technology topic only for a tool change", () => {
     expect(place("Replacing windows and roofs across 300 council homes", "news")).toBeNull();
-    expect(place("Switch to LED lighting in all stores", "news")).toBe("retail");
+    expect(place("Switch to LED lighting in all stores", "news")).toBeNull();
     expect(place("Patient data protection training for all staff", "news")).toBe("onboarding-staff");
     expect(place("Post-merger integration of the two firms", "news")).toBeNull();
     expect(place("Replaced Fixture CRM Classic with Fixture CRM Cloud (CRM)", "tool_change")).toBe("replacing-legacy-system");
@@ -446,6 +428,54 @@ describe("keyword rules on the seeded topics", () => {
   it("prefers an industry's own problem when the text names the industry", () => {
     expect(place("Fixture Valley Academy Trust awarded a grant", "funding")).toBe("edu-funding");
     expect(place("Launches a new online store", "launch")).toBe("retail-online");
+  });
+});
+
+describe("keyword rules after the 1.1.02 quality pass", () => {
+  const place = (text: string, kind: string) => slugOf(matchTopicRules(text, TOPICS, kind)?.topicId);
+
+  it("reads a phrase with a linking word in order: 'launches in' is not every launch", () => {
+    expect(place("Fixture Co launches in Spain and Portugal", "launch")).toBe("entering-new-market");
+    expect(place("Fixture Co launches a new presentation tool", "launch")).toBeNull();
+    expect(place("Fixture Co expands into the Nordics", "expansion")).toBe("entering-new-market");
+    expect(place("Fixture Co enters into a licensing agreement", "news")).toBeNull();
+  });
+
+  it("keeps a two-word phrase's words next to each other", () => {
+    expect(place("New export markets for Fixture Co", "expansion")).toBe("entering-new-market");
+    expect(place("Designing a new work and market space in the city centre", "news")).toBeNull();
+  });
+
+  it("needs an industry for its problems' single words", () => {
+    expect(place("Fixture Co raises $30M for its AI companion", "funding")).toBe("funding");
+    expect(place("Fixture Valley Academy Trust awarded a grant", "funding")).toBe("edu-funding");
+    expect(place("Bank updates its position on fossil fuels", "news")).toBe("energy-emissions");
+    expect(place("Fixture Co introduces a model for developers", "launch")).toBeNull();
+    expect(place("Hiring two backend developers", "hiring")).toBe("tech-dev-hiring");
+  });
+
+  it("splits hyphenated words and counts one mention once", () => {
+    expect(place("Cyber-attack stopped", "news")).toBe("cyber-threats");
+    // A list of cyber companies is the security category at most, not a threat.
+    expect(place("Fixture Co named to the Cyber 60 list", "news")).toBe("security");
+  });
+
+  it("reads awards and prizes as recognition, not a need", () => {
+    // The firm's industry still shows; no "accounting services" need.
+    expect(place("Fixture Accountants wins Best Accounting Firm at the Client Choice Awards", "news")).toBe("professional-services");
+    expect(place("Fixture Artist awarded the Culture Prize 2026", "news")).toBeNull();
+    expect(place("Awarded a contract by the council", "tender")).toBe("winning-contracts");
+  });
+
+  it("reads a few other languages for the commonest topics", () => {
+    expect(place("Bilan carbone 2024 : une baisse de 19 % de nos émissions", "news")).toBe("energy-emissions");
+    expect(place("Expansion: neue Märkte in Skandinavien", "expansion")).toBe("entering-new-market");
+    expect(place("Abrimos una nueva tienda en Valencia", "expansion")).toBe("scaling-new-site");
+  });
+
+  it("leaves a workspace's own topics on any of their phrases", () => {
+    const own: Topic = { id: "own-1", parentId: "seed-education", kind: "problem", slug: "own-grants", name: "Grant bids", keywords: ["grant"], workspaceId: "ws-1" };
+    expect(matchTopicRules("Fixture Co wins a grant", [...TOPICS, own], "funding")?.topicId).toBe("own-1");
   });
 });
 

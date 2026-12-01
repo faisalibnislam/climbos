@@ -234,6 +234,59 @@ describe("ingestion", () => {
   });
 });
 
+describe("privacy policy link (1.1.02)", () => {
+  it("is refused when the relay would drop it (quotes, angle brackets), kept when it would keep it", async () => {
+    const savePolicy = (policy: string) =>
+      asUser(admin, "select public.save_workspace_site($1, $2, 'Fixture site', array['fixture-site.test'], 'banner', false, '[]'::jsonb, false, 90, null, $3)", [ws, siteId, policy]);
+    for (const bad of ['https://fixture-site.test/privacy"onload="x', "https://fixture-site.test/<script>", "https://fixture-site.test/it's"]) {
+      await expect(savePolicy(bad)).rejects.toThrow(/can't contain spaces, quotes or angle brackets/);
+    }
+    await savePolicy("https://fixture-site.test/privacy?lang=en#top");
+    expect(await one("select policy_url from public.workspace_sites where id = $1", [siteId])).toEqual({ policy_url: "https://fixture-site.test/privacy?lang=en#top" });
+    await svc("update public.workspace_sites set policy_url = null where id = $1", [siteId]);
+  });
+});
+
+describe("daily limit on people added from forms (1.1.02)", () => {
+  it("only the Owner and Admins set it, within 1 to 1,000, with an audit entry", async () => {
+    await expect(asUser(member, "select public.set_site_form_cap($1, 10)", [siteId])).rejects.toThrow(/Only the Owner and Admins/);
+    await expect(asUser(admin, "select public.set_site_form_cap($1, 0)", [siteId])).rejects.toThrow(/1 to 1,000/);
+    await expect(asUser(admin, "select public.set_site_form_cap($1, 5000)", [siteId])).rejects.toThrow(/1 to 1,000/);
+    expect(await one("select form_contacts_daily_max from public.workspace_sites where id = $1", [siteId])).toEqual({ form_contacts_daily_max: 50 });
+    await asUser(admin, "select public.set_site_form_cap($1, 2)", [siteId]);
+    expect(await one("select action, details from public.audit_log where target_id = $1 order by id desc limit 1", [siteId])).toEqual({ action: "site.updated", details: { form_contacts_daily_max: 2, was: 50 } });
+  });
+
+  it("adds at most the limit a day; past it visitors keep their email, and the next day counts again", async () => {
+    await svc("update public.workspace_sites set add_contacts = true, form_contacts_day = null, form_contacts_added = 0, form_contacts_held = 0 where id = $1", [siteId]);
+    at("2026-12-02T11:00:00Z");
+    const flood = [1, 2, 3, 4].map((n) => ({ visitor: `capvisitor000000000${n}`, email: `flood-${n}@flood-fixture.test` }));
+    for (const f of flood) visit(f.visitor, [{ t: "pv", p: "/contact" }, { t: "fm", p: "/contact", em: f.email }]);
+    const r = await pull();
+    expect(r).toMatchObject({ contactsAdded: 2, contactsHeld: 2 });
+    expect((await svc("select email from public.contacts where email like 'flood-%' order by email")).map((x) => x.email)).toEqual(["flood-1@flood-fixture.test", "flood-2@flood-fixture.test"]);
+    const today = new Date().toISOString().slice(0, 10);
+    expect(await one("select form_contacts_day::text as day, form_contacts_added as added, form_contacts_held as held from public.workspace_sites where id = $1", [siteId])).toEqual({ day: today, added: 2, held: 2 });
+    expect(await one("select contact_id, email from public.site_visitors where visitor_id = 'capvisitor0000000003'")).toEqual({ contact_id: null, email: "flood-3@flood-fixture.test" });
+    // A person already in Leads is still linked past the limit (nobody new is added).
+    await svc("insert into public.contacts (workspace_id, email) values ($1, 'known@flood-fixture.test')", [ws]);
+    visit("capvisitor0000000005", [{ t: "fm", p: "/contact", em: "known@flood-fixture.test" }]);
+    expect(await pull()).toMatchObject({ identified: 1, contactsAdded: 0, contactsHeld: 0 });
+    // A new day: the counts start again.
+    await svc("update public.workspace_sites set form_contacts_day = current_date - 1 where id = $1", [siteId]);
+    visit("capvisitor0000000006", [{ t: "fm", p: "/contact", em: "flood-6@flood-fixture.test" }]);
+    expect(await pull()).toMatchObject({ contactsAdded: 1, contactsHeld: 0 });
+    expect(await one("select form_contacts_added as added, form_contacts_held as held from public.workspace_sites where id = $1", [siteId])).toEqual({ added: 1, held: 0 });
+    // Leave the site as the later tests expect it.
+    await svc("update public.workspace_sites set add_contacts = false, form_contacts_daily_max = 50 where id = $1", [siteId]);
+    await svc("delete from public.site_visitors where site_id = $1 and visitor_id like 'capvisitor%'", [siteId]);
+    await svc("delete from public.site_page_views where site_id = $1 and visitor_id like 'capvisitor%'", [siteId]);
+    await svc("delete from public.site_actions where site_id = $1 and visitor_id like 'capvisitor%'", [siteId]);
+    await svc("delete from public.contacts where workspace_id = $1 and email like '%@flood-fixture.test'", [ws]);
+    await svc("delete from public.site_daily_stats where site_id = $1 and day = '2026-12-02'", [siteId]);
+  });
+});
+
 describe("bands", () => {
   it("only the Owner and Admins change them; signals follow, and 'off' removes them", async () => {
     await expect(asUser(member, "select public.save_site_bands($1, $2::jsonb)", [ws, JSON.stringify({ pricing_visit: "low" })])).rejects.toThrow(/Only the Owner and Admins/);

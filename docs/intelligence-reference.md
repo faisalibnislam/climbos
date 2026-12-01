@@ -77,16 +77,16 @@ Topics say what a signal is about. They live in `intent_topics`, which has a par
 | Industries (10) | Manufacturing; Retail and e-commerce; Professional services; Healthcare; Finance and insurance; Logistics and transport; Construction and property; Hospitality and leisure; Technology and software; Education and training |
 | Industry problems (30) | Three per industry, such as Production downtime, Store staffing, Client onboarding, Patient scheduling and access, Fraud and risk, Fleet and route efficiency, Site safety, Bookings and occupancy, Developer hiring, Enrolment and admissions |
 
-The full list with keywords is the seed in `supabase/migrations/20261202100000_intelligence.sql`. Keep slugs stable: offers and signals point at them.
+The full list with keywords is the seed in `supabase/migrations/20261202100000_intelligence.sql`, with the keywords as `20261207100000_topic_keywords.sql` changed them (1.1.02). Keep slugs stable: offers and signals point at them.
 
 ### How a signal gets its topic
 
-1. **Keyword rules** (`matchTopicRules` in `packages/leads/src/intel/topics.ts`). Each topic's keywords and name are phrases. A phrase of several words matches only when its words are close together. The topic with the most phrases wins, then the most specific kind (a competitor or product beats a problem, which beats an industry, which beats a category). A workspace's own topic wins a tie with a built-in one.
-2. A few general words ("replace", "integration", "data", "implementation") place a software problem on their own only for technology signals. Elsewhere they count only next to another of the topic's phrases. So "replacing windows" is not a legacy system.
-3. **Nearest by meaning** (the Mac's e5 model, Admin › Settings › Local AI models › "Signal topics by meaning", on by default). Only where the rules found nothing or only the kind's category.
+1. **Keyword rules** (`matchTopicRules` in `packages/leads/src/intel/topics.ts`). Each topic's keywords and name are phrases. A phrase of several words matches only when its words are close together (two words next to each other or one apart); a phrase with a linking word ("launches in", "expands into") matches in order. A hyphenated word counts as its parts. The topic with the most phrases wins, then the most specific kind (a competitor or product beats a problem, which beats an industry, which beats a category). A workspace's own topic wins a tie with a built-in one.
+2. Built-in topics follow `BUILT_IN_TOPIC_RULES`: general words ("replace", "integration", "data", "analytics", "climate", "awarded", "hiring") count only next to another of the topic's phrases, under the topic's industry, or for the kind of signal they suit (a software problem for a technology signal); some phrases rule a topic out ("fossil fuels" isn't a fleet's fuel). So "replacing windows" is not a legacy system and one job post is hiring, not recruiting at volume. Under an industry every single word needs that industry in the text unless it is unmistakable ("telematics"). An industry needs two of its words or a phrase. Awards, prizes and rankings place no problem or service.
+3. **Nearest by meaning** (the Mac's e5 model, Admin › Settings › Local AI models › "Signal topics by meaning", off by default since the leftovers' gate). Only where the rules found nothing or only a category (by the kind or by a category's own keywords).
 4. Without a match, the kind's category topic.
 
-The keyword rules are English. German or Spanish evidence gets its category and shared words (ISO numbers, "dental") from the rules; e5 is multilingual and fills in more.
+The keyword rules are mostly English, with a few French, German and Spanish words for the commonest topics (emissions, new markets, new sites, regulation, hiring). Other evidence gets its category and shared words (ISO numbers, "dental") from the rules; e5 is multilingual and fills in more. Precision and recall on real headlines: `intelligence-plan.md` "Topic keyword rules, 1.1.02".
 
 ### Relevance
 
@@ -171,6 +171,8 @@ An opportunity is one problem at one company, with evidence (`opportunities`, on
 1. **Rules** (`buildCandidates` in `opportunities.ts`): per offer for the company's industry, the fresh evidence (90 days) relevant to it. The problem is the offer's own problem when the evidence names it, else the evidence's problem topic when the offer is for it, else "A possible need for <offer>". Without offers, one per problem topic with evidence.
 2. **Qwen on the Mac** (Admin › Settings › Local AI models › "Opportunity problems by Qwen", off by default): more problems, each citing evidence.
 3. **A cloud AI explanation** (`opportunity_explain`, 1 credit) for the top candidates, at most `opportunity_weekly_cap` a week (default 10).
+
+Who to contact (`pickDecisionMaker` in `offers.ts`): one of the company's own people, a title that fits the offer's buyer titles first, then seniority, then a checked email. Titles fit by function (`titles.ts`, 1.1.02): "Head of People" fits an HR Manager, a Talent Acquisition Partner or a Personalleiterin, not a Head of Marketing; "Managing Director" fits a CEO or Geschäftsführer; other titles fit on their words without the level ("Practice Manager" fits a Practice Director). Functions cover people, marketing, sales, finance, IT, security, operations, procurement, facilities, legal, customer service, product, engineering, production and training, in English, French, German and Spanish.
 
 Rules for the AI explanation, enforced in code (`packages/runs/src/ai/opportunity-explain.ts`):
 

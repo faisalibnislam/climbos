@@ -148,8 +148,9 @@ export async function mapTopics(deps: IntelDeps, ws: string): Promise<{ mapped: 
       const m = matchTopicRules(text, topics, s.kind);
       return { s, text, m };
     });
-    // e5 where the rules found only the broad category (or nothing), when the Mac's model is on.
-    const weak = out.filter((x) => !x.m || x.m.by === "kind");
+    // e5 where the rules found only a broad category (by the signal's kind or by a category's own
+    // keywords) or nothing, when the Mac's model is on.
+    const weak = out.filter((x) => !x.m || x.m.by === "kind" || byId.get(x.m.topicId)?.kind === "category");
     if (weak.length && deps.embed && specific.length) {
       if (topicVectors === undefined) {
         const v = await deps.embed(specific.map(topicPassage)).catch(() => null);
