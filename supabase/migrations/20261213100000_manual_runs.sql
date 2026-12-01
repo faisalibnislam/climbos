@@ -99,7 +99,8 @@ begin
   if r.id is null or not public.is_workspace_member(r.workspace_id) then
     raise exception 'That run wasn''t found.' using errcode = 'P0002';
   end if;
-  if r.kind not in ('enrich_now', 'intent_check_now') then
+  -- directory_enrich_now: Enrich on Directory people in the Mac app (apps/mac/src/engine/directory/enrich-now.ts).
+  if r.kind not in ('enrich_now', 'intent_check_now', 'directory_enrich_now') then
     raise exception 'Only manual runs can be cancelled here.' using errcode = '22023';
   end if;
   if r.requested_by is distinct from (select auth.uid()) and not public.is_team_admin() then

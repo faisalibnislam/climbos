@@ -256,7 +256,7 @@ type Row = {
 
 export type AddMatchingTask = (payload: unknown, helpers: { job: { attempts: number; max_attempts: number }; abortSignal?: AbortSignal }) => Promise<void>;
 
-export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverride>; addMatchingTask: AddMatchingTask } {
+export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverride>; addMatchingTask: AddMatchingTask; matchingIds: (ws: string, filters: Record<string, unknown>, max: number) => Promise<number[]> } {
   const { pg, store, model } = ctx;
   // The search index on disk, when the search table has one (keywords then come from it, not from a scan).
   const textPath = () => (model?.search.ready ? model.search.textPath() : null);
@@ -593,6 +593,18 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
       ["climbos_directory_suggest", suggest],
     ]),
     addMatchingTask,
+    /** Everyone a Find search matches (suppressed people left out), by id: "all matching" for Enrich. */
+    matchingIds: async (ws, filters, max) => {
+      const out: number[] = [];
+      let cursor: Cursor | null = null;
+      while (out.length < max) {
+        const r = await page(ws, filters as SearchBody, Math.min(500, max - out.length), cursor, "name", "asc");
+        out.push(...r.rows.map((x) => Number(x.id)));
+        if (!r.next) break;
+        cursor = r.next;
+      }
+      return out;
+    },
   };
 }
 
@@ -608,7 +620,10 @@ export const MIGRATION_JOB_KINDS = [
   "infra_check", "playbook_run", "rescore_companies", "site_audit", "topic_rebuild", "enrich_now", "intent_check_now",
 ] as const;
 
-const KIND_LIST = [...MIGRATION_JOB_KINDS, "directory_add_matching"].map((k) => `'${k}'`).join(", ");
+/** The Directory's own job_requests kinds (Mac only): adding matching people to leads, and Enrich on Directory people (enrich-now.ts). */
+export const DIRECTORY_REQUEST_KINDS = ["directory_add_matching", "directory_enrich_now"] as const;
+
+const KIND_LIST = [...MIGRATION_JOB_KINDS, ...DIRECTORY_REQUEST_KINDS].map((k) => `'${k}'`).join(", ");
 
 /** Mac-only: add the directory's own job kind to job_requests_kind_check, keeping (and restoring) every other kind. */
 export const SEARCH_SQL = `
