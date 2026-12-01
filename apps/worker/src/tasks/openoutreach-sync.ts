@@ -54,7 +54,7 @@ import {
   type OutreachVars,
 } from "@climbos/leads/outreach";
 import { unsubscribeToken } from "@climbos/journeys";
-import { randomUUID } from "node:crypto";
+import { randomUUID } from "@climbos/platform/crypto";
 import type { Database, Queryable } from "../db";
 import type { Log } from "../log";
 import { open, parseKey, seal } from "../secrets";

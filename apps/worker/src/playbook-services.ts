@@ -8,7 +8,7 @@
 // workspace filter.
 
 import { ageText } from "@climbos/leads/intent";
-import { randomBytes } from "node:crypto";
+import { randomBytes } from "@climbos/platform/crypto";
 import type { Company } from "@climbos/leads";
 import { hostOf, politeMap, scoreStoredCompany, type StoredCompany } from "@climbos/leads";
 import { looksLikeInjection } from "@climbos/plan/ai";

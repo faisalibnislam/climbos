@@ -6,7 +6,7 @@
 // "unknown" until Reacher (self-hosted, on a machine allowed to open SMTP
 // connections, never from Vercel) or a paid lookup confirms it.
 
-import { resolveMx as nodeResolveMx } from "node:dns/promises";
+import { resolveMx as nodeResolveMx } from "@climbos/platform/dns";
 import { DISPOSABLE_DOMAINS } from "./disposable-domains";
 import { classifyEmail } from "./emails";
 

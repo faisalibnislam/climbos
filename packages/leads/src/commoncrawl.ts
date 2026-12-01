@@ -18,7 +18,7 @@
 // robots.txt still applies when it can be read; Common Crawl's crawler obeys
 // robots.txt too, so a page it holds was open to crawlers.
 
-import { gunzipSync } from "node:zlib";
+import { gunzipSync } from "@climbos/platform/zlib";
 import { BOT_USER_AGENT, safeFetch, type FetchLike } from "./http";
 import { bareDomain, cachedLookup, DAY_MS, type SourceCache } from "./source-cache";
 import type { WebsiteFacts } from "./types";

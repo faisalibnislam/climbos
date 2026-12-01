@@ -24,7 +24,7 @@ import {
   warmupReply,
   type PoolMailbox,
 } from "@climbos/outreach";
-import { randomUUID } from "node:crypto";
+import { randomUUID } from "@climbos/platform/crypto";
 import type { Queryable } from "../db";
 import { open } from "../secrets";
 import { ProviderError, ReconnectError, refreshAccessToken, RejectedError } from "../tasks/own-mailbox";

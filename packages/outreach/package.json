@@ -14,6 +14,7 @@
   "dependencies": {
     "@climbos/experiments": "workspace:*",
     "@climbos/leads": "workspace:*",
+    "@climbos/platform": "workspace:*",
     "email-reply-parser": "3.0.0"
   },
   "devDependencies": {

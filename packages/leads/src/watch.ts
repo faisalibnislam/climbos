@@ -8,7 +8,7 @@
 // delay, at least a second between pages), stays on the company's site,
 // identifies itself, caps sizes and time.
 
-import { createHash } from "node:crypto";
+import { createHash } from "@climbos/platform/crypto";
 import { parseDocument } from "htmlparser2";
 import type { AnyNode } from "domhandler";
 import { extractPage } from "./extract";

@@ -22,7 +22,7 @@
 // web_search_monthly_cap). A search with no room left throws
 // SearchBudgetError before anything is paid.
 
-import { createHash } from "node:crypto";
+import { createHash } from "@climbos/platform/crypto";
 import { safeFetch, type FetchLike } from "./http";
 import { braveSearch, serperSearch, type SearchResult, type WebSearch } from "./profile-search";
 import { braveNews, serperNews, type NewsArticle, type NewsSearch, type NewsSource } from "./signals-news";

@@ -5,7 +5,7 @@
  * HTTPS, start-URL parsing returns the site origin, and the Cloudflare,
  * Shopify and crawler-access code is gone.
  */
-import { lookup } from "node:dns/promises";
+import { lookup } from "@climbos/platform/dns";
 
 const BLOCKED_HOSTS = new Set([
   "localhost",

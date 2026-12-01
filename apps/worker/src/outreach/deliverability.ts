@@ -12,8 +12,8 @@ import {
   type DomainCheck,
   type Resolver,
 } from "@climbos/outreach";
-import { promises as dns } from "node:dns";
-import { gunzipSync, inflateRawSync } from "node:zlib";
+import { promises as dns } from "@climbos/platform/dns";
+import { gunzipSync, inflateRawSync } from "@climbos/platform/zlib";
 import { simpleParser } from "mailparser";
 import { open } from "../secrets";
 import { keyOf, loadMailbox, nowOf, openClient, type EngineDeps } from "./deps";

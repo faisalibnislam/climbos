@@ -21,6 +21,7 @@
     "@climbos/leads": "workspace:*",
     "@climbos/outreach": "workspace:*",
     "@climbos/plan": "workspace:*",
+    "@climbos/platform": "workspace:*",
     "@climbos/runs": "workspace:*",
     "@climbos/seo": "workspace:*",
     "@climbos/social": "workspace:*",

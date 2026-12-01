@@ -2,7 +2,7 @@
 // be forged into an open redirect: the click endpoint only redirects to a URL
 // that was in the email when it was sent.
 
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "@climbos/platform/crypto";
 
 export type TrackKind = "o" | "c";
 

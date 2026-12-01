@@ -15,7 +15,7 @@
 // 2026-12-01). Add new entries the same way, only for values a vendor
 // documents, never guessed from one company's records.
 
-import { Resolver } from "node:dns/promises";
+import { Resolver } from "@climbos/platform/dns";
 import type { SignalDraft } from "./hiring";
 import { bareDomain, cachedLookup, DAY_MS, HOUR_MS, type SourceCache } from "./source-cache";
 import type { Tech } from "./types";

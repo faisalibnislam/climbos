@@ -5,7 +5,7 @@
 // categories and keyword rules from signals-news.ts (stage 2b adds local
 // embeddings later). Each post keeps its title, link and date.
 
-import { createHash } from "node:crypto";
+import { createHash } from "@climbos/platform/crypto";
 import { parseDocument } from "htmlparser2";
 import type { AnyNode, Element } from "domhandler";
 import { getElementsByTagName, textContent } from "domutils";
