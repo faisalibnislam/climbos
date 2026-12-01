@@ -78,7 +78,7 @@ The owner's spec (2026-12-01): a B2B intelligence system for every industry, cov
 3. **First-party site intent.** Script, consent, relay ingestion, strength bands, trends. **Built on branch `intel/step3` (2026-12-01, not merged): see "Step 3 as built" below and `docs/site-intent.md`.**
 4. **Alerts and monitoring.** Monitoring rules, alert types, in-app, macOS and daily digest, de-duplicated. **Built on branch `intel/step4` (2026-12-01, not merged): see "Steps 4 and 5 as built".**
 5. **Providers and data sources.** Admin › Data sources with status and usage; DataForSEO and Hunter adapters once keys exist. **Built on `intel/step4` with step 4.**
-6. **Quality pass.** Tests across industries, security checks, the performance budget, documentation (taxonomies, scoring method, configuration).
+6. **Quality pass.** Tests across industries, security checks, the performance budget, documentation (taxonomies, scoring method, configuration). **Done on branch `intel/qa` (2026-12-01, not merged): see "Step 6 as built" below and [intelligence-reference.md](intelligence-reference.md).**
 
 Each step lands with tests and passes the release memory budget. 1.1.00 ships after step 1.
 
@@ -148,6 +148,17 @@ Details, the privacy wording and the relay's deploy steps: `docs/site-intent.md`
 Tests: `packages/leads/src/intel/alerts.test.ts`, `packages/leads/src/intel-sources/providers.test.ts` (fixtures hand-written from the docs, named `*-handwritten-from-docs`), `tests/intel-alerts.test.ts`, `apps/mac/src/engine/alert-notifier.test.ts`, `apps/web/src/app/app/[slug]/leads/intent/intent-band.test.tsx`, and a Rust unit test for the notification link check.
 
 **Left:** live runs of DataForSEO and Hunter once keys exist; Hunter's verifier in the waterfall (after Reacher says catch-all); per-person alert type filters (types are per workspace today); a "Run now" for Data sources; the old Admin › Settings › Free data sources list still shows the same switches (same settings, so they agree).
+
+## Step 6 as built (branch `intel/qa`, 2026-12-01)
+
+| Piece | Where | Status |
+|---|---|---|
+| Security fixes | relay `renderScript` (banner text with `$` patterns broke the script), relay body read capped at 16 KB, source errors without query strings (the SAM.gov key could reach `last_error`), opportunity explanations leave out evidence that reads like an instruction, website forms never add an erased person back | Done, each with a test |
+| Correctness fixes | alerts look back six hours before their cursor (late commits and synced rows were missed), the daily digest catches up later the same day, the contradiction safeguard reads "redundancies", "liquidation", "insolvency" and "dissolved" (bare stems never matched) and no longer job titles or closing dates | Done, each with a test |
+| Isolation tests | `tests/intel-isolation.test.ts`: outsiders see and change nothing; Members can't change Owner and Admin settings; ids from one workspace do nothing in another; opportunities and alerts never start outreach | Done |
+| Cross-industry fixtures | `packages/leads/src/intel/industries.test.ts`: ten industries plus German and Spanish pages through topics, scores and candidates. Topic phrases keep their qualifiers and stay close together; generic words place software problems only for technology signals | Done |
+| Performance | The Mac engine analyzes changed tables (`apps/mac/src/engine/analyze.ts`: PGlite has no autovacuum, so nothing was ever analyzed); the screens' reads check membership once. At 5,000 companies and 20,000 signals: `intel_refresh` with nothing new 4.2 s → 37 ms, `intel_overview` 1.8 s → 38 ms. Probe: `CLIMBOS_INTEL_PERF=1 pnpm vitest run tests/intel-perf.test.ts` | Done |
+| Reference | [intelligence-reference.md](intelligence-reference.md): taxonomies, scoring with a worked example, settings and who changes them, keys | Done |
 
 ## 5. Data sources
 
