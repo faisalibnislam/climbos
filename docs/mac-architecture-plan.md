@@ -45,11 +45,15 @@ Each stage ships as a normal update (patch or big update per the version rules) 
 - Signed, notarized, published to updates.climbos.app after the owner's OK.
 - **Baseline:** record size, memory and launch time.
 
-### 1. Foundations and the easy wins
-- Add Tauri's official plugins (HTTP, fs, opener, notification, single-instance, autostart, updater) to the shell.
-- **Page reader:** a hidden Tauri window renders JavaScript-built sites for enrichment. Remove playwright-core and the Chrome lookup.
-- **mDNS in Rust:** announce and browse commands. Remove `bonjour-service`.
+### 1. Foundations and the easy wins (built 2026-12-01, branch `mac/stage1-foundations`)
+- ✅ Add Tauri's official plugins (HTTP, fs, opener, notification, single-instance, autostart, updater) to the shell. Pinned for Tauri 2.12; allowed for the main window's own pages only. Autostart is never switched on by the app; the updater is registered with no feed, key or window permission, so Sparkle stays until stage 5.
+- ✅ **Page reader:** a hidden Tauri window renders JavaScript-built sites for enrichment (`src-tauri/src/page_reader.rs`, asked for by the engine over stdio). Throwaway data store per page, three at a time, public http(s) only, no downloads or pop-ups, a hard deadline, and on macOS a content rule list blocking requests to private addresses and images, fonts and media. playwright-core and the Chrome lookup are out of the Mac app; the worker on servers keeps them.
+- ✅ **mDNS in Rust:** announce, stop-announce and browse commands with found/lost events (`src-tauri/src/mdns.rs`, mdns-sd). `bonjour-service` removed; same service type and TXT records, so 1.0 and stage-1 builds find each other.
 - **Done when:** enrichment reads JavaScript-built sites without Chrome installed, and two Macs find each other on the local network.
+  - Page reader: the same visible text as the old Chrome path on 8 sites (TodoMVC React, Ashby, Workable, Workday, Excalidraw, angular.dev, wix.com, example.com), at similar speed.
+  - mDNS: checked on one Mac (found the installed 1.0 app, seen by `dns-sd`, found and lost a `dns-sd` peer); still to check on two Macs.
+  - Size: 525.0 → 515.8 MB (playwright-core −13.6 MB; the shell grows 4.9 → 9.6 MB with the plugins).
+  - Windows notes: the page reader's request blocking needs WebView2's `WebResourceRequested` (noted in the module); everything else is cross-platform Tauri API or plain Rust.
 
 ### 2. Directory and imports in Rust
 - DuckDB through `duckdb-rs`, with the current Parquet layout, search table, facets and clean-up rules. The TypeScript rules in `packages/leads/src/clean/` keep running in TypeScript over batches, or get mirrored in Rust if profiling says so.
