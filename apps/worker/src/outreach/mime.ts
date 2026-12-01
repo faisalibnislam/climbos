@@ -71,7 +71,16 @@ export type Inbound = {
   /** The delivery-status part of a bounce, and the returned message's headers, when present. */
   deliveryStatus: string | null;
   returnedMessageId: string | null;
+  /** A feedback-loop report (RFC 5965, "this is spam") about a message, when this is one. */
+  feedback: { type: string; recipient: string | null } | null;
 };
+
+/** The fields of a message/feedback-report part. */
+export function parseFeedbackReport(text: string): { type: string; recipient: string | null } {
+  const field = (name: string) => new RegExp(`^${name}:\\s*(.+)$`, "im").exec(text)?.[1]?.trim() ?? null;
+  const rcpt = field("Original-Rcpt-To") ?? field("Removal-Recipient");
+  return { type: (field("Feedback-Type") ?? "abuse").toLowerCase().slice(0, 40), recipient: rcpt ? rcpt.replace(/^rfc822;\s*/i, "").replace(/[<>]/g, "").toLowerCase().slice(0, 320) : null };
+}
 
 const first = (a: AddressObject | AddressObject[] | undefined) => (Array.isArray(a) ? a[0] : a)?.value?.[0];
 const all = (a: AddressObject | AddressObject[] | undefined) => (Array.isArray(a) ? a : a ? [a] : []).flatMap((x) => x.value.map((v) => (v.address ?? "").toLowerCase())).filter(Boolean);
@@ -84,8 +93,10 @@ export async function parseMime(raw: Buffer): Promise<Inbound> {
   const refs = Array.isArray(p.references) ? p.references : p.references ? [p.references] : [];
   let deliveryStatus: string | null = null;
   let returnedMessageId: string | null = null;
+  let feedback: Inbound["feedback"] = null;
   for (const a of p.attachments ?? []) {
     const type = a.contentType.toLowerCase();
+    if (type === "message/feedback-report") feedback = parseFeedbackReport(a.content.toString("utf8").slice(0, 20_000));
     if (type === "message/delivery-status" || type === "message/global-delivery-status") deliveryStatus = a.content.toString("utf8").slice(0, 20_000);
     if (type === "message/rfc822" || type === "text/rfc822-headers" || type === "message/rfc822-headers") {
       const m = /^Message-ID:\s*(<[^>]+>)/im.exec(a.content.toString("utf8").slice(0, 50_000));
@@ -107,5 +118,6 @@ export async function parseMime(raw: Buffer): Promise<Inbound> {
     contentType: headers["content-type"] ?? "",
     deliveryStatus,
     returnedMessageId,
+    feedback,
   };
 }

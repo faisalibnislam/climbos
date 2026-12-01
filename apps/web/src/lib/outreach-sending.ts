@@ -1,5 +1,5 @@
-// How a workspace's outreach sending looks to customers. With managed sending
-// switched off (see outreach-managed.ts), "managed" reads as not set up, so the
+// How a workspace's outreach sending looks to customers. If staff switch managed
+// sending off (see outreach-managed.ts), "managed" reads as not set up, so the
 // page only offers connecting Gmail or Outlook.
 
 export type SendingLike = { mode: "own" | "managed" | "unavailable"; managed_available?: boolean };

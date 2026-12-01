@@ -92,6 +92,6 @@ export async function savePoolMailbox(_: FormState, fd: FormData): Promise<FormS
       warmup_stage_in: int(fd, "warmup_stage"),
       status_in: text(fd, "status", 20) || "active",
     },
-    id ? (ciphertext ? "Saved. The worker hands the new password to the bridge on its next run." : "Saved.") : "Mailbox added. The bridge connects it on the worker's next run.",
+    id ? (ciphertext ? "Saved. Press Check now to sign in with the new password (nothing is sent)." : "Saved.") : "Mailbox added. Press Check now to sign in to it (nothing is sent).",
   );
 }

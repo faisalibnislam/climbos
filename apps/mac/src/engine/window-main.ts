@@ -32,6 +32,7 @@ import { fromBase64, toBase64, type Team } from "./sync/team-core";
 import { DEFAULT_RELAY } from "./sync/cloud";
 import { siteIntent } from "./site";
 import { HttpSiteRelay } from "./site/relay";
+import { outreachLinks } from "./outreach-links";
 import { decodeWire } from "./wire";
 
 // The engine when the background window owns the data (CLIMBOS_RUNTIME=window,
@@ -266,7 +267,11 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
   const render = shell.available ? makeShellRenderer(shell, { onError: (error) => log.warn("page reader unavailable", { error }) }) : null;
   // Overture runs on the Rust DuckDB (no @duckdb/node-api in the Mac app).
   const overtureQuery = config.overture.enabled ? makeRustOvertureQuery({ memoryLimit: `${config.overture.memoryLimitMb}MB`, threads: config.overture.threads }) : null;
-  const worker = buildWorker(config, workerDatabase(), log, { render, overtureQuery, ...(directory ? { directoryDomain: (name: string) => directory!.model.companyDomain(name) } : {}) });
+  // Outreach unsubscribe links point at the team's relay, so they work while every Mac is off (outreach-links.ts).
+  const teamNow = () => (windowStatus.team as Team | null) ?? null;
+  const links = outreachLinks({ db: workerDatabase(), log, team: teamNow, relayUrl: () => teamNow()?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY });
+  await links.refresh().catch(() => null);
+  const worker = buildWorker(config, workerDatabase(), log, { render, overtureQuery, outreachLinks: links.links, ...(directory ? { directoryDomain: (name: string) => directory!.model.companyDomain(name) } : {}) });
   closeWorker = worker.close;
   const tasks = worker.taskList as Record<string, (payload: unknown, helpers: unknown) => Promise<unknown>>;
   if (directory) Object.assign(tasks, directory.tasks);
@@ -280,6 +285,7 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
     relayUrl: () => (windowStatus.team as Team | null)?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY,
   });
   Object.assign(tasks, sites.tasks);
+  Object.assign(tasks, links.tasks);
   shell.on("job.run", (e: ShellEvent) => {
     const runId = String(e.runId);
     const name = String(e.task);
@@ -304,7 +310,7 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
       },
     ).catch(() => {}).finally(() => jobAborts.delete(runId));
   });
-  await shell.request("window.jobs.register", { tasks: Object.keys(tasks), crontab: [...(data?.crontab ?? []), ...sites.crontab] });
+  await shell.request("window.jobs.register", { tasks: Object.keys(tasks), crontab: [...(data?.crontab ?? []), ...sites.crontab, ...links.crontab] });
 }
 
 /** Starts once the window's database is open. */

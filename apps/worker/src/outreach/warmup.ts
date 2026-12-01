@@ -1,5 +1,5 @@
 // climbOS outreach engine: warm-up, behind the platform switch
-// outreach_warmup_enabled (off until the owner's legal review).
+// outreach_warmup_enabled (off by default).
 //
 // - outreach_warmup_tick (every 5 minutes): for every opted-in mailbox whose
 //   next warm-up email is due, and every warm-up reply that is due, queue an
@@ -73,7 +73,7 @@ export async function runWarmupTick(d: EngineDeps): Promise<WarmupTick> {
            (select count(*) from public.outreach_warmup_sends w where w.sender_id = m.id and w.parent_id is null and w.created_at >= date_trunc('day', $1::timestamptz)) as sent_today,
            exists (select 1 from public.outreach_warmup_sends w where w.sender_id = m.id and w.placement = 'spam' and w.created_at > $1::timestamptz - interval '48 hours') as spam_recent
          from public.outreach_mailboxes m
-         where m.warmup_enabled and m.status <> 'error' and m.connection_id is not null and 'modify' = any (m.capabilities)
+         where m.warmup_enabled and m.status <> 'error' and (m.connection_id is not null or m.pool_mailbox_id is not null) and 'modify' = any (m.capabilities)
            and (m.warmup_next_at is null or m.warmup_next_at <= $1)
          limit 1000`,
         [now.toISOString()],

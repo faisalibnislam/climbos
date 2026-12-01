@@ -364,13 +364,17 @@ describe("cold outreach rules", () => {
     expect(items[0]!.notice).toMatch(/reply "stop"/);
   });
 
-  it("keeps managed sending off until the platform switch is on", async () => {
-    expect((await one<{ e: boolean }>(svc, "select public.outreach_managed_enabled() as e")).e).toBe(false);
+  it("keeps managed sending behind the platform switch (on since the legal sign-off) and a pool mailbox", async () => {
+    expect((await one<{ e: boolean }>(svc, "select public.outreach_managed_enabled() as e")).e).toBe(true);
     await expect(run({ userId: owner }, "select public.outreach_managed_enabled()")).rejects.toThrow(/permission denied/);
+    // On, but no pool mailbox yet: nothing to send with.
     expect((await one<{ m: { mode: string; managed_available: boolean } }>({ userId: editor }, "select public.outreach_sending($1) as m", [ws])).m).toMatchObject({
       mode: "unavailable",
       managed_available: false,
     });
+    await run(svc, "update public.platform_settings set value = 'false' where key = 'outreach_managed_enabled'");
+    expect((await one<{ e: boolean }>(svc, "select public.outreach_managed_enabled() as e")).e).toBe(false);
+    await run(svc, "update public.platform_settings set value = 'true' where key = 'outreach_managed_enabled'");
   });
 });
 

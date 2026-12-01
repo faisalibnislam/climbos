@@ -20,7 +20,7 @@ export const metadata: Metadata = { title: "Settings" };
 // stays visible, small, for support.
 const KNOWN: Record<string, { label: string; description: string; group: "access" | "allowances" | "sources" | "admins" }> = {
   signups_open: { label: "Anyone can sign up", description: "Off keeps climbOS invite-only: invitees, approved demo requests and allowed emails only.", group: "access" },
-  outreach_managed_enabled: { label: "Managed outreach sending", description: "Stays off until the legal review. Customers send from their own Gmail or Outlook.", group: "access" },
+  outreach_managed_enabled: { label: "Managed outreach sending", description: "climbOS sending mailboxes beside each workspace's own Gmail or Outlook. On since the legal review (2026-12-01).", group: "access" },
   monthly_credits: { label: "Monthly credits per plan", description: "Credits each plan gets every month.", group: "allowances" },
   web_search_monthly_cap: {
     label: "Web searches a month",
@@ -58,9 +58,9 @@ const ELSEWHERE = new Set(["source_common_crawl_ranks", "journey_daily_cap", "ou
 
 const MANAGED_ON = {
   title: "Turn on managed outreach sending?",
-  body: "The owner keeps this off until a lawyer has reviewed it. Only switch it on once that review is done.",
+  body: "Workspaces can then add climbOS sending mailboxes beside their own Gmail or Outlook. Every campaign still needs a person's approval.",
   confirmLabel: "Turn on",
-  destructive: true,
+  destructive: false,
 };
 
 export default function AdminSettings() {

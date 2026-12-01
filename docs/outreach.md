@@ -1,6 +1,6 @@
 # Outreach engine
 
-Cold email from the mailboxes customers connect themselves (Gmail / Google Workspace and Microsoft 365 / Outlook, one click, as many as they like). Managed (climbOS-pool) sending stays off behind `outreach_managed_enabled`. Built 2026-11-30 on branch `feat/outreach`.
+Cold email from the mailboxes a team connects itself (Gmail / Google Workspace and Microsoft 365 / Outlook, one click, as many as they like) and, beside them, climbOS's own sending mailboxes (managed sending, on since 2026-12-01: see "Managed sending" below). Built 2026-11-30 on branch `feat/outreach`; managed sending finished on `outreach/managed`.
 
 ## Where things are
 
@@ -45,7 +45,48 @@ Staff switch it in Admin › Outreach engine. While off nothing runs and owners 
 
 ## Moving from the OpenOutSend bridge
 
-Batches made before `20261130260000` keep `engine = 'legacy'` and finish on the code that started them (`openoutreach_sync`, now choosing the mailbox each batch was approved for), with their approval hashes unchanged. Every new batch, including those Make it happen playbooks create with `create_outreach_batch`, is `engine = 'v2'` and goes through the new engine. Managed sending (the bridge and pool) is untouched and stays off. When no legacy batch is left sending, `openoutreach_sync` can be reduced to managed sending only.
+Batches made before `20261130260000` keep `engine = 'legacy'` and finish on the code that started them (`openoutreach_sync`, now choosing the mailbox each batch was approved for), with their approval hashes unchanged. Every new batch, including those Make it happen playbooks create with `create_outreach_batch`, is `engine = 'v2'` and goes through the new engine. The OpenOutreach bridge (`infra/openoutreach`, Python on Fly) is no longer how managed sending works: the Mac app never sets one up, and the pool goes through the engine (below). `openoutreach_sync` only finishes legacy batches and can be removed when none is left.
+
+## Managed sending
+
+climbOS's own sending mailboxes, which a workspace adds beside its own Gmail or Outlook. The owner switched it off on 2026-11-29 pending a legal review and back on on 2026-12-01 (review done and approved). Migration `20261206100000_outreach_managed_on.sql`; engine side in `apps/worker/src/outreach/` (`managed.ts`, `imap.ts`, `deps.ts`), Mac side in `apps/mac/src/engine/outreach-links.ts`, relay side in `apps/relay/src/unsubscribe.ts`; tests in `tests/outreach_managed.test.ts`, `apps/worker/src/outreach/imap.test.ts`, `apps/relay/src/unsubscribe.test.ts`, `apps/mac/src/engine/outreach-links.test.ts`, `apps/web/src/app/admin/outreach/checklist.test.ts`.
+
+### What it was, and what was missing (mapped 2026-12-01)
+
+| Part | Before | Now |
+|---|---|---|
+| Provider / pool | `outreach_pool_mailboxes` (app passwords sealed with `CONNECTIONS_KEY`) handed to the OpenOutreach bridge, a Python service on Fly that sent and read mail. Never deployed; Python is out for the Mac app. | Pool mailboxes go through the outreach engine. An Owner adds a free pool mailbox to a workspace (Outreach › Mailboxes, `use_managed_mailboxes`): it becomes an `outreach_mailboxes` row with `source = 'managed'` and `pool_mailbox_id`, sent over SMTP and read over IMAP (`imap.ts`, nodemailer's SMTPConnection and imapflow). One workspace at a time; removing it returns it to the pool. |
+| Domains, mailboxes | Staff entered mailboxes; nothing checked them except the bridge's SMTP login. | Admin › Managed sending lists them with who uses each; **Check now** (`outreach_managed_check`, also daily) signs in to SMTP and IMAP and checks SPF, DKIM, DMARC and MX per domain, never sending anything. Google Workspace by default; Microsoft 365 when the SMTP host is Office 365's. |
+| Warm-up | Stages 1-5 (5, 10, 20, 30, 40 a day) applied by the bridge. | Same stages in the engine: a pool mailbox's cap is the smaller of the staff cap and its stage's; `outreach_health` moves a clean mailbox up a stage after a week with real volume (`warmupDecision`). The engine's own warm-up network (`outreach_warmup_enabled`, off by default) can include managed mailboxes like any other. |
+| Seed mailboxes | `outreach_seed_mailboxes` for warm-up partners, placement tests and DMARC. | Unchanged; placement tests work from managed mailboxes because they open through the same client. |
+| Deliverability checks | Per workspace domain only. | Managed domains are checked by the pool check and, once lent, by the workspace's own domain checks too; the health score and its automatic pause apply as for any mailbox. |
+| Bounces, complaints | Bounces from DSNs; "complaints" only as angry replies. | Plus feedback-loop reports (RFC 5965, `message/feedback-report`): stored as `kind = 'complaint'`, the person opted out and suppressed, the owners told, and counted in the health score. Pool mailboxes pause at 8% hard bounces, 5% opt-outs or 3 complaints in a week; mailbox health pauses as before. |
+| Unsubscribe, suppression | Footer and one-click unsubscribe in every email; workspace and platform suppression lists, checked when people are added and before follow-ups. | Also checked right before every first email. An opt-out, unsubscribe, hard bounce or complaint on a managed mailbox also goes on the platform-wide list, so no workspace emails that person through the pool again. A workspace's own do-not-contact list stays its own. |
+| Unsubscribe links in the Mac app | Links pointed at `APP_URL`, which in the Mac app is a local address, so the engine held **all** cold sending there. | Links point at the team's relay (`https://sync.climbos.app/o/<team tag>/u/<token>`). The relay shows the confirmation page, accepts one-click POSTs and queues well-formed tokens (no address, no IP). The Mac holding the sending lease pulls them every 5 minutes (`outreach_unsubscribes_pull`), checks each signature with the team's unsubscribe secret, applies it as the web app's link does, and acknowledges. Click and open tracking stay off in the Mac app unless `OUTREACH_TRACKING_BASE` names a tracking host. |
+| Footer | Sender name and postal address from the business profile. | Unchanged; sending waits for a postal address. |
+| Limits, throttling | Mailbox daily limit and gaps, campaign limit, provider ceiling. | Plus the pool cap and a per-domain limit: `outreach_domain_daily_max` (150 cold emails a day per sending domain across all its mailboxes and workspaces; free-mail domains excluded). |
+| Reply detection, inbox | Bridge returned the first 500 characters of a reply. | Full engine: replies by Message-ID, In-Reply-To and References into the Unibox, labels, drafted answers sent only on a click. |
+| Approval, audit | Every batch needs the owner's approval; approvals in the audit log. | Unchanged, and every email that leaves (or might have: `unknown`) adds `outreach.email_sent` / `outreach.email_unconfirmed` to the audit log with mailbox, channel (`managed`, `gmail`, `outlook`), campaign, approval and who queued a reply. Lending a pool mailbox is audited too. |
+| How it runs on the Mac | Cron runs only on the Mac holding the team's sending lease; the cloud device takes the lease when the sending Mac is off. | The same: sending, reading and the unsubscribe pull are cron work, so they follow the lease. Unsubscribes never wait for a Mac (the relay is always on). **The cloud device is built but not deployed** (`apps/relay/README.md`): until it is, nothing sends while every Mac is off; mail then goes out when the sending Mac is back. |
+
+### Owner's checklist
+
+Admin › Managed sending shows the same list with what's done and what's missing. Everything outside climbOS is the Owner's; climbOS never creates accounts, buys domains or sets DNS.
+
+1. **Sending domains.** Buy one or more domains just for sending (never climbos.app or your main domain), for example `getacme.com`. A few mailboxes per domain.
+2. **Mailboxes.** Create Google Workspace (or Microsoft 365) mailboxes on them, with real names. Google: Business Starter or above. Microsoft 365: SMTP AUTH has to be allowed for the mailbox, and Microsoft is turning basic-auth SMTP off by default from December 2026 (`docs/inbox-providers.md`), so prefer Google Workspace.
+3. **App passwords.** Turn on 2-Step Verification for each Google mailbox and create an app password (Google Account › Security › App passwords). Enter it in Admin › Managed sending › Add a sending mailbox; it is sealed with the team key straight away and never shown again.
+4. **DNS for each domain** (at the registrar): MX for Google Workspace; SPF `v=spf1 include:_spf.google.com ~all` (or `include:spf.protection.outlook.com`); DKIM from the Google Admin console (selector `google`) or Microsoft 365 (`selector1`, `selector2`); DMARC, starting with `v=DMARC1; p=none; rua=mailto:<a DMARC seed mailbox>`. Press **Check now**: each record shows passing or not.
+5. **Cloud relay.** The Macs must be in a team that uses the climbOS cloud relay (`https://sync.climbos.app`, the default) so unsubscribe links work while every Mac is off. The relay needs its new routes deployed (`pnpm --filter @climbos/relay deploy`, Owner's Cloudflare login).
+6. **Cloud sending device** (optional, recommended): deploy the cloud device (`apps/relay/README.md`) so sending continues when the sending Mac is off.
+7. **Postal address** in Business profile for every workspace that uses climbOS mailboxes (every email shows it).
+8. **Recommended:** a Reacher key (Admin › API keys) so addresses are checked before first emails; seed mailboxes in Admin › Outreach engine for placement tests and DMARC reports.
+
+Then a workspace Owner opens Outreach › Mailboxes and clicks **Add a climbOS mailbox**. Campaigns pin it at approval like any other mailbox; nothing is sent until a person approves the campaign.
+
+### Not verified against real services
+
+Tested with in-memory SMTP and IMAP servers and a real SMTP exchange on 127.0.0.1; no real email was sent. Needs real accounts to confirm: Google Workspace SMTP/IMAP with an app password, Microsoft 365 SMTP AUTH, Gmail's `[Gmail]/Spam` and Microsoft's `Junk Email` folder names, real feedback-loop reports (Yahoo CFL, Microsoft JMRP; Gmail sends none to individual senders), the relay's unsubscribe routes on Cloudflare, and Gmail's and Outlook's one-click unsubscribe buttons calling the relay.
 
 ## Needs a real mailbox to verify
 

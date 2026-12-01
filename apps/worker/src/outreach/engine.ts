@@ -101,7 +101,7 @@ export async function runOutreachTick(d: EngineDeps, opts: { limit?: number } = 
       await q.query<{ id: string; workspace_id: string; due: string }>(
         `select m.id, m.workspace_id, coalesce(m.next_send_at, m.created_at) as due
          from public.outreach_mailboxes m
-         where m.status <> 'error' and m.connection_id is not null and 'send' = any (m.capabilities)
+         where m.status <> 'error' and (m.connection_id is not null or m.pool_mailbox_id is not null) and 'send' = any (m.capabilities)
            and (
              exists (select 1 from public.outreach_messages r where r.mailbox_id = m.id and r.status = 'queued' and r.direction = 'out')
              or (m.status = 'active' and (m.next_send_at is null or m.next_send_at <= $1)
@@ -128,7 +128,7 @@ export async function runOutreachTick(d: EngineDeps, opts: { limit?: number } = 
     (
       await q.query<{ id: string }>(
         `select m.id from public.outreach_mailboxes m
-         where m.status <> 'error' and m.connection_id is not null and 'read' = any (m.capabilities)
+         where m.status <> 'error' and (m.connection_id is not null or m.pool_mailbox_id is not null) and 'read' = any (m.capabilities)
            and (m.last_synced_at is null or m.last_synced_at < $1::timestamptz - make_interval(mins => $2))
          order by m.last_synced_at nulls first limit 500`,
         [now.toISOString(), SYNC_EVERY_MINUTES],
@@ -229,7 +229,7 @@ async function todayCounts(q: Queryable, m: MailboxRow, since: Date): Promise<{ 
 export async function sendNext(d: EngineDeps, mailboxId: string): Promise<SendOutcome> {
   const now = nowOf(d);
   const m = await d.db.asService((q) => loadMailbox(q, mailboxId));
-  if (!m || m.status === "error" || !m.connection_id) return { kind: "idle", why: "mailbox not usable" };
+  if (!m || m.status === "error" || !(m.connection_id || m.pool_mailbox_id)) return { kind: "idle", why: "mailbox not usable" };
   let client: MailClient | null = null;
   const getClient = async () => (client ??= await openClient(d, m));
   try {
@@ -255,8 +255,12 @@ export async function sendNext(d: EngineDeps, mailboxId: string): Promise<SendOu
     const dayStart = startOfLocalDay(now, win.timeZone);
     const counts = await d.db.asService((q) => todayCounts(q, m, dayStart));
     const warm = warmupGate(m, now);
-    const cap = mailboxCap({ dailyLimit: m.daily_limit, platformMax: await platformMax(d), band: (m.health?.band as "healthy") ?? "healthy", warmupCeiling: warm });
-    if (counts.cold >= cap || counts.all >= providerBudget(m.provider)) {
+    const limits = await d.db.asService((q) => sendingLimits(q, m, dayStart));
+    const cap = Math.min(
+      mailboxCap({ dailyLimit: m.daily_limit, platformMax: limits.platformMax, band: (m.health?.band as "healthy") ?? "healthy", warmupCeiling: warm }),
+      limits.poolCap ?? Number.POSITIVE_INFINITY,
+    );
+    if (counts.cold >= cap || counts.all >= providerBudget(m.provider) || limits.domainSent >= limits.domainMax) {
       const tomorrow = nextWindowOpen(new Date(dayStart.getTime() + 86_400_000 + 3_600_000), win);
       await setNext(d, m, tomorrow ? jitterOpen(tomorrow, randOf(d)) : null, false);
       return { kind: "idle", why: "daily limit reached" };
@@ -272,7 +276,11 @@ export async function sendNext(d: EngineDeps, mailboxId: string): Promise<SendOu
     return out ?? { kind: "idle", why: "nothing due" };
   } catch (e) {
     if (e instanceof ReconnectError) return { kind: "reconnect" };
-    if (e instanceof NotReady) return { kind: "held", why: e.message };
+    if (e instanceof NotReady) {
+      // A pool mailbox that can't send now (switched off, paused by staff): look again in a while, not every minute.
+      if (m.source === "managed") await setNext(d, m, new Date(now.getTime() + IDLE_RECHECK_MINUTES * 60_000), false);
+      return { kind: "held", why: e.message };
+    }
     if (e instanceof ProviderError) {
       d.log?.warn("mailbox provider error; trying again later", { status: e.status, mailbox_id: m.id });
       await d.db.asService((q) => q.query("update public.outreach_mailboxes set sync_error = $2, next_send_at = $3 where id = $1", [m.id, errorText(e), new Date(now.getTime() + (e.status === 429 ? 30 : 5) * 60_000).toISOString()]));
@@ -282,8 +290,34 @@ export async function sendNext(d: EngineDeps, mailboxId: string): Promise<SendOu
   }
 }
 
-async function platformMax(d: EngineDeps): Promise<number> {
-  return d.db.asService(async (q) => Number((await q.query<{ n: number }>("select public.outreach_mailbox_daily_max() as n")).rows[0]?.n ?? 50));
+type Limits = { platformMax: number; poolCap: number | null; domainMax: number; domainSent: number };
+
+/**
+ * The limits beyond the mailbox's own: the platform's per-mailbox maximum, a
+ * climbOS pool mailbox's cap (staff cap and warm-up stage), and the sending
+ * domain's cold emails today across all its mailboxes (free-mail domains are
+ * shared by everyone, so only the mailbox limits apply there).
+ */
+async function sendingLimits(q: Queryable, m: MailboxRow, since: Date): Promise<Limits> {
+  const domain = m.address.split("@")[1] ?? "";
+  const r = (
+    await q.query<{ platform_max: number; pool_cap: number | null; domain_max: number; domain_sent: string; free_mail: boolean }>(
+      `select public.outreach_mailbox_daily_max() as platform_max,
+         (select public.outreach_pool_cap(p) from public.outreach_pool_mailboxes p where p.id = $1::uuid) as pool_cap,
+         public.outreach_domain_daily_max() as domain_max,
+         public.is_free_mail('x@' || $2::text) as free_mail,
+         (select count(*) from public.outreach_messages x join public.outreach_mailboxes b on b.id = x.mailbox_id
+          where split_part(b.address, '@', 2) = $2::text and x.direction = 'out' and x.kind in ('campaign', 'subsequence')
+            and x.status in ('sending', 'sent', 'unknown') and x.created_at >= $3::timestamptz) as domain_sent`,
+      [m.pool_mailbox_id, domain, since.toISOString()],
+    )
+  ).rows[0]!;
+  return {
+    platformMax: Number(r.platform_max ?? 50),
+    poolCap: m.source === "managed" ? Number(r.pool_cap ?? 0) : null,
+    domainMax: r.free_mail ? Number.POSITIVE_INFINITY : Number(r.domain_max ?? 150),
+    domainSent: r.free_mail ? 0 : Number(r.domain_sent ?? 0),
+  };
 }
 
 /** While a mailbox is warming up (and warm-up is on), campaigns may only send a little (null when no ceiling applies). */
@@ -501,6 +535,12 @@ async function sendFirst(ctx: SendContext): Promise<SendOutcome | null> {
       const pick = pickLead(order, { provider: m.provider, lastDomain }, s.providerMatching)!;
       order.splice(order.indexOf(pick), 1);
       const it = open.find((x) => x.id === pick.id)!;
+      // Unsubscribed, suppressed (this workspace's list or the platform's), consent withdrawn or erased since approval: never emailed.
+      const stop = await d.db.asService(async (q) => (await q.query<{ r: string | null }>("select public.outreach_item_stop_reason(i) as r from public.outreach_items i where i.id = $1", [it.id])).rows[0]?.r ?? null);
+      if (stop) {
+        await d.db.asService((q) => markItem(q, c.workspace_id, it.id, "skipped", stop));
+        continue;
+      }
       if (!(await addressOk(d, c, it, s.allowRisky))) continue;
       const out = await sendStep(ctx, c, it, 0, "campaign");
       if (out) return out;
@@ -839,7 +879,8 @@ export async function runOutreachHealth(d: EngineDeps): Promise<{ checked: numbe
              (select count(*) from public.outreach_messages x where x.mailbox_id = $1 and x.direction = 'in' and x.kind = 'bounce' and coalesce((x.bounce ->> 'hard')::boolean, false) and x.received_at > $2::timestamptz - interval '7 days') as bounces,
              (select count(*) from public.outreach_items i where i.mailbox_id = $1 and i.status = 'opted_out' and i.updated_at > $2::timestamptz - interval '7 days') as opt_outs,
              (select count(*) from public.outreach_messages x where x.mailbox_id = $1 and x.direction = 'in' and x.kind = 'reply' and x.received_at > $2::timestamptz - interval '7 days') as replies,
-             (select count(*) from public.outreach_threads t where t.mailbox_id = $1 and t.label = 'unsubscribe' and t.label_source = 'rule' and t.snippet ~* '(spam|harass|report you|gdpr|lawyer)' and t.last_inbound_at > $2::timestamptz - interval '7 days') as complaints,
+             ((select count(*) from public.outreach_threads t where t.mailbox_id = $1 and t.label = 'unsubscribe' and t.label_source = 'rule' and t.snippet ~* '(spam|harass|report you|gdpr|lawyer)' and t.last_inbound_at > $2::timestamptz - interval '7 days')
+              + (select count(*) from public.outreach_messages x where x.mailbox_id = $1 and x.kind = 'complaint' and x.received_at > $2::timestamptz - interval '7 days')) as complaints,
              coalesce((select count(*) from public.outreach_warmup_sends w where w.sender_id = $1 and w.placement in ('inbox', 'spam', 'promotions') and w.created_at > $2::timestamptz - interval '14 days'), 0) as w_delivered,
              coalesce((select count(*) from public.outreach_warmup_sends w where w.sender_id = $1 and w.placement = 'spam' and w.created_at > $2::timestamptz - interval '14 days'), 0) as w_spam,
              (select d.checks_summary from public.outreach_domains d where d.workspace_id = $3 and d.domain = split_part($4, '@', 2)) as dns`,

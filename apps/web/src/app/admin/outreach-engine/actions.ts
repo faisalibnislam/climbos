@@ -6,8 +6,8 @@ import type { FormState } from "@/app/actions";
 import { seal } from "@/lib/secrets";
 import { createClient, currentUser } from "@/lib/supabase/server";
 
-// Staff actions for the outreach engine: the warm-up switch (off until the
-// owner's legal review), seed mailboxes (warm-up partners, placement tests,
+// Staff actions for the outreach engine: the warm-up switch (off by
+// default), seed mailboxes (warm-up partners, placement tests,
 // DMARC reports) and which DNS blocklists are checked. Each calls a database
 // function that checks the caller is a platform owner and writes the
 // platform audit log. Seed passwords are sealed here and never shown again.

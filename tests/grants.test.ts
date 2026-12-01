@@ -72,6 +72,8 @@ const AUTHENTICATED = [
   "update_outreach_thread", "outreach_unibox_counts",
   "outreach_warmup_stats", "set_outreach_warmup",
   "outreach_campaign_analytics", "outreach_overview", "run_outreach_domain_check", "start_outreach_placement_test",
+  // Managed sending (20261206100000): what Mailboxes offers, lending pool mailboxes (Owners), staff's checklist.
+  "outreach_managed_options", "use_managed_mailboxes", "admin_managed_sending",
   // One team, three roles (20261201060000).
   "is_team_admin", "is_team_owner", "remind_approvers", "team_add", "team_cancel_invite", "team_list", "team_remove",
   "team_role", "team_set_role", "team_transfer_ownership",

@@ -3,13 +3,18 @@
 import { warmupProgress } from "@climbos/outreach";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { updateMailbox } from "@/app/outreach-mailbox-actions";
+import { updateMailbox, addManagedMailboxes } from "@/app/outreach-mailbox-actions";
 import { IconMail } from "@/components/icons";
-import { ButtonLink, Card, EmptyState, Pill, Switch, Tooltip, toast, type ComboboxOption } from "@/components/ui";
+import { Button, ButtonLink, Card, EmptyState, Pill, Switch, Tooltip, toast, type ComboboxOption } from "@/components/ui";
 import { MailboxSheet } from "./mailbox-sheet";
+
+/** climbOS managed sending as the Mailboxes page offers it (outreach_managed_options). */
+export type ManagedOptions = { enabled: boolean; free: number; free_per_day: number; in_use: number; can_use: boolean };
 
 export type MailboxRow = {
   id: string;
+  /** oauth: connected by the team; managed: one of climbOS's sending mailboxes. */
+  source: "oauth" | "provider" | "managed";
   provider: "gmail" | "outlook";
   address: string;
   sender_name: string | null;
@@ -55,6 +60,11 @@ export type WarmupStats = {
 
 const PROVIDER = { gmail: "Gmail", outlook: "Outlook" } as const;
 
+/** What a mailbox is, in a few words: Gmail, Outlook, or climbOS managed sending. */
+export function providerLabel(m: Pick<MailboxRow, "source" | "provider">) {
+  return m.source === "managed" ? "climbOS managed sending" : PROVIDER[m.provider];
+}
+
 const RESULT: Record<string, { tone: "good" | "bad"; text: string }> = {
   "connected-gmail": { tone: "good", text: "Gmail connected. It joins the mailboxes your campaigns can send from." },
   "connected-outlook": { tone: "good", text: "Outlook connected. It joins the mailboxes your campaigns can send from." },
@@ -89,6 +99,7 @@ export function MailboxesView({
   warmup,
   dailyMax,
   options,
+  managed = null,
   result,
   openId,
   timeZones,
@@ -100,6 +111,7 @@ export function MailboxesView({
   warmup: Record<string, WarmupStats | null>;
   dailyMax: number;
   options: { gmail: boolean; outlook: boolean };
+  managed?: ManagedOptions | null;
   result: string | null;
   openId: string | null;
   timeZones: ComboboxOption[];
@@ -153,20 +165,32 @@ export function MailboxesView({
       {error ? <p className="rounded-card bg-red-soft px-3 py-2.5 text-[13px] text-red">{error}</p> : null}
 
       {mailboxes.length === 0 ? (
-        <Card className="p-0">
-          <EmptyState
-            icon={<IconMail width={20} height={20} />}
-            title="Connect the mailbox you send from"
-            body={
-              options.gmail || options.outlook
-                ? canConnect
-                  ? "Sign in with Google or Microsoft in one click. Campaigns go out from your own address, a few at a time, and replies come back to you."
-                  : "Only the workspace owner can connect mailboxes. Ask them to open this page."
-                : "Connecting mailboxes isn't available yet. We're finishing this on our side."
-            }
-            action={canConnect ? connectLinks("primary") : undefined}
-          />
-        </Card>
+        <div className={`grid gap-4 ${managed?.enabled ? "md:grid-cols-2" : ""}`}>
+          <Card className="p-0">
+            <EmptyState
+              icon={<IconMail width={20} height={20} />}
+              title="Send from your own mailbox"
+              body={
+                options.gmail || options.outlook
+                  ? canConnect
+                    ? "Sign in with Google or Microsoft in one click. Campaigns go out from your own address, a few at a time, and replies come back to you."
+                    : "Only the workspace owner can connect mailboxes. Ask them to open this page."
+                  : "Connecting mailboxes isn't available yet. We're finishing this on our side."
+              }
+              action={canConnect ? connectLinks("primary") : undefined}
+            />
+          </Card>
+          {managed?.enabled ? (
+            <Card className="p-0">
+              <EmptyState
+                icon={<IconMail width={20} height={20} />}
+                title="Or send from climbOS mailboxes"
+                body={managedBody(managed, canConnect)}
+                action={canConnect && managed.free > 0 ? <ManagedButton slug={slug} free={managed.free} variant="secondary" /> : undefined}
+              />
+            </Card>
+          ) : null}
+        </div>
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -178,7 +202,14 @@ export function MailboxesView({
               </p>
               <p className="text-xs text-fg-2">Each mailbox sends a few at a time with gaps between, inside its own hours.</p>
             </Card>
-            {canConnect ? connectLinks("secondary") : <p className="text-xs text-fg-2">Only the workspace owner can connect mailboxes.</p>}
+            {canConnect ? (
+              <div className="flex flex-wrap gap-2">
+                {connectLinks("secondary")}
+                {managed?.enabled && managed.free > 0 ? <ManagedButton slug={slug} free={managed.free} variant="secondary" /> : null}
+              </div>
+            ) : (
+              <p className="text-xs text-fg-2">Only the workspace owner can connect mailboxes.</p>
+            )}
           </div>
           <MailboxTable mailboxes={mailboxes} slug={slug} role={role} onOpen={setOpen} />
         </>
@@ -198,6 +229,32 @@ export function MailboxesView({
         />
       ) : null}
     </div>
+  );
+}
+
+function managedBody(m: ManagedOptions, canUse: boolean) {
+  const base = "Mailboxes climbOS sets up and warms up on its own sending domains. They send only campaigns you approve, with your name and footer, and replies come to the Unibox.";
+  if (m.free === 0) return `${base} None is free right now: an Admin adds more in Admin › Managed sending.`;
+  if (!canUse) return `${base} Only the workspace owner can add them.`;
+  return `${base} ${m.free === 1 ? "1 is" : `${m.free} are`} free, about ${m.free_per_day.toLocaleString("en-GB")} emails a day.`;
+}
+
+/** Adds one free climbOS mailbox to the workspace. */
+function ManagedButton({ slug, free, variant }: { slug: string; free: number; variant: "primary" | "secondary" }) {
+  const [pending, start] = useTransition();
+  return (
+    <Button
+      variant={variant}
+      disabled={pending || free < 1}
+      onClick={() =>
+        start(async () => {
+          const r = await addManagedMailboxes(slug, 1);
+          toast("error" in r ? r.error : (r.message ?? "Added"), { tone: "error" in r ? "error" : "success" });
+        })
+      }
+    >
+      {pending ? "Adding…" : "Add a climbOS mailbox"}
+    </Button>
   );
 }
 
@@ -267,7 +324,7 @@ function MailboxTable({ mailboxes, slug, role, onOpen }: { mailboxes: MailboxRow
 
 function issue(m: MailboxRow): string | null {
   if (m.status === "error") return m.status_reason ?? `${PROVIDER[m.provider]} needs you to sign in again.`;
-  if (!m.capabilities.includes("read")) return "Sign in again to see replies in the Unibox.";
+  if (m.source !== "managed" && !m.capabilities.includes("read")) return "Sign in again to see replies in the Unibox.";
   return m.status_reason ?? (m.sync_error ? "Couldn't check for replies just now. We'll try again." : null);
 }
 
@@ -277,10 +334,10 @@ function warmupLabel(m: MailboxRow, now: Date) {
   return p.ready ? "Ready" : `Day ${p.day} of ${p.of}`;
 }
 
-function ProviderTile({ provider }: { provider: "gmail" | "outlook" }) {
+function ProviderTile({ m }: { m: Pick<MailboxRow, "source" | "provider"> }) {
   return (
     <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-chip bg-surface-2 text-xs font-semibold text-fg-2">
-      {provider === "gmail" ? "G" : "O"}
+      {m.source === "managed" ? "c" : m.provider === "gmail" ? "G" : "O"}
     </span>
   );
 }
@@ -288,11 +345,11 @@ function ProviderTile({ provider }: { provider: "gmail" | "outlook" }) {
 function MailboxCell({ m, onOpen }: { m: MailboxRow; onOpen: () => void }) {
   return (
     <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(); }} className="flex w-full min-w-0 items-center gap-2.5 overflow-hidden text-left">
-      <ProviderTile provider={m.provider} />
+      <ProviderTile m={m} />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium text-fg">{m.address}</span>
         <span className="block truncate text-xs text-fg-2">
-          {PROVIDER[m.provider]}
+          {providerLabel(m)}
           {m.sender_name ? `, as ${m.sender_name}` : ""}
           {m.tags.length ? `, ${m.tags.join(", ")}` : ""}
         </span>
@@ -306,7 +363,7 @@ function StatusCell({ m, slug }: { m: MailboxRow; slug: string }) {
   return (
     <span className="flex items-center gap-2">
       <Pill tone={s.tone}>{s.label}</Pill>
-      {m.status === "error" ? (
+      {m.status === "error" && m.source !== "managed" ? (
         <ButtonLink href={`/api/connections/mailbox/${m.provider}/start?ws=${encodeURIComponent(slug)}`} variant="secondary" size="sm">
           Sign in again
         </ButtonLink>
