@@ -62,6 +62,39 @@ Each stage ships as a normal update (patch or big update per the version rules) 
 - Remove `@duckdb/node-api` and the DuckDB child process.
 - **Done when:** all directory and data tests pass against the Rust module; at 50M, search is no slower than 1.0.00, an incremental rebuild after a small import takes seconds, and peak memory stays under about 2 GB.
 
+### 2b. Local AI models for enrichment (after stage 2)
+
+Small models that run on the Mac (and later Windows) to fix where rules are weakest. Free per use, offline, and contact data never leaves the computer. The AI provider (Claude or OpenAI) stays for writing, planning and Ask climbOS.
+
+**Models** (chosen 2026-12-01; licences and versions checked again when built, and swappable by config)
+
+| Job | Model | Licence | Size on disk | Memory while running | Runtime |
+|---|---|---|---|---|---|
+| Embeddings: titles, industries, signals, duplicates, look-alikes, search by meaning | `intfloat/multilingual-e5-small` (118M parameters, 384 dimensions, ~100 languages) | MIT | ~120 MB (int8 ONNX) | < 300 MB | ONNX Runtime (`ort` crate) |
+| People and job titles in page text | GLiNER multilingual (`urchade/gliner_multi-v2.1`): zero-shot entity extraction with labels person, job title, company, location | Apache-2.0 | ~200 MB (quantized ONNX) | < 500 MB | ONNX Runtime |
+| Messy pages the first two can't parse; one-line company summaries | Qwen3-1.7B Instruct, with Qwen3-4B Instruct on Macs with 24 GB or more | Apache-2.0 | 1.1 GB / 2.5 GB (GGUF Q4_K_M) | ~2 GB / ~4 GB | llama.cpp (`llama-cpp-2` crate), JSON-schema-constrained output |
+| Lead scoring that learns | Logistic regression or small gradient-boosted trees trained on this team's outcomes (replied, booked, won) | Ours | KBs | Tiny | Rust (`linfa`) or TypeScript |
+| Look-alike and meaning search index | HNSW vector index on disk (DuckDB VSS or the `usearch` crate) over the e5 embeddings | MIT / Apache-2.0 | ~0.5 KB per company | Index pages load on demand | Rust |
+
+**Memory tiers:** 8 GB Macs get embeddings and GLiNER only; 16 GB adds Qwen3-1.7B; 24 GB or more uses Qwen3-4B. Windows follows the same tiers (llama.cpp on CPU, Vulkan or CUDA).
+
+**Delivery:** models aren't in the DMG. They download on first use from R2 (`updates.climbos.app/models/<name>/<sha256>`), are checked against their SHA-256, are stored in the data folder, and show a progress bar. Admin › Settings shows what's installed and can remove it.
+
+**Where each runs in enrichment**
+1. **People:** rules first. When a team or about page yields fewer people than it has name-like headings, GLiNER reads the page text. If it's still thin and the page is short enough, Qwen extracts `{name, title}` as JSON. Every person found by a model is marked with its source and confidence.
+2. **Titles:** rules first; unmatched titles go to the nearest labelled title by e5 similarity (a labelled set of ~3,000 titles across seniority and department), and below a threshold stay "other".
+3. **Industry:** e5 similarity between the site's about text and the category descriptions, top 3 with scores.
+4. **Signals:** news and job posts are compared with signal prototypes ("raised funding", "hiring sales leadership", "opened an office", "launched a product"). Only those above a threshold become signals; Qwen can confirm the top ones on larger Macs.
+5. **Duplicates:** e5 similarity proposes match candidates (like nickname matches, at 0.8), never automatic merges.
+6. **Look-alikes and meaning search:** "companies like these 10" and free-text queries search the vector index, combined with the directory's filters.
+7. **Lead scoring:** once a workspace has enough outcomes (about 50 replies or wins), a small model learns weights from them, shown next to the fixed score with its reasons, and the owner chooses which ranks.
+
+**Quality gate:** a test set of ~200 real companies with the right people, titles, industries and signals written down. Each model step turns on only where it beats the rules on that set (people recall and precision, title and industry accuracy, signal precision), and the scores are re-run whenever a model or rule changes.
+
+**Resources:** model work runs in the background job queue, a few companies at a time. It pauses on battery below 20% and when the Mac is under memory pressure, and never blocks the interface.
+
+**Done when:** on the test set, people found per company and title accuracy rise against today's rules with no drop in precision; signals have fewer false alarms; look-alike search returns in under a second at 1M companies; and an 8 GB Mac stays responsive.
+
 ### 3. Database and sync in the window
 - PGlite runs in the window, with data on disk, the same migrations and the same files.
 - The local Supabase stand-in is called in-process, with row-level security claims set per call as today.
