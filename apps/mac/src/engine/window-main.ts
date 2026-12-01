@@ -28,7 +28,10 @@ import type { EngineStatus, LaunchProgress, LocalUser, SyncState } from "./proto
 import { remotePg } from "./remote-pg";
 import { serveRpc } from "./rpc";
 import { createShellClient, type ShellEvent } from "./shell";
-import { fromBase64, toBase64 } from "./sync/team-core";
+import { fromBase64, toBase64, type Team } from "./sync/team-core";
+import { DEFAULT_RELAY } from "./sync/cloud";
+import { siteIntent } from "./site";
+import { HttpSiteRelay } from "./site/relay";
 import { decodeWire } from "./wire";
 
 // The engine when the background window owns the data (CLIMBOS_RUNTIME=window,
@@ -268,6 +271,14 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
   const tasks = worker.taskList as Record<string, (payload: unknown, helpers: unknown) => Promise<unknown>>;
   if (directory) Object.assign(tasks, directory.tasks);
   if (data) Object.assign(tasks, data.tasks);
+  // Website events (site/): the window's runner decides where cron runs; Admin › Websites' endpoints aren't wired in this runtime yet.
+  const sites = siteIntent({
+    db: workerDatabase(),
+    relay: new HttpSiteRelay(() => (windowStatus.team as Team | null) ?? null, () => (windowStatus.team as Team | null)?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY),
+    log,
+    pulls: () => true,
+  });
+  Object.assign(tasks, sites.tasks);
   shell.on("job.run", (e: ShellEvent) => {
     const runId = String(e.runId);
     const name = String(e.task);
@@ -292,7 +303,7 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
       },
     ).catch(() => {}).finally(() => jobAborts.delete(runId));
   });
-  await shell.request("window.jobs.register", { tasks: Object.keys(tasks), crontab: data?.crontab ?? [] });
+  await shell.request("window.jobs.register", { tasks: Object.keys(tasks), crontab: [...(data?.crontab ?? []), ...sites.crontab] });
 }
 
 /** Starts once the window's database is open. */

@@ -53,6 +53,8 @@ import { aiApi } from "./desktop-api/ai";
 import { engageApi, isEngagePath } from "./desktop-api/engage";
 import { openInBrowser } from "./account/google-signin";
 import { desktopApi } from "./desktop-api";
+import { siteIntent } from "./site";
+import { HttpSiteRelay } from "./site/relay";
 
 // The climbOS engine: one Node process that owns the local database (Postgres
 // in-process, with the web app's migrations), a local stand-in for Supabase,
@@ -116,6 +118,8 @@ let closeWorker: (() => void) | null = null;
 let directory: LocalDirectory | null = null;
 /** Admin › Data (data/): its RPCs, jobs and hourly housekeeping. */
 let data: LocalData | null = null;
+/** First-party website intent (site/): pulls each site's events from the relay, and Admin › Websites' endpoints. */
+let sites: ReturnType<typeof siteIntent> | null = null;
 
 let sync = new SyncController({ transport: null, pendingChanges: () => pending });
 
@@ -422,7 +426,10 @@ async function startJobs(keys: LocalKeys): Promise<void> {
   if (directory) Object.assign(worker.taskList as Record<string, unknown>, directory.tasks);
   // Admin › Data's jobs (data/) and its hourly housekeeping.
   if (data) Object.assign(worker.taskList as Record<string, unknown>, data.tasks);
-  jobs = new JobRunner(pg!.db, worker.taskList as never, log, { crontab: [...CRONTAB.split("\n"), ...(data?.crontab ?? [])], concurrency: config.concurrency, cronEnabled: async () => {
+  // Website events: only the Mac holding the sending lease runs cron, so one Mac pulls each site's queue.
+  sites = siteIntent({ db, relay: new HttpSiteRelay(() => team, relayUrl), log, pulls: () => holdsLease });
+  Object.assign(worker.taskList as Record<string, unknown>, sites.tasks);
+  jobs = new JobRunner(pg!.db, worker.taskList as never, log, { crontab: [...CRONTAB.split("\n"), ...(data?.crontab ?? []), ...sites.crontab], concurrency: config.concurrency, cronEnabled: async () => {
     await leaseTick();
     return holdsLease;
   } });
@@ -506,6 +513,11 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
   // Area endpoints for the desktop bundle (desktop-api/): each answers its own /__climbos/<area>/… paths, else null.
   const leads = await leadsApi(method, path, body, { db: pg!.db });
   if (leads) return leads;
+  // Admin › Websites: relay status and "Check now" (site/index.ts), Owner and Admins.
+  if (sites && path.startsWith("/__climbos/sites/")) {
+    const r = await sites.api(method, path, body, async () => (await pg!.as("authenticated", caller.claims as Record<string, unknown>, (tx) => tx.query<{ ok: boolean }>(IS_TEAM_ADMIN_SQL))).rows[0]?.ok === true);
+    if (r) return r;
+  }
   // Engage and Understand's service-role writes (desktop-api/engage.ts).
   if (isEngagePath(path)) return engageApi(method, path, body, caller, pg!);
   // Settings and Admin in the desktop bundle (desktop-api/): admin secrets, account deletion, one-click connections.
