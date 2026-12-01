@@ -21,6 +21,7 @@
 // the reasons once a job board was checked.
 
 import { lookalikePoints } from "./topics/similar";
+import { BUSINESS_MODEL_LABEL, type BusinessModel } from "./profile/types";
 
 export const SCORE_WEIGHTS = { category: 25, location: 20, size: 15, tech: 10, email: 15, phone: 10, website: 5 } as const;
 /** Bonus points on top of the weights (the score still caps at 100). */
@@ -116,10 +117,11 @@ export function scoreLead(c: ScoreInput, profile: ScoreProfile): LeadScore {
   else {
     const hit = matches(c.category, profile.categories);
     // feat/ai-profiles: the profile's business model, then the industries it serves (its website, cited on the company page).
-    const model = !hit && c.profile?.businessModel ? matches(c.profile.businessModel.replace(/_/g, " "), profile.categories) : null;
+    const bm = c.profile?.businessModel ?? null;
+    const model = !hit && bm ? (matches(BUSINESS_MODEL_LABEL[bm as BusinessModel] ?? bm, profile.categories) ?? matches(bm.replace(/_/g, " "), profile.categories)) : null;
     const served = !hit && !model ? (c.profile?.industriesServed ?? []).map((i) => ({ i, t: matches(i.replace(/_/g, " "), profile.categories) })).find((x) => x.t) : undefined;
     if (hit) add("category", W.category, `Category "${c.category}" matches "${hit}".`);
-    else if (model) add("category", W.category, `Their website shows a ${c.profile!.businessModel!.replace(/_/g, " ")}, matching "${model}" (company profile).`);
+    else if (model) add("category", W.category, `Their website shows a business of type "${(BUSINESS_MODEL_LABEL[bm as BusinessModel] ?? bm)!.toLowerCase()}", matching "${model}" (company profile).`);
     else if (served) add("category", W.category * 0.6, `They serve ${served.i.replace(/_/g, " ")}, matching "${served.t}" (company profile).`);
     else add("category", 0, c.category ? `Category "${c.category}" isn't a target.` : "Category unknown.", !c.category && !c.profile);
   }

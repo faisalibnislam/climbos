@@ -208,7 +208,11 @@ export function ruleLocations(pages: readonly ProfilePage[]): ProfileField | nul
     if (!p.address) continue;
     const a = p.address.replace(/\s+/g, " ").trim().slice(0, 120);
     if (a.length < 6) continue;
-    items.push({ value: a, url: p.url, quote: a });
+    // The quote is a line people can see with the address's first part (the street or the town); structured
+    // data alone isn't quoted.
+    const first = a.split(",")[0]!.trim();
+    const line = first.length >= 3 ? [...p.lines, ...(p.footer ?? [])].find((l) => l.length <= 300 && l.includes(first)) : undefined;
+    if (line) items.push({ value: a, url: p.url, quote: snippet(line, line.indexOf(first), line.indexOf(first) + first.length) });
   }
   return field(items.slice(0, 8), 0.8, true);
 }

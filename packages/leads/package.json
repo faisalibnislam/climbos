@@ -20,7 +20,8 @@
     "./site": "./src/site/index.ts",
     "./topics": "./src/topics/index.ts",
     "./infra": "./src/infra.ts",
-    "./profile": "./src/profile/index.ts"
+    "./profile": "./src/profile/index.ts",
+    "./profile-types": "./src/profile/types.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

@@ -20,6 +20,8 @@ import { AddPersonButton } from "./company-actions";
 import { CompanyNoteForm } from "./company-forms";
 import { PHONE_TYPE, SIGNAL_COLUMNS, searchedLinkedIn, sourceLabel, tabHref, type Enrichment, type TabProps, type TechItem } from "./company-shared";
 import { FactsCard } from "./signal-cards";
+import { ProfileCard } from "./profile-card";
+import { ProfileRefreshButton } from "./profile-refresh";
 import { SignalList, topicNames, type SignalRow } from "./signal-list";
 
 type EmailCheck = { source?: string; confidence?: number; catch_all?: boolean | null } | null;
@@ -59,6 +61,14 @@ export function CompanyDataTab({ slug, c, canEdit, base }: TabProps) {
   return (
     <div className="grid gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="flex min-w-0 flex-col gap-section">
+        <Section
+          title="Company profile"
+          description="What their website says they sell, to whom, and where. Each value cites its page."
+          card
+          actions={canEdit && c.website ? <ProfileRefreshButton slug={slug} companyId={c.id} label={c.profile ? "Refresh profile" : "Read profile"} /> : null}
+        >
+          <ProfileCard profile={c.profile} />
+        </Section>
         <Section title="Details" card>
           <DetailsList
             items={[

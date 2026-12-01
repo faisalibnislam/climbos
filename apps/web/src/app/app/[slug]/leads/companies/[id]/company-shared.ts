@@ -44,7 +44,7 @@ export const sourceLabel = (s: string) => SOURCE_LABEL[s] ?? s;
 export const TRIGGER_LABEL: Record<string, string> = { manual: "By hand", bulk: "Several at once", import: "After an import", auto: "Automatic" };
 
 export const COMPANY_COLUMNS =
-  "id, name, domain, website, email, phone, address, city, country, category, notes, tech, socials, enrichment, score_reasons, email_pattern, fit_score, intent_score, intent_reasons, intent_need, hiring, facts, enriched_at, tech_read_at, tech_pages, tech_groups, tech_outdated";
+  "id, name, domain, website, email, phone, address, city, country, category, notes, tech, socials, enrichment, score_reasons, email_pattern, fit_score, intent_score, intent_reasons, intent_need, hiring, facts, enriched_at, tech_read_at, tech_pages, tech_groups, tech_outdated, profile, profile_at";
 
 export const COMPANY_TABS = [
   { key: "overview", label: "Overview" },
