@@ -13,6 +13,7 @@ import { startAlertNotifier } from "./alert-notifier";
 import { createDatabase, type Queryable } from "../../../worker/src/db";
 import { createLog } from "../../../worker/src/log";
 import { buildWorker } from "../../../worker/src/setup";
+import { setProfileModels } from "../../../worker/src/profiles";
 import { loadReacherConfig } from "../../../worker/src/platform-keys";
 import { searchFor } from "../../../worker/src/search";
 import { reacherVerify } from "@climbos/leads";
@@ -459,6 +460,8 @@ async function startJobs(keys: LocalKeys): Promise<void> {
   const models = localModels;
   // Overture runs on the Rust DuckDB (no @duckdb/node-api in the Mac app).
   const overtureQuery = config.overture.enabled ? makeRustOvertureQuery({ memoryLimit: `${config.overture.memoryLimitMb}MB`, threads: config.overture.threads }) : null;
+  // feat/ai-profiles: company profiles and job-post needs use the Mac's models through this provider (rules only without it).
+  if (models && shell.available) setProfileModels({ profile: models.profileModels, needs: models.needsModels, slot: models.runInSlot });
   const worker = buildWorker(config, db, log, {
     render,
     overtureQuery,

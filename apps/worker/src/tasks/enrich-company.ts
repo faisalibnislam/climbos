@@ -89,6 +89,7 @@ import { insertSignals, loadIntentContext, markChecked } from "../intent";
 import { recordTechGaps } from "../tech-gaps";
 import { loadSourceFlags, loadSourceStates, workerSourceCache } from "../sources";
 import { loadSiteMetricFlags, saveCompanyRank } from "../site-metrics";
+import { queueProfile } from "../profiles";
 import type { RankStore } from "@climbos/seo";
 
 export { DEFAULT_WEB_SEARCH_MONTHLY_CAP, searchesLeft };
@@ -627,7 +628,7 @@ export async function enrichOneCompany(
   const loaded = await deps.db.asService(async (q) => {
     const company = (
       await q.query<CompanyRow>(
-        `select c.id, c.name, c.website, c.domain, c.email, c.phone, c.address, c.city, c.postcode, c.country, c.category, c.enrichment, c.hiring, c.facts, c.source, ${LOOKALIKE_SQL}
+        `select c.id, c.name, c.website, c.domain, c.email, c.phone, c.address, c.city, c.postcode, c.country, c.category, c.enrichment, c.hiring, c.facts, c.source, c.profile, ${LOOKALIKE_SQL}
          from public.companies c where c.id = $1 and c.workspace_id = $2`,
         [companyId, ws],
       )
@@ -776,6 +777,8 @@ export async function enrichOneCompany(
   } catch (e) {
     return writeFailed(e);
   }
+  // feat/ai-profiles hook: the company profile from its website, as its own job (cancellable, with progress), unless fresh.
+  await deps.db.asService((q) => queueProfile(q, ws, companyId)).catch(() => undefined);
   // Its Common Crawl link rank, from the index on this computer (none on servers without a data folder).
   await deps.db.asService((q) => saveCompanyRank(q, ws, company.domain ?? company.website ?? null, { flags: setup.siteFlags, ...(deps.rankStore !== undefined ? { store: deps.rankStore } : {}) })).catch(() => undefined);
   return { company_id: companyId, run_id: runId, ok: true, summary: plan.summary, cost_credits: plan.costCredits };

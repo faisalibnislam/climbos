@@ -1,0 +1,52 @@
+{
+  "slug": "trimbach-fr",
+  "name": "Maison Trimbach",
+  "domain": "trimbach.fr",
+  "industry": "manufacturing",
+  "lang": [
+    "fr",
+    "en"
+  ],
+  "sells": [
+    "alsace wines",
+    "riesling",
+    "gewurztraminer",
+    "pinot gris",
+    "pinot blanc",
+    "pinot noir",
+    "sylvaner",
+    "muscat"
+  ],
+  "sellsTo": {
+    "customerTypes": [],
+    "industries": [],
+    "audience": "both",
+    "sizes": []
+  },
+  "businessModel": "manufacturer",
+  "locations": [
+    "Ribeauvillé, France"
+  ],
+  "markets": [
+    "France",
+    "United States",
+    "Asia",
+    "Netherlands",
+    "Denmark",
+    "Norway",
+    "Sweden",
+    "Belgium",
+    "Luxembourg"
+  ],
+  "certifications": [],
+  "evidence": {
+    "industry": "Maison Familiale à Ribeauvillé - Vins d'Alsace depuis 1626.",
+    "lang": "LANG HINTS: html lang=fr ; hreflang=x-default,en-us,fr-fr",
+    "sells": "Riesling principalement, mais aussi Gewurztraminer, Pinot Gris, Noir, Blanc, Sylvaner et Muscat.",
+    "audience": "Livraison et Retour | échange et remboursement | Politique de confidentialité | Mentions légales | Espace Pro",
+    "businessModel": "Nous nous efforçons au quotidien de les mettre en &oelig;uvre dans chaque étape de la production.",
+    "locations": "Adresse : 15 Route de Bergheim - 68150 RIBEAUVILLé",
+    "markets": "USA, Asie, Pays-Bas"
+  },
+  "notes": "Audience 'both' inferred from footer only (consumer delivery/returns terms, tasting cellar, plus an 'Espace Pro'); no customer types stated. Markets come from team bios describing where family members sell (export to USA, Asia, Netherlands, Denmark, Norway, Sweden; France, Belgium, Luxembourg)."
+}

@@ -1,0 +1,37 @@
+{
+  "slug": "tenutasangiovanni-it",
+  "name": "Tenuta San Giovanni",
+  "domain": "tenutasangiovanni.it",
+  "industry": "hospitality",
+  "lang": [
+    "it"
+  ],
+  "sells": [
+    "guest room accommodation",
+    "tailor-made stays"
+  ],
+  "sellsTo": {
+    "customerTypes": [],
+    "industries": [],
+    "audience": "b2c",
+    "sizes": [
+      "consumers"
+    ]
+  },
+  "businessModel": "hospitality_venue",
+  "locations": [
+    "Trani, Italy"
+  ],
+  "markets": [],
+  "certifications": [],
+  "evidence": {
+    "industry": "Le sfumature pugliesi colorano il tuo soggiorno",
+    "lang": "html lang=it-IT",
+    "sells": "Sei camere, sei alberi, sei caratteri diversi.",
+    "audience": "Organizza il tuo soggiorno nei minimi dettagli.",
+    "sizes": "Desideri creare un soggiorno su misura per te?",
+    "businessModel": "Sei camere, sei alberi, sei caratteri diversi.",
+    "locations": "70033 Trani BT"
+  },
+  "notes": "Six-room countryside guesthouse in Puglia near Castel del Monte, not a winery despite 'Tenuta'. Address only in the footer (operator LA MALDERA IMMOBILIARE SRL)."
+}

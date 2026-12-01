@@ -1,0 +1,31 @@
+{
+  "slug": "bobharveyroofing-com",
+  "name": "Bob Harvey Roofing",
+  "domain": "bobharveyroofing.com",
+  "industry": "construction",
+  "lang": ["en"],
+  "sells": ["residential roofing", "commercial roofing", "roof repair", "storm damage repair", "roof replacement", "tufdek waterproof decking"],
+  "sellsTo": {
+    "customerTypes": ["homeowners", "businesses"],
+    "industries": [],
+    "audience": "both",
+    "sizes": ["consumers"]
+  },
+  "businessModel": "contractor_trades",
+  "locations": ["Layton, Utah"],
+  "markets": ["Northern Utah", "Davis County, Utah", "Weber County, Utah", "Morgan County, Utah"],
+  "certifications": ["CertainTeed ShingleMaster Premier", "Duro-Last Authorized Contractor", "TufDek Authorized Dealer"],
+  "evidence": {
+    "industry": "Family-owned since 1988. Serving Northern Utah with honest, educational roofing services.",
+    "lang": "LANG HINTS: html lang=en",
+    "sells": "Residential Roofing",
+    "customerTypes": "Flat roof and low-slope systems for businesses, warehouses, and multi-unit properties.",
+    "audience": "Why Do Northern Utah Homeowners Choose Bob Harvey Roofing?",
+    "sizes": "Complete roof systems for homes across Northern Utah.",
+    "businessModel": "Every crew member is a W-2 employee , not a subcontractor.",
+    "locations": "Bob Harvey Roofing is based in Layton, Utah",
+    "markets": "has been serving Davis County , Weber County , Morgan County , and surrounding Northern Utah communities since 1988.",
+    "certifications": "Bob Harvey Roofing holds certifications from the industry's most respected manufacturers, including CertainTeed ShingleMaster Premier , Duro-Last Certified Installer , and TufDek Authorized Dealer ."
+  },
+  "notes": "Also licensed, bonded and insured in Utah (not listed as a certification). Service-area page names 20+ cities across Davis, Weber, Morgan and Box Elder counties plus Park City."
+}

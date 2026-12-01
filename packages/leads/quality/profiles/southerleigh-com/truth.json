@@ -1,0 +1,45 @@
+{
+  "slug": "southerleigh-com",
+  "name": "Southerleigh Hospitality Group",
+  "domain": "southerleigh.com",
+  "industry": "hospitality",
+  "lang": [
+    "en"
+  ],
+  "sells": [
+    "restaurant dining",
+    "hand-crafted beer",
+    "texas comfort food",
+    "french comfort food",
+    "fried chicken",
+    "gift cards"
+  ],
+  "sellsTo": {
+    "customerTypes": [
+      "foodies",
+      "food lovers"
+    ],
+    "industries": [],
+    "audience": "b2c",
+    "sizes": [
+      "consumers"
+    ]
+  },
+  "businessModel": "hospitality_venue",
+  "locations": [
+    "San Antonio, TX"
+  ],
+  "markets": [],
+  "certifications": [],
+  "evidence": {
+    "industry": "S.H.G. is an independent fully integrated restaurant and hospitality company",
+    "lang": "html lang=en-US",
+    "sells": "our restaurants serve up decadent cuisine along with distinguished hand-crafted beers",
+    "customerTypes": "distinguished hand-crafted beers for food lovers abound",
+    "audience": "Even if you are joining us for a relaxing lunch, a celebratory dinner, or an evening out with friends",
+    "sizes": "guests will experience the quality and service they expect from fine dining",
+    "businessModel": "Looking for a top-notch Southern dining experience in San Antonio, TX? Visit Southerleigh at Pearl.",
+    "locations": "136 E Grayson St. Suite 120, San Antonio, TX 78215"
+  },
+  "notes": "Restaurant group with on-site brewery (Southerleigh Fine Food & Brewery at Pearl, Haute South, Brasserie Mon Chou Chou, Southerleigh Brewing Company), all in San Antonio. Gift cards from nav only."
+}

@@ -1,0 +1,51 @@
+[
+  {
+    "url": "https://mahindralogistics.com/",
+    "finalUrl": "https://mahindralogistics.com/",
+    "kind": "home",
+    "file": "../../companies/mahindralogistics-com/pages/01-home.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://mahindralogistics.com/leadership-team/",
+    "finalUrl": "https://mahindralogistics.com/leadership-team/",
+    "kind": "team",
+    "file": "../../companies/mahindralogistics-com/pages/02-team.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://mahindralogistics.com/board-of-directors/",
+    "finalUrl": "https://mahindralogistics.com/board-of-directors/",
+    "kind": "team",
+    "file": "../../companies/mahindralogistics-com/pages/03-team.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://mahindralogistics.com/media/press-release/",
+    "finalUrl": "https://mahindralogistics.com/media/press-release/",
+    "kind": "other",
+    "file": "../../companies/mahindralogistics-com/pages/04-news.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://mahindralogistics.com/mobility-solutions/",
+    "finalUrl": "https://mahindralogistics.com/mobility-solutions/",
+    "kind": "solutions",
+    "file": "pages/01-solutions.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://mahindralogistics.com/industries/",
+    "finalUrl": "https://mahindralogistics.com/industries/",
+    "kind": "industries",
+    "file": "pages/02-industries.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://mahindralogistics.com/contact-us/",
+    "finalUrl": "https://mahindralogistics.com/contact-us/",
+    "kind": "contact",
+    "file": "pages/03-contact.html.gz",
+    "recorded": "2026-12-01"
+  }
+]

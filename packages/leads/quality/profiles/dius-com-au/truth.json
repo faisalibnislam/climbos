@@ -1,0 +1,55 @@
+{
+  "slug": "dius-com-au",
+  "name": "DiUS",
+  "domain": "dius.com.au",
+  "industry": "it_services",
+  "lang": [
+    "en"
+  ],
+  "sells": [
+    "custom software and hardware solutions",
+    "intelligent product development",
+    "experience design",
+    "cloud and platform engineering",
+    "data and ai",
+    "iot and connected products",
+    "technology advisory",
+    "ai-assisted delivery"
+  ],
+  "sellsTo": {
+    "customerTypes": [
+      "companies"
+    ],
+    "industries": [
+      "finance_insurance",
+      "retail_ecommerce",
+      "energy_utilities",
+      "media_entertainment",
+      "public_sector",
+      "healthcare"
+    ],
+    "audience": "b2b",
+    "sizes": [
+      "public_bodies"
+    ]
+  },
+  "businessModel": "it_services_msp",
+  "locations": [
+    "Melbourne, Australia",
+    "Sydney, Australia"
+  ],
+  "markets": [],
+  "certifications": [],
+  "evidence": {
+    "industry": "make DiUS a leading technology consulting company",
+    "lang": "html lang=en-AU",
+    "sells": "We design & build custom software & hardware solutions that use emerging technology to solve business problems & get new ideas to market.",
+    "customerTypes": "DiUS helps companies make an impact.",
+    "industries": "Financial services & insurance",
+    "audience": "Over 20+ years, 300+ organisations across 1,500 engagements have trusted DiUS",
+    "sizes": "Centralising planning application intake and assessment for a state government planning agency",
+    "businessModel": "From custom apps to connected and AI-enabled platforms, we help teams turn ideas into working technology.",
+    "locations": "Melbourne VIC 3000, AU"
+  },
+  "notes": "Calls itself a technology consulting company but presents as a design/build dev shop, so it_services_msp (consultancy also plausible). Industries from the nav list (Financial services & insurance; Retail & ecommerce; Mining, energy & industrial; Media, entertainment & classifieds) plus case studies (state government planning agency, nib healthcare); 'industrial'/mining, agriculture (Ballance) and logistics (Myfreight) cases left out. Team 'across Australia and New Zealand' is not a market statement. AWS Partner of the Year is an award."
+}

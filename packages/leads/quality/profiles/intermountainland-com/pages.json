@@ -1,0 +1,37 @@
+[
+  {
+    "url": "https://www.intermountainland.com",
+    "finalUrl": "https://www.intermountainland.com/",
+    "kind": "home",
+    "file": "../../companies/intermountainland-com/pages/01-home.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.intermountainland.com/our-agents/",
+    "finalUrl": "https://www.intermountainland.com/our-agents/",
+    "kind": "team",
+    "file": "../../companies/intermountainland-com/pages/02-team.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.intermountainland.com/services/",
+    "finalUrl": "https://www.intermountainland.com/services/",
+    "kind": "services",
+    "file": "pages/01-services.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://www.intermountainland.com/real-estate-services-in-idaho/",
+    "finalUrl": "https://www.intermountainland.com/real-estate-services-in-idaho/",
+    "kind": "services",
+    "file": "pages/02-services.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://www.intermountainland.com/contact-us/",
+    "finalUrl": "https://www.intermountainland.com/contact-us/",
+    "kind": "contact",
+    "file": "pages/03-contact.html.gz",
+    "recorded": "2026-12-01"
+  }
+]

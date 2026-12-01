@@ -1,0 +1,37 @@
+[
+  {
+    "url": "https://www.sbb.be/nl",
+    "finalUrl": "https://www.sbb.be/nl",
+    "kind": "other",
+    "file": "../../companies/sbb-be/pages/01-page.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.sbb.be/nl/ons-directieteam",
+    "finalUrl": "https://www.sbb.be/nl/ons-directieteam",
+    "kind": "team",
+    "file": "../../companies/sbb-be/pages/02-team.html.gz",
+    "recorded": "existing"
+  },
+  {
+    "url": "https://www.sbb.be/nl/expertises",
+    "finalUrl": "https://www.sbb.be/nl/expertises",
+    "kind": "services",
+    "file": "pages/01-services.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://www.sbb.be/nl/verhalen",
+    "finalUrl": "https://www.sbb.be/nl/verhalen",
+    "kind": "customers",
+    "file": "pages/02-customers.html.gz",
+    "recorded": "2026-12-01"
+  },
+  {
+    "url": "https://www.sbb.be/nl/contact",
+    "finalUrl": "https://www.sbb.be/nl/contact",
+    "kind": "contact",
+    "file": "pages/03-contact.html.gz",
+    "recorded": "2026-12-01"
+  }
+]
