@@ -24,11 +24,11 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { convertUpstreamTech as convert } from "../packages/leads/src/fingerprints.ts";
 
 export const PINNED = "7dba7bf3e8b4f25c6a5b4b2c9f5e7a0e73e6a1bf";
 const REPO = "enthec/webappanalyzer";
 const FILES = ["_", ..."abcdefghijklmnopqrstuvwxyz"].map((c) => `src/technologies/${c}.json`);
-const MAX_PATTERN = 400;
 
 type Raw = Record<string, unknown>;
 
@@ -50,51 +50,6 @@ async function read(path: string): Promise<string> {
   const res = await fetch(url, { headers: { "user-agent": "climbOS rule refresh (+https://climbos.app/bot)" } });
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   return res.text();
-}
-
-const short = (v: unknown): v is string => typeof v === "string" && v.length <= MAX_PATTERN;
-
-/** A pattern list (Wappalyzer allows a string or an array). */
-function patterns(v: unknown): string[] | undefined {
-  const list = (Array.isArray(v) ? v : [v]).filter(short);
-  return list.length ? list : undefined;
-}
-
-/** A name → pattern map, names lower-cased (headers, meta and cookies are matched case-insensitively). */
-function pairs(v: unknown, lower = true): Record<string, string> | undefined {
-  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
-  const out: Record<string, string> = {};
-  for (const [k, p] of Object.entries(v as Raw)) {
-    // A meta entry can be a list; the first pattern stands for it.
-    const one = Array.isArray(p) ? p.find(short) : p;
-    if (short(one) && k.length <= 120) out[lower ? k.toLowerCase() : k] = one;
-  }
-  return Object.keys(out).length ? out : undefined;
-}
-
-/** A tech's fields as climbOS keeps them. */
-export function convert(t: Raw): Raw | null {
-  const cats = Array.isArray(t.cats) ? t.cats.filter((c): c is number => Number.isInteger(c)) : [];
-  if (!cats.length) return null;
-  const out: Raw = { cats };
-  const set = (k: string, v: unknown) => {
-    if (v !== undefined) out[k] = v;
-  };
-  set("html", patterns(t.html));
-  set("scriptSrc", patterns(t.scriptSrc));
-  set("scripts", patterns(t.scripts));
-  set("url", patterns(t.url));
-  set("meta", pairs(t.meta));
-  set("headers", pairs(t.headers));
-  set("cookies", pairs(t.cookies));
-  // js keys are property paths ("Shopify.theme"): case matters.
-  set("js", pairs(t.js, false));
-  set("implies", patterns(t.implies));
-  set("excludes", patterns(t.excludes));
-  set("requires", patterns(t.requires));
-  if (Array.isArray(t.requiresCategory)) set("requiresCategory", t.requiresCategory.filter((c): c is number => Number.isInteger(c)));
-  if (typeof t.website === "string" && /^https?:\/\//.test(t.website)) out.website = t.website;
-  return out;
 }
 
 async function main() {

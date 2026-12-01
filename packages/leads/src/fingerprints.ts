@@ -304,7 +304,7 @@ const pairs = (v: Record<string, string> | undefined, skip?: Set<string>) =>
     .filter(([k]) => !skip?.has(k.toLowerCase()))
     .map(([k, p]) => [k.toLowerCase(), parsePattern(p)] as [string, Pattern]);
 
-/** The rules from the data file's JSON (exported for tests). Technologies without a pattern climbOS can read are left out. */
+/** The rules from the data file's JSON (exported for tests). */
 export function buildFingerprints(data: RawData): FingerprintRule[] {
   const cats = data.categories ?? {};
   const rules: FingerprintRule[] = [];
@@ -331,10 +331,8 @@ export function buildFingerprints(data: RawData): FingerprintRule[] {
       requires: (Array.isArray(t.requires) ? t.requires : t.requires ? [t.requires] : []).map((x) => parsePattern(String(x)).src),
       requiresCategory: (t.requiresCategory ?? []).filter((c) => Number.isInteger(c)),
     };
-    const readable = rule.html.length + rule.scriptSrc.length + rule.scripts.length + rule.url.length + rule.meta.length + rule.headers.length + rule.cookies.length + rule.js.length;
-    // Implied-only technologies (a framework another one implies) are kept too: they can be added by implies.
-    if (readable || data.technologies[name]?.implies) rules.push(rule);
-    else rules.push({ ...rule, html: [], scriptSrc: [], scripts: [], url: [], meta: [], headers: [], cookies: [], js: [] });
+    // Technologies without a pattern a page shows are kept: another one can imply them.
+    rules.push(rule);
   }
   return rules;
 }
@@ -348,6 +346,59 @@ function jsReadable(key: string): boolean {
   if (!/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(key)) return false;
   return key.includes(".") || key.length >= 5;
 }
+
+// ---------------------------------------------------------------------------
+// Importing upstream data (scripts/webappanalyzer-refresh.mts)
+// ---------------------------------------------------------------------------
+
+/** Patterns longer than this are dropped on import (a handful; slow and rarely specific). */
+const MAX_PATTERN = 400;
+
+const upShort = (v: unknown): v is string => typeof v === "string" && v.length <= MAX_PATTERN;
+
+/** A pattern list (Wappalyzer allows a string or an array). */
+function upPatterns(v: unknown): string[] | undefined {
+  const list = (Array.isArray(v) ? v : [v]).filter(upShort);
+  return list.length ? list : undefined;
+}
+
+/** A name → pattern map, names lower-cased (headers, meta and cookies are matched case-insensitively). */
+function upPairs(v: unknown, lower = true): Record<string, string> | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const out: Record<string, string> = {};
+  for (const [k, p] of Object.entries(v as Record<string, unknown>)) {
+    // A meta entry can be a list; the first pattern stands for it.
+    const one = Array.isArray(p) ? p.find(upShort) : p;
+    if (upShort(one) && k.length <= 120) out[lower ? k.toLowerCase() : k] = one;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** A tech's fields as climbOS keeps them. */
+export function convertUpstreamTech(t: Record<string, unknown>): Record<string, unknown> | null {
+  const cats = Array.isArray(t.cats) ? t.cats.filter((c): c is number => Number.isInteger(c)) : [];
+  if (!cats.length) return null;
+  const out: Record<string, unknown> = { cats };
+  const set = (k: string, v: unknown) => {
+    if (v !== undefined) out[k] = v;
+  };
+  set("html", upPatterns(t.html));
+  set("scriptSrc", upPatterns(t.scriptSrc));
+  set("scripts", upPatterns(t.scripts));
+  set("url", upPatterns(t.url));
+  set("meta", upPairs(t.meta));
+  set("headers", upPairs(t.headers));
+  set("cookies", upPairs(t.cookies));
+  // js keys are property paths ("Shopify.theme"): case matters.
+  set("js", upPairs(t.js, false));
+  set("implies", upPatterns(t.implies));
+  set("excludes", upPatterns(t.excludes));
+  set("requires", upPatterns(t.requires));
+  if (Array.isArray(t.requiresCategory)) set("requiresCategory", t.requiresCategory.filter((c): c is number => Number.isInteger(c)));
+  if (typeof t.website === "string" && /^https?:\/\//.test(t.website)) out.website = t.website;
+  return out;
+}
+
 
 // ---------------------------------------------------------------------------
 // Matching

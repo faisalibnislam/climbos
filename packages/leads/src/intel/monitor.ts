@@ -8,6 +8,7 @@
 // posts and headlines are matched against stay in intent_settings.keywords: the
 // rules don't repeat them.
 
+import { isTechGap, type TechGap } from "./gaps";
 import { isCategory, type SignalCategory } from "./taxonomy";
 
 export const MONITOR_SCOPES = ["tracked", "lists", "all"] as const;
@@ -32,8 +33,16 @@ export type MonitorRules = {
   industries: string[];
   /** Country codes (GB, US) or city names. */
   locations: string[];
-  /** Technologies the company uses now (company_tools). */
+  /** Technologies the company uses now (company_tools): any of these. */
   technologies: string[];
+  /** …all of these. */
+  technologies_all: string[];
+  /** …none of these (only companies whose site was read). */
+  technologies_none: string[];
+  /** Categories the site doesn't show (only companies whose site was read: unread is not missing). */
+  tech_missing: TechGap[];
+  /** A version outdated (any) or past its end of life (eol); null: either way. */
+  tech_outdated: "any" | "eol" | null;
   /** Intent topic ids the company's scores are linked to. */
   topics: string[];
   /** Signal categories to watch and alert on (empty: all). */
@@ -50,6 +59,10 @@ export const DEFAULT_MONITOR: MonitorRules = {
   industries: [],
   locations: [],
   technologies: [],
+  technologies_all: [],
+  technologies_none: [],
+  tech_missing: [],
+  tech_outdated: null,
   topics: [],
   categories: [],
   competitors: [],
@@ -86,6 +99,10 @@ export function cleanMonitor(raw: unknown): MonitorRules {
     industries: words(r.industries),
     locations: words(r.locations),
     technologies: words(r.technologies),
+    technologies_all: words(r.technologies_all),
+    technologies_none: words(r.technologies_none),
+    tech_missing: words(r.tech_missing).filter(isTechGap),
+    tech_outdated: r.tech_outdated === "any" || r.tech_outdated === "eol" ? r.tech_outdated : null,
     topics: words(r.topics, { ids: true }),
     categories: words(r.categories).filter(isCategory),
     competitors: words(r.competitors, { lower: true }),

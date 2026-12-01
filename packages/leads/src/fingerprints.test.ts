@@ -5,12 +5,11 @@
 // winning, and the speed of matching.
 import { describe, expect, it } from "vitest";
 import raw from "./fixtures/tech/webappanalyzer-subset-7dba7bf.json" with { type: "json" };
-import { convert } from "../../../scripts/webappanalyzer-refresh.mts";
-import { buildFingerprints, fingerprint, hasRequired, pageParts, requiredText, textIndex, versionFrom, type RawTech } from "./fingerprints";
+import { buildFingerprints, convertUpstreamTech as convert, fingerprint, hasRequired, pageParts, requiredText, textIndex, versionFrom, type RawTech } from "./fingerprints";
 import { canonicalTool, detectStack, ruleCounts } from "./tools";
 
 const CATEGORIES = { "1": "CMS", "12": "JavaScript frameworks", "22": "Web servers", "27": "Programming languages", "32": "Marketing automation", "51": "Page builders", "54": "SEO", "59": "JavaScript libraries", "6": "Ecommerce", "87": "WordPress plugins", "10": "Analytics", "34": "Databases", "14": "Video players", "53": "CRM" };
-const converted = Object.fromEntries(Object.entries(raw as Record<string, Record<string, unknown>>).map(([k, v]) => [k, convert(v)]).filter(([, v]) => v)) as Record<string, RawTech>;
+const converted = Object.fromEntries(Object.entries(raw as unknown as Record<string, Record<string, unknown>>).map(([k, v]) => [k, convert(v)]).filter(([, v]) => v)) as Record<string, RawTech>;
 const rules = buildFingerprints({ categories: CATEGORIES, technologies: converted });
 const run = (html: string, headers: Record<string, string> = {}, url = "") => fingerprint(rules, pageParts(html, headers, url));
 
@@ -18,7 +17,7 @@ describe("the refresh script's conversion", () => {
   it("keeps the patterns climbOS reads, unchanged, and drops the rest", () => {
     const wp = converted.WordPress!;
     expect(Object.keys(wp).sort()).toEqual(["cats", "headers", "html", "implies", "js", "meta", "scriptSrc", "website"]);
-    expect(wp.meta!.generator).toBe((raw as Record<string, { meta: Record<string, string> }>).WordPress!.meta.generator);
+    expect(wp.meta!.generator).toBe((raw as unknown as Record<string, { meta: Record<string, string> }>).WordPress!.meta.generator);
     expect(converted.Elementor!.requires).toEqual(["WordPress"]);
     // Header and meta names are lower-cased; js paths keep their case.
     expect(Object.keys(converted.Shopify!.headers!).every((k) => k === k.toLowerCase())).toBe(true);

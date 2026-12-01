@@ -12,7 +12,7 @@ const page = (domain: string) => recorded.pages.find((p) => p.domain === domain)
 const versions = (domain: string) => {
   const p = page(domain);
   return Object.fromEntries(
-    detectStack(p.html, p.headers as Record<string, string>, undefined, { url: p.url, now: NOW })
+    detectStack(p.html, p.headers as unknown as Record<string, string>, undefined, { url: p.url, now: NOW })
       .tools.filter((t) => t.version)
       .map((t) => [t.name, `${t.version} ${t.versionStatus ?? "unknown"}`]),
   );
@@ -49,7 +49,7 @@ describe("versions on recorded real pages", () => {
   });
   it("every version rests on evidence with a confidence", () => {
     for (const p of recorded.pages) {
-      for (const t of detectStack(p.html, p.headers as Record<string, string>, undefined, { now: NOW }).tools.filter((x) => x.version)) {
+      for (const t of detectStack(p.html, p.headers as unknown as Record<string, string>, undefined, { now: NOW }).tools.filter((x) => x.version)) {
         expect(t.versionEvidence, `${p.domain} ${t.name}`).toBeTruthy();
         expect(t.versionConfidence ?? 0).toBeGreaterThan(0);
       }
