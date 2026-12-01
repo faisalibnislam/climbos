@@ -14,7 +14,8 @@ import { loadAnalysedRows, readFeedbackSnapshot, refreshFeedbackSnapshot, saveFe
 import { formatMoney, isCommerceProvider, isoDay, PROVIDER_LABELS } from "@/lib/money";
 import { formatDateTime } from "@/lib/format";
 import type { ThemesOutput } from "@/app/ai-actions";
-import { aiStatus, fingerprint, latestRun } from "@/lib/ai";
+import { aiStatus, latestRun } from "@/lib/ai";
+import { fingerprint } from "@/lib/sha256";
 import { createClient } from "@/lib/supabase/server";
 import { must } from "@/lib/supabase/must";
 import { workspaceBySlug } from "@/lib/workspaces";

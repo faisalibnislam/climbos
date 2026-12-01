@@ -40,6 +40,7 @@ import { leadsApi } from "./desktop-api/leads";
 import { bundleOf } from "./account/team-setup";
 import { outreachApi } from "./desktop-api/outreach";
 import { aiApi } from "./desktop-api/ai";
+import { engageApi, isEngagePath } from "./desktop-api/engage";
 
 // The climbOS engine: one Node process that owns the local database (Postgres
 // in-process, with the web app's migrations), a local stand-in for Supabase,
@@ -465,6 +466,8 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
   // Area endpoints for the desktop bundle (desktop-api/): each answers its own /__climbos/<area>/… paths, else null.
   const leads = await leadsApi(method, path, body, { db: pg!.db });
   if (leads) return leads;
+  // Engage and Understand's service-role writes (desktop-api/engage.ts).
+  if (isEngagePath(path)) return engageApi(method, path, body, caller, pg!);
   const online = new Set(lan?.teammates().map((p) => p.deviceId) ?? []);
   // Settings › Team (account/team-api.ts): the team list and changes, through the sign-in service.
   if (path === "/__climbos/team" || path.startsWith("/__climbos/team/")) {

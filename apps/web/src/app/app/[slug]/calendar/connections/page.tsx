@@ -6,7 +6,7 @@ import { networkForProvider, RULES, type Network, type OAuthNetwork } from "@cli
 import { disconnectSocial, makeSocialPrimary } from "@/app/social-actions";
 import { Banner, buttonClass, ComingSoon, PageBody, Pill, Section } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
-import { blueskyConfigured } from "@/lib/bluesky-oauth";
+import { blueskyConfigured } from "@/lib/bluesky-config";
 import { oauthConfigured } from "@/lib/social";
 import { mustRows } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";

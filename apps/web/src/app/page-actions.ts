@@ -1,6 +1,5 @@
 "use server";
 
-import { createHash } from "node:crypto";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
@@ -8,6 +7,7 @@ import { expireLandingPages } from "@/lib/landing-cache";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { createPublicClient } from "@/lib/supabase/public";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { sha256Hex } from "@/lib/sha256";
 import { withValues } from "@/lib/form-values";
 import { workspaceBySlug } from "@/lib/workspaces";
 import {
@@ -85,7 +85,7 @@ export async function savePageData(slug: string, id: string, data: unknown): Pro
   if (!UUID.test(String(id))) return { error: "Page not found." };
   if (!isPageData(data)) return { error: "That page couldn't be read. Reload and try again." };
   const json = JSON.stringify(data);
-  if (Buffer.byteLength(json, "utf8") > MAX_DATA_BYTES) return { error: "This page is too big to save. Remove some blocks." };
+  if (new TextEncoder().encode(json).length > MAX_DATA_BYTES) return { error: "This page is too big to save. Remove some blocks." };
   const supabase = await createClient();
   const { data: row, error } = await supabase
     .from("landing_pages")
@@ -207,7 +207,7 @@ export async function submitLandingForm(_: FormState, fd: FormData): Promise<For
   const marketingConsent = fd.get("marketing") === "on";
 
   const ua = (await headers()).get("user-agent");
-  const uaHash = ua ? createHash("sha256").update(ua.slice(0, 512)).digest("hex") : null;
+  const uaHash = ua ? sha256Hex(ua.slice(0, 512)) : null;
 
   // Only the server submits forms (service role; anon can't call it). The database reads the
   // consent wording from the published page itself and records what the person agreed to.
