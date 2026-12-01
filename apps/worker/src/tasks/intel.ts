@@ -51,6 +51,7 @@ import {
 } from "@climbos/leads/intel";
 import type { LocalProblem } from "@climbos/leads/models";
 import { readLookalike } from "@climbos/leads/topics";
+import { profileMatchText, type CompanyProfile } from "@climbos/leads/profile";
 import { runAiWith, type CreateModelOptions, type LanguageModel } from "@climbos/plan/ai";
 import { explainOpportunity, type ExplainEvidence } from "@climbos/runs/ai";
 import { workspaceAiPorts } from "../ai";
@@ -321,8 +322,8 @@ export async function generateOpportunities(deps: IntelDeps, ws: string, company
     const chunk = companyIds.slice(i, i + SCORE_PAGE);
     const data = await deps.db.asService(async (q) => {
       const [companies, signals, contacts] = await Promise.all([
-        q.query<{ id: string; name: string; category: string | null; city: string | null; industries: unknown; opportunity: number | null }>(
-          `select c.id, c.name, c.category, c.city, c.enrichment -> 'industries' as industries, cs.opportunity
+        q.query<{ id: string; name: string; category: string | null; city: string | null; industries: unknown; profile: CompanyProfile | null; opportunity: number | null }>(
+          `select c.id, c.name, c.category, c.city, c.enrichment -> 'industries' as industries, c.profile, cs.opportunity
            from public.companies c join public.company_scores cs on cs.company_id = c.id
            where c.workspace_id = $1 and c.id = any($2::uuid[]) and cs.opportunity is not null`,
           [ws, chunk],
@@ -361,7 +362,8 @@ export async function generateOpportunities(deps: IntelDeps, ws: string, company
         .sort((a, b) => b.weight - a.weight);
       if (!evidence.length) continue;
       const contacts: ContactLite[] = data.contacts.filter((p) => p.company_id === c.id).map((p) => ({ id: p.id, name: p.full_name, role: p.role, seniority: p.seniority, email: p.email, emailStatus: p.email_status }));
-      const industryText = [c.category, ...(Array.isArray(c.industries) ? (c.industries as { name?: string }[]).map((x) => x?.name ?? "") : [])].filter(Boolean).join(" ");
+      // feat/ai-profiles: the profile's business model, industries served and what they sell count for an offer's industries too.
+      const industryText = [c.category, ...(Array.isArray(c.industries) ? (c.industries as { name?: string }[]).map((x) => x?.name ?? "") : []), profileMatchText(c.profile)].filter(Boolean).join(" ");
       const company = { name: c.name, category: c.category, city: c.city, industryText };
       const candidates: Candidate[] = buildCandidates({ company, evidence, offers, topicsById, contacts }, now);
       // Local Qwen's problems, next to the rules' (each cites evidence; checked in suggestProblems).

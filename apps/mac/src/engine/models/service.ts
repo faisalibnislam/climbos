@@ -34,6 +34,7 @@ import {
 } from "@climbos/leads/models";
 import { fromBase64, qwenGroupLabel, toBase64, type Knn } from "@climbos/leads/topics";
 import type { ShellClient } from "../shell";
+import type { TextModels } from "@climbos/leads/profile";
 
 // The local AI models in the Mac app (docs/mac-architecture-plan.md 2b).
 //
@@ -367,6 +368,38 @@ export class LocalModelsService {
       return log;
     });
   };
+
+  /**
+   * feat/ai-profiles: the models for company profiles (switches profile_models, profile_qwen), as the worker's
+   * ProfileModelProvider wants them (apps/worker/src/profiles.ts). Null when both are off, the Mac can't spare
+   * the work, or nothing is installed. When the AI router (feat/local-ai) lands, build TextModels from it here.
+   */
+  profileModels = async (): Promise<{ models: TextModels; steps: { e5: boolean; gliner: boolean; qwen: boolean } } | null> => {
+    const sw = await this.switches();
+    if ((!sw.profile_models && !sw.profile_qwen) || (await this.pausedBecause())) return null;
+    const models = await this.textModels();
+    const steps = { e5: sw.profile_models && models.has.embed, gliner: sw.profile_models && models.has.entities, qwen: sw.profile_qwen && models.has.llm };
+    return steps.e5 || steps.gliner || steps.qwen ? { models, steps } : null;
+  };
+
+  /** feat/ai-profiles: the models for job-post needs (switches needs_models, needs_qwen). */
+  needsModels = async (): Promise<{ models: TextModels; steps: { e5: boolean; qwen: boolean } } | null> => {
+    const sw = await this.switches();
+    if ((!sw.needs_models && !sw.needs_qwen) || (await this.pausedBecause())) return null;
+    const models = await this.textModels();
+    const steps = { e5: sw.needs_models && models.has.embed, qwen: sw.needs_qwen && models.has.llm };
+    return steps.e5 || steps.qwen ? { models, steps } : null;
+  };
+
+  /** Model work in the background slots (two companies at a time, one on battery). */
+  runInSlot = <T>(run: () => Promise<T>): Promise<T> => this.slot(run);
+
+  private async textModels(): Promise<TextModels> {
+    const tier = await this.tier();
+    const m = await this.models();
+    const llm = tier === "24gb" ? "qwen3-4b" : tier === "16gb" ? "qwen3-1.7b" : null;
+    return Object.assign(m, { tier, versions: { embed: "e5-small", entities: "gliner-multi", llm } });
+  }
 
   /** News headlines by meaning, for the signals the rules can't place (null where neither can). */
   classifyHeadlines = async (headlines: string[]): Promise<(SignalKind | null)[]> => {

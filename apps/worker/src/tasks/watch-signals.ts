@@ -46,6 +46,8 @@ import { readInfra, recordInfra, type InfraDeps } from "../infra";
 import { recordTechFact } from "../facts";
 import { insertSignals, loadIntentContext, markChecked, type IntentContext } from "../intent";
 import { recordTechGaps } from "../tech-gaps";
+import { jobPosts, prepareJobNeeds, ruleJobNeeds, writeJobNeeds } from "../profiles";
+import type { JobNeeds } from "@climbos/leads/profile";
 import { stopping, type JobContext } from "./context";
 
 export const WATCH_PER_WORKSPACE = 200;
@@ -88,6 +90,8 @@ export type WatchExtra = {
   /** The infrastructure reading, when the home page answered. */
   infra?: Awaited<ReturnType<typeof readInfra>>;
   intent?: IntentContext;
+  /** feat/ai-profiles: each post's needs, read before the transaction (prepareJobNeeds); without them the rules run here. */
+  needs?: JobNeeds[];
 };
 
 /** Writes one company's snapshots, hiring, tools and signals in one transaction. Returns the signals added. */
@@ -118,8 +122,11 @@ export async function recordWatch(q: Queryable, t: Target, snap: SiteSnapshot | 
     if (extra.jobs?.length && extra.intent?.terms.length) signals.push(...problemMatchSignals(matchJobs(extra.jobs, extra.intent.terms), hiring));
   }
   if (extra.tools !== undefined) signals.push(...(await recordTools(q, t, extra.tools, snap?.url ?? t.website)));
+  // feat/ai-profiles hook: job posts into needs (public facts and hiring-need signals).
+  const needs = extra.needs ?? (hiring && extra.jobs?.length ? ruleJobNeeds(jobPosts(extra.jobs, hiring)) : []);
+  const needSignalsAdded = needs.length ? await writeJobNeeds(q, t, needs, { off: extra.intent?.off }) : [];
   if (extra.infra) signals.push(...(await recordInfra(q, t, extra.infra)));
-  const added = await insertSignals(q, { workspaceId: t.workspace_id, companyId: t.company_id }, signals, extra.intent?.off);
+  const added = [...needSignalsAdded, ...(await insertSignals(q, { workspaceId: t.workspace_id, companyId: t.company_id }, signals, extra.intent?.off))];
   // Gaps (a missing category or an outdated version) once the tools are saved: only for the workspace's offers.
   if (extra.tools !== undefined) added.push(...(await recordTechGaps(q, t.workspace_id, t.company_id, extra.intent?.off)));
   if (hiring !== undefined) {
@@ -304,8 +311,10 @@ export function makeWatchSignals(deps: WatchDeps) {
             hiring = undefined; // the board failed this time: keep last week's summary
           }
         }
+        // feat/ai-profiles hook: each post's needs with the Mac's models, outside the transaction (fresh ones reused).
+        const needs = hiring && jobs?.length ? (await prepareJobNeeds(deps.db, t, jobPosts(jobs, hiring), { signal: ctx.signal }).catch(() => null))?.needs : undefined;
         // Without a snapshot the company is still marked checked, so a broken site isn't retried every run.
-        return (await deps.db.asService((q) => recordWatch(q, t, snap, hiring, { jobs, tools: snap?.pages.length ? tools : undefined, infra, intent }))).length;
+        return (await deps.db.asService((q) => recordWatch(q, t, snap, hiring, { jobs, tools: snap?.pages.length ? tools : undefined, infra, intent, ...(needs ? { needs } : {}) }))).length;
       },
       {
         concurrency: deps.concurrency ?? WATCH_CONCURRENCY,
