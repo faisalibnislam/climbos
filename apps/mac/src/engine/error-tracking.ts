@@ -74,7 +74,10 @@ export function reportProblem(message: string, tags: Record<string, string | num
   if (!sentry) return;
   sentry.withScope((scope) => {
     for (const [k, v] of Object.entries(tags)) scope.setTag(k, String(v));
-    sentry!.captureMessage(message, "error");
+    // A named error rather than captureMessage: Sentry then titles the issue "Problem: <message>", not after an SDK function.
+    const problem = new Error(message);
+    problem.name = "Problem";
+    sentry!.captureException(problem);
   });
 }
 
