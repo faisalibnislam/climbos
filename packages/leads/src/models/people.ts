@@ -38,6 +38,7 @@ export type PeopleOutcome = {
 /** A person's name for matching (no accents, case or punctuation). */
 export const personKey = (name: string) =>
   name
+    .replace(/^(?:(?:mr|mrs|ms|miss|mx|dr|prof|sir|dame|rev|hon)\.?\s+)+/i, "")
     .normalize("NFKD")
     .replace(/\p{M}/gu, "")
     .toLowerCase()

@@ -208,7 +208,7 @@ async function main() {
   const examples: Record<string, unknown> = {};
   const signalDebug: Record<string, unknown>[] = [];
   const titleDebug: Record<string, unknown>[] = [];
-  const added: { tier: string; slug: string; name: string; role: string | null; source: string; confidence: number; right: boolean }[] = [];
+  const added: { tier: string; slug: string; name: string; role: string | null; source: string; confidence: number; right: boolean; dupOf?: string | null }[] = [];
 
   for (const tier of TIERS) {
     const models = cliModels(BIN, MODELS, tier, { DYLD_FRAMEWORK_PATH: join(REPO, "apps/mac/vendor/Sparkle") });
@@ -229,7 +229,11 @@ async function main() {
         qwenPages += out.read.filter((r) => r.qwen).length;
         for (const a of out.added) sources[a.source as "gliner" | "qwen"]++;
         counts = add(counts, scorePeople(c.truth.people, [...rules, ...out.added]));
-        for (const a of out.added) added.push({ tier, slug: c.slug, name: a.name, role: a.role, source: a.source, confidence: a.confidence, right: c.truth.people.some((t) => sameName(t.name, a.name)) });
+        for (const a of out.added) {
+          const truth = c.truth.people.find((t) => sameName(t.name, a.name));
+          const dupOf = truth ? rules.find((r) => sameName(truth.name, r.name))?.name ?? null : null;
+          added.push({ tier, slug: c.slug, name: a.name, role: a.role, source: a.source, confidence: a.confidence, right: Boolean(truth), dupOf });
+        }
         if (out.added.length && Object.keys(examples).length < 40) examples[`people:${tier}:${c.slug}`] = out.added.slice(0, 6);
         process.stderr.write(".");
       }
