@@ -25,8 +25,9 @@ One `defineTool` entry each in `apps/web/src/lib/assistant/tools.ts`: name, desc
 
 | Tool | Wraps | Role | Asks first |
 |---|---|---|---|
-| search_directory | `createDirectoryClient().search` (`climbos_directory_search`) | Member | no |
-| search_leads | `company_search` RPC | Member | no |
+| smart_search | `@climbos/leads/search` (the pages' own reading: rules, then the Mac's meaning and local model), opens the page with the chips | Member | no |
+| search_directory | smart search (`query`) into Find's filters, then `climbos_directory_search` | Member | no |
+| search_leads | smart search (`query`) into Companies' parameters, then the `company_search` RPC | Member | no |
 | explain_record | reads company_scores, company_signals, opportunities | Member | no |
 | add_to_leads | `addFromDirectory` | Member | no |
 | add_to_list | `addSelectedToList` (undo: `setCompanyInList` / `deleteList`) | Member | no |
@@ -49,7 +50,7 @@ One `defineTool` entry each in `apps/web/src/lib/assistant/tools.ts`: name, desc
 
 Two small additions to existing action files: `createCampaignDraft` (the RPC without the redirect) and `askAdvisor` (askAction's run without the redirect), both in their desktop twins too. No tool takes or sets a key: keys are always entered by the person (a test checks the schemas).
 
-**Adding a tool:** one entry in `TOOLS`. Planned: smart search (`feat/smart-search`) replaces search_directory's keyword filters with its query-to-filters tool; business profile v2 (`feat/profile-relevance`) adds its fields; local AI clean-up and profile suggestions (`feat/local-ai`, `feat/ai-profiles`, `feat/directory-ai-clean`) become read tools the cloud chat calls so the heavy work stays on the Mac.
+**Adding a tool:** one entry in `TOOLS`. Smart search is `lib/assistant/smart.ts` (the reading, the page's filters, the link). Planned: business profile v2 (`feat/profile-relevance`) adds its fields; local AI clean-up and profile suggestions (`feat/local-ai`, `feat/ai-profiles`, `feat/directory-ai-clean`) become read tools the cloud chat calls so the heavy work stays on the Mac.
 
 ## Always asks first
 
@@ -65,19 +66,19 @@ Tool results and the page context reach the model fenced (`<tool_result>`, `<pag
 
 ## Model and cost
 
-The cheapest tier ("rewrite": Claude Haiku, GPT mini, Gemini Flash-Lite), through the existing key choice (the workspace's own key, else the newest platform key, else the AI Gateway). The cost per step is the model's list price (`cost.ts`) and the panel shows the conversation's total. Without a key or credits the panel says: an Owner or Admin can add an AI key in Admin › API keys.
+Every step goes through the router (`runAiWith`, from `feat/local-ai`). `assistant_chat` isn't a local feature and the step passes `local: null`, so the chat itself is cheap cloud always: the cheapest tier ("rewrite") of each provider in the team's chain order (Anthropic → OpenAI → Gemini by default, Admin › Local AI models), the workspace's own key for a provider first, else the platform's. A provider that fails with an auth, quota, rate-limit, server or timeout error, or is over its own limit, moves to the next one. The heavy work (smart search's meaning and local-model reading, enrichment, clean-up) runs on the Mac through tools.
 
-**Switch when `feat/local-ai` lands:** pick the chat model from its cloud chain (Anthropic → OpenAI → Gemini, the cheapest tier of each) and hold every step to its spending limits with `guardedModel`; replace `cost.ts`'s table with its `priceOf`/`costOf`. Both are one call each in `desktop-api/assistant.ts` and `api/assistant/step/route.ts`.
+Every call is held to the team's cloud spending limits (the relay ledger; `guardedModel` reserves before and settles after). When the team's monthly or daily limit stops a step, the panel says so plainly with the router's own figures and who can raise it ("Only the team's Owner or an Admin can raise it, in Admin › Local AI models"; `watchedBudget` and `assistantLimitMessage` in `packages/plan/src/assistant/step.ts`). Without a key the panel says an Owner or Admin can add one in Admin › API keys. Each attempt is in the route log (`ai_route_events`).
 
+The cost per step uses the router's price list (`packages/plan/src/ai/prices.ts`), and the panel shows the conversation's total. The website's route (`/api/assistant/step`) uses the web app's `runAi` as before (the hosted app has no relay budget).
 ## Page context
 
-`page-context.ts`: the route gives the workspace, the area and an open record (company, person, list, campaign, opportunity); list pages publish their selection and visible ids with `publishAssistantSelection` (wired: Leads › Companies, through its bulk bar's store). The panel's suggestions follow the page.
-
+`page-context.ts`: the route gives the workspace, the area and an open record (company, person, list, campaign, opportunity). List pages tell it their visible and selected rows with one shared hook, `useAssistantSelection(type, visible, selected)` (`lib/assistant/use-selection.ts`); server-rendered pages render `<AssistantRows type visible />` (`components/assistant/rows.tsx`), which calls it. Wired on Leads › Companies (its bulk bar's store), People, Lists, Signals, Intent, Opportunities, Tenders and Directory search (with its ticked people). Leaving the page forgets them. The panel's suggestions follow the page.
 ## History
 
 Tables `assistant_conversations` and `assistant_messages` (migration `20261219100000_assistant.sql`), one person's rows each: row-level security lets only that person read, write or delete them. The panel lists them, reopens one (as text; cards that waited come back cancelled) and clears them all (`assistant_clear_history()`, after its own confirmation in the panel).
 
-**Not yet:** encryption per person at rest, and syncing only to that person's own Macs. There is no per-person key, and team sync sends every public table to every team Mac (sealed with the team key in transit), where row-level security hides other people's rows. Doing it properly needs a per-person key that only that person's Macs hold (from the sign-in service), then encrypting `body` with it and skipping other people's rows when applying changes.
+**Known gap (left for later, owner 2026-12-02):** encryption per person at rest, and syncing only to that person's own Macs. There is no per-person key, and team sync sends every public table to every team Mac (sealed with the team key in transit), where row-level security hides other people's rows. Doing it properly needs a per-person key that only that person's Macs hold (from the sign-in service), then encrypting `body` with it and skipping other people's rows when applying changes.
 
 ## Audit
 
@@ -110,7 +111,7 @@ Push to talk in the Mac app: hold the mic (or press to start and again to stop);
 - **On first use** the window offers the download (size shown); it runs through the models manager (`installSpeech()`, the same downloads, progress and SHA-256 checks as every model) and the model appears in Admin › Settings › Local AI models, so model management can update it. It isn't tied to a memory tier.
 - **Loads only on first use, unloads when idle:** the shell keeps it for 90 seconds after the last transcription (other models: five minutes), sooner under memory pressure.
 - **Audio never leaves the Mac:** window → this Mac's engine (`/__climbos/models/voice/transcribe`) → the shell. Only the text goes into the chat box. Voice endpoints are open to anyone signed in (it's their own voice on their own Mac); the other models routes stay Owner/Admin.
-- **Not done:** microphone permission in the packaged app (`NSMicrophoneUsageDescription` in Info.plist and the audio-input entitlement) and a check in the real WKWebView; the voice button is shown only in the Mac app.
+- **Microphone in the packaged app:** `NSMicrophoneUsageDescription` in `src-tauri/Info.plist` and `com.apple.security.device.audio-input` in `entitlements/climbOS.entitlements` (release and Dev builds use both; `release.mjs` fails a build without them). macOS asks once with that text. **For the owner to check:** the first press of the mic in the packaged app shows macOS's microphone prompt and then WebKit's own permission prompt for the window (WKWebView); press Allow on both, then talk. That prompt can't be clicked by an agent. The voice button is shown only in the Mac app.
 
 ## Tests
 
