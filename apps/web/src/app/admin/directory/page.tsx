@@ -13,6 +13,8 @@ import { AutoRefresh } from "./auto-refresh";
 import { LiveDirectoryJob } from "./live-job";
 import { PossibleDuplicates, TrustRanking } from "./merged";
 import { UploadDataset } from "./upload-dataset";
+import { PdlDataset } from "./pdl-dataset";
+import { COMPANY_IMPORT_STAGES } from "./company-stages";
 
 export const metadata: Metadata = { title: "Directory" };
 
@@ -58,6 +60,14 @@ async function DirectoryContent() {
             <Card className="p-4">
               <UploadDataset />
             </Card>
+            {CLIMBOS_LOCAL ? (
+              <>
+                <h2 className="text-section-title">People Data Labs company dataset</h2>
+                <Card className="p-4">
+                  <PdlDataset />
+                </Card>
+              </>
+            ) : null}
           </div>
           <div className="flex flex-col gap-3">
             <h2 className="text-section-title">Settings</h2>
@@ -230,13 +240,14 @@ function EnrichForm({ dataset, label }: { dataset?: string; label: string }) {
   );
 }
 
-const JOB_LABEL: Record<AdminDirectoryJob["kind"], string> = { directory_import: "Import", directory_enrich: "Enrich", directory_delete: "Delete", directory_rebuild: "Rebuild" };
-const JOB_TITLE: Record<AdminDirectoryJob["kind"], string> = { directory_import: "Importing", directory_enrich: "Enriching", directory_delete: "Deleting", directory_rebuild: "Rebuilding merged records" };
+const JOB_LABEL: Record<AdminDirectoryJob["kind"], string> = { directory_import: "Import", directory_enrich: "Enrich", directory_delete: "Delete", directory_rebuild: "Rebuild", directory_company_import: "Company import" };
+const JOB_TITLE: Record<AdminDirectoryJob["kind"], string> = { directory_import: "Importing", directory_enrich: "Enriching", directory_delete: "Deleting", directory_rebuild: "Rebuilding merged records", directory_company_import: "Importing companies" };
 // The Mac app's live bars (the web app never shows them).
 const JOB_STAGES: Partial<Record<AdminDirectoryJob["kind"], string[]>> = {
   directory_enrich: ["Looking up the directory", "Checking emails", "Paid lookups", "Saving findings"],
   directory_delete: ["Counting people", "Writing Parquet", "Finishing"],
   directory_rebuild: ["Merging records", "Writing Parquet", "Building indexes", "Updating linked contacts"],
+  directory_company_import: COMPANY_IMPORT_STAGES,
 };
 
 function JobRow({ j }: { j: AdminDirectoryJob }) {
@@ -245,8 +256,8 @@ function JobRow({ j }: { j: AdminDirectoryJob }) {
   const summary =
     CLIMBOS_LOCAL && j.kind === "directory_delete"
       ? `${n("people_removed")} people removed, ${n("people_kept")} also in other datasets kept`
-      : j.kind === "directory_rebuild"
-      ? String(p.detail ?? "Rebuilding merged records")
+      : j.kind === "directory_rebuild" || j.kind === "directory_company_import"
+      ? String(p.detail ?? (j.kind === "directory_rebuild" ? "Rebuilding merged records" : "Importing companies"))
       : j.kind === "directory_import"
       ? `${n("rows_read")} rows, ${n("inserted")} new, ${n("merged")} merged, ${n("blocked")} blocked, ${n("invalid")} invalid`
       : `${n("processed")} checked, ${n("valid")} valid, ${n("risky")} risky, ${n("invalid")} invalid, ${n("linkedin_found")} LinkedIn found (${n("searches_used")} of ${num(j.payload.linkedin_budget ?? 0)} searches)`;

@@ -16,6 +16,7 @@ import { stampKeys } from "./links";
 import { MERGE_FIELDS, COMPANY_FIELDS, DEFAULT_TRUST } from "./model";
 import { searchOverrides, type AddMatchingTask } from "./search";
 import { personKey, type DirectoryModel } from "./merged";
+import { PDL_DATASET_URL, PDL_LICENCE, pdlCheck } from "./company-import";
 
 // The Directory's RPCs in the Mac app (supabase/migrations/20261130140000_directory.sql),
 // answered from the Parquet files with the same JSON as the SQL functions so
@@ -484,6 +485,62 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     });
   };
 
+  // ------------------------------------------------------------ People Data Labs' free company dataset (1.1.02)
+
+  /** The pasted download link's size and name, before anything is downloaded. */
+  const pdlCheckRpc: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    const url = str(a.url, 4000);
+    if (!url) throw new RestError(400, "22023", "Paste the download link People Data Labs gave you.");
+    try {
+      return { ...(await pdlCheck(url)), licence: PDL_LICENCE };
+    } catch (e) {
+      throw new RestError(400, "P0001", e instanceof Error && !/fetch failed/i.test(e.message) ? e.message.slice(0, 300) : "That link couldn't be reached. Check it and try again.");
+    }
+  };
+
+  /** Downloads and imports the dataset in the background (a directory_company_import job). */
+  const pdlImport: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    if (!deps.model) throw new RestError(400, "P0001", "Company imports need the Directory's merged records.");
+    const url = str(a.url, 4000);
+    if (!url || !/^https:\/\//i.test(url)) throw new RestError(400, "22023", "Paste the https download link People Data Labs gave you.");
+    const bytes = Number.isSafeInteger(Number(a.bytes)) && Number(a.bytes) > 0 ? Number(a.bytes) : null;
+    const name = str(a.name, 120) ?? "People Data Labs companies";
+    return asChecker(caller, async (tx) => {
+      const me = (await tx.query<{ me: string }>("select public.require_platform_admin() as me")).rows[0]!.me;
+      if ((await tx.query("select 1 from public.directory_jobs where kind = 'directory_company_import' and status in ('queued', 'running')")).rows.length)
+        throw new RestError(409, "P0001", "A company dataset is already being imported. Wait for it to finish.");
+      let filename = "pdl-company-dataset";
+      try {
+        filename = basename(new URL(url).pathname).slice(0, 200) || filename;
+      } catch {
+        // The name is only for the list.
+      }
+      const ds = (
+        await tx.query<{ id: string }>(
+          `insert into public.directory_datasets (name, source, licence, filename, file_bytes, headers, mapping, keep_blocked, status, created_by)
+           values ($1, $2, $3, $4, $5, '[]', '{}', true, 'importing', $6) returning id`,
+          [name, `People Data Labs Free Company Dataset (${PDL_DATASET_URL})`, PDL_LICENCE, filename, bytes ?? 0, me],
+        )
+      ).rows[0]!.id;
+      const job = (
+        await tx.query<{ id: string }>(
+          `insert into public.directory_jobs (kind, dataset_id, requested_by, payload, progress)
+           values ('directory_company_import', $1, $2, $3::jsonb, $4::jsonb) returning id`,
+          [ds, me, JSON.stringify({ url, dataset_name: name, bytes }), JSON.stringify({ stage: "Waiting to start", detail: bytes ? `${(bytes / 1e9).toFixed(1)} GB to download` : "Size not given by the server", bytes_total: bytes })],
+        )
+      ).rows[0]!.id;
+      // The audit row names the host only: the link may carry a temporary token.
+      await tx.query("select public.write_platform_audit(null, 'admin.directory_import_started', 'directory_dataset', $1, $2::jsonb)", [
+        ds,
+        JSON.stringify({ job_id: job, source: "people_data_labs", host: new URL(url).host, bytes }),
+      ]);
+      await tx.query("select public.dispatch_directory_job($1::uuid)", [job]);
+      return { dataset_id: ds, job_id: job };
+    });
+  };
+
   const jobs: RpcOverride = async (_a, caller) => {
     await requireAdmin(caller);
     return (
@@ -710,6 +767,8 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     ["climbos_directory_preview", preview],
     ["climbos_directory_import_local", importLocal],
     ["climbos_directory_jobs", jobs],
+    ["climbos_directory_pdl_check", pdlCheckRpc],
+    ["climbos_directory_pdl_import", pdlImport],
     ["climbos_directory_db_connections", dbConnections],
     ["climbos_directory_db_connect", dbConnect],
     ["climbos_directory_db_forget", dbForget],
