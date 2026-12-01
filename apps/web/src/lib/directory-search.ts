@@ -93,12 +93,17 @@ export type DirectoryPerson = {
   city: string | null;
   state: string | null;
   country: string | null;
+  /** The full email (the Mac engine). The hosted web app's search may send only email_masked. */
+  email?: string | null;
   email_masked: string | null;
   email_status: string | null;
   /** What kind of address the email is. Personal ones carry outreach limits in the UK, EU and Canada. */
   email_class: EmailClass | null;
   has_email: boolean;
   has_phone: boolean;
+  /** The full number as stored (E.164 when it parsed), and formatted to read. */
+  phone?: string | null;
+  phone_display?: string | null;
   company: DirectoryCompany | null;
   sources: number;
   updated_at: string | null;
@@ -615,6 +620,30 @@ export function formatEmployees(v: number | null | undefined): string | null {
 
 export function placeOf(p: { city?: string | null; state?: string | null; country?: string | null }): string {
   return [p.city, p.state, p.country ? countryLabel(p.country) : null].filter(Boolean).join(", ");
+}
+
+/**
+ * The contact details to show. The Mac engine sends the full email, phone and
+ * LinkedIn link for everyone; the hosted web app's search may send only the
+ * masked email, so fall back to it (and to "on file" for a phone).
+ */
+export function contactOf(p: Pick<DirectoryPerson, "email" | "email_masked" | "has_email" | "phone" | "phone_display" | "has_phone" | "linkedin_url">): {
+  email: string | null;
+  emailMasked: string | null;
+  phone: { tel: string; text: string } | null;
+  phoneOnFile: boolean;
+  linkedin: { url: string; text: string } | null;
+} {
+  const email = p.email?.trim() ? p.email.trim() : null;
+  const phone = p.phone?.trim() ? p.phone.trim() : null;
+  const url = p.linkedin_url?.trim() ? p.linkedin_url.trim() : null;
+  return {
+    email,
+    emailMasked: email ? null : p.has_email ? (p.email_masked ?? null) : null,
+    phone: phone ? { tel: phone.replace(/[^\d+]/g, "") || phone, text: p.phone_display?.trim() || phone } : null,
+    phoneOnFile: !phone && p.has_phone,
+    linkedin: url ? { url, text: url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/+$/, "") } : null,
+  };
 }
 
 /** "Added 3 people to your leads. 1 was already there." */
