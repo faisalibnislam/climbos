@@ -4,6 +4,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { as, createUser, freshDatabase, joinTeam } from "./db";
+import { SIGNAL_KINDS } from "../packages/leads/src/intent/kinds";
+import { categoryOf, verificationOf } from "../packages/leads/src/intel/taxonomy";
 
 let db: PGlite;
 let ws: string;
@@ -124,5 +126,29 @@ describe("weights and roles", () => {
     await asUser(member, "select public.save_intent_settings($1, '{}', '{}', array['payroll'], true)", [ws]);
     await expect(asUser(owner, "select public.save_intelligence_settings($1, '{\"fit\":50,\"intent\":30,\"signal\":20,\"timing\":10}', '{}', '{}', true)", [ws])).rejects.toThrow(/add up to 100/);
     await expect(asUser(owner, "select public.save_intelligence_settings($1, '{}', '{\"default\":[100,80,90,40,20,0]}', '{}', true)", [ws])).rejects.toThrow(/never rise/);
+  });
+});
+
+describe("the database and the app agree", () => {
+  it("on each kind's category and each source's verification", async () => {
+    for (const k of [...SIGNAL_KINDS, "a_kind_added_later"]) {
+      expect((await one<{ c: string }>("select public.signal_category($1) c", [k])).c).toBe(categoryOf(k));
+    }
+    const cases: [string | null, string, Record<string, unknown>, string | null][] = [
+      ["sec_form_d", "funding", {}, null],
+      ["gdelt", "news", {}, null],
+      ["gdelt", "news", { ambiguous: true }, null],
+      ["serper_news", "expansion", { classified_by: "ai" }, null],
+      ["usaspending", "budget", {}, "Probable match: Fixture Corp"],
+      [null, "hiring", {}, null],
+      [null, "news", {}, null],
+      ["a_new_source", "news", {}, null],
+      ["dataforseo", "advertising", { estimated: true }, null],
+      ["outreach", "engagement", {}, null],
+    ];
+    for (const [source, kind, detail, reason] of cases) {
+      const db = (await one<{ v: string }>("select public.signal_verification($1, $2, $3::jsonb, $4) v", [source, kind, JSON.stringify(detail), reason])).v;
+      expect([source, kind, db]).toEqual([source, kind, verificationOf(source, kind, detail, reason)]);
+    }
   });
 });

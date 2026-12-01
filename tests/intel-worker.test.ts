@@ -230,3 +230,23 @@ describe("the whole pass", () => {
     expect(r.scored).toBe(1);
   });
 });
+
+describe("the screens' reads", () => {
+  it("return the workspace's rows to its team and nothing to outsiders", async () => {
+    const asMember = async <T,>(sql: string, params: unknown[]) => as(db, { userId: member }, async (tx) => (await tx.query<T>(sql, params)).rows);
+    const opps = await asMember<{ company_name: string; total: string }>("select * from public.opportunity_search($1, '{}', 'score', 50, 0)", [ws]);
+    expect(opps[0]).toMatchObject({ company_name: "Fixture Factory Ltd" });
+    expect(Number(opps[0]!.total)).toBe(opps.length);
+    const sigs = await asMember<{ category: string }>("select * from public.signal_search($1, '{\"category\":\"technology\"}', 'newest', 50, 0)", [ws]);
+    expect(sigs.length).toBeGreaterThan(0);
+    expect(sigs.every((s) => s.category === "technology")).toBe(true);
+    const intent = await asMember<{ name: string; open_opportunities: string }>("select * from public.intent_search($1, '{}', 'intent', 50, 0)", [ws]);
+    expect(intent.map((r) => r.name)).toContain("Fixture Factory Ltd");
+    const overview = (await asMember<{ o: { open_opportunities: number; weeks: unknown[]; top: unknown[] } }>("select public.intel_overview($1) as o", [ws]))[0]!.o;
+    expect(overview.top.length).toBeGreaterThan(0);
+    expect(overview.weeks.length).toBeGreaterThan(0);
+    const outsider = await createUser(db, "fixture-outsider-2@example.test");
+    const none = await as(db, { userId: outsider }, async (tx) => (await tx.query("select * from public.opportunity_search($1, '{\"status\":\"all\"}', 'score', 50, 0)", [ws])).rows);
+    expect(none).toEqual([]);
+  });
+});
