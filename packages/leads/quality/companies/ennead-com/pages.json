@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://ennead.com/",
+    "finalUrl": "https://ennead.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://ennead.com/news/",
+    "finalUrl": "https://ennead.com/news/",
+    "file": "02-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

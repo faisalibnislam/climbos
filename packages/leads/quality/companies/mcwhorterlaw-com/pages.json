@@ -1,0 +1,30 @@
+[
+  {
+    "url": "https://www.mcwhorterlaw.com",
+    "finalUrl": "https://www.mcwhorterlaw.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.mcwhorterlaw.com/about",
+    "finalUrl": "https://www.mcwhorterlaw.com/wp-login.php?redirect_to=https%3A%2F%2Fwww.mcwhorterlaw.com%2Fwp-admin%2F&reauth=1",
+    "file": "02-page.html.gz",
+    "kind": "page",
+    "rendered": true
+  },
+  {
+    "url": "https://www.mcwhorterlaw.com/team",
+    "finalUrl": "https://www.mcwhorterlaw.com/your-team/",
+    "file": "03-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://www.mcwhorterlaw.com/your-team/",
+    "finalUrl": "https://www.mcwhorterlaw.com/your-team/",
+    "file": "04-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  }
+]

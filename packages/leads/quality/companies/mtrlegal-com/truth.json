@@ -1,0 +1,292 @@
+{
+  "name": "MTR Legal Rechtsanwälte",
+  "domain": "mtrlegal.com",
+  "country": "DE",
+  "size": "51-200",
+  "builder": "WordPress + Elementor",
+  "industry": "Law Practice",
+  "industryAlso": [
+    "Legal Services",
+    "Accounting"
+  ],
+  "people": [
+    {
+      "name": "Michael Rainer",
+      "title": "Rechtsanwalt, Founder & CEO",
+      "seniority": "founder",
+      "department": "legal"
+    },
+    {
+      "name": "Marc Klaas",
+      "title": "Rechtsanwalt, Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Michael Below",
+      "title": "Rechtsanwalt, LL.M., Salary Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Alexander Gottstein",
+      "title": "Rechtsanwalt, LL.B., Salary Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Lion Bischoff",
+      "title": "Rechtsanwalt, Managing Counsel",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Nicole Holzmann",
+      "title": "Rechtsanwältin, Associate",
+      "seniority": "entry",
+      "department": "legal"
+    },
+    {
+      "name": "Johann Ucar",
+      "title": "Rechtsanwalt, Senior Associate",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Anna Jule Arnhold",
+      "title": "Rechtsanwalt, Berater",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Carolin Steinke",
+      "title": "Rechtsanwältin, LL.M., Managing Counsel",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Florian Dalmus",
+      "title": "Rechtsanwalt, Associate",
+      "seniority": "entry",
+      "department": "legal"
+    },
+    {
+      "name": "Lukas Busch",
+      "title": "Rechtsanwalt LLM, Senior Associate",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Yesim Satar-Koznan",
+      "title": "",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Seda Bakir",
+      "title": "",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Deniz Tinmaz",
+      "title": "Rechtsanwalt LL.M., Associate",
+      "seniority": "entry",
+      "department": "legal"
+    },
+    {
+      "name": "George Nicholas",
+      "title": "",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Hanna Modrey",
+      "title": "Rechtsanwältin LL.M., Senior Associate",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Julian Genz",
+      "title": "",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Pia Kostinek",
+      "title": "",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Charlotte Hähnchen",
+      "title": "",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Henrik Arne Döll",
+      "title": "",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Yannik Schmidt",
+      "title": "",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Tom Erner",
+      "title": "",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Julian Aßmann",
+      "title": "",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Milan Dinić",
+      "title": "",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Franz Mahlke",
+      "title": "Rechtsanwalt LL.B., Associate",
+      "seniority": "entry",
+      "department": "legal"
+    },
+    {
+      "name": "Ingrid Kutzner Arteaga",
+      "title": "",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Elisabeth Ramml",
+      "title": "Rechtsanwältin, Senior Associate",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Georgi Galdunts",
+      "title": "",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Anna Mallwitz",
+      "title": "",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Carmen Sklorz",
+      "title": "",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Katharina Rubert",
+      "title": "",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Christina Kaliva",
+      "title": "",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Lisa-Renée Tuszik",
+      "title": "Wissenschaftliche Mitarbeiterin",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Juliana Gomes",
+      "title": "Office Management",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Ilena Han",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Diana Pipitone",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Laura Balkau",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Aila Rüschstroer",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Albinesa Shabani",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Zekiye Bozkurt",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Linda Elfie Wolf",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Yildiz Ezgi Özduru",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Laura Wilke",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Tobias Hüllenkrämer",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Hannah Költgen",
+      "title": "Buchhaltung",
+      "seniority": "staff",
+      "department": "finance"
+    },
+    {
+      "name": "Andrea Rosenow",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    }
+  ],
+  "signals": [],
+  "notes": "Elementor law firm site: the Kanzlei page shows lawyers in a slider with name then title then email; more than half show no title. Non-lawyer staff appear as headings further down."
+}

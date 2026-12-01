@@ -1,0 +1,34 @@
+{
+  "name": "Pitch",
+  "domain": "pitch.com",
+  "country": "DE",
+  "size": "11-50",
+  "builder": "Framer",
+  "industry": "Software Development",
+  "industryAlso": [
+    "Design Services"
+  ],
+  "people": [
+    {
+      "name": "Adam Renklint",
+      "title": "CEO & Co-Founder",
+      "seniority": "founder",
+      "department": "executive"
+    }
+  ],
+  "signals": [
+    {
+      "text": "Pitch launches AI presentation agent that does more than build slides",
+      "kind": "launch"
+    },
+    {
+      "text": "Pitch, a presentation startup from Wunderlist’s founders, raises $30M more to take on PowerPoint",
+      "kind": "funding"
+    },
+    {
+      "text": "Could this be the best presentation building tool ever?",
+      "kind": "other"
+    }
+  ],
+  "notes": "Framer site. Only one person is named, as the credit under a pull-quote on the about page. Press page lists third-party clippings."
+}

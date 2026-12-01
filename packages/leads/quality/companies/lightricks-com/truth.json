@@ -1,0 +1,20 @@
+{
+  "name": "Lightricks", "domain": "lightricks.com", "country": "IL", "size": "201-1000",
+  "builder": "Webflow",
+  "industry": "Software Development",
+  "industryAlso": ["Artificial Intelligence", "Technology, Information and Internet", "Computer Games"],
+  "people": [
+    { "name": "Zeev Farbman", "title": "Co-founder & CEO", "seniority": "founder", "department": "executive" },
+    { "name": "Nir Pochter", "title": "Co-Founder & CMO", "seniority": "founder", "department": "marketing" },
+    { "name": "Yaron Inger", "title": "Co-Founder & CTO", "seniority": "founder", "department": "engineering" },
+    { "name": "Daniel Berkovitz", "title": "CPO", "seniority": "c_suite", "department": "product" },
+    { "name": "Shani Mandel Laufer", "title": "Chief Business Officer", "seniority": "c_suite", "department": "sales" },
+    { "name": "Noa Rosenberg Segalovitz", "title": "CHRO & CLO", "seniority": "c_suite", "department": "human_resources" }
+  ],
+  "signals": [
+    { "text": "Lightricks LTXV Breaks 60‑Second Length Barrier for AI Video Generation", "kind": "launch" },
+    { "text": "Lightricks Launches 13B Parameters LTX Video Model, Breakthrough Rendering Approach Generates High-quality, Efficient AI", "kind": "launch" },
+    { "text": "Lightricks Integrates Black Forest Labs’ FLUX into LTX Studio", "kind": "partnership" }
+  ],
+  "notes": "Webflow about page: each founder/manager is an h2 name followed by an h2 title and bio paragraphs; press releases sit on the same page. Zeev Farbman's title is written 'Co-founder & CEO'."
+}

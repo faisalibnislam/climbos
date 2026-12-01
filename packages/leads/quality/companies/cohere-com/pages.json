@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://cohere.com/",
+    "finalUrl": "https://cohere.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://cohere.com/about",
+    "finalUrl": "https://cohere.com/about",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://cohere.com/blog",
+    "finalUrl": "https://cohere.com/blog",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

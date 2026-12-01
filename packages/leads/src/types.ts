@@ -46,7 +46,20 @@ export type WebsiteFacts = {
   /** Numbers it publishes; after the phone check (phones.ts) `number` is E.164 with a display form and type, and invalid numbers are gone. */
   phones: { number: string; foundOn: string; display?: string; type?: "mobile" | "fixed_line" | "fixed_line_or_mobile" | "toll_free" | "voip" | "shared_cost" | "premium_rate" | "other" | null; country?: string | null }[];
   socials: { network: SocialNetwork; url: string }[];
-  people: { name: string; role: string | null; foundOn: string; email: string | null; linkedin: string | null }[];
+  people: {
+    name: string;
+    role: string | null;
+    foundOn: string;
+    email: string | null;
+    linkedin: string | null;
+    /** Found by a local model (stage 2b) rather than the page rules, with its confidence. */
+    source?: "gliner" | "qwen";
+    confidence?: number;
+    /** Set by the local title model when the rules couldn't place the title: the contact level (names.ts), the department (clean/titles.ts) and how near the labelled title was. */
+    seniority?: string | null;
+    department?: string | null;
+    titleConfidence?: number;
+  }[];
   tech: Tech[];
   contactPage: string | null;
   address: string | null;
@@ -68,6 +81,10 @@ export type WebsiteFacts = {
   jobPostings?: { url: string; jobs: { title: string; department: string | null; location: string | null; text?: string | null }[] };
   /** Pages read through a browser because scripts build them. */
   rendered?: number;
+  /** The home, team and about pages' HTML, kept only for the local models while enriching (keepPages); never stored. */
+  pages?: { url: string; html: string }[];
+  /** What the local models added (stage 2b): top industries by meaning and a one-line summary, with their sources. */
+  model?: { industries?: { name: string; score: number }[]; summary?: string | null; summarySource?: string };
   /** The live home page couldn't be read: it didn't answer ("down") or turned the reader away ("blocked"). Not set for robots.txt refusals. */
   unreachable?: "down" | "blocked";
   /** Read from Common Crawl's copy instead of the live site (commoncrawl.ts). */

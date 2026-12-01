@@ -1,0 +1,37 @@
+{
+  "name": "Hälsa Dental",
+  "domain": "halsadental.com",
+  "country": "US",
+  "size": "1-10",
+  "builder": "Squarespace",
+  "industry": "Dentists",
+  "industryAlso": [],
+  "people": [
+    {
+      "name": "Lauren Peterson",
+      "title": "",
+      "seniority": "staff",
+      "department": "medical"
+    },
+    {
+      "name": "Carrie Dougherty",
+      "title": "",
+      "seniority": "staff",
+      "department": "medical"
+    },
+    {
+      "name": "Jenn",
+      "title": "Operations Manager",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Kim",
+      "title": "Dental Hygienist",
+      "seniority": "staff",
+      "department": "medical"
+    }
+  ],
+  "signals": [],
+  "notes": "Wheat Ridge, CO practice. Team page mixes formats: doctors as headings with bio and no title, staff as Name, Title lines in plain text. Doctors have no title shown so title is empty."
+}

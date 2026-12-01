@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://hightouch.com/",
+    "finalUrl": "https://hightouch.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://hightouch.com/about",
+    "finalUrl": "https://hightouch.com/about",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://hightouch.com/press",
+    "finalUrl": "https://hightouch.com/press",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

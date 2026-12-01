@@ -1,0 +1,15 @@
+{
+ "name": "Benchmark",
+ "domain": "benchmark.com",
+ "country": "US",
+ "size": "11-50",
+ "builder": "custom (static page)",
+ "industry": "Venture Capital and Private Equity Principals",
+ "industryAlso": [
+  "Investment Management",
+  "Financial Services"
+ ],
+ "people": [],
+ "signals": [],
+ "notes": "One-page site: logo, two office addresses and a social link. No people, no news. Tests that nothing is invented."
+}

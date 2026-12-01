@@ -1,0 +1,287 @@
+{
+  "name": "Randall & Payne",
+  "domain": "randall-payne.co.uk",
+  "country": "GB",
+  "size": "51-200",
+  "builder": "WordPress + WPBakery",
+  "industry": "Accounting",
+  "industryAlso": [
+    "Financial Services",
+    "Business Consulting and Services"
+  ],
+  "people": [
+    {
+      "name": "Adam Smith",
+      "title": "Assistant Tax Manager",
+      "seniority": "manager",
+      "department": "finance"
+    },
+    {
+      "name": "Adrian Stokes",
+      "title": "Practice Accountant",
+      "seniority": "staff",
+      "department": "finance"
+    },
+    {
+      "name": "Alex Rolfe",
+      "title": "Technical Support Accountant",
+      "seniority": "staff",
+      "department": "finance"
+    },
+    {
+      "name": "Alfie Summers",
+      "title": "Audit & Assurance",
+      "seniority": "staff",
+      "department": "finance"
+    },
+    {
+      "name": "Alice Prout",
+      "title": "Client Manager",
+      "seniority": "manager",
+      "department": "customer_success"
+    },
+    {
+      "name": "Alison Hunt",
+      "title": "Accounts",
+      "seniority": "staff",
+      "department": "finance"
+    },
+    {
+      "name": "Amelia Neate",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Andy Sweet",
+      "title": "Senior Client Manager",
+      "seniority": "senior",
+      "department": "customer_success"
+    },
+    {
+      "name": "Ben Burch",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "finance"
+    },
+    {
+      "name": "Carol Pople",
+      "title": "Accounts Administrator",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Carrie-Anne Dailly",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Craig Gelsthorpe",
+      "title": "Administration Officer",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Dave Walker",
+      "title": "Tax",
+      "seniority": "staff",
+      "department": "finance"
+    },
+    {
+      "name": "Ethan Powell",
+      "title": "Private Client Tax",
+      "seniority": "staff",
+      "department": "finance"
+    },
+    {
+      "name": "Fiona Hughes",
+      "title": "Marketing Manager",
+      "seniority": "manager",
+      "department": "marketing"
+    },
+    {
+      "name": "Hal Jamieson",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Hari Pillai",
+      "title": "Corporate Finance Manager",
+      "seniority": "manager",
+      "department": "finance"
+    },
+    {
+      "name": "Jack Galfin",
+      "title": "Payroll",
+      "seniority": "staff",
+      "department": "finance"
+    },
+    {
+      "name": "James Cook",
+      "title": "Corporate Finance",
+      "seniority": "staff",
+      "department": "finance"
+    },
+    {
+      "name": "James Cook",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "James Geary",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Jo Kline",
+      "title": "Client Experience Officer",
+      "seniority": "staff",
+      "department": "customer_success"
+    },
+    {
+      "name": "Joe Lock",
+      "title": "Assistant Corporate Tax Manager",
+      "seniority": "manager",
+      "department": "finance"
+    },
+    {
+      "name": "Jorja Stallard",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Justin Whithorn",
+      "title": "Facilities Manager",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Kaye Chappell",
+      "title": "Receptionist",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Kieran Bradley",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Laura Jenkinson",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Laura Whithorn",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Lydia Clifford",
+      "title": "HR Administrator",
+      "seniority": "entry",
+      "department": "human_resources"
+    },
+    {
+      "name": "Maryann Hunter",
+      "title": "Payroll Manager",
+      "seniority": "manager",
+      "department": "finance"
+    },
+    {
+      "name": "Natalie Bottcher",
+      "title": "Accountant",
+      "seniority": "staff",
+      "department": "finance"
+    },
+    {
+      "name": "Nicholas Gratton",
+      "title": "Client Director",
+      "seniority": "director",
+      "department": "customer_success"
+    },
+    {
+      "name": "Nikki Cairns",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Rachel Roberts",
+      "title": "Tax Manager",
+      "seniority": "manager",
+      "department": "finance"
+    },
+    {
+      "name": "Richard Szarszewski",
+      "title": "IT & Systems Director",
+      "seniority": "director",
+      "department": "information_technology"
+    },
+    {
+      "name": "Rob Case",
+      "title": "Managing Partner",
+      "seniority": "partner",
+      "department": "executive"
+    },
+    {
+      "name": "Rosie Harper",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Ryan Moore",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Shaun Pegler",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Tim Watkins",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Tom Bayliss",
+      "title": "Audit Manager",
+      "seniority": "manager",
+      "department": "finance"
+    },
+    {
+      "name": "Will Abbott",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    }
+  ],
+  "signals": [
+    {
+      "text": "B Corp Impact Report Out Now",
+      "kind": "other"
+    },
+    {
+      "text": "In Focus Magazine Issue 32 Out Now",
+      "kind": "other"
+    },
+    {
+      "text": "Why outsourcing your Finance Director could transform your business",
+      "kind": "other"
+    }
+  ],
+  "notes": "Gloucestershire accountancy. People page is a card grid with a LOAD MORE button; each card has name, optional credentials line, optional title. Two cards named James Cook. Partner Ollie Newbold appears only in an in-memory notice and is excluded."
+}

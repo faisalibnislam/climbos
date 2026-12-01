@@ -1,0 +1,93 @@
+{
+ "name": "Forerunner Ventures",
+ "domain": "forerunnerventures.com",
+ "country": "US",
+ "size": "11-50",
+ "builder": "custom (Sanity CMS)",
+ "industry": "Venture Capital and Private Equity Principals",
+ "industryAlso": [
+  "Investment Management"
+ ],
+ "people": [
+  {
+   "name": "Kirsten Green",
+   "title": "Founder, Managing Partner",
+   "seniority": "founder",
+   "department": "executive"
+  },
+  {
+   "name": "Eurie Kim",
+   "title": "Managing Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Nicole Johnson",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Jason Bornstein",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Fawzi Itani",
+   "title": "Investor",
+   "seniority": "staff",
+   "department": "finance"
+  },
+  {
+   "name": "Sam O’Donnell",
+   "title": "Investor",
+   "seniority": "staff",
+   "department": "finance"
+  },
+  {
+   "name": "Tess Krensky",
+   "title": "Investor",
+   "seniority": "staff",
+   "department": "finance"
+  },
+  {
+   "name": "Ibrahim Noon",
+   "title": "Investor",
+   "seniority": "staff",
+   "department": "finance"
+  },
+  {
+   "name": "Jennifer Mariska",
+   "title": "Partner, COO",
+   "seniority": "partner",
+   "department": "operations"
+  },
+  {
+   "name": "Tandis Moeini",
+   "title": "VP, Finance",
+   "seniority": "vp",
+   "department": "finance"
+  },
+  {
+   "name": "Anthony Perez",
+   "title": "VP, Finance",
+   "seniority": "vp",
+   "department": "finance"
+  },
+  {
+   "name": "Alicia Prodromou",
+   "title": "Executive Assistant",
+   "seniority": "entry",
+   "department": "operations"
+  },
+  {
+   "name": "Eva McDonald",
+   "title": "Office Host & Operations Ambassador",
+   "seniority": "entry",
+   "department": "operations"
+  }
+ ],
+ "signals": [],
+ "notes": "Team cards sit in the About us block of the home page (the /team URL serves the same page); each card is name then title then social icons."
+}

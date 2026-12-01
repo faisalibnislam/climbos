@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://www.lightricks.com/",
+    "finalUrl": "https://www.lightricks.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.lightricks.com/about",
+    "finalUrl": "https://www.lightricks.com/about",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  }
+]

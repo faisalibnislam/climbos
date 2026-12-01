@@ -1,0 +1,36 @@
+{
+  "name": "Springload", "domain": "springload.co.nz", "country": "NZ", "size": "11-50",
+  "builder": "custom",
+  "industry": "Design Services",
+  "industryAlso": ["Software Development", "Marketing Services"],
+  "people": [
+    {"name":"Bron Thomson","title":"Founder, CEO","seniority":"founder","department":"executive"},
+    {"name":"Jodi Willocks","title":"Chief Client Officer","seniority":"c_suite","department":"customer_success"},
+    {"name":"Mike Enoka","title":"Chief Strategy Officer","seniority":"c_suite","department":"executive"},
+    {"name":"Shane Smith","title":"Chief Technology Officer","seniority":"c_suite","department":"engineering"},
+    {"name":"Carl Steward","title":"Company Director","seniority":"c_suite","department":"executive"},
+    {"name":"Katie Stringer","title":"Senior Front-end Engineer","seniority":"senior","department":"engineering"},
+    {"name":"Liam Johnston","title":"Principal Front-end Engineer","seniority":"senior","department":"engineering"},
+    {"name":"Karl Madsen","title":"Design Lead","seniority":"senior","department":"design"},
+    {"name":"Dennis McGregor","title":"Principal Back-end Engineer","seniority":"senior","department":"engineering"},
+    {"name":"Alyse Leitão","title":"Senior Client Delivery Manager","seniority":"senior","department":"operations"},
+    {"name":"Awatea Randall","title":"Kaihoahoa","seniority":"staff","department":"other"},
+    {"name":"Aira Ani","title":"Project Coordinator","seniority":"entry","department":"operations"},
+    {"name":"Katene Cotton","title":"Back-end Developer","seniority":"staff","department":"engineering"},
+    {"name":"Sam Muirhead","title":"","seniority":"staff","department":"other"},
+    {"name":"Maree Hoare","title":"Client Lead","seniority":"senior","department":"customer_success"},
+    {"name":"Jimmy Sutcliffe","title":"Studio Operations Manager","seniority":"manager","department":"operations"},
+    {"name":"Joris Rotteveel","title":"Senior Front-end Engineer","seniority":"senior","department":"engineering"},
+    {"name":"Avalon Andrews","title":"Senior Delivery Manager","seniority":"senior","department":"operations"},
+    {"name":"Zenaida Beatson","title":"Experience Design Lead","seniority":"senior","department":"design"},
+    {"name":"Meadow Xen","title":"","seniority":"staff","department":"other"},
+    {"name":"Daniel Foster","title":"Senior Back-end Engineer","seniority":"senior","department":"engineering"},
+    {"name":"Alex Bell","title":"DevOps Engineer","seniority":"staff","department":"engineering"}
+
+  ],
+  "signals": [
+    { "text": "Taking our own advice on AI", "kind": "other" },
+    { "text": "The end of the website as a destination?", "kind": "other" }
+  ],
+  "notes": "People page is image cards with name then title in plain lines, no card markup; Sam Muirhead and Meadow Xen show no title, Joris Rotteveel's title appears only in the home page blog byline; Awatea Randall's title is Māori (Kaihoahoa)."
+}

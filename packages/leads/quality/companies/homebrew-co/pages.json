@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://www.homebrew.co/",
+    "finalUrl": "https://www.homebrew.co/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.homebrew.co/blog",
+    "finalUrl": "https://www.homebrew.co/blog",
+    "file": "02-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

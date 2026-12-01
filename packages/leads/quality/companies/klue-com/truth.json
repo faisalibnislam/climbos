@@ -1,0 +1,69 @@
+{
+  "name": "Klue",
+  "domain": "klue.com",
+  "country": "CA",
+  "size": "201-1000",
+  "builder": "WordPress",
+  "industry": "Software Development",
+  "industryAlso": [
+    "Market Research"
+  ],
+  "people": [
+    {
+      "name": "Jason Smith",
+      "title": "CEO / Co-founder",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Sarathy Naicker",
+      "title": "CTO / Co-founder",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Adam Houghton",
+      "title": "Customer Success",
+      "seniority": "head",
+      "department": "customer_success"
+    },
+    {
+      "name": "Arvin Gopchandran",
+      "title": "Engineering",
+      "seniority": "head",
+      "department": "engineering"
+    },
+    {
+      "name": "Alexis MacDonald",
+      "title": "People",
+      "seniority": "head",
+      "department": "human_resources"
+    },
+    {
+      "name": "Katie Berg",
+      "title": "Marketing & Sales",
+      "seniority": "head",
+      "department": "marketing"
+    },
+    {
+      "name": "Ed Woolley",
+      "title": "EMEA",
+      "seniority": "head",
+      "department": "sales"
+    },
+    {
+      "name": "Sharad Goel",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Preetpal Bhamra",
+      "title": "Legal",
+      "seniority": "head",
+      "department": "legal"
+    }
+  ],
+  "signals": [],
+  "notes": "WordPress site. Leadership cards show a function name instead of a job title (Engineering, People, EMEA), and one card has none. The founders also appear in a separate Our Founders paragraph. The blog page was not kept."
+}

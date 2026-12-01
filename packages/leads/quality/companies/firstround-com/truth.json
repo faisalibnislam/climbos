@@ -1,0 +1,329 @@
+{
+ "name": "First Round Capital",
+ "domain": "firstround.com",
+ "country": "US",
+ "size": "51-200",
+ "builder": "Next.js",
+ "industry": "Venture Capital and Private Equity Principals",
+ "industryAlso": [
+  "Investment Management",
+  "Financial Services"
+ ],
+ "people": [
+  {
+   "name": "Josh Kopelman",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Todd Jackson",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Liz Wessel",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Brett Berson",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Emery Rosansky",
+   "title": "VP, Founder Success & GTM",
+   "seniority": "vp",
+   "department": "customer_success"
+  },
+  {
+   "name": "Bill Trenchard",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Hayley Barna",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Jeff Donnon",
+   "title": "Chief Financial Officer",
+   "seniority": "c_suite",
+   "department": "finance"
+  },
+  {
+   "name": "James Wu",
+   "title": "Investor",
+   "seniority": "staff",
+   "department": "finance"
+  },
+  {
+   "name": "Maggie Basta",
+   "title": "Investor",
+   "seniority": "staff",
+   "department": "finance"
+  },
+  {
+   "name": "Simon Zhou",
+   "title": "Investor",
+   "seniority": "staff",
+   "department": "finance"
+  },
+  {
+   "name": "Sid Rajgarhia",
+   "title": "Insights and Operations",
+   "seniority": "staff",
+   "department": "operations"
+  },
+  {
+   "name": "Nyle Sykes",
+   "title": "Investor",
+   "seniority": "staff",
+   "department": "finance"
+  },
+  {
+   "name": "Amy Fu",
+   "title": "Vice President",
+   "seniority": "vp",
+   "department": "other"
+  },
+  {
+   "name": "Richard Alfonsi",
+   "title": "Board Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Erica Knowlton Bennett",
+   "title": "Chief of Staff",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Justin Samoy",
+   "title": "Executive Assistant & Office Manager",
+   "seniority": "entry",
+   "department": "operations"
+  },
+  {
+   "name": "Nick Rubin",
+   "title": "Investor",
+   "seniority": "staff",
+   "department": "finance"
+  },
+  {
+   "name": "Tiffany Siu",
+   "title": "Head of Talent",
+   "seniority": "head",
+   "department": "human_resources"
+  },
+  {
+   "name": "Jason Devor",
+   "title": "Controller",
+   "seniority": "staff",
+   "department": "finance"
+  },
+  {
+   "name": "Dana Fetch",
+   "title": "Senior Operations Specialist",
+   "seniority": "senior",
+   "department": "operations"
+  },
+  {
+   "name": "Jessi Craige Shikman",
+   "title": "Editorial",
+   "seniority": "staff",
+   "department": "marketing"
+  },
+  {
+   "name": "Joe Carlucci",
+   "title": "Operations Specialist",
+   "seniority": "staff",
+   "department": "operations"
+  },
+  {
+   "name": "Bonnie Porter",
+   "title": "Recruiter",
+   "seniority": "staff",
+   "department": "human_resources"
+  },
+  {
+   "name": "Ryan Donnon",
+   "title": "Director of IT",
+   "seniority": "director",
+   "department": "information_technology"
+  },
+  {
+   "name": "Nate Martins",
+   "title": "Head of Content",
+   "seniority": "head",
+   "department": "marketing"
+  },
+  {
+   "name": "Anne Loeslein",
+   "title": "Executive Assistant",
+   "seniority": "entry",
+   "department": "operations"
+  },
+  {
+   "name": "Chris Fralic",
+   "title": "Board Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Margarette Jung",
+   "title": "Head of Growth Marketing",
+   "seniority": "head",
+   "department": "marketing"
+  },
+  {
+   "name": "Sofia Mendez-Nuñez",
+   "title": "Events Manager",
+   "seniority": "manager",
+   "department": "marketing"
+  },
+  {
+   "name": "Anisha Gupta",
+   "title": "GTM Strategy and Ops",
+   "seniority": "staff",
+   "department": "operations"
+  },
+  {
+   "name": "Will Moldow",
+   "title": "Chief of Staff",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Khym Brees",
+   "title": "Executive Assistant",
+   "seniority": "entry",
+   "department": "operations"
+  },
+  {
+   "name": "Bruno Garcia Gonzalez",
+   "title": "Senior Software Engineer",
+   "seniority": "senior",
+   "department": "engineering"
+  },
+  {
+   "name": "Annie Duke",
+   "title": "Special Partner, Decision Science",
+   "seniority": "partner",
+   "department": "other"
+  },
+  {
+   "name": "Steven Aldrich",
+   "title": "Board Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Julianna Marchant",
+   "title": "Senior Writer",
+   "seniority": "senior",
+   "department": "marketing"
+  },
+  {
+   "name": "Maddi Conlin",
+   "title": "Chief of Staff",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Cole Helms",
+   "title": "Investment Insights and Operations Lead",
+   "seniority": "senior",
+   "department": "operations"
+  },
+  {
+   "name": "Arielle Jackson",
+   "title": "Head of Brand & Product Marketing",
+   "seniority": "head",
+   "department": "marketing"
+  },
+  {
+   "name": "Elijah Lewis",
+   "title": "Software Engineer",
+   "seniority": "staff",
+   "department": "engineering"
+  },
+  {
+   "name": "Caroline Min",
+   "title": "Event Coordinator",
+   "seniority": "entry",
+   "department": "marketing"
+  },
+  {
+   "name": "Locke Luhnow",
+   "title": "Associate Technical Recruiter",
+   "seniority": "entry",
+   "department": "human_resources"
+  },
+  {
+   "name": "Nate Springer",
+   "title": "Assistant Controller",
+   "seniority": "entry",
+   "department": "finance"
+  },
+  {
+   "name": "Roy Rosin",
+   "title": "Board Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Rob Hayes",
+   "title": "Board Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Lizzy Price",
+   "title": "Associate Technical Recruiter",
+   "seniority": "entry",
+   "department": "human_resources"
+  },
+  {
+   "name": "Chris Laughlin",
+   "title": "Pitch Assist Design Lead",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "An Vu",
+   "title": "Recruiter",
+   "seniority": "staff",
+   "department": "human_resources"
+  },
+  {
+   "name": "Whitney Zavilla",
+   "title": "Executive Assistant",
+   "seniority": "entry",
+   "department": "operations"
+  }
+ ],
+ "signals": [
+  {
+   "text": "To Better Angels: Announcing Applications for Angel Track's 15th Cohort",
+   "kind": "launch"
+  },
+  {
+   "text": "Meet First Round’s Newest Partner: Liz Wessel, a Founder, Experienced Angel & Former YC Visiting Partner",
+   "kind": "leadership"
+  },
+  {
+   "text": "Welcoming Annie Duke to First Round",
+   "kind": "leadership"
+  }
+ ],
+ "notes": "Team grid built by JavaScript: photo cards with name then title. The visible-text tool drops repeated lines (Partner, Investor, Board Partner appear many times), so titles were read from the full page text."
+}

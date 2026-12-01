@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://www.clickintelligence.com/",
+    "finalUrl": "https://www.clickintelligence.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.clickintelligence.com/about-us/",
+    "finalUrl": "https://www.clickintelligence.com/about-us/",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  }
+]

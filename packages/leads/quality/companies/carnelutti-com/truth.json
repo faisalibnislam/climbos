@@ -1,0 +1,291 @@
+{
+  "name": "CARNELUTTI Law Firm",
+  "domain": "carnelutti.com",
+  "country": "IT",
+  "size": "51-200",
+  "builder": "WordPress",
+  "industry": "Law Practice",
+  "industryAlso": [
+    "Legal Services"
+  ],
+  "people": [
+    {
+      "name": "Luca Arnaboldi",
+      "title": "Managing Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Margherita Barié",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Paolo Baruffi",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Gilberto Comi",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Salvatore Nolasco",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Carlo Pappalettera",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Davide Albonico",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Alessandro Asti",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Pierfrancesca Belcredi",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Paolo Fatrizio",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Mauro Festa",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Tiziana Fiorella",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Daniela Frusone",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Fabio Fusco",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Massimo Vittorio Greco",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Francesco Grilletta",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Filippo Grillo",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Maria Anna Invernizzi",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Mario Ippolito",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Dario Latella",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Claudio Lichino",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Federico Manfredi",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Massimo Marconi",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Elisabetta Mina",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Ottavia Orlandoni",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Giovanni Antonio Osnago Gadda",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Emanuele Papagni",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Christian Patelmo",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Camilla Pozza",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Ruggero Rubino Sammartano",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Stefano Ruzzier",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Leonardo Spina",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Lidia Veronica Torricella",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Andrea Visentin",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Valentina Zanelli",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Riccardo Zena",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Francesco Bestagno",
+      "title": "Of Counsel",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Cecilia Cagnoni Luoni",
+      "title": "Of Counsel",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Francesco Capparelli",
+      "title": "Of Counsel",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Nicola Cassinelli",
+      "title": "Of Counsel",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Francesco d'Urso",
+      "title": "Of Counsel",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Federico Modugno",
+      "title": "Of Counsel",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Ilaria Andreozzi",
+      "title": "Senior Associate",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Marica Del Gaudio",
+      "title": "Senior Associate",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Bianca Savini",
+      "title": "Senior Associate",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Cecilia Gozzoli",
+      "title": "Of Counsel",
+      "seniority": "senior",
+      "department": "legal"
+    }
+  ],
+  "signals": [],
+  "notes": "English-language team page for the Italy and London offices: each card is name, role, then practice areas separated by slashes. Alphabet index letters and filter text surround the cards."
+}

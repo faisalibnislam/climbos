@@ -1,0 +1,105 @@
+{
+  "name": "Mountford Pigott",
+  "domain": "mountfordpigott.com",
+  "country": "GB",
+  "size": "11-50",
+  "builder": "WordPress",
+  "industry": "Architecture and Planning",
+  "industryAlso": [
+    "Design Services"
+  ],
+  "people": [
+    {
+      "name": "David R. Scanlon",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "design"
+    },
+    {
+      "name": "Ian Robinson",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "design"
+    },
+    {
+      "name": "Anna Ryten",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "design"
+    },
+    {
+      "name": "Michael Whitwell",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "design"
+    },
+    {
+      "name": "Mat Mills",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "design"
+    },
+    {
+      "name": "Alison Lacey",
+      "title": "Senior Associate Director",
+      "seniority": "senior",
+      "department": "design"
+    },
+    {
+      "name": "Warren Kidson",
+      "title": "Associate Director",
+      "seniority": "director",
+      "department": "design"
+    },
+    {
+      "name": "Liza McGrath",
+      "title": "Finance Manager & Human Resources",
+      "seniority": "manager",
+      "department": "finance"
+    },
+    {
+      "name": "Darko Teslich",
+      "title": "Associate",
+      "seniority": "entry",
+      "department": "design"
+    },
+    {
+      "name": "Chad Sampson",
+      "title": "Manager",
+      "seniority": "manager",
+      "department": "design"
+    },
+    {
+      "name": "David Turner",
+      "title": "Manager",
+      "seniority": "manager",
+      "department": "design"
+    },
+    {
+      "name": "Grant de Sousa",
+      "title": "BIM Manager",
+      "seniority": "manager",
+      "department": "design"
+    },
+    {
+      "name": "Greg Baranski-Furdal",
+      "title": "Manager",
+      "seniority": "manager",
+      "department": "design"
+    },
+    {
+      "name": "Janine Herholdt",
+      "title": "Manager",
+      "seniority": "manager",
+      "department": "design"
+    },
+    {
+      "name": "Walterio Mesa Siverio",
+      "title": "Manager",
+      "seniority": "manager",
+      "department": "design"
+    }
+  ],
+  "signals": [],
+  "notes": "Architects in south-west London. Team page groups names under Partners and Managers headings; many people have no individual title. Names carry professional post-nominals."
+}

@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://www.cabify.com/",
+    "finalUrl": "https://cabify.com/es",
+    "file": "01-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  },
+  {
+    "url": "https://www.cabify.com/es/sobre-nosotros",
+    "finalUrl": "https://cabify.com/es/sobre-nosotros",
+    "file": "02-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  }
+]

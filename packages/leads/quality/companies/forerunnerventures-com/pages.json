@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://www.forerunnerventures.com/",
+    "finalUrl": "https://www.forerunnerventures.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.forerunnerventures.com/team",
+    "finalUrl": "https://www.forerunnerventures.com/",
+    "file": "02-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  }
+]

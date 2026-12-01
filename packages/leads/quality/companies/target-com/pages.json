@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://corporate.target.com/",
+    "finalUrl": "https://corporate.target.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://corporate.target.com/about/leadership",
+    "finalUrl": "https://corporate.target.com/about/leadership-team",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://corporate.target.com/press",
+    "finalUrl": "https://corporate.target.com/press",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

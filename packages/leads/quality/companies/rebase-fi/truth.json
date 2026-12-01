@@ -1,0 +1,88 @@
+{
+  "name": "Rebase",
+  "domain": "rebase.fi",
+  "country": "FI",
+  "size": "51-200",
+  "builder": "Gatsby",
+  "industry": "IT Services and IT Consulting",
+  "industryAlso": [
+    "Software Development",
+    "Business Consulting and Services"
+  ],
+  "people": [
+    {
+      "name": "Juhana Huotarinen",
+      "title": "CEO, Co-founder",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Kustaa Huhtala",
+      "title": "COO, Co-founder",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Jukka Ainali",
+      "title": "Senior Consultant",
+      "seniority": "senior",
+      "department": "other"
+    },
+    {
+      "name": "Pasi Alastalo",
+      "title": "Senior Software Developer",
+      "seniority": "senior",
+      "department": "engineering"
+    },
+    {
+      "name": "Mikko Andersson",
+      "title": "Senior Software Engineer",
+      "seniority": "senior",
+      "department": "engineering"
+    },
+    {
+      "name": "Henri Asikainen",
+      "title": "Power Platform & Dynamics 365 CE Solutions Architect",
+      "seniority": "staff",
+      "department": "engineering"
+    },
+    {
+      "name": "Aleksandr Baklanov",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Miika von Bell",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Joanna Bräysy",
+      "title": "Senior Data Engineer",
+      "seniority": "senior",
+      "department": "engineering"
+    },
+    {
+      "name": "Miikka Eloranta",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Johannes Feig",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Anne Filimon",
+      "title": "Treasury and Finance Consultant",
+      "seniority": "staff",
+      "department": "finance"
+    }
+  ],
+  "signals": [],
+  "notes": "Gatsby site: the people grid is rendered by JavaScript and shows only 12 people before a See more button; the rest of the team is not on the saved page. Many customer testimonials on the home page are excluded."
+}

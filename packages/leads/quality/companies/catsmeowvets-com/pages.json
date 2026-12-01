@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.catsmeowvets.com",
+    "finalUrl": "https://www.catsmeowvets.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.catsmeowvets.com/about-us/meet-the-team",
+    "finalUrl": "https://www.catsmeowvets.com/about-us/meet-the-team",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://www.catsmeowvets.com/client-tools/cat-care-news",
+    "finalUrl": "https://www.catsmeowvets.com/client-tools/cat-care-news",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

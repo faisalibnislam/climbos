@@ -1,0 +1,51 @@
+{
+  "name": "Fintual",
+  "domain": "fintual.cl",
+  "country": "CL",
+  "size": "51-200",
+  "builder": "Framer",
+  "industry": "Investment Management",
+  "industryAlso": [
+    "Financial Services"
+  ],
+  "people": [
+    {
+      "name": "Priscila Robledo",
+      "title": "Chief Economist",
+      "seniority": "c_suite",
+      "department": "finance"
+    },
+    {
+      "name": "Omar Larré",
+      "title": "Co-founder & CIO",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Fernando Suárez",
+      "title": "Gerente General Fintual AGF & Country Manager",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Claudio Valenzuela",
+      "title": "Software Engineer",
+      "seniority": "staff",
+      "department": "engineering"
+    },
+    {
+      "name": "Enrique Ortiz",
+      "title": "Quantitative Developer",
+      "seniority": "staff",
+      "department": "engineering"
+    },
+    {
+      "name": "Rolando Rogers",
+      "title": "Portfolio Manager",
+      "seniority": "manager",
+      "department": "finance"
+    }
+  ],
+  "signals": [],
+  "notes": "Framer site. The saved team page is the investments team only (six people), not the whole company. Gerente General title wraps over two lines."
+}

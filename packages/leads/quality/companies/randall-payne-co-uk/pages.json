@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.randall-payne.co.uk/",
+    "finalUrl": "https://www.randall-payne.co.uk/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.randall-payne.co.uk/people/",
+    "finalUrl": "https://www.randall-payne.co.uk/people/",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://www.randall-payne.co.uk/news/",
+    "finalUrl": "https://www.randall-payne.co.uk/news/",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

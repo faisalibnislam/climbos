@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://greengen.com/",
+    "finalUrl": "https://greengen.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://greengen.com/leadership/",
+    "finalUrl": "https://greengen.com/leadership/",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  }
+]

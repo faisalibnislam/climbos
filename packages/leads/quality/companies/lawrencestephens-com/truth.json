@@ -1,0 +1,75 @@
+{
+  "name": "Lawrence Stephens",
+  "domain": "lawrencestephens.com",
+  "country": "GB",
+  "size": "51-200",
+  "builder": "WordPress",
+  "industry": "Law Practice",
+  "industryAlso": [
+    "Legal Services"
+  ],
+  "people": [
+    {
+      "name": "Steven Bernstein",
+      "title": "Chief Executive Officer",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Goli-Michelle Banan",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Andrew Conway",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Lawrence Kelly",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Stephen Messias",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Gregory Palos",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Jeff Rubenstein",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Danny Schwarz",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Johnny Nichols",
+      "title": "Chief Operating Officer",
+      "seniority": "c_suite",
+      "department": "operations"
+    },
+    {
+      "name": "Steve McMullan",
+      "title": "Chief Financial Officer",
+      "seniority": "c_suite",
+      "department": "finance"
+    }
+  ],
+  "signals": [],
+  "notes": "London law firm. The only people named are inside prose paragraphs of the About page Leadership section (leadership group and Executive Committee), not in cards. The Executive Committee sentence names a Partner whose name is missing from the text. News page lists no articles."
+}

@@ -1,0 +1,387 @@
+{
+  "name": "Bodegas Emilio Moro",
+  "domain": "emiliomoro.com",
+  "country": "ES",
+  "size": "51-200",
+  "builder": "WordPress + Elementor",
+  "industry": "Wineries",
+  "industryAlso": [
+    "Food and Beverage Manufacturing"
+  ],
+  "people": [
+    {
+      "name": "ALICIA VEGUE",
+      "title": "COORDINACIÓN DE PRESIDENCIA",
+      "seniority": "manager",
+      "department": "executive"
+    },
+    {
+      "name": "FRANCISCO QUINTERO",
+      "title": "CHÓFER",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "ALBERTO MEDINA",
+      "title": "DIRECCIÓN COMERCIAL AMÉRICA",
+      "seniority": "director",
+      "department": "sales"
+    },
+    {
+      "name": "ANA CAREAGA",
+      "title": "RESPONSABLE COMERCIAL GGSS",
+      "seniority": "head",
+      "department": "sales"
+    },
+    {
+      "name": "ÁNGEL TOMILLO",
+      "title": "RESPONSABLE COMERCIAL NACIONAL",
+      "seniority": "head",
+      "department": "sales"
+    },
+    {
+      "name": "BELÉN SÁEZ",
+      "title": "RESPONSABLE ENOTURISMO",
+      "seniority": "head",
+      "department": "sales"
+    },
+    {
+      "name": "ELENA GARCÍA",
+      "title": "TÉCNICO ENOTURISMO",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "ENRIQUE RODRÍGUEZ",
+      "title": "RESPONSABLE COMERCIAL NACIONAL",
+      "seniority": "head",
+      "department": "sales"
+    },
+    {
+      "name": "FERNANDO FRECHILLA",
+      "title": "TÉCNICO DE ATENCIÓN AL CLIENTE",
+      "seniority": "staff",
+      "department": "customer_success"
+    },
+    {
+      "name": "GONZALO SANZ",
+      "title": "TÉCNICO ENOTURISMO",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "JAIME MIRANDA",
+      "title": "TÉCNICO ENOTURISMO",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "Mª JOSÉ DELGADO",
+      "title": "TÉCNICO DE ATENCIÓN AL CLIENTE",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "MARÍA QUINTANA",
+      "title": "BRAND AMBASSADOR NACIONAL",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "MARIO CALVO",
+      "title": "RESPONSABLE COMERCIAL GGSS",
+      "seniority": "head",
+      "department": "sales"
+    },
+    {
+      "name": "MARIO SÁNCHEZ",
+      "title": "RESPONSABLE COMERCIAL USA",
+      "seniority": "head",
+      "department": "sales"
+    },
+    {
+      "name": "NACHO ANDRÉS",
+      "title": "DIRECCIÓN DE DESARROLLO DE NEGOCIO",
+      "seniority": "director",
+      "department": "sales"
+    },
+    {
+      "name": "NURIA MORAL",
+      "title": "TÉCNICO DE ATENCIÓN AL CLIENTE",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "RAQUEL RIVERA",
+      "title": "TÉCNICO DE ENOTURISMO",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "REBECA COLINA",
+      "title": "RESPONSABLE COMERCIAL NACIONAL",
+      "seniority": "head",
+      "department": "sales"
+    },
+    {
+      "name": "TERESA AUMESQUET",
+      "title": "RESPONSABLE COMERCIAL EUROPA",
+      "seniority": "head",
+      "department": "sales"
+    },
+    {
+      "name": "VERÓNICA FIJO",
+      "title": "TÉCNICO DE ATENCIÓN AL CLIENTE",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "YOLANDA GÓMEZ",
+      "title": "CONTROLLER COMERCIAL",
+      "seniority": "manager",
+      "department": "finance"
+    },
+    {
+      "name": "RAQUEL HERNANDO",
+      "title": "TÉCNICO DE ENOTURISMO",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "MILAGROS ABAD",
+      "title": "TÉCNICO DE ENOTURISMO",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "HÉCTOR MEDINA",
+      "title": "DIRECCIÓN MARKETING",
+      "seniority": "director",
+      "department": "marketing"
+    },
+    {
+      "name": "LUIS FOMBELLIDA",
+      "title": "RESPONSABLE DE PRODUCTO Y ECOMMERCE",
+      "seniority": "head",
+      "department": "marketing"
+    },
+    {
+      "name": "MARIA MAYO",
+      "title": "TÉCNICO DISEÑO DE PRODUCTO",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "PALOMA GUTIÉRREZ",
+      "title": "RESPONSABLE DE MARCA Y COMUNICACIÓN",
+      "seniority": "head",
+      "department": "marketing"
+    },
+    {
+      "name": "ÁLVARO MAESTRO",
+      "title": "DIRECTOR TÉCNICO",
+      "seniority": "director",
+      "department": "operations"
+    },
+    {
+      "name": "BRINDIS MAURIZ",
+      "title": "AUXILIAR VITICULTURA BIERZO",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "DAVID CLAVERÍA",
+      "title": "DIRECCIÓN DE OPERACIONES",
+      "seniority": "director",
+      "department": "operations"
+    },
+    {
+      "name": "JAIME BOYA",
+      "title": "RESPONSABLE DE CADENA DE SUMINISTROS",
+      "seniority": "head",
+      "department": "operations"
+    },
+    {
+      "name": "JAVI GONZÁLEZ",
+      "title": "RESPONSABLE VITICULTURA BIERZO",
+      "seniority": "head",
+      "department": "operations"
+    },
+    {
+      "name": "JAVIER ALONSO",
+      "title": "AUXILIAR DE VITICULTURA BIERZO",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "JESÚS MARCOS",
+      "title": "RESPONSABLE DE COMPRAS",
+      "seniority": "head",
+      "department": "operations"
+    },
+    {
+      "name": "JONADAB NESTAR",
+      "title": "AUXILIAR DE LOGÍSTICA",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "JORGE CALLEJA",
+      "title": "RESPONSABLE DE OPERACIONES BIERZO",
+      "seniority": "head",
+      "department": "operations"
+    },
+    {
+      "name": "MIGUEL ANGEL GONZÁLEZ",
+      "title": "AUXILIAR PRODUCCIÓN BIERZO",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "MIGUEL ANGEL GUERRERO",
+      "title": "AUXILIAR VITICULTURA BIERZO",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "RODRIGO TEJEDOR",
+      "title": "RESPONSABLE DE INGENIERÍA Y MANTENIMIENTO",
+      "seniority": "head",
+      "department": "engineering"
+    },
+    {
+      "name": "SANDRA BECERRA",
+      "title": "TÉCNICO DE OPERACIONES BIERZO",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "SERGIO CALDERÓN",
+      "title": "TÉCNICO DE LOGÍSTICA",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "SERGIO GONZÁLEZ",
+      "title": "TÉCNICO DE LOGÍSTICA",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "TELMO FERRAPILHA",
+      "title": "AUXILIAR DE MANTENIMIENTO Y JARDINERÍA",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "ÁLVARO ALEJOS",
+      "title": "TÉCNICO DE MANTENIIENTO",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "LUIS RAFAEL LUGO",
+      "title": "AUXILIAR DE BODEGA",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "DANIEL CELA",
+      "title": "AUXILIAR DE PRODUCCIÓN",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "JAVIER ALBENDEA",
+      "title": "RESPONSABLE DE DIGITALIZACIÓN",
+      "seniority": "head",
+      "department": "information_technology"
+    },
+    {
+      "name": "DANIEL OJOSNEGROS",
+      "title": "TÉCNICO DE INFORMÁTICA - SOPORTE IT",
+      "seniority": "staff",
+      "department": "information_technology"
+    },
+    {
+      "name": "IMANOL LUBIANO",
+      "title": "TÉCNICO DE REDES Y SISTEMAS",
+      "seniority": "staff",
+      "department": "information_technology"
+    },
+    {
+      "name": "ALBA DE VALENTÍN",
+      "title": "RESPONSABLE LEGAL",
+      "seniority": "head",
+      "department": "legal"
+    },
+    {
+      "name": "VANESA MANRIQUE",
+      "title": "DIRECCIÓN RESPONSABILIDAD SOCIAL CORPORATIVA",
+      "seniority": "director",
+      "department": "operations"
+    },
+    {
+      "name": "BEATRIZ TORRES",
+      "title": "RESPONSABLE DE CALIDAD Y SEGURIDAD ALIMENTARIA",
+      "seniority": "head",
+      "department": "operations"
+    },
+    {
+      "name": "NATALIA COLOMA",
+      "title": "TÉCNICO DE CALIDAD Y MEDIO AMBIENTE",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "RUBI MORO",
+      "title": "TÉCNICO DE TESORERÍA",
+      "seniority": "staff",
+      "department": "finance"
+    },
+    {
+      "name": "ROBERTO SIMON",
+      "title": "RESP. DEPARTAMENTO FINANCIERO",
+      "seniority": "head",
+      "department": "finance"
+    },
+    {
+      "name": "MARÍA MARTÍN",
+      "title": "CONTROLER FINANCIERO",
+      "seniority": "manager",
+      "department": "finance"
+    },
+    {
+      "name": "ALBA VEGA",
+      "title": "TÉCNICO DE SUBVENCIONES",
+      "seniority": "staff",
+      "department": "finance"
+    },
+    {
+      "name": "NATALIA SILVA",
+      "title": "TÉCNICO Y ANALISTA CONTABLE",
+      "seniority": "staff",
+      "department": "finance"
+    },
+    {
+      "name": "LAURA LABAJO",
+      "title": "TÉCNICO RRHH",
+      "seniority": "staff",
+      "department": "human_resources"
+    },
+    {
+      "name": "JANA CASO",
+      "title": "RESP. DESARROLLO DE TALENTO",
+      "seniority": "head",
+      "department": "human_resources"
+    },
+    {
+      "name": "TANIA ESCOLAR",
+      "title": "RESPONSABLE PRL",
+      "seniority": "head",
+      "department": "human_resources"
+    }
+  ],
+  "signals": [],
+  "notes": "Staff page lists names in capitals, grouped by department with a count number; the title line follows each name. Titles in capitals as written. Cookie banner text precedes content."
+}

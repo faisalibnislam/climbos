@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://lawrencestephens.com/",
+    "finalUrl": "https://lawrencestephens.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://lawrencestephens.com/about/",
+    "finalUrl": "https://lawrencestephens.com/about/",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://lawrencestephens.com/news/",
+    "finalUrl": "https://lawrencestephens.com/news/",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

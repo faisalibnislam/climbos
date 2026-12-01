@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://crafted.co.uk/",
+    "finalUrl": "https://www.crafted.co.uk/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://crafted.co.uk/about",
+    "finalUrl": "https://www.crafted.co.uk/about",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  }
+]

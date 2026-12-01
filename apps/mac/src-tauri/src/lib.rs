@@ -8,7 +8,8 @@
 //! The engine can also ask the shell for things only the app can do, on the
 //! same lines (`{"event":"shell",…}`, answered with `shell.result`): read a
 //! JavaScript-built page in a hidden window (page_reader.rs) and find
-//! teammates on the local network (mdns.rs). Tauri's official plugins (HTTP,
+//! teammates on the local network (mdns.rs), and run the local AI models for
+//! enrichment (models/, stage 2b). Tauri's official plugins (HTTP,
 //! fs, opener, notification, single instance, autostart; the updater is added
 //! but off) are registered for the window's later use
 //! (docs/mac-architecture-plan.md stage 1).
@@ -27,6 +28,8 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, Url};
 
 mod background;
 mod mdns;
+/// Local AI models for enrichment (stage 2b); public for the models CLI (src/bin/climbos-models.rs).
+pub mod models;
 mod page_reader;
 mod updates;
 
@@ -348,6 +351,7 @@ fn handle_shell_request(app: AppHandle, (id, command, params): (String, String, 
             "mdns.stop_announce" => mdns::stop_announce(),
             "mdns.browse" => mdns::browse(&app, &params, shell_event),
             "mdns.stop_browse" => mdns::stop_browse(&params),
+            c if c.starts_with("models.") => models::handle(c, &params, &|event| shell_event(&app, event)),
             other => Err(format!("The app doesn't know {other:?}.")),
         };
         let params = match outcome {

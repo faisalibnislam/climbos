@@ -1,0 +1,134 @@
+{
+  "name": "The Cat's Meow Veterinary Hospital",
+  "domain": "catsmeowvets.com",
+  "country": "US",
+  "size": "11-50",
+  "builder": "Webflow",
+  "industry": "Veterinary Services",
+  "industryAlso": [],
+  "people": [
+    {
+      "name": "Susan",
+      "title": "Head",
+      "seniority": "owner",
+      "department": "executive"
+    },
+    {
+      "name": "Nathan",
+      "title": "Head, Practice Manager",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Sarah Irving",
+      "title": "",
+      "seniority": "staff",
+      "department": "medical"
+    },
+    {
+      "name": "Sandra Cassidy",
+      "title": "",
+      "seniority": "staff",
+      "department": "medical"
+    },
+    {
+      "name": "Virginia Munson",
+      "title": "",
+      "seniority": "staff",
+      "department": "medical"
+    },
+    {
+      "name": "Missy Donaldson",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Kris Nichols",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Emily Estrada",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Holli Yeary",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Jon Patton",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Marcos Ybarra",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Jacquelyn Starkey",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Kelsi Cox",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "McKaela Troyer",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Gabby House",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Chris Heim",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Diane Kelly",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Gillian Sena",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    }
+  ],
+  "signals": [
+    {
+      "text": "All About Kitten Vaccines",
+      "kind": "other"
+    },
+    {
+      "text": "10 Things Your Cat Wants You To Know",
+      "kind": "other"
+    },
+    {
+      "text": "GPS Tracking for your Cat",
+      "kind": "other"
+    }
+  ],
+  "notes": "Fort Worth, TX cat-only clinic. Team page is a grid of cards that open modals; only the two Heads have a title, everyone else has just a name and bio (title empty). Dr. Susan has no surname on the page."
+}

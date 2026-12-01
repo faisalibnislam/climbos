@@ -1,0 +1,37 @@
+{
+  "name": "Intermountain Realty Inc.",
+  "domain": "intermountainland.com",
+  "country": "US",
+  "size": "1-10",
+  "builder": "WordPress + Elementor",
+  "industry": "Real Estate",
+  "industryAlso": [],
+  "people": [
+    {
+      "name": "Greg Sackos",
+      "title": "Principal Broker",
+      "seniority": "senior",
+      "department": "sales"
+    },
+    {
+      "name": "James Dunlap",
+      "title": "Licensed Broker",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "Doug Dalton",
+      "title": "Licensed Broker",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "Julie Rasmussen",
+      "title": "Licensed Broker, Client Mgmt.",
+      "seniority": "staff",
+      "department": "sales"
+    }
+  ],
+  "signals": [],
+  "notes": "Baker City, OR ranch and land brokerage. Our Agents page has a long Meet Greg bio then four name and title headings; Doug Dalton's title repeats the one above and is dropped by the text extractor."
+}

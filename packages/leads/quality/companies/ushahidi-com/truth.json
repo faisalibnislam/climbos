@@ -1,0 +1,23 @@
+{
+  "name": "Ushahidi", "domain": "ushahidi.com", "country": "KE", "size": "11-50",
+  "builder": "Gatsby (React)",
+  "industry": "Non-profit Organizations",
+  "industryAlso": ["Software Development", "Technology, Information and Internet"],
+  "people": [
+    { "name": "Angela Oduor Lungati", "title": "Executive Director", "seniority": "c_suite", "department": "executive" },
+    { "name": "Daniel Odongo", "title": "Director of Engineering and Product", "seniority": "director", "department": "engineering" },
+    { "name": "Declan Ottaro", "title": "Director of Operations", "seniority": "director", "department": "operations" },
+    { "name": "Hosea Walucho", "title": "Finance and Operations Officer", "seniority": "staff", "department": "finance" },
+    { "name": "Jedidah Muthui", "title": "Communications Consultant", "seniority": "staff", "department": "marketing" },
+    { "name": "Joseph Kirai", "title": "Monitoring, Evaluation and Implementation Officer", "seniority": "staff", "department": "operations" },
+    { "name": "Maxwell Mwandigha", "title": "Junior Software Engineer", "seniority": "entry", "department": "engineering" },
+    { "name": "Shakira Ndagire Seruwagi", "title": "Junior Quality Assurance Engineer", "seniority": "entry", "department": "engineering" },
+    { "name": "Tim Ombasa", "title": "Senior Product Manager", "seniority": "senior", "department": "product" }
+  ],
+  "signals": [
+    { "text": "Discovery Sessions in Nigeria: Laying the Groundwork for Climate Equity", "kind": "partnership" },
+    { "text": "Turning Lived Experience into Climate Intelligence in Siaya", "kind": "other" },
+    { "text": "Stepping boldly into the future: Ushahidi as a data company", "kind": "other" }
+  ],
+  "notes": "Team page has Employees / Board / Advisory Board tabs but only the employee list is present in the saved page. Supporters named on the our-story page (donors) are not staff; blog post authors are not team entries."
+}

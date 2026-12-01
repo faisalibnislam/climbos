@@ -1,0 +1,28 @@
+{
+  "name": "Sogrape",
+  "domain": "sogrape.com",
+  "country": "PT",
+  "size": "1001-5000",
+  "builder": "Next.js",
+  "industry": "Wineries",
+  "industryAlso": [
+    "Food and Beverage Manufacturing",
+    "Wholesale Food and Beverage"
+  ],
+  "people": [],
+  "signals": [
+    {
+      "text": "Sogrape presents its 2025 Sustainability Report",
+      "kind": "other"
+    },
+    {
+      "text": "Innovation Day 2026: turning ideas into real impact at Sogrape",
+      "kind": "other"
+    },
+    {
+      "text": "What Can We Expect From The 2026 Vintage In Portugal?",
+      "kind": "other"
+    }
+  ],
+  "notes": "Large Portuguese wine group, English site. About page lists brands and countries only; no executives or staff named on the saved pages."
+}

@@ -1,0 +1,88 @@
+{
+  "name": "Kvalifik",
+  "domain": "kvalifik.dk",
+  "country": "DK",
+  "size": "11-50",
+  "builder": "Webflow",
+  "industry": "Design Services",
+  "industryAlso": [
+    "Marketing Services",
+    "Software Development"
+  ],
+  "people": [
+    {
+      "name": "Rebecca Busk",
+      "title": "CEO & Partner",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Jakob Faucon Gautier",
+      "title": "Client Growth Lead",
+      "seniority": "senior",
+      "department": "sales"
+    },
+    {
+      "name": "Magnus Friislund",
+      "title": "Digital Project Manager",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Patrick Aurbo",
+      "title": "Creative Solutions Architect",
+      "seniority": "senior",
+      "department": "design"
+    },
+    {
+      "name": "Riziki Nielsen",
+      "title": "Technical Design Lead",
+      "seniority": "senior",
+      "department": "design"
+    },
+    {
+      "name": "Elizabeth Tello D'Andrea",
+      "title": "Senior Digital Designer",
+      "seniority": "senior",
+      "department": "design"
+    },
+    {
+      "name": "Francesca Tiziani",
+      "title": "Digital Brand Designer",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Ida Elisabeth Jensen",
+      "title": "Digital Designer",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Anja Johansen",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Ana Carolina Rijo",
+      "title": "",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Klara Brinck Hecter",
+      "title": "Junior Digital Designer",
+      "seniority": "entry",
+      "department": "design"
+    },
+    {
+      "name": "Lærke Buch Nonved",
+      "title": "Digital Design Intern",
+      "seniority": "intern",
+      "department": "design"
+    }
+  ],
+  "signals": [],
+  "notes": "Copenhagen Webflow agency; about page lists people in a plain name/title/phone sequence under who to contact and rest of the team. Two designers show no title."
+}

@@ -1,0 +1,27 @@
+{
+  "name": "Gumroad",
+  "domain": "gumroad.com",
+  "country": "US",
+  "size": "11-50",
+  "builder": "custom (Ruby on Rails)",
+  "industry": "Software Development",
+  "industryAlso": [
+    "Online and Mail Order Retail"
+  ],
+  "people": [],
+  "signals": [
+    {
+      "text": "Buyers can now pay in their own currency",
+      "kind": "launch"
+    },
+    {
+      "text": "International sales are up 16% since buyers started paying in their own currency",
+      "kind": "other"
+    },
+    {
+      "text": "You can now sign in with a passkey",
+      "kind": "launch"
+    }
+  ],
+  "notes": "No team page; the about page shows creators who sell on the platform (customers, not staff). Blog posts have no named authors."
+}

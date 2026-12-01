@@ -1,0 +1,21 @@
+{
+  "name": "Andela", "domain": "andela.com", "country": "US", "size": "1001-5000",
+  "builder": "Webflow",
+  "industry": "Staffing and Recruiting",
+  "industryAlso": ["IT Services and IT Consulting", "Technology, Information and Internet", "Professional Training and Coaching"],
+  "people": [
+    { "name": "Carrol Chang", "title": "Chief Executive Officer", "seniority": "c_suite", "department": "executive" },
+    { "name": "Barun Singh", "title": "Chief Product & Technology Officer", "seniority": "c_suite", "department": "product" },
+    { "name": "Erin Lothson", "title": "General Counsel", "seniority": "director", "department": "legal" },
+    { "name": "Kennith Jackson", "title": "SVP of Solutions", "seniority": "vp", "department": "sales" },
+    { "name": "Connie Hsiung", "title": "SVP, Finance", "seniority": "vp", "department": "finance" },
+    { "name": "Jane Reagan", "title": "VP of Operations", "seniority": "vp", "department": "operations" },
+    { "name": "Lila Millsap", "title": "VP of People", "seniority": "vp", "department": "human_resources" }
+  ],
+  "signals": [
+    { "text": "Andela is named a Select Tier Services Partner in the Claude Partner Network", "kind": "partnership" },
+    { "text": "Andela, OpenAI and Miva Open University bring 200 engineers together to build AI-powered learning solutions", "kind": "partnership" },
+    { "text": "Andela research finds only 42% of organizations clearly define AI fluency by role", "kind": "other" }
+  ],
+  "notes": "Webflow about page: leadership cards (name, title, bio). The founders listed in the history timeline paragraph are not team entries. Founded in Lagos, headquartered in New York."
+}

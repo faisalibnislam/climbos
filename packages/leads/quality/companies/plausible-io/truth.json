@@ -1,0 +1,40 @@
+{
+  "name": "Plausible Analytics",
+  "domain": "plausible.io",
+  "country": "EE",
+  "size": "11-50",
+  "builder": "custom",
+  "industry": "Software Development",
+  "industryAlso": [
+    "Data Infrastructure and Analytics"
+  ],
+  "people": [
+    {
+      "name": "Uku Taht",
+      "title": "",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Marko Saric",
+      "title": "",
+      "seniority": "staff",
+      "department": "marketing"
+    }
+  ],
+  "signals": [
+    {
+      "text": "Is Google Analytics illegal?",
+      "kind": "other"
+    },
+    {
+      "text": "How to migrate from Google Analytics",
+      "kind": "other"
+    },
+    {
+      "text": "Plausible vs GA4: side-by-side comparison",
+      "kind": "other"
+    }
+  ],
+  "notes": "About page names only the founder and first hire inside the story text (no titles); the dedicated team page was not reachable. Blog listing is SEO guides, so signals are all other."
+}

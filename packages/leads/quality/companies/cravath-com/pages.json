@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.cravath.com/",
+    "finalUrl": "https://www.cravath.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.cravath.com/people/index.html",
+    "finalUrl": "https://www.cravath.com/people/index.html",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://www.cravath.com/news-insights/index.html",
+    "finalUrl": "https://www.cravath.com/news-insights/index.html",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

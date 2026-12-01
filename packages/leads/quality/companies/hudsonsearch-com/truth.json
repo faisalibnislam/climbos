@@ -1,0 +1,52 @@
+{
+ "name": "Hudson Search",
+ "domain": "hudsonsearch.com",
+ "country": "US",
+ "size": "11-50",
+ "builder": "Webflow",
+ "industry": "Legal Services",
+ "industryAlso": [
+  "Real Estate",
+  "Administrative and Support Services"
+ ],
+ "people": [
+  {
+   "name": "Herschel Lesin",
+   "title": "CEO",
+   "seniority": "founder",
+   "department": "executive"
+  },
+  {
+   "name": "Miriam Friedlander",
+   "title": "COO",
+   "seniority": "c_suite",
+   "department": "operations"
+  },
+  {
+   "name": "Victor Pajonas",
+   "title": "Senior Vice President",
+   "seniority": "vp",
+   "department": "operations"
+  },
+  {
+   "name": "Mark Holder",
+   "title": "Director of NJ Operations",
+   "seniority": "director",
+   "department": "operations"
+  },
+  {
+   "name": "Barri Pitman",
+   "title": "Regional Sales Representative",
+   "seniority": "staff",
+   "department": "sales"
+  },
+  {
+   "name": "Sruli Davidowitz",
+   "title": "Lead Product Owner",
+   "seniority": "senior",
+   "department": "product"
+  }
+ ],
+ "signals": [],
+ "notes": "Title-search company, not a recruiter. Webflow team block at the bottom of Who we are: name then title."
+}

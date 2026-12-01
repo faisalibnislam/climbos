@@ -66,7 +66,7 @@ Each stage ships as a normal update (patch or big update per the version rules) 
 - Remove `@duckdb/node-api` and the DuckDB child process.
 - **Done when:** all directory and data tests pass against the Rust module; at 50M, search is no slower than 1.0.00, an incremental rebuild after a small import takes seconds, and peak memory stays under about 2 GB.
 
-### 2b. Local AI models for enrichment (after stage 2)
+### 2b. Local AI models for enrichment (built 2026-12-01, branch `mac/stage2b-models`)
 
 Small models that run on the Mac (and later Windows) to fix where rules are weakest. Free per use, offline, and contact data never leaves the computer. The AI provider (Claude or OpenAI) stays for writing, planning and Ask climbOS.
 
@@ -98,6 +98,43 @@ Small models that run on the Mac (and later Windows) to fix where rules are weak
 **Resources:** model work runs in the background job queue, a few companies at a time. It pauses on battery below 20% and when the Mac is under memory pressure, and never blocks the interface.
 
 **Done when:** on the test set, people found per company and title accuracy rise against today's rules with no drop in precision; signals have fewer false alarms; look-alike search returns in under a second at 1M companies; and an 8 GB Mac stays responsive.
+
+**Progress (built 2026-12-01, branch `mac/stage2b-models`, not merged):**
+- ✅ **Runtime in Rust** (`src-tauri/src/models/`): ONNX Runtime through `ort` 2.0.0-rc.15, linked statically (no dylib to sign; build.rs adds clang's runtime for its `@available` checks), Hugging Face `tokenizers` 0.23.2, and llama.cpp through `llama-cpp-2` 0.1.161 with Metal and JSON-schema grammars. Shell commands `models.embed`, `models.extract_entities`, `models.generate_json`, `models.status` (tier, memory pressure, battery), `models.install`/`cancel`/`remove`, `models.unload`; idle models are let go after five minutes. `climbos-models` (`--features models-cli`, never in the app) serves the same commands over stdio for the quality gate.
+- ✅ **Models and delivery** (`packages/leads/src/models/manifest.ts`): all prebuilt, none converted here; licences checked against Hugging Face on 2026-12-01.
+
+| Model | Source (pinned commit) | Licence | Files | Tier |
+|---|---|---|---|---|
+| e5-small | intfloat/multilingual-e5-small @614241f6, `onnx/model_qint8_avx512_vnni.onnx` (the authors' int8) + tokenizer | MIT | 118.3 + 17.1 MB | all |
+| gliner-multi | onnx-community/gliner_multi-v2.1 @6ddaeb94, `onnx/model_int8.onnx` + tokenizer (conversion of urchade/gliner_multi-v2.1) | Apache-2.0 | 349.1 + 16.3 MB | all |
+| qwen3-1.7b | unsloth/Qwen3-1.7B-GGUF @d7f544ee, Q4_K_M (Qwen publishes only Q8_0 at this size) | Apache-2.0 | 1,107.4 MB | 16 GB |
+| qwen3-4b | Qwen/Qwen3-4B-GGUF @bc640142, Q4_K_M (Qwen's own) | Apache-2.0 | 2,497.3 MB | 24 GB+ |
+
+  Files download on first use (Admin › Settings, Owners and Admins) from `updates.climbos.app/models/<name>/<sha256>/<file>`, resumable, checked for size and SHA-256, into `<data>/models/`; `CLIMBOS_MODELS_URL` points at a folder, `file://` or local http for testing. Not uploaded yet: `node apps/mac/scripts/models-upload.mjs <folder>` checks the files and prints the commands (wrangler under 300 MB, the AWS CLI's multipart upload to R2's S3 endpoint above). GLiNER int8 is 349 MB, not the ~200 MB planned.
+- ✅ **Steps** (`packages/leads/src/models/`), each with a switch (platform setting `local_models`): people on thin team pages (GLiNER on team and about pages only; quote and review authors, title-like and company names dropped; names must be in the page; source and confidence kept on the contact), Qwen for pages still thin (its own switch), titles by the nearest of ~4,600 labelled titles (department at 0.85, level at 0.9), industry top 3, signal prototypes (rules first, model fills), duplicate suggestions (never merged), one-line summaries, learned lead scoring (logistic regression from 50+ outcomes; library and switch only, not shown in the interface yet), an int8 vector index for the Directory's look-alike search to plug into.
+- ✅ **Resources:** model work runs inside the enrichment job, at most two companies at a time; it skips with a logged reason on battery below 20% or under memory pressure. Admin › Settings › Local AI models (after Free data sources): tier, models with sizes and licences, Download with a progress bar (size, speed, time left, slow-connection note), Stop, Remove, step switches.
+- **Quality gate** (`packages/leads/quality/`): 201 real companies (8 segments: US local, UK/Ireland, DACH/Benelux/Nordics, Southern Europe/Latin America, APAC/Middle East/Africa, startups, professional services, large organisations; 30+ countries; Elementor, Divi, WPBakery, Wix, Squarespace, Webflow, Framer, Drupal, AEM, Next.js…), 3,496 people and 273 headlines written down by hand, page snapshots stored offline. Thresholds were set on the even half; the table is the **held-out odd half** (100 companies, 1,715 people, 137 headlines), run through the same Rust code on an M5 Pro (48 GB; tiers simulated):
+
+| Step | Metric | Rules | 8 GB | 16 GB | 24 GB |
+|---|---|---|---|---|---|
+| People | precision % | 94.1 | **94.1** | 92.3 | 93.7 |
+| People | recall % | 65.9 | **78.5** | 81.6 | 81.3 |
+| People | found per company | 12.0 | 14.3 | 15.2 | 14.9 |
+| People | ms per company (model part) | 23 | 600-1,070 | 3,660 | 4,005 |
+| Titles | level right % | 86.1 | **87.4** | 87.4 | 87.4 |
+| Titles | department right % | 55.2 | **65.8** | 65.8 | 65.8 |
+| Titles | both right % | 49.5 | **58.3** | 58.3 | 58.3 |
+| Industry | rules, else model: exact % | 36 | **37** | 37 | 37 |
+| Industry | rules, else model: fair % | 43 | **52** | 52 | 52 |
+| Industry | model top 3 has it % | – | 73 | 73 | 73 |
+| Signals | model alone: precision % / false alarms / recall % | 70 / 3 / 31.8 | 75 / 1 / 6.8 | same | same |
+| Signals | rules, else model: precision % / false alarms / recall % | 70 / 3 / 31.8 | 66.7 / 4 / 31.8 | same | same |
+| Duplicates | re-typed copies found % / false pairs (synthetic) | – | 100 / 0 | | |
+| Summaries | ms per company | – | – | 898 | 1,226 |
+| Memory | peak MB (all of the tier's models loaded) | – | 1,118 | 2,663 | 4,064 |
+
+  Tuning half (101 companies, 8 GB): people precision 86.9 → 87.8%, recall 38.0 → 46.7%; titles both right 39.0 → 49.0%; industry fair 38.6 → 51.5%. **On by default:** people by GLiNER, titles, industry. **Off:** Qwen for people (precision drops), signals (model alone misses most signals; rules-then-model loses precision on the held-out half), duplicates, summaries and learned scoring (nothing to compare against yet). Re-run: `node packages/leads/quality/run.mjs [--split odd|even|all] [--tiers …]`.
+- Not done: look-alike search at 1M companies (waits for stage 2's Directory; the index module is ready), learned scores in the interface, Windows.
 
 ### 2c. More free and open sources (owner, 2026-12-01)
 

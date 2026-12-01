@@ -189,6 +189,8 @@ export async function enrichFromWebsite(
     render?: PageRenderer | null;
     /** The technology detector (default: climbOS's own rules only; the worker passes detectStack). */
     detectStack?: StackDetector;
+    /** Keep the home, team and about pages' HTML in facts.pages for the local models (stage 2b). */
+    keepPages?: boolean;
   } = {},
 ): Promise<WebsiteFacts> {
   const start = await assertPublicUrl(normaliseStart(url), false); // DNS is checked inside safeFetch
@@ -250,9 +252,14 @@ export async function enrichFromWebsite(
     return html;
   };
 
+  const kept: { url: string; html: string }[] = [];
   // github.com links (profiles and repositories), for finding their GitHub account later.
   const githubLinks = new Set<string>();
   const absorb = (pageUrl: string, html: string, headers: Record<string, string>) => {
+    if (opts.keepPages && kept.length < 6) {
+      const kind = pageKind(new URL(pageUrl).pathname);
+      if (pageUrl === homeUrl.href || kind === "team" || kind === "about" || kind === "impressum") kept.push({ url: pageUrl, html: html.slice(0, 600_000) });
+    }
     const page = extractPage(html, pageUrl, pageCountry ?? country);
     for (const l of page.links) if (githubLinks.size < 20 && /^https?:\/\/(www\.)?github\.com\/[^/?#]+/i.test(l.href)) githubLinks.add(l.href);
     pageCountry ??= page.country;
@@ -386,5 +393,6 @@ export async function enrichFromWebsite(
   if (opts.detectStack) facts.tools = [...tools.values()];
   if (jobPostings) facts.jobPostings = jobPostings;
   if (renders) facts.rendered = renders;
+  if (opts.keepPages) facts.pages = kept;
   return facts;
 }

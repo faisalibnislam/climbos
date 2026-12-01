@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.imperial.ac.uk/",
+    "finalUrl": "https://www.imperial.ac.uk/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.imperial.ac.uk/about/leadership-and-strategy/",
+    "finalUrl": "https://www.imperial.ac.uk/about/leadership-and-strategy/",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://www.imperial.ac.uk/news/",
+    "finalUrl": "https://www.imperial.ac.uk/news/",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

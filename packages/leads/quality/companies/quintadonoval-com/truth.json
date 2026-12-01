@@ -1,0 +1,81 @@
+{
+  "name": "Quinta do Noval",
+  "domain": "quintadonoval.com",
+  "country": "PT",
+  "size": "51-200",
+  "builder": "custom",
+  "industry": "Wineries",
+  "industryAlso": [
+    "Farming"
+  ],
+  "people": [
+    {
+      "name": "Christian Seely",
+      "title": "Directeur Général",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Carlos Agrellos",
+      "title": "Directeur Technique",
+      "seniority": "director",
+      "department": "operations"
+    },
+    {
+      "name": "Ausenda Matos",
+      "title": "Oenologue Portos",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Adalberto Ferreira",
+      "title": "Oenologue Vins du Douro",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "David Betti",
+      "title": "Directeur Commercial",
+      "seniority": "director",
+      "department": "sales"
+    },
+    {
+      "name": "Nuno Santos",
+      "title": "Responsable du marché Portugais",
+      "seniority": "head",
+      "department": "sales"
+    },
+    {
+      "name": "Jose Eduardo Costa",
+      "title": "Chef de culture",
+      "seniority": "head",
+      "department": "operations"
+    },
+    {
+      "name": "Emanuel Correia",
+      "title": "Responsable Réceptif Quinta do Noval",
+      "seniority": "head",
+      "department": "operations"
+    },
+    {
+      "name": "Ana Carvalho",
+      "title": "Brand Ambassador AXA Millésimes",
+      "seniority": "staff",
+      "department": "marketing"
+    },
+    {
+      "name": "Rosário Freitas",
+      "title": "Responsable boutique Vila Nova de Gaia",
+      "seniority": "head",
+      "department": "sales"
+    },
+    {
+      "name": "Joana Ferreira",
+      "title": "Responsable boutique Pinhão",
+      "seniority": "head",
+      "department": "sales"
+    }
+  ],
+  "signals": [],
+  "notes": "French-language port house site (Portugal). Home snapshot saved twice by mistake. Team page is plain name then title lines; AXA Millésimes after Ana Carvalho's title is read as part of it."
+}

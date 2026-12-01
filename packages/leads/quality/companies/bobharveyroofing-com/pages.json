@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://bobharveyroofing.com",
+    "finalUrl": "https://bobharveyroofing.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://bobharveyroofing.com/about/our-story.html",
+    "finalUrl": "https://bobharveyroofing.com/about/our-story",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://bobharveyroofing.com/about/meet-the-team.html",
+    "finalUrl": "https://bobharveyroofing.com/about/meet-the-team",
+    "file": "03-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  }
+]

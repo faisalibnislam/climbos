@@ -1,0 +1,317 @@
+{
+  "name": "lemonpie Eventcatering",
+  "domain": "lemonpie.de",
+  "country": "DE",
+  "size": "51-200",
+  "builder": "custom",
+  "industry": "Events Services",
+  "industryAlso": [
+    "Restaurants",
+    "Food and Beverage Manufacturing"
+  ],
+  "people": [
+    {
+      "name": "Johannes Molderings",
+      "title": "Gründer & Geschäftsführer",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Stephanie Forstner",
+      "title": "Prokuristin & Nachhaltigkeit",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Franziska Klose",
+      "title": "Leitung Verkauf",
+      "seniority": "head",
+      "department": "sales"
+    },
+    {
+      "name": "Larissa Mahlelis",
+      "title": "Projektleitung",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Sina Weber",
+      "title": "Teamleitung Aachen",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Urszula Harzheim",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Carla Freitag",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Lara Breuer",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Inez Maier",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Lena Rissler",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Paula Garrido Bernardi",
+      "title": "Projektassistenz",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "Omar Alsamman",
+      "title": "Projektleitung CCD",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Jan Wolfhagen",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Dina Tokanidis",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Nele von Fugler",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Jessica Rollik",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Loik Laschet",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Jessica Kutz",
+      "title": "Serviceleitung & Projektassistenz",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Melanie Köster",
+      "title": "Bankettleitung CCD",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Manuel Krischer",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Neringa Daugele",
+      "title": "Serviceleitung CCD",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Julia Holzem",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Susanne Hackbarth",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Jennifer Schultz-Winkels",
+      "title": "Serviceleitung",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Willi Glasmacher",
+      "title": "Logistik & Gastgeber",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Stefan Schwanke",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Erik Welter",
+      "title": "Küchenchef",
+      "seniority": "head",
+      "department": "operations"
+    },
+    {
+      "name": "Sebastian Wieczorek",
+      "title": "Küchenleitung & Einkauf",
+      "seniority": "head",
+      "department": "operations"
+    },
+    {
+      "name": "Christian Hilgers",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Ralf Heinze",
+      "title": "Küchenchef CCD",
+      "seniority": "head",
+      "department": "operations"
+    },
+    {
+      "name": "Rouven Pätzold",
+      "title": "Küchenchef Messehochhaus",
+      "seniority": "head",
+      "department": "operations"
+    },
+    {
+      "name": "Lars Steinwender",
+      "title": "Sous-Chef CCD",
+      "seniority": "senior",
+      "department": "operations"
+    },
+    {
+      "name": "Christoph Haase",
+      "title": "Koch",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Karam Jnah",
+      "title": "Küchenhilfe",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "Vivien Müller",
+      "title": "Patisserie",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Sergej Becker",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Ahmed Naitichou",
+      "title": "Auszubildender Koch",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "Claudia Nsimba",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Mira Büchel",
+      "title": "Buchhaltung",
+      "seniority": "staff",
+      "department": "finance"
+    },
+    {
+      "name": "Pia Molderings",
+      "title": "Marketing & Recruiting",
+      "seniority": "staff",
+      "department": "marketing"
+    },
+    {
+      "name": "Hanna Molderings",
+      "title": "Recruiting",
+      "seniority": "staff",
+      "department": "human_resources"
+    },
+    {
+      "name": "Lea Morina",
+      "title": "Personalabteilung & Qualitätsmanagement",
+      "seniority": "staff",
+      "department": "human_resources"
+    },
+    {
+      "name": "Marc Robert Friderich",
+      "title": "Logistik",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Angelina Janßen",
+      "title": "Logistik CCD",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "David Nkongolo",
+      "title": "",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Yalcin Özmen",
+      "title": "Logistik & Spüle",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Tobias Gielen",
+      "title": "Spüle",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Bernd Schulz",
+      "title": "Leitung Technik",
+      "seniority": "head",
+      "department": "operations"
+    }
+  ],
+  "signals": [
+    {
+      "text": "Garnier Sorbet Vitamin C Cream Launch im K21",
+      "kind": "other"
+    },
+    {
+      "text": "Blue Motion Night: Kulinarik zwischen Yachten",
+      "kind": "other"
+    },
+    {
+      "text": "Galadinner im K21 Ständehaus",
+      "kind": "other"
+    }
+  ],
+  "notes": "Event caterer in Cologne/Duesseldorf/Aachen. Team page is filterable cards (tabs by department) with photo, name, title, phone and email; many cards have no title. Event stories on the home page have no dates in the text."
+}

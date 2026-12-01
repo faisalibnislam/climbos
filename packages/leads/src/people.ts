@@ -54,8 +54,13 @@ export type FoundPerson = {
   linkedinSource?: "website" | "search";
   linkedinConfidence?: number;
   foundOn: string;
-  /** Where the person came from: the company's website (default) or the Companies House register. */
-  source?: "website" | "companies_house";
+  /** Where the person came from: the company's website (default), the Companies House register, or a local model reading the website (stage 2b). */
+  source?: "website" | "companies_house" | "gliner" | "qwen";
+  /** How sure the local model was (people it found). */
+  sourceConfidence?: number;
+  /** The department the local title model gave a title the rules couldn't place, and how near its match was. */
+  department?: string | null;
+  titleConfidence?: number;
   /** For a director from Companies House: when they were appointed. */
   appointedOn?: string | null;
   email: EmailFinding | null;
@@ -129,6 +134,12 @@ export type EnrichCompanyDeps = {
   findHiring?: (boards: AtsBoard[]) => Promise<HiringSummary | null>;
   /** Looks the company up in open registries (free); off when not given. */
   findFacts?: (company: RegistryCompany) => Promise<RegistryOutcome>;
+  /**
+   * The local models (stage 2b, the Mac app): called right after the website is read, with its home, team and
+   * about pages in facts.pages; may add people (marked with their source and confidence), set levels the rules
+   * couldn't, and add facts.model. Returns its steps for the log. Off when not given.
+   */
+  refineFacts?: (facts: WebsiteFacts, company: { name: string | null; website: string; domain?: string | null; country?: string | null }) => Promise<StepLog[]>;
   /** Check every phone found (libphonenumber, local): valid ones formatted, invalid ones dropped. Default on. */
   checkPhones?: boolean;
   /** The free public sources (company-sources.ts runCompanySources), run alongside the people search; off when not given. */
@@ -178,6 +189,7 @@ export async function enrichCompanyPeople(
     ((url: string) =>
       enrichFromWebsite(url, {
         fetch: deps.fetch,
+        keepPages: Boolean(deps.refineFacts),
         render: deps.render ?? null,
         ...(deps.detectStack ? { detectStack: deps.detectStack } : {}),
         onPage: ({ url: page, pages, maxPages }) =>
@@ -221,6 +233,17 @@ export async function enrichCompanyPeople(
       log.push({ source: "commoncrawl", ok: false, fields: [], confidence: null, costCredits: 0, ms: now() - ta, error: e instanceof Error ? e.message.slice(0, 300) : "Common Crawl didn't answer." });
     }
   }
+
+  if (deps.refineFacts) {
+    const t1 = now();
+    progress({ stage: "Reading their website", detail: "Local models", percent: 36 });
+    try {
+      log.push(...(await deps.refineFacts(facts, company)));
+    } catch (e) {
+      log.push({ source: "local_models", ok: false, fields: [], confidence: null, costCredits: 0, ms: now() - t1, error: e instanceof Error ? e.message.slice(0, 300) : "The local models failed" });
+    }
+  }
+  delete facts.pages;
 
   const domain = hostOf(company.domain || new URL(facts.url).hostname);
   // Phones, checked locally with the company's country as the default region.
@@ -331,7 +354,7 @@ export async function enrichCompanyPeople(
   let budget = deps.allowPaid ? (deps.budgetCredits ?? 0) : 0;
   let spent = 0;
   const people: FoundPerson[] = [];
-  type Candidate = { name: string; role: string | null; foundOn: string; email: string | null; linkedin: string | null; source?: "website" | "companies_house"; appointedOn?: string | null };
+  type Candidate = { name: string; role: string | null; foundOn: string; email: string | null; linkedin: string | null; source?: "website" | "companies_house" | "gliner" | "qwen"; appointedOn?: string | null; confidence?: number; seniority?: string | null; department?: string | null; titleConfidence?: number };
   const sorted = ([...facts.people, ...fromAddresses, ...directors] as Candidate[]).sort(bySeniority).slice(0, deps.maxPeople ?? 15);
   progress({ stage: "Working out their email pattern", detail: pattern ? `${pattern.pattern}@${domain}` : `${sorted.length} ${sorted.length === 1 ? "person" : "people"} found`, percent: 40 });
   // A pattern the mail server accepted for one person (no pattern on the site) is tried first
@@ -370,11 +393,13 @@ export async function enrichCompanyPeople(
       firstName: name.first,
       lastName: name.last,
       role: p.role,
-      seniority: seniorityOf(p.role),
+      seniority: (p.seniority as Seniority | null | undefined) ?? seniorityOf(p.role),
       linkedin: p.linkedin,
       ...(p.linkedin ? { linkedinSource: "website" as const } : {}),
       foundOn: p.foundOn,
       ...(p.source === "companies_house" ? { source: "companies_house" as const, appointedOn: p.appointedOn ?? null } : {}),
+      ...(p.source === "gliner" || p.source === "qwen" ? { source: p.source, sourceConfidence: p.confidence ?? 0.5 } : {}),
+      ...(p.department ? { department: p.department, titleConfidence: p.titleConfidence ?? 0.5 } : {}),
       email: r.email,
       phone: r.phone,
       log: r.log,

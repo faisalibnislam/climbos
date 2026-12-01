@@ -1,0 +1,30 @@
+[
+  {
+    "url": "https://synthesis.co.za/",
+    "finalUrl": "https://www.synthesis.co.za/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://synthesis.co.za/about-us/",
+    "finalUrl": "https://www.synthesis.co.za/about-us/",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://synthesis.co.za/our-people/",
+    "finalUrl": "https://www.synthesis.co.za/our-people/",
+    "file": "03-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://synthesis.co.za/news",
+    "finalUrl": "https://www.synthesis.co.za/news/",
+    "file": "04-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

@@ -1,0 +1,14 @@
+{
+ "name": "Ford Motor Company",
+ "domain": "ford.com",
+ "country": "US",
+ "size": "5000+",
+ "builder": "Custom",
+ "industry": "Motor Vehicle Manufacturing",
+ "industryAlso": [
+  "Retail Motor Vehicles"
+ ],
+ "people": [],
+ "signals": [],
+ "notes": "Vehicle shopping pages for US customers; no people are named on the saved pages."
+}

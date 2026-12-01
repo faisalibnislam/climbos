@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://www.kitopi.com/",
+    "finalUrl": "https://www.kitopi.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.kitopi.com/leadership",
+    "finalUrl": "https://www.kitopi.com/leadership",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  }
+]

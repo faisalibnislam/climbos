@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://foundercollective.com/",
+    "finalUrl": "https://foundercollective.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://foundercollective.com/team/",
+    "finalUrl": "https://foundercollective.com/team/",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  }
+]

@@ -1,0 +1,35 @@
+{
+  "name": "kernpunkt",
+  "domain": "kernpunkt.de",
+  "country": "DE",
+  "size": "51-200",
+  "builder": "Webflow",
+  "industry": "IT Services and IT Consulting",
+  "industryAlso": [
+    "Software Development",
+    "Marketing Services"
+  ],
+  "people": [
+    {
+      "name": "Matthias Steinforth",
+      "title": "Managing Partner",
+      "seniority": "founder",
+      "department": "executive"
+    }
+  ],
+  "signals": [
+    {
+      "text": "PIM-Systemvergleich 2026: das aktuelle Ranking im kernpunkt Analyst Score",
+      "kind": "other"
+    },
+    {
+      "text": "EmpCo und GARAN: Wie AI 8.000 Produkttexte in einer halben Stunde für die Rechtsprüfung vorsortiert",
+      "kind": "other"
+    },
+    {
+      "text": "Autonomous Commerce in der Praxis",
+      "kind": "other"
+    }
+  ],
+  "notes": "Webflow agency site with almost no team markup: one contact box names Matthias Steinforth; Jan Eickmann appears only in an image alt text and Simon Biela only in the history prose (both left out)."
+}

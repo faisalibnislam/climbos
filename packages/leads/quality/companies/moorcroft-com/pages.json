@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.moorcroft.com/",
+    "finalUrl": "https://www.moorcroft.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.moorcroft.com/heritage-centre",
+    "finalUrl": "https://www.moorcroft.com/heritage-centre",
+    "file": "02-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  },
+  {
+    "url": "https://www.moorcroft.com/factory-tour",
+    "finalUrl": "https://www.moorcroft.com/factory-tour",
+    "file": "03-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  }
+]

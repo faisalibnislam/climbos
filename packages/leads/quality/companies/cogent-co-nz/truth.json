@@ -1,0 +1,13 @@
+{
+  "name": "Cogent", "domain": "cogent.co.nz", "country": "NZ", "size": "51-200",
+  "builder": "WordPress + Elementor",
+  "industry": "IT Services and IT Consulting",
+  "industryAlso": ["Telecommunications", "Business Consulting and Services"],
+  "people": [],
+  "signals": [
+    { "text": "How to Spot A Phishing Attempt", "kind": "other" },
+    { "text": "OneDrive Data in Unlicensed Accounts", "kind": "other" },
+    { "text": "Are you ready for Windows 11?", "kind": "other" }
+  ],
+  "notes": "No team or leadership page found; the about page describes the company with no named people. News posts are generic IT advice."
+}

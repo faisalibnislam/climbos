@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.deere.com/en/",
+    "finalUrl": "https://www.deere.com/en-us",
+    "file": "01-page.html.gz",
+    "kind": "page",
+    "rendered": true
+  },
+  {
+    "url": "https://www.deere.com/en/our-company/leadership/",
+    "finalUrl": "https://www.deere.com/en-us/our-company/explore-john-deere/leadership",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": true
+  },
+  {
+    "url": "https://www.deere.com/en/news/",
+    "finalUrl": "https://www.deere.com/en-us/our-company/newsroom",
+    "file": "03-team.html.gz",
+    "kind": "team",
+    "rendered": true
+  }
+]

@@ -1,0 +1,9 @@
+{
+  "name": "DiUS", "domain": "dius.com.au", "country": "AU", "size": "51-200",
+  "builder": "WordPress + Divi",
+  "industry": "IT Services and IT Consulting",
+  "industryAlso": ["Software Development", "Design Services", "Data Infrastructure and Analytics"],
+  "people": [],
+  "signals": [],
+  "notes": "No team page saved; the about page mentions the two founders only inside the company-story paragraph, so no people are listed."
+}

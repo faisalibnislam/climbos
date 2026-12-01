@@ -58,6 +58,8 @@ export type Provenance = {
   crawl_name?: string;
   reason?: string;
   pages?: number;
+  /** A value the local models set (stage 2b), such as a contact's department. */
+  value?: string;
 };
 
 export type ContactWrite = {
@@ -176,6 +178,14 @@ export function planEnrichmentWrite(input: {
     const gh = facts.tech.some((t) => t.source === "github") ? outcome.sources?.log.find((l) => l.source === "github") : undefined;
     if (gh) enrichment.tech_github = { source: "github", at, cost_credits: 0 } satisfies Provenance;
     enrichment.socials = free();
+    // The local models (stage 2b): top industries by meaning (the category too when there is none yet) and a summary.
+    const top = facts.model?.industries?.[0];
+    if (facts.model?.industries?.length) enrichment.industries = { source: "e5", at, cost_credits: 0, value: facts.model.industries };
+    if (top && !company.category) {
+      patch.category = top.name;
+      enrichment.category = { source: "e5", at, cost_credits: 0, confidence: top.score };
+    }
+    if (facts.model?.summary) enrichment.summary = { source: facts.model.summarySource ?? "qwen", at, cost_credits: 0, value: facts.model.summary };
     if (!company.email && outcome.companyEmail && outcome.companyEmail.check.status !== "invalid") {
       patch.email = outcome.companyEmail.address;
       enrichment.email = free({ confidence: 0.9 });
@@ -252,7 +262,8 @@ export function planEnrichmentWrite(input: {
       phone: p.phone,
       enrichment: {
         ...(e ? { email: emailProvenance(e, at, p.costCredits, e.source === "website" ? p.foundOn : undefined) } : {}),
-        role: { source: p.source ?? "website", at, cost_credits: 0, url: p.foundOn },
+        role: { source: p.source ?? "website", at, cost_credits: 0, url: p.foundOn, ...(p.sourceConfidence !== undefined ? { confidence: p.sourceConfidence } : {}) },
+        ...(p.department ? { department: { source: "e5", at, cost_credits: 0, value: p.department, confidence: p.titleConfidence ?? 0.5 } } : {}),
         ...(p.linkedin
           ? {
               linkedin_url:
@@ -272,7 +283,7 @@ export function planEnrichmentWrite(input: {
             }
           : {}),
       },
-      source: { kind: p.source ?? "website", url: p.foundOn },
+      source: { kind: p.source === "companies_house" ? "companies_house" : "website", url: p.foundOn },
     };
     const recent = p.source === "companies_house" && p.appointedOn && Date.parse(at) - Date.parse(p.appointedOn) <= NEW_DIRECTOR_DAYS * 86_400_000;
     if (recent && !byName.has(key)) {
@@ -318,7 +329,7 @@ export function planEnrichmentWrite(input: {
   const peopleCount = new Set([...outcome.people.map((p) => keyOf(p.name)), ...input.existingContacts.map((c) => keyOf(c.full_name ?? c.id))]).size;
   const score = scoreLead(
     {
-      category: company.category,
+      category: (patch.category as string | undefined) ?? company.category,
       city: company.city,
       country: company.country,
       address: (patch.address as string | undefined) ?? company.address,

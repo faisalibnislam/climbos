@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.miles.no/",
+    "finalUrl": "https://www.miles.no/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.miles.no/om-oss",
+    "finalUrl": "https://www.miles.no/om-oss",
+    "file": "02-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  },
+  {
+    "url": "https://www.miles.no/aktuelt",
+    "finalUrl": "https://www.miles.no/aktuelt",
+    "file": "03-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  }
+]

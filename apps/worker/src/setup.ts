@@ -29,7 +29,8 @@ import { makeOvertureQuery } from "./overture";
 import { makeBrowserRenderer, type BrowserLauncher } from "./browser-render";
 import type { PageRenderer } from "@climbos/leads";
 import { searchFor } from "./search";
-import { enrichDepsFromEnv, knownWebsite } from "./tasks/enrich-company";
+import { enrichDepsFromEnv, knownWebsite, type EnrichEnvOptions } from "./tasks/enrich-company";
+import { intentWatchDepsFromEnv, type IntentWatchDeps } from "./tasks/intent-watch";
 import { storageFiles } from "./tasks/directory";
 import { buildTaskList } from "./tasks/index";
 
@@ -43,6 +44,9 @@ export type BuildWorkerOptions = {
   render?: PageRenderer | null;
   /** The Directory's most common domain for a company name (the Mac app's Parquet Directory); default directory_people. */
   directoryDomain?: (name: string) => Promise<string | null>;
+  /** The Mac app's local AI models (stage 2b): run after a website is read, and for news headlines the rules can't place. */
+  refineFacts?: EnrichEnvOptions["refineFacts"];
+  classifyHeadlines?: IntentWatchDeps["classifyHeadlines"];
 };
 
 export function buildWorker(config: Config, db: Database, log: Log, options: BuildWorkerOptions = {}): { taskList: TaskList; close: () => void } {
@@ -147,10 +151,11 @@ const taskList = buildTaskList({
   // Directory imports stream uploads from Storage with the same service key.
   directory: { files: config.social.storage ? storageFiles(config.social.storage) : null },
   enrich: {
-    ...enrichDepsFromEnv(process.env, { render: render?.render ?? null }),
+    ...enrichDepsFromEnv(process.env, { render: render?.render ?? null, ...(options.refineFacts ? { refineFacts: options.refineFacts } : {}) }),
     ...(options.directoryDomain ? { findKnownWebsite: knownWebsite({ db, offline: false, directoryDomain: options.directoryDomain }) } : {}),
   },
   watch: { render: render?.render ?? null },
+  ...(options.classifyHeadlines ? { intentWatch: { ...intentWatchDepsFromEnv(), classifyHeadlines: options.classifyHeadlines } } : {}),
 });
   return {
     taskList,

@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://www.arada.com/en/",
+    "finalUrl": "https://www.arada.com/en/",
+    "file": "01-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  },
+  {
+    "url": "https://www.arada.com/en/leadership-team/",
+    "finalUrl": "https://www.arada.com/en/leadership-team/",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  }
+]

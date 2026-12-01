@@ -1,0 +1,106 @@
+{
+ "name": "Novartis",
+ "domain": "novartis.com",
+ "country": "CH",
+ "size": "5000+",
+ "builder": "Drupal",
+ "industry": "Pharmaceutical Manufacturing",
+ "industryAlso": [
+  "Biotechnology Research"
+ ],
+ "people": [
+  {
+   "name": "Vasant (Vas) Narasimhan",
+   "title": "Chief Executive Officer",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Shreeram Aradhye",
+   "title": "President, Development, and Chief Medical Officer",
+   "seniority": "c_suite",
+   "department": "medical"
+  },
+  {
+   "name": "Victor Bulto",
+   "title": "President, US",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Aharon (Ronny) Gal",
+   "title": "Chief Strategy & Growth Officer",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Karen L. Hale",
+   "title": "Chief Legal and Compliance Officer",
+   "seniority": "c_suite",
+   "department": "legal"
+  },
+  {
+   "name": "Patrick Horber",
+   "title": "President, International",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Rob Kowalski",
+   "title": "Chief People & Organization Officer",
+   "seniority": "c_suite",
+   "department": "human_resources"
+  },
+  {
+   "name": "Steffen Lang",
+   "title": "President, Operations",
+   "seniority": "c_suite",
+   "department": "operations"
+  },
+  {
+   "name": "Fiona H. Marshall",
+   "title": "President, Biomedical Research",
+   "seniority": "c_suite",
+   "department": "engineering"
+  },
+  {
+   "name": "Mukul Mehta",
+   "title": "Chief Financial Officer",
+   "seniority": "c_suite",
+   "department": "finance"
+  },
+  {
+   "name": "Lutz Hegemann",
+   "title": "President, Global Health and Swiss Country Affairs",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Teresa Jose",
+   "title": "Chief Audit Officer",
+   "seniority": "c_suite",
+   "department": "finance"
+  },
+  {
+   "name": "Michelle Weese",
+   "title": "Chief Corporate Affairs Officer",
+   "seniority": "c_suite",
+   "department": "marketing"
+  }
+ ],
+ "signals": [
+  {
+   "text": "Novartis reports topline results from Phase III clinical trials of Rhapsido® (remibrutinib) in hidradenitis suppurativa (HS)",
+   "kind": "other"
+  },
+  {
+   "text": "Twice-yearly* Leqvio® (inclisiran) reduced cardiovascular event risk in first outcomes study of an siRNA therapy in ASCVD",
+   "kind": "other"
+  },
+  {
+   "text": "Novartis projects +5% cc¹ sales CAGR through 2031 and sustained mid-single-digit growth over the long term",
+   "kind": "other"
+  }
+ ],
+ "notes": "Executive Committee page is a plain list: name with credentials, then title, then a Read biography link; a second group is headed Other Members of Senior Management. Newsroom marks ad hoc releases."
+}

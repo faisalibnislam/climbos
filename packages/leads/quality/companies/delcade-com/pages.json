@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://www.delcade.com/",
+    "finalUrl": "https://www.delcade.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.delcade.com/equipe/",
+    "finalUrl": "https://www.delcade.com/equipe/",
+    "file": "02-page.html.gz",
+    "kind": "page",
+    "rendered": false
+  }
+]

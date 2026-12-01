@@ -1,0 +1,389 @@
+{
+ "name": "Snøhetta",
+ "domain": "snohetta.com",
+ "country": "NO",
+ "size": "201-1000",
+ "builder": "custom (server-rendered)",
+ "industry": "Architecture and Planning",
+ "industryAlso": [
+  "Design Services",
+  "Interior Design"
+ ],
+ "people": [
+  {
+   "name": "Aaron Dorf",
+   "title": "Director, Architect",
+   "seniority": "director",
+   "department": "design"
+  },
+  {
+   "name": "Aase Kari Mortensen",
+   "title": "Senior Architect, MArch, MAA, Lead Architecture Host",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "Ahmed Faisal",
+   "title": "Senior Landscape Architect",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "Alan Gordon",
+   "title": "Partner, Discipline Director - Architecture; Architect, NCARB, AIA New York",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Aleksandra Danielak",
+   "title": "Senior Interior Architect, MA",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "Alen Karic",
+   "title": "Architect DI",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Alessandro Perri",
+   "title": "Architect, MArch",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Alexander Kindlen",
+   "title": "Architect MArch",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Allan Chong",
+   "title": "Architect, ARB, RIBA",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Amaury Vaillant",
+   "title": "Architect D.E. MArch",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Ana Patricia Castaingts Gómez",
+   "title": "Lead Interior Architect",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "Andreas Glatzl",
+   "title": "Architect DI",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Andreas Heier",
+   "title": "Senior Landscape Architect, MLArch",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "Andrew Lang",
+   "title": "Bid Manager",
+   "seniority": "manager",
+   "department": "sales"
+  },
+  {
+   "name": "Ángel Valiente",
+   "title": "Senior Product Designer",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "Angelo Pezzotta",
+   "title": "Senior Interior Architect",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "Angie Aguilera",
+   "title": "Architect MArch",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Anna Morrison",
+   "title": "Project Architect",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Anna Schüller",
+   "title": "Proposal and Content Manager",
+   "seniority": "manager",
+   "department": "marketing"
+  },
+  {
+   "name": "Anne Camilla A. Auestad",
+   "title": "Senior Architect, MArch",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "Anne Cecilie Haug",
+   "title": "Senior Architect, MArch, Project Leader",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "Anne Huang",
+   "title": "Interior designer",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Anne-Rachel Schiffmann",
+   "title": "Discipline Director | Interior Architecture Senior Architect AIA NCARB LEED AP",
+   "seniority": "director",
+   "department": "design"
+  },
+  {
+   "name": "Astrid Renata Van Veen",
+   "title": "Senior Architect, MNAL, MArch, Project Leader",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "Aymeric Brouez",
+   "title": "Architect DE",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Bård Vaag Stangnes",
+   "title": "Senior Architect, MArch, Project Leader",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "Bea Reitter",
+   "title": "Architect DI",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Bernhard Geiger",
+   "title": "Architect DI",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Bjørg Aabø",
+   "title": "Senior Interior Architect, MIArch, MNIL, Project Leader",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "Børge Øverland",
+   "title": "Group Chief Financial Officer",
+   "seniority": "c_suite",
+   "department": "finance"
+  },
+  {
+   "name": "Camila Xavier Carvalho",
+   "title": "Project Leader, Landscape Architect",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "Camille Henry",
+   "title": "Communication & Business Development Manager",
+   "seniority": "manager",
+   "department": "marketing"
+  },
+  {
+   "name": "Carsten Göhler",
+   "title": "Architect DI",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Cecilia Landmark",
+   "title": "Team Lead ARC, Senior Architect, MArch, Project Leader",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "Cecilie Heggeseth",
+   "title": "Group Finance Manager",
+   "seniority": "manager",
+   "department": "finance"
+  },
+  {
+   "name": "Cecilie Mauseth",
+   "title": "Controller",
+   "seniority": "staff",
+   "department": "finance"
+  },
+  {
+   "name": "Chad Carpenter",
+   "title": "Senior Project Leader, Architect, LEED AP",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "Cheng Gong",
+   "title": "Studio Director China, Architect MArch",
+   "seniority": "director",
+   "department": "design"
+  },
+  {
+   "name": "Christian Beetz",
+   "title": "Architect DI",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Christian Hämmerle",
+   "title": "Architect DI",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Christina Grytten",
+   "title": "Architect",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Christopher Leung",
+   "title": "Senior Architect, MArch, AIA",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "Christopher Oh",
+   "title": "Senior Landscape Architect and Urban Designer, MArch, MLA, MAUD",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "Claire Laurence",
+   "title": "Project Architect, NCarb",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Craig Dykers",
+   "title": "Founding Partner Architect, FAIA, LEED AP, Int FRIBA, FRSA, RAAR, PhD",
+   "seniority": "founder",
+   "department": "executive"
+  },
+  {
+   "name": "Cynthia Leung",
+   "title": "Senior Architect, MArch, ARB, RIBA, LEED AP BD+C",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "Damon Van Horne",
+   "title": "Senior Architect",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "Dan Marty",
+   "title": "Senior Project Architect",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "Daniel Berlin",
+   "title": "Senior Architect, MArch, MAA, Project Leader",
+   "seniority": "senior",
+   "department": "design"
+  },
+  {
+   "name": "Daniel Heidegger",
+   "title": "Architect DI",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Donesh Ferdowsi",
+   "title": "Project Designer, MArch",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Elaine Molinar",
+   "title": "Partner, Managing Director - The Americas Architect, NCARB, AIA, LEED AP",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Eli Synnevåg",
+   "title": "Director of Acquisition and Business Development Middle East and Africa",
+   "seniority": "director",
+   "department": "sales"
+  },
+  {
+   "name": "Elin Helgeland Nilsen",
+   "title": "Group Chief Communications Officer",
+   "seniority": "c_suite",
+   "department": "marketing"
+  },
+  {
+   "name": "Elisa Bettega",
+   "title": "Junior Interior Architect",
+   "seniority": "entry",
+   "department": "design"
+  },
+  {
+   "name": "Elisabeth Geisler",
+   "title": "Architect DI",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Eloïse Déclée",
+   "title": "Architect",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Emanuel Verde",
+   "title": "Architect",
+   "seniority": "staff",
+   "department": "design"
+  },
+  {
+   "name": "Emily Yan",
+   "title": "Director, Studio Hong Kong (Asia Region), Architect ARB, RIBA, MArch",
+   "seniority": "director",
+   "department": "design"
+  },
+  {
+   "name": "Emmanuelle Valersteinas",
+   "title": "Project Director, Architect, DPLG",
+   "seniority": "director",
+   "department": "design"
+  }
+ ],
+ "signals": [
+  {
+   "text": "Snøhetta named Guest of Honour at Stockholm Furniture Fair 2027",
+   "kind": "other"
+  },
+  {
+   "text": "Snøhetta’s First Ground-Up Project in Taiwan: Nangang Residence",
+   "kind": "expansion"
+  },
+  {
+   "text": "LOVT Munich wins Iconic Award 2026",
+   "kind": "other"
+  }
+ ],
+ "notes": "People page lists staff alphabetically as h2 name, title with professional credentials (MArch, AIA, RIBA) then city, email, phone. Only page 1 (A to Em) is saved; Load more people is a button. Some entries have no title."
+}

@@ -62,6 +62,7 @@ import {
   validSecUserAgent,
   type RegisterCompany,
   type SignalDraft,
+  type NewsClass,
   CRTSH_GAP_MS,
   GITHUB_GAP_MS,
   GOV_GAP_MS,
@@ -132,6 +133,8 @@ export type IntentWatchDeps = {
   searchService?: (keys: SearchKeys, workspaceId: string) => WebSearchService;
   /** How long the queued (DataForSEO Standard) news searches may take before the run reads them (default 10 minutes). */
   queueWaitMs?: number;
+  /** The Mac app's local model for headlines the rules can't place (stage 2b signals switch). */
+  classifyHeadlines?: (titles: string[]) => Promise<(NewsClass | "hiring" | null)[]>;
   /** Detector overrides for tests. */
   detect?: Partial<Record<IntentDetector, (t: IntentTarget, ctx: { pace: () => Promise<void> }) => Promise<DetectResult>>>;
   /** The free public sources (dns, feeds, wayback, crtsh, gov_contracts, github, hackernews): set up by intentWatchDepsFromEnv; without it they don't run. */
@@ -279,7 +282,7 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
         deps.detect?.companies_house ??
         (chKey ? async (t) => ({ signals: await detectDirectorChanges(t.facts!.registry_ids!.value!.companies_house!, { apiKey: chKey }) }) : null),
       npi: deps.detect?.npi ?? (async (t) => ({ signals: await detectNpiExpansion(companyOf(t), t.known_cities, {}) })),
-      news: deps.detect?.news ?? (async (t, c) => ({ signals: await detectNews({ ...companyOf(t), category: t.category }, { news: await newsFor(t.workspace_id), pace: c.pace, sleep }) })),
+      news: deps.detect?.news ?? (async (t, c) => ({ signals: await detectNews({ ...companyOf(t), category: t.category }, { news: await newsFor(t.workspace_id), pace: c.pace, sleep, ...(deps.classifyHeadlines ? { classifyTitles: deps.classifyHeadlines } : {}) }) })),
       dns: source("dns"),
       feeds: source("feeds"),
       wayback: source("wayback"),

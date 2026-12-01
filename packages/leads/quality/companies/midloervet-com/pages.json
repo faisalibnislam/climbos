@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://midloervet.com",
+    "finalUrl": "https://midloervet.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://midloervet.com/meet-the-team/",
+    "finalUrl": "https://midloervet.com/meet-the-team/",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://midloervet.com/blog/",
+    "finalUrl": "https://midloervet.com/blog/",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

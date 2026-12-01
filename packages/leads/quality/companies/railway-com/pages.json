@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://railway.com/",
+    "finalUrl": "https://railway.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://railway.com/about",
+    "finalUrl": "https://railway.com/about",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  },
+  {
+    "url": "https://railway.com/blog",
+    "finalUrl": "https://railway.com/blog",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": true
+  }
+]

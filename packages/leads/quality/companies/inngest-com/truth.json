@@ -1,0 +1,176 @@
+{
+  "name": "Inngest",
+  "domain": "inngest.com",
+  "country": "US",
+  "size": "11-50",
+  "builder": "Next.js/React",
+  "industry": "Software Development",
+  "industryAlso": [],
+  "people": [
+    {
+      "name": "Tony Holdstock-Brown",
+      "title": "CEO & Founder",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Dan Farrelly",
+      "title": "CTO & Founder",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Jack Williams",
+      "title": "Founding Engineer",
+      "seniority": "staff",
+      "department": "engineering"
+    },
+    {
+      "name": "Lauren Craigie",
+      "title": "Head of Marketing",
+      "seniority": "head",
+      "department": "marketing"
+    },
+    {
+      "name": "Mitchell Alderson",
+      "title": "Technical GTM",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "Patrick West",
+      "title": "GTM",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "Mel Tan",
+      "title": "Operations",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Pat Holcomb",
+      "title": "Growth & Demand Gen",
+      "seniority": "staff",
+      "department": "marketing"
+    },
+    {
+      "name": "John Buchta",
+      "title": "Head of Design",
+      "seniority": "head",
+      "department": "design"
+    },
+    {
+      "name": "Riley O’Toole",
+      "title": "Brand & Experiential",
+      "seniority": "staff",
+      "department": "marketing"
+    },
+    {
+      "name": "Savannah Bergeron",
+      "title": "Brand Designer",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Albert Chae",
+      "title": "Systems Engineer",
+      "seniority": "staff",
+      "department": "engineering"
+    },
+    {
+      "name": "Lakshmi Kasinathan",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Scott Numamoto",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Nikhil Nygaard",
+      "title": "Infrastructure Engineer",
+      "seniority": "staff",
+      "department": "engineering"
+    },
+    {
+      "name": "Riley Wilburn",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Sanjana Laddha",
+      "title": "Designer",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Bruno Scheufler",
+      "title": "Engineer",
+      "seniority": "staff",
+      "department": "engineering"
+    },
+    {
+      "name": "Jacob Heric",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Riadh Daghmoura",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Jakob Evangelista",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Linell Bonnette",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Muzammil Abdul Rehman",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Dan Lambright",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Roy Hubbard",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    }
+  ],
+  "signals": [
+    {
+      "text": "Our migration to ScyllaDB",
+      "kind": "other"
+    },
+    {
+      "text": "NEW: Bursty Concurrency—Coverage for Spikes",
+      "kind": "launch"
+    },
+    {
+      "text": "Incident report for October 20, 2026 - Event ingestion and processing disruption",
+      "kind": "other"
+    }
+  ],
+  "notes": "Team is a grid of photo cards; about half the cards show no title. Investors are logos only. Blog listing is mostly engineering write-ups."
+}

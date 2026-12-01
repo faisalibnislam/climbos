@@ -1,0 +1,300 @@
+//! Local AI models for enrichment (docs/mac-architecture-plan.md stage 2b).
+//!
+//! The engine asks for these over the shell request channel (lib.rs):
+//!   models.embed            {onnx, tokenizer, texts, maxTokens?}            -> {vectors, dims, ms}
+//!   models.extract_entities {onnx, tokenizer, text, labels, threshold?}     -> {entities, ms}
+//!   models.generate_json    {gguf, prompt, schema, system?, maxTokens?, ctx?} -> {json, text, tokens, ms}
+//!   models.status           {}                                              -> tier, memory, power, loaded
+//!   models.unload           {kind?}                                         -> frees memory
+//!   models.install          {url, sha256, size, dest}                       -> streams models.progress events
+//!   models.cancel           {dest}  /  models.remove {path}
+//!
+//! The engine owns the manifest, the data folder and which model is used for
+//! what; this module only loads files it is pointed at and runs them. Loaded
+//! models stay in memory between calls and are let go after five idle minutes.
+
+pub mod download;
+mod embed;
+mod gliner;
+#[cfg(target_os = "macos")]
+mod llm;
+pub mod system;
+
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, Once, OnceLock};
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+
+/// Unloaded after this long without a call.
+const IDLE: Duration = Duration::from_secs(300);
+
+static ENV: OnceLock<Result<ort::environment::Environment, String>> = OnceLock::new();
+
+fn ort_env() -> Result<&'static ort::environment::Environment, String> {
+    ENV.get_or_init(|| ort::init().with_name("climbos").build().map_err(|e| format!("ONNX Runtime couldn't start: {e}")))
+        .as_ref()
+        .map_err(|e| e.clone())
+}
+
+/// Sessions use a few cores, never all of them, so the app stays responsive.
+fn session_builder(env: &ort::environment::Environment) -> Result<ort::session::builder::SessionBuilder, String> {
+    let threads = std::thread::available_parallelism().map(|n| (n.get() / 2).clamp(1, 4)).unwrap_or(2);
+    ort::session::Session::builder(env)
+        .map_err(|e| e.to_string())?
+        .with_intra_threads(threads)
+        .map_err(|e| e.to_string())?
+        .with_inter_threads(1)
+        .map_err(|e| e.to_string())
+}
+
+struct Slot<T> {
+    key: String,
+    model: T,
+    used: Instant,
+}
+
+static EMBEDDER: Mutex<Option<Slot<embed::Embedder>>> = Mutex::new(None);
+static GLINER: Mutex<Option<Slot<gliner::Gliner>>> = Mutex::new(None);
+#[cfg(target_os = "macos")]
+static LLM: Mutex<Option<Slot<llm::Llm>>> = Mutex::new(None);
+static REAPER: Once = Once::new();
+
+fn start_reaper() {
+    REAPER.call_once(|| {
+        std::thread::spawn(|| loop {
+            std::thread::sleep(Duration::from_secs(30));
+            reap(IDLE);
+        });
+    });
+}
+
+fn reap(idle: Duration) {
+    fn drop_idle<T>(m: &Mutex<Option<Slot<T>>>, idle: Duration) {
+        // try_lock: a slot in use isn't idle.
+        if let Ok(mut g) = m.try_lock() {
+            if g.as_ref().is_some_and(|s| s.used.elapsed() >= idle) {
+                *g = None;
+            }
+        }
+    }
+    drop_idle(&EMBEDDER, idle);
+    drop_idle(&GLINER, idle);
+    #[cfg(target_os = "macos")]
+    drop_idle(&LLM, idle);
+}
+
+fn path_param(params: &Value, key: &str) -> Result<PathBuf, String> {
+    let p = params.get(key).and_then(Value::as_str).ok_or_else(|| format!("Missing {key}."))?;
+    let path = PathBuf::from(p);
+    if !path.is_file() {
+        return Err(format!("The model file {key} isn't installed ({p})."));
+    }
+    Ok(path)
+}
+
+fn strings(params: &Value, key: &str) -> Result<Vec<String>, String> {
+    params
+        .get(key)
+        .and_then(Value::as_array)
+        .ok_or_else(|| format!("Missing {key}."))?
+        .iter()
+        .map(|v| v.as_str().map(str::to_string).ok_or_else(|| format!("{key} must be text.")))
+        .collect()
+}
+
+/// The loaded model in `slot` for `key`, loading it first (and letting the previous one go) when needed.
+fn with_slot<T, R>(slot: &Mutex<Option<Slot<T>>>, key: String, load: impl FnOnce() -> Result<T, String>, run: impl FnOnce(&mut T) -> Result<R, String>) -> Result<R, String> {
+    start_reaper();
+    let mut g = slot.lock().unwrap_or_else(|p| p.into_inner());
+    if g.as_ref().is_none_or(|s| s.key != key) {
+        *g = None;
+        *g = Some(Slot { key, model: load()?, used: Instant::now() });
+    }
+    let s = g.as_mut().expect("loaded");
+    s.used = Instant::now();
+    let r = run(&mut s.model);
+    s.used = Instant::now();
+    r
+}
+
+fn embed(params: &Value) -> Result<Value, String> {
+    let onnx = path_param(params, "onnx")?;
+    let tok = path_param(params, "tokenizer")?;
+    let texts = strings(params, "texts")?;
+    if texts.len() > 4096 {
+        return Err("At most 4,096 texts at a time.".into());
+    }
+    let max_tokens = params.get("maxTokens").and_then(Value::as_u64).unwrap_or(256) as usize;
+    let started = Instant::now();
+    let key = format!("{}|{}|{max_tokens}", onnx.display(), tok.display());
+    let (vectors, dims) = with_slot(&EMBEDDER, key, || embed::Embedder::load(&onnx, &tok, max_tokens), |m| Ok((m.embed(&texts)?, m.dims)))?;
+    Ok(json!({ "vectors": vectors, "dims": dims, "ms": started.elapsed().as_millis() as u64 }))
+}
+
+fn extract_entities(params: &Value) -> Result<Value, String> {
+    let onnx = path_param(params, "onnx")?;
+    let tok = path_param(params, "tokenizer")?;
+    let text = params.get("text").and_then(Value::as_str).ok_or("Missing text.")?;
+    let labels = strings(params, "labels")?;
+    if labels.len() > 25 {
+        return Err("At most 25 labels.".into());
+    }
+    if text.len() > 200_000 {
+        return Err("The text is too long (200,000 characters at most).".into());
+    }
+    let threshold = params.get("threshold").and_then(Value::as_f64).unwrap_or(0.5) as f32;
+    let started = Instant::now();
+    let key = format!("{}|{}", onnx.display(), tok.display());
+    let entities = with_slot(&GLINER, key, || gliner::Gliner::load(&onnx, &tok), |m| m.extract(text, &labels, threshold))?;
+    Ok(json!({ "entities": entities, "ms": started.elapsed().as_millis() as u64 }))
+}
+
+#[cfg(target_os = "macos")]
+fn generate_json(params: &Value) -> Result<Value, String> {
+    let gguf = path_param(params, "gguf")?;
+    let prompt = params.get("prompt").and_then(Value::as_str).ok_or("Missing prompt.")?;
+    let schema = params.get("schema").filter(|s| s.is_object()).ok_or("Missing schema (a JSON Schema object).")?;
+    let system = params.get("system").and_then(Value::as_str).unwrap_or("You extract facts from text. Answer only with JSON that matches the schema. Never invent facts that aren't in the text.");
+    let max_tokens = params.get("maxTokens").and_then(Value::as_u64).unwrap_or(512) as usize;
+    let n_ctx = params.get("ctx").and_then(Value::as_u64).unwrap_or(4096) as u32;
+    let started = Instant::now();
+    let key = gguf.display().to_string();
+    let out = with_slot(&LLM, key, || llm::Llm::load(&gguf), |m| m.generate_json(system, prompt, &schema.to_string(), max_tokens, n_ctx))?;
+    // The grammar keeps the text valid JSON unless the token limit cut it short.
+    let parsed: Value = serde_json::from_str(out.text.trim()).map_err(|_| "The language model's answer was cut off before it finished.".to_string())?;
+    Ok(json!({ "json": parsed, "text": out.text, "promptTokens": out.prompt_tokens, "tokens": out.tokens, "ms": started.elapsed().as_millis() as u64 }))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn generate_json(_params: &Value) -> Result<Value, String> {
+    Err("The language model runs on the Mac app only for now.".into())
+}
+
+fn loaded() -> Vec<Value> {
+    fn one<T>(kind: &str, m: &Mutex<Option<Slot<T>>>) -> Option<Value> {
+        let g = m.try_lock().ok()?;
+        g.as_ref().map(|s| json!({ "kind": kind, "key": s.key, "idleSeconds": s.used.elapsed().as_secs() }))
+    }
+    let mut v: Vec<Value> = [one("embed", &EMBEDDER), one("entities", &GLINER)].into_iter().flatten().collect();
+    #[cfg(target_os = "macos")]
+    v.extend(one("llm", &LLM));
+    v
+}
+
+pub fn status() -> Value {
+    let power = system::power();
+    json!({
+        "tier": system::tier(),
+        "totalMemory": system::total_memory(),
+        "memoryPressure": system::memory_pressure(),
+        "onBattery": power.on_battery,
+        "batteryPercent": power.battery_percent,
+        "peakMemory": system::peak_rss(),
+        "loaded": loaded(),
+        "runtimes": { "onnx": true, "llama": cfg!(target_os = "macos"), "metal": cfg!(target_os = "macos") },
+    })
+}
+
+fn unload(params: &Value) -> Value {
+    let kind = params.get("kind").and_then(Value::as_str);
+    if kind.is_none_or(|k| k == "embed") {
+        *EMBEDDER.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    }
+    if kind.is_none_or(|k| k == "entities") {
+        *GLINER.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    }
+    #[cfg(target_os = "macos")]
+    if kind.is_none_or(|k| k == "llm") {
+        *LLM.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    }
+    json!({ "loaded": loaded() })
+}
+
+fn install(params: &Value, emit: &dyn Fn(Value)) -> Result<Value, String> {
+    let s = |k: &str| params.get(k).and_then(Value::as_str).map(str::to_string).ok_or_else(|| format!("Missing {k}."));
+    let req = download::Request {
+        url: s("url")?,
+        sha256: s("sha256")?,
+        size: params.get("size").and_then(Value::as_u64).ok_or("Missing size.")?,
+        dest: PathBuf::from(s("dest")?),
+    };
+    if !req.dest.is_absolute() || !req.dest.components().any(|c| c.as_os_str() == "models") {
+        return Err("Models are saved in the data folder's models folder only.".into());
+    }
+    let dest = req.dest.display().to_string();
+    download::install(&req, &|received, total| emit(json!({ "topic": "models.progress", "dest": dest, "received": received, "total": total })))
+}
+
+/// Runs one models.* command; `emit` sends streamed events (download progress) to the engine.
+pub fn handle(command: &str, params: &Value, emit: &dyn Fn(Value)) -> Result<Value, String> {
+    match command {
+        "models.embed" => embed(params),
+        "models.extract_entities" => extract_entities(params),
+        "models.generate_json" => generate_json(params),
+        "models.status" => Ok(status()),
+        "models.unload" => Ok(unload(params)),
+        "models.install" => install(params, emit),
+        "models.cancel" => {
+            download::cancel(Path::new(params.get("dest").and_then(Value::as_str).ok_or("Missing dest.")?));
+            Ok(json!({}))
+        }
+        "models.remove" => download::remove(Path::new(params.get("path").and_then(Value::as_str).ok_or("Missing path.")?)),
+        other => Err(format!("The app doesn't know {other:?}.")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_reports_tier_memory_and_runtimes() {
+        let s = handle("models.status", &json!({}), &|_| {}).unwrap();
+        assert!(["8gb", "16gb", "24gb"].contains(&s["tier"].as_str().unwrap()));
+        assert!(s["totalMemory"].as_u64().unwrap() > 0);
+        assert_eq!(s["runtimes"]["onnx"], true);
+    }
+
+    #[test]
+    fn refuses_missing_files_and_bad_destinations() {
+        let e = handle("models.embed", &json!({ "onnx": "/nope/model.onnx", "tokenizer": "/nope/t.json", "texts": ["a"] }), &|_| {}).unwrap_err();
+        assert!(e.contains("isn't installed"), "{e}");
+        let e = handle("models.install", &json!({ "url": "https://x/y", "sha256": "0".repeat(64), "size": 1, "dest": "/tmp/elsewhere/file" }), &|_| {}).unwrap_err();
+        assert!(e.contains("models folder"), "{e}");
+        assert!(handle("models.nope", &json!({}), &|_| {}).is_err());
+    }
+
+    /// With the real models downloaded (CLIMBOS_TEST_MODELS=<folder with <name>/<sha>/files>), checks each runs.
+    #[test]
+    fn real_models_when_available() {
+        let Some(root) = std::env::var_os("CLIMBOS_TEST_MODELS").map(PathBuf::from) else { return };
+        let find = |name: &str, file: &str| -> Option<String> {
+            std::fs::read_dir(root.join(name)).ok()?.flatten().map(|d| d.path().join(file)).find(|p| p.is_file()).map(|p| p.display().to_string())
+        };
+        if let (Some(onnx), Some(tok)) = (find("e5-small", "model.onnx"), find("e5-small", "tokenizer.json")) {
+            let r = handle("models.embed", &json!({ "onnx": onnx, "tokenizer": tok, "texts": ["query: chief executive officer", "passage: CEO", "passage: dental hygienist"] }), &|_| {}).unwrap();
+            let v: Vec<Vec<f64>> = serde_json::from_value(r["vectors"].clone()).unwrap();
+            let dot = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
+            assert_eq!(v[0].len(), 384);
+            assert!(dot(&v[0], &v[1]) > dot(&v[0], &v[2]), "CEO is nearer chief executive than a hygienist is");
+        }
+        if let (Some(onnx), Some(tok)) = (find("gliner-multi", "model.onnx"), find("gliner-multi", "tokenizer.json")) {
+            let r = handle(
+                "models.extract_entities",
+                &json!({ "onnx": onnx, "tokenizer": tok, "text": "Our team: Mandy Lam, Chief Financial Officer, and Mark Krog, Vice President of Sales.", "labels": ["person", "job title"] }),
+                &|_| {},
+            )
+            .unwrap();
+            let names: Vec<&str> = r["entities"].as_array().unwrap().iter().filter(|e| e["label"] == "person").map(|e| e["text"].as_str().unwrap()).collect();
+            assert!(names.contains(&"Mandy Lam") && names.contains(&"Mark Krog"), "{r}");
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(gguf) = find("qwen3-1.7b", "model.gguf") {
+            let schema = json!({ "type": "object", "properties": { "people": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": "string" }, "title": { "type": "string" } }, "required": ["name", "title"] } } }, "required": ["people"] });
+            let r = handle("models.generate_json", &json!({ "gguf": gguf, "prompt": "List the people and their job titles.\n\nText: Jane Roe is our CEO. John Doe leads sales as Head of Sales.", "schema": schema, "maxTokens": 128 }), &|_| {}).unwrap();
+            let people = r["json"]["people"].as_array().unwrap();
+            assert!(people.iter().any(|p| p["name"] == "Jane Roe"), "{r}");
+        }
+    }
+}

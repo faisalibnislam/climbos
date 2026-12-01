@@ -1,0 +1,63 @@
+{
+  "name": "Fabasoft",
+  "domain": "fabasoft.com",
+  "country": "AT",
+  "size": "201-1000",
+  "builder": "Drupal",
+  "industry": "Software Development",
+  "industryAlso": [
+    "IT Services and IT Consulting",
+    "Technology, Information and Internet"
+  ],
+  "people": [
+    {
+      "name": "Helmut Fallmann",
+      "title": "Chairman of the managing board (CEO)",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Oliver Albl",
+      "title": "Member of the managing board (CTO)",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Matthias Wodniok",
+      "title": "Member of the managing board (CGO)",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Friedrich Roithmayr",
+      "title": "Chairman of the supervisory board",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Ingrid Schaumüller-Bichl",
+      "title": "Member of the supervisory board",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Andreas Altmann",
+      "title": "",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Michaela Schwinghammer-Hausleithner",
+      "title": "",
+      "seniority": "c_suite",
+      "department": "executive"
+    }
+  ],
+  "signals": [
+    {
+      "text": "Fabasoft positioned as a Challenger in the 2026 Gartner® Magic Quadrant™ for Quality Management System Software",
+      "kind": "other"
+    }
+  ],
+  "notes": "Austrian software company; board page lists the managing and supervisory boards with Austrian academic prefixes (stripped). Two supervisory members have no title line, only a CV or certificate link."
+}

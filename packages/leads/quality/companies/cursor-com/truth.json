@@ -1,0 +1,27 @@
+{
+  "name": "Cursor",
+  "domain": "cursor.com",
+  "country": "US",
+  "size": "201-1000",
+  "builder": "Next.js/React",
+  "industry": "Software Development",
+  "industryAlso": [
+    "Artificial Intelligence"
+  ],
+  "people": [],
+  "signals": [
+    {
+      "text": "Cursor is now a part of SpaceX",
+      "kind": "other"
+    },
+    {
+      "text": "Introducing Grok 4.7",
+      "kind": "launch"
+    },
+    {
+      "text": "Firetiger joins Cursor",
+      "kind": "expansion"
+    }
+  ],
+  "notes": "/about and /team return 404 pages, so no people are named anywhere. Blog authors are excluded. Blog listing mixes launches, acquisitions and customer stories."
+}

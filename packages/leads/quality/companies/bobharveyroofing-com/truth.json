@@ -1,0 +1,81 @@
+{
+  "name": "Bob Harvey Roofing",
+  "domain": "bobharveyroofing.com",
+  "country": "US",
+  "size": "11-50",
+  "builder": "custom",
+  "industry": "Specialty Trade Contractors",
+  "industryAlso": [
+    "Construction"
+  ],
+  "people": [
+    {
+      "name": "Bob Harvey",
+      "title": "Owner",
+      "seniority": "owner",
+      "department": "executive"
+    },
+    {
+      "name": "John M.",
+      "title": "Operations Manager",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Jennifer S.",
+      "title": "Office Manager",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "JP S.",
+      "title": "Sales Representative",
+      "seniority": "staff",
+      "department": "sales"
+    },
+    {
+      "name": "Mike B.",
+      "title": "Repair Specialist",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Adam S.",
+      "title": "Project Foreman",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Tyler D.",
+      "title": "Project Foreman",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Adam E.",
+      "title": "Project Foreman",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Riley B.",
+      "title": "Installation Crew",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Manny T.",
+      "title": "Installation Crew",
+      "seniority": "staff",
+      "department": "operations"
+    },
+    {
+      "name": "Susan K.",
+      "title": "Installation Crew",
+      "seniority": "staff",
+      "department": "operations"
+    }
+  ],
+  "signals": [],
+  "notes": "Cards with name then title then bio. First names plus initial only (John M.). Foreman cards for Tyler D. and Adam E. omit the title in the text but the photo alt text says Project Foreman. No news listing."
+}

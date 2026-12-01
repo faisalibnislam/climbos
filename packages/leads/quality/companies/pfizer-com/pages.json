@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.pfizer.com/",
+    "finalUrl": "https://www.pfizer.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.pfizer.com/about/leadership",
+    "finalUrl": "https://www.pfizer.com/about/leadership",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://www.pfizer.com/news",
+    "finalUrl": "https://www.pfizer.com/newsroom",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

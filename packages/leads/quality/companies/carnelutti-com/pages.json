@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://www.carnelutti.com/",
+    "finalUrl": "https://www.carnelutti.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.carnelutti.com/people",
+    "finalUrl": "https://www.carnelutti.com/people/",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  }
+]

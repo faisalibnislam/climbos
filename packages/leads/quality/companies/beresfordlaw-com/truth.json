@@ -1,0 +1,321 @@
+{
+  "name": "Beresford Booth",
+  "domain": "beresfordlaw.com",
+  "country": "US",
+  "size": "51-200",
+  "builder": "WordPress + Elementor",
+  "industry": "Law Practice",
+  "industryAlso": [
+    "Legal Services"
+  ],
+  "people": [
+    {
+      "name": "David C. Tingstad",
+      "title": "Chair – Business, Mergers & Acquisitions Group, Real Estate Law",
+      "seniority": "head",
+      "department": "legal"
+    },
+    {
+      "name": "Dimitra S. Scott",
+      "title": "Chairs – Divorce & Family Law Group, and Adoption & Assisted Reproduction Group",
+      "seniority": "head",
+      "department": "legal"
+    },
+    {
+      "name": "William O. Kessler",
+      "title": "Chair – Litigation Group",
+      "seniority": "head",
+      "department": "legal"
+    },
+    {
+      "name": "Babak Shamsi",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Sherry Bosse Lueders",
+      "title": "Chair – Estate Planning and Probate",
+      "seniority": "head",
+      "department": "legal"
+    },
+    {
+      "name": "J Patrick Diener",
+      "title": "Chair – Appeals Group",
+      "seniority": "head",
+      "department": "legal"
+    },
+    {
+      "name": "Andrew M. McKenzie",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Anne B. Bennette",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Ryan G. Foltz",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Todd J. Cook",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Lisa H. Do",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Eli K Yim",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Kelsey L. Affronte",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Caleb J. Tingstad",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Mackenzie O. Bretz",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Amanda N. Gamble",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "C. Michael Kvistad",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Joshua G. R. Curtis",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Trevor H. Lane",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Andrew J. Tingstad",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Aaron M. Dunn",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Nicholas D. Gross",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Rachel J. Wright",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Marc Rosenberg",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Samantha L. Dammrose",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Susan L. Alexander",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Taylor C. Dawson",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Avery K. Druyon",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Malika I. Johnson",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Matthew A. Combs",
+      "title": "Lawyer",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Richard R. Beresford",
+      "title": "Emeritus",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Mark M. Demaray",
+      "title": "of Counsel",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Tonya Arico",
+      "title": "Senior Paralegal",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Leah Bartoces",
+      "title": "Senior Paralegal",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Jalynn A. Blocker",
+      "title": "Senior Paralegal",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Jasmine S. A. Brown",
+      "title": "Paralegal",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Samantha Bujard",
+      "title": "Legal Assistant",
+      "seniority": "entry",
+      "department": "legal"
+    },
+    {
+      "name": "Erin Chriscaden",
+      "title": "Legal Receptionist",
+      "seniority": "entry",
+      "department": "operations"
+    },
+    {
+      "name": "Marle D. Kerr",
+      "title": "Bookkeeper",
+      "seniority": "staff",
+      "department": "finance"
+    },
+    {
+      "name": "Andrea Lopez",
+      "title": "Paralegal",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Melissa McCoy",
+      "title": "Legal Assistant",
+      "seniority": "entry",
+      "department": "legal"
+    },
+    {
+      "name": "Debbie Metzger",
+      "title": "Senior Paralegal",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Elaine Randle",
+      "title": "Accounting Assistant",
+      "seniority": "entry",
+      "department": "finance"
+    },
+    {
+      "name": "Elizabeth Roth",
+      "title": "Legal Assistant",
+      "seniority": "entry",
+      "department": "legal"
+    },
+    {
+      "name": "Caroline Rouse",
+      "title": "Paralegal",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Trisha Ruis",
+      "title": "Paralegal",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Gabriella N. Stein",
+      "title": "Paralegal",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Jennifer R. Takamoto",
+      "title": "Senior Paralegal",
+      "seniority": "senior",
+      "department": "legal"
+    },
+    {
+      "name": "Natalie Tento",
+      "title": "Accounting Clerk",
+      "seniority": "entry",
+      "department": "finance"
+    },
+    {
+      "name": "Janelle M. Tingstad",
+      "title": "Executive Manager",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Lacey Tingstad",
+      "title": "Administrative Legal Assistant",
+      "seniority": "entry",
+      "department": "legal"
+    }
+  ],
+  "signals": [],
+  "notes": "Everett/Edmonds, WA law firm. Lawyers page is an unusual list: name then practice areas, titles only for group chairs (and Emeritus, of Counsel); others get the heading Lawyers. Staff page uses Name – Title headings. Name headings differ slightly from image alt text; heading spelling used."
+}

@@ -1,0 +1,256 @@
+{
+  "name": "Hoche Avocats",
+  "domain": "hoche-avocats.com",
+  "country": "FR",
+  "size": "51-200",
+  "builder": "WordPress",
+  "industry": "Law Practice",
+  "industryAlso": [
+    "Legal Services"
+  ],
+  "people": [
+    {
+      "name": "Anaël André",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Albane Bidou",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Jean-Luc Blein",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Laura Bocaert",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Vincent Bothorel",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Pascale de Calbiac",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Régis Carral",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Frédérique Cassereau",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Loïse Couturier",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Zoé de Dampierre",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Jessica Dedios",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Solène Delafond",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Guilhem Deltour",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Amandine Doury",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Myrtille Dubois-Carmine",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Johanna Eberhard",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Paul Fauris",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Didier Fornoni",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Claire Gamain",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Juliette Gervois",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Vincent Guilaine",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Maryna Karvatska",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Sophie Koenig",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Mathilde Le Roy",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Louis Leroy",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Inès Leroy",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Carla Lloan",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Bastien Mathieu",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Thibault Minjollet",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Louise Miont",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Aliénor Nicolas",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Naomi Ochsenbein",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Jennifer Pernet",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Marie Peyréga",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Eric Quentin",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Jérôme Roustit",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Joana Seddik",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    },
+    {
+      "name": "Marie-Pierre Souweine",
+      "title": "Avocat",
+      "seniority": "staff",
+      "department": "legal"
+    }
+  ],
+  "signals": [
+    {
+      "text": "Hoche Avocats accompagne le groupe Installux, Financière CCE et la famille Canty dans le cadre de la sortie de cote d’Installux",
+      "kind": "other"
+    },
+    {
+      "text": "Hoche Avocats a accompagné Duralex dans le cadre de sa procédure de redressement judiciaire et de sa reprise",
+      "kind": "other"
+    },
+    {
+      "text": "Hoche Avocats distingué au classement Décideurs 2026 des meilleurs avocats d’affaires en Droit social",
+      "kind": "other"
+    }
+  ],
+  "notes": "Lawyers listed alphabetically on /avocats/ with email only and no job title; title taken from the Avocats heading. Home says about 50 lawyers incl. 15 partners but partners are not marked."
+}

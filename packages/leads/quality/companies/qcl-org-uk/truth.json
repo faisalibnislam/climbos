@@ -1,0 +1,105 @@
+{
+  "name": "Queen's College London",
+  "domain": "qcl.org.uk",
+  "country": "GB",
+  "size": "201-1000",
+  "builder": "HubSpot CMS",
+  "industry": "Primary and Secondary Education",
+  "industryAlso": [
+    "Education"
+  ],
+  "people": [
+    {
+      "name": "Alexandra Gregory",
+      "title": "Co-Chair",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Rae Azuma",
+      "title": "Co-Chair",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Matthew Hanslip Ward",
+      "title": "Vice-Chair",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Patricia Wilks",
+      "title": "Vice-Chair",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Faizul Ali",
+      "title": "Council Member",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Kate Clark",
+      "title": "Council Member",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Greg Cohen",
+      "title": "Council Member",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Richard Ford",
+      "title": "Council Member",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Alison Fredericks",
+      "title": "Council Member",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Sebastian Hepher",
+      "title": "Council Member",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Alexandra Horner",
+      "title": "Council Member",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "David Imrie",
+      "title": "Council Member",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Henry Leon",
+      "title": "Council Member",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Vina Patel",
+      "title": "Council Member",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Linda Wei",
+      "title": "Council Member",
+      "seniority": "c_suite",
+      "department": "executive"
+    }
+  ],
+  "signals": [],
+  "notes": "Independent girls' school. Leadership page lists Council (governors) members under role labels that precede the names (Co-Chair, Vice-Chair, Council Member); labels apply to the names that follow until the next label. Names carry honorifics, degrees and asterisk markers."
+}

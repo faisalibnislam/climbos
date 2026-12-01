@@ -1,0 +1,88 @@
+{
+  "name": "Thrings",
+  "domain": "thrings.com",
+  "country": "GB",
+  "size": "201-1000",
+  "builder": "HubSpot CMS",
+  "industry": "Law Practice",
+  "industryAlso": [
+    "Legal Services"
+  ],
+  "people": [
+    {
+      "name": "Mark Charter",
+      "title": "Partner",
+      "seniority": "partner",
+      "department": "legal"
+    },
+    {
+      "name": "Mark Cullingford",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Megan Jefferies",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Michael Tatters",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Mike Tomlin",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Naomi Butler",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Matthew Uncle",
+      "title": "Legal Director (Non Qualified)",
+      "seniority": "director",
+      "department": "legal"
+    },
+    {
+      "name": "Matthew Kellow",
+      "title": "Head of Family - Southwest",
+      "seniority": "head",
+      "department": "legal"
+    },
+    {
+      "name": "Laura Shermon",
+      "title": "Associate Solicitor",
+      "seniority": "entry",
+      "department": "legal"
+    },
+    {
+      "name": "Lorraine Stevens",
+      "title": "Director of HR",
+      "seniority": "director",
+      "department": "human_resources"
+    }
+  ],
+  "signals": [
+    {
+      "text": "Commercial Payments Bill: Steadying the ship for SMEs",
+      "kind": "other"
+    },
+    {
+      "text": "Thrings advises on sale of The Letting Game",
+      "kind": "other"
+    },
+    {
+      "text": "Thrings wins twice at Bristol Legal Awards with talent across the generations honoured",
+      "kind": "other"
+    }
+  ],
+  "notes": "Law firm; people directory shows only 10 cards with \"See all team members\" link; most cards carry phone, email and practice areas but no job title. Tiles are images plus h2 names."
+}

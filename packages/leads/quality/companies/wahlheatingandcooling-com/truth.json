@@ -1,0 +1,82 @@
+{
+  "name": "Wahl Family Heating, Cooling & Plumbing",
+  "domain": "wahlheatingandcooling.com",
+  "country": "US",
+  "size": "51-200",
+  "builder": "WordPress + Elementor",
+  "industry": "Specialty Trade Contractors",
+  "industryAlso": [
+    "Residential Building Construction"
+  ],
+  "people": [
+    {
+      "name": "David Wahl",
+      "title": "Chief Executive Officer, Co-owner, Master Plumber",
+      "seniority": "owner",
+      "department": "executive"
+    },
+    {
+      "name": "Jennifer Wahl",
+      "title": "President and Co-owner",
+      "seniority": "owner",
+      "department": "executive"
+    },
+    {
+      "name": "John Wahl",
+      "title": "Founder and Brand Ambassador",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Sharon Wahl",
+      "title": "Co-founder, Accounting and Advisor",
+      "seniority": "founder",
+      "department": "finance"
+    },
+    {
+      "name": "Maggie Wahl",
+      "title": "Dispatch Supervisor",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Don Belczyk",
+      "title": "Sales Manager",
+      "seniority": "manager",
+      "department": "sales"
+    },
+    {
+      "name": "Patrick Zebroski",
+      "title": "Service Manager",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Sheri Garofalo",
+      "title": "Executive Assistant and Human Resources",
+      "seniority": "staff",
+      "department": "human_resources"
+    },
+    {
+      "name": "Rich Michaels",
+      "title": "Operations Manager and Facility Leader",
+      "seniority": "manager",
+      "department": "operations"
+    }
+  ],
+  "signals": [
+    {
+      "text": "What still gets me fired up about this work after all these years",
+      "kind": "other"
+    },
+    {
+      "text": "Softener vs conditioner vs filtration: my honest take",
+      "kind": "other"
+    },
+    {
+      "text": "Why we added plumbing, water, excavation, and remodeling to an HVAC company",
+      "kind": "other"
+    }
+  ],
+  "notes": "Pittsburgh, PA. The title sits in a line above each name heading, a layout that is easy to attach to the wrong person. The operating team cards have initials in an avatar, then the title, then the name."
+}

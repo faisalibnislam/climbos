@@ -1,0 +1,1300 @@
+{
+ "name": "Rimon Law",
+ "domain": "rimonlaw.com",
+ "country": "US",
+ "size": "201-1000",
+ "builder": "WordPress + WPBakery",
+ "industry": "Law Practice",
+ "industryAlso": [
+  "Legal Services"
+ ],
+ "people": [
+  {
+   "name": "Juan Zúñiga",
+   "title": "Managing Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Eric D. Kirsch",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "David Jaroslaw",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Geoffrey Perusse",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Jon Mechanic",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Mikhail Usubyan",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Tara Humma",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Winnie Ward",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Adam Lazar",
+   "title": "Counsel",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Brian Powers",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Steven M. Aaron",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Joseph Abkin",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Benjamin Aguilera",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Akin M. Alcitepe",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Ricardo A. Ampudia",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Kenneth B. Anderson",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Patricia Annino",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Timothy Balts",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Edwin A. Barkel",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Sandra Lee Bell",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Jill H. Berliner",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "James D. Berquist",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Peter Bert",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Joe Bogdan",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Lisa Weinstein Burns",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Sean Byrne",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "David E. Case",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Rodrigo Castillo Cottin",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Jungwoo Chang",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "James C. Chapman",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Peng Chen",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Jacquelyn H. Choi",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Simon Christiaën",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Robert (Bob) Cocchia",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Steven Colby",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Saverio (Sam) Coppola",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Bertha A. Cortes",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Jennifer Dasari",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Stephanie De Giovanni",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Judy Deng",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "David Devernoe",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "George Dingeldein",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Brian Dirkmaat",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Benjamin Douglas",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Troy Doyle",
+   "title": "Partner, Chair - Global Restructuring Group",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Aurelia Mitchell Durant",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Martin W. (Marty) Enright",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Allyn B. Elliott",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Richard Ernest",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Stephen Patterson Fang",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Geoffrey D. Fasel",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Gavin Fearey",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Lisel M. Ferguson",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "John Finger",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Michael E. Fogarty",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Dorothy Foster",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Mark C. Franco",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Anne Friedman",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Ronald Friedman",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Stacey Friends",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Ray Garcia",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Bernd Geier",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Theodore (Ted) Ghorra",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Roy W. Gillig",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Robert Goldman",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Angela Gonzales",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Peter W. Gowdey",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Craig Granet",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "David I. Greenbaum",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Gabriel Gregg",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Christine Gregorak",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Michael Gustafson",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Brian Hafter",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "John Handy",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Jacob Harding",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Robert Hayden",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Mike Heafey",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Michael David Hellman",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Arthur E. Hoffmann, Jr.",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Jahan Islami",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Shelley Ivan",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Nicole Kuchera",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Keelin Kavanagh",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Brian Keeler",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Justin Keller",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Christopher J. Kelly",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Mi-Yong Kim",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Stephan Kleemann",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Susan F. Klein",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Debbie A. Klis",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Lukian Kobzeff",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Thomas Koch",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Stephan Krampe",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Greg Krauss",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Patrick Kuehl, Jr",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Suzanne L’Hernault",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Nicolas Lafont",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Emma R. Larson",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Michael S. Lazaroff",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Olivia Lê Horovitz",
+   "title": "Founding Partner of Paris Office",
+   "seniority": "founder",
+   "department": "legal"
+  },
+  {
+   "name": "David Lee",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Mark C. Lee",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Mark S. Lee",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Neal Levin",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Mark Y. Liu",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Zheng (Jen) Liu",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Paul Loving",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Zhun Lu",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Daniel Lula",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Michael Magotsch",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Patrick Maschio",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Manny Medrano",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Jacob Mendoza",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Victoria Mesquita",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Robert P. Michal",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Lisa-Marie Monsanto",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Michael Moradzadeh",
+   "title": "Founder",
+   "seniority": "founder",
+   "department": "legal"
+  },
+  {
+   "name": "Ivan W. Moskowitz",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Celeste Moy",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Keith Munson",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "John L. Murphy",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "John R. Mussman",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Brent Nelson",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Aldo Noto",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Thomas F. O’Connor",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Sonia Oliveri",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Oliver Otto",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Matthew D. Pace",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Margaret Parker-Yavuz",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Jill Haley Penwarden",
+   "title": "Insurance, Claims and Firm Litigation Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Saxon Peters",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Phillip Quatrini",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Scott Raber",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Andrew Reilly",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Derek A. Ridgway",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Young Jun Roh",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Filmore E. Rose",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Joseph I. (“Joe”) Rosenbaum",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Scott Ross",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Takashi Saito",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "James P. Sanders",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Hans Felix Schäfer",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Douglas J. Schneller",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Carl Sherer",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Yaacov P. Silberman",
+   "title": "Founding Partner",
+   "seniority": "founder",
+   "department": "legal"
+  },
+  {
+   "name": "Kenneth P. Silverman",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Jim Soong",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Lillian Stenfeldt",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Samuel (Sandy) B. Sterrett, Jr.",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Tomoki Tanida",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Craig Tanner",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Ivan L. Tjoe",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Jordan Toone",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Steven J. Toy",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Frank Vargas",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Michael Vargas",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Howard Wang",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Hilary Wells",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Charlotte Westfall",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Jason Xu",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Douglas Young",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Sarah (Xiaohua) Zhao",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Ana Lopez Murillo",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Sarah Challen McKee",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Joe Doerr",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Jim Phillips",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Julie M. Nichols",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Dan Goldberg",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Ada K. Colomb",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Lily Wound",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Laura-Michelle Horgan",
+   "title": "Partner",
+   "seniority": "partner",
+   "department": "legal"
+  },
+  {
+   "name": "Chloe Abbott",
+   "title": "Counsel",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Sebastián Acevedo",
+   "title": "Associate - Ibarra Rimon",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Dylan Andrés Arias",
+   "title": "Associate - Ibarra Rimon",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Alejandra Becerra",
+   "title": "Associate",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "William W. Bergesch",
+   "title": "Associate",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Alexandra Brown",
+   "title": "Associate",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Nick Curley",
+   "title": "Associate",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Elia El Kouh",
+   "title": "Associate",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Sarah Epperson",
+   "title": "Ethics Counsel",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Laura Garcia",
+   "title": "Associate - Ibarra Rimon",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Walid Ghedira",
+   "title": "Associate",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Khanh “Kenny” Glatzel",
+   "title": "Counsel",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Gustavo Ibarra",
+   "title": "Associate - Ibarra Rimon",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Masayuki Iino",
+   "title": "Associate",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Ying Jiang",
+   "title": "Associate",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Tim Kennedy",
+   "title": "Associate",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Michael Kozub",
+   "title": "Counsel",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Meghan Lavine",
+   "title": "Counsel",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Auria Malek",
+   "title": "Counsel",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Kendra Orr",
+   "title": "Associate",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Bradley Perry",
+   "title": "Conflicts Attorney",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Jeremy Pyle",
+   "title": "Counsel",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Courtney M. Roman",
+   "title": "Associate",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Swati Samanth",
+   "title": "Senior Counsel – Strategic Initiatives",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Eric Martin Scott",
+   "title": "Information Governance Counsel",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Amy Smith",
+   "title": "Associate",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Michael Smith",
+   "title": "Associate",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Xiao Tang",
+   "title": "Associate",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Gregory P. Tolchinsky",
+   "title": "Counsel",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Haley Trust",
+   "title": "Associate",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Hallie Tucker",
+   "title": "Associate",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Olivia Y. Wang",
+   "title": "Counsel",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Elaine Wangsawidjaja",
+   "title": "Associate",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Christine Wilson",
+   "title": "Counsel",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Victoria Yang",
+   "title": "Associate",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Jessie Zhou",
+   "title": "Counsel",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "John Sepúlveda",
+   "title": "Counsel",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Katerin Patiño",
+   "title": "Associate",
+   "seniority": "entry",
+   "department": "legal"
+  },
+  {
+   "name": "Allegra Doyle",
+   "title": "Paralegal",
+   "seniority": "staff",
+   "department": "legal"
+  },
+  {
+   "name": "Eric C. Cohen",
+   "title": "Of Counsel",
+   "seniority": "senior",
+   "department": "legal"
+  },
+  {
+   "name": "Chip Fisher",
+   "title": "Of Counsel",
+   "seniority": "senior",
+   "department": "legal"
+  }
+ ],
+ "signals": [
+  {
+   "text": "After London and Paris, Rimon Set on Further International Expansion, Law360 Reports",
+   "kind": "expansion"
+  },
+  {
+   "text": "Rimon Partner Rodrigo Castillo Cottin Highly Recommended by Leaders League for Wealth Management",
+   "kind": "other"
+  },
+  {
+   "text": "Global Law Firm Rimon PC expands international reach with opening of new London office",
+   "kind": "expansion"
+  }
+ ],
+ "notes": "Team page: collapsed attorney cards, name then title then practice areas and city, repeated in a bio block; section headings give no titles. Names in the list are in alphabetical blocks with leadership first."
+}

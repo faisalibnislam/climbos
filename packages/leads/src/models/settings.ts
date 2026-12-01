@@ -1,0 +1,47 @@
+// Which local-model steps run (stage 2b), from the platform setting
+// `local_models` (Admin › Settings). A step missing from the setting takes its
+// default here: on only where the quality gate showed it beats the rules with
+// no drop in precision (packages/leads/quality/evaluate.ts; the latest table is
+// in docs/mac-architecture-plan.md 2b).
+
+export type ModelStep = "people" | "people_qwen" | "titles" | "industry" | "signals" | "duplicates" | "summaries" | "learned_scoring";
+
+export const MODEL_STEPS: { step: ModelStep; label: string; description: string; needs: ("embed" | "entities" | "llm")[] }[] = [
+  { step: "people", label: "People on thin team pages", description: "GLiNER reads team pages the rules found too few people on.", needs: ["entities"] },
+  { step: "people_qwen", label: "Qwen on pages still thin", description: "Qwen then lists people on short team pages GLiNER left thin (16 GB Macs and up).", needs: ["llm"] },
+  { step: "titles", label: "Titles the rules can't place", description: "Unmatched job titles take the department and level of the nearest known title.", needs: ["embed"] },
+  { step: "industry", label: "Industry from the website", description: "Top 3 industries by meaning from the site's own description.", needs: ["embed"] },
+  { step: "signals", label: "News signals by meaning", description: "Headlines become signals only when they read like funding, expansion, hires, launches or partnerships.", needs: ["embed"] },
+  { step: "duplicates", label: "Duplicate suggestions", description: "Companies that read alike are suggested as duplicates; nothing is merged automatically.", needs: ["embed"] },
+  { step: "summaries", label: "One-line company summaries", description: "Qwen writes what each company does from its website (16 GB Macs and up).", needs: ["llm"] },
+  { step: "learned_scoring", label: "Lead scoring that learns", description: "After about 50 replies or wins, a score learned from your outcomes appears next to the fixed one.", needs: [] },
+];
+
+export type ModelSwitches = Record<ModelStep, boolean>;
+
+/**
+ * Defaults from the quality gate (2026-12-01, held-out half of 201 companies; table in the plan's 2b): on where the
+ * step beat the rules with no drop in precision. People by GLiNER: recall 65.9 to 78.5%, precision 94.1 to 94.1%.
+ * Titles: both level and department right 49.5 to 58.3%. Industry (rules, else the model): 43 to 52% fair.
+ * Off: Qwen for people (precision fell to 92.3-93.7%), signals (rules, else model: precision 70 to 66.7%), and the
+ * steps with nothing to compare against (duplicates, summaries, learned scoring).
+ */
+export const DEFAULT_SWITCHES: ModelSwitches = {
+  people: true,
+  people_qwen: false,
+  titles: true,
+  industry: true,
+  signals: false,
+  duplicates: false,
+  summaries: false,
+  learned_scoring: false,
+};
+
+export const LOCAL_MODELS_SETTING = "local_models";
+
+export function parseSwitches(value: unknown): ModelSwitches {
+  const v = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  const out = { ...DEFAULT_SWITCHES };
+  for (const s of MODEL_STEPS) if (typeof v[s.step] === "boolean") out[s.step] = v[s.step] as boolean;
+  return out;
+}

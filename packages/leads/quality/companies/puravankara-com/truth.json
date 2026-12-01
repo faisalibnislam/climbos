@@ -1,0 +1,23 @@
+{
+  "name": "Puravankara", "domain": "puravankara.com", "country": "IN", "size": "1001-5000",
+  "builder": "Next.js",
+  "industry": "Real Estate",
+  "industryAlso": ["Residential Building Construction", "Construction"],
+  "people": [
+    { "name": "Ravi Puravankara", "title": "Founder & Chairman - Executive Director", "seniority": "founder", "department": "executive" },
+    { "name": "Nani Rusi Choksey", "title": "", "seniority": "staff", "department": "other" },
+    { "name": "Ashish R Puravankara", "title": "Director", "seniority": "c_suite", "department": "executive" },
+    { "name": "Amanda Joy Puravankara", "title": "Director", "seniority": "c_suite", "department": "executive" },
+    { "name": "Mallanna Sasalu", "title": "", "seniority": "staff", "department": "other" },
+    { "name": "Rajat Rastogi", "title": "", "seniority": "staff", "department": "other" },
+    { "name": "Neeraj Gautam", "title": "", "seniority": "staff", "department": "other" },
+    { "name": "Ravi Kumar", "title": "", "seniority": "staff", "department": "other" },
+    { "name": "Subrahmanya Gupta Boda", "title": "", "seniority": "staff", "department": "other" },
+    { "name": "Amit Narain Ahuja", "title": "", "seniority": "staff", "department": "other" },
+    { "name": "Anup Sanmukh Shah", "title": "Director", "seniority": "c_suite", "department": "executive" },
+    { "name": "K G. Krishnamurthy", "title": "Director", "seniority": "c_suite", "department": "executive" },
+    { "name": "Shailaja Jha", "title": "Director", "seniority": "c_suite", "department": "executive" }
+  ],
+  "signals": [],
+  "notes": "Next.js cards show only 'Mr./Ms. Name' in a heading with a Know More button; titles are not visible in the page text except the founder's on the board page. Board members take 'Director' from the Board of Directors heading; leadership-only entries have no title. Press releases listing renders empty."
+}

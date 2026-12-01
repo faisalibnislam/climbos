@@ -1,0 +1,99 @@
+{
+ "name": "Founder Collective",
+ "domain": "foundercollective.com",
+ "country": "US",
+ "size": "11-50",
+ "builder": "WordPress + custom theme",
+ "industry": "Venture Capital and Private Equity Principals",
+ "industryAlso": [
+  "Investment Management"
+ ],
+ "people": [
+  {
+   "name": "Micah Rosenbloom",
+   "title": "General Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Amanda Herson",
+   "title": "General Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "David Frankel",
+   "title": "General Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Joe DeFilippi",
+   "title": "Partner & CFO",
+   "seniority": "partner",
+   "department": "finance"
+  },
+  {
+   "name": "Eric Paley",
+   "title": "Partner Emeritus",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Dave Bisceglia",
+   "title": "Venture Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Jack Arenas",
+   "title": "Principal",
+   "seniority": "senior",
+   "department": "executive"
+  },
+  {
+   "name": "Joe Flaherty",
+   "title": "Director, Content & Community",
+   "seniority": "director",
+   "department": "marketing"
+  },
+  {
+   "name": "Emily Jenkins",
+   "title": "Operations Manager",
+   "seniority": "manager",
+   "department": "operations"
+  },
+  {
+   "name": "Jonathan Bavaro",
+   "title": "Accounting Manager",
+   "seniority": "manager",
+   "department": "finance"
+  },
+  {
+   "name": "Molly Robertson",
+   "title": "Operations Associate",
+   "seniority": "entry",
+   "department": "operations"
+  },
+  {
+   "name": "Katherine Ognibene",
+   "title": "Operations Associate",
+   "seniority": "entry",
+   "department": "operations"
+  },
+  {
+   "name": "Jessica Morandi",
+   "title": "Content & Community Associate",
+   "seniority": "entry",
+   "department": "marketing"
+  },
+  {
+   "name": "Aashi Shukla",
+   "title": "Operations Associate",
+   "seniority": "entry",
+   "department": "operations"
+  }
+ ],
+ "signals": [],
+ "notes": "Team grid: name in h2, title in h5 below. Home page is the main site; no separate news listing saved."
+}

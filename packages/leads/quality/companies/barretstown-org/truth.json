@@ -1,0 +1,123 @@
+{
+  "name": "Barretstown",
+  "domain": "barretstown.org",
+  "country": "IE",
+  "size": "51-200",
+  "builder": "WordPress + WPBakery",
+  "industry": "Non-profit Organizations",
+  "industryAlso": [
+    "Hospitals and Health Care"
+  ],
+  "people": [
+    {
+      "name": "Dee Ahearn",
+      "title": "CEO",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Tim O'Dea",
+      "title": "Director of Development",
+      "seniority": "director",
+      "department": "sales"
+    },
+    {
+      "name": "Mairéad Forristal",
+      "title": "Finance and Operations Director",
+      "seniority": "director",
+      "department": "finance"
+    },
+    {
+      "name": "Siobhan Kavanagh",
+      "title": "Director of Medical and Programme",
+      "seniority": "director",
+      "department": "medical"
+    },
+    {
+      "name": "John Mitchell",
+      "title": "Director of Partnerships",
+      "seniority": "director",
+      "department": "sales"
+    },
+    {
+      "name": "Anne Heraty",
+      "title": "Barretstown Chair and Founder of CPL Resources",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Peter McCarthy",
+      "title": "Board Member, Haematology Specialist Registrar and Clinical Research Fellow in the Dept of Paediatric Haematology, CHI at Crumlin and UCD",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "David McKeown",
+      "title": "Co-CEO, Kilsaran International",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Bob Casey",
+      "title": "Managing Director, Korn Ferry",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "JP Scally",
+      "title": "CEO, Lidl France",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Liam Kavanagh",
+      "title": "Chartered Director and Fellow of the Chartered Association of Certified Accountants",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Brian MacCraith",
+      "title": "Former President, Dublin City University",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Tom Berrigan",
+      "title": "Non-Executive Director of IQ-EQ Fund Management Ireland and Ardstone Fund Management",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Eimear Caslin",
+      "title": "General Manager, GSK Ireland",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Louise O’ Byrne",
+      "title": "Partner, Arthur Cox LLP",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Colin Feely",
+      "title": "Head of Audit, BDO Ireland",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Michael McElligott",
+      "title": "Principal, Tetrarch Capital",
+      "seniority": "c_suite",
+      "department": "executive"
+    },
+    {
+      "name": "Vincent McDarby",
+      "title": "Principal Psychologist Manager, Children's Health Ireland",
+      "seniority": "c_suite",
+      "department": "executive"
+    }
+  ],
+  "signals": [],
+  "notes": "Irish charity running camps for children with serious illness. Leadership page has cards with names in h2 and title below; board members listed with their outside roles."
+}

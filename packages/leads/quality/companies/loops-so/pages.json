@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://loops.so/",
+    "finalUrl": "https://loops.so/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://loops.so/about",
+    "finalUrl": "https://loops.so/about",
+    "file": "02-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  }
+]

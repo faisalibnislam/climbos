@@ -1,0 +1,21 @@
+{
+  "name": "DVT", "domain": "dvt.co.za", "country": "ZA", "size": "201-1000",
+  "builder": "custom",
+  "industry": "IT Services and IT Consulting",
+  "industryAlso": ["Software Development", "Professional Training and Coaching"],
+  "people": [
+    { "name": "Jaco van der Merwe", "title": "Chief Executive Officer (CEO)", "seniority": "c_suite", "department": "executive" },
+    { "name": "Ronnie Cloete", "title": "Chief Customer Officer (CCO) SA and Rest of Africa", "seniority": "c_suite", "department": "customer_success" },
+    { "name": "Chris Visser", "title": "Chief Operating Officer (COO)", "seniority": "c_suite", "department": "operations" },
+    { "name": "Pat Ramadass", "title": "Chief Information & Digital Officer (CIDO)", "seniority": "c_suite", "department": "information_technology" },
+    { "name": "Bontle Songo", "title": "HR Executive", "seniority": "c_suite", "department": "human_resources" },
+    { "name": "Jason Bramsden", "title": "Managing Director UK, Ireland and ME", "seniority": "c_suite", "department": "executive" },
+    { "name": "Melani French", "title": "Managing Director Netherlands & Rest of Europe", "seniority": "c_suite", "department": "executive" }
+  ],
+  "signals": [
+    { "text": "DVT appointed to UK Government’s G-Cloud 15 framework", "kind": "partnership" },
+    { "text": "Introducing Ditto DVT’s AI Bot Lifecycle Management", "kind": "launch" },
+    { "text": "DVT to showcase AI-native development at AI Expo Africa", "kind": "other" }
+  ],
+  "notes": "Leadership page uses photo cards with the name and title as separate lines; Managing Director cards show the region on a second line (full title only in image alt)."
+}

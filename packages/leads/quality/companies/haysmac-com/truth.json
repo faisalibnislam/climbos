@@ -1,0 +1,65 @@
+{
+ "name": "HaysMac",
+ "domain": "haysmac.com",
+ "country": "GB",
+ "size": "201-1000",
+ "builder": "WordPress",
+ "industry": "Accounting",
+ "industryAlso": [
+  "Financial Services",
+  "Business Consulting and Services"
+ ],
+ "people": [
+  {
+   "name": "Natasha Frangos",
+   "title": "Managing Partner",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "David Cox",
+   "title": "Partner, Head of Audit and Firm Compliance",
+   "seniority": "partner",
+   "department": "finance"
+  },
+  {
+   "name": "Jon Dawson",
+   "title": "Partner, Head of Sectors & Markets",
+   "seniority": "partner",
+   "department": "executive"
+  },
+  {
+   "name": "Verity Gregson",
+   "title": "Chief Marketing Officer",
+   "seniority": "c_suite",
+   "department": "marketing"
+  },
+  {
+   "name": "Steve Wardell",
+   "title": "Independent Non-Executive Director and Chair of the Leadership Board",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Shimi Shah",
+   "title": "Independent Non-Executive Director",
+   "seniority": "c_suite",
+   "department": "executive"
+  }
+ ],
+ "signals": [
+  {
+   "text": "HaysMac strengthens Leadership Team with appointment of Chief People Officer",
+   "kind": "leadership"
+  },
+  {
+   "text": "HaysMac Acquires Corporate Finance Firm Green Square",
+   "kind": "expansion"
+  },
+  {
+   "text": "HaysMac named one of The Sunday Times ‘Best Places to Work’ for third consecutive year",
+   "kind": "other"
+  }
+ ],
+ "notes": "Redirects from haysmacintyre.com. Management page shows four slider cards (name then title); the two independent non-executive directors are named only in a paragraph about the board. Press page lists appointments and acquisitions."
+}

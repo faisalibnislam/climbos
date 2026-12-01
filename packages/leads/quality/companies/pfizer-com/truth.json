@@ -1,0 +1,154 @@
+{
+ "name": "Pfizer",
+ "domain": "pfizer.com",
+ "country": "US",
+ "size": "5000+",
+ "builder": "Drupal",
+ "industry": "Pharmaceutical Manufacturing",
+ "industryAlso": [
+  "Biotechnology Research"
+ ],
+ "people": [
+  {
+   "name": "Albert Bourla",
+   "title": "Chairman and Chief Executive Officer",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Chris Boshoff",
+   "title": "Chief Scientific Officer and President, Research & Development",
+   "seniority": "c_suite",
+   "department": "engineering"
+  },
+  {
+   "name": "Alexandre de Germay",
+   "title": "Chief International Commercial Officer, Executive Vice President",
+   "seniority": "c_suite",
+   "department": "sales"
+  },
+  {
+   "name": "Cecile Guegan",
+   "title": "Chief Financial Officer and Executive Vice President",
+   "seniority": "vp",
+   "department": "finance"
+  },
+  {
+   "name": "Dennis Hancock",
+   "title": "Chief Information Officer, Executive Vice President",
+   "seniority": "c_suite",
+   "department": "information_technology"
+  },
+  {
+   "name": "Lindsay Havern",
+   "title": "Head of Strategy, Executive Operations, Counsel to the CEO",
+   "seniority": "head",
+   "department": "executive"
+  },
+  {
+   "name": "Doug Lankler",
+   "title": "Chief Legal Officer, Executive Vice President",
+   "seniority": "vp",
+   "department": "legal"
+  },
+  {
+   "name": "Aamir Malik",
+   "title": "Chief U.S. Commercial Officer, Executive Vice President",
+   "seniority": "c_suite",
+   "department": "sales"
+  },
+  {
+   "name": "Mike McDermott",
+   "title": "Chief Global Supply and Quality Officer, Executive Vice President",
+   "seniority": "c_suite",
+   "department": "operations"
+  },
+  {
+   "name": "Payal Sahni",
+   "title": "Chief People Experience Officer, Executive Vice President",
+   "seniority": "vp",
+   "department": "human_resources"
+  },
+  {
+   "name": "Ronald E. Blaylock",
+   "title": "Board Member",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Mortimer J. Buckley",
+   "title": "Board Member",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Susan Desmond-Hellmann",
+   "title": "Board Member",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Joseph J. Echevarria",
+   "title": "Board Member",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Scott Gottlieb",
+   "title": "Board Member",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Dan R. Littman",
+   "title": "Board Member",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Shantanu Narayen",
+   "title": "Lead Independent Director",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Suzanne Nora Johnson",
+   "title": "Board Member",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "James Quincey",
+   "title": "Board Member",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "James C. Smith",
+   "title": "Board Member",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Cyrus Taraporevala",
+   "title": "Board Member",
+   "seniority": "c_suite",
+   "department": "executive"
+  }
+ ],
+ "signals": [
+  {
+   "text": "Pfizer Enters into Exclusive Licensing Agreement with Starna Therapeutics for Autoimmune Diseases",
+   "kind": "partnership"
+  },
+  {
+   "text": "Pfizer and Blackstone Life Sciences Announce Strategic Funding Agreement for Obesity Program",
+   "kind": "funding"
+  },
+  {
+   "text": "Pfizer Invites Public to View and Listen to Webcast of Pfizer Discussion at Healthcare Conference",
+   "kind": "other"
+  }
+ ],
+ "notes": "Leadership page: executive carousel (name, title) plus a board list where only one director shows a title; others take the singular of the heading Our Board Members. Credentials removed from names."
+}

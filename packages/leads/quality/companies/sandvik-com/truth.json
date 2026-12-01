@@ -1,0 +1,95 @@
+{
+ "name": "Sandvik",
+ "domain": "sandvik.com",
+ "country": "SE",
+ "size": "5000+",
+ "builder": "Optimizely (Episerver)",
+ "industry": "Industrial Machinery Manufacturing",
+ "industryAlso": [
+  "Mining",
+  "Manufacturing"
+ ],
+ "people": [
+  {
+   "name": "Stefan Widing",
+   "title": "President and CEO",
+   "seniority": "c_suite",
+   "department": "executive"
+  },
+  {
+   "name": "Björn Axelsson",
+   "title": "Executive Vice President and Head of Human Resources",
+   "seniority": "vp",
+   "department": "human_resources"
+  },
+  {
+   "name": "Nadine Crauwels",
+   "title": "President, Machining",
+   "seniority": "c_suite",
+   "department": "operations"
+  },
+  {
+   "name": "Patrick Murphy",
+   "title": "President, Mining",
+   "seniority": "c_suite",
+   "department": "operations"
+  },
+  {
+   "name": "Cecilia Felton",
+   "title": "Executive Vice President and Chief Financial Officer",
+   "seniority": "vp",
+   "department": "finance"
+  },
+  {
+   "name": "Richard Harris",
+   "title": "President, Rock Processing",
+   "seniority": "c_suite",
+   "department": "operations"
+  },
+  {
+   "name": "Johanna Kreft",
+   "title": "Executive Vice President and General Counsel",
+   "seniority": "vp",
+   "department": "legal"
+  },
+  {
+   "name": "Mattias Nilsson",
+   "title": "President, Intelligent Manufacturing",
+   "seniority": "c_suite",
+   "department": "operations"
+  },
+  {
+   "name": "Björn Roodzant",
+   "title": "Head of Group Communications and Sustainability",
+   "seniority": "head",
+   "department": "marketing"
+  },
+  {
+   "name": "Sofia Sirvell",
+   "title": "Executive Vice President and Chief Digital Officer (CDO)",
+   "seniority": "vp",
+   "department": "information_technology"
+  },
+  {
+   "name": "Johannes Hellström",
+   "title": "Press and Media Relations Manager",
+   "seniority": "manager",
+   "department": "marketing"
+  }
+ ],
+ "signals": [
+  {
+   "text": "Sandvik to acquire Brazilian mining wear and spare parts manufacturer Del Rey Minerals",
+   "kind": "expansion"
+  },
+  {
+   "text": "Sandvik appoints new President of business area Machining",
+   "kind": "leadership"
+  },
+  {
+   "text": "Sandvik Capital Markets Day 2026",
+   "kind": "other"
+  }
+ ],
+ "notes": "Group site lives on home.sandvik; executive page shows portrait, name and title, with a cookie consent overlay. News page lists dated headlines and a press contact."
+}

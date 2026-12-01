@@ -1,0 +1,30 @@
+[
+  {
+    "url": "https://www.ushahidi.com/",
+    "finalUrl": "https://www.ushahidi.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.ushahidi.com/about/our-story",
+    "finalUrl": "https://www.ushahidi.com/about/our-story",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://www.ushahidi.com/about/team",
+    "finalUrl": "https://www.ushahidi.com/about/team",
+    "file": "03-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://www.ushahidi.com/about/blog",
+    "finalUrl": "https://www.ushahidi.com/about/blog",
+    "file": "04-about.html.gz",
+    "kind": "about",
+    "rendered": false
+  }
+]

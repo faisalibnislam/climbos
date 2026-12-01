@@ -1,0 +1,115 @@
+{
+  "name": "Dental Brothers",
+  "domain": "dentalbrothers.com",
+  "country": "US",
+  "size": "11-50",
+  "builder": "WordPress + Elementor",
+  "industry": "Dentists",
+  "industryAlso": [],
+  "people": [
+    {
+      "name": "Timm Chaffee",
+      "title": "Dentist",
+      "seniority": "staff",
+      "department": "medical"
+    },
+    {
+      "name": "Tal Gafni",
+      "title": "Dentist",
+      "seniority": "staff",
+      "department": "medical"
+    },
+    {
+      "name": "Dan Gafni",
+      "title": "Dentist",
+      "seniority": "staff",
+      "department": "medical"
+    },
+    {
+      "name": "Tim",
+      "title": "Denturist Specialist",
+      "seniority": "staff",
+      "department": "medical"
+    },
+    {
+      "name": "Scott Day",
+      "title": "Orthodontist",
+      "seniority": "staff",
+      "department": "medical"
+    },
+    {
+      "name": "Jacqui",
+      "title": "Administrative Lead / Patient Coordinator",
+      "seniority": "senior",
+      "department": "operations"
+    },
+    {
+      "name": "Savannah",
+      "title": "Patient Care Specialist",
+      "seniority": "staff",
+      "department": "customer_success"
+    },
+    {
+      "name": "Allina",
+      "title": "Treatment & Insurance Coordinator",
+      "seniority": "entry",
+      "department": "customer_success"
+    },
+    {
+      "name": "Beverly",
+      "title": "Lead Hygienist",
+      "seniority": "senior",
+      "department": "medical"
+    },
+    {
+      "name": "Jennica",
+      "title": "Hygienist",
+      "seniority": "staff",
+      "department": "medical"
+    },
+    {
+      "name": "Kalei",
+      "title": "Sterilization Tech",
+      "seniority": "staff",
+      "department": "medical"
+    },
+    {
+      "name": "Genie",
+      "title": "Clinical Lead / Dental Assistant",
+      "seniority": "senior",
+      "department": "medical"
+    },
+    {
+      "name": "Lori",
+      "title": "Dental Assistant",
+      "seniority": "entry",
+      "department": "medical"
+    },
+    {
+      "name": "Melinda",
+      "title": "Dental Assistant",
+      "seniority": "entry",
+      "department": "medical"
+    },
+    {
+      "name": "Courtney",
+      "title": "Dental Assistant",
+      "seniority": "entry",
+      "department": "medical"
+    },
+    {
+      "name": "Tandy",
+      "title": "Dental Assistant",
+      "seniority": "entry",
+      "department": "medical"
+    },
+    {
+      "name": "Tessa",
+      "title": "",
+      "seniority": "staff",
+      "department": "medical"
+    }
+  ],
+  "signals": [],
+  "notes": "Mesa, AZ practice. Meet the Team lists headings per group then name and title; the Anesthesiologists heading has no names. Placeholder cards remain: a card named Unknown (not a person, excluded) and Tessa whose title reads Need Job Title (title left empty). Titles repeat and are dropped by the text extractor (verified in the HTML)."
+}

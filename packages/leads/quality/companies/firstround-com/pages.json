@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.firstround.com/",
+    "finalUrl": "https://www.firstround.com/",
+    "file": "01-home.html.gz",
+    "kind": "home",
+    "rendered": false
+  },
+  {
+    "url": "https://www.firstround.com/team",
+    "finalUrl": "https://www.firstround.com/team",
+    "file": "02-team.html.gz",
+    "kind": "team",
+    "rendered": false
+  },
+  {
+    "url": "https://www.firstround.com/news",
+    "finalUrl": "https://www.firstround.com/news",
+    "file": "03-news.html.gz",
+    "kind": "news",
+    "rendered": false
+  }
+]

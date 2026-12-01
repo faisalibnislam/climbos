@@ -1,0 +1,135 @@
+{
+  "name": "Click Intelligence",
+  "domain": "clickintelligence.com",
+  "country": "GB",
+  "size": "51-200",
+  "builder": "WordPress + WPBakery",
+  "industry": "Marketing Services",
+  "industryAlso": [
+    "Advertising Services"
+  ],
+  "people": [
+    {
+      "name": "Simon Brisk",
+      "title": "Co-founder & Commercial Director",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "James Owen",
+      "title": "Co-founder & Director",
+      "seniority": "founder",
+      "department": "executive"
+    },
+    {
+      "name": "Stuart Ogden",
+      "title": "Account Director",
+      "seniority": "director",
+      "department": "marketing"
+    },
+    {
+      "name": "Alexis Kaliszewski",
+      "title": "SEO Executive",
+      "seniority": "staff",
+      "department": "marketing"
+    },
+    {
+      "name": "Bex Gawne",
+      "title": "Content Manager",
+      "seniority": "manager",
+      "department": "marketing"
+    },
+    {
+      "name": "Charlotte Guild",
+      "title": "Senior Copy Editor",
+      "seniority": "senior",
+      "department": "marketing"
+    },
+    {
+      "name": "James King",
+      "title": "Head of SEO",
+      "seniority": "head",
+      "department": "marketing"
+    },
+    {
+      "name": "Rebecca Drew",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Donna Taylor",
+      "title": "Outreach Manager",
+      "seniority": "manager",
+      "department": "marketing"
+    },
+    {
+      "name": "Elizabeta Kirev",
+      "title": "Administration Manager",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Wendy Reis",
+      "title": "Operations Division Manager",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Laura Champness",
+      "title": "Accounts and Administration Manager",
+      "seniority": "manager",
+      "department": "finance"
+    },
+    {
+      "name": "Ross Harvey",
+      "title": "Digital Account Manager",
+      "seniority": "manager",
+      "department": "marketing"
+    },
+    {
+      "name": "Annie Atkins",
+      "title": "Digital Marketing Executive",
+      "seniority": "staff",
+      "department": "marketing"
+    },
+    {
+      "name": "Zoe Kostadinovska",
+      "title": "Content Sending Manager",
+      "seniority": "manager",
+      "department": "marketing"
+    },
+    {
+      "name": "Jake Alder",
+      "title": "Web Developer Lead",
+      "seniority": "senior",
+      "department": "information_technology"
+    },
+    {
+      "name": "Amber Langley",
+      "title": "Junior Copy Editor",
+      "seniority": "entry",
+      "department": "marketing"
+    },
+    {
+      "name": "Kathryn Beesley",
+      "title": "Accounts Payable",
+      "seniority": "staff",
+      "department": "finance"
+    },
+    {
+      "name": "Grace Archer-Thomas",
+      "title": "SEO Manager",
+      "seniority": "manager",
+      "department": "marketing"
+    },
+    {
+      "name": "Charlie Couch",
+      "title": "Head Of Paid Search",
+      "seniority": "head",
+      "department": "marketing"
+    }
+  ],
+  "signals": [],
+  "notes": "Team grid with department filter tabs; name then title; Rebecca Drew has no title. Co-founders named at top of About page."
+}

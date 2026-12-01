@@ -1,0 +1,323 @@
+{
+  "name": "Collective Architecture",
+  "domain": "collectivearchitecture.co.uk",
+  "country": "GB",
+  "size": "51-200",
+  "builder": "Custom",
+  "industry": "Architecture and Planning",
+  "industryAlso": [
+    "Design Services",
+    "Engineering Services"
+  ],
+  "people": [
+    {
+      "name": "Ross Aitchison",
+      "title": "Architect",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Caitlin Arbuckle-Macleod",
+      "title": "RTPI Chartered Planner",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Carl Baker",
+      "title": "Architect / Passivhaus Designer",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Jude Barber",
+      "title": "Director / Architect",
+      "seniority": "director",
+      "department": "design"
+    },
+    {
+      "name": "Jane Briggs",
+      "title": "Business Development Manager",
+      "seniority": "manager",
+      "department": "sales"
+    },
+    {
+      "name": "Andy Cardwell",
+      "title": "RIAS Accredited Conservation Architect",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Martina Callus",
+      "title": "Architectural Designer",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Pippa Cook",
+      "title": "Architectural Assistant (Part 2)",
+      "seniority": "entry",
+      "department": "design"
+    },
+    {
+      "name": "Barry Crawford",
+      "title": "Human Resources",
+      "seniority": "staff",
+      "department": "human_resources"
+    },
+    {
+      "name": "Nicole Davidson",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Camille Davison",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Jon Derrin",
+      "title": "Architectural Technologist",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Gerry Duffy",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Emma Fairhurst",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Christie Gaffney",
+      "title": "Architectural Assistant (Part 1)",
+      "seniority": "entry",
+      "department": "design"
+    },
+    {
+      "name": "Holly Gardner",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Ruth Hamilton",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Frances Heslop",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Terence Ho",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Gerry Hogan",
+      "title": "Director / RIAS Accredited Conservation Architect",
+      "seniority": "director",
+      "department": "design"
+    },
+    {
+      "name": "Ewan Imrie",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Jack Irvine",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Sophie Irvine",
+      "title": "Head of Finance & Operations",
+      "seniority": "head",
+      "department": "finance"
+    },
+    {
+      "name": "Anfisa Karneeva",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Mairi Laverty",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Reece McCallum",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Mike McCarthy",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Jordan McCrae",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Nicola McLachlan",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Justin McNeil",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Emma McWiggan",
+      "title": "Finance & Compliance Administrator",
+      "seniority": "entry",
+      "department": "finance"
+    },
+    {
+      "name": "Katie Munro",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Marcin Nykaza",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Emily Ong",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Tita Ortega",
+      "title": "Studios Manager",
+      "seniority": "manager",
+      "department": "operations"
+    },
+    {
+      "name": "Andrew Pert",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Tristan Rabaeijs",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Marah Ramadan",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Susanne Sharif",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Sneha Sanu Das",
+      "title": "Low Energy Consultant / Passivhaus Designer",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Alan Smith",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Pete Smith",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Chris Stewart",
+      "title": "Architectural Consultant",
+      "seniority": "staff",
+      "department": "design"
+    },
+    {
+      "name": "Gillian Storrar",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Fiona Tindall",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Maisie Tudge",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "Neal Whitaker",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    },
+    {
+      "name": "James York",
+      "title": "Principal Energy Consultant",
+      "seniority": "senior",
+      "department": "other"
+    },
+    {
+      "name": "George Ziffo",
+      "title": "",
+      "seniority": "staff",
+      "department": "other"
+    }
+  ],
+  "signals": [
+    {
+      "text": "We're Hiring - Architectural Technologist",
+      "kind": "hiring"
+    },
+    {
+      "text": "Welcome to Collective Strategy.",
+      "kind": "launch"
+    },
+    {
+      "text": "Collective Architecture Completes Phase One of Glasgow’s Historic Victoria Infirmary Revival",
+      "kind": "other"
+    }
+  ],
+  "notes": "Employee-owned Scottish practice. People page is a long list of h2 names with an optional title line, then a bio and email; about half have no title line."
+}

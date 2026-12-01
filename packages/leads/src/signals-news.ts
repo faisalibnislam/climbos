@@ -228,8 +228,15 @@ const urlKey = (url: string) => createHash("sha256").update(url).digest("hex").s
 export function newsSignals(
   articles: readonly NewsArticle[],
   c: RegisterCompany & { category?: string | null },
-  opts: { source?: NewsSource; now?: number } = {},
+  opts: { source?: NewsSource; now?: number; modelClasses?: ReadonlyMap<string, NewsClass | "hiring" | null> } = {},
 ): SignalDraft[] {
+  // The rules' classes, else the local model's (stage 2b) for a headline the rules can't place.
+  const classesOf = (title: string): { classes: NewsClass[]; byModel: boolean } => {
+    const rules = classifyHeadline(title);
+    if (rules.length) return { classes: rules, byModel: false };
+    const m = opts.modelClasses?.get(title);
+    return m && m !== "hiring" ? { classes: [m], byModel: true } : { classes: [], byModel: false };
+  };
   const source = opts.source ?? "gdelt";
   const oldest = (opts.now ?? Date.now()) - NEWS_MAX_AGE_DAYS * 86_400_000;
   const own = c.domain ? hostOf(c.domain) : "";
@@ -242,13 +249,13 @@ export function newsSignals(
   for (const a of usable) {
     if (articleMatch(a, c, { corroborated }) < 2) continue;
     // The company's own pages count only as announcements (a launch, a raise, a new office), not as any page.
-    if (isOwn(a) && classifyHeadline(a.title).length === 0) continue;
+    if (isOwn(a) && classesOf(a.title).classes.length === 0) continue;
     const at = a.at ?? gdeltDate(a.seendate);
     if (!at || Date.parse(at) < oldest) continue;
     const titleKey = a.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
     if (seenTitles.has(titleKey)) continue;
     seenTitles.add(titleKey);
-    const classes = classifyHeadline(a.title);
+    const { classes, byModel } = classesOf(a.title);
     const clear = classes.length === 1 ? CLASS_TO[classes[0]!] : null;
     const headline = a.title.length > 140 ? `${a.title.slice(0, 139).replace(/\s+\S*$/, "")}…` : a.title;
     const where = a.publisher?.trim() || a.domain || "news";
@@ -256,7 +263,7 @@ export function newsSignals(
       kind: clear?.kind ?? "news",
       title: `${headline} (${where})`.slice(0, 300),
       reason: (clear?.label ?? "In the news").slice(0, 200),
-      detail: { headline: a.title.slice(0, 300), domain: a.domain, publisher: a.publisher ?? null, classes, ambiguous: !clear, seen: at },
+      detail: { headline: a.title.slice(0, 300), domain: a.domain, publisher: a.publisher ?? null, classes, ambiguous: !clear, seen: at, ...(byModel ? { classed_by: "e5" } : {}) },
       strength: clear?.strength ?? 0.45,
       eventAt: at,
       source,
@@ -418,13 +425,28 @@ export type DetectNewsOptions = {
   pace?: () => Promise<void>;
   sleep?: (ms: number) => Promise<void>;
   now?: number;
+  /** The local model's kinds for headlines the rules can't place (stage 2b, the Mac app's signals switch). */
+  classifyTitles?: (titles: string[]) => Promise<(NewsClass | "hiring" | null)[]>;
 };
+
+/** The model's kinds for the headlines the rules can't place; empty without a classifier (or when it fails). */
+async function modelClassesFor(articles: readonly NewsArticle[], classify: DetectNewsOptions["classifyTitles"]): Promise<Map<string, NewsClass | "hiring" | null>> {
+  const titles = [...new Set(articles.map((a) => a.title).filter((t) => t && !classifyHeadline(t).length))];
+  if (!classify || !titles.length) return new Map();
+  try {
+    const kinds = await classify(titles);
+    return new Map(titles.map((t, i) => [t, kinds[i] ?? null]));
+  } catch {
+    return new Map();
+  }
+}
 
 export async function detectNews(c: RegisterCompany & { category?: string | null }, opts: DetectNewsOptions = {}): Promise<SignalDraft[]> {
   if (filerKey(c.name).length < 3) return [];
   await opts.pace?.();
   if (opts.news) {
-    return newsSignals(await opts.news.search(`"${newsQueryName(c.name)}"`), c, { source: opts.news.source, now: opts.now });
+    const found = await opts.news.search(`"${newsQueryName(c.name)}"`);
+    return newsSignals(found, c, { source: opts.news.source, now: opts.now, modelClasses: await modelClassesFor(found, opts.classifyTitles) });
   }
   const ask = () => safeFetch(gdeltUrl(c.name), { fetch: opts.fetch ?? gdeltFetch, trustedEndpoint: true, accept: "application/json", timeoutMs: 45_000, maxBytes: 2_000_000 });
   let res = await ask();
@@ -435,5 +457,6 @@ export async function detectNews(c: RegisterCompany & { category?: string | null
   }
   if (res.status === 429) throw new Error("GDELT asked us to slow down.");
   if (res.status !== 200) throw new Error(`GDELT answered ${res.status}.`);
-  return newsSignals(parseGdelt(res.body), c, { source: "gdelt", now: opts.now });
+  const articles = parseGdelt(res.body);
+  return newsSignals(articles, c, { source: "gdelt", now: opts.now, modelClasses: await modelClassesFor(articles, opts.classifyTitles) });
 }

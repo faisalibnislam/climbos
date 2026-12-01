@@ -1,0 +1,14 @@
+{
+ "name": "Foundry",
+ "domain": "foundrygroup.com",
+ "country": "US",
+ "size": "11-50",
+ "builder": "custom (Hugo static site)",
+ "industry": "Venture Capital and Private Equity Principals",
+ "industryAlso": [
+  "Investment Management"
+ ],
+ "people": [],
+ "signals": [],
+ "notes": "One tiny page: logo, nav (Team, Portfolio) and a tagline; no people are named on the saved page."
+}
